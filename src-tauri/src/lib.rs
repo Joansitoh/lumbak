@@ -12,6 +12,7 @@ mod autostart;
 mod taskbar;
 mod tray;
 mod wallpaper;
+mod watch;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -308,6 +309,13 @@ pub fn run() {
     }));
 
     tauri::Builder::default()
+        // A (re)loading page drops its old subscriptions to the shared producers.
+        .on_page_load(|w, p| {
+            if matches!(p.event(), tauri::webview::PageLoadEvent::Started) {
+                system::forget(w.label());
+                audio::forget(w.label());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             quit,
             resize_dock,
@@ -328,7 +336,8 @@ pub fn run() {
             secrets::secret_has,
             media::media_now,
             media::media_control,
-            audio::media_levels,
+            audio::media_levels_watch,
+            audio::media_levels_unwatch,
             sound::sound_state,
             sound::sound_set,
             sound::sound_output,
@@ -337,6 +346,8 @@ pub fn run() {
             menu::menu_hide,
             menu::settings_go_take,
             system::system_stats,
+            system::system_watch,
+            system::system_unwatch,
             weather::geocode,
             weather::weather,
             apps::close_window,

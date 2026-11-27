@@ -1,8 +1,9 @@
 //! System widget numbers: CPU, memory, battery, uptime, plus (on request) GPU, temperatures,
 //! network and disk. Rates come from Windows performance counters (PDH), so they need two
 //! samples: the first call of a group returns None for it.
+//! The dock widgets share one sampler (every 2 s, while any window watches) and its history.
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 use windows::Wdk::Graphics::Direct3D::*;
 use windows::Win32::Foundation::FILETIME;
@@ -12,8 +13,10 @@ use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::GetSystemTimes;
 use windows::core::{HSTRING, w};
+use crate::watch::Watchers;
+use tauri::{AppHandle, Emitter, Webview};
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStats {
     cpu: f64,
@@ -297,6 +300,64 @@ fn collect(want: &[String]) -> SystemStats {
 #[tauri::command]
 pub async fn system_stats(want: Option<Vec<String>>) -> SystemStats {
     tauri::async_runtime::spawn_blocking(move || collect(&want.unwrap_or_default())).await.unwrap_or_default()
+}
+
+/// A sampler tick; `seq` lets a window that just subscribed drop what it already has.
+#[derive(Serialize, Clone)]
+pub struct Sample {
+    seq: u64,
+    #[serde(flatten)]
+    stats: SystemStats,
+}
+/// The last 60 samples (two minutes), what system/View.svelte's SLOTS charts.
+static HISTORY: Mutex<VecDeque<Sample>> = Mutex::new(VecDeque::new());
+static WATCHERS: Watchers<()> = Watchers::new();
+
+fn sampler(app: AppHandle) {
+    let want = ["gpu", "temp", "net", "disk"].map(String::from);
+    loop {
+        let mut to: Vec<String> = WATCHERS.list(&app).into_iter().map(|w| w.0).collect();
+        if to.is_empty() {
+            if WATCHERS.done() {
+                return;
+            }
+            continue; // someone subscribed just now
+        }
+        let stats = collect(&want);
+        let sample = {
+            let mut h = HISTORY.lock().unwrap();
+            let seq = h.back().map_or(0, |s| s.seq + 1);
+            if h.len() == 60 {
+                h.pop_front();
+            }
+            h.push_back(Sample { seq, stats });
+            h.back().unwrap().clone()
+        };
+        to.sort();
+        to.dedup();
+        for label in to {
+            _ = app.emit_to(&label, "system", sample.clone());
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+}
+
+/// Start receiving "system" samples (`id`: unique in this page); returns the history so far.
+#[tauri::command]
+pub fn system_watch(app: AppHandle, webview: Webview, id: u32) -> Vec<Sample> {
+    if WATCHERS.add(webview.label(), id, ()) {
+        std::thread::spawn(move || sampler(app));
+    }
+    HISTORY.lock().unwrap().iter().cloned().collect()
+}
+
+#[tauri::command]
+pub fn system_unwatch(webview: Webview, id: u32) {
+    WATCHERS.remove(webview.label(), id);
+}
+
+pub fn forget(label: &str) {
+    WATCHERS.forget(label);
 }
 
 #[cfg(test)]

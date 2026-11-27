@@ -1,6 +1,6 @@
 <script lang="ts">
   // CPU, GPU, temperatures, memory, disk, network, battery (every 2 s) as rings, bars or text;
-  // hover for every number at once.
+  // hover for every number at once. The samples come from one shared sampler in Rust (system.rs).
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
   import type { SystemStats, ViewProps } from "../types";
@@ -10,14 +10,14 @@
   import Bar from "../shared/Bar.svelte";
   import Spark from "../shared/Spark.svelte";
   import Num from "../shared/Num.svelte";
-  import { pctColor, poll } from "../shared/util";
+  import { nextId, onEvent, pctColor, whileVisible } from "../shared/util";
 
   let { opts, iconSize, top, preview = false }: ViewProps<SystemOpts> = $props();
 
   let s = $state<SystemStats | null>(null);
   // Network has no 100 %: bars/rings are relative to the recent peak.
   let netPeak = 256 * 1024;
-  // The last two minutes of each metric (one sample per poll). Network keeps bytes/s.
+  // The last two minutes of each metric (one per sample). Network keeps bytes/s.
   const SLOTS = 60;
   let history = $state.raw<Partial<Record<MetricKey, number[]>>>({});
   function record(s: SystemStats) {
@@ -29,16 +29,34 @@
     history = next;
   }
   const peakOf = (k: string) => (k === "net" ? Math.max(256 * 1024, ...(history.net ?? [])) : 100);
+  type Sample = SystemStats & { seq: number };
+  // While visible: Rust's history so far (replayed as if it had been live here), then each new sample.
   $effect(() =>
-    poll(async () => {
-      try {
-        s = await invoke<SystemStats>("system_stats", { want: ["gpu", "temp", "net", "disk"] });
-        netPeak = Math.max(netPeak * 0.97, (s.netDown ?? 0) + (s.netUp ?? 0), 256 * 1024);
-        record(s);
-      } catch {
-        /* keep the last numbers */
-      }
-    }, 2000, preview),
+    whileVisible(() => {
+      const id = nextId();
+      let last = -1, early: Sample[] | null = [];
+      const take = (x: Sample) => {
+        if (x.seq <= last) return;
+        last = x.seq;
+        s = x;
+        netPeak = Math.max(netPeak * 0.97, (x.netDown ?? 0) + (x.netUp ?? 0), 256 * 1024);
+        record(x);
+      };
+      const off = onEvent<Sample>("system", (x) => (early ? early.push(x) : take(x)));
+      invoke<Sample[]>("system_watch", { id }).then(
+        (h) => {
+          history = {};
+          netPeak = 256 * 1024;
+          [...h, ...early!].forEach(take);
+          early = null;
+        },
+        () => (early = null),
+      );
+      return () => {
+        off();
+        invoke("system_unwatch", { id }).catch(() => {});
+      };
+    }),
   );
 
   const batColor = (p: number) => (p <= 15 ? "#ff5a5f" : p <= 30 ? "#f5b301" : "#4cd277");

@@ -1,17 +1,24 @@
 //! The sound widget: output volume, microphone mute, output device and per-app volumes (WASAPI).
+//! Volume and mutes are pushed ("sound") by one COM thread on Windows' notifications; devices and
+//! per-app sessions are only read on request, while the popover is up.
 use serde::Serialize;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{Sender, channel};
+use tauri::{AppHandle, Emitter};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{CloseHandle, S_OK};
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY, S_OK};
+use windows::Win32::Media::Audio::Endpoints::{
+    IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
+};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, Result};
+use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, Result, implement};
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct Sound {
     volume: f32,
     muted: bool,
@@ -22,14 +29,14 @@ pub struct Sound {
     apps: Vec<App>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct Device {
     id: String,
     name: String,
     active: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, PartialEq)]
 pub struct App {
     /// Exe name without ".exe"; "" = Windows' system sounds.
     name: String,
@@ -106,12 +113,25 @@ unsafe fn devices() -> Result<Vec<Device>> {
     }
 }
 
-#[tauri::command]
-pub async fn sound_state(details: bool) -> Option<Sound> {
+/// Volume and mutes only.
+unsafe fn levels(out: &IAudioEndpointVolume, mic: Option<&IAudioEndpointVolume>) -> Option<Sound> {
+    unsafe {
+        Some(Sound {
+            volume: out.GetMasterVolumeLevelScalar().ok()?,
+            muted: out.GetMute().ok()?.as_bool(),
+            mic_muted: mic.and_then(|m| m.GetMute().ok()).map(|m| m.as_bool()),
+            devices: Vec::new(),
+            apps: Vec::new(),
+        })
+    }
+}
+
+fn state(details: bool) -> Option<Sound> {
     unsafe {
         let out = endpoint(eRender).ok()?;
-        let mut apps: Vec<App> = Vec::new();
+        let mut s = levels(&out, endpoint(eCapture).ok().as_ref())?;
         if details {
+            let mut apps: Vec<App> = Vec::new();
             // An app may own several sessions: one row each.
             for (path, v) in sessions().unwrap_or_default() {
                 let name = stem(&path);
@@ -121,15 +141,103 @@ pub async fn sound_state(details: bool) -> Option<Sound> {
                 }
             }
             apps.sort_by_key(|a| a.name.to_lowercase());
+            s.apps = apps;
+            s.devices = devices().unwrap_or_default();
         }
-        Some(Sound {
-            volume: out.GetMasterVolumeLevelScalar().ok()?,
-            muted: out.GetMute().ok()?.as_bool(),
-            mic_muted: endpoint(eCapture).and_then(|m| m.GetMute()).ok().map(|m| m.as_bool()),
-            devices: if details { devices().unwrap_or_default() } else { Vec::new() },
-            apps,
-        })
+        Some(s)
     }
+}
+
+/// Windows' callbacks only wake the sound thread (they must not block or re-register):
+/// false = a volume or mute changed, true = the devices did (re-hook the defaults).
+#[implement(IAudioEndpointVolumeCallback)]
+struct OnVolume(Sender<bool>);
+impl IAudioEndpointVolumeCallback_Impl for OnVolume_Impl {
+    fn OnNotify(&self, _: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
+        _ = self.0.send(false);
+        Ok(())
+    }
+}
+
+#[implement(IMMNotificationClient)]
+struct OnDevice(Sender<bool>);
+impl IMMNotificationClient_Impl for OnDevice_Impl {
+    fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
+        _ = self.0.send(true);
+        Ok(())
+    }
+    fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> {
+        _ = self.0.send(true);
+        Ok(())
+    }
+    fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> {
+        _ = self.0.send(true);
+        Ok(())
+    }
+    fn OnDefaultDeviceChanged(&self, _: EDataFlow, _: ERole, _: &PCWSTR) -> Result<()> {
+        _ = self.0.send(true);
+        Ok(())
+    }
+    fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// The long-lived COM thread: emits "sound" (volume, mutes; no devices/apps) on every change.
+/// Runs for good once started; a failure lets the next sound_state retry.
+fn watch(app: AppHandle) {
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(true, Relaxed) {
+        return;
+    }
+    std::thread::spawn(move || unsafe {
+        let run = || -> Result<()> {
+            let en = enumerator()?;
+            let (tx, rx) = channel();
+            let devices: IMMNotificationClient = OnDevice(tx.clone()).into();
+            en.RegisterEndpointNotificationCallback(&devices)?;
+            let volume: IAudioEndpointVolumeCallback = OnVolume(tx).into();
+            let mut last = None;
+            loop {
+                let hook = |flow: EDataFlow| -> Option<IAudioEndpointVolume> {
+                    let e: IAudioEndpointVolume = en.GetDefaultAudioEndpoint(flow, eConsole).ok()?.Activate(CLSCTX_ALL, None).ok()?;
+                    e.RegisterControlChangeNotify(&volume).ok()?;
+                    Some(e)
+                };
+                let (out, mic) = (hook(eRender), hook(eCapture));
+                loop {
+                    if let Some(s) = out.as_ref().and_then(|o| levels(o, mic.as_ref()))
+                        && last.as_ref() != Some(&s)
+                    {
+                        _ = app.emit("sound", s.clone());
+                        last = Some(s);
+                    }
+                    // Asleep until Windows reports something; a slider drag sends a burst: coalesced.
+                    let Ok(mut rehook) = rx.recv() else { return Ok(()) };
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    while let Ok(r) = rx.try_recv() {
+                        rehook |= r;
+                    }
+                    if rehook {
+                        break;
+                    }
+                }
+                for e in out.iter().chain(&mic) {
+                    _ = e.UnregisterControlChangeNotify(&volume);
+                }
+            }
+        };
+        if run().is_err() {
+            ON.store(false, Relaxed);
+        }
+    });
+}
+
+/// `details`: also the output devices and per-app volumes. Starts the "sound" pushes.
+#[tauri::command]
+pub async fn sound_state(app: AppHandle, details: bool) -> Option<Sound> {
+    watch(app);
+    state(details)
 }
 
 /// Change the volume and/or mute of "output", "mic", or (with `app`) every session of an app.
@@ -191,7 +299,7 @@ mod tests {
     /// Read-only against the real audio stack: `cargo test sound -- --nocapture`.
     #[test]
     fn reads_the_default_output() {
-        let Some(s) = tauri::async_runtime::block_on(sound_state(true)) else { return }; // no sound card
+        let Some(s) = state(true) else { return }; // no sound card
         assert!((0. ..=1.).contains(&s.volume));
         assert_eq!(s.devices.iter().filter(|d| d.active).count(), 1);
         assert!(s.devices.iter().all(|d| !d.name.is_empty()));

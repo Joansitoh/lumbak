@@ -1,16 +1,24 @@
 //! Now playing (Windows media session: Spotify, browsers, …) and its transport controls.
+//! One thread follows the session's events and pushes "media" to every window on a change.
 use base64::Engine;
 use serde::Serialize;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{Sender, channel};
+use tauri::{AppHandle, Emitter};
+use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
+    CurrentSessionChangedEventArgs, MediaPropertiesChangedEventArgs, PlaybackInfoChangedEventArgs,
+    TimelinePropertiesChangedEventArgs,
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
 use windows::Storage::Streams::DataReader;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+use windows::core::RuntimeType;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaNow {
     title: String,
@@ -82,8 +90,11 @@ fn now() -> windows::core::Result<MediaNow> {
     let cover = match &*cache {
         Some((k, c)) if *k == key => c.clone(),
         _ => {
+            // Only a cover that was read is kept: browsers send the artwork a moment after the title.
             let c = read_cover(&s).ok();
-            *cache = Some((key, c.clone()));
+            if c.is_some() {
+                *cache = Some((key, c.clone()));
+            }
             c
         }
     };
@@ -99,8 +110,71 @@ fn now() -> windows::core::Result<MediaNow> {
     })
 }
 
+/// A handler that wakes the watch thread; `session`: the current session changed (re-hook).
+fn ping<S: RuntimeType + 'static, A: RuntimeType + 'static>(tx: &Sender<bool>, session: bool) -> TypedEventHandler<S, A> {
+    let tx = tx.clone();
+    TypedEventHandler::new(move |_, _| {
+        _ = tx.send(session);
+        Ok(())
+    })
+}
+
+/// Emits "media" (MediaNow or null) whenever the current session, its track, playback or timeline
+/// changes. Runs for good once started; a failure (no media service) lets the next media_now retry.
+fn watch(app: AppHandle) {
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(true, Relaxed) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let run = || -> windows::core::Result<()> {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let manager = Manager::RequestAsync()?.join()?;
+            let (tx, rx) = channel();
+            manager.CurrentSessionChanged(&ping::<Manager, CurrentSessionChangedEventArgs>(&tx, true))?;
+            let mut hooked: Option<(Session, [i64; 3])> = None;
+            let (mut rehook, mut last) = (true, String::new());
+            loop {
+                if rehook {
+                    if let Some((s, [a, b, c])) = hooked.take() {
+                        _ = s.RemoveMediaPropertiesChanged(a);
+                        _ = s.RemovePlaybackInfoChanged(b);
+                        _ = s.RemoveTimelinePropertiesChanged(c);
+                    }
+                    if let Ok(s) = manager.GetCurrentSession()
+                        && let (Ok(a), Ok(b), Ok(c)) = (
+                            s.MediaPropertiesChanged(&ping::<Session, MediaPropertiesChangedEventArgs>(&tx, false)),
+                            s.PlaybackInfoChanged(&ping::<Session, PlaybackInfoChangedEventArgs>(&tx, false)),
+                            s.TimelinePropertiesChanged(&ping::<Session, TimelinePropertiesChangedEventArgs>(&tx, false)),
+                        )
+                    {
+                        hooked = Some((s, [a, b, c]));
+                    }
+                }
+                let m = now().ok();
+                let json = serde_json::to_string(&m).unwrap_or_default();
+                if json != last {
+                    _ = app.emit("media", m);
+                    last = json;
+                }
+                // Asleep until the next event; a new track fires a burst of them: coalesced.
+                rehook = rx.recv().unwrap_or(false);
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                while let Ok(r) = rx.try_recv() {
+                    rehook |= r;
+                }
+            }
+        };
+        if run().is_err() {
+            ON.store(false, Relaxed);
+        }
+    });
+}
+
+/// The state now, and starts the watcher that pushes "media" from then on.
 #[tauri::command]
-pub async fn media_now() -> Option<MediaNow> {
+pub async fn media_now(app: AppHandle) -> Option<MediaNow> {
+    watch(app);
     tauri::async_runtime::spawn_blocking(|| now().ok()).await.ok().flatten()
 }
 

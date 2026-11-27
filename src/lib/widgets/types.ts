@@ -56,11 +56,13 @@ export type WidgetDef<O = any> = {
  *   invoke<boolean>("secret_has", { key: string })
  *
  * Media (whatever is playing: Spotify, browser, …; Windows media session, no login)
- *   invoke<MediaNow | null>("media_now")
+ *   invoke<MediaNow | null>("media_now")  // then event "media": MediaNow | null on every change
  *   invoke("media_control", { action: "play_pause" | "next" | "previous" })
+ *   invoke("media_levels_watch", { id, fps, bands }) / ("media_levels_unwatch", { id })  // event "media-levels": { [bands]: number[] }
  *
  * System
  *   invoke<SystemStats>("system_stats", { want?: ("gpu" | "temp" | "net" | "disk")[] })
+ *   invoke<(SystemStats & { seq })[]>("system_watch", { id }) / ("system_unwatch", { id })  // history, then event "system" every 2 s
  *
  * Weather (Open-Meteo, no key)
  *   invoke<Place[]>("geocode", { query: string, lang: "en" | "es" })

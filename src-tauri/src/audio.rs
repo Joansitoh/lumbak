@@ -1,9 +1,12 @@
 //! System audio levels for the media "waves" view: WASAPI loopback of the default output.
-//! The capture thread starts on the first request and stops ~3 s after the last one. Every
-//! caller (each dock window, the settings preview) shares one FFT per batch of new samples.
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+//! The capture thread starts with the first watcher, pushes "media-levels" to each watching
+//! webview at the highest fps asked there, and stops ~3 s after the last one leaves. Every
+//! watcher (each dock window, the settings preview) shares one FFT per batch of new samples.
+use crate::watch::Watchers;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Webview};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 
@@ -23,18 +26,55 @@ struct Cache {
     mags: Vec<f32>,
 }
 static CACHE: Mutex<Cache> = Mutex::new(Cache { seq: u64::MAX, rate: 48000, mags: Vec::new() });
-static RUNNING: AtomicBool = AtomicBool::new(false);
-static LAST_ASK: AtomicU64 = AtomicU64::new(0);
+/// (fps, bands) per watcher.
+static WATCHERS: Watchers<(u32, usize)> = Watchers::new();
 
-fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
-}
-fn wanted() -> bool {
-    now_ms().saturating_sub(LAST_ASK.load(Relaxed)) < 3000
+/// The thread's view of the watchers: when each webview is next due, and when they all left.
+struct Push {
+    due: HashMap<String, Instant>,
+    idle: Option<Instant>,
 }
 
-/// Captures until nobody asks or the default output device changes (then the caller reopens).
-fn capture() -> windows::core::Result<()> {
+impl Push {
+    /// Pushes levels to every webview that's due; false once nobody has watched for 3 s.
+    fn tick(&mut self, app: &AppHandle) -> bool {
+        let subs = WATCHERS.list(app);
+        if subs.is_empty() {
+            return self.idle.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3) || !WATCHERS.done();
+        }
+        self.idle = None;
+        let now = Instant::now();
+        // Per webview: the fastest fps asked there, and every band count.
+        let mut by: BTreeMap<&str, (u32, Vec<usize>)> = BTreeMap::new();
+        for (label, _, (fps, bands)) in &subs {
+            let e = by.entry(label.as_str()).or_default();
+            e.0 = e.0.max(*fps);
+            e.1.push(*bands);
+        }
+        self.due.retain(|l, _| by.contains_key(l.as_str()));
+        for (label, (fps, bands)) in by {
+            let due = self.due.entry(label.into()).or_insert(now);
+            if *due > now {
+                continue;
+            }
+            // Keeps the average rate even though the loop wakes on a ~15 ms grid.
+            *due = (*due + Duration::from_secs(1) / fps).max(now - Duration::from_millis(50));
+            let levels: HashMap<usize, Vec<f32>> = bands.into_iter().map(|b| (b, spectrum_now(b))).collect();
+            _ = app.emit_to(label, "media-levels", levels);
+        }
+        true
+    }
+    /// Until the next webview is due, at most 15 ms (the capture buffer must be drained).
+    fn wait(&self) -> Duration {
+        let now = Instant::now();
+        let next = self.due.values().min().map_or(now + Duration::from_millis(15), |d| *d);
+        next.saturating_duration_since(now).clamp(Duration::from_millis(1), Duration::from_millis(15))
+    }
+}
+
+/// Captures until nobody watches (Ok(true)) or the default output device changes (Ok(false):
+/// the caller reopens).
+fn capture(app: &AppHandle, push: &mut Push) -> windows::core::Result<bool> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -52,12 +92,14 @@ fn capture() -> windows::core::Result<()> {
             let mut r = RING.lock().unwrap();
             *r = Ring { buf: vec![0.; N], pos: 0, rate, seq: r.seq + 1 };
         }
-        let mut ticks = 0u32;
-        while wanted() {
-            std::thread::sleep(Duration::from_millis(15));
-            ticks += 1;
-            if ticks % 130 == 0 && en.GetDefaultAudioEndpoint(eRender, eConsole)?.GetId()?.to_string()? != id {
-                return Ok(());
+        let mut checked = Instant::now();
+        let stop = loop {
+            std::thread::sleep(push.wait());
+            if checked.elapsed() > Duration::from_secs(2) {
+                checked = Instant::now();
+                if en.GetDefaultAudioEndpoint(eRender, eConsole)?.GetId()?.to_string()? != id {
+                    break false;
+                }
             }
             while cap.GetNextPacketSize()? > 0 {
                 let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0u32, 0u32);
@@ -76,20 +118,31 @@ fn capture() -> windows::core::Result<()> {
                 drop(r);
                 cap.ReleaseBuffer(frames)?;
             }
-        }
+            if !push.tick(app) {
+                break true;
+            }
+        };
         let _ = client.Stop();
-        Ok(())
+        Ok(stop)
     }
 }
 
-fn run() {
-    while wanted() {
-        if capture().is_err() {
-            std::thread::sleep(Duration::from_secs(1));
+fn run(app: AppHandle) {
+    let mut push = Push { due: HashMap::new(), idle: None };
+    loop {
+        match capture(&app, &mut push) {
+            Ok(true) => break,
+            Ok(false) => {}
+            // No device (or it went away): nothing is pushed, the views settle down. Retry.
+            Err(_) => {
+                std::thread::sleep(Duration::from_secs(1));
+                if WATCHERS.list(&app).is_empty() && WATCHERS.done() {
+                    break;
+                }
+            }
         }
     }
     RING.lock().unwrap().buf.clear();
-    RUNNING.store(false, Relaxed);
 }
 
 /// Hann window of N and the FFT twiddles e^(-2πik/N) for k < N/2, computed once.
@@ -176,14 +229,26 @@ fn levels(mags: &[f32], rate: u32, bands: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Start pushing "media-levels" ({bands: levels}) to this webview (`id`: unique in its page).
 #[tauri::command]
-pub async fn media_levels(bands: usize) -> Vec<f32> {
-    LAST_ASK.store(now_ms(), Relaxed);
-    if !RUNNING.swap(true, Relaxed) {
-        std::thread::spawn(run);
+pub fn media_levels_watch(app: AppHandle, webview: Webview, id: u32, fps: u32, bands: usize) {
+    if WATCHERS.add(webview.label(), id, (fps.clamp(1, 60), bands.clamp(1, 128))) {
+        std::thread::spawn(move || run(app));
     }
-    let bands = bands.clamp(1, 128);
-    // Held through the FFT so concurrent callers wait for it and reuse it; RING only for the copy.
+}
+
+#[tauri::command]
+pub fn media_levels_unwatch(webview: Webview, id: u32) {
+    WATCHERS.remove(webview.label(), id);
+}
+
+pub fn forget(label: &str) {
+    WATCHERS.forget(label);
+}
+
+/// `bands` levels of the ring as it is now; the FFT is redone only when new samples came in.
+fn spectrum_now(bands: usize) -> Vec<f32> {
+    // RING is held only for the copy.
     let mut c = CACHE.lock().unwrap();
     let fresh = {
         let r = RING.lock().unwrap();

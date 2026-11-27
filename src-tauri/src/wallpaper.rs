@@ -2,7 +2,14 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
-use std::{fs, path::PathBuf, time::UNIX_EPOCH};
+use std::{fs, path::PathBuf, sync::Once, time::{Duration, UNIX_EPOCH}};
+use tauri::{AppHandle, Emitter};
+use windows::Win32::Storage::FileSystem::{
+    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification,
+};
+use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+use windows::Win32::Foundation::WAIT_OBJECT_0;
+use windows::core::HSTRING;
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
@@ -35,9 +42,34 @@ fn current_path() -> Option<PathBuf> {
     t.is_file().then_some(t)
 }
 
+/// Emits "wallpaper" when it may have changed. Windows rewrites its TranscodedWallpaper copy on
+/// every change (picture, slideshow, Spotlight), so watching that folder covers them all.
+/// ponytail: editing the picture file in place (same path) isn't seen; set it again to refresh.
+fn watch(app: AppHandle) {
+    let Ok(appdata) = std::env::var("APPDATA") else { return };
+    let dir = HSTRING::from(PathBuf::from(appdata).join(r"Microsoft\Windows\Themes").as_os_str());
+    std::thread::spawn(move || unsafe {
+        let Ok(h) = FindFirstChangeNotificationW(&dir, false, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE)
+        else {
+            return;
+        };
+        while WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0 {
+            // Windows writes it in steps: let it finish (the docks skip unchanged keys anyway).
+            std::thread::sleep(Duration::from_millis(500));
+            if FindNextChangeNotification(h).is_err() {
+                return;
+            }
+            _ = app.emit("wallpaper", ());
+        }
+    });
+}
+
 /// Returns `None` when there's no image wallpaper or it hasn't changed since `since`.
+/// The first call starts the "wallpaper" change events.
 #[tauri::command]
-pub fn wallpaper(since: String) -> Option<Wallpaper> {
+pub fn wallpaper(app: AppHandle, since: String) -> Option<Wallpaper> {
+    static WATCH: Once = Once::new();
+    WATCH.call_once(|| watch(app));
     let path = current_path()?;
     let mtime = fs::metadata(&path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     let key = format!("{}|{}", path.display(), mtime.as_millis());

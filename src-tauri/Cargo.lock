@@ -1910,7 +1910,9 @@ dependencies = [
  "tauri",
  "tauri-build",
  "ureq",
+ "webview2-com",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

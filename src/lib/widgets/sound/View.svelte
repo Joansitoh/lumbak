@@ -8,7 +8,7 @@
   import type { SoundOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import Range from "../shared/Range.svelte";
-  import { poll } from "../shared/util";
+  import { onEvent, poll } from "../shared/util";
 
   type Sound = {
     volume: number;
@@ -29,9 +29,24 @@
     if (!next || performance.now() < busyUntil) return;
     s = details || !s ? next : { ...next, devices: s.devices, apps: s.apps };
   }
+  // Rust pushes "sound" (volume, mutes) on every change. Devices and apps have no events here:
+  // ponytail: polled at 1 s while the popover is up; per-session COM events if that ever matters.
+  let late: ReturnType<typeof setTimeout> | undefined;
+  function pushed(next: Sound) {
+    clearTimeout(late);
+    const wait = busyUntil - performance.now();
+    // Just changed something: a push for an older value would move the slider back, so only the
+    // latest is applied, once the change has settled.
+    if (wait > 0) late = setTimeout(() => pushed(next), wait);
+    else s = s ? { ...next, devices: s.devices, apps: s.apps } : next;
+  }
   $effect(() => {
-    const details = over;
-    return poll(() => load(details), details ? 1000 : 2000, preview);
+    const off = onEvent<Sound>("sound", pushed);
+    return () => (off(), clearTimeout(late));
+  });
+  $effect(() => {
+    if (over) return poll(() => load(true), 1000, preview);
+    load(false);
   });
 
   function set(target: "output" | "mic" | "app", change: { volume?: number; muted?: boolean }, app?: string) {

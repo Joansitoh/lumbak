@@ -10,24 +10,38 @@
   import Ring from "../shared/Ring.svelte";
   import Bar from "../shared/Bar.svelte";
   import Waves from "./Waves.svelte";
-  import { poll } from "../shared/util";
+  import { onEvent, poll } from "../shared/util";
 
   let { opts, iconSize, top, preview = false }: ViewProps<MediaOpts> = $props();
 
   let m = $state<MediaNow | null>(null);
-  const refresh = async () => {
-    try {
-      m = (await invoke<MediaNow | null>("media_now")) ?? null;
-    } catch {
-      m = null;
-    }
-  };
-  $effect(() => poll(refresh, 1000));
+  let at = 0; // when m.position was right
+  const set = (v: MediaNow | null) => ((m = v), (at = performance.now()));
+  const refresh = () => invoke<MediaNow | null>("media_now").then((v) => set(v ?? null), () => set(null));
+  // Rust pushes "media" on every change (media.rs watch): one ask to start, then only events.
+  $effect(() => {
+    refresh();
+    return onEvent<MediaNow | null>("media", set);
+  });
+
+  // The position moves on locally while playing: re-rendered every second, nothing fetched.
+  let tick = $state(0);
+  $effect(() => {
+    if (m?.playing && m.duration) return poll(() => (tick = performance.now()), 1000);
+  });
+  const posAt = (t: number) =>
+    m?.position == null ? null : m.playing ? Math.min(m.duration ?? Infinity, m.position + Math.max(0, t - at) / 1000) : m.position;
+  const pos = $derived(posAt(tick));
 
   async function act(action: "play_pause" | "next" | "previous" | "seek", position?: number) {
     if (preview) return;
-    if (m && action === "play_pause") m.playing = !m.playing; // optimistic
-    if (m && action === "seek") m.position = position!;
+    if (m && action === "play_pause") {
+      // optimistic; keep the position where it got to
+      m.position = posAt(performance.now());
+      at = performance.now();
+      m.playing = !m.playing;
+    }
+    if (m && action === "seek") (m.position = position!), (at = performance.now());
     await invoke("media_control", { action, position }).catch(() => {});
     setTimeout(refresh, 250);
   }
@@ -38,7 +52,7 @@
     act("seek", Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * m.duration);
   }
 
-  const pct = $derived(m?.duration && m.position != null ? (m.position / m.duration) * 100 : 0);
+  const pct = $derived(m?.duration && pos != null ? (pos / m.duration) * 100 : 0);
   const track = $derived(m ? `${m.title}\u0000${m.artist}` : "");
   const sub = $derived(m ? [m.artist, opts.showApp ? m.app : ""].filter(Boolean).join(" · ") : "");
   const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
@@ -193,7 +207,7 @@
         {#if v.on && v.popover}<div class="viz">{@render viz(276, 28, "#fff")}</div>{/if}
         {#if m.duration}
           <div class="progress">
-            <span>{clock(m.position ?? 0)}</span>
+            <span>{clock(pos ?? 0)}</span>
             <button class="seek" aria-label={t("media.seek")} onclick={seek}><Bar value={pct} color="#fff" width="auto" height={4} /></button>
             <span>{clock(m.duration)}</span>
           </div>

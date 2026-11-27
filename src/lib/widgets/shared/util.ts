@@ -1,4 +1,5 @@
 // Small helpers shared by the widget types.
+import { listen } from "@tauri-apps/api/event";
 import { register, t, lang } from "$lib/i18n.svelte";
 
 register("widget", {
@@ -31,25 +32,45 @@ export function untilText(at: number, now = Date.now()): string {
   return t("widget.m", { m });
 }
 
-/** Run `fn` now and every `ms` (×5 in a widget preview); returns the cleanup (use as the return of an
- *  $effect). Paused while the page is hidden, and runs again as soon as it's visible. */
-export function poll(fn: () => unknown, ms: number, preview = false): () => void {
-  const every = preview ? ms * 5 : ms;
-  let id: ReturnType<typeof setInterval> | undefined;
+/** Run `start` while the page is visible (again each time it shows); the cleanup it returns runs
+ *  when it hides. Returns the cleanup (use as the return of an $effect). */
+export function whileVisible(start: () => (() => void) | void): () => void {
+  let stop: (() => void) | undefined;
   const sync = () => {
-    clearInterval(id);
-    id = undefined;
-    if (document.hidden) return;
-    fn();
-    id = setInterval(fn, every);
+    stop?.();
+    stop = document.hidden ? undefined : (start() as (() => void) | undefined);
   };
   sync();
   document.addEventListener("visibilitychange", sync);
   return () => {
-    clearInterval(id);
     document.removeEventListener("visibilitychange", sync);
+    stop?.();
   };
 }
+
+/** Run `fn` now and every `ms` (×5 in a widget preview); returns the cleanup (use as the return of an
+ *  $effect). Paused while the page is hidden, and runs again as soon as it's visible. */
+export function poll(fn: () => unknown, ms: number, preview = false): () => void {
+  return whileVisible(() => {
+    fn();
+    const id = setInterval(fn, preview ? ms * 5 : ms);
+    return () => clearInterval(id);
+  });
+}
+
+/** Listen to a Rust event; returns the unlisten, safe to call before `listen` has resolved. */
+export function onEvent<T>(event: string, fn: (payload: T) => void): () => void {
+  let dead = false;
+  const off = listen<T>(event, (e) => dead || fn(e.payload));
+  return () => {
+    dead = true;
+    off.then((f) => f(), () => {});
+  };
+}
+
+/** Subscription ids for the `*_watch` commands: unique within this page. */
+let ids = 0;
+export const nextId = () => ++ids;
 
 /** Locale for Intl formatting: the system's when it matches the UI language, else the UI language. */
 export const locale = () => (navigator.language.toLowerCase().startsWith(lang()) ? navigator.language : lang());

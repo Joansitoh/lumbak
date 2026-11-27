@@ -11,7 +11,7 @@
   import { closeMenu, showMenu, type MenuItem } from "$lib/menu";
   import { widgetDef, cardKey, cardOf, joinCard, leaveCard, moveInCard } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
-  import { poll as every } from "$lib/widgets/shared/util";
+  import { poll as every, onEvent, whileVisible } from "$lib/widgets/shared/util";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
   import { emitTo, listen } from "@tauri-apps/api/event";
@@ -273,7 +273,7 @@
   function glassy(el: HTMLElement) {
     const canvas = document.createElement("canvas");
     el.prepend(canvas);
-    const s = { el, glass: createGlass(canvas) };
+    const s = { el: canvas, glass: createGlass(canvas) }; // the canvas, not the bubble: it outgrows it while magnifying
     surfaces.add(s);
     requestAnimationFrame(() => frame?.());
     return { destroy: () => void surfaces.delete(s) };
@@ -339,7 +339,41 @@
     scales = next.every((v) => v === 1) ? [] : next;
     offsets = scales.length ? nextOffsets : [];
     if (!scales.length) lastX = null;
+    growBubbles(next, nextOffsets);
     if (moving) raf = requestAnimationFrame(step);
+  }
+
+  /** The glass of a bubble with magnified tiles grows to hold them: by the tallest icon's growth
+   *  away from the screen edge, and sideways past its ends (up to half the gap to a neighbour, or
+   *  the window edge). Only the canvas and the hit area grow (CSS vars --gl/--gr/--gv), never the
+   *  layout, so nothing the magnification measures moves. Redraws the glass in this same frame. */
+  function growBubbles(s: number[], o: number[]) {
+    const m = 14 + (tile - cfg.iconSize) / 2; // .bubble padding + icon inset: what an end icon keeps at rest
+    const need = new Map<Element, number[]>(); // bubble -> [left, right, vertical] overflow
+    tiles.filter(Boolean).forEach((t, i) => {
+      const k = s[i] ?? 1;
+      if (k === 1) return;
+      const b = t.parentElement!;
+      const c = t.offsetLeft + tile / 2 + (o[i] ?? 0); // icon centre in the bubble
+      const half = (cfg.iconSize * k) / 2;
+      const [l, r, v] = need.get(b) ?? [0, 0, 0];
+      need.set(b, [Math.max(l, m - c + half), Math.max(r, c + half + m - b.offsetWidth), Math.max(v, cfg.iconSize * (k - 1))]);
+    });
+    const x0 = dock.getBoundingClientRect().left;
+    const bs = ([...dock.children] as HTMLElement[]).filter((b) => b.offsetWidth);
+    let redraw = false;
+    bs.forEach((b, j) => {
+      const [l, r, v] = need.get(b) ?? [0, 0, 0];
+      const [p, n] = [bs[j - 1], bs[j + 1]];
+      const roomL = p ? (b.offsetLeft - p.offsetLeft - p.offsetWidth) / 2 - 2 : x0 + b.offsetLeft - 4;
+      const roomR = n ? (n.offsetLeft - b.offsetLeft - b.offsetWidth) / 2 - 2 : innerWidth - x0 - b.offsetLeft - b.offsetWidth - 4;
+      const g = [Math.min(l, roomL), Math.min(r, roomR), v].map((x) => `${Math.max(0, Math.round(x))}px`);
+      const vars = ["--gl", "--gr", "--gv"];
+      if (vars.every((name, k) => b.style.getPropertyValue(name) === g[k])) return;
+      vars.forEach((name, k) => b.style.setProperty(name, g[k]));
+      redraw = true;
+    });
+    if (redraw) frame?.();
   }
   function animate(to: number | null, y = pointerY) {
     pointerX = to;
@@ -357,6 +391,7 @@
       scales = [];
       offsets = [];
       lastX = null;
+      growBubbles([], []);
     } else {
       animate(null);
     }
@@ -898,7 +933,8 @@
       if (next.join("\n") !== layout.join("\n")) layout = next;
     };
     const loadTray = async () => (tray = await invoke<TrayItem[]>("tray_icons"));
-    // Rust emits "tray" on every icon change; the slow poll drops icons of apps that died.
+    // Rust emits "tray" on every icon change; the slow poll only drops icons of apps that died
+    // without removing them (nothing reports that).
     const unlistenTray = listen("tray", loadTray);
     // Focus changes come from Rust right away; the poll catches up on the rest.
     const unlistenFg = listen<number>("foreground", (e) => {
@@ -908,8 +944,13 @@
     // Rust emits "windows" on window events (apps.rs watch_fullscreen): the slow poll is only a
     // fallback for what no event covers (a window snapped to another monitor with the keyboard).
     const unlistenWins = listen("windows", poll);
-    // Run now and every few seconds, paused while this window is hidden.
-    const timers = [every(poll, 5000), every(loadWallpaper, 5000), every(loadTray, 10000)];
+    // Run now and every few seconds, paused while this window is hidden. The wallpaper has no poll:
+    // Rust emits "wallpaper" when it may have changed, and it's checked again on showing.
+    const timers = [
+      every(poll, 5000),
+      whileVisible(() => (loadWallpaper(), onEvent("wallpaper", loadWallpaper))),
+      every(loadTray, 60000),
+    ];
 
     // Settings and every dock (one per monitor) share localStorage: follow each other's changes.
     const onStorage = (e: StorageEvent) => {
@@ -1219,6 +1260,7 @@
     gap: 4px;
     padding: 0 14px;
     border-radius: var(--r);
+    isolation: isolate; /* its glass and hit area (z-index -1) stay inside it, under its content */
   }
   /* Widgets embedded by the tray (the clock): a little room before the bubble's edge. */
   .widget.tray-widget {
@@ -1269,13 +1311,27 @@
   }
 
   /* Created by the glassy action, so not scoped. */
-  .bubble > :global(canvas) {
+  /* Magnified icons grow the glass (--gl/--gr sideways, --gv away from the screen edge, set by
+     growBubbles), and the hit area with it so the pointer stays "on the bar" over it. */
+  .bubble > :global(canvas),
+  .bubble::before {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    left: calc(-1 * var(--gl, 0px));
+    bottom: 0;
+    width: calc(100% + var(--gl, 0px) + var(--gr, 0px));
+    height: calc(100% + var(--gv, 0px));
     z-index: -1;
+  }
+  .top .bubble > :global(canvas),
+  .top .bubble::before {
+    top: 0;
+    bottom: auto;
+  }
+  .bubble > :global(canvas) {
     pointer-events: none;
+  }
+  .bubble::before {
+    content: "";
   }
 
   /* A tile's box never changes (the bar doesn't resize): it slides by its offset (JS) while the

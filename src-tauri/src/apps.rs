@@ -212,7 +212,24 @@ pub fn webview_visible(app: &tauri::AppHandle, hwnd: HWND, visible: bool) {
     use tauri::Manager;
     for w in app.webview_windows().values() {
         if w.hwnd().is_ok_and(|h| h.0 as isize == hwnd.0 as isize) {
-            _ = w.with_webview(move |p| unsafe { _ = p.controller().SetIsVisible(visible) });
+            _ = w.with_webview(move |p| unsafe {
+                use webview2_com::Microsoft::Web::WebView2::Win32::{
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19,
+                };
+                use windows::core::Interface;
+                let c = p.controller();
+                // Hidden: let WebView2 trim the renderer's memory; back to normal before showing.
+                // Errors (runtime too old for ICoreWebView2_19) are ignored.
+                let level = if visible { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW };
+                let set = || c.CoreWebView2()?.cast::<ICoreWebView2_19>()?.SetMemoryUsageTargetLevel(level);
+                if visible {
+                    _ = set();
+                }
+                _ = c.SetIsVisible(visible);
+                if !visible {
+                    _ = set();
+                }
+            });
         }
     }
 }
