@@ -7,13 +7,19 @@ import Settings from "./Settings.svelte";
 export const METRICS = ["cpu", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"] as const;
 export type MetricKey = (typeof METRICS)[number];
 
+/** Cards (and the two footer lines) of the hover popover, in display order. */
+export const CARDS = ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery", "gpuName", "uptime"] as const;
+export type CardKey = (typeof CARDS)[number];
+
 export type SystemOpts = {
+  /** Shown in the hover popover; none = no popover. */
+  cards: CardKey[];
   /** Shown in the dock (in METRICS order). Unavailable ones (no battery, no sensor…) are skipped. */
   show: MetricKey[];
   format: "rings" | "bars" | "text";
 };
 
-const defaults = (): SystemOpts => ({ show: ["cpu", "ram", "gpu", "battery"], format: "rings" });
+const defaults = (): SystemOpts => ({ show: ["cpu", "ram", "gpu", "battery"], format: "rings", cards: [...CARDS] });
 
 export const system: WidgetDef<SystemOpts> = {
   type: "system",

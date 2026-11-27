@@ -104,11 +104,11 @@
       out.push({ key: "net", label: t("system.short.net"), value: `↓${n}`, unit: `${u}/s`, bar: (total / netPeak) * 100, color: "var(--accent, #4f9dff)", note: `↑${rate(s.netUp ?? 0)}` });
     }
     if (s.battery != null) tile("battery", s.battery, { color: batColor(s.battery), note: s.charging ? "⚡" : undefined });
-    return out;
+    return out.filter((x) => (opts.cards as string[]).includes(x.key));
   });
 </script>
 
-<Pop {top} {preview} {iconSize} width={318}>
+<Pop {top} preview={preview || !opts.cards.length} {iconSize} width={tiles.length > 2 || !s ? 318 : 230}>
   <div class="sys {opts.format}" class:idle={!s} style:--rows={Math.min(3, shown.length)}>
     {#each shown as m (m.key)}
       {#if opts.format === "rings"}
@@ -132,7 +132,7 @@
 
   {#snippet pop()}
     {#if s}
-      <div class="tiles">
+      <div class="tiles" style:--cols={Math.min(3, tiles.length)}>
         {#each tiles as tl (tl.key)}
           <div class="tl" title={tl.title}>
             <div class="tl-top">
@@ -145,8 +145,8 @@
         {/each}
       </div>
       <div class="foot">
-        {#if s.gpuName}<span class="gpu">{s.gpuName}</span>{/if}
-        <span>{t("system.uptime", { t: uptime(s.uptime) })}</span>
+        {#if s.gpuName && opts.cards.includes("gpuName")}<span class="gpu">{s.gpuName}</span>{/if}
+        {#if opts.cards.includes("uptime")}<span>{t("system.uptime", { t: uptime(s.uptime) })}</span>{/if}
       </div>
     {:else}
       <div class="foot">{t("widget.loading")}</div>
@@ -220,7 +220,7 @@
 
   .tiles {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(var(--cols), 1fr);
     gap: 6px;
   }
   .tl {
@@ -265,6 +265,10 @@
     font-size: 10.5px;
     font-weight: 500;
     opacity: 0.55;
+  }
+  .tiles:empty,
+  .foot:empty {
+    display: none;
   }
   .foot {
     display: flex;

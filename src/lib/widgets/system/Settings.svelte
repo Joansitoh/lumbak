@@ -3,7 +3,7 @@
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch, Segmented } from "$lib/ui";
   import type { SettingsProps, SystemStats } from "../types";
-  import { METRICS, type MetricKey, type SystemOpts } from "./index";
+  import { CARDS, METRICS, type CardKey, type MetricKey, type SystemOpts } from "./index";
 
   let { opts }: SettingsProps<SystemOpts> = $props();
 
@@ -23,6 +23,8 @@
 
   const toggle = (k: MetricKey, on: boolean) =>
     (opts.show = on ? [...opts.show.filter((x) => x !== k), k] : opts.show.filter((x) => x !== k));
+  const toggleCard = (k: CardKey, on: boolean) =>
+    (opts.cards = on ? [...opts.cards.filter((x) => x !== k), k] : opts.cards.filter((x) => x !== k));
 </script>
 
 <Group title={t("system.show")}>
@@ -30,6 +32,14 @@
     {@const why = missing(k)}
     <Row label={t(`system.metric.${k}`)} hint={why ?? undefined} disabled={!!why}>
       <Switch bind:checked={() => opts.show.includes(k), (on) => toggle(k, on)} disabled={!!why} />
+    </Row>
+  {/each}
+</Group>
+
+<Group title={t("system.cards")}>
+  {#each CARDS as k (k)}
+    <Row label={t(`system.card.${k}`)}>
+      <Switch bind:checked={() => opts.cards.includes(k), (on) => toggleCard(k, on)} />
     </Row>
   {/each}
 </Group>

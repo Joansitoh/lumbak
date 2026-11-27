@@ -5,8 +5,9 @@ import { clock } from "./clock";
 import { media } from "./media";
 import { weather } from "./weather";
 import { system } from "./system";
+import { sound } from "./sound";
 
-export const WIDGET_TYPES: WidgetDef[] = [ai, clock, media, weather, system];
+export const WIDGET_TYPES: WidgetDef[] = [ai, clock, media, weather, system, sound];
 
 export const widgetDef = (type: string) => WIDGET_TYPES.find((d) => d.type === type);
 

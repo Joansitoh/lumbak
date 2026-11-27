@@ -3,6 +3,7 @@ mod audio;
 mod menu;
 mod media;
 mod secrets;
+mod sound;
 mod system;
 mod weather;
 mod preview;
@@ -328,6 +329,9 @@ pub fn run() {
             media::media_now,
             media::media_control,
             audio::media_levels,
+            sound::sound_state,
+            sound::sound_set,
+            sound::sound_output,
             menu::menu_anchor,
             menu::menu_place,
             menu::menu_hide,
