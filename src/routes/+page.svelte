@@ -954,8 +954,11 @@
 {#snippet widget(w: WidgetInstance)}
   {@const def = widgetDef(w.type)}
   {#if def}
+    <!-- Memoized: the tray row is rebuilt on every tray update, and passing w.opts straight through
+         re-ran every widget's effects with it (they blanked and refetched: blinking). -->
+    {@const opts = w.opts}
     <div class="widget" class:tray-widget={w.place === "tray"} role="group" oncontextmenu={(e) => widgetMenu(e, w)}>
-      <def.View opts={w.opts} iconSize={cfg.iconSize} barHeight={barH} top={cfg.position === "top"} />
+      <def.View {opts} iconSize={cfg.iconSize} barHeight={barH} top={cfg.position === "top"} />
     </div>
   {/if}
 {/snippet}
