@@ -4,6 +4,9 @@
   ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --restore-taskbar'
 !macroend
 
+; An update runs the old uninstaller with /UPDATE: keep the user's autostart choice then.
 !macro NSIS_HOOK_POSTUNINSTALL
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "lumbak"
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "lumbak"
+  ${EndIf}
 !macroend

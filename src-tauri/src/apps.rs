@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
-use std::{collections::HashMap, sync::Mutex, thread, time::Duration};
+use std::{collections::HashMap, sync::{Condvar, Mutex}, thread, time::Duration};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -25,6 +25,8 @@ use windows::Win32::UI::Shell::{
     ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
+    CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE,
+    EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, PostMessageW, SW_HIDE, SW_MINIMIZE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
@@ -223,9 +225,26 @@ pub fn watch_start(app: tauri::AppHandle) {
         if START_OPEN.swap(open, Ordering::SeqCst) && !open {
             *START_CLOSED_AT.lock().unwrap() = Some(Instant::now());
         }
+        wake();
+    }
+    /// Windows appearing, closing, retitling, (un)minimizing, moving between monitors or desktops.
+    unsafe extern "system" fn on_change(_: HWINEVENTHOOK, _: u32, _: HWND, id_object: i32, id_child: i32, _: u32, _: u32) {
+        if id_object == OBJID_WINDOW.0 && id_child == CHILDID_SELF as i32 {
+            wake();
+        }
     }
     unsafe {
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_foreground), 0, 0, WINEVENT_OUTOFCONTEXT);
+        for (lo, hi) in [
+            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+            (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
+            (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
+            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+        ] {
+            // Not WINEVENT_SKIPOWNPROCESS: Settings has a dock icon too.
+            SetWinEventHook(lo, hi, None, Some(on_change), 0, 0, WINEVENT_OUTOFCONTEXT);
+        }
     }
 }
 
@@ -303,19 +322,49 @@ pub(crate) fn png_url(w: u32, h: u32, rgba: &[u8]) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(out)))
 }
 
-/// Hide the dock while a fullscreen app (game, video) is in front on its monitor.
-/// ponytail: 500 ms poll, swap for an EVENT_SYSTEM_FOREGROUND hook if the delay shows.
+/// Docks and whether each is hidden for a fullscreen app.
+static DOCKS: Mutex<Vec<(isize, bool)>> = Mutex::new(Vec::new());
+/// Set by the window-event hooks (watch_start); wakes the watcher thread.
+static DIRTY: Mutex<bool> = Mutex::new(false);
+static WAKE: Condvar = Condvar::new();
+
+fn wake() {
+    *DIRTY.lock().unwrap() = true;
+    WAKE.notify_one();
+}
+
+/// Hide the dock while a fullscreen app (game, video) is in front on its monitor, and tell the
+/// docks when the window list changed ("windows") so they don't have to poll it.
+/// One thread for all docks, asleep until a window event (or the 1 s fallback, for browser F11,
+/// which only moves a window: LOCATIONCHANGE fires on every mouse move, too costly to hook).
 pub fn watch_fullscreen(dock: isize) {
-    thread::spawn(move || {
-        let dock = HWND(dock as _);
-        let mut hidden = false;
+    let mut docks = DOCKS.lock().unwrap();
+    docks.push((dock, false));
+    if docks.len() > 1 {
+        return;
+    }
+    thread::spawn(|| {
         loop {
-            let full = unsafe { fullscreen_in_front(dock) };
-            if full != hidden {
-                hidden = full;
-                unsafe { _ = ShowWindow(dock, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+            let dirty = DIRTY.lock().unwrap();
+            let (mut dirty, _) = WAKE.wait_timeout_while(dirty, Duration::from_secs(1), |d| !*d).unwrap();
+            let changed = std::mem::take(&mut *dirty);
+            drop(dirty);
+            for (dock, hidden) in DOCKS.lock().unwrap().iter_mut() {
+                let h = HWND(*dock as _);
+                let full = unsafe { fullscreen_in_front(h) };
+                if full != *hidden {
+                    *hidden = full;
+                    unsafe { _ = ShowWindow(h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+                }
             }
-            thread::sleep(Duration::from_millis(500));
+            if changed && let Some(app) = APP.get() {
+                use tauri::Emitter;
+                _ = app.emit("windows", ());
+            }
+            // Coalesce bursts: opening a window fires a dozen events, some apps retitle constantly.
+            if changed {
+                thread::sleep(Duration::from_millis(200));
+            }
         }
     });
 }

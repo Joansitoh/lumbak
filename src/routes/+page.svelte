@@ -9,7 +9,7 @@
   import { loadSettings, patch, saveSettings, withStyle } from "$lib/settings";
   import { setLang, t } from "$lib/i18n.svelte";
   import { closeMenu, showMenu, type MenuItem } from "$lib/menu";
-  import { widgetDef } from "$lib/widgets";
+  import { widgetDef, cardKey, cardOf, joinCard, leaveCard, moveInCard } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
@@ -110,8 +110,6 @@
   $effect(() => setLang(cfg.lang));
 
   // ---- Bubbles: the main bar plus whatever the user split off, around it in their order. ----
-  /** A bubble widget's card: shared by its group ("g:<group>"), or its own ("w:<id>"). */
-  const cardKey = (w: WidgetInstance) => (w.group ? `g:${w.group}` : `w:${w.id}`);
   const bubbles = $derived.by(() => {
     const present = [
       "main",
@@ -119,7 +117,7 @@
       ...(cfg.splitTray ? ["tray"] : []),
       ...new Set(cfg.widgets.filter((w) => w.place === "bubble" && widgetDef(w.type)).map(cardKey)),
     ];
-    const out = cfg.bubbleOrder.filter((k) => present.includes(k));
+    const out = [...new Set(cfg.bubbleOrder)].filter((k) => present.includes(k));
     for (const k of present) {
       if (out.includes(k)) continue;
       if (k === "start") out.unshift(k); // new ones: Start on the left, widgets right after the bar
@@ -135,6 +133,8 @@
   let liveOrder = $state<string[] | null>(null);
   const order = $derived(liveOrder ?? bubbles);
   let bubbleMoved = false; // swallow the click that ends a drag
+  let mergeInto = $state<string | null>(null); // widget card the dragged one would join if dropped now
+  const isCard = (k: string) => k.startsWith("w:") || k.startsWith("g:");
 
   function bubbleDown(e: PointerEvent, key: string) {
     if (key === "main" || e.button !== 0 || (e.target as Element).closest(".tray-pin, .tray")) return;
@@ -156,6 +156,18 @@
     const center = x - d.grab + d.el.offsetWidth / 2;
     const els = new Map([...dock.querySelectorAll<HTMLElement>(".bubble")].map((b) => [b.dataset.key, b]));
     const others = liveOrder!.filter((k) => k !== d.key);
+    // Held over the middle of another widget card = join it; nearer its edges = reorder.
+    mergeInto =
+      (isCard(d.key) &&
+        others.find((k) => {
+          const b = els.get(k)!;
+          return isCard(k) && Math.abs(center - b.offsetLeft - b.offsetWidth / 2) < b.offsetWidth * 0.3;
+        })) ||
+      null;
+    if (mergeInto) {
+      d.dx = x - d.grab - d.el.offsetLeft;
+      return glassFor(250);
+    }
     let i = others.findIndex((k) => {
       const b = els.get(k)!;
       return center < b.offsetLeft + b.offsetWidth / 2;
@@ -174,12 +186,18 @@
     bubbleDrag = null;
     if (d?.moved) {
       cfg.bubbleOrder = liveOrder!;
+      if (mergeInto) {
+        const inCard = (k: string) => cfg.widgets.filter((w) => w.place === "bubble" && cardKey(w) === k);
+        const target = inCard(mergeInto)[0];
+        if (target) for (const w of inCard(d.key)) joinCard(cfg, w, target);
+      }
       saveSettings($state.snapshot(cfg));
       bubbleMoved = true;
       setTimeout(() => (bubbleMoved = false));
       glassFor(300); // the bubble glides home
     }
     liveOrder = null;
+    mergeInto = null;
   }
   /** Redraw the glass every frame for a while (bubbles moving around). */
   let glassUntil = 0;
@@ -624,10 +642,19 @@
   function widgetMenu(e: MouseEvent, w: WidgetInstance) {
     const def = widgetDef(w.type);
     if (!def) return;
-    const setWidgets = (widgets: WidgetInstance[]) => {
-      cfg.widgets = widgets;
+    const change = (fn: () => unknown) => () => {
+      fn();
       saveSettings($state.snapshot(cfg));
     };
+    const card = cardOf(cfg, w);
+    const at = card.indexOf(w);
+    // Every other card (or lone widget) this one could join.
+    const targets = new Map(
+      cfg.widgets
+        .filter((x) => !card.includes(x) && widgetDef(x.type))
+        .map((x) => [x.place === "bubble" ? cardKey(x) : x.id, x]),
+    );
+    const names = (x: WidgetInstance) => cardOf(cfg, x).map((m) => t(widgetDef(m.type)?.nameKey ?? m.type)).join(" + ");
     showMenu(
       e,
       [
@@ -638,12 +665,24 @@
           choices: (["dock", "bubble", "tray"] as const).map((place) => ({
             label: t(`menu.place.${place}`),
             on: w.place === place,
-            action: () => setWidgets(cfg.widgets.map((x) => (x.id === w.id ? { ...x, place } : x))),
+            action: change(() => (w.place = place)),
           })),
         },
+        { sep: true },
+        ...(card.length > 1
+          ? [
+              ...(at > 0 ? [{ label: t("menu.moveLeft"), action: change(() => moveInCard(cfg, w, -1)) }] : []),
+              ...(at < card.length - 1 ? [{ label: t("menu.moveRight"), action: change(() => moveInCard(cfg, w, 1)) }] : []),
+              { label: t("menu.leaveCard"), icon: "unpin", action: change(() => leaveCard(cfg, w)) } as MenuItem,
+            ]
+          : []),
+        ...[...targets.values()].map(
+          (x): MenuItem => ({ label: t("menu.joinWith", { name: names(x) }), icon: "plus", action: change(() => joinCard(cfg, w, x)) }),
+        ),
+        { sep: true },
         { label: t("menu.addWidget"), icon: "plus", action: () => settingsAt("widgets") },
         { sep: true },
-        { label: t("menu.removeWidget"), icon: "trash", danger: true, action: () => setWidgets(cfg.widgets.filter((x) => x.id !== w.id)) },
+        { label: t("menu.removeWidget"), icon: "trash", danger: true, action: change(() => cfg.widgets.splice(cfg.widgets.indexOf(w), 1)) },
       ],
       up,
     );
@@ -731,7 +770,6 @@
       img.src = w.data;
     }
 
-    // ponytail: polling; switch to Rust-pushed events (WinEvent hooks, WM_SETTINGCHANGE) if it costs.
     const poll = async () => {
       const s = await invoke<{ windows: Win[]; active: number }>("list_windows");
       // Optionally only the windows on this dock's monitor (pinned apps show everywhere).
@@ -769,7 +807,10 @@
       active = e.payload;
       poll();
     });
-    const timers = [setInterval(poll, 700), setInterval(loadWallpaper, 5000), setInterval(loadTray, 10000)];
+    // Rust emits "windows" on window events (apps.rs watch_fullscreen): the slow poll is only a
+    // fallback for what no event covers (a window snapped to another monitor with the keyboard).
+    const unlistenWins = listen("windows", poll);
+    const timers = [setInterval(poll, 5000), setInterval(loadWallpaper, 5000), setInterval(loadTray, 10000)];
 
     // Settings and every dock (one per monitor) share localStorage: follow each other's changes.
     const onStorage = (e: StorageEvent) => {
@@ -794,6 +835,7 @@
       timers.forEach(clearInterval);
       unlistenTray.then((f) => f());
       unlistenFg.then((f) => f());
+      unlistenWins.then((f) => f());
       removeEventListener("storage", onStorage);
       ro.disconnect();
       unlisten.forEach((p) => p.then((f) => f()));
@@ -979,6 +1021,7 @@
         role="group"
         class:main-bubble={key === "main"}
         class:moving
+        class:merge={mergeInto === key}
         data-key={key}
         use:glassy
         animate:flip={{ duration: moving ? 0 : 180 }}
@@ -1080,6 +1123,14 @@
   .bubble.moving {
     z-index: 2;
     filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.3));
+  }
+  .bubble.merge {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* The dragged card sits right over its target: see through it. */
+  .dock:has(.merge) .bubble.moving {
+    opacity: 0.5;
   }
   .full .main-bubble {
     flex: 1;

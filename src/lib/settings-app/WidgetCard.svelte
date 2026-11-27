@@ -2,7 +2,7 @@
   import { slide } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import { Button, Group, Row, Segmented, Select } from "$lib/ui";
-  import { widgetDef } from "$lib/widgets";
+  import { cardKey, cardOf, joinCard, leaveCard, widgetDef } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Icon from "./Icon.svelte";
   import { cfg, ms } from "./state.svelte";
@@ -28,14 +28,24 @@
   const def = $derived(widgetDef(w.type));
   const PREVIEW_ICON = 30;
 
-  // Cards the bubble widgets are grouped in, numbered by first appearance.
-  const groups = $derived([...new Set(cfg.widgets.filter((x) => x.place === "bubble" && x.group).map((x) => x.group!))]);
+  // "Together with": the other bubble cards this widget can share, by the names inside them.
+  const nameOf = (x: WidgetInstance) => t(widgetDef(x.type)?.nameKey ?? x.type);
+  const mates = $derived(cardOf(cfg, w).filter((x) => x.id !== w.id));
+  const others = $derived([
+    ...new Map(
+      cfg.widgets.filter((x) => x.place === "bubble" && x.id !== w.id && !mates.includes(x)).map((x) => [cardKey(x), x]),
+    ).values(),
+  ]);
   const cardOpts = $derived([
     { value: "", label: t("app.widgets.card.own") },
-    ...groups.map((g, i) => ({ value: g, label: t("app.widgets.card.group", { n: i + 1 }) })),
-    { value: "+", label: t("app.widgets.card.new") },
+    ...(mates.length ? [{ value: "=", label: mates.map(nameOf).join(" + ") }] : []),
+    ...others.map((x) => ({ value: x.id, label: cardOf(cfg, x).map(nameOf).join(" + ") })),
   ]);
-  const setCard = (v: string) => (w.group = v === "+" ? `g${Date.now().toString(36)}` : v || undefined);
+  function setCard(v: string) {
+    const target = others.find((x) => x.id === v);
+    if (target) joinCard(cfg, w, target);
+    else if (!v) leaveCard(cfg, w);
+  }
 </script>
 
 {#if def}
@@ -91,9 +101,9 @@
                 ]}
               />
             </Row>
-            {#if w.place === "bubble"}
+            {#if w.place === "bubble" && cardOpts.length > 1}
               <Row label={t("app.widgets.card")} hint={t("app.widgets.card.hint")}>
-                <Select bind:value={() => w.group ?? "", setCard} options={cardOpts} />
+                <Select bind:value={() => (mates.length ? "=" : ""), setCard} options={cardOpts} />
               </Row>
             {/if}
           </Group>
