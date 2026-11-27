@@ -660,6 +660,38 @@
     saveSettings($state.snapshot(cfg));
   }
 
+  /** Pill (null), full width or spread: mutually exclusive. */
+  function setShape(shape: "fullWidth" | "spread" | null) {
+    cfg.fullWidth = shape === "fullWidth";
+    set("spread", shape === "spread");
+  }
+
+  // Spread: auto margins centre the main bar between its neighbours; this shifts it by half the
+  // difference of the two sides so it sits at the exact centre (never over a neighbour).
+  let spreadShift = $state(0);
+  function measureSpread() {
+    const main = dock?.querySelector<HTMLElement>(":scope > .main-bubble");
+    if (!main) return;
+    const bs = [...dock.querySelectorAll<HTMLElement>(":scope > .bubble")];
+    const i = bs.indexOf(main);
+    const side = (list: HTMLElement[]) => list.reduce((s, b) => s + b.offsetWidth + 8, 0); // + .dock gap
+    const [l, r] = [side(bs.slice(0, i)), side(bs.slice(i + 1))];
+    const room = Math.max(0, (dock.clientWidth - l - r - main.offsetWidth) / 2);
+    const next = Math.round(Math.max(-room, Math.min(room, (r - l) / 2)));
+    if (next !== spreadShift) {
+      spreadShift = next;
+      tick().then(() => frame?.());
+    }
+  }
+  $effect(() => {
+    void order; // re-observe when bubbles come and go
+    if (!cfg.spread || !dock) return void (spreadShift = 0);
+    const ro = new ResizeObserver(measureSpread);
+    ro.observe(dock);
+    for (const b of dock.querySelectorAll(":scope > .bubble")) ro.observe(b);
+    return () => ro.disconnect();
+  });
+
   function dockMenu(e: MouseEvent) {
     showMenu(
       e,
@@ -688,7 +720,8 @@
             },
           })),
         },
-        { label: t("menu.fullWidth"), icon: "width", checked: cfg.fullWidth, action: () => set("fullWidth", !cfg.fullWidth) },
+        { label: t("menu.fullWidth"), icon: "width", checked: cfg.fullWidth, action: () => setShape(cfg.fullWidth ? null : "fullWidth") },
+        { label: t("menu.spread"), icon: "spread", checked: cfg.spread, action: () => setShape(cfg.spread ? null : "spread") },
         { label: t("menu.magnify"), icon: "magnify", checked: cfg.magnify, action: () => set("magnify", !cfg.magnify) },
         { sep: true },
         { label: t("menu.quit"), icon: "power", danger: true, action: () => invoke("quit") },
@@ -782,7 +815,7 @@
   }
   $effect(() => {
     // Re-layout when any geometry setting changes.
-    [barH, padY, cfg.position, cfg.fullWidth];
+    [barH, padY, cfg.position, cfg.fullWidth, cfg.spread];
     scheduleResize();
   });
   $effect(() => {
@@ -1085,7 +1118,8 @@
     style:--accent={cfg.accent}
     style:height="{barH}px"
     class:full={cfg.fullWidth}
-    style:width={cfg.fullWidth ? `${monitorWidth - 2 * EDGE_GAP}px` : null}
+    class:spread={cfg.spread}
+    style:width={cfg.fullWidth || cfg.spread ? `${monitorWidth - 2 * EDGE_GAP}px` : null}
     oncontextmenu={dockMenu}
     onpointerdowncapture={() => {
       closeMenu();
@@ -1107,6 +1141,7 @@
         use:glassy
         animate:flip={{ duration: moving ? 0 : 180 }}
         style:translate={moving ? `${bubbleDrag!.dx}px 0` : null}
+        style:--shift={key === "main" && spreadShift ? `${spreadShift}px` : null}
         onpointerdown={(e) => bubbleDown(e, key)}
         onpointermove={bubbleMove}
         onpointerup={bubbleUp}
@@ -1215,6 +1250,12 @@
   }
   .full .main-bubble {
     flex: 1;
+  }
+  /* Spread: the side bubbles go to the screen edges and the main bar sits at the exact centre
+     (auto margins split the free space; --shift corrects for unequal sides, see spreadShift). */
+  .spread .main-bubble {
+    margin-inline: auto;
+    left: var(--shift, 0px);
   }
   /* The approach zone around the bar (the window region includes it at rest, see lib.rs):
      EDGE_GAP above and below, SIDE_ZONE left and right. */

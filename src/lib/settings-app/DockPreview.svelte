@@ -41,7 +41,7 @@
   style:--mag={cfg.magnify ? cfg.magnifyScale : 1}
   aria-hidden="true"
 >
-  <div class="bar" class:full={cfg.fullWidth}>
+  <div class="bar" class:full={cfg.fullWidth} class:spread={cfg.spread}>
     {#if cfg.splitStart}<div class="bubble">{@render start()}</div>{/if}
     <div class="bubble main">
       {#if !cfg.splitStart}{@render start()}{/if}
@@ -104,6 +104,21 @@
   }
   .full .tray {
     margin-left: auto;
+  }
+  /* Spread: side bubbles at the edges, the main one centred (equal 1fr columns either side). */
+  .bar.spread {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .spread > .bubble:first-child:not(.main) {
+    justify-self: start;
+  }
+  .spread > .bubble:last-child:not(.main) {
+    grid-column: 3;
+    justify-self: end;
+  }
+  .spread > .main {
+    grid-column: 2;
   }
   .tile {
     position: relative;

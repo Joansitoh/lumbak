@@ -32,10 +32,15 @@
   </Row>
   <Row label={t("app.dock.shape")}>
     <Segmented
-      bind:value={() => (cfg.fullWidth ? "full" : "pill"), (v) => (cfg.fullWidth = v === "full")}
+      bind:value={() => (cfg.spread ? "spread" : cfg.fullWidth ? "full" : "pill"),
+      (v) => {
+        cfg.fullWidth = v === "full";
+        cfg.spread = v === "spread";
+      }}
       options={[
         { value: "pill", label: t("app.dock.pill") },
         { value: "full", label: t("app.dock.full") },
+        { value: "spread", label: t("app.dock.spread") },
       ]}
     />
   </Row>

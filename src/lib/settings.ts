@@ -14,6 +14,7 @@ export type Settings = {
   magnifyScale: number; // 1.2 – 2
   position: "bottom" | "top";
   fullWidth: boolean;
+  spread: boolean; // full-width strip, bubbles pushed to the edges, the main bar centred on screen
   perMonitor: boolean; // each dock lists only the windows on its own monitor
   previews: boolean; // hovering an open app shows its windows' thumbnails
   previewDelay: number; // ms of hover before they show
@@ -48,6 +49,7 @@ export const DEFAULTS: Settings = {
   magnifyScale: 1.6,
   position: "bottom",
   fullWidth: false,
+  spread: false,
   perMonitor: false,
   previews: true,
   previewDelay: 500,
