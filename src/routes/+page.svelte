@@ -445,6 +445,51 @@
     watchMenu();
   }
 
+  // ---- The tray row: pinned icons and tray widgets, with the chevron wherever the user drags it. ----
+  /** Slot of the chevron among them; -1 = after the pinned icons (its natural place). */
+  let chevronAt = $state(Number(localStorage.chevronAt ?? -1));
+  $effect(() => void (localStorage.chevronAt = chevronAt));
+  const trayRow = $derived.by(() => {
+    const row: { key: string; pin?: TrayItem; widget?: WidgetInstance }[] = [
+      ...pinnedTray.map((pin) => ({ key: `p:${pin.id}`, pin })),
+      ...cfg.widgets.filter((w) => w.place === "tray").map((widget) => ({ key: `w:${widget.id}`, widget })),
+    ];
+    row.splice(chevronAt < 0 ? pinnedTray.length : Math.min(chevronAt, row.length), 0, { key: "chevron" });
+    return row;
+  });
+  let chevronDragged = false; // swallow the click that ends a drag
+  function chevronDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.stopPropagation(); // not a drag of the whole tray bubble
+    const bubble = (e.currentTarget as HTMLElement).closest(".bubble")!;
+    const x0 = e.clientX;
+    let moved = false;
+    // On window, not the button: moving its DOM node drops pointer capture.
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 6) return;
+      if (!moved) settle(true);
+      moved = true;
+      trayOpen = false;
+      const others = [...bubble.querySelectorAll(":scope > .tray-pin, :scope > .tray-widget")];
+      const at = others.findIndex((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && ev.clientX < r.left + r.width / 2;
+      });
+      chevronAt = at < 0 ? others.length : at;
+    };
+    const end = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", end);
+      removeEventListener("pointercancel", end);
+      if (!moved) return;
+      chevronDragged = true;
+      setTimeout(() => (chevronDragged = false));
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", end);
+    addEventListener("pointercancel", end);
+  }
+
   // ---- Drag tray icons onto the bar (pin) and off it (unpin). ----
   let trayPress: { t: TrayItem; x: number; y: number; id: number } | null = null;
   let trayDrag = $state<{ t: TrayItem; x: number; y: number } | null>(null);
@@ -699,6 +744,9 @@
         { label: t("menu.explorer"), icon: "folder", action: () => invoke("launch", { app: "explorer.exe" }) },
         { label: t("menu.run"), icon: "run", action: () => invoke("launch", { app: "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}" }) },
         { sep: true },
+        ...(cfg.splitStart
+          ? []
+          : [{ label: t("menu.startSep"), checked: cfg.startSeparator, action: () => set("startSeparator", !cfg.startSeparator) } as MenuItem]),
         { label: t("menu.startCustomize"), icon: "sliders", action: () => settingsAt("dock") },
       ],
       up,
@@ -818,6 +866,7 @@
       else if (e.key === "pins" && e.newValue) pins = JSON.parse(e.newValue);
       else if (e.key === layoutKey && e.newValue && !dragging) layout = JSON.parse(e.newValue);
       else if (e.key === "trayPins" && e.newValue) trayPins = JSON.parse(e.newValue);
+      else if (e.key === "chevronAt" && e.newValue) chevronAt = Number(e.newValue);
     };
     addEventListener("storage", onStorage);
 
@@ -846,7 +895,7 @@
 {#snippet mainPart()}
     {#if !cfg.splitStart}
       {@render startTile()}
-      {#if items.length}<span class="sep"></span>{/if}
+      {#if items.length && cfg.startSeparator}<span class="sep"></span>{/if}
     {/if}
 
     {#each items as item, i (item.app)}
@@ -878,7 +927,14 @@
         {:else}
           <span class="placeholder">{nameOf(item.app).slice(0, 1)}</span>
         {/if}
-        {#if item.wins.length}<span class="dot" class:active={isActive}></span>{/if}
+        <!-- One dot per window (up to 3), so several open ones show at a glance. -->
+        {#if item.wins.length}
+          <span class="dots">
+            {#each { length: Math.min(item.wins.length, 3) } as _, d}
+              <span class="dot" class:active={isActive && d === 0}></span>
+            {/each}
+          </span>
+        {/if}
         <span class="label">{nameOf(item.app)}</span>
       </button>
     {/each}
@@ -926,66 +982,70 @@
 {/snippet}
 
 {#snippet trayPart()}
-    {#each pinnedTray as t (t.id)}
-      <button
-        class="tray-pin"
-        class:ghosted={trayDrag?.t.id === t.id}
-        aria-label={t.tip}
-        title={t.tip}
-        transition:grow
-        onpointerdown={(e) => trayDown(e, t)}
-        onpointermove={trayMove}
-        onpointerup={trayUp}
-        onpointercancel={trayUp}
-        onclick={() => trayLeft(t, false)}
-        ondblclick={() => trayDouble(t)}
-        oncontextmenu={(e) => trayRight(e, t)}
-      >
-        <img src={t.icon} alt="" draggable="false" />
-      </button>
-    {/each}
-
-    <div class="tray-wrap">
-      <button
-        class="chevron"
-        class:open={trayOpen}
-        aria-label="Mostrar iconos ocultos"
-        aria-expanded={trayOpen}
-        onclick={() => {
-          trayOpen = !trayOpen;
-          if (trayOpen) settle(true);
-        }}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>
-      </button>
-      {#if trayOpen}
-        <div class="tray" role="menu" transition:scale={{ start: 0.92, duration: 140, easing: cubicOut }}>
-          <div class="tray-grid">
-            {#each panelTray as t (t.key)}
-              <button
-                class="tray-icon"
-                class:ghosted={trayDrag?.t.id === t.id}
-                aria-label={t.tip}
-                onpointerenter={() => (trayTip = t.tip)}
-                onpointerdown={(e) => trayDown(e, t)}
-                onpointermove={trayMove}
-                onpointerup={trayUp}
-                onpointercancel={trayUp}
-                onclick={() => trayLeft(t, true)}
-                ondblclick={() => trayDouble(t)}
-                oncontextmenu={(e) => trayRight(e, t)}
-              >
-                <img src={t.icon} alt="" draggable="false" />
-              </button>
-            {/each}
+    {#each trayRow as item (item.key)}
+      {#if item.pin}
+        {@const t = item.pin}
+        <button
+          class="tray-pin"
+          class:ghosted={trayDrag?.t.id === t.id}
+          aria-label={t.tip}
+          title={t.tip}
+          transition:grow|global
+          onpointerdown={(e) => trayDown(e, t)}
+          onpointermove={trayMove}
+          onpointerup={trayUp}
+          onpointercancel={trayUp}
+          onclick={() => trayLeft(t, false)}
+          ondblclick={() => trayDouble(t)}
+          oncontextmenu={(e) => trayRight(e, t)}
+        >
+          <img src={t.icon} alt="" draggable="false" />
+        </button>
+      {:else if item.widget}
+        {@render widget(item.widget)}
+      {:else}
+      <div class="tray-wrap">
+        <button
+          class="chevron"
+          class:open={trayOpen}
+          aria-label="Mostrar iconos ocultos"
+          aria-expanded={trayOpen}
+          title="Mostrar iconos ocultos (arrastra para moverla)"
+          onpointerdown={chevronDown}
+          onclick={() => {
+            if (chevronDragged) return;
+            trayOpen = !trayOpen;
+            if (trayOpen) settle(true);
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>
+        </button>
+        {#if trayOpen}
+          <div class="tray" role="menu" transition:scale={{ start: 0.92, duration: 140, easing: cubicOut }}>
+            <div class="tray-grid">
+              {#each panelTray as t (t.key)}
+                <button
+                  class="tray-icon"
+                  class:ghosted={trayDrag?.t.id === t.id}
+                  aria-label={t.tip}
+                  onpointerenter={() => (trayTip = t.tip)}
+                  onpointerdown={(e) => trayDown(e, t)}
+                  onpointermove={trayMove}
+                  onpointerup={trayUp}
+                  onpointercancel={trayUp}
+                  onclick={() => trayLeft(t, true)}
+                  ondblclick={() => trayDouble(t)}
+                  oncontextmenu={(e) => trayRight(e, t)}
+                >
+                  <img src={t.icon} alt="" draggable="false" />
+                </button>
+              {/each}
+            </div>
+            <div class="tray-tip">{trayTip || "Arrastra un icono a la barra para fijarlo"}</div>
           </div>
-          <div class="tray-tip">{trayTip || "Arrastra un icono a la barra para fijarlo"}</div>
-        </div>
+        {/if}
+      </div>
       {/if}
-    </div>
-
-    {#each cfg.widgets.filter((w) => w.place === "tray") as w (w.id)}
-      {@render widget(w)}
     {/each}
 {/snippet}
 
@@ -1101,7 +1161,7 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding: 0 8px;
+    padding: 0 14px;
     border-radius: var(--r);
   }
   /* Widgets embedded by the tray (the clock): a little room before the bubble's edge. */
@@ -1260,7 +1320,7 @@
   .start svg {
     fill: currentColor;
     opacity: 0.92;
-    padding: calc(var(--icon) * var(--s, 1) * 0.18);
+    padding: calc(var(--icon) * var(--s, 1) * 0.06);
     box-sizing: border-box;
   }
 
@@ -1275,9 +1335,17 @@
     font-weight: 600;
   }
 
-  .dot {
+  .dots {
     position: absolute;
     bottom: 0;
+    display: flex;
+    gap: 3px;
+  }
+  .top .dots {
+    bottom: auto;
+    top: 0;
+  }
+  .dot {
     width: 5px;
     height: 4px;
     border-radius: 2px;
@@ -1287,10 +1355,6 @@
       width 0.2s,
       opacity 0.2s,
       background 0.2s;
-  }
-  .top .dot {
-    bottom: auto;
-    top: 0;
   }
   .dot.active {
     width: 14px;

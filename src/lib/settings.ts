@@ -19,6 +19,7 @@ export type Settings = {
   previewDelay: number; // ms of hover before they show
   peek: boolean; // hovering a thumbnail shows that window full size
   splitStart: boolean; // the Start button in its own bubble
+  startSeparator: boolean; // line between Start and the apps (when not split)
   splitTray: boolean; // tray icons + clock in their own bubble
   startIcon: StartIcon;
   /** data: URL of the user's own Start image (startIcon "custom"). */
@@ -52,6 +53,7 @@ export const DEFAULTS: Settings = {
   previewDelay: 500,
   peek: true,
   splitStart: false,
+  startSeparator: true,
   splitTray: false,
   startIcon: "grid",
   startImage: "",

@@ -88,7 +88,7 @@
     </div>
 
     {#if open}
-      <div class="body" transition:slide={{ duration: ms(220) }}>
+      <div class="body" out:slide={{ duration: ms(220) }}>
         <div class="inner">
           <Group>
             <Row label={t("app.widgets.place")} hint={w.place === "tray" ? t("app.widgets.inTray.hint") : undefined}>
@@ -265,6 +265,20 @@
   }
   .body {
     border-top: 1px solid var(--line);
+    overflow: hidden;
+    interpolate-size: allow-keywords;
+    transition:
+      height 0.22s ease-out,
+      opacity 0.22s ease-out;
+    @starting-style {
+      height: 0;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .body {
+      transition: none;
+    }
   }
   .inner {
     padding: 14px;

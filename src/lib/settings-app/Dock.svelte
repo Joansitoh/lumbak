@@ -93,6 +93,9 @@
   <Row label={t("app.dock.splitStart")} hint={t("app.dock.splitStart.hint")}>
     <Switch bind:checked={cfg.splitStart} />
   </Row>
+  <Row label={t("app.dock.startSeparator")} disabled={cfg.splitStart}>
+    <Switch bind:checked={cfg.startSeparator} />
+  </Row>
   <Row label={t("app.dock.splitTray")} hint={t("app.dock.splitTray.hint")}>
     <Switch bind:checked={cfg.splitTray} />
   </Row>
