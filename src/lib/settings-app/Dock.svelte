@@ -40,7 +40,7 @@
     />
   </Row>
   <Row label={t("app.dock.iconSize")}>
-    <Slider bind:value={cfg.iconSize} min={28} max={64} step={2} format={px} />
+    <Slider bind:value={cfg.iconSize} min={18} max={64} step={2} format={px} />
   </Row>
   <Row label={t("app.dock.radius")}>
     <Slider bind:value={cfg.radius} min={0} max={32} format={px} />

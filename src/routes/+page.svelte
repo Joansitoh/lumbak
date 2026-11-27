@@ -461,7 +461,7 @@
   function chevronDown(e: PointerEvent) {
     if (e.button !== 0) return;
     e.stopPropagation(); // not a drag of the whole tray bubble
-    const bubble = (e.currentTarget as HTMLElement).closest(".bubble")!;
+    const bubble = (e.currentTarget as HTMLElement).closest<HTMLElement>(".bubble")!;
     const x0 = e.clientX;
     let moved = false;
     // On window, not the button: moving its DOM node drops pointer capture.
@@ -471,11 +471,12 @@
       moved = true;
       trayOpen = false;
       const others = [...bubble.querySelectorAll(":scope > .tray-pin, :scope > .tray-widget")];
-      const at = others.findIndex((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && ev.clientX < r.left + r.width / 2;
-      });
-      chevronAt = at < 0 ? others.length : at;
+      // Layout positions (offsetLeft), so neighbours still gliding don't bounce the chevron back.
+      const x = ev.clientX - bubble.getBoundingClientRect().left;
+      let at = (others as HTMLElement[]).findIndex((el) => el.offsetWidth > 0 && x < el.offsetLeft + el.offsetWidth / 2);
+      if (at < 0) at = others.length;
+      if (at === chevronAt) return;
+      glide(bubble, () => (chevronAt = at));
     };
     const end = () => {
       removeEventListener("pointermove", move);
@@ -488,6 +489,19 @@
     addEventListener("pointermove", move);
     addEventListener("pointerup", end);
     addEventListener("pointercancel", end);
+  }
+
+  /** Apply a reorder inside a bubble, sliding each child from where it was to where it lands. */
+  async function glide(bubble: HTMLElement, change: () => void) {
+    const kids = [...bubble.children] as HTMLElement[];
+    const before = kids.map((el) => el.getBoundingClientRect().left);
+    change();
+    await tick();
+    kids.forEach((el, i) => {
+      el.getAnimations().forEach((a) => a.id === "glide" && a.cancel());
+      const dx = before[i] - el.getBoundingClientRect().left;
+      if (dx) el.animate([{ translate: `${dx}px 0` }, { translate: "0 0" }], { id: "glide", duration: 180, easing: "ease-out" });
+    });
   }
 
   // ---- Drag tray icons onto the bar (pin) and off it (unpin). ----
