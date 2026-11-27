@@ -5,12 +5,13 @@
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";
   import { scale } from "svelte/transition";
-  import { createGlass, isLight, STYLES, type StyleName } from "$lib/glass";
+  import { createGlass, isLight, setWallpaper, STYLES, type StyleName } from "$lib/glass";
   import { loadSettings, patch, saveSettings, withStyle } from "$lib/settings";
   import { setLang, t } from "$lib/i18n.svelte";
   import { closeMenu, showMenu, type MenuItem } from "$lib/menu";
   import { widgetDef, cardKey, cardOf, joinCard, leaveCard, moveInCard } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
+  import { poll as every } from "$lib/widgets/shared/util";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
   import { emitTo, listen } from "@tauri-apps/api/event";
@@ -269,12 +270,10 @@
   // ---- Glass: one surface per bubble (the bar splits into several when configured). ----
   type Surface = { el: HTMLElement; glass: ReturnType<typeof createGlass> };
   const surfaces = new Set<Surface>();
-  let wallImg: HTMLImageElement | null = null;
   function glassy(el: HTMLElement) {
     const canvas = document.createElement("canvas");
     el.prepend(canvas);
     const s = { el, glass: createGlass(canvas) };
-    if (wallImg) s.glass.setWallpaper(wallImg);
     surfaces.add(s);
     requestAnimationFrame(() => frame?.());
     return { destroy: () => void surfaces.delete(s) };
@@ -810,7 +809,7 @@
       const g = $state.snapshot(cfg.glass);
       for (const { el, glass } of surfaces) {
         const r = el.getBoundingClientRect();
-        glass.render({
+        glass({
           origin: [winPos.x - mon.x + r.left * devicePixelRatio, winPos.y - mon.y + r.top * devicePixelRatio],
           screen: [mon.w, mon.h],
           radius: cfg.radius,
@@ -824,12 +823,19 @@
       const w = await invoke<{ key: string; data: string } | null>("wallpaper", { since: wallKey });
       if (!w) return;
       wallKey = w.key;
-      const img = new Image();
-      img.onload = () => {
-        wallImg = img;
-        surfaces.forEach((s) => s.glass.setWallpaper(img));
-      };
-      img.src = w.data;
+      // Keep only a screen-sized copy, uploaded once: the glass never needs more than a texel per
+      // screen pixel, and a 4K wallpaper is 33 MB decoded (44 MB with mips).
+      const full = await createImageBitmap(await (await fetch(w.data)).blob());
+      const fit = Math.min(1, Math.max((screen.width * devicePixelRatio) / full.width, (screen.height * devicePixelRatio) / full.height));
+      const bmp = await createImageBitmap(full, {
+        resizeWidth: Math.round(full.width * fit),
+        resizeHeight: Math.round(full.height * fit),
+        resizeQuality: "high",
+      });
+      setWallpaper(bmp, full.width);
+      full.close();
+      bmp.close();
+      frame?.();
     }
 
     const poll = async () => {
@@ -859,9 +865,6 @@
       if (next.join("\n") !== layout.join("\n")) layout = next;
     };
     const loadTray = async () => (tray = await invoke<TrayItem[]>("tray_icons"));
-    poll();
-    loadWallpaper();
-    loadTray();
     // Rust emits "tray" on every icon change; the slow poll drops icons of apps that died.
     const unlistenTray = listen("tray", loadTray);
     // Focus changes come from Rust right away; the poll catches up on the rest.
@@ -872,7 +875,8 @@
     // Rust emits "windows" on window events (apps.rs watch_fullscreen): the slow poll is only a
     // fallback for what no event covers (a window snapped to another monitor with the keyboard).
     const unlistenWins = listen("windows", poll);
-    const timers = [setInterval(poll, 5000), setInterval(loadWallpaper, 5000), setInterval(loadTray, 10000)];
+    // Run now and every few seconds, paused while this window is hidden.
+    const timers = [every(poll, 5000), every(loadWallpaper, 5000), every(loadTray, 10000)];
 
     // Settings and every dock (one per monitor) share localStorage: follow each other's changes.
     const onStorage = (e: StorageEvent) => {
@@ -895,7 +899,7 @@
     refreshGeometry();
 
     return () => {
-      timers.forEach(clearInterval);
+      timers.forEach((stop) => stop());
       unlistenTray.then((f) => f());
       unlistenFg.then((f) => f());
       unlistenWins.then((f) => f());

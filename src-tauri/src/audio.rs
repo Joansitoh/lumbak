@@ -1,8 +1,8 @@
 //! System audio levels for the media "waves" view: WASAPI loopback of the default output.
-//! The capture thread starts on the first request and stops ~3 s after the last one.
-use std::f32::consts::PI;
-use std::sync::Mutex;
+//! The capture thread starts on the first request and stops ~3 s after the last one. Every
+//! caller (each dock window, the settings preview) shares one FFT per batch of new samples.
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
@@ -12,8 +12,17 @@ struct Ring {
     buf: Vec<f32>,
     pos: usize,
     rate: u32,
+    /// Bumped on every write, never reset: the spectrum cache is keyed on it.
+    seq: u64,
 }
-static RING: Mutex<Ring> = Mutex::new(Ring { buf: Vec::new(), pos: 0, rate: 48000 });
+static RING: Mutex<Ring> = Mutex::new(Ring { buf: Vec::new(), pos: 0, rate: 48000, seq: 0 });
+/// FFT magnitudes (N/2 bins) of the ring as of `seq`.
+struct Cache {
+    seq: u64,
+    rate: u32,
+    mags: Vec<f32>,
+}
+static CACHE: Mutex<Cache> = Mutex::new(Cache { seq: u64::MAX, rate: 48000, mags: Vec::new() });
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static LAST_ASK: AtomicU64 = AtomicU64::new(0);
 
@@ -41,7 +50,7 @@ fn capture() -> windows::core::Result<()> {
         client.Start()?;
         {
             let mut r = RING.lock().unwrap();
-            *r = Ring { buf: vec![0.; N], pos: 0, rate };
+            *r = Ring { buf: vec![0.; N], pos: 0, rate, seq: r.seq + 1 };
         }
         let mut ticks = 0u32;
         while wanted() {
@@ -63,6 +72,7 @@ fn capture() -> windows::core::Result<()> {
                     r.buf[p] = v;
                     r.pos = (p + 1) % N;
                 }
+                r.seq += 1;
                 drop(r);
                 cap.ReleaseBuffer(frames)?;
             }
@@ -82,9 +92,32 @@ fn run() {
     RUNNING.store(false, Relaxed);
 }
 
-/// In-place radix-2 FFT (len must be a power of two).
+/// Hann window of N and the FFT twiddles e^(-2πik/N) for k < N/2, computed once.
+struct Tables {
+    hann: Vec<f32>,
+    tw: Vec<(f32, f32)>,
+}
+fn tables() -> &'static Tables {
+    static T: OnceLock<Tables> = OnceLock::new();
+    T.get_or_init(|| {
+        let tau = std::f64::consts::TAU;
+        Tables {
+            hann: (0..N).map(|i| (0.5 - 0.5 * (tau * i as f64 / (N - 1) as f64).cos()) as f32).collect(),
+            tw: (0..N / 2)
+                .map(|k| {
+                    let (s, c) = (-tau * k as f64 / N as f64).sin_cos();
+                    (c as f32, s as f32)
+                })
+                .collect(),
+        }
+    })
+}
+
+/// In-place radix-2 FFT (len must be a power of two, at most N).
 fn fft(re: &mut [f32], im: &mut [f32]) {
     let n = re.len();
+    debug_assert!(n.is_power_of_two() && n <= N);
+    let tw = &tables().tw;
     let mut j = 0;
     for i in 1..n {
         let mut bit = n >> 1;
@@ -100,10 +133,10 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
     }
     let mut len = 2;
     while len <= n {
-        let ang = -2. * PI / len as f32;
+        let step = N / len;
         for s in (0..n).step_by(len) {
             for k in 0..len / 2 {
-                let (wi, wr) = (ang * k as f32).sin_cos();
+                let (wr, wi) = tw[k * step];
                 let (a, b) = (s + k, s + k + len / 2);
                 let (xr, xi) = (re[b] * wr - im[b] * wi, re[b] * wi + im[b] * wr);
                 re[b] = re[a] - xr;
@@ -116,13 +149,18 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
     }
 }
 
-/// `bands` log-spaced levels (0–1) from 50 Hz to 14 kHz of the last N samples.
-fn spectrum(samples: &[f32], rate: u32, bands: usize) -> Vec<f32> {
-    let n = samples.len();
-    let mut re: Vec<f32> =
-        samples.iter().enumerate().map(|(i, v)| v * (0.5 - 0.5 * (2. * PI * i as f32 / (n - 1) as f32).cos())).collect();
-    let mut im = vec![0.; n];
+/// Magnitudes of the first N/2 bins of N Hann-windowed samples.
+fn magnitudes(samples: &[f32]) -> Vec<f32> {
+    let hann = &tables().hann;
+    let mut re: Vec<f32> = samples.iter().zip(hann).map(|(v, w)| v * w).collect();
+    let mut im = vec![0.; N];
     fft(&mut re, &mut im);
+    (0..N / 2).map(|i| (re[i] * re[i] + im[i] * im[i]).sqrt()).collect()
+}
+
+/// `bands` log-spaced levels (0–1) from 50 Hz to 14 kHz, from `magnitudes`.
+fn levels(mags: &[f32], rate: u32, bands: usize) -> Vec<f32> {
+    let n = mags.len() * 2;
     let bin = rate as f32 / n as f32;
     let (lo, hi) = (50f32, 14000f32.min(rate as f32 / 2.));
     let edge = |b: usize| lo * (hi / lo).powf(b as f32 / bands as f32);
@@ -130,7 +168,7 @@ fn spectrum(samples: &[f32], rate: u32, bands: usize) -> Vec<f32> {
         .map(|b| {
             let i0 = (edge(b) / bin) as usize;
             let i1 = ((edge(b + 1) / bin) as usize).max(i0 + 1).min(n / 2);
-            let m = (i0..i1).map(|i| (re[i] * re[i] + im[i] * im[i]).sqrt()).fold(0., f32::max);
+            let m = (i0..i1).map(|i| mags[i]).fold(0., f32::max);
             // Amplitude (Hann: peak ≈ A·n/4) in dB, tilted +3 dB/octave so highs aren't flat.
             let db = 20. * (m * 4. / n as f32 + 1e-9).log10() + 3. * (edge(b) / 1000.).log2();
             ((db + 55.) / 50.).clamp(0., 1.)
@@ -145,19 +183,30 @@ pub async fn media_levels(bands: usize) -> Vec<f32> {
         std::thread::spawn(run);
     }
     let bands = bands.clamp(1, 128);
-    let (s, rate) = {
+    // Held through the FFT so concurrent callers wait for it and reuse it; RING only for the copy.
+    let mut c = CACHE.lock().unwrap();
+    let fresh = {
         let r = RING.lock().unwrap();
         if r.buf.len() != N {
             return vec![0.; bands];
         }
-        ((0..N).map(|i| r.buf[(r.pos + i) % N]).collect::<Vec<_>>(), r.rate)
+        (r.seq != c.seq).then(|| ((0..N).map(|i| r.buf[(r.pos + i) % N]).collect::<Vec<_>>(), r.rate, r.seq))
     };
-    spectrum(&s, rate, bands)
+    if let Some((s, rate, seq)) = fresh {
+        *c = Cache { seq, rate, mags: magnitudes(&s) };
+    }
+    levels(&c.mags, c.rate, bands)
+}
+
+#[cfg(test)]
+fn spectrum(samples: &[f32], rate: u32, bands: usize) -> Vec<f32> {
+    levels(&magnitudes(samples), rate, bands)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::PI;
     #[test]
     fn sine_peaks_in_its_band() {
         let s: Vec<f32> = (0..N).map(|i| (2. * PI * 1000. * i as f32 / 48000.).sin() * 0.5).collect();

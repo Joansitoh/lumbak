@@ -1,6 +1,7 @@
 <script lang="ts">
   // Live spectrum of the system audio (media_levels: WASAPI loopback). Polls only while `active`;
-  // when paused it settles down and stops (the capture thread then stops by itself).
+  // when paused it settles down and stops (the capture thread then stops by itself). The backend
+  // shares one FFT per capture tick between every caller.
   import { invoke } from "@tauri-apps/api/core";
 
   import type { VizStyle } from "./index";
@@ -14,6 +15,8 @@
     color = "var(--accent, #4f9dff)",
     gain = 1,
     smooth = 0.5,
+    fps = 30,
+    preview = false,
   }: {
     width: number;
     height: number;
@@ -26,6 +29,10 @@
     gain?: number;
     /** How slowly levels fall, 0–1. */
     smooth?: number;
+    /** Fetches and frames per second. */
+    fps?: number;
+    /** Settings preview: fetches at 10 Hz at most. */
+    preview?: boolean;
   } = $props();
 
   let canvas: HTMLCanvasElement;
@@ -98,44 +105,70 @@
     }
   }
 
+  // One rAF loop, gated by time: it fetches and draws `fps` times a second whatever the monitor's
+  // refresh rate (a preview fetches at 10 Hz and draws at most 30), and stops once paused and
+  // settled. It reads the props live, so only canvas size/color changes and waking up are effects.
+  let ctx: CanvasRenderingContext2D | null = null;
+  let target: number[] = [], raf = 0, busy = false, dirty = false, lastFetch = -1e9, lastDraw = -1e9;
+
+  function frame(now: number) {
+    raf = 0;
+    if (!ctx) return;
+    const n = bands, rate = Math.max(1, fps);
+    if (lv.length !== n) {
+      lv = new Array(n).fill(0);
+      target = [];
+    }
+    if (active && !busy && now - lastFetch >= 1000 / (preview ? Math.min(rate, 10) : rate) - 2) {
+      busy = true;
+      lastFetch = now;
+      invoke<number[]>("media_levels", { bands: n })
+        .then((v) => (target = v))
+        .catch(() => {})
+        .finally(() => (busy = false));
+    }
+    const dt = now - lastDraw;
+    if (dirty || dt >= 1000 / (preview ? Math.min(rate, 30) : rate) - 2) {
+      // Fast attack, slow release; per-frame factors are for 60 fps, scaled to the real step.
+      const k = Math.min(dt, 100) / (1000 / 60), up = 1 - 0.45 ** k, down = 1 - (0.96 - (1 - smooth) * 0.3) ** k;
+      lv = lv.map((o, i) => {
+        const t = active ? Math.min(1, (target[i] ?? 0) * gain) : 0;
+        return o + (t - o) * (t > o ? up : down);
+      });
+      draw(ctx, width, height);
+      dirty = false;
+      lastDraw = now;
+    }
+    if (active || lv.some((v) => v > 0.005)) raf = requestAnimationFrame(frame);
+  }
+  const wake = () => (raf ||= requestAnimationFrame(frame));
+
+  // Memoized: the effects only re-run when a value really changes, not when the parent re-renders.
+  const w = $derived(width), h = $derived(height), c = $derived(color), st = $derived(style), on = $derived(active);
+
   $effect(() => {
-    const [w, h, n, on, g, release] = [width, height, bands, active, gain, 0.04 + (1 - smooth) * 0.3];
-    void style;
+    void st;
     const dpr = devicePixelRatio || 1;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    const ctx = canvas.getContext("2d")!;
-    ctx.scale(dpr, dpr);
-    if (color === "rainbow") {
-      const grad = ctx.createLinearGradient(0, 0, w, 0);
+    const x = canvas.getContext("2d")!;
+    x.scale(dpr, dpr);
+    if (c === "rainbow") {
+      const grad = x.createLinearGradient(0, 0, w, 0);
       for (let i = 0; i <= 6; i++) grad.addColorStop(i / 6, `hsl(${i * 50} 90% 62%)`);
-      ctx.fillStyle = ctx.strokeStyle = grad;
+      x.fillStyle = x.strokeStyle = grad;
     } else {
-      canvas.style.color = color;
-      ctx.fillStyle = ctx.strokeStyle = getComputedStyle(canvas).color;
+      canvas.style.color = c;
+      x.fillStyle = x.strokeStyle = getComputedStyle(canvas).color;
     }
-    if (lv.length !== n) lv = new Array(n).fill(0);
-    let target: number[] = new Array(n).fill(0), busy = false, raf = 0;
-
-    const tick = () => {
-      if (on && !busy) {
-        busy = true;
-        invoke<number[]>("media_levels", { bands: n })
-          .then((v) => (target = v))
-          .catch(() => {})
-          .finally(() => (busy = false));
-      }
-      // Fast attack, slow release.
-      lv = lv.map((o, i) => {
-        const t = on ? Math.min(1, (target[i] ?? 0) * g) : 0;
-        return o + (t - o) * (t > o ? 0.55 : release);
-      });
-      draw(ctx, w, h);
-      if (on || lv.some((v) => v > 0.005)) raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
+    ctx = x;
+    dirty = true;
+    wake();
   });
+  $effect(() => {
+    if (on) wake();
+  });
+  $effect(() => () => cancelAnimationFrame(raf));
 </script>
 
 <canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>

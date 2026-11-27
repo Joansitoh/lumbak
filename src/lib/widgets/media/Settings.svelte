@@ -98,6 +98,9 @@
     <Row label={t("media.viz.smooth")} hint={t("media.viz.smooth.hint")}>
       <Slider bind:value={opts.viz.smooth} min={0} max={1} step={0.05} format={(x) => pct(x * 100)} />
     </Row>
+    <Row label={t("media.viz.fps")} hint={v.fps > 60 ? t("media.viz.fps.warn") : t("media.viz.fps.hint")}>
+      <Slider bind:value={opts.viz.fps} min={10} max={120} step={5} warnFrom={60} format={(x) => `${x} fps`} />
+    </Row>
     <Row label={t("media.viz.width")} hint={vizWidthOff ?? undefined} disabled={!!vizWidthOff}>
       <Slider bind:value={opts.viz.width} min={30} max={300} step={5} format={(x) => `${x} px`} />
     </Row>

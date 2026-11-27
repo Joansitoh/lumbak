@@ -29,7 +29,7 @@
       } catch (e) {
         if (alive) failed = String(e);
       }
-    }, 10 * 60_000);
+    }, 10 * 60_000, preview);
     return () => {
       alive = false;
       stop();

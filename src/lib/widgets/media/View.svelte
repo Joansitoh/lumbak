@@ -126,6 +126,8 @@
     color={popColor && v.color === "text" ? popColor : vizColor}
     gain={v.gain}
     smooth={v.smooth}
+    fps={v.fps}
+    {preview}
   />
 {/snippet}
 

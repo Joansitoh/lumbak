@@ -31,11 +31,24 @@ export function untilText(at: number, now = Date.now()): string {
   return t("widget.m", { m });
 }
 
-/** Run `fn` now and every `ms`; returns the cleanup (use as the return of an $effect). */
-export function poll(fn: () => unknown, ms: number): () => void {
-  fn();
-  const id = setInterval(fn, ms);
-  return () => clearInterval(id);
+/** Run `fn` now and every `ms` (×5 in a widget preview); returns the cleanup (use as the return of an
+ *  $effect). Paused while the page is hidden, and runs again as soon as it's visible. */
+export function poll(fn: () => unknown, ms: number, preview = false): () => void {
+  const every = preview ? ms * 5 : ms;
+  let id: ReturnType<typeof setInterval> | undefined;
+  const sync = () => {
+    clearInterval(id);
+    id = undefined;
+    if (document.hidden) return;
+    fn();
+    id = setInterval(fn, every);
+  };
+  sync();
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    clearInterval(id);
+    document.removeEventListener("visibilitychange", sync);
+  };
 }
 
 /** Locale for Intl formatting: the system's when it matches the UI language, else the UI language. */

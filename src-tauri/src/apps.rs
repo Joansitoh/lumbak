@@ -206,6 +206,17 @@ pub fn calendar() {
 static START_OPEN: AtomicBool = AtomicBool::new(false);
 static START_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Pause/resume the webview of the window `hwnd` (its renderer, timers and rAF). Hiding the HWND
+/// alone doesn't: WebView2 keeps rendering. Call with true before showing and false after hiding.
+pub fn webview_visible(app: &tauri::AppHandle, hwnd: HWND, visible: bool) {
+    use tauri::Manager;
+    for w in app.webview_windows().values() {
+        if w.hwnd().is_ok_and(|h| h.0 as isize == hwnd.0 as isize) {
+            _ = w.with_webview(move |p| unsafe { _ = p.controller().SetIsVisible(visible) });
+        }
+    }
+}
+
 static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
 /// Track when Start (or its search) gains/loses the foreground, and tell the docks at once
@@ -352,9 +363,16 @@ pub fn watch_fullscreen(dock: isize) {
             for (dock, hidden) in DOCKS.lock().unwrap().iter_mut() {
                 let h = HWND(*dock as _);
                 let full = unsafe { fullscreen_in_front(h) };
-                if full != *hidden {
+                // Wait for APP (set by watch_start) so the webview is paused too; retried next round.
+                if full != *hidden && let Some(app) = APP.get() {
                     *hidden = full;
+                    if !full {
+                        webview_visible(app, h, true);
+                    }
                     unsafe { _ = ShowWindow(h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+                    if full {
+                        webview_visible(app, h, false);
+                    }
                 }
             }
             if changed && let Some(app) = APP.get() {

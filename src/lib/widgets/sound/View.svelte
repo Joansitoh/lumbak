@@ -31,7 +31,7 @@
   }
   $effect(() => {
     const details = over;
-    return poll(() => load(details), details ? 1000 : 2000);
+    return poll(() => load(details), details ? 1000 : 2000, preview);
   });
 
   function set(target: "output" | "mic" | "app", change: { volume?: number; muted?: boolean }, app?: string) {

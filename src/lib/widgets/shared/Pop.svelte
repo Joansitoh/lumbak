@@ -15,6 +15,24 @@
 
   // Right-click opens the widget's own menu: hide the popover until the pointer leaves.
   let closed = $state(false);
+
+  // The content only exists while the pointer is over the widget (and for the close animation):
+  // hidden popovers (charts, lists) would otherwise re-render on every poll. `shown` lags a beat
+  // behind `mounted` so the opening transition has a closed state to start from.
+  let mounted = $state(false);
+  let shown = $state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function enter() {
+    clearTimeout(timer);
+    mounted = true;
+    timer = setTimeout(() => (shown = true), 30);
+  }
+  function leave() {
+    closed = false;
+    clearTimeout(timer);
+    shown = false;
+    timer = setTimeout(() => (mounted = false), 350);
+  }
 </script>
 
 <div
@@ -22,12 +40,13 @@
   class:closed
   style:--i="{iconSize}px"
   oncontextmenucapture={() => (closed = true)}
-  onpointerleave={() => (closed = false)}
+  onpointerenter={enter}
+  onpointerleave={leave}
   role="presentation"
 >
   {@render children()}
-  {#if pop && !preview}
-    <div class="pop" class:top style:width="{width}px">
+  {#if pop && !preview && mounted}
+    <div class="pop" class:top class:shown style:width="{width}px">
       <div class="in">{@render pop()}</div>
     </div>
   {/if}
@@ -84,7 +103,7 @@
     top: auto;
     bottom: 100%;
   }
-  .w:not(.closed):hover .pop {
+  .w:not(.closed) .pop.shown {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;

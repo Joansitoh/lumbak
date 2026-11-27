@@ -29,6 +29,7 @@ export type Viz = {
   bands: number;
   gain: number; // 0.5–2
   smooth: number; // 0–1
+  fps: number; // 10–120, how often it fetches levels and redraws
   width: number; // px (beside / replace)
   height: number; // % of the widget height
   opacity: number; // %
@@ -44,6 +45,7 @@ const vizDefaults = (): Viz => ({
   bands: 24,
   gain: 1,
   smooth: 0.5,
+  fps: 30,
   width: 90,
   height: 70,
   opacity: 100,

@@ -103,41 +103,67 @@ void main() {
   o = vec4(clamp(col, 0.0, 1.0) * aa, aa);
 }`;
 
-export function createGlass(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false })!;
+// One WebGL context per window, shared by every bubble: each bubble draws into it and takes the
+// frame as a bitmap. A context per bubble meant a context and a full wallpaper texture per bubble.
+// Lazy: the menu/preview/settings windows import this file only for the helpers above.
+let gl: WebGL2RenderingContext | null = null;
+let u: (name: string) => WebGLUniformLocation | null;
+let img: [number, number] | null = null;
+let lodShift = 0;
+
+function context() {
+  if (gl) return gl;
+  const g = new OffscreenCanvas(1, 1).getContext("webgl2", { premultipliedAlpha: true, antialias: false })!;
   const sh = (type: number, src: string) => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)!);
+    const s = g.createShader(type)!;
+    g.shaderSource(s, src);
+    g.compileShader(s);
+    if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s)!);
     return s;
   };
-  const prog = gl.createProgram()!;
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(prog);
-  gl.useProgram(prog);
-  const u = (name: string) => gl.getUniformLocation(prog, name);
+  const prog = g.createProgram()!;
+  g.attachShader(prog, sh(g.VERTEX_SHADER, VERT));
+  g.attachShader(prog, sh(g.FRAGMENT_SHADER, FRAG));
+  g.linkProgram(prog);
+  g.useProgram(prog);
+  u = (name) => g.getUniformLocation(prog, name);
+  g.bindTexture(g.TEXTURE_2D, g.createTexture());
+  return (gl = g);
+}
 
-  const tex = gl.createTexture();
-  let img: [number, number] | null = null;
-  let last: Frame | null = null;
+/** `bmp` may be a downscaled copy of a `srcWidth`-wide wallpaper: blur levels stay relative to
+ *  the original, so the look doesn't change. The bitmap can be closed afterwards. */
+export function setWallpaper(bmp: ImageBitmap, srcWidth = bmp.width) {
+  const gl = context();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+  gl.generateMipmap(gl.TEXTURE_2D); // mip levels = free blur
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  img = [bmp.width, bmp.height];
+  lodShift = Math.log2(srcWidth / bmp.width);
+}
 
-  function render(f: Frame = last!) {
-    if (!f) return;
-    last = f;
+/** A glass surface on `canvas` (sized by CSS). Draws only when `render` is called. */
+export function createGlass(canvas: HTMLCanvasElement) {
+  const out = canvas.getContext("bitmaprenderer")!;
+  return function render(f: Frame) {
+    const gl = context();
     const dpr = devicePixelRatio;
-    canvas.width = Math.round(canvas.clientWidth * dpr);
-    canvas.height = Math.round(canvas.clientHeight * dpr);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    const w = Math.round(canvas.clientWidth * dpr);
+    const h = Math.round(canvas.clientHeight * dpr);
+    if (!w || !h) return; // hidden bubble
+    const c = gl.canvas as OffscreenCanvas;
+    c.width = w;
+    c.height = h;
+    gl.viewport(0, 0, w, h);
     const s = f.glass;
     gl.uniform2f(u("uImg"), ...(img ?? [1, 1]));
     gl.uniform2f(u("uScreen"), ...f.screen);
     gl.uniform2f(u("uOrigin"), ...f.origin);
-    gl.uniform2f(u("uSize"), canvas.width, canvas.height);
+    gl.uniform2f(u("uSize"), w, h);
     gl.uniform1f(u("uRadius"), f.radius);
     gl.uniform1f(u("uDpr"), dpr);
-    gl.uniform1f(u("uBlur"), s.blur);
+    gl.uniform1f(u("uBlur"), Math.max(s.blur - lodShift, 0));
     gl.uniform1f(u("uSat"), s.sat);
     gl.uniform1f(u("uHasTex"), img ? 1 : 0);
     gl.uniform4f(u("uTint"), ...rgb(s.tint), s.tintAlpha);
@@ -147,17 +173,6 @@ export function createGlass(canvas: HTMLCanvasElement) {
     gl.uniform1f(u("uGlow"), s.glow);
     gl.uniform1f(u("uEdge"), s.edge);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-
-  function setWallpaper(el: HTMLImageElement) {
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
-    gl.generateMipmap(gl.TEXTURE_2D); // mip levels = free blur
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    img = [el.naturalWidth, el.naturalHeight];
-    render();
-  }
-
-  return { render, setWallpaper };
+    out.transferFromImageBitmap(c.transferToImageBitmap());
+  };
 }

@@ -35,13 +35,13 @@
       } catch (e) {
         if (alive) failure = String(e);
       }
-    }, 60_000);
+    }, 60_000, preview);
     return () => {
       alive = false;
       stop();
     };
   });
-  $effect(() => poll(() => (now = Date.now()), 30_000));
+  $effect(() => poll(() => (now = Date.now()), 30_000, preview));
 
   // Until the first answer show the configured providers, empty (with the error if the command
   // failed); a later failed poll keeps the last numbers.

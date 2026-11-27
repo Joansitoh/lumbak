@@ -11,7 +11,7 @@
   let { opts, iconSize, top, preview = false }: ViewProps<ClockOpts> = $props();
 
   let now = $state(new Date());
-  $effect(() => poll(() => (now = new Date()), 1000));
+  $effect(() => poll(() => (now = new Date()), 1000, preview));
 
   const DATE: Record<ClockOpts["dateStyle"], Intl.DateTimeFormatOptions> = {
     short: { weekday: "short", day: "numeric", month: "short" },

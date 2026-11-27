@@ -38,7 +38,7 @@
       } catch {
         /* keep the last numbers */
       }
-    }, 2000),
+    }, 2000, preview),
   );
 
   const batColor = (p: number) => (p <= 15 ? "#ff5a5f" : p <= 30 ? "#f5b301" : "#4cd277");
