@@ -39,21 +39,26 @@ pub fn menu_anchor() {
 
 /// Size (logical px) of the rendered menu → show it at the anchor, opening upwards when `up`,
 /// kept inside the monitor, and take the focus (keyboard, and losing it closes the menu).
+/// `side` is extra room for submenus: on the right, or on the left (returns true) near the
+/// right edge, so the menu itself stays at the pointer.
 #[tauri::command]
-pub fn menu_place(app: AppHandle, w: f64, h: f64, up: bool) -> tauri::Result<()> {
-    let Some(win) = app.get_webview_window("menu") else { return Ok(()) };
+pub fn menu_place(app: AppHandle, w: f64, h: f64, side: f64, up: bool) -> tauri::Result<bool> {
+    let Some(win) = app.get_webview_window("menu") else { return Ok(false) };
     let (x, y) = *AT.lock().unwrap();
-    let Some(mon) = app.monitor_from_point(x as f64, y as f64)?.or(win.primary_monitor()?) else { return Ok(()) };
+    let Some(mon) = app.monitor_from_point(x as f64, y as f64)?.or(win.primary_monitor()?) else { return Ok(false) };
     let (mp, ms, k) = (mon.position(), mon.size(), mon.scale_factor());
-    let (pw, ph) = ((w * k).round() as i32, (h * k).round() as i32);
-    let px = x.clamp(mp.x, (mp.x + ms.width as i32 - pw).max(mp.x));
+    let px_of = |v: f64| (v * k).round() as i32;
+    let (pw, ph, ps) = (px_of(w), px_of(h), px_of(side));
+    let right = mp.x + ms.width as i32;
+    let px = x.clamp(mp.x, (right - pw).max(mp.x));
     let py = if up { y - ph } else { y }.clamp(mp.y, (mp.y + ms.height as i32 - ph).max(mp.y));
+    let flip = ps > 0 && px + pw + ps > right;
     let hwnd = HWND(win.hwnd()?.0 as _);
     unsafe {
-        _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), px, py, pw, ph, SWP_SHOWWINDOW);
+        _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), if flip { px - ps } else { px }, py, pw + ps, ph, SWP_SHOWWINDOW);
         SwitchToThisWindow(hwnd, true);
     }
-    Ok(())
+    Ok(flip)
 }
 
 #[tauri::command]

@@ -2,10 +2,12 @@
   // Speaker (click: mute, wheel: volume) and an optional mic button; hover for the volume slider,
   // output devices and the per-app mixer.
   import { invoke } from "@tauri-apps/api/core";
+  import { slide } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { SoundOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import Range from "../shared/Range.svelte";
   import { poll } from "../shared/util";
 
   type Sound = {
@@ -13,7 +15,7 @@
     muted: boolean;
     mic_muted: boolean | null;
     devices: { id: string; name: string; active: boolean }[];
-    apps: { name: string; volume: number; muted: boolean }[];
+    apps: { name: string; path: string; volume: number; muted: boolean }[];
   };
 
   let { opts, iconSize, top, preview = false }: ViewProps<SoundOpts> = $props();
@@ -60,6 +62,18 @@
     load();
   }
 
+  let picking = $state(false); // the device list is unfolded
+  const device = $derived(s?.devices.find((d) => d.active));
+
+  let icons = $state<Record<string, string | null>>({});
+  $effect(() => {
+    for (const { path } of s?.apps ?? [])
+      if (path && !(path in icons)) {
+        icons[path] = null;
+        invoke<string | null>("app_icon", { app: path }).then((src) => (icons[path] = src), () => {});
+      }
+  });
+
   const pct = $derived(Math.round((s?.volume ?? 0) * 100));
   // Speaker waves by level; a cross when muted.
   const waves = $derived(!s || s.muted || !pct ? 0 : pct < 50 ? 1 : 2);
@@ -97,46 +111,68 @@
       onpointerdown={(e) => e.stopPropagation()}
     >
       {#if s}
-        {@render slider(t("sound.volume"), s.volume, s.muted, volume, mute)}
-        {#if s.devices.length > 1}
-          <div class="head">{t("sound.output")}</div>
-          {#each s.devices as d (d.id)}
-            <button class="device" class:on={d.active} onclick={() => output(d.id)}>
-              <i></i><span>{d.name}</span>
-            </button>
-          {/each}
+        <div class="master">
+          <button class="mute" class:off={s.muted} aria-label={t(s.muted ? "sound.unmute" : "sound.mute")} onclick={mute}>
+            {@render speaker()}
+          </button>
+          <Range label={t("sound.volume")} value={s.volume} muted={s.muted} onchange={volume} />
+          <span class="num">{pct}</span>
+        </div>
+
+        {#if s.devices.length > 1 && device}
+          <button class="current" aria-expanded={picking} title={t("sound.output")} onclick={() => (picking = !picking)}>
+            <span>{device.name}</span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+          </button>
+          {#if picking}
+            <div class="devices" transition:slide={{ duration: 160 }}>
+              {#each s.devices as d (d.id)}
+                <button class:on={d.active} onclick={() => ((picking = false), output(d.id))}>
+                  <span>{d.name}</span>
+                  {#if d.active}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
         {/if}
+
         {#if s.apps.length}
-          <div class="head">{t("sound.apps")}</div>
-          {#each s.apps as a (a.name)}
-            {@render slider(
-              a.name || t("sound.system"),
-              a.volume,
-              a.muted,
-              (v) => ((a.volume = v), (a.muted = false), set("app", { volume: v, muted: false }, a.name)),
-              () => ((a.muted = !a.muted), set("app", { muted: a.muted }, a.name)),
-            )}
-          {/each}
+          <div class="apps">
+            {#each s.apps as a (a.name)}
+              {@const name = a.name || t("sound.system")}
+              <div class="app" class:muted={a.muted}>
+                <button
+                  class="icon"
+                  title="{name} · {t(a.muted ? 'sound.unmute' : 'sound.mute')}"
+                  aria-label="{name} · {t(a.muted ? 'sound.unmute' : 'sound.mute')}"
+                  onclick={() => ((a.muted = !a.muted), set("app", { muted: a.muted }, a.name))}
+                >
+                  {#if icons[a.path]}<img src={icons[a.path]} alt="" />{:else}{@render speaker()}{/if}
+                </button>
+                <span class="name">{name}</span>
+                <span class="num">{Math.round(a.volume * 100)}</span>
+                <div class="range">
+                  <Range
+                    label={name}
+                    value={a.volume}
+                    muted={a.muted}
+                    onchange={(v) => ((a.volume = v), (a.muted = false), set("app", { volume: v, muted: false }, a.name))}
+                  />
+                </div>
+              </div>
+            {/each}
+          </div>
         {/if}
       {/if}
     </div>
   {/snippet}
 </Pop>
 
-{#snippet slider(name: string, value: number, muted: boolean, change: (v: number) => void, toggle: () => void)}
-  <div class="row" class:muted>
-    <button class="name" title={t(muted ? "sound.unmute" : "sound.mute")} onclick={toggle}>{name}</button>
-    <span class="num">{Math.round(value * 100)}</span>
-    <input
-      type="range"
-      min="0"
-      max="100"
-      aria-label={name}
-      value={Math.round(value * 100)}
-      style:--p="{value * 100}%"
-      oninput={(e) => change(+e.currentTarget.value / 100)}
-    />
-  </div>
+{#snippet speaker()}
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+    {#if s?.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
+  </svg>
 {/snippet}
 
 <style>
@@ -184,89 +220,128 @@
   .panel {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 8px;
   }
-  .head {
-    margin-top: 6px;
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    opacity: 0.5;
-  }
-  .row {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0 8px;
-    padding: 1px 2px;
-  }
-  .row.muted .num,
-  .row.muted .name,
-  .row.muted input {
-    opacity: 0.4;
-  }
-  .name {
-    overflow: hidden;
-    padding: 0;
+  .panel button {
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
-    text-align: left;
-    text-overflow: ellipsis;
-    text-transform: capitalize;
-    white-space: nowrap;
   }
-  input {
-    grid-column: 1 / -1;
-    width: 100%;
+  .panel svg {
+    flex: none;
+    width: 16px;
     height: 16px;
-    margin: 0;
-    appearance: none;
-    background: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
-  input::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--accent, #4f9dff) var(--p), rgb(255 255 255 / 0.16) var(--p));
-  }
-  input::-webkit-slider-thumb {
-    appearance: none;
-    width: 12px;
-    height: 12px;
-    margin-top: -4px;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
-  }
-  .device {
+  .master {
     display: flex;
     align-items: center;
+    gap: 10px;
+  }
+  .panel .mute {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--accent, #4f9dff);
+    color: #fff;
+  }
+  .panel .mute.off {
+    background: rgb(255 255 255 / 0.12);
+    color: #ff6b70;
+  }
+  .master .num {
+    min-width: 3ch;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: right;
+  }
+  .panel .current,
+  .devices button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
-    min-width: 0;
-    padding: 5px 6px;
-    border: 0;
+    width: 100%;
+    padding: 6px 9px;
     border-radius: 8px;
-    background: none;
-    color: inherit;
-    font: inherit;
     text-align: left;
   }
-  .device:hover {
-    background: rgb(255 255 255 / 0.1);
+  .panel .current {
+    background: rgb(255 255 255 / 0.06);
   }
-  .device span {
+  .panel .current:hover,
+  .panel .devices button:hover {
+    background: rgb(255 255 255 / 0.11);
+  }
+  .current svg {
+    transition: rotate 0.16s;
+  }
+  .current[aria-expanded="true"] svg {
+    rotate: 180deg;
+  }
+  .current span,
+  .devices span,
+  .app .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .device i {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: rgb(255 255 255 / 0.2);
+  .devices {
+    display: grid;
+    margin-top: -4px;
   }
-  .device.on i {
-    background: var(--accent, #4f9dff);
+  .panel .devices .on {
+    color: var(--accent, #4f9dff);
+  }
+  .apps {
+    display: grid;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .panel .app .icon {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+  }
+  .panel .app .icon:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+  .icon img {
+    width: 22px;
+    height: 22px;
+  }
+  .app.muted :is(.icon, .name, .num) {
+    opacity: 0.4;
+  }
+  .app .name {
+    font-size: 11.5px;
+    text-transform: capitalize;
+  }
+  .app .num {
+    font-size: 11px;
+    opacity: 0.6;
+  }
+  .range {
+    grid-column: 2 / -1;
   }
 </style>

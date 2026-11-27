@@ -33,6 +33,8 @@ pub struct Device {
 pub struct App {
     /// Exe name without ".exe"; "" = Windows' system sounds.
     name: String,
+    /// Exe path, for its icon.
+    path: String,
     volume: f32,
     muted: bool,
 }
@@ -48,7 +50,7 @@ unsafe fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
     unsafe { enumerator()?.GetDefaultAudioEndpoint(flow, eConsole)?.Activate(CLSCTX_ALL, None) }
 }
 
-fn exe_name(pid: u32) -> Option<String> {
+fn exe(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
@@ -56,12 +58,15 @@ fn exe_name(pid: u32) -> Option<String> {
         let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
         _ = CloseHandle(p);
         r.ok()?;
-        let path = String::from_utf16_lossy(&buf[..len as usize]);
-        Some(std::path::Path::new(&path).file_stem()?.to_string_lossy().into_owned())
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
 }
 
-/// Every live audio session of the default output, with the app it belongs to.
+fn stem(path: &str) -> String {
+    std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Every live audio session of the default output, with the exe it belongs to ("" = system).
 unsafe fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>> {
     unsafe {
         let manager: IAudioSessionManager2 =
@@ -73,13 +78,13 @@ unsafe fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>> {
             if control.GetState()? == AudioSessionStateExpired {
                 continue;
             }
-            let name = if control.IsSystemSoundsSession() == S_OK {
+            let path = if control.IsSystemSoundsSession() == S_OK {
                 String::new()
             } else {
-                let Some(name) = control.GetProcessId().ok().and_then(exe_name) else { continue };
-                name
+                let Some(path) = control.GetProcessId().ok().and_then(exe) else { continue };
+                path
             };
-            out.push((name, control.cast()?));
+            out.push((path, control.cast()?));
         }
         Ok(out)
     }
@@ -108,10 +113,11 @@ pub async fn sound_state(details: bool) -> Option<Sound> {
         let mut apps: Vec<App> = Vec::new();
         if details {
             // An app may own several sessions: one row each.
-            for (name, v) in sessions().unwrap_or_default() {
+            for (path, v) in sessions().unwrap_or_default() {
+                let name = stem(&path);
                 if apps.iter().all(|a| a.name != name) {
                     let volume = v.GetMasterVolume().unwrap_or(1.);
-                    apps.push(App { name, volume, muted: v.GetMute().is_ok_and(|m| m.as_bool()) });
+                    apps.push(App { name, path, volume, muted: v.GetMute().is_ok_and(|m| m.as_bool()) });
                 }
             }
             apps.sort_by_key(|a| a.name.to_lowercase());
@@ -132,7 +138,7 @@ pub async fn sound_set(target: String, app: Option<String>, volume: Option<f32>,
     let volume = volume.map(|v| v.clamp(0., 1.));
     unsafe {
         if let Some(app) = app {
-            for (_, s) in sessions().unwrap_or_default().into_iter().filter(|(n, _)| *n == app) {
+            for (_, s) in sessions().unwrap_or_default().into_iter().filter(|(p, _)| stem(p) == app) {
                 if let Some(v) = volume {
                     _ = s.SetMasterVolume(v, std::ptr::null());
                 }

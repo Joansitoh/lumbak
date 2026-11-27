@@ -53,6 +53,7 @@
     border: 1px solid rgb(255 255 255 / 0.1);
     box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
     color: #fff;
+    color-scheme: dark;
     font-size: 12px;
     line-height: 1.35;
     white-space: normal; /* the dock is nowrap */
@@ -91,8 +92,9 @@
     transition-delay: 0.2s;
   }
   .in {
-    max-height: 186px;
-    overflow: auto;
+    max-height: 320px; /* TRAY_ROOM in the dock page must hold it */
+    overflow: hidden auto;
     scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.18) transparent;
   }
 </style>

@@ -104,6 +104,7 @@ register("app", {
     "widgets.galleryTitle": "Add a widget",
     "widgets.gallerySub": "You can add each one more than once, with different options.",
     "widgets.none": "No widgets available yet.",
+    "widgets.back": "Back",
     "widgets.addOne": "Add",
     "widgets.close": "Close",
 
@@ -224,6 +225,7 @@ register("app", {
     "widgets.galleryTitle": "Añadir un widget",
     "widgets.gallerySub": "Puedes añadir cada uno varias veces, con opciones distintas.",
     "widgets.none": "Todavía no hay widgets disponibles.",
+    "widgets.back": "Volver",
     "widgets.addOne": "Añadir",
     "widgets.close": "Cerrar",
 

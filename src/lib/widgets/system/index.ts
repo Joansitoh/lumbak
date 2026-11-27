@@ -16,10 +16,12 @@ export type SystemOpts = {
   cards: CardKey[];
   /** Shown in the dock (in METRICS order). Unavailable ones (no battery, no sensor…) are skipped. */
   show: MetricKey[];
-  format: "rings" | "bars" | "text";
+  format: "rings" | "bars" | "text" | "graph";
+  /** What the hover cards draw under each number: the last minutes, or a plain bar. */
+  cardStyle: "graph" | "bar";
 };
 
-const defaults = (): SystemOpts => ({ show: ["cpu", "ram", "gpu", "battery"], format: "rings", cards: [...CARDS] });
+const defaults = (): SystemOpts => ({ show: ["cpu", "ram", "gpu", "battery"], format: "rings", cards: [...CARDS], cardStyle: "graph" });
 
 export const system: WidgetDef<SystemOpts> = {
   type: "system",

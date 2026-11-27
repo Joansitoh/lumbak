@@ -97,7 +97,9 @@
   }
 </script>
 
-{#if cfg.widgets.length}
+{#if gallery}
+  <Gallery onadd={add} onclose={() => (gallery = false)} />
+{:else if cfg.widgets.length}
   <div class="toolbar" in:fade={{ duration: ms(150) }}>
     <span>{t("app.widgets.reorder")}</span>
     <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
@@ -136,9 +138,6 @@
   </div>
 {/if}
 
-{#if gallery}
-  <Gallery onadd={add} onclose={() => (gallery = false)} />
-{/if}
 
 <style>
   .toolbar {

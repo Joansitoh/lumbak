@@ -8,6 +8,7 @@
   import Pop from "../shared/Pop.svelte";
   import Ring from "../shared/Ring.svelte";
   import Bar from "../shared/Bar.svelte";
+  import Spark from "../shared/Spark.svelte";
   import Num from "../shared/Num.svelte";
   import { pctColor, poll } from "../shared/util";
 
@@ -16,11 +17,24 @@
   let s = $state<SystemStats | null>(null);
   // Network has no 100 %: bars/rings are relative to the recent peak.
   let netPeak = 256 * 1024;
+  // The last two minutes of each metric (one sample per poll). Network keeps bytes/s.
+  const SLOTS = 60;
+  let history = $state.raw<Partial<Record<MetricKey, number[]>>>({});
+  function record(s: SystemStats) {
+    const next = { ...history };
+    for (const k of METRICS) {
+      const m = metric(k, s);
+      if (m) next[k] = [...(next[k] ?? []).slice(1 - SLOTS), k === "net" ? m.num : m.value];
+    }
+    history = next;
+  }
+  const peakOf = (k: string) => (k === "net" ? Math.max(256 * 1024, ...(history.net ?? [])) : 100);
   $effect(() =>
     poll(async () => {
       try {
         s = await invoke<SystemStats>("system_stats", { want: ["gpu", "temp", "net", "disk"] });
         netPeak = Math.max(netPeak * 0.97, (s.netDown ?? 0) + (s.netUp ?? 0), 256 * 1024);
+        record(s);
       } catch {
         /* keep the last numbers */
       }
@@ -108,7 +122,12 @@
   });
 </script>
 
-<Pop {top} preview={preview || !opts.cards.length} {iconSize} width={tiles.length > 2 || !s ? 318 : 230}>
+<Pop
+  {top}
+  preview={preview || !opts.cards.length}
+  {iconSize}
+  width={opts.cardStyle === "graph" ? 320 : tiles.length > 2 || !s ? 318 : 230}
+>
   <div class="sys {opts.format}" class:idle={!s} style:--rows={Math.min(3, shown.length)}>
     {#each shown as m (m.key)}
       {#if opts.format === "rings"}
@@ -124,6 +143,11 @@
           <Bar value={m.value} color={m.color} width="calc(var(--i) * 1.2)" />
           <span class="v"><Num value={m.num} format={m.fmt} /></span>
         </span>
+      {:else if opts.format === "graph"}
+        <span class="chart">
+          <span class="cap"><span class="lbl">{t(`system.short.${m.key}`)}</span><Num value={m.num} format={m.fmt} /></span>
+          <Spark data={history[m.key] ?? []} max={peakOf(m.key)} color={m.color} width="calc(var(--i) * 1.5)" height={Math.round(iconSize * 0.5)} />
+        </span>
       {:else}
         <span class="txt"><span class="lbl">{t(`system.short.${m.key}`)}</span> <Num value={m.num} format={m.fmt} /></span>
       {/if}
@@ -132,7 +156,8 @@
 
   {#snippet pop()}
     {#if s}
-      <div class="tiles" style:--cols={Math.min(3, tiles.length)}>
+      {@const graph = opts.cardStyle === "graph"}
+      <div class="tiles" class:graph style:--cols={Math.min(graph ? 2 : 3, tiles.length)}>
         {#each tiles as tl (tl.key)}
           <div class="tl" title={tl.title}>
             <div class="tl-top">
@@ -140,7 +165,13 @@
               {#if tl.note}<span class="note" style:color={tl.noteColor}>{tl.note}</span>{/if}
             </div>
             <div class="tl-val">{tl.value}<small>{tl.unit}</small></div>
-            {#if tl.bar != null}<Bar value={tl.bar} color={tl.color} width="100%" height={3} />{/if}
+            {#if graph}
+              <div class="area">
+                <Spark data={history[tl.key as MetricKey] ?? []} max={peakOf(tl.key)} color={tl.color} height={34} />
+              </div>
+            {:else if tl.bar != null}
+              <Bar value={tl.bar} color={tl.color} width="100%" height={3} />
+            {/if}
           </div>
         {/each}
       </div>
@@ -265,6 +296,31 @@
     font-size: 10.5px;
     font-weight: 500;
     opacity: 0.55;
+  }
+  .chart {
+    display: grid;
+    gap: 1px;
+  }
+  .cap {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.85em;
+  }
+  .cap .lbl {
+    opacity: 0.6;
+  }
+  /* The chart runs edge to edge along the bottom of its card. */
+  .graph .tl {
+    overflow: hidden;
+    padding-bottom: 0;
+  }
+  .graph .tl-val {
+    font-size: 20px;
+  }
+  .area {
+    margin: 0 -8px;
+    padding-right: 3px; /* room for the dot */
   }
   .tiles:empty,
   .foot:empty {

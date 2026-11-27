@@ -22,7 +22,7 @@
   const EDGE_GAP = 10; // must match lib.rs
   const SIDE_ZONE = 40; // approach zone left/right of the bar, must match lib.rs
   const LABEL_ROOM = 34;
-  const TRAY_ROOM = 210; // the tray panel opens into the (normally click-through) space above
+  const TRAY_ROOM = 380; // the tray panel and widget popovers open into the (normally click-through) space above
 
   let tray = $state<TrayItem[]>([]);
   let trayOpen = $state(false);

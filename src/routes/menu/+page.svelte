@@ -11,21 +11,31 @@
   import { loadSettings } from "$lib/settings";
 
   const PAD = 14; // transparent margin around the box, for its shadow
+  const SUB_W = 220;
+  const GAP = 4; // between the menu and its submenu
 
   type Row = Extract<WireItem, { label: string }>;
   let show = $state<MenuShow | null>(null);
-  let stack = $state<{ title: string; items: WireItem[] }[]>([]);
-  const page = $derived(stack.at(-1));
   let cfg = $state(loadSettings());
   let box = $state<HTMLElement>();
   let open = $state(false);
   let focus = $state(-1);
+  /** The submenu on screen: which row opened it, its items and where it sits. */
+  let sub = $state<{ at: number; items: WireItem[]; top: number } | null>(null);
+  let subFocus = $state(-1);
+  let flip = $state(false); // no room on the right: submenus open to the left
+  let rootW = $state(0);
+  let height = 0; // of the window's content
+  let subTimer: ReturnType<typeof setTimeout>;
+
+  /** Rows are fixed-height, so a submenu's size is known before drawing it. */
+  const tall = (items: WireItem[]) => items.reduce((h, it) => h + ("sep" in it ? 9 : "choices" in it ? 34 : 32), 12);
 
   const me = getCurrentWebviewWindow();
   me.listen<MenuShow>("menu-show", async (e) => {
     cfg = loadSettings();
     show = e.payload;
-    stack = [{ title: "", items: e.payload.items }];
+    sub = null;
     focus = -1;
     open = false;
     await place();
@@ -36,9 +46,36 @@
   async function place() {
     await tick();
     if (!show || !box) return;
-    const r = box.getBoundingClientRect();
-    await invoke("menu_place", { w: Math.ceil(r.width) + PAD * 2, h: Math.ceil(r.height) + PAD * 2, up: show.up });
+    rootW = box.offsetWidth;
+    // The window also holds the room the submenus open into (transparent until one does).
+    const subs = show.items.flatMap((it) => ("items" in it && it.items ? [tall(it.items)] : []));
+    height = Math.max(box.offsetHeight, ...subs);
+    flip = await invoke<boolean>("menu_place", {
+      w: rootW + PAD * 2,
+      h: height + PAD * 2,
+      side: subs.length ? SUB_W + GAP : 0,
+      up: show.up,
+    });
     requestAnimationFrame(() => (open = true));
+  }
+
+  const hasSubs = $derived(!!show?.items.some((it) => "items" in it && it.items));
+  const side = $derived(flip && hasSubs ? SUB_W + GAP : 0);
+  // An upward menu hangs from the pointer: it sits at the bottom of the (maybe taller) window.
+  const rootTop = () => (show?.up && box ? height - box.offsetHeight : 0);
+
+  function openSub(i: number, it: Row, row: HTMLElement) {
+    if (!it.items) return (sub = null);
+    const top = Math.max(0, Math.min(rootTop() + row.offsetTop - 5, height - tall(it.items)));
+    sub = { at: i, items: it.items, top };
+    subFocus = -1;
+  }
+  /** Hovering a row opens (or closes) its submenu, after a moment: the way to the submenu
+   *  may cross the rows below. */
+  function hover(i: number, it: Row, row: HTMLElement) {
+    focus = i;
+    clearTimeout(subTimer);
+    subTimer = setTimeout(() => openSub(i, it, row), sub ? 220 : 80);
   }
 
   function hide() {
@@ -54,41 +91,38 @@
     if (from && id >= 0) emitTo(from, "menu-pick", id);
   }
 
-  function activate(it: Row) {
+  function activate(it: Row, i: number, row?: HTMLElement) {
     if (it.disabled) return;
-    if (it.items) {
-      stack = [...stack, { title: it.label, items: it.items }];
-      focus = -1;
-      place();
-    } else pick(it.id);
+    if (!it.items) return pick(it.id);
+    clearTimeout(subTimer);
+    openSub(i, it, row ?? box!.querySelector<HTMLElement>(`[data-i="${i}"]`)!);
   }
 
-  function back() {
-    if (stack.length < 2) return hide();
-    stack = stack.slice(0, -1);
-    focus = -1;
-    place();
-  }
-
-  // Keyboard: arrows move over the rows, Enter/→ opens, ←/Backspace goes back, Escape closes.
-  const rows = $derived(
-    (page?.items ?? []).flatMap((it, i) => ("label" in it && !it.disabled ? [i] : [])),
-  );
+  // Keyboard: arrows move over the rows, Enter/→ opens, ←/Backspace closes a submenu, Escape all.
+  const pickable = (items: WireItem[]) => items.flatMap((it, i) => ("label" in it && !it.disabled ? [i] : []));
   function onkey(e: KeyboardEvent) {
     if (!show) return;
-    const at = rows.indexOf(focus);
-    const it = page?.items[focus] as Row | undefined;
-    if (e.key === "ArrowDown") focus = rows[(at + 1) % rows.length] ?? -1;
-    else if (e.key === "ArrowUp") focus = rows[(at - 1 + rows.length) % rows.length] ?? -1;
-    else if ((e.key === "Enter" || e.key === " " || (e.key === "ArrowRight" && it?.items)) && it) activate(it);
-    else if (e.key === "ArrowLeft" || e.key === "Backspace") back();
+    const inSub = !!sub && subFocus >= 0;
+    const items = inSub ? sub!.items : show.items;
+    const rows = pickable(items);
+    const cur = inSub ? subFocus : focus;
+    const at = rows.indexOf(cur);
+    const it = items[cur] as Row | undefined;
+    const move = (i: number) => (inSub ? (subFocus = i) : ((focus = i), (sub = null)));
+    if (e.key === "ArrowDown") move(rows[(at + 1) % rows.length] ?? -1);
+    else if (e.key === "ArrowUp") move(rows[(at - 1 + rows.length) % rows.length] ?? -1);
+    else if ((e.key === "Enter" || e.key === " " || (e.key === "ArrowRight" && it?.items)) && it) {
+      activate(it, cur);
+      if (it.items) subFocus = pickable(it.items)[0] ?? -1;
+    } else if (e.key === "ArrowLeft" || e.key === "Backspace") sub = null;
     else if (e.key === "Escape") hide();
     else return;
     e.preventDefault();
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<!-- A click on the transparent room around the boxes is a click outside. -->
+<svelte:window onkeydown={onkey} onclick={(e) => !(e.target as Element).closest?.(".menu") && hide()} />
 
 {#snippet icon(name?: string, img?: string)}
   <span class="ic">
@@ -97,68 +131,87 @@
   </span>
 {/snippet}
 
-{#if show && page}
+{#snippet list(items: WireItem[], isSub: boolean)}
+  {#each items as it, i (i)}
+    {#if "sep" in it}
+      <div class="sep"></div>
+    {:else if "header" in it}
+      <div class="header">
+        {#if it.img}<img src={it.img} alt="" />
+        {:else if it.svg}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{@html it.svg}</svg>{/if}
+        <span class="ht">
+          <b>{it.header}</b>
+          {#if it.sub}<small>{it.sub}</small>{/if}
+        </span>
+      </div>
+    {:else if "choices" in it}
+      <div class="choices" style:--n={it.choices.length}>
+        {#each it.choices as c (c.id)}
+          <button class:on={c.on} onclick={() => pick(c.id)}>{c.label}</button>
+        {/each}
+      </div>
+    {:else}
+      <button
+        class="row"
+        class:danger={it.danger}
+        class:focus={isSub ? subFocus === i : focus === i || sub?.at === i}
+        disabled={it.disabled}
+        role="menuitem"
+        aria-haspopup={it.items ? "menu" : undefined}
+        data-i={isSub ? undefined : i}
+        onpointerenter={(e) => (isSub ? (clearTimeout(subTimer), (subFocus = i)) : hover(i, it, e.currentTarget))}
+        onpointerleave={() => (isSub ? (subFocus = -1) : focus === i && (focus = -1))}
+        onclick={(e) => activate(it, i, e.currentTarget)}
+      >
+        {@render icon(it.icon, it.img)}
+        <span class="lbl">{it.label}</span>
+        {#if it.checked !== undefined}
+          <span class="switch" class:on={it.checked} aria-hidden="true"></span>
+        {/if}
+        {#if it.items}
+          <svg class="more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+        {/if}
+      </button>
+    {/if}
+  {/each}
+{/snippet}
+
+{#if show}
   <div
     class="menu"
     class:light={isLight(cfg.glass)}
     class:open
     class:up={show.up}
     style:--accent={cfg.accent}
-    style:left="{PAD}px"
-    style:top="{PAD}px"
+    style:left="{PAD + side}px"
+    style:top={show.up ? null : `${PAD}px`}
+    style:bottom={show.up ? `${PAD}px` : null}
     bind:this={box}
     role="menu"
     tabindex="-1"
     oncontextmenu={(e) => e.preventDefault()}
   >
-    {#if stack.length > 1}
-      <button class="row back" onclick={back}>
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg></span>
-        <span class="lbl">{page.title}</span>
-      </button>
-      <div class="sep"></div>
-    {/if}
-    {#each page.items as it, i (i)}
-      {#if "sep" in it}
-        <div class="sep"></div>
-      {:else if "header" in it}
-        <div class="header">
-          {#if it.img}<img src={it.img} alt="" />
-          {:else if it.svg}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{@html it.svg}</svg>{/if}
-          <span class="ht">
-            <b>{it.header}</b>
-            {#if it.sub}<small>{it.sub}</small>{/if}
-          </span>
-        </div>
-      {:else if "choices" in it}
-        <div class="choices" style:--n={it.choices.length}>
-          {#each it.choices as c (c.id)}
-            <button class:on={c.on} onclick={() => pick(c.id)}>{c.label}</button>
-          {/each}
-        </div>
-      {:else}
-        <button
-          class="row"
-          class:danger={it.danger}
-          class:focus={focus === i}
-          disabled={it.disabled}
-          role="menuitem"
-          onpointerenter={() => (focus = i)}
-          onpointerleave={() => focus === i && (focus = -1)}
-          onclick={() => activate(it)}
-        >
-          {@render icon(it.icon, it.img)}
-          <span class="lbl">{it.label}</span>
-          {#if it.checked !== undefined}
-            <span class="switch" class:on={it.checked} aria-hidden="true"></span>
-          {/if}
-          {#if it.items}
-            <svg class="more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
-          {/if}
-        </button>
-      {/if}
-    {/each}
+    {@render list(show.items, false)}
   </div>
+  {#if sub}
+    {#key sub.at}
+      <div
+        class="menu open flyout"
+        class:light={isLight(cfg.glass)}
+        class:flip
+        style:--accent={cfg.accent}
+        style:width="{SUB_W}px"
+        style:left="{flip ? PAD : PAD + rootW + GAP}px"
+        style:top="{PAD + sub.top}px"
+        role="menu"
+        tabindex="-1"
+        onpointerenter={() => clearTimeout(subTimer)}
+        oncontextmenu={(e) => e.preventDefault()}
+      >
+        {@render list(sub.items, true)}
+      </div>
+    {/key}
+  {/if}
 {/if}
 
 <style>
@@ -198,6 +251,18 @@
   }
   .menu.up {
     transform-origin: 0 100%;
+  }
+  .flyout {
+    animation: fly 0.14s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .flyout.flip {
+    --from: 8px;
+  }
+  @keyframes fly {
+    from {
+      opacity: 0;
+      translate: var(--from, -8px) 0;
+    }
   }
   .menu.open {
     opacity: 1;
@@ -273,9 +338,6 @@
   }
   .row.danger.focus {
     background: rgb(255 90 95 / 0.14);
-  }
-  .back {
-    color: var(--dim);
   }
   .ic {
     display: grid;

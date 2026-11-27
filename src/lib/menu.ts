@@ -100,7 +100,7 @@ export type MenuItem =
       checked?: boolean;
       danger?: boolean;
       disabled?: boolean;
-      /** Opens a sub-page in the same menu (with a back row). */
+      /** Opens a submenu beside the row, on hover. */
       items?: MenuItem[];
       action?: () => void;
     };

@@ -37,6 +37,15 @@
 </Group>
 
 <Group title={t("system.cards")}>
+  <Row label={t("system.cardStyle")}>
+    <Segmented
+      bind:value={opts.cardStyle}
+      options={[
+        { value: "graph", label: t("system.graph") },
+        { value: "bar", label: t("system.bars") },
+      ]}
+    />
+  </Row>
   {#each CARDS as k (k)}
     <Row label={t(`system.card.${k}`)}>
       <Switch bind:checked={() => opts.cards.includes(k), (on) => toggleCard(k, on)} />
@@ -52,6 +61,7 @@
         { value: "rings", label: t("system.rings") },
         { value: "bars", label: t("system.bars") },
         { value: "text", label: t("system.text") },
+        { value: "graph", label: t("system.graph") },
       ]}
     />
   </Row>
