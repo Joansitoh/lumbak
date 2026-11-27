@@ -1,0 +1,98 @@
+<script lang="ts">
+  // Widget wrapper: the compact view plus a hover popover (above the bar, below it when `top`).
+  // No popover in preview.
+  import type { Snippet } from "svelte";
+
+  let {
+    top = false,
+    preview = false,
+    width = 240,
+    iconSize,
+    children,
+    pop,
+  }: { top?: boolean; preview?: boolean; width?: number; iconSize: number; children: Snippet; pop?: Snippet } =
+    $props();
+
+  // Right-click opens the widget's own menu: hide the popover until the pointer leaves.
+  let closed = $state(false);
+</script>
+
+<div
+  class="w"
+  class:closed
+  style:--i="{iconSize}px"
+  oncontextmenucapture={() => (closed = true)}
+  onpointerleave={() => (closed = false)}
+  role="presentation"
+>
+  {@render children()}
+  {#if pop && !preview}
+    <div class="pop" class:top style:width="{width}px">
+      <div class="in">{@render pop()}</div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .w {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    color: var(--fg, #fff);
+  }
+  .pop {
+    position: absolute;
+    z-index: 10;
+    left: 50%;
+    bottom: calc(100% + 18px);
+    translate: -50% 6px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgb(24 26 34 / 0.97);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: normal; /* the dock is nowrap */
+    text-align: left;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 0.16s,
+      translate 0.2s cubic-bezier(0.2, 0.8, 0.3, 1),
+      visibility 0s 0.2s;
+  }
+  /* Invisible bridge over the gap so the pointer can reach the popover (it has buttons sometimes). */
+  .pop::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 20px;
+  }
+  .pop.top {
+    bottom: auto;
+    top: calc(100% + 18px);
+    translate: -50% -6px;
+  }
+  .pop.top::before {
+    top: auto;
+    bottom: 100%;
+  }
+  .w:not(.closed):hover .pop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    translate: -50% 0;
+    transition-delay: 0.2s;
+  }
+  .in {
+    max-height: 186px;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+</style>

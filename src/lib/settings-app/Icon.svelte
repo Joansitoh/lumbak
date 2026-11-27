@@ -1,0 +1,31 @@
+<script lang="ts" module>
+  // Stroke icons, 24×24, drawn with currentColor.
+  export const ICONS = {
+    look: "M12 3.5c3.6 4.1 6 7.3 6 10.3a6 6 0 0 1-12 0c0-3 2.4-6.2 6-10.3zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5",
+    dock: "M5 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 18h10a1.5 1.5 0 0 1 0 3H7a1.5 1.5 0 0 1 0-3z",
+    widgets: "M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM17 14v6M14 17h6",
+    general: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+    plus: "M12 5v14M5 12h14",
+    chevron: "M6 9l6 6 6-6",
+    grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
+    trash: "M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3",
+    close: "M6 6l12 12M18 6L6 18",
+    check: "M5 12.5l4.5 4.5L19 7",
+  };
+</script>
+
+<script lang="ts">
+  let { name, size = 16, stroke = 1.8 }: { name: keyof typeof ICONS; size?: number; stroke?: number } = $props();
+</script>
+
+<svg
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width={name === "grip" ? 3 : stroke}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"><path d={ICONS[name]} /></svg
+>

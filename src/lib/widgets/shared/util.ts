@@ -1,0 +1,42 @@
+// Small helpers shared by the widget types.
+import { register, t, lang } from "$lib/i18n.svelte";
+
+register("widget", {
+  en: {
+    resetsIn: "Resets in {t}",
+    loading: "Loading…",
+    noData: "No data yet",
+    d: "{d} d {h} h",
+    h: "{h} h {m} min",
+    m: "{m} min",
+  },
+  es: {
+    resetsIn: "Se renueva en {t}",
+    loading: "Cargando…",
+    noData: "Aún no hay datos",
+    d: "{d} d {h} h",
+    h: "{h} h {m} min",
+    m: "{m} min",
+  },
+});
+
+/** Meter color by used %: accent < 60, amber < 85, red ≥ 85. */
+export const pctColor = (p: number) => (p >= 85 ? "#ff5a5f" : p >= 60 ? "#f5b301" : "var(--accent, #4f9dff)");
+
+/** "2 h 05 min" until `at` (unix ms). */
+export function untilText(at: number, now = Date.now()): string {
+  const m = Math.max(0, Math.round((at - now) / 60000));
+  if (m >= 1440) return t("widget.d", { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60) });
+  if (m >= 60) return t("widget.h", { h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0") });
+  return t("widget.m", { m });
+}
+
+/** Run `fn` now and every `ms`; returns the cleanup (use as the return of an $effect). */
+export function poll(fn: () => unknown, ms: number): () => void {
+  fn();
+  const id = setInterval(fn, ms);
+  return () => clearInterval(id);
+}
+
+/** Locale for Intl formatting: the system's when it matches the UI language, else the UI language. */
+export const locale = () => (navigator.language.toLowerCase().startsWith(lang()) ? navigator.language : lang());
