@@ -137,10 +137,11 @@ struct Opts {
 
 /// `migrate` in index.ts: the saved options over the defaults, key by key.
 fn parse(o: &Value) -> Opts {
-    let mut card = Look::new(Sel::Main);
+    // The card shows up to 3 meters ("all", the default); the old "main" (first two) means "all" now.
+    let mut card = Look::new(Sel::All);
     card.read(o);
-    if card.sel == Sel::All {
-        card.sel = Sel::Main;
+    if card.sel == Sel::Main {
+        card.sel = Sel::All;
     }
     // Before the split the popover followed the card's emphasis and had popBars / popReset / popMeters.
     let mut pop = Look::new(Sel::All);
@@ -296,26 +297,31 @@ impl Ai {
         let f2 = fs * 0.9;
         let es = self.es;
         let mut s: Vec<String> = vec![];
-        // Globals [format, count, font px, ring px], then 12 per provider:
-        // [x, w, a shown, a used, b shown, b used, text w, value w, bad, logo, a tint, b tint]
-        // (-1: none; tints: -1 accent, else 0xRRGGBB). The logo stands in front of the name, or
-        // for it when names are off.
+        // Globals [format, count, font px, ring px], then 15 per provider:
+        // [x, w, a shown, a used, b shown, b used, c shown, c used, text w, value w, bad, logo,
+        //  a tint, b tint, c tint] (-1: none; tints: -1 accent, else 0xRRGGBB). a, b, c are the
+        // provider's first three meters (c: e.g. the Fable weekly). The logo stands in front of
+        // the name, or for it when names are off. text w / value w: see each format below.
         let lg = fs.round();
+        let f3 = fs * 0.85;
         let mut n = vec![o.format as u8 as f32, list.len() as f32, fs, ring];
         let mut x = 0.0f32;
         let mut any_reset = false;
         for p in &list {
             let pc: Vec<&Meter> = p.meters.iter().filter(|m| m.percent.is_some()).collect();
-            let (a, b) = match c.sel {
-                Sel::First => (pc.first().copied(), None),
-                Sel::Second => (pc.get(1).or(pc.first()).copied(), None),
-                _ => (pc.first().copied(), pc.get(1).copied()),
+            let (a, b, m3) = match c.sel {
+                Sel::First => (pc.first().copied(), None, None),
+                Sel::Second => (pc.get(1).or(pc.first()).copied(), None, None),
+                Sel::Main => (pc.first().copied(), pc.get(1).copied(), None),
+                Sel::All => (pc.first().copied(), pc.get(1).copied(), pc.get(2).copied()),
             };
             let sh = |m: Option<&Meter>| m.map_or(-1.0, |m| c.shown(m.percent.unwrap()) as f32);
             let used = |m: Option<&Meter>| m.map_or(-1.0, |m| m.percent.unwrap() as f32);
             let tint = |m: Option<&Meter>| m.map_or(-1.0, |m| c.code(m.percent.unwrap(), &p.source));
+            // The percentage text of a meter ("" when percentages are off or there is no meter).
+            let pt = |m: Option<&Meter>| m.filter(|_| c.pct).map(|m| pct_text(c.shown(m.percent.unwrap()))).unwrap_or_default();
             let any = p.meters.iter().find_map(|m| m.resets);
-            let r = if c.sel == Sel::Main { any } else { a.and_then(|m| m.resets).or(any) };
+            let r = if matches!(c.sel, Sel::Main | Sel::All) { any } else { a.and_then(|m| m.resets).or(any) };
             any_reset |= c.reset && r.is_some();
             let until = c.reset.then(|| r.map(|r| c.reset_text(r, now, es))).flatten();
             let val = match (a, p.meters.first()) {
@@ -326,7 +332,8 @@ impl Ai {
             };
             let bad = p.error.is_some() && p.meters.is_empty();
             let (mut au, mut ash) = (used(a), sh(a));
-            let (name, v1, v2, dim): (String, String, String, String);
+            let (name, v1, dim): (String, String, String);
+            let (v2, v3) = (pt(b), pt(m3));
             let (w, tw, vw);
             let logo = if c.logo { logo_of(&p.source) } else { 0.0 };
             // Logo, then the name: the head line's width at font size `f`.
@@ -343,51 +350,45 @@ impl Ai {
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
                     name = if c.names { p.name.into() } else { String::new() };
                     v1 = val.clone();
-                    v2 = String::new();
                     vw = if val.is_empty() { 0.0 } else { text_w(&val, fs, 400) + fs * 0.3 };
                     let row = text_w(&val, fs, 400) + if dim.is_empty() { 0.0 } else { fs * 0.3 + text_w(&dim, fs, 400) };
                     tw = head(fs).max(row);
                     w = if ring_on { ring + 7.0 } else { 0.0 } + tw;
                 }
+                // One row: [logo + (name over reset)] [up to 3 bars, each with its % on the right].
+                // text w: the left block (0: none); value w: the % column.
                 Format::Bars => {
                     name = if c.names { p.name.into() } else { String::new() };
                     dim = until.clone().unwrap_or_default();
                     v1 = val.clone();
-                    v2 = b.map(|b| if c.pct { pct_text(c.shown(b.percent.unwrap())) } else { String::new() }).unwrap_or_default();
-                    vw = 0.0;
-                    let bw = i * 1.3;
-                    let mut cw = head(f2).max(text_w(&dim, f2, 400));
-                    if a.is_some() {
-                        let pw = text_w(&val, f2, 400).max(text_w(&v2, f2, 400));
-                        cw = cw.max(bw + if pw > 0.0 { 6.0 + pw } else { 0.0 });
-                    } else {
-                        cw = cw.max(text_w(&val, f2, 400));
-                    }
-                    tw = cw;
-                    w = cw;
-                }
-                Format::Compact => {
-                    name = String::new();
-                    v1 = val.clone();
-                    v2 = String::new();
-                    let line = match (c.names, &until) {
-                        (true, Some(u)) => format!("{} · {u}", p.name),
-                        (true, None) => p.name.into(),
-                        (false, Some(u)) => u.clone(),
-                        _ => String::new(),
-                    };
-                    dim = line;
-                    vw = 0.0;
-                    let rs = (i * 0.5).round();
                     let l = if logo > 0.0 { lg } else { 0.0 };
-                    let gap = if l > 0.0 && !dim.is_empty() { 4.0 } else { 0.0 };
-                    tw = text_w(&val, fs * 1.35, 600).max(l + gap + text_w(&dim, fs, 400));
-                    w = if a.is_some() { rs + 7.0 } else { 0.0 } + tw;
+                    let col = text_w(&name, f2, 600).max(text_w(&dim, f3, 400));
+                    let left = l + if l > 0.0 && col > 0.0 { 4.0 } else { 0.0 } + col;
+                    let pw = [&v1, &v2, &v3].iter().map(|v| text_w(v, f3, 400)).fold(0.0, f32::max);
+                    let right = if a.is_some() { bar_w(i) + if pw > 0.0 { 5.0 + pw } else { 0.0 } } else { pw };
+                    tw = left;
+                    vw = pw;
+                    w = left + if left > 0.0 && right > 0.0 { 8.0 } else { 0.0 } + right;
+                }
+                // One row: [logo] [name] [big % over a thin bar] [the other meters as mini bars, then the reset].
+                // text w: the big column; value w: the mini column (0: none).
+                Format::Compact => {
+                    name = if c.names { p.name.into() } else { String::new() };
+                    dim = until.clone().unwrap_or_default();
+                    v1 = val.clone();
+                    let mb = (i * 0.45).round();
+                    let big = if val.is_empty() && a.is_some() { mb * 1.3 } else { text_w(&val, fs * 1.4, 600) };
+                    let mpw = text_w(&v2, f3, 400).max(text_w(&v3, f3, 400));
+                    let mini = (if b.is_some() { mb + if mpw > 0.0 { 4.0 + mpw } else { 0.0 } } else { 0.0 }).max(text_w(&dim, f3, 400));
+                    let parts = [if logo > 0.0 { lg } else { 0.0 }, text_w(&name, fs, 600), big, mini];
+                    let (sum, k) = parts.iter().filter(|w| **w > 0.0).fold((0.0, 0), |(s, k), w| (s + w, k + 1));
+                    tw = big;
+                    vw = mini;
+                    w = sum + 7.0 * (k.max(1) - 1) as f32;
                 }
                 Format::Minimal => {
                     name = if c.names { p.name.into() } else { String::new() };
                     v1 = val.clone();
-                    v2 = String::new();
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
                     vw = 0.0;
                     let parts = [lg, text_w(&name, fs, 600), text_w(&val, fs, 400), text_w(&dim, fs, 400)];
@@ -397,9 +398,9 @@ impl Ai {
                     w = 8.0 + 7.0 + tw;
                 }
             }
-            n.extend([x, w, ash, au, sh(b), used(b), tw, vw, bad as u8 as f32, logo, tint(a), tint(b)]);
-            // Per provider: [name, value, dim, second pct].
-            s.extend([name, v1, dim, v2]);
+            n.extend([x, w, ash, au, sh(b), used(b), sh(m3), used(m3), tw, vw, bad as u8 as f32, logo, tint(a), tint(b), tint(m3)]);
+            // Per provider: [name, value, dim, b pct, c pct].
+            s.extend([name, v1, dim, v2, v3]);
             x += w + gap;
         }
         // Sources but all hidden in the card: nothing to show (w 0). No sources at all: "AI".
@@ -506,6 +507,11 @@ impl Ai {
     }
 }
 
+/// Width of one bar of the "bars" card (ai.slint draws the same).
+fn bar_w(icon: f32) -> f32 {
+    (icon * 1.1).round()
+}
+
 /// Packed 0xRRGGBB of the provider's mark, -1 (accent) for the ones without a colour.
 fn brand(source: &str) -> f32 {
     match source {
@@ -592,6 +598,7 @@ fn label_of(m: &Meter, es: bool) -> String {
         "seven_day" => ("Week", "Semana"),
         "seven_day_opus" => ("Week (Opus)", "Semana (Opus)"),
         "seven_day_sonnet" => ("Week (Sonnet)", "Semana (Sonnet)"),
+        id if id.contains("fable") => ("Week (Fable)", "Semana (Fable)"),
         "primary" => ("Short window", "Ventana corta"),
         "secondary" => ("Long window", "Ventana larga"),
         "tokens_5h" => ("Tokens, 5 hours", "Tokens, 5 horas"),
@@ -692,7 +699,8 @@ mod tests {
     #[test]
     fn opts_old_keys_and_defaults() {
         let d = parse(&serde_json::json!({}));
-        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.bars, d.card.reset, d.pop.reset, d.width), (2, Format::Rings, Sel::Main, Sel::All, true, true, true, 220.0));
+        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.bars, d.card.reset, d.pop.reset, d.width), (2, Format::Rings, Sel::All, Sel::All, true, true, true, 220.0));
+        assert_eq!(parse(&serde_json::json!({"meters": "main"})).card.sel, Sel::All);
         // Old keys: the popover keeps following what they said, the card is untouched.
         let o = parse(&serde_json::json!({"emphasis": "remaining", "popBars": false, "popReset": false, "popMeters": "main", "showNames": false}));
         assert_eq!((o.pop.remaining, o.bars, o.pop.reset, o.pop.sel, o.card.names, o.pop.names), (true, false, false, Sel::Main, false, true));

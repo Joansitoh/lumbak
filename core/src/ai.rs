@@ -187,14 +187,45 @@ fn claude_api() -> Result<Vec<Meter>, String> {
         .body_mut()
         .read_json()
         .map_err(|_| "Unexpected Claude usage response".to_string())?;
-    let names = [("five_hour", "5h"), ("seven_day", "Weekly"), ("seven_day_opus", "Weekly Opus"), ("seven_day_sonnet", "Weekly Sonnet")];
-    Ok(names
-        .iter()
-        .filter_map(|(k, label)| {
+    Ok(claude_meters(&body))
+}
+
+/// 5h and week first, then each per-model weekly limit the plan reports (`seven_day_<model>`:
+/// Fable, Opus, Sonnet…), Fable first: cards show a provider's first three meters. Keys with
+/// no utilization (null: the plan has no such limit) are skipped.
+fn claude_meters(body: &serde_json::Value) -> Vec<Meter> {
+    let mut keys: Vec<String> = vec!["five_hour".into(), "seven_day".into()];
+    let mut models: Vec<&String> = body.as_object().map(|o| o.keys().filter(|k| k.starts_with("seven_day_")).collect()).unwrap_or_default();
+    models.sort_by_key(|k| (!k.contains("fable"), k.as_str()));
+    keys.extend(models.into_iter().cloned());
+    keys.iter()
+        .filter_map(|k| {
             let w = &body[k];
-            Some(pct(k, label, w["utilization"].as_f64()?, w["resets_at"].as_str().and_then(parse_time)))
+            let label = match k.strip_prefix("seven_day_") {
+                Some(m) => format!("Weekly {}{}", m[..1].to_uppercase(), &m[1..]),
+                None if k == "five_hour" => "5h".into(),
+                None => "Weekly".into(),
+            };
+            Some(pct(k, &label, w["utilization"].as_f64()?, w["resets_at"].as_str().and_then(parse_time)))
         })
-        .collect())
+        .collect()
+}
+
+#[cfg(test)]
+mod claude_meters_tests {
+    #[test]
+    fn fable_weekly_comes_third() {
+        let body = serde_json::json!({
+            "five_hour": {"utilization": 70.0, "resets_at": null},
+            "seven_day": {"utilization": 63.0, "resets_at": null},
+            "seven_day_opus": null,
+            "seven_day_sonnet": {"utilization": 5.0, "resets_at": null},
+            "seven_day_fable": {"utilization": 40.0, "resets_at": null},
+            "seven_day_x": {"utilization": 1.0},
+        });
+        let ids: Vec<String> = super::claude_meters(&body).into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["five_hour", "seven_day", "seven_day_fable", "seven_day_sonnet", "seven_day_x"]);
+    }
 }
 
 fn newest_jsonl(dir: &Path, best: &mut Option<(SystemTime, PathBuf)>) {

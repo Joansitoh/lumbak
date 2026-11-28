@@ -18,7 +18,7 @@ type Look = {
   showPct: boolean;
   showReset: boolean;
   resetStyle: "relative" | "absolute";
-  /** main: the first two meters, first / second: only that one (all: the popover only). */
+  /** all: every meter (the card draws up to 3), main: the first two, first / second: only that one. */
   meters: AiMeters;
   color: AiColor;
   /** Used % where the colour turns amber / red (color "threshold"). */
@@ -58,7 +58,7 @@ const look = (meters: AiMeters): Look => ({
 });
 
 const defaults = (): AiOpts => ({
-  ...look("main"),
+  ...look("all"),
   sources: ["claude_cli", "codex_local"],
   format: "rings",
   hover: { ...look("all"), bars: true, updated: false, errors: true, compact: false, width: 220 },
@@ -90,6 +90,8 @@ export const ai: WidgetDef<AiOpts> = {
       showReset: popReset ?? d.hover.showReset,
       meters: popMeters ?? d.hover.meters,
     };
+    // The card's old "main" (first two) is "all" now: the card draws up to 3 (e.g. Fable's weekly).
+    if (card.meters === "main") card.meters = "all";
     return { ...d, ...card, hover: { ...d.hover, ...(hover && typeof hover === "object" ? hover : {}) } };
   },
   View,

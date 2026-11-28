@@ -340,6 +340,8 @@ fn vplace(o: &Opts) -> Option<Place> {
 
 const PAD: f32 = 4.0;
 const GAP: f32 = 8.0;
+/// Inner padding of the hover card (inside the dock's popover frame).
+const POP_IN: f32 = 8.0;
 /// Header of `d.n` (see media.slint), then sprites of `SP_N` numbers from `SP0` (card) / `POP_SP0` (hover).
 const SP0: usize = 32;
 const POP_SP0: usize = 32;
@@ -777,7 +779,7 @@ impl Media {
         let ring = self.lay.art.map_or(0.0, |a| a.2);
         let inner = if ring > 0.0 { art - 2.0 * ring - 3.0 } else { art };
         let h = &self.o.hover;
-        (px(inner, self.k), px(h.cover_size.min(h.width), self.k))
+        (px(inner, self.k), px(h.cover_size.min(h.width - 2.0 * POP_IN), self.k))
     }
 
     fn ensure_cover(&mut self) {
@@ -892,7 +894,9 @@ impl Media {
 
     fn pop_geom(&self) -> Option<PopG> {
         let (m, h) = (self.m.as_ref()?, &self.o.hover);
-        let w = h.width;
+        // Everything sits `p` inside the card (the dock frame adds its own padding around it).
+        let p = POP_IN;
+        let w = h.width - 2.0 * p;
         let (title, artist, meta) = Self::pop_texts(m, h);
         let cs = h.cover_size.min(w);
         let tw = if h.layout == Layout::Row && h.cover { w - cs - 12.0 } else { w };
@@ -901,17 +905,17 @@ impl Media {
         let (hh, cover, tx, ty, th, center) = match h.layout {
             Layout::Row => {
                 let hh = if h.cover { cs.max(text_h) } else { text_h };
-                (hh, h.cover.then(|| R { x: 0.0, y: (hh - cs) / 2.0, w: cs, h: cs }), if h.cover { cs + 12.0 } else { 0.0 }, 0.0, hh, false)
+                (hh, h.cover.then(|| R { x: p, y: p + (hh - cs) / 2.0, w: cs, h: cs }), p + if h.cover { cs + 12.0 } else { 0.0 }, p, hh, false)
             }
             Layout::Stack => {
-                let ty = if h.cover { cs + if text_h > 0.0 { 10.0 } else { 0.0 } } else { 0.0 };
-                (ty + text_h, h.cover.then(|| R { x: ((w - cs) / 2.0).round(), y: 0.0, w: cs, h: cs }), 0.0, ty, text_h, true)
+                let ty = p + if h.cover { cs + if text_h > 0.0 { 12.0 } else { 0.0 } } else { 0.0 };
+                (ty - p + text_h, h.cover.then(|| R { x: p + ((w - cs) / 2.0).round(), y: p, w: cs, h: cs }), p, ty, text_h, true)
             }
         };
-        let mut y = hh;
+        let mut y = p + hh;
         let (vh, mut viz) = (h.viz.height, None);
         if h.viz.on && h.viz_place == HPlace::Middle {
-            let r = R { x: 0.0, y: y + 8.0, w, h: vh };
+            let r = R { x: p, y: y + 10.0, w, h: vh };
             y = r.y + r.h;
             viz = Some(r);
         }
@@ -922,30 +926,30 @@ impl Media {
         });
         let btn = h.buttons.iter().any(|&b| b).then(|| {
             let (bw, bh) = (btns_w(h.btn_size, h.buttons), h.btn_size * 1.15 + 8.0);
-            let r = R { x: ((w - bw) / 2.0).round(), y: y + 4.0, w: bw, h: bh };
+            let r = R { x: p + ((w - bw) / 2.0).round(), y: y + 6.0, w: bw, h: bh };
             y = r.y + bh;
             r
         });
         if h.viz.on && h.viz_place == HPlace::Bottom {
-            let r = R { x: 0.0, y: y + 8.0, w, h: vh };
+            let r = R { x: p, y: y + 10.0, w, h: vh };
             y = r.y + r.h;
             viz = Some(r);
         }
         if h.viz.on && h.viz_place == HPlace::Behind {
-            viz = Some(R { x: 0.0, y: 0.0, w, h: y });
+            viz = Some(R { x: p, y: p, w, h: y - p });
         }
-        Some(PopG { h: y, cover, tx, ty, tw, th, title_h, center, viz, prog, btn })
+        Some(PopG { h: y + p, cover, tx, ty, tw, th, title_h, center, viz, prog, btn })
     }
 
     /// The progress bar (the whole row, or between the two times).
     fn pop_bar(&self) -> Option<R> {
         let t = self.pop_geom()?.prog?;
-        let w = self.o.hover.width;
+        let w = self.o.hover.width - 2.0 * POP_IN;
         Some(if self.o.hover.time {
             let lw = self.time_w();
-            R { x: lw + 8.0, y: t, w: w - 2.0 * (lw + 8.0), h: 16.0 }
+            R { x: POP_IN + lw + 10.0, y: t, w: w - 2.0 * (lw + 10.0), h: 16.0 }
         } else {
-            R { x: 0.0, y: t, w, h: 16.0 }
+            R { x: POP_IN, y: t, w, h: 16.0 }
         })
     }
 
@@ -1195,6 +1199,7 @@ impl Media {
         n[22] = g.center as u8 as f32;
         n[23] = (h.title_lines == 1) as u8 as f32;
         n[24] = h.time as u8 as f32;
+        n[30] = POP_IN;
         let (pos, dur) = (self.pos().unwrap_or(0.0), m.duration.unwrap_or(0.0));
         if let (Some(t), Some(b)) = (g.prog, self.pop_bar()) {
             n[5..11].copy_from_slice(&[1.0, t, if h.time { self.time_w() } else { 0.0 }, b.x, b.w, self.pct()]);

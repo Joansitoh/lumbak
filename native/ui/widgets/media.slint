@@ -16,7 +16,7 @@
 //              button (-1), 12 buttons' centre y, 13..15 button centres x, 16 / 17 hover circle sizes,
 //              18 buttons on, 19 has cover, 20 text y, 21 text h, 22 text centred, 23 title on one
 //              line (else it wraps), 24 times on, 25 cover box on, 26 x, 27 y, 28 size, 29 radius,
-//              30..31 free]; sprites from 32
+//              30 inner padding (all x / y here are inside it), 31 free]; sprites from 32
 import { WData } from "card.slint";
 
 component Spr inherits Image {
@@ -199,7 +199,7 @@ export component MediaPop inherits Rectangle {
             y: d.n[6] * 1px;
             height: 16px;
             if d.n[24] == 1: Text {
-                x: 0;
+                x: d.n[30] * 1px;
                 width: d.n[7] * 1px;
                 height: 16px;
                 text: d.s[3];
@@ -208,7 +208,7 @@ export component MediaPop inherits Rectangle {
                 vertical-alignment: center;
             }
             if d.n[24] == 1: Text {
-                x: parent.width - d.n[7] * 1px;
+                x: parent.width - (d.n[7] + d.n[30]) * 1px;
                 width: d.n[7] * 1px;
                 height: 16px;
                 text: d.s[4];

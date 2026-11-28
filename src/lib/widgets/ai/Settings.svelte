@@ -116,7 +116,7 @@
     <Segmented
       bind:value={opts.meters}
       options={[
-        { value: "main", label: t("ai.mMain") },
+        { value: "all", label: t("ai.mAll") },
         { value: "first", label: t("ai.mFirst") },
         { value: "second", label: t("ai.mSecond") },
       ]}

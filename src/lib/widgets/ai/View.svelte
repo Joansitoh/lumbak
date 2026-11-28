@@ -76,10 +76,25 @@
   const tint = (l: Look, used: number, source: AiSource) =>
     l.color === "accent" ? ACCENT : l.color === "provider" ? (BRAND[source] ?? ACCENT) : used >= l.critAt ? "#ff5a5f" : used >= l.warnAt ? "#f5b301" : ACCENT;
   const pctColor = (used: number, source: AiSource) => tint(opts, used, source);
-  /** The card's meters of a provider: [a, b] (b only for "main"). */
+  /** The card's meters of a provider: [a, b, c] (b: not for first / second, c: only for "all"). */
   function ab(p: AiProvider): (AiMeter | undefined)[] {
     const pc = pcts(p);
-    return opts.meters === "first" ? [pc[0]] : opts.meters === "second" ? [pc[1] ?? pc[0]] : [pc[0], pc[1]];
+    return opts.meters === "first" ? [pc[0]] : opts.meters === "second" ? [pc[1] ?? pc[0]] : opts.meters === "main" ? [pc[0], pc[1]] : [pc[0], pc[1], pc[2]];
+  }
+  const some = (...m: (AiMeter | undefined)[]) => m.filter((x): x is AiMeter => !!x);
+  /** Ring sizes for 1 to 3 concentric rings (3: all thin so they fit), like Prov in ai.slint. */
+  function rings(n: number) {
+    const three = n >= 3;
+    const s0 = three ? Math.max(2, ring * 0.09) : Math.max(3, ring * 0.12);
+    const s1 = three ? s0 : Math.max(2.5, ring * 0.1);
+    const gp = three ? 1.5 : 2;
+    const o1 = s0 + gp;
+    const o2 = o1 + s1 + gp;
+    return [
+      { size: ring, stroke: s0 },
+      { size: ring - 2 * o1, stroke: s1 },
+      { size: ring - 2 * o2, stroke: s1 },
+    ];
   }
   /** The popover's meters of a provider. */
   function hmeters(p: AiProvider) {
@@ -111,7 +126,7 @@
   const pctText = (v: number) => `${Math.round(v)}%`;
   const resetOf = (p: AiProvider) => {
     const any = p.meters.find((m) => m.resets)?.resets ?? null;
-    return opts.meters === "main" ? any : (ab(p)[0]?.resets ?? any);
+    return opts.meters === "main" || opts.meters === "all" ? any : (ab(p)[0]?.resets ?? any);
   };
 
   const ring = $derived(Math.round(iconSize * 0.82));
@@ -134,32 +149,64 @@
 <Pop {top} {preview} {iconSize} width={opts.hover.width + 30}>
   <div class="ai {opts.format}">
     {#each list as p, i (i)}
-      {@const [a, b] = ab(p)}
+      {@const [a, b, c] = ab(p)}
+      {@const ms = some(a, b, c)}
+      {@const r = resetOf(p)}
       {@const bad = !!p.error && !p.meters.length}
       <div class="prov" class:bad>
         {#if opts.format === "rings"}
           {#if a || !p.meters.length}
+            {@const rg = rings(ms.length)}
             <span class="stack">
-              <Ring value={a ? shown(a.percent!) : 0} color={pctColor(a?.percent ?? 0, p.source)} size={ring} stroke={Math.max(3, ring * 0.12)} dim={bad} />
-              {#if b}<Ring value={shown(b.percent!)} color={pctColor(b.percent!, p.source)} size={ring - Math.max(3, ring * 0.12) * 2 - 4} stroke={Math.max(2.5, ring * 0.1)} />{/if}
+              <Ring value={a ? shown(a.percent!) : 0} color={pctColor(a?.percent ?? 0, p.source)} size={rg[0].size} stroke={rg[0].stroke} dim={bad} />
+              {#if b}<Ring value={shown(b.percent!)} color={pctColor(b.percent!, p.source)} size={rg[1].size} stroke={rg[1].stroke} />{/if}
+              {#if c}<Ring value={shown(c.percent!)} color={pctColor(c.percent!, p.source)} size={rg[2].size} stroke={rg[2].stroke} />{/if}
             </span>
           {/if}
           <span class="txt">{@render head(p)}<span>{@render sub(p)}</span></span>
         {:else if opts.format === "bars"}
-          <span class="col">
-            {@render head(p)}
-            {#each a ? [a, b].filter(Boolean) : [] as m (m!.id)}
-              <span class="line"><Bar value={shown(m!.percent!)} color={pctColor(m!.percent!, p.source)} width="calc(var(--i) * 1.3)" />{#if opts.showPct}<Num value={shown(m!.percent!)} format={pctText} />{/if}</span>
-            {:else}
-              <span class="line">{p.meters[0] ? amount(p.meters[0]) : "—"}</span>
-            {/each}
-            {#if opts.showReset && resetOf(p)}<span class="dim">{resetIn(opts, resetOf(p)!)}</span>{/if}
+          <!-- [logo + name over reset] [up to 3 thin bars, % right-aligned] -->
+          <span class="bars">
+            {#if opts.showLogo || opts.showNames || (opts.showReset && r)}
+              <span class="left">
+                {#if opts.showLogo}{@render logo(p, "1.18em")}{/if}
+                <span class="lt">
+                  {#if opts.showNames}<b>{p.name}</b>{/if}
+                  {#if opts.showReset && r}<span class="dim">{resetIn(opts, r)}</span>{/if}
+                </span>
+              </span>
+            {/if}
+            <span class="rows">
+              {#each ms as m (m.id)}
+                <span class="brow">
+                  <Bar value={shown(m.percent!)} color={pctColor(m.percent!, p.source)} width="calc(var(--i) * 1.1)" height={3} />
+                  {#if opts.showPct}<span class="p"><Num value={shown(m.percent!)} format={pctText} /></span>{/if}
+                </span>
+              {:else}
+                <span class="p">{p.meters[0] ? amount(p.meters[0]) : "—"}</span>
+              {/each}
+            </span>
           </span>
         {:else if opts.format === "compact"}
-          {#if a}<Ring value={shown(a.percent!)} color={pctColor(a.percent!, p.source)} size={Math.round(iconSize * 0.5)} stroke={3} />{/if}
-          <span class="txt">
-            <span class="big">{#if a}{#if opts.showPct}<Num value={shown(a.percent!)} format={pctText} />{/if}{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}</span>
-            <span class="dim head">{#if opts.showLogo}{@render logo(p)}{/if}{opts.showNames ? p.name : ""}{opts.showNames && opts.showReset && resetOf(p) ? " · " : ""}{opts.showReset && resetOf(p) ? resetIn(opts, resetOf(p)!) : ""}</span>
+          <!-- [logo] [name] [big % over a thin bar] [mini bars of the other meters, then the reset] -->
+          <span class="cmp">
+            {#if opts.showLogo}{@render logo(p, "1em")}{/if}
+            {#if opts.showNames}<b>{p.name}</b>{/if}
+            <span class="bigc">
+              <span class="big">{#if a}{#if opts.showPct}<Num value={shown(a.percent!)} format={pctText} />{/if}{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}</span>
+              {#if a}<Bar value={shown(a.percent!)} color={pctColor(a.percent!, p.source)} width="100%" height={3} />{/if}
+            </span>
+            {#if b || (opts.showReset && r)}
+              <span class="mini">
+                {#each some(b, c) as m (m.id)}
+                  <span class="mrow">
+                    <Bar value={shown(m.percent!)} color={pctColor(m.percent!, p.source)} width="calc(var(--i) * 0.45)" height={3} />
+                    {#if opts.showPct}<span class="p"><Num value={shown(m.percent!)} format={pctText} /></span>{/if}
+                  </span>
+                {/each}
+                {#if opts.showReset && r}<span class="dim">{resetIn(opts, r)}</span>{/if}
+              </span>
+            {/if}
           </span>
         {:else}
           <i class="dot" style:background={a ? pctColor(a.percent!, p.source) : "color-mix(in srgb, currentColor 35%, transparent)"}></i>
@@ -237,21 +284,67 @@
     opacity: 0.65;
   }
   .big {
-    font-size: 1.35em;
+    font-size: 1.4em;
     font-weight: 600;
     letter-spacing: -0.01em;
   }
-  .col {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.9em;
-    font-variant-numeric: tabular-nums;
-  }
-  .line {
+  /* Bars: [logo + name over reset] [bars, % right-aligned] in one row, small text (0.85 of the card's). */
+  .bars,
+  .cmp {
     display: flex;
     align-items: center;
-    gap: 6px;
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+  }
+  .bars {
+    gap: 8px;
+  }
+  .left {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .lt {
+    display: flex;
+    flex-direction: column;
+  }
+  .lt b {
+    font-size: calc(0.9em / 0.85);
+  }
+  .rows,
+  .mini {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 5px;
+    row-gap: 1px;
+  }
+  .brow,
+  .mrow {
+    display: contents;
+  }
+  .p {
+    text-align: right;
+  }
+  /* Compact: [logo] [name] [big % over a thin bar] [mini bars + reset]. */
+  .cmp {
+    gap: 7px;
+    font-size: inherit;
+  }
+  .bigc {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-width: calc(var(--i) * 0.58);
+    text-align: center;
+  }
+  .mini {
+    font-size: 0.85em;
+    column-gap: 4px;
+  }
+  .mini > .dim {
+    grid-column: 1 / -1;
   }
   .dot {
     width: 8px;
