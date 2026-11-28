@@ -7,6 +7,7 @@
   import { Button, Segmented, Select } from "$lib/ui";
   import { WIDGET_TYPES, cardKey, cardOf, widgetDef } from "$lib/widgets";
   import type { Place, WidgetDef, WidgetInstance } from "$lib/widgets/types";
+  import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
   import Search, { fold } from "./Search.svelte";
   import { cfg, ms } from "./state.svelte";
@@ -90,27 +91,34 @@
         {@const opts = def.defaults()}
         <div class="detail" transition:slide={{ duration: ms(200) }}>
           <div class="inner">
+            <!-- The new widget as the dock will show it, scaled down (not cut) if it's wide. -->
             <div class="stage" inert>
               <div class="pill" style:--i="{PREVIEW_ICON}px">
-                <svelte:boundary>
-                  <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
-                  {#snippet failed()}<span class="icbox">{@html def.icon}</span>{/snippet}
-                </svelte:boundary>
+                <Fit>
+                  <svelte:boundary>
+                    <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
+                    {#snippet failed()}<span class="icbox">{@html def.icon}</span>{/snippet}
+                  </svelte:boundary>
+                </Fit>
               </div>
             </div>
             <div class="opts">
-              <span class="lbl">{t("app.widgets.addTo")}</span>
-              <Segmented
-                bind:value={place}
-                options={[
-                  { value: "dock", label: t("app.widgets.inDock") },
-                  { value: "bubble", label: t("app.widgets.bubble") },
-                  { value: "tray", label: t("app.widgets.inTray") },
-                ]}
-              />
+              <div class="field">
+                <span class="lbl">{t("app.widgets.addTo")}</span>
+                <Segmented
+                  bind:value={place}
+                  options={[
+                    { value: "dock", label: t("app.widgets.inDock") },
+                    { value: "bubble", label: t("app.widgets.bubble") },
+                    { value: "tray", label: t("app.widgets.inTray") },
+                  ]}
+                />
+              </div>
               {#if place === "bubble" && cards.length}
-                <span class="lbl">{t("app.widgets.card")}</span>
-                <Select bind:value={mate} options={mateOpts} />
+                <div class="field" transition:fly={{ x: -6, duration: ms(160) }}>
+                  <span class="lbl">{t("app.widgets.card")}</span>
+                  <Select bind:value={mate} options={mateOpts} />
+                </div>
               {/if}
               <div class="go">
                 <Button variant="accent" onclick={() => add(def.type)}>
@@ -301,21 +309,18 @@
   .detail {
     background: color-mix(in srgb, var(--accent) 5%, transparent);
   }
+  /* Preview on top, full width; then where to add it and the button, on one line when they fit. */
   .inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-    padding: 4px 12px 14px 52px;
+    display: grid;
+    gap: 12px;
+    padding: 4px 14px 14px 52px;
   }
   /* A bit of wallpaper behind the glass pill. */
   .stage {
     display: grid;
     place-items: center;
-    width: 210px;
-    height: 80px;
-    flex: none;
-    padding: 0 10px;
+    height: 96px;
+    padding: 0 24px;
     overflow: hidden;
     border-radius: 12px;
     background:
@@ -328,8 +333,8 @@
     display: flex;
     align-items: center;
     max-width: 100%;
-    height: 48px;
-    padding: 0 12px;
+    height: 52px;
+    padding: 0 14px;
     overflow: hidden;
     border-radius: 18px;
     background: rgb(20 22 28 / 0.55);
@@ -339,26 +344,25 @@
       0 8px 20px rgb(0 0 0 / 0.35);
     color: #fff;
     white-space: nowrap;
-    pointer-events: none;
   }
   .opts {
-    flex: 1;
-    min-width: 220px;
-    display: grid;
-    grid-template-columns: auto 1fr;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: 10px 20px;
     font-size: 12.5px;
   }
-  .opts > :global(*:not(.lbl)) {
-    justify-self: start;
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
   .lbl {
     color: var(--text-2);
+    white-space: nowrap;
   }
   .go {
-    grid-column: 1 / -1;
-    justify-self: end !important;
+    margin-left: auto;
   }
   .none {
     margin: 20px 0;

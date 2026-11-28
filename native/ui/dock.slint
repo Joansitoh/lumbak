@@ -72,6 +72,15 @@ export component DockUi inherits Window {
     in property <int> lab: 0;
     in property <bool> magnify: true; // off: the hovered tile gets a soft backdrop instead
 
+    // Shell mode: the whole reserved strip, edge to edge, is the dock's (alpha 1), so a click
+    // on its empty parts doesn't reach the desktop behind. 0 high with --dev-overlay.
+    in property <length> strip-y;
+    in property <length> strip-h: 0px;
+    Rectangle {
+        y: strip-y;
+        height: strip-h;
+        background: #00000001;
+    }
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
         x: hit-x - 40px;

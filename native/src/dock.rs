@@ -67,6 +67,28 @@ pub struct Placed {
     pub w: f32,
 }
 
+/// The bubbles gliding from where they were to `target`. A bubble that splits off comes out of
+/// the main bar's end (a new widget card grows from its middle); one that goes away (`gone`, its
+/// start and end) sinks back into the main bar. `tray_x`: where the tray icons were, so they glide
+/// between the row and their own bubble too.
+struct Slide {
+    from: Vec<Placed>,
+    gone: Vec<(Placed, Placed)>,
+    /// Set when the tray moves between the row and its own bubble.
+    tray_x: Option<f32>,
+    t0: Instant,
+}
+
+/// Where a bubble that appears or disappears starts or ends, next to main bar `m`.
+fn tucked(p: &Placed, m: &Placed) -> Placed {
+    let x = match p.seg {
+        Seg::Card(_) => return Placed { seg: p.seg, x: p.x + p.w / 2.0, w: 0.0 },
+        _ if p.x + p.w / 2.0 > m.x + m.w / 2.0 => m.x + m.w - p.w,
+        _ => m.x,
+    };
+    Placed { seg: p.seg, x, w: p.w }
+}
+
 /// The `present` bubble keys ("main", "start", "tray", "w:<id>" / "g:<group>") in the user's
 /// `bubbleOrder`, as indices into `present`; new ones: Start on the left, each new widget card
 /// right after the bar (+page.svelte `bubbles`), the rest at the end.
@@ -253,6 +275,9 @@ pub struct Dock {
     lift: f32,
     /// What the appbar was last reserved with: (top, thickness px).
     reserved: Option<(bool, i32)>,
+    /// Shell mode: the strip it reserves, window y from..to (logical px). It all counts as the
+    /// dock, empty or not: clicks there must not fall through to the desktop.
+    strip: (f32, f32),
     // Geometry, logical px.
     icon: f32,
     tile: f32,
@@ -270,10 +295,10 @@ pub struct Dock {
     seg_w: [f32; 2],
     bubbles: Rc<VecModel<Bubble>>,
     placed: Vec<Placed>,
-    /// Where the bubbles are headed; `placed` glides there from the first element (since the
-    /// Instant) when they move or resize but stay the same set (reorder, a widget's width).
+    /// Where the bubbles are headed; `placed` glides there (`Slide`) when they move, resize,
+    /// split off or merge back.
     target: Vec<Placed>,
-    slide: Option<(Vec<Placed>, Instant)>,
+    slide: Option<Slide>,
     /// Index of the main bubble in `placed`, and how far it may grow left / right (half the gap to the neighbour).
     main: usize,
     room: (f32, f32),
@@ -338,6 +363,7 @@ impl Dock {
             shell,
             lift,
             reserved: None,
+            strip: (0.0, 0.0),
             icon: 0.0,
             tile: 0.0,
             max_scale: 1.0,
@@ -421,7 +447,11 @@ impl Dock {
         self.win_rect = RECT { left: pos.x, top: pos.y, right: pos.x + size.cx, bottom: pos.y + size.cy };
 
         if self.shell {
-            let want = (self.top, ((self.bar_h + 2.0 * EDGE_GAP) * k).round() as i32);
+            let th = self.bar_h + 2.0 * EDGE_GAP;
+            self.strip = if self.top { (0.0, th) } else { (win_h_l - th, win_h_l) };
+            self.ui.set_strip_y(self.strip.0);
+            self.ui.set_strip_h(th);
+            let want = (self.top, (th * k).round() as i32);
             if self.reserved != Some(want) {
                 taskbar::reserve(self.hwnd(), r, want.0, want.1);
                 self.reserved = Some(want);
@@ -551,23 +581,30 @@ impl Dock {
             (p.x, p.w) = (snap(p.x), snap(p.w));
         }
         let same = self.target.len() == to.len() && to.iter().all(|p| self.target.iter().any(|q| q.seg == p.seg));
-        // While apps open or close the bar already moves a little every frame: follow it directly.
-        if !same || self.ts.fading() {
-            self.slide = None;
-        } else if self.target != to {
-            self.slide = Some((self.placed.clone(), Instant::now()));
+        let main_of = |v: &[Placed]| v.iter().find(|p| p.seg == Seg::Main).copied();
+        // While apps open or close the bar moves a little every frame: a running slide keeps
+        // going to the live target, otherwise the bubbles follow it directly.
+        if self.placed.is_empty() {
+            self.slide = None; // first layout: nothing to glide from
+        } else if !same || (self.target != to && !self.ts.fading()) {
+            let old = self.placed.clone();
+            let (om, nm) = (main_of(&old).unwrap_or(to[0]), main_of(&to).unwrap_or(to[0]));
+            let mut from = old.clone();
+            from.extend(to.iter().filter(|p| !old.iter().any(|q| q.seg == p.seg)).map(|p| tucked(p, &om)));
+            let gone = old.iter().filter(|q| !to.iter().any(|p| p.seg == q.seg)).map(|q| (*q, tucked(q, &nm))).collect();
+            self.slide = Some(Slide { from, gone, tray_x: (self.tray_split != tray_split).then_some(self.tray_x), t0: Instant::now() });
         }
         self.target = to.clone();
+        let mut tray_t = None;
         self.placed = match &self.slide {
-            Some((from, t0)) if t0.elapsed() < SLIDE => {
-                let t = 1.0 - (1.0 - t0.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).powi(3); // ease-out
-                let lerp = |a: f32, b: f32| snap(a + (b - a) * t);
-                to.iter()
-                    .map(|p| {
-                        let f = from.iter().find(|q| q.seg == p.seg).unwrap_or(p);
-                        Placed { seg: p.seg, x: lerp(f.x, p.x), w: lerp(f.w, p.w) }
-                    })
-                    .collect()
+            Some(sl) if sl.t0.elapsed() < SLIDE => {
+                let t = 1.0 - (1.0 - sl.t0.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).powi(3); // ease-out
+                tray_t = sl.tray_x.map(|x0| (x0, t));
+                let lerp = |f: &Placed, p: &Placed| Placed { seg: p.seg, x: snap(f.x + (p.x - f.x) * t), w: snap(f.w + (p.w - f.w) * t) };
+                let mut v: Vec<Placed> = to.iter().map(|p| lerp(sl.from.iter().find(|q| q.seg == p.seg).unwrap_or(p), p)).collect();
+                v.extend(sl.gone.iter().map(|(a, b)| lerp(a, b)));
+                v.sort_by(|a, b| (a.x + a.w / 2.0).total_cmp(&(b.x + b.w / 2.0)));
+                v
             }
             _ => {
                 self.slide = None;
@@ -608,6 +645,9 @@ impl Dock {
             at += bw(l);
         }
         self.tray_x = if tray_split { content(Seg::Tray) } else { at + TRAY_GAP };
+        if let Some((x0, t)) = tray_t {
+            self.tray_x = snap(x0 + (self.tray_x - x0) * t); // between the row and its own bubble
+        }
         let mut at = self.tray_x + self.tray_w;
         for (j, (i, l)) in shown(Place::Tray).enumerate() {
             at += tray_gap(j);
@@ -821,7 +861,8 @@ impl Dock {
         match self.tile_at(x).filter(|&i| on(i)) {
             Some(0) => Some(MenuAt::Start),
             Some(i) => Some(MenuAt::App(i - 1)),
-            None => (x >= self.group.0 && x < self.group.1 && y >= self.bar_y && y < self.bar_y + self.bar_h).then_some(MenuAt::Bar),
+            None => ((x >= self.group.0 && x < self.group.1 && y >= self.bar_y && y < self.bar_y + self.bar_h) || (y >= self.strip.0 && y < self.strip.1))
+                .then_some(MenuAt::Bar),
         }
     }
 
