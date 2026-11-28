@@ -3,6 +3,7 @@
 // Extension points: P2 adds Start / active-app marks / labels, P4 the tray row (at tray-x),
 // P5 widget views (at widgets-x). The glass (glass.rs) is one image of the wallpaper behind the
 // whole window; every bubble shows the part behind itself.
+import { TrayRow, TraySlot } from "tray.slint";
 
 export struct Tile {
     img: image,
@@ -48,6 +49,10 @@ export component DockUi inherits Window {
     in property <image> glass-image; // blurred wallpaper behind the window (empty = tint only)
     // Pointer over the dock: the hit area covers the whole window so magnified icons take clicks.
     in property <bool> hover;
+    // P4: the tray row at the right end of the main row (tray.rs / tray.slint).
+    in property <[TraySlot]> tray-slots;
+    in property <length> tray-y;
+    in property <int> tray-hot: -1;
 
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
@@ -109,5 +114,14 @@ export component DockUi inherits Window {
         height: 4px;
         border-radius: 2px;
         background: fg.with-alpha(0.8);
+    }
+    // P4: tray row.
+    TrayRow {
+        visible: tray-slots.length > 0;
+        x: tray-x;
+        y: tray-y;
+        slots: tray-slots;
+        hot: tray-hot;
+        top: top;
     }
 }

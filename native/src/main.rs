@@ -34,6 +34,7 @@ fn main() {
     let num = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)?.parse::<f32>().ok());
     if has("--restore-taskbar") {
         taskbar::restore();
+        lumbak_core::tray::rebroadcast(); // apps that registered with a dead tray window re-register with Explorer's
         return;
     }
     let shell = !has("--dev-overlay");

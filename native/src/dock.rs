@@ -123,6 +123,10 @@ pub fn place(win_w: f32, shape: Shape, items: &[(Seg, f32)]) -> Vec<Placed> {
     }
     items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
 }
+/// Space between the last app tile and the tray row (P4).
+const TRAY_GAP: f32 = 10.0;
+/// Height of the tray row's slots (P4).
+pub const TRAY_H: f32 = 32.0;
 
 #[derive(Clone, Debug)]
 pub struct Monitor {
@@ -166,6 +170,37 @@ pub enum Action {
     Menu(usize),
     /// The pointer moved onto another tile, or off them (P6: previews).
     Hover(Option<usize>),
+    /// P4: the pointer on the tray row (or dragging from it); see tray.rs.
+    Tray(TrayIn),
+}
+
+/// What happened on the tray row. `x`: logical px from its left edge; `screen`: physical px.
+#[derive(Clone, Copy, Debug)]
+pub struct TrayIn {
+    pub what: TrayWhat,
+    pub x: f32,
+    pub screen: POINT,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum TrayWhat {
+    Move,
+    /// The pointer left the row (or the dock).
+    Out,
+    Down(Button),
+    Up(Button),
+}
+
+/// Where a dock's tray row is on screen (physical px), for placing the panel and for drops.
+#[derive(Clone, Copy)]
+pub struct TrayCtx {
+    pub mon: RECT,
+    pub scale: f32,
+    pub top: bool,
+    /// The bar at rest.
+    pub bar: RECT,
+    /// Screen x of the row's left edge.
+    pub left: i32,
 }
 
 pub struct Dock {
@@ -219,6 +254,12 @@ pub struct Dock {
     glass: Glass,
     baked: Option<(RECT, Glass)>,
     glass_seq: Arc<AtomicU64>,
+    // P4: the tray row at the right end of the main row.
+    tray_w: f32,
+    tray_x: f32,
+    tray_in: bool,
+    /// A drag that started on the tray row: it gets the pointer wherever it goes.
+    tray_grab: bool,
 }
 
 impl Dock {
@@ -268,6 +309,10 @@ impl Dock {
             glass: s.glass.clone(),
             baked: None,
             glass_seq: Arc::new(AtomicU64::new(0)),
+            tray_w: 0.0,
+            tray_x: 0.0,
+            tray_in: false,
+            tray_grab: false,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.configure(s);
@@ -341,14 +386,13 @@ impl Dock {
         self.baked = Some(key);
     }
 
-    /// Content widths (logical px) of the start / tray / widgets bubbles, from the modules that draw
-    /// them (P2 / P4 / P5). 0 = nothing to show, no bubble. Their content goes at the `start-x`,
-    /// `tray-x` and `widgets-x` the UI exposes.
-    /// ponytail: the merge wires this; until then the split bubbles don't exist (Start and the tray are drawn in the main row).
-    #[allow(dead_code)] // wired by the merge
-    pub fn set_segment_widths(&mut self, start: f32, tray: f32, widgets: f32) {
-        if self.seg_w != [start, tray, widgets] {
-            self.seg_w = [start, tray, widgets];
+    /// Content widths (logical px) of the start / widgets bubbles, from the modules that draw them
+    /// (P2 / P5); the tray's comes from `set_tray_width`. 0 = nothing to show, no bubble. Their
+    /// content goes at the `start-x` / `widgets-x` the UI exposes.
+    #[allow(dead_code)] // wired by the P2 merge
+    pub fn set_segment_widths(&mut self, start: f32, widgets: f32) {
+        if (self.seg_w[0], self.seg_w[2]) != (start, widgets) {
+            (self.seg_w[0], self.seg_w[2]) = (start, widgets);
             self.relayout();
         }
     }
@@ -373,7 +417,12 @@ impl Dock {
         let n = self.tiles.row_count();
         let k = self.mon.scale;
         let snap = |v: f32| (v * k).round() / k; // whole physical px: the glass image stays 1:1
-        self.row_w = 2.0 * PAD + n as f32 * self.tile + n.saturating_sub(1) as f32 * GAP;
+        let tiles_w = n as f32 * self.tile + n.saturating_sub(1) as f32 * GAP;
+        // P4: the tray row follows the tiles inside the main row, or gets its own bubble with splitTray.
+        let tray_split = self.split.1 && self.tray_w > 0.0;
+        let tray_in_row = if self.tray_w > 0.0 && !tray_split { TRAY_GAP + self.tray_w } else { 0.0 };
+        self.row_w = 2.0 * PAD + tiles_w + tray_in_row;
+        self.seg_w[1] = if tray_split { self.tray_w } else { 0.0 };
         let w = self.seg_w;
         let present: Vec<Seg> = [(Seg::Start, self.split.0 && w[0] > 0.0), (Seg::Main, true), (Seg::Tray, self.split.1 && w[1] > 0.0), (Seg::Widgets, w[2] > 0.0)]
             .into_iter()
@@ -410,7 +459,9 @@ impl Dock {
         let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + PAD);
         let ui = &self.ui;
         ui.set_start_x(content(Seg::Start));
-        ui.set_tray_x(content(Seg::Tray));
+        self.tray_x = if tray_split { content(Seg::Tray) } else { self.row_cx - self.row_w / 2.0 + PAD + tiles_w + TRAY_GAP };
+        ui.set_tray_x(self.tray_x);
+        ui.set_tray_y(self.bar_y + (self.bar_h - TRAY_H) / 2.0);
         ui.set_widgets_x(content(Seg::Widgets));
         ui.set_bar_x(self.bar_x);
         ui.set_bar_w(self.bar_w);
@@ -418,6 +469,27 @@ impl Dock {
         ui.set_hit_w(self.group.1 - self.group.0);
         self.centers = (0..n).map(|i| PAD + i as f32 * (self.tile + GAP) + self.tile / 2.0 - self.row_w / 2.0).collect();
         self.moving = true;
+    }
+
+    /// P4: the tray row's width changed (0: no tray).
+    pub fn set_tray_width(&mut self, w: f32) {
+        if w != self.tray_w {
+            self.tray_w = w;
+            self.relayout();
+        }
+    }
+
+    pub fn set_tray_grab(&mut self, on: bool) {
+        self.tray_grab = on;
+    }
+
+    pub fn tray_ctx(&self) -> TrayCtx {
+        let k = self.mon.scale;
+        let p = self.layer.pos;
+        let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
+        let (l, t) = at(self.bar_x, self.bar_y);
+        let (r, b) = at(self.bar_x + self.bar_w, self.bar_y + self.bar_h);
+        TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x, 0.0).0 }
     }
 
     /// One animation frame. `sweep`: synthetic pointer (-1..1 across the row) for measuring.
@@ -499,6 +571,17 @@ impl Dock {
         })
     }
 
+    /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
+    fn tray_hit(&self, x: f32, y: f32) -> bool {
+        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x && x < self.tray_x + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
+    }
+
+    /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
+    fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
+        let p = self.layer.pos;
+        Action::Tray(TrayIn { what, x: lx - self.tray_x, screen: POINT { x: p.x + px, y: p.y + py } })
+    }
+
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
     pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
         let k = self.mon.scale;
@@ -519,6 +602,11 @@ impl Dock {
                     self.hovered = t;
                     return Some(Action::Hover(t));
                 }
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if self.tray_hit(lx, ly) || self.tray_in {
+                    self.tray_in = self.tray_hit(lx, ly);
+                    return Some(self.tray_action(if self.tray_in { TrayWhat::Move } else { TrayWhat::Out }, lx, x, y));
+                }
             }
             Msg::Leave => {
                 win.dispatch_event(WindowEvent::PointerExited);
@@ -527,10 +615,21 @@ impl Dock {
                 if self.hovered.take().is_some() {
                     return Some(Action::Hover(None));
                 }
+                if std::mem::take(&mut self.tray_in) {
+                    return Some(self.tray_action(TrayWhat::Out, 0.0, 0, 0));
+                }
             }
-            Msg::Down(b, x, y) => win.dispatch_event(WindowEvent::PointerPressed { position: at(x, y), button: button(b) }),
+            Msg::Down(b, x, y) => {
+                win.dispatch_event(WindowEvent::PointerPressed { position: at(x, y), button: button(b) });
+                if self.tray_hit(at(x, y).x, at(x, y).y) {
+                    return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
+                }
+            }
             Msg::Up(b, x, y) => {
                 win.dispatch_event(WindowEvent::PointerReleased { position: at(x, y), button: button(b) });
+                if self.tray_hit(at(x, y).x, at(x, y).y) {
+                    return Some(self.tray_action(TrayWhat::Up(b), at(x, y).x, x, y));
+                }
                 let t = self.tile_at(at(x, y).x)?;
                 return match b {
                     Button::Left => Some(Action::Click(t)),

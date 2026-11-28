@@ -120,6 +120,7 @@ pub fn poll_restarts() {
 /// Explorer (re)started ("TaskbarCreated"): hide its new taskbars. Its appbar list is gone too:
 /// the caller registers its docks again (`unreserve` + `reserve`).
 pub fn explorer_restarted() {
+    crate::tray::raise(); // its new Shell_TrayWnd may sit above ours
     if HIDDEN.lock().is_ok_and(|h| *h) {
         show_all(SW_HIDE);
     }

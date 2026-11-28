@@ -3,4 +3,5 @@
 slint::slint! {
     #[edition = "1.19"]
     export { DockUi, Tile, Bubble } from "../ui/dock.slint";
+    export { TrayPanel, TrayGhost, TraySlot, PanelIcon } from "../ui/tray.slint";
 }

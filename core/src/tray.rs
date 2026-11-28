@@ -8,13 +8,14 @@
 use crate::apps::{bitmap_bgra, png_url};
 use crate::taskbar::explorer_tray;
 use serde::Serialize;
-use std::sync::Mutex;
-use std::{thread, time::Duration};
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, GetShellWindow, FindWindowW, GetForegroundWindow, IsWindowVisible,
     SetForegroundWindow, GetWindowLongPtrW, GWL_EXSTYLE, DefWindowProcW, DestroyWindow, GetCursorPos,
@@ -22,7 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsWindow, PostMessageW, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SetWindowPos,
     WM_CONTEXTMENU, WM_COPYDATA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, EVENT_OBJECT_REORDER, WINEVENT_OUTOFCONTEXT, HWND_MESSAGE, SetParent,
 };
 use windows::core::{GUID, w};
 
@@ -76,7 +77,17 @@ struct Icon {
     tip: String,
     version: u32,
     hidden: bool,
+    /// Straight RGBA, as decoded from the HICON.
+    rgba: Option<Rgba>,
+    /// PNG data URL of `rgba`, for the web frontend: made on first `tray_icons`.
     png: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct Rgba {
+    pub w: u32,
+    pub h: u32,
+    pub px: Arc<Vec<u8>>,
 }
 
 impl Icon {
@@ -100,6 +111,7 @@ impl Icon {
 
 static ICONS: Mutex<Vec<Icon>> = Mutex::new(Vec::new());
 static OURS: Mutex<isize> = Mutex::new(0);
+static HOOK: AtomicIsize = AtomicIsize::new(0);
 
 /// Sign-extend a 32-bit handle from the wire format.
 fn handle(v: u32) -> isize {
@@ -125,7 +137,7 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             let i = match pos {
                 Some(p) => &mut icons[p],
                 None if msg == NIM_ADD => {
-                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, png: None });
+                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, png: None });
                     icons.last_mut().unwrap()
                 }
                 None => return false,
@@ -138,7 +150,8 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             }
             if nid.flags & NIF_ICON != 0 && handle(nid.hicon) != i.hicon {
                 i.hicon = handle(nid.hicon);
-                i.png = icon_png(HICON(i.hicon as _));
+                i.rgba = icon_rgba(HICON(i.hicon as _));
+                i.png = None;
             }
             if nid.flags & NIF_TIP != 0 {
                 let n = nid.tip.iter().position(|&c| c == 0).unwrap_or(nid.tip.len());
@@ -212,26 +225,36 @@ pub fn start() {
         _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
     }
 
-    // Explorer keeps re-topmosting its own Shell_TrayWnd; stay in front of it so
-    // FindWindow keeps finding ours.
-    // ponytail: 1 s poll, fine since Explorer only does this on its own state changes.
-    thread::spawn(|| {
-        loop {
-            let h = *OURS.lock().unwrap();
-            if h == 0 {
-                return;
-            }
-            unsafe {
-                _ = SetWindowPos(HWND(h as _), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            }
-            thread::sleep(Duration::from_secs(1));
+    // Explorer re-topmosts its own Shell_TrayWnd now and then; stay in front of it so FindWindow
+    // keeps finding ours. Z-order changes fire EVENT_OBJECT_REORDER: no poll. Delivered through
+    // this thread's message loop.
+    // ponytail: any REORDER (also an app's list view) costs one FindWindow; filter by hwnd if it shows.
+    unsafe extern "system" fn on_reorder(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+        raise();
+    }
+    let hook = unsafe { SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(on_reorder), 0, 0, WINEVENT_OUTOFCONTEXT) };
+    HOOK.store(hook.0 as isize, Ordering::Relaxed);
+}
+
+/// Put our tray window back in front of Explorer's if something got above it (also after Explorer
+/// restarts). Nothing to do while `bypass` has it out of the way.
+pub fn raise() {
+    let Ok(ours) = OURS.try_lock() else { return };
+    if *ours == 0 {
+        return;
+    }
+    let h = HWND(*ours as _);
+    unsafe {
+        if FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|f| f == h) {
+            return;
         }
-    });
+        _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
 }
 
 /// Run `f` with our tray window out of FindWindow's way. SHAppBarMessage also goes to the first
 /// "Shell_TrayWnd" it finds, and through our forwarder Explorer mishandles appbar size/edge
-/// changes (the reserved strip stops updating). Holding OURS pauses the re-topmost thread.
+/// changes (the reserved strip stops updating). Holding OURS pauses `raise`.
 pub fn bypass<T>(f: impl FnOnce() -> T) -> T {
     let ours = OURS.lock().unwrap();
     if *ours == 0 {
@@ -250,17 +273,34 @@ pub fn bypass<T>(f: impl FnOnce() -> T) -> T {
 
 /// Hand the tray back to Explorer: drop our window and have apps re-register with it.
 pub fn stop() {
+    let hook = HOOK.swap(0, Ordering::Relaxed);
+    if hook != 0 {
+        unsafe { _ = UnhookWinEvent(HWINEVENTHOOK(hook as _)) };
+    }
     let h = std::mem::take(&mut *OURS.lock().unwrap());
     if h != 0 {
         unsafe {
-            _ = DestroyWindow(HWND(h as _));
-            let created = RegisterWindowMessageW(w!("TaskbarCreated"));
-            _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
+            // From the thread that owns it. From any other (a panic elsewhere) DestroyWindow fails:
+            // then make it unfindable (message-only windows are invisible to FindWindow) so the
+            // apps that re-register below get Explorer's tray, not a dying one.
+            if DestroyWindow(HWND(h as _)).is_err() {
+                _ = SetParent(HWND(h as _), Some(HWND_MESSAGE));
+            }
         }
+        rebroadcast();
     }
 }
 
-fn icon_png(icon: HICON) -> Option<String> {
+/// Tell every app to register its icons again (with whoever owns the tray now). Also for a
+/// frontend that crashed without `stop` (`--restore-taskbar`).
+pub fn rebroadcast() {
+    unsafe {
+        let created = RegisterWindowMessageW(w!("TaskbarCreated"));
+        _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
+    }
+}
+
+fn icon_rgba(icon: HICON) -> Option<Rgba> {
     unsafe {
         let mut info = ICONINFO::default();
         GetIconInfo(icon, &mut info).ok()?;
@@ -278,7 +318,7 @@ fn icon_png(icon: HICON) -> Option<String> {
                 p[3] = if transparent { 0 } else { 255 };
             }
         }
-        png_url(w, h, &px)
+        Some(Rgba { w, h, px: Arc::new(px) })
     }
 }
 
@@ -290,15 +330,35 @@ pub struct TrayItem {
     pub icon: Option<String>,
 }
 
+/// Live, visible icons: drops the ones whose app died without NIM_DELETE.
+fn visible(icons: &mut Vec<Icon>) -> impl Iterator<Item = &mut Icon> {
+    icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as _))).as_bool() });
+    icons.iter_mut().filter(|i| !i.hidden && i.rgba.is_some())
+}
+
 pub fn tray_icons() -> Vec<TrayItem> {
     let mut icons = ICONS.lock().unwrap();
-    // Drop icons whose app died without NIM_DELETE.
-    icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as _))).as_bool() });
-    icons
-        .iter()
-        .filter(|i| !i.hidden && i.png.is_some())
-        .map(|i| TrayItem { key: i.key(), id: i.id(), tip: i.tip.clone(), icon: i.png.clone() })
+    visible(&mut icons)
+        .map(|i| {
+            if i.png.is_none() {
+                i.png = i.rgba.as_ref().and_then(|r| png_url(r.w, r.h, &r.px));
+            }
+            TrayItem { key: i.key(), id: i.id(), tip: i.tip.clone(), icon: i.png.clone() }
+        })
         .collect()
+}
+
+/// An icon as raw pixels, for a native frontend (no PNG round trip).
+pub struct RawItem {
+    pub key: String,
+    pub id: String,
+    pub tip: String,
+    pub icon: Rgba,
+}
+
+pub fn tray_raw() -> Vec<RawItem> {
+    let mut icons = ICONS.lock().unwrap();
+    visible(&mut icons).filter_map(|i| Some(RawItem { key: i.key(), id: i.id(), tip: i.tip.clone(), icon: i.rgba.clone()? })).collect()
 }
 
 /// Forward a click to the app that owns the icon, the way Explorer would.
