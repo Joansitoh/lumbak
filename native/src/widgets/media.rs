@@ -1042,7 +1042,7 @@ impl Media {
                 let big = resample::resize(c.tiny.as_bytes(), c.tiny.width(), c.tiny.height(), cv.w as u32, cv.h as u32);
                 for (j, p) in big.as_bytes().chunks_exact(4).enumerate() {
                     let (x, y) = ((j % cv.w) as i32, (j / cv.w) as i32);
-                    let cov = (0.5 - sd_rrect(x as f32 + 0.5, y as f32 + 0.5, w / 2.0, h / 2.0, w / 2.0, h / 2.0, 8.0 * k, 8.0 * k)).clamp(0.0, 1.0);
+                    let cov = (0.5 - sd_rrect(x as f32 + 0.5, y as f32 + 0.5, w / 2.0, h / 2.0, w / 2.0, h / 2.0, 13.0 * k, 13.0 * k)).clamp(0.0, 1.0); // the frame's 14 px radius, inside its border
                     cv.over(x, y, [p[0], p[1], p[2]], p[3] as f32 / 255.0 * cov);
                 }
             }
@@ -1170,7 +1170,10 @@ impl Media {
         let mut n = vec![0.0f32; POP_SP0];
         n[1] = 1.0;
         if h.backdrop && self.cover.is_some() {
-            specs.push(Spec { kind: Kind::Backdrop, r: R { x: 0.0, y: 0.0, w, h: g.h }, tint: Tint::None, op: h.backdrop_op });
+            // The whole popover, inside the frame's 1 px border (WidgetPop pads us 13/11 px), as the
+            // Settings preview does: not a box within the frame.
+            let (px, py) = (super::POP_PAD_X - 1.0, super::POP_PAD_Y - 1.0);
+            specs.push(Spec { kind: Kind::Backdrop, r: R { x: -px, y: -py, w: w + 2.0 * px, h: g.h + 2.0 * py }, tint: Tint::None, op: h.backdrop_op });
         }
         let viz = g.viz.map(|r| Spec { kind: Kind::Viz(1), r, tint: self.viz_tint(1), op: h.viz.opacity / 100.0 });
         let behind = h.viz_place == HPlace::Behind;

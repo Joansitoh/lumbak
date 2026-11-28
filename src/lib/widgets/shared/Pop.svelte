@@ -11,7 +11,8 @@
     children,
     pop,
     only = false,
-  }: { top?: boolean; preview?: boolean; width?: number; iconSize: number; children: Snippet; pop?: Snippet; only?: boolean } =
+    bare = false,
+  }: { top?: boolean; preview?: boolean; width?: number; iconSize: number; children: Snippet; pop?: Snippet; only?: boolean; bare?: boolean } =
     $props();
 
   // Right-click opens the widget's own menu: hide the popover until the pointer leaves.
@@ -38,7 +39,7 @@
 
 {#if only}
   {#if pop}
-    <div class="pop solo" style:--i="{iconSize}px" style:width="{width}px"><div class="in">{@render pop()}</div></div>
+    <div class="pop solo" class:bare style:--i="{iconSize}px" style:width="{width}px"><div class="in">{@render pop()}</div></div>
   {/if}
 {:else}
 <div
@@ -52,7 +53,7 @@
 >
   {@render children()}
   {#if pop && !preview && mounted}
-    <div class="pop" class:top class:shown style:width="{width}px">
+    <div class="pop" class:top class:shown class:bare style:width="{width}px">
       <div class="in">{@render pop()}</div>
     </div>
   {/if}
@@ -117,6 +118,11 @@
     translate: -50% 0;
     transition-delay: 0.2s;
   }
+  /* `bare`: the content pads itself (a backdrop that reaches the frame's edge). */
+  .pop.bare {
+    padding: 0;
+    overflow: hidden;
+  }
   .pop.solo {
     position: static;
     translate: none;
@@ -126,6 +132,10 @@
   }
   .pop.solo::before {
     content: none;
+  }
+  /* The dock's popover has no height cap: neither has its preview. */
+  .pop.solo .in {
+    max-height: none;
   }
   .in {
     max-height: 320px; /* TRAY_ROOM in the dock page must hold it */

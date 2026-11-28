@@ -174,7 +174,7 @@
 {/snippet}
 
 {#if m || opts.idle === "placeholder" || preview}
-  <Pop {top} {preview} {iconSize} width={hv.width} only={hoverPreview}>
+  <Pop {top} {preview} {iconSize} width={hv.width + 24} bare only={hoverPreview}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="media" class:idle={!m} class:clickable={opts.click !== "none"} onclick={click}>
       {#if place === "behind"}
@@ -365,12 +365,13 @@
     scale: 0.9;
   }
 
-  /* Hover card (native MediaPop): 8 px of its own padding inside the popover frame. */
+  /* Hover card (native MediaPop): the frame's 10/12 px plus 8 px of its own; `bare` Pop, so the
+     backdrop fills the whole popover as it does in the dock. */
   .mp {
     position: relative;
     box-sizing: border-box;
-    padding: 8px;
-    border-radius: 8px;
+    padding: 18px 20px;
+    border-radius: 13px;
     overflow: hidden;
   }
   .card {
@@ -389,7 +390,7 @@
   }
   .vizbg {
     position: absolute;
-    inset: 8px;
+    inset: 18px 20px;
     display: grid;
     align-items: center;
     pointer-events: none;

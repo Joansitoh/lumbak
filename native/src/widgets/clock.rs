@@ -318,7 +318,7 @@ impl Widget for Clock {
         };
         n[1..7].fill(-1.0);
         if let Some(style) = h.date_line {
-            s[8] = capitalize(&date_text(loc, &t, style, true, true));
+            s[8] = first_upper(&date_text(loc, &t, style, true, true));
             w = w.max(text_w(&s[8], 13.0 * k, 600));
             n[1] = put(18.0 * k);
         }
@@ -332,7 +332,7 @@ impl Widget for Clock {
             // LOCALE_IFIRSTDAYOFWEEK: 0 = Monday … 6 = Sunday.
             let first = h.first.unwrap_or_else(|| locale_info(loc, LOCALE_IFIRSTDAYOFWEEK).parse::<u32>().unwrap_or(0) % 7);
             if h.title {
-                s[0] = capitalize(&date_fmt(loc, &t, DATE_YEARMONTH, None));
+                s[0] = first_upper(&date_fmt(loc, &t, DATE_YEARMONTH, None));
             }
             for i in 0..7 {
                 let name = locale_info(loc, LOCALE_SSHORTESTDAYNAME1 + (first + i) % 7);
@@ -455,7 +455,7 @@ impl Clock {
         let (tf, df) = ((i * 0.4).clamp(11.0, 15.0) * k, (i * 0.34).clamp(10.0, 13.0) * k);
         let wt = self.weight;
         // `.date` is capitalised (CSS); with show = date the date takes the time's style instead.
-        let date = if self.show == Show::Both { capitalize(&self.date) } else { self.date.clone() };
+        let date = if self.show == Show::Both { first_upper(&self.date) } else { self.date.clone() };
         let inline = self.show == Show::Both && self.layout == Layout::Inline;
         let tw = text_w(&self.time, tf, wt);
         let dw = text_w(&date, df, 400);
@@ -631,7 +631,13 @@ fn date_fmt(loc: PCWSTR, t: &SYSTEMTIME, flags: ENUM_DATE_FORMATS_FLAGS, pic: Op
     String::from_utf16_lossy(&buf[..n])
 }
 
-/// CSS `text-transform: capitalize`: the first letter of every word upper case.
+/// Dates: only the first letter upper case ("Sábado, 28 de noviembre", not "… De Noviembre").
+fn first_upper(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+/// Zone labels: the first letter of every word upper case ("New York").
 fn capitalize(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut start = true;
@@ -701,6 +707,7 @@ mod tests {
     fn helpers() {
         assert_eq!(capitalize("sáb, 28 nov"), "Sáb, 28 Nov");
         assert_eq!(capitalize("New york"), "New York");
+        assert_eq!(first_upper("noviembre de 2026"), "Noviembre de 2026");
         assert_eq!((days_in(2024, 2), days_in(2026, 2), days_in(2100, 2), days_in(2026, 11)), (29, 28, 28, 30));
         let en = wide("en-US");
         let es = wide("es-ES");

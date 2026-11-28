@@ -17,6 +17,8 @@
   const k = $derived(hv.scale);
   const es = $derived(locale().toLowerCase().startsWith("es"));
   const cap = (s: string) => s.replace(/(^|\s)(\S)/gu, (_, a, b) => a + b.toUpperCase());
+  /** Dates: only the first letter ("Sábado, 28 de noviembre"), like native `first_upper`. */
+  const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const hTime = (d: Date, timeZone?: string) =>
     new Intl.DateTimeFormat(locale(), {
       hour: "numeric",
@@ -31,7 +33,7 @@
       hv.dateLine === "numeric"
         ? { dateStyle: "short" }
         : { weekday: hv.dateLine === "long" ? "long" : "short", day: "numeric", month: hv.dateLine === "long" ? "long" : "short", year: "numeric" };
-    return cap(new Intl.DateTimeFormat(locale(), o).format(now));
+    return upFirst(new Intl.DateTimeFormat(locale(), o).format(now));
   });
   // Monday = 0 … Sunday = 6.
   const first = $derived.by(() => {
@@ -67,7 +69,7 @@
       return monthIso(y, m, d);
     });
     return {
-      title: cap(new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric" }).format(now)),
+      title: upFirst(new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric" }).format(now)),
       lead,
       days,
       heads,
@@ -255,7 +257,6 @@
   .date {
     font-size: calc(clamp(10px, calc(var(--i) * 0.34), 13px) * var(--k));
     opacity: 0.75;
-    text-transform: capitalize;
   }
   .second {
     padding-left: 12px;
