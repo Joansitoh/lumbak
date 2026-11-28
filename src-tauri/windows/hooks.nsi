@@ -35,9 +35,14 @@
   DeleteRegValue SHCTX "${UNINSTKEY}" "MainBinaryName"
 !macroend
 
-; Coming from the Tauri lumbak, its uninstaller killed it with the taskbar hidden.
+; Coming from the Tauri lumbak, its uninstaller killed it with the taskbar hidden. Then give back
+; the autostart value the old uninstaller removed (installer.nsi saves it in .onInit); the finish
+; page's checkbox still decides in an interactive install.
 !macro NSIS_HOOK_POSTINSTALL
   ExecWait '"$INSTDIR\lumbak.exe" --restore-taskbar'
+  ${If} $LumbakRunSaved != ""
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '"$INSTDIR\lumbak.exe" --autostart'
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

@@ -448,6 +448,9 @@ Var AppStartMenuFolder
 ; lumbak: under MUI's two boxes (run at 90u, desktop shortcut at 110u), same look. The value is
 ; the one Settings > General writes (core/src/autostart.rs): "<dock exe>" --autostart.
 Var LumbakAutostart
+; lumbak: the "start with Windows" value as it was before this installer ran: reinstalling runs the
+; old uninstaller first, which deletes it (and passive/silent installs have no finish page).
+Var LumbakRunSaved
 Function LumbakFinishShow
   ${NSD_CreateCheckbox} 120u 130u 195u 10u "$(lumbakAutostart)"
   Pop $LumbakAutostart
@@ -532,6 +535,7 @@ LangString lumbakAutostart ${LANG_ENGLISH} "Start lumbak with Windows"
 LangString lumbakAutostart ${LANG_SPANISHINTERNATIONAL} "Iniciar lumbak al arrancar Windows"
 
 Function .onInit
+  ReadRegStr $LumbakRunSaved HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" ; lumbak
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   ${IfNot} ${Errors}
     StrCpy $PassiveMode 1
