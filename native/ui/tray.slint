@@ -1,0 +1,103 @@
+// The notification area: `TrayRow` (pinned icons + the chevron, drawn inside the dock's bubble)
+// and `TrayPanel` (the hidden-icons popup, its own window). Rust (tray.rs) does the layout and
+// the hit tests; this only draws. All lengths are logical px.
+
+// One slot of the bar row. `size` is the glyph's size; `mono`: tint it with the foreground
+// (the chevron is a white mask, `img` points up and `alt` down), app icons keep their colours.
+// `active`: the chevron while its panel is open.
+export struct TraySlot {
+    img: image,
+    alt: image,
+    x: length,
+    w: length,
+    size: length,
+    mono: bool,
+    ghost: bool,
+    active: bool,
+}
+
+export component TrayRow inherits Rectangle {
+    in property <[TraySlot]> slots;
+    // Slot under the pointer (-1: none).
+    in property <int> hot: -1;
+    // Dock on the top edge: the chevron points the other way.
+    in property <bool> top;
+    in property <color> fg: #ffffff;
+    height: 32px;
+    for s[i] in slots: Rectangle {
+        x: s.x;
+        width: s.w;
+        height: 32px;
+        border-radius: 8px;
+        opacity: s.ghost ? 0.3 : 1;
+        background: (i == hot || s.active) ? fg.with-alpha(0.12) : transparent;
+        animate x { duration: 180ms; easing: ease-out; }
+        Image {
+            source: (s.mono && s.active != top) ? s.alt : s.img;
+            width: s.size;
+            height: s.size;
+            x: (parent.width - s.size) / 2;
+            y: (parent.height - s.size) / 2;
+            image-rendering: smooth;
+            colorize: s.mono ? fg : transparent;
+        }
+    }
+}
+
+export struct PanelIcon {
+    img: image,
+    ghost: bool,
+}
+
+export component TrayPanel inherits Window {
+    background: transparent;
+    in property <[PanelIcon]> icons;
+    in property <int> hot: -1;
+    in property <string> tip;
+    Rectangle {
+        border-radius: 16px;
+        background: #181a22f7;
+        border-width: 1px;
+        border-color: #ffffff1c;
+        for ic[i] in icons: Rectangle {
+            x: 8px + Math.mod(i, 4) * 42px;
+            y: 8px + Math.floor(i / 4) * 42px;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            opacity: ic.ghost ? 0.3 : 1;
+            background: i == hot ? #ffffff1f : transparent;
+            Image {
+                source: ic.img;
+                width: 20px;
+                height: 20px;
+                x: 9px;
+                y: 9px;
+                image-rendering: smooth;
+            }
+        }
+        Text {
+            x: 12px;
+            y: root.height - 24px;
+            width: root.width - 24px;
+            text: tip;
+            color: #ffffffb3;
+            font-size: 11.5px;
+            overflow: elide;
+        }
+    }
+}
+
+// The dragged icon following the pointer (its own tiny window).
+export component TrayGhost inherits Window {
+    background: transparent;
+    in property <image> img;
+    Image {
+        source: img;
+        width: 22px;
+        height: 22px;
+        x: 4px;
+        y: 4px;
+        image-rendering: smooth;
+    }
+}

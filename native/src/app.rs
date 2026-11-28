@@ -73,15 +73,18 @@ impl App {
     /// One dock per monitor, from scratch (startup, monitors plugged / unplugged / rescaled).
     fn rebuild_docks(&mut self) {
         self.docks.clear(); // drops their appbars and fullscreen watches
+        self.tray.close(); // its panel hangs off a dock
         let mons = dock::monitors();
         let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
         self.apps.set_icon_px(icon_px(&self.settings, scale));
         for m in mons {
-            let d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
+            let mut d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
             // No fallback poll: as appbars the docks get ABN_FULLSCREENAPP (see on_msg).
             // ponytail: with --dev-overlay (no appbar) a browser's F11 isn't seen until the next window event.
             apps::watch_fullscreen(d.hwnd().0 as isize, None);
             self.widgets.apply(&d.ui);
+            self.tray.apply(&d.ui); // P4
+            d.set_tray_width(self.tray.width());
             self.docks.push(d);
         }
         apps::wake(); // a fullscreen app may already be up
@@ -92,6 +95,9 @@ impl App {
             for d in &self.docks {
                 self.widgets.apply(&d.ui);
             }
+        }
+        if let Event::Foreground(_) = e {
+            self.tray.foreground(); // P4: an app's tray menu may have closed
         }
         match e {
             // P2: the active-app mark.
@@ -119,7 +125,10 @@ impl App {
                     self.widgets.apply(&d.ui);
                 }
             }
-            Event::Tray => self.tray.on_changed(),
+            Event::Tray => {
+                self.tray.on_changed();
+                self.sync_tray();
+            }
             // P3: Event::Wallpaper => glass, P5: the rest go to widgets (above).
             _ => {}
         }
@@ -140,14 +149,29 @@ impl App {
             // window events miss): re-check now.
             Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
             Msg::Appbar(_) => {}
+            _ if self.tray.owns(h) => {
+                self.tray.panel_msg(m); // P4: the hidden-icons panel
+                self.sync_tray();
+            }
             _ => {
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
                 match d.on_msg(m) {
                     Some(Action::Click(i)) => self.apps.click(i),
                     Some(Action::Menu(i)) => menu::app_menu(&self.apps, i),
                     Some(Action::Hover(i)) => preview::hover(&self.apps, i),
+                    Some(Action::Tray(t)) => self.tray.input(d, t), // P4
                     None => {}
                 }
+                self.sync_tray();
+            }
+        }
+    }
+
+    /// P4: the tray row's width changed: every dock makes room for it.
+    fn sync_tray(&mut self) {
+        if let Some(w) = self.tray.take_width() {
+            for d in &mut self.docks {
+                d.set_tray_width(w);
             }
         }
     }
@@ -179,6 +203,12 @@ impl App {
             }
         }
         slint::platform::update_timers_and_animations();
+        self.tray.frame(); // P4: timer / mouse-hook flags, popups
+        if let Some(w) = self.tray.take_width() {
+            for d in &mut self.docks {
+                d.set_tray_width(w);
+            }
+        }
         for d in &mut self.docks {
             d.render();
             if d.animating() {
