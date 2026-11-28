@@ -1,5 +1,119 @@
-// P5 system widget: stub until its agent writes it (contract: NATIVE.md, "Cómo añadir un widget").
+// P5 system widget (src/lib/widgets/system/View.svelte). Rust (widgets/system.rs) computes every
+// position, text and spark path once per sample; this only draws. Colour codes: 0 accent, 1 amber,
+// 2 red, 3 green, 4 none.
+//   card: n[0] format (0 rings, 1 bars, 2 text, 3 graph), n[1] item count, n[2] ring px, n[3] font px,
+//         n[4] 1 = no sample yet, n[5] content height, n[6] bars label w, n[7] bars bar w,
+//         n[8] bars row h / graph spark h, n[9] graph caption px;
+//         item i at n[10 + 6i] = [value 0-100, colour, x, w, a, b], s[4i] = [label, value text, spark line, spark fill]
+//           a/b: rings inner font px / -; bars+text row y / (bars: value col w, text: label w);
+//           graph spark w / y of the newest point (< 0: none)
+//   pop:  n[0] graph styled, n[1] cols, n[2] tile w, n[3] tile h, n[4] tile count, n[5] spark w, n[7] 1 = loading;
+//         tile i at n[8 + 4i] = [bar 0-100, colour, note colour, spark dot y], s[2 + 6i] = [label, note, value, unit, spark line, spark fill]
+//         s[0] = graphics card name, s[1] = uptime text (or "Loading…")
 import { WData } from "card.slint";
+
+global Pal {
+    pure public function col(c: float, accent: color) -> color {
+        return c < 0.5 ? accent : c < 1.5 ? #f5b301 : c < 2.5 ? #ff5a5f : c < 3.5 ? #4cd277 : transparent;
+    }
+}
+
+// Progress ring that tweens to its value (Ring.svelte).
+component RingW inherits Rectangle {
+    in property <length> size;
+    in property <length> stroke;
+    in property <float> value;
+    in property <color> tint;
+    in property <color> track;
+    property <float> p: Math.max(0, Math.min(100, value));
+    animate p { duration: 700ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+    property <color> tc: tint;
+    animate tc { duration: 400ms; }
+    property <angle> a: (p / 100 * 359.9) * 1deg;
+    property <float> r: (size - stroke) / 2 / 1px;
+    property <float> c: size / 2 / 1px;
+    width: size;
+    height: size;
+    Rectangle {
+        border-radius: size / 2;
+        border-width: stroke;
+        border-color: track;
+    }
+    if p > 0.2: Path {
+        width: size;
+        height: size;
+        viewbox-width: size / 1px;
+        viewbox-height: size / 1px;
+        stroke: root.tc;
+        stroke-width: stroke;
+        stroke-line-cap: p > 0.5 ? round : butt;
+        fill: transparent;
+        MoveTo { x: root.c; y: root.c - root.r; }
+        ArcTo {
+            radius-x: root.r;
+            radius-y: root.r;
+            x: root.c + root.r * Math.sin(root.a);
+            y: root.c - root.r * Math.cos(root.a);
+            large-arc: root.p > 50;
+            sweep: true;
+        }
+    }
+}
+
+// Thin horizontal meter (Bar.svelte).
+component BarW inherits Rectangle {
+    in property <float> value;
+    in property <color> tint;
+    in property <color> track;
+    in property <length> h: 4px;
+    height: h;
+    border-radius: h / 2;
+    background: track;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: root.width * Math.max(0, Math.min(100, root.value)) / 100;
+        height: parent.height;
+        border-radius: root.h / 2;
+        background: root.tint;
+        animate width { duration: 700ms; easing: cubic-bezier(0.2, 0.8, 0.3, 1); }
+        animate background { duration: 400ms; }
+    }
+}
+
+// Area chart (Spark.svelte): the paths are in px of this box.
+component SparkW inherits Rectangle {
+    in property <string> line;
+    in property <string> fill;
+    in property <color> tint;
+    in property <length> dot-y; // < 0: none
+    if fill != "": Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: parent.width / 1px;
+        viewbox-height: parent.height / 1px;
+        commands: root.fill;
+        fill: @linear-gradient(180deg, root.tint.with-alpha(0.45) 0%, root.tint.with-alpha(0) 100%);
+    }
+    if line != "": Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: parent.width / 1px;
+        viewbox-height: parent.height / 1px;
+        commands: root.line;
+        stroke: root.tint;
+        stroke-width: 1.5px;
+        fill: transparent;
+    }
+    if dot-y >= 0: Rectangle {
+        x: root.width - 2px;
+        y: root.dot-y - 2px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: root.tint;
+    }
+}
 
 export component SystemView inherits Rectangle {
     in property <WData> d;
@@ -8,9 +122,250 @@ export component SystemView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    property <int> fmt: d.n[0];
+    property <length> fs: d.n[3] * 1px;
+    property <length> y0: (root.height - d.n[5] * 1px) / 2;
+    opacity: d.n[4] > 0.5 ? 0.5 : 1;
+    animate opacity { duration: 300ms; }
+    for i in d.n[1]: Rectangle {
+        property <int> o: 10 + i * 6;
+        property <length> x0: d.n[o + 2] * 1px;
+        property <length> iw: d.n[o + 3] * 1px;
+        property <color> c: Pal.col(d.n[o + 1], accent);
+        x: 0;
+        // Rings: the ring over its label, centred in the cell.
+        if fmt == 0: Rectangle {
+            RingW {
+                x: x0 + (iw - self.width) / 2;
+                y: y0;
+                size: d.n[2] * 1px;
+                stroke: Math.max(2.5px, d.n[2] * 1px * 0.1);
+                value: d.n[o];
+                tint: c;
+                track: fg.with-alpha(0.22);
+            }
+            Text {
+                x: x0 + (iw - d.n[2] * 1px) / 2;
+                y: y0;
+                width: d.n[2] * 1px;
+                height: d.n[2] * 1px;
+                text: d.s[4 * i + 1];
+                font-size: d.n[o + 4] * 1px;
+                font-weight: 600;
+                color: fg;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Text {
+                x: x0;
+                y: y0 + d.n[2] * 1px + 1px;
+                width: iw;
+                text: d.s[4 * i];
+                font-size: fs * 0.75;
+                letter-spacing: fs * 0.75 * 0.04;
+                color: fg;
+                opacity: 0.6;
+                horizontal-alignment: center;
+            }
+        }
+        // Bars: label, meter, value, up to three rows per column.
+        if fmt == 1: Rectangle {
+            property <length> ry: y0 + d.n[o + 4] * 1px;
+            Text {
+                x: x0;
+                y: ry;
+                width: d.n[6] * 1px;
+                height: d.n[8] * 1px;
+                text: d.s[4 * i];
+                font-size: fs;
+                color: fg;
+                opacity: 0.7;
+                vertical-alignment: center;
+            }
+            BarW {
+                x: x0 + d.n[6] * 1px + 6px;
+                y: ry + (d.n[8] * 1px - self.height) / 2;
+                width: d.n[7] * 1px;
+                value: d.n[o];
+                tint: c;
+                track: fg.with-alpha(0.16);
+            }
+            Text {
+                x: x0 + iw - d.n[o + 5] * 1px;
+                y: ry;
+                width: d.n[o + 5] * 1px;
+                height: d.n[8] * 1px;
+                text: d.s[4 * i + 1];
+                font-size: fs;
+                color: fg;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        // Text: "CPU 12%", up to three rows per column.
+        if fmt == 2: Rectangle {
+            property <length> ry: y0 + d.n[o + 4] * 1px;
+            Text {
+                x: x0;
+                y: ry;
+                height: fs * 1.15;
+                text: d.s[4 * i];
+                font-size: fs;
+                color: fg;
+                opacity: 0.6;
+                vertical-alignment: center;
+            }
+            Text {
+                x: x0 + d.n[o + 5] * 1px + fs * 0.28;
+                y: ry;
+                height: fs * 1.15;
+                text: d.s[4 * i + 1];
+                font-size: fs;
+                color: fg;
+                vertical-alignment: center;
+            }
+        }
+        // Graph: caption (label left, value right) over the sparkline.
+        if fmt == 3: Rectangle {
+            property <length> cf: d.n[9] * 1px;
+            Text {
+                x: x0;
+                y: y0;
+                height: cf * 1.15;
+                text: d.s[4 * i];
+                font-size: cf;
+                color: fg;
+                opacity: 0.6;
+                vertical-alignment: center;
+            }
+            Text {
+                x: x0 + iw - self.preferred-width;
+                y: y0;
+                height: cf * 1.15;
+                text: d.s[4 * i + 1];
+                font-size: cf;
+                color: fg;
+                vertical-alignment: center;
+            }
+            SparkW {
+                x: x0;
+                y: y0 + cf * 1.15 + 1px;
+                width: d.n[o + 4] * 1px;
+                height: d.n[8] * 1px;
+                line: d.s[4 * i + 2];
+                fill: d.s[4 * i + 3];
+                tint: c;
+                dot-y: d.n[o + 5] * 1px;
+            }
+        }
+    }
 }
 
 export component SystemPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    property <bool> graph: d.n[0] > 0.5;
+    property <int> cols: d.n[1];
+    property <length> tw: d.n[2] * 1px;
+    property <length> th: d.n[3] * 1px;
+    property <int> count: d.n[4];
+    property <length> grid-h: count == 0 ? 0px : (Math.floor((count - 1) / cols) + 1) * th + Math.floor((count - 1) / cols) * 6px;
+    for i in count: Rectangle {
+        property <int> o: 8 + i * 4;
+        property <int> so: 2 + i * 6;
+        property <color> c: Pal.col(d.n[o + 1], accent);
+        x: Math.mod(i, cols) * (tw + 6px);
+        y: Math.floor(i / cols) * (th + 6px);
+        width: tw;
+        height: th;
+        border-radius: 9px;
+        background: #ffffff0d;
+        border-width: 1px;
+        border-color: #ffffff0f;
+        clip: true;
+        lbl := Text {
+            x: 8px;
+            y: 6px;
+            height: 12px;
+            text: d.s[so];
+            font-size: 9.5px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+            color: #ffffff8c;
+            vertical-alignment: center;
+        }
+        if d.s[so + 1] != "": Text {
+            x: 8px + lbl.preferred-width + 4px;
+            y: 6px;
+            width: max(0px, tw - 16px - lbl.preferred-width - 4px);
+            height: 12px;
+            text: d.s[so + 1];
+            font-size: 9.5px;
+            color: Pal.col(d.n[o + 2], #ffffff);
+            opacity: 0.85;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        val := Text {
+            x: 8px;
+            y: 21px;
+            height: graph ? 21px : 18px;
+            text: d.s[so + 2];
+            font-size: graph ? 20px : 17px;
+            font-weight: 650;
+            color: #ffffff;
+            vertical-alignment: center;
+        }
+        Text {
+            x: 8px + val.preferred-width + 1px;
+            y: 21px;
+            height: graph ? 21px : 18px;
+            text: d.s[so + 3];
+            font-size: 10.5px;
+            color: #ffffff8c;
+            vertical-alignment: center;
+        }
+        if !graph: BarW {
+            x: 8px;
+            y: th - 7px - 3px - 2px;
+            width: tw - 18px;
+            h: 3px;
+            value: d.n[o];
+            tint: c;
+            track: #ffffff29;
+        }
+        if graph: SparkW {
+            x: 0;
+            y: th - 34px - 1px;
+            width: d.n[5] * 1px;
+            height: 34px;
+            line: d.s[so + 4];
+            fill: d.s[so + 5];
+            tint: c;
+            dot-y: d.n[o + 3] * 1px;
+        }
+    }
+    // Footer: graphics card name left, uptime right (or "Loading…").
+    if d.s[0] != "" || d.s[1] != "": Rectangle {
+        y: grid-h + (count > 0 ? 8px : 0px);
+        height: 13px;
+        Text {
+            width: root.width - up.preferred-width - 10px;
+            text: d.s[0];
+            font-size: 10.5px;
+            color: #ffffff;
+            opacity: 0.5;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        up := Text {
+            x: root.width - self.preferred-width;
+            text: d.s[1];
+            font-size: 10.5px;
+            color: #ffffff;
+            opacity: 0.5;
+            vertical-alignment: center;
+        }
+    }
 }
