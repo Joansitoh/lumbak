@@ -137,19 +137,20 @@ struct Geo {
     h: f32,
 }
 
-fn geo(has_cur: bool, picking: bool, ndev: usize, napps: usize) -> Geo {
+/// The device list unfolds as an overlay over the mixer, and the popover is tall enough for it
+/// from the start: opening it never resizes the popover, so the row that toggles it stays under
+/// the pointer (a bottom dock's popover grows upwards).
+fn geo(has_cur: bool, ndev: usize, napps: usize) -> Geo {
     let mut y = 32.0;
     let cur_y = y + 8.0;
     if has_cur {
         y = cur_y + ROW;
     }
-    let devs_y = y + 4.0; // margin-top -4 under the 8 gap
-    if has_cur && picking {
-        y = devs_y + ROW * ndev as f32;
-    }
+    let devs_y = y + 4.0;
     let apps_y = y + 8.0;
     let h = if napps > 0 { apps_y + 9.0 + APP_PITCH * napps as f32 - 6.0 } else { y };
-    Geo { cur_y, devs_y, apps_y, h }
+    let list = if has_cur { devs_y + ROW * ndev as f32 + 4.0 } else { 0.0 };
+    Geo { cur_y, devs_y, apps_y, h: h.max(list) }
 }
 
 /// Slider value for a pointer at `x` on a track spanning x0..x1 (the thumb's centre travels 6 px in).
@@ -291,7 +292,7 @@ impl Widget for SoundW {
         let s = self.s.as_ref()?;
         let cur = s.devices.iter().position(|d| d.active);
         let has_cur = s.devices.len() > 1 && cur.is_some();
-        let g = geo(has_cur, self.picking, s.devices.len(), s.apps.len());
+        let g = geo(has_cur, s.devices.len(), s.apps.len());
         let names: Vec<String> = s.apps.iter().map(|a| if a.name.is_empty() { self.system.to_owned() } else { capitalize(&a.name) }).collect();
         let mut st: Vec<&str> = vec![cur.map_or("", |i| &s.devices[i].name)];
         st.extend(s.devices.iter().map(|d| d.name.as_str()));
@@ -492,7 +493,7 @@ impl SoundW {
     fn pop_hit(&self, x: f32, y: f32) -> Hit {
         let Some(s) = &self.s else { return Hit::None };
         let has_cur = s.devices.len() > 1 && s.devices.iter().any(|d| d.active);
-        let g = geo(has_cur, self.picking, s.devices.len(), s.apps.len());
+        let g = geo(has_cur, s.devices.len(), s.apps.len());
         if y < 32.0 {
             return if x < 32.0 {
                 Hit::Mute
@@ -576,10 +577,10 @@ mod tests {
         assert_eq!((slider_value(0.0, 40.0, 240.0), slider_value(46.0, 40.0, 240.0), slider_value(500.0, 40.0, 240.0)), (0.0, 0.0, 1.0));
         assert!((slider_value(140.0, 40.0, 240.0) - 0.5).abs() < 1e-6);
         // Panel height: master only, then + device row, + open list, + 2 apps.
-        assert_eq!(geo(false, false, 0, 0).h, 32.0);
-        assert_eq!(geo(true, false, 3, 0).h, 70.0);
-        assert_eq!(geo(true, true, 3, 0).h, 70.0 + 4.0 + 90.0);
-        assert_eq!(geo(true, false, 3, 2).h, 70.0 + 8.0 + 9.0 + 72.0 - 6.0);
+        assert_eq!(geo(false, 0, 0).h, 32.0);
+        // Room for the device list either way (it overlays the mixer).
+        assert_eq!(geo(true, 3, 0).h, 70.0 + 4.0 + 90.0 + 4.0);
+        assert_eq!(geo(true, 1, 4).h, 70.0 + 8.0 + 9.0 + 144.0 - 6.0);
         assert_eq!(capitalize("chrome"), "Chrome");
     }
 }

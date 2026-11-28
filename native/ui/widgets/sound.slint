@@ -260,37 +260,9 @@ export component SoundPop inherits Rectangle {
             stroke-width: 1.8px * 16 / 16;
             stroke-line-cap: round;
             stroke-line-join: round;
-            commands: picking ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4";
-        }
-    }
-    for i in ndev: Rectangle {
-        visible: picking;
-        y: devs-y + i * 30px;
-        height: 30px;
-        border-radius: 8px;
-        background: hov == 10 + i ? #ffffff1c : transparent;
-        Text {
-            x: 9px;
-            width: root.width - 9px - 8px - 16px - 8px;
-            height: parent.height;
-            text: d.s[1 + i];
-            font-size: 12px;
-            color: i == active ? accent : #ffffff;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-        if i == active: Path {
-            x: root.width - 9px - 16px;
-            y: 7px;
-            width: 16px;
-            height: 16px;
-            viewbox-width: 16;
-            viewbox-height: 16;
-            stroke: accent;
-            stroke-width: 1.8px;
-            stroke-line-cap: round;
-            stroke-line-join: round;
-            commands: "M3.5 8.5l3 3 6-7";
+            commands: "M4 6l4 4 4-4";
+            transform-rotation: picking ? 180deg : 0deg;
+            animate transform-rotation { duration: 180ms; easing: ease-out; }
         }
     }
     // Per-app mixer: 28 px mute button (the app's icon in the web version), name + %, slider.
@@ -351,6 +323,55 @@ export component SoundPop inherits Rectangle {
             value: d.n[12 + 2 * i];
             muted: off;
             accent: root.accent;
+        }
+    }
+    // Device list: a panel over the mixer (the popover already has room for it), fading in.
+    if d.n[6] > 0.5: Rectangle {
+        property <length> slide: picking ? 0 : -6px;
+        animate slide { duration: 160ms; easing: ease-out; }
+        x: 0;
+        y: devs-y - 4px + slide;
+        width: root.width;
+        height: ndev * 30px + 8px;
+        opacity: picking ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 140ms; }
+        border-radius: 10px;
+        background: #262833;
+        border-width: 1px;
+        border-color: #ffffff1a;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: #00000080;
+        for i in ndev: Rectangle {
+            x: 4px;
+            y: 4px + i * 30px;
+            width: parent.width - 8px;
+            height: 30px;
+            border-radius: 7px;
+            background: hov == 10 + i ? #ffffff1c : transparent;
+            Text {
+                x: 9px;
+                width: parent.width - 9px - 8px - 16px - 8px;
+                height: parent.height;
+                text: d.s[1 + i];
+                font-size: 12px;
+                color: i == active ? accent : #ffffff;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if i == active: Path {
+                x: parent.width - 9px - 16px;
+                y: 7px;
+                width: 16px;
+                height: 16px;
+                viewbox-width: 16;
+                viewbox-height: 16;
+                stroke: accent;
+                stroke-width: 1.8px;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                commands: "M3.5 8.5l3 3 6-7";
+            }
         }
     }
 }

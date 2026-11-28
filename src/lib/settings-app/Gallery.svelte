@@ -53,7 +53,7 @@
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
 
-<div class="view" in:fly={{ x: 24, duration: ms(220), easing: cubicOut }}>
+<div class="view" in:fly|global={{ x: 24, duration: ms(220), easing: cubicOut }}>
   <div class="bar">
     <Button variant="ghost" onclick={onclose}>
       <span class="back"><Icon name="chevron" size={14} stroke={2.2} /></span>{t("app.widgets.back")}

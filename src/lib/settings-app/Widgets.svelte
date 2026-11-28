@@ -6,7 +6,7 @@
   import { fade, fly, slide } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import { Button } from "$lib/ui";
-  import { bubbleKeys, cardKey, joinCard, moveBubble, newWidget, widgetDef } from "$lib/widgets";
+  import { bubbleKeys, cardKey, joinCard, leaveCard, moveBubble, newWidget, widgetDef } from "$lib/widgets";
   import type { Place, WidgetInstance } from "$lib/widgets/types";
   import DockMap from "./DockMap.svelte";
   import Gallery from "./Gallery.svelte";
@@ -24,6 +24,11 @@
   let gallery = $state(false);
   let dragId = $state<string | null>(null);
   let dragDy = $state(0); // the dragged row follows the pointer by this much
+  /** Where the dragged row would land if dropped now: another card ("card:<key>"), "place:dock",
+   *  "place:tray" or "own" (a bubble of its own). Null: reordering where it is. */
+  let drop = $state<string | null>(null);
+  const dragged = $derived(dragId ? cfg.widgets.find((w) => w.id === dragId) : undefined);
+  const homeOf = (w: WidgetInstance) => (w.place === "bubble" ? `card:${cardKey(w)}` : `place:${w.place}`);
   let removed = $state<{ w: WidgetInstance; at: number } | null>(null);
   let undoTimer: ReturnType<typeof setTimeout>;
   let list = $state<HTMLElement>();
@@ -48,6 +53,8 @@
   /** The widgets `w` is reordered among: its card, or its row (dock / tray). */
   const peers = (w: WidgetInstance) => (w.place === "bubble" ? inCard(cardKey(w)) : at(w.place));
 
+  /** It could get a bubble of its own: it's in the dock / tray, or shares its card. */
+  const canOwn = $derived(!!dragged && (dragged.place !== "bubble" || inCard(cardKey(dragged)).length > 1));
   const keys = $derived(bubbleKeys(cfg));
   const cards = $derived(keys.filter((k) => k.startsWith("w:") || k.startsWith("g:")));
 
@@ -109,6 +116,24 @@
   // passes the neighbour's. Measured with offsetTop (layout, not the flip transforms).
   // Listens on window, not the handle: a swap re-inserts the card's DOM node, which drops pointer
   // capture, so the handle stopped getting moves and the pointerup (drag stuck "selected").
+  /** Drop `id` on `target` (see `drop`): join that card, move to the dock / tray, or stand alone. */
+  function dropOn(id: string, target: string) {
+    const w = cfg.widgets[indexOf(id)];
+    if (target.startsWith("card:")) {
+      const mate = inCard(target.slice(5))[0];
+      if (mate) joinCard(cfg, w, mate);
+    } else if (target === "own") {
+      if (w.place === "bubble") leaveCard(cfg, w);
+      else Object.assign(w, { place: "bubble", group: undefined });
+    } else {
+      // Last in its new row, out of any card.
+      const [x] = cfg.widgets.splice(indexOf(id), 1);
+      delete x.group;
+      x.place = target.slice(6) as Place;
+      cfg.widgets.push(x);
+    }
+  }
+
   function grab(e: PointerEvent, id: string) {
     if (e.button !== 0 || dragId) return;
     e.preventDefault(); // no text selection while dragging
@@ -117,7 +142,16 @@
     const el = (x: string) => cardOf(x)!;
     const [y0, top0] = [e.clientY, el(id).offsetTop];
     const mid = (x: string) => el(x).offsetTop + el(x).offsetHeight / 2;
+    const home = homeOf(cfg.widgets[indexOf(id)]);
     const onmove = (ev: PointerEvent) => {
+      dragDy = ev.clientY - y0 - (el(id).offsetTop - top0);
+      // Over another card / section: that's where it goes (no reordering meanwhile).
+      const over = document
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .find((x) => !el(id).contains(x))
+        ?.closest<HTMLElement>("[data-drop]")?.dataset.drop;
+      drop = over && over !== home ? over : null;
+      if (drop) return;
       const p = peers(cfg.widgets[indexOf(id)]).filter(matches);
       const i = p.findIndex((x) => x.id === id);
       const center = top0 + ev.clientY - y0 + el(id).offsetHeight / 2;
@@ -126,8 +160,10 @@
       dragDy = ev.clientY - y0 - (el(id).offsetTop - top0);
     };
     const end = () => {
+      if (drop) dropOn(id, drop);
       dragId = null;
       dragDy = 0;
+      drop = null;
       removeEventListener("pointermove", onmove);
       removeEventListener("pointerup", end);
       removeEventListener("pointercancel", end);
@@ -171,7 +207,7 @@
   {/key}
 {:else if cfg.widgets.length}
   <!-- Slides back in from the side the "add" view left through. -->
-  <div in:fly={{ x: -24, duration: ms(220) }}>
+  <div in:fly|global={{ x: -24, duration: ms(220) }}>
     <div class="toolbar">
       {#if cfg.widgets.length >= SEARCH_FROM}<Search bind:value={query} placeholder={t("app.widgets.searchMine")} />{/if}
       <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
@@ -186,7 +222,7 @@
           {#each cards.filter((k) => inCard(k).some(matches)) as k (k)}
               {@const i = keys.indexOf(k)}
               {@const n = cards.indexOf(k)}
-              <div class="group" animate:flip={{ duration: ms(200) }}>
+              <div class="group" class:target={drop === `card:${k}`} data-drop="card:{k}" animate:flip={{ duration: ms(200) }}>
                 <div class="gh">
                   {t("app.widgets.bubbleN", { n: n + 1 })} · {t(i < keys.indexOf("main") ? "app.widgets.leftOf" : "app.widgets.rightOf")}
                   <span class="moves">
@@ -201,6 +237,9 @@
                 {@render rows(inCard(k))}
               </div>
           {/each}
+          {#if canOwn}
+            <p class="hint drop" class:target={drop === "own"} data-drop="own" transition:slide={{ duration: ms(160) }}>{t("app.widgets.sec.own")}</p>
+          {/if}
         </section>
       {/if}
 
@@ -208,17 +247,21 @@
         <section>
           <h2>{t("app.widgets.sec.dock")}<span>· {at("dock").length}</span></h2>
           {#if at("dock").length}
-            <div class="group">{@render rows(at("dock"))}</div>
+            <div class="group" class:target={drop === "place:dock"} data-drop="place:dock">{@render rows(at("dock"))}</div>
           {:else}
-            <p class="hint">{t("app.widgets.sec.dockEmpty")}</p>
+            <p class="hint" class:target={drop === "place:dock"} data-drop="place:dock">{t("app.widgets.sec.dockEmpty")}</p>
           {/if}
         </section>
       {/if}
 
-      {#if at("tray").some(matches)}
+      {#if at("tray").some(matches) || (dragged && dragged.place !== "tray")}
         <section>
           <h2>{t("app.widgets.sec.tray")}<span>· {at("tray").length}</span></h2>
-          <div class="group">{@render rows(at("tray"))}</div>
+          {#if at("tray").length}
+            <div class="group" class:target={drop === "place:tray"} data-drop="place:tray">{@render rows(at("tray"))}</div>
+          {:else}
+            <p class="hint" class:target={drop === "place:tray"} data-drop="place:tray">{t("app.widgets.sec.trayEmpty")}</p>
+          {/if}
         </section>
       {/if}
 
@@ -278,6 +321,23 @@
     background: var(--surface);
     border: 1px solid var(--line);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  }
+  /* A drop target under the dragged row. */
+  .group,
+  .hint {
+    transition:
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      box-shadow 0.15s ease-out;
+  }
+  .target {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .drop {
+    margin-top: 8px;
+    text-align: center;
   }
   .group + .group {
     margin-top: 8px;

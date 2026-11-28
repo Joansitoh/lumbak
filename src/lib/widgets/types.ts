@@ -48,6 +48,9 @@ export type WidgetDef<O = any> = {
   migrate?: (opts: any) => O;
   View: Component<ViewProps<O>>;
   Settings: Component<SettingsProps<O>>;
+  /** Options of its hover popover (Settings' "On hover" tab), if it has any. Every widget also
+   *  gets `opts.pop` (false: no popover), handled by the dock for all types. */
+  PopSettings?: Component<SettingsProps<O>>;
 };
 
 /* ---------------- Tauri commands the widgets use (implemented in src-tauri) ----------------

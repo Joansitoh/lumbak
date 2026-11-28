@@ -31,6 +31,10 @@ struct Ai {
     remaining: bool,
     names: bool,
     reset: bool,
+    /// Popover ("On hover" tab): bars, reset lines, only the first two meters per provider.
+    pop_bars: bool,
+    pop_reset: bool,
+    pop_main: bool,
     icon: f32,
     es: bool,
     data: Option<Vec<Provider>>,
@@ -70,6 +74,9 @@ impl Widget for Ai {
         self.remaining = st("emphasis") == Some("remaining");
         self.names = bl("showNames").unwrap_or(true);
         self.reset = bl("showReset").unwrap_or(true);
+        self.pop_bars = bl("popBars").unwrap_or(true);
+        self.pop_reset = bl("popReset").unwrap_or(true);
+        self.pop_main = st("popMeters") == Some("main");
         self.icon = s.icon_size;
         self.es = is_es(&s.lang);
         if sources != self.sources {
@@ -288,7 +295,7 @@ impl Ai {
                 it.put(3, y, 14.0, if self.data.is_some() { t("No data yet", "Aún no hay datos") } else { t("Loading…", "Cargando…") }, "", 0.0, 0.0);
                 y += 14.0;
             }
-            for (j, m) in p.meters.iter().enumerate() {
+            for (j, m) in p.meters.iter().take(if self.pop_main { 2 } else { usize::MAX }).enumerate() {
                 if j > 0 {
                     y += 9.0;
                 }
@@ -297,15 +304,18 @@ impl Ai {
                     Some(pc) => {
                         let sh = self.shown(pc);
                         it.put(4, y, 16.0, &label, &pct_text(sh), 0.0, 0.0);
-                        it.put(5, y + 21.0, 5.0, "", "", sh as f32, pc as f32);
-                        y += 26.0;
+                        y += 16.0;
+                        if self.pop_bars {
+                            it.put(5, y + 5.0, 5.0, "", "", sh as f32, pc as f32);
+                            y += 10.0;
+                        }
                     }
                     None => {
                         it.put(4, y, 16.0, &label, &amount(m, self.es), 0.0, 0.0);
                         y += 16.0;
                     }
                 }
-                if let Some(r) = m.resets {
+                if let Some(r) = m.resets.filter(|_| self.pop_reset) {
                     let u = until_text(r, now);
                     it.put(6, y + 4.0, 14.0, &if self.es { format!("Se renueva en {u}") } else { format!("Resets in {u}") }, "", 0.0, 0.0);
                     y += 18.0;

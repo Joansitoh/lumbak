@@ -1,10 +1,10 @@
 <script lang="ts">
   // One widget's settings, as a view of its own (like "Add widget"): a live preview on top,
   // where it goes on the dock, its own options, and removal at the bottom.
-  import { fly } from "svelte/transition";
+  import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
-  import { Button, Group, Row, Segmented, Select } from "$lib/ui";
+  import { Button, Group, Row, Segmented, Select, Switch } from "$lib/ui";
   import { cardKey, cardOf, joinCard, leaveCard, widgetDef } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
@@ -15,6 +15,8 @@
 
   const def = $derived(widgetDef(w.type));
   const PREVIEW_ICON = 34;
+  /** "widget": the card and where it goes; "hover": its popover. */
+  let tab = $state<"widget" | "hover">("widget");
 
   // "Together with": the other bubble cards this widget can share, by the names inside them.
   const nameOf = (x: WidgetInstance) => t(widgetDef(x.type)?.nameKey ?? x.type);
@@ -39,7 +41,8 @@
 <svelte:window onkeydown={(e) => e.key === "Escape" && !document.querySelector("[role=listbox]") && onback()} />
 
 {#if def}
-  <div class="view" in:fly={{ x: 24, duration: ms(220), easing: cubicOut }}>
+  <!-- |global: it also slides in when the page switches from the list to it. -->
+  <div class="view" in:fly|global={{ x: 24, duration: ms(220), easing: cubicOut }}>
     <div class="bar">
       <Button variant="ghost" onclick={onback}>
         <span class="back"><Icon name="chevron" size={14} stroke={2.2} /></span>{t("app.widgets.back")}
@@ -54,41 +57,66 @@
       </div>
     </header>
 
-    <!-- Live, the way the dock shows it, on a bit of wallpaper. -->
-    <div class="stage" inert>
-      <div class="pill" style:--i="{PREVIEW_ICON}px">
-        <Fit>
-          <svelte:boundary>
-            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
-            {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
-          </svelte:boundary>
-        </Fit>
+    <div class="tabs" role="tablist">
+      {#each [["widget", "app.widgets.tab.widget"], ["hover", "app.widgets.tab.hover"]] as const as [k, label] (k)}
+        <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k)}>{t(label)}</button>
+      {/each}
+    </div>
+
+    {#key tab}
+      <div class="pane" in:fade={{ duration: ms(140) }}>
+        {#if tab === "widget"}
+          <!-- Live, the way the dock shows it, on a bit of wallpaper. -->
+          <div class="stage" inert>
+            <div class="pill" style:--i="{PREVIEW_ICON}px">
+              <Fit>
+                <svelte:boundary>
+                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
+                  {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
+                </svelte:boundary>
+              </Fit>
+            </div>
+          </div>
+
+          <Group>
+            <Row label={t("app.widgets.place")} hint={w.place === "tray" ? t("app.widgets.inTray.hint") : undefined}>
+              <Segmented
+                bind:value={w.place}
+                options={[
+                  { value: "dock", label: t("app.widgets.inDock") },
+                  { value: "bubble", label: t("app.widgets.bubble") },
+                  { value: "tray", label: t("app.widgets.inTray") },
+                ]}
+              />
+            </Row>
+            {#if w.place === "bubble" && cardOpts.length > 1}
+              <Row label={t("app.widgets.card")} hint={t("app.widgets.card.hint")}>
+                <Select bind:value={() => (mates.length ? "=" : ""), setCard} options={cardOpts} />
+              </Row>
+            {/if}
+          </Group>
+
+          <def.Settings opts={w.opts} />
+
+          <div class="actions">
+            <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
+          </div>
+        {:else}
+          <Group>
+            <Row label={t("app.widgets.pop.on")} hint={t("app.widgets.pop.hint")}>
+              <Switch bind:checked={() => w.opts.pop !== false, (v) => (w.opts.pop = v)} />
+            </Row>
+          </Group>
+          {#if w.opts.pop !== false}
+            {#if def.PopSettings}
+              <def.PopSettings opts={w.opts} />
+            {:else}
+              <p class="none">{t("app.widgets.pop.none")}</p>
+            {/if}
+          {/if}
+        {/if}
       </div>
-    </div>
-
-    <Group>
-      <Row label={t("app.widgets.place")} hint={w.place === "tray" ? t("app.widgets.inTray.hint") : undefined}>
-        <Segmented
-          bind:value={w.place}
-          options={[
-            { value: "dock", label: t("app.widgets.inDock") },
-            { value: "bubble", label: t("app.widgets.bubble") },
-            { value: "tray", label: t("app.widgets.inTray") },
-          ]}
-        />
-      </Row>
-      {#if w.place === "bubble" && cardOpts.length > 1}
-        <Row label={t("app.widgets.card")} hint={t("app.widgets.card.hint")}>
-          <Select bind:value={() => (mates.length ? "=" : ""), setCard} options={cardOpts} />
-        </Row>
-      {/if}
-    </Group>
-
-    <def.Settings opts={w.opts} />
-
-    <div class="actions">
-      <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
-    </div>
+    {/key}
   </div>
 {/if}
 
@@ -129,12 +157,64 @@
     width: 22px;
     height: 22px;
   }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tabs button {
+    position: relative;
+    padding: 8px 12px 10px;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 0.15s ease-out;
+  }
+  .tabs button:hover {
+    color: var(--text);
+  }
+  .tabs button.on {
+    color: var(--text);
+  }
+  /* The accent underline of the current tab. */
+  .tabs button::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    scale: 0 1;
+    transition: scale 0.2s ease-out;
+  }
+  .tabs button.on::after {
+    scale: 1 1;
+  }
+  .tabs button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: 8px;
+  }
+  .pane > :global(.wrap) + :global(.wrap),
+  .stage + :global(.wrap) {
+    margin-top: 22px;
+  }
+  .none {
+    margin: 18px 4px 0;
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
   .stage {
     display: grid;
     place-items: center;
-    height: 104px;
-    margin-bottom: 22px;
-    padding: 0 16px;
+    height: 112px;
+    padding: 0 32px;
     overflow: hidden;
     border-radius: 14px;
     background:

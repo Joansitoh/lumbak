@@ -205,6 +205,8 @@ struct Entry {
     kind: SharedString,
     place: Place,
     card: String,
+    /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab).
+    pop: bool,
     w: Box<dyn Widget>,
 }
 
@@ -261,7 +263,8 @@ impl Registry {
                 if fresh {
                     w.seen(self.seen != Some(false)); // a new one learns where things stand
                 }
-                self.list.push(Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), w });
+                let pop = inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false);
+                self.list.push(Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), pop, w });
             }
         }
         let rows: Vec<WData> = self.list.iter().map(|e| WData { kind: e.kind.clone(), ..e.w.view() }).collect();
@@ -465,7 +468,7 @@ impl Registry {
     }
 
     fn open(&mut self, slot: usize, a: Anchor) {
-        let Some(pv) = self.list[slot].w.pop() else { return };
+        let Some(pv) = self.list[slot].w.pop().filter(|_| self.list[slot].pop) else { return };
         let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
         ui.show().unwrap();
         ui.set_accent(self.accent);

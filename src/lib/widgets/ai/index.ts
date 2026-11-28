@@ -2,6 +2,7 @@ import "./i18n";
 import type { AiSource, WidgetDef } from "../types";
 import View from "./View.svelte";
 import Settings from "./Settings.svelte";
+import PopSettings from "./PopSettings.svelte";
 
 export type AiOpts = {
   /** One entry per provider shown, in order (duplicates allowed but pointless). */
@@ -10,6 +11,10 @@ export type AiOpts = {
   emphasis: "used" | "remaining";
   showNames: boolean;
   showReset: boolean;
+  /** Popover: bars under each meter, the reset line, all meters or the first two per provider. */
+  popBars: boolean;
+  popReset: boolean;
+  popMeters: "all" | "main";
 };
 
 const defaults = (): AiOpts => ({
@@ -18,6 +23,9 @@ const defaults = (): AiOpts => ({
   emphasis: "used",
   showNames: true,
   showReset: true,
+  popBars: true,
+  popReset: true,
+  popMeters: "all",
 });
 
 export const ai: WidgetDef<AiOpts> = {
@@ -40,4 +48,5 @@ export const ai: WidgetDef<AiOpts> = {
   },
   View,
   Settings,
+  PopSettings,
 };
