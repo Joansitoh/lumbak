@@ -266,6 +266,8 @@ pub struct Dock {
     // P4: the tray row at the right end of the main row.
     tray_w: f32,
     tray_x: f32,
+    /// How far the magnifier pushed the in-row tray right of `tray_x`.
+    tray_dx: f32,
     tray_in: bool,
     /// A drag that started on the tray row: it gets the pointer wherever it goes.
     tray_grab: bool,
@@ -321,6 +323,7 @@ impl Dock {
             glass_seq: Arc::new(AtomicU64::new(0)),
             tray_w: 0.0,
             tray_x: 0.0,
+            tray_dx: 0.0,
             tray_in: false,
             tray_grab: false,
         };
@@ -488,7 +491,7 @@ impl Dock {
         let ui = &self.ui;
         ui.set_start_x(content(Seg::Start));
         self.tray_x = if tray_split { content(Seg::Tray) } else { self.row_cx - self.row_w / 2.0 + PAD + tiles_w + TRAY_GAP };
-        ui.set_tray_x(self.tray_x);
+        ui.set_tray_x(self.tray_x + self.tray_dx);
         ui.set_tray_y(self.bar_y + (self.bar_h - TRAY_H) / 2.0);
         ui.set_widgets_x(content(Seg::Widgets));
         ui.set_bar_x(self.bar_x);
@@ -523,7 +526,7 @@ impl Dock {
         let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
         let (l, t) = at(self.bar_x, self.bar_y);
         let (r, b) = at(self.bar_x + self.bar_w, self.bar_y + self.bar_h);
-        TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x, 0.0).0 }
+        TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x + self.tray_dx, 0.0).0 }
     }
 
     /// One animation frame. `sweep`: synthetic pointer (-1..1 across the row) for measuring.
@@ -550,7 +553,8 @@ impl Dock {
         let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt) | self.ts.step(dt);
         let m = self.placed[self.main];
         let start_split = self.start_split();
-        let (mut gl, mut gr, mut gv) = (0f32, 0f32, 0f32);
+        let (mut gl, mut gr, mut gv, mut last_dx) = (0f32, 0f32, 0f32, 0f32);
+        let (mut start_r, mut app_l) = (0f32, 0f32);
         for i in 0..self.centers.len() {
             let s = self.mag.scales[i];
             let size = self.icon * s;
@@ -563,11 +567,35 @@ impl Dock {
                     self.tiles.set_row_data(i, row);
                 }
             }
-            if s > 1.0 && !(i == 0 && start_split) {
+            // The bubble holds every tile of its row, magnified or just pushed aside by one
+            // (the end tiles move out without growing); only magnified ones make it taller.
+            if !(i == 0 && start_split) {
                 gl = gl.max(m.x + PAD + 5.0 - x);
                 gr = gr.max(x + size + PAD + 5.0 - (m.x + m.w));
                 gv = gv.max(self.icon * (s - 1.0));
             }
+            last_dx = x + size - (self.row_cx + self.centers[i] + self.icon / 2.0);
+            match i {
+                0 => start_r = x + size,
+                1 => app_l = x,
+                _ => {}
+            }
+        }
+        // The separator stays halfway between Start and the first app while they move.
+        if self.ts.sep > 0.0 && !start_split && self.centers.len() > 1 {
+            let sx = ((start_r + app_l) / 2.0).round();
+            if sx != self.ui.get_sep_x() {
+                self.ui.set_sep_x(sx);
+            }
+        }
+        // An in-row tray moves with the last tile (pushed right by the magnifier), not under it.
+        let tray_dx = if self.tray_w > 0.0 && !(self.split.1) { last_dx } else { 0.0 };
+        if tray_dx != self.tray_dx {
+            self.tray_dx = tray_dx;
+            self.ui.set_tray_x(self.tray_x + tray_dx);
+        }
+        if self.tray_w > 0.0 && !self.split.1 {
+            gr = gr.max(self.tray_x + tray_dx + self.tray_w + PAD - (m.x + m.w));
         }
         if let Some(mut b) = self.bubbles.row_data(self.main) {
             let g = (gl.clamp(0.0, self.room.0), gr.clamp(0.0, self.room.1), gv);
@@ -613,13 +641,13 @@ impl Dock {
 
     /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
     fn tray_hit(&self, x: f32, y: f32) -> bool {
-        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x && x < self.tray_x + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
+        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
     }
 
     /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
     fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
         let p = self.layer.pos;
-        Action::Tray(TrayIn { what, x: lx - self.tray_x, screen: POINT { x: p.x + px, y: p.y + py } })
+        Action::Tray(TrayIn { what, x: lx - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
     }
 
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
