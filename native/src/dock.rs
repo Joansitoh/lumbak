@@ -4,6 +4,7 @@
 use crate::apps::Apps;
 use crate::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
+use crate::tiles::Tiles;
 use crate::ui::{Bubble, DockUi, Tile};
 use lumbak_core::settings::{Glass, Position, Settings};
 use lumbak_core::{apps, taskbar};
@@ -164,8 +165,14 @@ pub fn monitors() -> Vec<Monitor> {
 
 /// What the user did on a dock, for app.rs.
 pub enum Action {
-    /// Click on app tile i.
+    /// Click on app tile i (Start is not an app tile).
     Click(usize),
+    /// Click on the Start button.
+    Start,
+    /// Dragging app tile `.0` onto slot `.1`, live: reorder, then `set_tiles`.
+    Reorder(usize, usize),
+    /// The drag ended: save the order.
+    Drop,
     /// Right click on app tile i (P6: context menu).
     Menu(usize),
     /// The pointer moved onto another tile, or off them (P6: previews).
@@ -208,6 +215,8 @@ pub struct Dock {
     pub ui: DockUi,
     layer: Layered,
     tiles: Rc<VecModel<Tile>>,
+    /// P2: tile animation, drag, model diffing (tiles.rs).
+    ts: Tiles,
     /// Rest centre of each tile relative to the row's centre (what the magnifier works in).
     centers: Vec<f32>,
     mag: Magnifier,
@@ -275,6 +284,7 @@ impl Dock {
             ui,
             layer: Layered::new(win),
             tiles,
+            ts: Tiles::new(),
             centers: Vec::new(),
             mag: Magnifier::new(),
             pointer: None,
@@ -386,13 +396,12 @@ impl Dock {
         self.baked = Some(key);
     }
 
-    /// Content widths (logical px) of the start / widgets bubbles, from the modules that draw them
-    /// (P2 / P5); the tray's comes from `set_tray_width`. 0 = nothing to show, no bubble. Their
-    /// content goes at the `start-x` / `widgets-x` the UI exposes.
-    #[allow(dead_code)] // wired by the P2 merge
-    pub fn set_segment_widths(&mut self, start: f32, widgets: f32) {
-        if (self.seg_w[0], self.seg_w[2]) != (start, widgets) {
-            (self.seg_w[0], self.seg_w[2]) = (start, widgets);
+    /// Content width (logical px) of the widgets bubble, from P5; 0 = no bubble. Its content goes
+    /// at `widgets-x`. (Start's and the tray's come from the tiles and `set_tray_width`.)
+    #[allow(dead_code)] // wired by P5
+    pub fn set_widgets_width(&mut self, w: f32) {
+        if self.seg_w[2] != w {
+            self.seg_w[2] = w;
             self.relayout();
         }
     }
@@ -407,9 +416,24 @@ impl Dock {
 
     /// The apps changed: new tiles (icons, dots), new bar width.
     pub fn set_tiles(&mut self, apps: &Apps) {
-        let rows: Vec<Tile> = apps.tiles.iter().map(|t| Tile { img: t.img.clone(), x: 0.0, size: self.icon, running: !t.windows.is_empty() }).collect();
-        self.tiles.set_vec(rows);
+        self.ts.apply(&self.tiles, apps, &self.mon.key, &self.ui, self.icon, self.tile + GAP);
         self.relayout();
+    }
+
+    /// Start is split off into its own bubble (splitStart): row 0 then lives there, not in the row.
+    fn start_split(&self) -> bool {
+        self.split.0 && self.tiles.row_count() > 0
+    }
+
+    /// Where app slots start, relative to the plain `PAD + i * pitch`: the separator after an
+    /// in-row Start, or one slot less when Start lives in its own bubble.
+    fn lead(&self) -> f32 {
+        if self.start_split() { -(self.tile + GAP) } else { self.ts.sep }
+    }
+
+    /// Left edge of row tile `i`'s slot within the row (rest position; i = 0 is an in-row Start).
+    fn slot(&self, i: usize) -> f32 {
+        PAD + i as f32 * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
     }
 
     /// Rest geometry from the tile count and the bubbles; the next `step` lays the tiles out.
@@ -417,14 +441,18 @@ impl Dock {
         let n = self.tiles.row_count();
         let k = self.mon.scale;
         let snap = |v: f32| (v * k).round() / k; // whole physical px: the glass image stays 1:1
-        let tiles_w = n as f32 * self.tile + n.saturating_sub(1) as f32 * GAP;
+        let start_split = self.start_split();
+        let in_row = n - start_split as usize;
+        // Content of the main row: Start (unless split), separator, apps.
+        let tiles_w = if in_row == 0 { 0.0 } else { self.slot(n - 1) + self.tile - PAD };
         // P4: the tray row follows the tiles inside the main row, or gets its own bubble with splitTray.
         let tray_split = self.split.1 && self.tray_w > 0.0;
         let tray_in_row = if self.tray_w > 0.0 && !tray_split { TRAY_GAP + self.tray_w } else { 0.0 };
         self.row_w = 2.0 * PAD + tiles_w + tray_in_row;
+        self.seg_w[0] = if start_split { self.tile } else { 0.0 };
         self.seg_w[1] = if tray_split { self.tray_w } else { 0.0 };
         let w = self.seg_w;
-        let present: Vec<Seg> = [(Seg::Start, self.split.0 && w[0] > 0.0), (Seg::Main, true), (Seg::Tray, self.split.1 && w[1] > 0.0), (Seg::Widgets, w[2] > 0.0)]
+        let present: Vec<Seg> = [(Seg::Start, w[0] > 0.0), (Seg::Main, true), (Seg::Tray, self.split.1 && w[1] > 0.0), (Seg::Widgets, w[2] > 0.0)]
             .into_iter()
             .filter_map(|(s, on)| on.then_some(s))
             .collect();
@@ -467,7 +495,13 @@ impl Dock {
         ui.set_bar_w(self.bar_w);
         ui.set_hit_x(self.group.0);
         ui.set_hit_w(self.group.1 - self.group.0);
-        self.centers = (0..n).map(|i| PAD + i as f32 * (self.tile + GAP) + self.tile / 2.0 - self.row_w / 2.0).collect();
+        // Rest centres relative to the row centre (what the magnifier works in); a split Start sits in its bubble.
+        let row_x = self.row_cx - self.row_w / 2.0;
+        let start_cx = content(Seg::Start) + self.tile / 2.0;
+        self.centers = (0..n).map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile / 2.0 } - self.row_cx).collect();
+        // Separator line: 1 px, 6 px margin and a gap before the first app.
+        self.ui.set_sep_on(self.ts.sep > 0.0 && !start_split);
+        self.ui.set_sep_x(row_x + self.slot(1) - GAP - 7.0);
         self.moving = true;
     }
 
@@ -499,8 +533,9 @@ impl Dock {
             return false;
         }
         // Approach ramp: from the zone around the bubbles inwards the magnification builds up with
-        // closeness instead of jumping to full size at the first touch.
+        // closeness instead of jumping to full size at the first touch. A dragged tile lets the others rest.
         let (x, amp) = match (sweep, self.pointer) {
+            _ if self.ts.drag.is_some() => (None, 1.0),
             (Some(f), _) => (Some(f * self.row_w / 2.0), 1.0),
             (None, Some(p)) => {
                 let ramp = crate::magnify::ramp(p, (self.group.0, self.bar_y, self.group.1, self.bar_y + self.bar_h), EDGE_GAP, self.tile);
@@ -512,22 +547,23 @@ impl Dock {
                 (None, 1.0)
             }
         };
-        let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt);
-        let row_x = self.row_cx - self.row_w / 2.0;
+        let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt) | self.ts.step(dt);
         let m = self.placed[self.main];
+        let start_split = self.start_split();
         let (mut gl, mut gr, mut gv) = (0f32, 0f32, 0f32);
         for i in 0..self.centers.len() {
             let s = self.mag.scales[i];
             let size = self.icon * s;
-            let c = row_x + PAD + i as f32 * (self.tile + GAP) + self.tile / 2.0 + self.mag.offsets[i];
+            let c = self.row_cx + self.centers[i] + self.mag.offsets[i];
             let x = c - size / 2.0;
+            let (px, psize, dy, a) = self.ts.place(i, c, size); // fade, glide, drag
             if let Some(mut row) = self.tiles.row_data(i) {
-                if row.x != x || row.size != size {
-                    (row.x, row.size) = (x, size);
+                if row.x != px || row.size != psize || row.dy != dy || row.a != a {
+                    (row.x, row.size, row.dy, row.a) = (px, psize, dy, a);
                     self.tiles.set_row_data(i, row);
                 }
             }
-            if s > 1.0 {
+            if s > 1.0 && !(i == 0 && start_split) {
                 gl = gl.max(m.x + PAD + 5.0 - x);
                 gr = gr.max(x + size + PAD + 5.0 - (m.x + m.w));
                 gv = gv.max(self.icon * (s - 1.0));
@@ -541,6 +577,10 @@ impl Dock {
             }
         }
         self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
+        self.ui.set_hov(match self.hovered {
+            Some(h) if self.pointer.is_some() && self.ts.drag.is_none() => h as i32,
+            _ => -1,
+        });
         self.moving = moving;
         moving || sweep.is_some()
     }
@@ -595,12 +635,21 @@ impl Dock {
         match m {
             Msg::Move(x, y) => {
                 win.dispatch_event(WindowEvent::PointerMoved { position: at(x, y) });
-                self.pointer = Some((at(x, y).x, at(x, y).y));
+                let (px, py) = (at(x, y).x, at(x, y).y);
+                self.pointer = Some((px, py));
                 self.moving = true;
-                let t = self.tile_at(at(x, y).x);
+                // Dragging an app tile: its slot is the nearest one; no hover changes meanwhile.
+                if let Some(id) = self.ts.drag_to(px) {
+                    let from = self.ts.row_of(id)?;
+                    let n = self.tiles.row_count();
+                    let row_x = self.row_cx - self.row_w / 2.0;
+                    let to = ((px - row_x - PAD - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
+                    return (to != from).then_some(Action::Reorder(from - 1, to - 1));
+                }
+                let t = self.tile_at(px);
                 if t != self.hovered {
                     self.hovered = t;
-                    return Some(Action::Hover(t));
+                    return Some(Action::Hover(t.and_then(|t| t.checked_sub(1))));
                 }
                 let (lx, ly) = (at(x, y).x, at(x, y).y);
                 if self.tray_hit(lx, ly) || self.tray_in {
@@ -624,18 +673,31 @@ impl Dock {
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
                 }
+                if b == Button::Left
+                    && let Some(t) = self.tile_at(at(x, y).x)
+                {
+                    self.ts.press(t, at(x, y).x);
+                }
             }
             Msg::Up(b, x, y) => {
                 win.dispatch_event(WindowEvent::PointerReleased { position: at(x, y), button: button(b) });
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Up(b), at(x, y).x, x, y));
                 }
-                let t = self.tile_at(at(x, y).x)?;
-                return match b {
-                    Button::Left => Some(Action::Click(t)),
-                    Button::Right => Some(Action::Menu(t)),
-                    Button::Middle => None,
-                };
+                let t = self.tile_at(at(x, y).x);
+                match b {
+                    Button::Left => {
+                        return match self.ts.release(t)? {
+                            true => {
+                                self.moving = true;
+                                Some(Action::Drop)
+                            }
+                            false => Some(if t? == 0 { Action::Start } else { Action::Click(t? - 1) }),
+                        };
+                    }
+                    Button::Right => return t?.checked_sub(1).map(Action::Menu),
+                    Button::Middle => {}
+                }
             }
             Msg::Wheel(d, x, y) => win.dispatch_event(WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 }),
             _ => {}

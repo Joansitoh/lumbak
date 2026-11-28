@@ -1,0 +1,212 @@
+//! P2 — the main row's tiles as the dock shows them: the Slint model (Start + one per app),
+//! each tile's enter / exit fade, the glide of its neighbours, and drag to reorder.
+//! dock.rs owns the geometry and the magnifier; it asks this for the per-tile extras.
+use crate::apps::{AppTile, Apps, SEP_EXTRA};
+use crate::ui::{DockUi, Tile};
+use slint::{Model, VecModel};
+
+/// Enter / exit seconds (+page.svelte: 240 ms).
+const FADE: f32 = 0.24;
+/// Px the pointer must travel before a press becomes a drag.
+const DRAG_AFTER: f32 = 6.0;
+
+pub struct Tiles {
+    /// Row identity, Start = 0. Parallel to the model and to the vectors below.
+    ids: Vec<u32>,
+    /// Per row: what the model shows besides geometry (icon revision, dots, active, leaving).
+    sigs: Vec<u64>,
+    /// Enter / exit progress now and where it goes.
+    a: Vec<f32>,
+    want: Vec<f32>,
+    /// Px a row still has to glide to its slot (it was somewhere else before the list changed).
+    shift: Vec<f32>,
+    /// No animation for the first list (startup, monitors rebuilt).
+    first: bool,
+    start_rev: u32,
+    /// Extra px after Start when the separator shows.
+    pub sep: f32,
+    /// Left button went down on this row id at this x.
+    press: Option<(u32, f32)>,
+    /// Row id being dragged, and the pointer x (window coords).
+    pub drag: Option<u32>,
+    drag_x: f32,
+}
+
+impl Tiles {
+    pub fn new() -> Self {
+        Tiles { ids: Vec::new(), sigs: Vec::new(), a: Vec::new(), want: Vec::new(), shift: Vec::new(), first: true, start_rev: u32::MAX, sep: 0.0, press: None, drag: None, drag_x: 0.0 }
+    }
+
+    /// The apps changed: bring the model and the animation state up to date. Only what differs is
+    /// written to the model (an active-app change touches two rows, a title change one).
+    pub fn apply(&mut self, model: &VecModel<Tile>, apps: &Apps, key: &str, ui: &DockUi, icon: f32, pitch: f32) {
+        let list = apps.view(key);
+        let n = list.len() + 1;
+        let ids = std::iter::once(0).chain(list.iter().map(|t| t.id));
+        let same_ids = self.ids.len() == n && self.ids.iter().copied().eq(ids.clone());
+        let flags = |t: &AppTile| -> u64 { (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | (t.wins.iter().any(|w| w.hwnd == apps.active) as u64) << 1 | t.leaving as u64 };
+
+        if !same_ids {
+            let want = std::iter::once(1.0).chain(list.iter().map(|t| if t.leaving { 0.0 } else { 1.0 })).collect();
+            self.sync(ids.collect(), want, pitch);
+        }
+        self.first = false;
+        self.sep = if apps.start.separator && n > 1 { SEP_EXTRA } else { 0.0 };
+
+        let row = |i: usize, old: Option<Tile>| -> Tile {
+            let (x, size, dy) = old.map_or((0.0, icon, 0.0), |o| (o.x, o.size, o.dy));
+            match i.checked_sub(1).map(|i| &list[i]) {
+                None => Tile { img: Default::default(), name: "Inicio".into(), letter: "".into(), kind: 1, x, size, dy, a: 1.0, dots: 0, active: false },
+                Some(t) => Tile {
+                    img: t.img.clone(),
+                    name: (&*t.name).into(),
+                    letter: t.name.chars().next().map(String::from).unwrap_or_default().into(),
+                    kind: 0,
+                    x,
+                    size,
+                    dy,
+                    a: self.a[i],
+                    dots: t.wins.len().min(3) as i32,
+                    active: t.wins.iter().any(|w| w.hwnd == apps.active),
+                },
+            }
+        };
+        let sigs: Vec<u64> = std::iter::once(0).chain(list.iter().map(flags)).collect();
+        if same_ids && model.row_count() == n {
+            for i in 0..n {
+                let name_changed = i > 0 && model.row_data(i).is_some_and(|r| r.name.as_str() != &*list[i - 1].name);
+                if sigs[i] != self.sigs[i] || name_changed {
+                    model.set_row_data(i, row(i, model.row_data(i)));
+                }
+            }
+        } else {
+            model.set_vec((0..n).map(|i| row(i, None)).collect::<Vec<_>>());
+        }
+        self.sigs = sigs;
+
+        if self.start_rev != apps.start.rev {
+            self.start_rev = apps.start.rev;
+            ui.set_start_icon(apps.start.icon.as_str().into());
+            ui.set_start_image(apps.start.image.clone());
+            ui.set_start_color(apps.start.color);
+            ui.set_accent(apps.start.accent);
+        }
+    }
+
+    /// The row list changed: surviving rows keep their fade and glide from where they were, new
+    /// ones fade in (not on the very first list).
+    fn sync(&mut self, new: Vec<u32>, want: Vec<f32>, pitch: f32) {
+        let (mut a, mut shift) = (Vec::with_capacity(new.len()), Vec::with_capacity(new.len()));
+        for (i, &id) in new.iter().enumerate() {
+            match self.ids.iter().position(|&o| o == id) {
+                Some(j) => {
+                    a.push(self.a[j]);
+                    shift.push(if Some(id) == self.drag { 0.0 } else { self.shift[j] + (j as f32 - i as f32) * pitch });
+                }
+                None => {
+                    a.push(if self.first { want[i] } else { 0.0 });
+                    shift.push(0.0);
+                }
+            }
+        }
+        if self.drag.is_some_and(|d| !new.contains(&d)) {
+            (self.drag, self.press) = (None, None);
+        }
+        (self.ids, self.a, self.want, self.shift) = (new, a, want, shift);
+    }
+
+    /// One animation frame. True while a tile still fades or glides.
+    pub fn step(&mut self, dt: f32) -> bool {
+        let mut moving = false;
+        for i in 0..self.ids.len() {
+            if self.a[i] != self.want[i] {
+                let d = dt / FADE;
+                self.a[i] = if self.want[i] > self.a[i] { (self.a[i] + d).min(self.want[i]) } else { (self.a[i] - d).max(self.want[i]) };
+                moving |= self.a[i] != self.want[i];
+            }
+            if self.shift[i] != 0.0 {
+                self.shift[i] *= (-dt / 0.055).exp();
+                if self.shift[i].abs() < 0.3 {
+                    self.shift[i] = 0.0;
+                } else {
+                    moving = true;
+                }
+            }
+        }
+        moving
+    }
+
+    /// Row `i` as drawn, given its magnified centre `c` and size: (left edge, size, lift, opacity).
+    pub fn place(&self, i: usize, c: f32, size: f32) -> (f32, f32, f32, f32) {
+        let (a, w) = (self.a[i], self.want[i]);
+        // cubic-out in, and the mirror of it out (shrink-away's easing).
+        let shown = if w > 0.0 { 1.0 - (1.0 - a).powi(3) } else { a.powi(3) };
+        let size = size * (0.4 + 0.6 * shown);
+        if self.drag == Some(self.ids[i]) {
+            return (self.drag_x - size / 2.0, size, -6.0, shown * 0.85);
+        }
+        (c + self.shift[i] - size / 2.0, size, 0.0, shown)
+    }
+
+    /// Left button down on row `i`.
+    pub fn press(&mut self, i: usize, x: f32) {
+        // Start (id 0) is only clicked, never dragged (see `drag_to`).
+        self.press = self.ids.get(i).map(|&id| (id, x));
+    }
+
+    /// Button up over row `over`: Some(true) if it ended a drag, Some(false) if it completes the
+    /// click that began on that row.
+    pub fn release(&mut self, over: Option<usize>) -> Option<bool> {
+        if self.drag.take().is_some() {
+            self.press = None;
+            return Some(true);
+        }
+        let (id, _) = self.press.take()?;
+        (over.and_then(|i| self.ids.get(i)) == Some(&id)).then_some(false)
+    }
+
+    /// Pointer moved to x with the button down: the id being dragged once it left the dead zone.
+    pub fn drag_to(&mut self, x: f32) -> Option<u32> {
+        let (id, x0) = self.press?;
+        if id == 0 {
+            return None;
+        }
+        if self.drag.is_none() {
+            if (x - x0).abs() <= DRAG_AFTER {
+                return None;
+            }
+            self.drag = Some(id);
+        }
+        self.drag_x = x;
+        self.drag
+    }
+
+    /// Where row id `id` is now.
+    pub fn row_of(&self, id: u32) -> Option<usize> {
+        self.ids.iter().position(|&o| o == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_tile_fades_in_and_neighbours_glide() {
+        let mut t = Tiles::new();
+        t.sync(vec![0, 1, 2], vec![1.0; 3], 50.0); // first list: no animation
+        assert_eq!((t.a[2], t.shift[2]), (1.0, 0.0));
+        t.first = false;
+        t.sync(vec![0, 1, 3, 2], vec![1.0; 4], 50.0); // app 3 opens before app 2
+        assert_eq!((t.a[2], t.shift[3]), (0.0, -50.0)); // 3 fades in; 2 starts one slot to the left
+        let mut frames = 0;
+        while t.step(1.0 / 60.0) {
+            frames += 1;
+            assert!(frames < 60);
+        }
+        assert_eq!((t.a[2], t.shift[3]), (1.0, 0.0));
+        t.sync(vec![0, 1, 3, 2], vec![1.0, 1.0, 0.0, 1.0], 50.0); // 3 closes: shrinks away
+        while t.step(1.0 / 60.0) {}
+        assert_eq!(t.place(2, 100.0, 40.0).1, 40.0 * 0.4);
+    }
+}

@@ -1,0 +1,85 @@
+// One tile of the main row: an app icon (placeholder until its icon arrives) with its window
+// dots, or the Start button. Geometry (x, size, lift, fade) is computed per frame in Rust.
+import { StartGlyph } from "start.slint";
+
+export struct Tile {
+    img: image,
+    // App name / "Inicio": the hover label reads it.
+    name: string,
+    // First letter, drawn while the icon is still being extracted.
+    letter: string,
+    // 0 = app, 1 = Start button.
+    kind: int,
+    // Left edge and size of the icon (magnified), window coords.
+    x: length,
+    size: length,
+    // Lift while the tile is dragged.
+    dy: length,
+    // Enter / exit progress: fade and scale.
+    a: float,
+    // Open windows (one dot each, up to 3); `active`: the first is the app in front.
+    dots: int,
+    active: bool,
+}
+
+export component TileView inherits Rectangle {
+    in property <Tile> t;
+    in property <bool> top;
+    in property <length> bar-y;
+    in property <length> bar-h;
+    in property <color> fg;
+    in property <color> accent;
+    in property <string> start-icon;
+    in property <image> start-image;
+    in property <color> start-color;
+
+    x: t.x;
+    y: (top ? bar-y + 12px : bar-y + bar-h - 12px - t.size) + t.dy;
+    width: t.size;
+    height: t.size;
+    opacity: t.a;
+
+    if t.kind == 0 && t.img.width > 0: Image {
+        width: 100%;
+        height: 100%;
+        source: t.img;
+        image-rendering: smooth;
+    }
+    if t.kind == 0 && t.img.width == 0: Rectangle {
+        border-radius: root.width * 0.22;
+        background: fg.with-alpha(0.2);
+        Text {
+            text: t.letter;
+            color: fg;
+            font-weight: 600;
+            font-size: root.height * 0.5;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    if t.kind == 1: StartGlyph {
+        width: 100%;
+        height: 100%;
+        icon: start-icon;
+        img: start-image;
+        tint: start-color;
+    }
+    // Window dots at the bar's edge: the active app's first one is long and accent coloured.
+    HorizontalLayout {
+        x: root.width / 2 - 20px;
+        width: 40px;
+        y: (top ? bar-y + 3px : bar-y + bar-h - 7px) - root.y;
+        height: 4px;
+        alignment: center;
+        spacing: 3px;
+        for d in t.dots: Rectangle {
+            property <bool> on: d == 0 && t.active;
+            width: on ? 14px : 5px;
+            height: 4px;
+            border-radius: 2px;
+            background: on ? accent : fg;
+            opacity: on ? 1 : 0.5;
+            animate width { duration: 200ms; }
+        }
+    }
+}

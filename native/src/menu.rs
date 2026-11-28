@@ -5,5 +5,5 @@
 //! (SwitchToThisWindow) and closes on losing it.
 use crate::apps::Apps;
 
-/// Right click on app tile `i`.
-pub fn app_menu(_apps: &Apps, _i: usize) {}
+/// Right click on app tile `i` of dock `dock` (`dock::Monitor::key`): `apps.view(dock)[i]`.
+pub fn app_menu(_apps: &Apps, _dock: &str, _i: usize) {}

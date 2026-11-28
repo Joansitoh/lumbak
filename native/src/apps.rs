@@ -1,90 +1,436 @@
 //! P2 — the dock's app icons: pinned apps (state.json) + running ones (lumbak-core's window list,
-//! refreshed on `Event::Windows`, never polled), their icons, and the clicks on them.
-//! P1 ships the minimum to see it work: list, cached icons, dots, click = activate / launch.
-//! P2 owns this file: icon extraction on a worker thread (`slint::invoke_from_event_loop` back),
-//! user order (`DockState::layout`), per-monitor lists, active-app mark, minimize on second click,
-//! Start button, drag to reorder / pin.
-use lumbak_core::apps;
-use lumbak_core::settings::{DockState, load_state};
-use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+//! re-read on `Event::Windows`, never polled), one list per dock (`perMonitor`), the user's order,
+//! icons extracted on a worker thread, the Start button's look, and what a click does.
+//! The rows themselves (animation, drag, the Slint model) live in tiles.rs.
+use crate::dock::Monitor;
+use lumbak_core::apps::{self, Win};
+use lumbak_core::bus::{Event, emit};
+use lumbak_core::settings::{self, DockState, Pin, Settings, load_state, save_state};
+use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock, mpsc};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
 use windows::core::HSTRING;
 
+/// A closed app's tile shrinks away this long before it leaves the list (+page.svelte: 260 ms).
+const LEAVE: Duration = Duration::from_millis(260);
+/// Extra px between the Start button and the first app when the separator shows
+/// (the 1 px line + 2 × 6 px margin + 2 × 4 px flex gap, minus the usual single gap).
+pub const SEP_EXTRA: f32 = 17.0;
+
+/// One window of an app.
+#[derive(Clone)]
+pub struct Wn {
+    pub hwnd: isize,
+    pub minimized: bool,
+    pub title: String,
+    /// Top-left of its monitor (physical px).
+    mon: (i32, i32),
+}
+
 pub struct AppTile {
+    /// Stable per app for the session: the row keeps its animation when the list reorders.
+    pub id: u32,
     /// `shell:AppsFolder\<AUMID>` or the exe path: groups windows and launches the app.
-    pub app: String,
+    pub app: Rc<str>,
+    /// Pin name, else its first window's title, else the exe name.
+    pub name: Rc<str>,
     pub img: Image,
-    /// Its windows (HWNDs), front-most first as EnumWindows lists them.
-    pub windows: Vec<isize>,
+    /// Bumped when `img` changed.
+    pub rev: u32,
+    /// Its windows on this dock's monitor, front-most first as EnumWindows lists them.
+    pub wins: Vec<Wn>,
+    /// Closed and unpinned: shrinking away.
+    pub leaving: bool,
+}
+
+/// The Start button's look, from the settings.
+pub struct Start {
+    /// A start-icons.ts key, "lumbak" or "custom" (with `image`).
+    pub icon: String,
+    pub image: Image,
+    pub color: Color,
+    pub accent: Color,
+    /// A line between Start and the apps.
+    pub separator: bool,
+    /// Bumped when anything here changed.
+    pub rev: u32,
+    data: String,
+}
+
+struct Meta {
+    id: u32,
+    img: Image,
+    rev: u32,
+    /// Icon requested from the worker.
+    asked: bool,
+}
+
+/// What one dock shows.
+struct View {
+    key: String,
+    /// Its monitor's top-left, to match `Win::monitor`.
+    origin: (i32, i32),
+    tiles: Vec<AppTile>,
+    leaving: Vec<(Rc<str>, Instant)>,
 }
 
 pub struct Apps {
-    pub tiles: Vec<AppTile>,
+    views: Vec<View>,
+    /// Every open window, all monitors.
+    wins: Vec<(Rc<str>, Wn)>,
     pub active: isize,
     state: DockState,
-    icons: HashMap<String, Image>,
+    per_monitor: bool,
+    pub start: Start,
+    meta: HashMap<Rc<str>, Meta>,
+    next_id: u32,
     /// Icon size to extract, physical px (the largest a magnified icon gets).
     icon_px: i32,
+    /// HWND → app key: the AUMID lookup costs ~ms per window, the list is re-read on every title change.
+    keys: HashMap<isize, String>,
+    /// Re-reads the list once the first leaving tile is due.
+    timer: Timer,
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+fn basename(app: &str) -> &str {
+    let f = app.rsplit(['\\', '/']).next().unwrap_or(app);
+    f.strip_suffix(".exe").or_else(|| f.strip_suffix(".EXE")).unwrap_or(f)
 }
 
 impl Apps {
     pub fn new(icon_px: i32) -> Self {
-        let mut a = Apps { tiles: Vec::new(), active: 0, state: load_state(), icons: HashMap::new(), icon_px };
-        a.refresh();
+        let mut a = Apps {
+            views: Vec::new(),
+            wins: Vec::new(),
+            active: 0,
+            state: load_state(),
+            per_monitor: false,
+            start: Start { icon: "grid".into(), image: Image::default(), color: Color::from_argb_u8(0xeb, 255, 255, 255), accent: Color::from_rgb_u8(0x4f, 0x9d, 0xff), separator: true, rev: 0, data: String::new() },
+            meta: HashMap::new(),
+            next_id: 0,
+            icon_px,
+            keys: HashMap::new(),
+            timer: Timer::default(),
+        };
+        a.set_settings(&settings::get());
         a
     }
 
-    /// New icon size (settings / DPI changed): drop the cache when it grows.
+    /// The docks that exist (one per monitor, from `dock::monitors()`).
+    pub fn set_docks(&mut self, mons: &[Monitor]) {
+        self.views = mons.iter().map(|m| View { key: m.key.clone(), origin: (m.rect.left, m.rect.top), tiles: Vec::new(), leaving: Vec::new() }).collect();
+        self.refresh();
+    }
+
+    /// New icon size (settings / DPI changed): extract again when it grows (old ones stay until then).
     pub fn set_icon_px(&mut self, px: i32) {
         if px > self.icon_px {
-            self.icons.clear();
             self.icon_px = px;
-            self.refresh();
+            for m in self.meta.values_mut() {
+                m.asked = false;
+            }
+            self.rebuild();
         }
     }
 
-    /// Re-read the window list (on `Event::Windows`). True if the tiles changed.
-    pub fn refresh(&mut self) -> bool {
-        let snap = apps::list_windows();
-        self.active = snap.active;
-        let mut order: Vec<(String, Vec<isize>)> = self.state.pins.iter().map(|p| (p.app.clone(), Vec::new())).collect();
-        for w in snap.windows {
-            match order.iter_mut().find(|(a, _)| a.eq_ignore_ascii_case(&w.app)) {
-                Some((_, ws)) => ws.push(w.hwnd),
-                None => order.push((w.app, vec![w.hwnd])),
-            }
+    /// `perMonitor` and the Start button's look.
+    pub fn set_settings(&mut self, s: &Settings) {
+        let accent = hex(&s.accent).unwrap_or(self.start.accent);
+        let color = match s.start_color.as_str() {
+            "auto" => Color::from_argb_u8(0xeb, 255, 255, 255), // ponytail: P3's isLight picks the dark text colour
+            "accent" => accent,
+            c => hex(c).unwrap_or(accent),
+        };
+        let new_image = s.start_image != self.start.data;
+        if new_image {
+            self.start.data = s.start_image.clone();
+            self.start.image = data_url_image(&s.start_image).unwrap_or_default();
         }
-        let same = order.len() == self.tiles.len() && order.iter().zip(&self.tiles).all(|((a, ws), t)| *a == t.app && *ws == t.windows);
-        if same {
+        // "custom" without a usable image shows the logo, like startImage().
+        let icon = if s.start_icon == "custom" && self.start.image.size().width == 0 { "lumbak" } else { &s.start_icon };
+        let sep = s.start_separator && !s.split_start;
+        if new_image || icon != self.start.icon || color != self.start.color || accent != self.start.accent || sep != self.start.separator {
+            self.start.icon = icon.into();
+            (self.start.color, self.start.accent, self.start.separator) = (color, accent, sep);
+            self.start.rev += 1;
+        }
+        if s.per_monitor != self.per_monitor {
+            self.per_monitor = s.per_monitor;
+            self.rebuild();
+        }
+    }
+
+    /// This dock's tiles, in order (apps only; Start is the dock's own).
+    pub fn view(&self, key: &str) -> &[AppTile] {
+        self.views.iter().find(|v| v.key == key).map_or(&[], |v| &v.tiles)
+    }
+
+    /// Re-read the window list (on `Event::Windows`). True if what the docks show changed.
+    pub fn refresh(&mut self) -> bool {
+        let keys = &mut self.keys;
+        let snap = apps::list_windows_with(|h| {
+            let k = h.0 as isize;
+            if let Some(s) = keys.get(&k) {
+                return Some(s.clone());
+            }
+            let s = apps::app_key(h)?;
+            keys.insert(k, s.clone());
+            Some(s)
+        });
+        keys.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
+        self.active = snap.active;
+        self.wins = snap.windows.into_iter().map(|w: Win| (intern(&mut self.meta, &mut self.next_id, &w.app), Wn { hwnd: w.hwnd, minimized: w.minimized, title: w.title, mon: w.monitor })).collect();
+        self.rebuild()
+    }
+
+    /// The lists from the windows, pins and layouts (see `poll` in +page.svelte). Doesn't save:
+    /// order is only persisted when the user changes it.
+    fn rebuild(&mut self) -> bool {
+        let now = Instant::now();
+        let (per, px) = (self.per_monitor, self.icon_px);
+        let mut changed = false;
+        let mut wake: Option<Duration> = None;
+        let wins = &self.wins;
+        let st = &mut self.state;
+        let pins = &st.pins;
+        for v in &mut self.views {
+            let layout = if per && v.key != "main" { st.layouts.entry(v.key.clone()).or_default() } else { &mut st.layout };
+            let origin = v.origin;
+            let mine = |m: (i32, i32)| !per || m == origin;
+            let keep = |a: &str| pins.iter().any(|p| same(&p.app, a)) || wins.iter().any(|(k, w)| mine(w.mon) && same(k, a));
+            v.leaving.retain(|(a, t)| {
+                if keep(a) {
+                    return false; // reopened mid-exit
+                }
+                if now.duration_since(*t) < LEAVE {
+                    return true;
+                }
+                layout.retain(|x| !same(x, a)); // done shrinking
+                false
+            });
+            for a in layout.iter() {
+                if !keep(a) && !v.leaving.iter().any(|(l, _)| same(l, a)) {
+                    v.leaving.push((a.as_str().into(), now));
+                }
+            }
+            wake = v.leaving.iter().map(|(_, t)| LEAVE.saturating_sub(now.duration_since(*t)) + Duration::from_millis(5)).chain(wake).min();
+            let mut next: Vec<String> = layout.iter().filter(|a| keep(a) || v.leaving.iter().any(|(l, _)| same(l, a))).cloned().collect();
+            for a in pins.iter().map(|p| &*p.app).chain(wins.iter().filter(|(_, w)| mine(w.mon)).map(|(k, _)| &**k)) {
+                if !next.iter().any(|n| same(n, a)) {
+                    next.push(a.into());
+                }
+            }
+            if *layout != next {
+                *layout = next;
+            }
+
+            let mut tiles = Vec::with_capacity(layout.len());
+            for a in layout.iter() {
+                let app = intern(&mut self.meta, &mut self.next_id, a);
+                let m = self.meta.get_mut(&app).unwrap();
+                if !m.asked {
+                    m.asked = true;
+                    request(a, px);
+                }
+                let ws: Vec<Wn> = wins.iter().filter(|(k, w)| mine(w.mon) && same(k, a)).map(|(_, w)| w.clone()).collect();
+                let name: Rc<str> = match pins.iter().find(|p| same(&p.app, a)) {
+                    Some(p) => p.name.as_str().into(),
+                    None => ws.first().map(|w| w.title.as_str()).filter(|t| !t.is_empty()).unwrap_or_else(|| basename(a)).into(),
+                };
+                let leaving = v.leaving.iter().any(|(l, _)| same(l, a));
+                tiles.push(AppTile { id: m.id, app, name, img: m.img.clone(), rev: m.rev, wins: ws, leaving });
+            }
+            let same_view = tiles.len() == v.tiles.len()
+                && tiles.iter().zip(&v.tiles).all(|(n, o)| {
+                    n.id == o.id && n.rev == o.rev && n.leaving == o.leaving && n.name == o.name && n.wins.iter().map(|w| w.hwnd).eq(o.wins.iter().map(|w| w.hwnd))
+                });
+            changed |= !same_view;
+            v.tiles = tiles;
+        }
+        match wake {
+            Some(d) => self.timer.start(TimerMode::SingleShot, d, || emit(Event::Windows)),
+            None => self.timer.stop(),
+        }
+        changed
+    }
+
+    /// `Event::Foreground`: true if a dock's active mark moves.
+    pub fn set_active(&mut self, h: isize) -> bool {
+        let old = std::mem::replace(&mut self.active, h);
+        old != h && self.views.iter().any(|v| v.tiles.iter().any(|t| t.wins.iter().any(|w| w.hwnd == old || w.hwnd == h)))
+    }
+
+    /// Icons the worker finished: put them on their tiles. True if the docks need to refresh.
+    pub fn take_icons(&mut self) -> bool {
+        if !READY.swap(false, Ordering::AcqRel) {
             return false;
         }
-        let px = self.icon_px;
-        // ponytail: icons are extracted here, on the UI thread, once per app; P2 moves it to a worker.
-        self.tiles = order
-            .into_iter()
-            .map(|(app, windows)| {
-                let img = self.icons.entry(app.clone()).or_insert_with(|| icon(&app, px).unwrap_or_default()).clone();
-                AppTile { app, img, windows }
-            })
-            .collect();
+        for (app, buf) in std::mem::take(&mut *DONE.lock().unwrap()) {
+            if let Some(m) = self.meta.get_mut(app.as_str()) {
+                m.img = buf.map(Image::from_rgba8).unwrap_or_default();
+                m.rev += 1;
+            }
+        }
+        self.rebuild();
         true
     }
 
-    /// Left click on tile `i`: bring its window up, or start the app.
-    pub fn click(&self, i: usize) {
-        let Some(t) = self.tiles.get(i) else { return };
-        match t.windows.first() {
-            Some(&h) => apps::activate(h),
-            None => apps::launch(t.app.clone()),
+    /// Left click on app tile `i` of dock `key`: start it, bring it up, cycle its windows, or
+    /// minimize it when it is already in front. True if the active mark moved.
+    pub fn click(&mut self, key: &str, i: usize) -> bool {
+        let Some(t) = self.views.iter().find(|v| v.key == key).and_then(|v| v.tiles.get(i)) else { return false };
+        if t.leaving {
+            return false;
         }
+        if t.wins.is_empty() {
+            apps::launch(t.app.to_string());
+            return false;
+        }
+        let target = match t.wins.iter().find(|w| w.hwnd == self.active && !w.minimized) {
+            // Not in front: its most recent window (the others are a hover away in the previews).
+            None => t.wins[0].hwnd,
+            Some(f) if t.wins.len() == 1 => {
+                apps::minimize(f.hwnd);
+                self.active = 0; // a quick second click must not minimize twice
+                return true;
+            }
+            // Several windows: the next one, in a stable order (the z-order shuffles as we cycle).
+            Some(f) => t.wins.iter().map(|w| w.hwnd).filter(|&h| h > f.hwnd).min().unwrap_or_else(|| t.wins.iter().map(|w| w.hwnd).min().unwrap()),
+        };
+        apps::activate(target);
+        self.active = target;
+        true
+    }
+
+    pub fn start_click(&self) {
+        apps::start_menu();
+    }
+
+    /// The user dragged tile `from` to slot `to` of dock `key` (live, each time the slot changes).
+    pub fn reorder(&mut self, key: &str, from: usize, to: usize) {
+        let Some(v) = self.views.iter_mut().find(|v| v.key == key) else { return };
+        if from >= v.tiles.len() || to >= v.tiles.len() {
+            return;
+        }
+        let t = v.tiles.remove(from);
+        v.tiles.insert(to, t);
+        let order: Vec<String> = v.tiles.iter().map(|t| t.app.to_string()).collect();
+        if self.per_monitor && v.key != "main" {
+            self.state.layouts.insert(v.key.clone(), order);
+        } else {
+            self.state.layout = order;
+        }
+    }
+
+    /// The drag ended: persist the order.
+    pub fn save(&self) {
+        // Re-read first: the tray (P4) keeps its own fields in the same file.
+        let mut s = load_state();
+        (s.pins, s.layout, s.layouts) = (self.state.pins.clone(), self.state.layout.clone(), self.state.layouts.clone());
+        // ponytail: sync write on the UI thread, a few hundred bytes once per drop / pin
+        _ = save_state(&s);
+    }
+
+    /// Pin / unpin tile `i` (the context menu, P6).
+    #[allow(dead_code)] // P6
+    pub fn toggle_pin(&mut self, key: &str, i: usize) {
+        let Some(t) = self.views.iter().find(|v| v.key == key).and_then(|v| v.tiles.get(i)) else { return };
+        let (app, name) = (t.app.to_string(), t.name.to_string());
+        match self.state.pins.iter().position(|p| same(&p.app, &app)) {
+            Some(p) => _ = self.state.pins.remove(p),
+            None => self.state.pins.push(Pin { app, name }),
+        }
+        self.rebuild();
+        self.save();
+    }
+
+    #[allow(dead_code)] // P6
+    pub fn is_pinned(&self, app: &str) -> bool {
+        self.state.pins.iter().any(|p| same(&p.app, app))
     }
 }
 
-/// Icon as a Slint image (apps.rs::icon_png's extraction, minus the PNG round trip).
-fn icon(app: &str, px: i32) -> Option<Image> {
+/// One shared `Rc<str>` per app key, with its stable id.
+fn intern(meta: &mut HashMap<Rc<str>, Meta>, next_id: &mut u32, app: &str) -> Rc<str> {
+    if let Some((k, _)) = meta.get_key_value(app) {
+        return k.clone();
+    }
+    let k: Rc<str> = app.into();
+    *next_id += 1;
+    meta.insert(k.clone(), Meta { id: *next_id, img: Image::default(), rev: 0, asked: false });
+    k
+}
+
+/// `#rrggbb` / `#rrggbbaa`.
+fn hex(s: &str) -> Option<Color> {
+    let s = s.strip_prefix('#')?;
+    let v = u32::from_str_radix(s, 16).ok()?;
+    match s.len() {
+        6 => Some(Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8)),
+        8 => Some(Color::from_argb_u8(v as u8, (v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8)),
+        _ => None,
+    }
+}
+
+/// The user's Start image: a `data:image/png;base64,…` URL (what imageToIcon makes).
+fn data_url_image(url: &str) -> Option<Image> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let bytes = STANDARD.decode(url.split_once(";base64,")?.1).ok()?;
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND);
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0; r.output_buffer_size()?];
+    let f = r.next_frame(&mut buf).ok()?;
+    let px = &buf[..f.buffer_size()];
+    let rgba: Vec<u8> = match f.color_type {
+        png::ColorType::Rgba => px.to_vec(),
+        png::ColorType::Rgb => px.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        _ => return None,
+    };
+    Some(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, f.width, f.height)))
+}
+
+/* ---------------- icon worker ---------------- */
+
+type Icon = Option<SharedPixelBuffer<Rgba8Pixel>>;
+static DONE: Mutex<Vec<(String, Icon)>> = Mutex::new(Vec::new());
+static READY: AtomicBool = AtomicBool::new(false);
+
+/// Extract `app`'s icon off the UI thread; `Apps::take_icons` picks it up.
+fn request(app: &str, px: i32) {
+    static TX: OnceLock<mpsc::Sender<(String, i32)>> = OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<(String, i32)>();
+        std::thread::Builder::new()
+            .name("icons".into())
+            .spawn(move || {
+                unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+                for (app, px) in rx {
+                    let img = icon(&app, px);
+                    DONE.lock().unwrap().push((app, img));
+                    READY.store(true, Ordering::Release);
+                    _ = slint::invoke_from_event_loop(|| {}); // wakes the UI thread: app.rs `run` calls take_icons
+                }
+            })
+            .unwrap();
+        tx
+    });
+    _ = tx.send((app.to_string(), px));
+}
+
+/// Icon as RGBA pixels (apps.rs::icon_png's extraction, minus the PNG round trip).
+fn icon(app: &str, px: i32) -> Icon {
     unsafe {
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(app), None).ok()?;
         let bmp = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
@@ -104,6 +450,6 @@ fn icon(app: &str, px: i32) -> Option<Image> {
                 }
             }
         }
-        Some(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h)))
+        Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h))
     }
 }

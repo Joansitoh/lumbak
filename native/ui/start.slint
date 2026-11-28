@@ -1,0 +1,98 @@
+// The Start button's glyph: start-icons.ts' SVG markup (24x24 viewBox, currentColor) redrawn with
+// Slint shapes, the lumbak logo (static/logo.svg), or the user's own image.
+
+export component StartGlyph inherits Rectangle {
+    in property <string> icon;
+    in property <image> img;
+    in property <color> tint;
+    // One viewBox unit; glyphs keep a 6% margin like the CSS padding.
+    property <length> u: root.width * 0.88 / 24;
+    property <length> o: root.width * 0.06;
+
+    if icon == "grid": Rectangle {
+        for i in 4: Rectangle {
+            x: o + (3 + mod(i, 2) * 10) * u;
+            y: o + (3 + floor(i / 2) * 10) * u;
+            width: 8 * u;
+            height: 8 * u;
+            border-radius: 2.2 * u;
+            background: tint;
+        }
+    }
+    if icon == "win11": Rectangle {
+        for i in 4: Rectangle {
+            x: o + (3 + mod(i, 2) * 9.4) * u;
+            y: o + (3 + floor(i / 2) * 9.4) * u;
+            width: 8.6 * u;
+            height: 8.6 * u;
+            border-radius: 0.6 * u;
+            background: tint;
+        }
+    }
+    if icon == "win10": Path {
+        x: o;
+        y: o;
+        width: root.width * 0.88;
+        height: root.height * 0.88;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: tint;
+        commands: "M3 5.6 L10.4 4.6 L10.4 11.5 L3 11.5 Z M11.4 4.4 L21 3 L21 11.5 L11.4 11.5 Z M3 12.5 L10.4 12.5 L10.4 19.4 L3 18.4 Z M11.4 12.5 L21 12.5 L21 21 L11.4 19.6 Z";
+    }
+    if icon == "dots": Rectangle {
+        for i in 9: Rectangle {
+            x: o + (5 + mod(i, 3) * 7 - 2.1) * u;
+            y: o + (5 + floor(i / 3) * 7 - 2.1) * u;
+            width: 4.2 * u;
+            height: 4.2 * u;
+            border-radius: 2.1 * u;
+            background: tint;
+        }
+    }
+    if icon == "orb": Rectangle {
+        Rectangle {
+            x: o + 2.4 * u;
+            y: o + 2.4 * u;
+            width: 19.2 * u;
+            height: 19.2 * u;
+            border-radius: 9.6 * u;
+            border-width: 2.2 * u;
+            border-color: tint;
+        }
+        Rectangle {
+            x: o + 8 * u;
+            y: o + 8 * u;
+            width: 8 * u;
+            height: 8 * u;
+            border-radius: 4 * u;
+            background: tint;
+        }
+    }
+    if icon == "lumbak": Rectangle {
+        Rectangle {
+            x: root.width * 0.0625;
+            y: root.height * 0.0625;
+            width: root.width * 0.875;
+            height: root.height * 0.875;
+            border-radius: root.width * 0.2266;
+            background: @linear-gradient(135deg, #9b5cff 0%, #4f7dff 50%, #1fd1e6 100%);
+        }
+        Path {
+            width: root.width;
+            height: root.height;
+            viewbox-width: 1024;
+            viewbox-height: 1024;
+            stroke: white;
+            stroke-width: root.width * 150 / 1024;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            commands: "M382 302 L382 722 L642 722";
+        }
+    }
+    if icon == "custom": Image {
+        width: 100%;
+        height: 100%;
+        source: img;
+        image-fit: contain;
+    }
+}

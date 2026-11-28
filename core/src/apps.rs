@@ -110,11 +110,18 @@ fn aumid(h: HWND) -> Option<String> {
     }
 }
 
-fn app_key(h: HWND) -> Option<String> {
+/// The app a window belongs to (`Win::app`). A frontend may cache it per HWND: the property-store
+/// lookup is the expensive part of `list_windows`.
+pub fn app_key(h: HWND) -> Option<String> {
     aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h))
 }
 
 pub fn list_windows() -> Snapshot {
+    list_windows_with(app_key)
+}
+
+/// `list_windows` with the app key lookup supplied (a per-HWND cache, see `app_key`).
+pub fn list_windows_with(mut key: impl FnMut(HWND) -> Option<String>) -> Snapshot {
     unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
         let out = unsafe { &mut *(out.0 as *mut Vec<HWND>) };
         if is_app_window(h) {
@@ -132,7 +139,7 @@ pub fn list_windows() -> Snapshot {
             (!title.is_empty()).then_some(())?;
             Some(Win {
                 hwnd: h.0 as isize,
-                app: app_key(h)?,
+                app: key(h)?,
                 title,
                 minimized: unsafe { IsIconic(h).as_bool() },
                 monitor: monitor_origin(h),
