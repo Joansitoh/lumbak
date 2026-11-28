@@ -76,13 +76,15 @@ export component DockUi inherits Window {
         background: tint;
         border-width: 1px;
         border-color: rim;
-        // Fixed at the window origin, 1:1 with the pixels: a growing bubble only reveals more.
+        // The part of the window-sized glass behind this bubble, 1:1 with the pixels: a growing
+        // bubble only reveals more. Sized to the bubble (not the window) so a frame's dirty region
+        // is the bubble, not the window's whole width.
         Image {
-            x: -parent.x;
-            y: -parent.y;
-            width: root.width;
-            height: root.height;
             source: glass-image;
+            source-clip-x: round(parent.x / 1phx);
+            source-clip-y: round(parent.y / 1phx);
+            source-clip-width: round(parent.width / 1phx);
+            source-clip-height: round(parent.height / 1phx);
             image-fit: fill;
         }
         Rectangle {
@@ -127,6 +129,8 @@ export component DockUi inherits Window {
         x: clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);
         y: top ? bar-y + 12px + h.size + 8px : bar-y + bar-h - 12px - h.size - 8px - self.height;
         opacity: hov >= 0 ? 1 : 0;
+        // Hidden = not visited: its text isn't re-measured on every frame of the magnifier.
+        visible: self.opacity > 0;
         animate opacity {
             duration: 100ms;
             delay: hov >= 0 ? 140ms : 0ms;
