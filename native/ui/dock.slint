@@ -1,11 +1,13 @@
 // One dock (one per monitor). All lengths are logical px; Rust (dock.rs) computes the geometry
 // and the magnified tiles every animation frame, this file only draws them.
 // Extension points: P2 adds Start / active-app marks / labels, P4 the tray row (at tray-x),
-// P5 widget views (at widgets-x). The glass (glass.rs) is one image of the wallpaper behind the
+// P5 the widget cards (ui/widgets/: WidgetView by kind, at `wpos`). The glass (glass.rs) is one image of the wallpaper behind the
 // whole window; every bubble shows the part behind itself.
 import { TrayRow, TraySlot } from "tray.slint";
 
 import { Tile, TileView } from "apps.slint";
+import { WData, WPos } from "widgets/card.slint";
+import { WidgetView } from "widgets/mod.slint";
 export { Tile }
 
 // A glass bubble at rest (x, w, window coords) plus how far it has grown to hold magnified icons.
@@ -33,7 +35,6 @@ export component DockUi inherits Window {
     // views here (valid while that bubble exists).
     in property <length> start-x;
     in property <length> tray-x;
-    in property <length> widgets-x;
     in property <bool> top; // dock on the top edge: icons grow downwards
     in property <length> radius: 22px;
     in property <color> tint: #20263a99; // fill until glass-image arrives
@@ -56,6 +57,13 @@ export component DockUi inherits Window {
     in property <length> sep-x;
     in property <bool> sep-on;
     in property <int> hov: -1;
+    // P5 (widgets/mod.rs): every widget's content (one model shared by all docks, registry order),
+    // where each sits in this dock (same order), the separators between them and the hovered one.
+    in property <[WData]> wdata;
+    in property <[WPos]> wpos;
+    in property <[length]> wseps;
+    in property <int> whot: -1;
+    in property <length> icon-size: 48px;
 
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
@@ -158,5 +166,26 @@ export component DockUi inherits Window {
         slots: tray-slots;
         hot: tray-hot;
         top: top;
+    }
+    // P5: widget cards and the separators between them (inside the bar, the tray row or their bubbles).
+    for sx in wseps: Rectangle {
+        x: sx;
+        y: bar-y + bar-h / 4;
+        width: 1px;
+        height: bar-h / 2;
+        background: fg.with-alpha(0.22);
+    }
+    for d[i] in wdata: WidgetView {
+        x: wpos[i].x;
+        y: bar-y;
+        width: wpos[i].w;
+        height: bar-h;
+        visible: wpos[i].w > 0;
+        d: d;
+        fg: fg;
+        accent: accent;
+        icon: icon-size;
+        top: top;
+        hot: i == whot;
     }
 }

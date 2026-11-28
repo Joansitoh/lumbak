@@ -1,0 +1,16 @@
+// P5 ai widget: stub until its agent writes it (contract: NATIVE.md, "Cómo añadir un widget").
+import { WData } from "card.slint";
+
+export component AiView inherits Rectangle {
+    in property <WData> d;
+    in property <color> fg;
+    in property <color> accent;
+    in property <length> icon;
+    in property <bool> top;
+    in property <bool> hot;
+}
+
+export component AiPop inherits Rectangle {
+    in property <WData> d;
+    in property <color> accent;
+}

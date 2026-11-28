@@ -1,0 +1,139 @@
+// P5 clock (src/lib/widgets/clock/View.svelte): time and/or date in two lines like Windows, an
+// optional second zone after a divider; a month calendar in the popover. Rust (widgets/clock.rs)
+// formats and measures everything; this only draws.
+//   card: s = [time, date, zone label, zone time]
+//         n = [show (0 time, 1 both, 2 date), main column w, second column w (0: none), time px, date px]
+//   pop:  s = [title, 7 weekday heads]   n = [blank cells before the 1st, days in month, today]
+import { WData } from "card.slint";
+
+export component ClockView inherits Rectangle {
+    in property <WData> d;
+    in property <color> fg;
+    in property <color> accent;
+    in property <length> icon;
+    in property <bool> top;
+    in property <bool> hot;
+    property <float> show: d.n[0];
+    property <length> main-w: d.n[1] * 1px;
+    property <length> sec-w: d.n[2] * 1px;
+    property <length> tf: d.n[3] * 1px;
+    property <length> df: d.n[4] * 1px;
+    // Lines are 1.25 × their font size, like the CSS.
+    property <length> lt: tf * 1.25;
+    property <length> ld: df * 1.25;
+    property <length> main-y: (root.height - (show == 1 ? lt + ld : lt)) / 2;
+    property <length> sec-y: (root.height - lt - ld) / 2;
+    property <length> sec-x: 10px + main-w + 12px;
+    // The pill, inset from the bar's edges so the hover doesn't touch them.
+    Rectangle {
+        y: 6px;
+        height: root.height - 12px;
+        border-radius: 10px;
+        background: hot ? fg.with-alpha(0.12) : fg.with-alpha(0);
+        animate background { duration: 150ms; }
+    }
+    // Main column, right-aligned: the time (or the date in its place) over the date.
+    Text {
+        x: 10px;
+        y: main-y;
+        width: main-w;
+        height: lt;
+        text: show == 2 ? d.s[1] : d.s[0];
+        font-size: tf;
+        font-weight: 500;
+        color: fg;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if show == 1: Text {
+        x: 10px;
+        y: main-y + lt;
+        width: main-w;
+        height: ld;
+        text: d.s[1];
+        font-size: df;
+        color: fg;
+        opacity: 0.75;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    // Second zone, left-aligned after a 1 px divider: its label over its time.
+    if sec-w > 0: Rectangle {
+        x: sec-x;
+        y: sec-y;
+        width: 1px;
+        height: lt + ld;
+        background: fg.with-alpha(0.2);
+    }
+    if sec-w > 0: Text {
+        x: sec-x + 13px;
+        y: sec-y;
+        width: sec-w;
+        height: ld;
+        text: d.s[2];
+        font-size: df;
+        color: fg;
+        opacity: 0.75;
+        vertical-alignment: center;
+    }
+    if sec-w > 0: Text {
+        x: sec-x + 13px;
+        y: sec-y + ld;
+        width: sec-w;
+        height: lt;
+        text: d.s[3];
+        font-size: tf;
+        font-weight: 500;
+        color: fg;
+        vertical-alignment: center;
+    }
+}
+
+// This month: title, weekday heads, the days with today marked. 20 px rows, 1 px gaps.
+export component ClockPop inherits Rectangle {
+    in property <WData> d;
+    in property <color> accent;
+    property <int> lead: d.n[0];
+    property <int> days: d.n[1];
+    property <int> today: d.n[2];
+    property <length> cw: (root.width - 6px) / 7;
+    Text {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: 16px;
+        text: d.s[0];
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    for i in 7: Text {
+        x: i * (cw + 1px);
+        y: 22px;
+        width: cw;
+        height: 20px;
+        text: d.s[i + 1];
+        color: #ffffff73;
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    for i in days: Rectangle {
+        property <int> c: lead + i + 7;
+        x: Math.mod(c, 7) * (cw + 1px);
+        y: 22px + Math.floor(c / 7) * 21px;
+        width: cw;
+        height: 20px;
+        border-radius: 6px;
+        background: i + 1 == today ? accent : transparent;
+        Text {
+            text: i + 1;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: i + 1 == today ? 600 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

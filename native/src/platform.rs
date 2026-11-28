@@ -153,6 +153,8 @@ pub enum Msg {
     TaskbarCreated,
     /// `taskbar::APPBAR_MSG`: its ABN_* code.
     Appbar(u32),
+    /// The wall clock jumped: resume from sleep (WM_POWERBROADCAST) or WM_TIMECHANGE.
+    TimeChanged,
 }
 
 thread_local! {
@@ -226,6 +228,8 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => push(h, Msg::Displays),
+        WM_TIMECHANGE => push(h, Msg::TimeChanged),
+        WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => push(h, Msg::TimeChanged),
         // `taskkill` (without /F), the installer: quit cleanly (gives the shell back) instead of
         // DefWindowProc destroying one dock under us.
         WM_CLOSE => {

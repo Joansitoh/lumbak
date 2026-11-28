@@ -36,7 +36,9 @@ native/                    el dock
   src/glass.rs     (P3)    colors(&Glass) → tinte plano del prototipo (placeholder)
   src/apps.rs      (P2)    mínimo: pins + ventanas agrupadas, iconos en caché, puntos, clic = activar/lanzar
   src/tray.rs      (P4)    stub (no crea tray)
-  src/widgets/mod.rs (P5)  trait Widget + Registry (sin tipos aún)
+  src/widgets/mod.rs (P5)  trait Widget, Registry (modelo compartido, layout, hover, popover), text_w
+  src/widgets/<tipo>.rs    un módulo por tipo (clock hecho; media/sound/system/weather/ai en stub)
+  ui/widgets/              card.slint (WData/WPos), mod.slint (despacho por kind, WidgetPop, Measure), <tipo>.slint
   src/menu.rs, preview.rs (P6)  stubs app_menu() / hover()
 ```
 
@@ -82,9 +84,46 @@ Por hacer: `lumbak_core::tray::start()` solo en modo shell; iconos (`tray_icons(
 **Aceptación**: paridad con el tray actual (aparecen todos los iconos, los clics y menús de apps funcionan, incluido el de Steam). Sin polling. Al salir o crashear los iconos vuelven a Explorer.
 
 ### P5 — Widgets (`native/src/widgets/<tipo>.rs` + `ui/widgets/<tipo>.slint`, un agente por widget)
-Hecho por P1: `trait Widget` (`configure`, `on_event`, `next_wake`/`on_wake`, `apply`), `Registry` (sync por id con `Settings::widgets`, apply por dock) y los eventos ya enrutados.
-Por hacer: un brazo por tipo en `widgets::create` (clock, media + visualizador, sound, system, weather, ai), cada uno con su vista Slint colocada en el dock (`place`: dock/bubble/tray y `group` = una card compartida), los `opts` parseados desde el JSON (defaults de `src/lib/widgets/<tipo>/index.ts`) y los popovers como `Layered` aparte. Suscriptores de `system_watch`/`media_levels_watch`: usa `"<dock.key>/<widget id>"`; desuscribe en `Drop`.
+Hecho por P5a: la infraestructura (colocación dock/bubble/tray, una burbuja por card en el orden de `bubbleOrder`, modelo de datos compartido, input, popovers, `seen`, despertar al reanudar o al cambiar la hora) y el **reloj** completo (`widgets/clock.rs`, `ui/widgets/clock.slint`). Los otros cinco tipos existen como stub (`new` → `None`, vista vacía) para que cada agente solo reescriba sus dos archivos.
+Por hacer (un agente por tipo, en paralelo): media + visualizador, sound, system, weather, ai, según "Cómo añadir un widget".
 **Aceptación**: paridad con cada View.svelte. El reloj despierta una vez por minuto (o por segundo con `seconds`). El visualizador solo captura audio mientras se reproduce y se ve. Nada de red ni WinRT en el hilo de UI.
+
+#### Cómo añadir un widget
+**Archivos que tocas (solo estos dos):** `native/src/widgets/<tipo>.rs` y `native/ui/widgets/<tipo>.slint`. Ya existen como stub y ya están registrados: el brazo de `widgets::create` (`"<tipo>" => <tipo>::new(inst)`), el `mod <tipo>;`, el `import` y la línea `if d.kind == "<tipo>"` de `WidgetView` y de `WidgetPop` en `ui/widgets/mod.slint`. No edites `mod.rs`, `mod.slint`, `card.slint`, `dock.rs`, `dock.slint`, `app.rs` ni `Cargo.toml`. Si de verdad necesitas una feature de `windows` o algo de `core/`, dilo en tu informe y no lo toques. Modelo a copiar: `widgets/clock.rs` + `ui/widgets/clock.slint`.
+
+**Rust (`widgets/<tipo>.rs`)**: `pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>>` y un struct que implementa `Widget` (en `widgets/mod.rs`):
+- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` (`serde_json::Value`) clave a clave sobre los defaults de `src/lib/widgets/<tipo>/index.ts`, como `migrate`: un valor que falta o tiene un tipo erróneo conserva su default. `s.icon_size` escala la vista (el `--i` del CSS) y `s.lang` vale `"auto"|"en"|"es"`.
+- `view(&self) -> WData` (obligatorio). Es el contenido de la card: `widgets::data(w, &[textos], &[números])`, más `img` si hace falta una imagen.
+  - `w` es el **ancho del contenido en px lógicos** que necesita la card, sin el padding de 4 px por lado que añade el dock. Mídelo con `widgets::text_w(texto, px, peso)`, que mide con el mismo `Text` de Slint que dibuja, y súmale tus constantes de layout.
+  - `w = 0` significa que no hay nada que mostrar: la card no ocupa sitio, ni ella ni su separador (como `.widget:empty`), y una burbuja con todos sus widgets a 0 desaparece. Si cambia `w`, los docks recolocan las burbujas.
+  - No rellenes `kind` (lo pone el registro).
+  - Se pide después de `configure` y cada vez que un método devuelve `true`. Guarda lo calculado y devuélvelo con `clone()`: `view()` no debe hacer trabajo caro.
+- `on_event(&mut self, &Event) -> bool`: cada `Event` del bus llega a todos los widgets. Filtra el tuyo, guárdalo y devuelve `true` solo si cambia lo que se ve.
+- `next_wake(&self) -> Option<Instant>` / `on_wake(&mut self) -> bool`: refrescos a una hora (el minuto del reloj, el refresco del tiempo o de la IA). El bucle duerme hasta el más próximo. **No uses `slint::Timer` periódicos ni hilos con `sleep` para refrescar.** Si el reloj del sistema salta (reanudación tras suspender, `WM_TIMECHANGE`), `on_wake` llega también fuera de hora a todos los widgets con `next_wake` = `Some`.
+- `input(&mut self, WIn) -> bool`: el puntero sobre tu card. Los eventos son `Move(x, y)`, `Leave`, `Down(Button, x, y)`, `Up(Button, x, y)` (el clic es el `Up` izquierdo) y `Wheel(delta, x, y)` (120 por muesca, positivo hacia arriba). x, y van en px lógicos desde la esquina superior izquierda del contenido, y el alto es el de la barra (`bar_h`). El clic derecho está reservado: cierra el popover y P6 pondrá ahí el menú del widget.
+- `pop(&self) -> Option<PopView>`: tu popover, como `PopView { d: WData, w, h }` (el contenido y su tamaño en px lógicos). El marco oscuro con borde y padding 12/10 de `Pop.svelte` lo pone `WidgetPop`. `None` = sin popover.
+  - Se abre tras 200 ms de hover sobre la card, centrado sobre ella a 18 px de la barra (debajo si el dock está arriba) y dentro del monitor.
+  - Se cierra 250 ms después de que el puntero salga de la card y del popover, con un clic derecho, o si se ocultan todos los docks.
+  - Es una ventana `Layered` propia, creada al abrir y destruida al cerrar. Mientras está abierto, `pop()` se vuelve a pedir tras cada `true`, así que su contenido se refresca solo.
+- `pop_input(&mut self, WIn) -> bool`: el puntero sobre el popover, con coordenadas desde su caja de contenido. Los eventos llegan también a Slint, así que `TouchArea { has-hover }` sirve para los estados visuales, pero **la acción va en Rust** (sin callbacks de Slint).
+- `seen(&mut self, on: bool)`: llega una vez al crearse (tras `configure`) y luego en cada cambio. Vale `false` cuando todos los docks están ocultos (una app a pantalla completa). Arranca o para aquí lo que solo debe correr mientras se ve (`media_levels_watch`).
+- **Hilos**: nada bloqueante en el hilo de UI (red, WinRT, `system_stats`, `media_now`, `ai_usage`). Lanza un hilo y trae el resultado con `widgets::Inbox<T>`: guarda un `Inbox` en tu widget y pásale un `clone()` al hilo, que hace `put(v)` (guarda el valor y despierta el bucle). En `next_wake` combina `self.inbox.due()` con tu propia hora (`[a, b].into_iter().flatten().min()`), y en `on_wake` haz `if let Some(v) = self.inbox.take() { … }`. `due()` solo vence mientras hay un valor esperando, así que el bucle nunca gira en vacío. No devuelvas un `Instant` vencido mientras esperas: el bucle giraría al 100 %.
+- **Suscripciones** (`system_watch` / `media_levels_watch`): **una por widget, no por dock**. Los datos son los mismos en todos los monitores y todos los docks dibujan la misma fila. Usa `to = "native/<widget id>"` e `id = 0`. Desuscribe en `Drop` (`system_unwatch(to, 0)`, `media_levels_unwatch(to, 0)`): el registro suelta el widget cuando se borra de los ajustes, y como el `alive()` del dock siempre devuelve `true`, sin ese `Drop` el productor no para nunca.
+
+**Slint (`ui/widgets/<tipo>.slint`)**: exporta `<Tipo>View` y `<Tipo>Pop`, los dos `inherits Rectangle`, con **exactamente** estas propiedades (las pasan los despachadores de `mod.slint`):
+- `<Tipo>View`: `in property <WData> d; in property <color> fg; in property <color> accent; in property <length> icon; in property <bool> top; in property <bool> hot;`. Mide lo que el contenido de la card: ancho `d.w` y alto el de la barra. `fg` es el color del texto del dock (oscuro sobre un glass claro), `icon` el tamaño de icono, `top` dice si el dock está arriba y `hot` si el puntero está encima (el `:hover`).
+- `<Tipo>Pop`: `in property <WData> d; in property <color> accent;`. Mide `w × h` del `PopView`. El fondo es oscuro y el texto `#fff`.
+- Documenta al principio del archivo qué significa cada índice de `d.s` / `d.n`, como hace `clock.slint`. Un índice fuera de rango vale `""` o `0`.
+- Importa `WData` de `"card.slint"`. Nada de `for` sobre datos que cambien en cada frame. Las animaciones de Slint (`animate`) funcionan: el bucle pinta mientras están activas y luego vuelve a dormir.
+
+**Colocación (ya hecha, para que sepas qué esperar)**:
+- `place: "dock"`: dentro de la barra principal, tras los iconos, con un separador delante.
+- `"tray"`: en la fila del tray, tras sus iconos.
+- `"bubble"`: una burbuja de glass propia, o compartida con los widgets del mismo `group`. La clave en `bubbleOrder` es `w:<id>` o `g:<group>`, y dentro de la card van en el orden de la lista, con separadores.
+
+El dock hace el hit-test y escala por DPI; tú solo trabajas en px lógicos de tu card.
+
+**Comprobación**: `cargo check` y `cargo test` en `native/`, con un test pequeño de tu lógica no trivial (parseo de opts, formato, layout). El exe solo se ejecuta como `native/target/release/lumbak-native.exe --dev-overlay --lift 90 --quit-after N`. Sin `settings.json` el dock usa los defaults, que solo traen el reloj del tray. Para ver tu widget sin escribir ese archivo, añade temporalmente una instancia de prueba en `Registry::sync` y quítala antes de terminar.
 
 ### P6 — Menú contextual, previews y peek (`native/src/{menu,preview}.rs`, `ui/{menu,preview}.slint`)
 Hecho por P1: `Action::Menu(i)` → `menu::app_menu` y `Action::Hover(i)` → `preview::hover`.

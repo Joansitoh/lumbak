@@ -373,7 +373,7 @@ fn intern(meta: &mut HashMap<Rc<str>, Meta>, next_id: &mut u32, app: &str) -> Rc
 }
 
 /// `#rrggbb` / `#rrggbbaa`.
-fn hex(s: &str) -> Option<Color> {
+pub fn hex(s: &str) -> Option<Color> {
     let s = s.strip_prefix('#')?;
     let v = u32::from_str_radix(s, 16).ok()?;
     match s.len() {

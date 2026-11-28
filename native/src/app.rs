@@ -75,6 +75,7 @@ impl App {
     fn rebuild_docks(&mut self) {
         self.docks.clear(); // drops their appbars and fullscreen watches
         self.tray.close(); // its panel hangs off a dock
+        self.widgets.close(); // so does a widget's popover
         let mons = dock::monitors();
         let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
         self.apps.set_docks(&mons); // P2
@@ -84,7 +85,8 @@ impl App {
             // No fallback poll: as appbars the docks get ABN_FULLSCREENAPP (see on_msg).
             // ponytail: with --dev-overlay (no appbar) a browser's F11 isn't seen until the next window event.
             apps::watch_fullscreen(d.hwnd().0 as isize, None);
-            self.widgets.apply(&d.ui);
+            self.widgets.apply(&d.ui); // P5: the shared content model, then where each card goes
+            d.set_widgets(self.widgets.layout());
             self.tray.apply(&d.ui); // P4
             d.set_tray_width(self.tray.width());
             self.docks.push(d);
@@ -93,11 +95,8 @@ impl App {
     }
 
     pub fn on_event(&mut self, e: Event) {
-        if self.widgets.on_event(&e) {
-            for d in &self.docks {
-                self.widgets.apply(&d.ui);
-            }
-        }
+        self.widgets.on_event(&e); // P5: each widget writes its own row
+        self.sync_widgets();
         if let Event::Foreground(_) = e {
             self.tray.foreground(); // P4: an app's tray menu may have closed
         }
@@ -117,6 +116,8 @@ impl App {
                 if let Some(d) = self.docks.iter_mut().find(|d| d.hwnd().0 as isize == dock) {
                     d.set_hidden(full);
                 }
+                let seen = self.docks.iter().any(|d| !d.hidden);
+                self.widgets.set_seen(seen); // P5
             }
             Event::Settings(s) => {
                 self.settings = s;
@@ -127,8 +128,8 @@ impl App {
                 for d in &mut self.docks {
                     d.configure(&self.settings);
                     d.set_tiles(&self.apps);
-                    self.widgets.apply(&d.ui);
                 }
+                self.sync_widgets();
             }
             Event::Tray => {
                 self.tray.on_changed();
@@ -161,6 +162,15 @@ impl App {
             // window events miss): re-check now.
             Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
             Msg::Appbar(_) => {}
+            // P5: resume from sleep / clock changed: the clock re-reads the time now.
+            Msg::TimeChanged => {
+                self.widgets.wake_due(Instant::now(), true);
+                self.sync_widgets();
+            }
+            _ if self.widgets.owns(h) => {
+                self.widgets.pop_msg(m); // P5: a widget's popover
+                self.sync_widgets();
+            }
             _ if self.tray.owns(h) => {
                 self.tray.panel_msg(m); // P4: the hidden-icons panel
                 self.sync_tray();
@@ -183,9 +193,15 @@ impl App {
                     Some(Action::Menu(i)) => menu::app_menu(&self.apps, &d.mon.key, i),
                     Some(Action::Hover(i)) => preview::hover(&self.apps, &d.mon.key, i),
                     Some(Action::Tray(t)) => self.tray.input(d, t), // P4
+                    // P5 (a right click here is where P6's widget menu goes)
+                    Some(Action::Widget(slot, ev)) => {
+                        let a = slot.and_then(|s| d.widget_anchor(s));
+                        self.widgets.input(d.hwnd(), slot, a, ev);
+                    }
                     None => {}
                 }
                 self.sync_tray();
+                self.sync_widgets();
             }
         }
     }
@@ -195,6 +211,15 @@ impl App {
         if let Some(w) = self.tray.take_width() {
             for d in &mut self.docks {
                 d.set_tray_width(w);
+            }
+        }
+    }
+
+    /// P5: a widget's width (or the widget list) changed: every dock lays its cards out again.
+    fn sync_widgets(&mut self) {
+        if let Some(l) = self.widgets.take_layout() {
+            for d in &mut self.docks {
+                d.set_widgets(l);
             }
         }
     }
@@ -220,6 +245,13 @@ impl App {
         let dt = if self.animating { (now - self.last).as_secs_f32().min(0.1) } else { 1.0 / fastest as f32 };
         self.last = now;
 
+        // P5: due widgets first, so a card that changed width is laid out before this frame's step.
+        self.widgets.wake_due(now, false);
+        if let Some(l) = self.widgets.take_layout() {
+            for d in &mut self.docks {
+                d.set_widgets(l);
+            }
+        }
         let mut hz = 0;
         for d in &mut self.docks {
             // The synthetic hover is on the primary dock only, like a real pointer.
@@ -227,13 +259,10 @@ impl App {
                 hz = hz.max(d.mon.hz);
             }
         }
-        if self.widgets.wake_due(now) {
-            for d in &self.docks {
-                self.widgets.apply(&d.ui);
-            }
-        }
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // P4: timer / mouse-hook flags, popups
+        self.widgets.frame(); // P5: popover timers, its window
+        hz = hz.max(self.widgets.animating().unwrap_or(0));
         if let Some(w) = self.tray.take_width() {
             for d in &mut self.docks {
                 d.set_tray_width(w);

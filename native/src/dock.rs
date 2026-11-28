@@ -5,8 +5,9 @@ use crate::apps::Apps;
 use crate::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
 use crate::tiles::Tiles;
-use crate::ui::{Bubble, DockUi, Tile};
-use lumbak_core::settings::{Glass, Position, Settings};
+use crate::ui::{Bubble, DockUi, Tile, WPos};
+use crate::widgets::{Anchor, WIn, WLay};
+use lumbak_core::settings::{Glass, Place, Position, Settings};
 use lumbak_core::{apps, taskbar};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{Color, ComponentHandle, LogicalPosition, Model, VecModel};
@@ -31,6 +32,12 @@ const PAD: f32 = 14.0;
 const GAP: f32 = 4.0;
 /// Space between bubbles.
 const BUBBLE_GAP: f32 = 8.0;
+/// P5: a widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
+/// bubble's edge (`.tray-widget`), and gap + separator (1 px, 6 px margins) + gap before a widget
+/// that follows the tiles or another widget of its card. Tray slots and tray widgets: `GAP` apart.
+const WPAD: f32 = 4.0;
+const TRAY_WPAD: f32 = 6.0;
+const WSEP: f32 = GAP + 13.0 + GAP;
 
 /// A bubble: the main bar plus whatever the user split off (src/routes/+page.svelte `bubbles`).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -38,7 +45,8 @@ pub enum Seg {
     Start,
     Main,
     Tray,
-    Widgets,
+    /// P5: widget card n of the dock's `cards`.
+    Card(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -55,31 +63,28 @@ pub struct Placed {
     pub w: f32,
 }
 
-/// `present` bubbles in the user's `bubbleOrder`; new ones: Start on the left, widgets right after
-/// the bar, the rest at the end.
-/// ponytail: every widget card key (`w:…`/`g:…`) is one Widgets bubble until P5 gives per-card widths.
-pub fn bubble_order(saved: &[String], present: &[Seg]) -> Vec<Seg> {
-    let mut out: Vec<Seg> = Vec::new();
+/// The `present` bubble keys ("main", "start", "tray", "w:<id>" / "g:<group>") in the user's
+/// `bubbleOrder`, as indices into `present`; new ones: Start on the left, each new widget card
+/// right after the bar (+page.svelte `bubbles`), the rest at the end.
+pub fn bubble_order(saved: &[String], present: &[&str]) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
     for k in saved {
-        let seg = match k.as_str() {
-            "main" => Seg::Main,
-            "start" => Seg::Start,
-            "tray" => Seg::Tray,
-            k if k.starts_with("w:") || k.starts_with("g:") => Seg::Widgets,
-            _ => continue,
-        };
-        if present.contains(&seg) && !out.contains(&seg) {
-            out.push(seg);
+        if let Some(i) = present.iter().position(|p| p == k)
+            && !out.contains(&i)
+        {
+            out.push(i);
         }
     }
-    for &seg in present {
-        if out.contains(&seg) {
+    for (i, k) in present.iter().enumerate() {
+        if out.contains(&i) {
             continue;
         }
-        match seg {
-            Seg::Start => out.insert(0, seg),
-            Seg::Widgets => out.insert(out.iter().position(|&s| s == Seg::Main).map_or(out.len(), |i| i + 1), seg),
-            _ => out.push(seg),
+        if *k == "start" {
+            out.insert(0, i);
+        } else if k.starts_with("w:") || k.starts_with("g:") {
+            out.insert(out.iter().position(|&j| present[j] == "main").map_or(out.len(), |m| m + 1), i);
+        } else {
+            out.push(i);
         }
     }
     out
@@ -179,6 +184,8 @@ pub enum Action {
     Hover(Option<usize>),
     /// P4: the pointer on the tray row (or dragging from it); see tray.rs.
     Tray(TrayIn),
+    /// P5: the pointer over widget card `.0` (registry slot; None: over none of them any more).
+    Widget(Option<usize>, WIn),
 }
 
 /// What happened on the tray row. `x`: logical px from its left edge; `screen`: physical px.
@@ -244,8 +251,8 @@ pub struct Dock {
     shape: Shape,
     saved_order: Vec<String>,
     split: (bool, bool),
-    /// Content widths of the start / tray / widgets bubbles (logical px), set by their owners.
-    seg_w: [f32; 3],
+    /// Content widths of the start / tray bubbles (logical px).
+    seg_w: [f32; 2],
     bubbles: Rc<VecModel<Bubble>>,
     placed: Vec<Placed>,
     /// Index of the main bubble in `placed`, and how far it may grow left / right (half the gap to the neighbour).
@@ -269,6 +276,14 @@ pub struct Dock {
     tray_in: bool,
     /// A drag that started on the tray row: it gets the pointer wherever it goes.
     tray_grab: bool,
+    // P5: the widgets (registry order), the keys of this dock's widget cards (`Seg::Card(n)`), each
+    // widget's box (x, w incl. padding; w = 0: not shown), the models the view reads, the hovered one.
+    wl: Vec<WLay>,
+    cards: Vec<String>,
+    wbox: Vec<(f32, f32)>,
+    wpos: Rc<VecModel<WPos>>,
+    wseps: Rc<VecModel<f32>>,
+    whov: Option<usize>,
 }
 
 impl Dock {
@@ -306,7 +321,7 @@ impl Dock {
             shape: Shape::Pill,
             saved_order: Vec::new(),
             split: (false, false),
-            seg_w: [0.0; 3],
+            seg_w: [0.0; 2],
             bubbles: Rc::new(VecModel::default()),
             placed: Vec::new(),
             main: 0,
@@ -323,8 +338,16 @@ impl Dock {
             tray_x: 0.0,
             tray_in: false,
             tray_grab: false,
+            wl: Vec::new(),
+            cards: Vec::new(),
+            wbox: Vec::new(),
+            wpos: Rc::new(VecModel::default()),
+            wseps: Rc::new(VecModel::default()),
+            whov: None,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
+        d.ui.set_wpos(d.wpos.clone().into());
+        d.ui.set_wseps(d.wseps.clone().into());
         d.configure(s);
         d.set_tiles(apps);
         d.layer.show(true);
@@ -380,6 +403,7 @@ impl Dock {
         ui.set_top(self.top);
         ui.set_bar_y(self.bar_y);
         ui.set_bar_h(self.bar_h);
+        ui.set_icon_size(self.icon);
         self.relayout();
         self.refresh_glass(false);
     }
@@ -396,12 +420,12 @@ impl Dock {
         self.baked = Some(key);
     }
 
-    /// Content width (logical px) of the widgets bubble, from P5; 0 = no bubble. Its content goes
-    /// at `widgets-x`. (Start's and the tray's come from the tiles and `set_tray_width`.)
-    #[allow(dead_code)] // wired by P5
-    pub fn set_widgets_width(&mut self, w: f32) {
-        if self.seg_w[2] != w {
-            self.seg_w[2] = w;
+    /// P5: the widgets changed place, card or width (`widgets::Registry::take_layout`).
+    pub fn set_widgets(&mut self, wl: &[WLay]) {
+        if self.wl != wl {
+            self.wl = wl.to_vec();
+            self.whov = None;
+            self.ui.set_whot(-1);
             self.relayout();
         }
     }
@@ -445,29 +469,40 @@ impl Dock {
         let in_row = n - start_split as usize;
         // Content of the main row: Start (unless split), separator, apps.
         let tiles_w = if in_row == 0 { 0.0 } else { self.slot(n - 1) + self.tile - PAD };
-        // P4: the tray row follows the tiles inside the main row, or gets its own bubble with splitTray.
-        let tray_split = self.split.1 && self.tray_w > 0.0;
-        let tray_in_row = if self.tray_w > 0.0 && !tray_split { TRAY_GAP + self.tray_w } else { 0.0 };
-        self.row_w = 2.0 * PAD + tiles_w + tray_in_row;
+        // P5: widget boxes; an empty widget (width 0) takes no room and gets no separator.
+        let wl = std::mem::take(&mut self.wl);
+        let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD + if l.place == Place::Tray { TRAY_WPAD } else { 0.0 } } else { 0.0 };
+        let shown = |p: Place| wl.iter().enumerate().filter(move |(_, l)| l.place == p && l.w > 0.0);
+        let dock_w: f32 = shown(Place::Dock).map(|(_, l)| WSEP + bw(l)).sum();
+        // The tray row: its slots, then the tray widgets (the clock).
+        let tray_area = self.tray_w + shown(Place::Tray).enumerate().map(|(j, (_, l))| if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP } + bw(l)).sum::<f32>();
+        // Widget cards in order of first appearance, with their content widths.
+        let mut cards: Vec<(&str, f32)> = Vec::new();
+        for (_, l) in shown(Place::Bubble) {
+            match cards.iter_mut().find(|c| c.0 == l.card) {
+                Some(c) => c.1 += WSEP + bw(l),
+                None => cards.push((&l.card, bw(l))),
+            }
+        }
+        // P4: the tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
+        let tray_split = self.split.1 && tray_area > 0.0;
+        let tray_in_row = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
+        self.row_w = 2.0 * PAD + tiles_w + dock_w + tray_in_row;
         self.seg_w[0] = if start_split { self.tile } else { 0.0 };
-        self.seg_w[1] = if tray_split { self.tray_w } else { 0.0 };
+        self.seg_w[1] = if tray_split { tray_area } else { 0.0 };
         let w = self.seg_w;
-        let present: Vec<Seg> = [(Seg::Start, w[0] > 0.0), (Seg::Main, true), (Seg::Tray, self.split.1 && w[1] > 0.0), (Seg::Widgets, w[2] > 0.0)]
-            .into_iter()
-            .filter_map(|(s, on)| on.then_some(s))
-            .collect();
-        let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &present)
-            .into_iter()
-            .map(|s| {
-                let w = match s {
-                    Seg::Main => self.row_w,
-                    Seg::Start => w[0] + 2.0 * PAD,
-                    Seg::Tray => w[1] + 2.0 * PAD,
-                    Seg::Widgets => w[2] + 2.0 * PAD,
-                };
-                (s, w)
-            })
-            .collect();
+        let mut keys: Vec<(&str, Seg, f32)> = vec![("main", Seg::Main, self.row_w)];
+        if w[0] > 0.0 {
+            keys.push(("start", Seg::Start, w[0] + 2.0 * PAD));
+        }
+        if tray_split {
+            keys.push(("tray", Seg::Tray, w[1] + 2.0 * PAD));
+        }
+        for (n, c) in cards.iter().enumerate() {
+            keys.push((c.0, Seg::Card(n), c.1 + 2.0 * PAD));
+        }
+        let names: Vec<&str> = keys.iter().map(|k| k.0).collect();
+        let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &names).into_iter().map(|i| (keys[i].1, keys[i].2)).collect();
         self.placed = place(self.win_w, self.shape, &items);
         for p in &mut self.placed {
             (p.x, p.w) = (snap(p.x), snap(p.w));
@@ -487,16 +522,54 @@ impl Dock {
         let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + PAD);
         let ui = &self.ui;
         ui.set_start_x(content(Seg::Start));
-        self.tray_x = if tray_split { content(Seg::Tray) } else { self.row_cx - self.row_w / 2.0 + PAD + tiles_w + TRAY_GAP };
+        // P5: each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
+        // bubble widgets in their card, separated as in +page.svelte.
+        let row_x = self.row_cx - self.row_w / 2.0;
+        let mut wbox = vec![(0.0, 0.0); wl.len()];
+        let mut seps: Vec<f32> = Vec::new();
+        let mut at = row_x + PAD + tiles_w;
+        for (i, l) in shown(Place::Dock) {
+            at += WSEP;
+            seps.push(at - GAP - 7.0);
+            wbox[i] = (at, bw(l));
+            at += bw(l);
+        }
+        self.tray_x = if tray_split { content(Seg::Tray) } else { at + TRAY_GAP };
+        let mut at = self.tray_x + self.tray_w;
+        for (j, (i, l)) in shown(Place::Tray).enumerate() {
+            at += if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP };
+            wbox[i] = (at, bw(l));
+            at += bw(l);
+        }
+        for (n, c) in cards.iter().enumerate() {
+            let mut at = content(Seg::Card(n));
+            for (j, (i, l)) in shown(Place::Bubble).filter(|(_, l)| l.card == c.0).enumerate() {
+                if j > 0 {
+                    at += WSEP;
+                    seps.push(at - GAP - 7.0);
+                }
+                wbox[i] = (at, bw(l));
+                at += bw(l);
+            }
+        }
+        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w), l)| WPos { x: x + WPAD, w: if w > 0.0 { l.w } else { 0.0 } }).collect();
+        if !self.wpos.iter().eq(wpos.iter().cloned()) {
+            self.wpos.set_vec(wpos);
+        }
+        if !self.wseps.iter().eq(seps.iter().copied()) {
+            self.wseps.set_vec(seps);
+        }
+        self.wbox = wbox;
+        self.cards = cards.iter().map(|c| c.0.to_owned()).collect();
+        self.wl = wl;
+        let ui = &self.ui;
         ui.set_tray_x(self.tray_x);
         ui.set_tray_y(self.bar_y + (self.bar_h - TRAY_H) / 2.0);
-        ui.set_widgets_x(content(Seg::Widgets));
         ui.set_bar_x(self.bar_x);
         ui.set_bar_w(self.bar_w);
         ui.set_hit_x(self.group.0);
         ui.set_hit_w(self.group.1 - self.group.0);
         // Rest centres relative to the row centre (what the magnifier works in); a split Start sits in its bubble.
-        let row_x = self.row_cx - self.row_w / 2.0;
         let start_cx = content(Seg::Start) + self.tile / 2.0;
         self.centers = (0..n).map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile / 2.0 } - self.row_cx).collect();
         // Separator line: 1 px, 6 px margin and a gap before the first app.
@@ -616,6 +689,31 @@ impl Dock {
         self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x && x < self.tray_x + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
     }
 
+    /// P5: the widget card under logical (x, y) (its box over the bar).
+    fn widget_at(&self, x: f32, y: f32) -> Option<usize> {
+        if y < self.bar_y || y >= self.bar_y + self.bar_h {
+            return None;
+        }
+        self.wbox.iter().position(|&(bx, bw)| bw > 0.0 && x >= bx && x < bx + bw)
+    }
+
+    /// P5: `make(x, y)` with (x, y) relative to widget `i`'s content box.
+    fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
+        let bx = i.and_then(|i| self.wbox.get(i)).map_or(0.0, |b| b.0 + WPAD);
+        Action::Widget(i, make(x - bx, y - self.bar_y))
+    }
+
+    /// P5: where widget `i`'s card is on screen, for its popover.
+    pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
+        let &(x, w) = self.wbox.get(i).filter(|b| b.1 > 0.0)?;
+        let k = self.mon.scale;
+        let p = self.layer.pos;
+        let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
+        let (l, t) = at(x, self.bar_y);
+        let (r, b) = at(x + w, self.bar_y + self.bar_h);
+        Some(Anchor { card: RECT { left: l, top: t, right: r, bottom: b }, mon: self.mon.rect, scale: k, top: self.top, hz: self.mon.hz })
+    }
+
     /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
     fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
         let p = self.layer.pos;
@@ -651,6 +749,15 @@ impl Dock {
                     self.hovered = t;
                     return Some(Action::Hover(t.and_then(|t| t.checked_sub(1))));
                 }
+                // P5: on a widget card, or just off one.
+                let w = self.widget_at(px, py);
+                if w.is_some() || self.whov.is_some() {
+                    if w != self.whov {
+                        self.whov = w;
+                        self.ui.set_whot(w.map_or(-1, |w| w as i32));
+                    }
+                    return Some(self.widget_action(w, px, py, WIn::Move));
+                }
                 let (lx, ly) = (at(x, y).x, at(x, y).y);
                 if self.tray_hit(lx, ly) || self.tray_in {
                     self.tray_in = self.tray_hit(lx, ly);
@@ -661,6 +768,10 @@ impl Dock {
                 win.dispatch_event(WindowEvent::PointerExited);
                 self.pointer = None;
                 self.moving = true;
+                if self.whov.take().is_some() {
+                    self.ui.set_whot(-1);
+                    return Some(Action::Widget(None, WIn::Leave));
+                }
                 if self.hovered.take().is_some() {
                     return Some(Action::Hover(None));
                 }
@@ -673,6 +784,10 @@ impl Dock {
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
                 }
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if let Some(w) = self.widget_at(lx, ly) {
+                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Down(b, x, y)));
+                }
                 if b == Button::Left
                     && let Some(t) = self.tile_at(at(x, y).x)
                 {
@@ -683,6 +798,13 @@ impl Dock {
                 win.dispatch_event(WindowEvent::PointerReleased { position: at(x, y), button: button(b) });
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Up(b), at(x, y).x, x, y));
+                }
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if self.ts.drag.is_none()
+                    && let Some(w) = self.widget_at(lx, ly)
+                {
+                    self.ts.release(None); // a press that began on a tile ends here: no click
+                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Up(b, x, y)));
                 }
                 let t = self.tile_at(at(x, y).x);
                 match b {
@@ -699,7 +821,13 @@ impl Dock {
                     Button::Middle => {}
                 }
             }
-            Msg::Wheel(d, x, y) => win.dispatch_event(WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 }),
+            Msg::Wheel(d, x, y) => {
+                win.dispatch_event(WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 });
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if let Some(w) = self.widget_at(lx, ly) {
+                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Wheel(d, x, y)));
+                }
+            }
             _ => {}
         }
         None
@@ -736,10 +864,12 @@ mod tests {
         // ...and next to the neighbour when it doesn't.
         let p = place(1000.0, Shape::Spread, &[(Seg::Start, 400.0), (Seg::Main, 300.0)]);
         assert_eq!(at(&p, Seg::Main).0, 10.0 + 400.0 + BUBBLE_GAP);
-        // Order: saved first, new Start on the left, widgets after the bar.
-        let saved = ["tray".to_string(), "main".to_string(), "w:clock".to_string(), "gone".to_string()];
-        let o = bubble_order(&saved, &[Seg::Start, Seg::Main, Seg::Tray, Seg::Widgets]);
-        assert_eq!(o, [Seg::Start, Seg::Tray, Seg::Main, Seg::Widgets]);
-        assert_eq!(bubble_order(&[], &[Seg::Main, Seg::Tray, Seg::Widgets]), [Seg::Main, Seg::Widgets, Seg::Tray]);
+        // Order: saved first, new Start on the left, each new widget card right after the bar.
+        let saved: Vec<String> = ["tray", "main", "w:clock", "gone", "g:a"].map(String::from).into();
+        let order = |saved: &[String], present: &[&'static str]| bubble_order(saved, present).into_iter().map(|i| present[i]).collect::<Vec<_>>();
+        assert_eq!(order(&saved, &["main", "start", "tray", "w:clock", "g:a"]), ["start", "tray", "main", "w:clock", "g:a"]);
+        assert_eq!(order(&[], &["main", "tray", "w:x"]), ["main", "w:x", "tray"]);
+        // Two new cards: +page.svelte splices each one right after main (so the later one comes first).
+        assert_eq!(order(&saved, &["main", "tray", "w:clock", "w:new1", "g:new2"]), ["tray", "main", "g:new2", "w:new1", "w:clock"]);
     }
 }

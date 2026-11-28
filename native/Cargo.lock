@@ -2192,6 +2192,7 @@ dependencies = [
  "base64",
  "lumbak-core",
  "png",
+ "serde_json",
  "slint",
  "windows",
 ]

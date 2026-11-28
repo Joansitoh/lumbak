@@ -1,0 +1,62 @@
+// P5 widgets: the views by kind (one line per type, already in place: a widget agent only
+// writes its own <type>.slint), the popover window and the text measurer.
+import { WData } from "card.slint";
+import { ClockView, ClockPop } from "clock.slint";
+import { MediaView, MediaPop } from "media.slint";
+import { SoundView, SoundPop } from "sound.slint";
+import { SystemView, SystemPop } from "system.slint";
+import { WeatherView, WeatherPop } from "weather.slint";
+import { AiView, AiPop } from "ai.slint";
+
+// One card's content, drawn inside the dock (x / width: its content box; height: the bar).
+// Nothing here depends on the magnifier: it is not re-evaluated while icons animate.
+export component WidgetView inherits Rectangle {
+    in property <WData> d;
+    in property <color> fg; // dock text colour (dark on a light glass)
+    in property <color> accent;
+    in property <length> icon; // the dock's icon size: scale with it
+    in property <bool> top; // dock on the top edge
+    in property <bool> hot; // the pointer is over this card
+    if d.kind == "clock": ClockView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    if d.kind == "media": MediaView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    if d.kind == "sound": SoundView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    if d.kind == "system": SystemView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    if d.kind == "weather": WeatherView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    if d.kind == "ai": AiView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+}
+
+// A widget's popover (its own layered window, see widgets/mod.rs): the dark card of Pop.svelte
+// with the type's content inside (1 px border + 12 / 10 px padding around the content box).
+export component WidgetPop inherits Window {
+    background: transparent;
+    in property <WData> d;
+    in property <color> accent;
+    in property <bool> shown; // false on the first frame, then true: fades in
+    Rectangle {
+        opacity: shown ? 1 : 0;
+        animate opacity { duration: 160ms; }
+        border-radius: 14px;
+        background: #181a22f7;
+        border-width: 1px;
+        border-color: #ffffff1a;
+        if d.kind == "clock": ClockPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+        if d.kind == "media": MediaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+        if d.kind == "sound": SoundPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+        if d.kind == "system": SystemPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+        if d.kind == "weather": WeatherPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+        if d.kind == "ai": AiPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+    }
+}
+
+// Never shown: Rust measures text with it (widgets::text_w) to size the cards.
+export component Measure inherits Window {
+    in property <string> text;
+    in property <length> size: 12px;
+    in property <int> weight: 400;
+    out property <length> w: t.preferred-width;
+    t := Text {
+        text: root.text;
+        font-size: root.size;
+        font-weight: root.weight;
+    }
+}
