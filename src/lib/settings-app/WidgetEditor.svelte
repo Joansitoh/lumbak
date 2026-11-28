@@ -66,15 +66,18 @@
     {#key tab}
       <div class="pane" in:fade={{ duration: ms(140) }}>
         {#if tab === "widget"}
-          <!-- Live, the way the dock shows it, on a bit of wallpaper. -->
-          <div class="stage" inert>
-            <div class="pill" style:--i="{PREVIEW_ICON}px">
-              <Fit>
-                <svelte:boundary>
-                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
-                  {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
-                </svelte:boundary>
-              </Fit>
+          <!-- Live, the way the dock shows it, on a bit of wallpaper. Sticky like the dock page's
+               preview, so it stays in sight while you change options further down. -->
+          <div class="sticky">
+            <div class="stage" inert>
+              <div class="pill" style:--i="{PREVIEW_ICON}px">
+                <Fit>
+                  <svelte:boundary>
+                    <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
+                    {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
+                  </svelte:boundary>
+                </Fit>
+              </div>
             </div>
           </div>
 
@@ -202,8 +205,16 @@
     border-radius: 8px;
   }
   .pane > :global(.wrap) + :global(.wrap),
-  .stage + :global(.wrap) {
-    margin-top: 22px;
+  .sticky + :global(.wrap) {
+    margin-top: 4px;
+  }
+  .sticky {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin: 0 -6px;
+    padding: 8px 6px 18px;
+    background: linear-gradient(var(--bg) 85%, transparent);
   }
   .none {
     margin: 18px 4px 0;

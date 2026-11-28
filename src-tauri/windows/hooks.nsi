@@ -47,6 +47,11 @@
 ; Tauri deletes the autostart value and its own app data dirs; settings.json/state.json live in
 ; %APPDATA%\lumbak.
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; Tauri only deletes shortcuts that point at its main binary; older ones pointed at lumbak.exe.
+  ${If} $UpdateMode <> 1
+    Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    Delete "$DESKTOP\${PRODUCTNAME}.lnk"
+  ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     RmDir /r "$APPDATA\lumbak"

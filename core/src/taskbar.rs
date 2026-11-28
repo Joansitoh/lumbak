@@ -107,7 +107,7 @@ pub fn hide() {
 /// the caller registers its docks again (`unreserve` + `reserve`).
 pub fn explorer_restarted() {
     crate::tray::raise(); // its new Shell_TrayWnd may sit above ours
-    if HIDDEN.lock().is_ok_and(|h| *h) {
+    if HIDDEN.try_lock().is_ok_and(|h| *h) {
         show_all(SW_HIDE);
     }
 }
@@ -121,7 +121,11 @@ unsafe extern "system" fn on_show(
     _: u32,
     _: u32,
 ) {
-    if id_object == OBJID_WINDOW.0 && HIDDEN.lock().is_ok_and(|h| *h) && taskbars().contains(&hwnd) {
+    // try_lock: hide()/restore() hold HIDDEN while they show or hide the taskbars, and this event
+    // can arrive on this same thread during that (out-of-context hooks run while it waits on
+    // Explorer). Waiting there would deadlock the dock; skipping is right (restore wants it shown,
+    // hide is hiding it anyway).
+    if id_object == OBJID_WINDOW.0 && HIDDEN.try_lock().is_ok_and(|h| *h) && taskbars().contains(&hwnd) {
         unsafe { _ = ShowWindow(hwnd, SW_HIDE) };
     }
 }
