@@ -1,5 +1,39 @@
-// P5 media widget: stub until its agent writes it (contract: NATIVE.md, "Cómo añadir un widget").
+// P5 media (src/lib/widgets/media/View.svelte): now playing with cover / compact / controls and an
+// audio visualizer. Rust (widgets/media.rs) lays everything out and rasterises the cover, ring,
+// note, buttons and visualizer at exact physical px into ONE atlas image (d.img); this places
+// sprites of it 1:1 and draws the text, bars and hover shapes. All numbers are logical px.
+//   Sprite k of S (d.n[0]) starts at n[BASE + k*13]: clip x, y, w, h (atlas px) · dest x, y, w, h
+//   · tint (0 none, 1 fg, 2 accent, 3 white, 4 rgb) · r, g, b · opacity.
+//   card: s = [title, sub]
+//         n = [0 sprites, 1 idle, 2 text on, 3 x, 4 y, 5 w, 6 font px, 7 line h, 8 has sub,
+//              9 bar on, 10 x, 11 y, 12 w, 13 progress 0..1, 14 art bg on, 15 x, 16 y, 17 size,
+//              18 radius, 19 hovered button (-1), 20 buttons' centre y, 21..23 button centres x,
+//              24 / 25 hover circle sizes (side / play), 26 buttons on]; sprites from 28
+//   pop:  s = [title, artist, album · app, position, duration, "nothing playing"]
+//         n = [0 sprites, 1 playing, 2 -, 3 meta x, 4 meta w, 5 progress on, 6 progress y,
+//              7 label w, 8 bar x, 9 bar w, 10 progress 0..1, 11 hovered button (-1), 12 buttons'
+//              centre y, 13..15 button centres x, 16 / 17 hover circle sizes, 18 buttons on,
+//              19 has cover]; sprites from 20
 import { WData } from "card.slint";
+
+component Spr inherits Image {
+    in property <WData> d;
+    in property <int> base;
+    in property <color> fg;
+    in property <color> accent;
+    property <float> t: d.n[base + 8];
+    source: d.img;
+    source-clip-x: Math.round(d.n[base]);
+    source-clip-y: Math.round(d.n[base + 1]);
+    source-clip-width: Math.round(d.n[base + 2]);
+    source-clip-height: Math.round(d.n[base + 3]);
+    x: d.n[base + 4] * 1px;
+    y: d.n[base + 5] * 1px;
+    width: d.n[base + 6] * 1px;
+    height: d.n[base + 7] * 1px;
+    opacity: d.n[base + 12];
+    colorize: t == 1 ? fg : t == 2 ? accent : t == 3 ? #ffffff : t == 4 ? Colors.rgb(Math.round(d.n[base + 9]), Math.round(d.n[base + 10]), Math.round(d.n[base + 11])) : transparent;
+}
 
 export component MediaView inherits Rectangle {
     in property <WData> d;
@@ -8,9 +42,162 @@ export component MediaView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    property <int> hov: Math.round(d.n[19]);
+    Rectangle {
+        opacity: d.n[1] == 1 ? 0.45 : 1;
+        if d.n[14] == 1: Rectangle {
+            x: d.n[15] * 1px;
+            y: d.n[16] * 1px;
+            width: d.n[17] * 1px;
+            height: d.n[17] * 1px;
+            border-radius: d.n[18] * 1px;
+            background: fg.with-alpha(0.12);
+        }
+        for k in Math.round(d.n[0]): Spr { d: d; base: 28 + k * 13; fg: fg; accent: accent; }
+        if d.n[2] == 1: Text {
+            x: d.n[3] * 1px;
+            y: d.n[4] * 1px;
+            width: d.n[5] * 1px;
+            height: d.n[7] * 1px;
+            text: d.s[0];
+            font-size: d.n[6] * 1px;
+            font-weight: 600;
+            color: fg;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        if d.n[2] == 1 && d.n[8] == 1: Text {
+            x: d.n[3] * 1px;
+            y: (d.n[4] + d.n[7]) * 1px;
+            width: d.n[5] * 1px;
+            height: d.n[7] * 1px;
+            text: d.s[1];
+            font-size: d.n[6] * 1px;
+            color: fg;
+            opacity: 0.7;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        if d.n[9] == 1: Rectangle {
+            x: d.n[10] * 1px;
+            y: d.n[11] * 1px;
+            width: d.n[12] * 1px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: fg.with-alpha(0.16);
+            Rectangle {
+                x: 0;
+                width: parent.width * d.n[13];
+                border-radius: 1.5px;
+                background: fg;
+                animate width { duration: 700ms; easing: ease-out; }
+            }
+        }
+        // Hover circle of the transport button under the pointer.
+        if d.n[26] == 1 && hov >= 0: Rectangle {
+            property <length> sz: (hov == 1 ? d.n[25] : d.n[24]) * 1px;
+            x: d.n[21 + hov] * 1px - sz / 2;
+            y: d.n[20] * 1px - sz / 2;
+            width: sz;
+            height: sz;
+            border-radius: sz / 2;
+            background: fg.with-alpha(0.14);
+        }
+    }
 }
 
 export component MediaPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    property <int> hov: Math.round(d.n[11]);
+    if d.n[1] == 0: Text {
+        width: parent.width;
+        height: 15px;
+        text: d.s[5];
+        color: #ffffff8c;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
+    if d.n[1] == 1: Rectangle {
+        Rectangle {
+            width: 72px;
+            height: 72px;
+            border-radius: 10px;
+            background: #ffffff1f;
+        }
+        for k in Math.round(d.n[0]): Spr { d: d; base: 20 + k * 13; fg: #ffffff; accent: accent; }
+        VerticalLayout {
+            x: d.n[3] * 1px;
+            width: d.n[4] * 1px;
+            height: 72px;
+            alignment: center;
+            Text {
+                text: d.s[0];
+                color: #ffffff;
+                font-size: 14px;
+                font-weight: 600;
+                wrap: word-wrap;
+                overflow: elide;
+                max-height: 36px;
+            }
+            if d.s[1] != "": Text {
+                text: d.s[1];
+                color: #ffffffd9;
+                font-size: 12px;
+                overflow: elide;
+            }
+            if d.s[2] != "": Text {
+                text: d.s[2];
+                color: #ffffff8c;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+        if d.n[5] == 1: Rectangle {
+            y: d.n[6] * 1px;
+            height: 16px;
+            Text {
+                x: 0;
+                width: d.n[7] * 1px;
+                height: 16px;
+                text: d.s[3];
+                color: #ffffffcc;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+            Text {
+                x: parent.width - d.n[7] * 1px;
+                width: d.n[7] * 1px;
+                height: 16px;
+                text: d.s[4];
+                color: #ffffffcc;
+                font-size: 11px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                x: d.n[8] * 1px;
+                y: 6px;
+                width: d.n[9] * 1px;
+                height: 4px;
+                border-radius: 2px;
+                background: #ffffff29;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * d.n[10];
+                    border-radius: 2px;
+                    background: #ffffff;
+                }
+            }
+        }
+        if d.n[18] == 1 && hov >= 0: Rectangle {
+            property <length> sz: (hov == 1 ? d.n[17] : d.n[16]) * 1px;
+            x: d.n[13 + hov] * 1px - sz / 2;
+            y: d.n[12] * 1px - sz / 2;
+            width: sz;
+            height: sz;
+            border-radius: sz / 2;
+            background: #ffffff24;
+        }
+    }
 }
