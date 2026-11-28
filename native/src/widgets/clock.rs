@@ -258,7 +258,7 @@ impl Widget for Clock {
         self.zone = zone(st(o, "tz2").unwrap_or(""), st(o, "tz2Label"));
         self.hover = Hover::parse(o);
         self.loc = locale(&s.lang);
-        self.icon = s.icon_size;
+        self.icon = super::scale(s);
         self.tick();
     }
 

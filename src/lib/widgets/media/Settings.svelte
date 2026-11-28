@@ -27,7 +27,6 @@
       options={[
         { value: "cover", label: t("media.cover") },
         { value: "compact", label: t("media.compact") },
-        { value: "controls", label: t("media.controls") },
       ]}
     />
   </Row>
@@ -126,7 +125,6 @@
           { value: "below", label: t("media.viz.below") },
           { value: "replace", label: t("media.viz.replace") },
           { value: "behind", label: t("media.viz.behind") },
-          { value: "none", label: t("media.viz.none") },
         ]}
       />
     </Row>

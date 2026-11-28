@@ -66,7 +66,6 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
 enum Format {
     Cover,
     Compact,
-    Controls,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -248,7 +247,6 @@ fn parse(o: &Value) -> Opts {
     let mut v = parse_viz(o.get("viz").unwrap_or(&z), &Viz::card());
     let mut format = match st(o, "format").as_deref() {
         Some("cover") => Format::Cover,
-        Some("controls") => Format::Controls,
         _ => Format::Compact,
     };
     // The first visualizer was a "waves" format with only a style switch.
@@ -300,7 +298,8 @@ fn parse(o: &Value) -> Opts {
         cover_radius: o.get("coverRadius").and_then(Value::as_f64).map(|x| (x as f32).clamp(0.0, 50.0)),
         scroll: st(o, "textOverflow").as_deref() == Some("scroll"),
         // Old saves had no `on`: the buttons were the Controls format's.
-        btn_on: o.get("buttons").map_or(format == Format::Controls, |b| bl(b, "on", format == Format::Controls)),
+        // ("controls" is compact now: the buttons switch does it in every format.)
+        btn_on: { let ctl = st(o, "format").as_deref() == Some("controls"); o.get("buttons").map_or(ctl, |b| bl(b, "on", ctl)) },
         buttons: btns(o.get("buttons")),
         click: match st(o, "click").as_deref() {
             Some("playpause") => Click::PlayPause,
@@ -463,7 +462,7 @@ struct Media {
 impl Widget for Media {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
-        self.icon = s.icon_size;
+        self.icon = super::scale(s);
         self.k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
         self.es = is_es(&s.lang);
         for s in 0..2 {
@@ -804,7 +803,7 @@ impl Media {
 
     fn relayout(&mut self) {
         let (i, o) = (self.icon, &self.o);
-        let h = i + 24.0;
+        let h = i + 14.0; // the bubble: `i` is widgets::scale (tile), bar_h = tile + 14
         let cy = h / 2.0;
         let mut l = CardLay { idle: self.m.is_none(), scroll: o.scroll, bold: true, ..Default::default() };
         if self.m.is_none() && o.idle_hide {
@@ -847,7 +846,11 @@ impl Media {
             let below = place == Some(Place::Below);
             let second = if below { Some(below_h) } else if o.progress { Some(3.0) } else { None };
             let total = first + second.map_or(0.0, |s| 3.0 + s);
-            let y0 = cy - total / 2.0;
+            // Up by the first line's top half-leading: the ink starts that far below its box, while
+            // the bar's bottom is its edge, so a box-centred stack reads low.
+            // Replace + bar: quiet waves are a line in the middle of their box, loud ones fill it;
+            // up by a quarter of the box sits between the two.
+            let y0 = cy - total / 2.0 - if place == Some(Place::Replace) { if second.is_some() { rep_h / 4.0 } else { 0.0 } } else { (lh - fs) / 2.0 };
             if place == Some(Place::Replace) {
                 l.viz = Some(R { x, y: y0, w: iw, h: rep_h });
             } else {

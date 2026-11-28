@@ -181,7 +181,7 @@ impl Widget for WeatherW {
         let moved = o.place.as_ref().map(|p| (p.lat, p.lon)) != self.opts.place.as_ref().map(|p| (p.lat, p.lon));
         self.opts = o;
         (self.es, self.h12) = locale(&s.lang);
-        self.icon = s.icon_size;
+        self.icon = super::scale(s);
         if moved {
             self.seq += 1;
             self.wx = None;

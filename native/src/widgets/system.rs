@@ -731,7 +731,7 @@ impl System {
         self.card = Card::parse(o);
         let fresh = !o.get("hover").is_some_and(Value::is_object);
         self.hover = Hover::parse(o, o.get("hover").unwrap_or(&Value::Null), fresh);
-        self.icon = s.icon_size;
+        self.icon = super::scale(s);
         self.es = match s.lang.as_str() {
             "es" => true,
             "en" => false,

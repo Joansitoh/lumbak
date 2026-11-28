@@ -21,3 +21,11 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Quick builds to try a change on the live dock: release speed, no LTO, incremental.
+# cargo build --profile quick  →  target/quick/lumbak-native.exe
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

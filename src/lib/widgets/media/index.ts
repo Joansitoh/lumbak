@@ -9,10 +9,10 @@ export type Buttons = { prev: boolean; play: boolean; next: boolean };
 /** Card (the view in the dock) options are top-level; everything of the hover card is in `hover`.
  *  Nothing here affects both: the hover has its own copy of whatever it shares (cover, viz…). */
 export type MediaOpts = {
-  format: "cover" | "compact" | "controls";
+  format: "cover" | "compact";
   /** Audio visualizer of the card (live spectrum of the system audio). */
   viz: Viz;
-  /** px, for the title/artist text (compact and controls). */
+  /** px, for the title/artist text (compact). */
   maxWidth: number;
   progress: boolean;
   showApp: boolean;
@@ -37,8 +37,8 @@ export type VizColor = "accent" | "cover" | "text" | "rainbow" | "custom";
 export type Viz = {
   on: boolean;
   /** In the dock: next to the song, under the title (takes the progress bar's place), instead of
-   *  title and artist, behind everything, or not at all. "below"/"replace" need a text format. */
-  place: "beside" | "below" | "replace" | "behind" | "none";
+   *  title and artist, or behind everything (off: `on`). "below"/"replace" need a text format. */
+  place: "beside" | "below" | "replace" | "behind";
   style: VizStyle;
   color: VizColor;
   custom: string;
@@ -163,7 +163,7 @@ export const coverLike = (o: MediaOpts) => o.format === "cover" || (!o.showTitle
 
 /** Where the waves really go: "below"/"replace" have no text to sit by in the cover layout. */
 export const vizPlace = (o: MediaOpts): Viz["place"] | null =>
-  !o.viz.on || o.viz.place === "none"
+  !o.viz.on
     ? null
     : coverLike(o) && (o.viz.place === "below" || o.viz.place === "replace")
       ? "beside"
@@ -186,6 +186,8 @@ export const media: WidgetDef<MediaOpts> = {
       // Old saves: the card's buttons were only the "controls" format's.
       buttons: { ...d.buttons, on: o?.format === "controls", ...o?.buttons },
     } as MediaOpts;
+    // "controls" is compact now: the buttons switch above does it in every format.
+    if (o?.format === "controls") out.format = "compact";
     // The first visualizer was a "waves" format with only a style switch.
     if (o?.format === "waves") Object.assign(out, { format: "compact" }, { viz: { ...out.viz, place: "replace", style: o.waveStyle ?? "wave" } });
     // The hover used to share the card's waves (and `viz.popover`): its own copy starts from them.
@@ -199,6 +201,8 @@ export const media: WidgetDef<MediaOpts> = {
       buttons: { ...d.hover.buttons, ...hv?.buttons },
       viz: { ...d.hover.viz, ...legacy, ...hv?.viz },
     };
+    // "Hidden" was a place too: the switch does it.
+    if ((out.viz.place as string) === "none") out.viz = { ...out.viz, on: false, place: "beside" };
     delete (out as any).waveStyle;
     delete (out.viz as any).popover;
     return out;

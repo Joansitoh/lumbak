@@ -307,8 +307,8 @@ impl Widget for SoundW {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
         self.system = if self.es { "Sonidos del sistema" } else { "System sounds" };
-        self.sz = s.icon_size * 0.5;
-        self.fs = (s.icon_size * 0.36).clamp(11.0, 14.0);
+        self.sz = super::scale(s) * 0.5;
+        self.fs = (super::scale(s) * 0.36).clamp(11.0, 14.0);
         self.numw = text_w("0000", self.fs, 400); // min-width: 4ch
         self.devname.clear();
         if self.o.show_device {

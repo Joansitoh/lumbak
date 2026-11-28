@@ -114,6 +114,12 @@ pub struct Anchor {
     pub hz: u32,
 }
 
+/// The size widgets scale from: the tile (icon + 10, dock.rs), so a card fills the bubble
+/// (tile + 14) like the Settings preview (iconSize = barHeight - 14). dock.slint passes the same.
+pub fn scale(s: &Settings) -> f32 {
+    s.icon_size + 10.0
+}
+
 /// A WData from texts and numbers (the meaning of each is up to the type's view).
 pub fn data(w: f32, s: &[&str], n: &[f32]) -> WData {
     let s: Vec<SharedString> = s.iter().map(|&x| x.into()).collect();

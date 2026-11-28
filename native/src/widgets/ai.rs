@@ -203,7 +203,7 @@ impl<T: Send + 'static> Default for Inbox<T> {
 impl Widget for Ai {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         let o = parse(&inst.opts);
-        self.icon = s.icon_size;
+        self.icon = super::scale(s);
         self.es = is_es(&s.lang);
         // Hidden in both places: no need to ask for it.
         let sources: Vec<String> = o.sources.iter().filter(|s| !(o.card.hide.contains(s) && o.pop.hide.contains(s))).cloned().collect();
