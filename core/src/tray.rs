@@ -378,10 +378,14 @@ pub fn tray_click(key: String, button: String) {
     // may grant it). Without the foreground, an app's tray menu can't close when you click
     // elsewhere.
     force_foreground(hwnd);
+    let xy = (pt.x as u16 as usize) | ((pt.y as u16 as usize) << 16);
     let send = |msg: u32| {
         let (w, l) = if i.version >= 4 {
-            let xy = (pt.x as u16 as usize) | ((pt.y as u16 as usize) << 16);
             (xy, (msg as usize & 0xffff) | ((i.uid as usize & 0xffff) << 16))
+        } else if msg == WM_CONTEXTMENU {
+            // Old icons too: Epic (version 0) opens its menu on this, at the point in wParam
+            // (with the uid there it opened at the screen's top left). Tried by hand.
+            (xy, msg as usize)
         } else {
             (i.uid as usize, msg as usize)
         };
@@ -391,9 +395,7 @@ pub fn tray_click(key: String, button: String) {
         "right" => {
             send(WM_RBUTTONDOWN);
             send(WM_RBUTTONUP);
-            if i.version >= 4 {
-                send(WM_CONTEXTMENU);
-            }
+            send(WM_CONTEXTMENU);
         }
         // Same as a real double click on the taskbar: the second press arrives as DBLCLK.
         "double" => {
