@@ -100,7 +100,13 @@ Por hacer: que la app de Ajustes lea y escriba `%APPDATA%\lumbak\settings.json` 
 Por hacer: instalar los dos exes (el dock nativo como `lumbak.exe` y Ajustes); autostart apuntando al dock (`--autostart`); al desinstalar y al actualizar, `taskkill /IM lumbak.exe` sin /F (el dock sale limpio con `WM_CLOSE`), luego `lumbak.exe --restore-taskbar`, y borrar el valor Run.
 **Aceptación**: instala, actualiza y desinstala limpio. Tras desinstalar, la barra de Windows vuelve con su auto-hide original y no queda ningún appbar ni ningún proceso.
 
+## Verificado en modo shell (2026-11-28, tras el lote 2)
+- Oculta la barra de Windows y reserva la franja por monitor (área de trabajo 1080 → 996 px); un dock por monitor.
+- Tray: arranca solo en modo shell; el chevron abre el panel de iconos ocultos; el clic derecho en Steam abre su menú y se queda abierto (y el panel con él).
+- Salida limpia con `taskkill` sin /F (`WM_CLOSE`): vuelven la barra, el área de trabajo y los iconos del tray a Explorer.
+- El lumbak instalado (Tauri) ignora `WM_CLOSE`: para cerrarlo hace falta /F + `lumbak.exe --restore-taskbar` (P8 debe tenerlo en cuenta para la actualización desde la versión Tauri).
+
 ## Pendiente de verificar por el lead (P1)
-- Una ejecución en **modo shell** (sin `--dev-overlay`), con el lumbak instalado cerrado: oculta la barra, reserva la franja por monitor, las ventanas maximizadas se paran en el dock, F11 en un navegador oculta el dock (`ABN_FULLSCREENAPP`) y al salir (`taskkill` sin /F) o tras un crash + `--restore-taskbar` todo vuelve.
+- Modo shell: F11 en un navegador oculta el dock (`ABN_FULLSCREENAPP`); tras un crash + `--restore-taskbar` todo vuelve.
 - Reiniciar Explorer con el dock en modo shell: la barra se vuelve a ocultar y los appbars se re-registran.
 - La app Tauri (`tauri dev`) sigue funcionando igual: los comandos tienen los mismos nombres y argumentos, y los eventos los mismos nombres y payloads.
