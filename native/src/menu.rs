@@ -9,15 +9,16 @@
 // ponytail: a click on another program's never-activating window (an on-screen keyboard, another
 // overlay) leaves the menu up; tray.rs' mouse hook, while open, would cover that if it matters.
 //!
-//! The dock never writes settings.json, so every item that would (position, style, shape,
-//! magnification, the Start separator, a widget's place / card / removal) is `Cmd::Settings`:
-//! P7's `app::open_settings`.
+//! The dock's quick toggles (position, style, shape, magnification, the Start separator, a
+//! widget's place) are `Cmd::Set`: written to settings.json right away (`settings::update`), and
+//! the menu stays open with the switch / choice moving. The rest of a widget's card edits (order,
+//! join / leave, removal) open Settings (`Cmd::Settings`).
 use crate::apps::Apps;
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{MenuChoice, MenuColors, MenuRow, MenuUi};
 use crate::widgets::{card_key, text_w};
 use lumbak_core::apps as core;
-use lumbak_core::settings::{Place, Position, Settings, WIDGET_TYPES, WidgetInstance};
+use lumbak_core::settings::{self as cfg, Glass, Place, Position, Settings, WIDGET_TYPES, WidgetInstance};
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -43,7 +44,50 @@ pub enum Cmd {
     /// The Settings process, on this section (and widget). Also every item that changes
     /// settings.json until P7 wires it.
     Settings(&'static str, Option<String>),
+    /// Change settings.json in place; the menu stays open.
+    Set(Edit),
     Quit,
+}
+
+/// A quick settings change from a menu.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    Position(Position),
+    Style(&'static str),
+    FullWidth,
+    Spread,
+    Magnify,
+    StartSeparator,
+    Place(String, Place),
+}
+
+impl Edit {
+    fn apply(&self, s: &mut Settings) {
+        match self {
+            Edit::Position(p) => s.position = *p,
+            // Like settings.ts `withStyle`: the preset's glass comes along.
+            Edit::Style(k) => (s.style, s.glass) = ((*k).into(), Glass::preset(k)),
+            // One shape at a time (Dock.svelte's segmented control): turning one on turns the other off.
+            Edit::FullWidth => (s.full_width, s.spread) = (!s.full_width, false),
+            Edit::Spread => (s.spread, s.full_width) = (!s.spread, false),
+            Edit::Magnify => s.magnify ^= true,
+            Edit::StartSeparator => s.start_separator ^= true,
+            Edit::Place(id, p) => s.widgets.iter_mut().filter(|w| w.id == *id).for_each(|w| w.place = *p),
+        }
+    }
+
+    /// Whether this item reads as on (checked switch, picked choice, ticked style) in `s`.
+    fn on(&self, s: &Settings) -> bool {
+        match self {
+            Edit::Position(p) => s.position == *p,
+            Edit::Style(k) => s.style == *k,
+            Edit::FullWidth => s.full_width,
+            Edit::Spread => s.spread,
+            Edit::Magnify => s.magnify,
+            Edit::StartSeparator => s.start_separator,
+            Edit::Place(id, p) => s.widgets.iter().any(|w| w.id == *id && w.place == *p),
+        }
+    }
 }
 
 impl Cmd {
@@ -63,6 +107,11 @@ impl Cmd {
             Cmd::Close(w) => w.into_iter().for_each(core::close_window),
             Cmd::Start => apps.start_click(),
             Cmd::Settings(section, widget) => crate::app::open_settings(section, widget.as_deref()),
+            Cmd::Set(e) => {
+                if let Err(err) = cfg::update(|s| e.apply(s)) {
+                    eprintln!("settings.json: {err}");
+                }
+            }
             Cmd::Quit => unsafe { PostQuitMessage(0) },
         }
         false
@@ -206,8 +255,7 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
         Item::Sep,
     ];
     if !s.split_start {
-        // ponytail: writes startSeparator (settings.json): P7.
-        m.push(switch(t("Separator after Start", "Separador tras Inicio"), "", s.start_separator, Cmd::Settings("dock", None)));
+        m.push(switch(t("Separator after Start", "Separador tras Inicio"), "", s.start_separator, Cmd::Set(Edit::StartSeparator)));
     }
     m.push(row(t("Customize this button…", "Personalizar este botón…"), icon::SLIDERS, Cmd::Settings("dock", None)));
     m
@@ -216,7 +264,6 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
 /// +page.svelte `dockMenu`.
 pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
     let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
-    // ponytail: position, style, shape and magnification write settings.json: P7 (open_settings).
     let look = || Cmd::Settings("look", None);
     let dock = || Cmd::Settings("dock", None);
     let styles = [("glass", "Liquid Glass"), ("clear", "Clear"), ("frosted", "Frosted"), ("midnight", "Midnight"), ("black", "Black"), ("white", "White")];
@@ -228,17 +275,17 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
         row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
         Item::Sep,
         Item::Choices(vec![
-            (t("Bottom", "Abajo").into(), s.position == Position::Bottom, dock()),
-            (t("Top", "Arriba").into(), s.position == Position::Top, dock()),
+            (t("Bottom", "Abajo").into(), s.position == Position::Bottom, Cmd::Set(Edit::Position(Position::Bottom))),
+            (t("Top", "Arriba").into(), s.position == Position::Top, Cmd::Set(Edit::Position(Position::Top))),
         ]),
         Item::Row(Row {
-            sub: styles.iter().map(|&(k, name)| row(name, if s.style == k { icon::CHECK } else { "" }, look())).collect(),
+            sub: styles.iter().map(|&(k, name)| row(name, if s.style == k { icon::CHECK } else { "" }, Cmd::Set(Edit::Style(k)))).collect(),
             cmd: None,
             ..entry(t("Style", "Estilo"), icon::PALETTE, look())
         }),
-        switch(t("Full width", "Ancho completo"), icon::WIDTH, s.full_width, dock()),
-        switch(t("Spread out", "Separado"), icon::SPREAD, s.spread, dock()),
-        switch(t("Magnification", "Lupa"), icon::MAGNIFY, s.magnify, dock()),
+        switch(t("Full width", "Ancho completo"), icon::WIDTH, s.full_width, Cmd::Set(Edit::FullWidth)),
+        switch(t("Spread out", "Separado"), icon::SPREAD, s.spread, Cmd::Set(Edit::Spread)),
+        switch(t("Magnification", "Lupa"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
         Item::Sep,
         danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit),
     ]
@@ -256,7 +303,8 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         let d = widget_def(&w.kind);
         if es { d.1 } else { d.0 }
     };
-    // ponytail: place, card order, join / leave and removal write settings.json: P7.
+    // ponytail: card order, join / leave and removal open Settings; port joinCard / leaveCard
+    // (src/lib/widgets/index.ts) to Edit if they should apply in place too.
     let edit = || Cmd::Settings("widgets", Some(w.id.clone()));
     let card = card_of(w);
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
@@ -265,7 +313,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_def(&w.kind).2, logo: false },
         Item::Sep,
         row(t("Configure widget…", "Configurar widget…"), icon::SLIDERS, edit()),
-        Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { en }).into(), w.place == p, edit())).collect()),
+        Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { en }).into(), w.place == p, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect()),
         Item::Sep,
     ];
     if card.len() > 1 {
@@ -400,6 +448,9 @@ fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
                 Item::Choices(c) => {
                     r.kind = 3;
                     let v: Vec<MenuChoice> = c.iter().zip(choice_cells(c.len(), w)).map(|(c, (x, w))| MenuChoice { label: c.0.as_str().into(), x, w, on: c.1 }).collect();
+                    if let Some(on) = v.iter().find(|o| o.on) {
+                        (r.sel_x, r.sel_w) = (on.x, on.w);
+                    }
                     r.opts = ModelRc::new(VecModel::from(v));
                 }
                 Item::Row(it) => {
@@ -630,9 +681,12 @@ impl Menu {
             Msg::Deactivate => close = true,
             _ => {}
         }
+        if let Some(Cmd::Set(e)) = &pick {
+            o.mark(e);
+        }
         o.sync();
         let dock = o.at.dock.clone();
-        if close || pick.is_some() {
+        if close || pick.as_ref().is_some_and(|c| !matches!(c, Cmd::Set(_))) {
             // Closed before the command runs: what it opens (Start, a window) isn't covered or
             // disturbed by our window going away.
             self.close();
@@ -690,6 +744,57 @@ impl Open {
         self.ui.set_sub_h(h);
         self.sub = Some((i, [x, y, SUB_W, h]));
         self.sub_focus = None;
+    }
+
+    /// `e` was picked: show the settings it leads to in place (every switch, choice and style
+    /// tick, since one change can flip another), so they slide while the menu stays up.
+    fn mark(&mut self, e: &Edit) {
+        let mut s = (*cfg::get()).clone();
+        e.apply(&mut s);
+        let set = |c: &Option<Cmd>| match c {
+            Some(Cmd::Set(x)) => Some(x.on(&s)),
+            _ => None,
+        };
+        let k = self.at.scale;
+        for i in 0..self.items.len() {
+            let changed = match &mut self.items[i] {
+                Item::Choices(c) => c.iter_mut().fold(false, |ch, c| match set(&Some(c.2.clone())) {
+                    Some(v) if v != c.1 => {
+                        c.1 = v;
+                        true
+                    }
+                    _ => ch,
+                }),
+                Item::Row(r) => {
+                    let mut sub = false;
+                    for x in &mut r.sub {
+                        if let Item::Row(x) = x
+                            && let Some(v) = set(&x.cmd)
+                        {
+                            let ic = if v { icon::CHECK } else { "" };
+                            sub |= x.icon != ic;
+                            x.icon = ic;
+                        }
+                    }
+                    if sub && self.sub.is_some_and(|s| s.0 == i) {
+                        self.ui.set_sub_rows(rows(&r.sub, SUB_W, k));
+                    }
+                    match (set(&r.cmd), r.check) {
+                        (Some(v), Some(c)) if v != c => {
+                            r.check = Some(v);
+                            true
+                        }
+                        _ => false,
+                    }
+                }
+                _ => false,
+            };
+            if changed && let Some(row) = rows(&self.items[i..=i], self.root[2], k).row_data(0) {
+                let old = self.ui.get_rows().row_data(i).unwrap_or_default();
+                // Same row instance, new data: Slint animates the knob / the pill.
+                self.ui.get_rows().set_row_data(i, MenuRow { y: old.y, ..row });
+            }
+        }
     }
 
     fn close_sub(&mut self) {

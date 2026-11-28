@@ -53,3 +53,32 @@ export function moveInCard(cfg: Cards, w: WidgetInstance, by: -1 | 1) {
   const [i, j] = [cfg.widgets.indexOf(w), cfg.widgets.indexOf(other)];
   [cfg.widgets[i], cfg.widgets[j]] = [other, w];
 }
+
+/** Every bubble on the dock ("start", "main", "tray", card keys) in the order the dock draws
+ *  them: native/src/dock.rs `bubble_order` (saved order; new Start first, new cards right after
+ *  the main bar, the rest at the end). */
+export function bubbleKeys(cfg: Cards & { splitStart: boolean; splitTray: boolean }) {
+  const present = [
+    "main",
+    ...(cfg.splitStart ? ["start"] : []),
+    ...(cfg.splitTray ? ["tray"] : []),
+    ...new Set(cfg.widgets.filter((w) => w.place === "bubble").map(cardKey)),
+  ];
+  const out = [...new Set(cfg.bubbleOrder.filter((k) => present.includes(k)))];
+  for (const k of present) {
+    if (out.includes(k)) continue;
+    if (k === "start") out.unshift(k);
+    else if (k.startsWith("w:") || k.startsWith("g:")) out.splice(out.includes("main") ? out.indexOf("main") + 1 : out.length, 0, k);
+    else out.push(k);
+  }
+  return out;
+}
+
+/** Swap bubble `key` with its neighbour on the dock (-1 left, 1 right); saves the whole order. */
+export function moveBubble(cfg: Cards & { splitStart: boolean; splitTray: boolean }, key: string, by: -1 | 1) {
+  const keys = bubbleKeys(cfg);
+  const [i, j] = [keys.indexOf(key), keys.indexOf(key) + by];
+  if (i < 0 || j < 0 || j >= keys.length) return;
+  [keys[i], keys[j]] = [keys[j], keys[i]];
+  cfg.bubbleOrder = keys;
+}

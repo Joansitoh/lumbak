@@ -10,7 +10,7 @@
 //              18 radius, 19 hovered button (-1), 20 buttons' centre y, 21..23 button centres x,
 //              24 / 25 hover circle sizes (side / play), 26 buttons on]; sprites from 28
 //   pop:  s = [title, artist, album · app, position, duration, "nothing playing"]
-//         n = [0 sprites, 1 playing, 2 -, 3 meta x, 4 meta w, 5 progress on, 6 progress y,
+//         n = [0 sprites, 1 playing, 2 title h (1 or 2 lines), 3 meta x, 4 meta w, 5 progress on, 6 progress y,
 //              7 label w, 8 bar x, 9 bar w, 10 progress 0..1, 11 hovered button (-1), 12 buttons'
 //              centre y, 13..15 button centres x, 16 / 17 hover circle sizes, 18 buttons on,
 //              19 has cover]; sprites from 20
@@ -120,6 +120,8 @@ export component MediaPop inherits Rectangle {
     }
     if d.n[1] == 1: Rectangle {
         Rectangle {
+            x: 0;
+            y: 0;
             width: 72px;
             height: 72px;
             border-radius: 10px;
@@ -128,17 +130,25 @@ export component MediaPop inherits Rectangle {
         for k in Math.round(d.n[0]): Spr { d: d; base: 20 + k * 13; fg: #ffffff; accent: accent; }
         VerticalLayout {
             x: d.n[3] * 1px;
+            y: 0;
             width: d.n[4] * 1px;
             height: 72px;
             alignment: center;
-            Text {
-                text: d.s[0];
-                color: #ffffff;
-                font-size: 14px;
-                font-weight: 600;
-                wrap: word-wrap;
-                overflow: elide;
-                max-height: 36px;
+            // Two lines at most (Rust measures): Text doesn't clip what wraps past its height.
+            Rectangle {
+                height: d.n[2] * 1px;
+                clip: true;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: d.s[0];
+                    color: #ffffff;
+                    font-size: 14px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-alignment: top;
+                }
             }
             if d.s[1] != "": Text {
                 text: d.s[1];

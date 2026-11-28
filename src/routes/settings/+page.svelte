@@ -4,7 +4,7 @@
   import { cubicOut } from "svelte/easing";
   import { rgb } from "$lib/glass";
   import { setLang, t } from "$lib/i18n.svelte";
-  import { flushSettings, saveSettings } from "$lib/settings";
+  import { fetchSettings, flushSettings, saveSettings } from "$lib/settings";
   import "$lib/settings-app/i18n";
   import Appearance from "$lib/settings-app/Appearance.svelte";
   import Dock from "$lib/settings-app/Dock.svelte";
@@ -45,6 +45,13 @@
   // Closing exits the process: write a save still waiting on its debounce first.
   onMount(() => {
     const un = getCurrentWebviewWindow().onCloseRequested(() => flushSettings());
+    return () => void un.then((f) => f());
+  });
+
+  // The dock's menu changes settings.json too (position, style, switches): write ours before it
+  // can (leaving the window), read its changes when coming back.
+  onMount(() => {
+    const un = getCurrentWebviewWindow().onFocusChanged(({ payload: on }) => void (on ? fetchSettings(cfg) : flushSettings()));
     return () => void un.then((f) => f());
   });
 

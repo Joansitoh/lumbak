@@ -160,8 +160,10 @@ impl Ai {
         let ring = (i * 0.82).round();
         let f2 = fs * 0.9;
         let mut s: Vec<String> = vec![];
-        // Globals [format, count, font px, ring px], then 9 per provider:
-        // [x, w, a shown, a used, b shown, b used, text w, value w, bad] (-1: none).
+        // Globals [format, count, font px, ring px], then 10 per provider:
+        // [x, w, a shown, a used, b shown, b used, text w, value w, bad, logo] (-1: none).
+        // The logo stands in front of the name, or for it when names are off.
+        let lg = fs.round();
         let mut n = vec![self.format as u8 as f32, list.len() as f32, fs, ring];
         let mut x = 0.0f32;
         let mut any_reset = false;
@@ -182,21 +184,26 @@ impl Ai {
             let (mut au, mut ash) = (used(a), sh(a));
             let (name, v1, v2, dim): (String, String, String, String);
             let (w, tw, vw);
+            let logo = logo_of(&p.source);
+            // Logo, then the name: the head line's width at font size `f`.
+            let head = |f: f32| {
+                let l = if logo > 0.0 { lg } else { 0.0 };
+                if self.names { l + if l > 0.0 { 4.0 } else { 0.0 } + text_w(p.name, f, 600) } else { l }
+            };
             match self.format {
                 Format::Rings => {
                     if a.is_none() && p.meters.is_empty() {
                         (au, ash) = (0.0, 0.0);
                     }
-                    let text = self.names || (a.is_none() && !p.meters.is_empty());
                     let ring_on = au >= 0.0;
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
-                    name = if text { p.name.into() } else { String::new() };
-                    v1 = if text { val.clone() } else { String::new() };
+                    name = if self.names { p.name.into() } else { String::new() };
+                    v1 = val.clone();
                     v2 = String::new();
                     vw = text_w(&val, fs, 400) + fs * 0.3;
                     let row = text_w(&val, fs, 400) + if dim.is_empty() { 0.0 } else { fs * 0.3 + text_w(&dim, fs, 400) };
-                    tw = if text { text_w(&name, fs, 600).max(row) } else { 0.0 };
-                    w = if ring_on { ring } else { 0.0 } + if ring_on && text { 7.0 } else { 0.0 } + tw;
+                    tw = head(fs).max(row);
+                    w = if ring_on { ring + 7.0 } else { 0.0 } + tw;
                 }
                 Format::Bars => {
                     name = if self.names { p.name.into() } else { String::new() };
@@ -205,7 +212,7 @@ impl Ai {
                     v2 = b.map(|b| pct_text(self.shown(b.percent.unwrap()))).unwrap_or_default();
                     vw = 0.0;
                     let bw = i * 1.3;
-                    let mut cw = text_w(&name, f2, 600).max(text_w(&dim, f2, 400));
+                    let mut cw = head(f2).max(text_w(&dim, f2, 400));
                     if a.is_some() {
                         let pw = text_w(&val, f2, 400).max(text_w(&v2, f2, 400));
                         cw = cw.max(bw + 6.0 + pw);
@@ -228,7 +235,9 @@ impl Ai {
                     dim = line;
                     vw = 0.0;
                     let rs = (i * 0.5).round();
-                    tw = text_w(&val, fs * 1.35, 600).max(text_w(&dim, fs, 400));
+                    let l = if logo > 0.0 { lg } else { 0.0 };
+                    let gap = if l > 0.0 && !dim.is_empty() { 4.0 } else { 0.0 };
+                    tw = text_w(&val, fs * 1.35, 600).max(l + gap + text_w(&dim, fs, 400));
                     w = if a.is_some() { rs + 7.0 } else { 0.0 } + tw;
                 }
                 Format::Minimal => {
@@ -237,14 +246,14 @@ impl Ai {
                     v2 = String::new();
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
                     vw = 0.0;
-                    let parts = [text_w(&name, fs, 600), text_w(&val, fs, 400), text_w(&dim, fs, 400)];
-                    let cnt = [!name.is_empty(), true, !dim.is_empty()];
+                    let parts = [lg, text_w(&name, fs, 600), text_w(&val, fs, 400), text_w(&dim, fs, 400)];
+                    let cnt = [logo > 0.0, !name.is_empty(), true, !dim.is_empty()];
                     let (sum, k) = parts.iter().zip(cnt).filter(|(_, c)| *c).fold((0.0, 0), |(s, k), (w, _)| (s + w, k + 1));
                     tw = sum + 5.0 * (k - 1) as f32;
                     w = 8.0 + 7.0 + tw;
                 }
             }
-            n.extend([x, w, ash, au, sh(b), used(b), tw, vw, bad as u8 as f32]);
+            n.extend([x, w, ash, au, sh(b), used(b), tw, vw, bad as u8 as f32, logo]);
             // Per provider: [name, value, dim, second pct].
             s.extend([name, v1, dim, v2]);
             x += w + gap;
@@ -256,55 +265,79 @@ impl Ai {
     }
 
     fn pop_view(&self) -> PopView {
-        const W: f32 = 226.0;
+        const W: f32 = 220.0;
         let t = |en: &'static str, es: &'static str| if self.es { es } else { en };
         let list = self.list();
         let now = now_ms();
-        // Items [kind, y, h, shown, used] (0 name, 1 error, 2 muted, 3 meter %, 4 meter amount,
-        // 5 reset line); texts [a, b].
-        let mut s: Vec<String> = vec![];
-        let mut n: Vec<f32> = vec![0.0];
+        let mut it = Items::default();
         let mut y = 0.0f32;
-        let mut count = 0;
-        let mut put = |kind: f32, h: f32, after: f32, a: String, b: String, sh: f32, used: f32, y: &mut f32| {
-            n.extend([kind, *y, h, sh, used]);
-            s.extend([a, b]);
-            *y += h + after;
-            count += 1;
-        };
+        // Per provider (a divider between them): logo + name, then each meter as label / % line,
+        // bar and reset.
         for (k, p) in list.iter().enumerate() {
-            y += if k == 0 { 0.0 } else { 8.0 };
-            put(0.0, 16.0, 4.0, p.name.into(), String::new(), 0.0, 0.0, &mut y);
-            if let Some(e) = &p.error {
-                let lines = (text_w(e, 11.0, 400) / (W * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
-                put(1.0, lines * 15.0, 4.0, e.clone(), String::new(), 0.0, 0.0, &mut y);
-            } else if p.meters.is_empty() {
-                let m = if self.data.is_some() { t("No data yet", "Aún no hay datos") } else { t("Loading…", "Cargando…") };
-                put(2.0, 15.0, 0.0, m.into(), String::new(), 0.0, 0.0, &mut y);
+            if k > 0 {
+                it.put(0, y + 12.0, 1.0, "", "", 0.0, 0.0);
+                y += 25.0;
             }
-            for m in &p.meters {
+            it.put(1, y, 18.0, p.name, "", logo_of(&p.source), 0.0);
+            y += 26.0;
+            if let Some(e) = &p.error {
+                let lines = (text_w(e, 11.0, 400) / ((W - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
+                it.put(2, y, lines * 14.0, e, "", 0.0, 0.0);
+                y += lines * 14.0;
+            } else if p.meters.is_empty() {
+                it.put(3, y, 14.0, if self.data.is_some() { t("No data yet", "Aún no hay datos") } else { t("Loading…", "Cargando…") }, "", 0.0, 0.0);
+                y += 14.0;
+            }
+            for (j, m) in p.meters.iter().enumerate() {
+                if j > 0 {
+                    y += 9.0;
+                }
                 let label = label_of(m, self.es);
                 match m.percent {
                     Some(pc) => {
                         let sh = self.shown(pc);
-                        put(3.0, 18.0, 0.0, label, pct_text(sh), sh as f32, pc as f32, &mut y);
+                        it.put(4, y, 16.0, &label, &pct_text(sh), 0.0, 0.0);
+                        it.put(5, y + 21.0, 5.0, "", "", sh as f32, pc as f32);
+                        y += 26.0;
                     }
-                    None => put(4.0, 18.0, 0.0, label, amount(m, self.es), 0.0, 0.0, &mut y),
+                    None => {
+                        it.put(4, y, 16.0, &label, &amount(m, self.es), 0.0, 0.0);
+                        y += 16.0;
+                    }
                 }
                 if let Some(r) = m.resets {
                     let u = until_text(r, now);
-                    let line = if self.es { format!("Se renueva en {u}") } else { format!("Resets in {u}") };
-                    put(5.0, 15.0, 4.0, line, String::new(), 0.0, 0.0, &mut y);
+                    it.put(6, y + 4.0, 14.0, &if self.es { format!("Se renueva en {u}") } else { format!("Resets in {u}") }, "", 0.0, 0.0);
+                    y += 18.0;
                 }
             }
         }
         if list.is_empty() {
-            put(2.0, 15.0, 0.0, t("No providers: add one in settings", "Sin proveedores: añade uno en ajustes").into(), String::new(), 0.0, 0.0, &mut y);
+            it.put(3, 0.0, 15.0, t("No providers: add one in settings", "Sin proveedores: añade uno en ajustes"), "", 0.0, 0.0);
+            y = 15.0;
         }
-        n[0] = count as f32;
-        let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        // ponytail: taller than 320 px is cut, not scrolled (Pop.svelte scrolls); needs ~14 meters.
-        PopView { d: data(0.0, &refs, &n), w: W, h: y.clamp(1.0, 320.0) }
+        let refs: Vec<&str> = it.s.iter().map(String::as_str).collect();
+        let mut n = vec![(it.n.len() / 5) as f32];
+        n.extend(&it.n);
+        // ponytail: taller than 400 px is cut, not scrolled (Pop.svelte scrolls); needs ~10 meters.
+        PopView { d: data(0.0, &refs, &n), w: W, h: y.clamp(1.0, 400.0) }
+    }
+}
+
+/// Popover items, 5 numbers each: [kind, y, h, a, b], and 2 texts.
+///   kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line,
+///          4 label + value line, 5 bar (a shown %, b used %), 6 reset line
+#[derive(Default)]
+struct Items {
+    n: Vec<f32>,
+    s: Vec<String>,
+}
+
+impl Items {
+    fn put(&mut self, kind: u8, y: f32, h: f32, a: &str, b: &str, na: f32, nb: f32) -> usize {
+        self.n.extend([kind as f32, y, h, na, nb]);
+        self.s.extend([a.to_owned(), b.to_owned()]);
+        self.n.len() / 5 - 1
     }
 }
 
@@ -314,7 +347,22 @@ fn name_of(source: &str) -> &'static str {
         "codex_local" => "Codex",
         "anthropic_admin" => "Anthropic API",
         "openai_admin" => "OpenAI API",
+        "cursor" => "Cursor",
+        "antigravity" => "Antigravity",
         _ => "Unknown",
+    }
+}
+
+/// Logo index for ai.slint `Logo`: 1 Claude, 2 OpenAI (Codex too), 3 Anthropic, 4 Cursor,
+/// 5 Antigravity, 0 none.
+fn logo_of(source: &str) -> f32 {
+    match source {
+        "claude_cli" | "claude_local" => 1.0,
+        "codex_local" | "openai_admin" => 2.0,
+        "anthropic_admin" => 3.0,
+        "cursor" => 4.0,
+        "antigravity" => 5.0,
+        _ => 0.0,
     }
 }
 
@@ -329,6 +377,9 @@ fn label_of(m: &Meter, es: bool) -> String {
         "tokens_5h" => ("Tokens, 5 hours", "Tokens, 5 horas"),
         "tokens_7d" => ("Tokens, week", "Tokens, semana"),
         "cost_month" => ("This month", "Este mes"),
+        "cursor_plan" => ("Plan", "Plan"),
+        "cursor_auto" => ("Auto", "Auto"),
+        "cursor_api" => ("API", "API"),
         _ => return m.label.clone(),
     };
     (if es { sp } else { en }).into()

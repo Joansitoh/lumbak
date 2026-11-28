@@ -13,6 +13,7 @@ use lumbak_core::{apps, taskbar};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{Color, ComponentHandle, LogicalPosition, Model, VecModel};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, SIZE};
@@ -33,8 +34,10 @@ const PAD: f32 = 14.0;
 const GAP: f32 = 4.0;
 /// Space between bubbles.
 const BUBBLE_GAP: f32 = 8.0;
+/// Bubbles glide to a new order or width this long.
+const SLIDE: Duration = Duration::from_millis(240);
 /// P5: a widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
-/// bubble's edge (`.tray-widget`), and gap + separator (1 px, 6 px margins) + gap before a widget
+/// bubble's edge (`.tray-widget`, once, after the last one), and gap + separator (1 px, 6 px margins) + gap before a widget
 /// that follows the tiles or another widget of its card. Tray slots and tray widgets: `GAP` apart.
 const WPAD: f32 = 4.0;
 const TRAY_WPAD: f32 = 6.0;
@@ -267,6 +270,10 @@ pub struct Dock {
     seg_w: [f32; 2],
     bubbles: Rc<VecModel<Bubble>>,
     placed: Vec<Placed>,
+    /// Where the bubbles are headed; `placed` glides there from the first element (since the
+    /// Instant) when they move or resize but stay the same set (reorder, a widget's width).
+    target: Vec<Placed>,
+    slide: Option<(Vec<Placed>, Instant)>,
     /// Index of the main bubble in `placed`, and how far it may grow left / right (half the gap to the neighbour).
     main: usize,
     room: (f32, f32),
@@ -346,6 +353,8 @@ impl Dock {
             seg_w: [0.0; 2],
             bubbles: Rc::new(VecModel::default()),
             placed: Vec::new(),
+            target: Vec::new(),
+            slide: None,
             main: 0,
             room: (0.0, 0.0),
             group: (0.0, 0.0),
@@ -392,6 +401,7 @@ impl Dock {
         self.tile = s.icon_size + 10.0;
         self.bar_h = self.tile + 14.0;
         self.max_scale = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
+        self.ui.set_magnify(s.magnify);
         self.top = s.position == Position::Top;
         self.shape = if s.spread { Shape::Spread } else if s.full_width { Shape::Full } else { Shape::Pill };
         self.saved_order = s.bubble_order.clone();
@@ -497,11 +507,17 @@ impl Dock {
         let tiles_w = if in_row == 0 { 0.0 } else { self.slot(n - 1) + self.tile - PAD };
         // P5: widget boxes; an empty widget (width 0) takes no room and gets no separator.
         let wl = std::mem::take(&mut self.wl);
-        let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD + if l.place == Place::Tray { TRAY_WPAD } else { 0.0 } } else { 0.0 };
+        let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD } else { 0.0 };
         let shown = |p: Place| wl.iter().enumerate().filter(move |(_, l)| l.place == p && l.w > 0.0);
         let dock_w: f32 = shown(Place::Dock).map(|(_, l)| WSEP + bw(l)).sum();
         // The tray row: its slots, then the tray widgets (the clock).
-        let tray_area = self.tray_w + shown(Place::Tray).enumerate().map(|(j, (_, l))| if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP } + bw(l)).sum::<f32>();
+        // TRAY_WPAD only once, after the last widget (the room before the bubble's edge).
+        // Before tray widget j: GAP after the icons; between two widgets their boxes overlap by
+        // their WPADs, so their hover backgrounds sit GAP apart like the icons do.
+        let tray_gap = |j: usize| if j > 0 { GAP - 2.0 * WPAD } else if self.tray_w == 0.0 { 0.0 } else { GAP };
+        let tray_area = self.tray_w
+            + shown(Place::Tray).enumerate().map(|(j, (_, l))| tray_gap(j) + bw(l)).sum::<f32>()
+            + if shown(Place::Tray).next().is_some() { TRAY_WPAD } else { 0.0 };
         // Widget cards in order of first appearance, with their content widths.
         let mut cards: Vec<(&str, f32)> = Vec::new();
         for (_, l) in shown(Place::Bubble) {
@@ -529,10 +545,33 @@ impl Dock {
         }
         let names: Vec<&str> = keys.iter().map(|k| k.0).collect();
         let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &names).into_iter().map(|i| (keys[i].1, keys[i].2)).collect();
-        self.placed = place(self.win_w, self.shape, &items);
-        for p in &mut self.placed {
+        let mut to = place(self.win_w, self.shape, &items);
+        for p in &mut to {
             (p.x, p.w) = (snap(p.x), snap(p.w));
         }
+        let same = self.target.len() == to.len() && to.iter().all(|p| self.target.iter().any(|q| q.seg == p.seg));
+        if !same {
+            self.slide = None;
+        } else if self.target != to {
+            self.slide = Some((self.placed.clone(), Instant::now()));
+        }
+        self.target = to.clone();
+        self.placed = match &self.slide {
+            Some((from, t0)) if t0.elapsed() < SLIDE => {
+                let t = 1.0 - (1.0 - t0.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).powi(3); // ease-out
+                let lerp = |a: f32, b: f32| snap(a + (b - a) * t);
+                to.iter()
+                    .map(|p| {
+                        let f = from.iter().find(|q| q.seg == p.seg).unwrap_or(p);
+                        Placed { seg: p.seg, x: lerp(f.x, p.x), w: lerp(f.w, p.w) }
+                    })
+                    .collect()
+            }
+            _ => {
+                self.slide = None;
+                to
+            }
+        };
         self.main = self.placed.iter().position(|p| p.seg == Seg::Main).unwrap_or(0);
         let m = self.placed[self.main];
         (self.bar_x, self.bar_w) = (m.x, m.w);
@@ -544,7 +583,12 @@ impl Dock {
             self.main.checked_sub(1).map_or(m.x - 4.0, |i| (m.x - self.placed[i].x - self.placed[i].w) / 2.0 - 2.0).max(0.0),
             self.placed.get(self.main + 1).map_or(self.win_w - m.x - m.w - 4.0, |p| (p.x - m.x - m.w) / 2.0 - 2.0).max(0.0),
         );
-        self.bubbles.set_vec(self.placed.iter().map(|p| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0 }).collect::<Vec<_>>());
+        let bubbles = self.placed.iter().map(|p| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0 });
+        if self.bubbles.row_count() == self.placed.len() {
+            bubbles.enumerate().for_each(|(i, b)| self.bubbles.set_row_data(i, b)); // no reset mid-slide
+        } else {
+            self.bubbles.set_vec(bubbles.collect::<Vec<_>>());
+        }
         let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + PAD);
         let ui = &self.ui;
         ui.set_start_x(content(Seg::Start));
@@ -564,7 +608,7 @@ impl Dock {
         self.tray_x = if tray_split { content(Seg::Tray) } else { at + TRAY_GAP };
         let mut at = self.tray_x + self.tray_w;
         for (j, (i, l)) in shown(Place::Tray).enumerate() {
-            at += if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP };
+            at += tray_gap(j);
             wbox[i] = (at, bw(l), !tray_split);
             at += bw(l);
         }
@@ -622,8 +666,10 @@ impl Dock {
         let k = self.mon.scale;
         let p = self.layer.pos;
         let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
-        let (l, t) = at(self.bar_x, self.bar_y);
-        let (r, b) = at(self.bar_x + self.bar_w, self.bar_y + self.bar_h);
+        // The bubble the tray lives in: its own with splitTray (clicks there are not "outside").
+        let (bx, bw) = self.placed.iter().find(|p| p.seg == Seg::Tray && self.tray_split).map_or((self.bar_x, self.bar_w), |p| (p.x, p.w));
+        let (l, t) = at(bx, self.bar_y);
+        let (r, b) = at(bx + bw, self.bar_y + self.bar_h);
         TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x + self.tray_dx, 0.0).0 }
     }
 
@@ -632,6 +678,9 @@ impl Dock {
     pub fn step(&mut self, dt: f32, sweep: Option<f32>) -> bool {
         if !self.moving && sweep.is_none() {
             return false;
+        }
+        if self.slide.is_some() {
+            self.relayout(); // the next frame of the bubbles' glide
         }
         // Approach ramp: from the zone around the bubbles inwards the magnification builds up with
         // closeness instead of jumping to full size at the first touch. A dragged tile lets the others rest.
@@ -717,6 +766,7 @@ impl Dock {
         if hov >= 0 && hov != self.ui.get_lab() {
             self.ui.set_lab(hov);
         }
+        let moving = moving || self.slide.is_some();
         self.moving = moving;
         if !moving && self.pointer.is_none() {
             self.sizes.clear();

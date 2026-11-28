@@ -43,8 +43,13 @@ pub fn secret_has(key: String) -> bool {
 
 /// For the backends: read a secret.
 pub fn secret_get(key: &str) -> Option<String> {
+    cred_read(&format!("lumbak:{key}"))
+}
+
+/// Any generic credential by its full target name (another app's sign-in, e.g. Antigravity's).
+pub(crate) fn cred_read(name: &str) -> Option<String> {
     let mut p: *mut CREDENTIALW = std::ptr::null_mut();
-    unsafe { CredReadW(&target(key), CRED_TYPE_GENERIC, None, &mut p) }.ok()?;
+    unsafe { CredReadW(&HSTRING::from(name), CRED_TYPE_GENERIC, None, &mut p) }.ok()?;
     let c = unsafe { &*p };
     let bytes = unsafe { std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize) };
     let s = String::from_utf8(bytes.to_vec()).ok();

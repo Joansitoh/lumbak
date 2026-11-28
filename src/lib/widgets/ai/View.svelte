@@ -9,6 +9,7 @@
   import Bar from "../shared/Bar.svelte";
   import Num from "../shared/Num.svelte";
   import { pctColor, poll, untilText } from "../shared/util";
+  import Logo from "./Logo.svelte";
 
   let { opts, iconSize, top, preview = false }: ViewProps<AiOpts> = $props();
 
@@ -18,6 +19,8 @@
     codex_local: "Codex",
     anthropic_admin: "Anthropic API",
     openai_admin: "OpenAI API",
+    cursor: "Cursor",
+    antigravity: "Antigravity",
   };
 
   let data = $state<AiProvider[] | null>(null);
@@ -68,6 +71,13 @@
   const ring = $derived(Math.round(iconSize * 0.82));
 </script>
 
+<!-- The provider's mark: in front of the name, or in its place when names are off. -->
+{#snippet logo(p: AiProvider, size = "1em")}<Logo source={p.source} {size} />{/snippet}
+
+{#snippet head(p: AiProvider)}
+  <b class="head">{@render logo(p)}{#if opts.showNames}{p.name}{/if}</b>
+{/snippet}
+
 {#snippet sub(p: AiProvider)}
   {@const [a] = pcts(p)}
   {@const r = resetOf(p)}
@@ -88,12 +98,10 @@
               {#if b}<Ring value={shown(b.percent!)} color={pctColor(b.percent!)} size={ring - Math.max(3, ring * 0.12) * 2 - 4} stroke={Math.max(2.5, ring * 0.1)} />{/if}
             </span>
           {/if}
-          {#if opts.showNames || (!a && p.meters.length)}
-            <span class="txt"><b>{p.name}</b><span>{@render sub(p)}</span></span>
-          {/if}
+          <span class="txt">{@render head(p)}<span>{@render sub(p)}</span></span>
         {:else if opts.format === "bars"}
           <span class="col">
-            {#if opts.showNames}<b>{p.name}</b>{/if}
+            {@render head(p)}
             {#each a ? [a, b].filter(Boolean) : [] as m (m!.id)}
               <span class="line"><Bar value={shown(m!.percent!)} color={pctColor(m!.percent!)} width="calc(var(--i) * 1.3)" /><Num value={shown(m!.percent!)} format={pctText} /></span>
             {:else}
@@ -105,13 +113,11 @@
           {#if a}<Ring value={shown(a.percent!)} color={pctColor(a.percent!)} size={Math.round(iconSize * 0.5)} stroke={3} />{/if}
           <span class="txt">
             <span class="big">{#if a}<Num value={shown(a.percent!)} format={pctText} />{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}</span>
-            {#if opts.showNames || (opts.showReset && resetOf(p))}
-              <span class="dim">{opts.showNames ? p.name : ""}{opts.showNames && opts.showReset && resetOf(p) ? " · " : ""}{opts.showReset && resetOf(p) ? untilText(resetOf(p)!, now) : ""}</span>
-            {/if}
+            <span class="dim head">{@render logo(p)}{opts.showNames ? p.name : ""}{opts.showNames && opts.showReset && resetOf(p) ? " · " : ""}{opts.showReset && resetOf(p) ? untilText(resetOf(p)!, now) : ""}</span>
           </span>
         {:else}
           <i class="dot" style:background={a ? pctColor(a.percent!) : "color-mix(in srgb, currentColor 35%, transparent)"}></i>
-          <span class="txt one">{#if opts.showNames}<b>{p.name}</b>{/if}{@render sub(p)}</span>
+          <span class="txt one">{@render head(p)}<span>{@render sub(p)}</span></span>
         {/if}
       </div>
     {:else}
@@ -121,7 +127,7 @@
 
   {#snippet pop()}
     {#each list as p, i (i)}
-      <div class="name">{p.name}</div>
+      <div class="name">{@render logo(p, "15px")}{p.name}</div>
       {#if p.error}<div class="error">{p.error}</div>{/if}
       {#if !p.error && !p.meters.length}<div class="muted">{data ? t("widget.noData") : t("widget.loading")}</div>{/if}
       {#each p.meters as m (m.id)}
@@ -208,7 +214,15 @@
     opacity: 0.6;
   }
 
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
   .name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     font-weight: 600;
     margin: 8px 0 4px;
   }

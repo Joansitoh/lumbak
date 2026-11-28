@@ -70,6 +70,7 @@ export component DockUi inherits Window {
     // The tile the label names: the last hovered one, kept while the label fades out (or while
     // the pointer crosses between two tiles), so it never falls back to another tile's name.
     in property <int> lab: 0;
+    in property <bool> magnify: true; // off: the hovered tile gets a soft backdrop instead
 
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
@@ -124,6 +125,20 @@ export component DockUi inherits Window {
         width: 1px;
         height: (bar-h - 14px) / 2;
         background: fg.with-alpha(0.22);
+    }
+    // Without the magnifier, the hovered tile sits on a soft backdrop that glides between tiles.
+    if !magnify: Rectangle {
+        property <Tile> h: tiles[hov >= 0 ? hov : lab];
+        x: h.x - 5px;
+        y: (top ? bar-y + 12px : bar-y + bar-h - 12px - h.size) - 5px;
+        width: h.size + 10px;
+        height: h.size + 10px;
+        border-radius: 10px;
+        background: fg.with-alpha(0.14);
+        opacity: hov >= 0 ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 120ms; }
+        animate x { duration: 140ms; easing: ease-out; }
     }
     for t in tiles: TileView {
         t: t;

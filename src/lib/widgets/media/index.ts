@@ -72,6 +72,7 @@ export const media: WidgetDef<MediaOpts> = {
   type: "media",
   nameKey: "media.name",
   descKey: "media.desc",
+  category: "media",
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>`,
   defaults,
   migrate: (o) => {

@@ -208,6 +208,9 @@ struct Entry {
     w: Box<dyn Widget>,
 }
 
+/// `WidgetPop`'s fade (160 ms) plus a frame: how long a closed popover stays drawn.
+const POP_FADE: Duration = Duration::from_millis(180);
+
 struct Pop {
     slot: usize,
     ui: WidgetPop,
@@ -236,6 +239,8 @@ pub struct Registry {
     /// The card whose popover opens when `open_t` fires.
     pending: Option<(usize, Anchor)>,
     pop: Option<Pop>,
+    /// A closed popover still fading out, and since when.
+    closing: Option<(Pop, Instant)>,
     flags: Rc<Flags>,
     open_t: Timer,
     close_t: Timer,
@@ -369,8 +374,9 @@ impl Registry {
             }
         }
         let Some(s) = slot.filter(|&s| s < self.list.len()) else { return };
-        if let WIn::Down(Button::Right, ..) = ev {
-            // Pop.svelte: right click (the widget's menu, P6) hides the popover until the pointer leaves.
+        if let WIn::Down(..) = ev {
+            // Pop.svelte: right click (the widget's menu, P6) hides the popover until the pointer
+            // leaves; so does a left click (it opens something: Windows' calendar, a player...).
             self.open_t.stop();
             self.pending = None;
             self.close();
@@ -444,11 +450,18 @@ impl Registry {
                 p.ui.set_shown(true);
             }
         }
+        if self.closing.as_ref().is_some_and(|(_, t)| t.elapsed() >= POP_FADE) {
+            self.closing = None;
+        }
+        if let Some((p, _)) = &mut self.closing {
+            p.layer.render();
+        }
     }
 
-    /// The refresh rate to animate the popover at while it fades (None: still).
+    /// The refresh rate to animate the popover at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.pop.as_ref().filter(|p| p.fresh || p.layer.win.has_active_animations()).map(|p| p.a.hz)
+        let closing = self.closing.as_ref().map(|(p, _)| p);
+        self.pop.as_ref().filter(|p| p.fresh || p.layer.win.has_active_animations()).or(closing).map(|p| p.a.hz)
     }
 
     fn open(&mut self, slot: usize, a: Anchor) {
@@ -465,7 +478,10 @@ impl Registry {
     /// Close the popover (also when the docks are rebuilt: its anchor is gone).
     pub fn close(&mut self) {
         self.close_t.stop();
-        self.pop = None;
+        if let Some(p) = self.pop.take() {
+            p.ui.set_shown(false); // fades out, then `frame` drops it
+            self.closing = Some((p, Instant::now()));
+        }
     }
 
     fn close_later(&mut self) {

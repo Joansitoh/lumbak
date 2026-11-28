@@ -38,6 +38,8 @@ export type WidgetDef<O = any> = {
   /** i18n keys (see $lib/i18n.svelte.ts) for the catalog. */
   nameKey: string;
   descKey: string;
+  /** Catalog filter (i18n "app.widgets.cat.<category>"). */
+  category: "time" | "media" | "system" | "ai";
   /** Inline SVG markup (24×24 viewBox, uses currentColor) for the catalog and lists. */
   icon: string;
   /** Options of a newly added instance. */
@@ -75,7 +77,9 @@ export type AiSource =
   | "claude_local" // tokens counted from Claude Code's local session logs (no %: limits aren't public)
   | "codex_local" // rate limits the Codex CLI writes into its session logs
   | "anthropic_admin" // Anthropic API spend this month (Admin API key, secret "anthropic_admin")
-  | "openai_admin"; // OpenAI API spend this month (Admin API key, secret "openai_admin")
+  | "openai_admin" // OpenAI API spend this month (Admin API key, secret "openai_admin")
+  | "cursor" // Cursor plan usage, with the sign-in the Cursor app keeps
+  | "antigravity"; // Antigravity quota, with the Google sign-in Antigravity keeps
 
 export type AiMeter = {
   /** "five_hour" | "seven_day" | "seven_day_opus" | "seven_day_sonnet" | "primary" | "secondary"

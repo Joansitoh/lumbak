@@ -308,6 +308,19 @@ pub fn save_state(s: &DockState) -> io::Result<()> {
     fs::rename(tmp, dir().join("state.json"))
 }
 
+/// The dock's quick toggles (its context menu): change, write and apply at once, without
+/// waiting for the watcher (which then finds nothing new). The Settings app rereads the file when
+/// its window gets the focus back.
+pub fn update(f: impl FnOnce(&mut Settings)) -> io::Result<()> {
+    let mut s = (*get()).clone();
+    f(&mut s);
+    save(&s)?;
+    let s = Arc::new(s);
+    *CURRENT.write().unwrap() = Some(s.clone());
+    emit(Event::Settings(s));
+    Ok(())
+}
+
 /// For the Settings process: same atomic write for settings.json.
 pub fn save(s: &Settings) -> io::Result<()> {
     fs::create_dir_all(dir())?;

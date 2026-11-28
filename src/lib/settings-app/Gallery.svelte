@@ -1,19 +1,54 @@
 <script lang="ts">
-  // "Add widget" view: it replaces the list while choosing. Each card shows the widget live, the
-  // way it will look on the dock; picking one adds it and goes back.
-  import { fly } from "svelte/transition";
+  // "Add widget" view: it replaces the list while choosing. A searchable table of widget types,
+  // filtered by category; a row opens a live preview and where to put it, so it lands placed.
+  import { fly, slide } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
-  import { Button } from "$lib/ui";
-  import { WIDGET_TYPES } from "$lib/widgets";
+  import { Button, Segmented, Select } from "$lib/ui";
+  import { WIDGET_TYPES, cardKey, cardOf, widgetDef } from "$lib/widgets";
+  import type { Place, WidgetDef, WidgetInstance } from "$lib/widgets/types";
   import Icon from "./Icon.svelte";
-  import { ms } from "./state.svelte";
+  import Search, { fold } from "./Search.svelte";
+  import { cfg, ms } from "./state.svelte";
 
-  let { onadd, onclose }: { onadd: (type: string) => void; onclose: () => void } = $props();
+  let { onadd, onclose }: { onadd: (type: string, place: Place, mate?: WidgetInstance) => void; onclose: () => void } = $props();
 
   const PREVIEW_ICON = 32;
-  // One set of default options per type, for the previews.
-  const samples = WIDGET_TYPES.map((def) => ({ def, opts: def.defaults() }));
+  const CATS = ["time", "media", "system", "ai"] as const;
+
+  let query = $state("");
+  let cat = $state<string>("all");
+  let sel = $state<string | null>(null);
+  let place = $state<Place>("bubble");
+  let mate = $state("");
+
+  const used = (d: WidgetDef) => cfg.widgets.filter((w) => w.type === d.type).length;
+  const inCat = (d: WidgetDef, c: string) => c === "all" || d.category === c || (c === "unused" && !used(d));
+  const shown = $derived(
+    WIDGET_TYPES.filter(
+      (d) => inCat(d, cat) && fold(`${t(d.nameKey)} ${t(d.descKey)} ${t(`app.widgets.cat.${d.category}`)}`).includes(fold(query.trim())),
+    ),
+  );
+  const chips = $derived(
+    ["all", ...CATS.filter((c) => WIDGET_TYPES.some((d) => d.category === c)), "unused"].map((c) => ({
+      c,
+      n: WIDGET_TYPES.filter((d) => inCat(d, c)).length,
+    })),
+  );
+
+  // "Together with": the bubble cards already on the dock, by the names inside them.
+  const nameOf = (x: WidgetInstance) => t(widgetDef(x.type)?.nameKey ?? x.type);
+  const cards = $derived([...new Map(cfg.widgets.filter((x) => x.place === "bubble").map((x) => [cardKey(x), x])).values()]);
+  const mateOpts = $derived([
+    { value: "", label: t("app.widgets.card.own") },
+    ...cards.map((x) => ({ value: x.id, label: cardOf(cfg, x).map(nameOf).join(" + ") })),
+  ]);
+
+  function pick(type: string) {
+    sel = sel === type ? null : type;
+    [place, mate] = ["bubble", ""];
+  }
+  const add = (type: string) => onadd(type, place, place === "bubble" ? cards.find((x) => x.id === mate) : undefined);
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
@@ -23,32 +58,71 @@
     <Button variant="ghost" onclick={onclose}>
       <span class="back"><Icon name="chevron" size={14} stroke={2.2} /></span>{t("app.widgets.back")}
     </Button>
-    <span>{t("app.widgets.gallerySub")}</span>
+    <Search bind:value={query} placeholder={t("app.widgets.search")} />
   </div>
 
-  <div class="grid">
-    {#each samples as { def, opts } (def.type)}
-      <div class="item">
-        <div class="stage" inert>
-          <div class="pill" style:--i="{PREVIEW_ICON}px">
-            <svelte:boundary>
-              <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
-              {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
-            </svelte:boundary>
-          </div>
-        </div>
-        <div class="info">
-          <span class="icon">{@html def.icon}</span>
-          <b>{t(def.nameKey)}</b>
-          <small>{t(def.descKey)}</small>
-        </div>
-        <!-- Covers the card: all of it adds the widget. -->
-        <button class="add" aria-label="{t('app.widgets.addOne')}: {t(def.nameKey)}" onclick={() => onadd(def.type)}>
-          <span><Icon name="plus" size={14} stroke={2.4} />{t("app.widgets.addOne")}</span>
+  <div class="chips" role="radiogroup">
+    {#each chips as { c, n } (c)}
+      <button role="radio" aria-checked={cat === c} class:on={cat === c} onclick={() => (cat = c)}>
+        {t(`app.widgets.cat.${c}`)}<b>{n}</b>
+      </button>
+    {/each}
+  </div>
+
+  <div class="table">
+    <div class="th" aria-hidden="true">
+      <span>{t("app.widgets.col.widget")}</span><span>{t("app.widgets.col.cat")}</span><span class="num">{t("app.widgets.col.used")}</span><span></span>
+    </div>
+    {#each shown as def (def.type)}
+      {@const n = used(def)}
+      <div class="tr" class:sel={sel === def.type}>
+        <button class="pick" aria-expanded={sel === def.type} onclick={() => pick(def.type)}>
+          <span class="icbox">{@html def.icon}</span>
+          <span class="txt"><b>{t(def.nameKey)}</b><small>{t(def.descKey)}</small></span>
+        </button>
+        <span class="cat">{t(`app.widgets.cat.${def.category}`)}</span>
+        <span class="num" class:zero={!n}>{n || "—"}</span>
+        <button class="add" aria-label="{t('app.widgets.addOne')}: {t(def.nameKey)}" onclick={() => add(def.type)}>
+          <Icon name="plus" size={13} stroke={2.4} />{t("app.widgets.addOne")}
         </button>
       </div>
+      {#if sel === def.type}
+        {@const opts = def.defaults()}
+        <div class="detail" transition:slide={{ duration: ms(200) }}>
+          <div class="inner">
+            <div class="stage" inert>
+              <div class="pill" style:--i="{PREVIEW_ICON}px">
+                <svelte:boundary>
+                  <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
+                  {#snippet failed()}<span class="icbox">{@html def.icon}</span>{/snippet}
+                </svelte:boundary>
+              </div>
+            </div>
+            <div class="opts">
+              <span class="lbl">{t("app.widgets.addTo")}</span>
+              <Segmented
+                bind:value={place}
+                options={[
+                  { value: "dock", label: t("app.widgets.inDock") },
+                  { value: "bubble", label: t("app.widgets.bubble") },
+                  { value: "tray", label: t("app.widgets.inTray") },
+                ]}
+              />
+              {#if place === "bubble" && cards.length}
+                <span class="lbl">{t("app.widgets.card")}</span>
+                <Select bind:value={mate} options={mateOpts} />
+              {/if}
+              <div class="go">
+                <Button variant="accent" onclick={() => add(def.type)}>
+                  <Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.addNamed", { name: t(def.nameKey) })}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      {/if}
     {:else}
-      <p class="none">{t("app.widgets.none")}</p>
+      <p class="none">{t("app.widgets.noMatch", { q: query })}</p>
     {/each}
   </div>
 </div>
@@ -57,47 +131,193 @@
   .bar {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    margin-bottom: 14px;
-    font-size: 12.5px;
-    color: var(--text-2);
+    gap: 10px;
   }
   .back {
     display: grid;
     rotate: 90deg;
   }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
-  }
-  .item {
-    position: relative;
+  .chips {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0;
+  }
+  .chips button {
+    padding: 4px 11px;
+    border: 1px solid transparent;
+    border-radius: 99px;
+    background: rgb(255 255 255 / 0.06);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      background 0.15s ease-out,
+      color 0.15s ease-out,
+      border-color 0.15s ease-out;
+  }
+  .chips button:hover {
+    background: rgb(255 255 255 / 0.1);
+    color: var(--text);
+  }
+  .chips b {
+    margin-left: 5px;
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  .chips .on {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+    color: var(--text);
+  }
+  .chips .on b {
+    color: var(--text-2);
+  }
+  .chips button:focus-visible,
+  .pick:focus-visible,
+  .add:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .table {
     overflow: hidden;
     border-radius: 14px;
-    background: var(--surface);
     border: 1px solid var(--line);
-    transition:
-      border-color 0.15s ease-out,
-      translate 0.2s ease-out,
-      box-shadow 0.2s ease-out;
+    background: var(--surface);
   }
-  .item:hover,
-  .item:focus-within {
-    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
-    box-shadow: 0 10px 28px rgb(0 0 0 / 0.3);
-    translate: 0 -2px;
+  .th,
+  .tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px 52px auto;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 0 6px;
+  }
+  .th {
+    padding-block: 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  .th > :first-child {
+    padding-left: 6px;
+  }
+  .tr {
+    transition: background 0.15s ease-out;
+  }
+  .tr:hover {
+    background: rgb(255 255 255 / 0.025);
+  }
+  .tr + .tr,
+  .detail + .tr {
+    border-top: 1px solid var(--line);
+  }
+  .tr.sel {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .icbox {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+  }
+  .icbox :global(svg) {
+    width: 17px;
+    height: 17px;
+  }
+  .txt {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .txt b {
+    font-weight: 600;
+  }
+  .txt small {
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cat {
+    justify-self: start;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgb(255 255 255 / 0.07);
+    font-size: 11px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .num {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  .num.zero {
+    color: var(--text-3);
+  }
+  .add {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 11px 5px 9px;
+    border: 0;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.07);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease-out;
+  }
+  .add:hover,
+  .sel .add {
+    background: var(--accent);
+    color: var(--on-accent, #fff);
+  }
+  .detail {
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 12px 14px 52px;
   }
   /* A bit of wallpaper behind the glass pill. */
   .stage {
     display: grid;
     place-items: center;
-    height: 96px;
-    padding: 0 12px;
+    width: 210px;
+    height: 80px;
+    flex: none;
+    padding: 0 10px;
     overflow: hidden;
+    border-radius: 12px;
     background:
       radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%),
       radial-gradient(circle at 85% 100%, rgb(138 92 255 / 0.35), transparent 60%),
@@ -121,70 +341,26 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  .info {
+  .opts {
+    flex: 1;
+    min-width: 220px;
     display: grid;
     grid-template-columns: auto 1fr;
     align-items: center;
-    gap: 4px 8px;
-    padding: 12px 14px 14px;
+    gap: 8px 12px;
+    font-size: 12.5px;
   }
-  .icon {
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    color: var(--accent);
+  .opts > :global(*:not(.lbl)) {
+    justify-self: start;
   }
-  .icon :global(svg) {
-    width: 100%;
-    height: 100%;
-  }
-  small {
-    grid-column: 1 / -1;
-    font-size: 12px;
-    line-height: 1.35;
+  .lbl {
     color: var(--text-2);
   }
-  .add {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    justify-content: flex-end;
-    align-items: flex-start;
-    padding: 8px;
-    border: 0;
-    border-radius: 14px;
-    background: none;
-    color: #fff;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .add span {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 11px 5px 9px;
-    border-radius: 99px;
-    background: var(--accent);
-    opacity: 0;
-    translate: 0 -4px;
-    transition:
-      opacity 0.15s ease-out,
-      translate 0.15s ease-out;
-  }
-  .add:hover span,
-  .add:focus-visible span {
-    opacity: 1;
-    translate: 0 0;
-  }
-  .add:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
+  .go {
+    grid-column: 1 / -1;
+    justify-self: end !important;
   }
   .none {
-    grid-column: 1 / -1;
     margin: 20px 0;
     text-align: center;
     color: var(--text-2);

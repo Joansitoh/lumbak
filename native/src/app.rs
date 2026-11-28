@@ -130,7 +130,9 @@ impl App {
                 }
             }
             Event::Settings(s) => {
-                self.close_popups(); // P6: built from the old settings
+                // P6: previews are built from the old settings. The menu stays: its quick toggles
+                // (menu.rs `Cmd::Set`) are what changed them, and it already shows the new state.
+                self.preview.hide();
                 self.settings = s;
                 self.apps.set_settings(&self.settings); // P2
                 let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);

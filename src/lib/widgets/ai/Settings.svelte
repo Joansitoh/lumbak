@@ -4,10 +4,11 @@
   import { Group, Row, Switch, Segmented, Select, TextField } from "$lib/ui";
   import type { AiSource, SettingsProps } from "../types";
   import type { AiOpts } from "./index";
+  import Logo from "./Logo.svelte";
 
   let { opts }: SettingsProps<AiOpts> = $props();
 
-  const SOURCES: AiSource[] = ["claude_cli", "claude_local", "codex_local", "anthropic_admin", "openai_admin"];
+  const SOURCES: AiSource[] = ["claude_cli", "claude_local", "codex_local", "cursor", "antigravity", "anthropic_admin", "openai_admin"];
   const ADMIN: AiSource[] = ["anthropic_admin", "openai_admin"];
   const sourceOpts = $derived(SOURCES.map((s) => ({ value: s, label: t(`ai.src.${s}`) })));
 
@@ -44,6 +45,7 @@
   {#each opts.sources as src, i (i)}
     <Row label={t("ai.provider", { n: i + 1 })}>
       <div class="ctl">
+        <span class="logo"><Logo source={src} size="16px" /></span>
         <Select bind:value={opts.sources[i]} options={sourceOpts} />
         <button title={t("ai.up")} aria-label={t("ai.up")} disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
         <button title={t("ai.down")} aria-label={t("ai.down")} disabled={i === opts.sources.length - 1} onclick={() => move(i, 1)}>↓</button>
@@ -97,6 +99,16 @@
 </Group>
 
 <style>
+  .logo {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    border-radius: 7px;
+    background: rgb(255 255 255 / 0.07);
+    color: var(--text);
+  }
   .ctl {
     display: flex;
     align-items: center;

@@ -905,6 +905,7 @@ impl Media {
         specs.push(Spec { kind: Kind::Btns(20.0, m.playing), r: btn, tint: Tint::White, op: 1.0 });
         n[3] = POP_ART + 12.0;
         n[4] = POP_W - POP_ART - 12.0;
+        n[2] = if text_w(&m.title, 14.0, 600) > n[4] { 38.0 } else { 19.0 };
         let (pos, dur) = (self.pos().unwrap_or(0.0), m.duration.unwrap_or(0.0));
         if let (Some(t), Some(b)) = (prog, self.pop_bar()) {
             n[5..11].copy_from_slice(&[1.0, t, self.time_w(), b.x, b.w, self.pct()]);

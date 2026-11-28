@@ -1,7 +1,10 @@
 //! AI usage for the dock widget: Claude (the account's usage API, with the token Claude Code
 //! keeps), local token counts from Claude Code's logs, Codex (the rate limits its CLI writes
-//! into its session logs) and the Anthropic / OpenAI admin cost APIs.
-use crate::secrets::secret_get;
+//! into its session logs), Cursor and Antigravity (the sign-in each app keeps, read the way
+//! CodexBar does) and the Anthropic / OpenAI admin cost APIs.
+use crate::secrets::{cred_read, secret_get};
+use base64::Engine;
+use serde_json::json;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -61,6 +64,8 @@ fn provider(source: &str, r: Result<Vec<Meter>, String>) -> Provider {
         "codex_local" => "Codex",
         "anthropic_admin" => "Anthropic API",
         "openai_admin" => "OpenAI API",
+        "cursor" => "Cursor",
+        "antigravity" => "Antigravity",
         _ => "Unknown",
     };
     let (meters, error) = match r {
@@ -71,7 +76,7 @@ fn provider(source: &str, r: Result<Vec<Meter>, String>) -> Provider {
 }
 
 fn one(source: &str) -> Provider {
-    let cached = matches!(source, "claude_cli" | "anthropic_admin" | "openai_admin");
+    let cached = matches!(source, "claude_cli" | "anthropic_admin" | "openai_admin" | "cursor" | "antigravity");
     if cached
         && let Some((at, p)) = CACHE.lock().unwrap().get_or_insert_default().get(source)
         // The Claude usage endpoint 429s fast; errors are cached too, so a 429 backs off as well.
@@ -85,6 +90,8 @@ fn one(source: &str) -> Provider {
         "codex_local" => codex(),
         "anthropic_admin" => anthropic_cost(),
         "openai_admin" => openai_cost(),
+        "cursor" => cursor(),
+        "antigravity" => antigravity(),
         _ => Err("Unknown source".into()),
     };
     let p = provider(source, r);
@@ -329,6 +336,170 @@ fn claude_local() -> Result<Vec<Meter>, String> {
     Ok(vec![amount("tokens_5h", "5h", t5, "tokens", resets), amount("tokens_7d", "7 days", t7, "tokens", None)])
 }
 
+// ---- Cursor and Antigravity: the sign-in each app keeps (CodexBar's approach). ----
+
+/// The claims of a JWT (unverified: only to read `sub` / `exp` of the user's own token).
+fn jwt_claims(token: &str) -> Option<Value> {
+    let b = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token.split('.').nth(1)?.trim_end_matches('=')).ok()?;
+    serde_json::from_slice(&b).ok()
+}
+
+/// One value of a VS Code-style `ItemTable` (Cursor's state.vscdb), read-only, with the SQLite
+/// that ships with Windows (winsqlite3.dll): no bundled database library for one query.
+fn vscdb_get(db: &Path, key: &str) -> Option<String> {
+    use std::ffi::{CString, c_char, c_int, c_void};
+    #[link(name = "winsqlite3", kind = "raw-dylib")]
+    unsafe extern "system" {
+        fn sqlite3_open_v2(file: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int;
+        fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, n: c_int, st: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
+        fn sqlite3_bind_text(st: *mut c_void, i: c_int, s: *const c_char, n: c_int, free: isize) -> c_int;
+        fn sqlite3_step(st: *mut c_void) -> c_int;
+        fn sqlite3_column_text(st: *mut c_void, i: c_int) -> *const u8;
+        fn sqlite3_column_bytes(st: *mut c_void, i: c_int) -> c_int;
+        fn sqlite3_finalize(st: *mut c_void) -> c_int;
+        fn sqlite3_close(db: *mut c_void) -> c_int;
+    }
+    const READONLY: c_int = 1;
+    const ROW: c_int = 100;
+    const TRANSIENT: isize = -1;
+    let file = CString::new(db.to_str()?).ok()?;
+    let sql = CString::new("SELECT value FROM ItemTable WHERE key = ?1 LIMIT 1").ok()?;
+    let k = CString::new(key).ok()?;
+    unsafe {
+        let mut h = std::ptr::null_mut();
+        if sqlite3_open_v2(file.as_ptr(), &mut h, READONLY, std::ptr::null()) != 0 {
+            sqlite3_close(h);
+            return None;
+        }
+        let mut st = std::ptr::null_mut();
+        let mut out = None;
+        if sqlite3_prepare_v2(h, sql.as_ptr(), -1, &mut st, std::ptr::null_mut()) == 0 {
+            sqlite3_bind_text(st, 1, k.as_ptr(), -1, TRANSIENT);
+            if sqlite3_step(st) == ROW {
+                let (p, n) = (sqlite3_column_text(st, 0), sqlite3_column_bytes(st, 0));
+                if !p.is_null() {
+                    out = String::from_utf8(std::slice::from_raw_parts(p, n as usize).to_vec()).ok();
+                }
+            }
+            sqlite3_finalize(st);
+        }
+        sqlite3_close(h);
+        out
+    }
+}
+
+/// A sign-in-backed JSON call: a 401/403 means the app has to renew its sign-in.
+fn signed_json(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>, app: &str) -> Result<Value, String> {
+    r.map_err(|e| match e {
+        ureq::Error::StatusCode(401 | 403) => format!("{app} sign-in expired: open {app} to refresh it"),
+        ureq::Error::StatusCode(c) => format!("{app} usage API error ({c})"),
+        _ => format!("Couldn't reach {app}'s usage API"),
+    })?
+    .body_mut()
+    .read_json()
+    .map_err(|_| format!("Unexpected {app} usage response"))
+}
+
+/// Cursor's plan: the token the Cursor app keeps in state.vscdb, sent as the session cookie
+/// cursor.com's dashboard uses. Never refreshed here (Cursor renews it while it runs).
+fn cursor() -> Result<Vec<Meter>, String> {
+    let no = || "Cursor isn't signed in on this PC: sign in in the Cursor app".to_string();
+    let db = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Cursor\User\globalStorage\state.vscdb");
+    let token = vscdb_get(&db, "cursorAuth/accessToken").ok_or_else(no)?;
+    let token = token.trim_matches('"');
+    let claims = jwt_claims(token).ok_or_else(no)?;
+    if claims["exp"].as_f64().is_some_and(|e| e * 1000.0 < now_ms() + 60_000.0) {
+        return Err("Cursor sign-in expired: open Cursor to refresh it".into());
+    }
+    // `sub` is "auth0|user_…": the cookie wants the last part.
+    let user = claims["sub"].as_str().and_then(|s| s.rsplit('|').next()).ok_or_else(no)?;
+    let cookie = format!("WorkosCursorSessionToken={user}%3A%3A{token}");
+    let body = signed_json(ureq::get("https://cursor.com/api/usage-summary").header("Cookie", &cookie).header("Accept", "application/json").call(), "Cursor")?;
+    let m = cursor_meters(&body);
+    if m.is_empty() { Err("Cursor reported no plan usage".into()) } else { Ok(m) }
+}
+
+/// usage-summary → meters: the "Total" headline (`totalPercentUsed`, else used / limit in cents),
+/// then Auto and API; all reset at the end of the billing cycle. Percent fields are already 0–100.
+fn cursor_meters(body: &Value) -> Vec<Meter> {
+    let resets = body["billingCycleEnd"].as_str().and_then(parse_time);
+    let plan = &body["individualUsage"]["plan"];
+    let ratio = || {
+        let (u, l) = (plan["used"].as_f64()?, plan["limit"].as_f64()?);
+        (l > 0.0).then(|| u / l * 100.0)
+    };
+    let all = [
+        ("cursor_plan", "Plan", plan["totalPercentUsed"].as_f64().or_else(ratio)),
+        ("cursor_auto", "Auto", plan["autoPercentUsed"].as_f64()),
+        ("cursor_api", "API", plan["apiPercentUsed"].as_f64()),
+    ];
+    all.into_iter().filter_map(|(id, label, v)| Some(pct(id, label, v?.clamp(0.0, 100.0), resets))).collect()
+}
+
+/// Antigravity's quota: the Google sign-in it keeps in Credential Manager ("gemini:antigravity"),
+/// against the Cloud Code quota API. Never refreshed here: Antigravity renews the token while it
+/// runs, so this works while it's open (and for about an hour after).
+fn antigravity() -> Result<Vec<Meter>, String> {
+    let no = || "Antigravity isn't signed in on this PC".to_string();
+    let c: Value = serde_json::from_str(&cred_read("gemini:antigravity").ok_or_else(no)?).map_err(|_| no())?;
+    let token = c["token"]["access_token"].as_str().ok_or_else(no)?;
+    if c["token"]["expiry"].as_str().and_then(parse_time).is_some_and(|t| t < now_ms() + 60_000.0) {
+        return Err("Antigravity sign-in expired: open Antigravity to refresh it".into());
+    }
+    let auth = format!("Bearer {token}");
+    let post = |url: &str, body: Value| signed_json(ureq::post(url).header("Authorization", &auth).header("User-Agent", "antigravity/hub/2.9.1 windows/amd64").send_json(body), "Antigravity");
+    let meta = json!({ "ideType": "ANTIGRAVITY", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI" });
+    let lc = post("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist", json!({ "metadata": meta }))?;
+    let p = &lc["cloudaicompanionProject"];
+    let body = p.as_str().or(p["id"].as_str()).map_or(json!({}), |id| json!({ "project": id }));
+    if let Ok(q) = post("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary", body.clone()) {
+        let m = antigravity_summary(&q);
+        if !m.is_empty() {
+            return Ok(m);
+        }
+    }
+    let m = antigravity_buckets(&post("https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", body)?);
+    if m.is_empty() { Err("Antigravity reported no limits".into()) } else { Ok(m) }
+}
+
+/// ISO-8601 or epoch seconds.
+fn reset_of(v: &Value) -> Option<f64> {
+    v.as_str().and_then(parse_time).or_else(|| v.as_f64().map(|s| s * 1000.0))
+}
+
+/// retrieveUserQuotaSummary: groups ("Gemini Models", "Claude and GPT models") of buckets
+/// (5 h, weekly), each with `remaining.remainingFraction`.
+fn antigravity_summary(q: &Value) -> Vec<Meter> {
+    let mut m = Vec::new();
+    for g in q["groups"].as_array().into_iter().flatten() {
+        for b in g["buckets"].as_array().into_iter().flatten() {
+            let Some(f) = b["remaining"]["remainingFraction"].as_f64().filter(|_| b["disabled"].as_bool() != Some(true)) else { continue };
+            let what = b["displayName"].as_str().or(b["window"].as_str()).unwrap_or("");
+            let label = [g["displayName"].as_str().unwrap_or(""), what].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+            let id = b["bucketId"].as_str().unwrap_or(&label).to_owned();
+            m.push(pct(&id, &label, (100.0 - f * 100.0).clamp(0.0, 100.0), reset_of(&b["resetTime"])));
+        }
+    }
+    m
+}
+
+/// retrieveUserQuota: one bucket per model; the four most used.
+fn antigravity_buckets(q: &Value) -> Vec<Meter> {
+    let mut m: Vec<Meter> = q["buckets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| {
+            let id = b["modelId"].as_str()?;
+            Some(pct(id, id, (100.0 - b["remainingFraction"].as_f64()? * 100.0).clamp(0.0, 100.0), reset_of(&b["resetTime"])))
+        })
+        .collect();
+    m.sort_by(|a, b| b.percent.partial_cmp(&a.percent).unwrap_or(std::cmp::Ordering::Equal));
+    m.dedup_by(|a, b| a.id == b.id);
+    m.truncate(4);
+    m
+}
+
 // ---- Admin cost APIs. ----
 
 fn get_json(req: ureq::RequestBuilder<ureq::typestate::WithoutBody>) -> Result<Value, String> {
@@ -376,6 +547,24 @@ fn openai_cost() -> Result<Vec<Meter>, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_and_antigravity() {
+        let c = cursor_meters(&json!({"billingCycleEnd": "2026-12-01T00:00:00.000Z", "individualUsage": {"plan": {"used": 500, "limit": 2000, "autoPercentUsed": 12.5}}}));
+        assert_eq!(c.iter().map(|m| (m.id.as_str(), m.percent.unwrap())).collect::<Vec<_>>(), [("cursor_plan", 25.0), ("cursor_auto", 12.5)]);
+        assert!(c[0].resets.is_some());
+        let q = json!({"groups": [{"displayName": "Gemini Models", "buckets": [
+            {"bucketId": "g5", "displayName": "5 hours", "remaining": {"remainingFraction": 0.25}, "resetTime": "2026-11-28T18:00:00Z"},
+            {"bucketId": "off", "disabled": true, "remaining": {"remainingFraction": 1.0}}]}]});
+        let s = antigravity_summary(&q);
+        assert_eq!((s.len(), s[0].label.as_str(), s[0].percent), (1, "Gemini Models · 5 hours", Some(75.0)));
+        let jwt = format!("x.{}.y", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"sub":"auth0|user_1","exp":1}"#));
+        assert_eq!(jwt_claims(&jwt).unwrap()["sub"], "auth0|user_1");
+        // Windows' own SQLite answers (no such file: None, not a crash).
+        assert_eq!(vscdb_get(Path::new(r"C:\no\such.vscdb"), "k"), None);
+    }
+
     #[test]
     fn parse_time() {
         assert_eq!(super::parse_time("1970-01-01T00:00:00Z"), Some(0.0));

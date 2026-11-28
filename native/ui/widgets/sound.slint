@@ -103,6 +103,7 @@ component Slider inherits Rectangle {
         border-radius: 3px;
         background: #ffffff1f;
         Rectangle {
+            x: 0;
             width: 6px + (root.width - 12px) * root.value;
             border-radius: 3px;
             background: root.accent;
@@ -190,8 +191,11 @@ export component SoundPop inherits Rectangle {
     property <length> apps-y: d.n[9] * 1px;
     property <length> numw: d.n[10] * 1px;
     property <int> active: d.n[11];
-    // Master: 32 px round mute button, the slider, the percentage.
+    // Master: 32 px round mute button, the slider, the percentage. (Every sized child gets an
+    // x / y: a Rectangle centres the ones that have none.)
     Rectangle {
+        x: 0;
+        y: 0;
         width: 32px;
         height: 32px;
         border-radius: 16px;
@@ -300,6 +304,7 @@ export component SoundPop inherits Rectangle {
         y: apps-y + 9px + i * 36px;
         height: 30px;
         Rectangle {
+            x: 0;
             y: 1px;
             width: 28px;
             height: 28px;
@@ -317,6 +322,7 @@ export component SoundPop inherits Rectangle {
         }
         Text {
             x: 38px;
+            y: 0;
             width: root.width - 38px - 30px;
             height: 15px;
             text: d.s[1 + ndev + i];
@@ -328,6 +334,7 @@ export component SoundPop inherits Rectangle {
         }
         Text {
             x: root.width - 28px;
+            y: 0;
             width: 28px;
             height: 15px;
             text: Math.round(d.n[12 + 2 * i] * 100);

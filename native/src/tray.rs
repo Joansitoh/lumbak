@@ -108,6 +108,8 @@ struct Panel {
     right: i32,
     rect: RECT,
     hot: Option<usize>,
+    /// Not drawn yet: render it closed first, then animate open.
+    fresh: bool,
 }
 
 #[derive(Default)]
@@ -246,7 +248,7 @@ impl Tray {
 
     /// The panel is animating open or closed: the loop must keep drawing frames.
     pub fn animating(&self) -> bool {
-        self.closing.is_some() || self.panel.as_ref().is_some_and(|p| p.layer.win.has_active_animations())
+        self.closing.is_some() || self.panel.as_ref().is_some_and(|p| p.fresh || p.layer.win.has_active_animations())
     }
 
     /// After Slint's timers ran: what they and the mouse hook flagged, then draw the popups.
@@ -265,6 +267,9 @@ impl Tray {
         }
         if let Some(p) = &mut self.panel {
             p.layer.render();
+            if std::mem::take(&mut p.fresh) {
+                p.ui.set_open(true); // animates in
+            }
         }
         if self.closing.as_ref().is_some_and(|(_, t)| t.elapsed() >= PANEL_ANIM) {
             self.closing = None;
@@ -593,9 +598,8 @@ impl Tray {
         ui.set_icons(model.clone().into());
         ui.set_tip(DEFAULT_TIP.into());
         let layer = Layered::new(win);
-        ui.set_open(true); // animates in
         self.closing = None;
-        self.panel = Some(Panel { ui, layer, model, list: self.panel_ids(), ctx, right, rect: RECT::default(), hot: None });
+        self.panel = Some(Panel { ui, layer, model, list: self.panel_ids(), ctx, right, rect: RECT::default(), hot: None, fresh: true });
         self.place_panel();
         self.fill_panel();
         if let Some(p) = &self.panel {

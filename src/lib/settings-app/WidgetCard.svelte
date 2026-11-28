@@ -11,6 +11,7 @@
     w,
     open,
     dragging,
+    dy = 0,
     ontoggle,
     onremove,
     ongrab,
@@ -19,6 +20,8 @@
     w: WidgetInstance;
     open: boolean;
     dragging: boolean;
+    /** Follows the pointer while dragged (px). */
+    dy?: number;
     ontoggle: () => void;
     onremove: () => void;
     ongrab: (e: PointerEvent) => void;
@@ -26,7 +29,7 @@
   } = $props();
 
   const def = $derived(widgetDef(w.type));
-  const PREVIEW_ICON = 30;
+  const PREVIEW_ICON = 26;
 
   // "Together with": the other bubble cards this widget can share, by the names inside them.
   const nameOf = (x: WidgetInstance) => t(widgetDef(x.type)?.nameKey ?? x.type);
@@ -49,7 +52,7 @@
 </script>
 
 {#if def}
-  <div class="card" class:open class:dragging>
+  <div class="card" class:open class:dragging style:translate="0 {dy}px">
     <div class="head">
       <button
         class="grip"
@@ -70,7 +73,7 @@
         <span class="icon">{@html def.icon}</span>
         <span class="text">
           <b>{t(def.nameKey)}</b>
-          <small>{t(w.place === "dock" ? "app.widgets.inDock" : w.place === "tray" ? "app.widgets.inTray" : "app.widgets.bubble")}</small>
+          <small>{t(def.descKey)}</small>
         </span>
       </button>
 
@@ -118,31 +121,34 @@
 {/if}
 
 <style>
+  /* A row of a section box (Widgets.svelte draws the frame). */
   .card {
-    border-radius: 14px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+    border-radius: 13px;
     transition:
-      border-color 0.2s ease-out,
+      background 0.2s ease-out,
       box-shadow 0.2s ease-out,
-      scale 0.2s ease-out;
-  }
-  .card.open {
-    border-color: rgb(255 255 255 / 0.12);
+      scale 0.2s ease-out,
+      translate 0.2s ease-out;
   }
   .card.dragging {
     position: relative;
     z-index: 2;
-    scale: 1.015;
-    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+    scale: 1.02;
+    cursor: grabbing;
+    transition:
+      background 0.2s ease-out,
+      box-shadow 0.2s ease-out,
+      scale 0.2s ease-out;
+    background: #26272d;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+      0 12px 32px rgb(0 0 0 / 0.45);
   }
   .head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 10px 10px 6px;
+    gap: 8px;
+    padding: 6px 10px 6px 6px;
   }
   .grip {
     display: grid;
@@ -174,7 +180,7 @@
     align-items: center;
     flex: none;
     max-width: 46%;
-    height: 46px;
+    height: 40px;
     padding: 0 10px;
     overflow: hidden;
     border-radius: 16px;
@@ -216,14 +222,16 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
+    width: 30px;
+    height: 30px;
     flex: none;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--accent);
   }
   .icon :global(svg) {
-    width: 100%;
-    height: 100%;
+    width: 17px;
+    height: 17px;
   }
   .text {
     flex: 1;
@@ -238,8 +246,11 @@
     white-space: nowrap;
   }
   .text small {
+    overflow: hidden;
     font-size: 12px;
     color: var(--text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .chev {
     display: grid;

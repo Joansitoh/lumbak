@@ -1,40 +1,67 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  // The user's widgets, grouped the way the dock shows them: a map of the bubbles (drag to
+  // reorder), then bubbles (one box per card, in dock order), inside the dock, and in the tray.
+  import { flushSync, tick } from "svelte";
   import { flip } from "svelte/animate";
   import { fade, fly, slide } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import { Button } from "$lib/ui";
-  import { newWidget, widgetDef } from "$lib/widgets";
-  import type { WidgetInstance } from "$lib/widgets/types";
+  import { bubbleKeys, cardKey, joinCard, moveBubble, newWidget, widgetDef } from "$lib/widgets";
+  import type { Place, WidgetInstance } from "$lib/widgets/types";
+  import DockMap from "./DockMap.svelte";
   import Gallery from "./Gallery.svelte";
   import Icon from "./Icon.svelte";
+  import Search, { fold } from "./Search.svelte";
   import WidgetCard from "./WidgetCard.svelte";
   import { cfg, focus, ms } from "./state.svelte";
+
+  const SEARCH_FROM = 6; // the search box shows up from this many widgets
 
   let open = $state<string | null>(null);
   let gallery = $state(false);
   let dragId = $state<string | null>(null);
+  let dragDy = $state(0); // the dragged row follows the pointer by this much
   let removed = $state<{ w: WidgetInstance; at: number } | null>(null);
   let undoTimer: ReturnType<typeof setTimeout>;
   let list = $state<HTMLElement>();
+  let query = $state("");
 
   // "Configure widget…" from the dock: open that card and bring it into view.
   $effect(() => {
     const id = focus.widget;
     if (!id) return;
     focus.widget = null;
-    open = id;
-    tick().then(() => cardOf(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    show(id);
   });
 
   const indexOf = (id: string) => cfg.widgets.findIndex((w) => w.id === id);
   const cardOf = (id: string) => list?.querySelector<HTMLElement>(`[data-id="${id}"]`);
+  const matches = (w: WidgetInstance) => {
+    const def = widgetDef(w.type);
+    return !query.trim() || fold(def ? `${t(def.nameKey)} ${t(def.descKey)}` : w.type).includes(fold(query.trim()));
+  };
+  const at = (p: Place) => cfg.widgets.filter((w) => w.place === p);
+  const inCard = (k: string) => cfg.widgets.filter((w) => w.place === "bubble" && cardKey(w) === k);
+  /** The widgets `w` is reordered among: its card, or its row (dock / tray). */
+  const peers = (w: WidgetInstance) => (w.place === "bubble" ? inCard(cardKey(w)) : at(w.place));
 
-  function add(type: string) {
+  const keys = $derived(bubbleKeys(cfg));
+  const cards = $derived(keys.filter((k) => k.startsWith("w:") || k.startsWith("g:")));
+
+  async function show(id: string) {
+    open = id;
+    await tick();
+    cardOf(id)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function add(type: string, place: Place, mate?: WidgetInstance) {
     const w = newWidget(type);
+    w.place = place;
     cfg.widgets.push(w);
-    open = w.id;
+    if (mate) joinCard(cfg, cfg.widgets[cfg.widgets.length - 1], mate);
     gallery = false;
+    query = "";
+    show(w.id);
   }
 
   function remove(id: string) {
@@ -51,12 +78,14 @@
     removed = null;
   }
 
+  // Swap with the neighbour among its peers (they need not be next to each other in the list).
   function move(id: string, delta: number) {
-    const from = indexOf(id);
-    const to = from + delta;
-    if (to < 0 || to >= cfg.widgets.length) return;
-    const [w] = cfg.widgets.splice(from, 1);
-    cfg.widgets.splice(to, 0, w);
+    const w = cfg.widgets[indexOf(id)];
+    const p = peers(w);
+    const other = p[p.indexOf(w) + delta];
+    if (!other) return;
+    const [i, j] = [indexOf(id), indexOf(other.id)];
+    [cfg.widgets[i], cfg.widgets[j]] = [other, w];
   }
 
   // Keyboard reorder: the moved card's DOM node is re-inserted, so give its handle focus back.
@@ -66,25 +95,29 @@
     cardOf(id)?.querySelector("button")?.focus();
   }
 
-  // Pointer reorder: swap with a neighbour once the pointer passes its middle. Neighbours are
-  // mid-flip right after a swap, which keeps this from bouncing back.
+  // Pointer reorder: the row follows the pointer and swaps with a neighbour once its middle
+  // passes the neighbour's. Measured with offsetTop (layout, not the flip transforms).
   // Listens on window, not the handle: a swap re-inserts the card's DOM node, which drops pointer
   // capture, so the handle stopped getting moves and the pointerup (drag stuck "selected").
   function grab(e: PointerEvent, id: string) {
     if (e.button !== 0 || dragId) return;
     e.preventDefault(); // no text selection while dragging
     dragId = id;
-    const mid = (i: number) => {
-      const r = cardOf(cfg.widgets[i].id)!.getBoundingClientRect();
-      return r.top + r.height / 2;
-    };
+    dragDy = 0;
+    const el = (x: string) => cardOf(x)!;
+    const [y0, top0] = [e.clientY, el(id).offsetTop];
+    const mid = (x: string) => el(x).offsetTop + el(x).offsetHeight / 2;
     const onmove = (ev: PointerEvent) => {
-      const i = indexOf(id);
-      if (i > 0 && ev.clientY < mid(i - 1)) move(id, -1);
-      else if (i < cfg.widgets.length - 1 && ev.clientY > mid(i + 1)) move(id, 1);
+      const p = peers(cfg.widgets[indexOf(id)]).filter(matches);
+      const i = p.findIndex((x) => x.id === id);
+      const center = top0 + ev.clientY - y0 + el(id).offsetHeight / 2;
+      if (i > 0 && center < mid(p[i - 1].id)) flushSync(() => move(id, -1));
+      else if (i < p.length - 1 && center > mid(p[i + 1].id)) flushSync(() => move(id, 1));
+      dragDy = ev.clientY - y0 - (el(id).offsetTop - top0);
     };
     const end = () => {
       dragId = null;
+      dragDy = 0;
       removeEventListener("pointermove", onmove);
       removeEventListener("pointerup", end);
       removeEventListener("pointercancel", end);
@@ -97,30 +130,83 @@
   }
 </script>
 
+{#snippet rows(ws: WidgetInstance[])}
+  {#each ws.filter(matches) as w (w.id)}
+    <!-- The dragged row doesn't flip: it is already where the pointer is. -->
+    <div class="row" data-id={w.id} animate:flip={{ duration: dragId === w.id ? 0 : ms(200) }} transition:slide={{ duration: ms(200) }}>
+      <WidgetCard
+        {w}
+        open={open === w.id}
+        dragging={dragId === w.id}
+        dy={dragId === w.id ? dragDy : 0}
+        ontoggle={() => (open = open === w.id ? null : w.id)}
+        onremove={() => remove(w.id)}
+        ongrab={(e) => grab(e, w.id)}
+        onkeymove={(d) => keyMove(w.id, d)}
+      />
+    </div>
+  {/each}
+{/snippet}
+
 {#if gallery}
   <Gallery onadd={add} onclose={() => (gallery = false)} />
 {:else if cfg.widgets.length}
   <!-- Slides back in from the side the "add" view left through. -->
   <div in:fly={{ x: -24, duration: ms(220) }}>
-  <div class="toolbar">
-    <span>{t("app.widgets.reorder")}</span>
-    <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
-  </div>
-  <div class="list" bind:this={list}>
-    {#each cfg.widgets as w (w.id)}
-      <div data-id={w.id} animate:flip={{ duration: ms(200) }} transition:slide={{ duration: ms(200) }}>
-        <WidgetCard
-          {w}
-          open={open === w.id}
-          dragging={dragId === w.id}
-          ontoggle={() => (open = open === w.id ? null : w.id)}
-          onremove={() => remove(w.id)}
-          ongrab={(e) => grab(e, w.id)}
-          onkeymove={(d) => keyMove(w.id, d)}
-        />
-      </div>
-    {/each}
-  </div>
+    <div class="toolbar">
+      {#if cfg.widgets.length >= SEARCH_FROM}<Search bind:value={query} placeholder={t("app.widgets.searchMine")} />{/if}
+      <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
+    </div>
+
+    <DockMap active={open} onpick={show} />
+
+    <div bind:this={list}>
+      {#if cards.some((k) => inCard(k).some(matches))}
+        <section>
+          <h2>{t("app.widgets.sec.bubble")}<span>· {cards.length}</span></h2>
+          {#each cards.filter((k) => inCard(k).some(matches)) as k (k)}
+              {@const i = keys.indexOf(k)}
+              {@const n = cards.indexOf(k)}
+              <div class="group" animate:flip={{ duration: ms(200) }}>
+                <div class="gh">
+                  {t("app.widgets.bubbleN", { n: n + 1 })} · {t(i < keys.indexOf("main") ? "app.widgets.leftOf" : "app.widgets.rightOf")}
+                  <span class="moves">
+                    <button aria-label={t("app.widgets.moveLeft")} title={t("app.widgets.moveLeft")} disabled={i === 0} onclick={() => moveBubble(cfg, k, -1)}>
+                      <span class="l"><Icon name="chevron" size={13} stroke={2.2} /></span>
+                    </button>
+                    <button aria-label={t("app.widgets.moveRight")} title={t("app.widgets.moveRight")} disabled={i === keys.length - 1} onclick={() => moveBubble(cfg, k, 1)}>
+                      <span class="r"><Icon name="chevron" size={13} stroke={2.2} /></span>
+                    </button>
+                  </span>
+                </div>
+                {@render rows(inCard(k))}
+              </div>
+          {/each}
+        </section>
+      {/if}
+
+      {#if !query.trim() || at("dock").some(matches)}
+        <section>
+          <h2>{t("app.widgets.sec.dock")}<span>· {at("dock").length}</span></h2>
+          {#if at("dock").length}
+            <div class="group">{@render rows(at("dock"))}</div>
+          {:else}
+            <p class="hint">{t("app.widgets.sec.dockEmpty")}</p>
+          {/if}
+        </section>
+      {/if}
+
+      {#if at("tray").some(matches)}
+        <section>
+          <h2>{t("app.widgets.sec.tray")}<span>· {at("tray").length}</span></h2>
+          <div class="group">{@render rows(at("tray"))}</div>
+        </section>
+      {/if}
+
+      {#if !cfg.widgets.some(matches)}
+        <p class="hint none">{t("app.widgets.noMatch", { q: query })}</p>
+      {/if}
+    </div>
   </div>
 {:else}
   <div class="empty" in:fade={{ duration: ms(200) }}>
@@ -141,24 +227,99 @@
   </div>
 {/if}
 
-
 <style>
   .toolbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    justify-content: flex-end;
+    gap: 10px;
     margin-bottom: 12px;
+  }
+  section {
+    margin-bottom: 16px;
+  }
+  section h2 {
+    display: flex;
+    gap: 6px;
+    margin: 0 2px 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  section h2 span {
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text-3);
+  }
+  .group {
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  }
+  .group + .group {
+    margin-top: 8px;
+  }
+  .gh {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 0 14px;
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+  .moves {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .moves button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .moves button:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.07);
+    color: var(--text);
+  }
+  .moves button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .moves button:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .l,
+  .r {
+    display: grid;
+    rotate: 90deg;
+  }
+  .r {
+    rotate: -90deg;
+  }
+  .row + .row {
+    border-top: 1px solid var(--line);
+  }
+  .hint {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px dashed rgb(255 255 255 / 0.12);
     font-size: 12px;
     color: var(--text-3);
   }
-  .list {
-    display: flex;
-    flex-direction: column;
-  }
-  /* Spacing as padding, so the slide transition collapses it too. */
-  .list > div {
-    padding-bottom: 10px;
+  .none {
+    text-align: center;
   }
   .empty {
     display: flex;

@@ -24,6 +24,7 @@ export const ai: WidgetDef<AiOpts> = {
   type: "ai",
   nameKey: "ai.name",
   descKey: "ai.desc",
+  category: "ai",
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/><path d="M12 7.5a4.5 4.5 0 1 1-4.5 4.5" opacity=".6"/><path d="M4.5 4.5l2 2M3 9h2.2M9 3v2.2"/></svg>`,
   defaults,
   migrate(o: any): AiOpts {

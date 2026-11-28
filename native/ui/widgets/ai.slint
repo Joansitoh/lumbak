@@ -1,12 +1,12 @@
 // P5 ai widget (src/lib/widgets/ai/View.svelte): plan usage per provider as rings / bars /
 // compact / minimal; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
 //   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal), providers, font px, ring px,
-//              then per provider (9 each): x, w, a shown %, a used %, b shown %, b used %, text w,
-//              value w, bad]   (-1 = no such meter)
+//              then per provider (10 each): x, w, a shown %, a used %, b shown %, b used %, text w,
+//              value w, bad, logo (Logo.k)]   (-1 = no such meter)
 //         s = per provider (4 each): [name, value, dim text, second value (bars)]  ("" = not drawn)
-//   pop:  n = [items, then per item (5 each): kind, y, h, shown %, used %]
-//         s = per item (2 each): [text, value]
-//         kinds: 0 provider name, 1 error, 2 muted, 3 meter with %, 4 meter amount, 5 reset line
+//   pop:  n = [items, then per item (5 each): kind, y, h, a, b]   s = per item (2 each): [text, value]
+//         kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line, 4 label + value,
+//                5 bar (a shown %, b used %), 6 reset line
 import { WData } from "card.slint";
 
 // Used % → colour: accent < 60, amber < 85, red.
@@ -14,6 +14,21 @@ global Meter {
     pure public function pc(used: float, accent: color) -> color {
         return used >= 85 ? #ff5a5f : used >= 60 ? #f5b301 : accent;
     }
+}
+
+// Provider marks (simple-icons, 24×24), as paths so they stay sharp at any scale.
+// k: 1 Claude (its orange), 2 OpenAI / Codex, 3 Anthropic, 4 Cursor (in `mono`), 5 Antigravity
+// (Google's colours across its arch; lobe-icons), 0 none.
+component Logo inherits Rectangle {
+    in property <int> k;
+    in property <length> size;
+    in property <color> mono;
+    width: k == 0 ? 0 : size;
+    if k == 1: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: #d97757; commands: "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"; }
+    if k == 2: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: root.mono; commands: "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"; }
+    if k == 3: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: root.mono; commands: "M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z"; }
+    if k == 4: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: root.mono; fill-rule: evenodd; commands: "M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z"; }
+    if k == 5: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: @linear-gradient(90deg, #3186ff 0%, #00b95c 38%, #fbbc04 66%, #fc413d 100%); commands: "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"; }
 }
 
 // Progress ring, tweened like Ring.svelte.
@@ -77,7 +92,7 @@ component Prov inherits Rectangle {
     property <int> fmt: d.n[0];
     property <length> fs: d.n[2] * 1px;
     property <length> rs: d.n[3] * 1px;
-    property <int> b: 4 + i * 9;
+    property <int> b: 4 + i * 10;
     property <int> sb: i * 4;
     property <float> au: d.n[b + 3];
     property <float> bu: d.n[b + 5];
@@ -88,6 +103,8 @@ component Prov inherits Rectangle {
     property <string> dim: d.s[sb + 2];
     property <string> v2: d.s[sb + 3];
     property <color> track: fg.with-alpha(0.22);
+    property <int> lk: d.n[b + 9];
+    property <length> lg: Math.round(fs / 1px) * 1px;
     opacity: d.n[b + 8] > 0 ? 0.6 : 1;
     animate opacity { duration: 300ms; }
 
@@ -113,17 +130,16 @@ component Prov inherits Rectangle {
             tint: Meter.pc(bu, accent);
             track: root.track;
         }
-        if name != "": Text {
+        HorizontalLayout {
             x: au >= 0 ? rs + 7px : 0;
             y: root.height / 2 - fs * 1.2;
             height: fs * 1.2;
-            text: name;
-            font-size: fs;
-            font-weight: 600;
-            color: fg;
-            vertical-alignment: center;
+            spacing: 4px;
+            alignment: start;
+            Logo { k: lk; size: lg; mono: fg; }
+            if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
         }
-        if name != "": Text {
+        Text {
             x: au >= 0 ? rs + 7px : 0;
             y: root.height / 2;
             height: fs * 1.2;
@@ -132,7 +148,7 @@ component Prov inherits Rectangle {
             color: fg;
             vertical-alignment: center;
         }
-        if name != "" && dim != "": Text {
+        if dim != "": Text {
             x: (au >= 0 ? rs + 7px : 0px) + vw;
             y: root.height / 2;
             height: fs * 1.2;
@@ -149,7 +165,12 @@ component Prov inherits Rectangle {
         property <length> bw: icon * 1.3;
         alignment: center;
         spacing: 2px;
-        if name != "": Text { text: name; font-size: f2; font-weight: 600; color: fg; }
+        if name != "" || lk > 0: HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Logo { k: lk; size: lg; mono: fg; }
+            if name != "": Text { text: name; font-size: f2; font-weight: 600; color: fg; vertical-alignment: center; }
+        }
         if au >= 0: HorizontalLayout {
             spacing: 6px;
             Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 2]; tint: Meter.pc(au, accent); track: root.track; } }
@@ -180,7 +201,12 @@ component Prov inherits Rectangle {
             width: tw;
             alignment: center;
             Text { text: v1; font-size: fs * 1.35; font-weight: 600; color: fg; }
-            if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; }
+            if dim != "" || lk > 0: HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                Logo { k: lk; size: lg; mono: fg; opacity: 0.8; }
+                if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; vertical-alignment: center; }
+            }
         }
     }
 
@@ -199,6 +225,7 @@ component Prov inherits Rectangle {
             width: tw;
             spacing: 5px;
             alignment: start;
+            if lk > 0: Logo { k: lk; size: lg; mono: fg; }
             if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
             Text { text: v1; font-size: fs; color: fg; vertical-alignment: center; }
             if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; vertical-alignment: center; }
@@ -223,8 +250,8 @@ export component AiView inherits Rectangle {
         vertical-alignment: center;
     }
     for i in cnt: Prov {
-        x: d.n[4 + i * 9] * 1px;
-        width: d.n[5 + i * 9] * 1px;
+        x: d.n[4 + i * 10] * 1px;
+        width: d.n[5 + i * 10] * 1px;
         height: root.height;
         d: root.d;
         i: i;
@@ -234,6 +261,8 @@ export component AiView inherits Rectangle {
     }
 }
 
+// Providers one after another with a divider (widgets/ai.rs `Items`); every child gets an x (a
+// Rectangle centres children that have none).
 export component AiPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
@@ -241,25 +270,45 @@ export component AiPop inherits Rectangle {
     for i in cnt: Rectangle {
         property <int> b: 1 + i * 5;
         property <int> k: d.n[b];
-        property <float> used: d.n[b + 4];
+        x: 0;
         y: d.n[b + 1] * 1px;
         height: d.n[b + 2] * 1px;
         width: root.width;
-        if k == 0: Text { width: parent.width; height: parent.height; text: d.s[i * 2]; color: #ffffff; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-        if k == 1: Text { width: parent.width; height: parent.height; text: d.s[i * 2]; color: #ffb4b4; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
-        if k == 2: Text { width: parent.width; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; vertical-alignment: center; }
-        if k == 3 || k == 4: Text { width: 96px; height: parent.height; text: d.s[i * 2]; color: #ffffffcc; font-size: 12px; vertical-alignment: center; overflow: elide; }
-        if k == 3: Bar {
-            x: 104px;
-            y: (parent.height - self.height) / 2;
-            width: root.width - 104px - 8px - 36px;
+        if k == 0: Rectangle { x: 0; width: parent.width; height: 1px; background: #ffffff1a; }
+        if k == 1: Logo { x: 0; width: 15px; height: parent.height; k: d.n[b + 3]; size: 15px; mono: #ffffff; }
+        if k == 1: Text {
+            x: d.n[b + 3] > 0 ? 22px : 0;
+            width: root.width - self.x;
+            height: parent.height;
+            text: d.s[i * 2];
+            color: #ffffff;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if k == 2: Rectangle {
+            x: 0;
+            y: 0;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: #ffffff1a;
+            Text { x: 0; width: parent.width; height: parent.height; text: "!"; color: #ffffffb3; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        if k == 2: Text { x: 21px; width: root.width - 21px; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
+        if k == 3: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; vertical-alignment: center; }
+        if k == 4: Text { x: 0; width: root.width - 80px; height: parent.height; text: d.s[i * 2]; color: #ffffffbf; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        if k == 4: Text { x: root.width - 70px; width: 70px; height: parent.height; text: d.s[i * 2 + 1]; color: #ffffff; font-size: 12px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 5: Bar {
+            x: 0;
+            y: 0;
+            width: root.width;
             bh: 5px;
             value: d.n[b + 3];
-            tint: Meter.pc(used, accent);
-            track: #ffffff29;
+            tint: Meter.pc(d.n[b + 4], accent);
+            track: #ffffff1f;
         }
-        if k == 3: Text { x: root.width - 36px; width: 36px; height: parent.height; text: d.s[i * 2 + 1]; color: #ffffff; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
-        if k == 4: Text { x: 104px; width: root.width - 104px; height: parent.height; text: d.s[i * 2 + 1]; color: #ffffff; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
-        if k == 5: Text { x: 104px; width: root.width - 104px; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; vertical-alignment: center; }
+        if k == 6: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: #ffffff73; font-size: 11px; vertical-alignment: center; }
     }
 }
