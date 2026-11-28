@@ -356,11 +356,14 @@ impl App {
     }
 }
 
-/// Open the Settings process on `section` ("look", "dock", "widgets"), at a widget.
-// ponytail: P7 wires this (launch the Tauri exe with --settings). The context menus (menu.rs
-// `Cmd::Settings`) also send here every item that would write settings.json, which the dock never
-// does; until then nothing happens.
-pub fn open_settings(_section: &str, _widget: Option<&str>) {}
+/// Open the Settings process on `section` ("look", "dock", "widgets"), at a widget. The context
+/// menus (menu.rs `Cmd::Settings`) also send here every item that would write settings.json,
+/// which only the Settings process does.
+// ponytail: those items open the right page rather than applying the change in one click; pass
+// the change itself (e.g. `--set spread=true`) if that turns out to matter.
+pub fn open_settings(section: &str, widget: Option<&str>) {
+    crate::settings_proc::open_settings_at(Some(section), widget);
+}
 
 /// Largest icon a dock can show, physical px: what to extract.
 fn icon_px(s: &Settings, scale: f32) -> i32 {

@@ -21,10 +21,9 @@ core/                      crate lumbak-core: backend sin UI (lo usan native/ y 
   src/taskbar.rs           ocultar/restaurar la barra, appbar reserve/unreserve, APPBAR_MSG
   src/tray.rs              Shell_TrayWnd propio (icons, clicks, bypass, start/stop)
   src/{media,sound,audio,system,wallpaper,weather,ai,secrets,autostart,watch}.rs
-src-tauri/                 app Tauri (futuro proceso de Ajustes), depende de lumbak-core
-  src/adapter.rs           TauriSink (Event → app.emit/emit_to, Fullscreen → webview_visible+ShowWindow),
-                           webview_visible, wrappers #[tauri::command] (mismos nombres/args que antes)
-  src/lib.rs, menu.rs, preview.rs   lo específico de Tauri (sin cambios de lógica)
+src-tauri/                 proceso de Ajustes (P7): lumbak-settings.exe, depende de lumbak-core
+  src/adapter.rs           TauriSink (Event → app.emit/emit_to), wrappers #[tauri::command] que usa Ajustes
+  src/lib.rs               ventana de Ajustes, instancia única, settings_get/settings_save, migración
 native/                    el dock
   ui/dock.slint            componente DockUi (burbuja, tiles, puntos, zona de hover)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
@@ -135,7 +134,14 @@ Hecho (P6):
 
 ### P7 — Proceso de Ajustes (`src-tauri/`, `src/lib/settings.ts`, `src/lib/settings-app/`)
 Hecho por P1: el modelo Rust (`core/src/settings.rs`) con los mismos nombres JSON y defaults, `settings::save` atómico, el watcher en el dock y `Event::Settings` aplicado en vivo (geometría, appbar, estilo, widgets).
-Por hacer: que la app de Ajustes lea y escriba `%APPDATA%\lumbak\settings.json` (un comando Tauri con `lumbak_core::settings::{get, save}`); migración desde `localStorage` en el primer arranque (settings → settings.json; pins/layout/trayPins/trayOrder/chevronAt → state.json); `lumbak-native` abre Ajustes lanzando el exe de Tauri con `--settings [section]` (añade `fn open_settings` en native, p. ej. en `app.rs`); que Ajustes no cree docks ni oculte la barra con `--settings`; el icono propio de lumbak en el área de notificación para el dock nativo (clic → Ajustes, menú → Salir = `PostQuitMessage`); instancia única del dock (mutex con nombre). Si un campo nuevo de `settings.ts` falta en `Settings`, añádelo.
+Hecho por P7:
+- `lumbak-settings.exe` (paquete `lumbak-settings`, `mainBinaryName`; identifier `xyz.lumbak.app` sin cambiar, para conservar el perfil WebView2 y su localStorage) solo abre la ventana de Ajustes: `--settings [section [widget]]`. Sin el flag también abre Ajustes. Sin docks, barra, tray, appbar ni hooks, y sale al cerrar la ventana. Instancia única con `tauri-plugin-single-instance`: un segundo arranque enfoca la ventana y cambia de sección (evento `settings-go`).
+- `settings_get(local)` / `settings_save(settings)`: lee con `settings::parse` (no `get()`, cuya caché quedaría vieja tras guardar) y guarda con `settings::save` (atómico). En TS: `fetchSettings(cfg)` en el `load` de `routes/settings/+page.ts` (antes de montar) y `saveSettings` con debounce de 120 ms, más el flush en `onCloseRequested`. Abrir Ajustes no reescribe el archivo.
+- Migración: si no existe `settings.json`, `settings_get` recibe el localStorage del webview (`settings`, `pins`, `layout`, `layout:<dock:x:y>`, `trayPins`, `trayOrder`, `chevronAt`) y escribe `settings.json` y `state.json`. Nunca sobrescribe un archivo que ya exista.
+- `quit` (botón "Salir de lumbak") manda `WM_CLOSE` a la ventana `lumbak-notify` del dock (sale limpio) y cierra Ajustes. El autostart apunta a `lumbak.exe`, junto a Ajustes: `autostart_get/set` reciben el exe.
+- native `settings_proc.rs`: `open_settings(section)` lanza Ajustes sin bloquear y con `AllowSetForegroundWindow(ASFW_ANY)`. Busca el exe junto al dock y, si no está, en `src-tauri/target/{release,debug}/` del repo. El exe de debug necesita `npm run dev`; uno autónomo sale de `npm run tauri build -- --no-bundle`. El icono propio va con `Shell_NotifyIcon` en los dos modos: en modo shell, `FindWindow` encuentra nuestro `Shell_TrayWnd` (en el mismo hilo) y el icono entra en nuestro modelo como el de cualquier app. Se vuelve a añadir con `TaskbarCreated`. Clic izquierdo → Ajustes; clic derecho → menú Win32 Ajustes / Salir (`PostQuitMessage`).
+- Instancia única del dock: el mutex `Local\lumbak-dock`, solo en modo shell (las `--dev-overlay` pueden convivir). Un segundo arranque abre Ajustes y sale; con `--autostart`, solo sale.
+- Pendiente: las rutas webview del dock antiguo (`/`, `menu`, `preview`, `peek`) se quedan como referencia de paridad, pero Tauri ya no las abre. Se pueden borrar tras P6.
 **Aceptación**: al cerrar Ajustes no queda ningún webview vivo. El dock aplica cualquier cambio en <200 ms. Un `settings.json` corrupto no tumba el dock (se usan los defaults).
 
 ### P8 — Instalador (`windows/hooks.nsi`, `INSTALLER.md`)

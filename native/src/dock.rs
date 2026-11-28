@@ -291,6 +291,8 @@ pub struct Dock {
     row_dx: f32,
     /// The tray has its own bubble (splitTray with something in it).
     tray_split: bool,
+    /// A context menu opened over the hovered tile: no name label until the pointer moves on.
+    no_label: bool,
     tray_in: bool,
     /// A drag that started on the tray row: it gets the pointer wherever it goes.
     tray_grab: bool,
@@ -359,6 +361,7 @@ impl Dock {
             tray_dx: 0.0,
             row_dx: 0.0,
             tray_split: false,
+            no_label: false,
             tray_in: false,
             tray_grab: false,
             wl: Vec::new(),
@@ -707,7 +710,7 @@ impl Dock {
         }
         self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
         let hov = match self.hovered {
-            Some(h) if self.pointer.is_some() && self.ts.drag.is_none() => h as i32,
+            Some(h) if self.pointer.is_some() && self.ts.drag.is_none() && !self.no_label => h as i32,
             _ => -1,
         };
         self.ui.set_hov(hov);
@@ -852,6 +855,7 @@ impl Dock {
                 let t = self.tile_at(px);
                 if t != self.hovered {
                     self.hovered = t;
+                    self.no_label = false;
                     return Some(Action::Hover(t.and_then(|t| t.checked_sub(1))));
                 }
                 // P5: on a widget card, or just off one.
@@ -877,6 +881,7 @@ impl Dock {
                     self.ui.set_whot(-1);
                     return Some(Action::Widget(None, WIn::Leave));
                 }
+                self.no_label = false;
                 if self.hovered.take().is_some() {
                     return Some(Action::Hover(None));
                 }
@@ -922,7 +927,12 @@ impl Dock {
                             false => Some(if t? == 0 { Action::Start } else { Action::Click(t? - 1) }),
                         };
                     }
-                    Button::Right => return self.menu_at(lx, ly).map(Action::Menu), // P6
+                    Button::Right => {
+                        // The menu opens over the tile: its name label would sit under it.
+                        self.no_label = true;
+                        self.moving = true;
+                        return self.menu_at(lx, ly).map(Action::Menu); // P6
+                    }
                     Button::Middle => {}
                 }
             }

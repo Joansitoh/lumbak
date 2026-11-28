@@ -1,4 +1,4 @@
-//! "Run at Windows startup": a value under HKCU\...\Run pointing at this exe with `--autostart`.
+//! "Run at Windows startup": a value under HKCU\...\Run pointing at the dock's exe with `--autostart`.
 //! Per-user, no admin. The NSIS uninstaller deletes the same value (windows/hooks.nsi).
 
 use std::{thread, time::Duration};
@@ -39,18 +39,18 @@ fn del_at(key: &str, name: &str) -> windows::core::Result<()> {
 }
 
 /// What the registry says, not a cached flag: false if the value is gone or points at another exe.
-pub fn autostart_get() -> bool {
-    std::env::current_exe().is_ok_and(|e| get_at(RUN, NAME).is_some_and(|v| v == cmd_for(&e)))
+pub fn autostart_get(exe: &std::path::Path) -> bool {
+    get_at(RUN, NAME).is_some_and(|v| v == cmd_for(exe))
 }
 
 /// Debug builds refuse: the dev exe path would be registered and vanish on the next clean.
-pub fn autostart_set(enabled: bool) -> Result<(), String> {
+/// `exe` is the dock (the Settings process sets it, not for itself).
+pub fn autostart_set(exe: &std::path::Path, enabled: bool) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("only in the installed app".into());
     }
     let r = if enabled {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        set_at(RUN, NAME, &cmd_for(&exe))
+        set_at(RUN, NAME, &cmd_for(exe))
     } else {
         del_at(RUN, NAME)
     };

@@ -1,7 +1,8 @@
 // The settings being edited, shared by every section. Mutate in place; the page saves it.
-import { loadSettings } from "$lib/settings";
+// Defaults until the settings route's load() patches in settings.json (before the page mounts).
+import { parseSettings } from "$lib/settings";
 
-export const cfg = $state(loadSettings());
+export const cfg = $state(parseSettings(null));
 
 /** Widget card to open (and scroll to) on the Widgets page: set from a dock's "Configure…". */
 export const focus = $state<{ widget: string | null }>({ widget: null });
