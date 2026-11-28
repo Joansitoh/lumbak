@@ -5,5 +5,5 @@
 //! `settings.peek`. Close when the pointer leaves both tile and popup (WM_MOUSELEAVE, no polling).
 use crate::apps::Apps;
 
-/// The pointer is over app tile `i` now (None: over no tile / left the dock).
-pub fn hover(_apps: &Apps, _i: Option<usize>) {}
+/// The pointer is over app tile `i` of dock `dock` (`apps.view(dock)[i]`) now (None: over no tile / left the dock).
+pub fn hover(_apps: &Apps, _dock: &str, _i: Option<usize>) {}

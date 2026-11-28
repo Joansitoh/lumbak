@@ -19,6 +19,7 @@ mod magnify;
 mod menu;
 mod platform;
 mod preview;
+mod tiles;
 mod tray;
 mod ui;
 mod widgets;

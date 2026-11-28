@@ -3,14 +3,8 @@
 // Extension points: P3 replaces the bubble's fill with the wallpaper glass (glass.rs feeds
 // `glass-image`), P2 adds Start / active-app marks / labels, P4 the tray row, P5 widget views.
 
-export struct Tile {
-    img: image,
-    // Left edge and size of the icon (magnified), window coords.
-    x: length,
-    size: length,
-    // Has windows (the dot under the icon).
-    running: bool,
-}
+import { Tile, TileView } from "apps.slint";
+export { Tile }
 
 export component DockUi inherits Window {
     background: transparent;
@@ -30,6 +24,16 @@ export component DockUi inherits Window {
     in property <image> glass-image; // P3: blurred wallpaper behind the bubble (empty = tint only)
     // Pointer over the dock: the hit area covers the whole window so magnified icons take clicks.
     in property <bool> hover;
+    // P2 (apps): row text / accent colours (P3's isLight will drive fg), the Start button, the
+    // separator after it, and the tile under the pointer (its name floats above it; -1 = none).
+    in property <color> fg: #ffffffeb;
+    in property <color> accent: #4f9dff;
+    in property <string> start-icon: "grid";
+    in property <image> start-image;
+    in property <color> start-color: #ffffffeb;
+    in property <length> sep-x;
+    in property <bool> sep-on;
+    in property <int> hov: -1;
 
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
@@ -62,21 +66,49 @@ export component DockUi inherits Window {
             background: @linear-gradient(180deg, #ffffff26 0%, #ffffff00 100%);
         }
     }
-    for t in tiles: Image {
-        x: t.x;
-        width: t.size;
-        height: t.size;
-        y: top ? bar-y + 12px : bar-y + bar-h - 12px - t.size;
-        source: t.img;
-        image-rendering: smooth;
+    // P2: separator after Start, the tiles (apps.slint) and the hovered tile's name.
+    if sep-on: Rectangle {
+        x: sep-x;
+        y: bar-y + bar-h / 2 - (bar-h - 14px) / 4;
+        width: 1px;
+        height: (bar-h - 14px) / 2;
+        background: fg.with-alpha(0.22);
     }
-    for t in tiles: Rectangle {
-        visible: t.running;
-        x: t.x + t.size / 2 - 2px;
-        y: top ? bar-y + 3px : bar-y + bar-h - 7px;
-        width: 4px;
-        height: 4px;
-        border-radius: 2px;
-        background: #ffffffcc;
+    for t in tiles: TileView {
+        t: t;
+        top: top;
+        bar-y: bar-y;
+        bar-h: bar-h;
+        fg: fg;
+        accent: accent;
+        start-icon: start-icon;
+        start-image: start-image;
+        start-color: start-color;
+    }
+    Rectangle {
+        property <Tile> h: hov >= 0 ? tiles[hov] : tiles[0];
+        width: min(label-text.preferred-width + 18px, 320px);
+        height: 24px;
+        x: clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);
+        y: top ? bar-y + 12px + h.size + 8px : bar-y + bar-h - 12px - h.size - 8px - self.height;
+        opacity: hov >= 0 ? 1 : 0;
+        animate opacity {
+            duration: 100ms;
+            delay: hov >= 0 ? 140ms : 0ms;
+        }
+        background: #161820e0;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: #ffffff1f;
+        label-text := Text {
+            x: 9px;
+            y: (parent.height - self.height) / 2;
+            width: parent.width - 18px;
+            text: h.name;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 500;
+            overflow: elide;
+        }
     }
 }

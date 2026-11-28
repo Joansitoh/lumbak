@@ -2189,7 +2189,9 @@ dependencies = [
 name = "lumbak-native"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "lumbak-core",
+ "png",
  "slint",
  "windows",
 ]

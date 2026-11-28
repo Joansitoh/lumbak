@@ -75,6 +75,7 @@ impl App {
         self.docks.clear(); // drops their appbars and fullscreen watches
         let mons = dock::monitors();
         let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
+        self.apps.set_docks(&mons); // P2
         self.apps.set_icon_px(icon_px(&self.settings, scale));
         for m in mons {
             let d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
@@ -95,12 +96,14 @@ impl App {
         }
         match e {
             // P2: the active-app mark.
-            Event::Foreground(h) => self.apps.active = h,
+            Event::Foreground(h) => {
+                if self.apps.set_active(h) {
+                    self.refresh_tiles();
+                }
+            }
             Event::Windows => {
                 if self.apps.refresh() {
-                    for d in &mut self.docks {
-                        d.set_tiles(&self.apps);
-                    }
+                    self.refresh_tiles();
                 }
             }
             Event::Fullscreen { dock, full } => {
@@ -110,6 +113,7 @@ impl App {
             }
             Event::Settings(s) => {
                 self.settings = s;
+                self.apps.set_settings(&self.settings); // P2
                 let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);
                 self.apps.set_icon_px(icon_px(&self.settings, scale));
                 self.widgets.sync(&self.settings);
@@ -143,12 +147,30 @@ impl App {
             _ => {
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
                 match d.on_msg(m) {
-                    Some(Action::Click(i)) => self.apps.click(i),
-                    Some(Action::Menu(i)) => menu::app_menu(&self.apps, i),
-                    Some(Action::Hover(i)) => preview::hover(&self.apps, i),
+                    // P2 (a click may move the active mark; a drag reorders live, saves on drop)
+                    Some(Action::Click(i)) => {
+                        if self.apps.click(&d.mon.key, i) {
+                            self.refresh_tiles();
+                        }
+                    }
+                    Some(Action::Start) => self.apps.start_click(),
+                    Some(Action::Reorder(from, to)) => {
+                        self.apps.reorder(&d.mon.key, from, to);
+                        d.set_tiles(&self.apps);
+                    }
+                    Some(Action::Drop) => self.apps.save(),
+                    Some(Action::Menu(i)) => menu::app_menu(&self.apps, &d.mon.key, i),
+                    Some(Action::Hover(i)) => preview::hover(&self.apps, &d.mon.key, i),
                     None => {}
                 }
             }
+        }
+    }
+
+    /// The apps changed (windows, active mark, icons): every dock updates its tiles.
+    fn refresh_tiles(&mut self) {
+        for d in &mut self.docks {
+            d.set_tiles(&self.apps);
         }
     }
 
@@ -228,6 +250,9 @@ pub fn run(mut app: App) {
             app.on_msg(h, m);
         }
         platform::drain(|e| app.on_event(e));
+        if app.apps.take_icons() {
+            app.refresh_tiles(); // P2: icons the worker finished
+        }
         if std::mem::take(&mut app.rebuild) {
             app.rebuild_docks();
         }
