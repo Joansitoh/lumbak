@@ -56,6 +56,9 @@ export component DockUi inherits Window {
     in property <length> sep-x;
     in property <bool> sep-on;
     in property <int> hov: -1;
+    // The tile the label names: the last hovered one, kept while the label fades out (or while
+    // the pointer crosses between two tiles), so it never falls back to another tile's name.
+    in property <int> lab: 0;
 
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
@@ -123,7 +126,7 @@ export component DockUi inherits Window {
         start-color: start-color;
     }
     Rectangle {
-        property <Tile> h: hov >= 0 ? tiles[hov] : tiles[0];
+        property <Tile> h: tiles[lab];
         width: min(label-text.preferred-width + 18px, 320px);
         height: 24px;
         x: clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);

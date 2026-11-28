@@ -615,10 +615,14 @@ impl Dock {
             }
         }
         self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
-        self.ui.set_hov(match self.hovered {
+        let hov = match self.hovered {
             Some(h) if self.pointer.is_some() && self.ts.drag.is_none() => h as i32,
             _ => -1,
-        });
+        };
+        self.ui.set_hov(hov);
+        if hov >= 0 && hov != self.ui.get_lab() {
+            self.ui.set_lab(hov);
+        }
         self.moving = moving;
         if !moving && self.pointer.is_none() {
             self.sizes.clear();
@@ -644,12 +648,24 @@ impl Dock {
         }
     }
 
-    /// App tile under logical x (its slot, gaps split between neighbours).
+    /// App tile under logical x: the nearest one, so the gap between two tiles belongs to them
+    /// (magnified tiles spread apart; a "no tile" there would flicker the label). Beyond the
+    /// row's ends, or across the wide gap to a split-off bubble, there is none.
     fn tile_at(&self, x: f32) -> Option<usize> {
-        (0..self.tiles.row_count()).find(|&i| {
-            let t = self.tiles.row_data(i).unwrap();
-            x >= t.x - GAP / 2.0 - 5.0 && x < t.x + t.size + GAP / 2.0 + 5.0
-        })
+        // Not over the in-row tray (it sits within reach of the last tile).
+        let tx = self.tray_x + self.tray_dx;
+        if self.tray_w > 0.0 && x >= tx - TRAY_GAP / 2.0 && x < tx + self.tray_w {
+            return None;
+        }
+        let reach = GAP / 2.0 + 5.0 + self.tile / 2.0;
+        (0..self.tiles.row_count())
+            .map(|i| {
+                let t = self.tiles.row_data(i).unwrap();
+                (i, (t.x - x).max(x - t.x - t.size).max(0.0))
+            })
+            .filter(|&(_, d)| d < reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
