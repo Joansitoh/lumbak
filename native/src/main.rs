@@ -9,6 +9,9 @@
 //!   --lift <px>          sit this many logical px away from the screen edge
 //!   --sweep-after <s> --sweep-secs <s>   synthetic hover, for measuring the magnifier
 //!   --quit-after <s>     exit by itself
+//!
+//! One shell-mode dock per session (named mutex): a second start opens Settings and exits (with
+//! --autostart it just exits). --dev-overlay instances skip the check, so they can run next to it.
 #![windows_subsystem = "windows"]
 
 mod app;
@@ -20,6 +23,7 @@ mod menu;
 mod platform;
 mod preview;
 mod resample;
+mod settings_proc;
 mod tiles;
 mod tray;
 mod ui;
@@ -27,7 +31,9 @@ mod widgets;
 
 use lumbak_core::{autostart, taskbar};
 use std::sync::atomic::Ordering;
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 
 fn main() {
@@ -40,6 +46,13 @@ fn main() {
         return;
     }
     let shell = !has("--dev-overlay");
+    // Held (leaked) until the process exits.
+    if shell && unsafe { CreateMutexW(None, false, windows::core::w!(r"Local\lumbak-dock")).is_ok() && GetLastError() == ERROR_ALREADY_EXISTS } {
+        if !has("--autostart") {
+            settings_proc::open_settings(None);
+        }
+        return;
+    }
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -67,7 +80,9 @@ fn main() {
         sweep_secs: num("--sweep-secs").unwrap_or(5.0),
         quit_after: num("--quit-after"),
     });
+    let icon = settings_proc::NotifyIcon::add(); // after App::new: in shell mode the tray is ours by then
     app::run(app); // until WM_QUIT; drops the docks (and their appbars)
+    drop(icon); // before the tray goes back to Explorer
     if shell {
         lumbak_core::tray::stop();
         taskbar::restore();

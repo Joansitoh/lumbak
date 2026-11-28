@@ -1,5 +1,6 @@
-// Settings live in localStorage: the dock and the settings window share the same origin,
-// and the `storage` event tells the dock when the other window changed something.
+// Settings live in %APPDATA%\lumbak\settings.json: the Settings process reads and writes it
+// (fetchSettings / saveSettings, through Tauri commands) and the native dock follows it live.
+import { invoke } from "@tauri-apps/api/core";
 import { STYLES, type Glass, type StyleName } from "./glass";
 
 import type { WidgetInstance } from "./widgets/types";
@@ -68,9 +69,9 @@ export const DEFAULTS: Settings = {
   schema: 1,
 };
 
-export function loadSettings(): Settings {
+/** loadSettings' rules on an already parsed value (null: a fresh install). */
+export function parseSettings(saved: any): Settings {
   try {
-    const saved = JSON.parse(localStorage.settings ?? "null");
     if (!saved) return { ...DEFAULTS, glass: { ...DEFAULTS.glass }, widgets: [trayClock()] };
     const s = { ...DEFAULTS, ...saved };
     // Before schema 1 the tray clock was fixed: it's now a widget the user can change or remove.
@@ -94,8 +95,49 @@ export function loadSettings(): Settings {
   }
 }
 
+/** Legacy: the old webview dock routes (/, menu, preview) read localStorage. The Tauri app only
+ *  shows Settings now; those routes stay as the native dock's parity reference. */
+export function loadSettings(): Settings {
+  try {
+    return parseSettings(JSON.parse(localStorage.settings ?? "null"));
+  } catch {
+    return parseSettings(null);
+  }
+}
+
+/** What settings.json holds (last read or written): unchanged settings aren't written again. */
+let saved = "";
+let pending: Settings | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Patch settings.json (parsed like the dock does) into `cfg`. On the first run (no file yet) the
+ *  command migrates the old webview's localStorage into settings.json / state.json, once. */
+export async function fetchSettings(cfg: Settings) {
+  const local = Object.fromEntries(Object.entries(localStorage));
+  patch(cfg, parseSettings(await invoke("settings_get", { local })));
+  // As cfg serializes (its key order), so opening Settings never rewrites the file.
+  saved = JSON.stringify(cfg);
+}
+
+/** Debounced (120 ms trailing): dragging a slider writes once it pauses, not 60 times a second. */
 export function saveSettings(s: Settings) {
-  localStorage.settings = JSON.stringify(s);
+  pending = s;
+  clearTimeout(timer);
+  timer = setTimeout(flushSettings, 120);
+}
+
+/** Write a pending save now (the window is closing). */
+export async function flushSettings() {
+  clearTimeout(timer);
+  const s = pending;
+  pending = null;
+  const json = JSON.stringify(s);
+  if (!s || json === saved) return;
+  saved = json;
+  await invoke("settings_save", { settings: s }).catch((e) => {
+    saved = "";
+    console.error("settings_save", e);
+  });
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";

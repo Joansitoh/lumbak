@@ -324,6 +324,10 @@ mod tests {
         let fresh = parse(None);
         assert_eq!(fresh.widgets, vec![tray_clock()]);
         assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (24.0, 22.0, 1.6));
+        // A corrupt file (half written, not an object) is a fresh install, never a panic.
+        for bad in [r#"{"iconSize": 4"#, "[1,2]", "null", "", "\u{feff}garbage"] {
+            assert_eq!(parse(Some(bad)), fresh);
+        }
         // Pre-schema file: gets the tray clock; no glass: the style's preset.
         let old = parse(Some(r#"{"style":"midnight","iconSize":48}"#));
         assert_eq!((old.icon_size, old.schema, old.widgets.len()), (48.0, 1, 1));

@@ -4,7 +4,7 @@
   import { cubicOut } from "svelte/easing";
   import { rgb } from "$lib/glass";
   import { setLang, t } from "$lib/i18n.svelte";
-  import { loadSettings, patch, saveSettings } from "$lib/settings";
+  import { flushSettings, saveSettings } from "$lib/settings";
   import "$lib/settings-app/i18n";
   import Appearance from "$lib/settings-app/Appearance.svelte";
   import Dock from "$lib/settings-app/Dock.svelte";
@@ -27,7 +27,7 @@
   const current = $derived(SECTIONS[index]);
   let main: HTMLElement;
 
-  // Saved on every change; the dock follows through the `storage` event.
+  // Saved on every change (debounced); the dock follows settings.json live.
   $effect(() => saveSettings($state.snapshot(cfg)));
   $effect(() => setLang(cfg.lang));
   // Opened from a dock menu ("Configure widget…" etc.): jump to that section / widget.
@@ -42,11 +42,10 @@
     return () => void un.then((f) => f());
   });
 
-  // The dock writes too (e.g. dragging bubbles): pick that up so we never save over it.
+  // Closing exits the process: write a save still waiting on its debounce first.
   onMount(() => {
-    const onStorage = (e: StorageEvent) => e.key === "settings" && patch(cfg, loadSettings());
-    addEventListener("storage", onStorage);
-    return () => removeEventListener("storage", onStorage);
+    const un = getCurrentWebviewWindow().onCloseRequested(() => flushSettings());
+    return () => void un.then((f) => f());
   });
 
   // Text on accent-colored buttons: dark on light accents.
