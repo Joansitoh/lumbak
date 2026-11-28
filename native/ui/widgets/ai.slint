@@ -1,5 +1,210 @@
-// P5 ai widget: stub until its agent writes it (contract: NATIVE.md, "Cómo añadir un widget").
+// P5 ai widget (src/lib/widgets/ai/View.svelte): plan usage per provider as rings / bars /
+// compact / minimal; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
+//   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal), providers, font px, ring px,
+//              then per provider (9 each): x, w, a shown %, a used %, b shown %, b used %, text w,
+//              value w, bad]   (-1 = no such meter)
+//         s = per provider (4 each): [name, value, dim text, second value (bars)]  ("" = not drawn)
+//   pop:  n = [items, then per item (5 each): kind, y, h, shown %, used %]
+//         s = per item (2 each): [text, value]
+//         kinds: 0 provider name, 1 error, 2 muted, 3 meter with %, 4 meter amount, 5 reset line
 import { WData } from "card.slint";
+
+// Used % → colour: accent < 60, amber < 85, red.
+global Meter {
+    pure public function pc(used: float, accent: color) -> color {
+        return used >= 85 ? #ff5a5f : used >= 60 ? #f5b301 : accent;
+    }
+}
+
+// Progress ring, tweened like Ring.svelte.
+component Ring inherits Rectangle {
+    in property <length> size;
+    in property <length> stroke;
+    in property <float> value;
+    in property <color> tint;
+    in property <color> track;
+    width: size;
+    height: size;
+    property <float> p: Math.min(99.99, Math.max(0, value));
+    animate p { duration: 700ms; easing: ease-out; }
+    property <float> r: (size - stroke) / 2px;
+    property <float> half: size / 2px;
+    property <float> th: p / 100 * 6.2831853;
+    Rectangle {
+        border-radius: size / 2;
+        border-width: stroke;
+        border-color: track;
+    }
+    Path {
+        width: size;
+        height: size;
+        viewbox-width: size / 1px;
+        viewbox-height: size / 1px;
+        stroke: tint;
+        stroke-width: stroke;
+        stroke-line-cap: p > 0.5 ? round : butt;
+        commands: p <= 0.01 ? "" : "M \{half} \{half - r} A \{r} \{r} 0 \{th > 3.1415927 ? 1 : 0} 1 \{half + r * Math.sin(th * 1rad)} \{half - r * Math.cos(th * 1rad)}";
+    }
+}
+
+// Thin meter, tweened like Bar.svelte.
+component Bar inherits Rectangle {
+    in property <float> value;
+    in property <color> tint;
+    in property <color> track;
+    in property <length> bh: 4px;
+    height: bh;
+    border-radius: 99px;
+    background: track;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * Math.min(100, Math.max(0, value)) / 100;
+        height: parent.height;
+        border-radius: 99px;
+        background: tint;
+        animate width { duration: 700ms; easing: ease-out; }
+        animate background { duration: 400ms; }
+    }
+}
+
+component Prov inherits Rectangle {
+    in property <WData> d;
+    in property <int> i;
+    in property <color> fg;
+    in property <color> accent;
+    in property <length> icon;
+    property <int> fmt: d.n[0];
+    property <length> fs: d.n[2] * 1px;
+    property <length> rs: d.n[3] * 1px;
+    property <int> b: 4 + i * 9;
+    property <int> sb: i * 4;
+    property <float> au: d.n[b + 3];
+    property <float> bu: d.n[b + 5];
+    property <length> tw: d.n[b + 6] * 1px;
+    property <length> vw: d.n[b + 7] * 1px;
+    property <string> name: d.s[sb];
+    property <string> v1: d.s[sb + 1];
+    property <string> dim: d.s[sb + 2];
+    property <string> v2: d.s[sb + 3];
+    property <color> track: fg.with-alpha(0.22);
+    opacity: d.n[b + 8] > 0 ? 0.6 : 1;
+    animate opacity { duration: 300ms; }
+
+    if fmt == 0: Rectangle {
+        property <length> sw: Math.max(3px, rs * 0.12);
+        property <length> sw2: Math.max(2.5px, rs * 0.1);
+        if au >= 0: Ring {
+            x: 0;
+            y: (root.height - rs) / 2;
+            size: rs;
+            stroke: parent.sw;
+            value: d.n[b + 2];
+            tint: Meter.pc(au, accent);
+            track: root.track;
+            opacity: d.n[b + 8] > 0 ? 0.35 : 1;
+        }
+        if au >= 0 && bu >= 0: Ring {
+            x: parent.sw + 2px;
+            y: (root.height - self.size) / 2;
+            size: rs - parent.sw * 2 - 4px;
+            stroke: parent.sw2;
+            value: d.n[b + 4];
+            tint: Meter.pc(bu, accent);
+            track: root.track;
+        }
+        if name != "": Text {
+            x: au >= 0 ? rs + 7px : 0;
+            y: root.height / 2 - fs * 1.2;
+            height: fs * 1.2;
+            text: name;
+            font-size: fs;
+            font-weight: 600;
+            color: fg;
+            vertical-alignment: center;
+        }
+        if name != "": Text {
+            x: au >= 0 ? rs + 7px : 0;
+            y: root.height / 2;
+            height: fs * 1.2;
+            text: v1;
+            font-size: fs;
+            color: fg;
+            vertical-alignment: center;
+        }
+        if name != "" && dim != "": Text {
+            x: (au >= 0 ? rs + 7px : 0px) + vw;
+            y: root.height / 2;
+            height: fs * 1.2;
+            text: dim;
+            font-size: fs;
+            color: fg;
+            opacity: 0.65;
+            vertical-alignment: center;
+        }
+    }
+
+    if fmt == 1: VerticalLayout {
+        property <length> f2: fs * 0.9;
+        property <length> bw: icon * 1.3;
+        alignment: center;
+        spacing: 2px;
+        if name != "": Text { text: name; font-size: f2; font-weight: 600; color: fg; }
+        if au >= 0: HorizontalLayout {
+            spacing: 6px;
+            Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 2]; tint: Meter.pc(au, accent); track: root.track; } }
+            Text { text: v1; font-size: f2; color: fg; vertical-alignment: center; }
+        }
+        if bu >= 0: HorizontalLayout {
+            spacing: 6px;
+            Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 4]; tint: Meter.pc(bu, accent); track: root.track; } }
+            Text { text: v2; font-size: f2; color: fg; vertical-alignment: center; }
+        }
+        if au < 0: Text { text: v1; font-size: f2; color: fg; }
+        if dim != "": Text { text: dim; font-size: f2; color: fg; opacity: 0.65; }
+    }
+
+    if fmt == 2: Rectangle {
+        property <length> cs: Math.round(icon / 1px * 0.5) * 1px;
+        if au >= 0: Ring {
+            x: 0;
+            y: (root.height - cs) / 2;
+            size: cs;
+            stroke: 3px;
+            value: d.n[b + 2];
+            tint: Meter.pc(au, accent);
+            track: root.track;
+        }
+        VerticalLayout {
+            x: au >= 0 ? parent.cs + 7px : 0;
+            width: tw;
+            alignment: center;
+            Text { text: v1; font-size: fs * 1.35; font-weight: 600; color: fg; }
+            if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; }
+        }
+    }
+
+    if fmt == 3: Rectangle {
+        Rectangle {
+            x: 0;
+            y: (root.height - 8px) / 2;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: au >= 0 ? Meter.pc(au, accent) : fg.with-alpha(0.35);
+            animate background { duration: 400ms; }
+        }
+        HorizontalLayout {
+            x: 15px;
+            width: tw;
+            spacing: 5px;
+            alignment: start;
+            if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
+            Text { text: v1; font-size: fs; color: fg; vertical-alignment: center; }
+            if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; vertical-alignment: center; }
+        }
+    }
+}
 
 export component AiView inherits Rectangle {
     in property <WData> d;
@@ -8,9 +213,53 @@ export component AiView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    property <int> cnt: d.n[1];
+    if cnt == 0: Text {
+        height: root.height;
+        text: "AI";
+        font-size: d.n[2] * 1px;
+        color: fg;
+        opacity: 0.65;
+        vertical-alignment: center;
+    }
+    for i in cnt: Prov {
+        x: d.n[4 + i * 9] * 1px;
+        width: d.n[5 + i * 9] * 1px;
+        height: root.height;
+        d: root.d;
+        i: i;
+        fg: root.fg;
+        accent: root.accent;
+        icon: root.icon;
+    }
 }
 
 export component AiPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    property <int> cnt: d.n[0];
+    for i in cnt: Rectangle {
+        property <int> b: 1 + i * 5;
+        property <int> k: d.n[b];
+        property <float> used: d.n[b + 4];
+        y: d.n[b + 1] * 1px;
+        height: d.n[b + 2] * 1px;
+        width: root.width;
+        if k == 0: Text { width: parent.width; height: parent.height; text: d.s[i * 2]; color: #ffffff; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        if k == 1: Text { width: parent.width; height: parent.height; text: d.s[i * 2]; color: #ffb4b4; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
+        if k == 2: Text { width: parent.width; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; vertical-alignment: center; }
+        if k == 3 || k == 4: Text { width: 96px; height: parent.height; text: d.s[i * 2]; color: #ffffffcc; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        if k == 3: Bar {
+            x: 104px;
+            y: (parent.height - self.height) / 2;
+            width: root.width - 104px - 8px - 36px;
+            bh: 5px;
+            value: d.n[b + 3];
+            tint: Meter.pc(used, accent);
+            track: #ffffff29;
+        }
+        if k == 3: Text { x: root.width - 36px; width: 36px; height: parent.height; text: d.s[i * 2 + 1]; color: #ffffff; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 4: Text { x: 104px; width: root.width - 104px; height: parent.height; text: d.s[i * 2 + 1]; color: #ffffff; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 5: Text { x: 104px; width: root.width - 104px; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; vertical-alignment: center; }
+    }
 }
