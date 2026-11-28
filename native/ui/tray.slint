@@ -54,7 +54,19 @@ export component TrayPanel inherits Window {
     in property <[PanelIcon]> icons;
     in property <int> hot: -1;
     in property <string> tip;
+    // Opening / closing, as the Tauri panel's `transition:scale` (0.92 -> 1, fade, 140 ms,
+    // cubicOut, from the bottom right). The software renderer has no scale transform, so the
+    // card grows from its bottom-right corner while it fades in.
+    in property <bool> open;
+    property <float> t: open ? 1 : 0;
+    animate t { duration: 140ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
     Rectangle {
+        property <float> s: 0.92 + 0.08 * t;
+        width: root.width * s;
+        height: root.height * s;
+        x: root.width - self.width;
+        y: root.height - self.height;
+        opacity: t;
         border-radius: 16px;
         background: #181a22f7;
         border-width: 1px;
@@ -78,8 +90,8 @@ export component TrayPanel inherits Window {
         }
         Text {
             x: 12px;
-            y: root.height - 24px;
-            width: root.width - 24px;
+            y: parent.height - 24px;
+            width: parent.width - 24px;
             text: tip;
             color: #ffffffb3;
             font-size: 11.5px;
@@ -94,8 +106,8 @@ export component TrayGhost inherits Window {
     in property <image> img;
     Image {
         source: img;
-        width: 22px;
-        height: 22px;
+        width: 20px; // the panel icon's size: drawn 1:1
+        height: 20px;
         x: 4px;
         y: 4px;
         image-rendering: smooth;

@@ -13,6 +13,9 @@ const DRAG_AFTER: f32 = 6.0;
 pub struct Tiles {
     /// Row identity, Start = 0. Parallel to the model and to the vectors below.
     ids: Vec<u32>,
+    /// Each row's icon as extracted (empty: Start, or not extracted yet); the dock draws it
+    /// resampled to the exact size it is shown at (resample.rs).
+    pub src: Vec<slint::Image>,
     /// Per row: what the model shows besides geometry (icon revision, dots, active, leaving).
     sigs: Vec<u64>,
     /// Enter / exit progress now and where it goes.
@@ -34,17 +37,22 @@ pub struct Tiles {
 
 impl Tiles {
     pub fn new() -> Self {
-        Tiles { ids: Vec::new(), sigs: Vec::new(), a: Vec::new(), want: Vec::new(), shift: Vec::new(), first: true, start_rev: u32::MAX, sep: 0.0, press: None, drag: None, drag_x: 0.0 }
+        Tiles { ids: Vec::new(), src: Vec::new(), sigs: Vec::new(), a: Vec::new(), want: Vec::new(), shift: Vec::new(), first: true, start_rev: u32::MAX, sep: 0.0, press: None, drag: None, drag_x: 0.0 }
     }
 
     /// The apps changed: bring the model and the animation state up to date. Only what differs is
     /// written to the model (an active-app change touches two rows, a title change one).
     pub fn apply(&mut self, model: &VecModel<Tile>, apps: &Apps, key: &str, ui: &DockUi, icon: f32, pitch: f32) {
         let list = apps.view(key);
+        self.src.clear();
+        self.src.push(Default::default());
+        self.src.extend(list.iter().map(|t| t.img.clone()));
         let n = list.len() + 1;
         let ids = std::iter::once(0).chain(list.iter().map(|t| t.id));
         let same_ids = self.ids.len() == n && self.ids.iter().copied().eq(ids.clone());
-        let flags = |t: &AppTile| -> u64 { (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | (t.wins.iter().any(|w| w.hwnd == apps.active) as u64) << 1 | t.leaving as u64 };
+        // The dot of the window in front (-1: none of its windows is); past the third dot, the last one.
+        let lit = |t: &AppTile| -> i32 { t.wins.iter().position(|w| w.hwnd == apps.active).map_or(-1, |p| p.min(2) as i32) };
+        let flags = |t: &AppTile| -> u64 { (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | ((lit(t) + 1) as u64) << 1 | t.leaving as u64 };
 
         if !same_ids {
             let want = std::iter::once(1.0).chain(list.iter().map(|t| if t.leaving { 0.0 } else { 1.0 })).collect();
@@ -56,7 +64,7 @@ impl Tiles {
         let row = |i: usize, old: Option<Tile>| -> Tile {
             let (x, size, dy) = old.map_or((0.0, icon, 0.0), |o| (o.x, o.size, o.dy));
             match i.checked_sub(1).map(|i| &list[i]) {
-                None => Tile { img: Default::default(), name: "Inicio".into(), letter: "".into(), kind: 1, x, size, dy, a: 1.0, dots: 0, active: false },
+                None => Tile { img: Default::default(), name: "Inicio".into(), letter: "".into(), kind: 1, x, size, dy, a: 1.0, dots: 0, active: -1 },
                 Some(t) => Tile {
                     img: t.img.clone(),
                     name: (&*t.name).into(),
@@ -67,7 +75,7 @@ impl Tiles {
                     dy,
                     a: self.a[i],
                     dots: t.wins.len().min(3) as i32,
-                    active: t.wins.iter().any(|w| w.hwnd == apps.active),
+                    active: lit(t),
                 },
             }
         };
@@ -113,6 +121,11 @@ impl Tiles {
             (self.drag, self.press) = (None, None);
         }
         (self.ids, self.a, self.want, self.shift) = (new, a, want, shift);
+    }
+
+    /// Row `i`'s identity (stable across list changes).
+    pub fn id(&self, i: usize) -> u32 {
+        self.ids[i]
     }
 
     /// One animation frame. True while a tile still fades or glides.

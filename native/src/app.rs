@@ -263,6 +263,9 @@ impl App {
         self.tray.frame(); // P4: timer / mouse-hook flags, popups
         self.widgets.frame(); // P5: popover timers, its window
         hz = hz.max(self.widgets.animating().unwrap_or(0));
+        if self.tray.animating() {
+            hz = hz.max(fastest);
+        }
         if let Some(w) = self.tray.take_width() {
             for d in &mut self.docks {
                 d.set_tray_width(w);

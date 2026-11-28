@@ -145,7 +145,7 @@ impl Default for Settings {
         Settings {
             style: "glass".into(),
             glass: Glass::default(),
-            icon_size: 40.0,
+            icon_size: 24.0,
             magnify: true,
             magnify_scale: 1.6,
             position: Position::Bottom,
@@ -323,7 +323,7 @@ mod tests {
     fn loads_like_settings_ts() {
         let fresh = parse(None);
         assert_eq!(fresh.widgets, vec![tray_clock()]);
-        assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (40.0, 22.0, 1.6));
+        assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (24.0, 22.0, 1.6));
         // Pre-schema file: gets the tray clock; no glass: the style's preset.
         let old = parse(Some(r#"{"style":"midnight","iconSize":48}"#));
         assert_eq!((old.icon_size, old.schema, old.widgets.len()), (48.0, 1, 1));
@@ -334,7 +334,7 @@ mod tests {
                 "glass":{"tint":"#000000"},
                 "widgets":[{"id":"a","type":"clock","place":"bubble","opts":{}},{"id":"b","type":"nope","place":"dock"},{"id":"c"}]}"##,
         ));
-        assert_eq!((s.icon_size, s.radius, s.position), (40.0, 10.0, Position::Top));
+        assert_eq!((s.icon_size, s.radius, s.position), (24.0, 10.0, Position::Top));
         assert_eq!(s.glass.tint, "#000000");
         assert_eq!(s.glass.tint_alpha, 0.04); // missing glass fields: defaults
         assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["a"]);

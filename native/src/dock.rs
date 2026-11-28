@@ -4,6 +4,7 @@
 use crate::apps::Apps;
 use crate::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
+use crate::resample::Sizes;
 use crate::tiles::Tiles;
 use crate::ui::{Bubble, DockUi, Tile, WPos};
 use crate::widgets::{Anchor, WIn, WLay};
@@ -224,6 +225,8 @@ pub struct Dock {
     tiles: Rc<VecModel<Tile>>,
     /// P2: tile animation, drag, model diffing (tiles.rs).
     ts: Tiles,
+    /// The icons at the sizes the magnifier draws them (1:1, see resample.rs).
+    sizes: Sizes,
     /// Rest centre of each tile relative to the row's centre (what the magnifier works in).
     centers: Vec<f32>,
     mag: Magnifier,
@@ -273,6 +276,12 @@ pub struct Dock {
     // P4: the tray row at the right end of the main row.
     tray_w: f32,
     tray_x: f32,
+    /// How far the magnifier pushed the in-row tray right of `tray_x`.
+    tray_dx: f32,
+    /// How far the magnifier pushed what follows the tiles in the main row (row-dx in Slint).
+    row_dx: f32,
+    /// The tray has its own bubble (splitTray with something in it).
+    tray_split: bool,
     tray_in: bool,
     /// A drag that started on the tray row: it gets the pointer wherever it goes.
     tray_grab: bool,
@@ -280,9 +289,10 @@ pub struct Dock {
     // widget's box (x, w incl. padding; w = 0: not shown), the models the view reads, the hovered one.
     wl: Vec<WLay>,
     cards: Vec<String>,
-    wbox: Vec<(f32, f32)>,
+    /// Each widget's box: x, width, and whether it follows the tiles (moves by `row_dx`).
+    wbox: Vec<(f32, f32, bool)>,
     wpos: Rc<VecModel<WPos>>,
-    wseps: Rc<VecModel<f32>>,
+    wseps: Rc<VecModel<WPos>>,
     whov: Option<usize>,
 }
 
@@ -300,6 +310,7 @@ impl Dock {
             layer: Layered::new(win),
             tiles,
             ts: Tiles::new(),
+            sizes: Sizes::default(),
             centers: Vec::new(),
             mag: Magnifier::new(),
             pointer: None,
@@ -336,6 +347,9 @@ impl Dock {
             glass_seq: Arc::new(AtomicU64::new(0)),
             tray_w: 0.0,
             tray_x: 0.0,
+            tray_dx: 0.0,
+            row_dx: 0.0,
+            tray_split: false,
             tray_in: false,
             tray_grab: false,
             wl: Vec::new(),
@@ -525,20 +539,21 @@ impl Dock {
         // P5: each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
         // bubble widgets in their card, separated as in +page.svelte.
         let row_x = self.row_cx - self.row_w / 2.0;
-        let mut wbox = vec![(0.0, 0.0); wl.len()];
-        let mut seps: Vec<f32> = Vec::new();
+        self.tray_split = tray_split;
+        let mut wbox = vec![(0.0, 0.0, false); wl.len()];
+        let mut seps: Vec<WPos> = Vec::new();
         let mut at = row_x + PAD + tiles_w;
         for (i, l) in shown(Place::Dock) {
             at += WSEP;
-            seps.push(at - GAP - 7.0);
-            wbox[i] = (at, bw(l));
+            seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: true });
+            wbox[i] = (at, bw(l), true);
             at += bw(l);
         }
         self.tray_x = if tray_split { content(Seg::Tray) } else { at + TRAY_GAP };
         let mut at = self.tray_x + self.tray_w;
         for (j, (i, l)) in shown(Place::Tray).enumerate() {
             at += if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP };
-            wbox[i] = (at, bw(l));
+            wbox[i] = (at, bw(l), !tray_split);
             at += bw(l);
         }
         for (n, c) in cards.iter().enumerate() {
@@ -546,17 +561,17 @@ impl Dock {
             for (j, (i, l)) in shown(Place::Bubble).filter(|(_, l)| l.card == c.0).enumerate() {
                 if j > 0 {
                     at += WSEP;
-                    seps.push(at - GAP - 7.0);
+                    seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: false });
                 }
-                wbox[i] = (at, bw(l));
+                wbox[i] = (at, bw(l), false);
                 at += bw(l);
             }
         }
-        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w), l)| WPos { x: x + WPAD, w: if w > 0.0 { l.w } else { 0.0 } }).collect();
+        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
         if !self.wpos.iter().eq(wpos.iter().cloned()) {
             self.wpos.set_vec(wpos);
         }
-        if !self.wseps.iter().eq(seps.iter().copied()) {
+        if !self.wseps.iter().eq(seps.iter().cloned()) {
             self.wseps.set_vec(seps);
         }
         self.wbox = wbox;
@@ -564,6 +579,7 @@ impl Dock {
         self.wl = wl;
         let ui = &self.ui;
         ui.set_tray_x(self.tray_x);
+        ui.set_tray_mv(!tray_split);
         ui.set_tray_y(self.bar_y + (self.bar_h - TRAY_H) / 2.0);
         ui.set_bar_x(self.bar_x);
         ui.set_bar_w(self.bar_w);
@@ -596,7 +612,7 @@ impl Dock {
         let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
         let (l, t) = at(self.bar_x, self.bar_y);
         let (r, b) = at(self.bar_x + self.bar_w, self.bar_y + self.bar_h);
-        TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x, 0.0).0 }
+        TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x + self.tray_dx, 0.0).0 }
     }
 
     /// One animation frame. `sweep`: synthetic pointer (-1..1 across the row) for measuring.
@@ -623,38 +639,76 @@ impl Dock {
         let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt) | self.ts.step(dt);
         let m = self.placed[self.main];
         let start_split = self.start_split();
-        let (mut gl, mut gr, mut gv) = (0f32, 0f32, 0f32);
+        let k = self.mon.scale;
+        let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
+        let (mut start_r, mut app_l) = (0f32, 0f32);
         for i in 0..self.centers.len() {
             let s = self.mag.scales[i];
             let size = self.icon * s;
             let c = self.row_cx + self.centers[i] + self.mag.offsets[i];
             let x = c - size / 2.0;
             let (px, psize, dy, a) = self.ts.place(i, c, size); // fade, glide, drag
+            // Whole physical pixels, and the icon resampled to exactly that: drawn 1:1.
+            let phys = (psize * k).round().max(1.0);
+            let psize = phys / k;
+            let src = &self.ts.src[i];
+            let img = if src.size().width == 0 { src.clone() } else { self.sizes.get(self.ts.id(i), src, phys as u32) };
             if let Some(mut row) = self.tiles.row_data(i) {
-                if row.x != px || row.size != psize || row.dy != dy || row.a != a {
-                    (row.x, row.size, row.dy, row.a) = (px, psize, dy, a);
+                if row.x != px || row.size != psize || row.dy != dy || row.a != a || row.img != img {
+                    (row.x, row.size, row.dy, row.a, row.img) = (px, psize, dy, a, img);
                     self.tiles.set_row_data(i, row);
                 }
             }
-            if s > 1.0 && !(i == 0 && start_split) {
+            // The bubble widens to hold every tile of its row, magnified or just pushed aside by
+            // one (the end tiles move out without growing). Its height never changes: magnified
+            // icons rise out of it.
+            if !(i == 0 && start_split) {
                 gl = gl.max(m.x + PAD + 5.0 - x);
                 gr = gr.max(x + size + PAD + 5.0 - (m.x + m.w));
-                gv = gv.max(self.icon * (s - 1.0));
+            }
+            last_dx = x + size - (self.row_cx + self.centers[i] + self.icon / 2.0);
+            match i {
+                0 => start_r = x + size,
+                1 => app_l = x,
+                _ => {}
             }
         }
+        // The separator stays halfway between Start and the first app while they move.
+        if self.ts.sep > 0.0 && !start_split && self.centers.len() > 1 {
+            let sx = ((start_r + app_l) / 2.0).round();
+            if sx != self.ui.get_sep_x() {
+                self.ui.set_sep_x(sx);
+            }
+        }
+        // What follows the tiles in the main row (dock widgets, the in-row tray) moves with the
+        // last tile when the magnifier pushes it right, instead of being covered by it.
+        let row_dx = if self.centers.len() > start_split as usize { last_dx.max(0.0) } else { 0.0 };
+        if row_dx != self.row_dx {
+            self.row_dx = row_dx;
+            self.tray_dx = if self.tray_split { 0.0 } else { row_dx };
+            self.ui.set_row_dx(row_dx);
+        }
+        gr = gr.max(self.row_cx + self.row_w / 2.0 + row_dx - (m.x + m.w));
         if let Some(mut b) = self.bubbles.row_data(self.main) {
-            let g = (gl.clamp(0.0, self.room.0), gr.clamp(0.0, self.room.1), gv);
+            let g = (gl.clamp(0.0, self.room.0), gr.clamp(0.0, self.room.1), 0.0);
             if (b.gl, b.gr, b.gv) != g {
                 (b.gl, b.gr, b.gv) = g;
                 self.bubbles.set_row_data(self.main, b);
             }
         }
         self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
-        self.ui.set_hov(match self.hovered {
+        let hov = match self.hovered {
             Some(h) if self.pointer.is_some() && self.ts.drag.is_none() => h as i32,
             _ => -1,
-        });
+        };
+        self.ui.set_hov(hov);
+        if hov >= 0 && hov != self.ui.get_lab() {
+            self.ui.set_lab(hov);
+        }
         self.moving = moving;
+        if !moving && self.pointer.is_none() {
+            self.sizes.clear();
+        }
         moving || sweep.is_some()
     }
 
@@ -676,17 +730,35 @@ impl Dock {
         }
     }
 
-    /// App tile under logical x (its slot, gaps split between neighbours).
+    /// App tile under logical x: the nearest one, so the gap between two tiles belongs to them
+    /// (magnified tiles spread apart; a "no tile" there would flicker the label). Beyond the
+    /// row's ends, or across the wide gap to a split-off bubble, there is none.
     fn tile_at(&self, x: f32) -> Option<usize> {
-        (0..self.tiles.row_count()).find(|&i| {
-            let t = self.tiles.row_data(i).unwrap();
-            x >= t.x - GAP / 2.0 - 5.0 && x < t.x + t.size + GAP / 2.0 + 5.0
-        })
+        // Not over the in-row tray (it sits within reach of the last tile).
+        let tx = self.tray_x + self.tray_dx;
+        if self.tray_w > 0.0 && x >= tx - TRAY_GAP / 2.0 && x < tx + self.tray_w {
+            return None;
+        }
+        let reach = GAP / 2.0 + 5.0 + self.tile / 2.0;
+        (0..self.tiles.row_count())
+            .map(|i| {
+                let t = self.tiles.row_data(i).unwrap();
+                (i, (t.x - x).max(x - t.x - t.size).max(0.0))
+            })
+            .filter(|&(_, d)| d < reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
     fn tray_hit(&self, x: f32, y: f32) -> bool {
-        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x && x < self.tray_x + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
+        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
+    }
+
+    /// Widget `i`'s box where it is drawn now (x, width).
+    fn wx(&self, i: usize) -> (f32, f32) {
+        let (x, w, mv) = self.wbox[i];
+        (if mv { x + self.row_dx } else { x }, w)
     }
 
     /// P5: the widget card under logical (x, y) (its box over the bar).
@@ -694,18 +766,21 @@ impl Dock {
         if y < self.bar_y || y >= self.bar_y + self.bar_h {
             return None;
         }
-        self.wbox.iter().position(|&(bx, bw)| bw > 0.0 && x >= bx && x < bx + bw)
+        (0..self.wbox.len()).find(|&i| {
+            let (bx, bw) = self.wx(i);
+            bw > 0.0 && x >= bx && x < bx + bw
+        })
     }
 
     /// P5: `make(x, y)` with (x, y) relative to widget `i`'s content box.
     fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
-        let bx = i.and_then(|i| self.wbox.get(i)).map_or(0.0, |b| b.0 + WPAD);
+        let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
         Action::Widget(i, make(x - bx, y - self.bar_y))
     }
 
     /// P5: where widget `i`'s card is on screen, for its popover.
     pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
-        let &(x, w) = self.wbox.get(i).filter(|b| b.1 > 0.0)?;
+        let (x, w) = Some(i).filter(|&i| i < self.wbox.len()).map(|i| self.wx(i)).filter(|b| b.1 > 0.0)?;
         let k = self.mon.scale;
         let p = self.layer.pos;
         let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
@@ -717,7 +792,7 @@ impl Dock {
     /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
     fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
         let p = self.layer.pos;
-        Action::Tray(TrayIn { what, x: lx - self.tray_x, screen: POINT { x: p.x + px, y: p.y + py } })
+        Action::Tray(TrayIn { what, x: lx - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
     }
 
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).

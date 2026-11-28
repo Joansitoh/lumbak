@@ -17,9 +17,9 @@ export struct Tile {
     dy: length,
     // Enter / exit progress: fade and scale.
     a: float,
-    // Open windows (one dot each, up to 3); `active`: the first is the app in front.
+    // Open windows (one dot each, up to 3); `active`: the dot of the window in front (-1: none).
     dots: int,
-    active: bool,
+    active: int,
 }
 
 export component TileView inherits Rectangle {
@@ -64,38 +64,40 @@ export component TileView inherits Rectangle {
         img: start-image;
         tint: start-color;
     }
-    // Window dots at the bar's edge: the active app's first one is long and accent coloured.
+    // Window dots at the bar's edge: the window in front gets a long, accent-coloured one.
     // Three fixed dots instead of a repeater + layout: `t` changes every animation frame, and a
     // `for` over `t.dots` would be re-run (and the layout redone) on each one.
     property <length> dot-y: (top ? bar-y + 3px : bar-y + bar-h - 7px) - root.y;
-    property <length> w0: t.active ? 14px : 5px;
-    property <length> d0: (root.width - w0 - max(0, t.dots - 1) * 8px) / 2;
-    animate w0 { duration: 200ms; }
+    property <length> w0: (t.active == 0) ? 14px : 5px;
+    property <length> w1: (t.active == 1) ? 14px : 5px;
+    property <length> w2: (t.active == 2) ? 14px : 5px;
+    animate w0, w1, w2 { duration: 200ms; }
+    property <length> d0: (root.width - w0 - (t.dots > 1 ? w1 + 3px : 0) - (t.dots > 2 ? w2 + 3px : 0)) / 2;
     if t.dots > 0: Rectangle {
         x: d0;
         y: dot-y;
         width: w0;
         height: 4px;
         border-radius: 2px;
-        background: t.active ? accent : fg;
-        opacity: t.active ? 1 : 0.5;
+        background: (t.active == 0) ? accent : fg;
+        opacity: (t.active == 0) ? 1 : 0.5;
     }
     if t.dots > 1: Rectangle {
         x: d0 + w0 + 3px;
         y: dot-y;
-        width: 5px;
+        width: w1;
         height: 4px;
         border-radius: 2px;
-        background: fg;
-        opacity: 0.5;
+        background: (t.active == 1) ? accent : fg;
+        opacity: (t.active == 1) ? 1 : 0.5;
     }
     if t.dots > 2: Rectangle {
-        x: d0 + w0 + 11px;
+        x: d0 + w0 + w1 + 6px;
         y: dot-y;
-        width: 5px;
+        width: w2;
         height: 4px;
         border-radius: 2px;
-        background: fg;
-        opacity: 0.5;
+        background: (t.active == 2) ? accent : fg;
+        opacity: (t.active == 2) ? 1 : 0.5;
     }
 }

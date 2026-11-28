@@ -61,9 +61,15 @@ export component DockUi inherits Window {
     // where each sits in this dock (same order), the separators between them and the hovered one.
     in property <[WData]> wdata;
     in property <[WPos]> wpos;
-    in property <[length]> wseps;
+    in property <[WPos]> wseps;
+    // How far the magnifier pushed what follows the tiles in the main row (WPos.mv, the in-row tray).
+    in property <length> row-dx;
+    in property <bool> tray-mv;
     in property <int> whot: -1;
     in property <length> icon-size: 48px;
+    // The tile the label names: the last hovered one, kept while the label fades out (or while
+    // the pointer crosses between two tiles), so it never falls back to another tile's name.
+    in property <int> lab: 0;
 
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
     Rectangle {
@@ -131,7 +137,7 @@ export component DockUi inherits Window {
         start-color: start-color;
     }
     Rectangle {
-        property <Tile> h: hov >= 0 ? tiles[hov] : tiles[0];
+        property <Tile> h: tiles[lab];
         width: min(label-text.preferred-width + 18px, 320px);
         height: 24px;
         x: clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);
@@ -161,7 +167,7 @@ export component DockUi inherits Window {
     // P4: tray row.
     TrayRow {
         visible: tray-slots.length > 0;
-        x: tray-x;
+        x: tray-x + (tray-mv ? row-dx : 0);
         y: tray-y;
         slots: tray-slots;
         hot: tray-hot;
@@ -169,14 +175,14 @@ export component DockUi inherits Window {
     }
     // P5: widget cards and the separators between them (inside the bar, the tray row or their bubbles).
     for sx in wseps: Rectangle {
-        x: sx;
+        x: sx.x + (sx.mv ? row-dx : 0);
         y: bar-y + bar-h / 4;
         width: 1px;
         height: bar-h / 2;
         background: fg.with-alpha(0.22);
     }
     for d[i] in wdata: WidgetView {
-        x: wpos[i].x;
+        x: wpos[i].x + (wpos[i].mv ? row-dx : 0);
         y: bar-y;
         width: wpos[i].w;
         height: bar-h;

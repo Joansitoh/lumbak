@@ -44,8 +44,11 @@ pub struct AppTile {
     pub img: Image,
     /// Bumped when `img` changed.
     pub rev: u32,
-    /// Its windows on this dock's monitor, front-most first as EnumWindows lists them.
+    /// Its windows on this dock's monitor, in a stable order (by HWND): one dot each, and the
+    /// lit dot moves to whichever is in front without the others reshuffling.
     pub wins: Vec<Wn>,
+    /// Its front-most window (what a click on a background app brings up).
+    pub recent: isize,
     /// Closed and unpinned: shrinking away.
     pub leaving: bool,
 }
@@ -243,13 +246,16 @@ impl Apps {
                     m.asked = true;
                     request(a, px);
                 }
-                let ws: Vec<Wn> = wins.iter().filter(|(k, w)| mine(w.mon) && same(k, a)).map(|(_, w)| w.clone()).collect();
+                // EnumWindows order: front-most first.
+                let mut ws: Vec<Wn> = wins.iter().filter(|(k, w)| mine(w.mon) && same(k, a)).map(|(_, w)| w.clone()).collect();
                 let name: Rc<str> = match pins.iter().find(|p| same(&p.app, a)) {
                     Some(p) => p.name.as_str().into(),
                     None => ws.first().map(|w| w.title.as_str()).filter(|t| !t.is_empty()).unwrap_or_else(|| basename(a)).into(),
                 };
+                let recent = ws.first().map_or(0, |w| w.hwnd);
+                ws.sort_by_key(|w| w.hwnd);
                 let leaving = v.leaving.iter().any(|(l, _)| same(l, a));
-                tiles.push(AppTile { id: m.id, app, name, img: m.img.clone(), rev: m.rev, wins: ws, leaving });
+                tiles.push(AppTile { id: m.id, app, name, img: m.img.clone(), rev: m.rev, wins: ws, recent, leaving });
             }
             let same_view = tiles.len() == v.tiles.len()
                 && tiles.iter().zip(&v.tiles).all(|(n, o)| {
@@ -299,7 +305,7 @@ impl Apps {
         }
         let target = match t.wins.iter().find(|w| w.hwnd == self.active && !w.minimized) {
             // Not in front: its most recent window (the others are a hover away in the previews).
-            None => t.wins[0].hwnd,
+            None => t.recent,
             Some(f) if t.wins.len() == 1 => {
                 apps::minimize(f.hwnd);
                 self.active = 0; // a quick second click must not minimize twice

@@ -44,7 +44,7 @@ const trayClock = (): WidgetInstance => ({ ...newWidget("clock"), id: "clock-tra
 export const DEFAULTS: Settings = {
   style: "glass",
   glass: { ...STYLES.glass.glass },
-  iconSize: 40,
+  iconSize: 24,
   magnify: true,
   magnifyScale: 1.6,
   position: "bottom",

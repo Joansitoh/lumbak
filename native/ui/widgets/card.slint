@@ -13,4 +13,6 @@ export struct WData {
 export struct WPos {
     x: length,
     w: length,
+    // In the main row after the tiles: shifted by the dock's `row-dx` while the magnifier pushes them.
+    mv: bool,
 }
