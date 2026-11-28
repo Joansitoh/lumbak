@@ -155,6 +155,10 @@ pub enum Msg {
     Appbar(u32),
     /// The wall clock jumped: resume from sleep (WM_POWERBROADCAST) or WM_TIMECHANGE.
     TimeChanged,
+    /// P6: a key went down (virtual-key code) / the window lost the activation. Only a window
+    /// that took the focus (`Layered::take_focus`) ever gets these.
+    Key(u32),
+    Deactivate,
 }
 
 thread_local! {
@@ -218,6 +222,9 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             push(h, Msg::Wheel((wp.0 >> 16) as i16 as i32, p.x, p.y));
         }
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // P6
+        WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
+        WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => push(h, Msg::Deactivate),
         WM_WINDOWPOSCHANGING => {
             // Windows shoves windows out of a freshly reserved appbar strip: stay home.
             let wp = unsafe { &mut *(lp.0 as *mut WINDOWPOS) };
@@ -374,6 +381,32 @@ impl Layered {
 
     pub fn show(&self, on: bool) {
         unsafe { _ = ShowWindow(self.hwnd, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+    }
+
+    /* ---- P6 ---- */
+
+    /// Make this window the active one (the context menu: keyboard, and `Msg::Deactivate` when
+    /// the user goes elsewhere).
+    pub fn take_focus(&self) {
+        unsafe {
+            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
+            // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
+            SwitchToThisWindow(self.hwnd, true);
+        }
+    }
+
+    /// All of it lets the pointer through, opaque pixels too (the peek overlay).
+    pub fn click_through(&self) {
+        unsafe {
+            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT.0 as isize);
+        }
+    }
+
+    /// Show it just below `above` in the z-order.
+    pub fn show_under(&self, above: HWND) {
+        unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
     }
 }
 

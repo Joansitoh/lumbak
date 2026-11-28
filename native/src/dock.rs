@@ -179,14 +179,23 @@ pub enum Action {
     Reorder(usize, usize),
     /// The drag ended: save the order.
     Drop,
-    /// Right click on app tile i (P6: context menu).
-    Menu(usize),
+    /// Right click (P6: context menu).
+    Menu(MenuAt),
     /// The pointer moved onto another tile, or off them (P6: previews).
     Hover(Option<usize>),
     /// P4: the pointer on the tray row (or dragging from it); see tray.rs.
     Tray(TrayIn),
     /// P5: the pointer over widget card `.0` (registry slot; None: over none of them any more).
     Widget(Option<usize>, WIn),
+}
+
+/// P6: what a right click landed on (widgets report their own through `Widget`).
+#[derive(Clone, Copy, Debug)]
+pub enum MenuAt {
+    App(usize),
+    Start,
+    /// The bar's background.
+    Bar,
 }
 
 /// What happened on the tray row. `x`: logical px from its left edge; `screen`: physical px.
@@ -750,6 +759,27 @@ impl Dock {
             .map(|(i, _)| i)
     }
 
+    /// P6: a right click at logical (x, y): on a tile itself (not just near it, as `tile_at`
+    /// counts for hovering), else on a bubble's background.
+    fn menu_at(&self, x: f32, y: f32) -> Option<MenuAt> {
+        let on = |i: usize| self.tiles.row_data(i).is_some_and(|t| x >= t.x - GAP && x < t.x + t.size + GAP);
+        match self.tile_at(x).filter(|&i| on(i)) {
+            Some(0) => Some(MenuAt::Start),
+            Some(i) => Some(MenuAt::App(i - 1)),
+            None => (x >= self.group.0 && x < self.group.1 && y >= self.bar_y && y < self.bar_y + self.bar_h).then_some(MenuAt::Bar),
+        }
+    }
+
+    /// P6: for the previews of app tile `i`: the screen point (physical px) at the centre of the
+    /// icon as drawn now, `lift` logical px beyond its far end.
+    pub fn tile_anchor(&self, i: usize, lift: f32) -> Option<POINT> {
+        let t = self.tiles.row_data(i + 1)?;
+        let reach = 12.0 + t.size + lift; // apps.slint: icons stand 12 px inside the bar
+        let y = if self.top { self.bar_y + reach } else { self.bar_y + self.bar_h - reach };
+        let (k, p) = (self.mon.scale, self.layer.pos);
+        Some(POINT { x: p.x + ((t.x + t.size / 2.0) * k).round() as i32, y: p.y + (y * k).round() as i32 })
+    }
+
     /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
     fn tray_hit(&self, x: f32, y: f32) -> bool {
         self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
@@ -892,7 +922,7 @@ impl Dock {
                             false => Some(if t? == 0 { Action::Start } else { Action::Click(t? - 1) }),
                         };
                     }
-                    Button::Right => return t?.checked_sub(1).map(Action::Menu),
+                    Button::Right => return self.menu_at(lx, ly).map(Action::Menu), // P6
                     Button::Middle => {}
                 }
             }

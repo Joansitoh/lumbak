@@ -1,0 +1,100 @@
+// P6 — window previews (src/routes/preview/+page.svelte) and the peek's backdrop. The live
+// thumbnails are DWM's, drawn by Windows on top of the empty area under each card's header;
+// preview.rs computes the layout (logical px) and does the hit tests.
+export struct PreviewCard {
+    x: length, // inside the window
+    title: string,
+}
+
+export component PreviewUi inherits Window {
+    background: transparent;
+    in property <[PreviewCard]> cards;
+    in property <image> app-icon; // 16px, 1:1
+    in property <length> pad;
+    in property <length> card-w;
+    in property <length> card-h;
+    in property <color> bg;
+    in property <color> border;
+    in property <color> fg;
+    in property <color> hover;
+    in property <length> radius;
+    in property <int> hot: -1; // card under the pointer
+    in property <bool> on-x; // ...and the pointer is on its close button
+    in property <bool> shown;
+
+    Rectangle {
+        opacity: shown ? 1 : 0;
+        animate opacity { duration: 160ms; }
+        Rectangle {
+            x: pad;
+            y: pad;
+            width: root.width - 2 * pad;
+            height: root.height - 2 * pad;
+            border-radius: radius;
+            background: bg;
+            border-width: 1px;
+            border-color: border;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000059;
+        }
+        for c[i] in cards: Rectangle {
+            x: c.x;
+            y: pad + 5px;
+            width: card-w;
+            height: card-h;
+            border-radius: max(radius - 4px, 0px);
+            background: i == hot ? hover : transparent;
+            if app-icon.width > 0: Image {
+                x: 6px;
+                y: 7px;
+                width: 16px;
+                height: 16px;
+                source: app-icon;
+            }
+            Text {
+                x: app-icon.width > 0 ? 28px : 6px;
+                y: 4px;
+                height: 22px;
+                width: parent.width - self.x - 34px;
+                vertical-alignment: center;
+                text: c.title;
+                color: fg;
+                font-size: 12px;
+                overflow: elide;
+            }
+            if i == hot: Rectangle {
+                x: parent.width - 28px;
+                y: 4px;
+                width: 22px;
+                height: 22px;
+                border-radius: 6px;
+                background: on-x ? #e81123 : transparent;
+                // (The default font has no "✕" glyph.)
+                Path {
+                    x: 6px;
+                    y: 6px;
+                    width: 10px;
+                    height: 10px;
+                    viewbox-width: 10;
+                    viewbox-height: 10;
+                    commands: "M1 1 L9 9 M9 1 L1 9";
+                    stroke: on-x ? #ffffff : fg.with-alpha(0.8);
+                    stroke-width: 1.3px;
+                    stroke-line-cap: round;
+                }
+            }
+        }
+    }
+}
+
+// The monitor dimmed behind the peeked window (src/routes/peek/+page.svelte).
+export component PeekUi inherits Window {
+    background: transparent;
+    in property <bool> shown;
+    Rectangle {
+        background: #0000008c;
+        opacity: shown ? 1 : 0;
+        animate opacity { duration: 180ms; easing: ease-out; }
+    }
+}

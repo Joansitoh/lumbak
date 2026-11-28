@@ -349,7 +349,6 @@ impl Apps {
     }
 
     /// Pin / unpin tile `i` (the context menu, P6).
-    #[allow(dead_code)] // P6
     pub fn toggle_pin(&mut self, key: &str, i: usize) {
         let Some(t) = self.views.iter().find(|v| v.key == key).and_then(|v| v.tiles.get(i)) else { return };
         let (app, name) = (t.app.to_string(), t.name.to_string());
@@ -361,7 +360,6 @@ impl Apps {
         self.save();
     }
 
-    #[allow(dead_code)] // P6
     pub fn is_pinned(&self, app: &str) -> bool {
         self.state.pins.iter().any(|p| same(&p.app, app))
     }
