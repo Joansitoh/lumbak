@@ -16,8 +16,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, SwitchToThisWindow, WM_CLOSE};
 use windows::core::w;
 
-/// Section (and widget id) to open on. Any launch without `--settings` (an old shortcut, a stray
-/// autostart entry...) opens Settings too: nothing else lives here any more.
+/// Section (and widget id) to open on. A launch without `--settings` and no dock next to us (dev)
+/// opens Settings too.
 fn parse_args(args: impl IntoIterator<Item = String>) -> Option<(String, Option<String>)> {
     let mut it = args.into_iter().skip_while(|a| a != "--settings").skip(1).filter(|a| !a.starts_with("--"));
     Some((it.next()?, it.next()))
@@ -112,6 +112,14 @@ fn front(w: &WebviewWindow) {
 }
 
 pub fn run() {
+    // Installer shortcuts, its "Run lumbak" box and /R all start this exe (Tauri's main binary)
+    // with no args: that means "start lumbak" → the dock, which opens Settings if it's running.
+    if !std::env::args().any(|a| a == "--settings") {
+        let dock = adapter::dock_exe();
+        if dock.exists() && std::process::Command::new(dock).spawn().is_ok() {
+            return;
+        }
+    }
     *GO.lock().unwrap() = parse_args(std::env::args());
     tauri::Builder::default()
         // A second `--settings`: it exits right away and we get its args.

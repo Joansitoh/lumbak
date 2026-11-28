@@ -45,15 +45,6 @@ export function leaveCard(cfg: Cards, w: WidgetInstance) {
   cfg.bubbleOrder = order;
 }
 
-/** Swap `w` with its neighbour (-1 left, 1 right) inside its card. */
-export function moveInCard(cfg: Cards, w: WidgetInstance, by: -1 | 1) {
-  const card = cardOf(cfg, w);
-  const other = card[card.indexOf(w) + by];
-  if (!other) return;
-  const [i, j] = [cfg.widgets.indexOf(w), cfg.widgets.indexOf(other)];
-  [cfg.widgets[i], cfg.widgets[j]] = [other, w];
-}
-
 /** Every bubble on the dock ("start", "main", "tray", card keys) in the order the dock draws
  *  them: native/src/dock.rs `bubble_order` (saved order; new Start first, new cards right after
  *  the main bar, the rest at the end). */

@@ -12,16 +12,12 @@ impl Sink for TauriSink {
     fn emit(&self, event: Event) {
         let app = &self.0;
         _ = match event {
-            Event::Windows => app.emit("windows", ()),
-            Event::Foreground(h) => app.emit("foreground", h),
-            Event::Tray => app.emit("tray", ()),
             Event::Media(m) => app.emit("media", m),
             Event::Sound(s) => app.emit("sound", s),
-            Event::Wallpaper => app.emit("wallpaper", ()),
             Event::System { to, sample } => app.emit_to(to.as_str(), "system", sample),
             Event::MediaLevels { to, levels } => app.emit_to(to.as_str(), "media-levels", levels),
-            // The Settings process starts no watchers of these: nothing to forward.
-            Event::Fullscreen { .. } | Event::Settings(_) => Ok(()),
+            // The dock's events: Settings starts none of their watchers.
+            _ => Ok(()),
         };
     }
     fn alive(&self, label: &str) -> bool {
@@ -117,6 +113,6 @@ pub fn autostart_set(enabled: bool) -> Result<(), String> {
 }
 
 /// Autostart runs the dock, installed next to us as lumbak.exe (P8), not this Settings exe.
-fn dock_exe() -> std::path::PathBuf {
+pub fn dock_exe() -> std::path::PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name("lumbak.exe")
 }

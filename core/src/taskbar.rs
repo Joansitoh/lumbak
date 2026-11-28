@@ -2,7 +2,7 @@
 //! We only flip auto-hide and window visibility; Windows files and the registry are untouched.
 
 use std::collections::BTreeMap;
-use std::{fs, path::PathBuf, sync::Mutex, thread, time::Duration};
+use std::{fs, path::PathBuf, sync::Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
@@ -101,20 +101,6 @@ pub fn hide() {
             WINEVENT_OUTOFCONTEXT,
         );
     }
-}
-
-/// Backup for Explorer restarts (new taskbar windows) for a frontend that can't see the
-/// "TaskbarCreated" broadcast: slow poll while hidden. Others call `explorer_restarted` on it.
-pub fn poll_restarts() {
-    thread::spawn(|| {
-        loop {
-            match HIDDEN.lock() {
-                Ok(h) if *h => show_all(SW_HIDE),
-                _ => return,
-            }
-            thread::sleep(Duration::from_millis(1000));
-        }
-    });
 }
 
 /// Explorer (re)started ("TaskbarCreated"): hide its new taskbars. Its appbar list is gone too:
