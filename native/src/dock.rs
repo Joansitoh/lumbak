@@ -553,7 +553,7 @@ impl Dock {
         let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt) | self.ts.step(dt);
         let m = self.placed[self.main];
         let start_split = self.start_split();
-        let (mut gl, mut gr, mut gv, mut last_dx) = (0f32, 0f32, 0f32, 0f32);
+        let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
         let (mut start_r, mut app_l) = (0f32, 0f32);
         for i in 0..self.centers.len() {
             let s = self.mag.scales[i];
@@ -567,12 +567,12 @@ impl Dock {
                     self.tiles.set_row_data(i, row);
                 }
             }
-            // The bubble holds every tile of its row, magnified or just pushed aside by one
-            // (the end tiles move out without growing); only magnified ones make it taller.
+            // The bubble widens to hold every tile of its row, magnified or just pushed aside by
+            // one (the end tiles move out without growing). Its height never changes: magnified
+            // icons rise out of it.
             if !(i == 0 && start_split) {
                 gl = gl.max(m.x + PAD + 5.0 - x);
                 gr = gr.max(x + size + PAD + 5.0 - (m.x + m.w));
-                gv = gv.max(self.icon * (s - 1.0));
             }
             last_dx = x + size - (self.row_cx + self.centers[i] + self.icon / 2.0);
             match i {
@@ -598,7 +598,7 @@ impl Dock {
             gr = gr.max(self.tray_x + tray_dx + self.tray_w + PAD - (m.x + m.w));
         }
         if let Some(mut b) = self.bubbles.row_data(self.main) {
-            let g = (gl.clamp(0.0, self.room.0), gr.clamp(0.0, self.room.1), gv);
+            let g = (gl.clamp(0.0, self.room.0), gr.clamp(0.0, self.room.1), 0.0);
             if (b.gl, b.gr, b.gv) != g {
                 (b.gl, b.gr, b.gv) = g;
                 self.bubbles.set_row_data(self.main, b);
