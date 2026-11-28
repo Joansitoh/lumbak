@@ -1,0 +1,239 @@
+// P6 — the context menu's window (src/routes/menu/+page.svelte). Rust (menu.rs) lays everything
+// out in logical px and does the hit tests; this only draws.
+import { StartGlyph } from "start.slint";
+
+export struct MenuChoice {
+    label: string,
+    x: length,
+    w: length,
+    on: bool,
+}
+
+// One entry. kind: 0 row, 1 separator, 2 header, 3 choices (`opts`).
+export struct MenuRow {
+    kind: int,
+    y: length, // inside its box
+    h: length,
+    label: string,
+    sub: string, // header: the second line
+    icon: string, // SVG path commands, 24x24 viewBox ("" none)
+    img: image, // header: the app's icon, 1:1
+    logo: bool, // header: the lumbak logo
+    check: int, // -1: no switch, 0 off, 1 on
+    danger: bool,
+    more: bool, // has a submenu
+    opts: [MenuChoice],
+}
+
+export struct MenuColors {
+    bg: color,
+    border: color,
+    fg: color,
+    dim: color,
+    hover: color,
+    line: color,
+    accent: color,
+}
+
+component Icon inherits Path {
+    in property <string> d;
+    in property <color> tint;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: d;
+    stroke: tint;
+    stroke-width: self.width * 1.8 / 24;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+}
+
+component Box inherits Rectangle {
+    in property <[MenuRow]> rows;
+    in property <MenuColors> c;
+    in property <int> lit: -1; // highlighted row
+    in property <int> choice: -1; // highlighted choice of the focused row
+    border-radius: 12px;
+    background: c.bg;
+    border-width: 1px;
+    border-color: c.border;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000060;
+    for r[i] in rows: Rectangle {
+        property <bool> hot: i == lit;
+        property <color> tint: r.danger ? #ff6b6b : c.fg;
+        x: 6px;
+        y: r.y;
+        width: parent.width - 12px;
+        height: r.h;
+        if r.kind == 1: Rectangle {
+            x: 6px;
+            y: 4px;
+            width: parent.width - 12px;
+            height: 1px;
+            background: c.line;
+        }
+        if r.kind == 2: Rectangle {
+            if r.logo: StartGlyph {
+                x: 8px;
+                y: 9px;
+                width: 26px;
+                height: 26px;
+                icon: "lumbak";
+            }
+            if r.img.width > 0: Image {
+                x: 8px;
+                y: 9px;
+                width: 26px;
+                height: 26px;
+                source: r.img;
+            }
+            if r.icon != "": Icon {
+                x: 8px;
+                y: 9px;
+                width: 26px;
+                height: 26px;
+                d: r.icon;
+                tint: c.fg;
+            }
+            Text {
+                x: 44px;
+                y: r.sub == "" ? 0px : 6px;
+                height: r.sub == "" ? parent.height : 17px;
+                width: parent.width - 52px;
+                vertical-alignment: center;
+                text: r.label;
+                color: c.fg;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if r.sub != "": Text {
+                x: 44px;
+                y: 23px;
+                height: 15px;
+                width: parent.width - 52px;
+                vertical-alignment: center;
+                text: r.sub;
+                color: c.dim;
+                font-size: 11.5px;
+                overflow: elide;
+            }
+        }
+        if r.kind == 3: Rectangle {
+            x: 3px;
+            y: 2px;
+            width: parent.width - 6px;
+            height: 30px;
+            border-radius: 8px;
+            background: c.line;
+            for o[j] in r.opts: Rectangle {
+                x: o.x;
+                y: 2px;
+                width: o.w;
+                height: 26px;
+                border-radius: 6px;
+                background: o.on ? c.accent : (hot && j == choice) ? c.hover : transparent;
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: o.label;
+                    color: o.on ? #ffffff : c.fg;
+                    font-size: 12px;
+                    font-weight: o.on ? 600 : 400;
+                }
+            }
+        }
+        if r.kind == 0: Rectangle {
+            border-radius: 7px;
+            background: !hot ? transparent : r.danger ? #ff5a5f24 : c.hover;
+            if r.icon != "": Icon {
+                x: 8.5px;
+                y: 7.5px;
+                width: 17px;
+                height: 17px;
+                d: r.icon;
+                tint: tint;
+            }
+            Text {
+                x: 36px;
+                height: 100%;
+                width: parent.width - 46px - (r.check >= 0 ? 36px : 0px) - (r.more ? 24px : 0px);
+                vertical-alignment: center;
+                text: r.label;
+                color: tint;
+                font-size: 13px;
+                overflow: elide;
+            }
+            if r.check >= 0: Rectangle {
+                x: parent.width - 36px;
+                y: 8.5px;
+                width: 26px;
+                height: 15px;
+                border-radius: 7.5px;
+                background: r.check == 1 ? c.accent : c.line;
+                Rectangle {
+                    x: r.check == 1 ? 13px : 2px;
+                    y: 2px;
+                    width: 11px;
+                    height: 11px;
+                    border-radius: 5.5px;
+                    background: r.check == 1 ? #ffffff : c.fg.with-alpha(0.7);
+                }
+            }
+            if r.more: Icon {
+                x: parent.width - 24px;
+                y: 9px;
+                width: 14px;
+                height: 14px;
+                d: "M9 5l7 7-7 7";
+                tint: c.fg.with-alpha(0.5);
+            }
+        }
+    }
+}
+
+export component MenuUi inherits Window {
+    background: transparent;
+    in property <MenuColors> colors;
+    in property <[MenuRow]> rows;
+    in property <length> root-x;
+    in property <length> root-y;
+    in property <length> root-w;
+    in property <length> root-h;
+    in property <int> lit: -1;
+    in property <int> choice: -1;
+    in property <[MenuRow]> sub-rows; // empty: no submenu on screen
+    in property <length> sub-x;
+    in property <length> sub-y;
+    in property <length> sub-w;
+    in property <length> sub-h;
+    in property <int> sub-lit: -1;
+    in property <bool> shown; // false on the first frame, then true: fades in
+
+    Rectangle {
+        opacity: shown ? 1 : 0;
+        animate opacity { duration: 100ms; easing: ease-out; }
+        Box {
+            x: root-x;
+            y: root-y;
+            width: root-w;
+            height: root-h;
+            rows: root.rows;
+            c: colors;
+            lit: root.lit;
+            choice: root.choice;
+        }
+        if sub-rows.length > 0: Box {
+            x: sub-x;
+            y: sub-y;
+            width: sub-w;
+            height: sub-h;
+            rows: sub-rows;
+            c: colors;
+            lit: sub-lit;
+        }
+    }
+}

@@ -6,4 +6,6 @@ slint::slint! {
     export { TrayPanel, TrayGhost, TraySlot, PanelIcon } from "../ui/tray.slint";
     export { WData, WPos } from "../ui/widgets/card.slint";
     export { WidgetPop, Measure } from "../ui/widgets/mod.slint";
+    export { MenuUi, MenuRow, MenuChoice, MenuColors } from "../ui/menu.slint";
+    export { PreviewUi, PreviewCard, PeekUi } from "../ui/preview.slint";
 }

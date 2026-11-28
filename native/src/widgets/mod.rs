@@ -170,7 +170,7 @@ pub fn text_w(text: &str, size: f32, weight: i32) -> f32 {
 }
 
 /// "w:<id>" or "g:<group>" (src/lib/widgets/index.ts `cardKey`); only bubble widgets share cards.
-fn card_key(inst: &WidgetInstance) -> String {
+pub(crate) fn card_key(inst: &WidgetInstance) -> String {
     match &inst.group {
         Some(g) if inst.place == Place::Bubble && !g.is_empty() => format!("g:{g}"),
         _ => format!("w:{}", inst.id),
@@ -378,6 +378,11 @@ impl Registry {
         if !matches!(ev, WIn::Leave) && self.list[s].w.input(ev) {
             self.refresh(s);
         }
+    }
+
+    /// P6: the instance id of widget `slot`, for its context menu.
+    pub fn id(&self, slot: usize) -> Option<&str> {
+        self.list.get(slot).map(|e| e.id.as_str())
     }
 
     /// Is `h` the open popover's window?

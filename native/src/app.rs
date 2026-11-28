@@ -9,11 +9,12 @@
 //! - P5 widgets/ ..... every event goes through `widgets.on_event`; `Settings::widgets`
 //! - P6 menu.rs, preview.rs ... `Action::Menu`, `Action::Hover`
 use crate::apps::Apps;
-use crate::dock::{self, Action, Dock};
-use crate::platform::{self, Msg, Sleeper};
-use crate::{menu, preview, tray, widgets};
+use crate::dock::{self, Action, Dock, MenuAt};
+use crate::platform::{self, Button, Msg, Sleeper};
+use crate::widgets::{self, WIn};
+use crate::{menu, preview, tray};
 use lumbak_core::bus::Event;
-use lumbak_core::settings::{self, Settings};
+use lumbak_core::settings::{self, Position, Settings};
 use lumbak_core::{apps, taskbar, wallpaper};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -41,6 +42,9 @@ pub struct App {
     apps: Apps,
     tray: tray::Tray,
     widgets: widgets::Registry,
+    // P6
+    menu: menu::Menu,
+    preview: preview::Preview,
     last: Instant,
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
@@ -63,6 +67,8 @@ impl App {
             settings: s,
             docks: Vec::new(),
             widgets,
+            menu: Default::default(),
+            preview: Default::default(),
             last: Instant::now(),
             animating: false,
             rebuild: false,
@@ -76,6 +82,7 @@ impl App {
         self.docks.clear(); // drops their appbars and fullscreen watches
         self.tray.close(); // its panel hangs off a dock
         self.widgets.close(); // so does a widget's popover
+        self.close_popups(); // P6
         let mons = dock::monitors();
         let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
         self.apps.set_docks(&mons); // P2
@@ -118,8 +125,12 @@ impl App {
                 }
                 let seen = self.docks.iter().any(|d| !d.hidden);
                 self.widgets.set_seen(seen); // P5
+                if full {
+                    self.close_popups(); // P6
+                }
             }
             Event::Settings(s) => {
+                self.close_popups(); // P6: built from the old settings
                 self.settings = s;
                 self.apps.set_settings(&self.settings); // P2
                 let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);
@@ -175,8 +186,23 @@ impl App {
                 self.tray.panel_msg(m); // P4: the hidden-icons panel
                 self.sync_tray();
             }
+            // P6: the context menu and the previews popup.
+            _ if self.menu.owns(h) => {
+                if let Some((cmd, dock)) = self.menu.msg(m)
+                    && cmd.run(&mut self.apps, &dock)
+                {
+                    self.refresh_tiles();
+                }
+            }
+            _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ => {
+                // P6: a press anywhere else on lumbak closes them (the dock never takes the
+                // focus, so the menu wouldn't notice).
+                if matches!(m, Msg::Down(..)) {
+                    self.close_popups();
+                }
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
+                let at = menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: self.settings.position != Position::Top };
                 match d.on_msg(m) {
                     // P2 (a click may move the active mark; a drag reorders live, saves on drop)
                     Some(Action::Click(i)) => {
@@ -190,13 +216,36 @@ impl App {
                         d.set_tiles(&self.apps);
                     }
                     Some(Action::Drop) => self.apps.save(),
-                    Some(Action::Menu(i)) => menu::app_menu(&self.apps, &d.mon.key, i),
-                    Some(Action::Hover(i)) => preview::hover(&self.apps, &d.mon.key, i),
+                    // P6
+                    Some(Action::Menu(on)) => {
+                        let es = menu::spanish(&self.settings.lang);
+                        let items = match on {
+                            MenuAt::App(i) => self.apps.view(&d.mon.key).get(i).filter(|t| !t.leaving).map_or_else(Vec::new, |t| {
+                                let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
+                                menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins)
+                            }),
+                            MenuAt::Start => menu::start_items(es, &self.settings),
+                            MenuAt::Bar => menu::dock_items(es, &self.settings),
+                        };
+                        self.preview.hide();
+                        self.menu.show(items, at, &self.settings);
+                    }
+                    Some(Action::Hover(i)) => {
+                        if !self.menu.is_open() {
+                            self.preview.hover(&self.apps, &self.settings, d, i);
+                        }
+                    }
                     Some(Action::Tray(t)) => self.tray.input(d, t), // P4
                     // P5 (a right click here is where P6's widget menu goes)
                     Some(Action::Widget(slot, ev)) => {
                         let a = slot.and_then(|s| d.widget_anchor(s));
                         self.widgets.input(d.hwnd(), slot, a, ev);
+                        // P6: the widget's menu.
+                        if let (WIn::Up(Button::Right, ..), Some(id)) = (ev, slot.and_then(|s| self.widgets.id(s))) {
+                            let items = menu::widget_items(menu::spanish(&self.settings.lang), &self.settings, id);
+                            self.preview.hide();
+                            self.menu.show(items, at, &self.settings);
+                        }
                     }
                     None => {}
                 }
@@ -229,6 +278,13 @@ impl App {
         for d in &mut self.docks {
             d.set_tiles(&self.apps);
         }
+        self.preview.sync(&self.apps); // P6
+    }
+
+    /// P6: the context menu, the previews and the peek.
+    fn close_popups(&mut self) {
+        self.menu.close();
+        self.preview.hide();
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
@@ -263,6 +319,10 @@ impl App {
         self.tray.frame(); // P4: timer / mouse-hook flags, popups
         self.widgets.frame(); // P5: popover timers, its window
         hz = hz.max(self.widgets.animating().unwrap_or(0));
+        // P6
+        self.menu.frame();
+        self.preview.frame(&self.apps, &self.settings, &self.docks);
+        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0));
         if self.tray.animating() {
             hz = hz.max(fastest);
         }
@@ -295,6 +355,12 @@ impl App {
         wait
     }
 }
+
+/// Open the Settings process on `section` ("look", "dock", "widgets"), at a widget.
+// ponytail: P7 wires this (launch the Tauri exe with --settings). The context menus (menu.rs
+// `Cmd::Settings`) also send here every item that would write settings.json, which the dock never
+// does; until then nothing happens.
+pub fn open_settings(_section: &str, _widget: Option<&str>) {}
 
 /// Largest icon a dock can show, physical px: what to extract.
 fn icon_px(s: &Settings, scale: f32) -> i32 {

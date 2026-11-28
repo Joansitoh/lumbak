@@ -126,8 +126,11 @@ El dock hace el hit-test y escala por DPI; tú solo trabajas en px lógicos de t
 **Comprobación**: `cargo check` y `cargo test` en `native/`, con un test pequeño de tu lógica no trivial (parseo de opts, formato, layout). El exe solo se ejecuta como `native/target/release/lumbak-native.exe --dev-overlay --lift 90 --quit-after N`. Sin `settings.json` el dock usa los defaults, que solo traen el reloj del tray. Para ver tu widget sin escribir ese archivo, añade temporalmente una instancia de prueba en `Registry::sync` y quítala antes de terminar.
 
 ### P6 — Menú contextual, previews y peek (`native/src/{menu,preview}.rs`, `ui/{menu,preview}.slint`)
-Hecho por P1: `Action::Menu(i)` → `menu::app_menu` y `Action::Hover(i)` → `preview::hover`.
-Por hacer: el menú (un `Layered` creado una vez, colocado en el puntero dentro del monitor, que toma el foco y se cierra al perderlo, con los ítems de `src/lib/menu.ts`); previews tras `previewDelay` (`slint::Timer`) con miniaturas DWM sobre el HWND del popup (portar `src-tauri/src/preview.rs`); peek (`settings.peek`) con overlay que oscurece más miniatura a tamaño completo, click-through.
+Hecho (P6):
+- **Menú** (`menu.rs`): ítems de apps, Start, fondo del dock y widgets como en `+page.svelte`. Una ventana `Layered` creada al abrir y destruida al cerrar; es la única que toma el foco (`Layered::take_focus`), así que tiene teclado y se cierra con `WM_ACTIVATE` inactivo (`Msg::Deactivate`), con Esc, al elegir o al pulsar en el dock. Lo que escribiría `settings.json` va a `app::open_settings(section, widget)` (vacío hasta P7).
+- **Previews** (`preview.rs`): `DwmRegisterThumbnail` funciona directamente sobre la ventana layered con alpha por píxel (`UpdateLayeredWindowIndirect`): DWM compone la miniatura encima; no hace falta ventana normal ni hija. Timers de un solo disparo (apertura, gracia de cierre, peek).
+- **Peek**: ventana `Layered` del tamaño del monitor, click-through (`WS_EX_TRANSPARENT`), justo debajo del popup, con el oscurecido y la miniatura a tamaño completo.
+
 **Aceptación**: paridad. El cierre por salida del puntero va por `WM_MOUSELEAVE`, sin polling. El popup no deja ningún hilo ni timer vivo cuando está cerrado.
 
 ### P7 — Proceso de Ajustes (`src-tauri/`, `src/lib/settings.ts`, `src/lib/settings-app/`)
