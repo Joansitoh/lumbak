@@ -1,0 +1,557 @@
+//! P5 — widgets. A widget TYPE is a Rust module here (`widgets/<type>.rs`) plus its view in
+//! `ui/widgets/<type>.slint`; the user adds INSTANCES of a type in Settings (`Settings::widgets`,
+//! each with its own `opts` JSON, see src/lib/widgets/<type>/). The [`Registry`] keeps one
+//! `Box<dyn Widget>` per instance, alive across settings changes (matched by id), and drops the
+//! ones removed (unsubscribe in `Drop`). Contract for new types: docs/architecture.md, "Cómo añadir un widget".
+//!
+//! Data flow: backend `Event`s → `on_event` (cheap: store, true if the view changed) → the
+//! registry asks `view()` and writes that one row of `wdata`, a model shared by every dock (the
+//! widget's content is the same on all monitors; each dock only positions it, `Dock::set_widgets`).
+//! A width change re-lays out the docks. Timed refreshes use `next_wake`, folded into the loop's
+//! sleep: no timer runs while nothing is due. Blocking calls go to a worker thread and come back
+//! with `slint::invoke_from_event_loop` or as bus events.
+//!
+//! Input: the dock hit-tests the cards and reports `Action::Widget`; the registry tracks the
+//! hovered card, opens its popover after a short delay (`Widget::pop`, its own `Layered` window,
+//! made on open and dropped on close) and closes it when the pointer has left both the card and
+//! the popover for a grace period (one-shot timers, no polling, no mouse hook: hover popovers
+//! can't be open without the pointer on them).
+use crate::platform::{self, Button, Layered, Msg};
+use crate::ui::{DockUi, Measure, WData, WidgetPop};
+use lumbak_core::bus::Event;
+use lumbak_core::settings::{Place, Settings, WidgetInstance};
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{Color, ComponentHandle, LogicalPosition, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use std::cell::{Cell, OnceCell};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+
+mod ai;
+mod clock;
+mod media;
+mod sound;
+mod system;
+mod weather;
+
+pub trait Widget {
+    /// The instance's settings (also right after `create`, and on every settings change).
+    fn configure(&mut self, inst: &WidgetInstance, s: &Settings);
+    /// The card's content: what the view draws and the width it needs (0: nothing to show).
+    /// Asked after `configure` and whenever a method below returns true. `kind` is filled in.
+    fn view(&self) -> WData;
+    /// A backend event (every event reaches every widget). True: the view changed.
+    fn on_event(&mut self, _ev: &Event) -> bool {
+        false
+    }
+    /// When this widget next wants `on_wake` (None: never).
+    fn next_wake(&self) -> Option<Instant> {
+        None
+    }
+    /// Its `next_wake` came, or the system clock jumped (resume from sleep, time change). True:
+    /// the view changed.
+    fn on_wake(&mut self) -> bool {
+        false
+    }
+    /// The pointer on its card (logical px from the content box's top-left; `Leave`: it left).
+    /// True: the view changed.
+    fn input(&mut self, _ev: WIn) -> bool {
+        false
+    }
+    /// Its popover's content and size, or None for no popover. Asked when it opens and, while
+    /// open, after every change.
+    fn pop(&self) -> Option<PopView> {
+        None
+    }
+    /// The pointer on its open popover (logical px from the popover's content box). True: changed.
+    fn pop_input(&mut self, _ev: WIn) -> bool {
+        false
+    }
+    /// Whether any dock shows it: once after creation, then on every change (false: every dock is
+    /// hidden for a fullscreen app). Producers that must only
+    /// run while seen (audio levels) start / stop here.
+    fn seen(&mut self, _on: bool) {}
+}
+
+/// Pointer input for a widget, logical px.
+#[allow(dead_code)] // the coordinates are read by the widget types (the clock only needs the click)
+#[derive(Clone, Copy, Debug)]
+pub enum WIn {
+    Move(f32, f32),
+    Leave,
+    Down(Button, f32, f32),
+    Up(Button, f32, f32),
+    /// Wheel delta (120 per notch), at x, y.
+    Wheel(i32, f32, f32),
+}
+
+/// A popover: its content (`d.kind` is filled in) and content size in logical px.
+pub struct PopView {
+    pub d: WData,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// One widget as the docks lay it out (registry order): where, which card, content width.
+#[derive(Clone, PartialEq, Debug)]
+pub struct WLay {
+    pub place: Place,
+    /// Card key ("w:<id>" or "g:<group>"); bubble widgets with the same key share one bubble.
+    pub card: String,
+    pub w: f32,
+}
+
+/// Where a card is on screen, to anchor its popover.
+#[derive(Clone, Copy)]
+pub struct Anchor {
+    /// The card's box over the bar, physical px.
+    pub card: RECT,
+    pub mon: RECT,
+    pub scale: f32,
+    pub top: bool,
+    pub hz: u32,
+}
+
+/// The size widgets scale from: the tile (icon + 10, dock.rs), so a card fills the bubble
+/// (tile + 14) like the Settings preview (iconSize = barHeight - 14). dock.slint passes the same.
+pub fn scale(s: &Settings) -> f32 {
+    s.icon_size + 10.0
+}
+
+/// A WData from texts and numbers (the meaning of each is up to the type's view).
+pub fn data(w: f32, s: &[&str], n: &[f32]) -> WData {
+    let s: Vec<SharedString> = s.iter().map(|&x| x.into()).collect();
+    WData { kind: SharedString::new(), w, s: ModelRc::new(VecModel::from(s)), n: ModelRc::new(VecModel::from(n.to_vec())), img: Default::default() }
+}
+
+/// A worker thread's result for a widget, without blocking the UI thread. The worker gets a clone
+/// and `put`s (which wakes the loop); the widget folds `due()` into its `next_wake` and `take`s the
+/// value in `on_wake`. Nothing is due while nothing waits, so the loop never spins on it.
+#[allow(dead_code)] // for the widget types that fetch on a worker (weather, ai, media, system)
+pub struct Inbox<T> {
+    v: Arc<Mutex<Option<T>>>,
+    /// Earlier than any frame's `now`: "due at once".
+    born: Instant,
+}
+
+impl<T> Clone for Inbox<T> {
+    fn clone(&self) -> Self {
+        Inbox { v: self.v.clone(), born: self.born }
+    }
+}
+
+#[allow(dead_code)]
+impl<T: Send + 'static> Inbox<T> {
+    pub fn new() -> Self {
+        Inbox { v: Arc::new(Mutex::new(None)), born: Instant::now() }
+    }
+    /// From any thread: store (replacing an unread value) and wake the UI loop.
+    pub fn put(&self, v: T) {
+        *self.v.lock().unwrap() = Some(v);
+        _ = slint::invoke_from_event_loop(|| {});
+    }
+    pub fn take(&self) -> Option<T> {
+        self.v.lock().unwrap().take()
+    }
+    /// For `next_wake`: due now while a value waits.
+    pub fn due(&self) -> Option<Instant> {
+        self.v.lock().unwrap().is_some().then_some(self.born)
+    }
+}
+
+/// Width of `text` in logical px at `size` px and `weight`, as the dock's Text would draw it.
+pub fn text_w(text: &str, size: f32, weight: i32) -> f32 {
+    thread_local! {
+        static M: OnceCell<(Measure, Rc<MinimalSoftwareWindow>)> = const { OnceCell::new() };
+    }
+    M.with(|m| {
+        let (ui, _) = m.get_or_init(|| platform::create(|| Measure::new().unwrap()));
+        ui.set_text(text.into());
+        ui.set_size(size);
+        ui.set_weight(weight);
+        ui.get_w().ceil()
+    })
+}
+
+/// "w:<id>" or "g:<group>" (src/lib/widgets/index.ts `cardKey`); only bubble widgets share cards.
+pub(crate) fn card_key(inst: &WidgetInstance) -> String {
+    match &inst.group {
+        Some(g) if inst.place == Place::Bubble && !g.is_empty() => format!("g:{g}"),
+        _ => format!("w:{}", inst.id),
+    }
+}
+
+/// A new widget of `inst.kind` (each type's `new` returns None until it is implemented).
+fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
+    match inst.kind.as_str() {
+        "clock" => clock::new(inst),
+        "media" => media::new(inst),
+        "sound" => sound::new(inst),
+        "system" => system::new(inst),
+        "weather" => weather::new(inst),
+        "ai" => ai::new(inst),
+        _ => None,
+    }
+}
+
+/// Delay before a hovered card's popover opens (Pop.svelte's transition-delay), and how long the
+/// pointer may be off the card and the popover (crossing the gap between them) before it closes.
+const OPEN_MS: u64 = 200;
+const CLOSE_MS: u64 = 250;
+/// Popover: space to the bar, margin to the monitor's edges, border + padding around the content.
+const POP_GAP: f32 = 18.0;
+const POP_EDGE: f32 = 8.0;
+const POP_PAD_X: f32 = 13.0;
+const POP_PAD_Y: f32 = 11.0;
+
+struct Entry {
+    id: String,
+    kind: SharedString,
+    place: Place,
+    card: String,
+    /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab).
+    pop: bool,
+    w: Box<dyn Widget>,
+}
+
+/// `WidgetPop`'s fade (160 ms) plus a frame: how long a closed popover stays drawn.
+const POP_FADE: Duration = Duration::from_millis(180);
+
+struct Pop {
+    slot: usize,
+    ui: WidgetPop,
+    layer: Layered,
+    a: Anchor,
+    /// Not drawn yet: show it faded out first, then fade in.
+    fresh: bool,
+}
+
+#[derive(Default)]
+struct Flags {
+    open: Cell<bool>,
+    close: Cell<bool>,
+}
+
+#[derive(Default)]
+pub struct Registry {
+    list: Vec<Entry>,
+    data: Rc<VecModel<WData>>,
+    lay: Vec<WLay>,
+    lay_new: bool,
+    accent: Color,
+    seen: Option<bool>,
+    /// The card under the pointer: (dock, slot).
+    hover: Option<(HWND, usize)>,
+    /// The card whose popover opens when `open_t` fires.
+    pending: Option<(usize, Anchor)>,
+    pop: Option<Pop>,
+    /// A closed popover still fading out, and since when.
+    closing: Option<(Pop, Instant)>,
+    flags: Rc<Flags>,
+    open_t: Timer,
+    close_t: Timer,
+}
+
+impl Registry {
+    /// Match the instances in the settings: keep existing ones (reconfigured), create new ones,
+    /// drop removed ones.
+    pub fn sync(&mut self, s: &Settings) {
+        self.close(); // slots may move
+        self.accent = crate::apps::hex(&s.accent).unwrap_or(Color::from_rgb_u8(0x4f, 0x9d, 0xff));
+        let mut old = std::mem::take(&mut self.list);
+        for inst in &s.widgets {
+            let kept = old.iter().position(|e| e.id == inst.id).map(|i| old.swap_remove(i).w);
+            let fresh = kept.is_none();
+            if let Some(mut w) = kept.or_else(|| create(inst)) {
+                w.configure(inst, s);
+                if fresh {
+                    w.seen(self.seen != Some(false)); // a new one learns where things stand
+                }
+                let pop = inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false);
+                self.list.push(Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), pop, w });
+            }
+        }
+        let rows: Vec<WData> = self.list.iter().map(|e| WData { kind: e.kind.clone(), ..e.w.view() }).collect();
+        self.data.set_vec(rows);
+        self.relay();
+    }
+
+    /// Give a dock the shared content model.
+    pub fn apply(&self, ui: &DockUi) {
+        ui.set_wdata(self.data.clone().into());
+    }
+
+    /// What the docks lay out (`Dock::set_widgets`).
+    pub fn layout(&self) -> &[WLay] {
+        &self.lay
+    }
+
+    /// The layout, once, if it changed since the last call.
+    pub fn take_layout(&mut self) -> Option<&[WLay]> {
+        std::mem::take(&mut self.lay_new).then_some(&self.lay[..])
+    }
+
+    fn relay(&mut self) {
+        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| d.w) }).collect();
+        if lay != self.lay {
+            self.lay = lay;
+            self.lay_new = true;
+        }
+    }
+
+    /// Widget `i` changed: its row, the layout if its width changed, its open popover.
+    fn refresh(&mut self, i: usize) {
+        let e = &self.list[i];
+        let v = WData { kind: e.kind.clone(), ..e.w.view() };
+        let wide = self.lay.get(i).is_some_and(|l| l.w != v.w);
+        self.data.set_row_data(i, v);
+        if wide {
+            self.relay();
+        }
+        if self.pop.as_ref().is_some_and(|p| p.slot == i) {
+            match self.list[i].w.pop() {
+                Some(pv) => {
+                    let kind = self.list[i].kind.clone();
+                    self.pop.as_mut().unwrap().set(pv, kind);
+                }
+                None => self.close(),
+            }
+        }
+    }
+
+    pub fn on_event(&mut self, ev: &Event) {
+        for i in 0..self.list.len() {
+            if self.list[i].w.on_event(ev) {
+                self.refresh(i);
+            }
+        }
+    }
+
+    pub fn next_wake(&self) -> Option<Instant> {
+        self.list.iter().filter_map(|e| e.w.next_wake()).min()
+    }
+
+    /// Wake the widgets that are due (all that have a wake with `all`: the clock jumped).
+    pub fn wake_due(&mut self, now: Instant, all: bool) {
+        for i in 0..self.list.len() {
+            if self.list[i].w.next_wake().is_some_and(|t| all || t <= now) && self.list[i].w.on_wake() {
+                self.refresh(i);
+            }
+        }
+    }
+
+    /// Some dock is visible (false: every dock is hidden for a fullscreen app).
+    pub fn set_seen(&mut self, on: bool) {
+        if self.seen != Some(on) {
+            self.seen = Some(on);
+            for e in &mut self.list {
+                e.w.seen(on);
+            }
+            if !on {
+                self.close();
+            }
+        }
+    }
+
+    /// The pointer on dock `dock`: over card `slot` (None: over none of them), anchored at `a`.
+    pub fn input(&mut self, dock: HWND, slot: Option<usize>, a: Option<Anchor>, ev: WIn) {
+        let target = slot.map(|s| (dock, s));
+        if target != self.hover {
+            if let Some((_, old)) = self.hover.take()
+                && old < self.list.len()
+                && self.list[old].w.input(WIn::Leave)
+            {
+                self.refresh(old);
+            }
+            self.hover = target;
+            self.open_t.stop();
+            self.pending = None;
+            match (slot, a) {
+                (Some(s), Some(a)) if self.pop.as_ref().is_some_and(|p| p.slot == s) => {
+                    self.close_t.stop();
+                    self.pop.as_mut().unwrap().a = a;
+                }
+                (Some(s), Some(a)) => {
+                    self.close();
+                    self.pending = Some((s, a));
+                    let f = self.flags.clone();
+                    self.open_t.start(TimerMode::SingleShot, Duration::from_millis(OPEN_MS), move || f.open.set(true));
+                }
+                _ => self.close_later(),
+            }
+        }
+        let Some(s) = slot.filter(|&s| s < self.list.len()) else { return };
+        if let WIn::Down(..) = ev {
+            // Pop.svelte: right click (the widget's menu, P6) hides the popover until the pointer
+            // leaves; so does a left click (it opens something: Windows' calendar, a player...).
+            self.open_t.stop();
+            self.pending = None;
+            self.close();
+        }
+        if !matches!(ev, WIn::Leave) && self.list[s].w.input(ev) {
+            self.refresh(s);
+        }
+    }
+
+    /// P6: the instance id of widget `slot`, for its context menu.
+    pub fn id(&self, slot: usize) -> Option<&str> {
+        self.list.get(slot).map(|e| e.id.as_str())
+    }
+
+    /// Is `h` the open popover's window?
+    pub fn owns(&self, h: HWND) -> bool {
+        self.pop.as_ref().is_some_and(|p| p.layer.hwnd == h)
+    }
+
+    /// Input on the popover's window.
+    pub fn pop_msg(&mut self, m: Msg) {
+        let Some(p) = &self.pop else { return };
+        let (k, slot) = (p.a.scale, p.slot);
+        forward(&p.layer.win, m, k); // Slint sees it too (TouchArea hover visuals)
+        let at = |x: i32, y: i32| (x as f32 / k - POP_PAD_X, y as f32 / k - POP_PAD_Y);
+        let ev = match m {
+            Msg::Move(x, y) => {
+                self.close_t.stop();
+                let (x, y) = at(x, y);
+                WIn::Move(x, y)
+            }
+            Msg::Leave => {
+                if self.hover.is_none() {
+                    self.close_later();
+                }
+                WIn::Leave
+            }
+            Msg::Down(b, x, y) => {
+                let (x, y) = at(x, y);
+                WIn::Down(b, x, y)
+            }
+            Msg::Up(b, x, y) => {
+                let (x, y) = at(x, y);
+                WIn::Up(b, x, y)
+            }
+            Msg::Wheel(d, x, y) => {
+                let (x, y) = at(x, y);
+                WIn::Wheel(d, x, y)
+            }
+            _ => return,
+        };
+        if self.list[slot].w.pop_input(ev) {
+            self.refresh(slot);
+        }
+    }
+
+    /// After Slint's timers ran: open / close what they flagged, draw the popover.
+    pub fn frame(&mut self) {
+        if self.flags.open.take()
+            && let Some((s, a)) = self.pending.take()
+            && self.hover.is_some_and(|h| h.1 == s)
+        {
+            self.open(s, a);
+        }
+        if self.flags.close.take() && self.hover.is_none_or(|h| self.pop.as_ref().is_some_and(|p| p.slot != h.1)) {
+            self.close();
+        }
+        if let Some(p) = &mut self.pop {
+            p.layer.render();
+            if std::mem::take(&mut p.fresh) {
+                p.ui.set_shown(true);
+            }
+        }
+        if self.closing.as_ref().is_some_and(|(_, t)| t.elapsed() >= POP_FADE) {
+            self.closing = None;
+        }
+        if let Some((p, _)) = &mut self.closing {
+            p.layer.render();
+        }
+    }
+
+    /// The refresh rate to animate the popover at while it fades in or out (None: still).
+    pub fn animating(&self) -> Option<u32> {
+        let closing = self.closing.as_ref().map(|(p, _)| p);
+        self.pop.as_ref().filter(|p| p.fresh || p.layer.win.has_active_animations()).or(closing).map(|p| p.a.hz)
+    }
+
+    fn open(&mut self, slot: usize, a: Anchor) {
+        let Some(pv) = self.list[slot].w.pop().filter(|_| self.list[slot].pop) else { return };
+        let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
+        ui.show().unwrap();
+        ui.set_accent(self.accent);
+        let mut p = Pop { slot, ui, layer: Layered::new(win), a, fresh: true };
+        p.set(pv, self.list[slot].kind.clone());
+        p.layer.show(true);
+        self.pop = Some(p);
+    }
+
+    /// Close the popover (also when the docks are rebuilt: its anchor is gone).
+    pub fn close(&mut self) {
+        self.close_t.stop();
+        if let Some(p) = self.pop.take() {
+            p.ui.set_shown(false); // fades out, then `frame` drops it
+            self.closing = Some((p, Instant::now()));
+        }
+    }
+
+    fn close_later(&mut self) {
+        if self.pop.is_some() {
+            let f = self.flags.clone();
+            self.close_t.start(TimerMode::SingleShot, Duration::from_millis(CLOSE_MS), move || f.close.set(true));
+        }
+    }
+}
+
+impl Pop {
+    /// New content: size from it, centred over the card (below it on a top dock), inside the monitor.
+    fn set(&mut self, pv: PopView, kind: SharedString) {
+        self.ui.set_d(WData { kind, ..pv.d });
+        let (a, k) = (self.a, self.a.scale);
+        let size = SIZE { cx: ((pv.w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((pv.h + 2.0 * POP_PAD_Y) * k).round() as i32 };
+        let edge = (POP_EDGE * k).round() as i32;
+        let x = ((a.card.left + a.card.right) / 2 - size.cx / 2).clamp(a.mon.left + edge, (a.mon.right - size.cx - edge).max(a.mon.left));
+        let gap = (POP_GAP * k).round() as i32;
+        let y = if a.top { a.card.bottom + gap } else { a.card.top - gap - size.cy };
+        self.layer.place(POINT { x, y }, size, k);
+    }
+}
+
+/// Hand a window message to the Slint window too (physical px → logical).
+fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
+    let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
+    let button = |b: Button| match b {
+        Button::Left => PointerEventButton::Left,
+        Button::Right => PointerEventButton::Right,
+        Button::Middle => PointerEventButton::Middle,
+    };
+    let ev = match m {
+        Msg::Move(x, y) => WindowEvent::PointerMoved { position: at(x, y) },
+        Msg::Leave => WindowEvent::PointerExited,
+        Msg::Down(b, x, y) => WindowEvent::PointerPressed { position: at(x, y), button: button(b) },
+        Msg::Up(b, x, y) => WindowEvent::PointerReleased { position: at(x, y), button: button(b) },
+        Msg::Wheel(d, x, y) => WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 },
+        _ => return,
+    };
+    win.dispatch_event(ev);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn card_keys() {
+        let w = |place, group: Option<&str>| WidgetInstance { id: "a".into(), kind: "clock".into(), place, group: group.map(Into::into), opts: Default::default() };
+        assert_eq!(card_key(&w(Place::Bubble, Some("g1"))), "g:g1");
+        assert_eq!(card_key(&w(Place::Bubble, None)), "w:a");
+        assert_eq!(card_key(&w(Place::Dock, Some("g1"))), "w:a"); // only bubbles share cards
+    }
+
+    #[test]
+    fn inbox_due_only_while_full() {
+        let b: Inbox<u32> = Inbox::new();
+        assert!(b.due().is_none());
+        *b.clone().v.lock().unwrap() = Some(7); // what `put` does, minus the wake
+        assert!(b.due().is_some_and(|t| t <= Instant::now()));
+        assert_eq!((b.take(), b.take(), b.due()), (Some(7), None, None));
+    }
+}

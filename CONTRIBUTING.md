@@ -35,61 +35,51 @@ npm ci
 
 ## Layout
 
-| Path | What it is |
-| --- | --- |
-| `core/` | `lumbak-core`: the backend with no UI (windows, taskbar, tray, media, sound, system, settings, ...). Used by both apps. |
-| `native/` | The dock (`lumbak-native.exe`, installed as `lumbak.exe`): Slint UI in `ui/`, Rust in `src/`. |
-| `src-tauri/` | The Settings app (`lumbak-settings.exe`). |
-| `src/` | Settings' SvelteKit frontend, including each widget's options and preview (`src/lib/widgets/<type>/`). |
-| `src-tauri/windows/` | The NSIS installer template and hooks. |
+```
+apps/
+  dock/          the dock (Rust + Slint) → lumbak.exe
+    src/         main.rs, app.rs (the loop), platform/ (Win32 + rendering), bar/ (the dock
+                 window, magnifier, glass), apps/ (app icons), popups/ (menus, previews),
+                 tray.rs, widgets/ (one file per widget)
+    ui/          the .slint files, in the same folders
+  settings/      the Settings app (Tauri + SvelteKit) → lumbak-settings.exe
+    src/lib/     pages/ (General, Dock, Appearance, Widgets), components/ (Switch, Slider...),
+                 widgets/<type>/ (each widget's options, defaults and preview)
+    src-tauri/   the Tauri window and the commands it calls in core
+crates/
+  core/          lumbak-core, the backend both apps share (no UI): shell/ (windows, taskbar,
+                 tray, run at startup), media/ (now playing, audio levels, volume),
+                 sources/ (AI usage, system stats, wallpaper, weather), bus, settings
+installer/       the NSIS template, hooks and sidebar image
+docs/            architecture.md (how it all works, how to add a widget), installer.md
+assets/          logo, promo video sources
+```
 
-There is no Cargo workspace: `core/`, `native/` and `src-tauri/` each have their own
-`Cargo.lock` and `target/`. Deeper notes (in Spanish) live in [NATIVE.md](NATIVE.md), including
-**how to add a widget**, and in [INSTALLER.md](INSTALLER.md).
+The Rust crates form one Cargo workspace (one `Cargo.lock`, one `target/`) and npm has one
+workspace (`apps/settings`), so every command runs from the repository root. The deep dive,
+including **how to add a widget**, is in [docs/architecture.md](docs/architecture.md) (Spanish).
 
 ## Running it
 
-**Dock**, without touching your real taskbar:
+| Command | What it does |
+| --- | --- |
+| `npm run dock` | Builds the dock with the `quick` profile (release speed, no LTO: a small change rebuilds in seconds) and runs it with `--dev-overlay`, which leaves your taskbar alone. |
+| `npm run settings` | Runs Settings with hot reload: interface changes show up instantly. |
+| `npm run installer` | Builds the dock in release mode, then Settings, and writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
+| `npm run check` | Type-checks Settings and runs the core and dock tests. |
 
-```sh
-cd native
-cargo build --profile quick
-target/quick/lumbak-native.exe --dev-overlay
-```
-
-`--profile quick` is release speed without LTO, so a small change rebuilds in seconds. Without
-`--dev-overlay` the dock runs in shell mode: it hides the taskbar, reserves the screen edge and
-hosts the tray. Close it normally (`taskkill /IM lumbak-native.exe`, without `/F`) so it can give
-the taskbar back. Only one shell-mode dock runs at a time, so quit an installed lumbak first.
-
-**Settings**, with hot reload of the frontend:
-
-```sh
-npm run tauri dev
-```
+Without `--dev-overlay` (`cargo run -p lumbak-dock --profile quick`) the dock runs in shell
+mode: it hides the taskbar, reserves the screen edge and hosts the tray. Close it normally
+(`taskkill /IM lumbak-dock.exe`, without `/F`) so it can give the taskbar back. Only one
+shell-mode dock runs at a time, so quit an installed lumbak first.
 
 The dock and Settings talk through `%APPDATA%\lumbak\settings.json`: change an option in
-Settings and the running dock picks it up.
-
-**Installer**:
-
-```sh
-npm run tauri build
-```
-
-This builds the dock in release mode, then Settings, and writes
-`src-tauri/target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`.
+Settings and the running dock picks it up. Settings only compiles once
+`target/release/lumbak-dock.exe` exists (it bundles it), which `npm run installer` takes care of.
 
 ## Before opening a pull request
 
-Run what CI runs:
-
-```sh
-npm run check
-cargo test --manifest-path core/Cargo.toml
-cargo test --manifest-path native/Cargo.toml
-cargo check --manifest-path src-tauri/Cargo.toml
-```
+Run `npm run check` (what CI runs, besides building the installer).
 
 And keep to the project's rules:
 
@@ -102,8 +92,8 @@ And keep to the project's rules:
 - **Keep it small**: the shortest change that fixes the cause, no speculative abstractions,
   no new dependency for what a few lines do.
 - **Settings and dock stay in sync**: a widget option lives in
-  `src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and is parsed again in
-  `native/src/widgets/<type>.rs`. Change both, and migrate old saves instead of breaking them.
+  `apps/settings/src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and is parsed again
+  in `apps/dock/src/widgets/<type>.rs`. Change both, and migrate old saves instead of breaking them.
 - **Both languages**: UI text has English and Spanish (the `i18n.ts` files in Settings; in the
   dock, both strings side by side, picked by the `lang` setting).
 - **Test the logic you add** (parsing, layout, formatting) with a small unit test next to it.
@@ -121,6 +111,6 @@ And keep to the project's rules:
 
 ## Releases
 
-Maintainers tag `vX.Y.Z` on `main` (after bumping the version in `package.json`,
-`src-tauri/tauri.conf.json` and the `Cargo.toml` files). CI then publishes a GitHub Release
+Maintainers tag `vX.Y.Z` on `main` (after bumping the version in `apps/settings/package.json`,
+`apps/settings/src-tauri/tauri.conf.json` and the `Cargo.toml` files). CI then publishes a GitHub Release
 with the installer attached.

@@ -1,0 +1,3 @@
+//! Windows that pop over the bar: the context menus and the window previews / peek.
+pub mod menu;
+pub mod preview;

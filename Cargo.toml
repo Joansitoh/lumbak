@@ -1,0 +1,20 @@
+# One workspace for the three Rust crates: one Cargo.lock, one target/ (target/<profile>/ holds
+# both lumbak-dock.exe and lumbak-settings.exe), one `cargo test --workspace`.
+[workspace]
+resolver = "3"
+members = ["crates/core", "apps/dock", "apps/settings/src-tauri"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# Quick builds to try a change on the live dock: release speed, no LTO, incremental.
+# cargo build -p lumbak-dock --profile quick  →  target/quick/lumbak-dock.exe
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

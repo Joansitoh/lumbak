@@ -1,0 +1,16 @@
+//! lumbak's backend, shared by the dock (apps/dock) and Settings (apps/settings/src-tauri).
+//! Nothing here knows about a UI: producers push [`bus::Event`]s to whatever [`bus::Sink`] the
+//! frontend installed, and the former Tauri commands are plain (blocking) functions.
+//!
+//! - [`shell`]: windows, taskbar, tray, run at startup
+//! - [`media`]: now playing, audio levels, volume
+//! - [`sources`]: AI usage, system stats, wallpaper, weather
+//! - [`bus`], [`settings`], [`watch`], [`secrets`]: events, settings.json / state.json,
+//!   producer subscriptions, API keys
+pub mod bus;
+pub mod media;
+pub mod secrets;
+pub mod settings;
+pub mod shell;
+pub mod sources;
+pub mod watch;
