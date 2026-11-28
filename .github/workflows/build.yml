@@ -1,0 +1,70 @@
+# Builds the Windows installer on every push and pull request to main, and publishes a GitHub
+# Release with it when a `v*` tag is pushed.
+name: Build installer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch or PR cancels the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # only used by the release step, on tags
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # No Cargo workspace: each crate has its own target/.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core -> target
+            native -> target
+            src-tauri -> target
+
+      - run: npm ci
+
+      - name: Type-check Settings
+        run: npm run check
+
+      # Builds the dock (native/, release) via beforeBuildCommand, then Settings and the NSIS installer.
+      - name: Build installer
+        run: npx tauri build
+
+      # --release reuses what the build above compiled.
+      - name: Test
+        run: |
+          cargo test --release --manifest-path native/Cargo.toml
+          cargo test --release --manifest-path core/Cargo.toml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumbak-installer-${{ github.sha }}
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/target/release/bundle/nsis/*-setup.exe
+          generate_release_notes: true

@@ -1,0 +1,126 @@
+# Contributing to lumbak
+
+Thanks for wanting to help! lumbak is a Windows dock that can replace the taskbar: a native
+dock (Rust + [Slint](https://slint.dev)) and a separate Settings app (Tauri + SvelteKit).
+This guide covers how to set it up, how the code is laid out, and what a good pull request
+looks like.
+
+By contributing you agree that your work is released under the project's [MIT License](LICENSE).
+
+## Before you start
+
+- **Bugs**: open an issue with your Windows version, your monitor setup (count, scaling,
+  refresh rate), what you did, what you expected and what happened. Screenshots or a short
+  clip help a lot. If the taskbar stays hidden after a crash, run
+  `%LOCALAPPDATA%\lumbak\lumbak.exe --restore-taskbar`.
+- **Features or big changes**: open an issue first so we can agree on the approach before
+  you spend time on it. Small fixes can go straight to a pull request.
+- **Third-party apps misbehaving** (a tray icon's menu, a game, a launcher): check first
+  whether the same happens with the Windows taskbar. If it does, it is not lumbak.
+
+## Setup
+
+You need Windows 10 or 11 (x64) and:
+
+- [Rust](https://rustup.rs) stable with the MSVC toolchain
+- [Node.js](https://nodejs.org) LTS
+- The Tauri [Windows prerequisites](https://v2.tauri.app/start/prerequisites/#windows)
+  (Microsoft C++ Build Tools and WebView2, already present on Windows 11)
+
+```sh
+git clone https://github.com/Joansitoh/lumbak.git
+cd lumbak
+npm ci
+```
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `core/` | `lumbak-core`: the backend with no UI (windows, taskbar, tray, media, sound, system, settings, ...). Used by both apps. |
+| `native/` | The dock (`lumbak-native.exe`, installed as `lumbak.exe`): Slint UI in `ui/`, Rust in `src/`. |
+| `src-tauri/` | The Settings app (`lumbak-settings.exe`). |
+| `src/` | Settings' SvelteKit frontend, including each widget's options and preview (`src/lib/widgets/<type>/`). |
+| `src-tauri/windows/` | The NSIS installer template and hooks. |
+
+There is no Cargo workspace: `core/`, `native/` and `src-tauri/` each have their own
+`Cargo.lock` and `target/`. Deeper notes (in Spanish) live in [NATIVE.md](NATIVE.md), including
+**how to add a widget**, and in [INSTALLER.md](INSTALLER.md).
+
+## Running it
+
+**Dock**, without touching your real taskbar:
+
+```sh
+cd native
+cargo build --profile quick
+target/quick/lumbak-native.exe --dev-overlay
+```
+
+`--profile quick` is release speed without LTO, so a small change rebuilds in seconds. Without
+`--dev-overlay` the dock runs in shell mode: it hides the taskbar, reserves the screen edge and
+hosts the tray. Close it normally (`taskkill /IM lumbak-native.exe`, without `/F`) so it can give
+the taskbar back. Only one shell-mode dock runs at a time, so quit an installed lumbak first.
+
+**Settings**, with hot reload of the frontend:
+
+```sh
+npm run tauri dev
+```
+
+The dock and Settings talk through `%APPDATA%\lumbak\settings.json`: change an option in
+Settings and the running dock picks it up.
+
+**Installer**:
+
+```sh
+npm run tauri build
+```
+
+This builds the dock in release mode, then Settings, and writes
+`src-tauri/target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`.
+
+## Before opening a pull request
+
+Run what CI runs:
+
+```sh
+npm run check
+cargo test --manifest-path core/Cargo.toml
+cargo test --manifest-path native/Cargo.toml
+cargo check --manifest-path src-tauri/Cargo.toml
+```
+
+And keep to the project's rules:
+
+- **No polling** when the OS has an event for it. If there really is none, leave a
+  `ponytail:` comment that names the limit and the way out.
+- **Never block the dock's UI thread** (network, WinRT, big icon extraction). Use a worker
+  thread and come back with `slint::invoke_from_event_loop` or a bus `Event`.
+- **Idle means idle**: 0 % CPU when nothing moves, redraw only what changed and only while
+  something animates.
+- **Keep it small**: the shortest change that fixes the cause, no speculative abstractions,
+  no new dependency for what a few lines do.
+- **Settings and dock stay in sync**: a widget option lives in
+  `src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and is parsed again in
+  `native/src/widgets/<type>.rs`. Change both, and migrate old saves instead of breaking them.
+- **Both languages**: UI text has English and Spanish (the `i18n.ts` files in Settings; in the
+  dock, both strings side by side, picked by the `lang` setting).
+- **Test the logic you add** (parsing, layout, formatting) with a small unit test next to it.
+- **Visual changes**: attach before/after screenshots to the PR.
+
+## Commits and pull requests
+
+- One topic per pull request. Branch from `main`.
+- Commit messages: a short summary line in the imperative ("Tray: send WM_CONTEXTMENU to
+  old-style icons"), a blank line, then *why*, with what you measured or tried by hand when
+  it matters.
+- CI builds the installer for every pull request. Download it from the run's artifacts to try
+  the change on a real install.
+- Be kind and assume good intent, in issues and in reviews.
+
+## Releases
+
+Maintainers tag `vX.Y.Z` on `main` (after bumping the version in `package.json`,
+`src-tauri/tauri.conf.json` and the `Cargo.toml` files). CI then publishes a GitHub Release
+with the installer attached.

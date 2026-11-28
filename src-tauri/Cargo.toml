@@ -2,8 +2,10 @@
 name = "lumbak-settings"
 version = "0.2.0"
 description = "lumbak settings (the dock is native/)"
-authors = ["you"]
+authors = ["Joansitoh"]
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/Joansitoh/lumbak"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
