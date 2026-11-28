@@ -88,7 +88,8 @@ pub fn hide() {
     *hidden = true;
 
     // Explorer re-shows the taskbar on hover at the screen edge and on the Win key:
-    // hide it the instant it appears. Runs on this (main, message-pumping) thread.
+    // hide it the instant it appears. Runs on this (main, message-pumping) thread, which must be
+    // the one that calls `hide`.
     unsafe {
         SetWinEventHook(
             EVENT_OBJECT_SHOW,
@@ -100,8 +101,11 @@ pub fn hide() {
             WINEVENT_OUTOFCONTEXT,
         );
     }
+}
 
-    // Backup for Explorer restarts (new taskbar windows): slow poll.
+/// Backup for Explorer restarts (new taskbar windows) for a frontend that can't see the
+/// "TaskbarCreated" broadcast: slow poll while hidden. Others call `explorer_restarted` on it.
+pub fn poll_restarts() {
     thread::spawn(|| {
         loop {
             match HIDDEN.lock() {
@@ -111,6 +115,14 @@ pub fn hide() {
             thread::sleep(Duration::from_millis(1000));
         }
     });
+}
+
+/// Explorer (re)started ("TaskbarCreated"): hide its new taskbars. Its appbar list is gone too:
+/// the caller registers its docks again (`unreserve` + `reserve`).
+pub fn explorer_restarted() {
+    if HIDDEN.lock().is_ok_and(|h| *h) {
+        show_all(SW_HIDE);
+    }
 }
 
 unsafe extern "system" fn on_show(
@@ -127,6 +139,10 @@ unsafe extern "system" fn on_show(
     }
 }
 
+/// Message Explorer sends a dock's window about its appbar (wParam = ABN_*), e.g.
+/// ABN_FULLSCREENAPP (lParam != 0: a fullscreen app opened on that monitor).
+pub const APPBAR_MSG: u32 = WM_USER + 1;
+
 /// Docks registered as AppBars (one per monitor), by HWND, with their current strip.
 static BARS: Mutex<BTreeMap<isize, (bool, i32)>> = Mutex::new(BTreeMap::new());
 
@@ -134,7 +150,7 @@ fn dock_bar(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) -> APPBARDA
     APPBARDATA {
         cbSize: size_of::<APPBARDATA>() as u32,
         hWnd: dock,
-        uCallbackMessage: WM_USER + 1,
+        uCallbackMessage: APPBAR_MSG,
         uEdge: if at_top { ABE_TOP } else { ABE_BOTTOM },
         rc: if at_top {
             RECT { bottom: monitor.top + thickness, ..monitor }
@@ -169,6 +185,14 @@ pub fn reserve(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) {
         }
         SHAppBarMessage(ABM_SETPOS, &mut data);
     });
+}
+
+/// Drop one dock's appbar (its window is going away, or Explorer restarted and it re-registers).
+pub fn unreserve(dock: HWND) {
+    if BARS.lock().unwrap().remove(&(dock.0 as isize)).is_some() {
+        let mut data = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: dock, ..Default::default() };
+        crate::tray::bypass(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) });
+    }
 }
 
 /// Safe to call any number of times: exit, panic, `--restore-taskbar`.

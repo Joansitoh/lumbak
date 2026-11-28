@@ -1,11 +1,10 @@
 //! Now playing (Windows media session: Spotify, browsers, …) and its transport controls.
-//! One thread follows the session's events and pushes "media" to every window on a change.
+//! One thread follows the session's events and emits `Event::Media` on a change.
 use base64::Engine;
 use serde::Serialize;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
-use tauri::{AppHandle, Emitter};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
     CurrentSessionChangedEventArgs, MediaPropertiesChangedEventArgs, PlaybackInfoChangedEventArgs,
@@ -21,14 +20,14 @@ use windows::core::RuntimeType;
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaNow {
-    title: String,
-    artist: String,
-    album: String,
-    app: String,
-    playing: bool,
-    cover: Option<String>,
-    position: Option<f64>,
-    duration: Option<f64>,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub app: String,
+    pub playing: bool,
+    pub cover: Option<String>,
+    pub position: Option<f64>,
+    pub duration: Option<f64>,
 }
 
 /// Last cover, keyed by (title, artist), so the thumbnail is read once per track.
@@ -119,9 +118,9 @@ fn ping<S: RuntimeType + 'static, A: RuntimeType + 'static>(tx: &Sender<bool>, s
     })
 }
 
-/// Emits "media" (MediaNow or null) whenever the current session, its track, playback or timeline
+/// Emits `Event::Media` whenever the current session, its track, playback or timeline
 /// changes. Runs for good once started; a failure (no media service) lets the next media_now retry.
-fn watch(app: AppHandle) {
+pub fn watch() {
     static ON: AtomicBool = AtomicBool::new(false);
     if ON.swap(true, Relaxed) {
         return;
@@ -154,7 +153,7 @@ fn watch(app: AppHandle) {
                 let m = now().ok();
                 let json = serde_json::to_string(&m).unwrap_or_default();
                 if json != last {
-                    _ = app.emit("media", m);
+                    crate::bus::emit(crate::bus::Event::Media(m));
                     last = json;
                 }
                 // Asleep until the next event; a new track fires a burst of them: coalesced.
@@ -171,16 +170,16 @@ fn watch(app: AppHandle) {
     });
 }
 
-/// The state now, and starts the watcher that pushes "media" from then on.
-#[tauri::command]
-pub async fn media_now(app: AppHandle) -> Option<MediaNow> {
-    watch(app);
-    tauri::async_runtime::spawn_blocking(|| now().ok()).await.ok().flatten()
+/// The state now, and starts the watcher that emits `Event::Media` from then on.
+/// Blocks (WinRT calls): not on a UI thread.
+pub fn media_now() -> Option<MediaNow> {
+    watch();
+    now().ok()
 }
 
-#[tauri::command]
-pub async fn media_control(action: String, position: Option<f64>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+/// "play_pause" | "next" | "previous" | "seek" (to `position` s). Blocks: not on a UI thread.
+pub fn media_control(action: String, position: Option<f64>) -> Result<(), String> {
+    {
         let s = session().map_err(|_| "no media session".to_string())?;
         let ok = match action.as_str() {
             "play_pause" => s.TryTogglePlayPauseAsync(),
@@ -192,9 +191,7 @@ pub async fn media_control(action: String, position: Option<f64>) -> Result<(), 
         .and_then(|a| a.join())
         .map_err(|e| e.message())?;
         if ok { Ok(()) } else { Err("command rejected".into()) }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
 }
 
 #[cfg(test)]

@@ -14,35 +14,34 @@ use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStat
 use windows::Win32::System::Threading::GetSystemTimes;
 use windows::core::{HSTRING, w};
 use crate::watch::Watchers;
-use tauri::{AppHandle, Emitter, Webview};
 
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemStats {
-    cpu: f64,
-    ram_used: u64,
-    ram_total: u64,
-    battery: Option<f64>,
-    charging: bool,
-    uptime: u64, // s
+    pub cpu: f64,
+    pub ram_used: u64,
+    pub ram_total: u64,
+    pub battery: Option<f64>,
+    pub charging: bool,
+    pub uptime: u64, // s
     // "gpu"
-    gpu: Option<f64>,
-    gpu_name: Option<String>,
-    gpu_mem_used: Option<u64>,
-    gpu_mem_total: Option<u64>,
-    gpu_temp: Option<f64>,
-    gpu_fan: Option<u32>, // rpm
+    pub gpu: Option<f64>,
+    pub gpu_name: Option<String>,
+    pub gpu_mem_used: Option<u64>,
+    pub gpu_mem_total: Option<u64>,
+    pub gpu_temp: Option<f64>,
+    pub gpu_fan: Option<u32>, // rpm
     // "temp"
-    cpu_temp: Option<f64>,
+    pub cpu_temp: Option<f64>,
     // "net", bytes/s
-    net_down: Option<f64>,
-    net_up: Option<f64>,
+    pub net_down: Option<f64>,
+    pub net_up: Option<f64>,
     // "disk"
-    disk: Option<f64>, // % active
-    disk_read: Option<f64>,
-    disk_write: Option<f64>,
-    disk_used: Option<u64>, // C:
-    disk_total: Option<u64>,
+    pub disk: Option<f64>, // % active
+    pub disk_read: Option<f64>,
+    pub disk_write: Option<f64>,
+    pub disk_used: Option<u64>, // C:
+    pub disk_total: Option<u64>,
 }
 
 /// Previous (idle, kernel, user) tick counts; kernel time includes idle.
@@ -296,27 +295,26 @@ fn collect(want: &[String]) -> SystemStats {
     s
 }
 
-/// `want`: extra groups to read — "gpu", "temp", "net", "disk".
-#[tauri::command]
-pub async fn system_stats(want: Option<Vec<String>>) -> SystemStats {
-    tauri::async_runtime::spawn_blocking(move || collect(&want.unwrap_or_default())).await.unwrap_or_default()
+/// `want`: extra groups to read — "gpu", "temp", "net", "disk". Blocks (~ms): not on a UI thread.
+pub fn system_stats(want: Option<Vec<String>>) -> SystemStats {
+    collect(&want.unwrap_or_default())
 }
 
 /// A sampler tick; `seq` lets a window that just subscribed drop what it already has.
 #[derive(Serialize, Clone)]
 pub struct Sample {
-    seq: u64,
+    pub seq: u64,
     #[serde(flatten)]
-    stats: SystemStats,
+    pub stats: SystemStats,
 }
 /// The last 60 samples (two minutes), what system/View.svelte's SLOTS charts.
 static HISTORY: Mutex<VecDeque<Sample>> = Mutex::new(VecDeque::new());
 static WATCHERS: Watchers<()> = Watchers::new();
 
-fn sampler(app: AppHandle) {
+fn sampler() {
     let want = ["gpu", "temp", "net", "disk"].map(String::from);
     loop {
-        let mut to: Vec<String> = WATCHERS.list(&app).into_iter().map(|w| w.0).collect();
+        let mut to: Vec<String> = WATCHERS.list().into_iter().map(|w| w.0).collect();
         if to.is_empty() {
             if WATCHERS.done() {
                 return;
@@ -336,24 +334,22 @@ fn sampler(app: AppHandle) {
         to.sort();
         to.dedup();
         for label in to {
-            _ = app.emit_to(&label, "system", sample.clone());
+            crate::bus::emit(crate::bus::Event::System { to: label, sample: sample.clone() });
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
 }
 
-/// Start receiving "system" samples (`id`: unique in this page); returns the history so far.
-#[tauri::command]
-pub fn system_watch(app: AppHandle, webview: Webview, id: u32) -> Vec<Sample> {
-    if WATCHERS.add(webview.label(), id, ()) {
-        std::thread::spawn(move || sampler(app));
+/// Start receiving `Event::System` samples (`id`: unique for `to`); returns the history so far.
+pub fn system_watch(to: &str, id: u32) -> Vec<Sample> {
+    if WATCHERS.add(to, id, ()) {
+        std::thread::spawn(sampler);
     }
     HISTORY.lock().unwrap().iter().cloned().collect()
 }
 
-#[tauri::command]
-pub fn system_unwatch(webview: Webview, id: u32) {
-    WATCHERS.remove(webview.label(), id);
+pub fn system_unwatch(to: &str, id: u32) {
+    WATCHERS.remove(to, id);
 }
 
 pub fn forget(label: &str) {

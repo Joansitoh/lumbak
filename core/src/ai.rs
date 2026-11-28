@@ -14,22 +14,22 @@ const DAY: f64 = 24.0 * H;
 
 #[derive(Serialize, Clone)]
 pub struct Meter {
-    id: String,
-    label: String,
+    pub id: String,
+    pub label: String,
     /// 0-100, only when the source reports a real limit.
-    percent: Option<f64>,
-    value: Option<f64>,
-    unit: Option<&'static str>,
+    pub percent: Option<f64>,
+    pub value: Option<f64>,
+    pub unit: Option<&'static str>,
     /// Unix ms.
-    resets: Option<f64>,
+    pub resets: Option<f64>,
 }
 
 #[derive(Serialize, Clone)]
 pub struct Provider {
-    source: String,
-    name: &'static str,
-    meters: Vec<Meter>,
-    error: Option<String>,
+    pub source: String,
+    pub name: &'static str,
+    pub meters: Vec<Meter>,
+    pub error: Option<String>,
 }
 
 fn pct(id: &str, label: &str, percent: f64, resets: Option<f64>) -> Meter {
@@ -50,14 +50,9 @@ pub fn forget(source: &str) {
     }
 }
 
-#[tauri::command]
-pub async fn ai_usage(sources: Vec<String>) -> Vec<Provider> {
-    let mut out = Vec::with_capacity(sources.len());
-    for s in sources {
-        let s2 = s.clone();
-        out.push(tauri::async_runtime::spawn_blocking(move || one(&s2)).await.unwrap_or_else(|_| provider(&s, Err("Internal error".into()))));
-    }
-    out
+/// Blocks on the network: call it from a worker thread.
+pub fn ai_usage(sources: Vec<String>) -> Vec<Provider> {
+    sources.iter().map(|s| one(s)).collect()
 }
 
 fn provider(source: &str, r: Result<Vec<Meter>, String>) -> Provider {

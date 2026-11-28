@@ -1,0 +1,6 @@
+//! The Slint components (ui/*.slint, compiled in by the macro; paths relative to this file).
+//! New top-level components (menu, preview, tray panel...) are exported here too.
+slint::slint! {
+    #[edition = "1.19"]
+    export { DockUi, Tile } from "../ui/dock.slint";
+}

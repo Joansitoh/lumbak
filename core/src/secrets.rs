@@ -8,7 +8,6 @@ fn target(key: &str) -> HSTRING {
 }
 
 /// Store a secret (None or empty deletes it).
-#[tauri::command]
 pub fn secret_set(key: String, value: Option<String>) -> Result<(), String> {
     crate::ai::forget(&key); // secrets are named after the AI source that uses them
     let name = target(&key);
@@ -38,7 +37,6 @@ pub fn secret_set(key: String, value: Option<String>) -> Result<(), String> {
 }
 
 /// Whether a secret is stored (its value never goes back to the UI).
-#[tauri::command]
 pub fn secret_has(key: String) -> bool {
     secret_get(&key).is_some()
 }

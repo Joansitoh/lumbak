@@ -8,23 +8,23 @@ use std::{
 
 #[derive(Serialize)]
 pub struct GeoPlace {
-    name: String,
-    admin: Option<String>,
-    country: String,
-    lat: f64,
-    lon: f64,
+    pub name: String,
+    pub admin: Option<String>,
+    pub country: String,
+    pub lat: f64,
+    pub lon: f64,
 }
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Weather {
-    temp: f64,
-    feels: f64,
-    code: i32,
-    is_day: bool,
-    high: f64,
-    low: f64,
-    hourly: Vec<(f64, f64, i32)>,
+    pub temp: f64,
+    pub feels: f64,
+    pub code: i32,
+    pub is_day: bool,
+    pub high: f64,
+    pub low: f64,
+    pub hourly: Vec<(f64, f64, i32)>,
 }
 
 #[derive(Deserialize)]
@@ -85,9 +85,9 @@ fn get<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, String> {
         .map_err(|e| format!("bad response: {e}"))
 }
 
-#[tauri::command]
-pub async fn geocode(query: String, lang: String) -> Result<Vec<GeoPlace>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+/// Blocks on the network: call it from a worker thread.
+pub fn geocode(query: String, lang: String) -> Result<Vec<GeoPlace>, String> {
+    {
         let url = format!(
             "https://geocoding-api.open-meteo.com/v1/search?name={}&count=6&language={}&format=json",
             encode(query.trim()),
@@ -99,9 +99,7 @@ pub async fn geocode(query: String, lang: String) -> Result<Vec<GeoPlace>, Strin
             .into_iter()
             .map(|g| GeoPlace { name: g.name, admin: g.admin1, country: g.country.unwrap_or_default(), lat: g.latitude, lon: g.longitude })
             .collect())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
 }
 
 fn fetch(lat: f64, lon: f64) -> Result<Weather, String> {
@@ -132,17 +130,15 @@ fn fetch(lat: f64, lon: f64) -> Result<Weather, String> {
     })
 }
 
-#[tauri::command]
-pub async fn weather(lat: f64, lon: f64) -> Result<Weather, String> {
+/// Cached 10 min per ~1 km; otherwise blocks on the network: call it from a worker thread.
+pub fn weather(lat: f64, lon: f64) -> Result<Weather, String> {
     let key = ((lat * 100.0).round() as i64, (lon * 100.0).round() as i64);
     if let Some((at, w)) = CACHE.lock().unwrap().get_or_insert_default().get(&key) {
         if at.elapsed() < Duration::from_secs(600) {
             return Ok(w.clone());
         }
     }
-    let w = tauri::async_runtime::spawn_blocking(move || fetch(key.0 as f64 / 100.0, key.1 as f64 / 100.0))
-        .await
-        .map_err(|e| e.to_string())??;
+    let w = fetch(key.0 as f64 / 100.0, key.1 as f64 / 100.0)?;
     CACHE.lock().unwrap().get_or_insert_default().insert(key, (Instant::now(), w.clone()));
     Ok(w)
 }

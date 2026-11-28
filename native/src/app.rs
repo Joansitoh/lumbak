@@ -1,0 +1,237 @@
+//! The app: owns the docks (one per monitor) and the feature modules, routes core events and
+//! window input to them, and runs the loop. Idle = blocked in the kernel with no timer; frames
+//! are paced at the monitor's refresh only while something animates.
+//!
+//! Where packages plug in (each keeps to its own module; the hooks here are already wired):
+//! - P2 apps.rs ...... `Event::Windows` / `Foreground`, `Action::Click`
+//! - P3 magnify.rs, glass.rs ... `Dock::step`, `Event::Wallpaper`, `glass::colors`
+//! - P4 tray.rs ...... `Event::Tray`
+//! - P5 widgets/ ..... every event goes through `widgets.on_event`; `Settings::widgets`
+//! - P6 menu.rs, preview.rs ... `Action::Menu`, `Action::Hover`
+use crate::apps::Apps;
+use crate::dock::{self, Action, Dock};
+use crate::platform::{self, Msg, Sleeper};
+use crate::{menu, preview, tray, widgets};
+use lumbak_core::bus::Event;
+use lumbak_core::settings::{self, Settings};
+use lumbak_core::{apps, taskbar};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub struct Args {
+    /// Own the shell: hide the taskbar, reserve the appbar strips, take the tray. Off with --dev-overlay.
+    pub shell: bool,
+    /// --lift <px>: logical px away from the screen edge.
+    pub lift: f32,
+    /// --sweep-after <s> --sweep-secs <s>: synthetic hover back and forth, for measuring.
+    pub sweep_after: Option<f32>,
+    pub sweep_secs: f32,
+    /// --quit-after <s>: exit by itself (tests).
+    pub quit_after: Option<f32>,
+}
+
+pub struct App {
+    args: Args,
+    start: Instant,
+    settings: Arc<Settings>,
+    docks: Vec<Dock>,
+    apps: Apps,
+    tray: tray::Tray,
+    widgets: widgets::Registry,
+    last: Instant,
+    animating: bool,
+    /// Monitors changed: rebuild the docks after this round of messages.
+    rebuild: bool,
+}
+
+impl App {
+    pub fn new(args: Args) -> Self {
+        let s = settings::get();
+        settings::watch();
+        apps::watch_start();
+        let mut widgets = widgets::Registry::default();
+        widgets.sync(&s);
+        let mut app = App {
+            tray: tray::Tray::new(args.shell),
+            args,
+            start: Instant::now(),
+            apps: Apps::new(icon_px(&s, 1.0)),
+            settings: s,
+            docks: Vec::new(),
+            widgets,
+            last: Instant::now(),
+            animating: false,
+            rebuild: false,
+        };
+        app.rebuild_docks();
+        app
+    }
+
+    /// One dock per monitor, from scratch (startup, monitors plugged / unplugged / rescaled).
+    fn rebuild_docks(&mut self) {
+        self.docks.clear(); // drops their appbars and fullscreen watches
+        let mons = dock::monitors();
+        let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
+        self.apps.set_icon_px(icon_px(&self.settings, scale));
+        for m in mons {
+            let d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
+            // No fallback poll: as appbars the docks get ABN_FULLSCREENAPP (see on_msg).
+            // ponytail: with --dev-overlay (no appbar) a browser's F11 isn't seen until the next window event.
+            apps::watch_fullscreen(d.hwnd().0 as isize, None);
+            self.widgets.apply(&d.ui);
+            self.docks.push(d);
+        }
+        apps::wake(); // a fullscreen app may already be up
+    }
+
+    pub fn on_event(&mut self, e: Event) {
+        if self.widgets.on_event(&e) {
+            for d in &self.docks {
+                self.widgets.apply(&d.ui);
+            }
+        }
+        match e {
+            // P2: the active-app mark.
+            Event::Foreground(h) => self.apps.active = h,
+            Event::Windows => {
+                if self.apps.refresh() {
+                    for d in &mut self.docks {
+                        d.set_tiles(&self.apps);
+                    }
+                }
+            }
+            Event::Fullscreen { dock, full } => {
+                if let Some(d) = self.docks.iter_mut().find(|d| d.hwnd().0 as isize == dock) {
+                    d.set_hidden(full);
+                }
+            }
+            Event::Settings(s) => {
+                self.settings = s;
+                let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);
+                self.apps.set_icon_px(icon_px(&self.settings, scale));
+                self.widgets.sync(&self.settings);
+                for d in &mut self.docks {
+                    d.configure(&self.settings);
+                    d.set_tiles(&self.apps);
+                    self.widgets.apply(&d.ui);
+                }
+            }
+            Event::Tray => self.tray.on_changed(),
+            // P3: Event::Wallpaper => glass, P5: the rest go to widgets (above).
+            _ => {}
+        }
+    }
+
+    pub fn on_msg(&mut self, h: HWND, m: Msg) {
+        match m {
+            Msg::Displays => self.rebuild = true,
+            Msg::TaskbarCreated => {
+                if self.args.shell {
+                    taskbar::explorer_restarted();
+                    for d in &mut self.docks {
+                        d.reserve_again();
+                    }
+                }
+            }
+            // A fullscreen app opened / closed on this appbar's monitor (also browser F11, which
+            // window events miss): re-check now.
+            Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
+            Msg::Appbar(_) => {}
+            _ => {
+                let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
+                match d.on_msg(m) {
+                    Some(Action::Click(i)) => self.apps.click(i),
+                    Some(Action::Menu(i)) => menu::app_menu(&self.apps, i),
+                    Some(Action::Hover(i)) => preview::hover(&self.apps, i),
+                    None => {}
+                }
+            }
+        }
+    }
+
+    /// Animate, draw what changed; how long the loop may sleep (None: until a message).
+    fn frame(&mut self) -> Option<Duration> {
+        let now = Instant::now();
+        let t = (now - self.start).as_secs_f32();
+        let a = &self.args;
+        if a.quit_after.is_some_and(|q| t >= q) {
+            unsafe { PostQuitMessage(0) };
+        }
+        let sweep = a.sweep_after.filter(|&s| t >= s && t < s + a.sweep_secs).map(|s| ((t - s) * 2.0).sin());
+        // First frame after idle: one refresh period, not the whole idle time.
+        let fastest = self.docks.iter().map(|d| d.mon.hz).max().unwrap_or(60);
+        let dt = if self.animating { (now - self.last).as_secs_f32().min(0.1) } else { 1.0 / fastest as f32 };
+        self.last = now;
+
+        let mut hz = 0;
+        for d in &mut self.docks {
+            // The synthetic hover is on the primary dock only, like a real pointer.
+            if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
+                hz = hz.max(d.mon.hz);
+            }
+        }
+        if self.widgets.wake_due(now) {
+            for d in &self.docks {
+                self.widgets.apply(&d.ui);
+            }
+        }
+        slint::platform::update_timers_and_animations();
+        for d in &mut self.docks {
+            d.render();
+            if d.animating() {
+                hz = hz.max(d.mon.hz);
+            }
+        }
+        self.animating = hz > 0;
+
+        let mut wait = if hz > 0 { Some(Duration::from_secs_f64(1.0 / hz as f64)) } else { slint::platform::duration_until_next_timer_update() };
+        let mut until = |d: Option<Duration>| {
+            if let Some(d) = d {
+                wait = Some(wait.map_or(d, |w| w.min(d)));
+            }
+        };
+        until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
+        // Pending test deadlines.
+        for d in [a.sweep_after, a.sweep_after.map(|s| s + a.sweep_secs), a.quit_after].into_iter().flatten() {
+            if d > t {
+                until(Some(Duration::from_secs_f32(d - t)));
+            }
+        }
+        wait
+    }
+}
+
+/// Largest icon a dock can show, physical px: what to extract.
+fn icon_px(s: &Settings, scale: f32) -> i32 {
+    let mag = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
+    (s.icon_size * mag * scale).ceil() as i32
+}
+
+/// Until WM_QUIT.
+pub fn run(mut app: App) {
+    let sleeper = Sleeper::new();
+    loop {
+        let mut msg = MSG::default();
+        while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+            if msg.message == WM_QUIT {
+                return;
+            }
+            unsafe {
+                _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        for (h, m) in platform::take_msgs() {
+            app.on_msg(h, m);
+        }
+        platform::drain(|e| app.on_event(e));
+        if std::mem::take(&mut app.rebuild) {
+            app.rebuild_docks();
+        }
+        let wait = app.frame();
+        sleeper.sleep(wait);
+    }
+}

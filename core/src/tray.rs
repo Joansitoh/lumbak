@@ -8,9 +8,8 @@
 use crate::apps::{bitmap_bgra, png_url};
 use crate::taskbar::explorer_tray;
 use serde::Serialize;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::{thread, time::Duration};
-use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -100,7 +99,6 @@ impl Icon {
 }
 
 static ICONS: Mutex<Vec<Icon>> = Mutex::new(Vec::new());
-static APP: OnceLock<AppHandle> = OnceLock::new();
 static OURS: Mutex<isize> = Mutex::new(0);
 
 /// Sign-extend a 32-bit handle from the wire format.
@@ -164,10 +162,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             let mut data: ShellTrayData = unsafe { std::mem::zeroed() };
             let n = (cds.cbData as usize).min(size_of::<ShellTrayData>());
             unsafe { std::ptr::copy_nonoverlapping(cds.lpData as *const u8, &mut data as *mut _ as *mut u8, n) };
-            if update(data.message, &data.nid)
-                && let Some(app) = APP.get()
-            {
-                _ = app.emit("tray", ());
+            if update(data.message, &data.nid) {
+                crate::bus::emit(crate::bus::Event::Tray);
             }
         }
         if let Some(explorer) = explorer_tray() {
@@ -182,9 +178,9 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
 
-/// Create our tray window and ask every app to (re)register its icons. Main thread only.
-pub fn start(app: AppHandle) {
-    _ = APP.set(app);
+/// Create our tray window and ask every app to (re)register its icons. Main thread only
+/// (a thread with a message loop: our window lives on it).
+pub fn start() {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSEXW {
@@ -288,13 +284,12 @@ fn icon_png(icon: HICON) -> Option<String> {
 
 #[derive(Serialize)]
 pub struct TrayItem {
-    key: String,
-    id: String,
-    tip: String,
-    icon: Option<String>,
+    pub key: String,
+    pub id: String,
+    pub tip: String,
+    pub icon: Option<String>,
 }
 
-#[tauri::command]
 pub fn tray_icons() -> Vec<TrayItem> {
     let mut icons = ICONS.lock().unwrap();
     // Drop icons whose app died without NIM_DELETE.
@@ -307,7 +302,6 @@ pub fn tray_icons() -> Vec<TrayItem> {
 }
 
 /// Forward a click to the app that owns the icon, the way Explorer would.
-#[tauri::command]
 pub fn tray_click(key: String, button: String) {
     let icons = ICONS.lock().unwrap();
     let Some(i) = icons.iter().find(|i| i.key() == key) else { return };
@@ -372,7 +366,6 @@ fn force_foreground(hwnd: HWND) {
 
 /// Close an app's open tray menu: menus close when they lose the foreground, and a click on
 /// the (never-activating) dock doesn't take it from them. Hand it to the desktop instead.
-#[tauri::command]
 pub fn dismiss_menu() {
     if menu_open() {
         force_foreground(unsafe { GetShellWindow() });
@@ -382,7 +375,6 @@ pub fn dismiss_menu() {
 /// Is a tray icon's context menu still up? Either a classic popup menu (#32768) or a menu the
 /// app draws itself (Steam's comes from another process, steamwebhelper): a topmost, non-app
 /// window in front. Picking an item or clicking elsewhere moves the foreground away from it.
-#[tauri::command]
 pub fn menu_open() -> bool {
     unsafe {
         if FindWindowW(w!("#32768"), None).is_ok_and(|h| IsWindowVisible(h).as_bool()) {

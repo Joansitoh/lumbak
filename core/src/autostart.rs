@@ -39,13 +39,11 @@ fn del_at(key: &str, name: &str) -> windows::core::Result<()> {
 }
 
 /// What the registry says, not a cached flag: false if the value is gone or points at another exe.
-#[tauri::command]
 pub fn autostart_get() -> bool {
     std::env::current_exe().is_ok_and(|e| get_at(RUN, NAME).is_some_and(|v| v == cmd_for(&e)))
 }
 
 /// Debug builds refuse: the dev exe path would be registered and vanish on the next clean.
-#[tauri::command]
 pub fn autostart_set(enabled: bool) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("only in the installed app".into());

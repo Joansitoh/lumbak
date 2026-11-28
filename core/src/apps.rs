@@ -1,10 +1,11 @@
-﻿//! Open windows, app icons, and the clicks that act on them.
+//! Open windows, app icons, and the clicks that act on them.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
-use std::{collections::HashMap, sync::{Condvar, Mutex}, thread, time::Duration};
+use crate::bus::{Event, emit};
+use std::{collections::HashMap, sync::{Condvar, Mutex, Once}, thread, time::Duration};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -29,30 +30,30 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible, PostMessageW, SW_HIDE, SW_MINIMIZE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
+    IsWindowVisible, PostMessageW, SW_MINIMIZE, SW_SHOWNORMAL,
     ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, HSTRING, PWSTR, w};
 
 #[derive(Serialize)]
 pub struct Win {
-    hwnd: isize,
-    title: String,
+    pub hwnd: isize,
+    pub title: String,
     /// What groups windows and launches the app: `shell:AppsFolder\<AUMID>` or the exe path.
-    app: String,
-    minimized: bool,
+    pub app: String,
+    pub minimized: bool,
     /// Top-left of the monitor the window is on (physical px), to match a dock's monitor.
-    monitor: (i32, i32),
+    pub monitor: (i32, i32),
 }
 
 #[derive(Serialize)]
 pub struct Snapshot {
-    windows: Vec<Win>,
-    active: isize,
+    pub windows: Vec<Win>,
+    pub active: isize,
 }
 
 /// Same rules the real taskbar uses to decide a window gets a button.
-pub(crate) fn is_app_window(h: HWND) -> bool {
+pub fn is_app_window(h: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
             return false;
@@ -86,7 +87,7 @@ fn class(h: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-pub(crate) fn exe_path(h: HWND) -> Option<String> {
+pub fn exe_path(h: HWND) -> Option<String> {
     unsafe {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
@@ -113,7 +114,6 @@ fn app_key(h: HWND) -> Option<String> {
     aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h))
 }
 
-#[tauri::command]
 pub fn list_windows() -> Snapshot {
     unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
         let out = unsafe { &mut *(out.0 as *mut Vec<HWND>) };
@@ -151,31 +151,26 @@ fn monitor_origin(h: HWND) -> (i32, i32) {
 }
 
 /// Bring a window to the front (restoring it if minimized).
-#[tauri::command]
 pub fn activate(hwnd: isize) {
     // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
     unsafe { SwitchToThisWindow(HWND(hwnd as _), true) };
 }
 
 /// Click on the dock button of the app in front: minimize it.
-#[tauri::command]
 pub fn minimize(hwnd: isize) {
     unsafe { _ = ShowWindow(HWND(hwnd as _), SW_MINIMIZE) };
 }
 
-#[tauri::command]
 pub fn close_window(hwnd: isize) {
     unsafe { _ = PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
-#[tauri::command]
 pub fn launch(app: String) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(app), None, None, SW_SHOWNORMAL);
     }
 }
 
-#[tauri::command]
 pub fn start_menu() {
     // Pressing on the dock already closed an open Start (mouse down); the click (mouse up)
     // must not reopen it. Same toggle feel as the real Start button.
@@ -192,7 +187,6 @@ pub fn start_menu() {
 /// Clock click: Windows' own calendar + notifications flyout (Win+N).
 /// ponytail: Explorer opens it (and Start) on the primary monitor while its taskbars are hidden;
 /// focus tricks and messages to the secondary taskbar don't change that (tested on Windows 11).
-#[tauri::command]
 pub fn calendar() {
     let n = 0x4E; // 'N'
     unsafe {
@@ -206,46 +200,12 @@ pub fn calendar() {
 static START_OPEN: AtomicBool = AtomicBool::new(false);
 static START_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// Pause/resume the webview of the window `hwnd` (its renderer, timers and rAF). Hiding the HWND
-/// alone doesn't: WebView2 keeps rendering. Call with true before showing and false after hiding.
-pub fn webview_visible(app: &tauri::AppHandle, hwnd: HWND, visible: bool) {
-    use tauri::Manager;
-    for w in app.webview_windows().values() {
-        if w.hwnd().is_ok_and(|h| h.0 as isize == hwnd.0 as isize) {
-            _ = w.with_webview(move |p| unsafe {
-                use webview2_com::Microsoft::Web::WebView2::Win32::{
-                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19,
-                };
-                use windows::core::Interface;
-                let c = p.controller();
-                // Hidden: let WebView2 trim the renderer's memory; back to normal before showing.
-                // Errors (runtime too old for ICoreWebView2_19) are ignored.
-                let level = if visible { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW };
-                let set = || c.CoreWebView2()?.cast::<ICoreWebView2_19>()?.SetMemoryUsageTargetLevel(level);
-                if visible {
-                    _ = set();
-                }
-                _ = c.SetIsVisible(visible);
-                if !visible {
-                    _ = set();
-                }
-            });
-        }
-    }
-}
-
-static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
-
 /// Track when Start (or its search) gains/loses the foreground, and tell the docks at once
 /// which window is in front (their poll is too slow for the active-app line and for clicks).
-/// Call on the main thread.
-pub fn watch_start(app: tauri::AppHandle) {
-    _ = APP.set(app);
+/// Call on the main thread (out-of-context hooks are delivered through its message loop).
+pub fn watch_start() {
     unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
-        if let Some(app) = APP.get() {
-            use tauri::Emitter;
-            _ = app.emit("foreground", h.0 as isize);
-        }
+        emit(Event::Foreground(h.0 as isize));
         let open = exe_path(h).is_some_and(|p| {
             let p = p.to_ascii_lowercase();
             p.ends_with("\\startmenuexperiencehost.exe") || p.ends_with("\\searchhost.exe")
@@ -279,7 +239,6 @@ pub fn watch_start(app: tauri::AppHandle) {
 static ICONS: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
 
 /// 64 px icon of an exe/lnk/AppsFolder item as a PNG data URL. Cached for the session.
-#[tauri::command]
 pub fn app_icon(app: String) -> Option<String> {
     let mut cache = ICONS.lock().unwrap();
     let cache = cache.get_or_insert_with(HashMap::new);
@@ -313,7 +272,7 @@ fn icon_png(app: &str) -> Option<String> {
 }
 
 /// Raw 32-bit top-down BGRA pixels of a bitmap. Doesn't free it.
-pub(crate) fn bitmap_bgra(bmp: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+pub fn bitmap_bgra(bmp: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     unsafe {
         let mut info = BITMAP::default();
         GetObjectW(HGDIOBJ(bmp.0), size_of::<BITMAP>() as i32, Some(&mut info as *mut _ as _));
@@ -356,52 +315,52 @@ static DOCKS: Mutex<Vec<(isize, bool)>> = Mutex::new(Vec::new());
 static DIRTY: Mutex<bool> = Mutex::new(false);
 static WAKE: Condvar = Condvar::new();
 
-fn wake() {
+/// Re-check the docks now (window hooks call it; so can the frontend, e.g. on the appbar's
+/// ABN_FULLSCREENAPP notification).
+pub fn wake() {
     *DIRTY.lock().unwrap() = true;
     WAKE.notify_one();
 }
 
-/// Hide the dock while a fullscreen app (game, video) is in front on its monitor, and tell the
-/// docks when the window list changed ("windows") so they don't have to poll it.
-/// One thread for all docks, asleep until a window event (or the 1 s fallback, for browser F11,
-/// which only moves a window: LOCATIONCHANGE fires on every mouse move, too costly to hook).
-pub fn watch_fullscreen(dock: isize) {
-    let mut docks = DOCKS.lock().unwrap();
-    docks.push((dock, false));
-    if docks.len() > 1 {
-        return;
-    }
-    thread::spawn(|| {
+/// Emit `Event::Fullscreen` when a fullscreen app (game, video) comes to the front on a dock's
+/// monitor or leaves, and `Event::Windows` when the window list changed so nobody has to poll it.
+/// One thread for all docks, asleep until a window event, or the `fallback` timeout (the first
+/// caller's) for browser F11, which only moves a window: LOCATIONCHANGE fires on every mouse move,
+/// too costly to hook. A frontend whose docks are appbars gets ABN_FULLSCREENAPP for that instead:
+/// it passes None and calls `wake()` on it.
+pub fn watch_fullscreen(dock: isize, fallback: Option<Duration>) {
+    DOCKS.lock().unwrap().push((dock, false));
+    static START: Once = Once::new();
+    START.call_once(|| { thread::spawn(move || {
         loop {
             let dirty = DIRTY.lock().unwrap();
-            let (mut dirty, _) = WAKE.wait_timeout_while(dirty, Duration::from_secs(1), |d| !*d).unwrap();
+            let mut dirty = match fallback {
+                Some(t) => WAKE.wait_timeout_while(dirty, t, |d| !*d).unwrap().0,
+                None => WAKE.wait_while(dirty, |d| !*d).unwrap(),
+            };
             let changed = std::mem::take(&mut *dirty);
             drop(dirty);
             for (dock, hidden) in DOCKS.lock().unwrap().iter_mut() {
-                let h = HWND(*dock as _);
-                let full = unsafe { fullscreen_in_front(h) };
-                // Wait for APP (set by watch_start) so the webview is paused too; retried next round.
-                if full != *hidden && let Some(app) = APP.get() {
+                let full = unsafe { fullscreen_in_front(HWND(*dock as _)) };
+                if full != *hidden {
                     *hidden = full;
-                    if !full {
-                        webview_visible(app, h, true);
-                    }
-                    unsafe { _ = ShowWindow(h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
-                    if full {
-                        webview_visible(app, h, false);
-                    }
+                    emit(Event::Fullscreen { dock: *dock, full });
                 }
             }
-            if changed && let Some(app) = APP.get() {
-                use tauri::Emitter;
-                _ = app.emit("windows", ());
+            if changed {
+                emit(Event::Windows);
             }
             // Coalesce bursts: opening a window fires a dozen events, some apps retitle constantly.
             if changed {
                 thread::sleep(Duration::from_millis(200));
             }
         }
-    });
+    }); });
+}
+
+/// A dock window is going away (monitor unplugged, docks rebuilt).
+pub fn unwatch_fullscreen(dock: isize) {
+    DOCKS.lock().unwrap().retain(|d| d.0 != dock);
 }
 
 unsafe fn fullscreen_in_front(dock: HWND) -> bool {

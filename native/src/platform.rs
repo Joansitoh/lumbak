@@ -1,0 +1,414 @@
+//! Slint on bare Win32, no winit, no GPU:
+//! - every Slint component gets its own `MinimalSoftwareWindow`, rendered into a 32-bit DIB and
+//!   pushed to a per-pixel-alpha layered HWND ([`Layered`]) with `UpdateLayeredWindowIndirect`
+//!   (dirty rect only). Alpha-0 pixels are click-through.
+//! - window procedures don't touch app state: they queue [`Msg`]s ([`take_msgs`]) that the main
+//!   loop (app.rs) handles, so nothing re-enters while the app is borrowed.
+//! - other threads wake the UI thread with one `PostMessage` to a message-only window: core bus
+//!   events ([`BusSink`]) and `slint::invoke_from_event_loop` closures ([`drain`]).
+//! - [`sleep`] waits in `MsgWaitForMultipleObjectsEx`: forever when idle, or on a high-resolution
+//!   waitable timer while something animates.
+use lumbak_core::bus::{Event, Sink};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
+use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::time::Duration;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{PCWSTR, w};
+
+/* ---------------- pixels ---------------- */
+
+/// A DIB pixel: premultiplied BGRA, what `UpdateLayeredWindow` with ULW_ALPHA wants.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Bgra {
+    b: u8,
+    g: u8,
+    r: u8,
+    a: u8,
+}
+impl TargetPixel for Bgra {
+    fn blend(&mut self, c: PremultipliedRgbaColor) {
+        let ia = (255 - c.alpha) as u16;
+        let f = |d: u8, s: u8| (d as u16 * ia / 255) as u8 + s;
+        (self.r, self.g, self.b) = (f(self.r, c.red), f(self.g, c.green), f(self.b, c.blue));
+        self.a = f(self.a, c.alpha);
+    }
+    fn from_rgb(r: u8, g: u8, b: u8) -> Self {
+        Bgra { b, g, r, a: 255 }
+    }
+    fn background() -> Self {
+        Bgra { b: 0, g: 0, r: 0, a: 0 }
+    }
+}
+
+/* ---------------- Slint platform ---------------- */
+
+thread_local! {
+    /// The window adapter Slint asked for while the last component was built (see `create`).
+    static CREATED: RefCell<Option<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(None) };
+}
+
+struct Plat;
+impl Platform for Plat {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+        CREATED.set(Some(w.clone()));
+        Ok(w)
+    }
+    fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
+        Some(Box::new(Proxy))
+    }
+}
+
+/// Build a Slint component (`|| DockUi::new().unwrap()`) and get the software window it renders
+/// into, to wrap in a [`Layered`]. One call per top-level component.
+pub fn create<T>(new: impl FnOnce() -> T) -> (T, Rc<MinimalSoftwareWindow>) {
+    let c = new();
+    (c, CREATED.take().expect("component created no window"))
+}
+
+/* ---------------- waking the UI thread ---------------- */
+
+/// Posted to the message window when another thread queued something.
+const WM_WAKE: u32 = WM_APP + 1;
+
+type Call = Box<dyn FnOnce() + Send>;
+static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
+static CALLS: Mutex<Vec<Call>> = Mutex::new(Vec::new());
+/// A WM_WAKE is in flight: don't post another (bursts cost one message).
+static POSTED: AtomicBool = AtomicBool::new(false);
+static MSG_HWND: AtomicIsize = AtomicIsize::new(0);
+
+fn wake() {
+    if !POSTED.swap(true, Ordering::AcqRel) {
+        let h = HWND(MSG_HWND.load(Ordering::Acquire) as _);
+        unsafe { _ = PostMessageW(Some(h), WM_WAKE, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// lumbak-core's events, delivered on the UI thread through [`drain`].
+pub struct BusSink;
+impl Sink for BusSink {
+    fn emit(&self, event: Event) {
+        EVENTS.lock().unwrap().push(event);
+        wake();
+    }
+}
+
+struct Proxy;
+impl EventLoopProxy for Proxy {
+    fn quit_event_loop(&self) -> Result<(), slint::EventLoopError> {
+        self.invoke_from_event_loop(Box::new(|| unsafe { PostQuitMessage(0) }))
+    }
+    fn invoke_from_event_loop(&self, f: Call) -> Result<(), slint::EventLoopError> {
+        CALLS.lock().unwrap().push(f);
+        wake();
+        Ok(())
+    }
+}
+
+/// Run what other threads queued: `slint::invoke_from_event_loop` closures, then bus events.
+pub fn drain(mut on_event: impl FnMut(Event)) {
+    POSTED.store(false, Ordering::Release);
+    let calls = std::mem::take(&mut *CALLS.lock().unwrap());
+    for c in calls {
+        c();
+    }
+    let events = std::mem::take(&mut *EVENTS.lock().unwrap());
+    for e in events {
+        on_event(e);
+    }
+}
+
+/* ---------------- window messages ---------------- */
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Button {
+    Left,
+    Right,
+    Middle,
+}
+
+/// What the window procedures saw, in physical px relative to the window.
+#[derive(Clone, Copy, Debug)]
+pub enum Msg {
+    Move(i32, i32),
+    Leave,
+    Down(Button, i32, i32),
+    Up(Button, i32, i32),
+    /// Wheel delta (120 per notch), at x, y.
+    Wheel(i32, i32, i32),
+    /// Monitors or their scale changed (WM_DISPLAYCHANGE / WM_DPICHANGED).
+    Displays,
+    /// Explorer (re)started: its taskbar and appbar list are new.
+    TaskbarCreated,
+    /// `taskbar::APPBAR_MSG`: its ABN_* code.
+    Appbar(u32),
+}
+
+thread_local! {
+    static MSGS: RefCell<Vec<(HWND, Msg)>> = const { RefCell::new(Vec::new()) };
+    /// Where each layered window belongs: anyone moving it elsewhere is overruled.
+    static HOMES: RefCell<Vec<(isize, POINT)>> = const { RefCell::new(Vec::new()) };
+    static HOVERED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Everything the window procedures queued since the last call.
+pub fn take_msgs() -> Vec<(HWND, Msg)> {
+    MSGS.take()
+}
+
+fn push(h: HWND, m: Msg) {
+    MSGS.with_borrow_mut(|q| q.push((h, m)));
+}
+
+const WM_MOUSELEAVE: u32 = 0x02A3;
+
+/// Shell broadcast sent when Explorer (re)creates the taskbar.
+static TASKBAR_CREATED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+/// Set when the app owns the taskbar (not --dev-overlay): logoff/shutdown gives it back.
+pub static SHELL: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let xy = || ((lp.0 & 0xffff) as i16 as i32, ((lp.0 >> 16) & 0xffff) as i16 as i32);
+    match msg {
+        WM_MOUSEMOVE => {
+            let fresh = HOVERED.with_borrow_mut(|v| !v.contains(&(h.0 as isize)) && { v.push(h.0 as isize); true });
+            if fresh {
+                let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
+                unsafe { _ = TrackMouseEvent(&mut t) };
+            }
+            let (x, y) = xy();
+            push(h, Msg::Move(x, y));
+        }
+        WM_MOUSELEAVE => {
+            HOVERED.with_borrow_mut(|v| v.retain(|&x| x != h.0 as isize));
+            push(h, Msg::Leave);
+        }
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP => {
+            let b = match msg {
+                WM_LBUTTONDOWN | WM_LBUTTONUP => Button::Left,
+                WM_RBUTTONDOWN | WM_RBUTTONUP => Button::Right,
+                _ => Button::Middle,
+            };
+            let (x, y) = xy();
+            if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
+                unsafe { SetCapture(h) };
+                push(h, Msg::Down(b, x, y));
+            } else {
+                unsafe { _ = ReleaseCapture() };
+                push(h, Msg::Up(b, x, y));
+            }
+        }
+        WM_MOUSEWHEEL => {
+            let mut p = POINT { x: xy().0, y: xy().1 }; // screen coords for this one
+            unsafe { _ = ScreenToClient(h, &mut p) };
+            push(h, Msg::Wheel((wp.0 >> 16) as i16 as i32, p.x, p.y));
+        }
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        WM_WINDOWPOSCHANGING => {
+            // Windows shoves windows out of a freshly reserved appbar strip: stay home.
+            let wp = unsafe { &mut *(lp.0 as *mut WINDOWPOS) };
+            if wp.flags.0 & SWP_NOMOVE.0 == 0
+                && let Some(p) = HOMES.with_borrow(|v| v.iter().find(|x| x.0 == h.0 as isize).map(|x| x.1))
+            {
+                (wp.x, wp.y) = (p.x, p.y);
+            }
+        }
+        WM_DISPLAYCHANGE | WM_DPICHANGED => push(h, Msg::Displays),
+        // `taskkill` (without /F), the installer: quit cleanly (gives the shell back) instead of
+        // DefWindowProc destroying one dock under us.
+        WM_CLOSE => {
+            unsafe { PostQuitMessage(0) };
+            return LRESULT(0);
+        }
+        WM_ENDSESSION if wp.0 != 0 => {
+            // Logoff / shutdown: the process may be gone right after this returns.
+            if SHELL.load(Ordering::Relaxed) {
+                lumbak_core::tray::stop();
+                lumbak_core::taskbar::restore();
+            }
+        }
+        m if m == lumbak_core::taskbar::APPBAR_MSG => push(h, Msg::Appbar(wp.0 as u32)),
+        m if Some(&m) == TASKBAR_CREATED.get() => push(h, Msg::TaskbarCreated),
+        _ => {}
+    }
+    unsafe { DefWindowProcW(h, msg, wp, lp) }
+}
+
+unsafe extern "system" fn msg_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // WM_WAKE only has to wake the loop; drain() runs right after the message pump.
+    unsafe { DefWindowProcW(h, msg, wp, lp) }
+}
+
+/// Once, on the UI thread, before any window: the Slint platform, the window classes, the wake
+/// window and the bus sink.
+pub fn init() {
+    unsafe {
+        let inst = GetModuleHandleW(None).unwrap();
+        let cursor = LoadCursorW(None, IDC_ARROW).unwrap();
+        let classes: [(PCWSTR, WNDPROC); 2] = [(w!("lumbak-layered"), Some(layered_proc)), (w!("lumbak-msg"), Some(msg_proc))];
+        for (name, proc) in classes {
+            let wc = WNDCLASSW { lpfnWndProc: proc, hInstance: inst.into(), lpszClassName: name, hCursor: cursor, ..Default::default() };
+            RegisterClassW(&wc);
+        }
+        let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("lumbak-msg"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst.into()), None).unwrap();
+        MSG_HWND.store(h.0 as isize, Ordering::Release);
+        _ = TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
+    }
+    slint::platform::set_platform(Box::new(Plat)).unwrap();
+    lumbak_core::bus::set_sink(BusSink);
+}
+
+/* ---------------- layered windows ---------------- */
+
+/// A topmost, never-activating, per-pixel-alpha window showing one Slint component.
+pub struct Layered {
+    pub hwnd: HWND,
+    pub win: Rc<MinimalSoftwareWindow>,
+    memdc: HDC,
+    dib: Option<HBITMAP>,
+    bits: *mut Bgra,
+    /// Physical px, screen coords.
+    pub pos: POINT,
+    pub size: SIZE,
+    pub scale: f32,
+    /// The next update must cover the whole window (new DIB / size).
+    full: bool,
+}
+
+impl Layered {
+    pub fn new(win: Rc<MinimalSoftwareWindow>) -> Self {
+        let hwnd = unsafe {
+            let inst = GetModuleHandleW(None).unwrap();
+            let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
+        };
+        let memdc = unsafe { CreateCompatibleDC(None) };
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true }
+    }
+
+    /// Put the window at `pos` with `size` (physical px) and DPI `scale`. A new size gets a new
+    /// DIB and a full repaint; a new position only moves it.
+    pub fn place(&mut self, pos: POINT, size: SIZE, scale: f32) {
+        let h = self.hwnd.0 as isize;
+        HOMES.with_borrow_mut(|v| {
+            v.retain(|x| x.0 != h);
+            v.push((h, pos));
+        });
+        if scale != self.scale {
+            self.scale = scale;
+            self.win.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
+        }
+        if size != self.size || self.dib.is_none() {
+            let bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size.cx, biHeight: -size.cy, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+                ..Default::default()
+            };
+            let mut bits = std::ptr::null_mut();
+            let dib = unsafe { CreateDIBSection(Some(self.memdc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0).unwrap() };
+            unsafe { SelectObject(self.memdc, HGDIOBJ(dib.0)) };
+            if let Some(old) = self.dib.replace(dib) {
+                unsafe { _ = DeleteObject(HGDIOBJ(old.0)) };
+            }
+            (self.bits, self.size) = (bits as *mut Bgra, size);
+            self.win.set_size(slint::PhysicalSize::new(size.cx as u32, size.cy as u32));
+            self.full = true;
+        }
+        if pos != self.pos {
+            self.pos = pos;
+            self.full = true;
+        }
+        self.win.request_redraw();
+    }
+
+    /// Render what changed and push it to the screen. True if something was drawn.
+    pub fn render(&mut self) -> bool {
+        if self.bits.is_null() {
+            return false;
+        }
+        let (w, h) = (self.size.cx, self.size.cy);
+        // The DIB lives as long as `self.dib`; nothing else writes to it.
+        let buf = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * h) as usize) };
+        let mut drawn = false;
+        self.win.draw_if_needed(|r| {
+            let region = r.render(buf, w as usize);
+            let (o, s) = (region.bounding_box_origin(), region.bounding_box_size());
+            if s.width == 0 && !self.full {
+                return;
+            }
+            let dirty = RECT { left: o.x, top: o.y, right: o.x + s.width as i32, bottom: o.y + s.height as i32 };
+            let src = POINT::default();
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
+            let info = UPDATELAYEREDWINDOWINFO {
+                cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+                pptDst: &self.pos,
+                psize: &self.size,
+                hdcSrc: self.memdc,
+                pptSrc: &src,
+                pblend: &blend,
+                dwFlags: ULW_ALPHA,
+                prcDirty: if self.full { std::ptr::null() } else { &dirty },
+                ..Default::default()
+            };
+            unsafe { _ = UpdateLayeredWindowIndirect(self.hwnd, &info) };
+            self.full = false;
+            drawn = true;
+        });
+        drawn
+    }
+
+    pub fn show(&self, on: bool) {
+        unsafe { _ = ShowWindow(self.hwnd, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+    }
+}
+
+impl Drop for Layered {
+    fn drop(&mut self) {
+        let h = self.hwnd.0 as isize;
+        HOMES.with_borrow_mut(|v| v.retain(|x| x.0 != h));
+        HOVERED.with_borrow_mut(|v| v.retain(|&x| x != h));
+        unsafe {
+            _ = DestroyWindow(self.hwnd);
+            _ = DeleteDC(self.memdc);
+            if let Some(d) = self.dib {
+                _ = DeleteObject(HGDIOBJ(d.0));
+            }
+        }
+    }
+}
+
+/* ---------------- sleeping ---------------- */
+
+pub struct Sleeper(HANDLE);
+
+impl Sleeper {
+    pub fn new() -> Self {
+        Sleeper(unsafe { CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0).unwrap() })
+    }
+    /// Until a message arrives or `wait` passes (None: no timeout, zero wakeups).
+    pub fn sleep(&self, wait: Option<Duration>) {
+        unsafe {
+            match wait {
+                Some(d) => {
+                    let due = -(d.as_nanos() as i64 / 100).max(1); // relative, 100 ns units
+                    _ = SetWaitableTimer(self.0, &due, 0, None, None, false);
+                    MsgWaitForMultipleObjectsEx(Some(&[self.0]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                }
+                None => {
+                    MsgWaitForMultipleObjectsEx(None, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                }
+            }
+        }
+    }
+}

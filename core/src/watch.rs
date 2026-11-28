@@ -1,11 +1,11 @@
-//! Who wants a background producer (the system sampler, the audio levels): per webview and
-//! subscription id, so a reloaded page (`forget`) or a closed window (pruned) can't keep one
-//! running. The producer runs while the list isn't empty.
+//! Who wants a background producer (the system sampler, the audio levels): per subscriber
+//! (a webview label in the Tauri app, any stable name in the native one) and subscription id, so a
+//! reloaded page (`forget`) or a gone subscriber (`bus::alive`, pruned) can't keep one running.
+//! The producer runs while the list isn't empty.
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
 
 pub struct Watchers<T> {
-    /// (webview label, id, what it asked for), and whether the producer runs.
+    /// (subscriber, id, what it asked for), and whether the producer runs.
     inner: Mutex<(Vec<(String, u32, T)>, bool)>,
 }
 
@@ -27,10 +27,10 @@ impl<T: Clone> Watchers<T> {
     pub fn forget(&self, label: &str) {
         self.inner.lock().unwrap().0.retain(|w| w.0 != label);
     }
-    /// The current watchers, minus those of closed windows.
-    pub fn list(&self, app: &AppHandle) -> Vec<(String, u32, T)> {
+    /// The current watchers, minus those whose subscriber is gone.
+    pub fn list(&self) -> Vec<(String, u32, T)> {
         let mut g = self.inner.lock().unwrap();
-        g.0.retain(|w| app.get_webview_window(&w.0).is_some());
+        g.0.retain(|w| crate::bus::alive(&w.0));
         g.0.clone()
     }
     /// For the producer: true (and marked stopped, so the next `add` restarts it) if nobody's left.

@@ -5,7 +5,6 @@ use serde::Serialize;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
-use tauri::{AppHandle, Emitter};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY, S_OK};
 use windows::Win32::Media::Audio::Endpoints::{
@@ -20,30 +19,30 @@ use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, 
 
 #[derive(Serialize, Clone, PartialEq)]
 pub struct Sound {
-    volume: f32,
-    muted: bool,
+    pub volume: f32,
+    pub muted: bool,
     /// None = no microphone.
-    mic_muted: Option<bool>,
+    pub mic_muted: Option<bool>,
     /// Only filled when asked for the details (the popover is open).
-    devices: Vec<Device>,
-    apps: Vec<App>,
+    pub devices: Vec<Device>,
+    pub apps: Vec<App>,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
 pub struct Device {
-    id: String,
-    name: String,
-    active: bool,
+    pub id: String,
+    pub name: String,
+    pub active: bool,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
 pub struct App {
     /// Exe name without ".exe"; "" = Windows' system sounds.
-    name: String,
+    pub name: String,
     /// Exe path, for its icon.
-    path: String,
-    volume: f32,
-    muted: bool,
+    pub path: String,
+    pub volume: f32,
+    pub muted: bool,
 }
 
 unsafe fn enumerator() -> Result<IMMDeviceEnumerator> {
@@ -183,9 +182,9 @@ impl IMMNotificationClient_Impl for OnDevice_Impl {
     }
 }
 
-/// The long-lived COM thread: emits "sound" (volume, mutes; no devices/apps) on every change.
+/// The long-lived COM thread: emits `Event::Sound` (volume, mutes; no devices/apps) on every change.
 /// Runs for good once started; a failure lets the next sound_state retry.
-fn watch(app: AppHandle) {
+pub fn watch() {
     static ON: AtomicBool = AtomicBool::new(false);
     if ON.swap(true, Relaxed) {
         return;
@@ -209,7 +208,7 @@ fn watch(app: AppHandle) {
                     if let Some(s) = out.as_ref().and_then(|o| levels(o, mic.as_ref()))
                         && last.as_ref() != Some(&s)
                     {
-                        _ = app.emit("sound", s.clone());
+                        crate::bus::emit(crate::bus::Event::Sound(s.clone()));
                         last = Some(s);
                     }
                     // Asleep until Windows reports something; a slider drag sends a burst: coalesced.
@@ -233,16 +232,14 @@ fn watch(app: AppHandle) {
     });
 }
 
-/// `details`: also the output devices and per-app volumes. Starts the "sound" pushes.
-#[tauri::command]
-pub async fn sound_state(app: AppHandle, details: bool) -> Option<Sound> {
-    watch(app);
+/// `details`: also the output devices and per-app volumes. Starts the `Event::Sound` pushes.
+pub fn sound_state(details: bool) -> Option<Sound> {
+    watch();
     state(details)
 }
 
 /// Change the volume and/or mute of "output", "mic", or (with `app`) every session of an app.
-#[tauri::command]
-pub async fn sound_set(target: String, app: Option<String>, volume: Option<f32>, muted: Option<bool>) {
+pub fn sound_set(target: String, app: Option<String>, volume: Option<f32>, muted: Option<bool>) {
     let volume = volume.map(|v| v.clamp(0., 1.));
     unsafe {
         if let Some(app) = app {
@@ -267,8 +264,7 @@ pub async fn sound_set(target: String, app: Option<String>, volume: Option<f32>,
 
 /// Make a device the default output. Windows has no public API for this; IPolicyConfig is the
 /// undocumented interface its own sound panel (and every audio switcher) uses.
-#[tauri::command]
-pub async fn sound_output(id: String) -> std::result::Result<(), String> {
+pub fn sound_output(id: String) -> std::result::Result<(), String> {
     const CLSID: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
     const IID: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
     // IUnknown's 3 methods, then 10 we don't use, then SetDefaultEndpoint.

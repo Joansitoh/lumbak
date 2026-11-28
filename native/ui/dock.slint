@@ -1,0 +1,82 @@
+// One dock (one per monitor). All lengths are logical px; Rust (dock.rs) computes the geometry
+// and the magnified tiles every animation frame, this file only draws them.
+// Extension points: P3 replaces the bubble's fill with the wallpaper glass (glass.rs feeds
+// `glass-image`), P2 adds Start / active-app marks / labels, P4 the tray row, P5 widget views.
+
+export struct Tile {
+    img: image,
+    // Left edge and size of the icon (magnified), window coords.
+    x: length,
+    size: length,
+    // Has windows (the dot under the icon).
+    running: bool,
+}
+
+export component DockUi inherits Window {
+    background: transparent;
+    in property <[Tile]> tiles;
+    // The glass bubble at rest; it grows by grow-l/r/v to hold magnified icons.
+    in property <length> bar-x;
+    in property <length> bar-y;
+    in property <length> bar-w;
+    in property <length> bar-h;
+    in property <length> grow-l;
+    in property <length> grow-r;
+    in property <length> grow-v;
+    in property <bool> top; // dock on the top edge: icons grow downwards
+    in property <length> radius: 22px;
+    in property <color> tint: #20263a99;
+    in property <color> rim: #ffffff38;
+    in property <image> glass-image; // P3: blurred wallpaper behind the bubble (empty = tint only)
+    // Pointer over the dock: the hit area covers the whole window so magnified icons take clicks.
+    in property <bool> hover;
+
+    // Alpha-1 hit area: layered windows are click-through where alpha is 0.
+    Rectangle {
+        x: bar-x - 40px;
+        width: bar-w + 80px;
+        y: top ? 0 : (hover ? 0 : bar-y - 10px);
+        height: top ? (hover ? root.height : bar-y + bar-h + 10px) : root.height - self.y;
+        background: #00000001;
+    }
+    // Glass bubble.
+    Rectangle {
+        x: bar-x - grow-l;
+        y: top ? bar-y : bar-y - grow-v;
+        width: bar-w + grow-l + grow-r;
+        height: bar-h + grow-v;
+        border-radius: radius;
+        clip: true;
+        background: tint;
+        border-width: 1px;
+        border-color: rim;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: glass-image;
+            image-fit: fill;
+        }
+        Rectangle {
+            height: 50%;
+            y: 0;
+            background: @linear-gradient(180deg, #ffffff26 0%, #ffffff00 100%);
+        }
+    }
+    for t in tiles: Image {
+        x: t.x;
+        width: t.size;
+        height: t.size;
+        y: top ? bar-y + 12px : bar-y + bar-h - 12px - t.size;
+        source: t.img;
+        image-rendering: smooth;
+    }
+    for t in tiles: Rectangle {
+        visible: t.running;
+        x: t.x + t.size / 2 - 2px;
+        y: top ? bar-y + 3px : bar-y + bar-h - 7px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: #ffffffcc;
+    }
+}

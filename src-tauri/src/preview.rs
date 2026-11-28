@@ -31,14 +31,14 @@ pub fn preview_place(app: AppHandle, rect: Option<[i32; 4]>) -> tauri::Result<()
             // On top of the topmost band every time: the dock (topmost too, and as tall as the
             // magnified icons) gets raised now and then, and would cover the previews and
             // swallow the pointer, so they'd close as soon as you reached them.
-            crate::apps::webview_visible(&app, h, true);
+            crate::adapter::webview_visible(&app, h, true);
             unsafe {
                 _ = SetWindowPos(h, Some(HWND_TOPMOST), x, y, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
         }
         None => {
             unsafe { _ = ShowWindow(h, SW_HIDE) };
-            crate::apps::webview_visible(&app, h, false);
+            crate::adapter::webview_visible(&app, h, false);
         }
     }
     Ok(())
@@ -126,10 +126,10 @@ pub fn peek(app: AppHandle, hwnd: isize) -> tauri::Result<()> {
     }
     if hwnd == 0 {
         unsafe { _ = ShowWindow(overlay, SW_HIDE) };
-        crate::apps::webview_visible(&app, overlay, false);
+        crate::adapter::webview_visible(&app, overlay, false);
         return Ok(());
     }
-    crate::apps::webview_visible(&app, overlay, true);
+    crate::adapter::webview_visible(&app, overlay, true);
     let src = HWND(hwnd as _);
     unsafe {
         let mut r = RECT::default();

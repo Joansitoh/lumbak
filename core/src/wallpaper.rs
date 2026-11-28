@@ -3,7 +3,6 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use std::{fs, path::PathBuf, sync::Once, time::{Duration, UNIX_EPOCH}};
-use tauri::{AppHandle, Emitter};
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification,
 };
@@ -17,11 +16,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 #[derive(Serialize)]
 pub struct Wallpaper {
     /// Changes whenever the wallpaper does; pass it back as `since`.
-    key: String,
-    data: String,
+    pub key: String,
+    pub data: String,
 }
 
-fn current_path() -> Option<PathBuf> {
+pub fn current_path() -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     unsafe {
         _ = SystemParametersInfoW(
@@ -42,10 +41,16 @@ fn current_path() -> Option<PathBuf> {
     t.is_file().then_some(t)
 }
 
-/// Emits "wallpaper" when it may have changed. Windows rewrites its TranscodedWallpaper copy on
+/// Emits `Event::Wallpaper` when it may have changed (once started; later calls do nothing). Windows rewrites its TranscodedWallpaper copy on
 /// every change (picture, slideshow, Spotlight), so watching that folder covers them all.
 /// ponytail: editing the picture file in place (same path) isn't seen; set it again to refresh.
-fn watch(app: AppHandle) {
+pub fn watch() {
+    static WATCH: Once = Once::new();
+    let mut first = false;
+    WATCH.call_once(|| first = true);
+    if !first {
+        return;
+    }
     let Ok(appdata) = std::env::var("APPDATA") else { return };
     let dir = HSTRING::from(PathBuf::from(appdata).join(r"Microsoft\Windows\Themes").as_os_str());
     std::thread::spawn(move || unsafe {
@@ -59,17 +64,15 @@ fn watch(app: AppHandle) {
             if FindNextChangeNotification(h).is_err() {
                 return;
             }
-            _ = app.emit("wallpaper", ());
+            crate::bus::emit(crate::bus::Event::Wallpaper);
         }
     });
 }
 
 /// Returns `None` when there's no image wallpaper or it hasn't changed since `since`.
-/// The first call starts the "wallpaper" change events.
-#[tauri::command]
-pub fn wallpaper(app: AppHandle, since: String) -> Option<Wallpaper> {
-    static WATCH: Once = Once::new();
-    WATCH.call_once(|| watch(app));
+/// The first call starts the `Event::Wallpaper` change events.
+pub fn wallpaper(since: String) -> Option<Wallpaper> {
+    watch();
     let path = current_path()?;
     let mtime = fs::metadata(&path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     let key = format!("{}|{}", path.display(), mtime.as_millis());

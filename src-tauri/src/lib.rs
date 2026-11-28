@@ -1,18 +1,8 @@
-mod ai;
-mod audio;
+mod adapter;
 mod menu;
-mod media;
-mod secrets;
-mod sound;
-mod system;
-mod weather;
 mod preview;
-mod apps;
-mod autostart;
-mod taskbar;
-mod tray;
-mod wallpaper;
-mod watch;
+
+use lumbak_core::{apps, audio, autostart, system, taskbar, tray};
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -278,7 +268,7 @@ fn init_dock(win: &WebviewWindow) -> tauri::Result<()> {
     lock_styles(hwnd);
     // Placeholder until the UI reports its real size.
     resize_dock(win.clone(), 560.0, 64.0, 0.0, false)?;
-    apps::watch_fullscreen(hwnd.0 as isize);
+    apps::watch_fullscreen(hwnd.0 as isize, Some(std::time::Duration::from_secs(1)));
 
     // Windows shoves windows out of the reserved strip whenever the work area changes
     // (including right after we reserve it): snap back.
@@ -323,53 +313,55 @@ pub fn run() {
             set_hover,
             set_region,
             open_settings,
-            apps::list_windows,
-            apps::activate,
-            apps::minimize,
+            adapter::list_windows,
+            adapter::activate,
+            adapter::minimize,
             preview::preview_place,
             preview::preview_cursor_inside,
             preview::preview_thumbs,
             preview::peek,
             preview::window_aspects,
-            ai::ai_usage,
-            secrets::secret_set,
-            secrets::secret_has,
-            media::media_now,
-            media::media_control,
-            audio::media_levels_watch,
-            audio::media_levels_unwatch,
-            sound::sound_state,
-            sound::sound_set,
-            sound::sound_output,
+            adapter::ai_usage,
+            adapter::secret_set,
+            adapter::secret_has,
+            adapter::media_now,
+            adapter::media_control,
+            adapter::media_levels_watch,
+            adapter::media_levels_unwatch,
+            adapter::sound_state,
+            adapter::sound_set,
+            adapter::sound_output,
             menu::menu_anchor,
             menu::menu_place,
             menu::menu_hide,
             menu::settings_go_take,
-            system::system_stats,
-            system::system_watch,
-            system::system_unwatch,
-            weather::geocode,
-            weather::weather,
-            apps::close_window,
-            apps::launch,
-            apps::start_menu,
-            apps::calendar,
-            tray::tray_icons,
-            tray::tray_click,
-            tray::menu_open,
-            tray::dismiss_menu,
-            apps::app_icon,
-            wallpaper::wallpaper,
-            autostart::autostart_get,
-            autostart::autostart_set,
+            adapter::system_stats,
+            adapter::system_watch,
+            adapter::system_unwatch,
+            adapter::geocode,
+            adapter::weather,
+            adapter::close_window,
+            adapter::launch,
+            adapter::start_menu,
+            adapter::calendar,
+            adapter::tray_icons,
+            adapter::tray_click,
+            adapter::menu_open,
+            adapter::dismiss_menu,
+            adapter::app_icon,
+            adapter::wallpaper,
+            adapter::autostart_get,
+            adapter::autostart_set,
         ])
         .setup(|app| {
+            lumbak_core::bus::set_sink(adapter::TauriSink(app.handle().clone()));
             let main = app.get_webview_window("main").unwrap();
             // Taskbar first: auto-hide frees its strip, then the docks claim their own.
             if std::env::args().any(|a| a == "--autostart") {
                 autostart::wait_for_shell();
             }
             taskbar::hide();
+            taskbar::poll_restarts();
             // One dock per monitor: "main" on the primary (from tauri.conf.json), a copy of it
             // on every other one.
             // ponytail: monitors are read once at startup; restart lumbak after plugging one in.
@@ -426,8 +418,8 @@ pub fn run() {
                 .build()?;
             peek.set_ignore_cursor_events(true)?;
             lock_styles(HWND(peek.hwnd()?.0 as _));
-            apps::watch_start(app.handle().clone());
-            tray::start(app.handle().clone());
+            apps::watch_start();
+            tray::start();
             app_tray(app)?;
             menu::create(app)?;
             Ok(())

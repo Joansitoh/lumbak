@@ -54,7 +54,7 @@ pub fn menu_place(app: AppHandle, w: f64, h: f64, side: f64, up: bool) -> tauri:
     let py = if up { y - ph } else { y }.clamp(mp.y, (mp.y + ms.height as i32 - ph).max(mp.y));
     let flip = ps > 0 && px + pw + ps > right;
     let hwnd = HWND(win.hwnd()?.0 as _);
-    crate::apps::webview_visible(&app, hwnd, true);
+    crate::adapter::webview_visible(&app, hwnd, true);
     unsafe {
         _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), if flip { px - ps } else { px }, py, pw + ps, ph, SWP_SHOWWINDOW);
         SwitchToThisWindow(hwnd, true);
@@ -67,7 +67,7 @@ pub fn menu_hide(app: AppHandle) -> tauri::Result<()> {
     if let Some(win) = app.get_webview_window("menu") {
         let h = HWND(win.hwnd()?.0 as _);
         unsafe { _ = ShowWindow(h, SW_HIDE) };
-        crate::apps::webview_visible(&app, h, false);
+        crate::adapter::webview_visible(&app, h, false);
     }
     Ok(())
 }
