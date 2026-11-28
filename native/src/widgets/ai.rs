@@ -3,6 +3,10 @@
 //! on a worker thread; the result comes back through an `Inbox`. Refresh: once a minute while a
 //! dock is visible (`next_wake`), plus a 30 s tick for the reset countdowns when they are shown.
 //! Credentials stay inside core (`secrets`): nothing here reads or prints a key.
+//!
+//! Options: the card ones are top-level in `opts`, the popover ones live in `opts.hover` (nothing
+//! is shared between the two). `parse` also reads the pre-split keys (`popBars`, `popReset`,
+//! `popMeters`, and the card's `emphasis` for the popover), like `migrate` in index.ts.
 use super::{Inbox, PopView, Widget, data, text_w};
 use crate::ui::WData;
 use lumbak_core::ai::{Meter, Provider, ai_usage};
@@ -10,12 +14,13 @@ use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Ai::default()))
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
 enum Format {
     #[default]
     Rings,
@@ -24,20 +29,159 @@ enum Format {
     Minimal,
 }
 
-#[derive(Default)]
-struct Ai {
+/// Which meters of a provider: all of them, the first two, only the first, only the second.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sel {
+    All,
+    Main,
+    First,
+    Second,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tint {
+    Threshold,
+    Accent,
+    Provider,
+}
+
+/// What one place (the card, or the popover) decides on its own.
+#[derive(Clone, PartialEq, Debug)]
+struct Look {
+    hide: Vec<String>,
+    remaining: bool,
+    logo: bool,
+    names: bool,
+    pct: bool,
+    reset: bool,
+    /// Reset as a clock time instead of a countdown.
+    abs: bool,
+    sel: Sel,
+    tint: Tint,
+    warn: f64,
+    crit: f64,
+}
+
+impl Look {
+    fn new(sel: Sel) -> Self {
+        Look { hide: vec![], remaining: false, logo: true, names: true, pct: true, reset: true, abs: false, sel, tint: Tint::Threshold, warn: 60.0, crit: 85.0 }
+    }
+
+    fn shown(&self, pct: f64) -> f64 {
+        if self.remaining { 100.0 - pct } else { pct }
+    }
+
+    /// Colour code for ai.slint: -1 the accent, else 0xRRGGBB.
+    fn code(&self, used: f64, source: &str) -> f32 {
+        match self.tint {
+            Tint::Accent => -1.0,
+            Tint::Provider => brand(source),
+            Tint::Threshold if used >= self.crit => 0xff5a5f as f32,
+            Tint::Threshold if used >= self.warn => 0xf5b301 as f32,
+            Tint::Threshold => -1.0,
+        }
+    }
+
+    fn reset_text(&self, at: f64, now: f64, es: bool) -> String {
+        if self.abs { clock_text(at, now, local_offset_ms(), es) } else { until_text(at, now) }
+    }
+
+    /// Read the keys of `o` over what is already here (a wrong type keeps it).
+    fn read(&mut self, o: &Value) {
+        let st = |k: &str| o.get(k).and_then(Value::as_str);
+        let bl = |k: &str| o.get(k).and_then(Value::as_bool);
+        let nm = |k: &str| o.get(k).and_then(Value::as_f64);
+        if let Some(a) = o.get("hide").and_then(Value::as_array) {
+            self.hide = a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+        }
+        if let Some(e) = st("emphasis") {
+            self.remaining = e == "remaining";
+        }
+        self.logo = bl("showLogo").unwrap_or(self.logo);
+        self.names = bl("showNames").unwrap_or(self.names);
+        self.pct = bl("showPct").unwrap_or(self.pct);
+        self.reset = bl("showReset").unwrap_or(self.reset);
+        if let Some(r) = st("resetStyle") {
+            self.abs = r == "absolute";
+        }
+        self.sel = match st("meters") {
+            Some("all") => Sel::All,
+            Some("main") => Sel::Main,
+            Some("first") => Sel::First,
+            Some("second") => Sel::Second,
+            _ => self.sel,
+        };
+        self.tint = match st("color") {
+            Some("threshold") => Tint::Threshold,
+            Some("accent") => Tint::Accent,
+            Some("provider") => Tint::Provider,
+            _ => self.tint,
+        };
+        self.warn = nm("warnAt").unwrap_or(self.warn).clamp(0.0, 100.0);
+        self.crit = nm("critAt").unwrap_or(self.crit).clamp(0.0, 100.0).max(self.warn);
+    }
+}
+
+struct Opts {
     sources: Vec<String>,
     format: Format,
-    remaining: bool,
-    names: bool,
-    reset: bool,
-    /// Popover ("On hover" tab): bars, reset lines, only the first two meters per provider.
-    pop_bars: bool,
-    pop_reset: bool,
-    pop_main: bool,
+    card: Look,
+    pop: Look,
+    /// Popover only: bars, the "updated" line, error lines, tight spacing, width in px.
+    bars: bool,
+    updated: bool,
+    errors: bool,
+    compact: bool,
+    width: f32,
+}
+
+/// `migrate` in index.ts: the saved options over the defaults, key by key.
+fn parse(o: &Value) -> Opts {
+    let mut card = Look::new(Sel::Main);
+    card.read(o);
+    if card.sel == Sel::All {
+        card.sel = Sel::Main;
+    }
+    // Before the split the popover followed the card's emphasis and had popBars / popReset / popMeters.
+    let mut pop = Look::new(Sel::All);
+    pop.remaining = card.remaining;
+    pop.reset = o.get("popReset").and_then(Value::as_bool).unwrap_or(true);
+    pop.sel = if o.get("popMeters").and_then(Value::as_str) == Some("main") { Sel::Main } else { Sel::All };
+    let mut bars = o.get("popBars").and_then(Value::as_bool).unwrap_or(true);
+    let (mut updated, mut errors, mut compact, mut width) = (false, true, false, 220.0);
+    if let Some(h) = o.get("hover").filter(|h| h.is_object()) {
+        pop.read(h);
+        bars = h.get("bars").and_then(Value::as_bool).unwrap_or(bars);
+        updated = h.get("updated").and_then(Value::as_bool).unwrap_or(updated);
+        errors = h.get("errors").and_then(Value::as_bool).unwrap_or(errors);
+        compact = h.get("compact").and_then(Value::as_bool).unwrap_or(compact);
+        width = h.get("width").and_then(Value::as_f64).unwrap_or(width).clamp(160.0, 400.0);
+    }
+    let sources = match o.get("sources").and_then(Value::as_array) {
+        Some(a) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
+        None => vec!["claude_cli".into(), "codex_local".into()],
+    };
+    let format = match o.get("format").and_then(Value::as_str) {
+        Some("bars") => Format::Bars,
+        Some("compact") => Format::Compact,
+        Some("minimal") => Format::Minimal,
+        _ => Format::Rings,
+    };
+    Opts { sources, format, card, pop, bars, updated, errors, compact, width: width as f32 }
+}
+
+#[derive(Default)]
+struct Ai {
+    /// What is fetched: the configured sources shown in the card or the popover.
+    sources: Vec<String>,
+    /// Every configured source (the card shows the ones not hidden there).
+    all: Vec<String>,
+    o: Option<Opts>,
     icon: f32,
     es: bool,
     data: Option<Vec<Provider>>,
+    /// When the data arrived (unix ms), for the popover's "updated" line.
+    fetched: f64,
     inbox: Inbox<(u32, Vec<Provider>)>,
     /// Bumped when the sources change: older answers are dropped.
     epoch: u32,
@@ -57,28 +201,13 @@ impl<T: Send + 'static> Default for Inbox<T> {
 
 impl Widget for Ai {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        // `migrate`: the saved options over the defaults, key by key.
-        let o = &inst.opts;
-        let st = |k: &str| o.get(k).and_then(Value::as_str);
-        let bl = |k: &str| o.get(k).and_then(Value::as_bool);
-        let sources: Vec<String> = match o.get("sources").and_then(Value::as_array) {
-            Some(a) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
-            None => vec!["claude_cli".into(), "codex_local".into()],
-        };
-        self.format = match st("format") {
-            Some("bars") => Format::Bars,
-            Some("compact") => Format::Compact,
-            Some("minimal") => Format::Minimal,
-            _ => Format::Rings,
-        };
-        self.remaining = st("emphasis") == Some("remaining");
-        self.names = bl("showNames").unwrap_or(true);
-        self.reset = bl("showReset").unwrap_or(true);
-        self.pop_bars = bl("popBars").unwrap_or(true);
-        self.pop_reset = bl("popReset").unwrap_or(true);
-        self.pop_main = st("popMeters") == Some("main");
+        let o = parse(&inst.opts);
         self.icon = s.icon_size;
         self.es = is_es(&s.lang);
+        // Hidden in both places: no need to ask for it.
+        let sources: Vec<String> = o.sources.iter().filter(|s| !(o.card.hide.contains(s) && o.pop.hide.contains(s))).cloned().collect();
+        self.all = o.sources.clone();
+        self.o = Some(o);
         if sources != self.sources {
             self.sources = sources;
             self.data = None;
@@ -116,6 +245,7 @@ impl Widget for Ai {
             && g == self.epoch
         {
             self.data = Some(v);
+            self.fetched = now_ms();
             self.busy = false;
             self.next_fetch = Some(now + Duration::from_secs(60));
             changed = true;
@@ -133,7 +263,7 @@ impl Widget for Ai {
     }
 
     fn pop(&self) -> Option<PopView> {
-        Some(self.pop_view())
+        self.o.as_ref().map(|o| self.pop_view(o))
     }
 }
 
@@ -146,83 +276,90 @@ impl Ai {
         std::thread::spawn(move || inbox.put((g, ai_usage(src))));
     }
 
-    /// The configured providers, empty, until the first answer.
-    fn list(&self) -> Vec<Provider> {
+    /// The configured providers not hidden by `hide`, empty, until the first answer.
+    fn list(&self, hide: &[String]) -> Vec<Provider> {
         match &self.data {
-            Some(v) => v.clone(),
-            None => self.sources.iter().map(|s| Provider { source: s.clone(), name: name_of(s), meters: vec![], error: None }).collect(),
+            Some(v) => v.iter().filter(|p| !hide.contains(&p.source)).cloned().collect(),
+            None => self.sources.iter().filter(|s| !hide.contains(s)).map(|s| Provider { source: s.clone(), name: name_of(s), meters: vec![], error: None }).collect(),
         }
     }
 
-    fn shown(&self, pct: f64) -> f64 {
-        if self.remaining { 100.0 - pct } else { pct }
-    }
-
     fn build(&mut self) {
-        let list = self.list();
+        let Some(o) = self.o.as_ref() else { return };
+        let c = &o.card;
+        let list = self.list(&c.hide);
         let now = now_ms();
         let i = self.icon;
         let fs = (i * 0.33).clamp(10.0, 13.0);
         let gap = i * 0.35;
         let ring = (i * 0.82).round();
         let f2 = fs * 0.9;
+        let es = self.es;
         let mut s: Vec<String> = vec![];
-        // Globals [format, count, font px, ring px], then 10 per provider:
-        // [x, w, a shown, a used, b shown, b used, text w, value w, bad, logo] (-1: none).
-        // The logo stands in front of the name, or for it when names are off.
+        // Globals [format, count, font px, ring px], then 12 per provider:
+        // [x, w, a shown, a used, b shown, b used, text w, value w, bad, logo, a tint, b tint]
+        // (-1: none; tints: -1 accent, else 0xRRGGBB). The logo stands in front of the name, or
+        // for it when names are off.
         let lg = fs.round();
-        let mut n = vec![self.format as u8 as f32, list.len() as f32, fs, ring];
+        let mut n = vec![o.format as u8 as f32, list.len() as f32, fs, ring];
         let mut x = 0.0f32;
         let mut any_reset = false;
         for p in &list {
             let pc: Vec<&Meter> = p.meters.iter().filter(|m| m.percent.is_some()).collect();
-            let (a, b) = (pc.first().copied(), pc.get(1).copied());
-            let sh = |m: Option<&Meter>| m.map_or(-1.0, |m| self.shown(m.percent.unwrap()) as f32);
+            let (a, b) = match c.sel {
+                Sel::First => (pc.first().copied(), None),
+                Sel::Second => (pc.get(1).or(pc.first()).copied(), None),
+                _ => (pc.first().copied(), pc.get(1).copied()),
+            };
+            let sh = |m: Option<&Meter>| m.map_or(-1.0, |m| c.shown(m.percent.unwrap()) as f32);
             let used = |m: Option<&Meter>| m.map_or(-1.0, |m| m.percent.unwrap() as f32);
-            let r = p.meters.iter().find_map(|m| m.resets);
-            any_reset |= self.reset && r.is_some();
-            let until = (self.reset).then(|| r.map(|r| until_text(r, now))).flatten();
+            let tint = |m: Option<&Meter>| m.map_or(-1.0, |m| c.code(m.percent.unwrap(), &p.source));
+            let any = p.meters.iter().find_map(|m| m.resets);
+            let r = if c.sel == Sel::Main { any } else { a.and_then(|m| m.resets).or(any) };
+            any_reset |= c.reset && r.is_some();
+            let until = c.reset.then(|| r.map(|r| c.reset_text(r, now, es))).flatten();
             let val = match (a, p.meters.first()) {
-                (Some(a), _) => pct_text(self.shown(a.percent.unwrap())),
-                (None, Some(m)) => amount(m, self.es),
+                (Some(_), _) if !c.pct => String::new(),
+                (Some(a), _) => pct_text(c.shown(a.percent.unwrap())),
+                (None, Some(m)) => amount(m, es),
                 _ => "—".into(),
             };
             let bad = p.error.is_some() && p.meters.is_empty();
             let (mut au, mut ash) = (used(a), sh(a));
             let (name, v1, v2, dim): (String, String, String, String);
             let (w, tw, vw);
-            let logo = logo_of(&p.source);
+            let logo = if c.logo { logo_of(&p.source) } else { 0.0 };
             // Logo, then the name: the head line's width at font size `f`.
             let head = |f: f32| {
                 let l = if logo > 0.0 { lg } else { 0.0 };
-                if self.names { l + if l > 0.0 { 4.0 } else { 0.0 } + text_w(p.name, f, 600) } else { l }
+                if c.names { l + if l > 0.0 { 4.0 } else { 0.0 } + text_w(p.name, f, 600) } else { l }
             };
-            match self.format {
+            match o.format {
                 Format::Rings => {
                     if a.is_none() && p.meters.is_empty() {
                         (au, ash) = (0.0, 0.0);
                     }
                     let ring_on = au >= 0.0;
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
-                    name = if self.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.into() } else { String::new() };
                     v1 = val.clone();
                     v2 = String::new();
-                    vw = text_w(&val, fs, 400) + fs * 0.3;
+                    vw = if val.is_empty() { 0.0 } else { text_w(&val, fs, 400) + fs * 0.3 };
                     let row = text_w(&val, fs, 400) + if dim.is_empty() { 0.0 } else { fs * 0.3 + text_w(&dim, fs, 400) };
                     tw = head(fs).max(row);
                     w = if ring_on { ring + 7.0 } else { 0.0 } + tw;
                 }
                 Format::Bars => {
-                    name = if self.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.into() } else { String::new() };
                     dim = until.clone().unwrap_or_default();
                     v1 = val.clone();
-                    v2 = b.map(|b| pct_text(self.shown(b.percent.unwrap()))).unwrap_or_default();
+                    v2 = b.map(|b| if c.pct { pct_text(c.shown(b.percent.unwrap())) } else { String::new() }).unwrap_or_default();
                     vw = 0.0;
                     let bw = i * 1.3;
                     let mut cw = head(f2).max(text_w(&dim, f2, 400));
                     if a.is_some() {
                         let pw = text_w(&val, f2, 400).max(text_w(&v2, f2, 400));
-                        cw = cw.max(bw + 6.0 + pw);
+                        cw = cw.max(bw + if pw > 0.0 { 6.0 + pw } else { 0.0 });
                     } else {
                         cw = cw.max(text_w(&val, f2, 400));
                     }
@@ -233,7 +370,7 @@ impl Ai {
                     name = String::new();
                     v1 = val.clone();
                     v2 = String::new();
-                    let line = match (self.names, &until) {
+                    let line = match (c.names, &until) {
                         (true, Some(u)) => format!("{} · {u}", p.name),
                         (true, None) => p.name.into(),
                         (false, Some(u)) => u.clone(),
@@ -248,65 +385,80 @@ impl Ai {
                     w = if a.is_some() { rs + 7.0 } else { 0.0 } + tw;
                 }
                 Format::Minimal => {
-                    name = if self.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.into() } else { String::new() };
                     v1 = val.clone();
                     v2 = String::new();
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
                     vw = 0.0;
                     let parts = [lg, text_w(&name, fs, 600), text_w(&val, fs, 400), text_w(&dim, fs, 400)];
-                    let cnt = [logo > 0.0, !name.is_empty(), true, !dim.is_empty()];
+                    let cnt = [logo > 0.0, !name.is_empty(), !val.is_empty(), !dim.is_empty()];
                     let (sum, k) = parts.iter().zip(cnt).filter(|(_, c)| *c).fold((0.0, 0), |(s, k), (w, _)| (s + w, k + 1));
-                    tw = sum + 5.0 * (k - 1) as f32;
+                    tw = sum + 5.0 * (k.max(1) - 1) as f32;
                     w = 8.0 + 7.0 + tw;
                 }
             }
-            n.extend([x, w, ash, au, sh(b), used(b), tw, vw, bad as u8 as f32, logo]);
+            n.extend([x, w, ash, au, sh(b), used(b), tw, vw, bad as u8 as f32, logo, tint(a), tint(b)]);
             // Per provider: [name, value, dim, second pct].
             s.extend([name, v1, dim, v2]);
             x += w + gap;
         }
-        let total = if list.is_empty() { text_w("AI", fs, 400) } else { x - gap };
-        self.tick = any_reset.then(|| Instant::now() + Duration::from_secs(30));
+        // Sources but all hidden in the card: nothing to show (w 0). No sources at all: "AI".
+        let total = if list.is_empty() { if o.sources.is_empty() { text_w("AI", fs, 400) } else { 0.0 } } else { x - gap };
+        // Countdowns on screen: the card's, the popover's and its "updated" line.
+        let pop_reset = o.pop.reset && self.data.as_ref().is_some_and(|v| v.iter().any(|p| !o.pop.hide.contains(&p.source) && p.meters.iter().any(|m| m.resets.is_some())));
+        let want = any_reset || pop_reset || (o.updated && self.data.is_some());
+        self.tick = want.then(|| Instant::now() + Duration::from_secs(30));
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
         self.view = Some(data(total, &refs, &n));
     }
 
-    fn pop_view(&self) -> PopView {
-        const W: f32 = 220.0;
+    fn pop_view(&self, o: &Opts) -> PopView {
+        let w = o.width;
+        let l = &o.pop;
         let t = |en: &'static str, es: &'static str| if self.es { es } else { en };
-        let list = self.list();
+        let list = self.list(&l.hide);
         let now = now_ms();
         let mut it = Items::default();
         let mut y = 0.0f32;
+        let (div, between) = if o.compact { (8.0, 5.0) } else { (12.0, 9.0) };
         // Per provider (a divider between them): logo + name, then each meter as label / % line,
         // bar and reset.
         for (k, p) in list.iter().enumerate() {
             if k > 0 {
-                it.put(0, y + 12.0, 1.0, "", "", 0.0, 0.0);
-                y += 25.0;
+                it.put(0, y + div, 1.0, "", "", 0.0, 0.0);
+                y += div * 2.0 + 1.0;
             }
-            it.put(1, y, 18.0, p.name, "", logo_of(&p.source), 0.0);
-            y += 26.0;
-            if let Some(e) = &p.error {
-                let lines = (text_w(e, 11.0, 400) / ((W - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
+            let logo = if l.logo { logo_of(&p.source) } else { 0.0 };
+            if l.names || logo > 0.0 {
+                it.put(1, y, 18.0, if l.names { p.name } else { "" }, "", logo, 0.0);
+                y += if o.compact { 22.0 } else { 26.0 };
+            }
+            if let Some(e) = p.error.as_ref().filter(|_| o.errors) {
+                let lines = (text_w(e, 11.0, 400) / ((w - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
                 it.put(2, y, lines * 14.0, e, "", 0.0, 0.0);
                 y += lines * 14.0;
-            } else if p.meters.is_empty() {
+            } else if p.meters.is_empty() && p.error.is_none() {
                 it.put(3, y, 14.0, if self.data.is_some() { t("No data yet", "Aún no hay datos") } else { t("Loading…", "Cargando…") }, "", 0.0, 0.0);
                 y += 14.0;
             }
-            for (j, m) in p.meters.iter().take(if self.pop_main { 2 } else { usize::MAX }).enumerate() {
+            let ms: Vec<&Meter> = match l.sel {
+                Sel::All => p.meters.iter().collect(),
+                Sel::Main => p.meters.iter().take(2).collect(),
+                Sel::First => p.meters.first().into_iter().collect(),
+                Sel::Second => p.meters.get(1).or(p.meters.first()).into_iter().collect(),
+            };
+            for (j, m) in ms.into_iter().enumerate() {
                 if j > 0 {
-                    y += 9.0;
+                    y += between;
                 }
                 let label = label_of(m, self.es);
                 match m.percent {
                     Some(pc) => {
-                        let sh = self.shown(pc);
-                        it.put(4, y, 16.0, &label, &pct_text(sh), 0.0, 0.0);
+                        let sh = l.shown(pc);
+                        it.put(4, y, 16.0, &label, &if l.pct { pct_text(sh) } else { String::new() }, 0.0, 0.0);
                         y += 16.0;
-                        if self.pop_bars {
-                            it.put(5, y + 5.0, 5.0, "", "", sh as f32, pc as f32);
+                        if o.bars {
+                            it.put(5, y + 5.0, 5.0, "", "", sh as f32, l.code(pc, &p.source));
                             y += 10.0;
                         }
                     }
@@ -315,23 +467,81 @@ impl Ai {
                         y += 16.0;
                     }
                 }
-                if let Some(r) = m.resets.filter(|_| self.pop_reset) {
-                    let u = until_text(r, now);
-                    it.put(6, y + 4.0, 14.0, &if self.es { format!("Se renueva en {u}") } else { format!("Resets in {u}") }, "", 0.0, 0.0);
+                if let Some(r) = m.resets.filter(|_| l.reset) {
+                    let u = l.reset_text(r, now, self.es);
+                    let line = match (l.abs, self.es) {
+                        (false, true) => format!("Se renueva en {u}"),
+                        (false, false) => format!("Resets in {u}"),
+                        (true, true) => format!("Se renueva: {u}"),
+                        (true, false) => format!("Resets: {u}"),
+                    };
+                    it.put(6, y + 4.0, 14.0, &line, "", 0.0, 0.0);
                     y += 18.0;
                 }
             }
         }
+        if o.updated && self.data.is_some() && !list.is_empty() {
+            let m = ((now - self.fetched) / 60000.0).round();
+            let line = if m < 1.0 {
+                t("Updated just now", "Actualizado ahora").to_owned()
+            } else if self.es {
+                format!("Actualizado hace {}", until_text(now + (now - self.fetched), now))
+            } else {
+                format!("Updated {} ago", until_text(now + (now - self.fetched), now))
+            };
+            y += 10.0;
+            it.put(3, y, 14.0, &line, "", 0.0, 0.0);
+            y += 14.0;
+        }
         if list.is_empty() {
-            it.put(3, 0.0, 15.0, t("No providers: add one in settings", "Sin proveedores: añade uno en ajustes"), "", 0.0, 0.0);
+            let msg = if o.sources.is_empty() { t("No providers: add one in settings", "Sin proveedores: añade uno en ajustes") } else { t("All providers are hidden", "Todos los proveedores están ocultos") };
+            it.put(3, 0.0, 15.0, msg, "", 0.0, 0.0);
             y = 15.0;
         }
         let refs: Vec<&str> = it.s.iter().map(String::as_str).collect();
         let mut n = vec![(it.n.len() / 5) as f32];
         n.extend(&it.n);
         // ponytail: taller than 400 px is cut, not scrolled (Pop.svelte scrolls); needs ~10 meters.
-        PopView { d: data(0.0, &refs, &n), w: W, h: y.clamp(1.0, 400.0) }
+        PopView { d: data(0.0, &refs, &n), w, h: y.clamp(1.0, 400.0) }
     }
+}
+
+/// Packed 0xRRGGBB of the provider's mark, -1 (accent) for the ones without a colour.
+fn brand(source: &str) -> f32 {
+    match source {
+        "claude_cli" | "claude_local" | "anthropic_admin" => 0xd97757 as f32,
+        "codex_local" | "openai_admin" => 0x10a37f as f32,
+        "cursor" => 0xa78bfa as f32,
+        "antigravity" => 0x3186ff as f32,
+        _ => -1.0,
+    }
+}
+
+/// Offset of local time from UTC in ms (now's, so a DST change before the reset is ignored).
+fn local_offset_ms() -> f64 {
+    let (l, u) = unsafe { (GetLocalTime(), GetSystemTime()) };
+    let mut m = (l.wHour as i32 - u.wHour as i32) * 60 + (l.wMinute as i32 - u.wMinute as i32);
+    if m > 14 * 60 {
+        m -= 1440;
+    } else if m < -12 * 60 {
+        m += 1440;
+    }
+    m as f64 * 60000.0
+}
+
+/// "14:30" for today, "Mon 14:30" for another day (`off`: local - UTC in ms).
+fn clock_text(at: f64, now: f64, off: f64, es: bool) -> String {
+    const DAY: f64 = 86_400_000.0;
+    let (a, n) = (at + off, now + off);
+    let (da, dn) = ((a / DAY).floor() as i64, (n / DAY).floor() as i64);
+    let m = (a.rem_euclid(DAY) / 60000.0) as i64;
+    let hm = format!("{:02}:{:02}", m / 60, m % 60);
+    if da == dn {
+        return hm;
+    }
+    let days = if es { ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"] } else { ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] };
+    // 1970-01-01 was a Thursday.
+    format!("{} {hm}", days[(da + 4).rem_euclid(7) as usize])
 }
 
 /// Popover items, 5 numbers each: [kind, y, h, a, b], and 2 texts.
@@ -478,6 +688,22 @@ fn amount(m: &Meter, es: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opts_old_keys_and_defaults() {
+        let d = parse(&serde_json::json!({}));
+        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.bars, d.card.reset, d.pop.reset, d.width), (2, Format::Rings, Sel::Main, Sel::All, true, true, true, 220.0));
+        // Old keys: the popover keeps following what they said, the card is untouched.
+        let o = parse(&serde_json::json!({"emphasis": "remaining", "popBars": false, "popReset": false, "popMeters": "main", "showNames": false}));
+        assert_eq!((o.pop.remaining, o.bars, o.pop.reset, o.pop.sel, o.card.names, o.pop.names), (true, false, false, Sel::Main, false, true));
+        // New shape: the hover object wins and is independent; wrong types keep the default.
+        let o = parse(&serde_json::json!({"emphasis": "remaining", "hide": ["cursor"], "meters": "second", "hover": {"emphasis": "used", "meters": "first", "bars": false, "hide": ["codex_local"], "warnAt": "x", "critAt": 120, "width": 9999}}));
+        assert_eq!((o.card.remaining, o.pop.remaining, o.card.sel, o.pop.sel, o.bars), (true, false, Sel::Second, Sel::First, false));
+        assert_eq!((o.card.hide, o.pop.hide, o.pop.warn, o.pop.crit, o.width), (vec!["cursor".to_string()], vec!["codex_local".to_string()], 60.0, 100.0, 400.0));
+        assert_eq!(Look::new(Sel::Main).code(70.0, "x"), 0xf5b301 as f32);
+        assert_eq!(clock_text(90_000_000.0, 0.0, 0.0, false), "Fri 01:00");
+        assert_eq!(clock_text(3_600_000.0, 0.0, 3_600_000.0, false), "02:00");
+    }
 
     #[test]
     fn formats() {

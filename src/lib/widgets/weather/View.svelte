@@ -14,6 +14,7 @@
 
   let w = $state<Weather | null>(null);
   let failed = $state<string | null>(null);
+  let stamp = $state(Date.now());
 
   $effect(() => {
     const p = opts.place;
@@ -25,7 +26,7 @@
     const stop = poll(async () => {
       try {
         const r = await invoke<Weather>("weather", { lat, lon });
-        if (alive) [w, failed] = [r, null];
+        if (alive) [w, failed, stamp] = [r, null, Date.now()];
       } catch (e) {
         if (alive) failed = String(e);
       }
@@ -36,53 +37,84 @@
     };
   });
 
-  const conv = (c: number) => (opts.units === "f" ? (c * 9) / 5 + 32 : c);
-  const deg = (v: number) => `${Math.round(v)}°`;
+  const fmt = (v: number, f: boolean, dec: number) => {
+    const x = f ? (v * 9) / 5 + 32 : v;
+    const r = Math.round(x * 10 ** dec) / 10 ** dec;
+    return `${(Object.is(r, -0) ? 0 : r).toFixed(dec)}°`;
+  };
+  const deg = (v: number) => fmt(v, opts.units === "f", opts.decimals);
+  const hv = $derived(opts.hover);
+  const pdeg = (v: number, dec = hv.decimals) => fmt(v, hv.units === "f", dec);
   const hour = (ms: number) => new Intl.DateTimeFormat(locale(), { hour: "numeric" }).format(ms);
   // ponytail: hourly day/night guessed from the local hour; Open-Meteo's hourly is_day if it matters.
   const dayAt = (ms: number) => ((h) => h >= 7 && h < 20)(new Date(ms).getHours());
   const size = $derived(Math.round(iconSize * 0.72));
+  const mono = $derived(opts.iconStyle === "mono");
+  const pmono = $derived(hv.iconStyle === "mono");
+  const lines = $derived.by(() => {
+    const l: { s: string; dim?: boolean }[] = [];
+    if (opts.city && opts.place) l.push({ s: opts.place.name });
+    if (w) {
+      if (opts.text) l.push({ s: t(`weather.k.${kind(w.code)}`) });
+      if (opts.feels) l.push({ s: t("weather.feels", { t: deg(w.feels) }) });
+      if (opts.hiLo) l.push({ s: deg(w.high) }, { s: deg(w.low), dim: true });
+    }
+    return l;
+  });
+  const hf = $derived(lines.length > 2 ? Math.max(7, Math.min(iconSize * 0.3, (iconSize * 1.3) / (1.2 * lines.length))) : null);
+  const updated = $derived(
+    new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).format(stamp),
+  );
 </script>
 
 <Pop {top} {preview} {iconSize} width={280}>
-  <div class="wx" class:idle={!w}>
-    {#if opts.format !== "temp"}
-      <span class="ic" style:width="{size}px" style:height="{size}px">
-        {#key w ? `${w.code}${w.isDay}` : ""}
-          <span transition:fade={{ duration: 400 }}>{@html icon(w?.code ?? 3, w?.isDay ?? true)}</span>
-        {/key}
-      </span>
-    {/if}
-    <span class="temp">{#if w}<Num value={conv(w.temp)} format={deg} />{:else}—{/if}</span>
-    {#if opts.format === "hl" && w}
-      <span class="hl"><span>{deg(conv(w.high))}</span><span class="lo">{deg(conv(w.low))}</span></span>
-    {/if}
-  </div>
+  {#if opts.icon || opts.temp || lines.length}
+    <div class="wx" class:idle={!w}>
+      {#if opts.icon}
+        <span class="ic" style:width="{size}px" style:height="{size}px">
+          {#key w ? `${w.code}${w.isDay}${mono}` : ""}
+            <span transition:fade={{ duration: 400 }}>{@html icon(w?.code ?? 3, w?.isDay ?? true, mono)}</span>
+          {/key}
+        </span>
+      {/if}
+      {#if opts.temp}<span class="temp">{#if w}<Num value={w.temp} format={deg} />{:else}—{/if}</span>{/if}
+      {#if lines.length}
+        <span class="hl" style:font-size={hf ? `${hf}px` : undefined}>
+          {#each lines as l}<span class:lo={l.dim}>{l.s}</span>{/each}
+        </span>
+      {/if}
+    </div>
+  {/if}
 
   {#snippet pop()}
     {#if !opts.place}
       <div class="dim">{t("weather.noCity")}</div>
     {:else}
-      <div class="place">{opts.place.name}{opts.place.admin ? `, ${opts.place.admin}` : ""}</div>
+      {#if hv.city}<div class="place">{opts.place.name}{opts.place.admin ? `, ${opts.place.admin}` : ""}</div>{/if}
       {#if w}
-        <div class="now">
-          <span class="big-ic">{@html icon(w.code, w.isDay)}</span>
-          <span class="big">{deg(conv(w.temp))}</span>
-          <span class="info">
-            <b>{t(`weather.k.${kind(w.code)}`)}</b>
-            <span class="dim">{t("weather.feels", { t: deg(conv(w.feels)) })}</span>
-            <span class="dim">{t("weather.hiLo", { h: deg(conv(w.high)), l: deg(conv(w.low)) })}</span>
-          </span>
-        </div>
-        <div class="hours">
-          {#each w.hourly.slice(0, 6) as [ms, c, code] (ms)}
-            <span class="h">
-              <span class="dim">{hour(ms)}</span>
-              <span class="small-ic">{@html icon(code, dayAt(ms))}</span>
-              <span>{deg(conv(c))}</span>
+        {#if hv.current}
+          <div class="now">
+            {#if hv.icon}<span class="big-ic">{@html icon(w.code, w.isDay, pmono)}</span>{/if}
+            <span class="big">{pdeg(w.temp)}</span>
+            <span class="info">
+              {#if hv.cond}<b>{t(`weather.k.${kind(w.code)}`)}</b>{/if}
+              {#if hv.feels}<span class="dim">{t("weather.feels", { t: pdeg(w.feels) })}</span>{/if}
+              {#if hv.hiLo}<span class="dim">{t("weather.hiLo", { h: pdeg(w.high), l: pdeg(w.low) })}</span>{/if}
             </span>
-          {/each}
-        </div>
+          </div>
+        {/if}
+        {#if hv.hourly}
+          <div class="hours" class:first={!hv.current}>
+            {#each w.hourly.slice(0, hv.hours) as [ms, c, code] (ms)}
+              <span class="h">
+                <span class="dim">{hour(ms)}</span>
+                {#if hv.hourIcons}<span class="small-ic">{@html icon(code, dayAt(ms), pmono)}</span>{/if}
+                <span>{pdeg(c, 0)}</span>
+              </span>
+            {/each}
+          </div>
+        {/if}
+        {#if hv.updated}<div class="dim upd">{t("weather.updated", { t: updated })}</div>{/if}
       {:else if failed}
         <div class="error">{failed}</div>
       {:else}
@@ -157,7 +189,9 @@
   }
   .hours {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: 6px 0;
     margin-top: 10px;
     padding-top: 8px;
     border-top: 1px solid rgb(255 255 255 / 0.08);
@@ -169,6 +203,15 @@
     gap: 2px;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+  }
+  .hours.first {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .upd {
+    margin-top: 6px;
+    font-size: 10.5px;
   }
   .small-ic {
     width: 20px;

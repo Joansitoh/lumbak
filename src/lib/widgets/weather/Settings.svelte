@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { t, lang } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, TextField } from "$lib/ui";
+  import { Group, Row, Segmented, Switch, TextField } from "$lib/ui";
   import type { GeoPlace, SettingsProps } from "../types";
   import type { WeatherOpts } from "./index";
 
@@ -50,6 +50,26 @@
   {/if}
 </Group>
 
+<Group title={t("weather.show")}>
+  <Row label={t("weather.iconOpt")}><Switch bind:checked={opts.icon} /></Row>
+  {#if opts.icon}
+    <Row label={t("weather.iconStyle")}>
+      <Segmented
+        bind:value={opts.iconStyle}
+        options={[
+          { value: "color", label: t("weather.color") },
+          { value: "mono", label: t("weather.mono") },
+        ]}
+      />
+    </Row>
+  {/if}
+  <Row label={t("weather.temp")}><Switch bind:checked={opts.temp} /></Row>
+  <Row label={t("weather.feelsOpt")}><Switch bind:checked={opts.feels} /></Row>
+  <Row label={t("weather.text")}><Switch bind:checked={opts.text} /></Row>
+  <Row label={t("weather.hiLoOpt")}><Switch bind:checked={opts.hiLo} /></Row>
+  <Row label={t("weather.cityOpt")}><Switch bind:checked={opts.city} /></Row>
+</Group>
+
 <Group>
   <Row label={t("weather.units")}>
     <Segmented
@@ -60,13 +80,12 @@
       ]}
     />
   </Row>
-  <Row label={t("weather.format")}>
+  <Row label={t("weather.decimals")}>
     <Segmented
-      bind:value={opts.format}
+      bind:value={opts.decimals}
       options={[
-        { value: "icon", label: t("weather.icon") },
-        { value: "hl", label: t("weather.hl") },
-        { value: "temp", label: t("weather.temp") },
+        { value: 0, label: "0" },
+        { value: 1, label: "1" },
       ]}
     />
   </Row>

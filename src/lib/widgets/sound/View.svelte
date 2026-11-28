@@ -45,7 +45,8 @@
     return () => (off(), clearTimeout(late));
   });
   $effect(() => {
-    if (over) return poll(() => load(true), 1000, preview);
+    // The device name on the card needs the details too.
+    if (over || opts.showDevice) return poll(() => load(true), 1000, preview);
     load(false);
   });
 
@@ -90,21 +91,50 @@
   });
 
   const pct = $derived(Math.round((s?.volume ?? 0) * 100));
-  // Speaker waves by level; a cross when muted.
-  const waves = $derived(!s || s.muted || !pct ? 0 : pct < 50 ? 1 : 2);
+  // Speaker waves by level (none in the plain style); a cross when muted.
+  const waves = $derived(!s || s.muted || !pct || opts.icon === "plain" ? 0 : pct < 50 ? 1 : 2);
+  const h = $derived(opts.hover);
+  const apps = $derived(!h.apps ? [] : (s?.apps ?? []).slice(0, h.appsMax > 0 ? h.appsMax : undefined));
+  const masterRow = $derived(h.mute || h.slider || h.value);
+  // Wheel: positive deltaY scrolls down = volume down.
+  const wheel = (step: number) => (e: WheelEvent) => s && volume(s.volume - Math.sign(e.deltaY) * (step / 100));
+  const press = () => opts.click === "mute" && mute();
 </script>
 
+{#snippet glyph()}
+  <svg viewBox="0 0 24 24" aria-hidden="true" class:filled={opts.icon === "filled"}>
+    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+    {#if waves > 0}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
+    {#if waves > 1}<path d="M18 6.5a8 8 0 0 1 0 11" />{/if}
+    {#if s?.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{/if}
+  </svg>
+{/snippet}
+{#snippet texts()}
+  {#if opts.showValue}<span class="num">{s ? `${pct}%` : "—"}</span>{/if}
+  {#if opts.showDevice && device}<span class="dev">{device.name}</span>{/if}
+{/snippet}
+
 <Pop {top} {preview} {iconSize} width={264}>
-  <div class="sound" role="group" onpointerenter={() => (over = !preview)} onpointerleave={() => (over = false)} onwheel={(e) => s && volume(s.volume - Math.sign(e.deltaY) * 0.02)}>
-    <button aria-label={t(s?.muted ? "sound.unmute" : "sound.mute")} onclick={mute}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-        {#if waves > 0}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
-        {#if waves > 1}<path d="M18 6.5a8 8 0 0 1 0 11" />{/if}
-        {#if s?.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{/if}
-      </svg>
-      {#if opts.showValue}<span class="num">{s ? `${pct}%` : "—"}</span>{/if}
-    </button>
+  <div
+    class="sound"
+    role="group"
+    onpointerenter={() => (over = !preview)}
+    onpointerleave={() => (over = false)}
+    onwheel={opts.wheel ? wheel(opts.wheelStep) : undefined}
+  >
+    {#if opts.showSlider}
+      <button class:inert={opts.click === "none"} aria-label={t(s?.muted ? "sound.unmute" : "sound.mute")} onclick={press}>{@render glyph()}</button>
+      <div class="bar" style:width="{opts.sliderWidth}px">
+        <Range label={t("sound.volume")} value={s?.volume ?? 0} muted={s?.muted} onchange={volume} />
+      </div>
+      {#if opts.showValue || (opts.showDevice && device)}
+        <button class:inert={opts.click === "none"} aria-label={t(s?.muted ? "sound.unmute" : "sound.mute")} onclick={press}>{@render texts()}</button>
+      {/if}
+    {:else}
+      <button class:inert={opts.click === "none"} aria-label={t(s?.muted ? "sound.unmute" : "sound.mute")} onclick={press}>
+        {@render glyph()}{@render texts()}
+      </button>
+    {/if}
     {#if opts.showMic && s && s.mic_muted !== null}
       {@const label = t(s.mic_muted ? "sound.micOff" : "sound.micOn")}
       <button class:off={s.mic_muted} aria-label={label} title={label} onclick={mic}>
@@ -124,17 +154,22 @@
       onpointerenter={() => (over = true)}
       onpointerleave={() => (over = false)}
       onpointerdown={(e) => e.stopPropagation()}
+      onwheel={h.wheel ? wheel(h.wheelStep) : undefined}
     >
       {#if s}
-        <div class="master">
-          <button class="mute" class:off={s.muted} aria-label={t(s.muted ? "sound.unmute" : "sound.mute")} onclick={mute}>
-            {@render speaker()}
-          </button>
-          <Range label={t("sound.volume")} value={s.volume} muted={s.muted} onchange={volume} />
-          <span class="num">{pct}</span>
-        </div>
+        {#if masterRow}
+          <div class="master">
+            {#if h.mute}
+              <button class="mute" class:off={s.muted} aria-label={t(s.muted ? "sound.unmute" : "sound.mute")} onclick={mute}>
+                {@render speaker()}
+              </button>
+            {/if}
+            {#if h.slider}<Range label={t("sound.volume")} value={s.volume} muted={s.muted} onchange={volume} />{/if}
+            {#if h.value}<span class="num" class:end={!h.slider}>{pct}</span>{/if}
+          </div>
+        {/if}
 
-        {#if s.devices.length > 1 && device}
+        {#if h.devices && s.devices.length > 1 && device}
           <button class="current" aria-expanded={picking} title={t("sound.output")} onclick={() => (picking = !picking)}>
             <span>{device.name}</span>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
@@ -151,21 +186,34 @@
           {/if}
         {/if}
 
-        {#if s.apps.length}
+        {#if h.mic && s.mic_muted !== null}
+          {@const label = t(s.mic_muted ? "sound.micOff" : "sound.micOn")}
+          <button class="current mic" class:off={s.mic_muted} title={label} aria-label={label} onclick={mic}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+              {#if s.mic_muted}<path d="M4 4l16 16" />{/if}
+            </svg>
+            <span>{t("sound.mic")}</span>
+          </button>
+        {/if}
+
+        {#if apps.length}
           <div class="apps">
-            {#each s.apps as a (a.name)}
+            {#each apps as a (a.name)}
               {@const name = a.name || t("sound.system")}
-              <div class="app" class:muted={a.muted}>
-                <button
-                  class="icon"
-                  title="{name} · {t(a.muted ? 'sound.unmute' : 'sound.mute')}"
-                  aria-label="{name} · {t(a.muted ? 'sound.unmute' : 'sound.mute')}"
-                  onclick={() => ((a.muted = !a.muted), set("app", { muted: a.muted }, a.name))}
-                >
-                  {#if icons[a.path]}<img src={icons[a.path]} alt="" />{:else}{@render speaker()}{/if}
-                </button>
+              <div class="app" class:muted={a.muted} class:nomute={!h.appMute}>
+                {#if h.appMute}
+                  <button
+                    class="icon"
+                    title="{name} · {t(a.muted ? 'sound.unmute' : 'sound.mute')}"
+                    aria-label="{name} · {t(a.muted ? 'sound.unmute' : 'sound.mute')}"
+                    onclick={() => ((a.muted = !a.muted), set("app", { muted: a.muted }, a.name))}
+                  >
+                    {#if icons[a.path]}<img src={icons[a.path]} alt="" />{:else}{@render speaker()}{/if}
+                  </button>
+                {/if}
                 <span class="name">{name}</span>
-                <span class="num">{Math.round(a.volume * 100)}</span>
+                {#if h.appValue}<span class="num">{Math.round(a.volume * 100)}</span>{/if}
                 <div class="range">
                   <Range
                     label={name}
@@ -232,6 +280,23 @@
   .sound .num {
     min-width: 4ch;
   }
+  .sound .dev {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sound svg.filled path:first-child {
+    fill: currentColor;
+  }
+  .sound button.inert:hover {
+    background: none;
+  }
+  .bar {
+    box-sizing: content-box;
+    flex: none;
+    padding: 0 6px;
+  }
   .panel {
     display: flex;
     flex-direction: column;
@@ -272,6 +337,9 @@
   .panel .mute.off {
     background: rgb(255 255 255 / 0.12);
     color: #ff6b70;
+  }
+  .master .num.end {
+    margin-left: auto;
   }
   .master .num {
     min-width: 3ch;
@@ -355,6 +423,18 @@
   .app .num {
     font-size: 11px;
     opacity: 0.6;
+  }
+  .app.nomute {
+    grid-template-columns: 1fr auto;
+  }
+  .app.nomute .range {
+    grid-column: 1 / -1;
+  }
+  .panel .current.mic {
+    justify-content: flex-start;
+  }
+  .current.mic.off {
+    color: #ff6b70;
   }
   .range {
     grid-column: 2 / -1;

@@ -1,20 +1,46 @@
 // P5 system widget (src/lib/widgets/system/View.svelte). Rust (widgets/system.rs) computes every
 // position, text and spark path once per sample; this only draws. Colour codes: 0 accent, 1 amber,
-// 2 red, 3 green, 4 none.
-//   card: n[0] format (0 rings, 1 bars, 2 text, 3 graph), n[1] item count, n[2] ring px, n[3] font px,
-//         n[4] 1 = no sample yet, n[5] content height, n[6] bars label w, n[7] bars bar w,
-//         n[8] bars row h / graph spark h, n[9] graph caption px;
-//         item i at n[10 + 6i] = [value 0-100, colour, x, w, a, b], s[4i] = [label, value text, spark line, spark fill]
-//           a/b: rings inner font px / -; bars+text row y / (bars: value col w, text: label w);
+// 2 red, 3 green, 4 none, >= 8 a custom colour (8 + rgb / 2).
+//   card: n[1] item count, n[2] ring px, n[3] font px, n[4] 1 = no sample yet, n[7] bars bar w,
+//         n[8] graph spark h, n[9] graph caption px;
+//         item i at n[10 + 9i] = [value 0-100, colour, x, w, a, b, format, top, block h],
+//         s[4i] = [label ("" = none), value text, spark line, spark fill]
+//           format: 0 rings, 1 bars, 2 text, 3 graph; top: y inside the block, block h: height of the
+//           block it sits in (the item column or the item itself), centred in the bar
+//           a/b: rings inner font px / -; bars label w / value col w; text label w / -;
 //           graph spark w / y of the newest point (< 0: none)
-//   pop:  n[0] graph styled, n[1] cols, n[2] tile w, n[3] tile h, n[4] tile count, n[5] spark w, n[7] 1 = loading;
+//   pop:  n[0] tile style (0 bar, 1 graph, 2 numbers), n[1] cols, n[2] tile w, n[3] tile h, n[4] tile count,
+//         n[5] spark w, n[6] bottom line count;
 //         tile i at n[8 + 4i] = [bar 0-100, colour, note colour, spark dot y], s[2 + 6i] = [label, note, value, unit, spark line, spark fill]
-//         s[0] = graphics card name, s[1] = uptime text (or "Loading…")
+//         bottom line j at s[2 + 6 * tile count + 2j] = [left text, right text] ("Loading…" is one such line)
 import { WData } from "card.slint";
 
 global Pal {
     pure public function col(c: float, accent: color) -> color {
-        return c < 0.5 ? accent : c < 1.5 ? #f5b301 : c < 2.5 ? #ff5a5f : c < 3.5 ? #4cd277 : transparent;
+        if (c < 0.5) {
+            return accent;
+        }
+        if (c < 1.5) {
+            return #f5b301;
+        }
+        if (c < 2.5) {
+            return #ff5a5f;
+        }
+        if (c < 3.5) {
+            return #4cd277;
+        }
+        if (c < 7.5) {
+            return transparent;
+        }
+        let v = Math.round((c - 8) * 2);
+        return Colors.rgb(Math.floor(v / 65536), Math.floor(Math.mod(v, 65536) / 256), Math.mod(v, 256));
+    }
+    // Text next to a number: no colour code means the plain text colour.
+    pure public function note(c: float, plain: color) -> color {
+        if (c > 3.5 && c < 7.5) {
+            return plain;
+        }
+        return col(c, plain);
     }
 }
 
@@ -122,15 +148,15 @@ export component SystemView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
-    property <int> fmt: d.n[0];
     property <length> fs: d.n[3] * 1px;
-    property <length> y0: (root.height - d.n[5] * 1px) / 2;
     opacity: d.n[4] > 0.5 ? 0.5 : 1;
     animate opacity { duration: 300ms; }
     for i in d.n[1]: Rectangle {
-        property <int> o: 10 + i * 6;
+        property <int> o: 10 + i * 9;
+        property <int> fmt: Math.round(d.n[o + 6]);
         property <length> x0: d.n[o + 2] * 1px;
         property <length> iw: d.n[o + 3] * 1px;
+        property <length> y0: (root.height - d.n[o + 8] * 1px) / 2 + d.n[o + 7] * 1px;
         property <color> c: Pal.col(d.n[o + 1], accent);
         x: 0;
         // Rings: the ring over its label, centred in the cell.
@@ -170,12 +196,13 @@ export component SystemView inherits Rectangle {
         }
         // Bars: label, meter, value, up to three rows per column.
         if fmt == 1: Rectangle {
-            property <length> ry: y0 + d.n[o + 4] * 1px;
+            property <length> rh: fs * 1.15;
+            property <length> lw: d.n[o + 4] * 1px;
             Text {
                 x: x0;
-                y: ry;
-                width: d.n[6] * 1px;
-                height: d.n[8] * 1px;
+                y: y0;
+                width: lw;
+                height: rh;
                 text: d.s[4 * i];
                 font-size: fs;
                 color: fg;
@@ -183,8 +210,8 @@ export component SystemView inherits Rectangle {
                 vertical-alignment: center;
             }
             BarW {
-                x: x0 + d.n[6] * 1px + 6px;
-                y: ry + (d.n[8] * 1px - self.height) / 2;
+                x: x0 + lw + (lw > 0px ? 6px : 0px);
+                y: y0 + (rh - self.height) / 2;
                 width: d.n[7] * 1px;
                 value: d.n[o];
                 tint: c;
@@ -192,9 +219,9 @@ export component SystemView inherits Rectangle {
             }
             Text {
                 x: x0 + iw - d.n[o + 5] * 1px;
-                y: ry;
+                y: y0;
                 width: d.n[o + 5] * 1px;
-                height: d.n[8] * 1px;
+                height: rh;
                 text: d.s[4 * i + 1];
                 font-size: fs;
                 color: fg;
@@ -204,10 +231,10 @@ export component SystemView inherits Rectangle {
         }
         // Text: "CPU 12%", up to three rows per column.
         if fmt == 2: Rectangle {
-            property <length> ry: y0 + d.n[o + 4] * 1px;
+            property <length> lw: d.n[o + 4] * 1px;
             Text {
                 x: x0;
-                y: ry;
+                y: y0;
                 height: fs * 1.15;
                 text: d.s[4 * i];
                 font-size: fs;
@@ -216,8 +243,8 @@ export component SystemView inherits Rectangle {
                 vertical-alignment: center;
             }
             Text {
-                x: x0 + d.n[o + 5] * 1px + fs * 0.28;
-                y: ry;
+                x: x0 + lw + (lw > 0px ? fs * 0.28 : 0px);
+                y: y0;
                 height: fs * 1.15;
                 text: d.s[4 * i + 1];
                 font-size: fs;
@@ -264,7 +291,9 @@ export component SystemView inherits Rectangle {
 export component SystemPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
-    property <bool> graph: d.n[0] > 0.5;
+    property <int> style: Math.round(d.n[0]);
+    property <bool> graph: style == 1;
+    property <bool> bar: style == 0;
     property <int> cols: d.n[1];
     property <length> tw: d.n[2] * 1px;
     property <length> th: d.n[3] * 1px;
@@ -301,7 +330,7 @@ export component SystemPop inherits Rectangle {
             height: 12px;
             text: d.s[so + 1];
             font-size: 9.5px;
-            color: Pal.col(d.n[o + 2], #ffffff);
+            color: Pal.note(d.n[o + 2], #ffffff);
             opacity: 0.85;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -326,7 +355,7 @@ export component SystemPop inherits Rectangle {
             color: #ffffff8c;
             vertical-alignment: center;
         }
-        if !graph: BarW {
+        if bar: BarW {
             x: 8px;
             y: th - 7px - 3px - 2px;
             width: tw - 18px;
@@ -346,13 +375,13 @@ export component SystemPop inherits Rectangle {
             dot-y: d.n[o + 3] * 1px;
         }
     }
-    // Footer: graphics card name left, uptime right (or "Loading…").
-    if d.s[0] != "" || d.s[1] != "": Rectangle {
-        y: grid-h + (count > 0 ? 8px : 0px);
+    // Bottom lines: left text, right text (or "Loading…").
+    for j in d.n[6]: Rectangle {
+        y: grid-h + (count > 0 ? 8px : 0px) + j * 16px;
         height: 13px;
         Text {
             width: root.width - up.preferred-width - 10px;
-            text: d.s[0];
+            text: d.s[2 + 6 * count + 2 * j];
             font-size: 10.5px;
             color: #ffffff;
             opacity: 0.5;
@@ -361,7 +390,7 @@ export component SystemPop inherits Rectangle {
         }
         up := Text {
             x: root.width - self.preferred-width;
-            text: d.s[1];
+            text: d.s[2 + 6 * count + 2 * j + 1];
             font-size: 10.5px;
             color: #ffffff;
             opacity: 0.5;

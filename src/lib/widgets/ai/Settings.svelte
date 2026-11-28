@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Switch, Segmented, Select, TextField } from "$lib/ui";
+  import { Group, Row, Switch, Segmented, Select, Slider, TextField } from "$lib/ui";
   import type { AiSource, SettingsProps } from "../types";
   import type { AiOpts } from "./index";
   import { logoSvg } from "./logos";
@@ -43,6 +43,14 @@
     }
   }
 
+  // Which providers the card shows (the popover has its own list in "On hover").
+  const shownHere = (src: AiSource) => !opts.hide.includes(src);
+  function setShown(src: AiSource, on: boolean) {
+    const i = opts.hide.indexOf(src);
+    if (on && i >= 0) opts.hide.splice(i, 1);
+    else if (!on && i < 0) opts.hide.push(src);
+  }
+
   function move(i: number, d: number) {
     const s = opts.sources;
     [s[i], s[i + d]] = [s[i + d], s[i]];
@@ -55,6 +63,10 @@
     <!-- The provider (picker with its logo) on the left, its order / removal on the right. -->
     <div class="prov">
       <Select bind:value={opts.sources[i]} options={sourceOpts} />
+      <span class="vis" title={t("ai.showInCard")}>
+        <Switch bind:checked={() => shownHere(src), (v) => setShown(src, v)} />
+        <small>{t("ai.inCard")}</small>
+      </span>
       <span class="moves">
         <button class="icon" title={t("ai.up")} aria-label={t("ai.up")} disabled={i === 0} onclick={() => move(i, -1)}>
           <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
@@ -100,6 +112,16 @@
       ]}
     />
   </Row>
+  <Row label={t("ai.meters")} hint={t("ai.cardMetersHint")}>
+    <Segmented
+      bind:value={opts.meters}
+      options={[
+        { value: "main", label: t("ai.mMain") },
+        { value: "first", label: t("ai.mFirst") },
+        { value: "second", label: t("ai.mSecond") },
+      ]}
+    />
+  </Row>
   <Row label={t("ai.emphasis")}>
     <Segmented
       bind:value={opts.emphasis}
@@ -109,8 +131,41 @@
       ]}
     />
   </Row>
+  <Row label={t("ai.showPct")}><Switch bind:checked={opts.showPct} /></Row>
+  <Row label={t("ai.showLogo")}><Switch bind:checked={opts.showLogo} /></Row>
   <Row label={t("ai.showNames")}><Switch bind:checked={opts.showNames} /></Row>
+</Group>
+
+<Group title={t("ai.reset")}>
   <Row label={t("ai.showReset")}><Switch bind:checked={opts.showReset} /></Row>
+  <Row label={t("ai.resetStyle")} disabled={!opts.showReset}>
+    <Segmented
+      bind:value={opts.resetStyle}
+      options={[
+        { value: "relative", label: t("ai.relative") },
+        { value: "absolute", label: t("ai.absolute") },
+      ]}
+    />
+  </Row>
+</Group>
+
+<Group title={t("ai.colors")}>
+  <Row label={t("ai.color")} hint={t("ai.colorHint")}>
+    <Segmented
+      bind:value={opts.color}
+      options={[
+        { value: "threshold", label: t("ai.cThreshold") },
+        { value: "accent", label: t("ai.cAccent") },
+        { value: "provider", label: t("ai.cProvider") },
+      ]}
+    />
+  </Row>
+  <Row label={t("ai.warnAt")} disabled={opts.color !== "threshold"}>
+    <Slider bind:value={opts.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
+  </Row>
+  <Row label={t("ai.critAt")} disabled={opts.color !== "threshold"}>
+    <Slider bind:value={opts.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
+  </Row>
 </Group>
 
 <style>
@@ -128,6 +183,16 @@
   .prov > :global(.sel) {
     flex: 0 1 260px;
     min-width: 0;
+  }
+  .vis {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vis small {
+    color: var(--text-3);
+    font-size: 12px;
   }
   .moves {
     display: flex;

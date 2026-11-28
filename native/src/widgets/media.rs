@@ -3,10 +3,12 @@
 //!
 //! Data: `Event::Media` (pushed by the backend watcher) + one `media_now` on a worker for the
 //! first state. The position is advanced locally (a 1 s wake, only while it is visible: `progress`
-//! or hover). Levels: `media_levels_watch` only while something plays AND a dock is seen AND the
-//! visualizer is shown (card, or the hover card while it is hovered); `Event::MediaLevels` redraws
-//! at the push rate, and a short decay (own wakes) settles it to zero once paused. Nothing runs
-//! while idle.
+//! or hover). Options: the card's are top-level, everything of the hover card is in `opts.hover`
+//! (its own visualizer, `hover.viz`, included): nothing is shared. Levels: one
+//! `media_levels_watch` per visualizer (id 0 the card's, id 1 the hover card's, each with its own
+//! fps and bands), only while something plays AND a dock is seen AND that visualizer is shown (the
+//! hover's while the card or the hover card is hovered); `Event::MediaLevels` redraws at the push
+//! rate, and a short decay (own wakes) settles it to zero once paused. Nothing runs while idle.
 //!
 //! Drawing: Slint's software renderer scales images nearest-neighbour, so everything that is not
 //! text or a plain rectangle (cover, ring, note, buttons, visualizer) is rasterised here at exact
@@ -47,17 +49,12 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         first: Inbox::new(),
         got_event: false,
         lay: CardLay::default(),
-        lv: Vec::new(),
-        target: Vec::new(),
-        last_data: Instant::now(),
-        last_draw: Instant::now(),
-        watching: None,
+        vz: [Lv::new(), Lv::new()],
         card_over: false,
         pop_over: false,
         hover: None,
         pop_hover: None,
         tick_due: None,
-        decay_due: None,
         epoch: 1,
         cache: [RefCell::new(None), RefCell::new(None)],
     }))
@@ -99,11 +96,33 @@ enum Col {
     Custom,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Click {
+    None,
+    PlayPause,
+    Next,
+    Previous,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum HPlace {
+    Middle,
+    Bottom,
+    Behind,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Layout {
+    Row,
+    Stack,
+}
+
+/// One visualizer's settings: the card's (`viz`) or the hover card's (`hover.viz`). `place` and
+/// `width` are the card's only; `height` is % of the bar in the card and px in the hover card.
 #[derive(Clone, PartialEq, Debug)]
 struct Viz {
     on: bool,
     place: Place,
-    popover: bool,
     style: Style,
     color: Col,
     custom: [u8; 3],
@@ -116,6 +135,38 @@ struct Viz {
     opacity: f32,
 }
 
+impl Viz {
+    fn card() -> Viz {
+        Viz { on: true, place: Place::Beside, style: Style::Wave, color: Col::Accent, custom: [0xff, 0x5f, 0xa2], bands: 24, gain: 1.0, smooth: 0.5, fps: 30, width: 90.0, height: 70.0, opacity: 100.0 }
+    }
+
+    fn hover() -> Viz {
+        Viz { height: 28.0, opacity: 85.0, ..Viz::card() }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+struct Hover {
+    layout: Layout,
+    width: f32,
+    cover: bool,
+    cover_size: f32,
+    cover_radius: f32,
+    title: bool,
+    title_lines: usize,
+    artist: bool,
+    album: bool,
+    app: bool,
+    progress: bool,
+    time: bool,
+    buttons: [bool; 3],
+    btn_size: f32,
+    backdrop: bool,
+    backdrop_op: f32,
+    viz_place: HPlace,
+    viz: Viz,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 struct Opts {
     format: Format,
@@ -123,43 +174,76 @@ struct Opts {
     progress: bool,
     show_app: bool,
     idle_hide: bool,
+    show_title: bool,
+    show_artist: bool,
+    show_cover: bool,
+    /// % of the cover's size; `None` = automatic.
+    cover_radius: Option<f32>,
+    scroll: bool,
+    buttons: [bool; 3],
+    click: Click,
+    /// The popover is on (`opts.pop`, handled by the dock): no levels are captured for it otherwise.
+    pop: bool,
     viz: Viz,
+    hover: Hover,
 }
 
-/// The saved options over the defaults, key by key (`migrate`): a wrong type keeps the default.
-fn parse(o: &Value) -> Opts {
-    let st = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
-    let fl = |v: &Value, k: &str, d: f32, lo: f32, hi: f32| v.get(k).and_then(Value::as_f64).map_or(d, |x| (x as f32).clamp(lo, hi));
-    let bl = |v: &Value, k: &str, d: bool| v.get(k).and_then(Value::as_bool).unwrap_or(d);
+fn st(v: &Value, k: &str) -> Option<String> {
+    v.get(k).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn fl(v: &Value, k: &str, d: f32, lo: f32, hi: f32) -> f32 {
+    v.get(k).and_then(Value::as_f64).map_or(d, |x| (x as f32).clamp(lo, hi))
+}
+
+fn bl(v: &Value, k: &str, d: bool) -> bool {
+    v.get(k).and_then(Value::as_bool).unwrap_or(d)
+}
+
+fn btns(v: Option<&Value>) -> [bool; 3] {
     let z = Value::Null;
-    let vz = o.get("viz").unwrap_or(&z);
-    let mut v = Viz {
-        on: bl(vz, "on", true),
+    let v = v.unwrap_or(&z);
+    [bl(v, "prev", true), bl(v, "play", true), bl(v, "next", true)]
+}
+
+/// A visualizer's keys over `d`, key by key: a wrong type keeps the default.
+fn parse_viz(vz: &Value, d: &Viz) -> Viz {
+    Viz {
+        on: bl(vz, "on", d.on),
         place: match st(vz, "place").as_deref() {
+            Some("beside") => Place::Beside,
             Some("below") => Place::Below,
             Some("replace") => Place::Replace,
             Some("behind") => Place::Behind,
             Some("none") => Place::None,
-            _ => Place::Beside,
+            _ => d.place,
         },
-        popover: bl(vz, "popover", true),
-        style: style_of(st(vz, "style").as_deref()),
+        style: style_of(st(vz, "style").as_deref(), d.style),
         color: match st(vz, "color").as_deref() {
+            Some("accent") => Col::Accent,
             Some("cover") => Col::Cover,
             Some("text") => Col::Text,
             Some("rainbow") => Col::Rainbow,
             Some("custom") => Col::Custom,
-            _ => Col::Accent,
+            _ => d.color,
         },
-        custom: st(vz, "custom").and_then(|s| crate::apps::hex(&s)).map_or([0xff, 0x5f, 0xa2], |c| [c.red(), c.green(), c.blue()]),
-        bands: fl(vz, "bands", 24.0, 1.0, 128.0) as usize,
-        gain: fl(vz, "gain", 1.0, 0.5, 2.0),
-        smooth: fl(vz, "smooth", 0.5, 0.0, 1.0),
-        fps: fl(vz, "fps", 30.0, 1.0, 60.0) as u32, // the backend pushes 60 at most
-        width: fl(vz, "width", 90.0, 1.0, 2000.0),
-        height: fl(vz, "height", 70.0, 1.0, 400.0),
-        opacity: fl(vz, "opacity", 100.0, 0.0, 100.0),
-    };
+        custom: st(vz, "custom").and_then(|s| crate::apps::hex(&s)).map_or(d.custom, |c| [c.red(), c.green(), c.blue()]),
+        bands: fl(vz, "bands", d.bands as f32, 1.0, 128.0) as usize,
+        gain: fl(vz, "gain", d.gain, 0.5, 2.5),
+        smooth: fl(vz, "smooth", d.smooth, 0.0, 1.0),
+        fps: fl(vz, "fps", d.fps as f32, 1.0, 60.0) as u32, // the backend pushes 60 at most
+        width: fl(vz, "width", d.width, 1.0, 2000.0),
+        height: fl(vz, "height", d.height, 1.0, 400.0),
+        opacity: fl(vz, "opacity", d.opacity, 0.0, 100.0),
+    }
+}
+
+/// The saved options over the defaults, key by key (`migrate`): a wrong type keeps the default.
+/// Old shapes: the card's `viz.popover` and the hover card sharing the card's waves (the hover's
+/// own `hover.viz` starts from them), and the first "waves" format.
+fn parse(o: &Value) -> Opts {
+    let z = Value::Null;
+    let mut v = parse_viz(o.get("viz").unwrap_or(&z), &Viz::card());
     let mut format = match st(o, "format").as_deref() {
         Some("cover") => Format::Cover,
         Some("controls") => Format::Controls,
@@ -169,27 +253,85 @@ fn parse(o: &Value) -> Opts {
     if st(o, "format").as_deref() == Some("waves") {
         format = Format::Compact;
         v.place = Place::Replace;
-        v.style = style_of(st(o, "waveStyle").as_deref());
+        v.style = style_of(st(o, "waveStyle").as_deref(), Style::Wave);
     }
-    Opts { format, max_width: fl(o, "maxWidth", 180.0, 40.0, 1000.0), progress: bl(o, "progress", true), show_app: bl(o, "showApp", false), idle_hide: st(o, "idle").as_deref() == Some("hide"), viz: v }
+    let hz = o.get("hover").unwrap_or(&z);
+    let hvz = hz.get("viz");
+    let mut hd = Viz::hover();
+    if hvz.is_none() {
+        let popover = bl(o.get("viz").unwrap_or(&z), "popover", true);
+        hd = Viz { on: v.on && popover, style: v.style, color: v.color, custom: v.custom, bands: v.bands, gain: v.gain, smooth: v.smooth, fps: v.fps, ..hd };
+    }
+    let hover = Hover {
+        layout: if st(hz, "layout").as_deref() == Some("stack") { Layout::Stack } else { Layout::Row },
+        width: fl(hz, "width", 276.0, 180.0, 600.0),
+        cover: bl(hz, "cover", true),
+        cover_size: fl(hz, "coverSize", 72.0, 24.0, 300.0),
+        cover_radius: fl(hz, "coverRadius", 10.0, 0.0, 150.0),
+        title: bl(hz, "title", true),
+        title_lines: fl(hz, "titleLines", 2.0, 1.0, 3.0).round() as usize,
+        artist: bl(hz, "artist", true),
+        album: bl(hz, "album", true),
+        app: bl(hz, "app", true),
+        progress: bl(hz, "progress", true),
+        time: bl(hz, "time", true),
+        buttons: btns(hz.get("buttons")),
+        btn_size: fl(hz, "btnSize", 20.0, 10.0, 48.0),
+        backdrop: bl(hz, "backdrop", true),
+        backdrop_op: fl(hz, "backdropOpacity", 35.0, 0.0, 100.0) / 100.0,
+        viz_place: match hvz.and_then(|h| st(h, "place")).as_deref() {
+            Some("bottom") => HPlace::Bottom,
+            Some("behind") => HPlace::Behind,
+            _ => HPlace::Middle,
+        },
+        viz: parse_viz(hvz.unwrap_or(&z), &hd),
+    };
+    Opts {
+        format,
+        max_width: fl(o, "maxWidth", 180.0, 40.0, 1000.0),
+        progress: bl(o, "progress", true),
+        show_app: bl(o, "showApp", false),
+        idle_hide: st(o, "idle").as_deref() == Some("hide"),
+        show_title: bl(o, "showTitle", true),
+        show_artist: bl(o, "showArtist", true),
+        show_cover: bl(o, "showCover", true),
+        cover_radius: o.get("coverRadius").and_then(Value::as_f64).map(|x| (x as f32).clamp(0.0, 50.0)),
+        scroll: st(o, "textOverflow").as_deref() == Some("scroll"),
+        buttons: btns(o.get("buttons")),
+        click: match st(o, "click").as_deref() {
+            Some("playpause") => Click::PlayPause,
+            Some("next") => Click::Next,
+            Some("previous") => Click::Previous,
+            _ => Click::None,
+        },
+        pop: bl(o, "pop", true),
+        viz: v,
+        hover,
+    }
 }
 
-fn style_of(s: Option<&str>) -> Style {
+fn style_of(s: Option<&str>, d: Style) -> Style {
     match s {
         Some("bars") => Style::Bars,
         Some("classic") => Style::Classic,
+        Some("wave") => Style::Wave,
         Some("line") => Style::Line,
         Some("dots") => Style::Dots,
-        _ => Style::Wave,
+        _ => d,
     }
 }
 
-/// `vizPlace`: where the waves really go; "below"/"replace" have no text to sit by in Cover.
+/// Only the cover is shown on the card (Cover style, or no text line is on): the cover layout.
+fn cover_like(o: &Opts) -> bool {
+    o.format == Format::Cover || !(o.show_title || o.show_artist || o.show_app)
+}
+
+/// `vizPlace`: where the waves really go; "below"/"replace" have no text to sit by in the cover layout.
 fn vplace(o: &Opts) -> Option<Place> {
     match o.viz.place {
         _ if !o.viz.on => None,
         Place::None => None,
-        Place::Below | Place::Replace if o.format == Format::Cover => Some(Place::Beside),
+        Place::Below | Place::Replace if cover_like(o) => Some(Place::Beside),
         p => Some(p),
     }
 }
@@ -198,10 +340,9 @@ fn vplace(o: &Opts) -> Option<Place> {
 
 const PAD: f32 = 4.0;
 const GAP: f32 = 8.0;
-const POP_W: f32 = 276.0;
-const POP_ART: f32 = 72.0;
-/// Card header of `d.n` (see media.slint), then sprites of `SP_N` numbers from `SP0`.
-const SP0: usize = 28;
+/// Header of `d.n` (see media.slint), then sprites of `SP_N` numbers from `SP0` (card) / `POP_SP0` (hover).
+const SP0: usize = 32;
+const POP_SP0: usize = 32;
 const SP_N: usize = 13;
 
 struct Cover {
@@ -230,6 +371,9 @@ struct R {
 struct CardLay {
     w: f32,
     idle: bool,
+    /// The first text line is the title (bold); otherwise it is the artist / app line.
+    bold: bool,
+    scroll: bool,
     title: String,
     sub: String,
     /// Art box, its corner radius (circle: size / 2) and its ring stroke (0: none).
@@ -240,6 +384,40 @@ struct CardLay {
     behind: Option<R>,
     btns: Option<(R, f32)>, // sprite box, button icon size
     fs: f32,
+}
+
+/// The hover card's layout (logical px).
+struct PopG {
+    h: f32,
+    cover: Option<R>,
+    /// Text box (x, y, w, h), height of the title lines, centred text.
+    tx: f32,
+    ty: f32,
+    tw: f32,
+    th: f32,
+    title_h: f32,
+    center: bool,
+    viz: Option<R>,
+    /// Progress row top.
+    prog: Option<f32>,
+    btn: Option<R>,
+}
+
+/// One visualizer's live levels (surface 0: the card, 1: the hover card).
+struct Lv {
+    lv: Vec<f32>,
+    target: Vec<f32>,
+    last_data: Instant,
+    last_draw: Instant,
+    /// (fps, bands) of the running `media_levels_watch` (id = the surface).
+    watching: Option<(u32, usize)>,
+    decay_due: Option<Instant>,
+}
+
+impl Lv {
+    fn new() -> Lv {
+        Lv { lv: Vec::new(), target: Vec::new(), last_data: Instant::now(), last_draw: Instant::now(), watching: None, decay_due: None }
+    }
 }
 
 struct Media {
@@ -264,17 +442,12 @@ struct Media {
     first: Inbox<Option<MediaNow>>,
     got_event: bool,
     lay: CardLay,
-    lv: Vec<f32>,
-    target: Vec<f32>,
-    last_data: Instant,
-    last_draw: Instant,
-    watching: Option<(u32, usize)>,
+    vz: [Lv; 2],
     card_over: bool,
     pop_over: bool,
     hover: Option<usize>,
     pop_hover: Option<usize>,
     tick_due: Option<Instant>,
-    decay_due: Option<Instant>,
     /// Bumped by anything that changes the static part of the atlases.
     epoch: u64,
     /// Static atlas per surface (card, pop): (epoch, region sizes, pixels).
@@ -287,9 +460,12 @@ impl Widget for Media {
         self.icon = s.icon_size;
         self.k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
         self.es = is_es(&s.lang);
-        if self.lv.len() != self.o.viz.bands {
-            self.lv = vec![0.0; self.o.viz.bands];
-            self.target.clear();
+        for s in 0..2 {
+            let n = self.cfg(s).bands;
+            if self.vz[s].lv.len() != n {
+                self.vz[s].lv = vec![0.0; n];
+                self.vz[s].target.clear();
+            }
         }
         if self.m.is_none() && !self.got_event && self.job.is_none() && self.first.due().is_none() {
             let f = self.first.clone();
@@ -310,21 +486,28 @@ impl Widget for Media {
                 self.set_media(m.clone());
                 true
             }
-            Event::MediaLevels { to, levels } if *to == self.label && self.watching.is_some() => {
-                if let Some(l) = levels.get(&self.o.viz.bands) {
-                    self.target = l.clone();
-                    self.last_data = Instant::now();
-                    self.step();
-                    return self.shows_viz();
+            Event::MediaLevels { to, levels } if *to == self.label => {
+                let mut shown = false;
+                for s in 0..2 {
+                    let bands = self.cfg(s).bands;
+                    if self.vz[s].watching.is_none() {
+                        continue;
+                    }
+                    if let Some(l) = levels.get(&bands) {
+                        self.vz[s].target = l.clone();
+                        self.vz[s].last_data = Instant::now();
+                        self.step(s);
+                        shown |= self.shows_viz(s);
+                    }
                 }
-                false
+                shown
             }
             _ => false,
         }
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        [self.tick_due, self.decay_due, self.covers.due(), self.first.due()].into_iter().flatten().min()
+        [self.tick_due, self.vz[0].decay_due, self.vz[1].decay_due, self.covers.due(), self.first.due()].into_iter().flatten().min()
     }
 
     fn on_wake(&mut self) -> bool {
@@ -344,9 +527,11 @@ impl Widget for Media {
             changed = true;
         }
         let now = Instant::now();
-        if self.decay_due.is_some_and(|t| t <= now) {
-            self.step();
-            changed |= self.shows_viz();
+        for s in 0..2 {
+            if self.vz[s].decay_due.is_some_and(|t| t <= now) {
+                self.step(s);
+                changed |= self.shows_viz(s);
+            }
         }
         if self.tick_due.is_some_and(|t| t <= now) {
             self.tick_due = None;
@@ -361,12 +546,22 @@ impl Widget for Media {
             WIn::Leave => (false, None),
             WIn::Move(x, y) | WIn::Down(_, x, y) | WIn::Up(_, x, y) | WIn::Wheel(_, x, y) => (true, self.btn_at(x, y)),
         };
-        if let WIn::Up(Button::Left, ..) = ev
-            && let Some(b) = hover
-        {
-            self.press(b);
+        let mut pressed = false;
+        if let WIn::Up(Button::Left, ..) = ev {
+            if let Some(b) = hover {
+                self.press(b);
+            } else if self.m.is_some() {
+                // The click action of the card, outside the buttons.
+                match self.o.click {
+                    Click::None => {}
+                    Click::PlayPause => self.press(1),
+                    Click::Next => self.press(2),
+                    Click::Previous => self.press(0),
+                }
+                pressed = self.o.click != Click::None;
+            }
         }
-        let changed = over != self.card_over || hover != self.hover;
+        let changed = over != self.card_over || hover != self.hover || pressed;
         let was = self.card_over;
         (self.card_over, self.hover) = (over, hover);
         if over != was {
@@ -415,8 +610,10 @@ impl Widget for Media {
 
 impl Drop for Media {
     fn drop(&mut self) {
-        if self.watching.take().is_some() {
-            lumbak_core::audio::media_levels_unwatch(&self.label, 0);
+        for s in 0..2 {
+            if self.vz[s].watching.take().is_some() {
+                lumbak_core::audio::media_levels_unwatch(&self.label, s as u32);
+            }
         }
     }
 }
@@ -424,6 +621,11 @@ impl Drop for Media {
 impl Media {
     fn dirty(&mut self) {
         self.epoch += 1;
+    }
+
+    /// The visualizer of a surface: 0 the card's, 1 the hover card's.
+    fn cfg(&self, s: usize) -> &Viz {
+        if s == 0 { &self.o.viz } else { &self.o.hover.viz }
     }
 
     /// Everything that depends on options / size / track.
@@ -466,28 +668,40 @@ impl Media {
         }
     }
 
-    /// Start or stop what runs only while needed: the 1 s position tick, the levels capture.
+    /// Does a surface show its visualizer right now (apart from playing / seen)?
+    fn shows_viz(&self, s: usize) -> bool {
+        if s == 0 {
+            self.o.viz.on && (self.lay.viz.is_some() || self.lay.behind.is_some())
+        } else {
+            self.o.pop && self.o.hover.viz.on && (self.card_over || self.pop_over)
+        }
+    }
+
+    /// Start or stop what runs only while needed: the 1 s position tick, the levels capture of
+    /// each surface (its own subscription, its own fps and bands).
     fn sync(&mut self) {
         self.reschedule();
-        let v = &self.o.viz;
-        let want = self.playing() && self.seen && v.on && (self.lay.viz.is_some() || self.lay.behind.is_some() || (v.popover && (self.card_over || self.pop_over)));
-        let want = want.then_some((v.fps, v.bands));
-        if want != self.watching {
-            if self.watching.take().is_some() {
-                lumbak_core::audio::media_levels_unwatch(&self.label, 0);
-            }
-            if let Some((fps, bands)) = want {
-                lumbak_core::audio::media_levels_watch(&self.label, 0, fps, bands);
-                self.watching = want;
-            } else {
-                self.target.clear();
-                self.decay();
+        for s in 0..2 {
+            let (fps, bands) = (self.cfg(s).fps, self.cfg(s).bands);
+            let want = (self.playing() && self.seen && self.shows_viz(s)).then_some((fps, bands));
+            if want != self.vz[s].watching {
+                if self.vz[s].watching.take().is_some() {
+                    lumbak_core::audio::media_levels_unwatch(&self.label, s as u32);
+                }
+                if let Some((fps, bands)) = want {
+                    lumbak_core::audio::media_levels_watch(&self.label, s as u32, fps, bands);
+                    self.vz[s].watching = want;
+                } else {
+                    self.vz[s].target.clear();
+                    self.decay(s);
+                }
             }
         }
     }
 
     fn reschedule(&mut self) {
-        let need = self.playing() && self.m.as_ref().is_some_and(|m| m.duration.is_some()) && (self.o.progress || self.card_over || self.pop_over);
+        let open = self.card_over || self.pop_over;
+        let need = self.playing() && self.m.as_ref().is_some_and(|m| m.duration.is_some()) && (self.o.progress || (open && self.o.hover.progress));
         self.tick_due = match (need, self.tick_due) {
             (true, None) => Some(Instant::now() + Duration::from_secs(1)),
             (false, _) => None,
@@ -495,33 +709,36 @@ impl Media {
         };
     }
 
-    fn shows_viz(&self) -> bool {
-        self.lay.viz.is_some() || self.lay.behind.is_some() || (self.o.viz.popover && (self.card_over || self.pop_over))
-    }
-
     /// One smoothing step toward the target (Waves.svelte `frame`): fast attack, slow release.
-    fn step(&mut self) {
+    fn step(&mut self, s: usize) {
         let now = Instant::now();
-        let v = &self.o.viz;
-        let live = self.watching.is_some() && self.playing() && now.duration_since(self.last_data) < Duration::from_millis(500);
-        let dt = now.duration_since(self.last_draw).as_secs_f32() * 1000.0;
-        self.last_draw = now;
+        let (bands, gain, smooth, fps) = {
+            let v = self.cfg(s);
+            (v.bands, v.gain, v.smooth, v.fps)
+        };
+        let playing = self.playing();
+        let z = &mut self.vz[s];
+        let live = z.watching.is_some() && playing && now.duration_since(z.last_data) < Duration::from_millis(500);
+        let dt = now.duration_since(z.last_draw).as_secs_f32() * 1000.0;
+        z.last_draw = now;
         let k = dt.min(100.0) / (1000.0 / 60.0);
-        let (up, down) = (1.0 - 0.45f32.powf(k), 1.0 - (0.96 - (1.0 - v.smooth) * 0.3).powf(k));
-        if self.lv.len() != v.bands {
-            self.lv = vec![0.0; v.bands];
+        let (up, down) = (1.0 - 0.45f32.powf(k), 1.0 - (0.96 - (1.0 - smooth) * 0.3).powf(k));
+        if z.lv.len() != bands {
+            z.lv = vec![0.0; bands];
         }
-        for (i, o) in self.lv.iter_mut().enumerate() {
-            let t = if live { (self.target.get(i).copied().unwrap_or(0.0) * v.gain).min(1.0) } else { 0.0 };
+        for (i, o) in z.lv.iter_mut().enumerate() {
+            let t = if live { (z.target.get(i).copied().unwrap_or(0.0) * gain).min(1.0) } else { 0.0 };
             *o += (t - *o) * if t > *o { up } else { down };
         }
         // Settling (no data coming): wake again until it is flat; then sleep.
-        self.decay_due = (!live && self.lv.iter().any(|&l| l > 0.005)).then(|| now + Duration::from_millis(1000 / v.fps.max(1) as u64));
+        z.decay_due = (!live && z.lv.iter().any(|&l| l > 0.005)).then(|| now + Duration::from_millis(1000 / fps.max(1) as u64));
     }
 
-    fn decay(&mut self) {
-        if self.lv.iter().any(|&l| l > 0.005) && self.decay_due.is_none() {
-            self.decay_due = Some(Instant::now() + Duration::from_millis(1000 / self.o.viz.fps.max(1) as u64));
+    fn decay(&mut self, s: usize) {
+        let fps = self.cfg(s).fps;
+        let z = &mut self.vz[s];
+        if z.lv.iter().any(|&l| l > 0.005) && z.decay_due.is_none() {
+            z.decay_due = Some(Instant::now() + Duration::from_millis(1000 / fps.max(1) as u64));
         }
     }
 
@@ -559,7 +776,8 @@ impl Media {
         let art = self.lay.art.map_or(1.0, |(r, ..)| r.w);
         let ring = self.lay.art.map_or(0.0, |a| a.2);
         let inner = if ring > 0.0 { art - 2.0 * ring - 3.0 } else { art };
-        (px(inner, self.k), px(POP_ART, self.k))
+        let h = &self.o.hover;
+        (px(inner, self.k), px(h.cover_size.min(h.width), self.k))
     }
 
     fn ensure_cover(&mut self) {
@@ -582,7 +800,7 @@ impl Media {
         let (i, o) = (self.icon, &self.o);
         let h = i + 24.0;
         let cy = h / 2.0;
-        let mut l = CardLay { idle: self.m.is_none(), ..Default::default() };
+        let mut l = CardLay { idle: self.m.is_none(), scroll: o.scroll, bold: true, ..Default::default() };
         if self.m.is_none() && o.idle_hide {
             self.lay = l;
             return;
@@ -591,13 +809,17 @@ impl Media {
         let fs = (i * 0.34).clamp(10.0, 13.0);
         let lh = fs * 1.25;
         let v = &o.viz;
+        let bare = cover_like(o);
         let place = self.m.as_ref().and_then(|_| vplace(o));
         let (viz_h, below_h) = ((i * v.height / 100.0).round().max(8.0), (i * 0.34 * v.height / 100.0).round().max(6.0));
+        // The cover's corner radius: the option (% of its size), or `auto`.
+        let radius = |auto: f32| o.cover_radius.map_or(auto, |p| p / 100.0 * c);
         let mut x = PAD;
         l.fs = fs;
-        if o.format == Format::Cover || self.m.is_none() {
+        if bare || self.m.is_none() {
             let ring = (o.progress && self.m.is_some()).then(|| (c * 0.09).round().max(3.0)).unwrap_or(0.0);
-            l.art = Some((R { x, y: cy - c / 2.0, w: c, h: c }, if self.m.is_some() { c / 2.0 } else { 8.0 }, ring));
+            let rad = if ring > 0.0 { c / 2.0 } else if self.m.is_some() { radius(c / 2.0) } else { radius(8.0) };
+            l.art = Some((R { x, y: cy - c / 2.0, w: c, h: c }, rad, ring));
             x += c + GAP;
             if place == Some(Place::Beside) {
                 l.viz = Some(R { x, y: cy - viz_h / 2.0, w: v.width, h: viz_h });
@@ -605,12 +827,15 @@ impl Media {
             }
         } else {
             let m = self.m.as_ref().unwrap();
-            l.art = Some((R { x, y: cy - c / 2.0, w: c, h: c }, 7.0, 0.0));
-            x += c + GAP;
-            l.title = m.title.clone();
-            l.sub = [m.artist.as_str(), if o.show_app { m.app.as_str() } else { "" }].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+            if o.show_cover {
+                l.art = Some((R { x, y: cy - c / 2.0, w: c, h: c }, radius(7.0), 0.0));
+                x += c + GAP;
+            }
+            let sub = [if o.show_artist { m.artist.as_str() } else { "" }, if o.show_app { m.app.as_str() } else { "" }].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+            // Without the title the artist line is the only (regular) one.
+            (l.bold, l.title, l.sub) = if o.show_title { (true, m.title.clone(), sub) } else { (false, sub, String::new()) };
             let fixed = matches!(place, Some(Place::Replace | Place::Below));
-            let iw = if fixed { o.max_width } else { text_w(&l.title, fs, 600).max(text_w(&l.sub, fs, 400)).clamp(40.0, o.max_width) };
+            let iw = if fixed { o.max_width } else { text_w(&l.title, fs, if l.bold { 600 } else { 400 }).max(text_w(&l.sub, fs, 400)).clamp(40.0, o.max_width) };
             let rep_h = (viz_h * if o.progress { 0.8 } else { 1.0 }).round();
             let first = if place == Some(Place::Replace) { rep_h } else if l.sub.is_empty() { lh } else { 2.0 * lh };
             let below = place == Some(Place::Below);
@@ -631,15 +856,14 @@ impl Media {
                 l.viz = Some(R { x, y: cy - viz_h / 2.0, w: v.width, h: viz_h });
                 x += v.width + GAP;
             }
-            if o.format == Format::Controls {
-                let s = (i * 0.42).round();
-                let bw = 2.0 * (s + 8.0) + (s * 1.15 + 8.0) + 4.0;
-                let bh = s * 1.15 + 8.0;
-                l.btns = Some((R { x, y: cy - bh / 2.0, w: bw, h: bh }, s));
-                x += bw + GAP;
-            }
         }
-        l.w = x - GAP + PAD;
+        if o.format == Format::Controls && self.m.is_some() && o.buttons.iter().any(|&b| b) {
+            let s = (i * 0.42).round();
+            let (bw, bh) = (btns_w(s, o.buttons), s * 1.15 + 8.0);
+            l.btns = Some((R { x, y: cy - bh / 2.0, w: bw, h: bh }, s));
+            x += bw + GAP;
+        }
+        l.w = (x - GAP + PAD).max(0.0);
         if place == Some(Place::Behind) {
             let bh = (h * v.height / 100.0).round();
             l.behind = Some(R { x: 0.0, y: cy - bh / 2.0, w: l.w, h: bh });
@@ -647,48 +871,82 @@ impl Media {
         self.lay = l;
     }
 
-    /// Centres of the three transport buttons (x, relative to the sprite box start) and their hit sizes.
-    fn btn_slots(s: f32) -> [(f32, f32); 3] {
-        let (a, b) = (s + 8.0, s * 1.15 + 8.0);
-        [(0.0, a), (a + 2.0, b), (a + 2.0 + b + 2.0, a)]
-    }
-
     fn btn_at(&self, x: f32, y: f32) -> Option<usize> {
         let (r, s) = self.lay.btns?;
-        Self::hit(r, s, x, y)
+        Self::hit(r, s, self.o.buttons, x, y)
     }
 
-    fn hit(r: R, s: f32, x: f32, y: f32) -> Option<usize> {
+    fn hit(r: R, s: f32, mask: [bool; 3], x: f32, y: f32) -> Option<usize> {
         let cy = r.y + r.h / 2.0;
-        Self::btn_slots(s).iter().position(|&(off, w)| x >= r.x + off && x < r.x + off + w && (y - cy).abs() <= w / 2.0)
+        btn_slots(s, mask).iter().position(|&(off, w)| w > 0.0 && x >= r.x + off && x < r.x + off + w && (y - cy).abs() <= w / 2.0)
     }
 
     /* ----- hover card geometry ----- */
 
-    /// (height, viz box, progress row top, buttons box) of the hover card.
-    fn pop_geom(&self) -> (f32, Option<R>, Option<f32>, R) {
-        let has_dur = self.m.as_ref().is_some_and(|m| m.duration.is_some());
-        let mut y = POP_ART;
-        let viz = (self.o.viz.on && self.o.viz.popover).then(|| {
-            let r = R { x: 0.0, y: y + 8.0, w: POP_W, h: 28.0 };
+    /// (title, artist, album · app) of the hover card: empty when its line is off.
+    fn pop_texts(m: &MediaNow, h: &Hover) -> (String, String, String) {
+        let pick = |on: bool, s: &str| if on { s.to_owned() } else { String::new() };
+        let meta = [pick(h.album, &m.album), pick(h.app, &m.app)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        (pick(h.title, &m.title), pick(h.artist, &m.artist), meta)
+    }
+
+    fn pop_geom(&self) -> Option<PopG> {
+        let (m, h) = (self.m.as_ref()?, &self.o.hover);
+        let w = h.width;
+        let (title, artist, meta) = Self::pop_texts(m, h);
+        let cs = h.cover_size.min(w);
+        let tw = if h.layout == Layout::Row && h.cover { w - cs - 12.0 } else { w };
+        let title_h = if title.is_empty() { 0.0 } else { (text_w(&title, 14.0, 600) / tw.max(1.0)).ceil().max(1.0).min(h.title_lines as f32) * 19.0 };
+        let text_h = title_h + if artist.is_empty() { 0.0 } else { 16.0 } + if meta.is_empty() { 0.0 } else { 14.0 };
+        let (hh, cover, tx, ty, th, center) = match h.layout {
+            Layout::Row => {
+                let hh = if h.cover { cs.max(text_h) } else { text_h };
+                (hh, h.cover.then(|| R { x: 0.0, y: (hh - cs) / 2.0, w: cs, h: cs }), if h.cover { cs + 12.0 } else { 0.0 }, 0.0, hh, false)
+            }
+            Layout::Stack => {
+                let ty = if h.cover { cs + if text_h > 0.0 { 10.0 } else { 0.0 } } else { 0.0 };
+                (ty + text_h, h.cover.then(|| R { x: ((w - cs) / 2.0).round(), y: 0.0, w: cs, h: cs }), 0.0, ty, text_h, true)
+            }
+        };
+        let mut y = hh;
+        let (vh, mut viz) = (h.viz.height, None);
+        if h.viz.on && h.viz_place == HPlace::Middle {
+            let r = R { x: 0.0, y: y + 8.0, w, h: vh };
             y = r.y + r.h;
-            r
-        });
-        let prog = has_dur.then(|| {
+            viz = Some(r);
+        }
+        let prog = (h.progress && m.duration.is_some()).then(|| {
             let t = y + 10.0;
             y = t + 16.0;
             t
         });
-        let s = 20.0;
-        let (bw, bh) = (2.0 * (s + 8.0) + (s * 1.15 + 8.0) + 4.0, s * 1.15 + 8.0);
-        let btn = R { x: ((POP_W - bw) / 2.0).round(), y: y + 4.0, w: bw, h: bh };
-        (btn.y + bh, viz, prog, btn)
+        let btn = h.buttons.iter().any(|&b| b).then(|| {
+            let (bw, bh) = (btns_w(h.btn_size, h.buttons), h.btn_size * 1.15 + 8.0);
+            let r = R { x: ((w - bw) / 2.0).round(), y: y + 4.0, w: bw, h: bh };
+            y = r.y + bh;
+            r
+        });
+        if h.viz.on && h.viz_place == HPlace::Bottom {
+            let r = R { x: 0.0, y: y + 8.0, w, h: vh };
+            y = r.y + r.h;
+            viz = Some(r);
+        }
+        if h.viz.on && h.viz_place == HPlace::Behind {
+            viz = Some(R { x: 0.0, y: 0.0, w, h: y });
+        }
+        Some(PopG { h: y, cover, tx, ty, tw, th, title_h, center, viz, prog, btn })
     }
 
+    /// The progress bar (the whole row, or between the two times).
     fn pop_bar(&self) -> Option<R> {
-        let t = self.pop_geom().2?;
-        let lw = self.time_w();
-        Some(R { x: lw + 8.0, y: t, w: POP_W - 2.0 * (lw + 8.0), h: 16.0 })
+        let t = self.pop_geom()?.prog?;
+        let w = self.o.hover.width;
+        Some(if self.o.hover.time {
+            let lw = self.time_w();
+            R { x: lw + 8.0, y: t, w: w - 2.0 * (lw + 8.0), h: 16.0 }
+        } else {
+            R { x: 0.0, y: t, w, h: 16.0 }
+        })
     }
 
     fn time_w(&self) -> f32 {
@@ -698,21 +956,21 @@ impl Media {
     }
 
     fn pop_btn_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.m.as_ref()?;
-        let r = self.pop_geom().3;
-        Self::hit(r, 20.0, x, y)
+        let r = self.pop_geom()?.btn?;
+        Self::hit(r, self.o.hover.btn_size, self.o.hover.buttons, x, y)
     }
 
     /* ----- atlas ----- */
 
-    /// Tint of the visualizer: (tint, baked rainbow).
-    fn viz_tint(&self, pop: bool) -> Tint {
-        match self.o.viz.color {
+    /// Tint of a visualizer (surface 0 card, 1 hover card): (tint, baked rainbow).
+    fn viz_tint(&self, s: usize) -> Tint {
+        let v = self.cfg(s);
+        match v.color {
             Col::Accent => Tint::Accent,
-            Col::Text if pop => Tint::White,
+            Col::Text if s == 1 => Tint::White,
             Col::Text => Tint::Fg,
             Col::Cover => self.cover.as_ref().map_or(Tint::Accent, |c| Tint::Rgb(c.tint)),
-            Col::Custom => Tint::Rgb(self.o.viz.custom),
+            Col::Custom => Tint::Rgb(v.custom),
             Col::Rainbow => Tint::None,
         }
     }
@@ -721,7 +979,7 @@ impl Media {
     fn atlas(&self, surf: usize, specs: &[Spec], pct: f32) -> (Image, Vec<f32>) {
         let k = self.k;
         let sizes: Vec<(u32, u32)> = specs.iter().map(|s| (px(s.r.w, k), px(s.r.h, k))).collect();
-        let (aw, ah) = (sizes.iter().map(|s| s.0).max().unwrap_or(1), sizes.iter().map(|s| s.1).sum::<u32>());
+        let (aw, ah) = (sizes.iter().map(|s| s.0).max().unwrap_or(1), sizes.iter().map(|s| s.1).sum::<u32>().max(1));
         let mut c = self.cache[surf].borrow_mut();
         if !c.as_ref().is_some_and(|c| c.0 == self.epoch && c.1 == sizes) {
             let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(aw, ah);
@@ -757,9 +1015,9 @@ impl Media {
     fn paint(&self, cv: &mut Cv, s: &Spec, k: f32, pct: f32) {
         let (w, h) = (cv.w as f32, cv.h as f32);
         match s.kind {
-            Kind::Cover(shape_r) => {
+            Kind::Cover(shape_r, pop) => {
                 let Some(c) = &self.cover else { return };
-                let src = if s.r.w == POP_ART { &c.pop } else { &c.card };
+                let src = if pop { &c.pop } else { &c.card };
                 if (src.width(), src.height()) != (cv.w as u32, cv.h as u32) {
                     return;
                 }
@@ -808,11 +1066,17 @@ impl Media {
                     });
                 }
             }
-            Kind::Viz => draw_viz(cv, &self.o.viz, &self.lv, k, self.o.viz.color == Col::Rainbow),
-            Kind::Btns(s_icon, playing) => {
-                let slots = Self::btn_slots(s_icon);
+            Kind::Viz(surf) => {
+                let v = self.cfg(surf);
+                draw_viz(cv, v, &self.vz[surf].lv, k, v.color == Col::Rainbow)
+            }
+            Kind::Btns(s_icon, playing, mask) => {
+                let slots = btn_slots(s_icon, mask);
                 let sizes = [s_icon, s_icon * 1.15, s_icon];
                 for (b, (&(off, sw), &sz)) in slots.iter().zip(&sizes).enumerate() {
+                    if !mask[b] {
+                        continue;
+                    }
                     let cx = (off + sw / 2.0) * k;
                     let (cy, szp) = (h / 2.0, sz * k);
                     icon(cv, b, cx - szp / 2.0, cy - szp / 2.0, szp / 24.0, playing);
@@ -835,12 +1099,14 @@ impl Media {
         if let Some((x, y, w)) = l.text {
             n[2..9].copy_from_slice(&[1.0, x, y, w, l.fs, l.fs * 1.25, !l.sub.is_empty() as u8 as f32]);
         }
+        n[27] = l.bold as u8 as f32;
+        n[28] = l.scroll as u8 as f32;
         if let Some(b) = l.bar {
             n[9..14].copy_from_slice(&[1.0, b.x, b.y, b.w, self.pct()]);
         }
         let mut pct = self.pct();
         if let Some(b) = l.behind {
-            specs.push(Spec { kind: Kind::Viz, r: b, tint: self.viz_tint(false), op: v.opacity / 100.0 });
+            specs.push(Spec { kind: Kind::Viz(0), r: b, tint: self.viz_tint(0), op: v.opacity / 100.0 });
         }
         if let Some((a, rad, ring)) = l.art {
             n[14..19].copy_from_slice(&[1.0, a.x, a.y, a.w, rad]);
@@ -853,19 +1119,20 @@ impl Media {
                 specs.push(Spec { kind: Kind::Arc, r: a, tint: Tint::Accent, op: 1.0 });
             }
             if self.cover.is_some() {
-                specs.push(Spec { kind: Kind::Cover(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }), r: ir, tint: Tint::None, op: 1.0 });
+                specs.push(Spec { kind: Kind::Cover(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }, false), r: ir, tint: Tint::None, op: 1.0 });
             } else {
                 let s = (a.w * 0.5).round();
                 specs.push(Spec { kind: Kind::Note, r: R { x: a.x + (a.w - s) / 2.0, y: a.y + (a.h - s) / 2.0, w: s, h: s }, tint: Tint::Fg, op: 1.0 });
             }
         }
         if let Some(r) = l.viz {
-            specs.push(Spec { kind: Kind::Viz, r, tint: self.viz_tint(false), op: v.opacity / 100.0 });
+            specs.push(Spec { kind: Kind::Viz(0), r, tint: self.viz_tint(0), op: v.opacity / 100.0 });
         }
         if let Some((r, s)) = l.btns {
-            specs.push(Spec { kind: Kind::Btns(s, self.playing()), r, tint: Tint::Fg, op: 1.0 });
+            let mask = self.o.buttons;
+            specs.push(Spec { kind: Kind::Btns(s, self.playing(), mask), r, tint: Tint::Fg, op: 1.0 });
             let cy = r.y + r.h / 2.0;
-            let sl = Self::btn_slots(s);
+            let sl = btn_slots(s, mask);
             n[19..27].copy_from_slice(&[self.hover.map_or(-1.0, |h| h as f32), cy, r.x + sl[0].0 + sl[0].1 / 2.0, r.x + sl[1].0 + sl[1].1 / 2.0, r.x + sl[2].0 + sl[2].1 / 2.0, s + 8.0, s * 1.15 + 8.0, 1.0]);
         }
         if self.hover.is_none() {
@@ -883,46 +1150,83 @@ impl Media {
     }
 
     fn pop_view(&self) -> PopView {
+        let h = &self.o.hover;
         let nothing = if self.es { "No suena nada" } else { "Nothing playing" };
-        let Some(m) = self.m.as_ref() else {
+        let (Some(m), Some(g)) = (self.m.as_ref(), self.pop_geom()) else {
             let d = data(0.0, &["", "", "", "", "", nothing], &[0.0; 4]);
-            return PopView { d, w: POP_W, h: 15.0 };
+            return PopView { d, w: h.width, h: 15.0 };
         };
-        let (h, viz, prog, btn) = self.pop_geom();
+        let w = h.width;
         let mut specs: Vec<Spec> = Vec::new();
-        let mut n = vec![0.0f32; 24];
+        let mut n = vec![0.0f32; POP_SP0];
         n[1] = 1.0;
-        if self.cover.is_some() {
-            specs.push(Spec { kind: Kind::Backdrop, r: R { x: 0.0, y: 0.0, w: POP_W, h }, tint: Tint::None, op: 0.35 });
-            specs.push(Spec { kind: Kind::Cover(10.0), r: R { x: 0.0, y: 0.0, w: POP_ART, h: POP_ART }, tint: Tint::None, op: 1.0 });
-        } else {
-            let s = (POP_ART * 0.5).round();
-            specs.push(Spec { kind: Kind::Note, r: R { x: (POP_ART - s) / 2.0, y: (POP_ART - s) / 2.0, w: s, h: s }, tint: Tint::White, op: 1.0 });
+        if h.backdrop && self.cover.is_some() {
+            specs.push(Spec { kind: Kind::Backdrop, r: R { x: 0.0, y: 0.0, w, h: g.h }, tint: Tint::None, op: h.backdrop_op });
         }
-        if let Some(r) = viz {
-            specs.push(Spec { kind: Kind::Viz, r, tint: self.viz_tint(true), op: 0.85 });
+        let viz = g.viz.map(|r| Spec { kind: Kind::Viz(1), r, tint: self.viz_tint(1), op: h.viz.opacity / 100.0 });
+        let behind = h.viz_place == HPlace::Behind;
+        if behind && let Some(s) = viz {
+            specs.push(s);
         }
-        specs.push(Spec { kind: Kind::Btns(20.0, m.playing), r: btn, tint: Tint::White, op: 1.0 });
-        n[3] = POP_ART + 12.0;
-        n[4] = POP_W - POP_ART - 12.0;
-        n[2] = if text_w(&m.title, 14.0, 600) > n[4] { 38.0 } else { 19.0 };
+        if let Some(r) = g.cover {
+            let rad = h.cover_radius.min(r.w / 2.0);
+            if self.cover.is_some() {
+                specs.push(Spec { kind: Kind::Cover(rad, true), r, tint: Tint::None, op: 1.0 });
+            } else {
+                let s = (r.w * 0.5).round();
+                specs.push(Spec { kind: Kind::Note, r: R { x: r.x + (r.w - s) / 2.0, y: r.y + (r.h - s) / 2.0, w: s, h: s }, tint: Tint::White, op: 1.0 });
+            }
+            n[25..30].copy_from_slice(&[1.0, r.x, r.y, r.w, rad]);
+        }
+        if !behind && let Some(s) = viz {
+            specs.push(s);
+        }
+        if let Some(b) = g.btn {
+            specs.push(Spec { kind: Kind::Btns(h.btn_size, m.playing, h.buttons), r: b, tint: Tint::White, op: 1.0 });
+            let cy = b.y + b.h / 2.0;
+            let (s, sl) = (h.btn_size, btn_slots(h.btn_size, h.buttons));
+            n[11..19].copy_from_slice(&[self.pop_hover.map_or(-1.0, |x| x as f32), cy, b.x + sl[0].0 + sl[0].1 / 2.0, b.x + sl[1].0 + sl[1].1 / 2.0, b.x + sl[2].0 + sl[2].1 / 2.0, s + 8.0, s * 1.15 + 8.0, 1.0]);
+        }
+        n[2] = g.title_h;
+        n[3] = g.tx;
+        n[4] = g.tw;
+        n[20] = g.ty;
+        n[21] = g.th;
+        n[22] = g.center as u8 as f32;
+        n[23] = (h.title_lines == 1) as u8 as f32;
+        n[24] = h.time as u8 as f32;
         let (pos, dur) = (self.pos().unwrap_or(0.0), m.duration.unwrap_or(0.0));
-        if let (Some(t), Some(b)) = (prog, self.pop_bar()) {
-            n[5..11].copy_from_slice(&[1.0, t, self.time_w(), b.x, b.w, self.pct()]);
+        if let (Some(t), Some(b)) = (g.prog, self.pop_bar()) {
+            n[5..11].copy_from_slice(&[1.0, t, if h.time { self.time_w() } else { 0.0 }, b.x, b.w, self.pct()]);
         }
-        let cy = btn.y + btn.h / 2.0;
-        let sl = Self::btn_slots(20.0);
-        n[11..19].copy_from_slice(&[self.pop_hover.map_or(-1.0, |h| h as f32), cy, btn.x + sl[0].0 + sl[0].1 / 2.0, btn.x + sl[1].0 + sl[1].1 / 2.0, btn.x + sl[2].0 + sl[2].1 / 2.0, 28.0, 31.0, 1.0]);
         n[0] = specs.len() as f32;
         n[19] = self.cover.is_some() as u8 as f32;
         let (img, sp) = self.atlas(1, &specs, 0.0);
-        n.truncate(20);
         n.extend(sp);
-        let meta = [m.album.as_str(), m.app.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-        let mut d = data(0.0, &[&m.title, &m.artist, &meta, &clock(pos), &clock(dur), nothing], &n);
+        let (title, artist, meta) = Self::pop_texts(m, h);
+        let mut d = data(0.0, &[&title, &artist, &meta, &clock(pos), &clock(dur), nothing], &n);
         d.img = img;
-        PopView { d, w: POP_W, h }
+        PopView { d, w, h: g.h.max(8.0) }
     }
+}
+
+/// Centres of the transport buttons (x offset from the sprite box start, hit width); a button that
+/// is off has width 0 and the others close up.
+fn btn_slots(s: f32, mask: [bool; 3]) -> [(f32, f32); 3] {
+    let widths = [s + 8.0, s * 1.15 + 8.0, s + 8.0];
+    let (mut out, mut off) = ([(0.0, 0.0); 3], 0.0);
+    for i in 0..3 {
+        if mask[i] {
+            out[i] = (off, widths[i]);
+            off += widths[i] + 2.0;
+        }
+    }
+    out
+}
+
+/// Width of the transport buttons box.
+fn btns_w(s: f32, mask: [bool; 3]) -> f32 {
+    btn_slots(s, mask).iter().map(|&(off, w)| off + w).fold(0.0, f32::max)
 }
 
 fn control(action: &'static str, pos: Option<f64>) {
@@ -977,24 +1281,26 @@ impl Tint {
 
 #[derive(Clone, Copy)]
 enum Kind {
-    /// Corner radius in logical px.
-    Cover(f32),
+    /// Corner radius in logical px, the hover card's cover (else the card's).
+    Cover(f32, bool),
     Backdrop,
     Note,
     Track,
     Arc,
-    Viz,
-    /// Icon size, playing.
-    Btns(f32, bool),
+    /// Surface: 0 the card's visualizer, 1 the hover card's.
+    Viz(usize),
+    /// Icon size, playing, which buttons.
+    Btns(f32, bool, [bool; 3]),
 }
 
 impl Kind {
     /// Redrawn on every call (the rest is cached while nothing changes).
     fn dynamic(self) -> bool {
-        matches!(self, Kind::Arc | Kind::Viz)
+        matches!(self, Kind::Arc | Kind::Viz(_))
     }
 }
 
+#[derive(Clone, Copy)]
 struct Spec {
     kind: Kind,
     r: R,
@@ -1271,6 +1577,11 @@ mod tests {
         // Defaults, and a wrong type keeps the default.
         let d = parse(&Value::Null);
         assert_eq!((d.format, d.max_width, d.progress, d.idle_hide, d.viz.place, d.viz.style, d.viz.bands, d.viz.fps), (Format::Compact, 180.0, true, false, Place::Beside, Style::Wave, 24, 30));
+        assert_eq!((d.show_title, d.show_artist, d.show_cover, d.cover_radius, d.scroll, d.buttons, d.click), (true, true, true, None, false, [true; 3], Click::None));
+        // The hover defaults are today's hover card: its own waves at 85 %, 28 px, under the text.
+        let h = &d.hover;
+        assert_eq!((h.layout, h.width, h.cover_size, h.cover_radius, h.title_lines, h.backdrop_op, h.viz_place), (Layout::Row, 276.0, 72.0, 10.0, 2, 0.35, HPlace::Middle));
+        assert_eq!((h.viz.on, h.viz.height, h.viz.opacity, h.btn_size, h.buttons), (true, 28.0, 85.0, 20.0, [true; 3]));
         let o = parse(&serde_json::json!({"format": "cover", "maxWidth": "x", "viz": {"place": "replace", "fps": 500, "color": "custom", "custom": "#102030", "bands": 8}}));
         assert_eq!((o.format, o.max_width, o.viz.fps, o.viz.bands, o.viz.custom), (Format::Cover, 180.0, 60, 8, [0x10, 0x20, 0x30]));
         // "replace" has no text to replace in Cover; the legacy "waves" format becomes compact + replace.
@@ -1278,7 +1589,24 @@ mod tests {
         let w = parse(&serde_json::json!({"format": "waves", "waveStyle": "bars"}));
         assert_eq!((w.format, vplace(&w), w.viz.style), (Format::Compact, Some(Place::Replace), Style::Bars));
         assert_eq!(vplace(&parse(&serde_json::json!({"viz": {"on": false}}))), None);
+        // Old shape: the hover shared the card's waves (`viz.popover` gone) -> its own copy starts from them.
+        let old = parse(&serde_json::json!({"viz": {"style": "dots", "bands": 12, "color": "rainbow", "popover": true}}));
+        assert_eq!((old.hover.viz.on, old.hover.viz.style, old.hover.viz.bands, old.hover.viz.color), (true, Style::Dots, 12, Col::Rainbow));
+        assert!(!parse(&serde_json::json!({"viz": {"popover": false}})).hover.viz.on);
+        assert!(!parse(&serde_json::json!({"viz": {"on": false}})).hover.viz.on);
+        // New shape: the two visualizers are independent, and the card's `on` no longer hides the hover's.
+        let n = parse(&serde_json::json!({"viz": {"on": false, "style": "bars"}, "hover": {"layout": "stack", "title": false, "titleLines": 9, "buttons": {"play": false}, "viz": {"on": true, "place": "behind", "bands": 10, "fps": "x"}}}));
+        assert_eq!((n.viz.on, n.viz.style, n.hover.viz.on, n.hover.viz.style, n.hover.viz.bands, n.hover.viz.fps, n.hover.viz_place), (false, Style::Bars, true, Style::Wave, 10, 30, HPlace::Behind));
+        assert_eq!((n.hover.layout, n.hover.title, n.hover.title_lines, n.hover.buttons, n.buttons), (Layout::Stack, false, 3, [true, false, true], [true; 3]));
+        // Card options: no text lines makes it the cover layout.
+        let c = parse(&serde_json::json!({"showTitle": false, "showArtist": false, "coverRadius": 120, "textOverflow": "scroll", "click": "next", "buttons": {"prev": false}}));
+        assert_eq!((cover_like(&c), c.cover_radius, c.scroll, c.click, c.buttons), (true, Some(50.0), true, Click::Next, [false, true, true]));
+        assert!(!cover_like(&parse(&Value::Null)));
         assert_eq!((clock(65.4), clock(3725.0)), ("1:05".into(), "1:02:05".into()));
+        // Buttons that are off close up the others.
+        assert_eq!(btn_slots(20.0, [false, true, true]), [(0.0, 0.0), (0.0, 31.0), (33.0, 28.0)]);
+        assert_eq!(btns_w(20.0, [true; 3]), 2.0 * 28.0 + 31.0 + 4.0);
+        assert_eq!(btns_w(20.0, [false; 3]), 0.0);
         // The vivid colour of a flat red: red hue, lightness lifted into 58-72 %.
         let red: Vec<u8> = (0..4).flat_map(|_| [200u8, 20, 20, 255]).collect();
         let c = vivid(&red);

@@ -1,14 +1,20 @@
-// P5 sound (src/lib/widgets/sound/View.svelte): speaker (+ percentage) and an optional mic button;
-// the popover has the master volume, the output device picker and the per-app mixer. Rust
-// (widgets/sound.rs) owns the state, the hit-testing and every action; this only draws.
-//   card: s = [percentage text]
+// P5 sound (src/lib/widgets/sound/View.svelte): speaker (+ optional slider, percentage, device
+// name) and an optional mic button; the popover has the master volume, the output device picker,
+// the mic and the per-app mixer, each one optional. Rust (widgets/sound.rs) owns the state, the
+// hit-testing and every action; this only draws.
+//   card: s = [percentage text, device name]
 //         n = [waves (0 none, 1 low, 2 high), muted, speaker button w, mic (0 none, 1 on, 2 muted),
-//              mic button w, icon px, font px, hovered button (0 none, 1 speaker, 2 mic)]
-//   pop:  s = [current device, device names…, app names…]
-//         n = [volume, muted, devices, picking (0/1), apps, hovered id, has device row (0/1),
-//              device row y, device list y, apps y, number column w, active device,
+//              mic button w, icon px, font px, hovered (0 none, 1 speaker, 2 mic, 3 slider),
+//              icon style (0 waves, 1 plain, 2 filled), slider x (-1 none), slider w,
+//              number x (-1 none), device x (-1 none), device w, volume 0..1]
+//   pop:  s = [current device, device names..., app names..., mic label]
+//         n = [volume, muted, devices, picking (0/1), apps shown, hovered id, has device row (0/1),
+//              device row y, device list y, apps rule y, number column w, active device,
+//              master row (0/1), mute button (0/1), slider (0/1), number (0/1),
+//              mic row (0/1), mic row y, mic muted (0/1), app mute buttons (0/1), app numbers (0/1),
+//              first app row y, rule over the apps (0/1),
 //              then per app: volume, muted]
-//         hovered id: 0 none, 1 master mute, 2 device row, 10 + i device i, 100 + i app i's mute
+//         hovered id: 0 none, 1 master mute, 2 device row, 3 mic row, 10 + i device i, 100 + i app i's mute
 import { WData } from "card.slint";
 
 component Speaker inherits Rectangle {
@@ -16,6 +22,7 @@ component Speaker inherits Rectangle {
     in property <color> c: #ffffff;
     in property <int> waves: 1;
     in property <bool> cross;
+    in property <bool> filled;
     width: size;
     height: size;
     Path {
@@ -27,6 +34,7 @@ component Speaker inherits Rectangle {
         stroke-width: root.size * 1.8 / 24;
         stroke-line-cap: round;
         stroke-line-join: round;
+        fill: root.filled ? root.c : transparent;
         commands: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z";
     }
     if root.waves > 0: Path {
@@ -95,13 +103,15 @@ component Slider inherits Rectangle {
     in property <float> value;
     in property <bool> muted;
     in property <color> accent;
+    in property <color> track: #ffffff1f;
+    in property <color> thumb: #ffffff;
     height: 14px;
     opacity: muted ? 0.4 : 1;
     Rectangle {
         y: 4px;
         height: 6px;
         border-radius: 3px;
-        background: #ffffff1f;
+        background: root.track;
         Rectangle {
             x: 0;
             width: 6px + (root.width - 12px) * root.value;
@@ -115,7 +125,7 @@ component Slider inherits Rectangle {
         width: 12px;
         height: 12px;
         border-radius: 6px;
-        background: #ffffff;
+        background: root.thumb;
     }
 }
 
@@ -148,14 +158,36 @@ export component SoundView inherits Rectangle {
             c: fg;
             waves: root.waves;
             cross: root.muted;
+            filled: d.n[8] > 1.5;
         }
-        if b1 > sz + 16px: Text {
-            x: 8px + sz + 6px;
+        if d.n[9] >= 0: Slider {
+            x: d.n[9] * 1px;
+            y: (parent.height - 14px) / 2;
+            width: d.n[10] * 1px;
+            value: d.n[14];
+            muted: root.muted;
+            accent: root.accent;
+            track: fg.with-alpha(0.2);
+            thumb: fg;
+        }
+        if d.n[11] >= 0: Text {
+            x: d.n[11] * 1px;
             y: 0;
             height: parent.height;
             text: d.s[0];
             font-size: fs;
             color: fg;
+            vertical-alignment: center;
+        }
+        if d.n[12] >= 0: Text {
+            x: d.n[12] * 1px;
+            y: 0;
+            width: d.n[13] * 1px;
+            height: parent.height;
+            text: d.s[1];
+            font-size: fs;
+            color: fg;
+            overflow: elide;
             vertical-alignment: center;
         }
     }
@@ -191,9 +223,16 @@ export component SoundPop inherits Rectangle {
     property <length> apps-y: d.n[9] * 1px;
     property <length> numw: d.n[10] * 1px;
     property <int> active: d.n[11];
+    property <bool> master: d.n[12] > 0.5;
+    property <bool> has-mute: d.n[13] > 0.5;
+    property <bool> has-num: d.n[15] > 0.5;
+    property <length> mx: has-mute ? 42px : 0px;
+    property <bool> app-mute: d.n[19] > 0.5;
+    property <length> ax: app-mute ? 38px : 0px;
+    property <bool> app-num: d.n[20] > 0.5;
     // Master: 32 px round mute button, the slider, the percentage. (Every sized child gets an
     // x / y: a Rectangle centres the ones that have none.)
-    Rectangle {
+    if master && has-mute: Rectangle {
         x: 0;
         y: 0;
         width: 32px;
@@ -213,15 +252,15 @@ export component SoundPop inherits Rectangle {
             cross: muted;
         }
     }
-    Slider {
-        x: 42px;
+    if master && d.n[14] > 0.5: Slider {
+        x: mx;
         y: 9px;
-        width: root.width - 42px - 10px - numw;
+        width: root.width - mx - (has-num ? 10px + numw : 0px);
         value: vol;
         muted: root.muted;
         accent: root.accent;
     }
-    Text {
+    if master && has-num: Text {
         x: root.width - numw;
         y: 0;
         width: numw;
@@ -265,17 +304,41 @@ export component SoundPop inherits Rectangle {
             animate transform-rotation { duration: 180ms; easing: ease-out; }
         }
     }
+    // Microphone: a row that mutes / unmutes it.
+    if d.n[16] > 0.5: Rectangle {
+        y: d.n[17] * 1px;
+        height: 30px;
+        border-radius: 8px;
+        background: hov == 3 ? #ffffff1c : #ffffff0f;
+        Mic {
+            x: 9px;
+            y: 7px;
+            size: 16px;
+            c: d.n[18] > 0.5 ? #ff6b70 : #ffffff;
+            slash: d.n[18] > 0.5;
+        }
+        Text {
+            x: 9px + 16px + 8px;
+            width: root.width - 9px - 16px - 8px - 9px;
+            height: parent.height;
+            text: d.s[1 + ndev + napps];
+            font-size: 12px;
+            color: d.n[18] > 0.5 ? #ff6b70 : #ffffff;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
     // Per-app mixer: 28 px mute button (the app's icon in the web version), name + %, slider.
-    if napps > 0: Rectangle {
+    if napps > 0 && d.n[22] > 0.5: Rectangle {
         y: apps-y;
         height: 1px;
         background: #ffffff14;
     }
     for i in napps: Rectangle {
-        property <bool> off: d.n[13 + 2 * i] > 0.5;
-        y: apps-y + 9px + i * 36px;
+        property <bool> off: d.n[24 + 2 * i] > 0.5;
+        y: d.n[21] * 1px + i * 36px;
         height: 30px;
-        Rectangle {
+        if app-mute: Rectangle {
             x: 0;
             y: 1px;
             width: 28px;
@@ -293,9 +356,9 @@ export component SoundPop inherits Rectangle {
             }
         }
         Text {
-            x: 38px;
+            x: ax;
             y: 0;
-            width: root.width - 38px - 30px;
+            width: root.width - ax - (app-num ? 30px : 0px);
             height: 15px;
             text: d.s[1 + ndev + i];
             font-size: 11.5px;
@@ -304,12 +367,12 @@ export component SoundPop inherits Rectangle {
             overflow: elide;
             vertical-alignment: center;
         }
-        Text {
+        if app-num: Text {
             x: root.width - 28px;
             y: 0;
             width: 28px;
             height: 15px;
-            text: Math.round(d.n[12 + 2 * i] * 100);
+            text: Math.round(d.n[23 + 2 * i] * 100);
             font-size: 11px;
             color: #ffffff;
             opacity: off ? 0.24 : 0.6;
@@ -317,10 +380,10 @@ export component SoundPop inherits Rectangle {
             vertical-alignment: center;
         }
         Slider {
-            x: 38px;
+            x: ax;
             y: 16px;
-            width: root.width - 38px;
-            value: d.n[12 + 2 * i];
+            width: root.width - ax;
+            value: d.n[23 + 2 * i];
             muted: off;
             accent: root.accent;
         }

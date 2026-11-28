@@ -1,18 +1,20 @@
 // P5 ai widget (src/lib/widgets/ai/View.svelte): plan usage per provider as rings / bars /
 // compact / minimal; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
 //   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal), providers, font px, ring px,
-//              then per provider (10 each): x, w, a shown %, a used %, b shown %, b used %, text w,
-//              value w, bad, logo (Logo.k)]   (-1 = no such meter)
+//              then per provider (12 each): x, w, a shown %, a used %, b shown %, b used %, text w,
+//              value w, bad, logo (Logo.k), a tint, b tint]   (-1 = no such meter)
+//              tint: -1 the dock's accent, else the colour packed as 0xRRGGBB (widgets/ai.rs `Look::code`)
 //         s = per provider (4 each): [name, value, dim text, second value (bars)]  ("" = not drawn)
 //   pop:  n = [items, then per item (5 each): kind, y, h, a, b]   s = per item (2 each): [text, value]
 //         kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line, 4 label + value,
-//                5 bar (a shown %, b used %), 6 reset line
+//                5 bar (a shown %, b tint as above), 6 reset line / muted line
 import { WData } from "card.slint";
 
-// Used % → colour: accent < 60, amber < 85, red.
+// Colour code from Rust (-1 the accent, else 0xRRGGBB): the thresholds / provider colours are
+// decided there, per place (card or hover).
 global Meter {
-    pure public function pc(used: float, accent: color) -> color {
-        return used >= 85 ? #ff5a5f : used >= 60 ? #f5b301 : accent;
+    pure public function pc(code: float, accent: color) -> color {
+        return code < 0 ? accent : Colors.rgb(Math.floor(code / 65536), Math.round(Math.mod(Math.floor(code / 256), 256)), Math.round(Math.mod(code, 256)));
     }
 }
 
@@ -92,7 +94,7 @@ component Prov inherits Rectangle {
     property <int> fmt: d.n[0];
     property <length> fs: d.n[2] * 1px;
     property <length> rs: d.n[3] * 1px;
-    property <int> b: 4 + i * 10;
+    property <int> b: 4 + i * 12;
     property <int> sb: i * 4;
     property <float> au: d.n[b + 3];
     property <float> bu: d.n[b + 5];
@@ -104,6 +106,8 @@ component Prov inherits Rectangle {
     property <string> v2: d.s[sb + 3];
     property <color> track: fg.with-alpha(0.22);
     property <int> lk: d.n[b + 9];
+    property <float> at: d.n[b + 10];
+    property <float> bt: d.n[b + 11];
     property <length> lg: Math.round(fs / 1px) * 1px;
     opacity: d.n[b + 8] > 0 ? 0.6 : 1;
     animate opacity { duration: 300ms; }
@@ -117,7 +121,7 @@ component Prov inherits Rectangle {
             size: rs;
             stroke: parent.sw;
             value: d.n[b + 2];
-            tint: Meter.pc(au, accent);
+            tint: Meter.pc(at, accent);
             track: root.track;
             opacity: d.n[b + 8] > 0 ? 0.35 : 1;
         }
@@ -127,7 +131,7 @@ component Prov inherits Rectangle {
             size: rs - parent.sw * 2 - 4px;
             stroke: parent.sw2;
             value: d.n[b + 4];
-            tint: Meter.pc(bu, accent);
+            tint: Meter.pc(bt, accent);
             track: root.track;
         }
         HorizontalLayout {
@@ -173,12 +177,12 @@ component Prov inherits Rectangle {
         }
         if au >= 0: HorizontalLayout {
             spacing: 6px;
-            Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 2]; tint: Meter.pc(au, accent); track: root.track; } }
+            Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 2]; tint: Meter.pc(at, accent); track: root.track; } }
             Text { text: v1; font-size: f2; color: fg; vertical-alignment: center; }
         }
         if bu >= 0: HorizontalLayout {
             spacing: 6px;
-            Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 4]; tint: Meter.pc(bu, accent); track: root.track; } }
+            Rectangle { width: bw; Bar { y: (parent.height - self.height) / 2; width: parent.width; value: d.n[b + 4]; tint: Meter.pc(bt, accent); track: root.track; } }
             Text { text: v2; font-size: f2; color: fg; vertical-alignment: center; }
         }
         if au < 0: Text { text: v1; font-size: f2; color: fg; }
@@ -193,7 +197,7 @@ component Prov inherits Rectangle {
             size: cs;
             stroke: 3px;
             value: d.n[b + 2];
-            tint: Meter.pc(au, accent);
+            tint: Meter.pc(at, accent);
             track: root.track;
         }
         VerticalLayout {
@@ -217,7 +221,7 @@ component Prov inherits Rectangle {
             width: 8px;
             height: 8px;
             border-radius: 4px;
-            background: au >= 0 ? Meter.pc(au, accent) : fg.with-alpha(0.35);
+            background: au >= 0 ? Meter.pc(at, accent) : fg.with-alpha(0.35);
             animate background { duration: 400ms; }
         }
         HorizontalLayout {
@@ -241,7 +245,7 @@ export component AiView inherits Rectangle {
     in property <bool> top;
     in property <bool> hot;
     property <int> cnt: d.n[1];
-    if cnt == 0: Text {
+    if cnt == 0 && d.w > 0: Text {
         height: root.height;
         text: "AI";
         font-size: d.n[2] * 1px;
@@ -250,8 +254,8 @@ export component AiView inherits Rectangle {
         vertical-alignment: center;
     }
     for i in cnt: Prov {
-        x: d.n[4 + i * 10] * 1px;
-        width: d.n[5 + i * 10] * 1px;
+        x: d.n[4 + i * 12] * 1px;
+        width: d.n[5 + i * 12] * 1px;
         height: root.height;
         d: root.d;
         i: i;

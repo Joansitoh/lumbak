@@ -5,7 +5,7 @@
   import { fade } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import type { MediaNow, ViewProps } from "../types";
-  import { vizPlace, type MediaOpts } from "./index";
+  import { coverLike, vizPlace, type MediaOpts, type VizColor } from "./index";
   import Pop from "../shared/Pop.svelte";
   import Ring from "../shared/Ring.svelte";
   import Bar from "../shared/Bar.svelte";
@@ -54,7 +54,24 @@
 
   const pct = $derived(m?.duration && pos != null ? (pos / m.duration) * 100 : 0);
   const track = $derived(m ? `${m.title}\u0000${m.artist}` : "");
-  const sub = $derived(m ? [m.artist, opts.showApp ? m.app : ""].filter(Boolean).join(" · ") : "");
+  const sub = $derived(m ? [opts.showArtist ? m.artist : "", opts.showApp ? m.app : ""].filter(Boolean).join(" · ") : "");
+  const bare = $derived(coverLike(opts));
+  const hv = $derived(opts.hover);
+  // Corner radius of the card's cover: the option, or automatic (circle in the cover layout).
+  const radius = (auto: string) => (opts.coverRadius === null ? auto : `${opts.coverRadius}%`);
+  // Long text: scrolls to its end while the pointer is over the card (--dx = how far it overflows).
+  function marquee(node: HTMLElement) {
+    const inner = node.firstElementChild as HTMLElement;
+    const upd = () => node.style.setProperty("--dx", `${Math.min(0, node.clientWidth - inner.scrollWidth)}px`);
+    const ro = new ResizeObserver(upd);
+    ro.observe(node);
+    ro.observe(inner);
+    return { destroy: () => ro.disconnect() };
+  }
+  const click = (e: MouseEvent) => {
+    if (preview || opts.click === "none" || (e.target as HTMLElement).closest("button")) return;
+    act(opts.click === "playpause" ? "play_pause" : opts.click);
+  };
   const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
   // m:ss, or h:mm:ss for long tracks (podcasts).
   const clock = (s: number) =>
@@ -72,7 +89,7 @@
   let coverTint = $state("");
   $effect(() => {
     const src = m?.cover;
-    if (!src || v.color !== "cover") return;
+    if (!src || (v.color !== "cover" && !(hv.viz.on && hv.viz.color === "cover"))) return;
     const img = new Image();
     img.onload = () => (coverTint = vivid(img));
     img.src = src;
@@ -90,13 +107,12 @@
     }
     return `hsl(from rgb(${r / wt} ${g / wt} ${b / wt}) h max(s, 55) clamp(58, l, 72))`;
   }
-  const vizColor = $derived(
-    v.color === "accent" ? "var(--accent, #4f9dff)"
-    : v.color === "text" ? "var(--fg, #fff)"
-    : v.color === "cover" ? coverTint || "var(--accent, #4f9dff)"
-    : v.color === "rainbow" ? "rainbow"
-    : v.custom,
-  );
+  const colorOf = (c: VizColor, custom: string, text: string) =>
+    c === "accent" ? "var(--accent, #4f9dff)"
+    : c === "text" ? text
+    : c === "cover" ? coverTint || "var(--accent, #4f9dff)"
+    : c === "rainbow" ? "rainbow"
+    : custom;
 </script>
 
 {#snippet art(size: number, radius: string)}
@@ -113,106 +129,117 @@
   </span>
 {/snippet}
 
-{#snippet buttons(size: number)}
+{#snippet buttons(size: number, b: { prev: boolean; play: boolean; next: boolean })}
   <span class="transport">
-    <button aria-label={t("media.previous")} onclick={() => act("previous")}>
+    {#if b.prev}<button aria-label={t("media.previous")} onclick={() => act("previous")}>
       <svg viewBox="0 0 24 24" width={size} height={size}><path d="M7 6v12M18 6.5v11l-8.5-5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
-    </button>
-    <button class="pp" aria-label={m?.playing ? t("media.pause") : t("media.play")} onclick={() => act("play_pause")}>
+    </button>{/if}
+    {#if b.play}<button class="pp" aria-label={m?.playing ? t("media.pause") : t("media.play")} onclick={() => act("play_pause")}>
       <svg viewBox="0 0 24 24" width={size * 1.15} height={size * 1.15}>
         {#if m?.playing}<path d="M8 5.5v13M16 5.5v13" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
         {:else}<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />{/if}
       </svg>
-    </button>
-    <button aria-label={t("media.next")} onclick={() => act("next")}>
+    </button>{/if}
+    {#if b.next}<button aria-label={t("media.next")} onclick={() => act("next")}>
       <svg viewBox="0 0 24 24" width={size} height={size}><path d="M17 6v12M6 6.5v11l8.5-5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
-    </button>
+    </button>{/if}
   </span>
 {/snippet}
 
-{#snippet viz(width: number, height: number, popColor?: string)}
+{#snippet viz(width: number, height: number, c: { bands: number; style: typeof v.style; color: VizColor; custom: string; gain: number; smooth: number; fps: number }, text = "var(--fg, #fff)")}
   <Waves
     {width}
     {height}
-    bands={v.bands}
+    bands={c.bands}
     active={!!m?.playing}
-    style={v.style}
-    color={popColor && v.color === "text" ? popColor : vizColor}
-    gain={v.gain}
-    smooth={v.smooth}
-    fps={v.fps}
+    style={c.style}
+    color={colorOf(c.color, c.custom, text)}
+    gain={c.gain}
+    smooth={c.smooth}
+    fps={c.fps}
     {preview}
   />
 {/snippet}
 
+{#snippet line(text: string, cls: string)}
+  {#if opts.textOverflow === "scroll"}
+    <span class="ln sc {cls}" use:marquee><span>{text}</span></span>
+  {:else}
+    <span class="ln {cls}">{text}</span>
+  {/if}
+{/snippet}
+
 {#if m || opts.idle === "placeholder" || preview}
-  <Pop {top} {preview} {iconSize} width={300}>
-    <div class="media" class:idle={!m}>
+  <Pop {top} {preview} {iconSize} width={hv.width}>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="media" class:idle={!m} class:clickable={opts.click !== "none"} onclick={click}>
       {#if place === "behind"}
         <span class="behind" style:opacity={v.opacity / 100} bind:clientWidth={behindW} bind:clientHeight={behindH}>
-          {#if behindW}{@render viz(behindW, Math.round((behindH * v.height) / 100))}{/if}
+          {#if behindW}{@render viz(behindW, Math.round((behindH * v.height) / 100), v)}{/if}
         </span>
       {/if}
-      {#if opts.format === "cover" || !m}
+      {#if bare || !m}
         {#if opts.progress && m}
           {@const ringW = Math.max(3, Math.round(coverSize * 0.09))}
           <Ring value={Math.max(pct, 2)} color="var(--accent, #4f9dff)" size={coverSize} stroke={ringW}>
-            {@render art(coverSize - ringW * 2 - 3, "50%")}
+            {@render art(coverSize - ringW * 2 - 3, radius("50%"))}
           </Ring>
         {:else}
-          {@render art(coverSize, m ? "50%" : "8px")}
+          {@render art(coverSize, radius(m ? "50%" : "8px"))}
         {/if}
-        {#if place === "beside"}<span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH)}</span>{/if}
+        {#if place === "beside"}<span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH, v)}</span>{/if}
       {:else}
-        {@render art(coverSize, "7px")}
+        {#if opts.showCover}{@render art(coverSize, radius("7px"))}{/if}
         <span class="info" style:max-width="{opts.maxWidth}px" style:width={place === "replace" || place === "below" ? `${opts.maxWidth}px` : null}>
           {#if place === "replace"}
-            <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, Math.round(vizH * (opts.progress ? 0.8 : 1)))}</span>
+            <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, Math.round(vizH * (opts.progress ? 0.8 : 1)), v)}</span>
           {:else}
             {#key track}
               <span class="lines" in:fade={{ duration: 350 }}>
-                <b>{m.title}</b>
-                {#if sub}<span class="sub">{sub}</span>{/if}
+                {#if opts.showTitle}{@render line(m.title, "b")}{/if}
+                {#if sub}{@render line(sub, "sub")}{/if}
               </span>
             {/key}
           {/if}
           {#if place === "below"}
-            <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, belowH)}</span>
+            <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, belowH, v)}</span>
           {:else if opts.progress}
             <Bar value={pct} color="var(--fg, #fff)" height={3} />
           {/if}
         </span>
         {#if place === "beside"}
-          <span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH)}</span>
+          <span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH, v)}</span>
         {/if}
-        {#if opts.format === "controls"}{@render buttons(Math.round(iconSize * 0.42))}{/if}
       {/if}
+      {#if m && opts.format === "controls"}{@render buttons(Math.round(iconSize * 0.42), opts.buttons)}{/if}
     </div>
 
     {#snippet pop()}
       {#if m}
-        {#if m.cover}<img class="backdrop" src={m.cover} alt="" />{/if}
-        <div class="card">
-          {@render art(72, "10px")}
+        {#if hv.backdrop && m.cover}<img class="backdrop" src={m.cover} alt="" style:opacity={hv.backdropOpacity / 100} />{/if}
+        {#if hv.viz.on && hv.viz.place === "behind"}<div class="vizbg" style:opacity={hv.viz.opacity / 100}>{@render viz(hv.width - 24, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+        <div class="card" class:stack={hv.layout === "stack"}>
+          {#if hv.cover}{@render art(hv.coverSize, `${hv.coverRadius}px`)}{/if}
           <div class="meta">
             {#key track}
               <div in:fade={{ duration: 350 }}>
-                <div class="title" title={m.title}>{m.title}</div>
-                {#if m.artist}<div class="artist one" title={m.artist}>{m.artist}</div>{/if}
-                {#if m.album || m.app}<div class="dim one">{[m.album, m.app].filter(Boolean).join(" · ")}</div>{/if}
+                {#if hv.title}<div class="title" style:-webkit-line-clamp={hv.titleLines} title={m.title}>{m.title}</div>{/if}
+                {#if hv.artist && m.artist}<div class="artist one" title={m.artist}>{m.artist}</div>{/if}
+                {#if [hv.album ? m.album : "", hv.app ? m.app : ""].some(Boolean)}<div class="dim one">{[hv.album ? m.album : "", hv.app ? m.app : ""].filter(Boolean).join(" · ")}</div>{/if}
               </div>
             {/key}
           </div>
         </div>
-        {#if v.on && v.popover}<div class="viz">{@render viz(276, 28, "#fff")}</div>{/if}
-        {#if m.duration}
+        {#if hv.viz.on && hv.viz.place === "middle"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(hv.width - 24, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+        {#if hv.progress && m.duration}
           <div class="progress">
-            <span>{clock(pos ?? 0)}</span>
+            {#if hv.time}<span>{clock(pos ?? 0)}</span>{/if}
             <button class="seek" aria-label={t("media.seek")} onclick={seek}><Bar value={pct} color="#fff" width="auto" height={4} /></button>
-            <span>{clock(m.duration)}</span>
+            {#if hv.time}<span>{clock(m.duration)}</span>{/if}
           </div>
         {/if}
-        <div class="center">{@render buttons(20)}</div>
+        {#if hv.buttons.prev || hv.buttons.play || hv.buttons.next}<div class="center">{@render buttons(hv.btnSize, hv.buttons)}</div>{/if}
+        {#if hv.viz.on && hv.viz.place === "bottom"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(hv.width - 24, hv.viz.height, hv.viz, "#fff")}</div>{/if}
       {:else}
         <div class="dim">{t("media.nothing")}</div>
       {/if}
@@ -277,14 +304,23 @@
   .info > .inline:last-child:not(:first-child) {
     grid-row: 2;
   }
-  b,
-  .sub {
+  .ln {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  b {
+  .sc > span {
+    display: inline-block;
+    transition: translate 2.5s ease-in-out;
+  }
+  .media:hover .sc > span {
+    translate: var(--dx, 0);
+  }
+  .b {
     font-weight: 600;
+  }
+  .clickable {
+    cursor: pointer;
   }
   .sub {
     opacity: 0.7;
@@ -318,6 +354,19 @@
     display: flex;
     gap: 12px;
   }
+  .card.stack {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+  }
+  .vizbg {
+    position: absolute;
+    inset: 10px 12px;
+    display: grid;
+    align-items: center;
+    pointer-events: none;
+  }
   .backdrop {
     /* Positioned against the popover itself (the scrolling .in isn't positioned), so it never scrolls. */
     position: absolute;
@@ -328,13 +377,11 @@
     clip-path: inset(0 round 14px);
     object-fit: cover;
     filter: blur(28px) saturate(1.6);
-    opacity: 0.35;
     pointer-events: none;
   }
   .viz {
     position: relative;
     margin-top: 8px;
-    opacity: 0.85;
   }
   .seek {
     display: grid;
@@ -353,7 +400,6 @@
     display: grid;
     align-content: center;
     min-width: 0;
-    max-height: 72px;
     overflow: hidden;
   }
   .meta > div {

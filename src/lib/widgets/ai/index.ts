@@ -4,28 +4,64 @@ import View from "./View.svelte";
 import Settings from "./Settings.svelte";
 import PopSettings from "./PopSettings.svelte";
 
-export type AiOpts = {
-  /** One entry per provider shown, in order (duplicates allowed but pointless). */
-  sources: AiSource[];
-  format: "rings" | "bars" | "compact" | "minimal";
+export type AiMeters = "all" | "main" | "first" | "second";
+export type AiColor = "threshold" | "accent" | "provider";
+
+/** What the card and the popover each decide on their own (nothing is shared between them). */
+type Look = {
+  /** Providers (of `sources`) not shown here. */
+  hide: AiSource[];
   emphasis: "used" | "remaining";
+  showLogo: boolean;
   showNames: boolean;
+  /** The percentage text (rings / bars keep their graphic). */
+  showPct: boolean;
   showReset: boolean;
-  /** Popover: bars under each meter, the reset line, all meters or the first two per provider. */
-  popBars: boolean;
-  popReset: boolean;
-  popMeters: "all" | "main";
+  resetStyle: "relative" | "absolute";
+  /** main: the first two meters, first / second: only that one (all: the popover only). */
+  meters: AiMeters;
+  color: AiColor;
+  /** Used % where the colour turns amber / red (color "threshold"). */
+  warnAt: number;
+  critAt: number;
 };
 
+export type AiHover = Look & {
+  bars: boolean;
+  /** "Updated 2 min ago" at the bottom. */
+  updated: boolean;
+  errors: boolean;
+  compact: boolean;
+  width: number;
+};
+
+export type AiOpts = Look & {
+  /** One entry per provider configured, in order (duplicates allowed but pointless). */
+  sources: AiSource[];
+  format: "rings" | "bars" | "compact" | "minimal";
+  /** The hover popover's options (opts.pop: on / off, handled by the dock). */
+  hover: AiHover;
+};
+
+const look = (meters: AiMeters): Look => ({
+  hide: [],
+  emphasis: "used",
+  showLogo: true,
+  showNames: true,
+  showPct: true,
+  showReset: true,
+  resetStyle: "relative",
+  meters,
+  color: "threshold",
+  warnAt: 60,
+  critAt: 85,
+});
+
 const defaults = (): AiOpts => ({
+  ...look("main"),
   sources: ["claude_cli", "codex_local"],
   format: "rings",
-  emphasis: "used",
-  showNames: true,
-  showReset: true,
-  popBars: true,
-  popReset: true,
-  popMeters: "all",
+  hover: { ...look("all"), bars: true, updated: false, errors: true, compact: false, width: 220 },
 });
 
 export const ai: WidgetDef<AiOpts> = {
@@ -44,7 +80,17 @@ export const ai: WidgetDef<AiOpts> = {
       if (o.codex) sources.push("codex_local");
       if ("claude" in o || "codex" in o) o = { sources, showNames: o.text ?? true };
     }
-    return { ...defaults(), ...o };
+    // Before the split the popover had popBars / popReset / popMeters and followed the card's emphasis.
+    const { popBars, popReset, popMeters, hover, ...card } = o;
+    const d = defaults();
+    d.hover = {
+      ...d.hover,
+      emphasis: card.emphasis ?? d.hover.emphasis,
+      bars: popBars ?? d.hover.bars,
+      showReset: popReset ?? d.hover.showReset,
+      meters: popMeters ?? d.hover.meters,
+    };
+    return { ...d, ...card, hover: { ...d.hover, ...(hover && typeof hover === "object" ? hover : {}) } };
   },
   View,
   Settings,

@@ -4,16 +4,19 @@
 // sprites of it 1:1 and draws the text, bars and hover shapes. All numbers are logical px.
 //   Sprite k of S (d.n[0]) starts at n[BASE + k*13]: clip x, y, w, h (atlas px) · dest x, y, w, h
 //   · tint (0 none, 1 fg, 2 accent, 3 white, 4 rgb) · r, g, b · opacity.
-//   card: s = [title, sub]
-//         n = [0 sprites, 1 idle, 2 text on, 3 x, 4 y, 5 w, 6 font px, 7 line h, 8 has sub,
+//   card: s = [first line (title, or the artist line when the title is off), second line]
+//         n = [0 sprites, 1 idle, 2 text on, 3 x, 4 y, 5 w, 6 font px, 7 line h, 8 has second line,
 //              9 bar on, 10 x, 11 y, 12 w, 13 progress 0..1, 14 art bg on, 15 x, 16 y, 17 size,
 //              18 radius, 19 hovered button (-1), 20 buttons' centre y, 21..23 button centres x,
-//              24 / 25 hover circle sizes (side / play), 26 buttons on]; sprites from 28
+//              24 / 25 hover circle sizes (side / play), 26 buttons on, 27 first line is the title
+//              (bold), 28 long text scrolls while hovered (else "..."), 29..31 free]; sprites from 32
 //   pop:  s = [title, artist, album · app, position, duration, "nothing playing"]
-//         n = [0 sprites, 1 playing, 2 title h (1 or 2 lines), 3 meta x, 4 meta w, 5 progress on, 6 progress y,
-//              7 label w, 8 bar x, 9 bar w, 10 progress 0..1, 11 hovered button (-1), 12 buttons'
-//              centre y, 13..15 button centres x, 16 / 17 hover circle sizes, 18 buttons on,
-//              19 has cover]; sprites from 20
+//         n = [0 sprites, 1 playing, 2 title h (0 = no title), 3 text x, 4 text w, 5 progress on,
+//              6 progress y, 7 label w (0 = no times), 8 bar x, 9 bar w, 10 progress 0..1, 11 hovered
+//              button (-1), 12 buttons' centre y, 13..15 button centres x, 16 / 17 hover circle sizes,
+//              18 buttons on, 19 has cover, 20 text y, 21 text h, 22 text centred, 23 title on one
+//              line (else it wraps), 24 times on, 25 cover box on, 26 x, 27 y, 28 size, 29 radius,
+//              30..31 free]; sprites from 32
 import { WData } from "card.slint";
 
 component Spr inherits Image {
@@ -35,6 +38,29 @@ component Spr inherits Image {
     colorize: t == 1 ? fg : t == 2 ? accent : t == 3 ? #ffffff : t == 4 ? Colors.rgb(Math.round(d.n[base + 9]), Math.round(d.n[base + 10]), Math.round(d.n[base + 11])) : transparent;
 }
 
+// One line of card text: "..." when it is too long, or (`scroll`) slid to its end while hovered.
+component Line inherits Rectangle {
+    in property <string> text;
+    in property <length> size;
+    in property <int> weight;
+    in property <color> tc;
+    in property <bool> scroll;
+    in property <bool> hot;
+    clip: true;
+    Text {
+        text: root.text;
+        font-size: root.size;
+        font-weight: root.weight;
+        color: root.tc;
+        height: root.height;
+        overflow: elide;
+        vertical-alignment: center;
+        width: root.scroll ? Math.max(self.preferred-width, root.width) : root.width;
+        x: root.scroll && root.hot ? Math.min(0px, root.width - self.width) : 0px;
+        animate x { duration: 2500ms; easing: ease-in-out; }
+    }
+}
+
 export component MediaView inherits Rectangle {
     in property <WData> d;
     in property <color> fg;
@@ -53,30 +79,32 @@ export component MediaView inherits Rectangle {
             border-radius: d.n[18] * 1px;
             background: fg.with-alpha(0.12);
         }
-        for k in Math.round(d.n[0]): Spr { d: d; base: 28 + k * 13; fg: fg; accent: accent; }
-        if d.n[2] == 1: Text {
+        for k in Math.round(d.n[0]): Spr { d: d; base: 32 + k * 13; fg: fg; accent: accent; }
+        if d.n[2] == 1: Line {
             x: d.n[3] * 1px;
             y: d.n[4] * 1px;
             width: d.n[5] * 1px;
             height: d.n[7] * 1px;
             text: d.s[0];
-            font-size: d.n[6] * 1px;
-            font-weight: 600;
-            color: fg;
-            overflow: elide;
-            vertical-alignment: center;
+            size: d.n[6] * 1px;
+            weight: d.n[27] == 1 ? 600 : 400;
+            tc: fg;
+            opacity: d.n[27] == 1 ? 1 : 0.7;
+            scroll: d.n[28] == 1;
+            hot: root.hot;
         }
-        if d.n[2] == 1 && d.n[8] == 1: Text {
+        if d.n[2] == 1 && d.n[8] == 1: Line {
             x: d.n[3] * 1px;
             y: (d.n[4] + d.n[7]) * 1px;
             width: d.n[5] * 1px;
             height: d.n[7] * 1px;
             text: d.s[1];
-            font-size: d.n[6] * 1px;
-            color: fg;
+            size: d.n[6] * 1px;
+            weight: 400;
+            tc: fg;
             opacity: 0.7;
-            overflow: elide;
-            vertical-alignment: center;
+            scroll: d.n[28] == 1;
+            hot: root.hot;
         }
         if d.n[9] == 1: Rectangle {
             x: d.n[10] * 1px;
@@ -110,6 +138,7 @@ export component MediaPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
     property <int> hov: Math.round(d.n[11]);
+    property <TextHorizontalAlignment> align: d.n[22] == 1 ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
     if d.n[1] == 0: Text {
         width: parent.width;
         height: 15px;
@@ -119,23 +148,23 @@ export component MediaPop inherits Rectangle {
         vertical-alignment: center;
     }
     if d.n[1] == 1: Rectangle {
-        Rectangle {
-            x: 0;
-            y: 0;
-            width: 72px;
-            height: 72px;
-            border-radius: 10px;
+        if d.n[25] == 1: Rectangle {
+            x: d.n[26] * 1px;
+            y: d.n[27] * 1px;
+            width: d.n[28] * 1px;
+            height: d.n[28] * 1px;
+            border-radius: d.n[29] * 1px;
             background: #ffffff1f;
         }
-        for k in Math.round(d.n[0]): Spr { d: d; base: 20 + k * 13; fg: #ffffff; accent: accent; }
+        for k in Math.round(d.n[0]): Spr { d: d; base: 32 + k * 13; fg: #ffffff; accent: accent; }
         VerticalLayout {
             x: d.n[3] * 1px;
-            y: 0;
+            y: d.n[20] * 1px;
             width: d.n[4] * 1px;
-            height: 72px;
+            height: d.n[21] * 1px;
             alignment: center;
-            // Two lines at most (Rust measures): Text doesn't clip what wraps past its height.
-            Rectangle {
+            // Up to the asked lines (Rust measures): Text doesn't clip what wraps past its height.
+            if d.n[2] > 0: Rectangle {
                 height: d.n[2] * 1px;
                 clip: true;
                 Text {
@@ -145,8 +174,9 @@ export component MediaPop inherits Rectangle {
                     color: #ffffff;
                     font-size: 14px;
                     font-weight: 600;
-                    wrap: word-wrap;
+                    wrap: d.n[23] == 1 ? TextWrap.no-wrap : TextWrap.word-wrap;
                     overflow: elide;
+                    horizontal-alignment: align;
                     vertical-alignment: top;
                 }
             }
@@ -155,18 +185,20 @@ export component MediaPop inherits Rectangle {
                 color: #ffffffd9;
                 font-size: 12px;
                 overflow: elide;
+                horizontal-alignment: align;
             }
             if d.s[2] != "": Text {
                 text: d.s[2];
                 color: #ffffff8c;
                 font-size: 11px;
                 overflow: elide;
+                horizontal-alignment: align;
             }
         }
         if d.n[5] == 1: Rectangle {
             y: d.n[6] * 1px;
             height: 16px;
-            Text {
+            if d.n[24] == 1: Text {
                 x: 0;
                 width: d.n[7] * 1px;
                 height: 16px;
@@ -175,7 +207,7 @@ export component MediaPop inherits Rectangle {
                 font-size: 11px;
                 vertical-alignment: center;
             }
-            Text {
+            if d.n[24] == 1: Text {
                 x: parent.width - d.n[7] * 1px;
                 width: d.n[7] * 1px;
                 height: 16px;

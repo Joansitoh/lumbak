@@ -1,68 +1,82 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  // The card in the dock: which metrics, how each one looks, units and colors.
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Switch, Segmented } from "$lib/ui";
-  import type { SettingsProps, SystemStats } from "../types";
-  import { CARDS, METRICS, type CardKey, type MetricKey, type SystemOpts } from "./index";
+  import { Group, Row, Switch, Segmented, Slider, Select } from "$lib/ui";
+  import type { SettingsProps } from "../types";
+  import { METRICS, type Format, type MetricKey, type SystemOpts } from "./index";
+  import MetricList from "./MetricList.svelte";
+  import LookGroup from "./LookGroup.svelte";
+  import { useMissing } from "./missing.svelte";
 
   let { opts }: SettingsProps<SystemOpts> = $props();
+  const missing = useMissing();
 
-  // What this PC has (no battery on desktops, no temperature sensor without a driver…).
-  let s = $state<SystemStats | null>(null);
-  $effect(() => {
-    invoke<SystemStats>("system_stats", { want: ["gpu", "temp"] }).then((v) => (s = v), () => {});
-  });
-  const missing = (k: MetricKey): string | null => {
-    if (!s) return null;
-    if (k === "battery" && s.battery == null) return t("system.missing.battery");
-    if (k === "cpuTemp" && s.cpuTemp == null) return t("system.missing.cpuTemp");
-    if (k === "gpuTemp" && s.gpuTemp == null) return t("system.missing.sensor");
-    if ((k === "gpu" || k === "gpuMem") && s.gpuMemTotal == null) return t("system.missing.gpu");
-    return null;
+  const FORMATS: Format[] = ["rings", "bars", "text", "graph"];
+  const fmtOpts = FORMATS.map((f) => ({ value: f as string, label: t(`system.${f}`) }));
+  const styleOf = (k: MetricKey) => opts.styles[k] ?? "";
+  const setStyle = (k: MetricKey, v: string) => {
+    const next = { ...opts.styles };
+    if (v) next[k] = v as Format;
+    else delete next[k];
+    opts.styles = next;
   };
-
-  const toggle = (k: MetricKey, on: boolean) =>
-    (opts.show = on ? [...opts.show.filter((x) => x !== k), k] : opts.show.filter((x) => x !== k));
-  const toggleCard = (k: CardKey, on: boolean) =>
-    (opts.cards = on ? [...opts.cards.filter((x) => x !== k), k] : opts.cards.filter((x) => x !== k));
 </script>
 
 <Group title={t("system.show")}>
-  {#each METRICS as k (k)}
-    {@const why = missing(k)}
-    <Row label={t(`system.metric.${k}`)} hint={why ?? undefined} disabled={!!why}>
-      <Switch bind:checked={() => opts.show.includes(k), (on) => toggle(k, on)} disabled={!!why} />
-    </Row>
-  {/each}
+  <MetricList bind:list={opts.show} all={METRICS} label={(k) => t(`system.metric.${k}`)} why={missing} />
 </Group>
 
-<Group title={t("system.cards")}>
-  <Row label={t("system.cardStyle")}>
-    <Segmented
-      bind:value={opts.cardStyle}
-      options={[
-        { value: "graph", label: t("system.graph") },
-        { value: "bar", label: t("system.bars") },
-      ]}
-    />
-  </Row>
-  {#each CARDS as k (k)}
-    <Row label={t(`system.card.${k}`)}>
-      <Switch bind:checked={() => opts.cards.includes(k), (on) => toggleCard(k, on)} />
-    </Row>
-  {/each}
-</Group>
-
-<Group>
+<Group title={t("system.look")}>
   <Row label={t("system.format")} hint={t("system.format.hint")}>
+    <Segmented bind:value={opts.format} options={fmtOpts as { value: Format; label: string }[]} />
+  </Row>
+  <Row label={t("system.labels")}><Switch bind:checked={opts.labels} /></Row>
+  <Row label={t("system.spacing")}>
     <Segmented
-      bind:value={opts.format}
+      bind:value={opts.spacing}
       options={[
-        { value: "rings", label: t("system.rings") },
-        { value: "bars", label: t("system.bars") },
-        { value: "text", label: t("system.text") },
-        { value: "graph", label: t("system.graph") },
+        { value: "compact", label: t("system.compact") },
+        { value: "normal", label: t("system.normal") },
+        { value: "wide", label: t("system.wide") },
+      ]}
+    />
+  </Row>
+  {#if opts.format === "graph" || Object.values(opts.styles).includes("graph")}
+    <Row label={t("system.history")} hint={t("system.history.hint")}>
+      <Slider bind:value={opts.history} min={10} max={60} step={5} format={(v) => t("system.history.fmt", { s: v * 2 })} />
+    </Row>
+  {/if}
+</Group>
+
+<Group title={t("system.perMetric")}>
+  {#each opts.show as k (k)}
+    <Row label={t(`system.metric.${k}`)}>
+      <Select
+        bind:value={() => styleOf(k), (v) => setStyle(k, v)}
+        options={[{ value: "", label: t("system.sameAsAbove") }, ...fmtOpts]}
+      />
+    </Row>
+  {/each}
+</Group>
+
+<Group title={t("system.units")}>
+  <Row label={t("system.showUnits")} hint={t("system.showUnits.hint")}><Switch bind:checked={opts.units} /></Row>
+  <Row label={t("system.tempUnit")}>
+    <Segmented bind:value={opts.tempUnit} options={[{ value: "c", label: "°C" }, { value: "f", label: "°F" }]} />
+  </Row>
+  <Row label={t("system.netUnit")}>
+    <Segmented bind:value={opts.netUnit} options={[{ value: "bytes", label: t("system.bytes") }, { value: "bits", label: t("system.bits") }]} />
+  </Row>
+  <Row label={t("system.netDir")}>
+    <Segmented
+      bind:value={opts.netDir}
+      options={[
+        { value: "down", label: "↓" },
+        { value: "up", label: "↑" },
+        { value: "total", label: "↕" },
       ]}
     />
   </Row>
 </Group>
+
+<LookGroup look={opts} title={t("system.colorsTitle")} />

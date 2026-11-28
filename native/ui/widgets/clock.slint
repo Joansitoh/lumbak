@@ -1,9 +1,16 @@
-// P5 clock (src/lib/widgets/clock/View.svelte): time and/or date in two lines like Windows, an
-// optional second zone after a divider; a month calendar in the popover. Rust (widgets/clock.rs)
-// formats and measures everything; this only draws.
-//   card: s = [time, date, zone label, zone time]
-//         n = [show (0 time, 1 both, 2 date), main column w, second column w (0: none), time px, date px]
-//   pop:  s = [title, 7 weekday heads]   n = [blank cells before the 1st, days in month, today]
+// P5 clock (src/lib/widgets/clock/View.svelte): time and/or date, an optional second zone after a
+// divider; a configurable popover. Rust (widgets/clock.rs) formats and measures everything; this
+// only draws.
+//   card: s = [time as drawn, date, zone label, zone time]
+//         n = [show (0 time, 1 both, 2 date), main column w, second column w (0: none), time px,
+//              date px, layout (0 date below, 1 date above, 2 one line), align (0 right, 1 left,
+//              2 center), time weight, hover pill (0/1), time w, date w]
+//   pop:  s = [month title, 7 weekday heads, date line, time, week / day info, progress text,
+//              6 week numbers, 5 × (zone label, zone time)]
+//         n = [scale k, y of: date line, time, calendar, zones, info, progress (-1: absent),
+//              blank cells before the 1st, days in month, today (0: none), rows, week numbers (0/1),
+//              weekend column 1, weekend column 2 (-1: none), today colour 0xRRGGBB (-1: accent),
+//              zones shown, day progress 0..1, title shown (0/1)]
 import { WData } from "card.slint";
 
 export component ClockView inherits Rectangle {
@@ -18,10 +25,18 @@ export component ClockView inherits Rectangle {
     property <length> sec-w: d.n[2] * 1px;
     property <length> tf: d.n[3] * 1px;
     property <length> df: d.n[4] * 1px;
+    property <int> layout: d.n[5];
+    property <int> weight: d.n[7];
+    property <length> tw: d.n[9] * 1px;
+    property <length> dw: d.n[10] * 1px;
+    property <bool> inl: show == 1 && layout == 2;
+    property <bool> two: show == 1 && layout != 2;
+    property <bool> up: two && layout == 1;
+    property <TextHorizontalAlignment> ha: d.n[6] == 1 ? TextHorizontalAlignment.left : d.n[6] == 2 ? TextHorizontalAlignment.center : TextHorizontalAlignment.right;
     // Lines are 1.25 × their font size, like the CSS.
     property <length> lt: tf * 1.25;
     property <length> ld: df * 1.25;
-    property <length> main-y: (root.height - (show == 1 ? lt + ld : lt)) / 2;
+    property <length> main-y: (root.height - (two ? lt + ld : lt)) / 2;
     property <length> sec-y: (root.height - lt - ld) / 2;
     property <length> sec-x: 10px + main-w + 12px;
     // The pill, inset from the bar's edges so the hover doesn't touch them.
@@ -29,32 +44,32 @@ export component ClockView inherits Rectangle {
         y: 6px;
         height: root.height - 12px;
         border-radius: 10px;
-        background: hot ? fg.with-alpha(0.12) : fg.with-alpha(0);
+        background: hot && d.n[8] > 0 ? fg.with-alpha(0.12) : fg.with-alpha(0);
         animate background { duration: 150ms; }
     }
-    // Main column, right-aligned: the time (or the date in its place) over the date.
+    // Main column: the time (or the date in its place), the date over / under it or beside it.
     Text {
         x: 10px;
-        y: main-y;
-        width: main-w;
+        y: main-y + (up ? ld : 0px);
+        width: inl ? tw : main-w;
         height: lt;
         text: show == 2 ? d.s[1] : d.s[0];
         font-size: tf;
-        font-weight: 500;
+        font-weight: weight;
         color: fg;
-        horizontal-alignment: right;
+        horizontal-alignment: inl ? TextHorizontalAlignment.left : ha;
         vertical-alignment: center;
     }
     if show == 1: Text {
-        x: 10px;
-        y: main-y + lt;
-        width: main-w;
-        height: ld;
+        x: inl ? 10px + tw + 6px : 10px;
+        y: inl ? main-y : main-y + (up ? 0px : lt);
+        width: inl ? dw : main-w;
+        height: inl ? lt : ld;
         text: d.s[1];
         font-size: df;
         color: fg;
         opacity: 0.75;
-        horizontal-alignment: right;
+        horizontal-alignment: inl ? TextHorizontalAlignment.left : ha;
         vertical-alignment: center;
     }
     // Second zone, left-aligned after a 1 px divider: its label over its time.
@@ -83,56 +98,157 @@ export component ClockView inherits Rectangle {
         height: lt;
         text: d.s[3];
         font-size: tf;
-        font-weight: 500;
+        font-weight: weight;
         color: fg;
         vertical-alignment: center;
     }
 }
 
-// This month: title, weekday heads, the days with today marked. 20 px rows, 1 px gaps.
+// Sections stacked at the y Rust gives them, all scaled by k: date line, time, month (title, weekday
+// heads, days with today marked, optional week numbers), extra zones, week / day text, day progress.
 export component ClockPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
-    property <int> lead: d.n[0];
-    property <int> days: d.n[1];
-    property <int> today: d.n[2];
-    property <length> cw: (root.width - 6px) / 7;
-    Text {
-        x: 0;
-        y: 0;
+    property <length> k: d.n[0] * 1px;
+    property <int> lead: d.n[7];
+    property <int> days: d.n[8];
+    property <int> today: d.n[9];
+    property <int> rows: d.n[10];
+    property <bool> wk: d.n[11] > 0;
+    property <int> wrows: wk ? rows : 0;
+    property <int> wend1: d.n[12];
+    property <int> wend2: d.n[13];
+    property <int> tc: d.n[14];
+    property <color> today-bg: tc < 0 ? accent : rgb(Math.floor(tc / 65536), Math.mod(Math.floor(tc / 256), 256), Math.mod(tc, 256));
+    property <length> wkw: wk ? 22px * d.n[0] : 0px;
+    property <length> cw: (root.width - wkw - 6px * d.n[0]) / 7;
+    property <length> cy: d.n[3] * 1px + (d.n[17] > 0 ? 22px * d.n[0] : 0px);
+    if d.n[1] >= 0: Text {
+        y: d.n[1] * 1px;
         width: root.width;
-        height: 16px;
-        text: d.s[0];
+        height: 18px * d.n[0];
+        text: d.s[8];
         color: #ffffff;
-        font-size: 12px;
+        font-size: 13px * d.n[0];
         font-weight: 600;
         vertical-alignment: center;
     }
-    for i in 7: Text {
-        x: i * (cw + 1px);
-        y: 22px;
-        width: cw;
-        height: 20px;
-        text: d.s[i + 1];
-        color: #ffffff73;
-        font-size: 11px;
-        horizontal-alignment: center;
+    if d.n[2] >= 0: Text {
+        y: d.n[2] * 1px;
+        width: root.width;
+        height: 28px * d.n[0];
+        text: d.s[9];
+        color: #ffffff;
+        font-size: 22px * d.n[0];
+        font-weight: 600;
         vertical-alignment: center;
     }
-    for i in days: Rectangle {
-        property <int> c: lead + i + 7;
-        x: Math.mod(c, 7) * (cw + 1px);
-        y: 22px + Math.floor(c / 7) * 21px;
-        width: cw;
-        height: 20px;
-        border-radius: 6px;
-        background: i + 1 == today ? accent : transparent;
-        Text {
-            text: i + 1;
-            color: #ffffff;
-            font-size: 11px;
-            font-weight: i + 1 == today ? 600 : 400;
+    // Calendar.
+    if d.n[3] >= 0 && d.n[17] > 0: Text {
+        y: d.n[3] * 1px;
+        width: root.width;
+        height: 16px * d.n[0];
+        text: d.s[0];
+        color: #ffffff;
+        font-size: 12px * d.n[0];
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    if d.n[3] >= 0: Rectangle {
+        for i in 7: Text {
+            x: wkw + i * (cw + 1px);
+            y: cy;
+            width: cw;
+            height: 20px * d.n[0];
+            text: d.s[i + 1];
+            color: #ffffff73;
+            opacity: (i == wend1 || i == wend2) ? 0.55 : 1;
+            font-size: 11px * d.n[0];
             horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        for r in wrows: Text {
+            x: 0;
+            y: cy + (r + 1) * 21px * d.n[0];
+            width: wkw - 4px * d.n[0];
+            height: 20px * d.n[0];
+            text: d.s[12 + r];
+            color: #ffffff59;
+            font-size: 10px * d.n[0];
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        for i in days: Rectangle {
+            property <int> c: lead + i;
+            x: wkw + Math.mod(c, 7) * (cw + 1px);
+            y: cy + (Math.floor(c / 7) + 1) * 21px * d.n[0];
+            width: cw;
+            height: 20px * d.n[0];
+            border-radius: 6px * d.n[0];
+            background: i + 1 == today ? today-bg : transparent;
+            Text {
+                text: i + 1;
+                color: #ffffff;
+                opacity: (Math.mod(c, 7) == wend1 || Math.mod(c, 7) == wend2) && i + 1 != today ? 0.55 : 1;
+                font-size: 11px * d.n[0];
+                font-weight: i + 1 == today ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    // Extra zones: label left, time right.
+    for i in d.n[15]: Rectangle {
+        y: d.n[4] * 1px + i * 21px * d.n[0];
+        height: 20px * d.n[0];
+        Text {
+            width: root.width;
+            text: d.s[18 + i * 2];
+            color: #ffffffb3;
+            font-size: 12px * d.n[0];
+            vertical-alignment: center;
+        }
+        Text {
+            width: root.width;
+            text: d.s[19 + i * 2];
+            color: #ffffff;
+            font-size: 13px * d.n[0];
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    if d.n[5] >= 0: Text {
+        y: d.n[5] * 1px;
+        width: root.width;
+        height: 14px * d.n[0];
+        text: d.s[10];
+        color: #ffffff99;
+        font-size: 11px * d.n[0];
+        vertical-alignment: center;
+    }
+    // Day progress: a bar and the percentage.
+    if d.n[6] >= 0: Rectangle {
+        y: d.n[6] * 1px;
+        height: 14px * d.n[0];
+        Rectangle {
+            y: (parent.height - 4px * d.n[0]) / 2;
+            width: root.width - 40px * d.n[0];
+            height: 4px * d.n[0];
+            border-radius: 2px * d.n[0];
+            background: #ffffff26;
+            Rectangle {
+                width: parent.width * d.n[16];
+                border-radius: parent.border-radius;
+                background: accent;
+            }
+        }
+        Text {
+            width: root.width;
+            text: d.s[11];
+            color: #ffffffb3;
+            font-size: 11px * d.n[0];
+            horizontal-alignment: right;
             vertical-alignment: center;
         }
     }

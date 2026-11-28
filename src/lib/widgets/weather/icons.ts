@@ -35,7 +35,13 @@ const up = (d: string) => `<path transform="translate(0 -3)" d="${d}"/>`;
 const svg = (body: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
-export function icon(code: number, day = true): string {
+/** `mono`: everything in the text color (sun disc outlined, no blue / yellow). */
+export function icon(code: number, day = true, mono = false): string {
+  const s = draw(code, day);
+  return mono ? s.replaceAll(`fill="${SUN}"`, 'fill="none"').replaceAll(SUN, "currentColor").replaceAll(RAIN, "currentColor") : s;
+}
+
+function draw(code: number, day: boolean): string {
   switch (kind(code)) {
     case "clear":
       return svg(day ? sun(12, 12, 4.2, 2.6) : MOON(0, 0, 1));

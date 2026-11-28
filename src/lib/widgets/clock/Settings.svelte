@@ -1,44 +1,19 @@
 <script lang="ts">
+  // The card's options (widgets/clock.rs `configure`); the hover's are in PopSettings.
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Switch, Segmented, Select, TextField } from "$lib/ui";
+  import { Group, Row, Switch, Segmented, Select, Slider, TextField } from "$lib/ui";
   import type { SettingsProps } from "../types";
   import type { ClockOpts } from "./index";
+  import { ZONES, city } from "./zones";
 
   let { opts }: SettingsProps<ClockOpts> = $props();
 
-  const ZONES = [
-    "America/Los_Angeles",
-    "America/Denver",
-    "America/Chicago",
-    "America/New_York",
-    "America/Mexico_City",
-    "America/Bogota",
-    "America/Lima",
-    "America/Santiago",
-    "America/Argentina/Buenos_Aires",
-    "America/Sao_Paulo",
-    "Europe/London",
-    "Europe/Madrid",
-    "Europe/Paris",
-    "Europe/Berlin",
-    "Europe/Moscow",
-    "Africa/Cairo",
-    "Asia/Dubai",
-    "Asia/Kolkata",
-    "Asia/Shanghai",
-    "Asia/Singapore",
-    "Asia/Tokyo",
-    "Australia/Sydney",
-    "Pacific/Auckland",
-    "UTC",
-  ];
-  const zoneOpts = $derived([
-    { value: "", label: t("clock.none") },
-    ...ZONES.map((z) => ({ value: z, label: z.split("/").pop()!.replace(/_/g, " ") })),
-  ]);
+  const zoneOpts = $derived([{ value: "", label: t("clock.none") }, ...ZONES.map((z) => ({ value: z, label: city(z) }))]);
+  const noTime = $derived(opts.show === "date");
+  const noDate = $derived(opts.show === "time");
 </script>
 
-<Group>
+<Group title={t("clock.content")}>
   <Row label={t("clock.show")}>
     <Segmented
       bind:value={opts.show}
@@ -49,7 +24,7 @@
       ]}
     />
   </Row>
-  <Row label={t("clock.hours")} disabled={opts.show === "date"}>
+  <Row label={t("clock.hours")} disabled={noTime}>
     <Segmented
       bind:value={opts.hours}
       options={[
@@ -59,21 +34,69 @@
       ]}
     />
   </Row>
-  <Row label={t("clock.seconds")} disabled={opts.show === "date"}><Switch bind:checked={opts.seconds} /></Row>
-  <Row label={t("clock.dateStyle")} disabled={opts.show === "time"}>
-    <Segmented
+  <Row label={t("clock.seconds")} disabled={noTime}><Switch bind:checked={opts.seconds} /></Row>
+  <Row label={t("clock.blink")} hint={t("clock.blinkHint")} disabled={noTime}><Switch bind:checked={opts.blink} /></Row>
+</Group>
+
+<Group title={t("clock.dateTitle")}>
+  <Row label={t("clock.dateStyle")} disabled={noDate}>
+    <Select
       bind:value={opts.dateStyle}
       options={[
         { value: "short", label: t("clock.short") },
         { value: "long", label: t("clock.long") },
         { value: "numeric", label: t("clock.numeric") },
+        { value: "dayMonth", label: t("clock.dayMonth") },
+        { value: "dayMonthNum", label: t("clock.dayMonthNum") },
+        { value: "day", label: t("clock.day") },
       ]}
     />
   </Row>
+  <Row label={t("clock.weekday")} hint={t("clock.weekdayHint")} disabled={noDate || opts.dateStyle === "numeric"}>
+    <Switch bind:checked={opts.weekday} />
+  </Row>
 </Group>
 
-<Group>
-  <Row label={t("clock.tz2")}><Select bind:value={opts.tz2} options={zoneOpts} /></Row>
+<Group title={t("clock.look")}>
+  <Row label={t("clock.layout")} hint={t("clock.layoutHint")} disabled={opts.show !== "both"}>
+    <Segmented
+      bind:value={opts.layout}
+      options={[
+        { value: "stack", label: t("clock.stack") },
+        { value: "stackUp", label: t("clock.stackUp") },
+        { value: "inline", label: t("clock.inline") },
+      ]}
+    />
+  </Row>
+  <Row label={t("clock.align")} disabled={opts.show === "both" && opts.layout === "inline"}>
+    <Segmented
+      bind:value={opts.align}
+      options={[
+        { value: "left", label: t("clock.left") },
+        { value: "center", label: t("clock.center") },
+        { value: "right", label: t("clock.right") },
+      ]}
+    />
+  </Row>
+  <Row label={t("clock.weight")}>
+    <Segmented
+      bind:value={opts.weight}
+      options={[
+        { value: "normal", label: t("clock.normal") },
+        { value: "medium", label: t("clock.medium") },
+        { value: "bold", label: t("clock.bold") },
+      ]}
+    />
+  </Row>
+  <Row label={t("clock.size")}>
+    <Slider bind:value={opts.scale} min={0.8} max={1.5} step={0.05} format={(v) => Math.round(v * 100) + "%"} />
+  </Row>
+  <Row label={t("clock.highlight")}><Switch bind:checked={opts.highlight} /></Row>
+  <Row label={t("clock.click")} hint={t("clock.clickHint")}><Switch bind:checked={opts.click} /></Row>
+</Group>
+
+<Group title={t("clock.zoneTitle")}>
+  <Row label={t("clock.tz2")} hint={t("clock.tz2Hint")}><Select bind:value={opts.tz2} options={zoneOpts} /></Row>
   <Row label={t("clock.tz2Label")} hint={t("clock.tz2LabelHint")} disabled={!opts.tz2}>
     <TextField bind:value={opts.tz2Label} />
   </Row>

@@ -1,23 +1,33 @@
 <script lang="ts">
-  // Time and/or date (two lines like Windows), optional second zone; click opens the Windows
-  // calendar, hover shows this month.
-  import { invoke } from "@tauri-apps/api/core";
+  // Live preview of the card (the dock draws it natively, widgets/clock.rs): time and/or date, an
+  // optional second zone. The hover popover (opts.hover) isn't previewed.
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { ClockOpts } from "./index";
-  import Pop from "../shared/Pop.svelte";
   import { locale, poll } from "../shared/util";
 
-  let { opts, iconSize, top, preview = false }: ViewProps<ClockOpts> = $props();
+  let { opts, preview = false }: ViewProps<ClockOpts> = $props();
 
   let now = $state(new Date());
   $effect(() => poll(() => (now = new Date()), 1000, preview));
 
-  const DATE: Record<ClockOpts["dateStyle"], Intl.DateTimeFormatOptions> = {
-    short: { weekday: "short", day: "numeric", month: "short" },
-    long: { weekday: "long", day: "numeric", month: "long" },
-    numeric: { dateStyle: "short" },
-  };
+  const dateFmt = $derived.by((): Intl.DateTimeFormatOptions => {
+    const wd = opts.weekday ? (opts.dateStyle === "long" ? "long" : "short") : undefined;
+    switch (opts.dateStyle) {
+      case "long":
+        return { weekday: wd, day: "numeric", month: "long" };
+      case "numeric":
+        return { dateStyle: "short" };
+      case "dayMonth":
+        return { weekday: wd, day: "numeric", month: "short" };
+      case "dayMonthNum":
+        return { weekday: wd, day: "numeric", month: "numeric" };
+      case "day":
+        return { weekday: wd, day: "numeric" };
+      default:
+        return { weekday: wd, day: "numeric", month: "short" };
+    }
+  });
   const timeFmt = (timeZone?: string) =>
     new Intl.DateTimeFormat(locale(), {
       hour: "numeric",
@@ -26,8 +36,8 @@
       hour12: opts.hours === "auto" ? undefined : opts.hours === "12",
       timeZone,
     });
-  const time = $derived(timeFmt().format(now));
-  const date = $derived(new Intl.DateTimeFormat(locale(), DATE[opts.dateStyle]).format(now));
+  const parts = $derived(timeFmt().formatToParts(now));
+  const date = $derived(new Intl.DateTimeFormat(locale(), dateFmt).format(now));
   const tz2 = $derived.by(() => {
     if (!opts.tz2) return null;
     try {
@@ -36,53 +46,31 @@
       return null; // unknown zone
     }
   });
-
-  // Month grid for the popover.
-  const day = $derived(now.getDate());
-  const cal = $derived.by(() => {
-    const y = now.getFullYear();
-    const m = now.getMonth();
-    const loc = new Intl.Locale(locale()) as any;
-    const first = (loc.getWeekInfo?.() ?? loc.weekInfo)?.firstDay ?? 1; // 1 = Monday … 7 = Sunday
-    const lead = (new Date(y, m, 1).getDay() - (first % 7) + 7) % 7;
-    const days = new Date(y, m + 1, 0).getDate();
-    const wd = new Intl.DateTimeFormat(locale(), { weekday: "narrow" });
-    return {
-      title: new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric" }).format(now),
-      heads: Array.from({ length: 7 }, (_, i) => wd.format(new Date(2024, 0, 7 + ((first + i) % 7)))), // 7 Jan 2024 = Sunday
-      cells: [...Array(lead).fill(0), ...Array.from({ length: days }, (_, i) => i + 1)] as number[],
-    };
-  });
+  const wt = $derived({ normal: 400, medium: 500, bold: 700 }[opts.weight]);
 </script>
 
-<Pop {top} {preview} {iconSize} width={224}>
-  <button
-    class="clock"
-    aria-label={t("clock.open")}
-    onclick={() => !preview && invoke("calendar").catch(() => {})}
-  >
-    <span class="main">
-      {#if opts.show !== "date"}<span class="time">{time}</span>{/if}
-      {#if opts.show !== "time"}<span class:date={opts.show === "both"} class:time={opts.show === "date"}>{date}</span>{/if}
-    </span>
-    {#if tz2}
-      <span class="main second">
-        <span class="date">{tz2.label}</span>
-        <span class="time">{tz2.time}</span>
-      </span>
-    {/if}
-  </button>
+{#snippet time()}
+  {#each parts as p, i (i)}<span class:blink={opts.blink && p.type === "literal" && p.value.includes(":")}>{p.value}</span>{/each}
+{/snippet}
 
-  {#snippet pop()}
-    <div class="cal">
-      <div class="title">{cal.title}</div>
-      <div class="grid">
-        {#each cal.heads as h, i (i)}<span class="head">{h}</span>{/each}
-        {#each cal.cells as d, i (i)}<span class:today={d === day}>{d || ""}</span>{/each}
-      </div>
-    </div>
-  {/snippet}
-</Pop>
+<button
+  class="clock {opts.layout} {opts.align}"
+  class:nohl={!opts.highlight}
+  style:--k={opts.scale}
+  style:--w={wt}
+  aria-label={t("clock.open")}
+>
+  <span class="main">
+    {#if opts.show !== "date"}<span class="time">{@render time()}</span>{/if}
+    {#if opts.show !== "time"}<span class:date={opts.show === "both"} class:time={opts.show === "date"}>{date}</span>{/if}
+  </span>
+  {#if tz2}
+    <span class="main second">
+      <span class="date">{tz2.label}</span>
+      <span class="time">{tz2.time}</span>
+    </span>
+  {/if}
+</button>
 
 <style>
   /* A pill inset from the bar's edges, so the hover doesn't touch them. */
@@ -100,7 +88,7 @@
     font: inherit;
     cursor: default;
   }
-  .clock:hover {
+  .clock:not(.nohl):hover {
     background: color-mix(in srgb, currentColor 12%, transparent);
   }
   .main {
@@ -110,12 +98,26 @@
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
   }
+  .left .main {
+    align-items: flex-start;
+  }
+  .center .main {
+    align-items: center;
+  }
+  .stackUp .main:not(.second) {
+    flex-direction: column-reverse;
+  }
+  .inline .main:not(.second) {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
   .time {
-    font-size: clamp(11px, calc(var(--i) * 0.4), 15px);
-    font-weight: 500;
+    font-size: calc(clamp(11px, calc(var(--i) * 0.4), 15px) * var(--k));
+    font-weight: var(--w);
   }
   .date {
-    font-size: clamp(10px, calc(var(--i) * 0.34), 13px);
+    font-size: calc(clamp(10px, calc(var(--i) * 0.34), 13px) * var(--k));
     opacity: 0.75;
     text-transform: capitalize;
   }
@@ -124,30 +126,12 @@
     border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     align-items: flex-start;
   }
-  .title {
-    margin-bottom: 6px;
-    font-weight: 600;
-    text-transform: capitalize;
+  .blink {
+    animation: blink 1s steps(1) infinite;
   }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 1px;
-    text-align: center;
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-  }
-  .grid span {
-    height: 20px;
-    line-height: 20px;
-    border-radius: 6px;
-  }
-  .head {
-    opacity: 0.45;
-    text-transform: uppercase;
-  }
-  .today {
-    background: var(--accent, #4f9dff);
-    font-weight: 600;
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
   }
 </style>
