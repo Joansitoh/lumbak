@@ -10,7 +10,7 @@
   import { locale, poll } from "../shared/util";
   import { icon, kind } from "./icons";
 
-  let { opts, iconSize, top, preview = false }: ViewProps<WeatherOpts> = $props();
+  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<WeatherOpts> = $props();
 
   let w = $state<Weather | null>(null);
   let failed = $state<string | null>(null);
@@ -42,6 +42,20 @@
     const r = Math.round(x * 10 ** dec) / 10 ** dec;
     return `${(Object.is(r, -0) ? 0 : r).toFixed(dec)}°`;
   };
+  // Settings' hover preview with no city / no data: a sample forecast so the layout is visible.
+  const now0 = Date.now();
+  const sample: Weather = {
+    temp: 21.4,
+    feels: 20.1,
+    code: 2,
+    isDay: true,
+    high: 24.3,
+    low: 14.8,
+    hourly: Array.from({ length: 12 }, (_, i) => [now0 + (i + 1) * 3600_000, 21 - i * 0.6 + (i % 3), [1, 2, 3, 61, 0, 2, 1, 3, 61, 0, 2, 1][i]] as [number, number, number]),
+  };
+  const sampled = $derived(hoverPreview && (!opts.place || (!w && !!failed)));
+  const pw = $derived(w ?? (sampled ? sample : null));
+  const pplace = $derived(opts.place ?? (sampled ? { name: "Madrid", admin: "Madrid", country: "ES", lat: 0, lon: 0 } : null));
   const deg = (v: number) => fmt(v, opts.units === "f", opts.decimals);
   const hv = $derived(opts.hover);
   const pdeg = (v: number, dec = hv.decimals) => fmt(v, hv.units === "f", dec);
@@ -67,7 +81,7 @@
   );
 </script>
 
-<Pop {top} {preview} {iconSize} width={280}>
+<Pop {top} {preview} {iconSize} width={280} only={hoverPreview}>
   {#if opts.icon || opts.temp || lines.length}
     <div class="wx" class:idle={!w}>
       {#if opts.icon}
@@ -87,25 +101,25 @@
   {/if}
 
   {#snippet pop()}
-    {#if !opts.place}
+    {#if !pplace}
       <div class="dim">{t("weather.noCity")}</div>
     {:else}
-      {#if hv.city}<div class="place">{opts.place.name}{opts.place.admin ? `, ${opts.place.admin}` : ""}</div>{/if}
-      {#if w}
+      {#if hv.city}<div class="place">{pplace.name}{pplace.admin ? `, ${pplace.admin}` : ""}</div>{/if}
+      {#if pw}
         {#if hv.current}
           <div class="now">
-            {#if hv.icon}<span class="big-ic">{@html icon(w.code, w.isDay, pmono)}</span>{/if}
-            <span class="big">{pdeg(w.temp)}</span>
+            {#if hv.icon}<span class="big-ic">{@html icon(pw.code, pw.isDay, pmono)}</span>{/if}
+            <span class="big">{pdeg(pw.temp)}</span>
             <span class="info">
-              {#if hv.cond}<b>{t(`weather.k.${kind(w.code)}`)}</b>{/if}
-              {#if hv.feels}<span class="dim">{t("weather.feels", { t: pdeg(w.feels) })}</span>{/if}
-              {#if hv.hiLo}<span class="dim">{t("weather.hiLo", { h: pdeg(w.high), l: pdeg(w.low) })}</span>{/if}
+              {#if hv.cond}<b>{t(`weather.k.${kind(pw.code)}`)}</b>{/if}
+              {#if hv.feels}<span class="dim">{t("weather.feels", { t: pdeg(pw.feels) })}</span>{/if}
+              {#if hv.hiLo}<span class="dim">{t("weather.hiLo", { h: pdeg(pw.high), l: pdeg(pw.low) })}</span>{/if}
             </span>
           </div>
         {/if}
         {#if hv.hourly}
-          <div class="hours" class:first={!hv.current}>
-            {#each w.hourly.slice(0, hv.hours) as [ms, c, code] (ms)}
+          <div class="hours" class:first={!hv.current} style:grid-template-columns="repeat({Math.max(1, Math.min(hv.hours, pw.hourly.length, 6))}, 1fr)">
+            {#each pw.hourly.slice(0, hv.hours) as [ms, c, code] (ms)}
               <span class="h">
                 <span class="dim">{hour(ms)}</span>
                 {#if hv.hourIcons}<span class="small-ic">{@html icon(code, dayAt(ms), pmono)}</span>{/if}
@@ -115,7 +129,7 @@
           </div>
         {/if}
         {#if hv.updated}<div class="dim upd">{t("weather.updated", { t: updated })}</div>{/if}
-      {:else if failed}
+      {:else if failed && !sampled}
         <div class="error">{failed}</div>
       {:else}
         <div class="dim">{t("widget.loading")}</div>
@@ -188,9 +202,7 @@
     font-size: 11.5px;
   }
   .hours {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    display: grid;
     gap: 6px 0;
     margin-top: 10px;
     padding-top: 8px;

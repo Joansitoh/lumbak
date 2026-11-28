@@ -167,7 +167,7 @@ pub fn run() {
             lumbak_core::bus::set_sink(adapter::TauriSink(app.handle().clone()));
             let w = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
                 .title("Ajustes de lumbak")
-                .inner_size(760.0, 540.0)
+                .inner_size(960.0, 680.0)
                 .min_inner_size(640.0, 420.0)
                 .center()
                 .theme(Some(Theme::Dark))

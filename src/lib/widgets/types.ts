@@ -26,6 +26,9 @@ export type ViewProps<O = any> = {
   top: boolean;
   /** Rendered in the settings app as a live preview: no popovers, no clicks that act on the system. */
   preview?: boolean;
+  /** Settings' "On hover" tab: render only the hover popover, open and static (pass it to
+   *  `Pop` as `only`), so its options can be seen while they're changed. */
+  hoverPreview?: boolean;
 };
 
 export type SettingsProps<O = any> = {

@@ -180,6 +180,8 @@ struct Opts {
     /// % of the cover's size; `None` = automatic.
     cover_radius: Option<f32>,
     scroll: bool,
+    /// Master switch of the card's transport buttons (any format); `buttons` is which of them.
+    btn_on: bool,
     buttons: [bool; 3],
     click: Click,
     /// The popover is on (`opts.pop`, handled by the dock): no levels are captured for it otherwise.
@@ -297,6 +299,8 @@ fn parse(o: &Value) -> Opts {
         show_cover: bl(o, "showCover", true),
         cover_radius: o.get("coverRadius").and_then(Value::as_f64).map(|x| (x as f32).clamp(0.0, 50.0)),
         scroll: st(o, "textOverflow").as_deref() == Some("scroll"),
+        // Old saves had no `on`: the buttons were the Controls format's.
+        btn_on: o.get("buttons").map_or(format == Format::Controls, |b| bl(b, "on", format == Format::Controls)),
         buttons: btns(o.get("buttons")),
         click: match st(o, "click").as_deref() {
             Some("playpause") => Click::PlayPause,
@@ -859,7 +863,8 @@ impl Media {
                 x += v.width + GAP;
             }
         }
-        if o.format == Format::Controls && self.m.is_some() && o.buttons.iter().any(|&b| b) {
+        // After the text / cover / visualizer, in every format; `x` (hence `l.w`) includes them.
+        if o.btn_on && self.m.is_some() && o.buttons.iter().any(|&b| b) {
             let s = (i * 0.42).round();
             let (bw, bh) = (btns_w(s, o.buttons), s * 1.15 + 8.0);
             l.btns = Some((R { x, y: cy - bh / 2.0, w: bw, h: bh }, s));
@@ -1607,6 +1612,12 @@ mod tests {
         let c = parse(&serde_json::json!({"showTitle": false, "showArtist": false, "coverRadius": 120, "textOverflow": "scroll", "click": "next", "buttons": {"prev": false}}));
         assert_eq!((cover_like(&c), c.cover_radius, c.scroll, c.click, c.buttons), (true, Some(50.0), true, Click::Next, [false, true, true]));
         assert!(!cover_like(&parse(&Value::Null)));
+        // Card buttons master switch: off by default, old "controls" saves migrate to on, an explicit `on` wins.
+        assert!(!c.btn_on && !parse(&Value::Null).btn_on);
+        assert!(parse(&serde_json::json!({"format": "controls"})).btn_on);
+        assert!(parse(&serde_json::json!({"format": "controls", "buttons": {"prev": false}})).btn_on);
+        assert!(!parse(&serde_json::json!({"format": "controls", "buttons": {"on": false}})).btn_on);
+        assert!(parse(&serde_json::json!({"format": "cover", "buttons": {"on": true}})).btn_on);
         assert_eq!((clock(65.4), clock(3725.0)), ("1:05".into(), "1:02:05".into()));
         // Buttons that are off close up the others.
         assert_eq!(btn_slots(20.0, [false, true, true]), [(0.0, 0.0), (0.0, 31.0), (33.0, 28.0)]);

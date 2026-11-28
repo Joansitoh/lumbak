@@ -225,7 +225,7 @@
     scrollbar-gutter: stable;
   }
   .page {
-    max-width: 680px;
+    max-width: 780px;
     margin: 0 auto;
     padding: 24px 28px 40px;
   }

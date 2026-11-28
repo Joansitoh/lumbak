@@ -5,11 +5,109 @@
   import type { ViewProps } from "../types";
   import type { ClockOpts } from "./index";
   import { locale, poll } from "../shared/util";
+  import Pop from "../shared/Pop.svelte";
 
-  let { opts, preview = false }: ViewProps<ClockOpts> = $props();
+  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<ClockOpts> = $props();
 
   let now = $state(new Date());
-  $effect(() => poll(() => (now = new Date()), 1000, preview));
+  $effect(() => poll(() => (now = new Date()), 1000, preview && !hoverPreview));
+
+  // ---- Hover popover (opts.hover), a replica of the native one ----
+  const hv = $derived(opts.hover);
+  const k = $derived(hv.scale);
+  const es = $derived(locale().toLowerCase().startsWith("es"));
+  const cap = (s: string) => s.replace(/(^|\s)(\S)/gu, (_, a, b) => a + b.toUpperCase());
+  const hTime = (d: Date, timeZone?: string) =>
+    new Intl.DateTimeFormat(locale(), {
+      hour: "numeric",
+      minute: "2-digit",
+      second: hv.seconds ? "2-digit" : undefined,
+      hour12: hv.hours === "auto" ? undefined : hv.hours === "12",
+      timeZone,
+    }).format(d);
+  const dateLine = $derived.by(() => {
+    if (hv.dateLine === "none") return "";
+    const o: Intl.DateTimeFormatOptions =
+      hv.dateLine === "numeric"
+        ? { dateStyle: "short" }
+        : { weekday: hv.dateLine === "long" ? "long" : "short", day: "numeric", month: hv.dateLine === "long" ? "long" : "short", year: "numeric" };
+    return cap(new Intl.DateTimeFormat(locale(), o).format(now));
+  });
+  // Monday = 0 … Sunday = 6.
+  const first = $derived.by(() => {
+    if (hv.firstDay !== "auto") return { mon: 0, sat: 5, sun: 6 }[hv.firstDay];
+    try {
+      const l: any = new Intl.Locale(locale());
+      const fd = (l.getWeekInfo?.() ?? l.weekInfo)?.firstDay;
+      if (fd) return (fd + 6) % 7;
+    } catch {}
+    return es ? 0 : 6;
+  });
+  const monthIso = (y: number, m: number, d: number) => {
+    // ISO week of a date.
+    const t = new Date(Date.UTC(y, m, d));
+    const wd = (t.getUTCDay() + 6) % 7;
+    t.setUTCDate(t.getUTCDate() - wd + 3);
+    const jan4 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+    return 1 + Math.round(((t.getTime() - jan4.getTime()) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+  };
+  const cal = $derived.by(() => {
+    const y = now.getFullYear(),
+      m = now.getMonth();
+    const lead = (((new Date(y, m, 1).getDay() + 6) % 7) + 7 - first) % 7;
+    const days = new Date(y, m + 1, 0).getDate();
+    const rows = Math.ceil((lead + days) / 7);
+    const heads = Array.from({ length: 7 }, (_, i) => {
+      // 2024-01-01 is a Monday.
+      const n = new Intl.DateTimeFormat(locale(), { weekday: "short" }).format(new Date(2024, 0, 1 + ((first + i) % 7)));
+      return [...n][0]?.toUpperCase() ?? "";
+    });
+    const weeks = Array.from({ length: Math.min(rows, 6) }, (_, r) => {
+      const d = Math.min(days, Math.max(1, r * 7 + 4 - lead));
+      return monthIso(y, m, d);
+    });
+    return {
+      title: cap(new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric" }).format(now)),
+      lead,
+      days,
+      heads,
+      weeks,
+      we: [(5 + 7 - first) % 7, (6 + 7 - first) % 7],
+    };
+  });
+  const zones = $derived(
+    hv.zones.slice(0, 5).flatMap((z) => {
+      try {
+        return [{ label: cap(z.label || z.tz.split("/").pop()!.replace(/_/g, " ")), time: hTime(now, z.tz) }];
+      } catch {
+        return []; // unknown zone
+      }
+    }),
+  );
+  const info = $derived.by(() => {
+    const y = now.getFullYear();
+    const l: string[] = [];
+    if (hv.weekNumber) l.push(`${es ? "Semana" : "Week"} ${monthIso(y, now.getMonth(), now.getDate())}`);
+    if (hv.dayOfYear) {
+      const doy = Math.round((Date.UTC(y, now.getMonth(), now.getDate()) - Date.UTC(y, 0, 0)) / 86400000);
+      const len = new Date(y, 1, 29).getMonth() === 1 ? 366 : 365;
+      l.push(`${es ? "Día" : "Day"} ${doy}/${len}`);
+    }
+    return l.join(" · ");
+  });
+  const frac = $derived((now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400);
+  // Box width, like the native one: widest section, at least 150, plus the frame (26).
+  const popW = $derived.by(() => {
+    const e = (s: string, px: number, f: number) => s.length * px * f;
+    let w = 150;
+    if (dateLine) w = Math.max(w, e(dateLine, 13, 0.58));
+    if (hv.time) w = Math.max(w, e(hTime(now), 22, 0.58));
+    if (hv.calendar) w = Math.max(w, 224 + (hv.weekNumbers ? 22 : 0));
+    for (const z of zones) w = Math.max(w, e(z.label, 12, 0.55) + 16 + e(z.time, 13, 0.58));
+    if (info) w = Math.max(w, e(info, 11, 0.55));
+    if (hv.progress) w = Math.max(w, 120);
+    return Math.round(w * k) + 26;
+  });
 
   const dateFmt = $derived.by((): Intl.DateTimeFormatOptions => {
     const wd = opts.weekday ? (opts.dateStyle === "long" ? "long" : "short") : undefined;
@@ -53,6 +151,7 @@
   {#each parts as p, i (i)}<span class:blink={opts.blink && p.type === "literal" && p.value.includes(":")}>{p.value}</span>{/each}
 {/snippet}
 
+<Pop {top} {preview} {iconSize} width={popW} only={hoverPreview}>
 <button
   class="clock {opts.layout} {opts.align}"
   class:nohl={!opts.highlight}
@@ -71,6 +170,43 @@
     </span>
   {/if}
 </button>
+
+{#snippet pop()}
+  <div class="pp" style:--pk={k}>
+    {#if dateLine}<div class="dl">{dateLine}</div>{/if}
+    {#if hv.time}<div class="tl">{hTime(now)}</div>{/if}
+    {#if hv.calendar}
+      <div class="cal" class:wk={hv.weekNumbers}>
+        {#if hv.title}<div class="ct">{cal.title}</div>{/if}
+        <div class="grid">
+          {#if hv.weekNumbers}<span></span>{/if}
+          {#each cal.heads as h, i}<span class="hd" class:we={hv.dimWeekends && cal.we.includes(i)}>{h}</span>{/each}
+          {#each Array.from({ length: cal.weeks.length * 7 }, (_, i) => i) as c (c)}
+            {#if hv.weekNumbers && c % 7 === 0}<span class="wn">{cal.weeks[c / 7]}</span>{/if}
+            {@const d = c - cal.lead + 1}
+            {#if d >= 1 && d <= cal.days}
+              {@const tod = hv.highlightToday && d === now.getDate()}
+              <span class="day" class:tod class:we={hv.dimWeekends && !tod && cal.we.includes(c % 7)} style:background={tod ? hv.todayColor || "var(--accent, #4f9dff)" : undefined}>{d}</span>
+            {:else}<span></span>{/if}
+          {/each}
+        </div>
+      </div>
+    {/if}
+    {#if zones.length}
+      <div class="zones">
+        {#each zones as z}<div class="z"><span class="zl">{z.label}</span><span class="zt">{z.time}</span></div>{/each}
+      </div>
+    {/if}
+    {#if info}<div class="info">{info}</div>{/if}
+    {#if hv.progress}
+      <div class="prog">
+        <span class="bar"><span style:width="{frac * 100}%"></span></span>
+        <span class="pct">{Math.floor(frac * 100)} %</span>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+</Pop>
 
 <style>
   /* A pill inset from the bar's edges, so the hover doesn't touch them. */
@@ -125,6 +261,96 @@
     padding-left: 12px;
     border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     align-items: flex-start;
+  }
+  /* Popover: sections stacked 10 px apart, everything scaled by --pk. */
+  .pp {
+    display: flex;
+    flex-direction: column;
+    gap: calc(10px * var(--pk));
+    font-variant-numeric: tabular-nums;
+  }
+  .dl {
+    font-size: calc(13px * var(--pk));
+    font-weight: 600;
+    line-height: calc(18px * var(--pk));
+  }
+  .tl {
+    font-size: calc(22px * var(--pk));
+    font-weight: 600;
+    line-height: calc(28px * var(--pk));
+  }
+  .ct {
+    font-size: calc(12px * var(--pk));
+    font-weight: 600;
+    line-height: calc(22px * var(--pk));
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 1px;
+  }
+  .wk .grid {
+    grid-template-columns: calc(22px * var(--pk)) repeat(7, 1fr);
+  }
+  .grid > span {
+    display: grid;
+    place-items: center;
+    height: calc(20px * var(--pk));
+    font-size: calc(11px * var(--pk));
+    border-radius: calc(6px * var(--pk));
+  }
+  .hd {
+    color: rgb(255 255 255 / 0.45);
+  }
+  .wn {
+    justify-self: end;
+    padding-right: calc(4px * var(--pk));
+    font-size: calc(10px * var(--pk)) !important;
+    color: rgb(255 255 255 / 0.35);
+  }
+  .we {
+    opacity: 0.55;
+  }
+  .tod {
+    font-weight: 600;
+  }
+  .z {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: calc(20px * var(--pk));
+    margin-bottom: 1px;
+  }
+  .zl {
+    font-size: calc(12px * var(--pk));
+    color: rgb(255 255 255 / 0.7);
+  }
+  .zt {
+    font-size: calc(13px * var(--pk));
+    font-weight: 600;
+  }
+  .info {
+    font-size: calc(11px * var(--pk));
+    color: rgb(255 255 255 / 0.6);
+  }
+  .prog {
+    display: flex;
+    align-items: center;
+    gap: calc(8px * var(--pk));
+    font-size: calc(11px * var(--pk));
+    color: rgb(255 255 255 / 0.7);
+  }
+  .bar {
+    flex: 1;
+    height: calc(4px * var(--pk));
+    border-radius: calc(2px * var(--pk));
+    background: rgb(255 255 255 / 0.15);
+    overflow: hidden;
+  }
+  .bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent, #4f9dff);
   }
   .blink {
     animation: blink 1s steps(1) infinite;

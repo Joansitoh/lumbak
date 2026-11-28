@@ -105,6 +105,17 @@
             <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
           </div>
         {:else}
+          {#if w.opts.pop !== false}
+            <!-- The popover as the dock shows it on hover, open; sticky like the card's preview. -->
+            <div class="sticky">
+              <div class="stage tall" inert>
+                <svelte:boundary>
+                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview hoverPreview />
+                  {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
+                </svelte:boundary>
+              </div>
+            </div>
+          {/if}
           <Group>
             <Row label={t("app.widgets.pop.on")} hint={t("app.widgets.pop.hint")}>
               <Switch bind:checked={() => w.opts.pop !== false, (v) => (w.opts.pop = v)} />
@@ -232,6 +243,12 @@
       radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%),
       radial-gradient(circle at 85% 100%, rgb(138 92 255 / 0.35), transparent 60%),
       #17181d;
+  }
+  /* The hover preview: as tall as the popover (it caps itself at 320 px). */
+  .stage.tall {
+    height: auto;
+    min-height: 112px;
+    padding: 16px 32px;
   }
   .pill {
     --fg: #fff;

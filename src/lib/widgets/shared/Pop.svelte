@@ -1,6 +1,6 @@
 <script lang="ts">
   // Widget wrapper: the compact view plus a hover popover (above the bar, below it when `top`).
-  // No popover in preview.
+  // No popover in preview. `only`: just the popover, open and static (Settings' hover preview).
   import type { Snippet } from "svelte";
 
   let {
@@ -10,7 +10,8 @@
     iconSize,
     children,
     pop,
-  }: { top?: boolean; preview?: boolean; width?: number; iconSize: number; children: Snippet; pop?: Snippet } =
+    only = false,
+  }: { top?: boolean; preview?: boolean; width?: number; iconSize: number; children: Snippet; pop?: Snippet; only?: boolean } =
     $props();
 
   // Right-click opens the widget's own menu: hide the popover until the pointer leaves.
@@ -35,6 +36,11 @@
   }
 </script>
 
+{#if only}
+  {#if pop}
+    <div class="pop solo" style:--i="{iconSize}px" style:width="{width}px"><div class="in">{@render pop()}</div></div>
+  {/if}
+{:else}
 <div
   class="w"
   class:closed
@@ -51,6 +57,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   .w {
@@ -109,6 +116,16 @@
     pointer-events: auto;
     translate: -50% 0;
     transition-delay: 0.2s;
+  }
+  .pop.solo {
+    position: static;
+    translate: none;
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+  .pop.solo::before {
+    content: none;
   }
   .in {
     max-height: 320px; /* TRAY_ROOM in the dock page must hold it */

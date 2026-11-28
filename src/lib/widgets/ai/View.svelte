@@ -11,7 +11,7 @@
   import { poll, untilText } from "../shared/util";
   import Logo from "./Logo.svelte";
 
-  let { opts, iconSize, top, preview = false }: ViewProps<AiOpts> = $props();
+  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<AiOpts> = $props();
 
   const NAMES: Record<AiSource, string> = {
     claude_cli: "Claude",
@@ -40,13 +40,13 @@
       } catch (e) {
         if (alive) failure = String(e);
       }
-    }, 60_000, preview);
+    }, 60_000, preview && !hoverPreview);
     return () => {
       alive = false;
       stop();
     };
   });
-  $effect(() => poll(() => (now = Date.now()), 30_000, preview));
+  $effect(() => poll(() => (now = Date.now()), 30_000, preview && !hoverPreview));
 
   // Until the first answer show the configured providers, empty (with the error if the command
   // failed); a later failed poll keeps the last numbers.
@@ -56,7 +56,20 @@
   const hv = $derived(opts.hover);
   // What each place shows, by its own `hide`.
   const list = $derived(all.filter((p) => !opts.hide.includes(p.source)));
-  const hlist = $derived(all.filter((p) => !hv.hide.includes(p.source)));
+  // Settings' hover tab: providers without numbers (still loading / no data) get sample meters,
+  // so the layout and every option can be seen. Real errors stay as they are.
+  const sample = (s: AiSource): AiMeter[] => {
+    const at = (min: number) => now + min * 60_000;
+    const m = (id: string, label: string, percent: number, min: number): AiMeter => ({ id, label, percent, value: null, unit: null, resets: at(min) });
+    return s === "claude_cli" || s === "claude_local"
+      ? [m("five_hour", "5 hours", 42, 133), m("seven_day", "Week", 68, 3 * 1440), m("seven_day_fable", "Week (Fable)", 23, 3 * 1440)]
+      : [m("primary", "Short window", 42, 133), m("secondary", "Long window", 68, 3 * 1440)];
+  };
+  const hlist = $derived(
+    all
+      .filter((p) => !hv.hide.includes(p.source))
+      .map((p) => (hoverPreview && !p.meters.length && !p.error ? { ...p, meters: sample(p.source) } : p)),
+  );
 
   type Look = { emphasis: "used" | "remaining"; color: AiOpts["color"]; warnAt: number; critAt: number; resetStyle: AiOpts["resetStyle"] };
   const pcts = (p: AiProvider) => p.meters.filter((m) => m.percent != null);
@@ -109,8 +122,9 @@
   }
   const resetIn = (l: Look, at: number) => (l.resetStyle === "absolute" ? clock(at) : untilText(at, now));
   const updatedText = $derived.by(() => {
-    const m = Math.round((now - fetched) / 60000);
-    return m < 1 ? t("ai.updatedNow") : t("ai.updated", { t: untilText(now + (now - fetched), now) });
+    const f = fetched || now - 120_000; // sample (nothing fetched yet): "2 min ago"
+    const m = Math.round((now - f) / 60000);
+    return m < 1 ? t("ai.updatedNow") : t("ai.updated", { t: untilText(now + (now - f), now) });
   });
   function label(m: AiMeter) {
     const k = `ai.m.${m.id}`;
@@ -146,7 +160,7 @@
   {#if opts.showReset && r}<span class="dim"> · {resetIn(opts, r)}</span>{/if}
 {/snippet}
 
-<Pop {top} {preview} {iconSize} width={opts.hover.width + 30}>
+<Pop {top} {preview} {iconSize} width={opts.hover.width} only={hoverPreview}>
   <div class="ai {opts.format}">
     {#each list as p, i (i)}
       {@const [a, b, c] = ab(p)}
@@ -219,27 +233,27 @@
   </div>
 
   {#snippet pop()}
+    <!-- Same geometry as native AiPop (widgets/ai.rs pop_view): fixed line heights and gaps. -->
     <div class="hov" class:compact={hv.compact}>
       {#each hlist as p, i (i)}
-        {#if hv.showLogo || hv.showNames}<div class="name">{#if hv.showLogo}{@render logo(p, "15px")}{/if}{#if hv.showNames}{p.name}{/if}</div>{/if}
-        {#if p.error && hv.errors}<div class="error">{p.error}</div>{/if}
-        {#if !p.error && !p.meters.length}<div class="muted">{data ? t("widget.noData") : t("widget.loading")}</div>{/if}
+        {#if i > 0}<div class="div"></div>{/if}
+        {#if hv.showLogo || hv.showNames}<div class="name">{#if hv.showLogo}{@render logo(p, "15px")}{/if}{#if hv.showNames}<span>{p.name}</span>{/if}</div>{/if}
+        {#if p.error && hv.errors}<div class="error"><i>!</i><span>{p.error}</span></div>
+        {:else if !p.error && !p.meters.length}<div class="muted">{data ? t("widget.noData") : t("widget.loading")}</div>{/if}
         {#each hmeters(p) as m (m.id)}
-          <div class="row" class:nopct={!hv.showPct}>
-            <span class="what">{label(m)}</span>
-            {#if m.percent != null}
-              {#if hv.bars}<Bar value={shownIn(hv, m.percent)} color={tint(hv, m.percent, p.source)} width="auto" height={5} />{/if}
-              {#if hv.showPct}<span class="pct">{pctText(shownIn(hv, m.percent))}</span>{/if}
-            {:else}
-              <span class="amount">{amount(m)}</span>
-            {/if}
+          <div class="meter">
+            <div class="line">
+              <span class="what">{label(m)}</span>
+              <span class="val">{#if m.percent == null}{amount(m)}{:else if hv.showPct}{pctText(shownIn(hv, m.percent))}{/if}</span>
+            </div>
+            {#if m.percent != null && hv.bars}<div class="mbar"><Bar value={shownIn(hv, m.percent)} color={tint(hv, m.percent, p.source)} width="100%" height={5} /></div>{/if}
+            {#if m.resets && hv.showReset}<div class="reset">{t(hv.resetStyle === "absolute" ? "ai.resetsAt" : "widget.resetsIn", { t: resetIn(hv, m.resets) })}</div>{/if}
           </div>
-          {#if m.resets && hv.showReset}<div class="reset">{t(hv.resetStyle === "absolute" ? "ai.resetsAt" : "widget.resetsIn", { t: resetIn(hv, m.resets) })}</div>{/if}
         {/each}
       {:else}
         <div class="muted">{t(opts.sources.length ? "ai.allHidden" : "ai.none")}</div>
       {/each}
-      {#if hv.updated && data && hlist.length}<div class="muted upd">{updatedText}</div>{/if}
+      {#if hv.updated && (data || hoverPreview) && hlist.length}<div class="muted upd">{updatedText}</div>{/if}
     </div>
   {/snippet}
 </Pop>
@@ -361,63 +375,99 @@
     align-items: center;
     gap: 4px;
   }
+  /* Popover: fixed metrics of native AiPop (line 16, bar 5 + 5 above, reset 14 + 4 above, name 18 + 8). */
+  .hov {
+    --div: 12px;
+    --between: 9px;
+    --name-gap: 8px;
+  }
+  .hov.compact {
+    --div: 8px;
+    --between: 5px;
+    --name-gap: 4px;
+  }
+  .div {
+    height: 1px;
+    margin: var(--div) 0;
+    background: rgb(255 255 255 / 0.1);
+  }
   .name {
     display: flex;
     align-items: center;
     gap: 7px;
+    height: 18px;
+    margin-bottom: var(--name-gap);
+    font-size: 12.5px;
     font-weight: 600;
-    margin: 8px 0 4px;
   }
-  .name:first-child {
-    margin-top: 0;
+  .name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .row {
-    display: grid;
-    grid-template-columns: 96px 1fr 36px;
+  .meter + .meter {
+    margin-top: var(--between);
+  }
+  .line {
+    display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 18px;
-  }
-  .amount {
-    grid-column: 2 / 4;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .pct {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
+    justify-content: space-between;
+    gap: 10px;
+    height: 16px;
+    font-size: 12px;
   }
   .what {
-    opacity: 0.8;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgb(255 255 255 / 0.75);
+  }
+  .val {
+    flex: none;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+  }
+  .mbar {
+    margin-top: 5px;
+    height: 5px;
   }
   .reset {
-    margin: 0 0 4px 104px;
+    margin-top: 4px;
+    height: 14px;
+    line-height: 14px;
     font-size: 11px;
-    opacity: 0.55;
+    color: rgb(255 255 255 / 0.45);
   }
   .error {
-    margin-bottom: 4px;
+    display: flex;
+    gap: 7px;
     font-size: 11px;
-    color: #ffb4b4;
+    line-height: 14px;
+    color: rgb(255 255 255 / 0.55);
     overflow-wrap: anywhere;
   }
+  .error i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.1);
+    color: rgb(255 255 255 / 0.7);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+  }
   .muted {
+    height: 14px;
+    line-height: 14px;
     font-size: 11px;
-    opacity: 0.55;
+    color: rgb(255 255 255 / 0.55);
   }
   .upd {
     margin-top: 10px;
-  }
-  .hov.compact .name {
-    margin: 4px 0 2px;
-  }
-  .hov.compact .reset {
-    margin-bottom: 1px;
-  }
-  .hov.compact .row {
-    min-height: 15px;
-  }
-  .row.nopct {
-    grid-template-columns: 96px 1fr;
   }
 </style>

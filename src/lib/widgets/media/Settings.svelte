@@ -84,9 +84,12 @@
 </Group>
 
 <Group title={t("media.grp.buttons")}>
-  <Row label={t("media.btn.prev")} hint={t("media.btn.hint")}><Switch bind:checked={opts.buttons.prev} /></Row>
-  <Row label={t("media.btn.play")}><Switch bind:checked={opts.buttons.play} /></Row>
-  <Row label={t("media.btn.next")}><Switch bind:checked={opts.buttons.next} /></Row>
+  <Row label={t("media.btn.on")} hint={t("media.btn.hint")}><Switch bind:checked={opts.buttons.on} /></Row>
+  {#if opts.buttons.on}
+    <Row label={t("media.btn.prev")}><Switch bind:checked={opts.buttons.prev} /></Row>
+    <Row label={t("media.btn.play")}><Switch bind:checked={opts.buttons.play} /></Row>
+    <Row label={t("media.btn.next")}><Switch bind:checked={opts.buttons.next} /></Row>
+  {/if}
   <Row label={t("media.click")}>
     <Select
       bind:value={opts.click}

@@ -24,8 +24,8 @@ export type MediaOpts = {
   coverRadius: number | null;
   /** Long text: "…" or scrolls while the pointer is over the card. */
   textOverflow: "ellipsis" | "scroll";
-  /** Transport buttons of the Controls style. */
-  buttons: Buttons;
+  /** Transport buttons of the card: `on` is the master switch, shown in every format. */
+  buttons: Buttons & { on: boolean };
   /** What a click on the card does (outside the buttons). */
   click: "none" | "playpause" | "next" | "previous";
   hover: HoverOpts;
@@ -153,7 +153,7 @@ const defaults = (): MediaOpts => ({
   showCover: true,
   coverRadius: null,
   textOverflow: "ellipsis",
-  buttons: buttonsDefaults(),
+  buttons: { on: false, ...buttonsDefaults() },
   click: "none",
   hover: hoverDefaults(),
 });
@@ -183,7 +183,8 @@ export const media: WidgetDef<MediaOpts> = {
       ...d,
       ...o,
       viz: { ...d.viz, ...o?.viz },
-      buttons: { ...d.buttons, ...o?.buttons },
+      // Old saves: the card's buttons were only the "controls" format's.
+      buttons: { ...d.buttons, on: o?.format === "controls", ...o?.buttons },
     } as MediaOpts;
     // The first visualizer was a "waves" format with only a style switch.
     if (o?.format === "waves") Object.assign(out, { format: "compact" }, { viz: { ...out.viz, place: "replace", style: o.waveStyle ?? "wave" } });

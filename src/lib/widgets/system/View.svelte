@@ -13,7 +13,7 @@
   import Num from "../shared/Num.svelte";
   import { nextId, onEvent, whileVisible } from "../shared/util";
 
-  let { opts, iconSize, top, preview = false }: ViewProps<SystemOpts> = $props();
+  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<SystemOpts> = $props();
   const hv = $derived(opts.hover);
 
   let s = $state<SystemStats | null>(null);
@@ -37,7 +37,26 @@
   }
   const peakOf = (k: string) => (k.startsWith("net") ? Math.max(256 * 1024, ...(history[k] ?? [])) : 100);
   /** Last `n` samples of a history. */
-  const tail = (k: string, n: number) => (history[k] ?? []).slice(-n);
+  const tail = (k: string, n: number) => {
+    const h = (history[k] ?? []).slice(-n);
+    // Settings' hover preview: a sample wave where there's no history (no sensor, just opened).
+    if (h.length || !hoverPreview) return h;
+    const f = k.startsWith("net") ? 4000 : 1;
+    return Array.from({ length: n }, (_, i) => (45 + 30 * Math.sin(i / 4) + 10 * Math.sin(i / 1.7)) * f);
+  };
+  /** Settings' hover preview only: real numbers where there are some, sample ones for what this PC lacks. */
+  function sample(x: SystemStats | null): SystemStats {
+    return {
+      cpu: x?.cpu ?? 23, ramUsed: x?.ramUsed ?? 9.4 * 1024 ** 3, ramTotal: x?.ramTotal ?? 16 * 1024 ** 3,
+      battery: x?.battery ?? 82, charging: x ? x.charging || x.battery == null : true, uptime: x?.uptime ?? 93600,
+      gpu: x?.gpu ?? 41, gpuName: x?.gpuName ?? "GPU", gpuMemUsed: x?.gpuMemUsed ?? 3.2 * 1024 ** 3,
+      gpuMemTotal: x?.gpuMemTotal ?? 8 * 1024 ** 3, gpuTemp: x?.gpuTemp ?? 58, gpuFan: x?.gpuFan ?? null,
+      cpuTemp: x?.cpuTemp ?? 52, netDown: x?.netDown ?? 1.2 * 1024 ** 2, netUp: x?.netUp ?? 180 * 1024,
+      disk: x?.disk ?? 7, diskRead: x?.diskRead ?? null, diskWrite: x?.diskWrite ?? null,
+      diskUsed: x?.diskUsed ?? 310 * 1024 ** 3, diskTotal: x?.diskTotal ?? 500 * 1024 ** 3,
+    };
+  }
+  const pv = $derived(hoverPreview ? sample(s) : s);
   type Sample = SystemStats & { seq: number };
   // While visible: Rust's history so far (replayed as if it had been live here), then each new sample.
   $effect(() =>
@@ -166,6 +185,7 @@
   type Tile = { key: string; label: string; value: string; unit: string; bar: number; hist: string; color: string; note?: string; noteColor?: string };
   const hf = $derived<Fmt>({ units: hv.units, tempUnit: hv.tempUnit, netUnit: hv.netUnit, precision: hv.precision });
   const tiles = $derived.by<Tile[]>(() => {
+    const s = pv;
     if (!s) return [];
     const f = hf;
     const out: Tile[] = [];
@@ -204,7 +224,7 @@
   });
   /** Bottom lines: two items per line, first left, second right. */
   const lines = $derived.by<string[][]>(() => {
-    const x = s;
+    const x = pv;
     if (!x) return [];
     const txt = hv.footer.flatMap((k) => {
       if (k === "gpuName") return x.gpuName ? [x.gpuName] : [];
@@ -226,7 +246,7 @@
   });
 </script>
 
-<Pop {top} preview={preview || (!hv.metrics.length && !hv.footer.length)} {iconSize} width={popWidth}>
+<Pop {top} preview={preview || (!hv.metrics.length && !hv.footer.length)} only={hoverPreview} {iconSize} width={popWidth}>
   <div class="sys" class:idle={!s} style:--sp={sp}>
     {#each blocks as b, bi (bi)}
       <span class={b.col ? "col" : "one"} class:join={b.join}>
@@ -263,7 +283,7 @@
   </div>
 
   {#snippet pop()}
-    {#if s}
+    {#if pv}
       <div class="tiles" class:graph={gstyle} style:--cols={cols}>
         {#each tiles as tl (tl.key)}
           <div class="tl">
