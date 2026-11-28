@@ -492,8 +492,9 @@ impl Dock {
     }
 
     /// Left edge of row tile `i`'s slot within the row (rest position; i = 0 is an in-row Start).
+    /// Opening and closing apps take part of a slot (tiles.rs `weight`).
     fn slot(&self, i: usize) -> f32 {
-        PAD + i as f32 * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
+        PAD + self.ts.before(i) * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
     }
 
     /// Rest geometry from the tile count and the bubbles; the next `step` lays the tiles out.
@@ -504,7 +505,7 @@ impl Dock {
         let start_split = self.start_split();
         let in_row = n - start_split as usize;
         // Content of the main row: Start (unless split), separator, apps.
-        let tiles_w = if in_row == 0 { 0.0 } else { self.slot(n - 1) + self.tile - PAD };
+        let tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - PAD).max(0.0) };
         // P5: widget boxes; an empty widget (width 0) takes no room and gets no separator.
         let wl = std::mem::take(&mut self.wl);
         let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD } else { 0.0 };
@@ -550,7 +551,8 @@ impl Dock {
             (p.x, p.w) = (snap(p.x), snap(p.w));
         }
         let same = self.target.len() == to.len() && to.iter().all(|p| self.target.iter().any(|q| q.seg == p.seg));
-        if !same {
+        // While apps open or close the bar already moves a little every frame: follow it directly.
+        if !same || self.ts.fading() {
             self.slide = None;
         } else if self.target != to {
             self.slide = Some((self.placed.clone(), Instant::now()));
@@ -643,7 +645,7 @@ impl Dock {
         ui.set_hit_w(self.group.1 - self.group.0);
         // Rest centres relative to the row centre (what the magnifier works in); a split Start sits in its bubble.
         let start_cx = content(Seg::Start) + self.tile / 2.0;
-        self.centers = (0..n).map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile / 2.0 } - self.row_cx).collect();
+        self.centers = (0..n).map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile * self.ts.weight(i) / 2.0 } - self.row_cx).collect();
         // Separator line: 1 px, 6 px margin and a gap before the first app.
         self.ui.set_sep_on(self.ts.sep > 0.0 && !start_split);
         self.ui.set_sep_x(row_x + self.slot(1) - GAP - 7.0);
@@ -679,8 +681,8 @@ impl Dock {
         if !self.moving && sweep.is_none() {
             return false;
         }
-        if self.slide.is_some() {
-            self.relayout(); // the next frame of the bubbles' glide
+        if self.slide.is_some() || self.ts.fading() {
+            self.relayout(); // the next frame of the bubbles' glide / of the slots opening or closing
         }
         // Approach ramp: from the zone around the bubbles inwards the magnification builds up with
         // closeness instead of jumping to full size at the first touch. A dragged tile lets the others rest.

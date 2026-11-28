@@ -54,8 +54,12 @@ impl Tiles {
         let lit = |t: &AppTile| -> i32 { t.wins.iter().position(|w| w.hwnd == apps.active).map_or(-1, |p| p.min(2) as i32) };
         let flags = |t: &AppTile| -> u64 { (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | ((lit(t) + 1) as u64) << 1 | t.leaving as u64 };
 
-        if !same_ids {
-            let want = std::iter::once(1.0).chain(list.iter().map(|t| if t.leaving { 0.0 } else { 1.0 })).collect();
+        // `want` follows `leaving` even when the ids stay the same: a closing app keeps its row
+        // until it has shrunk away (apps.rs LEAVE), so this is where its exit starts.
+        let want: Vec<f32> = std::iter::once(1.0).chain(list.iter().map(|t| if t.leaving { 0.0 } else { 1.0 })).collect();
+        if same_ids {
+            self.want = want;
+        } else {
             self.sync(ids.collect(), want, pitch);
         }
         self.first = false;
@@ -103,24 +107,46 @@ impl Tiles {
 
     /// The row list changed: surviving rows keep their fade and glide from where they were, new
     /// ones fade in (not on the very first list).
+    /// A row's slot grows and shrinks with its fade (`weight`), so the glide only makes up for a
+    /// change of order: where a row was before minus where it is now, in slots.
     fn sync(&mut self, new: Vec<u32>, want: Vec<f32>, pitch: f32) {
-        let (mut a, mut shift) = (Vec::with_capacity(new.len()), Vec::with_capacity(new.len()));
+        let old_at: Vec<f32> = (0..self.ids.len()).map(|j| self.before(j)).collect();
+        let mut a = Vec::with_capacity(new.len());
         for (i, &id) in new.iter().enumerate() {
-            match self.ids.iter().position(|&o| o == id) {
-                Some(j) => {
-                    a.push(self.a[j]);
-                    shift.push(if Some(id) == self.drag { 0.0 } else { self.shift[j] + (j as f32 - i as f32) * pitch });
-                }
-                None => {
-                    a.push(if self.first { want[i] } else { 0.0 });
-                    shift.push(0.0);
-                }
-            }
+            a.push(match self.ids.iter().position(|&o| o == id) {
+                Some(j) => self.a[j],
+                None if self.first => want[i],
+                None => 0.0,
+            });
         }
-        if self.drag.is_some_and(|d| !new.contains(&d)) {
+        let old: Vec<(u32, f32, f32)> = self.ids.iter().enumerate().map(|(j, &id)| (id, old_at[j], self.shift[j])).collect();
+        (self.ids, self.a, self.want) = (new, a, want);
+        self.shift = (0..self.ids.len())
+            .map(|i| match old.iter().find(|o| o.0 == self.ids[i]) {
+                Some(&(id, at, sh)) if Some(id) != self.drag => sh + (at - self.before(i)) * pitch,
+                _ => 0.0,
+            })
+            .collect();
+        if self.drag.is_some_and(|d| !self.ids.contains(&d)) {
             (self.drag, self.press) = (None, None);
         }
-        (self.ids, self.a, self.want, self.shift) = (new, a, want, shift);
+    }
+
+    /// How much of its slot row `i` takes (0..1): cubic-out in, and the mirror of it out
+    /// (shrink-away's easing). Size, opacity and slot width all follow it.
+    pub fn weight(&self, i: usize) -> f32 {
+        let (a, w) = (self.a[i], self.want[i]);
+        if w > 0.0 { 1.0 - (1.0 - a).powi(3) } else { a.powi(3) }
+    }
+
+    /// Slots taken by the rows before `i`.
+    pub fn before(&self, i: usize) -> f32 {
+        (0..i.min(self.ids.len())).map(|k| self.weight(k)).sum()
+    }
+
+    /// A row is still growing or shrinking: the slots (and the bar) change every frame.
+    pub fn fading(&self) -> bool {
+        self.a.iter().zip(&self.want).any(|(a, w)| a != w)
     }
 
     /// Row `i`'s identity (stable across list changes).
@@ -151,10 +177,8 @@ impl Tiles {
 
     /// Row `i` as drawn, given its magnified centre `c` and size: (left edge, size, lift, opacity).
     pub fn place(&self, i: usize, c: f32, size: f32) -> (f32, f32, f32, f32) {
-        let (a, w) = (self.a[i], self.want[i]);
-        // cubic-out in, and the mirror of it out (shrink-away's easing).
-        let shown = if w > 0.0 { 1.0 - (1.0 - a).powi(3) } else { a.powi(3) };
-        let size = size * (0.4 + 0.6 * shown);
+        let shown = self.weight(i);
+        let size = size * shown;
         if self.drag == Some(self.ids[i]) {
             return (self.drag_x - size / 2.0, size, -6.0, shown * 0.85);
         }
@@ -211,15 +235,20 @@ mod tests {
         assert_eq!((t.a[2], t.shift[2]), (1.0, 0.0));
         t.first = false;
         t.sync(vec![0, 1, 3, 2], vec![1.0; 4], 50.0); // app 3 opens before app 2
-        assert_eq!((t.a[2], t.shift[3]), (0.0, -50.0)); // 3 fades in; 2 starts one slot to the left
+        assert_eq!((t.a[2], t.shift[3]), (0.0, 0.0)); // 3 fades in from an empty slot: 2 hasn't moved yet
+        assert_eq!(t.before(3), 2.0);
         let mut frames = 0;
         while t.step(1.0 / 60.0) {
             frames += 1;
             assert!(frames < 60);
         }
         assert_eq!((t.a[2], t.shift[3]), (1.0, 0.0));
-        t.sync(vec![0, 1, 3, 2], vec![1.0, 1.0, 0.0, 1.0], 50.0); // 3 closes: shrinks away
+        t.want = vec![1.0, 1.0, 0.0, 1.0]; // 3 closes (same ids): shrinks away, slot and all
         while t.step(1.0 / 60.0) {}
-        assert_eq!(t.place(2, 100.0, 40.0).1, 40.0 * 0.4);
+        assert_eq!((t.place(2, 100.0, 40.0).1, t.before(3)), (0.0, 2.0));
+        t.sync(vec![0, 1, 2], vec![1.0; 3], 50.0); // then it's dropped: 2 is already in place
+        assert_eq!(t.shift[2], 0.0);
+        t.sync(vec![0, 2, 1], vec![1.0; 3], 50.0); // a drag swaps them: both glide
+        assert_eq!((t.shift[1], t.shift[2]), (50.0, -50.0));
     }
 }
