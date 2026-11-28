@@ -38,7 +38,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const PIN_W: f32 = 28.0;
 const CHEV_W: f32 = 26.0;
 const SLOT_GAP: f32 = 2.0;
+/// Logical px of a tray icon pinned on the bar and in the panel (each has its own resampled image).
 const PIN_ICON: f32 = 18.0;
+const PANEL_ICON: f32 = 20.0;
+/// The panel's open / close animation (tray.slint).
+const PANEL_ANIM: Duration = Duration::from_millis(150);
 const CHEV_ICON: f32 = 14.0;
 const COLS: usize = 4;
 const CELL: f32 = 38.0;
@@ -56,7 +60,10 @@ struct Item {
     key: String,
     id: String,
     tip: String,
+    /// In the panel (and the drag ghost).
     img: Image,
+    /// Pinned on the bar.
+    pin: Image,
     /// What `img` was made from: same Arc = same pixels.
     px: Arc<Vec<u8>>,
 }
@@ -123,6 +130,8 @@ pub struct Tray {
     sent: f32,
     chev: [Image; 2],
     panel: Option<Panel>,
+    /// A closed panel still fading out, and since when.
+    closing: Option<(Panel, Instant)>,
     press: Option<Press>,
     drag: Option<(String, Ghost)>,
     last_click: Option<(String, Instant)>,
@@ -137,6 +146,14 @@ impl Tray {
     pub fn new(shell: bool) -> Self {
         if shell {
             core::start();
+            // Chromium / Electron apps (Discord, Steam, Edge...) miss the TaskbarCreated that start()
+            // broadcasts right away (seen live: their icons stayed with Explorer until a second one).
+            // One more, once, a moment later; apps already here just re-add (= modify).
+            // ponytail: fixed 3 s; if some app is still slower, broadcast on its first NIM_* instead.
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(3));
+                core::rebroadcast();
+            });
         }
         let st = load_state();
         let mut t = Tray {
@@ -152,6 +169,7 @@ impl Tray {
             sent: 0.0,
             chev: [chevron(false), chevron(true)],
             panel: None,
+            closing: None,
             press: None,
             drag: None,
             last_click: None,
@@ -199,9 +217,18 @@ impl Tray {
         let items: Vec<Item> = raw
             .into_iter()
             .map(|r| {
-                let img = self.items.iter().find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px)).map(|i| i.img.clone());
-                let img = img.unwrap_or_else(|| Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&r.icon.px, r.icon.w, r.icon.h)));
-                Item { key: r.key, id: r.id, tip: r.tip, img, px: r.icon.px }
+                let old = self.items.iter().find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
+                // Drawn 1:1 at the sizes they are shown at (resample.rs).
+                // ponytail: resampled for the largest monitor scale; a mixed-DPI setup draws them scaled on the others.
+                let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
+                    let k = crate::dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max);
+                    let at = |size: f32| {
+                        let px = (size * k).round() as u32;
+                        Image::from_rgba8(crate::resample::resize(&r.icon.px, r.icon.w, r.icon.h, px, px))
+                    };
+                    (at(PANEL_ICON), at(PIN_ICON))
+                });
+                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px }
             })
             .collect();
         self.items = items;
@@ -215,6 +242,11 @@ impl Tray {
             self.menu = None;
             self.maybe_close();
         }
+    }
+
+    /// The panel is animating open or closed: the loop must keep drawing frames.
+    pub fn animating(&self) -> bool {
+        self.closing.is_some() || self.panel.as_ref().is_some_and(|p| p.layer.win.has_active_animations())
     }
 
     /// After Slint's timers ran: what they and the mouse hook flagged, then draw the popups.
@@ -232,6 +264,12 @@ impl Tray {
             self.close();
         }
         if let Some(p) = &mut self.panel {
+            p.layer.render();
+        }
+        if self.closing.as_ref().is_some_and(|(_, t)| t.elapsed() >= PANEL_ANIM) {
+            self.closing = None;
+        }
+        if let Some((p, _)) = &mut self.closing {
             p.layer.render();
         }
         if let Some((_, g)) = &mut self.drag {
@@ -274,7 +312,7 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot { img: it.img.clone(), alt: Image::default(), x: s.x, w: s.w, size: PIN_ICON, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
+                        TraySlot { img: it.pin.clone(), alt: Image::default(), x: s.x, w: s.w, size: PIN_ICON, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
                     }
                     None => TraySlot { img: self.chev[0].clone(), alt: self.chev[1].clone(), x: s.x, w: s.w, size: CHEV_ICON, mono: true, ghost: false, active: self.panel.is_some() },
                 }
@@ -555,6 +593,8 @@ impl Tray {
         ui.set_icons(model.clone().into());
         ui.set_tip(DEFAULT_TIP.into());
         let layer = Layered::new(win);
+        ui.set_open(true); // animates in
+        self.closing = None;
         self.panel = Some(Panel { ui, layer, model, list: self.panel_ids(), ctx, right, rect: RECT::default(), hot: None });
         self.place_panel();
         self.fill_panel();
@@ -567,7 +607,9 @@ impl Tray {
 
     /// Also when the docks are rebuilt (monitors changed): the panel's anchor is gone.
     pub fn close(&mut self) {
-        if self.panel.take().is_some() {
+        if let Some(p) = self.panel.take() {
+            p.ui.set_open(false); // fades out, then `frame` drops it
+            self.closing = Some((p, Instant::now()));
             hook(false);
             self.close_t.stop();
             self.click_t.stop();
@@ -670,10 +712,13 @@ fn ghost(img: Image, k: f32, at: POINT) -> Ghost {
     Ghost { _ui: ui, layer }
 }
 
-/// The chevron (pointing up, or down) as a white mask, drawn once (no SVG support in this build).
+/// The chevron (pointing up, or down) as a white mask, drawn once at the exact size it is shown
+/// at (the renderer scales images nearest-neighbour; no SVG support in this build).
 fn chevron(down: bool) -> Image {
-    const N: u32 = 64;
-    let s = N as f32 / 16.0; // the 16-unit viewBox of the CSS icon: M4 10 l4 -4 l4 4
+    // ponytail: drawn for the largest monitor scale, like the tray icons.
+    let k = crate::dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max);
+    let n = (CHEV_ICON * k).round() as u32;
+    let s = n as f32 / 16.0; // the 16-unit viewBox of the CSS icon: M4 10 l4 -4 l4 4
     let y = |v: f32| if down { 16.0 - v } else { v };
     let pts = [(4.0 * s, y(10.0) * s), (8.0 * s, y(6.0) * s), (12.0 * s, y(10.0) * s)];
     let seg = |p: (f32, f32), a: (f32, f32), b: (f32, f32)| {
@@ -681,9 +726,9 @@ fn chevron(down: bool) -> Image {
         let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
         (p.0 - (a.0 + t * dx)).hypot(p.1 - (a.1 + t * dy))
     };
-    let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(N, N);
+    let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(n, n);
     for (i, px) in buf.make_mut_slice().iter_mut().enumerate() {
-        let p = ((i as u32 % N) as f32 + 0.5, (i as u32 / N) as f32 + 0.5);
+        let p = ((i as u32 % n) as f32 + 0.5, (i as u32 / n) as f32 + 0.5);
         let d = seg(p, pts[0], pts[1]).min(seg(p, pts[1], pts[2]));
         let cover = (0.5 + 0.9 * s - d).clamp(0.0, 1.0); // 1.8 units wide, round caps
         *px = Rgba8Pixel { r: 255, g: 255, b: 255, a: (cover * 255.0) as u8 };

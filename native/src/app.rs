@@ -234,6 +234,9 @@ impl App {
         }
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // P4: timer / mouse-hook flags, popups
+        if self.tray.animating() {
+            hz = hz.max(fastest);
+        }
         if let Some(w) = self.tray.take_width() {
             for d in &mut self.docks {
                 d.set_tray_width(w);

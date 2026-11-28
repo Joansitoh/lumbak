@@ -4,6 +4,7 @@
 use crate::apps::Apps;
 use crate::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
+use crate::resample::Sizes;
 use crate::tiles::Tiles;
 use crate::ui::{Bubble, DockUi, Tile};
 use lumbak_core::settings::{Glass, Position, Settings};
@@ -217,6 +218,8 @@ pub struct Dock {
     tiles: Rc<VecModel<Tile>>,
     /// P2: tile animation, drag, model diffing (tiles.rs).
     ts: Tiles,
+    /// The icons at the sizes the magnifier draws them (1:1, see resample.rs).
+    sizes: Sizes,
     /// Rest centre of each tile relative to the row's centre (what the magnifier works in).
     centers: Vec<f32>,
     mag: Magnifier,
@@ -287,6 +290,7 @@ impl Dock {
             layer: Layered::new(win),
             tiles,
             ts: Tiles::new(),
+            sizes: Sizes::default(),
             centers: Vec::new(),
             mag: Magnifier::new(),
             pointer: None,
@@ -553,6 +557,7 @@ impl Dock {
         let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt) | self.ts.step(dt);
         let m = self.placed[self.main];
         let start_split = self.start_split();
+        let k = self.mon.scale;
         let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
         let (mut start_r, mut app_l) = (0f32, 0f32);
         for i in 0..self.centers.len() {
@@ -561,9 +566,14 @@ impl Dock {
             let c = self.row_cx + self.centers[i] + self.mag.offsets[i];
             let x = c - size / 2.0;
             let (px, psize, dy, a) = self.ts.place(i, c, size); // fade, glide, drag
+            // Whole physical pixels, and the icon resampled to exactly that: drawn 1:1.
+            let phys = (psize * k).round().max(1.0);
+            let psize = phys / k;
+            let src = &self.ts.src[i];
+            let img = if src.size().width == 0 { src.clone() } else { self.sizes.get(self.ts.id(i), src, phys as u32) };
             if let Some(mut row) = self.tiles.row_data(i) {
-                if row.x != px || row.size != psize || row.dy != dy || row.a != a {
-                    (row.x, row.size, row.dy, row.a) = (px, psize, dy, a);
+                if row.x != px || row.size != psize || row.dy != dy || row.a != a || row.img != img {
+                    (row.x, row.size, row.dy, row.a, row.img) = (px, psize, dy, a, img);
                     self.tiles.set_row_data(i, row);
                 }
             }
@@ -610,6 +620,9 @@ impl Dock {
             _ => -1,
         });
         self.moving = moving;
+        if !moving && self.pointer.is_none() {
+            self.sizes.clear();
+        }
         moving || sweep.is_some()
     }
 
