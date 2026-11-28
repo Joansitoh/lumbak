@@ -14,7 +14,7 @@ use crate::platform::{self, Msg, Sleeper};
 use crate::{menu, preview, tray, widgets};
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Settings};
-use lumbak_core::{apps, taskbar};
+use lumbak_core::{apps, taskbar, wallpaper};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
@@ -52,6 +52,7 @@ impl App {
         let s = settings::get();
         settings::watch();
         apps::watch_start();
+        wallpaper::watch();
         let mut widgets = widgets::Registry::default();
         widgets.sync(&s);
         let mut app = App {
@@ -120,7 +121,14 @@ impl App {
                 }
             }
             Event::Tray => self.tray.on_changed(),
-            // P3: Event::Wallpaper => glass, P5: the rest go to widgets (above).
+            Event::Wallpaper => {
+                if crate::glass::wallpaper_changed() {
+                    for d in &mut self.docks {
+                        d.refresh_glass(true);
+                    }
+                }
+            }
+            // P5: the rest go to widgets (above).
             _ => {}
         }
     }

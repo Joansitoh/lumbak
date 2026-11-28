@@ -2,6 +2,19 @@
 //! pointer and the tiles' rest centres every animation frame and lays out what it returns.
 //! P3 owns this file: approach ramp (vertical zone), label, several bubbles.
 
+/// Approach zone left/right of the bubbles (logical px), +page.svelte SIDE_ZONE.
+pub const SIDE_ZONE: f32 = 40.0;
+
+/// Approach ramp (step() in +page.svelte): 0 at the outer edge of the zone around the bubbles
+/// (`edge_gap` above and below, SIDE_ZONE left and right), 1 a bit inside them; the smallest of the
+/// four edges, i.e. the one the pointer comes through. `bar`: (left, top, right, bottom) at rest.
+pub fn ramp(p: (f32, f32), bar: (f32, f32, f32, f32), edge_gap: f32, tile: f32) -> f32 {
+    let (l, t, r, b) = bar;
+    let (v, h) = (edge_gap + (b - t) * 0.5, SIDE_ZONE + tile * 0.5);
+    let c = |x: f32| x.clamp(0.0, 1.0);
+    c((p.1 - (t - edge_gap)) / v).min(c((b + edge_gap - p.1) / v)).min(c((p.0 - (l - SIDE_ZONE)) / h)).min(c((r + SIDE_ZONE - p.0) / h))
+}
+
 /// Tile pitch the falloff is measured in (logical px): `tile` = icon + 10.
 pub struct Magnifier {
     pub scales: Vec<f32>,

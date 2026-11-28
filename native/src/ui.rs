@@ -2,5 +2,5 @@
 //! New top-level components (menu, preview, tray panel...) are exported here too.
 slint::slint! {
     #[edition = "1.19"]
-    export { DockUi, Tile } from "../ui/dock.slint";
+    export { DockUi, Tile, Bubble } from "../ui/dock.slint";
 }

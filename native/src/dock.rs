@@ -4,12 +4,14 @@
 use crate::apps::Apps;
 use crate::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
-use crate::ui::{DockUi, Tile};
-use lumbak_core::settings::{Position, Settings};
+use crate::ui::{Bubble, DockUi, Tile};
+use lumbak_core::settings::{Glass, Position, Settings};
 use lumbak_core::{apps, taskbar};
 use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, VecModel};
+use slint::{Color, ComponentHandle, LogicalPosition, Model, VecModel};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -26,6 +28,101 @@ const LABEL_ROOM: f32 = 34.0;
 /// Bar padding and space between tiles.
 const PAD: f32 = 14.0;
 const GAP: f32 = 4.0;
+/// Space between bubbles.
+const BUBBLE_GAP: f32 = 8.0;
+
+/// A bubble: the main bar plus whatever the user split off (src/routes/+page.svelte `bubbles`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Seg {
+    Start,
+    Main,
+    Tray,
+    Widgets,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Shape {
+    Pill,
+    Full,
+    Spread,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Placed {
+    pub seg: Seg,
+    pub x: f32,
+    pub w: f32,
+}
+
+/// `present` bubbles in the user's `bubbleOrder`; new ones: Start on the left, widgets right after
+/// the bar, the rest at the end.
+/// ponytail: every widget card key (`w:…`/`g:…`) is one Widgets bubble until P5 gives per-card widths.
+pub fn bubble_order(saved: &[String], present: &[Seg]) -> Vec<Seg> {
+    let mut out: Vec<Seg> = Vec::new();
+    for k in saved {
+        let seg = match k.as_str() {
+            "main" => Seg::Main,
+            "start" => Seg::Start,
+            "tray" => Seg::Tray,
+            k if k.starts_with("w:") || k.starts_with("g:") => Seg::Widgets,
+            _ => continue,
+        };
+        if present.contains(&seg) && !out.contains(&seg) {
+            out.push(seg);
+        }
+    }
+    for &seg in present {
+        if out.contains(&seg) {
+            continue;
+        }
+        match seg {
+            Seg::Start => out.insert(0, seg),
+            Seg::Widgets => out.insert(out.iter().position(|&s| s == Seg::Main).map_or(out.len(), |i| i + 1), seg),
+            _ => out.push(seg),
+        }
+    }
+    out
+}
+
+/// x and width of each bubble (`items`: segment and its pill width, `Main` among them).
+/// Pill: all together, centred. Full: edge to edge, the main bar takes what the others leave.
+/// Spread: side bubbles at the screen edges, the main bar at the exact centre unless a neighbour
+/// is in the way (then right next to it).
+pub fn place(win_w: f32, shape: Shape, items: &[(Seg, f32)]) -> Vec<Placed> {
+    let mut w: Vec<f32> = items.iter().map(|i| i.1).collect();
+    let mi = items.iter().position(|i| i.0 == Seg::Main).unwrap_or(0);
+    let gaps = BUBBLE_GAP * items.len().saturating_sub(1) as f32;
+    let mut x = vec![0.0; items.len()];
+    match shape {
+        Shape::Pill | Shape::Full => {
+            if shape == Shape::Full {
+                w[mi] = (win_w - 2.0 * EDGE_GAP - gaps - (w.iter().sum::<f32>() - w[mi])).max(w[mi]);
+            }
+            let mut at = if shape == Shape::Full { EDGE_GAP } else { (win_w - w.iter().sum::<f32>() - gaps) / 2.0 };
+            for (x, w) in x.iter_mut().zip(&w) {
+                *x = at;
+                at += w + BUBBLE_GAP;
+            }
+        }
+        Shape::Spread => {
+            let mut at = EDGE_GAP;
+            for i in 0..mi {
+                x[i] = at;
+                at += w[i] + BUBBLE_GAP;
+            }
+            let lo = at;
+            let mut at = win_w - EDGE_GAP;
+            for i in (mi + 1..w.len()).rev() {
+                at -= w[i];
+                x[i] = at;
+                at -= BUBBLE_GAP;
+            }
+            let hi = at - w[mi];
+            x[mi] = ((win_w - w[mi]) / 2.0).max(lo).min(hi.max(lo));
+        }
+    }
+    items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
+}
 
 #[derive(Clone, Debug)]
 pub struct Monitor {
@@ -100,8 +197,28 @@ pub struct Dock {
     bar_w: f32,
     bar_y: f32,
     bar_h: f32,
-    full_width: bool,
+    shape: Shape,
+    saved_order: Vec<String>,
+    split: (bool, bool),
+    /// Content widths of the start / tray / widgets bubbles (logical px), set by their owners.
+    seg_w: [f32; 3],
+    bubbles: Rc<VecModel<Bubble>>,
+    placed: Vec<Placed>,
+    /// Index of the main bubble in `placed`, and how far it may grow left / right (half the gap to the neighbour).
+    main: usize,
+    room: (f32, f32),
+    /// Left and right end of all the bubbles at rest (the approach ramp is measured from them).
+    group: (f32, f32),
     row_w: f32,
+    /// Centre of the tile row (window x).
+    row_cx: f32,
+    /// The pointer has been fully inside: the ramp stays at 1 until it leaves.
+    reached: bool,
+    // Glass: the window in virtual-screen px, what was last baked, newest bake.
+    win_rect: RECT,
+    glass: Glass,
+    baked: Option<(RECT, Glass)>,
+    glass_seq: Arc<AtomicU64>,
 }
 
 impl Dock {
@@ -135,9 +252,24 @@ impl Dock {
             bar_w: 0.0,
             bar_y: 0.0,
             bar_h: 0.0,
-            full_width: false,
+            shape: Shape::Pill,
+            saved_order: Vec::new(),
+            split: (false, false),
+            seg_w: [0.0; 3],
+            bubbles: Rc::new(VecModel::default()),
+            placed: Vec::new(),
+            main: 0,
+            room: (0.0, 0.0),
+            group: (0.0, 0.0),
             row_w: 0.0,
+            row_cx: 0.0,
+            reached: false,
+            win_rect: RECT::default(),
+            glass: s.glass.clone(),
+            baked: None,
+            glass_seq: Arc::new(AtomicU64::new(0)),
         };
+        d.ui.set_bubbles(d.bubbles.clone().into());
         d.configure(s);
         d.set_tiles(apps);
         d.layer.show(true);
@@ -157,7 +289,10 @@ impl Dock {
         self.bar_h = self.tile + 14.0;
         self.max_scale = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
         self.top = s.position == Position::Top;
-        self.full_width = s.full_width || s.spread; // P3: spread's side bubbles
+        self.shape = if s.spread { Shape::Spread } else if s.full_width { Shape::Full } else { Shape::Pill };
+        self.saved_order = s.bubble_order.clone();
+        self.split = (s.split_start, s.split_tray);
+        self.glass = s.glass.clone();
         let pad_y = (self.icon * (self.max_scale - 1.0)).ceil() + 6.0 + LABEL_ROOM;
         let win_h_l = self.bar_h + pad_y + EDGE_GAP;
         self.win_w = (r.right - r.left) as f32 / k;
@@ -169,6 +304,7 @@ impl Dock {
         let lift = (self.lift * k).round() as i32;
         let pos = POINT { x: r.left, y: if self.top { r.top + lift } else { r.bottom - size.cy - lift } };
         self.layer.place(pos, size, k);
+        self.win_rect = RECT { left: pos.x, top: pos.y, right: pos.x + size.cx, bottom: pos.y + size.cy };
 
         if self.shell {
             let want = (self.top, ((self.bar_h + 2.0 * EDGE_GAP) * k).round() as i32);
@@ -179,13 +315,42 @@ impl Dock {
         }
         let ui = &self.ui;
         let (tint, rim) = crate::glass::colors(&s.glass);
-        ui.set_tint(tint);
+        if ui.get_glass_image().size().width == 0 {
+            ui.set_tint(tint); // until the first bake lands
+        }
         ui.set_rim(rim);
+        ui.set_glow(s.glass.glow);
+        ui.set_fg(if crate::glass::is_light(&s.glass) { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
         ui.set_radius(s.radius);
         ui.set_top(self.top);
         ui.set_bar_y(self.bar_y);
         ui.set_bar_h(self.bar_h);
         self.relayout();
+        self.refresh_glass(false);
+    }
+
+    /// Bake the glass image for this window unless it is already baked for this glass and size
+    /// (`force`: the wallpaper changed). Runs on a worker; the result arrives by itself.
+    pub fn refresh_glass(&mut self, force: bool) {
+        let key = (self.win_rect, self.glass.clone());
+        if !force && self.baked.as_ref() == Some(&key) {
+            return;
+        }
+        let mine = self.glass_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        crate::glass::bake(self.win_rect, self.mon.rect, self.glass.clone(), self.glass_seq.clone(), mine, self.ui.as_weak());
+        self.baked = Some(key);
+    }
+
+    /// Content widths (logical px) of the start / tray / widgets bubbles, from the modules that draw
+    /// them (P2 / P4 / P5). 0 = nothing to show, no bubble. Their content goes at the `start-x`,
+    /// `tray-x` and `widgets-x` the UI exposes.
+    /// ponytail: the merge wires this; until then the split bubbles don't exist (Start and the tray are drawn in the main row).
+    #[allow(dead_code)] // wired by the merge
+    pub fn set_segment_widths(&mut self, start: f32, tray: f32, widgets: f32) {
+        if self.seg_w != [start, tray, widgets] {
+            self.seg_w = [start, tray, widgets];
+            self.relayout();
+        }
     }
 
     /// Explorer restarted: its appbar list is gone, register again.
@@ -203,15 +368,55 @@ impl Dock {
         self.relayout();
     }
 
-    /// Rest geometry from the tile count, then the current (magnified) tile positions.
+    /// Rest geometry from the tile count and the bubbles; the next `step` lays the tiles out.
     fn relayout(&mut self) {
         let n = self.tiles.row_count();
+        let k = self.mon.scale;
+        let snap = |v: f32| (v * k).round() / k; // whole physical px: the glass image stays 1:1
         self.row_w = 2.0 * PAD + n as f32 * self.tile + n.saturating_sub(1) as f32 * GAP;
-        self.bar_w = if self.full_width { self.win_w - 2.0 * EDGE_GAP } else { self.row_w };
-        self.bar_x = (self.win_w - self.bar_w) / 2.0;
+        let w = self.seg_w;
+        let present: Vec<Seg> = [(Seg::Start, self.split.0 && w[0] > 0.0), (Seg::Main, true), (Seg::Tray, self.split.1 && w[1] > 0.0), (Seg::Widgets, w[2] > 0.0)]
+            .into_iter()
+            .filter_map(|(s, on)| on.then_some(s))
+            .collect();
+        let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &present)
+            .into_iter()
+            .map(|s| {
+                let w = match s {
+                    Seg::Main => self.row_w,
+                    Seg::Start => w[0] + 2.0 * PAD,
+                    Seg::Tray => w[1] + 2.0 * PAD,
+                    Seg::Widgets => w[2] + 2.0 * PAD,
+                };
+                (s, w)
+            })
+            .collect();
+        self.placed = place(self.win_w, self.shape, &items);
+        for p in &mut self.placed {
+            (p.x, p.w) = (snap(p.x), snap(p.w));
+        }
+        self.main = self.placed.iter().position(|p| p.seg == Seg::Main).unwrap_or(0);
+        let m = self.placed[self.main];
+        (self.bar_x, self.bar_w) = (m.x, m.w);
+        self.row_cx = m.x + m.w / 2.0;
+        let (first, last) = (self.placed[0], self.placed[self.placed.len() - 1]);
+        self.group = (first.x, last.x + last.w);
+        // A bubble may grow into half the gap to its neighbour (or up to 4 px from the window edge).
+        self.room = (
+            self.main.checked_sub(1).map_or(m.x - 4.0, |i| (m.x - self.placed[i].x - self.placed[i].w) / 2.0 - 2.0).max(0.0),
+            self.placed.get(self.main + 1).map_or(self.win_w - m.x - m.w - 4.0, |p| (p.x - m.x - m.w) / 2.0 - 2.0).max(0.0),
+        );
+        self.bubbles.set_vec(self.placed.iter().map(|p| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0 }).collect::<Vec<_>>());
+        let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + PAD);
+        let ui = &self.ui;
+        ui.set_start_x(content(Seg::Start));
+        ui.set_tray_x(content(Seg::Tray));
+        ui.set_widgets_x(content(Seg::Widgets));
+        ui.set_bar_x(self.bar_x);
+        ui.set_bar_w(self.bar_w);
+        ui.set_hit_x(self.group.0);
+        ui.set_hit_w(self.group.1 - self.group.0);
         self.centers = (0..n).map(|i| PAD + i as f32 * (self.tile + GAP) + self.tile / 2.0 - self.row_w / 2.0).collect();
-        self.ui.set_bar_x(self.bar_x);
-        self.ui.set_bar_w(self.bar_w);
         self.moving = true;
     }
 
@@ -221,9 +426,23 @@ impl Dock {
         if !self.moving && sweep.is_none() {
             return false;
         }
-        let x = sweep.map(|f| f * self.row_w / 2.0).or(self.pointer.map(|(x, _)| x - self.win_w / 2.0));
-        let moving = self.mag.step(&self.centers, x, self.tile, self.max_scale, dt);
-        let row_x = (self.win_w - self.row_w) / 2.0;
+        // Approach ramp: from the zone around the bubbles inwards the magnification builds up with
+        // closeness instead of jumping to full size at the first touch.
+        let (x, amp) = match (sweep, self.pointer) {
+            (Some(f), _) => (Some(f * self.row_w / 2.0), 1.0),
+            (None, Some(p)) => {
+                let ramp = crate::magnify::ramp(p, (self.group.0, self.bar_y, self.group.1, self.bar_y + self.bar_h), EDGE_GAP, self.tile);
+                self.reached |= ramp >= 1.0;
+                (Some(p.0 - self.row_cx), if self.reached { 1.0 } else { ramp })
+            }
+            _ => {
+                self.reached = false;
+                (None, 1.0)
+            }
+        };
+        let moving = self.mag.step(&self.centers, x, self.tile, 1.0 + (self.max_scale - 1.0) * amp, dt);
+        let row_x = self.row_cx - self.row_w / 2.0;
+        let m = self.placed[self.main];
         let (mut gl, mut gr, mut gv) = (0f32, 0f32, 0f32);
         for i in 0..self.centers.len() {
             let s = self.mag.scales[i];
@@ -237,14 +456,18 @@ impl Dock {
                 }
             }
             if s > 1.0 {
-                gl = gl.max(self.bar_x + PAD + 5.0 - x);
-                gr = gr.max(x + size + PAD + 5.0 - (self.bar_x + self.bar_w));
+                gl = gl.max(m.x + PAD + 5.0 - x);
+                gr = gr.max(x + size + PAD + 5.0 - (m.x + m.w));
                 gv = gv.max(self.icon * (s - 1.0));
             }
         }
-        self.ui.set_grow_l(gl.max(0.0));
-        self.ui.set_grow_r(gr.max(0.0));
-        self.ui.set_grow_v(gv);
+        if let Some(mut b) = self.bubbles.row_data(self.main) {
+            let g = (gl.clamp(0.0, self.room.0), gr.clamp(0.0, self.room.1), gv);
+            if (b.gl, b.gr, b.gv) != g {
+                (b.gl, b.gr, b.gv) = g;
+                self.bubbles.set_row_data(self.main, b);
+            }
+        }
         self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
         self.moving = moving;
         moving || sweep.is_some()
@@ -328,5 +551,34 @@ impl Drop for Dock {
         if self.reserved.is_some() {
             taskbar::unreserve(self.hwnd());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bubbles_place_and_order() {
+        let at = |p: &[Placed], s| p.iter().find(|p| p.seg == s).map(|p| (p.x, p.w)).unwrap();
+        let items = [(Seg::Start, 60.0), (Seg::Main, 300.0), (Seg::Tray, 100.0)];
+        // Pill: together, centred.
+        let p = place(1000.0, Shape::Pill, &items);
+        assert_eq!(at(&p, Seg::Start).0, (1000.0 - 460.0 - 16.0) / 2.0);
+        assert_eq!(at(&p, Seg::Tray).0 + 100.0, 1000.0 - at(&p, Seg::Start).0);
+        // Full: edge to edge, the main bar takes the rest.
+        let p = place(1000.0, Shape::Full, &items);
+        assert_eq!((at(&p, Seg::Main).1, at(&p, Seg::Tray).0 + 100.0), (980.0 - 160.0 - 16.0, 990.0));
+        // Spread: sides at the edges, main at the exact centre while it fits...
+        let p = place(1000.0, Shape::Spread, &items);
+        assert_eq!((at(&p, Seg::Start).0, at(&p, Seg::Main).0, at(&p, Seg::Tray).0), (10.0, 350.0, 890.0));
+        // ...and next to the neighbour when it doesn't.
+        let p = place(1000.0, Shape::Spread, &[(Seg::Start, 400.0), (Seg::Main, 300.0)]);
+        assert_eq!(at(&p, Seg::Main).0, 10.0 + 400.0 + BUBBLE_GAP);
+        // Order: saved first, new Start on the left, widgets after the bar.
+        let saved = ["tray".to_string(), "main".to_string(), "w:clock".to_string(), "gone".to_string()];
+        let o = bubble_order(&saved, &[Seg::Start, Seg::Main, Seg::Tray, Seg::Widgets]);
+        assert_eq!(o, [Seg::Start, Seg::Tray, Seg::Main, Seg::Widgets]);
+        assert_eq!(bubble_order(&[], &[Seg::Main, Seg::Tray, Seg::Widgets]), [Seg::Main, Seg::Widgets, Seg::Tray]);
     }
 }
