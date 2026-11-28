@@ -1,5 +1,122 @@
-// P5 sound widget: stub until its agent writes it (contract: NATIVE.md, "Cómo añadir un widget").
+// P5 sound (src/lib/widgets/sound/View.svelte): speaker (+ percentage) and an optional mic button;
+// the popover has the master volume, the output device picker and the per-app mixer. Rust
+// (widgets/sound.rs) owns the state, the hit-testing and every action; this only draws.
+//   card: s = [percentage text]
+//         n = [waves (0 none, 1 low, 2 high), muted, speaker button w, mic (0 none, 1 on, 2 muted),
+//              mic button w, icon px, font px, hovered button (0 none, 1 speaker, 2 mic)]
+//   pop:  s = [current device, device names…, app names…]
+//         n = [volume, muted, devices, picking (0/1), apps, hovered id, has device row (0/1),
+//              device row y, device list y, apps y, number column w, active device,
+//              then per app: volume, muted]
+//         hovered id: 0 none, 1 master mute, 2 device row, 10 + i device i, 100 + i app i's mute
 import { WData } from "card.slint";
+
+component Speaker inherits Rectangle {
+    in property <length> size: 16px;
+    in property <color> c: #ffffff;
+    in property <int> waves: 1;
+    in property <bool> cross;
+    width: size;
+    height: size;
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.c;
+        stroke-width: root.size * 1.8 / 24;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z";
+    }
+    if root.waves > 0: Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.c;
+        stroke-width: root.size * 1.8 / 24;
+        stroke-line-cap: round;
+        commands: "M15.5 9a4.5 4.5 0 0 1 0 6";
+    }
+    if root.waves > 1: Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.c;
+        stroke-width: root.size * 1.8 / 24;
+        stroke-line-cap: round;
+        commands: "M18 6.5a8 8 0 0 1 0 11";
+    }
+    if root.cross: Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.c;
+        stroke-width: root.size * 1.8 / 24;
+        stroke-line-cap: round;
+        commands: "M15.5 9.5l5 5m0-5l-5 5";
+    }
+}
+
+component Mic inherits Rectangle {
+    in property <length> size: 16px;
+    in property <color> c: #ffffff;
+    in property <bool> slash;
+    width: size;
+    height: size;
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.c;
+        stroke-width: root.size * 1.8 / 24;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3z M5.5 11.5a6.5 6.5 0 0 0 13 0 M12 18v3";
+    }
+    if root.slash: Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.c;
+        stroke-width: root.size * 1.8 / 24;
+        stroke-line-cap: round;
+        commands: "M4 4l16 16";
+    }
+}
+
+// shared/Range.svelte: a 6 px pill that fills with the accent up to the thumb's centre.
+component Slider inherits Rectangle {
+    in property <float> value;
+    in property <bool> muted;
+    in property <color> accent;
+    height: 14px;
+    opacity: muted ? 0.4 : 1;
+    Rectangle {
+        y: 4px;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff1f;
+        Rectangle {
+            width: 6px + (root.width - 12px) * root.value;
+            border-radius: 3px;
+            background: root.accent;
+        }
+    }
+    Rectangle {
+        x: (root.width - 12px) * root.value;
+        y: 1px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: #ffffff;
+    }
+}
 
 export component SoundView inherits Rectangle {
     in property <WData> d;
@@ -8,9 +125,225 @@ export component SoundView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    property <int> waves: d.n[0];
+    property <bool> muted: d.n[1] > 0.5;
+    property <length> b1: d.n[2] * 1px;
+    property <int> mic: d.n[3];
+    property <length> b2: d.n[4] * 1px;
+    property <length> sz: d.n[5] * 1px;
+    property <length> fs: d.n[6] * 1px;
+    property <int> hov: d.n[7];
+    Rectangle {
+        y: 6px;
+        width: b1;
+        height: root.height - 12px;
+        border-radius: 10px;
+        background: hot && hov == 1 ? fg.with-alpha(0.12) : fg.with-alpha(0);
+        animate background { duration: 150ms; }
+        Speaker {
+            x: 8px;
+            y: (parent.height - sz) / 2;
+            size: sz;
+            c: fg;
+            waves: root.waves;
+            cross: root.muted;
+        }
+        if b1 > sz + 16px: Text {
+            x: 8px + sz + 6px;
+            y: 0;
+            height: parent.height;
+            text: d.s[0];
+            font-size: fs;
+            color: fg;
+            vertical-alignment: center;
+        }
+    }
+    if mic > 0: Rectangle {
+        x: b1 + 2px;
+        y: 6px;
+        width: b2;
+        height: root.height - 12px;
+        border-radius: 10px;
+        background: hot && hov == 2 ? (mic == 2 ? #ff6b701f : fg.with-alpha(0.12)) : fg.with-alpha(0);
+        animate background { duration: 150ms; }
+        Mic {
+            x: 8px;
+            y: (parent.height - sz) / 2;
+            size: sz;
+            c: mic == 2 ? #ff6b70 : fg;
+            slash: mic == 2;
+        }
+    }
 }
 
 export component SoundPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    property <float> vol: d.n[0];
+    property <bool> muted: d.n[1] > 0.5;
+    property <int> ndev: d.n[2];
+    property <bool> picking: d.n[3] > 0.5;
+    property <int> napps: d.n[4];
+    property <int> hov: d.n[5];
+    property <length> cur-y: d.n[7] * 1px;
+    property <length> devs-y: d.n[8] * 1px;
+    property <length> apps-y: d.n[9] * 1px;
+    property <length> numw: d.n[10] * 1px;
+    property <int> active: d.n[11];
+    // Master: 32 px round mute button, the slider, the percentage.
+    Rectangle {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: muted ? #ffffff1f : accent;
+        Rectangle {
+            border-radius: 16px;
+            background: hov == 1 ? #ffffff1f : transparent;
+        }
+        Speaker {
+            x: 8px;
+            y: 8px;
+            size: 16px;
+            c: muted ? #ff6b70 : #ffffff;
+            waves: muted ? 0 : 1;
+            cross: muted;
+        }
+    }
+    Slider {
+        x: 42px;
+        y: 9px;
+        width: root.width - 42px - 10px - numw;
+        value: vol;
+        muted: root.muted;
+        accent: root.accent;
+    }
+    Text {
+        x: root.width - numw;
+        y: 0;
+        width: numw;
+        height: 32px;
+        text: Math.round(vol * 100);
+        font-size: 15px;
+        font-weight: 600;
+        color: #ffffff;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    // Current output; unfolds the device list.
+    if d.n[6] > 0.5: Rectangle {
+        y: cur-y;
+        height: 30px;
+        border-radius: 8px;
+        background: hov == 2 ? #ffffff1c : #ffffff0f;
+        Text {
+            x: 9px;
+            width: root.width - 9px - 8px - 16px - 8px;
+            height: parent.height;
+            text: d.s[0];
+            font-size: 12px;
+            color: #ffffff;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Path {
+            x: root.width - 9px - 16px;
+            y: 7px;
+            width: 16px;
+            height: 16px;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            stroke: #ffffff;
+            stroke-width: 1.8px * 16 / 16;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            commands: picking ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4";
+        }
+    }
+    for i in ndev: Rectangle {
+        visible: picking;
+        y: devs-y + i * 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: hov == 10 + i ? #ffffff1c : transparent;
+        Text {
+            x: 9px;
+            width: root.width - 9px - 8px - 16px - 8px;
+            height: parent.height;
+            text: d.s[1 + i];
+            font-size: 12px;
+            color: i == active ? accent : #ffffff;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        if i == active: Path {
+            x: root.width - 9px - 16px;
+            y: 7px;
+            width: 16px;
+            height: 16px;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            stroke: accent;
+            stroke-width: 1.8px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            commands: "M3.5 8.5l3 3 6-7";
+        }
+    }
+    // Per-app mixer: 28 px mute button (the app's icon in the web version), name + %, slider.
+    if napps > 0: Rectangle {
+        y: apps-y;
+        height: 1px;
+        background: #ffffff14;
+    }
+    for i in napps: Rectangle {
+        property <bool> off: d.n[13 + 2 * i] > 0.5;
+        y: apps-y + 9px + i * 36px;
+        height: 30px;
+        Rectangle {
+            y: 1px;
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: hov == 100 + i ? #ffffff1a : transparent;
+            opacity: off ? 0.4 : 1;
+            Speaker {
+                x: 6px;
+                y: 6px;
+                size: 16px;
+                c: #ffffff;
+                waves: off ? 0 : 1;
+                cross: off;
+            }
+        }
+        Text {
+            x: 38px;
+            width: root.width - 38px - 30px;
+            height: 15px;
+            text: d.s[1 + ndev + i];
+            font-size: 11.5px;
+            color: #ffffff;
+            opacity: off ? 0.4 : 1;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Text {
+            x: root.width - 28px;
+            width: 28px;
+            height: 15px;
+            text: Math.round(d.n[12 + 2 * i] * 100);
+            font-size: 11px;
+            color: #ffffff;
+            opacity: off ? 0.24 : 0.6;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Slider {
+            x: 38px;
+            y: 16px;
+            width: root.width - 38px;
+            value: d.n[12 + 2 * i];
+            muted: off;
+            accent: root.accent;
+        }
+    }
 }
