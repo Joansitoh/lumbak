@@ -2,7 +2,10 @@
   import { scale } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
 
-  let { value = $bindable(), options }: { value: T; options: { value: T; label: string }[] } = $props();
+  /** `icon`: inline SVG markup shown before the label (also on the button); `hint`: a dim second
+   *  line in the list; `group`: a header above the first option of each group. */
+  type Opt = { value: T; label: string; icon?: string; hint?: string; group?: string };
+  let { value = $bindable(), options }: { value: T; options: Opt[] } = $props();
 
   let btn = $state<HTMLButtonElement>();
   let open = $state(false);
@@ -12,7 +15,7 @@
 
   function show() {
     const r = btn!.getBoundingClientRect();
-    const h = Math.min(options.length * 32 + 10, 260);
+    const h = Math.min(options.length * 40 + 10, 320);
     const up = innerHeight - r.bottom < h + 12 && r.top > innerHeight - r.bottom;
     box = { left: r.left, top: up ? r.top - 6 : r.bottom + 6, width: r.width, up };
     active = Math.max(0, options.findIndex((o) => o.value === value));
@@ -32,6 +35,12 @@
     else if (e.key === "ArrowDown") (e.preventDefault(), (active = Math.min(active + 1, options.length - 1)));
     else if (e.key === "ArrowUp") (e.preventDefault(), (active = Math.max(active - 1, 0)));
     else if (e.key === "Enter" || e.key === " ") (e.preventDefault(), pick(active));
+  }
+  /** Keep the list inside the window: as wide as it needs, shifted left if it would overflow. */
+  function fit(node: HTMLElement) {
+    node.style.maxWidth = `${innerWidth - 16}px`;
+    const over = box.left + node.offsetWidth - (innerWidth - 8);
+    if (over > 0) node.style.left = `${Math.max(8, box.left - over)}px`;
   }
   function outside(node: HTMLElement) {
     const close = (e: Event) => {
@@ -62,6 +71,7 @@
   onclick={() => (open ? (open = false) : show())}
   onkeydown={key}
 >
+  {#if current?.icon}<i class="ic">{@html current.icon}</i>{/if}
   <span>{current?.label ?? ""}</span>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
 </button>
@@ -71,6 +81,7 @@
     class="list"
     role="listbox"
     use:outside
+    use:fit
     style:left="{box.left}px"
     style:min-width="{box.width}px"
     style:top={box.up ? null : `${box.top}px`}
@@ -79,6 +90,7 @@
     transition:scale={{ start: 0.94, duration: 140, easing: cubicOut }}
   >
     {#each options as o, i (o.value)}
+      {#if o.group && o.group !== options[i - 1]?.group}<p class="grp" class:first={i === 0}>{o.group}</p>{/if}
       <div
         role="option"
         tabindex="-1"
@@ -89,7 +101,8 @@
         onclick={() => pick(i)}
         onkeydown={null}
       >
-        <span>{o.label}</span>
+        {#if o.icon}<i class="ic">{@html o.icon}</i>{/if}
+        <span class="txt">{o.label}{#if o.hint}<small>{o.hint}</small>{/if}</span>
         {#if o.value === value}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
       </div>
     {/each}
@@ -118,7 +131,8 @@
       border-color 0.15s ease-out,
       box-shadow 0.15s ease-out;
   }
-  .sel span {
+  .sel > span {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -131,7 +145,7 @@
     border-color: var(--accent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
   }
-  .sel svg {
+  .sel > svg {
     flex: none;
     width: 14px;
     height: 14px;
@@ -142,13 +156,13 @@
     stroke-linejoin: round;
     transition: rotate 0.2s cubic-bezier(0.3, 1.2, 0.5, 1);
   }
-  .sel.open svg {
+  .sel.open > svg {
     rotate: 180deg;
   }
   .list {
     position: fixed;
     z-index: 1000;
-    max-height: 260px;
+    max-height: 320px;
     overflow-y: auto;
     padding: 4px;
     border: 1px solid rgb(255 255 255 / 0.1);
@@ -161,15 +175,53 @@
   .list > div {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     padding: 0 10px;
-    height: 32px;
+    min-height: 32px;
     border-radius: 7px;
     font-size: 12.5px;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color 0.1s;
+  }
+  .txt {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 5px 0;
+    line-height: 1.25;
+  }
+  .txt small {
+    font-size: 11px;
+    color: var(--text-2, rgb(255 255 255 / 0.6));
+  }
+  .sel-on .txt small {
+    color: color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .grp {
+    margin: 6px 10px 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-3, rgb(255 255 255 / 0.4));
+  }
+  .grp:not(.first) {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--text, #fff);
+  }
+  .ic :global(svg) {
+    width: 100%;
+    height: 100%;
   }
   .list > div.hl {
     background: rgb(255 255 255 / 0.09);
@@ -177,7 +229,7 @@
   .list > div.sel-on {
     color: var(--accent);
   }
-  .list svg {
+  .list > div > svg {
     width: 14px;
     height: 14px;
     fill: none;

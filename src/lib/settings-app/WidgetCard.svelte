@@ -1,58 +1,34 @@
 <script lang="ts">
-  import { slide } from "svelte/transition";
+  // A widget in the list: drag handle, name, live preview; clicking it opens its editor.
   import { t } from "$lib/i18n.svelte";
-  import { Button, Group, Row, Segmented, Select } from "$lib/ui";
-  import { cardKey, cardOf, joinCard, leaveCard, widgetDef } from "$lib/widgets";
+  import { widgetDef } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
+  import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
-  import { cfg, ms } from "./state.svelte";
 
   let {
     w,
-    open,
     dragging,
     dy = 0,
-    ontoggle,
-    onremove,
+    onopen,
     ongrab,
     onkeymove,
   }: {
     w: WidgetInstance;
-    open: boolean;
     dragging: boolean;
     /** Follows the pointer while dragged (px). */
     dy?: number;
-    ontoggle: () => void;
-    onremove: () => void;
+    onopen: () => void;
     ongrab: (e: PointerEvent) => void;
     onkeymove: (delta: number) => void;
   } = $props();
 
   const def = $derived(widgetDef(w.type));
   const PREVIEW_ICON = 26;
-
-  // "Together with": the other bubble cards this widget can share, by the names inside them.
-  const nameOf = (x: WidgetInstance) => t(widgetDef(x.type)?.nameKey ?? x.type);
-  const mates = $derived(cardOf(cfg, w).filter((x) => x.id !== w.id));
-  const others = $derived([
-    ...new Map(
-      cfg.widgets.filter((x) => x.place === "bubble" && x.id !== w.id && !mates.includes(x)).map((x) => [cardKey(x), x]),
-    ).values(),
-  ]);
-  const cardOpts = $derived([
-    { value: "", label: t("app.widgets.card.own") },
-    ...(mates.length ? [{ value: "=", label: mates.map(nameOf).join(" + ") }] : []),
-    ...others.map((x) => ({ value: x.id, label: cardOf(cfg, x).map(nameOf).join(" + ") })),
-  ]);
-  function setCard(v: string) {
-    const target = others.find((x) => x.id === v);
-    if (target) joinCard(cfg, w, target);
-    else if (!v) leaveCard(cfg, w);
-  }
 </script>
 
 {#if def}
-  <div class="card" class:open class:dragging style:translate="0 {dy}px">
+  <div class="card" class:dragging style:translate="0 {dy}px">
     <div class="head">
       <button
         class="grip"
@@ -69,7 +45,7 @@
         <Icon name="grip" />
       </button>
 
-      <button class="title" aria-expanded={open} onclick={ontoggle}>
+      <button class="title" onclick={onopen}>
         <span class="icon">{@html def.icon}</span>
         <span class="text">
           <b>{t(def.nameKey)}</b>
@@ -79,44 +55,19 @@
 
       <!-- Live preview on a glass-like pill, the way the dock would show it. -->
       <div class="preview" style:--i="{PREVIEW_ICON}px">
-        <svelte:boundary>
-          <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} top={false} preview />
-          {#snippet failed()}
-            <span class="icon">{@html def.icon}</span>
-          {/snippet}
-        </svelte:boundary>
+        <Fit>
+          <svelte:boundary>
+            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} top={false} preview />
+            {#snippet failed()}
+              <span class="icon">{@html def.icon}</span>
+            {/snippet}
+          </svelte:boundary>
+        </Fit>
       </div>
 
-      <button class="chev" aria-label={t(def.nameKey)} aria-expanded={open} onclick={ontoggle}><Icon name="chevron" /></button>
+      <button class="chev" aria-label={t(def.nameKey)} onclick={onopen}><span class="go"><Icon name="chevron" /></span></button>
     </div>
 
-    {#if open}
-      <div class="body" out:slide={{ duration: ms(220) }}>
-        <div class="inner">
-          <Group>
-            <Row label={t("app.widgets.place")} hint={w.place === "tray" ? t("app.widgets.inTray.hint") : undefined}>
-              <Segmented
-                bind:value={w.place}
-                options={[
-                  { value: "dock", label: t("app.widgets.inDock") },
-                  { value: "bubble", label: t("app.widgets.bubble") },
-                  { value: "tray", label: t("app.widgets.inTray") },
-                ]}
-              />
-            </Row>
-            {#if w.place === "bubble" && cardOpts.length > 1}
-              <Row label={t("app.widgets.card")} hint={t("app.widgets.card.hint")}>
-                <Select bind:value={() => (mates.length ? "=" : ""), setCard} options={cardOpts} />
-              </Row>
-            {/if}
-          </Group>
-          <def.Settings opts={w.opts} />
-          <div class="actions">
-            <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
-          </div>
-        </div>
-      </div>
-    {/if}
   </div>
 {/if}
 
@@ -271,32 +222,8 @@
   .chev:hover {
     background: rgb(255 255 255 / 0.06);
   }
-  .open .chev {
-    rotate: 180deg;
-  }
-  .body {
-    border-top: 1px solid var(--line);
-    overflow: hidden;
-    interpolate-size: allow-keywords;
-    transition:
-      height 0.22s ease-out,
-      opacity 0.22s ease-out;
-    @starting-style {
-      height: 0;
-      opacity: 0;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .body {
-      transition: none;
-    }
-  }
-  .inner {
-    padding: 14px;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 14px;
+  .go {
+    display: grid;
+    rotate: -90deg;
   }
 </style>

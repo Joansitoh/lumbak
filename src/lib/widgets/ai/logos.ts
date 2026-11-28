@@ -20,3 +20,12 @@ const BY_SOURCE: Record<AiSource, string> = {
   antigravity: "antigravity",
 };
 export const logoOf = (s: AiSource) => LOGOS[BY_SOURCE[s] ?? "openai"];
+
+/** The mark as SVG markup (for {@html} and option icons). */
+export function logoSvg(s: AiSource) {
+  const l = logoOf(s);
+  const grad = l.color.startsWith("url")
+    ? '<defs><linearGradient id="ag-grad"><stop offset="0" stop-color="#3186ff"/><stop offset=".38" stop-color="#00b95c"/><stop offset=".66" stop-color="#fbbc04"/><stop offset="1" stop-color="#fc413d"/></linearGradient></defs>'
+    : "";
+  return `<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true">${grad}<path fill="${l.color}"${l.rule ? ` fill-rule="${l.rule}"` : ""} d="${l.d}"/></svg>`;
+}

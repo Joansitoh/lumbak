@@ -13,11 +13,14 @@
   import Icon from "./Icon.svelte";
   import Search, { fold } from "./Search.svelte";
   import WidgetCard from "./WidgetCard.svelte";
+  import WidgetEditor from "./WidgetEditor.svelte";
   import { cfg, focus, ms } from "./state.svelte";
 
   const SEARCH_FROM = 6; // the search box shows up from this many widgets
 
-  let open = $state<string | null>(null);
+  /** The widget whose editor is showing (a view of its own, like "Add widget"). */
+  let edit = $state<string | null>(null);
+  const editing = $derived(cfg.widgets.find((w) => w.id === edit));
   let gallery = $state(false);
   let dragId = $state<string | null>(null);
   let dragDy = $state(0); // the dragged row follows the pointer by this much
@@ -26,7 +29,7 @@
   let list = $state<HTMLElement>();
   let query = $state("");
 
-  // "Configure widget…" from the dock: open that card and bring it into view.
+  // "Configure widget…" from the dock: open that widget's editor.
   $effect(() => {
     const id = focus.widget;
     if (!id) return;
@@ -48,10 +51,17 @@
   const keys = $derived(bubbleKeys(cfg));
   const cards = $derived(keys.filter((k) => k.startsWith("w:") || k.startsWith("g:")));
 
-  async function show(id: string) {
-    open = id;
+  function show(id: string) {
+    edit = id;
+    document.querySelector("main")?.scrollTo({ top: 0 });
+  }
+
+  // Back to the list, with the row just edited in view.
+  async function back() {
+    const id = edit;
+    edit = null;
     await tick();
-    cardOf(id)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (id) cardOf(id)?.scrollIntoView({ block: "nearest" });
   }
 
   function add(type: string, place: Place, mate?: WidgetInstance) {
@@ -136,11 +146,9 @@
     <div class="row" data-id={w.id} animate:flip={{ duration: dragId === w.id ? 0 : ms(200) }} transition:slide={{ duration: ms(200) }}>
       <WidgetCard
         {w}
-        open={open === w.id}
         dragging={dragId === w.id}
         dy={dragId === w.id ? dragDy : 0}
-        ontoggle={() => (open = open === w.id ? null : w.id)}
-        onremove={() => remove(w.id)}
+        onopen={() => show(w.id)}
         ongrab={(e) => grab(e, w.id)}
         onkeymove={(d) => keyMove(w.id, d)}
       />
@@ -150,6 +158,17 @@
 
 {#if gallery}
   <Gallery onadd={add} onclose={() => (gallery = false)} />
+{:else if editing}
+  {#key editing.id}
+    <WidgetEditor
+      w={editing}
+      onback={back}
+      onremove={() => {
+        remove(editing.id);
+        edit = null;
+      }}
+    />
+  {/key}
 {:else if cfg.widgets.length}
   <!-- Slides back in from the side the "add" view left through. -->
   <div in:fly={{ x: -24, duration: ms(220) }}>
@@ -158,7 +177,7 @@
       <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
     </div>
 
-    <DockMap active={open} onpick={show} />
+    <DockMap active={edit} onpick={show} />
 
     <div bind:this={list}>
       {#if cards.some((k) => inCard(k).some(matches))}

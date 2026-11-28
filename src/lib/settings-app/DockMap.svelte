@@ -20,6 +20,19 @@
   let dragDx = $state(0); // the dragged bubble follows the pointer by this much
   let dragged = false; // swallows the click that ends a drag
 
+  // The mouse wheel scrolls the strip sideways when it overflows (not passive: it stops the page).
+  $effect(() => {
+    const r = row;
+    if (!r) return;
+    const wheel = (e: WheelEvent) => {
+      if (e.deltaX || r.scrollWidth <= r.clientWidth) return;
+      r.scrollLeft += e.deltaY;
+      e.preventDefault();
+    };
+    r.addEventListener("wheel", wheel, { passive: false });
+    return () => r.removeEventListener("wheel", wheel);
+  });
+
   // Like the list's grab(): the bubble follows the pointer and swaps with a neighbour once its
   // middle passes the neighbour's (offsetLeft: layout, not the flip transforms). Listens on window
   // because a swap re-inserts the node (pointer capture would be lost).
@@ -109,18 +122,24 @@
     font-size: 11.5px;
     color: var(--text-3);
   }
+  /* One line, like the dock: scrolls sideways when it doesn't fit ("safe": no clipped start). */
   .row {
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    justify-content: safe center;
     align-items: center;
     gap: 8px;
+    overflow-x: auto;
     padding: 14px 10px;
     border-radius: 14px;
     border: 1px solid rgb(255 255 255 / 0.06);
     background: linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.045));
   }
+  .row::-webkit-scrollbar {
+    height: 8px;
+  }
   .bub {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 2px;

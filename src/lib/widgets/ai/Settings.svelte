@@ -4,13 +4,22 @@
   import { Group, Row, Switch, Segmented, Select, TextField } from "$lib/ui";
   import type { AiSource, SettingsProps } from "../types";
   import type { AiOpts } from "./index";
-  import Logo from "./Logo.svelte";
+  import { logoSvg } from "./logos";
 
   let { opts }: SettingsProps<AiOpts> = $props();
 
   const SOURCES: AiSource[] = ["claude_cli", "claude_local", "codex_local", "cursor", "antigravity", "anthropic_admin", "openai_admin"];
   const ADMIN: AiSource[] = ["anthropic_admin", "openai_admin"];
-  const sourceOpts = $derived(SOURCES.map((s) => ({ value: s, label: t(`ai.src.${s}`) })));
+  // Grouped (plans / API spend), each with its logo and what it reads.
+  const sourceOpts = $derived(
+    SOURCES.map((s) => ({
+      value: s,
+      label: t(`ai.src.${s}`),
+      hint: t(`ai.hint.${s}`),
+      icon: logoSvg(s),
+      group: t(ADMIN.includes(s) ? "ai.grp.api" : "ai.grp.plans"),
+    })),
+  );
 
   // Admin keys: write-only. We only ever learn whether one is saved.
   let saved = $state<Record<string, boolean>>({});
@@ -43,15 +52,21 @@
 
 <Group title={t("ai.providers")}>
   {#each opts.sources as src, i (i)}
-    <Row label={t("ai.provider", { n: i + 1 })}>
-      <div class="ctl">
-        <span class="logo"><Logo source={src} size="16px" /></span>
-        <Select bind:value={opts.sources[i]} options={sourceOpts} />
-        <button title={t("ai.up")} aria-label={t("ai.up")} disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
-        <button title={t("ai.down")} aria-label={t("ai.down")} disabled={i === opts.sources.length - 1} onclick={() => move(i, 1)}>↓</button>
-        <button title={t("ai.remove")} aria-label={t("ai.remove")} onclick={() => opts.sources.splice(i, 1)}>✕</button>
-      </div>
-    </Row>
+    <!-- The provider (picker with its logo) on the left, its order / removal on the right. -->
+    <div class="prov">
+      <Select bind:value={opts.sources[i]} options={sourceOpts} />
+      <span class="moves">
+        <button class="icon" title={t("ai.up")} aria-label={t("ai.up")} disabled={i === 0} onclick={() => move(i, -1)}>
+          <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+        </button>
+        <button class="icon" title={t("ai.down")} aria-label={t("ai.down")} disabled={i === opts.sources.length - 1} onclick={() => move(i, 1)}>
+          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+        <button class="icon" title={t("ai.remove")} aria-label={t("ai.remove")} onclick={() => opts.sources.splice(i, 1)}>
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </span>
+    </div>
     {#if ADMIN.includes(src)}
       <Row label={t("ai.adminKey")} hint={t("ai.keyHint")}>
         {#if saved[src]}
@@ -68,9 +83,9 @@
       </Row>
     {/if}
   {/each}
-  <Row label="">
+  <div class="prov">
     <button class="text" onclick={add}>＋ {t("ai.add")}</button>
-  </Row>
+  </div>
 </Group>
 
 <Group title={t("ai.display")}>
@@ -99,15 +114,47 @@
 </Group>
 
 <style>
-  .logo {
+  .prov {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 16px;
+  }
+  .prov + :global(*),
+  :global(.row) + .prov {
+    border-top: 1px solid var(--line);
+  }
+  /* The picker takes the room; long names elide inside it. */
+  .prov > :global(.sel) {
+    flex: 0 1 260px;
+    min-width: 0;
+  }
+  .moves {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+  button.icon {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
-    flex: none;
-    border-radius: 7px;
-    background: rgb(255 255 255 / 0.07);
+    width: 28px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-2);
+  }
+  button.icon:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.08);
     color: var(--text);
+  }
+  button.icon svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .ctl {
     display: flex;
