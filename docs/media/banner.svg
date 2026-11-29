@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="t">
+  <title id="t">lumbak: the Windows taskbar, your way</title>
+  <defs>
+    <!-- Same gradient as assets/app-icon.svg -->
+    <linearGradient id="logo" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#9b5cff"/>
+      <stop offset="0.5" stop-color="#4f7dff"/>
+      <stop offset="1" stop-color="#1fd1e6"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.25" cy="0.1" r="0.8">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet">
+      <stop offset="0" stop-color="#9b5cff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#9b5cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyan">
+      <stop offset="0" stop-color="#1fd1e6" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#1fd1e6" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="card"><rect width="1280" height="400" rx="28"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="400" fill="#0b0f1f"/>
+    <ellipse cx="190" cy="30" rx="560" ry="330" fill="url(#violet)"/>
+    <ellipse cx="1130" cy="390" rx="600" ry="320" fill="url(#cyan)"/>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="399" rx="27.5" fill="none" stroke="#fff" stroke-opacity="0.12"/>
+
+  <!-- Logo + wordmark, centred as one block -->
+  <g transform="translate(400 54) scale(0.1328125)">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#logo)"/>
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#shine)"/>
+    <path d="M382 302V722H642" fill="none" stroke="#fff" stroke-width="150" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="'Segoe UI Variable Display','Segoe UI',Inter,-apple-system,Helvetica,Arial,sans-serif" fill="#fff">
+    <!-- textLength keeps the wordmark the same width whatever font the viewer has -->
+    <text x="560" y="160" font-size="104" font-weight="700" textLength="316" lengthAdjust="spacingAndGlyphs">lumbak</text>
+    <g text-anchor="middle">
+      <text x="640" y="265" font-size="40" font-weight="600">The Windows taskbar, your way</text>
+      <text x="640" y="322" font-size="22" fill-opacity="0.72" letter-spacing="0.5">Shapes · Styles · Start menus · Tray · Widgets · Native Rust</text>
+    </g>
+  </g>
+</svg>
