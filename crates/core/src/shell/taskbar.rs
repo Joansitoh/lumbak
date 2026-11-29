@@ -107,6 +107,7 @@ pub fn hide() {
 /// the caller registers its docks again (`unreserve` + `reserve`).
 pub fn explorer_restarted() {
     crate::shell::tray::raise(); // its new Shell_TrayWnd may sit above ours
+    crate::shell::tray::mirror_taskband();
     if HIDDEN.try_lock().is_ok_and(|h| *h) {
         show_all(SW_HIDE);
     }
