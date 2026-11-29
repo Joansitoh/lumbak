@@ -6,7 +6,7 @@
 mod adapter;
 
 use lumbak_core::settings::{self, DockState, Pin, Settings};
-use lumbak_core::media::now_playing::levels;
+use lumbak_core::media::levels;
 use lumbak_core::sources::system;
 use serde_json::Value;
 use std::collections::HashMap;
