@@ -12,7 +12,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{menu, preview};
+use crate::popups::{menu, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -47,6 +47,8 @@ pub struct App {
     // P6
     menu: menu::Menu,
     preview: preview::Preview,
+    /// P8: our own Start menu (startMenu "classic").
+    start_menu: start::Start,
     last: Instant,
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
@@ -71,21 +73,28 @@ impl App {
             widgets,
             menu: Default::default(),
             preview: Default::default(),
+            start_menu: Default::default(),
             last: Instant::now(),
             animating: false,
             rebuild: false,
         };
+        app.tray.set_style(&app.settings); // P4
         app.rebuild_docks();
+        crate::keyhook::set(app.settings.start_menu != "windows");
         app
     }
 
-    /// One dock per monitor, from scratch (startup, monitors plugged / unplugged / rescaled).
+    /// One dock per monitor (the primary's only with `monitors: "primary"`), from scratch (startup, monitors plugged / unplugged / rescaled).
     fn rebuild_docks(&mut self) {
         self.docks.clear(); // drops their appbars and fullscreen watches
         self.tray.close(); // its panel hangs off a dock
         self.widgets.close(); // so does a widget's popover
         self.close_popups(); // P6
-        let mons = dock::monitors();
+        let mut mons = dock::monitors();
+        // "primary": the main monitor's dock only (kept all if Windows reports no primary).
+        if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
+            mons.retain(|m| m.key == "main");
+        }
         let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
         self.apps.set_docks(&mons); // P2
         self.apps.set_icon_px(icon_px(&self.settings, scale));
@@ -135,11 +144,17 @@ impl App {
                 // P6: previews are built from the old settings. The menu stays: its quick toggles
                 // (menu.rs `Cmd::Set`) are what changed them, and it already shows the new state.
                 self.preview.hide();
+                self.rebuild |= self.settings.monitors != s.monitors; // docks come and go: from scratch
                 self.settings = s;
+                if self.settings.start_menu == "windows" {
+                    self.start_menu.close(); // P8
+                }
+                crate::keyhook::set(self.settings.start_menu != "windows");
                 self.apps.set_settings(&self.settings); // P2
                 let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);
                 self.apps.set_icon_px(icon_px(&self.settings, scale));
                 self.widgets.sync(&self.settings);
+                self.tray.set_style(&self.settings); // P4
                 for d in &mut self.docks {
                     d.configure(&self.settings);
                     d.set_tiles(&self.apps);
@@ -192,12 +207,17 @@ impl App {
             }
             // P6: the context menu and the previews popup.
             _ if self.menu.owns(h) => {
-                if let Some((cmd, dock)) = self.menu.msg(m)
-                    && cmd.run(&mut self.apps, &dock)
-                {
-                    self.refresh_tiles();
+                match self.menu.msg(m) {
+                    Some((menu::Cmd::Classic, dock)) => self.open_start(&dock), // P8
+                    Some((cmd, dock)) => {
+                        if cmd.run(&mut self.apps, &dock) {
+                            self.refresh_tiles();
+                        }
+                    }
+                    None => {}
                 }
             }
+            _ if self.start_menu.owns(h) => self.start_menu.msg(m, &mut self.apps), // P8
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ => {
                 // P6: a press anywhere else on lumbak closes them (the dock never takes the
@@ -214,7 +234,9 @@ impl App {
                             self.refresh_tiles();
                         }
                     }
+                    Some(Action::Start) if self.settings.start_menu != "windows" => self.start_menu.toggle(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings), // P8
                     Some(Action::Start) => self.apps.start_click(),
+                    Some(Action::ShowDesktop) => apps::toggle_desktop(),
                     Some(Action::Reorder(from, to)) => {
                         self.apps.reorder(&d.mon.key, from, to);
                         d.set_tiles(&self.apps);
@@ -235,7 +257,7 @@ impl App {
                         self.menu.show(items, at, &self.settings);
                     }
                     Some(Action::Hover(i)) => {
-                        if !self.menu.is_open() {
+                        if !self.menu.is_open() && !self.start_menu.is_open() {
                             self.preview.hover(&self.apps, &self.settings, d, i);
                         }
                     }
@@ -283,12 +305,34 @@ impl App {
             d.set_tiles(&self.apps);
         }
         self.preview.sync(&self.apps); // P6
+        self.start_menu.icons(&mut self.apps); // P8: its rows' icons arrive this way too
+    }
+
+    /// P8: our Start menu over dock `key`'s Start tile (from the tile's context menu).
+    fn open_start(&mut self, key: &str) {
+        let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
+        let at = menu::At { dock: key.into(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: self.settings.position != Position::Top };
+        self.start_menu.show(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings);
+    }
+
+    /// The Win key alone (keyhook.rs): toggle our Start menu on the dock of the pointer's monitor.
+    fn start_key(&mut self) {
+        if self.start_menu.is_open() {
+            return self.start_menu.close();
+        }
+        let mut p = windows::Win32::Foundation::POINT::default();
+        unsafe { _ = GetCursorPos(&mut p) };
+        let inside = |d: &&Dock| (d.mon.rect.left..d.mon.rect.right).contains(&p.x) && (d.mon.rect.top..d.mon.rect.bottom).contains(&p.y);
+        if let Some(key) = self.docks.iter().find(inside).or(self.docks.first()).map(|d| d.mon.key.clone()) {
+            self.open_start(&key);
+        }
     }
 
     /// P6: the context menu, the previews and the peek.
     fn close_popups(&mut self) {
         self.menu.close();
         self.preview.hide();
+        self.start_menu.close(); // P8
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
@@ -326,7 +370,8 @@ impl App {
         // P6
         self.menu.frame();
         self.preview.frame(&self.apps, &self.settings, &self.docks);
-        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0));
+        self.start_menu.frame(&mut self.apps); // P8
+        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0));
         if self.tray.animating() {
             hz = hz.max(fastest);
         }
@@ -360,11 +405,8 @@ impl App {
     }
 }
 
-/// Open the Settings process on `section` ("look", "dock", "widgets"), at a widget. The context
-/// menus (menu.rs `Cmd::Settings`) also send here every item that would write settings.json,
-/// which only the Settings process does.
-// ponytail: those items open the right page rather than applying the change in one click; pass
-// the change itself (e.g. `--set spread=true`) if that turns out to matter.
+/// Open the Settings process on `section` ("look", "dock", "start", "widgets"), at a widget
+/// (the context menus' `Cmd::Settings`; their quick changes write settings.json themselves).
 pub fn open_settings(section: &str, widget: Option<&str>) {
     crate::settings_proc::open_settings_at(Some(section), widget);
 }
@@ -393,6 +435,9 @@ pub fn run(mut app: App) {
             app.on_msg(h, m);
         }
         platform::drain(|e| app.on_event(e));
+        if crate::keyhook::take() && app.settings.start_menu != "windows" {
+            app.start_key();
+        }
         if app.apps.take_icons() {
             app.refresh_tiles(); // P2: icons the worker finished
         }

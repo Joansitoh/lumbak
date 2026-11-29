@@ -62,15 +62,31 @@ export component DockUi inherits Window {
     in property <[WData]> wdata;
     in property <[WPos]> wpos;
     in property <[WPos]> wseps;
-    // How far the magnifier pushed what follows the tiles in the main row (WPos.mv, the in-row tray).
+    // How far the magnifier pushed what follows the tiles in the main row (WPos.mv 0, the in-row
+    // tray) and the bubbles left / right of the bar (mv -1 / 1). `dx(mv)` picks one.
     in property <length> row-dx;
-    in property <bool> tray-mv;
+    in property <length> ldx;
+    in property <length> rdx;
+    in property <int> tray-mv;
+    pure function dx(mv: int) -> length {
+        mv == 0 ? row-dx : (mv < 0 ? ldx : rdx)
+    }
     in property <int> whot: -1;
     in property <length> icon-size: 48px;
     // The tile the label names: the last hovered one, kept while the label fades out (or while
     // the pointer crosses between two tiles), so it never falls back to another tile's name.
     in property <int> lab: 0;
     in property <bool> magnify: true; // off: the hovered tile gets a soft backdrop instead
+    // Settings hoverLabel / hoverStyle / indicator ("button": the Windows 7 look, aero.slint).
+    in property <bool> hover-label: true;
+    in property <bool> hover-button;
+    in property <bool> ind-button;
+    // How far the icons stand inside the bar, and a tile's whole slot (its button's width).
+    in property <length> vpad: 12px;
+    in property <length> slot-w;
+    // Attached bar: the "show desktop" strip at its right end (0: none) and the pointer on it.
+    in property <length> sd-w;
+    in property <bool> sd-hot;
 
     // Shell mode: the whole reserved strip, edge to edge, is the dock's (alpha 1), so a click
     // on its empty parts doesn't reach the desktop behind. 0 high with --dev-overlay.
@@ -85,8 +101,9 @@ export component DockUi inherits Window {
     Rectangle {
         x: hit-x - 40px;
         width: hit-w + 80px;
-        y: top ? 0 : (hover ? 0 : bar-y - 10px);
-        height: top ? (hover ? root.height : bar-y + bar-h + 10px) : root.height - self.y;
+        // Without the magnifier nothing rises out of the bar: the label above stays outside.
+        y: top ? 0 : (hover && magnify ? 0 : bar-y - 10px);
+        height: top ? (hover && magnify ? root.height : bar-y + bar-h + 10px) : root.height - self.y;
         background: #00000001;
     }
     // Glass bubbles.
@@ -136,10 +153,10 @@ export component DockUi inherits Window {
         background: fg.with-alpha(0.22);
     }
     // Without the magnifier, the hovered tile sits on a soft backdrop that glides between tiles.
-    if !magnify: Rectangle {
+    if !magnify && !hover-button: Rectangle {
         property <Tile> h: tiles[hov >= 0 ? hov : lab];
         x: h.x - 5px;
-        y: (top ? bar-y + 12px : bar-y + bar-h - 12px - h.size) - 5px;
+        y: (top ? bar-y + vpad : bar-y + bar-h - vpad - h.size) - 5px;
         width: h.size + 10px;
         height: h.size + 10px;
         border-radius: 10px;
@@ -149,8 +166,13 @@ export component DockUi inherits Window {
         animate opacity { duration: 120ms; }
         animate x { duration: 140ms; easing: ease-out; }
     }
-    for t in tiles: TileView {
+    for t[i] in tiles: TileView {
         t: t;
+        hot: i == hov;
+        vpad: vpad;
+        slot-w: slot-w;
+        ind-button: ind-button;
+        hover-button: hover-button && !magnify;
         top: top;
         bar-y: bar-y;
         bar-h: bar-h;
@@ -165,8 +187,8 @@ export component DockUi inherits Window {
         width: min(label-text.preferred-width + 18px, 320px);
         height: 24px;
         x: clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);
-        y: top ? bar-y + 12px + h.size + 8px : bar-y + bar-h - 12px - h.size - 8px - self.height;
-        opacity: hov >= 0 ? 1 : 0;
+        y: top ? bar-y + vpad + h.size + 8px : bar-y + bar-h - vpad - h.size - 8px - self.height;
+        opacity: hov >= 0 && hover-label ? 1 : 0;
         // Hidden = not visited: its text isn't re-measured on every frame of the magnifier.
         visible: self.opacity > 0;
         animate opacity {
@@ -191,22 +213,48 @@ export component DockUi inherits Window {
     // P4: tray row.
     TrayRow {
         visible: tray-slots.length > 0;
-        x: tray-x + (tray-mv ? row-dx : 0);
+        x: tray-x + root.dx(tray-mv);
         y: tray-y;
         slots: tray-slots;
         hot: tray-hot;
         top: top;
+        button: hover-button;
+    }
+    // Show desktop (Windows 7): one glassy rectangle at the bar's end, lit while pointed at.
+    if sd-w > 0: Rectangle {
+        x: root.width - sd-w;
+        y: bar-y;
+        width: sd-w;
+        height: bar-h;
+        border-width: 1px;
+        border-color: #00000080;
+        background: sd-hot ? #ffffff40 : #ffffff14;
+        animate background { duration: 150ms; }
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-width: 1px;
+            border-color: sd-hot ? #ffffff80 : #ffffff40;
+        }
     }
     // P5: widget cards and the separators between them (inside the bar, the tray row or their bubbles).
+    // Moved widgets (and the lines between them) glide to their new place; the magnifier's
+    // push (`dx`) stays instant.
     for sx in wseps: Rectangle {
-        x: sx.x + (sx.mv ? row-dx : 0);
+        property <length> ax: sx.x;
+        animate ax { duration: 220ms; easing: ease-out; }
+        x: ax + root.dx(sx.mv);
         y: bar-y + bar-h / 4;
         width: 1px;
         height: bar-h / 2;
         background: fg.with-alpha(0.22);
     }
     for d[i] in wdata: WidgetView {
-        x: wpos[i].x + (wpos[i].mv ? row-dx : 0);
+        property <length> ax: wpos[i].x;
+        animate ax { duration: 220ms; easing: ease-out; }
+        x: ax + root.dx(wpos[i].mv);
         y: bar-y;
         width: wpos[i].w;
         height: bar-h;
@@ -214,8 +262,9 @@ export component DockUi inherits Window {
         d: d;
         fg: fg;
         accent: accent;
-        icon: icon-size + 10px; // widgets::scale
+        icon: bar-h - 14px; // widgets::scale
         top: top;
         hot: i == whot;
+        button: hover-button;
     }
 }

@@ -11,8 +11,8 @@
 //!
 //! The dock's quick toggles (position, style, shape, magnification, the Start separator, a
 //! widget's place) are `Cmd::Set`: written to settings.json right away (`settings::update`), and
-//! the menu stays open with the switch / choice moving. The rest of a widget's card edits (order,
-//! join / leave, removal) open Settings (`Cmd::Settings`).
+//! the menu stays open with the switch / choice moving. A widget's group edits (order, join /
+//! leave, removal) are `Cmd::Set` too, but close the menu (its rows no longer fit).
 use crate::apps::Apps;
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{MenuChoice, MenuColors, MenuRow, MenuUi};
@@ -38,13 +38,17 @@ pub enum Cmd {
     Launch(String),
     /// Pin / unpin this app (state.json).
     TogglePin(String),
+    /// (app, name, pin): lumbak's Start menu pins (state.json).
+    StartPin(String, String, bool),
     Minimize(Vec<isize>),
     Close(Vec<isize>),
+    /// Windows' Start.
     Start,
-    /// The Settings process, on this section (and widget). Also every item that changes
-    /// settings.json until P7 wires it.
+    /// lumbak's own Start menu (start.rs); app.rs opens it.
+    Classic,
+    /// The Settings process, on this section (and widget).
     Settings(&'static str, Option<String>),
-    /// Change settings.json in place; the menu stays open.
+    /// Change settings.json in place; the menu stays open (unless `Edit::closes`).
     Set(Edit),
     Quit,
 }
@@ -54,11 +58,24 @@ pub enum Cmd {
 pub enum Edit {
     Position(Position),
     Style(&'static str),
-    FullWidth,
-    Spread,
+    /// (floating, full width): Centred (true, false), Full width (true, true), Attached (false, true).
+    Shape(bool, bool),
     Magnify,
     StartSeparator,
     Place(String, Place),
+    /// Widget group edits (src/lib/widgets/index.ts), by instance id.
+    Remove(String),
+    /// Join `.0` to `.1`'s group.
+    Join(String, String),
+    Leave(String),
+    /// Swap with the neighbour in its group: right (true) or left.
+    Move(String, bool),
+}
+
+/// A fresh group name (index.ts `joinCard`: `g` + the time; any unused name does).
+fn new_group() -> String {
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    format!("g{ms:x}")
 }
 
 impl Edit {
@@ -67,13 +84,58 @@ impl Edit {
             Edit::Position(p) => s.position = *p,
             // Like settings.ts `withStyle`: the preset's glass comes along.
             Edit::Style(k) => (s.style, s.glass) = ((*k).into(), Glass::preset(k)),
-            // One shape at a time (Dock.svelte's segmented control): turning one on turns the other off.
-            Edit::FullWidth => (s.full_width, s.spread) = (!s.full_width, false),
-            Edit::Spread => (s.spread, s.full_width) = (!s.spread, false),
+            // Spread is a Centred-only variant: the other two shapes turn it off.
+            Edit::Shape(f, fw) => {
+                (s.floating, s.full_width) = (*f, *fw);
+                s.spread &= *f && !*fw;
+            }
             Edit::Magnify => s.magnify ^= true,
             Edit::StartSeparator => s.start_separator ^= true,
             Edit::Place(id, p) => s.widgets.iter_mut().filter(|w| w.id == *id).for_each(|w| w.place = *p),
+            Edit::Remove(id) => s.widgets.retain(|w| w.id != *id),
+            // joinCard: to the end of the target's group (made if needed); the group keeps its spot.
+            Edit::Join(id, to) => {
+                let (Some(wi), Some(ti)) = (s.widgets.iter().position(|w| w.id == *id), s.widgets.iter().position(|w| w.id == *to)) else { return };
+                let old = card_key(&s.widgets[ti]);
+                let t = &s.widgets[ti];
+                let group = t.group.clone().filter(|g| t.place == Place::Bubble && !g.is_empty()).unwrap_or_else(new_group);
+                for i in [ti, wi] {
+                    (s.widgets[i].place, s.widgets[i].group) = (Place::Bubble, Some(group.clone()));
+                }
+                let new = card_key(&s.widgets[ti]);
+                s.bubble_order.iter_mut().filter(|k| **k == old).for_each(|k| *k = new.clone());
+                let w = s.widgets.remove(wi);
+                let at = s.widgets.iter().rposition(|x| x.group.as_ref() == Some(&group)).map_or(s.widgets.len(), |i| i + 1);
+                s.widgets.insert(at, w);
+            }
+            // leaveCard: a group of its own, right after the one it leaves.
+            Edit::Leave(id) => {
+                let Some(w) = s.widgets.iter_mut().find(|w| w.id == *id) else { return };
+                let old = card_key(w);
+                w.group = None;
+                let new = card_key(w);
+                s.bubble_order.retain(|k| *k != new);
+                if let Some(at) = s.bubble_order.iter().position(|k| *k == old) {
+                    s.bubble_order.insert(at + 1, new);
+                }
+            }
+            // A group's order is its widgets' order in the list.
+            Edit::Move(id, right) => {
+                let Some(w) = s.widgets.iter().find(|w| w.id == *id) else { return };
+                let key = card_key(w);
+                let group: Vec<usize> = (0..s.widgets.len()).filter(|&i| s.widgets[i].place == Place::Bubble && card_key(&s.widgets[i]) == key).collect();
+                let Some(a) = group.iter().position(|&i| s.widgets[i].id == *id) else { return };
+                let b = if *right { a + 1 } else { a.wrapping_sub(1) };
+                if let Some(&j) = group.get(b) {
+                    s.widgets.swap(group[a], j);
+                }
+            }
         }
+    }
+
+    /// Group edits change the menu's own rows: it closes instead of staying up.
+    fn closes(&self) -> bool {
+        matches!(self, Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..))
     }
 
     /// Whether this item reads as on (checked switch, picked choice, ticked style) in `s`.
@@ -81,11 +143,12 @@ impl Edit {
         match self {
             Edit::Position(p) => s.position == *p,
             Edit::Style(k) => s.style == *k,
-            Edit::FullWidth => s.full_width,
-            Edit::Spread => s.spread,
+            // Attached is attached whatever full_width says.
+            Edit::Shape(f, fw) => s.floating == *f && (!*f || s.full_width == *fw),
             Edit::Magnify => s.magnify,
             Edit::StartSeparator => s.start_separator,
             Edit::Place(id, p) => s.widgets.iter().any(|w| w.id == *id && w.place == *p),
+            Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..) => false,
         }
     }
 }
@@ -103,9 +166,11 @@ impl Cmd {
                     return true;
                 }
             }
+            Cmd::StartPin(a, n, on) => lumbak_core::shell::startdata::set_start_pin(&a, &n, on),
             Cmd::Minimize(w) => w.into_iter().for_each(core::minimize),
             Cmd::Close(w) => w.into_iter().for_each(core::close_window),
             Cmd::Start => apps.start_click(),
+            Cmd::Classic => {}
             Cmd::Settings(section, widget) => crate::app::open_settings(section, widget.as_deref()),
             Cmd::Set(e) => {
                 if let Err(err) = cfg::update(|s| e.apply(s)) {
@@ -154,7 +219,7 @@ fn switch(label: &str, icon: &'static str, on: bool, cmd: Cmd) -> Item {
 }
 
 /// menu.ts ICONS as path commands (circles and rects spelled out).
-mod icon {
+pub mod icon {
     pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
     pub const SETTINGS: &str = "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
     pub const SLIDERS: &str = "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12 M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M8 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
@@ -169,7 +234,6 @@ mod icon {
     pub const TRASH: &str = "M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13";
     pub const PALETTE: &str = "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.4-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.2-4-7.6-9-7.6z M6.5 11.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M9.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M14.5 8a1 1 0 1 0 2 0a1 1 0 1 0-2 0";
     pub const WIDTH: &str = "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4";
-    pub const SPREAD: &str = "M3 9h2a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z M10 9h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z M19 9h2a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z";
     pub const MAGNIFY: &str = "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M20 20l-4-4M11 8v6M8 11h6";
     pub const POWER: &str = "M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0";
     pub const GAUGE: &str = "M4 18a8 8 0 1 1 16 0M12 18l4-6";
@@ -230,6 +294,12 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     } else {
         row(t("Pin to the dock", "Fijar en el dock"), icon::PIN, Cmd::TogglePin(app.into()))
     });
+    // ponytail: reads state.json per menu open (tiny); a caller-passed flag if it ever shows.
+    m.push(if cfg::load_state().start_pins.iter().any(|k| k == app) {
+        row(t("Unpin from Start", "Quitar de Inicio"), icon::UNPIN, Cmd::StartPin(app.into(), name.into(), false))
+    } else {
+        row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(app.into(), name.into(), true))
+    });
     if n > 1 {
         m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
     }
@@ -245,19 +315,23 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
 pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
     let launch = |a: &str| Cmd::Launch(a.into());
-    let mut m = vec![
-        row(t("Open Start", "Abrir Inicio"), icon::WINDOWS, Cmd::Start),
+    let mut m = vec![row(t("Open Start", "Abrir Inicio"), icon::WINDOWS, if s.start_menu != "windows" { Cmd::Classic } else { Cmd::Start })];
+    if s.start_menu != "windows" {
+        m.push(row(t("Open Windows Start", "Abrir Inicio de Windows"), icon::WINDOWS, Cmd::Start));
+    }
+    m.extend([
         Item::Sep,
         row(t("Windows settings", "Configuración de Windows"), icon::SETTINGS, launch("ms-settings:")),
         row(t("Task Manager", "Administrador de tareas"), icon::GAUGE, launch("taskmgr.exe")),
         row(t("File Explorer", "Explorador de archivos"), icon::FOLDER, launch("explorer.exe")),
         row(t("Run…", "Ejecutar…"), icon::RUN, launch(RUN)),
         Item::Sep,
-    ];
-    if !s.split_start {
+    ]);
+    // Only a centred dock splits Start off (dock.rs `configure`).
+    if !(s.split_start && s.floating && !s.full_width) {
         m.push(switch(t("Separator after Start", "Separador tras Inicio"), "", s.start_separator, Cmd::Set(Edit::StartSeparator)));
     }
-    m.push(row(t("Customize this button…", "Personalizar este botón…"), icon::SLIDERS, Cmd::Settings("dock", None)));
+    m.push(row(t("Customize this button…", "Personalizar este botón…"), icon::SLIDERS, Cmd::Settings("start", None)));
     m
 }
 
@@ -266,12 +340,20 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
     let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
     let look = || Cmd::Settings("look", None);
     let dock = || Cmd::Settings("dock", None);
-    let styles = [("glass", "Liquid Glass"), ("clear", "Clear"), ("frosted", "Frosted"), ("midnight", "Midnight"), ("black", "Black"), ("white", "White")];
+    let styles = [
+        ("glass", t("Liquid Glass", "Cristal líquido")),
+        ("clear", t("Clear", "Transparente")),
+        ("frosted", t("Frosted", "Esmerilado")),
+        ("midnight", t("Midnight", "Medianoche")),
+        ("black", t("Black", "Negro")),
+        ("white", t("White", "Blanco")),
+    ];
+    // Dock.svelte's three shapes.
+    let shapes = [(true, false, t("Centred", "Centrada")), (true, true, t("Full width", "Ancho completo")), (false, true, t("Attached to the edge", "Pegada al borde"))];
     vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
-        row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, look()),
-        row(t("Customize the dock…", "Personalizar el dock…"), icon::SLIDERS, dock()),
+        row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
         row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
         Item::Sep,
         Item::Choices(vec![
@@ -283,9 +365,12 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
             cmd: None,
             ..entry(t("Style", "Estilo"), icon::PALETTE, look())
         }),
-        switch(t("Full width", "Ancho completo"), icon::WIDTH, s.full_width, Cmd::Set(Edit::FullWidth)),
-        switch(t("Spread out", "Separado"), icon::SPREAD, s.spread, Cmd::Set(Edit::Spread)),
-        switch(t("Magnification", "Lupa"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
+        Item::Row(Row {
+            sub: shapes.iter().map(|&(f, fw, name)| row(name, if Edit::Shape(f, fw).on(s) { icon::CHECK } else { "" }, Cmd::Set(Edit::Shape(f, fw)))).collect(),
+            cmd: None,
+            ..entry(t("Shape", "Forma"), icon::WIDTH, dock())
+        }),
+        switch(t("Magnification", "Efecto lupa"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
         Item::Sep,
         danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit),
     ]
@@ -303,8 +388,6 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         let d = widget_def(&w.kind);
         if es { d.1 } else { d.0 }
     };
-    // ponytail: card order, join / leave and removal open Settings; port joinCard / leaveCard
-    // (src/lib/widgets/index.ts) to Edit if they should apply in place too.
     let edit = || Cmd::Settings("widgets", Some(w.id.clone()));
     let card = card_of(w);
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
@@ -318,14 +401,14 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     ];
     if card.len() > 1 {
         if at > 0 {
-            m.push(row(t("Move left in the card", "Mover a la izquierda"), "", edit()));
+            m.push(row(t("Move left in the group", "Mover a la izquierda"), "", Cmd::Set(Edit::Move(w.id.clone(), false))));
         }
         if at + 1 < card.len() {
-            m.push(row(t("Move right in the card", "Mover a la derecha"), "", edit()));
+            m.push(row(t("Move right in the group", "Mover a la derecha"), "", Cmd::Set(Edit::Move(w.id.clone(), true))));
         }
-        m.push(row(t("Take out of the card", "Sacar de la tarjeta"), icon::UNPIN, edit()));
+        m.push(row(t("Take out of the group", "Sacar del grupo"), icon::UNPIN, Cmd::Set(Edit::Leave(w.id.clone()))));
     }
-    // Every other card (or lone widget) this one could join.
+    // Every other group (or lone widget) this one could join.
     let mut targets: Vec<(String, &WidgetInstance)> = Vec::new();
     for x in s.widgets.iter().filter(known).filter(|x| !card.iter().any(|c| c.id == x.id)) {
         let k = if x.place == Place::Bubble { card_key(x) } else { x.id.clone() };
@@ -336,7 +419,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     }
     for (_, x) in targets {
         let names: Vec<&str> = card_of(x).into_iter().map(name).collect();
-        m.push(row(format!("{} {}", t("Join with", "Juntar con"), names.join(" + ")), icon::PLUS, edit()));
+        m.push(row(format!("{} {}", t("Join with", "Juntar con"), names.join(" + ")), icon::PLUS, Cmd::Set(Edit::Join(w.id.clone(), x.id.clone()))));
     }
     // (Tauri shows two separators in a row when there is nothing between them; one is enough.)
     if !matches!(m.last(), Some(Item::Sep)) {
@@ -345,7 +428,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     m.extend([
         row(t("Add widget…", "Añadir widget…"), icon::PLUS, Cmd::Settings("widgets", None)),
         Item::Sep,
-        danger(t("Remove widget", "Quitar widget"), icon::TRASH, edit()),
+        danger(t("Remove widget", "Quitar widget"), icon::TRASH, Cmd::Set(Edit::Remove(w.id.clone()))),
     ]);
     m
 }
@@ -464,7 +547,7 @@ fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
     ModelRc::new(VecModel::from(v))
 }
 
-fn colors(light: bool, accent: Color) -> MenuColors {
+pub fn colors(light: bool, accent: Color) -> MenuColors {
     let a = |a: u8, v: u8| Color::from_argb_u8(a, v, v, v);
     // CSS color-mix(accent p%, base): premultiplied mix.
     let mix = |p: f32, base_a: f32, base: f32| {
@@ -686,7 +769,7 @@ impl Menu {
         }
         o.sync();
         let dock = o.at.dock.clone();
-        if close || pick.as_ref().is_some_and(|c| !matches!(c, Cmd::Set(_))) {
+        if close || pick.as_ref().is_some_and(|c| !matches!(c, Cmd::Set(e) if !e.closes())) {
             // Closed before the command runs: what it opens (Start, a window) isn't covered or
             // disturbed by our window going away.
             self.close();
@@ -831,24 +914,44 @@ mod tests {
     #[test]
     fn items_per_menu() {
         let m = app_items(false, "a.exe", "A", Image::default(), false, &[]);
-        assert_eq!(labels(&m), ["A", "-", "Open", "Pin to the dock"]);
+        assert_eq!(labels(&m), ["A", "-", "Open", "Pin to the dock", "Pin to Start"]);
         let wins = [(1, "one".to_string()), (2, String::new())];
         let m = app_items(false, "a.exe", "A", Image::default(), true, &wins);
-        assert_eq!(labels(&m), ["A", "-", "one", "A", "-", "New window", "Unpin from the dock", "Minimize all", "-", "Close all windows"]);
-        assert!(matches!(&m[9], Item::Row(r) if r.danger && r.cmd == Some(Cmd::Close(vec![1, 2]))));
+        assert_eq!(labels(&m), ["A", "-", "one", "A", "-", "New window", "Unpin from the dock", "Pin to Start", "Minimize all", "-", "Close all windows"]);
+        assert!(matches!(&m[10],Item::Row(r) if r.danger && r.cmd == Some(Cmd::Close(vec![1, 2]))));
 
         let w = |id: &str, kind: &str, place, group: Option<&str>| WidgetInstance { id: id.into(), kind: kind.into(), place, group: group.map(Into::into), opts: Default::default() };
         let s = Settings { widgets: vec![w("a", "clock", Place::Bubble, Some("g")), w("b", "sound", Place::Bubble, Some("g")), w("c", "media", Place::Tray, None)], ..Default::default() };
         assert_eq!(
             labels(&widget_items(false, &s, "a")),
-            ["Clock", "-", "Configure widget…", "(choices)", "-", "Move right in the card", "Take out of the card", "Join with Now playing", "-", "Add widget…", "-", "Remove widget"]
+            ["Clock", "-", "Configure widget…", "(choices)", "-", "Move right in the group", "Take out of the group", "Join with Now playing", "-", "Add widget…", "-", "Remove widget"]
         );
         // Alone in the tray: it can join the card of the other two.
         assert!(labels(&widget_items(false, &s, "c")).contains(&"Join with Clock + Sound"));
         assert!(widget_items(false, &s, "nope").is_empty());
+        // Group edits (index.ts joinCard / leaveCard), applied in place.
+        let ids = |s: &Settings| s.widgets.iter().map(|w| format!("{}{}", w.id, w.group.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(" ");
+        let mut e = s.clone();
+        Edit::Move("a".into(), true).apply(&mut e);
+        assert_eq!(ids(&e), "bg ag c");
+        Edit::Join("c".into(), "a".into()).apply(&mut e);
+        assert_eq!((ids(&e).as_str(), e.widgets[2].place), ("bg ag cg", Place::Bubble));
+        e.bubble_order = vec!["g:g".into(), "main".into()];
+        Edit::Leave("b".into()).apply(&mut e);
+        assert_eq!((ids(&e).as_str(), e.bubble_order.join(" ")), ("b ag cg", "g:g w:b main".into()));
+        Edit::Remove("a".into()).apply(&mut e);
+        assert_eq!(ids(&e), "b cg");
+        // Shapes: Attached ignores full width; leaving Centred turns spread off.
+        let mut e = Settings { spread: true, ..Default::default() };
+        assert!(Edit::Shape(true, false).on(&e) && !Edit::Shape(false, true).on(&e));
+        Edit::Shape(false, true).apply(&mut e);
+        assert!(!e.spread && Edit::Shape(false, true).on(&Settings { floating: false, full_width: false, ..e.clone() }));
         // Split Start: no separator switch.
         let split = Settings { split_start: true, ..Default::default() };
         assert_eq!(start_items(false, &split).len() + 1, start_items(false, &Settings::default()).len());
+        // Our Start menu: "Open Start" opens it, plus a way to Windows' one.
+        let classic = start_items(false, &Settings { start_menu: "classic".into(), ..Default::default() });
+        assert!(matches!(&classic[..2], [Item::Row(a), Item::Row(b)] if a.cmd == Some(Cmd::Classic) && b.cmd == Some(Cmd::Start)));
     }
 
     #[test]
@@ -868,6 +971,6 @@ mod tests {
         assert_eq!(hit(&m, EDGE + 44.0 + 9.0 + 1.0), Some(2));
         assert_eq!(hit(&m, 1000.0), None);
         // Arrows move over the rows only, wrapping.
-        assert_eq!((step(&m, None, 1), step(&m, Some(3), 1), step(&m, Some(2), -1), step(&m, None, -1)), (Some(2), Some(2), Some(3), Some(3)));
+        assert_eq!((step(&m, None, 1), step(&m, Some(4), 1), step(&m, Some(2), -1), step(&m, None, -1)), (Some(2), Some(2), Some(4), Some(4)));
     }
 }

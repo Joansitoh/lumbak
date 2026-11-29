@@ -159,6 +159,8 @@ pub enum Msg {
     /// P6: a key went down (virtual-key code) / the window lost the activation. Only a window
     /// that took the focus (`Layered::take_focus`) ever gets these.
     Key(u32),
+    /// A typed character (WM_CHAR, UTF-16 unit; control chars too: Backspace comes as `Key`).
+    Char(u32),
     Deactivate,
 }
 
@@ -225,6 +227,7 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         // P6
         WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
+        WM_CHAR => push(h, Msg::Char(wp.0 as u32)),
         WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => push(h, Msg::Deactivate),
         WM_WINDOWPOSCHANGING => {
             // Windows shoves windows out of a freshly reserved appbar strip: stay home.
@@ -382,6 +385,15 @@ impl Layered {
 
     pub fn show(&self, on: bool) {
         unsafe { _ = ShowWindow(self.hwnd, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+        if on {
+            self.raise();
+        }
+    }
+
+    /// Back to the top of the topmost band. Windows sometimes leaves a normal window above it
+    /// (seen after an app left fullscreen): it then covers whatever the dock draws above its bar.
+    pub fn raise(&self) {
+        unsafe { _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
     }
 
     /* ---- P6 ---- */

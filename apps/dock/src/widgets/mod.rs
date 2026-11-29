@@ -101,6 +101,10 @@ pub struct WLay {
     /// Card key ("w:<id>" or "g:<group>"); bubble widgets with the same key share one bubble.
     pub card: String,
     pub w: f32,
+    /// Its place in the settings' list: the order the dock lays widgets out in. The registry's
+    /// own order stays put when widgets are reordered, so each keeps its Slint element and
+    /// glides to its new place (dock.slint) instead of jumping.
+    pub rank: usize,
 }
 
 /// Where a card is on screen, to anchor its popover.
@@ -117,7 +121,9 @@ pub struct Anchor {
 /// The size widgets scale from: the tile (icon + 10, dock.rs), so a card fills the bubble
 /// (tile + 14) like the Settings preview (iconSize = barHeight - 14). dock.slint passes the same.
 pub fn scale(s: &Settings) -> f32 {
-    s.icon_size + 10.0
+    // The bar's height minus 14 (lumbak's tile: the icon + 10), so a lower Windows 7 bar gets
+    // smaller widgets, not ones spilling out of it.
+    s.icon_size + 2.0 * crate::bar::dock::vpad(s) - 14.0
 }
 
 /// A WData from texts and numbers (the meaning of each is up to the type's view).
@@ -211,6 +217,8 @@ struct Entry {
     kind: SharedString,
     place: Place,
     card: String,
+    /// Index in the settings' list (`WLay::rank`).
+    rank: usize,
     /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab).
     pop: bool,
     w: Box<dyn Widget>,
@@ -260,21 +268,38 @@ impl Registry {
     pub fn sync(&mut self, s: &Settings) {
         self.close(); // slots may move
         self.accent = crate::apps::hex(&s.accent).unwrap_or(Color::from_rgb_u8(0x4f, 0x9d, 0xff));
-        let mut old = std::mem::take(&mut self.list);
-        for inst in &s.widgets {
-            let kept = old.iter().position(|e| e.id == inst.id).map(|i| old.swap_remove(i).w);
-            let fresh = kept.is_none();
-            if let Some(mut w) = kept.or_else(|| create(inst)) {
-                w.configure(inst, s);
-                if fresh {
-                    w.seen(self.seen != Some(false)); // a new one learns where things stand
-                }
-                let pop = inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false);
-                self.list.push(Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), pop, w });
+        // Kept widgets stay where they were in `list` (and in the model), new ones go last;
+        // the settings' order travels as `rank`.
+        let before: Vec<String> = self.list.iter().map(|e| e.id.clone()).collect();
+        let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.list).into_iter().map(Some).collect();
+        let mut add: Vec<Entry> = Vec::new();
+        let mut kept: Vec<(usize, Entry)> = Vec::new();
+        for (rank, inst) in s.widgets.iter().enumerate() {
+            let at = old.iter().position(|e| e.as_ref().is_some_and(|e| e.id == inst.id));
+            let prev = at.and_then(|i| old[i].take());
+            let fresh = prev.is_none();
+            let Some(mut w) = prev.map(|e| e.w).or_else(|| create(inst)) else { continue };
+            w.configure(inst, s);
+            if fresh {
+                w.seen(self.seen != Some(false)); // a new one learns where things stand
+            }
+            let pop = inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false);
+            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, w };
+            match at {
+                Some(i) => kept.push((i, e)),
+                None => add.push(e),
             }
         }
+        kept.sort_by_key(|(i, _)| *i);
+        self.list = kept.into_iter().map(|(_, e)| e).chain(add).collect();
         let rows: Vec<WData> = self.list.iter().map(|e| WData { kind: e.kind.clone(), ..e.w.view() }).collect();
-        self.data.set_vec(rows);
+        if self.list.iter().map(|e| &e.id).eq(before.iter()) {
+            for (i, r) in rows.into_iter().enumerate() {
+                self.data.set_row_data(i, r); // same elements: moved ones glide
+            }
+        } else {
+            self.data.set_vec(rows);
+        }
         self.relay();
     }
 
@@ -294,7 +319,7 @@ impl Registry {
     }
 
     fn relay(&mut self) {
-        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| d.w) }).collect();
+        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| d.w), rank: e.rank }).collect();
         if lay != self.lay {
             self.lay = lay;
             self.lay_new = true;
