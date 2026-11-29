@@ -10,6 +10,7 @@
   import Dock from "$lib/pages/Dock.svelte";
   import DockPreview from "$lib/pages/DockPreview.svelte";
   import General from "$lib/pages/General.svelte";
+  import UpdateCard from "$lib/pages/UpdateCard.svelte";
   import Icon from "$lib/pages/Icon.svelte";
   import Widgets from "$lib/pages/Widgets.svelte";
   import { cfg, focus, ms } from "$lib/pages/state.svelte";
@@ -80,6 +81,7 @@
         </button>
       {/each}
     </div>
+    <UpdateCard />
   </nav>
 
   <main bind:this={main}>
@@ -144,6 +146,8 @@
   }
 
   nav {
+    display: flex;
+    flex-direction: column;
     padding: 18px 10px;
     background: rgb(0 0 0 / 0.14);
     border-right: 1px solid var(--line);

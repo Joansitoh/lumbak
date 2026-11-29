@@ -163,6 +163,8 @@ pub fn run() {
             adapter::weather,
             adapter::autostart_get,
             adapter::autostart_set,
+            adapter::update_check,
+            adapter::update_install,
         ])
         .setup(|app| {
             lumbak_core::bus::set_sink(adapter::TauriSink(app.handle().clone()));

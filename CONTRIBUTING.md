@@ -1,31 +1,73 @@
 # Contributing to lumbak
 
-Thanks for wanting to help! lumbak is a Windows dock that can replace the taskbar: a native
-dock (Rust + [Slint](https://slint.dev)) and a separate Settings app (Tauri + SvelteKit).
-This guide covers how to set it up, how the code is laid out, and what a good pull request
-looks like.
+Thanks for your interest in lumbak! Bug reports, ideas, translations and code are all welcome.
+This guide explains how to report problems, how to get the project running, and what we look
+for in a pull request, so your time is well spent.
 
 By contributing you agree that your work is released under the project's [MIT License](LICENSE).
 
-## Before you start
+**Contents**
 
-- **Bugs**: open an issue with your Windows version, your monitor setup (count, scaling,
-  refresh rate), what you did, what you expected and what happened. Screenshots or a short
-  clip help a lot. If the taskbar stays hidden after a crash, run
-  `%LOCALAPPDATA%\lumbak\lumbak.exe --restore-taskbar`.
-- **Features or big changes**: open an issue first so we can agree on the approach before
-  you spend time on it. Small fixes can go straight to a pull request.
-- **Third-party apps misbehaving** (a tray icon's menu, a game, a launcher): check first
-  whether the same happens with the Windows taskbar. If it does, it is not lumbak.
+1. [Reporting bugs](#reporting-bugs)
+2. [Suggesting features](#suggesting-features)
+3. [Setting up](#setting-up)
+4. [How the code is organized](#how-the-code-is-organized)
+5. [Guidelines](#guidelines)
+6. [Pull requests](#pull-requests)
+7. [Use of AI](#use-of-ai)
+8. [Versions and releases](#versions-and-releases)
 
-## Setup
+## Reporting bugs
+
+Search the [issues](https://github.com/Joansitoh/lumbak/issues) first: someone may already have
+reported it. If so, add what's different about your case instead of a "+1" (use the 👍 reaction
+for that).
+
+A good report has:
+
+- **lumbak's version**: it's at the bottom of *Settings → General*.
+- **Windows version** (e.g. Windows 11 24H2) and **your monitors**: how many, their scaling and
+  refresh rate.
+- **Steps to reproduce**, what you expected and what happened instead.
+- **A screenshot or a short clip** for anything visual.
+- If it's a regression: the last version where it worked.
+
+Two quick checks before reporting:
+
+- **Is it lumbak?** If a third-party app misbehaves (a tray icon's menu, a game, a launcher),
+  see whether the same happens with the Windows taskbar. If it does, it's not a lumbak bug.
+- **Taskbar gone after a crash?** Run `%LOCALAPPDATA%\lumbak\lumbak.exe --restore-taskbar`
+  and include what happened before the crash in your report.
+
+## Suggesting features
+
+Open an issue that describes **the problem you want solved**, not only the solution you have
+in mind. That makes it easier to find the design that fits lumbak best.
+
+**Please discuss a feature in an issue before writing code for it.** Small fixes can go
+straight to a pull request, but new features, new widgets and larger changes need agreement on
+the approach first, so nobody's work gets turned down at review.
+
+Things we'll most likely decline:
+
+- Features that keep the CPU busy while nothing on screen changes.
+- Options that only make sense for a very small number of people.
+- A new dependency for something a few lines of code can do.
+- Large refactors or style-only rewrites that weren't discussed first.
+
+New to the project? Issues labeled
+[`good first issue`](https://github.com/Joansitoh/lumbak/labels/good%20first%20issue) and
+[`help wanted`](https://github.com/Joansitoh/lumbak/labels/help%20wanted) are good places to start.
+Leave a comment saying you're on it, so two people don't fix the same thing.
+
+## Setting up
 
 You need Windows 10 or 11 (x64) and:
 
 - [Rust](https://rustup.rs) stable with the MSVC toolchain
 - [Node.js](https://nodejs.org) LTS
 - The Tauri [Windows prerequisites](https://v2.tauri.app/start/prerequisites/#windows)
-  (Microsoft C++ Build Tools and WebView2, already present on Windows 11)
+  (Microsoft C++ Build Tools, and WebView2, which Windows 11 already has)
 
 ```sh
 git clone https://github.com/Joansitoh/lumbak.git
@@ -33,12 +75,32 @@ cd lumbak
 npm ci
 ```
 
-## Layout
+Every command runs from the repository root:
+
+| Command | What it does |
+| --- | --- |
+| `npm run dock` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. Uses the `quick` profile (release speed, no LTO), so a small change rebuilds in seconds. |
+| `npm run settings` | Runs the Settings app with hot reload. |
+| `npm run installer` | Builds the dock, then Settings, and writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
+| `npm run check` | Type-checks Settings and runs the Rust tests. CI runs it too. |
+
+Good to know:
+
+- **Shell mode.** Without `--dev-overlay` (`cargo run -p lumbak-dock --profile quick`) the dock
+  hides the taskbar, reserves the screen edge and hosts the tray icons. Only one shell-mode dock
+  can run at a time, so quit an installed lumbak first. Stop it with
+  `taskkill /IM lumbak-dock.exe` (without `/F`) so it gives the taskbar back.
+- **How the two apps talk.** The dock and Settings share `%APPDATA%\lumbak\settings.json`:
+  change an option in Settings and the running dock picks it up.
+- **Building Settings needs the dock.** Settings bundles `target/release/lumbak-dock.exe`, which
+  `npm run installer` builds first.
+
+## How the code is organized
 
 ```
 apps/
   dock/          the dock (Rust + Slint) → lumbak.exe
-    src/         main.rs, app.rs (the loop), platform/ (Win32 + rendering), bar/ (the dock
+    src/         main.rs, app.rs (the main loop), platform/ (Win32 + rendering), bar/ (the dock
                  window, magnifier, glass), apps/ (app icons), popups/ (menus, previews),
                  tray.rs, widgets/ (one file per widget)
     ui/          the .slint files, in the same folders
@@ -49,68 +111,82 @@ apps/
 crates/
   core/          lumbak-core, the backend both apps share (no UI): shell/ (windows, taskbar,
                  tray, run at startup), media/ (now playing, audio levels, volume),
-                 sources/ (AI usage, system stats, wallpaper, weather), bus, settings
+                 sources/ (AI usage, system stats, wallpaper, weather), update (new versions),
+                 bus, settings
 installer/       the NSIS template, hooks and sidebar image
-docs/            architecture.md (how it all works, how to add a widget), installer.md
+docs/            architecture.md, installer.md
 assets/          logo, promo video sources
 ```
 
-The Rust crates form one Cargo workspace (one `Cargo.lock`, one `target/`) and npm has one
-workspace (`apps/settings`), so every command runs from the repository root. The deep dive,
-including **how to add a widget**, is in [docs/architecture.md](docs/architecture.md) (Spanish).
+The Rust crates are one Cargo workspace (one `Cargo.lock`, one `target/`), and npm has one
+workspace (`apps/settings`). [docs/architecture.md](docs/architecture.md) (in Spanish) explains
+how everything fits together, including **how to add a widget**.
 
-## Running it
+## Guidelines
 
-| Command | What it does |
-| --- | --- |
-| `npm run dock` | Builds the dock with the `quick` profile (release speed, no LTO: a small change rebuilds in seconds) and runs it with `--dev-overlay`, which leaves your taskbar alone. |
-| `npm run settings` | Runs Settings with hot reload: interface changes show up instantly. |
-| `npm run installer` | Builds the dock in release mode, then Settings, and writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
-| `npm run check` | Type-checks Settings and runs the core and dock tests. |
+lumbak replaces a part of Windows that is always on screen, so it has to be light and never get
+in the way. These rules come from that:
 
-Without `--dev-overlay` (`cargo run -p lumbak-dock --profile quick`) the dock runs in shell
-mode: it hides the taskbar, reserves the screen edge and hosts the tray. Close it normally
-(`taskkill /IM lumbak-dock.exe`, without `/F`) so it can give the taskbar back. Only one
-shell-mode dock runs at a time, so quit an installed lumbak first.
-
-The dock and Settings talk through `%APPDATA%\lumbak\settings.json`: change an option in
-Settings and the running dock picks it up. Settings only compiles once
-`target/release/lumbak-dock.exe` exists (it bundles it), which `npm run installer` takes care of.
-
-## Before opening a pull request
-
-Run `npm run check` (what CI runs, besides building the installer).
-
-And keep to the project's rules:
-
-- **No polling** when the OS has an event for it. If there really is none, leave a
-  `ponytail:` comment that names the limit and the way out.
-- **Never block the dock's UI thread** (network, WinRT, big icon extraction). Use a worker
-  thread and come back with `slint::invoke_from_event_loop` or a bus `Event`.
-- **Idle means idle**: 0 % CPU when nothing moves, redraw only what changed and only while
-  something animates.
-- **Keep it small**: the shortest change that fixes the cause, no speculative abstractions,
-  no new dependency for what a few lines do.
-- **Settings and dock stay in sync**: a widget option lives in
-  `apps/settings/src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and is parsed again
-  in `apps/dock/src/widgets/<type>.rs`. Change both, and migrate old saves instead of breaking them.
-- **Both languages**: UI text has English and Spanish (the `i18n.ts` files in Settings; in the
-  dock, both strings side by side, picked by the `lang` setting).
+- **Idle means idle.** With nothing moving, lumbak should use 0 % CPU. Redraw only what changed,
+  and only while something animates.
+- **React to events, don't poll.** Use the OS notification when there is one. If there truly
+  isn't, poll as slowly as you can and leave a comment saying why and what would replace it.
+- **Never block the dock's UI thread** with network calls, WinRT calls or heavy icon work. Do it
+  on a worker thread and come back with `slint::invoke_from_event_loop` or a bus `Event`.
+- **Keep changes small and focused.** Fix the cause, not the symptom. Prefer what the standard
+  library, Windows or an existing dependency already provides.
+- **Keep Settings and the dock in sync.** A widget option is defined in
+  `apps/settings/src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and read again in
+  `apps/dock/src/widgets/<type>.rs`. Change both, and migrate old settings instead of breaking them.
+- **Every string in English and Spanish.** In Settings they live in the `i18n.ts` files; in the
+  dock, both strings sit side by side and the `lang` setting picks one.
 - **Test the logic you add** (parsing, layout, formatting) with a small unit test next to it.
-- **Visual changes**: attach before/after screenshots to the PR.
+- **Match the style around you**: naming, comment tone, how errors are handled.
 
-## Commits and pull requests
+## Pull requests
 
-- One topic per pull request. Branch from `main`.
-- Commit messages: a short summary line in the imperative ("Tray: send WM_CONTEXTMENU to
-  old-style icons"), a blank line, then *why*, with what you measured or tried by hand when
-  it matters.
-- CI builds the installer for every pull request. Download it from the run's artifacts to try
-  the change on a real install.
-- Be kind and assume good intent, in issues and in reviews.
+1. Branch from `main`, and keep each pull request about **one thing**.
+2. Run `npm run check`, and try your change by hand: in the dock with `npm run dock`, in
+   Settings with `npm run settings`.
+3. In the description, say **what** changed, **why**, and **how you tested it**. For visual
+   changes, add before/after screenshots or a short clip.
+4. Review your own diff before asking anyone else to.
 
-## Releases
+CI builds the installer for every pull request. You can download it from the run's artifacts
+and try the change on a real install.
 
-Maintainers tag `vX.Y.Z` on `main` (after bumping the version in `apps/settings/package.json`,
-`apps/settings/src-tauri/tauri.conf.json` and the `Cargo.toml` files). CI then publishes a GitHub Release
-with the installer attached.
+Commit messages: a short summary line in the imperative, with the area first
+(`Tray: send WM_CONTEXTMENU to old-style icons`), a blank line, then the *why*, including what
+you measured or tried when it matters.
+
+Opening a pull request doesn't guarantee it will be merged. Discussing it first in an issue
+gives it the best chance.
+
+## Use of AI
+
+You may use AI tools to help you write code, but **you are responsible for every line you
+submit** and must understand it well enough to explain it and change it during review.
+
+- Write pull request descriptions and review replies yourself. The reviewers are people and
+  want to hear from you. Using a translator is fine.
+- If you share AI-generated text (an analysis, a summary), put it in a quote block and say
+  that it is AI-generated.
+- Pull requests opened by autonomous agents with no human behind them will be closed.
+
+## Versions and releases
+
+- **Nightly builds.** Every push to `main` builds the installer and publishes it as a GitHub
+  pre-release tagged `v<major>.<minor>.<commits>`. The patch number is the commit count, so it
+  always goes up.
+- **Official releases** are nightlies a maintainer has tested: on GitHub, edit the release and
+  untick *Set as a pre-release*.
+- **Updates.** Settings checks GitHub Releases when it opens and shows an *Update available*
+  card in the sidebar. In *Settings → General* you choose between all updates (the default) and
+  official releases only.
+- To start a new `major.minor`, change the version in
+  `apps/settings/src-tauri/tauri.conf.json`. CI fills in the patch number.
+
+## Be kind
+
+Assume good intent, be patient with newcomers, and keep discussions about the work. Thank you
+for helping make lumbak better!

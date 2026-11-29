@@ -30,6 +30,8 @@ export type Settings = {
   startColor: string;
   /** "auto" follows Windows. */
   lang: "auto" | "en" | "es";
+  /** Updates offered: nightlies too, or official releases only. */
+  updates: "all" | "stable";
   widgets: WidgetInstance[];
   /** Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>". */
   bubbleOrder: string[];
@@ -62,6 +64,7 @@ export const DEFAULTS: Settings = {
   startImage: "",
   startColor: "auto",
   lang: "auto",
+  updates: "all",
   widgets: [],
   bubbleOrder: [],
   radius: 22,

@@ -47,13 +47,14 @@ every app's icon. Native, light and idle at 0 % CPU.
 
 ## Install
 
-1. Download `lumbak_<version>_x64-setup.exe` from the
-   [latest release](https://github.com/Joansitoh/lumbak/releases/latest). Each build of `main`
-   is also in the [Actions](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml)
-   artifacts.
+1. Download `lumbak_<version>_x64-setup.exe` from
+   [Releases](https://github.com/Joansitoh/lumbak/releases): the official releases, or a
+   nightly (marked *Pre-release*), built from every change to `main`.
 2. Run it. It installs for your user only, so it needs no admin rights. The installer isn't
    code-signed yet, so SmartScreen may warn you: choose *More info → Run anyway*.
 3. Open **Settings** from lumbak's tray icon, or by right-clicking the dock.
+4. Settings tells you when a new version is out and installs it in one click. In
+   *Settings → General* you choose whether you get nightlies too or only official releases.
 
 If lumbak is ever killed and the taskbar stays hidden, run
 `%LOCALAPPDATA%\lumbak\lumbak.exe --restore-taskbar`.

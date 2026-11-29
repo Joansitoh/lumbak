@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
   import { DEFAULTS } from "$lib/settings";
@@ -14,6 +15,10 @@
       () => (auto = on),
       () => invoke<boolean>("autostart_get").then((v) => (auto = v)),
     );
+
+  // tauri.conf.json's version; CI sets it per push (.github/workflows/build.yml).
+  let version = $state("");
+  getVersion().then((v) => (version = v));
 
   // Reset wipes widgets too: the first click arms it, a second one within 3 s confirms.
   let armed = $state(false);
@@ -37,6 +42,15 @@
       ]}
     />
   </Row>
+  <Row label={t("app.general.updates")} hint={t("app.general.updates.hint")}>
+    <Segmented
+      bind:value={cfg.updates}
+      options={[
+        { value: "all", label: t("app.general.updates.all") },
+        { value: "stable", label: t("app.general.updates.stable") },
+      ]}
+    />
+  </Row>
 </Group>
 
 <Group title={t("app.general.app")}>
@@ -55,7 +69,7 @@
   </Row>
 </Group>
 
-<p class="foot">lumbak 0.1.0</p>
+<p class="foot">lumbak {version}</p>
 
 <style>
   .foot {

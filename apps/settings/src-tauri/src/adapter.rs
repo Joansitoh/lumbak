@@ -4,6 +4,7 @@
 use lumbak_core::bus::{Event, Sink};
 use lumbak_core::media::{levels, now_playing, volume};
 use lumbak_core::secrets;
+use lumbak_core::update::{self, Update};
 use lumbak_core::shell::{apps, autostart};
 use lumbak_core::sources::{ai, system, weather};
 use tauri::async_runtime::spawn_blocking;
@@ -118,4 +119,18 @@ pub fn autostart_set(enabled: bool) -> Result<(), String> {
 /// Autostart runs the dock, installed next to us as lumbak.exe (P8), not this Settings exe.
 pub fn dock_exe() -> std::path::PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name("lumbak.exe")
+}
+
+/// A newer lumbak on GitHub than this build (`nightly`: pre-releases count too).
+#[tauri::command]
+pub async fn update_check(app: AppHandle, nightly: bool) -> Result<Option<Update>, String> {
+    let current = app.package_info().version.to_string();
+    spawn_blocking(move || update::check(&current, nightly)).await.map_err(|e| e.to_string())?
+}
+/// Download and start the installer, then exit: it replaces this exe and starts lumbak again.
+#[tauri::command]
+pub async fn update_install(app: AppHandle, url: String) -> Result<(), String> {
+    spawn_blocking(move || update::install(&url)).await.map_err(|e| e.to_string())??;
+    app.exit(0);
+    Ok(())
 }

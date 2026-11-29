@@ -7,10 +7,12 @@
 //! - [`sources`]: AI usage, system stats, wallpaper, weather
 //! - [`bus`], [`settings`], [`watch`], [`secrets`]: events, settings.json / state.json,
 //!   producer subscriptions, API keys
+//! - [`update`]: new versions from GitHub Releases
 pub mod bus;
 pub mod media;
 pub mod secrets;
 pub mod settings;
 pub mod shell;
 pub mod sources;
+pub mod update;
 pub mod watch;

@@ -131,6 +131,8 @@ pub struct Settings {
     pub start_color: String,
     /// "auto" (follows Windows) | "en" | "es".
     pub lang: String,
+    /// Updates offered in Settings: "all" (nightlies too) | "stable" (official releases only).
+    pub updates: String,
     pub widgets: Vec<WidgetInstance>,
     /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
     pub bubble_order: Vec<String>,
@@ -162,6 +164,7 @@ impl Default for Settings {
             start_image: String::new(),
             start_color: "auto".into(),
             lang: "auto".into(),
+            updates: "all".into(),
             widgets: Vec::new(),
             bubble_order: Vec::new(),
             radius: 22.0,
