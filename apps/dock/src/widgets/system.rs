@@ -9,7 +9,8 @@
 //! and unsubscribes when the docks hide (and in `Drop`); the sampler stops when nobody is left.
 //! Everything (positions, texts, spark paths) is computed once per sample in `build`; the view
 //! only draws, so nothing runs between samples.
-use super::{PopView, Widget, data, text_w};
+use super::{PopView, WIn, Widget, data, text_w};
+use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
@@ -17,6 +18,7 @@ use lumbak_core::sources::system::{Sample, SystemStats, system_unwatch, system_w
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::fmt::Write;
+use std::os::windows::process::CommandExt;
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
@@ -767,6 +769,14 @@ impl Widget for System {
             }
             _ => false,
         }
+    }
+
+    fn input(&mut self, ev: WIn) -> bool {
+        if let WIn::Up(Button::Left, ..) = ev {
+            // Through `start` (ShellExecute): taskmgr asks for elevation, which a plain spawn can't do.
+            _ = std::process::Command::new("cmd").args(["/C", "start", "", "taskmgr"]).creation_flags(0x0800_0000).spawn();
+        }
+        false
     }
 
     fn seen(&mut self, on: bool) {
