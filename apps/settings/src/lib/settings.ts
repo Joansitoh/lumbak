@@ -15,11 +15,23 @@ export type Settings = {
   magnifyScale: number; // 1.2 – 2
   position: "bottom" | "top";
   fullWidth: boolean;
+  /** Full width / attached bar: "left" puts Start and apps at the left edge, the tray at the right. */
+  align: "center" | "left";
+  floating: boolean; // a gap around the bar; off: flush with the screen edge like a taskbar
   spread: boolean; // full-width strip, bubbles pushed to the edges, the main bar centred on screen
   perMonitor: boolean; // each dock lists only the windows on its own monitor
+  monitors: "all" | "primary"; // which screens get a dock
   previews: boolean; // hovering an open app shows its windows' thumbnails
   previewDelay: number; // ms of hover before they show
   peek: boolean; // hovering a thumbnail shows that window full size
+  hoverLabel: boolean; // hovering a tile shows its name
+  /** Without the magnifier: a backdrop gliding between tiles, or the tile lit as a Windows 7 button. */
+  hoverStyle: "slide" | "button";
+  /** Open apps: dots under the icon, or a Windows 7 button frame. */
+  indicator: "dots" | "button";
+  showDesktop: boolean; // attached bar: a "show desktop" strip at its right end
+  /** Notification area: lumbak's look, or Windows 7's (its sizes and white panel). */
+  trayStyle: "modern" | "win7";
   splitStart: boolean; // the Start button in its own bubble
   startSeparator: boolean; // line between Start and the apps (when not split)
   splitTray: boolean; // tray icons + clock in their own bubble
@@ -28,9 +40,11 @@ export type Settings = {
   startImage: string;
   /** "auto" (dock text color), "accent" or a hex color; SVG icons only. */
   startColor: string;
+  /** What the Start button opens: Windows' Start or one of lumbak's own menus. */
+  startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10"; // win8/win10: not implemented yet
   /** "auto" follows Windows. */
   lang: "auto" | "en" | "es";
-  /** Updates offered: nightlies too, or official releases only. */
+  /** Updates offered: preview builds too, or stable releases only. */
   updates: "all" | "stable";
   widgets: WidgetInstance[];
   /** Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>". */
@@ -44,25 +58,35 @@ export type Settings = {
 /** The clock next to the tray is a regular clock widget, embedded there. */
 const trayClock = (): WidgetInstance => ({ ...newWidget("clock"), id: "clock-tray", place: "tray" });
 
+// Layout keys equal the "Dock" template (presets.ts), so a reset is that design.
 export const DEFAULTS: Settings = {
   style: "glass",
   glass: { ...STYLES.glass.glass },
-  iconSize: 24,
+  iconSize: 28,
   magnify: true,
   magnifyScale: 1.6,
   position: "bottom",
   fullWidth: false,
+  align: "center",
+  floating: true,
   spread: false,
   perMonitor: false,
+  monitors: "all",
   previews: true,
   previewDelay: 500,
   peek: true,
+  hoverLabel: true,
+  hoverStyle: "slide",
+  indicator: "dots",
+  showDesktop: false,
+  trayStyle: "modern",
   splitStart: false,
   startSeparator: true,
   splitTray: false,
   startIcon: "grid",
   startImage: "",
   startColor: "auto",
+  startMenu: "windows",
   lang: "auto",
   updates: "all",
   widgets: [],

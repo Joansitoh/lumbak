@@ -43,7 +43,7 @@
     }
   }
 
-  // Which providers the card shows (the popover has its own list in "On hover").
+  // Which providers the widget shows (the panel has its own list).
   const shownHere = (src: AiSource) => !opts.hide.includes(src);
   function setShown(src: AiSource, on: boolean) {
     const i = opts.hide.indexOf(src);
@@ -132,8 +132,10 @@
     />
   </Row>
   <Row label={t("ai.showPct")}><Switch bind:checked={opts.showPct} /></Row>
-  <Row label={t("ai.showLogo")}><Switch bind:checked={opts.showLogo} /></Row>
-  <Row label={t("ai.showNames")}><Switch bind:checked={opts.showNames} /></Row>
+  {#snippet more()}
+    <Row label={t("ai.showLogo")}><Switch bind:checked={opts.showLogo} /></Row>
+    <Row label={t("ai.showNames")}><Switch bind:checked={opts.showNames} /></Row>
+  {/snippet}
 </Group>
 
 <Group title={t("ai.reset")}>
@@ -160,12 +162,14 @@
       ]}
     />
   </Row>
-  <Row label={t("ai.warnAt")} disabled={opts.color !== "threshold"}>
-    <Slider bind:value={opts.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
-  </Row>
-  <Row label={t("ai.critAt")} disabled={opts.color !== "threshold"}>
-    <Slider bind:value={opts.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
-  </Row>
+  {#snippet more()}
+    <Row label={t("ai.warnAt")} disabled={opts.color !== "threshold"}>
+      <Slider bind:value={opts.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
+    </Row>
+    <Row label={t("ai.critAt")} disabled={opts.color !== "threshold"}>
+      <Slider bind:value={opts.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
+    </Row>
+  {/snippet}
 </Group>
 
 <style>

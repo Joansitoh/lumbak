@@ -80,15 +80,17 @@
       ]}
     />
   </Row>
-  <Row label={t("weather.decimals")}>
-    <Segmented
-      bind:value={opts.decimals}
-      options={[
-        { value: 0, label: "0" },
-        { value: 1, label: "1" },
-      ]}
-    />
-  </Row>
+  {#snippet more()}
+    <Row label={t("weather.decimals")}>
+      <Segmented
+        bind:value={opts.decimals}
+        options={[
+          { value: 0, label: "0" },
+          { value: 1, label: "1" },
+        ]}
+      />
+    </Row>
+  {/snippet}
 </Group>
 
 <style>

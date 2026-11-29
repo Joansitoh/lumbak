@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The hover popover's options only (`opts.hover`; widgets/sound.rs reads them).
+  // The panel's options only (`opts.hover`; widgets/sound.rs reads them).
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Slider, Switch } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -14,9 +14,11 @@
   <Row label={t("sound.pop.slider")}><Switch bind:checked={opts.hover.slider} /></Row>
   <Row label={t("sound.pop.value")} hint={t("sound.pop.masterHint")}><Switch bind:checked={opts.hover.value} /></Row>
   <Row label={t("sound.pop.wheel")}><Switch bind:checked={opts.hover.wheel} /></Row>
-  <Row label={t("sound.wheelStep")} disabled={!h.wheel}>
-    <Slider bind:value={opts.hover.wheelStep} min={1} max={20} step={1} format={(v) => `${v}%`} disabled={!h.wheel} />
-  </Row>
+  {#snippet more()}
+    <Row label={t("sound.wheelStep")} disabled={!h.wheel}>
+      <Slider bind:value={opts.hover.wheelStep} min={1} max={20} step={1} format={(v) => `${v}%`} disabled={!h.wheel} />
+    </Row>
+  {/snippet}
 </Group>
 
 <Group title={t("sound.pop.devices")}>
@@ -28,7 +30,9 @@
   <Row label={t("sound.pop.apps")}><Switch bind:checked={opts.hover.apps} /></Row>
   <Row label={t("sound.pop.appMute")} disabled={!h.apps}><Switch bind:checked={opts.hover.appMute} disabled={!h.apps} /></Row>
   <Row label={t("sound.pop.appValue")} disabled={!h.apps}><Switch bind:checked={opts.hover.appValue} disabled={!h.apps} /></Row>
-  <Row label={t("sound.pop.appsMax")} hint={t("sound.pop.appsMaxHint")} disabled={!h.apps}>
-    <Slider bind:value={opts.hover.appsMax} min={0} max={12} step={1} format={(v) => (v ? String(v) : t("sound.pop.all"))} disabled={!h.apps} />
-  </Row>
+  {#snippet more()}
+    <Row label={t("sound.pop.appsMax")} hint={t("sound.pop.appsMaxHint")} disabled={!h.apps}>
+      <Slider bind:value={opts.hover.appsMax} min={0} max={12} step={1} format={(v) => (v ? String(v) : t("sound.pop.all"))} disabled={!h.apps} />
+    </Row>
+  {/snippet}
 </Group>

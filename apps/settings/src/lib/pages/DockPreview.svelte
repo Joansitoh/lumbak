@@ -5,6 +5,10 @@
   import { cfg } from "./state.svelte";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
+  // On the tray page: the hidden-icons menu shown open over the arrow.
+  let { trayOpen = false }: { trayOpen?: boolean } = $props();
+  const TRAY = ["#5aa9ff", "#3fd68a", "#ff7a59"];
+
   const SCALE = 0.55;
   const APPS = ["#ff7a59, #e2425c", "#5aa9ff, #3a5bff", "#3fd68a, #129e6b", "#ffcf4a, #ff9b2e", "#c47dff, #7a4dff"];
   const RUNNING = [0, 1, 3];
@@ -23,7 +27,24 @@
   });
   const tile = $derived(Math.round(cfg.iconSize * SCALE));
   const startImg = $derived(startImage(cfg.startIcon, cfg.startImage));
+  // Bubbles (split Start / tray, spread) only exist on the centred shape.
+  const centred = $derived(cfg.floating && !cfg.fullWidth);
+  const splitStart = $derived(centred && cfg.splitStart);
+  const splitTray = $derived(centred && cfg.splitTray);
 </script>
+
+{#snippet tray()}
+  <span class="tray" class:w7={cfg.trayStyle === "win7"}>
+    <span class="ticons">
+      <span class="chev">
+        <svg viewBox="0 0 10 6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+        {#if trayOpen}<span class="tpanel"><b>{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i>{/each}</b>{#if cfg.trayStyle === "win7"}<u></u>{/if}</span>{/if}
+      </span>
+      {#each TRAY as c}<i style:background={c}></i>{/each}
+    </span>
+    9:41
+  </span>
+{/snippet}
 
 {#snippet start()}
   <span class="tile start">
@@ -35,24 +56,25 @@
 <div
   class="stage"
   class:top={cfg.position === "top"}
+  class:attached={!cfg.floating}
   style={glass}
   style:--tile="{tile}px"
   style:--r="{Math.min(cfg.radius * SCALE, tile / 2 + 5)}px"
   style:--mag={cfg.magnify ? cfg.magnifyScale : 1}
   aria-hidden="true"
 >
-  <div class="bar" class:full={cfg.fullWidth} class:spread={cfg.spread}>
-    {#if cfg.splitStart}<div class="bubble">{@render start()}</div>{/if}
+  <div class="bar" class:full={!centred} class:spread={centred && cfg.spread}>
+    {#if splitStart}<div class="bubble">{@render start()}</div>{/if}
     <div class="bubble main">
-      {#if !cfg.splitStart}{@render start()}{/if}
+      {#if !splitStart}{@render start()}{/if}
       {#each APPS as colors, i}
         <span class="tile" style:background="linear-gradient(135deg, {colors})">
           {#if RUNNING.includes(i)}<i class="dot"></i>{/if}
         </span>
       {/each}
-      {#if !cfg.splitTray}<span class="tray">9:41</span>{/if}
+      {#if !splitTray}{@render tray()}{/if}
     </div>
-    {#if cfg.splitTray}<div class="bubble"><span class="tray">9:41</span></div>{/if}
+    {#if splitTray}<div class="bubble">{@render tray()}</div>{/if}
   </div>
 </div>
 
@@ -76,6 +98,16 @@
   }
   .stage.top {
     justify-content: flex-start;
+  }
+  /* Attached taskbar: flush with the edge, square. */
+  .stage.attached {
+    padding: 10px 0 0;
+  }
+  .stage.attached.top {
+    padding: 0 0 10px;
+  }
+  .attached .bubble {
+    border-radius: 0;
   }
   .bar {
     display: flex;
@@ -167,9 +199,83 @@
     top: -4px;
   }
   .tray {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     padding: 0 6px;
     font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+  /* Tray icons before the clock: lumbak's 10 px apart, Windows 7's smaller and closer. */
+  .ticons {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .ticons > i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+  .w7 .ticons {
+    gap: 4px;
+  }
+  .w7 .ticons > i {
+    width: 7px;
+    height: 7px;
+    border-radius: 1px;
+  }
+  .chev {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 10px;
+    height: 10px;
+  }
+  .chev svg {
+    width: 8px;
+  }
+  .tpanel {
+    position: absolute;
+    right: -8px;
+    bottom: 18px;
+    padding: 5px;
+    border-radius: 7px;
+    background: #181a22f0;
+    border: 1px solid #ffffff22;
+  }
+  .tpanel b {
+    display: grid;
+    grid-template-columns: repeat(3, 8px);
+    gap: 5px;
+  }
+  .tpanel i {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  /* Windows 7's: white in a glass frame, the "Customize..." footer under a line. */
+  .w7 .tpanel {
+    padding: 0;
+    border-radius: 3px;
+    background: #fff;
+    border: 2px solid #8fb2d6;
+    outline: 1px solid #05121f;
+  }
+  .w7 .tpanel b {
+    gap: 4px;
+    padding: 5px;
+  }
+  .w7 .tpanel i {
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+  }
+  .w7 .tpanel u {
+    display: block;
+    height: 7px;
+    border-top: 1px solid #d6e0ec;
+    background: #f1f5fb;
   }
 </style>

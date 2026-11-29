@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The hover popover's options, all in `opts.hover` (widgets/ai.rs `pop_view` reads them). Nothing
-  // here touches the card.
+  // The panel's options, all in `opts.hover` (widgets/ai.rs `pop_view` reads them). Nothing
+  // here touches the widget.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { AiSource, SettingsProps } from "../types";
@@ -9,7 +9,7 @@
   let { opts }: SettingsProps<AiOpts> = $props();
   const h = $derived(opts.hover);
 
-  // The configured providers, once each; their visibility here is independent from the card's.
+  // The configured providers, once each; their visibility here is independent from the widget's.
   const providers = $derived([...new Set(opts.sources)] as AiSource[]);
   function setShown(src: AiSource, on: boolean) {
     const i = h.hide.indexOf(src);
@@ -51,13 +51,12 @@
   </Row>
   <Row label={t("ai.pop.bars")}><Switch bind:checked={h.bars} /></Row>
   <Row label={t("ai.showPct")}><Switch bind:checked={h.showPct} /></Row>
-  <Row label={t("ai.pop.errors")} hint={t("ai.pop.errorsHint")}><Switch bind:checked={h.errors} /></Row>
-</Group>
-
-<Group title={t("ai.pop.header")}>
-  <Row label={t("ai.showLogo")}><Switch bind:checked={h.showLogo} /></Row>
-  <Row label={t("ai.showNames")}><Switch bind:checked={h.showNames} /></Row>
-  <Row label={t("ai.pop.updated")} hint={t("ai.pop.updatedHint")}><Switch bind:checked={h.updated} /></Row>
+  {#snippet more()}
+    <Row label={t("ai.pop.errors")} hint={t("ai.pop.errorsHint")}><Switch bind:checked={h.errors} /></Row>
+    <Row label={t("ai.showLogo")}><Switch bind:checked={h.showLogo} /></Row>
+    <Row label={t("ai.showNames")}><Switch bind:checked={h.showNames} /></Row>
+    <Row label={t("ai.pop.updated")} hint={t("ai.pop.updatedHint")}><Switch bind:checked={h.updated} /></Row>
+  {/snippet}
 </Group>
 
 <Group title={t("ai.reset")}>
@@ -84,17 +83,21 @@
       ]}
     />
   </Row>
-  <Row label={t("ai.warnAt")} disabled={h.color !== "threshold"}>
-    <Slider bind:value={h.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
-  </Row>
-  <Row label={t("ai.critAt")} disabled={h.color !== "threshold"}>
-    <Slider bind:value={h.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
-  </Row>
+  {#snippet more()}
+    <Row label={t("ai.warnAt")} disabled={h.color !== "threshold"}>
+      <Slider bind:value={h.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
+    </Row>
+    <Row label={t("ai.critAt")} disabled={h.color !== "threshold"}>
+      <Slider bind:value={h.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
+    </Row>
+  {/snippet}
 </Group>
 
 <Group title={t("ai.pop.layout")}>
   <Row label={t("ai.pop.compact")} hint={t("ai.pop.compactHint")}><Switch bind:checked={h.compact} /></Row>
-  <Row label={t("ai.pop.width")}>
-    <Slider bind:value={h.width} min={180} max={360} step={10} format={(v) => `${v} px`} />
-  </Row>
+  {#snippet more()}
+    <Row label={t("ai.pop.width")}>
+      <Slider bind:value={h.width} min={180} max={360} step={10} format={(v) => `${v} px`} />
+    </Row>
+  {/snippet}
 </Group>

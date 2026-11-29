@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card in the dock: which metrics, how each one looks, units and colors.
+  // The widget in the dock: which metrics, how each one looks, units and colors.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch, Segmented, Slider, Select } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -31,21 +31,23 @@
     <Segmented bind:value={opts.format} options={fmtOpts as { value: Format; label: string }[]} />
   </Row>
   <Row label={t("system.labels")}><Switch bind:checked={opts.labels} /></Row>
-  <Row label={t("system.spacing")}>
-    <Segmented
-      bind:value={opts.spacing}
-      options={[
-        { value: "compact", label: t("system.compact") },
-        { value: "normal", label: t("system.normal") },
-        { value: "wide", label: t("system.wide") },
-      ]}
-    />
-  </Row>
-  {#if opts.format === "graph" || Object.values(opts.styles).includes("graph")}
-    <Row label={t("system.history")} hint={t("system.history.hint")}>
-      <Slider bind:value={opts.history} min={10} max={60} step={5} format={(v) => t("system.history.fmt", { s: v * 2 })} />
+  {#snippet more()}
+    <Row label={t("system.spacing")}>
+      <Segmented
+        bind:value={opts.spacing}
+        options={[
+          { value: "compact", label: t("system.compact") },
+          { value: "normal", label: t("system.normal") },
+          { value: "wide", label: t("system.wide") },
+        ]}
+      />
     </Row>
-  {/if}
+    {#if opts.format === "graph" || Object.values(opts.styles).includes("graph")}
+      <Row label={t("system.history")} hint={t("system.history.hint")}>
+        <Slider bind:value={opts.history} min={10} max={60} step={5} format={(v) => t("system.history.fmt", { s: v * 2 })} />
+      </Row>
+    {/if}
+  {/snippet}
 </Group>
 
 <Group title={t("system.perMetric")}>
@@ -61,22 +63,24 @@
 
 <Group title={t("system.units")}>
   <Row label={t("system.showUnits")} hint={t("system.showUnits.hint")}><Switch bind:checked={opts.units} /></Row>
-  <Row label={t("system.tempUnit")}>
-    <Segmented bind:value={opts.tempUnit} options={[{ value: "c", label: "°C" }, { value: "f", label: "°F" }]} />
-  </Row>
-  <Row label={t("system.netUnit")}>
-    <Segmented bind:value={opts.netUnit} options={[{ value: "bytes", label: t("system.bytes") }, { value: "bits", label: t("system.bits") }]} />
-  </Row>
-  <Row label={t("system.netDir")}>
-    <Segmented
-      bind:value={opts.netDir}
-      options={[
-        { value: "down", label: "↓" },
-        { value: "up", label: "↑" },
-        { value: "total", label: "↕" },
-      ]}
-    />
-  </Row>
+  {#snippet more()}
+    <Row label={t("system.tempUnit")}>
+      <Segmented bind:value={opts.tempUnit} options={[{ value: "c", label: "°C" }, { value: "f", label: "°F" }]} />
+    </Row>
+    <Row label={t("system.netUnit")}>
+      <Segmented bind:value={opts.netUnit} options={[{ value: "bytes", label: t("system.bytes") }, { value: "bits", label: t("system.bits") }]} />
+    </Row>
+    <Row label={t("system.netDir")}>
+      <Segmented
+        bind:value={opts.netDir}
+        options={[
+          { value: "down", label: "↓" },
+          { value: "up", label: "↑" },
+          { value: "total", label: "↕" },
+        ]}
+      />
+    </Row>
+  {/snippet}
 </Group>
 
 <LookGroup look={opts} title={t("system.colorsTitle")} />

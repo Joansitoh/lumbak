@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card's options (widgets/clock.rs `configure`); the hover's are in PopSettings.
+  // The widget's options (widgets/clock.rs `configure`); the panel's are in PopSettings.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch, Segmented, Select, Slider, TextField } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -78,21 +78,23 @@
       ]}
     />
   </Row>
-  <Row label={t("clock.weight")}>
-    <Segmented
-      bind:value={opts.weight}
-      options={[
-        { value: "normal", label: t("clock.normal") },
-        { value: "medium", label: t("clock.medium") },
-        { value: "bold", label: t("clock.bold") },
-      ]}
-    />
-  </Row>
-  <Row label={t("clock.size")}>
-    <Slider bind:value={opts.scale} min={0.8} max={1.5} step={0.05} format={(v) => Math.round(v * 100) + "%"} />
-  </Row>
-  <Row label={t("clock.highlight")}><Switch bind:checked={opts.highlight} /></Row>
-  <Row label={t("clock.click")} hint={t("clock.clickHint")}><Switch bind:checked={opts.click} /></Row>
+  {#snippet more()}
+    <Row label={t("clock.weight")}>
+      <Segmented
+        bind:value={opts.weight}
+        options={[
+          { value: "normal", label: t("clock.normal") },
+          { value: "medium", label: t("clock.medium") },
+          { value: "bold", label: t("clock.bold") },
+        ]}
+      />
+    </Row>
+    <Row label={t("clock.size")}>
+      <Slider bind:value={opts.scale} min={0.8} max={1.5} step={0.05} format={(v) => Math.round(v * 100) + "%"} />
+    </Row>
+    <Row label={t("clock.highlight")}><Switch bind:checked={opts.highlight} /></Row>
+    <Row label={t("clock.click")} hint={t("clock.clickHint")}><Switch bind:checked={opts.click} /></Row>
+  {/snippet}
 </Group>
 
 <Group title={t("clock.zoneTitle")}>

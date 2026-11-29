@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { STYLES, type StyleName } from "$lib/glass";
+  import { STYLES, type Glass, type StyleName } from "$lib/glass";
   import { t } from "$lib/i18n.svelte";
   import { withStyle } from "$lib/settings";
   import { Group, Row, Slider, ColorPicker } from "$lib/components";
-  import Icon from "./Icon.svelte";
+  import Card from "./Card.svelte";
   import { cfg } from "./state.svelte";
 
   const ACCENTS = ["#4f9dff", "#a970ff", "#ff5fa2", "#ff6b4a", "#ffb02e", "#3ecf6e", "#2ec4d6", "#9aa3b2"];
@@ -16,53 +16,33 @@
     black: "linear-gradient(135deg, #1a1a1c, #050506)",
     white: "linear-gradient(135deg, #ffffff, #e9ebf0)",
   };
-  // Glass sliders: [key, min, max, step, unit, has a hint]
+  // Glass sliders: [key, min, max, step, unit, has a hint]. refract / aberration / bevel stay in
+  // the settings file (old files load) but the native dock doesn't draw them, so no slider.
   const KNOBS = [
     ["tintAlpha", 0, 1, 0.01, "%", true],
     ["blur", 0, 6, 0.1, "", false],
-    ["sat", 0, 2, 0.05, "%", true],
-    ["refract", 0, 60, 1, "px", true],
-    ["aberration", 0, 12, 0.5, "px", true],
-    ["bevel", 2, 40, 1, "px", false],
+    ["sat", 0, 2, 0.05, "%", false],
     ["glow", 0, 1.5, 0.05, "%", true],
     ["edge", 0, 1, 0.02, "%", true],
   ] as const;
   const fmt = (unit: string) => (v: number) =>
     unit === "%" ? `${Math.round(v * 100)}%` : `${+v.toFixed(1)}${unit ? " " + unit : ""}`;
   const styles = Object.keys(STYLES) as StyleName[];
+
+  // Material chip, read off the glass itself.
+  const material = (g: Glass) => (g.tintAlpha >= 0.55 ? "solid" : g.tintAlpha < 0.02 ? "clear" : "glass");
+
 </script>
 
-<Group title={t("app.look.style")}>
-  <div class="styles">
+<Group title={cfg.style === "custom" ? `${t("app.look.style")} · ${t("app.look.custom")}` : t("app.look.style")} moreLabel={t("app.look.tune")}>
+  <div class="cards">
     {#each styles as s}
-      <button class="style" class:on={cfg.style === s} onclick={() => Object.assign(cfg, withStyle(cfg, s))}>
-        <span class="wall"><span class="mini" style:background={PREVIEW[s]}></span></span>
-        <span class="name">
-          {t(`app.style.${s}`)}
-          {#if cfg.style === s}<Icon name="check" size={14} stroke={2.4} />{/if}
-        </span>
-      </button>
+      <Card on={cfg.style === s} name={t(`app.style.${s}`)} onclick={() => Object.assign(cfg, withStyle(cfg, s))}>
+        <span class="mini" style:background={PREVIEW[s]}></span>
+        {#snippet tags()}<span class="tag">{t(`app.mat.${material(STYLES[s].glass)}`)}</span>{/snippet}
+      </Card>
     {/each}
   </div>
-</Group>
-
-<Group title={cfg.style === "custom" ? `${t("app.look.glass")} · ${t("app.look.custom")}` : t("app.look.glass")}>
-  <!-- Any input in here (sliders, color) turns the style into "custom". -->
-  <div oninput={() => (cfg.style = "custom")}>
-    <Row label={t("app.look.tint")} hint={t("app.look.glassHint")}>
-      <div class="swatch" style:background={cfg.glass.tint} title={t("app.look.tint")}>
-        <ColorPicker bind:value={cfg.glass.tint} />
-      </div>
-    </Row>
-    {#each KNOBS as [key, min, max, step, unit, hint]}
-      <Row label={t(`app.knob.${key}`)} hint={hint ? t(`app.knob.${key}.hint`) : undefined}>
-        <Slider bind:value={cfg.glass[key]} {min} {max} {step} format={fmt(unit)} />
-      </Row>
-    {/each}
-  </div>
-</Group>
-
-<Group>
   <Row label={t("app.look.accent")} hint={t("app.look.accentHint")}>
     <div class="accents" role="radiogroup">
       {#each ACCENTS as a}
@@ -81,54 +61,31 @@
       </div>
     </div>
   </Row>
+  {#snippet more()}
+    <!-- Any input in here (sliders, color) turns the style into "custom". -->
+    <div oninput={() => (cfg.style = "custom")}>
+      <p class="lead">{t("app.look.tuneHint")}</p>
+      <Row label={t("app.look.tint")}>
+        <div class="swatch" style:background={cfg.glass.tint} title={t("app.look.tint")}>
+          <ColorPicker bind:value={cfg.glass.tint} />
+        </div>
+      </Row>
+      {#each KNOBS as [key, min, max, step, unit, hint]}
+        <Row label={t(`app.knob.${key}`)} hint={hint ? t(`app.knob.${key}.hint`) : undefined}>
+          <Slider bind:value={cfg.glass[key]} {min} {max} {step} format={fmt(unit)} />
+        </Row>
+      {/each}
+    </div>
+  {/snippet}
 </Group>
 
 <style>
-  .styles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    gap: 10px;
-    padding: 12px;
-  }
-  .style {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 6px 6px 8px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: rgb(255 255 255 / 0.03);
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    transition:
-      border-color 0.15s ease-out,
-      background 0.15s ease-out,
-      box-shadow 0.2s ease-out,
-      translate 0.2s ease-out;
-  }
-  .style:hover {
-    background: rgb(255 255 255 / 0.07);
-    translate: 0 -1px;
-  }
-  .style.on {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-  .style:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  /* A tiny wallpaper with a tiny dock on it. */
-  .wall {
-    display: grid;
-    place-items: end center;
-    height: 58px;
-    border-radius: 8px;
-    background:
-      radial-gradient(circle at 30% 20%, #ff8a5c, transparent 55%),
-      radial-gradient(circle at 80% 70%, #5c7cff, transparent 50%),
-      #2b3350;
+  .lead {
+    margin: 0;
+    padding: 10px 16px 0;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-2);
   }
   .mini {
     width: 68%;
@@ -138,19 +95,6 @@
     border: 1px solid rgb(255 255 255 / 0.35);
     backdrop-filter: blur(4px);
     transition: scale 0.2s ease-out;
-  }
-  .style:hover .mini {
-    scale: 1.06;
-  }
-  .name {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    font-size: 12.5px;
-  }
-  .name :global(svg) {
-    color: var(--accent);
   }
 
   .accents {

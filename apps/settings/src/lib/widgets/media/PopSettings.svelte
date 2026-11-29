@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The hover card's options (widgets/media.rs `pop_view` reads them). Nothing here touches the card.
+  // The panel's options (widgets/media.rs `pop_view` reads them). Nothing here touches the widget.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch, Segmented, Slider, Select, ColorPicker } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -73,7 +73,26 @@
   {/if}
 </Group>
 
-<Group title={t("media.pop.grp.viz")}>
+{#snippet vizMore()}
+  <Row label={t("media.viz.bands")}><Slider bind:value={opts.hover.viz.bands} min={6} max={64} step={1} /></Row>
+  <Row label={t("media.viz.gain")} hint={t("media.viz.gain.hint")}>
+    <Slider bind:value={opts.hover.viz.gain} min={0.5} max={2.5} step={0.05} format={(x) => pct(x * 100)} />
+  </Row>
+  <Row label={t("media.viz.smooth")} hint={t("media.viz.smooth.hint")}>
+    <Slider bind:value={opts.hover.viz.smooth} min={0} max={1} step={0.05} format={(x) => pct(x * 100)} />
+  </Row>
+  <Row label={t("media.viz.fps")} hint={v.fps > 60 ? t("media.viz.fps.warn") : t("media.viz.fps.hint")}>
+    <Slider bind:value={opts.hover.viz.fps} min={10} max={120} step={5} warnFrom={60} format={(x) => `${x} fps`} />
+  </Row>
+  <Row label={t("media.pop.viz.height")}>
+    <Slider bind:value={opts.hover.viz.height} min={12} max={120} step={2} format={px} />
+  </Row>
+  <Row label={t("media.viz.opacity")}>
+    <Slider bind:value={opts.hover.viz.opacity} min={10} max={100} step={5} format={pct} />
+  </Row>
+{/snippet}
+
+<Group title={t("media.pop.grp.viz")} more={v.on ? vizMore : undefined}>
   <Row label={t("media.pop.viz.on")} hint={t("media.pop.viz.hint")}><Switch bind:checked={opts.hover.viz.on} /></Row>
   {#if v.on}
     <Row label={t("media.pop.viz.place")}>
@@ -112,22 +131,6 @@
         />
         {#if v.color === "custom"}<ColorPicker bind:value={opts.hover.viz.custom} />{/if}
       </div>
-    </Row>
-    <Row label={t("media.viz.bands")}><Slider bind:value={opts.hover.viz.bands} min={6} max={64} step={1} /></Row>
-    <Row label={t("media.viz.gain")} hint={t("media.viz.gain.hint")}>
-      <Slider bind:value={opts.hover.viz.gain} min={0.5} max={2.5} step={0.05} format={(x) => pct(x * 100)} />
-    </Row>
-    <Row label={t("media.viz.smooth")} hint={t("media.viz.smooth.hint")}>
-      <Slider bind:value={opts.hover.viz.smooth} min={0} max={1} step={0.05} format={(x) => pct(x * 100)} />
-    </Row>
-    <Row label={t("media.viz.fps")} hint={v.fps > 60 ? t("media.viz.fps.warn") : t("media.viz.fps.hint")}>
-      <Slider bind:value={opts.hover.viz.fps} min={10} max={120} step={5} warnFrom={60} format={(x) => `${x} fps`} />
-    </Row>
-    <Row label={t("media.pop.viz.height")}>
-      <Slider bind:value={opts.hover.viz.height} min={12} max={120} step={2} format={px} />
-    </Row>
-    <Row label={t("media.viz.opacity")}>
-      <Slider bind:value={opts.hover.viz.opacity} min={10} max={100} step={5} format={pct} />
     </Row>
   {/if}
 </Group>

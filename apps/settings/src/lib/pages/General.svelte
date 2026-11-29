@@ -2,7 +2,7 @@
   import { getVersion } from "@tauri-apps/api/app";
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
-  import { DEFAULTS } from "$lib/settings";
+  import { parseSettings } from "$lib/settings";
   import { Button, Group, Row, Segmented, Switch } from "$lib/components";
   import { cfg, checkUpdates, upd } from "./state.svelte";
 
@@ -24,7 +24,7 @@
     upd.checking
       ? t("app.general.checking")
       : !upd.done
-        ? t("app.general.check.hint")
+        ? t("app.general.updates.hint")
         : upd.failed
           ? t("app.general.checkFailed")
           : upd.found
@@ -37,7 +37,8 @@
   let timer: ReturnType<typeof setTimeout>;
   function reset() {
     clearTimeout(timer);
-    if (armed) Object.assign(cfg, structuredClone(DEFAULTS), { lang: cfg.lang });
+    // parseSettings(null) is a fresh install: the defaults plus the tray clock.
+    if (armed) Object.assign(cfg, parseSettings(null), { lang: cfg.lang });
     armed = !armed;
     if (armed) timer = setTimeout(() => (armed = false), 3000);
   }
@@ -54,21 +55,6 @@
       ]}
     />
   </Row>
-  <Row label={t("app.general.updates")} hint={t("app.general.updates.hint")}>
-    <Segmented
-      bind:value={cfg.updates}
-      options={[
-        { value: "all", label: t("app.general.updates.all") },
-        { value: "stable", label: t("app.general.updates.stable") },
-      ]}
-    />
-  </Row>
-  <Row label={t("app.general.check")} hint={checkHint}>
-    <Button disabled={upd.checking} onclick={checkUpdates}>{t("app.general.checkBtn")}</Button>
-  </Row>
-</Group>
-
-<Group title={t("app.general.app")}>
   <Row
     label={t("app.general.autostart")}
     hint={dev ? t("app.general.autostart.dev") : t("app.general.autostart.hint")}
@@ -76,6 +62,21 @@
   >
     <Switch bind:checked={() => auto, setAuto} disabled={dev} />
   </Row>
+  <Row label={t("app.general.updates")} hint={checkHint}>
+    <div class="upd">
+      <Segmented
+        bind:value={cfg.updates}
+        options={[
+          { value: "stable", label: t("app.general.updates.stable") },
+          { value: "all", label: t("app.general.updates.all") },
+        ]}
+      />
+      <Button disabled={upd.checking} onclick={checkUpdates}>{t("app.general.checkBtn")}</Button>
+    </div>
+  </Row>
+</Group>
+
+<Group>
   <Row label={t("app.general.reset")} hint={armed ? t("app.general.resetSure") : t("app.general.reset.hint")}>
     <Button variant={armed ? "danger" : "default"} onclick={reset}>{t("app.general.resetBtn")}</Button>
   </Row>
@@ -87,6 +88,11 @@
 <p class="foot">lumbak {version}</p>
 
 <style>
+  .upd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .foot {
     margin: 22px 4px 0;
     font-size: 11.5px;

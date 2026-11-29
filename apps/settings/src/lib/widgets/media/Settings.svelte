@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The card (the view in the dock). The hover card's options are in PopSettings.
+  // The widget (the view in the dock). The panel's options are in PopSettings.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch, Segmented, Slider, Select, ColorPicker } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -102,7 +102,29 @@
   </Row>
 </Group>
 
-<Group title={t("media.viz")}>
+{#snippet vizMore()}
+  <Row label={t("media.viz.bands")}><Slider bind:value={opts.viz.bands} min={6} max={64} step={1} /></Row>
+  <Row label={t("media.viz.gain")} hint={t("media.viz.gain.hint")}>
+    <Slider bind:value={opts.viz.gain} min={0.5} max={2.5} step={0.05} format={(x) => pct(x * 100)} />
+  </Row>
+  <Row label={t("media.viz.smooth")} hint={t("media.viz.smooth.hint")}>
+    <Slider bind:value={opts.viz.smooth} min={0} max={1} step={0.05} format={(x) => pct(x * 100)} />
+  </Row>
+  <Row label={t("media.viz.fps")} hint={v.fps > 60 ? t("media.viz.fps.warn") : t("media.viz.fps.hint")}>
+    <Slider bind:value={opts.viz.fps} min={10} max={120} step={5} warnFrom={60} format={(x) => `${x} fps`} />
+  </Row>
+  <Row label={t("media.viz.width")} hint={vizWidthOff ?? undefined} disabled={!!vizWidthOff}>
+    <Slider bind:value={opts.viz.width} min={30} max={300} step={5} format={(x) => `${x} px`} />
+  </Row>
+  <Row label={t("media.viz.height")}>
+    <Slider bind:value={opts.viz.height} min={20} max={100} step={5} format={pct} />
+  </Row>
+  <Row label={t("media.viz.opacity")}>
+    <Slider bind:value={opts.viz.opacity} min={10} max={100} step={5} format={pct} />
+  </Row>
+{/snippet}
+
+<Group title={t("media.viz")} more={v.on ? vizMore : undefined}>
   <Row label={t("media.viz.on")} hint={t("media.viz.hint")}><Switch bind:checked={opts.viz.on} /></Row>
   {#if v.on}
     <Row label={t("media.viz.style")}>
@@ -142,25 +164,6 @@
         />
         {#if v.color === "custom"}<ColorPicker bind:value={opts.viz.custom} />{/if}
       </div>
-    </Row>
-    <Row label={t("media.viz.bands")}><Slider bind:value={opts.viz.bands} min={6} max={64} step={1} /></Row>
-    <Row label={t("media.viz.gain")} hint={t("media.viz.gain.hint")}>
-      <Slider bind:value={opts.viz.gain} min={0.5} max={2.5} step={0.05} format={(x) => pct(x * 100)} />
-    </Row>
-    <Row label={t("media.viz.smooth")} hint={t("media.viz.smooth.hint")}>
-      <Slider bind:value={opts.viz.smooth} min={0} max={1} step={0.05} format={(x) => pct(x * 100)} />
-    </Row>
-    <Row label={t("media.viz.fps")} hint={v.fps > 60 ? t("media.viz.fps.warn") : t("media.viz.fps.hint")}>
-      <Slider bind:value={opts.viz.fps} min={10} max={120} step={5} warnFrom={60} format={(x) => `${x} fps`} />
-    </Row>
-    <Row label={t("media.viz.width")} hint={vizWidthOff ?? undefined} disabled={!!vizWidthOff}>
-      <Slider bind:value={opts.viz.width} min={30} max={300} step={5} format={(x) => `${x} px`} />
-    </Row>
-    <Row label={t("media.viz.height")}>
-      <Slider bind:value={opts.viz.height} min={20} max={100} step={5} format={pct} />
-    </Row>
-    <Row label={t("media.viz.opacity")}>
-      <Slider bind:value={opts.viz.opacity} min={10} max={100} step={5} format={pct} />
     </Row>
   {/if}
 </Group>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The hover popover's options (widgets/weather.rs `parse` reads them from opts.hover).
+  // The panel's options (widgets/weather.rs `parse` reads them from opts.hover).
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -19,17 +19,19 @@
       ]}
     />
   </Row>
-  <Row label={t("weather.decimals")}>
-    <Segmented
-      bind:value={opts.hover.decimals}
-      options={[
-        { value: 0, label: "0" },
-        { value: 1, label: "1" },
-      ]}
-    />
-  </Row>
   <Row label={t("weather.cityOpt")}><Switch bind:checked={opts.hover.city} /></Row>
   <Row label={t("weather.pop.updated")}><Switch bind:checked={opts.hover.updated} /></Row>
+  {#snippet more()}
+    <Row label={t("weather.decimals")}>
+      <Segmented
+        bind:value={opts.hover.decimals}
+        options={[
+          { value: 0, label: "0" },
+          { value: 1, label: "1" },
+        ]}
+      />
+    </Row>
+  {/snippet}
 </Group>
 
 <Group title={t("weather.pop.current")}>

@@ -33,7 +33,7 @@
   <div class="card">
     <strong>{t("app.update.title")}</strong>
     <span>
-      lumbak {update.version}{#if update.nightly}<em>nightly</em>{/if}
+      lumbak {update.version}{#if update.nightly}<em>{t("app.update.preview")}</em>{/if}
     </span>
     {#if failed}<span class="err">{t("app.update.failed")}</span>{/if}
     <Button variant="accent" disabled={busy} onclick={install}>

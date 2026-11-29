@@ -99,6 +99,7 @@ fn from_local(local: &HashMap<String, String>) -> (Option<Settings>, Option<Dock
         tray_pins: strings("trayPins"),
         tray_order: strings("trayOrder"),
         chevron_at: local.get("chevronAt").and_then(|v| v.trim().parse::<f64>().ok()).map_or(-1, |n| n as i32),
+        ..Default::default()
     };
     (s, Some(st))
 }
