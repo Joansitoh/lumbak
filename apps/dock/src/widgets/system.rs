@@ -18,7 +18,6 @@ use lumbak_core::sources::system::{Sample, SystemStats, system_unwatch, system_w
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::fmt::Write;
-use std::os::windows::process::CommandExt;
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
@@ -773,8 +772,8 @@ impl Widget for System {
 
     fn input(&mut self, ev: WIn) -> bool {
         if let WIn::Up(Button::Left, ..) = ev {
-            // Through `start` (ShellExecute): taskmgr asks for elevation, which a plain spawn can't do.
-            _ = std::process::Command::new("cmd").args(["/C", "start", "", "taskmgr"]).creation_flags(0x0800_0000).spawn();
+            // ShellExecute, not a spawn: taskmgr asks for elevation, which CreateProcess can't do.
+            lumbak_core::shell::apps::launch("taskmgr".into());
         }
         false
     }

@@ -13,7 +13,6 @@ use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::media::volume::{self, Sound};
 use serde_json::Value;
-use std::os::windows::process::CommandExt;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
@@ -407,8 +406,8 @@ impl Widget for SoundW {
                     1 => match self.o.click {
                         Click::Mute => self.mute(),
                         Click::Settings => {
-                            // The Windows volume mixer; no console window.
-                            _ = std::process::Command::new("cmd").args(["/C", "start", "", "ms-settings:apps-volume"]).creation_flags(0x0800_0000).spawn();
+                            // The Windows volume mixer.
+                            lumbak_core::shell::apps::launch("ms-settings:apps-volume".into());
                             false
                         }
                         Click::None => false,
