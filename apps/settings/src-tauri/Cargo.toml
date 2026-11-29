@@ -22,6 +22,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 lumbak-core = { path = "../../../crates/core" }
 tauri = { version = "2", features = [] }
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
 tauri-plugin-single-instance = "2"
 serde_json = "1"

@@ -5,6 +5,7 @@
   import { parseSettings } from "$lib/settings";
   import { Button, Group, Row, Segmented, Switch } from "$lib/components";
   import { cfg, checkUpdates, upd } from "./state.svelte";
+  import Backup from "./Backup.svelte";
 
   // Read from the registry, not the config: the real state of the Run value. Debug builds can't set it.
   const dev = import.meta.env.DEV;
@@ -75,6 +76,8 @@
     </div>
   </Row>
 </Group>
+
+<Backup />
 
 <Group>
   <Row label={t("app.general.reset")} hint={armed ? t("app.general.resetSure") : t("app.general.reset.hint")}>

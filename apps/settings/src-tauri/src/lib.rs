@@ -4,6 +4,7 @@
 //! switches section) instead. It reads and writes %APPDATA%\lumbak\settings.json, which the dock
 //! follows live.
 mod adapter;
+mod backup;
 
 use lumbak_core::settings::{self, DockState, Pin, Settings};
 use lumbak_core::media::levels;
@@ -166,6 +167,12 @@ pub fn run() {
             adapter::autostart_set,
             adapter::update_check,
             adapter::update_install,
+            backup::config_export,
+            backup::config_import,
+            backup::profiles_list,
+            backup::profile_save,
+            backup::profile_get,
+            backup::profile_delete,
         ])
         .setup(|app| {
             lumbak_core::bus::set_sink(adapter::TauriSink(app.handle().clone()));

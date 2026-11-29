@@ -5,8 +5,9 @@
   import { cfg } from "./state.svelte";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
-  // On the tray page: the hidden-icons menu shown open over the arrow.
-  let { trayOpen = false }: { trayOpen?: boolean } = $props();
+  // On the tray page: the hidden-icons menu shown open over the arrow. On the Start page: the
+  // chosen Start menu, open.
+  let { trayOpen = false, startOpen = false }: { trayOpen?: boolean; startOpen?: boolean } = $props();
   const TRAY = ["#5aa9ff", "#3fd68a", "#ff7a59"];
 
   const SCALE = 0.55;
@@ -50,6 +51,11 @@
   <span class="tile start">
     {#if startImg}<img src={startImg} alt="" />
     {:else}<svg viewBox="0 0 24 24" fill="currentColor" style:color={startColor(cfg.startColor, cfg.accent)}>{@html START_ICONS[cfg.startIcon as keyof typeof START_ICONS] ?? START_ICONS.grid}</svg>{/if}
+    {#if startOpen && cfg.startMenu === "classic"}
+      <span class="smenu classic"><span class="l">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><u></u>{/each}<s></s></span><span class="r"><em></em>{#each Array(5) as _}<u></u>{/each}<s></s></span></span>
+    {:else if startOpen && cfg.startMenu === "grid"}
+      <span class="smenu grid"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span>
+    {/if}
   </span>
 {/snippet}
 
@@ -61,8 +67,15 @@
   style:--tile="{tile}px"
   style:--r="{Math.min(cfg.radius * SCALE, tile / 2 + 5)}px"
   style:--mag={cfg.magnify ? cfg.magnifyScale : 1}
+  class:menu={startOpen}
   aria-hidden="true"
 >
+  {#if startOpen && cfg.startMenu === "full"}
+    <div class="smenu full"><u></u>{#each Array(18) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
+  {:else if startOpen && cfg.startMenu !== "classic" && cfg.startMenu !== "grid"}
+    <!-- Windows' own Start (and the menus not built yet): a centred Windows 11-like panel. -->
+    <div class="smenu sys"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
+  {/if}
   <div class="bar" class:full={!centred} class:spread={centred && cfg.spread}>
     {#if splitStart}<div class="bubble">{@render start()}</div>{/if}
     <div class="bubble main">
@@ -99,6 +112,157 @@
   .stage.top {
     justify-content: flex-start;
   }
+  /* Start page: taller, room for the open menu. */
+  .stage.menu {
+    height: 170px;
+  }
+  .smenu {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    box-sizing: border-box;
+    border-radius: 8px;
+    background: rgb(28 30 38 / 0.88);
+    border: 1px solid rgb(255 255 255 / 0.14);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+    backdrop-filter: blur(8px);
+  }
+  .smenu i {
+    border-radius: 3px;
+  }
+  .smenu u {
+    display: block;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.18);
+  }
+  /* Anchored to the Start button: opens above it (below on a top bar). */
+  .tile .smenu {
+    left: 0;
+    bottom: calc(100% + 10px);
+  }
+  .top .tile .smenu {
+    bottom: auto;
+    top: calc(100% + 10px);
+  }
+  .smenu.grid {
+    grid-template-columns: repeat(4, 14px);
+    gap: 7px;
+    padding: 9px;
+  }
+  .smenu.grid u {
+    grid-column: 1 / -1;
+    height: 7px;
+  }
+  .smenu.grid i {
+    width: 14px;
+    height: 14px;
+  }
+  /* Windows 7: white list with icons and lines | dark glass column, the picture on top. */
+  .smenu.classic {
+    grid-template-columns: 70px 40px;
+    width: 116px;
+    height: 112px;
+    padding: 3px;
+    border-radius: 6px;
+    background: linear-gradient(#5d8bbd, #1d3557);
+    border-color: #0a1a2e;
+  }
+  .classic .l {
+    display: grid;
+    grid-template-columns: 8px 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 5px 4px;
+    padding: 6px 5px;
+    border-radius: 3px;
+    background: #fff;
+  }
+  .classic .l i {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .classic .l u {
+    height: 3px;
+    background: rgb(0 0 0 / 0.25);
+  }
+  .classic .l s {
+    grid-column: 1 / -1;
+    height: 6px;
+    margin-top: auto;
+    border-radius: 2px;
+    background: #d8e3f0;
+  }
+  .classic .r {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 5px;
+  }
+  .classic .r em {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    background: radial-gradient(circle at 35% 30%, #fff, #7fb6e8 60%, #3a78b5);
+  }
+  .classic .r u {
+    width: 100%;
+    height: 3px;
+    background: rgb(255 255 255 / 0.55);
+  }
+  .classic .r s {
+    width: 18px;
+    height: 7px;
+    margin-top: auto;
+    border-radius: 2px;
+    background: #c9473d;
+  }
+  /* Windows 11-like: centred over the bar. */
+  .smenu.sys {
+    left: 50%;
+    bottom: 58px;
+    translate: -50% 0;
+    grid-template-columns: repeat(6, 14px);
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .top .smenu.sys {
+    bottom: auto;
+    top: 58px;
+  }
+  .smenu.sys u {
+    grid-column: 1 / -1;
+    height: 8px;
+    border-radius: 4px;
+  }
+  .smenu.sys i {
+    width: 14px;
+    height: 14px;
+  }
+  /* Full screen: the whole wallpaper, dimmed and blurred, apps in a grid. */
+  .smenu.full {
+    inset: 0;
+    grid-template-columns: repeat(9, 16px);
+    justify-content: center;
+    align-content: start;
+    gap: 10px 14px;
+    padding: 14px;
+    border: 0;
+    border-radius: 0;
+    background: rgb(10 12 20 / 0.45);
+    backdrop-filter: blur(10px);
+  }
+  .smenu.full u {
+    grid-column: 3 / 8;
+    height: 8px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+  }
+  .smenu.full i {
+    width: 16px;
+    height: 16px;
+  }
   /* Attached taskbar: flush with the edge, square. */
   .stage.attached {
     padding: 10px 0 0;
@@ -110,6 +274,8 @@
     border-radius: 0;
   }
   .bar {
+    position: relative;
+    z-index: 2; /* over a full-screen Start */
     display: flex;
     justify-content: center;
     gap: 6px;

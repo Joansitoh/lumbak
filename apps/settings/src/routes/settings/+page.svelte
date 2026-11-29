@@ -102,7 +102,7 @@
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",
     tray: "#tray.style tray.style.modern tray.style.win7",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.sec.dock widgets.sec.tray",
-    general: "#- general.language general.autostart general.updates general.reset general.quit",
+    general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.reset general.quit",
   };
   type Hit = { i: number; label: string; hint: string; group: string; page: string; n: number };
   const tr = (k: string) => (t(`app.${k}`) === `app.${k}` ? "" : t(`app.${k}`));
@@ -244,7 +244,7 @@
           <p>{t(`app.sub.${current.id}`)}</p>
         </header>
         {#if current.preview}
-          <div class="preview"><DockPreview trayOpen={current.id === "tray"} /></div>
+          <div class="preview"><DockPreview trayOpen={current.id === "tray"} startOpen={current.id === "start"} /></div>
         {/if}
         <current.Page />
       </div>
