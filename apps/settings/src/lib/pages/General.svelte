@@ -4,7 +4,7 @@
   import { t } from "$lib/i18n.svelte";
   import { DEFAULTS } from "$lib/settings";
   import { Button, Group, Row, Segmented, Switch } from "$lib/components";
-  import { cfg } from "./state.svelte";
+  import { cfg, checkUpdates, upd } from "./state.svelte";
 
   // Read from the registry, not the config: the real state of the Run value. Debug builds can't set it.
   const dev = import.meta.env.DEV;
@@ -19,6 +19,18 @@
   // tauri.conf.json's version; CI sets it per push (.github/workflows/build.yml).
   let version = $state("");
   getVersion().then((v) => (version = v));
+
+  const checkHint = $derived(
+    upd.checking
+      ? t("app.general.checking")
+      : !upd.done
+        ? t("app.general.check.hint")
+        : upd.failed
+          ? t("app.general.checkFailed")
+          : upd.found
+            ? t("app.general.found", { v: upd.found.version })
+            : t("app.general.upToDate", { v: version }),
+  );
 
   // Reset wipes widgets too: the first click arms it, a second one within 3 s confirms.
   let armed = $state(false);
@@ -50,6 +62,9 @@
         { value: "stable", label: t("app.general.updates.stable") },
       ]}
     />
+  </Row>
+  <Row label={t("app.general.check")} hint={checkHint}>
+    <Button disabled={upd.checking} onclick={checkUpdates}>{t("app.general.checkBtn")}</Button>
   </Row>
 </Group>
 

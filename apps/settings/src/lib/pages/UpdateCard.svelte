@@ -1,24 +1,20 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
   import { flushSettings } from "$lib/settings";
   import { Button } from "$lib/components";
-  import { cfg } from "./state.svelte";
+  import { cfg, checkUpdates, upd } from "./state.svelte";
 
-  type Update = { version: string; nightly: boolean; url: string };
-  let update = $state<Update | null>(null);
+  const update = $derived(upd.found);
   let busy = $state(false);
   let failed = $state(false);
 
-  // Asked when Settings opens and when the channel changes (General). Dev builds are always
-  // "0.2.0", so they skip it.
+  // Checked when Settings opens and when the channel changes; General also has a button for it.
+  // Dev builds are always "0.2.0", so they only check from that button.
   $effect(() => {
-    const nightly = cfg.updates !== "stable";
-    if (import.meta.env.DEV) return;
-    invoke<Update | null>("update_check", { nightly }).then(
-      (u) => nightly === (cfg.updates !== "stable") && (update = u),
-      () => (update = null),
-    );
+    void cfg.updates;
+    if (!import.meta.env.DEV) untrack(checkUpdates);
   });
 
   // The installer closes lumbak and starts it again; Settings exits once it's running.
