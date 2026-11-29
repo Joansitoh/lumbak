@@ -13,10 +13,5 @@ target/
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# promo video: keep the sources, not renders or caches
-/assets/promo/renders
-/assets/promo/.media
-/assets/promo/.thumbnails
-/assets/promo/.waveform-cache
-/assets/promo/.hyperframes
-/assets/promo/node_modules
+# promo video sources: local only (licensed music and images); the render is docs/media/promo.mp4
+/assets/promo/

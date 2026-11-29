@@ -115,7 +115,7 @@ crates/
                  bus, settings
 installer/       the NSIS template, hooks and sidebar image
 docs/            architecture.md, installer.md
-assets/          logo, promo video sources
+assets/          the app logo
 ```
 
 The Rust crates are one Cargo workspace (one `Cargo.lock`, one `target/`), and npm has one
