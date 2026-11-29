@@ -23,7 +23,7 @@ use windows::core::w;
 
 const EXE: &str = "lumbak-settings.exe";
 
-/// Open Settings (on `section`: "look" | "dock" | "widgets" | "general"). Non-blocking: launches
+/// Open Settings (on `section`: "look" | "dock" | "start" | "widgets" | "general"). Non-blocking: launches
 /// `lumbak-settings --settings [section]` and forgets it; an open Settings window just comes to
 /// the front (single instance on that side).
 pub fn open_settings(section: Option<&str>) {

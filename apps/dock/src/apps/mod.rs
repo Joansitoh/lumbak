@@ -163,7 +163,7 @@ impl Apps {
         }
         // "custom" without a usable image shows the logo, like startImage().
         let icon = if s.start_icon == "custom" && self.start.image.size().width == 0 { "lumbak" } else { &s.start_icon };
-        let sep = s.start_separator && !s.split_start;
+        let sep = s.start_separator && !(s.split_start && s.floating && !s.full_width); // only centred docks split Start off
         if new_image || icon != self.start.icon || color != self.start.color || accent != self.start.accent || sep != self.start.separator {
             self.start.icon = icon.into();
             (self.start.color, self.start.accent, self.start.separator) = (color, accent, sep);
@@ -359,6 +359,19 @@ impl Apps {
         }
         self.rebuild();
         self.save();
+    }
+
+    /// `app`'s icon from the tiles' cache, asked from the worker the first time (start.rs: only
+    /// for the rows on screen). Arrives through `take_icons` like a tile's.
+    // ponytail: cached for the session like the tiles' (~13 KB per app scrolled past).
+    pub fn icon(&mut self, app: &str) -> Image {
+        let k = intern(&mut self.meta, &mut self.next_id, app);
+        let m = self.meta.get_mut(&k).unwrap();
+        if !m.asked {
+            m.asked = true;
+            request(app, self.icon_px);
+        }
+        m.img.clone()
     }
 
     pub fn is_pinned(&self, app: &str) -> bool {

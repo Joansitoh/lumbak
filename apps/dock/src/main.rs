@@ -16,6 +16,7 @@
 
 mod app; // the loop: docks, events, frames
 mod apps; // app icons: the list, its tiles
+mod keyhook; // the Win key alone opens lumbak's Start menu
 mod bar; // the dock window per monitor, magnifier, glass
 mod platform; // Slint on bare Win32: layered windows, input, wake-ups
 mod popups; // context menus, window previews
