@@ -1,6 +1,7 @@
 // One tile of the main row: an app icon (placeholder until its icon arrives) with its window
 // dots, or the Start button. Geometry (x, size, lift, fade) is computed per frame in Rust.
 import { StartGlyph } from "start.slint";
+import { AeroButton } from "../aero.slint";
 
 export struct Tile {
     img: image,
@@ -20,6 +21,8 @@ export struct Tile {
     // Open windows (one dot each, up to 3); `active`: the dot of the window in front (-1: none).
     dots: int,
     active: int,
+    // The icon's colour: the glow of a hovered Windows 7 button.
+    glow: color,
 }
 
 export component TileView inherits Rectangle {
@@ -32,14 +35,39 @@ export component TileView inherits Rectangle {
     in property <string> start-icon;
     in property <image> start-image;
     in property <color> start-color;
+    // Windows 7 look: open apps framed as buttons (`indicator` "button", no dots), and / or the
+    // hovered tile lit as one (`hoverStyle` "button").
+    in property <bool> ind-button;
+    in property <bool> hover-button;
+    in property <bool> hot;
+    in property <length> vpad: 12px;
+    in property <length> slot-w;
+    // With stacked buttons the front one is narrower (5 px each, aero.slint): the icon stays
+    // centred on it, not on the whole slot.
+    property <length> sh: ind-button && t.kind == 0 ? min(t.dots - 1, 2) * 2.5px : 0;
 
-    x: t.x;
-    y: (top ? bar-y + 12px : bar-y + bar-h - 12px - t.size) + t.dy;
+    x: t.x - sh;
+    y: (top ? bar-y + vpad : bar-y + bar-h - vpad - t.size) + t.dy;
     width: t.size;
     height: t.size;
     opacity: t.a;
 
+    // The button fills the tile's slot (Windows 7: side by side) and the bar's height but its
+    // top 1 px and bottom 2 px; it rides with a dragged tile. With more windows it narrows and
+    // their buttons' edges stack out on its right, 4 px each (two at most).
+    if t.kind == 0 && (ind-button || hover-button): AeroButton {
+        property <length> w: max(slot-w, root.width + 12px);
+        x: (root.width - w) / 2 + sh;
+        y: bar-y + 1px - root.y + t.dy;
+        width: w;
+        height: bar-h - 3px;
+        rest: !ind-button || t.dots == 0 ? 0 : t.active >= 0 ? 2 : 1;
+        hot: hot && hover-button;
+        glow: t.glow;
+        stack: ind-button ? min(t.dots - 1, 2) : 0;
+    }
     if t.kind == 0 && t.img.width > 0: Image {
+        x: 0;
         width: 100%;
         height: 100%;
         source: t.img;
@@ -73,7 +101,7 @@ export component TileView inherits Rectangle {
     property <length> w2: (t.active == 2) ? 14px : 5px;
     animate w0, w1, w2 { duration: 200ms; }
     property <length> d0: (root.width - w0 - (t.dots > 1 ? w1 + 3px : 0) - (t.dots > 2 ? w2 + 3px : 0)) / 2;
-    if t.dots > 0: Rectangle {
+    if t.dots > 0 && !ind-button: Rectangle {
         x: d0;
         y: dot-y;
         width: w0;
@@ -82,7 +110,7 @@ export component TileView inherits Rectangle {
         background: (t.active == 0) ? accent : fg;
         opacity: (t.active == 0) ? 1 : 0.5;
     }
-    if t.dots > 1: Rectangle {
+    if t.dots > 1 && !ind-button: Rectangle {
         x: d0 + w0 + 3px;
         y: dot-y;
         width: w1;
@@ -91,7 +119,7 @@ export component TileView inherits Rectangle {
         background: (t.active == 1) ? accent : fg;
         opacity: (t.active == 1) ? 1 : 0.5;
     }
-    if t.dots > 2: Rectangle {
+    if t.dots > 2 && !ind-button: Rectangle {
         x: d0 + w0 + w1 + 6px;
         y: dot-y;
         width: w2;

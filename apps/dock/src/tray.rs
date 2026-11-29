@@ -18,6 +18,7 @@
 use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot};
+use lumbak_core::media::volume;
 use lumbak_core::settings::{load_state, save_state};
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
@@ -34,24 +35,61 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN,
 };
 
-// Logical px, same numbers as the CSS in +page.svelte.
-const PIN_W: f32 = 28.0;
-const CHEV_W: f32 = 26.0;
-const SLOT_GAP: f32 = 2.0;
-/// Logical px of a tray icon pinned on the bar and in the panel (each has its own resampled image).
-const PIN_ICON: f32 = 18.0;
-const PANEL_ICON: f32 = 20.0;
+/// Sizes of the row and the hidden-icons panel (setting `trayStyle`), logical px.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Look {
+    pin_w: f32,
+    chev_w: f32,
+    slot_gap: f32,
+    /// A tray icon pinned on the bar and in the panel (each has its own resampled image).
+    pin_icon: f32,
+    panel_icon: f32,
+    cols: usize,
+    cell: f32,
+    cell_gap: f32,
+    /// From the panel's edge to its grid.
+    pad: f32,
+    /// Below the grid: lumbak's tip line, Windows 7's "Customize..." footer and frame.
+    foot: f32,
+    win7: bool,
+}
+
+impl Look {
+    // lumbak's: the numbers of the old CSS in +page.svelte.
+    const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false };
+    // Windows 7's, measured on its screenshots: 16 px icons every 24 px, the chevron's button 20
+    // wide; the panel: a 6 px glass frame, 3 columns of 32 px cells 8 px in, a 42 px footer.
+    // ponytail: 3 columns always; Windows 7 widens the grid past some count (unmeasured).
+    const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true };
+
+    fn of(style: &str) -> Look {
+        if style == "win7" { Look::WIN7 } else { Look::MODERN }
+    }
+
+    /// The panel cell under logical (x, y), among `n` icons.
+    fn cell_at(&self, x: f32, y: f32, n: usize) -> Option<usize> {
+        let (x, y) = (x - self.pad, y - self.pad);
+        if x < 0.0 || y < 0.0 {
+            return None;
+        }
+        let step = self.cell + self.cell_gap;
+        let (c, r) = ((x / step) as usize, (y / step) as usize);
+        let i = r * self.cols + c;
+        (c < self.cols && x - c as f32 * step < self.cell && y - r as f32 * step < self.cell && i < n).then_some(i)
+    }
+
+    /// The panel's size for `n` icons.
+    fn panel(&self, n: usize) -> (f32, f32) {
+        let rows = n.div_ceil(self.cols);
+        let grid_h = if rows == 0 { 0.0 } else { rows as f32 * self.cell + (rows - 1) as f32 * self.cell_gap };
+        (2.0 * self.pad + self.cols as f32 * self.cell + (self.cols - 1) as f32 * self.cell_gap, self.pad + grid_h + self.foot)
+    }
+}
 /// The panel's open / close animation (tray.slint).
 const PANEL_ANIM: Duration = Duration::from_millis(150);
 const CHEV_ICON: f32 = 14.0;
-const COLS: usize = 4;
-const CELL: f32 = 38.0;
-const CELL_GAP: f32 = 4.0;
-const PANEL_PAD: f32 = 8.0;
 /// Space between the panel and the bar.
 const PANEL_GAP: f32 = 6.0;
-/// Tip line (margin + text) and the panel's bottom padding.
-const TIP_H: f32 = 22.0;
 const DRAG_PX: f32 = 6.0;
 const GHOST: f32 = 30.0;
 const DEFAULT_TIP: &str = "Arrastra un icono a la barra para fijarlo";
@@ -131,6 +169,9 @@ pub struct Tray {
     width: f32,
     sent: f32,
     chev: [Image; 2],
+    look: Look,
+    /// Windows 7's footer link, in the settings' language.
+    link: &'static str,
     panel: Option<Panel>,
     /// A closed panel still fading out, and since when.
     closing: Option<(Panel, Instant)>,
@@ -170,6 +211,8 @@ impl Tray {
             width: 0.0,
             sent: 0.0,
             chev: [chevron(false), chevron(true)],
+            look: Look::MODERN,
+            link: "Customize...",
             panel: None,
             closing: None,
             press: None,
@@ -196,6 +239,20 @@ impl Tray {
             self.sent = self.width;
             self.width
         })
+    }
+
+    /// Setting `trayStyle`: lumbak's look or Windows 7's (sizes here, the drawing in tray.slint).
+    pub fn set_style(&mut self, s: &lumbak_core::settings::Settings) {
+        self.link = if crate::popups::menu::spanish(&s.lang) { "Personalizar..." } else { "Customize..." };
+        let look = Look::of(&s.tray_style);
+        if look == self.look {
+            return;
+        }
+        self.look = look;
+        self.close();
+        self.items.clear(); // icons are resampled at the new sizes
+        self.on_changed();
+        self.build_row();
     }
 
     /// Give a dock the row's model.
@@ -228,7 +285,7 @@ impl Tray {
                         let px = (size * k).round() as u32;
                         Image::from_rgba8(crate::platform::resample::resize(&r.icon.px, r.icon.w, r.icon.h, px, px))
                     };
-                    (at(PANEL_ICON), at(PIN_ICON))
+                    (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
                 Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px }
             })
@@ -297,11 +354,11 @@ impl Tray {
         let mut x = 0.0;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
-            let w = if m == np { CHEV_W } else { PIN_W };
+            let w = if m == np { self.look.chev_w } else { self.look.pin_w };
             self.row.push(Slot { m, x, w });
-            x += w + SLOT_GAP;
+            x += w + self.look.slot_gap;
         }
-        self.width = if self.live { x - SLOT_GAP } else { 0.0 };
+        self.width = if self.live { x - self.look.slot_gap } else { 0.0 };
         self.sync_slots();
     }
 
@@ -317,7 +374,7 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot { img: it.pin.clone(), alt: Image::default(), x: s.x, w: s.w, size: PIN_ICON, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
+                        TraySlot { img: it.pin.clone(), alt: Image::default(), x: s.x, w: s.w, size: self.look.pin_icon, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
                     }
                     None => TraySlot { img: self.chev[0].clone(), alt: self.chev[1].clone(), x: s.x, w: s.w, size: CHEV_ICON, mono: true, ghost: false, active: self.panel.is_some() },
                 }
@@ -333,7 +390,8 @@ impl Tray {
     }
 
     fn slot_at(&self, x: f32) -> Option<&Slot> {
-        self.row.iter().find(|s| x >= s.x - SLOT_GAP / 2.0 && x < s.x + s.w + SLOT_GAP / 2.0)
+        let g = self.look.slot_gap / 2.0;
+        self.row.iter().find(|s| x >= s.x - g && x < s.x + s.w + g)
     }
 
     /* ---------------- input ---------------- */
@@ -377,6 +435,11 @@ impl Tray {
                 }
             }
             TrayWhat::Up(_) => {}
+            TrayWhat::Wheel(d) => {
+                if let Some(&i) = m.and_then(|m| self.pinned.get(m)) {
+                    wheel(&self.items[i].id, d);
+                }
+            }
         }
     }
 
@@ -389,7 +452,8 @@ impl Tray {
         let Some(p) = &mut self.panel else { return };
         let (k, base) = (p.ctx.scale, p.layer.pos);
         let screen = |x: i32, y: i32| POINT { x: base.x + x, y: base.y + y };
-        let cell = |x: i32, y: i32, n: usize| cell_at(x as f32 / k, y as f32 / k, n);
+        let lk = self.look;
+        let cell = |x: i32, y: i32, n: usize| lk.cell_at(x as f32 / k, y as f32 / k, n);
         match m {
             Msg::Move(x, y) => {
                 let hot = cell(x, y, p.list.len());
@@ -417,10 +481,20 @@ impl Tray {
                 }
             }
             Msg::Down(..) => self.dismiss_menu(),
+            // Windows 7's "Customize...": lumbak's own tray settings.
+            Msg::Up(Button::Left, _, y) if lk.win7 && self.press.is_none() && y as f32 / k >= p.layer.size.cy as f32 / k - lk.foot + 8.0 => {
+                self.close();
+                crate::settings_proc::open_settings(Some("tray"));
+            }
             Msg::Up(Button::Left, x, y) => self.release(screen(x, y)),
             Msg::Up(Button::Right, x, y) => {
                 if let Some(id) = cell(x, y, p.list.len()).map(|i| p.list[i].clone()) {
                     self.right_click(&id);
+                }
+            }
+            Msg::Wheel(d, x, y) => {
+                if let Some(id) = cell(x, y, p.list.len()).map(|i| &p.list[i]) {
+                    wheel(id, d);
                 }
             }
             _ => {}
@@ -501,9 +575,11 @@ impl Tray {
             // Dropped inside the panel: that is where it lands in the panel's order.
             if let Some(pn) = self.panel.as_ref().filter(|pn| inside(&pn.rect, p)) {
                 let cell = |j: usize| {
-                    let (c, r) = ((j % COLS) as f32, (j / COLS) as f32);
-                    let (l, t) = (pn.rect.left as f32 + (PANEL_PAD + c * (CELL + CELL_GAP)) * k, pn.rect.top as f32 + (PANEL_PAD + r * (CELL + CELL_GAP)) * k);
-                    (l, t, l + CELL * k, t + CELL * k)
+                    let lk = self.look;
+                    let (c, r) = ((j % lk.cols) as f32, (j / lk.cols) as f32);
+                    let step = lk.cell + lk.cell_gap;
+                    let (l, t) = (pn.rect.left as f32 + (lk.pad + c * step) * k, pn.rect.top as f32 + (lk.pad + r * step) * k);
+                    (l, t, l + lk.cell * k, t + lk.cell * k)
                 };
                 let others: Vec<(usize, &String)> = pn.list.iter().enumerate().filter(|(_, x)| **x != id).collect();
                 let (px, py) = (p.x as f32, p.y as f32);
@@ -597,6 +673,11 @@ impl Tray {
         let model = Rc::new(VecModel::default());
         ui.set_icons(model.clone().into());
         ui.set_tip(DEFAULT_TIP.into());
+        ui.set_win7(self.look.win7);
+        ui.set_link(self.link.into());
+        ui.set_cols(self.look.cols as i32);
+        ui.set_cell(self.look.cell);
+        ui.set_pad(self.look.pad);
         let layer = Layered::new(win);
         self.closing = None;
         self.panel = Some(Panel { ui, layer, model, list: self.panel_ids(), ctx, right, rect: RECT::default(), hot: None, fresh: true });
@@ -670,9 +751,7 @@ impl Tray {
     fn place_panel(&mut self) {
         let Some(p) = &mut self.panel else { return };
         let (k, ctx) = (p.ctx.scale, p.ctx);
-        let rows = p.list.len().div_ceil(COLS);
-        let grid_h = if rows == 0 { 0.0 } else { rows as f32 * CELL + (rows - 1) as f32 * CELL_GAP };
-        let (w, h) = (2.0 * PANEL_PAD + COLS as f32 * CELL + (COLS - 1) as f32 * CELL_GAP, 2.0 * PANEL_PAD + grid_h + TIP_H - PANEL_PAD);
+        let (w, h) = self.look.panel(p.list.len());
         let size = SIZE { cx: (w * k).round() as i32, cy: (h * k).round() as i32 };
         let edge = (8.0 * k) as i32; // the panel's right edge overhangs the chevron by 8 px
         let x = (p.right + edge - size.cx).clamp(ctx.mon.left + edge, (ctx.mon.right - size.cx - edge).max(ctx.mon.left));
@@ -683,18 +762,6 @@ impl Tray {
     }
 }
 
-/// The panel cell under logical (x, y), among `n` icons.
-fn cell_at(x: f32, y: f32, n: usize) -> Option<usize> {
-    let (x, y) = (x - PANEL_PAD, y - PANEL_PAD);
-    if x < 0.0 || y < 0.0 {
-        return None;
-    }
-    let step = CELL + CELL_GAP;
-    let (c, r) = ((x / step) as usize, (y / step) as usize);
-    let i = r * COLS + c;
-    (c < COLS && x - c as f32 * step < CELL && y - r as f32 * step < CELL && i < n).then_some(i)
-}
-
 fn inside(r: &RECT, p: POINT) -> bool {
     p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
 }
@@ -703,6 +770,23 @@ fn inside(r: &RECT, p: POINT) -> bool {
 /// a busy app).
 fn send(key: String, button: &'static str) {
     std::thread::spawn(move || core::tray_click(key, button.into()));
+}
+
+/// The system volume icon's GUID (Explorer's own, same on every locale).
+const VOLUME_ID: &str = "7820AE73-23E3-4229-82C1-E41CB67D5B9C";
+/// Per wheel notch, like the sound widget's default.
+const VOLUME_STEP: f32 = 0.04;
+
+/// Icons never get the wheel (Explorer does it for the taskbar): over the volume one, move the
+/// default output volume. Off the UI thread (COM).
+fn wheel(id: &str, d: i32) {
+    if d != 0 && id.eq_ignore_ascii_case(VOLUME_ID) {
+        std::thread::spawn(move || {
+            if let Some(s) = volume::sound_state(false) {
+                volume::sound_set("output".into(), None, Some(s.volume + VOLUME_STEP * d.signum() as f32), None);
+            }
+        });
+    }
 }
 
 fn ghost(img: Image, k: f32, at: POINT) -> Ghost {
@@ -782,11 +866,18 @@ mod tests {
 
     #[test]
     fn panel_cells() {
-        assert_eq!(cell_at(10.0, 10.0, 5), Some(0));
-        assert_eq!(cell_at(8.0 + 42.0 + 1.0, 9.0, 5), Some(1));
-        assert_eq!(cell_at(8.0 + 38.5, 9.0, 5), None); // the gap between cells
-        assert_eq!(cell_at(9.0, 8.0 + 42.0 + 1.0, 5), Some(4));
-        assert_eq!(cell_at(9.0, 8.0 + 42.0 + 1.0, 4), None); // no fifth icon
-        assert_eq!(cell_at(2.0, 2.0, 5), None); // padding
+        let m = Look::MODERN;
+        assert_eq!(m.cell_at(10.0, 10.0, 5), Some(0));
+        assert_eq!(m.cell_at(8.0 + 42.0 + 1.0, 9.0, 5), Some(1));
+        assert_eq!(m.cell_at(8.0 + 38.5, 9.0, 5), None); // the gap between cells
+        assert_eq!(m.cell_at(9.0, 8.0 + 42.0 + 1.0, 5), Some(4));
+        assert_eq!(m.cell_at(9.0, 8.0 + 42.0 + 1.0, 4), None); // no fifth icon
+        assert_eq!(m.cell_at(2.0, 2.0, 5), None); // padding
+        assert_eq!(m.panel(5), (180.0, 8.0 + 80.0 + 22.0));
+        // Windows 7's: 6 + 8 px in, 32 px cells, 3 columns; 6 + 8 + 96 + 8 + 6 wide.
+        let w = Look::WIN7;
+        assert_eq!(w.cell_at(14.0 + 33.0, 15.0, 5), Some(1));
+        assert_eq!(w.cell_at(15.0, 14.0 + 33.0, 5), Some(3));
+        assert_eq!(w.panel(4).0, 124.0);
     }
 }

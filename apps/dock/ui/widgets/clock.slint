@@ -12,6 +12,7 @@
 //              weekend column 1, weekend column 2 (-1: none), today colour 0xRRGGBB (-1: accent),
 //              zones shown, day progress 0..1, title shown (0/1)]
 import { WData } from "card.slint";
+import { AeroButton } from "../aero.slint";
 
 export component ClockView inherits Rectangle {
     in property <WData> d;
@@ -20,6 +21,7 @@ export component ClockView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    in property <bool> button;
     property <float> show: d.n[0];
     property <length> main-w: d.n[1] * 1px;
     property <length> sec-w: d.n[2] * 1px;
@@ -40,12 +42,19 @@ export component ClockView inherits Rectangle {
     property <length> sec-y: (root.height - lt - ld) / 2;
     property <length> sec-x: 10px + main-w + 12px;
     // The pill, inset from the bar's edges so the hover doesn't touch them.
-    Rectangle {
+    if !button: Rectangle {
         y: 6px;
         height: root.height - 12px;
         border-radius: 10px;
         background: hot && d.n[8] > 0 ? fg.with-alpha(0.12) : fg.with-alpha(0);
         animate background { duration: 150ms; }
+    }
+    // Windows 7: the clock is a taskbar button too, framed only while hovered.
+    if button: AeroButton {
+        y: 2px;
+        height: root.height - 4px;
+        rest: 0;
+        hot: hot && d.n[8] > 0;
     }
     // Main column: the time (or the date in its place), the date over / under it or beside it.
     Text {

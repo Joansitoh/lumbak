@@ -5,6 +5,8 @@
 // One slot of the bar row. `size` is the glyph's size; `mono`: tint it with the foreground
 // (the chevron is a white mask, `img` points up and `alt` down), app icons keep their colours.
 // `active`: the chevron while its panel is open.
+import { AeroButton } from "aero.slint";
+
 export struct TraySlot {
     img: image,
     alt: image,
@@ -23,6 +25,8 @@ export component TrayRow inherits Rectangle {
     // Dock on the top edge: the chevron points the other way.
     in property <bool> top;
     in property <color> fg: #ffffff;
+    // hoverStyle "button": the hovered icon sits in a small Windows 7 button.
+    in property <bool> button;
     height: 32px;
     for s[i] in slots: Rectangle {
         x: s.x;
@@ -30,8 +34,12 @@ export component TrayRow inherits Rectangle {
         height: 32px;
         border-radius: 8px;
         opacity: s.ghost ? 0.3 : 1;
-        background: (i == hot || s.active) ? fg.with-alpha(0.12) : transparent;
+        background: !button && (i == hot || s.active) ? fg.with-alpha(0.12) : transparent;
         animate x { duration: 180ms; easing: ease-out; }
+        if button: AeroButton {
+            rest: s.active ? 1 : 0;
+            hot: i == hot;
+        }
         Image {
             source: (s.mono && s.active != top) ? s.alt : s.img;
             width: s.size;
@@ -54,13 +62,22 @@ export component TrayPanel inherits Window {
     in property <[PanelIcon]> icons;
     in property <int> hot: -1;
     in property <string> tip;
+    // Grid (tray.rs `Look`): columns, cell size, offset from the panel's edge. Cells are 4 px
+    // apart in lumbak's look, side by side in Windows 7's.
+    in property <int> cols: 4;
+    in property <length> cell: 38px;
+    in property <length> pad: 8px;
+    property <length> step: win7 ? cell : cell + 4px;
+    // Windows 7's look: a white panel in a glass window frame, "Customize..." in its footer.
+    in property <bool> win7;
+    in property <string> link: "Customize...";
     // Opening / closing, as the Tauri panel's `transition:scale` (0.92 -> 1, fade, 140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
-    // card grows from its bottom-right corner while it fades in.
+    // card grows from its bottom-right corner while it fades in. Windows 7's only fades.
     in property <bool> open;
     property <float> t: open ? 1 : 0;
     animate t { duration: 140ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
-    Rectangle {
+    if !win7: Rectangle {
         property <float> s: 0.92 + 0.08 * t;
         width: root.width * s;
         height: root.height * s;
@@ -72,10 +89,10 @@ export component TrayPanel inherits Window {
         border-width: 1px;
         border-color: #ffffff1c;
         for ic[i] in icons: Rectangle {
-            x: 8px + Math.mod(i, 4) * 42px;
-            y: 8px + Math.floor(i / 4) * 42px;
-            width: 38px;
-            height: 38px;
+            x: pad + Math.mod(i, cols) * step;
+            y: pad + Math.floor(i / cols) * step;
+            width: cell;
+            height: cell;
             border-radius: 10px;
             opacity: ic.ghost ? 0.3 : 1;
             background: i == hot ? #ffffff1f : transparent;
@@ -83,8 +100,8 @@ export component TrayPanel inherits Window {
                 source: ic.img;
                 width: 20px;
                 height: 20px;
-                x: 9px;
-                y: 9px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
                 image-rendering: smooth;
             }
         }
@@ -96,6 +113,74 @@ export component TrayPanel inherits Window {
             color: #ffffffb3;
             font-size: 11.5px;
             overflow: elide;
+        }
+    }
+    // Measured on Windows 7: 1 px dark outline, a 4 px glass band (light at its edges, the
+    // glass's blue between), 1 px dark inner line; white inside, the footer #f1f5fb under a
+    // #d6e0ec line, its link #0366cc.
+    if win7: Rectangle {
+        opacity: t;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #05121f;
+        background: @linear-gradient(180deg, #a9c3e0f2 0%, #6f9bc6f2 50%, #8fb2d6f2 100%);
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: #dfe9f4;
+        }
+        Rectangle {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            border-width: 1px;
+            border-color: #193451;
+            background: #ffffff;
+            clip: true;
+            for ic[i] in icons: Rectangle {
+                x: pad - 6px + Math.mod(i, cols) * step;
+                y: pad - 6px + Math.floor(i / cols) * step;
+                width: cell;
+                height: cell;
+                border-radius: 3px;
+                opacity: ic.ghost ? 0.3 : 1;
+                // Explorer's hot item: a pale blue box.
+                border-width: i == hot ? 1px : 0;
+                border-color: #7da2ce;
+                background: i == hot ? @linear-gradient(180deg, #e8f2fd 0%, #c4ddfc 100%) : transparent;
+                Image {
+                    source: ic.img;
+                    width: 16px;
+                    height: 16px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    image-rendering: smooth;
+                }
+            }
+            Rectangle {
+                y: parent.height - 43px;
+                height: 1px;
+                background: #d6e0ec;
+            }
+            Rectangle {
+                y: parent.height - 42px;
+                height: 41px;
+                x: 1px;
+                width: parent.width - 2px;
+                background: #f1f5fb;
+                Text {
+                    text: link;
+                    color: #0366cc;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
         }
     }
 }

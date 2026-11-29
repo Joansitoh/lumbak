@@ -68,7 +68,7 @@ impl Tiles {
         let row = |i: usize, old: Option<Tile>| -> Tile {
             let (x, size, dy) = old.map_or((0.0, icon, 0.0), |o| (o.x, o.size, o.dy));
             match i.checked_sub(1).map(|i| &list[i]) {
-                None => Tile { img: Default::default(), name: "Inicio".into(), letter: "".into(), kind: 1, x, size, dy, a: 1.0, dots: 0, active: -1 },
+                None => Tile { img: Default::default(), name: "Inicio".into(), letter: "".into(), kind: 1, x, size, dy, a: 1.0, dots: 0, active: -1, glow: Default::default() },
                 Some(t) => Tile {
                     img: t.img.clone(),
                     name: (&*t.name).into(),
@@ -80,6 +80,7 @@ impl Tiles {
                     a: self.a[i],
                     dots: t.wins.len().min(3) as i32,
                     active: lit(t),
+                    glow: glow(&t.img),
                 },
             }
         };
@@ -251,4 +252,23 @@ mod tests {
         t.sync(vec![0, 2, 1], vec![1.0; 3], 50.0); // a drag swaps them: both glide
         assert_eq!((t.shift[1], t.shift[2]), (50.0, -50.0));
     }
+}
+
+/// Windows 7's hot-track colour: the icon's dominant hue, from its opaque pixels weighted by
+/// saturation (grey icons glow white), brought to full brightness.
+fn glow(img: &slint::Image) -> slint::Color {
+    let Some(px) = img.to_rgba8() else { return slint::Color::from_rgb_u8(255, 255, 255) };
+    let (mut r, mut g, mut b, mut w) = (0f32, 0f32, 0f32, 0f32);
+    for p in px.as_slice().iter().filter(|p| p.a > 128) {
+        let (pr, pg, pb) = (p.r as f32, p.g as f32, p.b as f32);
+        let sat = pr.max(pg).max(pb) - pr.min(pg).min(pb);
+        let k = sat * sat;
+        (r, g, b, w) = (r + pr * k, g + pg * k, b + pb * k, w + k);
+    }
+    if w < 1.0 {
+        return slint::Color::from_rgb_u8(255, 255, 255);
+    }
+    let (r, g, b) = (r / w, g / w, b / w);
+    let m = r.max(g).max(b).max(1.0);
+    slint::Color::from_rgb_u8((r * 255.0 / m) as u8, (g * 255.0 / m) as u8, (b * 255.0 / m) as u8)
 }

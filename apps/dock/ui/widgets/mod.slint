@@ -17,7 +17,8 @@ export component WidgetView inherits Rectangle {
     in property <length> icon; // the dock's icon size: scale with it
     in property <bool> top; // dock on the top edge
     in property <bool> hot; // the pointer is over this card
-    if d.kind == "clock": ClockView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    in property <bool> button; // hoverStyle "button": hover lights a Windows 7 button (clock)
+    if d.kind == "clock": ClockView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "media": MediaView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
     if d.kind == "sound": SoundView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
     if d.kind == "system": SystemView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
