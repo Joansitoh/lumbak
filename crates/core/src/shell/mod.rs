@@ -2,5 +2,6 @@
 //! (our own `Shell_TrayWnd`) and "run at startup".
 pub mod apps;
 pub mod autostart;
+pub mod startdata;
 pub mod taskbar;
 pub mod tray;

@@ -107,28 +107,49 @@ pub struct Settings {
     pub magnify_scale: f32,
     pub position: Position,
     pub full_width: bool,
+    /// Single-bar shapes (full width / attached): "center" | "left" (Start and apps from the left
+    /// edge, the tray stays at the right, like the Windows 10 taskbar). The pill ignores it.
+    pub align: String,
     /// Full-width strip, bubbles pushed to the edges, the main bar centred on screen.
     pub spread: bool,
     /// Each dock lists only the windows on its own monitor.
     pub per_monitor: bool,
+    /// Which monitors get a dock: "all" | "primary".
+    pub monitors: String,
     /// Hovering an open app shows its windows' thumbnails...
     pub previews: bool,
     /// ...after this many ms.
     pub preview_delay: f32,
     /// Hovering a thumbnail shows that window full size.
     pub peek: bool,
+    /// Hovering a tile shows its name above it.
+    pub hover_label: bool,
+    /// Without the magnifier, what marks the hovered tile: "slide" (a soft backdrop gliding
+    /// between tiles) | "button" (that tile lights up as a Windows 7 taskbar button).
+    pub hover_style: String,
+    /// Open apps: "dots" (one per window under the icon) | "button" (a Windows 7 button frame).
+    pub indicator: String,
+    /// Attached bar: a "show desktop" strip at its right end.
+    pub show_desktop: bool,
+    /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel).
+    pub tray_style: String,
     /// The Start button in its own bubble.
     pub split_start: bool,
     /// Line between Start and the apps (when not split).
     pub start_separator: bool,
     /// Tray icons + clock in their own bubble.
     pub split_tray: bool,
+    /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
+    pub floating: bool,
     /// start-icons.ts `StartIcon`: a START_ICONS key, "lumbak" or "custom".
     pub start_icon: String,
     /// data: URL of the user's own Start image (startIcon "custom").
     pub start_image: String,
     /// "auto" (dock text color), "accent" or a hex color; SVG icons only.
     pub start_color: String,
+    /// What the Start button opens: "windows" (Windows' Start) | "classic" | "grid" | "full"
+    /// (lumbak's own menus).
+    pub start_menu: String,
     /// "auto" (follows Windows) | "en" | "es".
     pub lang: String,
     /// Updates offered in Settings: "all" (nightlies too) | "stable" (official releases only).
@@ -147,22 +168,31 @@ impl Default for Settings {
         Settings {
             style: "glass".into(),
             glass: Glass::default(),
-            icon_size: 24.0,
+            icon_size: 28.0,
             magnify: true,
             magnify_scale: 1.6,
             position: Position::Bottom,
             full_width: false,
+            align: "center".into(),
             spread: false,
             per_monitor: false,
+            monitors: "all".into(),
             previews: true,
             preview_delay: 500.0,
             peek: true,
+            hover_label: true,
+            hover_style: "slide".into(),
+            indicator: "dots".into(),
+            show_desktop: false,
+            tray_style: "modern".into(),
             split_start: false,
             start_separator: true,
             split_tray: false,
+            floating: true,
             start_icon: "grid".into(),
             start_image: String::new(),
             start_color: "auto".into(),
+            start_menu: "windows".into(),
             lang: "auto".into(),
             updates: "all".into(),
             widgets: Vec::new(),
@@ -291,11 +321,13 @@ pub struct DockState {
     pub tray_order: Vec<String>,
     /// Slot of the tray chevron; -1 = after the pinned icons.
     pub chevron_at: i32,
+    /// lumbak's Start menu pins, by app key (shell::startdata).
+    pub start_pins: Vec<String>,
 }
 
 impl Default for DockState {
     fn default() -> Self {
-        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1 }
+        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new() }
     }
 }
 
@@ -339,7 +371,13 @@ mod tests {
     fn loads_like_settings_ts() {
         let fresh = parse(None);
         assert_eq!(fresh.widgets, vec![tray_clock()]);
-        assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (24.0, 22.0, 1.6));
+        assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (28.0, 22.0, 1.6));
+        // The "Dock" template's layout (presets.ts): centred, floating, nothing split off.
+        assert!(fresh.floating && !fresh.full_width && !fresh.spread && !fresh.split_start && !fresh.split_tray);
+        assert!(fresh.magnify && fresh.start_separator && fresh.start_icon == "grid" && fresh.start_menu == "windows");
+        assert_eq!((fresh.monitors.as_str(), fresh.align.as_str()), ("all", "center"));
+        assert_eq!(parse(Some(r#"{"schema":1,"align":"left"}"#)).align, "left");
+        assert!(fresh.floating && parse(Some(r#"{"schema":1}"#)).floating && !parse(Some(r#"{"schema":1,"floating":false}"#)).floating);
         // A corrupt file (half written, not an object) is a fresh install, never a panic.
         for bad in [r#"{"iconSize": 4"#, "[1,2]", "null", "", "\u{feff}garbage"] {
             assert_eq!(parse(Some(bad)), fresh);
@@ -354,7 +392,7 @@ mod tests {
                 "glass":{"tint":"#000000"},
                 "widgets":[{"id":"a","type":"clock","place":"bubble","opts":{}},{"id":"b","type":"nope","place":"dock"},{"id":"c"}]}"##,
         ));
-        assert_eq!((s.icon_size, s.radius, s.position), (24.0, 10.0, Position::Top));
+        assert_eq!((s.icon_size, s.radius, s.position), (28.0, 10.0, Position::Top));
         assert_eq!(s.glass.tint, "#000000");
         assert_eq!(s.glass.tint_alpha, 0.04); // missing glass fields: defaults
         assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["a"]);

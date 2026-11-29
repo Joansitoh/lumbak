@@ -1,0 +1,394 @@
+//! What lumbak's own Start menu lists: most used programs (Explorer's UserAssist), the Start Menu
+//! Programs tree, Start pins (state.json), the account picture and name. Everything here is
+//! blocking I/O: call it on a worker thread.
+
+use crate::settings;
+use crate::shell::apps;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, GENERIC_READ};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSIDFromString, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
+use windows::core::{GUID, HRESULT, HSTRING, PCSTR, PCWSTR, PWSTR, w};
+
+const APPS: &str = "shell:AppsFolder\\";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prog {
+    pub name: String,
+    /// What apps::launch / app_icon take: a .lnk / .exe path or `shell:AppsFolder\<id>`.
+    pub key: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Node {
+    Folder { name: String, kids: Vec<Node> },
+    Item(Prog),
+}
+
+impl Node {
+    fn name(&self) -> &str {
+        match self {
+            Node::Folder { name, .. } => name,
+            Node::Item(p) => &p.name,
+        }
+    }
+}
+
+/* ---------------- most used ---------------- */
+
+/// Most used programs, best first (run count, then last run), at most `n`, each once: by what it
+/// runs (a shortcut's target: "Símbolo del sistema.lnk" and cmd.exe are one) and by name.
+// ponytail: plain run count, not Windows 7's decaying score; a .lnk whose target is gone still shows.
+pub fn frequent(n: usize) -> Vec<Prog> {
+    let names = app_names();
+    let mut runs = user_assist();
+    runs.sort_by(|a, b| (b.1, b.2).cmp(&(a.1, a.2)));
+    let (mut out, mut seen): (Vec<Prog>, HashSet<String>) = (Vec::new(), HashSet::new());
+    for (raw, count, _) in runs {
+        if out.len() >= n {
+            break;
+        }
+        let Some(p) = (count > 0).then(|| to_prog(&raw, &names)).flatten() else { continue };
+        // Non-short-circuit `&`: both go in; either one seen before drops it.
+        if seen.insert(target(&p.key)) & seen.insert(format!("name:{}", p.name.to_lowercase())) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// What `key` runs, lowercased, to spot one program under two keys: a shortcut's target (when it
+/// has a file one; Store and advertised shortcuts don't), else the key itself (a path, an AUMID).
+fn target(key: &str) -> String {
+    let k = key.to_lowercase();
+    if !k.ends_with(".lnk") {
+        return k;
+    }
+    link_target(key).map_or(k, |t| t.to_lowercase())
+}
+
+/// IShellLinkW::GetPath of a .lnk (environment variables expanded), None without one.
+fn link_target(lnk: &str) -> Option<String> {
+    use windows::Win32::System::Com::{IPersistFile, STGM_READ};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::core::Interface;
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
+        let mut buf = [0u16; 260];
+        l.GetPath(&mut buf, std::ptr::null_mut(), 0).ok()?;
+        let n = buf.iter().position(|&c| c == 0)?;
+        (n > 0).then(|| String::from_utf16_lossy(&buf[..n]))
+    }
+}
+
+fn rot13(s: &str) -> String {
+    let r = |c: char, a: u8| ((c as u8 - a + 13) % 26 + a) as char;
+    s.chars().map(|c| match c {
+        'a'..='z' => r(c, b'a'),
+        'A'..='Z' => r(c, b'A'),
+        _ => c,
+    }).collect()
+}
+
+/// (decoded value name, run count, last run FILETIME) of the exe and shortcut UserAssist keys.
+fn user_assist() -> Vec<(String, u32, u64)> {
+    use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, RegCloseKey, RegEnumValueW, RegOpenKeyExW};
+    let mut out = Vec::new();
+    for guid in ["{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}", "{F4E57C4B-2036-45F0-A9AB-443BCFE33D9F}"] {
+        let path = HSTRING::from(format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{guid}\Count"));
+        let mut key = HKEY::default();
+        unsafe {
+            if RegOpenKeyExW(HKEY_CURRENT_USER, &path, None, KEY_READ, &mut key).is_err() {
+                continue;
+            }
+            for i in 0.. {
+                let (mut name, mut data) = ([0u16; 1024], [0u8; 72]);
+                let (mut nl, mut dl) = (name.len() as u32, data.len() as u32);
+                let r = RegEnumValueW(key, i, Some(PWSTR(name.as_mut_ptr())), &mut nl, None, None, Some(data.as_mut_ptr()), Some(&mut dl));
+                if r == ERROR_NO_MORE_ITEMS {
+                    break;
+                }
+                // Windows 7+ records are 72 bytes; anything else (UEME_CTLSESSION...) errs or is short.
+                if r.is_err() || dl != 72 {
+                    continue;
+                }
+                let count = u32::from_le_bytes(data[4..8].try_into().unwrap());
+                let time = u64::from_le_bytes(data[60..68].try_into().unwrap());
+                out.push((rot13(&String::from_utf16_lossy(&name[..nl as usize])), count, time));
+            }
+            _ = RegCloseKey(key);
+        }
+    }
+    out
+}
+
+/// A UserAssist entry as something to launch, or None for junk (setup, help, gone, Explorer...).
+fn to_prog(raw: &str, names: &HashMap<String, String>) -> Option<Prog> {
+    let shown = names.get(&raw.to_lowercase()).cloned();
+    let junk = |s: &str| {
+        let s = s.to_lowercase();
+        ["uninst", "setup", "install", "help", "readme", "léame", "explorer", "msiexec", "rundll32", "dllhost", "consent", "werfault", "openwith"].iter().any(|w| s.contains(w))
+    };
+    // No backslash: an AppUserModelID; only those Start knows (that also drops UEME_* counters).
+    if !raw.contains('\\') {
+        let name = shown?;
+        return (!junk(raw) && !junk(&name)).then(|| Prog { name, key: format!("{APPS}{raw}") });
+    }
+    let path = resolve(raw)?;
+    let file = path.rsplit('\\').next()?.to_lowercase();
+    if !(file.ends_with(".exe") || file.ends_with(".lnk")) || junk(&file) || !Path::new(&path).exists() {
+        return None;
+    }
+    let name = shown.unwrap_or_else(|| stem(&path));
+    Some(Prog { name, key: path })
+}
+
+/// `{known folder GUID}\rest` -> a real path; other paths as they are.
+fn resolve(raw: &str) -> Option<String> {
+    let Some(rest) = raw.strip_prefix('{') else { return Some(raw.into()) };
+    let (guid, rest) = rest.split_once('}')?;
+    let id = unsafe { CLSIDFromString(&HSTRING::from(format!("{{{guid}}}"))) }.ok()?;
+    Some(format!("{}{rest}", known(&id)?))
+}
+
+fn known(id: &GUID) -> Option<String> {
+    use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    unsafe {
+        let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s
+    }
+}
+
+/// Start's apps by lowercased parsing name (the part after `shell:AppsFolder\`) -> display name.
+fn app_names() -> HashMap<String, String> {
+    apps::all_apps().into_iter().filter_map(|(n, k)| Some((k.strip_prefix(APPS)?.to_lowercase(), n))).collect()
+}
+
+fn stem(path: &str) -> String {
+    Path::new(path).file_stem().map_or_else(|| path.into(), |s| s.to_string_lossy().into_owned())
+}
+
+/* ---------------- all programs ---------------- */
+
+/// The user's and all users' Start Menu\Programs as one tree, folders first, A–Z, localized
+/// names; plus Store apps that have no shortcut, at the top level.
+pub fn programs_tree() -> Vec<Node> {
+    use windows::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_Programs};
+    unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let mut tree = Vec::new();
+    for id in [FOLDERID_Programs, FOLDERID_CommonPrograms] {
+        if let Some(dir) = known(&id) {
+            merge(&mut tree, walk(Path::new(&dir)));
+        }
+    }
+    let mut seen = HashSet::new();
+    item_names(&tree, &mut seen);
+    // ponytail: "covered" = same display name as a shortcut; packaged apps (PFN!App) only.
+    for (name, key) in apps::all_apps() {
+        if key.contains('!') && !seen.contains(&name.to_lowercase()) {
+            tree.push(Node::Item(Prog { name, key }));
+        }
+    }
+    sort(&mut tree);
+    tree
+}
+
+fn walk(dir: &Path) -> Vec<Node> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    rd.flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if e.file_type().ok()?.is_dir() {
+                let kids = walk(&p);
+                return (!kids.is_empty()).then(|| Node::Folder { name: shown(&p), kids });
+            }
+            let ext = p.extension()?.to_str()?.to_ascii_lowercase();
+            if !matches!(ext.as_str(), "lnk" | "url" | "appref-ms") {
+                return None; // desktop.ini and friends
+            }
+            // With "hide extensions" off the display name keeps it: not in a menu.
+            let mut name = shown(&p);
+            let cut = name.len().saturating_sub(ext.len() + 1);
+            if name.get(cut..).is_some_and(|s| s.eq_ignore_ascii_case(&format!(".{ext}"))) {
+                name.truncate(cut);
+            }
+            Some(Node::Item(Prog { name, key: p.to_string_lossy().into_owned() }))
+        })
+        .collect()
+}
+
+/// The name Explorer shows (desktop.ini's LocalizedResourceName etc.), else the file stem.
+fn shown(p: &Path) -> String {
+    use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
+    use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_DISPLAYNAME, SHGetFileInfoW};
+    let mut fi = SHFILEINFOW::default();
+    let ok = unsafe { SHGetFileInfoW(&HSTRING::from(p.as_os_str()), FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut fi), size_of::<SHFILEINFOW>() as u32, SHGFI_DISPLAYNAME) } != 0;
+    let n = fi.szDisplayName.iter().position(|&c| c == 0).unwrap_or(0);
+    if ok && n > 0 { String::from_utf16_lossy(&fi.szDisplayName[..n]) } else { stem(&p.to_string_lossy()) }
+}
+
+/// Folders merged by name (case-insensitive); the same shortcut in both trees is kept once.
+fn merge(into: &mut Vec<Node>, from: Vec<Node>) {
+    for n in from {
+        let k = (n.name().to_lowercase(), matches!(n, Node::Folder { .. }));
+        match (into.iter_mut().find(|a| (a.name().to_lowercase(), matches!(a, Node::Folder { .. })) == k), n) {
+            (Some(Node::Folder { kids, .. }), Node::Folder { kids: more, .. }) => merge(kids, more),
+            (Some(_), _) => {}
+            (None, n) => into.push(n),
+        }
+    }
+}
+
+fn sort(nodes: &mut [Node]) {
+    nodes.sort_by_cached_key(|n| (!matches!(n, Node::Folder { .. }), n.name().to_lowercase()));
+    for n in nodes {
+        if let Node::Folder { kids, .. } = n {
+            sort(kids);
+        }
+    }
+}
+
+fn item_names(nodes: &[Node], out: &mut HashSet<String>) {
+    for n in nodes {
+        match n {
+            Node::Folder { kids, .. } => item_names(kids, out),
+            Node::Item(p) => {
+                out.insert(p.name.to_lowercase());
+            }
+        }
+    }
+}
+
+/* ---------------- pins ---------------- */
+
+/// Start pins in order. Names: the dock pin's, Start's app name, else the file stem.
+pub fn start_pins() -> Vec<Prog> {
+    let st = settings::load_state();
+    let names = if st.start_pins.iter().any(|k| k.starts_with(APPS)) { app_names() } else { HashMap::new() };
+    st.start_pins
+        .iter()
+        .map(|key| {
+            let name = st.pins.iter().find(|p| p.app == *key).map(|p| p.name.clone())
+                .or_else(|| names.get(&key.strip_prefix(APPS)?.to_lowercase()).cloned())
+                .unwrap_or_else(|| stem(key));
+            Prog { name, key: key.clone() }
+        })
+        .collect()
+}
+
+/// Pin (to the end) / unpin `key`. Only the key is stored; `start_pins` finds the name again.
+pub fn set_start_pin(key: &str, _name: &str, on: bool) {
+    // Re-read: the dock and the tray keep their own fields in the same file.
+    let mut s = settings::load_state();
+    s.start_pins.retain(|k| k != key);
+    if on {
+        s.start_pins.push(key.into());
+    }
+    _ = settings::save_state(&s);
+}
+
+/* ---------------- power ---------------- */
+
+/// Whether hibernation is on (powercfg /h), for Start's "Hibernate". Quick: no I/O to speak of.
+pub fn can_hibernate() -> bool {
+    unsafe { windows::Win32::System::Power::IsPwrHibernateAllowed() }
+}
+
+/// Hibernate, through shutdown.exe like apps::power's other actions (it enables the privilege).
+pub fn hibernate() {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    let exe = format!(r"{}\System32\shutdown.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()));
+    _ = std::process::Command::new(exe).arg("/h").creation_flags(CREATE_NO_WINDOW.0).spawn();
+}
+
+/* ---------------- the user ---------------- */
+
+/// The account picture as straight RGBA, `size`x`size`.
+// ponytail: stretched to a square (account pictures are square); crop if a non-square one shows up.
+pub fn user_picture(size: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let path = picture_path().filter(|p| Path::new(p).exists()).or_else(|| {
+        Some(format!(r"{}\Microsoft\User Account Pictures\user.png", std::env::var("ProgramData").ok()?))
+    })?;
+    decode(&path, size.max(1))
+}
+
+/// shell32!SHGetUserPicturePathW, ordinal 261: undocumented, what Open-Shell / StartIsBack use.
+/// SGUPP_CREATEPICTURESDIR makes it write the current picture to a file if needed.
+fn picture_path() -> Option<String> {
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    type F = unsafe extern "system" fn(PCWSTR, u32, PWSTR, u32) -> HRESULT;
+    unsafe {
+        let m = LoadLibraryW(w!("shell32.dll")).ok()?;
+        let f: F = std::mem::transmute(GetProcAddress(m, PCSTR(261 as *const u8))?);
+        let mut buf = [0u16; 260];
+        f(PCWSTR::null(), 0x8000_0000, PWSTR(buf.as_mut_ptr()), buf.len() as u32).ok().ok()?;
+        let n = buf.iter().position(|&c| c == 0)?;
+        (n > 0).then(|| String::from_utf16_lossy(&buf[..n]))
+    }
+}
+
+/// Any image WIC reads, scaled to `size`x`size` RGBA.
+fn decode(path: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICImagingFactory, WICBitmapDitherTypeNone,
+        WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
+    };
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let dec = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).ok()?;
+        let conv = f.CreateFormatConverter().ok()?;
+        conv.Initialize(&dec.GetFrame(0).ok()?, &GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
+        let scaled = f.CreateBitmapScaler().ok()?;
+        scaled.Initialize(&conv, size, size, WICBitmapInterpolationModeFant).ok()?;
+        let mut px = vec![0u8; (size * size * 4) as usize];
+        scaled.CopyPixels(std::ptr::null(), size * 4, &mut px).ok()?;
+        Some((size, size, px))
+    }
+}
+
+/// The user's display name (full name), else the account name.
+pub fn display_name() -> String {
+    use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
+    let mut buf = [0u16; 256];
+    let mut n = buf.len() as u32;
+    let ok: bool = unsafe { GetUserNameExW(NameDisplay, Some(PWSTR(buf.as_mut_ptr())), &mut n) }.into();
+    if ok && n > 0 && (n as usize) < buf.len() {
+        return String::from_utf16_lossy(&buf[..n as usize]);
+    }
+    std::env::var("USERNAME").unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rot13_decodes_user_assist_names() {
+        assert_eq!(rot13(r"{S38OS404-1Q43-42S2-9305-67QR0O28SP23}\abgrcnq.rkr"), r"{F38BF404-1D43-42F2-9305-67DE0B28FC23}\notepad.exe");
+        assert_eq!(rot13(&rot13("Mixed 123 ñ")), "Mixed 123 ñ");
+    }
+
+    #[test]
+    fn targets() {
+        // Not a shortcut, or one that can't be read: the key, lowercased.
+        assert_eq!(target(r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), r"shell:appsfolder\microsoft.windowscalculator_8wekyb3d8bbwe!app");
+        assert_eq!(target(r"C:\Nope\Gone.LNK"), r"c:\nope\gone.lnk");
+        assert_eq!(target(r"C:\Windows\System32\CMD.exe"), r"c:\windows\system32\cmd.exe");
+    }
+
+    #[test]
+    fn tree_merges_and_sorts() {
+        let it = |n: &str| Node::Item(Prog { name: n.into(), key: n.into() });
+        let dir = |n: &str, kids: Vec<Node>| Node::Folder { name: n.into(), kids };
+        let mut t = vec![it("zed"), dir("Tools", vec![it("b")])];
+        merge(&mut t, vec![dir("tools", vec![it("a"), it("B")]), it("Alpha"), dir("Games", vec![it("x")]), it("ZED")]);
+        sort(&mut t);
+        assert_eq!(t, vec![dir("Games", vec![it("x")]), dir("Tools", vec![it("a"), it("b")]), it("Alpha"), it("zed")]);
+    }
+}

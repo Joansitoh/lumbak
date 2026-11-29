@@ -7,15 +7,16 @@ use std::time::Instant;
 use crate::bus::{Event, emit};
 use std::{collections::HashMap, sync::{Condvar, Mutex, Once}, thread, time::Duration};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, SIZE, WPARAM};
+use std::{ffi::c_void, ptr::null_mut};
+use windows::Win32::Foundation::{CloseHandle, E_POINTER, HWND, LPARAM, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
     DeleteObject, GetDIBits, GetMonitorInfoW, GetObjectW, HBITMAP, HGDIOBJ, MONITOR_DEFAULTTONEAREST,
-    HMONITOR, MONITORINFO, MonitorFromWindow,
+    HMONITOR, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IServiceProvider};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
@@ -28,12 +29,12 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE,
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
-    EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow,
+    EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, PostMessageW, SW_MINIMIZE, SW_SHOWNORMAL,
     ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
-use windows::core::{BOOL, HSTRING, PWSTR, w};
+use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
 #[derive(Serialize)]
 pub struct Win {
@@ -178,12 +179,117 @@ pub fn launch(app: String) {
     }
 }
 
+/// Every app Start lists (FOLDERID_AppsFolder), A–Z: (name, `shell:AppsFolder\<parsing name>`),
+/// the same key `app_key` / `launch` / `icon_png` use. Slow-ish (~100 ms): call off the UI thread.
+// ponytail: flat list, uninstallers and readme links included like the shell lists them.
+pub fn all_apps() -> Vec<(String, String)> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING};
+    let name = |it: &IShellItem, how: SIGDN| unsafe {
+        let p = it.GetDisplayName(how).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s
+    };
+    let mut out = Vec::new();
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let Ok(folder) = SHGetKnownFolderItem::<IShellItem>(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) else { return out };
+        let Ok(items) = folder.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems) else { return out };
+        loop {
+            let mut one = [None];
+            if items.Next(&mut one, None).is_err() {
+                break;
+            }
+            let Some(it) = one[0].take() else { break };
+            if let (Some(n), Some(p)) = (name(&it, SIGDN_NORMALDISPLAY), name(&it, SIGDN_PARENTRELATIVEPARSING)) {
+                out.push((n, format!("shell:AppsFolder\\{p}")));
+            }
+        }
+    }
+    out.sort_by_cached_key(|a| a.0.to_lowercase());
+    out
+}
+
+/// "lock" | "sleep" | "restart" | "shutdown" | "signout". shutdown.exe is started directly with no
+/// console, never through cmd.exe (this exe has a Defender false-positive history, see 057923c).
+pub fn power(action: &str) {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    let args: &[&str] = match action {
+        "lock" => return unsafe { _ = windows::Win32::System::Shutdown::LockWorkStation() },
+        "sleep" => {
+            shutdown_privilege(); // SetSuspendState needs it enabled
+            // ponytail: with hibernation on and no hybrid sleep this may hibernate (SetSuspendState's
+            // documented quirk); go through powercfg's settings if that bites.
+            return unsafe { _ = windows::Win32::System::Power::SetSuspendState(false, false, false) };
+        }
+        "restart" => &["/r", "/t", "0"],
+        "shutdown" => &["/s", "/t", "0"], // /t 0: apps can still object, like Start's
+        "signout" => &["/l"],
+        _ => return,
+    };
+    let exe = format!("{}\\System32\\shutdown.exe", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()));
+    _ = std::process::Command::new(exe).args(args).creation_flags(CREATE_NO_WINDOW.0).spawn();
+}
+
+fn shutdown_privilege() {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, SE_SHUTDOWN_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut tok = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut tok).is_err() {
+            return;
+        }
+        let mut tp = TOKEN_PRIVILEGES { PrivilegeCount: 1, ..Default::default() };
+        tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+        if LookupPrivilegeValueW(windows::core::PCWSTR::null(), SE_SHUTDOWN_NAME, &mut tp.Privileges[0].Luid).is_ok() {
+            _ = AdjustTokenPrivileges(tok, false, Some(&tp as *const _), 0, None, None);
+        }
+        _ = CloseHandle(tok);
+    }
+}
+
+/// The signed-in user's name, for Start's header.
+// ponytail: the account name (%USERNAME%), not the display name; GetUserNameExW(NameDisplay) if wanted.
+pub fn user_name() -> String {
+    std::env::var("USERNAME").unwrap_or_default()
+}
+
+/// The taskbar's "show desktop": Win+D, as typed (minimizes everything, again brings it all
+/// back). Explorer's own toggles (the tray's WM_COMMAND 407, IShellDispatch4::ToggleDesktop)
+/// did nothing with its taskbar hidden. The Win key hook skips injected keys: no Start.
+pub fn toggle_desktop() {
+    unsafe {
+        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(b'D', 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(b'D', 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
 pub fn start_menu() {
     // Pressing on the dock already closed an open Start (mouse down); the click (mouse up)
     // must not reopen it. Same toggle feel as the real Start button.
     let just_closed = START_CLOSED_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(500));
     if just_closed && !START_OPEN.load(Ordering::SeqCst) {
         return;
+    }
+    // On the clicked dock's monitor (the Win key opens it on the primary while taskbars are hidden).
+    if let Ok((launcher, monitor)) = immersive_here() {
+        let shown = unsafe {
+            let (l, mut visible) = (launcher.as_raw(), BOOL(0));
+            if slot::<IsVisible>(&launcher, IS_VISIBLE)(l, &mut visible).is_ok() && visible.as_bool() {
+                slot::<Call>(&launcher, DISMISS)(l)
+            } else {
+                _ = slot::<Connect>(&launcher, CONNECT_TO_MONITOR)(l, monitor.as_raw());
+                slot::<ShowStartView>(&launcher, SHOW_START_VIEW)(l, 11, 0) // what ExplorerPatcher passes
+            }
+        };
+        if shown.is_ok() {
+            return;
+        }
     }
     unsafe {
         keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
@@ -192,15 +298,69 @@ pub fn start_menu() {
 }
 
 /// Clock click: Windows' own calendar + notifications flyout (Win+N).
-/// ponytail: Explorer opens it (and Start) on the primary monitor while its taskbars are hidden;
-/// focus tricks and messages to the secondary taskbar don't change that (tested on Windows 11).
+/// ponytail: Explorer opens it on the primary monitor while its taskbars are hidden; focus tricks
+/// and messages to the secondary taskbar don't change that (tested on Windows 11). Pointing Start
+/// at the dock's monitor first is an untested guess that Win+N follows it; harmless if it doesn't.
 pub fn calendar() {
+    if let Ok((launcher, monitor)) = immersive_here() {
+        unsafe { _ = slot::<Connect>(&launcher, CONNECT_TO_MONITOR)(launcher.as_raw(), monitor.as_raw()) };
+    }
     let n = 0x4E; // 'N'
     unsafe {
         keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
         keybd_event(n, 0, KEYBD_EVENT_FLAGS(0), 0);
         keybd_event(n, 0, KEYEVENTF_KEYUP, 0);
         keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
+// IImmersiveLauncher10RS vtable slots (IUnknown is 0-2) and their signatures.
+const SHOW_START_VIEW: usize = 3;
+const DISMISS: usize = 4;
+const IS_VISIBLE: usize = 7;
+const CONNECT_TO_MONITOR: usize = 10;
+type Call = unsafe extern "system" fn(*mut c_void) -> HRESULT;
+type ShowStartView = unsafe extern "system" fn(*mut c_void, i32, i32) -> HRESULT;
+type IsVisible = unsafe extern "system" fn(*mut c_void, *mut BOOL) -> HRESULT;
+type Connect = unsafe extern "system" fn(*mut c_void, *mut c_void) -> HRESULT;
+
+/// Method `i` of a COM object's vtable, as `F`.
+unsafe fn slot<F>(obj: &impl Interface, i: usize) -> F {
+    unsafe { std::mem::transmute_copy(&*(*(obj.as_raw() as *const *const usize)).add(i)) }
+}
+
+/// Explorer's Start launcher and the immersive monitor under the cursor, i.e. the clicked dock's.
+/// ponytail: undocumented ImmersiveShell COM, used the way ExplorerPatcher does; if Microsoft
+/// changes these GUIDs or vtable slots this errs (or, worst case, misbehaves) and callers fall
+/// back to the Win key.
+fn immersive_here() -> windows::core::Result<(IUnknown, IUnknown)> {
+    const CLSID_IMMERSIVE_SHELL: GUID = GUID::from_u128(0xc2f03a33_21f5_47fa_b4bb_156362a2f239);
+    const SID_MONITOR_SERVICE: GUID = GUID::from_u128(0x47094e3a_0cf2_430f_806f_cf9e4f0f12dd);
+    const IID_MONITOR_SERVICE: GUID = GUID::from_u128(0x4d4c1e64_e410_4faa_bafa_59ca069bfec2);
+    const SID_LAUNCHER: GUID = GUID::from_u128(0x6f86e01c_c649_4d61_be23_f1322ddeca9d);
+    const IID_LAUNCHER: GUID = GUID::from_u128(0xd8d60399_a0f1_f987_5551_321fd1b49864);
+    const QUERY_SERVICE: usize = 3; // IServiceProvider
+    const GET_FROM_HANDLE: usize = 6; // IImmersiveMonitorService: GetCount, GetConnectedCount, GetAt, GetFromHandle
+    type QueryService = unsafe extern "system" fn(*mut c_void, *const GUID, *const GUID, *mut *mut c_void) -> HRESULT;
+    type GetFromHandle = unsafe extern "system" fn(*mut c_void, HMONITOR, *mut *mut c_void) -> HRESULT;
+    unsafe {
+        // Callers are the dock's and Settings' UI threads (already STA); this is a no-op there.
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let shell: IServiceProvider = CoCreateInstance(&CLSID_IMMERSIVE_SHELL, None, CLSCTX_LOCAL_SERVER)?;
+        // A null "success" must not become an IUnknown (its drop would Release null).
+        let own = |p: *mut c_void| -> windows::core::Result<IUnknown> { if p.is_null() { Err(E_POINTER.into()) } else { Ok(IUnknown::from_raw(p)) } };
+        let service = |sid: GUID, iid: GUID| -> windows::core::Result<IUnknown> {
+            let mut p = null_mut();
+            slot::<QueryService>(&shell, QUERY_SERVICE)(shell.as_raw(), &sid, &iid, &mut p).ok()?;
+            own(p)
+        };
+        let monitors = service(SID_MONITOR_SERVICE, IID_MONITOR_SERVICE)?;
+        let launcher = service(SID_LAUNCHER, IID_LAUNCHER)?;
+        let mut pt = POINT::default();
+        GetCursorPos(&mut pt)?;
+        let mut monitor = null_mut();
+        slot::<GetFromHandle>(&monitors, GET_FROM_HANDLE)(monitors.as_raw(), MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut monitor).ok()?;
+        Ok((launcher, own(monitor)?))
     }
 }
 
