@@ -99,7 +99,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | **System** | CPU, GPU, temperatures, memory, disk, network, battery |
 | **Weather** | Current conditions and the next hours |
 | **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
-<!-- Add the display / brightness widget row here when it ships. -->
+| **Display** | Brightness of every screen; contrast, speakers, input, refresh rate and HDR where the monitor supports them |
 
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.
 Every widget has its own options and hover panel.

@@ -1,0 +1,665 @@
+//! Display (src/lib/widgets/display/): a sun and the brightness in the card (wheel: brightness,
+//! click: Windows' display settings) and a popover with one section per monitor: its name, its
+//! brightness, then only what that monitor supports (contrast, speakers, input, refresh rate,
+//! colour preset, HDR, power off), each kind switchable in the options.
+//! Monitors are read by lumbak_core::sources::display on one worker thread per widget (DDC is
+//! ~50 ms a command, a monitor's first capabilities read takes seconds): at start, when the
+//! pointer enters the card, when the docks see WM_DISPLAYCHANGE (`Event::Displays`) and once a
+//! change settles. Writes go to the same worker; a burst (slider drag, wheel) merges into the
+//! latest value per control, so DDC only gets as many commands as it can take.
+use super::sound::is_es;
+use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use crate::platform::Button;
+use crate::ui::WData;
+use lumbak_core::bus::Event;
+use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::sources::display::{self, Ctl, Level, Monitor};
+use serde_json::Value;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
+    let (tx, rx) = channel();
+    let inbox = Inbox::new();
+    let i = inbox.clone();
+    std::thread::spawn(move || worker(rx, i));
+    _ = tx.send(Cmd::Fetch(false));
+    let now = Instant::now();
+    Some(Box::new(DisplayW {
+        o: parse(&Value::Null),
+        es: false,
+        sz: 12.0,
+        fs: 12.0,
+        numw: 0.0,
+        pnum: 0.0,
+        tx,
+        inbox,
+        mons: Vec::new(),
+        loaded: false,
+        busy: now,
+        again: None,
+        fetched: now,
+        hovered: false,
+        hov: false,
+        hov_pop: 0,
+        drag: None,
+        lay: Lay::default(),
+        view: None,
+    }))
+}
+
+enum Cmd {
+    /// Read every monitor (true: monitors changed, retry DDC on the ones that had none).
+    Fetch(bool),
+    Set(String, Ctl, u32),
+}
+
+/// Sets for the same monitor and control merge (the later value wins); one read, after them.
+fn coalesce(cmds: Vec<Cmd>) -> Vec<Cmd> {
+    let mut out: Vec<Cmd> = Vec::with_capacity(cmds.len());
+    let mut fetch: Option<bool> = None;
+    for c in cmds {
+        match c {
+            Cmd::Fetch(plug) => fetch = Some(fetch.unwrap_or(false) | plug),
+            Cmd::Set(id, ctl, v) => {
+                let old = out.iter_mut().find_map(|o| match o {
+                    Cmd::Set(i, c, old) if *i == id && *c == ctl => Some(old),
+                    _ => None,
+                });
+                match old {
+                    Some(old) => *old = v,
+                    None => out.push(Cmd::Set(id, ctl, v)),
+                }
+            }
+        }
+    }
+    out.extend(fetch.map(Cmd::Fetch));
+    out
+}
+
+fn worker(rx: Receiver<Cmd>, inbox: Inbox<Vec<Monitor>>) {
+    // Ends when the widget (the Sender) is dropped.
+    while let Ok(first) = rx.recv() {
+        let mut batch = vec![first];
+        batch.extend(rx.try_iter());
+        for c in coalesce(batch) {
+            match c {
+                Cmd::Fetch(plug) => {
+                    if plug {
+                        display::forget_failed();
+                    }
+                    inbox.put(display::monitors());
+                }
+                Cmd::Set(id, ctl, v) => _ = display::set(&id, ctl, v),
+            }
+        }
+    }
+}
+
+/// Options (src/lib/widgets/display/index.ts): card ones at the top level, popover ones in
+/// `hover`. A missing key or a wrong type keeps its default.
+#[derive(Clone, Debug, PartialEq)]
+struct Opts {
+    show_value: bool,
+    wheel: bool,
+    /// Fraction of the range per notch.
+    step: f32,
+    /// The wheel on the card moves every monitor (false: the first one, the primary).
+    wheel_all: bool,
+    hover: Hover,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Hover {
+    contrast: bool,
+    volume: bool,
+    input: bool,
+    refresh: bool,
+    preset: bool,
+    hdr: bool,
+    power: bool,
+    /// The wheel over a monitor's section moves its brightness.
+    wheel: bool,
+}
+
+fn parse(o: &Value) -> Opts {
+    fn b(o: &Value, k: &str, d: bool) -> bool {
+        o.get(k).and_then(Value::as_bool).unwrap_or(d)
+    }
+    let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&Value::Null);
+    Opts {
+        show_value: b(o, "showValue", true),
+        wheel: b(o, "wheel", true),
+        step: o.get("wheelStep").and_then(Value::as_f64).map_or(5.0, |v| (v as f32).clamp(1.0, 20.0)).round() / 100.0,
+        wheel_all: b(o, "wheelAll", true),
+        hover: Hover {
+            contrast: b(h, "contrast", true),
+            volume: b(h, "volume", true),
+            input: b(h, "input", true),
+            refresh: b(h, "refresh", true),
+            preset: b(h, "preset", false),
+            hdr: b(h, "hdr", true),
+            power: b(h, "power", false),
+            wheel: b(h, "wheel", true),
+        },
+    }
+}
+
+// Popover geometry (px, content box): one section per monitor, 10 px + a rule + 10 px between
+// them. A 20 px name row, then 26 px rows 4 px apart: sliders (16 px icon, track from 30 px,
+// number on the right), and caption + control rows (64 px caption column, chips 3 a row).
+const POP_W: f32 = 260.0;
+const ROW: f32 = 26.0;
+const GAP: f32 = 4.0;
+const HEAD: f32 = 20.0;
+const CAP_W: f32 = 64.0;
+const CHIP_H: f32 = 22.0;
+const CHIPS: usize = 3;
+const TRACK_X: f32 = 30.0;
+
+/// What a click / drag on an item does (to its monitor).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Act {
+    None,
+    Drag(Ctl),
+    Toggle(Ctl),
+    Pick(Ctl, u32),
+    Power,
+}
+
+/// What the view draws for an item (DisplayPop's kinds).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Head = 1,
+    Slider = 2,
+    Caption = 3,
+    Chip = 4,
+    Switch = 5,
+    Rule = 6,
+    Note = 7,
+    Power = 8,
+    IconBtn = 9,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Item {
+    kind: Kind,
+    mon: usize,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    /// Slider 0..1.
+    value: f32,
+    /// Chip: the current one; switch: on; slider: muted.
+    flag: bool,
+    /// Text index in `Lay::s` (slider: its icon, 0 sun, 1 contrast, 2 speaker).
+    si: usize,
+    act: Act,
+}
+
+#[derive(Default, Debug)]
+struct Lay {
+    items: Vec<Item>,
+    s: Vec<String>,
+    h: f32,
+}
+
+impl Lay {
+    fn text(&mut self, t: String) -> usize {
+        self.s.push(t);
+        self.s.len() - 1
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn add(&mut self, kind: Kind, mon: usize, x: f32, y: f32, w: f32, h: f32, si: usize, act: Act) -> &mut Item {
+        self.items.push(Item { kind, mon, x, y, w, h, value: 0.0, flag: false, si, act });
+        self.items.last_mut().unwrap()
+    }
+}
+
+/// The popover's items for these monitors and options.
+fn layout(mons: &[Monitor], o: &Hover, es: bool, numw: f32) -> Lay {
+    let tr = |en: &'static str, sp: &'static str| if es { sp } else { en };
+    let mut l = Lay::default();
+    let mut y = 0.0;
+    for (i, m) in mons.iter().enumerate() {
+        if i > 0 {
+            y += 10.0;
+            l.add(Kind::Rule, i, 0.0, y, POP_W, 1.0, 0, Act::None);
+            y += 11.0;
+        }
+        let name = match (m.name.is_empty(), m.internal) {
+            (false, _) => m.name.clone(),
+            (true, true) => tr("Built-in display", "Pantalla integrada").to_owned(),
+            (true, false) => format!("{} {}", tr("Display", "Pantalla"), i + 1),
+        };
+        let power = o.power && m.power_off;
+        let si = l.text(name);
+        l.add(Kind::Head, i, 0.0, y, POP_W - if power { 26.0 } else { 0.0 }, HEAD, si, Act::None);
+        if power {
+            l.add(Kind::Power, i, POP_W - HEAD, y, HEAD, HEAD, 0, Act::Power);
+        }
+        y += HEAD + 6.0;
+        let start = l.items.len();
+        let track_w = POP_W - numw - 10.0 - TRACK_X;
+        let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, muted: bool| {
+            let it = l.add(Kind::Slider, i, TRACK_X, *y, track_w, ROW, icon, Act::Drag(ctl));
+            (it.value, it.flag) = (lv.ratio(), muted);
+            *y += ROW + GAP;
+        };
+        if let Some(b) = m.brightness {
+            slider(&mut l, &mut y, b, Ctl::Brightness, 0, false);
+        }
+        if let Some(c) = m.contrast.filter(|_| o.contrast) {
+            slider(&mut l, &mut y, c, Ctl::Contrast, 1, false);
+        }
+        if let Some(v) = m.volume.filter(|_| o.volume) {
+            let muted = m.muted == Some(true);
+            if m.muted.is_some() {
+                l.add(Kind::IconBtn, i, 0.0, y + 1.0, 24.0, 24.0, 0, Act::Toggle(Ctl::Mute));
+            }
+            slider(&mut l, &mut y, v, Ctl::Volume, 2, muted);
+        }
+        let chips = |l: &mut Lay, y: &mut f32, cap: &str, ctl: Ctl, vals: Vec<(String, u32, bool)>| {
+            let si = l.text(cap.to_owned());
+            l.add(Kind::Caption, i, 0.0, *y, CAP_W, CHIP_H, si, Act::None);
+            let cw = (POP_W - CAP_W - GAP * (CHIPS - 1) as f32) / CHIPS as f32;
+            let rows = vals.len().div_ceil(CHIPS);
+            for (k, (label, v, on)) in vals.into_iter().enumerate() {
+                let si = l.text(label);
+                let (cx, cy) = (CAP_W + (k % CHIPS) as f32 * (cw + GAP), *y + (k / CHIPS) as f32 * (CHIP_H + GAP));
+                l.add(Kind::Chip, i, cx, cy, cw, CHIP_H, si, Act::Pick(ctl, v)).flag = on;
+            }
+            *y += rows as f32 * (CHIP_H + GAP);
+        };
+        if o.input && !m.inputs.is_empty() {
+            let vals = m.inputs.iter().map(|&v| (display::input_name(v), v as u32, m.input == Some(v))).collect();
+            chips(&mut l, &mut y, tr("Input", "Entrada"), Ctl::Input, vals);
+        }
+        if o.refresh && m.rates.len() > 1 {
+            let vals = m.rates.iter().map(|&r| (format!("{r} Hz"), r, r == m.rate)).collect();
+            chips(&mut l, &mut y, tr("Refresh", "Frecuencia"), Ctl::Rate, vals);
+        }
+        if o.preset && !m.presets.is_empty() {
+            let (native, user) = (tr("Native", "Nativo"), tr("User", "Usuario"));
+            let vals = m.presets.iter().map(|&v| (display::preset_name(v, native, user), v as u32, m.preset == Some(v))).collect();
+            chips(&mut l, &mut y, tr("Color", "Color"), Ctl::Preset, vals);
+        }
+        if let Some(on) = m.hdr.filter(|_| o.hdr) {
+            let si = l.text("HDR".into());
+            l.add(Kind::Caption, i, 0.0, y, CAP_W, ROW, si, Act::None);
+            // Drawn 34 × 18 at its x; the whole rest of the row is the click target.
+            l.add(Kind::Switch, i, CAP_W, y, POP_W - CAP_W, ROW, 0, Act::Toggle(Ctl::Hdr)).flag = on;
+            y += ROW + GAP;
+        }
+        if l.items.len() == start {
+            let si = l.text(tr("Can't be adjusted from here", "No se puede ajustar desde aquí").into());
+            l.add(Kind::Note, i, 0.0, y, POP_W, 18.0, si, Act::None);
+            y += 18.0 + GAP;
+        }
+        y -= GAP;
+    }
+    l.h = y.max(0.0);
+    l
+}
+
+/// Slider value for a pointer at `x` on a track spanning x0..x1 (the thumb's centre travels 6 px in).
+fn slider_value(x: f32, x0: f32, x1: f32) -> f32 {
+    ((x - x0 - 6.0) / (x1 - x0 - 12.0).max(1.0)).clamp(0.0, 1.0)
+}
+
+/// One wheel notch (`d` > 0: up) on a level: `step` of its range, at least one raw unit.
+fn wheel_raw(l: &Level, step: f32, d: i32) -> u32 {
+    let delta = ((step * l.max as f32).round() as i64).max(1) * d.signum() as i64;
+    (l.cur as i64 + delta).clamp(0, l.max as i64) as u32
+}
+
+struct DisplayW {
+    o: Opts,
+    es: bool,
+    /// Sun glyph, font and number-column sizes (from `icon_size`); the popover's number column.
+    sz: f32,
+    fs: f32,
+    numw: f32,
+    pnum: f32,
+    tx: Sender<Cmd>,
+    inbox: Inbox<Vec<Monitor>>,
+    mons: Vec<Monitor>,
+    loaded: bool,
+    /// Just changed something here: reads from before it must not move the controls back.
+    busy: Instant,
+    /// Read again then (a change settled, or a read was dropped while busy).
+    again: Option<Instant>,
+    /// Last read asked for on hover.
+    fetched: Instant,
+    hovered: bool,
+    /// The pointer is on the card.
+    hov: bool,
+    /// Hovered clickable item + 1 (0: none).
+    hov_pop: u32,
+    /// The slider item being dragged.
+    drag: Option<usize>,
+    lay: Lay,
+    view: Option<WData>,
+}
+
+impl Widget for DisplayW {
+    fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
+        self.o = parse(&inst.opts);
+        self.es = is_es(&s.lang);
+        self.sz = super::scale(s) * 0.5;
+        self.fs = (super::scale(s) * 0.36).clamp(11.0, 14.0);
+        self.numw = text_w("0000", self.fs, 400); // min-width: 4ch, like sound
+        self.pnum = text_w("100", 12.0, 600);
+        self.relayout();
+        self.build();
+    }
+
+    fn view(&self) -> WData {
+        self.view.clone().unwrap_or_else(|| data(0.0, &[], &[]))
+    }
+
+    fn on_event(&mut self, ev: &Event) -> bool {
+        if let Event::Displays = ev {
+            _ = self.tx.send(Cmd::Fetch(true));
+        }
+        false
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        [self.inbox.due(), self.again].into_iter().flatten().min()
+    }
+
+    fn on_wake(&mut self) -> bool {
+        let now = Instant::now();
+        if self.again.is_some_and(|t| t <= now) {
+            self.again = None;
+            _ = self.tx.send(Cmd::Fetch(false));
+        }
+        let Some(mons) = self.inbox.take() else { return false };
+        if now < self.busy {
+            // Read before our change landed: read again once it has settled.
+            self.again = Some(self.busy);
+            return false;
+        }
+        self.mons = mons;
+        self.loaded = true;
+        self.drag = None;
+        self.relayout();
+        self.build();
+        true
+    }
+
+    fn input(&mut self, ev: WIn) -> bool {
+        match ev {
+            WIn::Move(..) => {
+                if !self.hovered {
+                    self.hovered = true;
+                    if self.fetched.elapsed() > Duration::from_secs(2) {
+                        self.fetched = Instant::now();
+                        _ = self.tx.send(Cmd::Fetch(false));
+                    }
+                }
+                self.set_hov(true)
+            }
+            WIn::Leave => {
+                self.hovered = false;
+                self.set_hov(false)
+            }
+            WIn::Up(Button::Left, ..) => {
+                lumbak_core::shell::apps::launch("ms-settings:display".into());
+                false
+            }
+            WIn::Wheel(d, ..) if d != 0 && self.o.wheel => {
+                let all: Vec<usize> = (0..self.mons.len()).filter(|&m| self.mons[m].brightness.is_some()).collect();
+                let targets = if self.o.wheel_all { all } else { all.into_iter().take(1).collect() };
+                self.wheel(&targets, self.o.step, d)
+            }
+            _ => false,
+        }
+    }
+
+    fn pop(&self) -> Option<PopView> {
+        if !self.loaded || self.lay.items.is_empty() {
+            return None;
+        }
+        let s: Vec<&str> = self.lay.s.iter().map(String::as_str).collect();
+        let mut n = vec![self.lay.items.len() as f32, self.hov_pop as f32, self.pnum];
+        for it in &self.lay.items {
+            n.extend([it.kind as u8 as f32, it.x, it.y, it.w, it.h, it.value, it.flag as u8 as f32, it.si as f32]);
+        }
+        Some(PopView { d: data(0.0, &s, &n), w: POP_W, h: self.lay.h })
+    }
+
+    fn pop_input(&mut self, ev: WIn) -> bool {
+        match ev {
+            WIn::Move(x, y) => {
+                if let Some(i) = self.drag {
+                    return self.act(i, x);
+                }
+                let h = self.hit(x, y).filter(|&i| !matches!(self.lay.items[i].act, Act::Drag(_))).map_or(0, |i| i as u32 + 1);
+                std::mem::replace(&mut self.hov_pop, h) != h
+            }
+            WIn::Leave => {
+                self.drag = None;
+                std::mem::replace(&mut self.hov_pop, 0) != 0
+            }
+            WIn::Down(Button::Left, x, y) => match self.hit(x, y) {
+                Some(i) if matches!(self.lay.items[i].act, Act::Drag(_)) => {
+                    self.drag = Some(i);
+                    self.act(i, x)
+                }
+                _ => false,
+            },
+            WIn::Up(Button::Left, x, y) => {
+                if self.drag.take().is_some() {
+                    return false;
+                }
+                match self.hit(x, y) {
+                    Some(i) if !matches!(self.lay.items[i].act, Act::Drag(_)) => self.act(i, x),
+                    _ => false,
+                }
+            }
+            WIn::Wheel(d, _, y) if d != 0 && self.o.hover.wheel => {
+                // The monitor whose section is under the pointer.
+                let Some(m) = self.lay.items.iter().rev().find(|it| it.y <= y).map(|it| it.mon) else { return false };
+                self.wheel(&[m], self.o.step, d)
+            }
+            _ => false,
+        }
+    }
+}
+
+impl DisplayW {
+    fn relayout(&mut self) {
+        self.lay = layout(&self.mons, &self.o.hover, self.es, self.pnum);
+    }
+
+    /// Re-measure and rebuild the card's view: `.display button` padding 8, gap 6.
+    fn build(&mut self) {
+        let lv = self.mons.iter().find_map(|m| m.brightness);
+        let text = lv.map_or("—".to_owned(), |l| format!("{}%", (l.ratio() * 100.0).round()));
+        let mut x = 8.0 + self.sz;
+        let mut vx = -1.0;
+        if self.o.show_value {
+            x += 6.0;
+            vx = x;
+            x += self.numw;
+        }
+        let n = [self.sz, self.fs, self.hov as u8 as f32, vx, lv.map_or(-1.0, |l| l.ratio())];
+        self.view = Some(data(x + 8.0, &[&text], &n));
+    }
+
+    fn set_hov(&mut self, on: bool) -> bool {
+        let c = on != self.hov;
+        if c {
+            self.hov = on;
+            self.build();
+        }
+        c
+    }
+
+    fn hit(&self, x: f32, y: f32) -> Option<usize> {
+        self.lay.items.iter().rposition(|it| {
+            let pad = if it.kind == Kind::Slider { 4.0 } else { 0.0 }; // the thumb overhangs the track
+            it.act != Act::None && (it.x - pad..it.x + it.w + pad).contains(&x) && (it.y..it.y + it.h).contains(&y)
+        })
+    }
+
+    fn send(&self, m: usize, ctl: Ctl, v: u32) {
+        _ = self.tx.send(Cmd::Set(self.mons[m].id.clone(), ctl, v));
+    }
+
+    /// After a change: older reads are ignored for a while, the view follows at once.
+    fn changed(&mut self) -> bool {
+        self.busy = Instant::now() + Duration::from_millis(600);
+        self.relayout();
+        self.build();
+        true
+    }
+
+    /// Set a level (brightness, contrast, volume) of monitor `m` to `f(level)` (raw).
+    fn level(&mut self, m: usize, ctl: Ctl, f: impl Fn(&Level) -> u32) -> bool {
+        let Some(mon) = self.mons.get_mut(m) else { return false };
+        let slot = match ctl {
+            Ctl::Brightness => &mut mon.brightness,
+            Ctl::Contrast => &mut mon.contrast,
+            Ctl::Volume => &mut mon.volume,
+            _ => return false,
+        };
+        let Some(l) = slot.as_mut() else { return false };
+        let raw = f(&*l).min(l.max);
+        if raw == l.cur {
+            return false;
+        }
+        l.cur = raw;
+        // Moving the speakers' volume unmutes them, like the volume keys do.
+        let unmute = ctl == Ctl::Volume && mon.muted == Some(true);
+        if unmute {
+            mon.muted = Some(false);
+        }
+        self.send(m, ctl, raw);
+        if unmute {
+            self.send(m, Ctl::Mute, 0);
+        }
+        self.changed()
+    }
+
+    fn wheel(&mut self, mons: &[usize], step: f32, d: i32) -> bool {
+        let mut c = false;
+        for &m in mons {
+            c |= self.level(m, Ctl::Brightness, |l| wheel_raw(l, step, d));
+        }
+        c
+    }
+
+    /// Item `i` clicked (or dragged, at `x`).
+    fn act(&mut self, i: usize, x: f32) -> bool {
+        let Some(it) = self.lay.items.get(i).cloned() else { return false };
+        let m = it.mon;
+        let Some(mon) = self.mons.get_mut(m) else { return false };
+        match it.act {
+            Act::None => return false,
+            Act::Drag(ctl) => {
+                let v = slider_value(x, it.x, it.x + it.w);
+                return self.level(m, ctl, |l| l.raw(v));
+            }
+            Act::Toggle(Ctl::Mute) => {
+                let on = !mon.muted.unwrap_or(false);
+                mon.muted = Some(on);
+                self.send(m, Ctl::Mute, on as u32);
+            }
+            Act::Toggle(_) => {
+                let on = !mon.hdr.unwrap_or(false);
+                mon.hdr = Some(on);
+                self.send(m, Ctl::Hdr, on as u32);
+                self.again = Some(Instant::now() + Duration::from_millis(1500));
+            }
+            Act::Pick(ctl, v) => {
+                match ctl {
+                    Ctl::Input if mon.input != Some(v as u8) => mon.input = Some(v as u8),
+                    Ctl::Preset if mon.preset != Some(v as u8) => mon.preset = Some(v as u8),
+                    Ctl::Rate if mon.rate != v => mon.rate = v,
+                    _ => return false, // already the current one
+                }
+                self.send(m, ctl, v);
+                // A new input may take the monitor away; a new rate re-reads on WM_DISPLAYCHANGE too.
+                self.again = Some(Instant::now() + Duration::from_millis(1500));
+            }
+            Act::Power => {
+                self.send(m, Ctl::PowerOff, 4);
+                return false;
+            }
+        }
+        self.changed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn opts() {
+        let d = parse(&Value::Null);
+        assert!(d.show_value && d.wheel && d.wheel_all && d.hover.contrast && d.hover.hdr && !d.hover.preset && !d.hover.power);
+        assert_eq!(d.step, 0.05);
+        assert_eq!(parse(&json!({ "hover": 3, "showValue": "x" })), d);
+        let o = parse(&json!({ "showValue": false, "wheelStep": 99, "wheelAll": false, "hover": { "preset": true, "input": 0 } }));
+        assert!(!o.show_value && !o.wheel_all && o.hover.preset && o.hover.input);
+        assert_eq!(o.step, 0.2);
+    }
+
+    #[test]
+    fn logic() {
+        let out = coalesce(vec![
+            Cmd::Set("a".into(), Ctl::Brightness, 10),
+            Cmd::Fetch(false),
+            Cmd::Set("a".into(), Ctl::Brightness, 30),
+            Cmd::Set("b".into(), Ctl::Brightness, 5),
+            Cmd::Fetch(true),
+        ]);
+        assert_eq!(out.len(), 3);
+        assert!(matches!(&out[0], Cmd::Set(id, Ctl::Brightness, 30) if id == "a"));
+        assert!(matches!(&out[2], Cmd::Fetch(true)));
+        let l = Level { cur: 50, max: 100 };
+        assert_eq!((wheel_raw(&l, 0.05, 120), wheel_raw(&l, 0.05, -120)), (55, 45));
+        assert_eq!(wheel_raw(&Level { cur: 9, max: 10 }, 0.02, 120), 10); // at least one unit, clamped
+        assert_eq!(wheel_raw(&Level { cur: 0, max: 10 }, 0.02, -120), 0);
+
+        // An external monitor with everything, then a bare one: rule, name, note.
+        let full = Monitor {
+            name: "DELL U2720Q".into(),
+            brightness: Some(Level { cur: 70, max: 100 }),
+            contrast: Some(Level { cur: 75, max: 100 }),
+            volume: Some(Level { cur: 20, max: 100 }),
+            muted: Some(false),
+            input: Some(0x0F),
+            inputs: vec![0x0F, 0x11, 0x12, 0x1B],
+            hdr: Some(true),
+            rate: 60,
+            rates: vec![50, 60],
+            power_off: true,
+            ..Default::default()
+        };
+        let bare = Monitor { internal: false, ..Default::default() };
+        let h = parse(&json!({ "hover": { "power": true } })).hover;
+        let l = layout(&[full, bare], &h, true, 24.0);
+        let kinds: Vec<Kind> = l.items.iter().map(|i| i.kind).collect();
+        use Kind::*;
+        assert_eq!(kinds[..6], [Head, Power, Slider, Slider, IconBtn, Slider]);
+        // 4 inputs: two chip rows; 2 rates: one.
+        assert_eq!(l.items.iter().filter(|i| i.kind == Chip).count(), 6);
+        assert_eq!(*kinds.last().unwrap(), Note);
+        assert!(l.s.contains(&"Pantalla 2".to_owned()) && l.s.contains(&"USB-C".to_owned()) && l.s.contains(&"60 Hz".to_owned()));
+        // Heights: 26 head, 3 sliders, 2 + 1 chip rows, HDR row, minus the last gap; then 21 + 26 + 18.
+        let first = 26.0 + 3.0 * 30.0 + 3.0 * 26.0 + 30.0 - 4.0;
+        assert_eq!(l.h, first + 21.0 + 26.0 + 18.0);
+        let sw = l.items.iter().find(|i| i.kind == Switch).unwrap();
+        assert!(sw.flag && sw.act == Act::Toggle(Ctl::Hdr));
+        assert!(l.items.iter().any(|i| i.kind == Chip && i.flag && i.act == Act::Pick(Ctl::Input, 0x0F)));
+        assert!(layout(&[], &h, false, 24.0).items.is_empty());
+        assert!((slider_value(30.0 + 6.0 + 50.0, 30.0, 30.0 + 112.0) - 0.5).abs() < 1e-6);
+    }
+}

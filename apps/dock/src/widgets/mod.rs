@@ -31,6 +31,7 @@ use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 
 mod ai;
 mod clock;
+mod display;
 mod media;
 mod sound;
 mod system;
@@ -198,6 +199,7 @@ fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         "system" => system::new(inst),
         "weather" => weather::new(inst),
         "ai" => ai::new(inst),
+        "display" => display::new(inst),
         _ => None,
     }
 }

@@ -777,8 +777,8 @@ impl SoundW {
     }
 }
 
-/// UI language is Spanish (`lang`, or the system's when "auto").
-fn is_es(lang: &str) -> bool {
+/// UI language is Spanish (`lang`, or the system's when "auto"). Also used by display.rs.
+pub(super) fn is_es(lang: &str) -> bool {
     match lang {
         "es" => true,
         "en" => false,

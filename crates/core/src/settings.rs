@@ -78,7 +78,7 @@ pub enum Place {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WidgetInstance {
     pub id: String,
-    /// "ai" | "clock" | "media" | "weather" | "system" | "sound".
+    /// "ai" | "clock" | "media" | "weather" | "system" | "sound" | "display".
     #[serde(rename = "type")]
     pub kind: String,
     pub place: Place,
@@ -92,7 +92,7 @@ pub struct WidgetInstance {
 }
 
 /// Widget types the dock knows; instances of others are dropped on load (as loadSettings does).
-pub const WIDGET_TYPES: [&str; 6] = ["ai", "clock", "media", "weather", "system", "sound"];
+pub const WIDGET_TYPES: [&str; 7] = ["ai", "clock", "media", "weather", "system", "sound", "display"];
 
 /// settings.ts `Settings`. Lengths are logical px.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

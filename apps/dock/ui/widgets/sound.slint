@@ -17,7 +17,7 @@
 //         hovered id: 0 none, 1 master mute, 2 device row, 3 mic row, 10 + i device i, 100 + i app i's mute
 import { WData } from "card.slint";
 
-component Speaker inherits Rectangle {
+export component Speaker inherits Rectangle {
     in property <length> size: 16px;
     in property <color> c: #ffffff;
     in property <int> waves: 1;
@@ -98,8 +98,8 @@ component Mic inherits Rectangle {
     }
 }
 
-// shared/Range.svelte: a 6 px pill that fills with the accent up to the thumb's centre.
-component Slider inherits Rectangle {
+// shared/Range.svelte (display.slint uses it too): a 6 px pill that fills with the accent up to the thumb's centre.
+export component Slider inherits Rectangle {
     in property <float> value;
     in property <bool> muted;
     in property <color> accent;

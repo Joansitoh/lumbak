@@ -24,6 +24,9 @@ pub enum Event {
     Sound(Sound),
     /// The wallpaper may have changed: `wallpaper::current_path()`.
     Wallpaper,
+    /// Monitors were plugged / unplugged or changed mode: read `display::monitors()` again.
+    /// The dock sends it itself on WM_DISPLAYCHANGE (no producer in core).
+    Displays,
     /// A `system::system_watch` sample, for subscriber `to`.
     System { to: String, sample: Sample },
     /// `audio::media_levels_watch` levels ({bands: levels}), for subscriber `to`.

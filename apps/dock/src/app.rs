@@ -179,7 +179,10 @@ impl App {
 
     pub fn on_msg(&mut self, h: HWND, m: Msg) {
         match m {
-            Msg::Displays => self.rebuild = true,
+            Msg::Displays => {
+                self.rebuild = true;
+                self.widgets.on_event(&Event::Displays); // the display widget re-reads its monitors
+            }
             Msg::TaskbarCreated => {
                 if self.args.shell {
                     taskbar::explorer_restarted();
