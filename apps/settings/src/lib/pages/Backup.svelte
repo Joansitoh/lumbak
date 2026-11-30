@@ -3,10 +3,12 @@
   // Applying or importing keeps the config it replaces as "previous", so it can be undone.
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
-  import { fetchSettings, flushSettings } from "$lib/settings";
+  import { fetchSettings, flushSettings, parseSettings, type Settings } from "$lib/settings";
   import { Button, Group, Row, TextField } from "$lib/components";
   import { flip } from "svelte/animate";
-  import { slide } from "svelte/transition";
+  import { fade, scale } from "svelte/transition";
+  import DockPreview from "./DockPreview.svelte";
+  import Icon from "./Icon.svelte";
   import { cfg, ms } from "./state.svelte";
 
   const PREV = "~previous"; // the automatic undo slot's file name
@@ -26,7 +28,18 @@
   }
   let picker: HTMLInputElement;
 
-  const refresh = () => invoke<string[]>("profiles_list").then((v) => (list = v));
+  // Each card draws its setup's dock: the saved settings, read once per name (`fresh` rereads one).
+  let looks = $state<Record<string, Settings>>({});
+  async function refresh(fresh?: string) {
+    const v = await invoke<string[]>("profiles_list");
+    await Promise.all(
+      v.filter((n) => n === fresh || n === PREV || !looks[n]).map(async (n) => {
+        const c = await invoke<{ settings?: Settings }>("profile_get", { name: n }).catch(() => null);
+        if (c) looks[n] = parseSettings(c.settings ?? null);
+      }),
+    );
+    list = v;
+  }
   refresh();
 
   async function save() {
@@ -35,8 +48,9 @@
     const n = name.trim();
     await invoke("profile_save", { name: n, config: null });
     name = "";
-    await refresh();
-    glow(list.find((x) => x.toLowerCase() === n.toLowerCase()) ?? n);
+    const key = list.find((x) => x.toLowerCase() === n.toLowerCase()) ?? n;
+    await refresh(key);
+    glow(key);
   }
 
   async function apply(config: unknown, n?: string) {
@@ -93,8 +107,10 @@
     try {
       const config = JSON.parse(await f.text());
       if (!config?.settings || typeof config.settings !== "object") throw 0;
-      await invoke("profile_save", { name: f.name.replace(/\.(lumbak|json)$/i, ""), config });
-      await apply(config, f.name.replace(/\.(lumbak|json)$/i, ""));
+      const n = f.name.replace(/\.(lumbak|json)$/i, "");
+      await invoke("profile_save", { name: n, config });
+      delete looks[n];
+      await apply(config, n);
       note = t("app.backup.imported");
     } catch {
       note = t("app.backup.bad");
@@ -109,21 +125,28 @@
       <Button variant="accent" type="submit" disabled={!name.trim()}>{t("app.backup.saveBtn")}</Button>
     </form>
   </Row>
-  {#each list as n (n)}
-    <div class="item" class:lit={lit === n} animate:flip={{ duration: ms(220) }} transition:slide={{ duration: ms(220) }}>
-    <Row label={n === PREV ? t("app.backup.previous") : n} hint={n === PREV ? t("app.backup.previous.hint") : undefined}>
-      <div class="act">
-        <Button onclick={async () => apply(await invoke("profile_get", { name: n }), n)}>{t("app.backup.apply")}</Button>
-        <Button variant="ghost" onclick={async () => exportFile(await invoke("profile_get", { name: n }), n === PREV ? "lumbak" : n)}>
-          {t("app.backup.export")}
-        </Button>
-        <Button variant={armed === n ? "danger" : "ghost"} onclick={() => del(n)}>
-          {armed === n ? t("app.backup.deleteSure") : t("app.backup.delete")}
-        </Button>
-      </div>
-    </Row>
+  {#if list.length}
+    <div class="cards">
+      {#each list as n (n)}
+        {@const prev = n === PREV}
+        <div class="setup" class:lit={lit === n} animate:flip={{ duration: ms(220) }} transition:scale={{ start: 0.9, duration: ms(200) }}>
+          <button class="pv" title={t("app.backup.apply")} onclick={async () => apply(await invoke("profile_get", { name: n }), n)}>
+            {#if looks[n]}<span class="look" in:fade={{ duration: ms(160) }}><DockPreview s={looks[n]} mini /></span>{/if}
+            <span class="go">{t("app.backup.apply")}</span>
+          </button>
+          <div class="foot">
+            <span class="nm" title={prev ? t("app.backup.previous.hint") : n}>{prev ? t("app.backup.previous") : n}</span>
+            <button class="ic" title={t("app.backup.export")} onclick={async () => exportFile(await invoke("profile_get", { name: n }), prev ? "lumbak" : n)}>
+              <Icon name="download" size={14} />
+            </button>
+            <button class="ic del" class:armed={armed === n} title={armed === n ? t("app.backup.deleteSure") : t("app.backup.delete")} onclick={() => del(n)}>
+              <Icon name="trash" size={14} />
+            </button>
+          </div>
+        </div>
+      {/each}
     </div>
-  {/each}
+  {/if}
   <Row label={t("app.backup.file")} hint={note || t("app.backup.file.hint")}>
     <div class="act">
       <Button onclick={exportCurrent}>{t("app.backup.exportBtn")}</Button>
@@ -135,24 +158,108 @@
 </Group>
 
 <style>
-  .item {
+  .cards {
     border-top: 1px solid var(--line);
-    transition: background 0.6s ease-out;
   }
-  .item + :global(.row) {
+  .cards + :global(.row) {
     border-top: 1px solid var(--line);
+  }
+  .setup {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.03);
+    transition:
+      background 0.15s ease-out,
+      translate 0.2s ease-out;
+  }
+  .setup:hover {
+    background: rgb(255 255 255 / 0.07);
+    translate: 0 -1px;
+  }
+  /* The preview is the Apply button: hovering it shows the word over a dimmed wallpaper. */
+  .pv {
+    position: relative;
+    display: block;
+    height: 62px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 8px;
+    background: #2b3350;
+    cursor: pointer;
+  }
+  .look {
+    display: block;
+  }
+  .go {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 0.45);
+    color: #fff;
+    font: 600 12.5px/1 inherit;
+    opacity: 0;
+    transition: opacity 0.15s ease-out;
+  }
+  .pv:hover .go,
+  .pv:focus-visible .go {
+    opacity: 1;
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 2px 0 4px;
+  }
+  .nm {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    transition:
+      background 0.15s ease-out,
+      color 0.15s ease-out;
+  }
+  .ic:hover {
+    background: rgb(255 255 255 / 0.08);
+    color: var(--text-1, #fff);
+  }
+  /* First click on Delete: red until confirmed (or 3 s pass). */
+  .del.armed {
+    background: #d9443a;
+    color: #fff;
   }
   /* Just saved or applied: a short accent glow that fades out. */
-  .item.lit {
+  .setup.lit {
     animation: glow 1.4s ease-out;
   }
   @keyframes glow {
     from {
-      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .item.lit {
+    .setup.lit {
       animation: none;
     }
   }

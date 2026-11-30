@@ -3,18 +3,25 @@
   // position, icon size, corners, bubbles and magnification as you change them.
   import { isLight, rgb } from "$lib/glass";
   import { cfg } from "./state.svelte";
+  import type { Settings } from "$lib/settings";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
   // On the tray page: the hidden-icons menu shown open over the arrow. On the Start page: the
   // chosen Start menu, open.
-  let { trayOpen = false, startOpen = false }: { trayOpen?: boolean; startOpen?: boolean } = $props();
+  // `s`: the settings to draw (the live ones by default; a saved setup's in its card). `mini`: half size.
+  let {
+    trayOpen = false,
+    startOpen = false,
+    s = cfg,
+    mini = false,
+  }: { trayOpen?: boolean; startOpen?: boolean; s?: Settings; mini?: boolean } = $props();
   const TRAY = ["#5aa9ff", "#3fd68a", "#ff7a59"];
 
   const SCALE = 0.55;
   const APPS = ["#ff7a59, #e2425c", "#5aa9ff, #3a5bff", "#3fd68a, #129e6b", "#ffcf4a, #ff9b2e", "#c47dff, #7a4dff"];
   const RUNNING = [0, 1, 3];
 
-  const g = $derived(cfg.glass);
+  const g = $derived(s.glass);
   const glass = $derived.by(() => {
     const [r, gr, b] = rgb(g.tint).map((c) => Math.round(c * 255));
     return [
@@ -26,20 +33,20 @@
       `--fg: ${isLight(g) ? "#1b1c20" : "#fff"}`,
     ].join(";");
   });
-  const tile = $derived(Math.round(cfg.iconSize * SCALE));
-  const startImg = $derived(startImage(cfg.startIcon, cfg.startImage));
+  const tile = $derived(Math.round(s.iconSize * SCALE));
+  const startImg = $derived(startImage(s.startIcon, s.startImage));
   // Bubbles (split Start / tray, spread) only exist on the centred shape.
-  const centred = $derived(cfg.floating && !cfg.fullWidth);
-  const splitStart = $derived(centred && cfg.splitStart);
-  const splitTray = $derived(centred && cfg.splitTray);
+  const centred = $derived(s.floating && !s.fullWidth);
+  const splitStart = $derived(centred && s.splitStart);
+  const splitTray = $derived(centred && s.splitTray);
 </script>
 
 {#snippet tray()}
-  <span class="tray" class:w7={cfg.trayStyle === "win7"}>
+  <span class="tray" class:w7={s.trayStyle === "win7"}>
     <span class="ticons">
       <span class="chev">
         <svg viewBox="0 0 10 6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
-        {#if trayOpen}<span class="tpanel"><b>{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i>{/each}</b>{#if cfg.trayStyle === "win7"}<u></u>{/if}</span>{/if}
+        {#if trayOpen}<span class="tpanel"><b>{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i>{/each}</b>{#if s.trayStyle === "win7"}<u></u>{/if}</span>{/if}
       </span>
       {#each TRAY as c}<i style:background={c}></i>{/each}
     </span>
@@ -50,10 +57,10 @@
 {#snippet start()}
   <span class="tile start">
     {#if startImg}<img src={startImg} alt="" />
-    {:else}<svg viewBox="0 0 24 24" fill="currentColor" style:color={startColor(cfg.startColor, cfg.accent)}>{@html START_ICONS[cfg.startIcon as keyof typeof START_ICONS] ?? START_ICONS.grid}</svg>{/if}
-    {#if startOpen && cfg.startMenu === "classic"}
+    {:else}<svg viewBox="0 0 24 24" fill="currentColor" style:color={startColor(s.startColor, s.accent)}>{@html START_ICONS[s.startIcon as keyof typeof START_ICONS] ?? START_ICONS.grid}</svg>{/if}
+    {#if startOpen && s.startMenu === "classic"}
       <span class="smenu classic"><span class="l">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><u></u>{/each}<s></s></span><span class="r"><em></em>{#each Array(5) as _}<u></u>{/each}<s></s></span></span>
-    {:else if startOpen && cfg.startMenu === "grid"}
+    {:else if startOpen && s.startMenu === "grid"}
       <span class="smenu grid"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span>
     {/if}
   </span>
@@ -61,22 +68,23 @@
 
 <div
   class="stage"
-  class:top={cfg.position === "top"}
-  class:attached={!cfg.floating}
+  class:top={s.position === "top"}
+  class:attached={!s.floating}
   style={glass}
   style:--tile="{tile}px"
-  style:--r="{Math.min(cfg.radius * SCALE, tile / 2 + 5)}px"
-  style:--mag={cfg.magnify ? cfg.magnifyScale : 1}
+  style:--r="{Math.min(s.radius * SCALE, tile / 2 + 5)}px"
+  style:--mag={s.magnify ? s.magnifyScale : 1}
   class:menu={startOpen}
+  class:mini
   aria-hidden="true"
 >
-  {#if startOpen && cfg.startMenu === "full"}
+  {#if startOpen && s.startMenu === "full"}
     <div class="smenu full"><u></u>{#each Array(18) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
-  {:else if startOpen && cfg.startMenu !== "classic" && cfg.startMenu !== "grid"}
+  {:else if startOpen && s.startMenu !== "classic" && s.startMenu !== "grid"}
     <!-- Windows' own Start (and the menus not built yet): a centred Windows 11-like panel. -->
     <div class="smenu sys"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
   {/if}
-  <div class="bar" class:full={!centred} class:spread={centred && cfg.spread}>
+  <div class="bar" class:full={!centred} class:spread={centred && s.spread}>
     {#if splitStart}<div class="bubble">{@render start()}</div>{/if}
     <div class="bubble main">
       {#if !splitStart}{@render start()}{/if}
@@ -111,6 +119,15 @@
   }
   .stage.top {
     justify-content: flex-start;
+  }
+  /* A saved setup's card: drawn at twice the size, zoomed to half (crisp, same proportions).
+     Chromium resolves a zoomed box's % width against the unzoomed parent: 100% fills it. */
+  .stage.mini {
+    width: 100%;
+    height: 124px;
+    border: 0;
+    border-radius: 16px;
+    zoom: 0.5;
   }
   /* Start page: taller, room for the open menu. */
   .stage.menu {
