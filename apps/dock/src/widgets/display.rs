@@ -7,8 +7,9 @@
 //! pointer enters the card, when the docks see WM_DISPLAYCHANGE (`Event::Displays`) and once a
 //! change settles. Writes go to the same worker; a burst (slider drag, wheel) merges into the
 //! latest value per control, so DDC only gets as many commands as it can take.
-use super::sound::is_es;
+use super::opts::{flag, num};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use crate::lang::is_es;
 use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
@@ -123,24 +124,21 @@ struct Hover {
 }
 
 fn parse(o: &Value) -> Opts {
-    fn b(o: &Value, k: &str, d: bool) -> bool {
-        o.get(k).and_then(Value::as_bool).unwrap_or(d)
-    }
     let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&Value::Null);
     Opts {
-        show_value: b(o, "showValue", true),
-        wheel: b(o, "wheel", true),
-        step: o.get("wheelStep").and_then(Value::as_f64).map_or(5.0, |v| (v as f32).clamp(1.0, 20.0)).round() / 100.0,
-        wheel_all: b(o, "wheelAll", true),
+        show_value: flag(o, "showValue", true),
+        wheel: flag(o, "wheel", true),
+        step: num(o, "wheelStep", 5.0, 1.0, 20.0).round() / 100.0,
+        wheel_all: flag(o, "wheelAll", true),
         hover: Hover {
-            contrast: b(h, "contrast", true),
-            volume: b(h, "volume", true),
-            input: b(h, "input", true),
-            refresh: b(h, "refresh", true),
-            preset: b(h, "preset", false),
-            hdr: b(h, "hdr", true),
-            power: b(h, "power", false),
-            wheel: b(h, "wheel", true),
+            contrast: flag(h, "contrast", true),
+            volume: flag(h, "volume", true),
+            input: flag(h, "input", true),
+            refresh: flag(h, "refresh", true),
+            preset: flag(h, "preset", false),
+            hdr: flag(h, "hdr", true),
+            power: flag(h, "power", false),
+            wheel: flag(h, "wheel", true),
         },
     }
 }

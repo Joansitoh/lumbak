@@ -14,6 +14,7 @@
 //! the menu stays open with the switch / choice moving. A widget's group edits (order, join /
 //! leave, removal) are `Cmd::Set` too, but close the menu (its rows no longer fit).
 use crate::apps::Apps;
+use crate::lang::tr;
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{MenuChoice, MenuColors, MenuRow, MenuUi};
 use crate::widgets::{card_key, text_w};
@@ -24,7 +25,6 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
-use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, PostQuitMessage};
 
@@ -169,9 +169,9 @@ impl Cmd {
             Cmd::StartPin(a, n, on) => lumbak_core::shell::startdata::set_start_pin(&a, &n, on),
             Cmd::Minimize(w) => w.into_iter().for_each(core::minimize),
             Cmd::Close(w) => w.into_iter().for_each(core::close_window),
-            Cmd::Start => apps.start_click(),
+            Cmd::Start => core::start_menu(),
             Cmd::Classic => {}
-            Cmd::Settings(section, widget) => crate::app::open_settings(section, widget.as_deref()),
+            Cmd::Settings(section, widget) => crate::settings_proc::open_settings_at(Some(section), widget.as_deref()),
             Cmd::Set(e) => {
                 if let Err(err) = cfg::update(|s| e.apply(s)) {
                     eprintln!("settings.json: {err}");
@@ -256,22 +256,9 @@ fn widget_def(kind: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// `Settings::lang`, "auto" following Windows.
-pub fn spanish(lang: &str) -> bool {
-    match lang {
-        "es" => true,
-        "en" => false,
-        _ => {
-            let mut buf = [0u16; 85];
-            let n = unsafe { GetUserDefaultLocaleName(&mut buf) };
-            n > 2 && String::from_utf16_lossy(&buf[..2]).eq_ignore_ascii_case("es")
-        }
-    }
-}
-
 /// +page.svelte `appMenu`. `wins`: (hwnd, title).
 pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins: &[(isize, String)]) -> Vec<Item> {
-    let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
+    let t = tr(es);
     let n = wins.len();
     let sub = match n {
         0 => t("Not running", "No está abierta").to_string(),
@@ -314,7 +301,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
 
 /// +page.svelte `startMenu`.
 pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
-    let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
+    let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
     let mut m = vec![row(t("Open Start", "Abrir Inicio"), icon::WINDOWS, if s.start_menu != "windows" { Cmd::Classic } else { Cmd::Start })];
     if s.start_menu != "windows" {
@@ -338,7 +325,7 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
 
 /// +page.svelte `dockMenu`.
 pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
-    let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
+    let t = tr(es);
     let look = || Cmd::Settings("look", None);
     let dock = || Cmd::Settings("dock", None);
     let styles = [
@@ -379,7 +366,7 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
 
 /// +page.svelte `widgetMenu` for instance `id`. Empty: no such widget.
 pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
-    let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
+    let t = tr(es);
     let known = |w: &&WidgetInstance| WIDGET_TYPES.contains(&w.kind.as_str());
     let Some(w) = s.widgets.iter().filter(known).find(|w| w.id == id) else { return Vec::new() };
     let card_of = |w: &WidgetInstance| -> Vec<&WidgetInstance> {
@@ -614,7 +601,7 @@ impl Menu {
         unsafe { _ = GetCursorPos(&mut p) };
         let (ui, win) = platform::create(|| MenuUi::new().unwrap());
         ui.show().unwrap();
-        let accent = crate::apps::hex(&s.accent).unwrap_or(Color::from_rgb_u8(0x4f, 0x9d, 0xff));
+        let accent = crate::widgets::util::accent(&s);
         ui.set_colors(colors(crate::bar::glass::is_light(&s.glass), accent));
         let k = at.scale;
         let (w, h) = (box_w(&items), box_h(&items));

@@ -243,7 +243,7 @@ impl Tray {
 
     /// Setting `trayStyle`: lumbak's look or Windows 7's (sizes here, the drawing in tray.slint).
     pub fn set_style(&mut self, s: &lumbak_core::settings::Settings) {
-        self.link = if crate::popups::menu::spanish(&s.lang) { "Personalizar..." } else { "Customize..." };
+        self.link = if crate::lang::is_es(&s.lang) { "Personalizar..." } else { "Customize..." };
         let look = Look::of(&s.tray_style);
         if look == self.look {
             return;

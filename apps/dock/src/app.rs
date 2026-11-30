@@ -229,7 +229,7 @@ impl App {
                     self.close_popups();
                 }
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
-                let at = menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: self.settings.position != Position::Top };
+                let at = at_for(d, &self.settings);
                 match d.on_msg(m) {
                     // P2 (a click may move the active mark; a drag reorders live, saves on drop)
                     Some(Action::Click(i)) => {
@@ -238,7 +238,7 @@ impl App {
                         }
                     }
                     Some(Action::Start) if self.settings.start_menu != "windows" => self.start_menu.toggle(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings), // P8
-                    Some(Action::Start) => self.apps.start_click(),
+                    Some(Action::Start) => apps::start_menu(),
                     Some(Action::ShowDesktop) => apps::toggle_desktop(),
                     Some(Action::Reorder(from, to)) => {
                         self.apps.reorder(&d.mon.key, from, to);
@@ -247,7 +247,7 @@ impl App {
                     Some(Action::Drop) => self.apps.save(),
                     // P6
                     Some(Action::Menu(on)) => {
-                        let es = menu::spanish(&self.settings.lang);
+                        let es = crate::lang::is_es(&self.settings.lang);
                         let items = match on {
                             MenuAt::App(i) => self.apps.view(&d.mon.key).get(i).filter(|t| !t.leaving).map_or_else(Vec::new, |t| {
                                 let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
@@ -271,7 +271,7 @@ impl App {
                         self.widgets.input(d.hwnd(), slot, a, ev);
                         // P6: the widget's menu.
                         if let (WIn::Up(Button::Right, ..), Some(id)) = (ev, slot.and_then(|s| self.widgets.id(s))) {
-                            let items = menu::widget_items(menu::spanish(&self.settings.lang), &self.settings, id);
+                            let items = menu::widget_items(crate::lang::is_es(&self.settings.lang), &self.settings, id);
                             self.preview.hide();
                             self.menu.show(items, at, &self.settings);
                         }
@@ -314,7 +314,7 @@ impl App {
     /// P8: our Start menu over dock `key`'s Start tile (from the tile's context menu).
     fn open_start(&mut self, key: &str) {
         let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
-        let at = menu::At { dock: key.into(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: self.settings.position != Position::Top };
+        let at = at_for(d, &self.settings);
         self.start_menu.show(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings);
     }
 
@@ -342,11 +342,11 @@ impl App {
     fn frame(&mut self) -> Option<Duration> {
         let now = Instant::now();
         let t = (now - self.start).as_secs_f32();
-        let a = &self.args;
-        if a.quit_after.is_some_and(|q| t >= q) {
+        let Args { quit_after, sweep_after, sweep_secs, .. } = self.args;
+        if quit_after.is_some_and(|q| t >= q) {
             unsafe { PostQuitMessage(0) };
         }
-        let sweep = a.sweep_after.filter(|&s| t >= s && t < s + a.sweep_secs).map(|s| ((t - s) * 2.0).sin());
+        let sweep = sweep_after.filter(|&s| t >= s && t < s + sweep_secs).map(|s| ((t - s) * 2.0).sin());
         // First frame after idle: one refresh period, not the whole idle time.
         let fastest = self.docks.iter().map(|d| d.mon.hz).max().unwrap_or(60);
         let dt = if self.animating { (now - self.last).as_secs_f32().min(0.1) } else { 1.0 / fastest as f32 };
@@ -354,11 +354,7 @@ impl App {
 
         // P5: due widgets first, so a card that changed width is laid out before this frame's step.
         self.widgets.wake_due(now, false);
-        if let Some(l) = self.widgets.take_layout() {
-            for d in &mut self.docks {
-                d.set_widgets(l);
-            }
-        }
+        self.sync_widgets();
         let mut hz = 0;
         for d in &mut self.docks {
             // The synthetic hover is on the primary dock only, like a real pointer.
@@ -378,11 +374,7 @@ impl App {
         if self.tray.animating() {
             hz = hz.max(fastest);
         }
-        if let Some(w) = self.tray.take_width() {
-            for d in &mut self.docks {
-                d.set_tray_width(w);
-            }
-        }
+        self.sync_tray();
         for d in &mut self.docks {
             d.render();
             if d.animating() {
@@ -399,7 +391,7 @@ impl App {
         };
         until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
         // Pending test deadlines.
-        for d in [a.sweep_after, a.sweep_after.map(|s| s + a.sweep_secs), a.quit_after].into_iter().flatten() {
+        for d in [sweep_after, sweep_after.map(|s| s + sweep_secs), quit_after].into_iter().flatten() {
             if d > t {
                 until(Some(Duration::from_secs_f32(d - t)));
             }
@@ -408,10 +400,9 @@ impl App {
     }
 }
 
-/// Open the Settings process on `section` ("look", "dock", "start", "widgets"), at a widget
-/// (the context menus' `Cmd::Settings`; their quick changes write settings.json themselves).
-pub fn open_settings(section: &str, widget: Option<&str>) {
-    crate::settings_proc::open_settings_at(Some(section), widget);
+/// Where dock `d`'s menus and Start open.
+fn at_for(d: &Dock, s: &Settings) -> menu::At {
+    menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: s.position != Position::Top }
 }
 
 /// Largest icon a dock can show, physical px: what to extract.

@@ -6,7 +6,10 @@
 //! enters the card and again on every pushed change while the popover can be up.
 //! Every COM call (reads, writes, output switch) runs on one worker thread per widget; its answers
 //! come back through an `Inbox`. Pointer actions are handled here (`input` / `pop_input`).
+use super::opts::{flag, num, st};
+use super::util::capitalize;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use crate::lang::is_es;
 use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
@@ -15,7 +18,6 @@ use lumbak_core::media::volume::{self, Sound};
 use serde_json::Value;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
-use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -176,22 +178,13 @@ impl Hover {
 }
 
 fn parse(o: &Value) -> Opts {
-    fn b(o: &Value, k: &str, d: bool) -> bool {
-        o.get(k).and_then(Value::as_bool).unwrap_or(d)
-    }
-    fn n(o: &Value, k: &str, d: f32, lo: f32, hi: f32) -> f32 {
-        o.get(k).and_then(Value::as_f64).map_or(d, |v| (v as f32).clamp(lo, hi))
-    }
-    fn st<'a>(o: &'a Value, k: &str) -> Option<&'a str> {
-        o.get(k).and_then(Value::as_str)
-    }
     let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&Value::Null);
     Opts {
-        show_value: b(o, "showValue", true),
-        show_mic: b(o, "showMic", false),
-        show_slider: b(o, "showSlider", false),
-        slider_w: n(o, "sliderWidth", 80.0, 40.0, 200.0).round(),
-        show_device: b(o, "showDevice", false),
+        show_value: flag(o, "showValue", true),
+        show_mic: flag(o, "showMic", false),
+        show_slider: flag(o, "showSlider", false),
+        slider_w: num(o, "sliderWidth", 80.0, 40.0, 200.0).round(),
+        show_device: flag(o, "showDevice", false),
         icon: match st(o, "icon") {
             Some("plain") => 1,
             Some("filled") => 2,
@@ -202,20 +195,20 @@ fn parse(o: &Value) -> Opts {
             Some("none") => Click::None,
             _ => Click::Mute,
         },
-        wheel: b(o, "wheel", true),
-        step: n(o, "wheelStep", 2.0, 1.0, 20.0).round() / 100.0,
+        wheel: flag(o, "wheel", true),
+        step: num(o, "wheelStep", 2.0, 1.0, 20.0).round() / 100.0,
         hover: Hover {
-            mute: b(h, "mute", true),
-            slider: b(h, "slider", true),
-            value: b(h, "value", true),
-            devices: b(h, "devices", true),
-            mic: b(h, "mic", false),
-            apps: b(h, "apps", true),
-            app_mute: b(h, "appMute", true),
-            app_value: b(h, "appValue", true),
-            apps_max: n(h, "appsMax", 0.0, 0.0, 12.0) as usize,
-            wheel: b(h, "wheel", true),
-            step: n(h, "wheelStep", 2.0, 1.0, 20.0).round() / 100.0,
+            mute: flag(h, "mute", true),
+            slider: flag(h, "slider", true),
+            value: flag(h, "value", true),
+            devices: flag(h, "devices", true),
+            mic: flag(h, "mic", false),
+            apps: flag(h, "apps", true),
+            app_mute: flag(h, "appMute", true),
+            app_value: flag(h, "appValue", true),
+            apps_max: num(h, "appsMax", 0.0, 0.0, 12.0) as usize,
+            wheel: flag(h, "wheel", true),
+            step: num(h, "wheelStep", 2.0, 1.0, 20.0).round() / 100.0,
         },
     }
 }
@@ -775,34 +768,6 @@ impl SoundW {
         }
         Hit::None
     }
-}
-
-/// UI language is Spanish (`lang`, or the system's when "auto"). Also used by display.rs.
-pub(super) fn is_es(lang: &str) -> bool {
-    match lang {
-        "es" => true,
-        "en" => false,
-        _ => {
-            let mut buf = [0u16; 85];
-            let n = unsafe { GetUserDefaultLocaleName(&mut buf) }.max(1) as usize - 1;
-            String::from_utf16_lossy(&buf[..n]).to_lowercase().starts_with("es")
-        }
-    }
-}
-
-/// CSS `text-transform: capitalize`.
-fn capitalize(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut start = true;
-    for c in s.chars() {
-        if start {
-            out.extend(c.to_uppercase());
-        } else {
-            out.push(c);
-        }
-        start = c.is_whitespace();
-    }
-    out
 }
 
 #[cfg(test)]

@@ -6,6 +6,8 @@
 //! (icuin.dll). Wakes on the next minute, or second when a visible part shows seconds (card
 //! seconds / blinking colon, or hover seconds while the pointer is over the card or popover);
 //! a resume or a clock change wakes it at once (`on_wake`).
+use super::opts::{flag, num, st};
+use super::util::{capitalize, hex_rgb};
 use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::ui::WData;
@@ -61,18 +63,6 @@ enum Layout {
     Stack,
     StackUp,
     Inline,
-}
-
-fn st<'a>(o: &'a Value, k: &str) -> Option<&'a str> {
-    o.get(k).and_then(Value::as_str)
-}
-
-fn flag(o: &Value, k: &str, def: bool) -> bool {
-    o.get(k).and_then(Value::as_bool).unwrap_or(def)
-}
-
-fn num(o: &Value, k: &str, def: f32, lo: f32, hi: f32) -> f32 {
-    o.get(k).and_then(Value::as_f64).map_or(def, |v| (v as f32).clamp(lo, hi))
 }
 
 fn hours(o: &Value) -> Option<bool> {
@@ -131,7 +121,7 @@ impl Hover {
                 _ => None,
             },
             today: flag(h, "highlightToday", true),
-            today_color: st(h, "todayColor").and_then(parse_hex),
+            today_color: st(h, "todayColor").and_then(hex_rgb),
             dim_weekends: flag(h, "dimWeekends", false),
             date_line: match st(h, "dateLine") {
                 Some("none") | None => None,
@@ -152,11 +142,6 @@ impl Hover {
     fn wants_secs(&self) -> bool {
         self.seconds && (self.time || !self.zones.is_empty())
     }
-}
-
-fn parse_hex(s: &str) -> Option<u32> {
-    let h = s.strip_prefix('#')?;
-    (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten()
 }
 
 pub struct Clock {
@@ -550,18 +535,9 @@ fn iso_week(y: u16, m: u16, d: u16) -> u32 {
     }
 }
 
-/// `util.ts locale()`: the system's locale when it matches the UI language, else the UI language.
+/// `util.ts locale()`, as the wide string Windows' formatting calls take.
 fn locale(lang: &str) -> Vec<u16> {
-    let mut buf = [0u16; 85];
-    let n = unsafe { GetUserDefaultLocaleName(&mut buf) }.max(1) as usize - 1;
-    let sys = String::from_utf16_lossy(&buf[..n]);
-    let ui = match lang {
-        "en" | "es" => lang,
-        _ if sys.to_lowercase().starts_with("es") => "es",
-        _ => "en",
-    };
-    let name = if sys.to_lowercase().starts_with(ui) { sys } else if ui == "es" { "es-ES".into() } else { "en-US".into() };
-    name.encode_utf16().chain([0]).collect()
+    crate::lang::locale(crate::lang::is_es(lang)).encode_utf16().chain([0]).collect()
 }
 
 fn now() -> SYSTEMTIME {
@@ -635,21 +611,6 @@ fn date_fmt(loc: PCWSTR, t: &SYSTEMTIME, flags: ENUM_DATE_FORMATS_FLAGS, pic: Op
 fn first_upper(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
-}
-
-/// Zone labels: the first letter of every word upper case ("New York").
-fn capitalize(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut start = true;
-    for c in s.chars() {
-        if start {
-            out.extend(c.to_uppercase());
-        } else {
-            out.push(c);
-        }
-        start = c.is_whitespace();
-    }
-    out
 }
 
 fn days_in(y: u16, m: u16) -> u32 {
@@ -759,7 +720,5 @@ mod tests {
         let d = Hover::parse(&Value::Null);
         assert!(d.calendar && d.date_line.is_none() && d.zones.is_empty() && d.scale == 1.0);
         assert_eq!(flag(&o, "seconds", false), false); // wrong type: the default
-        assert_eq!(parse_hex("#00ff10"), Some(0x00ff10));
-        assert_eq!(parse_hex("red"), None);
     }
 }

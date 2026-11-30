@@ -320,10 +320,6 @@ impl Apps {
         true
     }
 
-    pub fn start_click(&self) {
-        apps::start_menu();
-    }
-
     /// The user dragged tile `from` to slot `to` of dock `key` (live, each time the slot changes).
     pub fn reorder(&mut self, key: &str, from: usize, to: usize) {
         let Some(v) = self.views.iter_mut().find(|v| v.key == key) else { return };

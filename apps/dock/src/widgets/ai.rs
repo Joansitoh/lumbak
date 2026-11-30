@@ -7,14 +7,15 @@
 //! Options: the card ones are top-level in `opts`, the popover ones live in `opts.hover` (nothing
 //! is shared between the two). `parse` also reads the pre-split keys (`popBars`, `popReset`,
 //! `popMeters`, and the card's `emphasis` for the popover), like `migrate` in index.ts.
+use super::opts::{flag, num, num64, st, strings};
+use super::util::{now_ms, utc_offset_min};
 use super::{Inbox, PopView, Widget, data, text_w};
+use crate::lang::{is_es, tr};
 use crate::ui::WData;
 use lumbak_core::sources::ai::{Meter, Provider, ai_usage};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use windows::Win32::Globalization::GetUserDefaultLocaleName;
-use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+use std::time::{Duration, Instant};
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Ai::default()))
@@ -83,42 +84,39 @@ impl Look {
     }
 
     fn reset_text(&self, at: f64, now: f64, es: bool) -> String {
-        if self.abs { clock_text(at, now, local_offset_ms(), es) } else { until_text(at, now) }
+        if self.abs { clock_text(at, now, utc_offset_min() as f64 * 60000.0, es) } else { until_text(at, now) }
     }
 
     /// Read the keys of `o` over what is already here (a wrong type keeps it).
     fn read(&mut self, o: &Value) {
-        let st = |k: &str| o.get(k).and_then(Value::as_str);
-        let bl = |k: &str| o.get(k).and_then(Value::as_bool);
-        let nm = |k: &str| o.get(k).and_then(Value::as_f64);
-        if let Some(a) = o.get("hide").and_then(Value::as_array) {
-            self.hide = a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+        if let Some(a) = strings(o, "hide") {
+            self.hide = a;
         }
-        if let Some(e) = st("emphasis") {
+        if let Some(e) = st(o, "emphasis") {
             self.remaining = e == "remaining";
         }
-        self.logo = bl("showLogo").unwrap_or(self.logo);
-        self.names = bl("showNames").unwrap_or(self.names);
-        self.pct = bl("showPct").unwrap_or(self.pct);
-        self.reset = bl("showReset").unwrap_or(self.reset);
-        if let Some(r) = st("resetStyle") {
+        self.logo = flag(o, "showLogo", self.logo);
+        self.names = flag(o, "showNames", self.names);
+        self.pct = flag(o, "showPct", self.pct);
+        self.reset = flag(o, "showReset", self.reset);
+        if let Some(r) = st(o, "resetStyle") {
             self.abs = r == "absolute";
         }
-        self.sel = match st("meters") {
+        self.sel = match st(o, "meters") {
             Some("all") => Sel::All,
             Some("main") => Sel::Main,
             Some("first") => Sel::First,
             Some("second") => Sel::Second,
             _ => self.sel,
         };
-        self.tint = match st("color") {
+        self.tint = match st(o, "color") {
             Some("threshold") => Tint::Threshold,
             Some("accent") => Tint::Accent,
             Some("provider") => Tint::Provider,
             _ => self.tint,
         };
-        self.warn = nm("warnAt").unwrap_or(self.warn).clamp(0.0, 100.0);
-        self.crit = nm("critAt").unwrap_or(self.crit).clamp(0.0, 100.0).max(self.warn);
+        self.warn = num64(o, "warnAt", self.warn, 0.0, 100.0);
+        self.crit = num64(o, "critAt", self.crit, 0.0, 100.0).max(self.warn);
     }
 }
 
@@ -146,29 +144,26 @@ fn parse(o: &Value) -> Opts {
     // Before the split the popover followed the card's emphasis and had popBars / popReset / popMeters.
     let mut pop = Look::new(Sel::All);
     pop.remaining = card.remaining;
-    pop.reset = o.get("popReset").and_then(Value::as_bool).unwrap_or(true);
-    pop.sel = if o.get("popMeters").and_then(Value::as_str) == Some("main") { Sel::Main } else { Sel::All };
-    let mut bars = o.get("popBars").and_then(Value::as_bool).unwrap_or(true);
+    pop.reset = flag(o, "popReset", true);
+    pop.sel = if st(o, "popMeters") == Some("main") { Sel::Main } else { Sel::All };
+    let mut bars = flag(o, "popBars", true);
     let (mut updated, mut errors, mut compact, mut width) = (false, true, false, 220.0);
     if let Some(h) = o.get("hover").filter(|h| h.is_object()) {
         pop.read(h);
-        bars = h.get("bars").and_then(Value::as_bool).unwrap_or(bars);
-        updated = h.get("updated").and_then(Value::as_bool).unwrap_or(updated);
-        errors = h.get("errors").and_then(Value::as_bool).unwrap_or(errors);
-        compact = h.get("compact").and_then(Value::as_bool).unwrap_or(compact);
-        width = h.get("width").and_then(Value::as_f64).unwrap_or(width).clamp(160.0, 400.0);
+        bars = flag(h, "bars", bars);
+        updated = flag(h, "updated", updated);
+        errors = flag(h, "errors", errors);
+        compact = flag(h, "compact", compact);
+        width = num(h, "width", width, 160.0, 400.0);
     }
-    let sources = match o.get("sources").and_then(Value::as_array) {
-        Some(a) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
-        None => vec!["claude_cli".into(), "codex_local".into()],
-    };
-    let format = match o.get("format").and_then(Value::as_str) {
+    let sources = strings(o, "sources").unwrap_or_else(|| vec!["claude_cli".into(), "codex_local".into()]);
+    let format = match st(o, "format") {
         Some("bars") => Format::Bars,
         Some("compact") => Format::Compact,
         Some("minimal") => Format::Minimal,
         _ => Format::Rings,
     };
-    Opts { sources, format, card, pop, bars, updated, errors, compact, width: width as f32 }
+    Opts { sources, format, card, pop, bars, updated, errors, compact, width }
 }
 
 #[derive(Default)]
@@ -416,7 +411,7 @@ impl Ai {
     fn pop_view(&self, o: &Opts) -> PopView {
         let w = o.width;
         let l = &o.pop;
-        let t = |en: &'static str, es: &'static str| if self.es { es } else { en };
+        let t = tr(self.es);
         let list = self.list(&l.hide);
         let now = now_ms();
         let mut it = Items::default();
@@ -523,18 +518,6 @@ fn brand(source: &str) -> f32 {
     }
 }
 
-/// Offset of local time from UTC in ms (now's, so a DST change before the reset is ignored).
-fn local_offset_ms() -> f64 {
-    let (l, u) = unsafe { (GetLocalTime(), GetSystemTime()) };
-    let mut m = (l.wHour as i32 - u.wHour as i32) * 60 + (l.wMinute as i32 - u.wMinute as i32);
-    if m > 14 * 60 {
-        m -= 1440;
-    } else if m < -12 * 60 {
-        m += 1440;
-    }
-    m as f64 * 60000.0
-}
-
 /// "14:30" for today, "Mon 14:30" for another day (`off`: local - UTC in ms).
 fn clock_text(at: f64, now: f64, off: f64, es: bool) -> String {
     const DAY: f64 = 86_400_000.0;
@@ -610,23 +593,6 @@ fn label_of(m: &Meter, es: bool) -> String {
         _ => return m.label.clone(),
     };
     (if es { sp } else { en }).into()
-}
-
-/// `settings.lang`: "es" / "en", or the system language for "auto".
-fn is_es(lang: &str) -> bool {
-    match lang {
-        "es" => true,
-        "en" => false,
-        _ => {
-            let mut buf = [0u16; 85];
-            let n = unsafe { GetUserDefaultLocaleName(&mut buf) }.max(1) as usize - 1;
-            String::from_utf16_lossy(&buf[..n]).to_lowercase().starts_with("es")
-        }
-    }
-}
-
-fn now_ms() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
 }
 
 fn pct_text(v: f64) -> String {

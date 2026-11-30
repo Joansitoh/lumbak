@@ -5,12 +5,13 @@
 //! every 10 min via `next_wake`; a failure retries after 1 min (that also covers coming back
 //! online: there is no network-change event to hook); a resume from sleep (`on_wake` out of hour)
 //! refreshes if the data is over a minute old. No timers, no polling.
+use super::opts::{flag, st};
 use super::{Inbox, PopView, Widget, data, text_w};
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::weather::Weather;
 use serde_json::Value;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use windows::Win32::Globalization::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::PCWSTR;
@@ -93,16 +94,12 @@ impl Default for Opts {
     }
 }
 
-fn flag(o: &Value, k: &str, d: bool) -> bool {
-    o.get(k).and_then(Value::as_bool).unwrap_or(d)
-}
-
 fn decimals(o: &Value) -> u8 {
     (o.get("decimals").and_then(Value::as_f64) == Some(1.0)) as u8
 }
 
 fn mono(o: &Value) -> bool {
-    o.get("iconStyle").and_then(Value::as_str) == Some("mono")
+    st(o, "iconStyle") == Some("mono")
 }
 
 /// `migrate`: the saved options over the defaults; the old `format` ("icon" | "hl" | "temp") sets
@@ -110,14 +107,14 @@ fn mono(o: &Value) -> bool {
 fn parse(o: &Value) -> Opts {
     let place = o.get("place").and_then(|p| {
         Some(Place {
-            name: p.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
-            admin: p.get("admin").and_then(Value::as_str).unwrap_or("").to_owned(),
+            name: st(p, "name").unwrap_or("").to_owned(),
+            admin: st(p, "admin").unwrap_or("").to_owned(),
             lat: p.get("lat")?.as_f64()?,
             lon: p.get("lon")?.as_f64()?,
         })
     });
-    let fahrenheit = o.get("units").and_then(Value::as_str) == Some("f");
-    let format = o.get("format").and_then(Value::as_str);
+    let fahrenheit = st(o, "units") == Some("f");
+    let format = st(o, "format");
     let none = Value::Null;
     let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&none);
     let hd = Hover::default();
@@ -133,7 +130,7 @@ fn parse(o: &Value) -> Opts {
         hilo: flag(o, "hiLo", format == Some("hl")),
         city: flag(o, "city", false),
         hover: Hover {
-            fahrenheit: match h.get("units").and_then(Value::as_str) {
+            fahrenheit: match st(h, "units") {
                 Some("f") => true,
                 Some("c") => false,
                 _ => fahrenheit,
@@ -346,7 +343,7 @@ impl WeatherW {
         let k_info = info.len();
         info.resize(3, String::new());
         let big = deg(w.temp, f, dec);
-        let off = utc_offset();
+        let off = super::util::utc_offset_min() * 60;
         let hours: Vec<(String, String, f32, f32)> = if h.hourly {
             w.hourly.iter().take(h.hours).map(|&(ms, c, code)| (hour_label(ms, off, self.h12), deg(c, f, 0), kind(code) as f32, is_day_at(ms, off) as u8 as f32)).collect()
         } else {
@@ -423,21 +420,6 @@ fn tr(es: bool, key: &str) -> &'static str {
     }
 }
 
-/// Seconds east of UTC right now (the hourly slots use today's offset: ponytail, a DST change
-/// inside the next 6 hours would shift the labels by an hour).
-fn utc_offset() -> i64 {
-    let t = unsafe { GetLocalTime() };
-    let local = t.wHour as i64 * 3600 + t.wMinute as i64 * 60 + t.wSecond as i64;
-    let utc = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() % 86400) as i64;
-    let mut d = local - utc;
-    if d > 14 * 3600 {
-        d -= 86400;
-    } else if d < -12 * 3600 {
-        d += 86400;
-    }
-    d
-}
-
 fn local_hour(ms: f64, off: i64) -> i64 {
     ((ms / 1000.0) as i64 + off).div_euclid(3600).rem_euclid(24)
 }
@@ -458,17 +440,8 @@ fn is_day_at(ms: f64, off: i64) -> bool {
 
 /// `util.ts locale()`: (UI language is Spanish, that locale uses a 12 h clock).
 fn locale(lang: &str) -> (bool, bool) {
-    let mut buf = [0u16; 85];
-    let n = unsafe { GetUserDefaultLocaleName(&mut buf) }.max(1) as usize - 1;
-    let sys = String::from_utf16_lossy(&buf[..n]);
-    let es = match lang {
-        "es" => true,
-        "en" => false,
-        _ => sys.to_lowercase().starts_with("es"),
-    };
-    let ui = if es { "es" } else { "en" };
-    let name = if sys.to_lowercase().starts_with(ui) { sys } else if es { "es-ES".into() } else { "en-US".into() };
-    let w: Vec<u16> = name.encode_utf16().chain([0]).collect();
+    let es = crate::lang::is_es(lang);
+    let w: Vec<u16> = crate::lang::locale(es).encode_utf16().chain([0]).collect();
     let mut fmt = [0u16; 80];
     let n = unsafe { GetLocaleInfoEx(PCWSTR(w.as_ptr()), LOCALE_STIMEFORMAT | LOCALE_NOUSEROVERRIDE, Some(&mut fmt)) }.max(1) as usize - 1;
     (es, String::from_utf16_lossy(&fmt[..n]).contains('h'))

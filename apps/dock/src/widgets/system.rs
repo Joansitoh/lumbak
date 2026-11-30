@@ -9,6 +9,8 @@
 //! and unsubscribes when the docks hide (and in `Drop`); the sampler stops when nobody is left.
 //! Everything (positions, texts, spark paths) is computed once per sample in `build`; the view
 //! only draws, so nothing runs between samples.
+use super::opts::{flag, list, num64, one_of, st};
+use super::util::hex_rgb;
 use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::ui::WData;
@@ -18,7 +20,6 @@ use lumbak_core::sources::system::{Sample, SystemStats, system_unwatch, system_w
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::fmt::Write;
-use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let mut w = System::default();
@@ -111,16 +112,16 @@ impl Look {
     fn parse(o: &Value) -> Look {
         let d = Look::default();
         Look {
-            accent_only: ge(o, "colors", &["auto", "accent"], 0) == 1,
-            warn_use: gn(o, "warnUse", d.warn_use, 0.0, 100.0),
-            crit_use: gn(o, "critUse", d.crit_use, 0.0, 100.0),
-            warn_temp: gn(o, "warnTemp", d.warn_temp, 0.0, 200.0),
-            crit_temp: gn(o, "critTemp", d.crit_temp, 0.0, 200.0),
-            warn_bat: gn(o, "warnBat", d.warn_bat, 0.0, 100.0),
-            crit_bat: gn(o, "critBat", d.crit_bat, 0.0, 100.0),
-            ok: o.get("okColor").and_then(hex).map(enc),
-            warn: o.get("warnColor").and_then(hex).map_or(AMBER, |c| code(c, 0xf5b301, AMBER)),
-            crit: o.get("critColor").and_then(hex).map_or(RED, |c| code(c, 0xff5a5f, RED)),
+            accent_only: one_of(o, "colors", &["auto", "accent"], 0) == 1,
+            warn_use: num64(o, "warnUse", d.warn_use, 0.0, 100.0),
+            crit_use: num64(o, "critUse", d.crit_use, 0.0, 100.0),
+            warn_temp: num64(o, "warnTemp", d.warn_temp, 0.0, 200.0),
+            crit_temp: num64(o, "critTemp", d.crit_temp, 0.0, 200.0),
+            warn_bat: num64(o, "warnBat", d.warn_bat, 0.0, 100.0),
+            crit_bat: num64(o, "critBat", d.crit_bat, 0.0, 100.0),
+            ok: st(o, "okColor").and_then(hex_rgb).map(enc),
+            warn: st(o, "warnColor").and_then(hex_rgb).map_or(AMBER, |c| code(c, 0xf5b301, AMBER)),
+            crit: st(o, "critColor").and_then(hex_rgb).map_or(RED, |c| code(c, 0xff5a5f, RED)),
         }
     }
     fn color(&self, kind: Kind, v: f64) -> f32 {
@@ -156,9 +157,9 @@ impl Default for Fmt {
 impl Fmt {
     fn parse(o: &Value) -> Fmt {
         Fmt {
-            units: gb_(o, "units", true),
-            fahrenheit: ge(o, "tempUnit", &["c", "f"], 0) == 1,
-            bits: ge(o, "netUnit", &["bytes", "bits"], 0) == 1,
+            units: flag(o, "units", true),
+            fahrenheit: one_of(o, "tempUnit", &["c", "f"], 0) == 1,
+            bits: one_of(o, "netUnit", &["bytes", "bits"], 0) == 1,
             prec: o.get("precision").and_then(Value::as_u64).map_or(0, |p| p.min(1) as usize),
         }
     }
@@ -222,33 +223,8 @@ impl Default for Hover {
     }
 }
 
-fn gb_(o: &Value, k: &str, d: bool) -> bool {
-    o.get(k).and_then(Value::as_bool).unwrap_or(d)
-}
-fn gn(o: &Value, k: &str, d: f64, lo: f64, hi: f64) -> f64 {
-    o.get(k).and_then(Value::as_f64).filter(|v| v.is_finite()).map_or(d, |v| v.clamp(lo, hi))
-}
-/// Index of the string option among `all`, or `d`.
-fn ge(o: &Value, k: &str, all: &[&str], d: usize) -> usize {
-    o.get(k).and_then(Value::as_str).and_then(|s| all.iter().position(|a| *a == s)).unwrap_or(d)
-}
-/// A list of names → indexes into `all`, without duplicates and unknown names, in the saved order.
-fn glist(o: &Value, k: &str, all: &[&str]) -> Option<Vec<usize>> {
-    let a = o.get(k)?.as_array()?;
-    let mut out: Vec<usize> = Vec::new();
-    for i in a.iter().filter_map(Value::as_str).filter_map(|s| all.iter().position(|x| *x == s)) {
-        if !out.contains(&i) {
-            out.push(i);
-        }
-    }
-    Some(out)
-}
-fn hex(v: &Value) -> Option<u32> {
-    let s = v.as_str()?.strip_prefix('#')?;
-    if s.len() != 6 { None } else { u32::from_str_radix(s, 16).ok() }
-}
 fn history(o: &Value) -> usize {
-    gn(o, "history", SLOTS as f64, 10.0, SLOTS as f64).round() as usize
+    num64(o, "history", SLOTS as f64, 10.0, SLOTS as f64).round() as usize
 }
 
 impl Card {
@@ -256,7 +232,7 @@ impl Card {
     fn parse(o: &Value) -> Card {
         let fresh = !o.get("hover").is_some_and(Value::is_object);
         let first = ["cpu", "ram", "battery"];
-        let mut show = glist(o, "show", &METRICS).unwrap_or_else(|| {
+        let mut show = list(o, "show", &METRICS).unwrap_or_else(|| {
             // The first version had one switch per metric.
             let legacy = o.get("show").is_none() && first.iter().any(|k| o.get(*k).is_some());
             let l: Vec<&str> = if legacy { first.iter().copied().filter(|k| o.get(*k).and_then(Value::as_bool).unwrap_or(true)).collect() } else { vec!["cpu", "ram", "gpu", "battery"] };
@@ -269,18 +245,18 @@ impl Card {
         let mut styles = [None; NI];
         if let Some(st) = o.get("styles").filter(|v| v.is_object()) {
             for (i, m) in METRICS.iter().enumerate() {
-                let f = ge(st, m, &FORMATS, 4);
+                let f = one_of(st, m, &FORMATS, 4);
                 styles[i] = (f < 4).then(|| Format::of(f));
             }
         }
         Card {
             show,
-            format: Format::of(ge(o, "format", &FORMATS, 0)),
+            format: Format::of(one_of(o, "format", &FORMATS, 0)),
             styles,
-            labels: gb_(o, "labels", true),
+            labels: flag(o, "labels", true),
             fmt: Fmt { prec: 0, ..Fmt::parse(o) },
-            net_dir: ge(o, "netDir", &["down", "up", "total"], 0),
-            spacing: [0.5, 1.0, 1.6][ge(o, "spacing", &["compact", "normal", "wide"], 1)],
+            net_dir: one_of(o, "netDir", &["down", "up", "total"], 0),
+            spacing: [0.5, 1.0, 1.6][one_of(o, "spacing", &["compact", "normal", "wide"], 1)],
             history: history(o),
             look: Look::parse(o),
         }
@@ -295,28 +271,28 @@ impl Hover {
         let (mut metrics, mut footer) = (vec![0, 3, 2, 5, 6, 8, 9], vec![0, 1]);
         if fresh {
             // The v1 `cards` list: tiles and the two footer lines in one.
-            if let Some(c) = glist(o, "cards", &CARDS) {
+            if let Some(c) = list(o, "cards", &CARDS) {
                 metrics = c.iter().filter(|&&i| i < 7).filter_map(|&i| METRICS.iter().position(|m| *m == CARDS[i])).collect();
                 footer = c.iter().filter(|&&i| i >= 7).map(|&i| i - 7).collect();
             }
         } else {
-            metrics = glist(h, "metrics", &METRICS).unwrap_or(metrics);
-            footer = glist(h, "footer", &FOOTER).unwrap_or(footer);
+            metrics = list(h, "metrics", &METRICS).unwrap_or(metrics);
+            footer = list(h, "footer", &FOOTER).unwrap_or(footer);
         }
-        let style = if fresh { if o.get("cardStyle").and_then(Value::as_str) == Some("bar") { 0 } else { 1 } } else { [1, 0, 2][ge(h, "style", &["graph", "bar", "number"], 0)] };
+        let style = if fresh { if o.get("cardStyle").and_then(Value::as_str) == Some("bar") { 0 } else { 1 } } else { [1, 0, 2][one_of(h, "style", &["graph", "bar", "number"], 0)] };
         Hover {
             metrics,
             footer,
             style,
             columns: h.get("columns").and_then(Value::as_u64).map_or(0, |c| c.min(3) as usize),
-            labels: gb_(h, "labels", true),
+            labels: flag(h, "labels", true),
             fmt: Fmt::parse(h),
             history: history(h),
-            det_temp: gb_(h, "detTemp", true),
-            det_used: gb_(h, "detUsed", true),
-            det_disk: ge(h, "detDisk", &["pct", "free", "off"], 0),
-            det_net_up: gb_(h, "detNetUp", true),
-            det_charging: gb_(h, "detCharging", true),
+            det_temp: flag(h, "detTemp", true),
+            det_used: flag(h, "detUsed", true),
+            det_disk: one_of(h, "detDisk", &["pct", "free", "off"], 0),
+            det_net_up: flag(h, "detNetUp", true),
+            det_charging: flag(h, "detCharging", true),
             look: Look::parse(h),
         }
     }
@@ -440,12 +416,12 @@ impl System {
     }
 
     /// Fold one sample into the history (replayed samples take the same path as live ones).
-    fn take(&mut self, x: Sample) {
+    fn take(&mut self, x: &Sample) {
         if self.seq.is_some_and(|q| x.seq <= q) {
             return;
         }
         self.seq = Some(x.seq);
-        let s = x.stats;
+        let s = &x.stats;
         self.net_peak = (self.net_peak * 0.97).max(s.net_down.unwrap_or(0.0) + s.net_up.unwrap_or(0.0)).max(NET_MIN);
         let put = |h: &mut VecDeque<f32>, v: f64| {
             if h.len() == SLOTS {
@@ -454,7 +430,7 @@ impl System {
             h.push_back(v as f32);
         };
         for k in 0..NI {
-            if let Some(m) = self.raw(k, &s) {
+            if let Some(m) = self.raw(k, s) {
                 let mut h = std::mem::take(&mut self.hist[k]);
                 put(&mut h, if k == NET { m.raw } else { m.value });
                 self.hist[k] = h;
@@ -465,7 +441,7 @@ impl System {
             put(&mut self.hist[H_UP], u);
             put(&mut self.hist[H_TOTAL], d + u);
         }
-        self.last = Some(s);
+        self.last = Some(s.clone());
     }
 
     fn peak(&self, h: usize) -> f64 {
@@ -485,7 +461,7 @@ impl System {
             self.net_peak = NET_MIN;
             self.hist.iter_mut().for_each(VecDeque::clear);
             for x in system_watch(&self.to, 0) {
-                self.take(x);
+                self.take(&x);
             }
         }
     }
@@ -733,15 +709,7 @@ impl System {
         let fresh = !o.get("hover").is_some_and(Value::is_object);
         self.hover = Hover::parse(o, o.get("hover").unwrap_or(&Value::Null), fresh);
         self.icon = super::scale(s);
-        self.es = match s.lang.as_str() {
-            "es" => true,
-            "en" => false,
-            _ => {
-                let mut buf = [0u16; 85];
-                let n = unsafe { GetUserDefaultLocaleName(&mut buf) }.max(1) as usize - 1;
-                String::from_utf16_lossy(&buf[..n]).to_lowercase().starts_with("es")
-            }
-        };
+        self.es = crate::lang::is_es(&s.lang);
     }
 }
 
@@ -759,7 +727,7 @@ impl Widget for System {
         match ev {
             Event::System { to, sample } if self.watching && *to == self.to => {
                 let before = self.seq;
-                self.take(sample.clone());
+                self.take(sample);
                 if self.seq == before {
                     return false;
                 }
@@ -943,7 +911,7 @@ mod tests {
         // Samples are deduplicated by seq (history replay vs live) and the history is bounded.
         w.net_peak = NET_MIN;
         for q in [0, 1, 1, 0, 2] {
-            w.take(Sample { seq: q, stats: SystemStats { cpu: 10.0 + q as f64, ..Default::default() } });
+            w.take(&Sample { seq: q, stats: SystemStats { cpu: 10.0 + q as f64, ..Default::default() } });
         }
         assert_eq!(w.hist[0].iter().copied().collect::<Vec<_>>(), vec![10.0, 11.0, 12.0]);
         assert_eq!(w.tail(0, 2), vec![11.0, 12.0]);

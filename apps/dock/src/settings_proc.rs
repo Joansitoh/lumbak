@@ -19,7 +19,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{HSTRING, w};
 
 const EXE: &str = "lumbak-settings.exe";
 
@@ -135,8 +135,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
 fn menu(h: HWND) {
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return };
-        _ = AppendMenuW(m, MF_STRING, ID_SETTINGS, w!("Ajustes"));
-        _ = AppendMenuW(m, MF_STRING, ID_QUIT, w!("Salir de lumbak"));
+        let t = crate::lang::tr(crate::lang::is_es(&lumbak_core::settings::get().lang));
+        _ = AppendMenuW(m, MF_STRING, ID_SETTINGS, &HSTRING::from(t("Settings", "Ajustes")));
+        _ = AppendMenuW(m, MF_STRING, ID_QUIT, &HSTRING::from(t("Quit lumbak", "Salir de lumbak")));
         let mut p = POINT::default();
         _ = GetCursorPos(&mut p);
         // Without the foreground the menu wouldn't close on a click elsewhere.

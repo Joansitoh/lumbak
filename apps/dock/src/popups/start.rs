@@ -22,7 +22,7 @@ use crate::ui::{StartPlace, StartRow, StartUi};
 use lumbak_core::settings::Settings;
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::startdata::{self, Node, Prog};
-use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -494,12 +494,12 @@ impl Start {
         });
         let (ui, win) = platform::create(|| StartUi::new().unwrap());
         ui.show().unwrap();
-        let accent = crate::apps::hex(&s.accent).unwrap_or(Color::from_rgb_u8(0x4f, 0x9d, 0xff));
+        let accent = crate::widgets::util::accent(&s);
         // The full one is always dark: light text over its dark backdrop; classic too (Windows 7's
         // glass is dark, its right column white text).
         ui.set_colors(menu::colors(kind == Kind::Grid && crate::bar::glass::is_light(&s.glass), accent));
-        let es = menu::spanish(&s.lang);
-        let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
+        let es = crate::lang::is_es(&s.lang);
+        let t = crate::lang::tr(es);
         ui.set_hint(if kind == Kind::Classic { t("Search programs and files", "Buscar programas y archivos") } else { t("Type to search", "Escribe para buscar") }.into());
         let user = core::user_name();
         let name_w = crate::widgets::text_w(&user, 14.0, 600).ceil().min(260.0);
@@ -773,7 +773,7 @@ impl Start {
         let px = (g.icon * o.scale).round() as u32;
         let n = o.total();
         let (es, listing) = (o.es, o.listing());
-        let t = |en: &'static str, sp: &'static str| if es { sp } else { en };
+        let t = crate::lang::tr(es);
         let search = if es { format!("Buscar archivos: “{}”", o.q) } else { format!("Search files for “{}”", o.q) };
         // Classic's search results: under a "Programs (N)" header (Windows 7's; files aren't searched).
         let (head, header) = (o.head(), format!("{} ({})", t("Programs", "Programas"), o.hits.len()));

@@ -33,8 +33,10 @@ mod ai;
 mod clock;
 mod display;
 mod media;
+mod opts;
 mod sound;
 mod system;
+pub mod util;
 mod weather;
 
 pub trait Widget {
@@ -77,7 +79,6 @@ pub trait Widget {
 }
 
 /// Pointer input for a widget, logical px.
-#[allow(dead_code)] // the coordinates are read by the widget types (the clock only needs the click)
 #[derive(Clone, Copy, Debug)]
 pub enum WIn {
     Move(f32, f32),
@@ -136,7 +137,6 @@ pub fn data(w: f32, s: &[&str], n: &[f32]) -> WData {
 /// A worker thread's result for a widget, without blocking the UI thread. The worker gets a clone
 /// and `put`s (which wakes the loop); the widget folds `due()` into its `next_wake` and `take`s the
 /// value in `on_wake`. Nothing is due while nothing waits, so the loop never spins on it.
-#[allow(dead_code)] // for the widget types that fetch on a worker (weather, ai, media, system)
 pub struct Inbox<T> {
     v: Arc<Mutex<Option<T>>>,
     /// Earlier than any frame's `now`: "due at once".
@@ -149,7 +149,6 @@ impl<T> Clone for Inbox<T> {
     }
 }
 
-#[allow(dead_code)]
 impl<T: Send + 'static> Inbox<T> {
     pub fn new() -> Self {
         Inbox { v: Arc::new(Mutex::new(None)), born: Instant::now() }
@@ -269,7 +268,7 @@ impl Registry {
     /// drop removed ones.
     pub fn sync(&mut self, s: &Settings) {
         self.close(); // slots may move
-        self.accent = crate::apps::hex(&s.accent).unwrap_or(Color::from_rgb_u8(0x4f, 0x9d, 0xff));
+        self.accent = util::accent(s);
         // Kept widgets stay where they were in `list` (and in the model), new ones go last;
         // the settings' order travels as `rank`.
         let before: Vec<String> = self.list.iter().map(|e| e.id.clone()).collect();

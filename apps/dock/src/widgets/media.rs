@@ -14,7 +14,9 @@
 //! text or a plain rectangle (cover, ring, note, buttons, visualizer) is rasterised here at exact
 //! physical px into one atlas image (`d.img`, regions stacked vertically) and the view only places
 //! and tints sprites of it 1:1. Cover decoding (WIC) and resampling run on a worker.
+use super::opts::{flag, num, st};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use crate::lang::is_es;
 use crate::platform::Button;
 use crate::platform::resample;
 use crate::ui::WData;
@@ -189,29 +191,17 @@ struct Opts {
     hover: Hover,
 }
 
-fn st(v: &Value, k: &str) -> Option<String> {
-    v.get(k).and_then(Value::as_str).map(str::to_owned)
-}
-
-fn fl(v: &Value, k: &str, d: f32, lo: f32, hi: f32) -> f32 {
-    v.get(k).and_then(Value::as_f64).map_or(d, |x| (x as f32).clamp(lo, hi))
-}
-
-fn bl(v: &Value, k: &str, d: bool) -> bool {
-    v.get(k).and_then(Value::as_bool).unwrap_or(d)
-}
-
 fn btns(v: Option<&Value>) -> [bool; 3] {
     let z = Value::Null;
     let v = v.unwrap_or(&z);
-    [bl(v, "prev", true), bl(v, "play", true), bl(v, "next", true)]
+    [flag(v, "prev", true), flag(v, "play", true), flag(v, "next", true)]
 }
 
 /// A visualizer's keys over `d`, key by key: a wrong type keeps the default.
 fn parse_viz(vz: &Value, d: &Viz) -> Viz {
     Viz {
-        on: bl(vz, "on", d.on),
-        place: match st(vz, "place").as_deref() {
+        on: flag(vz, "on", d.on),
+        place: match st(vz, "place") {
             Some("beside") => Place::Beside,
             Some("below") => Place::Below,
             Some("replace") => Place::Replace,
@@ -219,8 +209,8 @@ fn parse_viz(vz: &Value, d: &Viz) -> Viz {
             Some("none") => Place::None,
             _ => d.place,
         },
-        style: style_of(st(vz, "style").as_deref(), d.style),
-        color: match st(vz, "color").as_deref() {
+        style: style_of(st(vz, "style"), d.style),
+        color: match st(vz, "color") {
             Some("accent") => Col::Accent,
             Some("cover") => Col::Cover,
             Some("text") => Col::Text,
@@ -228,14 +218,14 @@ fn parse_viz(vz: &Value, d: &Viz) -> Viz {
             Some("custom") => Col::Custom,
             _ => d.color,
         },
-        custom: st(vz, "custom").and_then(|s| crate::apps::hex(&s)).map_or(d.custom, |c| [c.red(), c.green(), c.blue()]),
-        bands: fl(vz, "bands", d.bands as f32, 1.0, 128.0) as usize,
-        gain: fl(vz, "gain", d.gain, 0.5, 2.5),
-        smooth: fl(vz, "smooth", d.smooth, 0.0, 1.0),
-        fps: fl(vz, "fps", d.fps as f32, 1.0, 60.0) as u32, // the backend pushes 60 at most
-        width: fl(vz, "width", d.width, 1.0, 2000.0),
-        height: fl(vz, "height", d.height, 1.0, 400.0),
-        opacity: fl(vz, "opacity", d.opacity, 0.0, 100.0),
+        custom: st(vz, "custom").and_then(crate::apps::hex).map_or(d.custom, |c| [c.red(), c.green(), c.blue()]),
+        bands: num(vz, "bands", d.bands as f32, 1.0, 128.0) as usize,
+        gain: num(vz, "gain", d.gain, 0.5, 2.5),
+        smooth: num(vz, "smooth", d.smooth, 0.0, 1.0),
+        fps: num(vz, "fps", d.fps as f32, 1.0, 60.0) as u32, // the backend pushes 60 at most
+        width: num(vz, "width", d.width, 1.0, 2000.0),
+        height: num(vz, "height", d.height, 1.0, 400.0),
+        opacity: num(vz, "opacity", d.opacity, 0.0, 100.0),
     }
 }
 
@@ -245,41 +235,41 @@ fn parse_viz(vz: &Value, d: &Viz) -> Viz {
 fn parse(o: &Value) -> Opts {
     let z = Value::Null;
     let mut v = parse_viz(o.get("viz").unwrap_or(&z), &Viz::card());
-    let mut format = match st(o, "format").as_deref() {
+    let mut format = match st(o, "format") {
         Some("cover") => Format::Cover,
         _ => Format::Compact,
     };
     // The first visualizer was a "waves" format with only a style switch.
-    if st(o, "format").as_deref() == Some("waves") {
+    if st(o, "format") == Some("waves") {
         format = Format::Compact;
         v.place = Place::Replace;
-        v.style = style_of(st(o, "waveStyle").as_deref(), Style::Wave);
+        v.style = style_of(st(o, "waveStyle"), Style::Wave);
     }
     let hz = o.get("hover").unwrap_or(&z);
     let hvz = hz.get("viz");
     let mut hd = Viz::hover();
     if hvz.is_none() {
-        let popover = bl(o.get("viz").unwrap_or(&z), "popover", true);
+        let popover = flag(o.get("viz").unwrap_or(&z), "popover", true);
         hd = Viz { on: v.on && popover, style: v.style, color: v.color, custom: v.custom, bands: v.bands, gain: v.gain, smooth: v.smooth, fps: v.fps, ..hd };
     }
     let hover = Hover {
-        layout: if st(hz, "layout").as_deref() == Some("stack") { Layout::Stack } else { Layout::Row },
-        width: fl(hz, "width", 276.0, 180.0, 600.0),
-        cover: bl(hz, "cover", true),
-        cover_size: fl(hz, "coverSize", 72.0, 24.0, 300.0),
-        cover_radius: fl(hz, "coverRadius", 10.0, 0.0, 150.0),
-        title: bl(hz, "title", true),
-        title_lines: fl(hz, "titleLines", 2.0, 1.0, 3.0).round() as usize,
-        artist: bl(hz, "artist", true),
-        album: bl(hz, "album", true),
-        app: bl(hz, "app", true),
-        progress: bl(hz, "progress", true),
-        time: bl(hz, "time", true),
+        layout: if st(hz, "layout") == Some("stack") { Layout::Stack } else { Layout::Row },
+        width: num(hz, "width", 276.0, 180.0, 600.0),
+        cover: flag(hz, "cover", true),
+        cover_size: num(hz, "coverSize", 72.0, 24.0, 300.0),
+        cover_radius: num(hz, "coverRadius", 10.0, 0.0, 150.0),
+        title: flag(hz, "title", true),
+        title_lines: num(hz, "titleLines", 2.0, 1.0, 3.0).round() as usize,
+        artist: flag(hz, "artist", true),
+        album: flag(hz, "album", true),
+        app: flag(hz, "app", true),
+        progress: flag(hz, "progress", true),
+        time: flag(hz, "time", true),
         buttons: btns(hz.get("buttons")),
-        btn_size: fl(hz, "btnSize", 20.0, 10.0, 48.0),
-        backdrop: bl(hz, "backdrop", true),
-        backdrop_op: fl(hz, "backdropOpacity", 35.0, 0.0, 100.0) / 100.0,
-        viz_place: match hvz.and_then(|h| st(h, "place")).as_deref() {
+        btn_size: num(hz, "btnSize", 20.0, 10.0, 48.0),
+        backdrop: flag(hz, "backdrop", true),
+        backdrop_op: num(hz, "backdropOpacity", 35.0, 0.0, 100.0) / 100.0,
+        viz_place: match hvz.and_then(|h| st(h, "place")) {
             Some("bottom") => HPlace::Bottom,
             Some("behind") => HPlace::Behind,
             _ => HPlace::Middle,
@@ -288,26 +278,26 @@ fn parse(o: &Value) -> Opts {
     };
     Opts {
         format,
-        max_width: fl(o, "maxWidth", 180.0, 40.0, 1000.0),
-        progress: bl(o, "progress", true),
-        show_app: bl(o, "showApp", false),
-        idle_hide: st(o, "idle").as_deref() == Some("hide"),
-        show_title: bl(o, "showTitle", true),
-        show_artist: bl(o, "showArtist", true),
-        show_cover: bl(o, "showCover", true),
+        max_width: num(o, "maxWidth", 180.0, 40.0, 1000.0),
+        progress: flag(o, "progress", true),
+        show_app: flag(o, "showApp", false),
+        idle_hide: st(o, "idle") == Some("hide"),
+        show_title: flag(o, "showTitle", true),
+        show_artist: flag(o, "showArtist", true),
+        show_cover: flag(o, "showCover", true),
         cover_radius: o.get("coverRadius").and_then(Value::as_f64).map(|x| (x as f32).clamp(0.0, 50.0)),
-        scroll: st(o, "textOverflow").as_deref() == Some("scroll"),
+        scroll: st(o, "textOverflow") == Some("scroll"),
         // Old saves had no `on`: the buttons were the Controls format's.
         // ("controls" is compact now: the buttons switch does it in every format.)
-        btn_on: { let ctl = st(o, "format").as_deref() == Some("controls"); o.get("buttons").map_or(ctl, |b| bl(b, "on", ctl)) },
+        btn_on: { let ctl = st(o, "format") == Some("controls"); o.get("buttons").map_or(ctl, |b| flag(b, "on", ctl)) },
         buttons: btns(o.get("buttons")),
-        click: match st(o, "click").as_deref() {
+        click: match st(o, "click") {
             Some("playpause") => Click::PlayPause,
             Some("next") => Click::Next,
             Some("previous") => Click::Previous,
             _ => Click::None,
         },
-        pop: bl(o, "pop", true),
+        pop: flag(o, "pop", true),
         viz: v,
         hover,
     }
@@ -1258,18 +1248,6 @@ fn px(v: f32, k: f32) -> u32 {
 fn clock(s: f64) -> String {
     let s = s.max(0.0) as u64;
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
-}
-
-fn is_es(lang: &str) -> bool {
-    match lang {
-        "es" => true,
-        "en" => false,
-        _ => {
-            let mut buf = [0u16; 85];
-            let n = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buf) }.max(1) as usize - 1;
-            String::from_utf16_lossy(&buf[..n]).to_lowercase().starts_with("es")
-        }
-    }
 }
 
 /* ---------------- sprites ---------------- */
