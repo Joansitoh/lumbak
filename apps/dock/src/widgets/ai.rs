@@ -7,7 +7,7 @@
 //! Options: the card ones are top-level in `opts`, the popover ones live in `opts.hover` (nothing
 //! is shared between the two). `parse` also reads the pre-split keys (`popBars`, `popReset`,
 //! `popMeters`, and the card's `emphasis` for the popover), like `migrate` in index.ts.
-use super::opts::{flag, num, num64, st, strings};
+use super::schema::{Opts as Got, Schema};
 use super::util::{now_ms, utc_offset_min};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
@@ -16,7 +16,11 @@ use crate::ui::WData;
 use lumbak_core::sources::ai::{Meter, Provider, ai_usage, forget};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/ai/options.json")));
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Ai::default()))
@@ -65,10 +69,6 @@ struct Look {
 }
 
 impl Look {
-    fn new(sel: Sel) -> Self {
-        Look { hide: vec![], remaining: false, logo: true, names: true, pct: true, reset: true, abs: false, sel, tint: Tint::Threshold, warn: 60.0, crit: 85.0 }
-    }
-
     fn shown(&self, pct: f64) -> f64 {
         if self.remaining { 100.0 - pct } else { pct }
     }
@@ -96,38 +96,6 @@ impl Look {
     fn reset_text(&self, at: f64, now: f64, es: bool) -> String {
         if self.abs { clock_text(at, now, utc_offset_min() as f64 * 60000.0, es) } else { until_text(at, now) }
     }
-
-    /// Read the keys of `o` over what is already here (a wrong type keeps it).
-    fn read(&mut self, o: &Value) {
-        if let Some(a) = strings(o, "hide") {
-            self.hide = a;
-        }
-        if let Some(e) = st(o, "emphasis") {
-            self.remaining = e == "remaining";
-        }
-        self.logo = flag(o, "showLogo", self.logo);
-        self.names = flag(o, "showNames", self.names);
-        self.pct = flag(o, "showPct", self.pct);
-        self.reset = flag(o, "showReset", self.reset);
-        if let Some(r) = st(o, "resetStyle") {
-            self.abs = r == "absolute";
-        }
-        self.sel = match st(o, "meters") {
-            Some("all") => Sel::All,
-            Some("main") => Sel::Main,
-            Some("first") => Sel::First,
-            Some("second") => Sel::Second,
-            _ => self.sel,
-        };
-        self.tint = match st(o, "color") {
-            Some("threshold") => Tint::Threshold,
-            Some("accent") => Tint::Accent,
-            Some("provider") => Tint::Provider,
-            _ => self.tint,
-        };
-        self.warn = num64(o, "warnAt", self.warn, 0.0, 100.0);
-        self.crit = num64(o, "critAt", self.crit, 0.0, 100.0).max(self.warn);
-    }
 }
 
 struct Opts {
@@ -147,41 +115,64 @@ struct Opts {
     legend: bool,
 }
 
-/// `migrate` in index.ts: the saved options over the defaults, key by key.
-fn parse(o: &Value) -> Opts {
+/// A card / popover `Look` from normalized options (`crit` is at least `warn`).
+fn look(o: &Got) -> Look {
+    let warn = o.num64("warnAt");
+    Look {
+        hide: o.strings("hide").into_iter().map(str::to_owned).collect(),
+        remaining: o.str("emphasis") == "remaining",
+        logo: o.flag("showLogo"),
+        names: o.flag("showNames"),
+        pct: o.flag("showPct"),
+        reset: o.flag("showReset"),
+        abs: o.str("resetStyle") == "absolute",
+        sel: [Sel::All, Sel::Main, Sel::First, Sel::Second][o.pick("meters")],
+        tint: [Tint::Threshold, Tint::Accent, Tint::Provider][o.pick("color")],
+        warn,
+        crit: o.num64("critAt").max(warn),
+    }
+}
+
+/// `migrate` in index.ts: the saved options over options.json's defaults.
+fn parse(opts: &Value) -> Opts {
+    let o = OPTS.read(opts);
     // The card shows up to 3 meters ("all", the default); the old "main" (first two) means "all" now.
-    let mut card = Look::new(Sel::All);
-    card.read(o);
+    let mut card = look(&o);
     if card.sel == Sel::Main {
         card.sel = Sel::All;
     }
-    // Before the split the popover followed the card's emphasis and had popBars / popReset / popMeters.
-    let mut pop = Look::new(Sel::All);
-    pop.remaining = card.remaining;
-    pop.reset = flag(o, "popReset", true);
-    pop.sel = if st(o, "popMeters") == Some("main") { Sel::Main } else { Sel::All };
-    let mut bars = flag(o, "popBars", true);
-    let (mut updated, mut errors, mut compact, mut width) = (true, true, false, 300.0);
-    let (mut pace, mut mark, mut legend) = (true, true, true);
-    if let Some(h) = o.get("hover").filter(|h| h.is_object()) {
-        pop.read(h);
-        bars = flag(h, "bars", bars);
-        updated = flag(h, "updated", updated);
-        errors = flag(h, "errors", errors);
-        compact = flag(h, "compact", compact);
-        width = num(h, "width", width, 240.0, 420.0);
-        pace = flag(h, "pace", pace);
-        mark = flag(h, "mark", mark);
-        legend = flag(h, "legend", legend);
+    // Before the split the popover followed the card's emphasis and had popBars / popReset /
+    // popMeters: they stand in for what `hover` doesn't say (missing, or of the wrong type).
+    let mut hv = opts.get("hover").and_then(Value::as_object).cloned().unwrap_or_default();
+    if !hv.get("emphasis").is_some_and(Value::is_string) {
+        hv.insert("emphasis".into(), Value::from(o.str("emphasis")));
     }
-    let sources = strings(o, "sources").unwrap_or_else(|| vec!["claude_cli".into(), "codex_local".into()]);
-    let format = match st(o, "format") {
-        Some("bars") => Format::Bars,
-        Some("compact") => Format::Compact,
-        Some("minimal") => Format::Minimal,
-        _ => Format::Rings,
-    };
-    Opts { sources, format, card, pop, bars, updated, errors, compact, width, pace, mark, legend }
+    if !hv.get("bars").is_some_and(Value::is_boolean) {
+        hv.insert("bars".into(), opts.get("popBars").filter(|v| v.is_boolean()).cloned().unwrap_or(Value::Bool(true)));
+    }
+    if !hv.get("showReset").is_some_and(Value::is_boolean) {
+        hv.insert("showReset".into(), opts.get("popReset").filter(|v| v.is_boolean()).cloned().unwrap_or(Value::Bool(true)));
+    }
+    if !matches!(hv.get("meters").and_then(Value::as_str), Some("all" | "main" | "first" | "second")) {
+        let main = opts.get("popMeters").and_then(Value::as_str) == Some("main");
+        hv.insert("meters".into(), Value::from(if main { "main" } else { "all" }));
+    }
+    let ph = OPTS.read(&serde_json::json!({ "hover": Value::Object(hv) }));
+    let h = ph.obj("hover");
+    Opts {
+        sources: o.strings("sources").into_iter().map(str::to_owned).collect(),
+        format: [Format::Rings, Format::Bars, Format::Compact, Format::Minimal][o.pick("format")],
+        card,
+        pop: look(&h),
+        bars: h.flag("bars"),
+        updated: h.flag("updated"),
+        errors: h.flag("errors"),
+        compact: h.flag("compact"),
+        width: h.num("width"),
+        pace: h.flag("pace"),
+        mark: h.flag("mark"),
+        legend: h.flag("legend"),
+    }
 }
 
 #[derive(Default)]
@@ -828,9 +819,31 @@ mod tests {
         let o = parse(&serde_json::json!({"emphasis": "remaining", "hide": ["cursor"], "meters": "second", "hover": {"emphasis": "used", "meters": "first", "bars": false, "hide": ["codex_local"], "warnAt": "x", "critAt": 120, "width": 9999}}));
         assert_eq!((o.card.remaining, o.pop.remaining, o.card.sel, o.pop.sel, o.bars), (true, false, Sel::Second, Sel::First, false));
         assert_eq!((o.card.hide, o.pop.hide, o.pop.warn, o.pop.crit, o.width), (vec!["cursor".to_string()], vec!["codex_local".to_string()], 60.0, 100.0, 420.0));
-        assert_eq!(Look::new(Sel::Main).code(70.0, "x"), 0xf5b301 as f32);
+        assert_eq!(d.card.code(70.0, "x"), 0xf5b301 as f32);
+        // Unknown hover meters / wrong-typed hover keys fall back to the old keys.
+        let o = parse(&serde_json::json!({"emphasis": "remaining", "popBars": false, "popMeters": "main", "hover": {"meters": "x", "bars": 1, "emphasis": 5}}));
+        assert_eq!((o.pop.sel, o.bars, o.pop.remaining), (Sel::Main, false, true));
+        // The old "first" is not carried over; hover not an object: the old keys alone.
+        assert_eq!(parse(&serde_json::json!({"popMeters": "first", "hover": 3})).pop.sel, Sel::All);
+        // Warn above crit: crit follows; formats and sources.
+        let o = parse(&serde_json::json!({"warnAt": 90, "format": "minimal", "sources": ["a", 1, "b"], "hover": {"warnAt": 70, "critAt": 10}}));
+        assert_eq!((o.card.crit, o.pop.crit, o.format, o.sources), (90.0, 70.0, Format::Minimal, vec!["a".to_string(), "b".to_string()]));
+        assert_eq!(parse(&serde_json::json!({"format": "x"})).format, Format::Rings);
+        assert!(parse(&serde_json::json!({"resetStyle": "absolute"})).card.abs);
         assert_eq!(clock_text(90_000_000.0, 0.0, 0.0, false), "Fri 01:00");
         assert_eq!(clock_text(3_600_000.0, 0.0, 3_600_000.0, false), "02:00");
+    }
+
+    #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&serde_json::json!({}));
+        assert_eq!((o.str("format"), o.pick("format"), o.pick("meters"), o.pick("color")), ("rings", 0, 0, 0));
+        assert_eq!(o.strings("sources"), ["claude_cli", "codex_local"]);
+        assert!(o.list("hide").is_empty() && o.flag("showLogo") && o.flag("showNames") && o.flag("showPct") && o.flag("showReset"));
+        assert_eq!((o.str("emphasis"), o.str("resetStyle"), o.num("warnAt"), o.num("critAt")), ("used", "relative", 60.0, 85.0));
+        let h = o.obj("hover");
+        assert!(h.flag("bars") && h.flag("updated") && h.flag("errors") && !h.flag("compact") && h.flag("pace") && h.flag("mark") && h.flag("legend"));
+        assert_eq!((h.num("width"), h.pick("meters"), h.str("color")), (300.0, 0, "threshold"));
     }
 
     #[test]

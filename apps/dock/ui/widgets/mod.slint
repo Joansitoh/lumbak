@@ -7,6 +7,7 @@ import { SystemView, SystemPop } from "system.slint";
 import { WeatherView, WeatherPop } from "weather.slint";
 import { AiView, AiPop } from "ai.slint";
 import { DisplayView, DisplayPop } from "display.slint";
+// new-widget: imports end
 
 // One card's content, drawn inside the dock (x / width: its content box; height: the bar).
 // Nothing here depends on the magnifier: it is not re-evaluated while icons animate.
@@ -17,14 +18,15 @@ export component WidgetView inherits Rectangle {
     in property <length> icon; // the dock's icon size: scale with it
     in property <bool> top; // dock on the top edge
     in property <bool> hot; // the pointer is over this card
-    in property <bool> button; // hoverStyle "button": hover lights a Windows 7 button (clock)
+    in property <bool> button; // hoverStyle "button": hover lights a Windows 7 button (each view draws it if it fits)
     if d.kind == "clock": ClockView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
-    if d.kind == "media": MediaView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
-    if d.kind == "sound": SoundView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
-    if d.kind == "system": SystemView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
-    if d.kind == "weather": WeatherView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
-    if d.kind == "ai": AiView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
-    if d.kind == "display": DisplayView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; }
+    if d.kind == "media": MediaView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "sound": SoundView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "system": SystemView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "weather": WeatherView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "ai": AiView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "display": DisplayView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    // new-widget: views end
 }
 
 // A widget's popover (its own layered window, see widgets/mod.rs): the dark card of Pop.svelte
@@ -34,6 +36,8 @@ export component WidgetPop inherits Window {
     in property <WData> d;
     in property <color> accent;
     in property <bool> shown; // false on the first frame, then true: fades in
+    // A type's popover asks Rust for something (id, value): Widget::pop_action.
+    callback action(string, float);
     Rectangle {
         opacity: shown ? 1 : 0;
         animate opacity { duration: 160ms; }
@@ -41,13 +45,14 @@ export component WidgetPop inherits Window {
         background: #181a22f7;
         border-width: 1px;
         border-color: #ffffff1a;
-        if d.kind == "clock": ClockPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
-        if d.kind == "media": MediaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
-        if d.kind == "sound": SoundPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
-        if d.kind == "system": SystemPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
-        if d.kind == "weather": WeatherPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
-        if d.kind == "ai": AiPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
-        if d.kind == "display": DisplayPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; }
+        if d.kind == "clock": ClockPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "media": MediaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "sound": SoundPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "system": SystemPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "weather": WeatherPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "ai": AiPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "display": DisplayPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        // new-widget: pops end
     }
 }
 

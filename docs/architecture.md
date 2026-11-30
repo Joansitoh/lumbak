@@ -44,7 +44,8 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
                            (previews y peek), start (el Inicio propio: classic, grid, full)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
-  src/widgets/             mod.rs (trait Widget, Registry, layout, popovers), opts.rs (lectores de
+  dev/widgets/             fixture de settings.json con un widget de cada tipo (npm run dock:widgets)
+  src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), opts.rs (lectores de
                            opts), util.rs (color, acento, hora), un módulo por tipo (media/ en tres)
   ui/                      los .slint con las mismas carpetas (bar/, apps/, popups/, widgets/, tray.slint)
 apps/settings/             Ajustes (lumbak-settings.exe): Tauri + SvelteKit
@@ -73,7 +74,7 @@ Ajustes solo compila con `target/release/lumbak-dock.exe` ya hecho (Tauri lo emp
 - **Ajustes**: `lumbak_core::settings::get()` → `Arc<Settings>`, leído desde `%APPDATA%\lumbak\settings.json`. `settings::watch()` (`FindFirstChangeNotificationW` en el directorio, sin polling) compara los bytes, reparsea y emite `Event::Settings(Arc<Settings>)`; `App` llama a `Dock::configure` y a `widgets.sync`. El parseo (`settings::parse`; `settings::load()` lee el archivo sin caché) pone los valores sobre los defaults **clave a clave** (un valor erróneo conserva su default), widgets erróneos o de tipo desconocido descartados uno a uno, migración de schema<1 (reloj del tray) y glass ausente → preset del estilo. `settings.json` lo escriben Ajustes (`settings::save`: tmp + rename) y los interruptores rápidos del menú del dock (`settings::update`: guarda, actualiza `get()` y emite `Event::Settings` sin esperar al watcher). Ajustes guarda con debounce (120 ms) y relee el archivo al recuperar el foco; `settings.ts` solo pone al día las opciones de cada widget (`migrate`). Lo que es del dock (pins, layout(s), trayPins, trayOrder, chevronAt) va en `state.json` (`DockState`, `load_state`/`save_state`).
 
 ### Flags de native
-`--dev-overlay`, `--restore-taskbar`, `--autostart`, `--lift <px>` (separa el dock del borde), `--sweep-after <s> --sweep-secs <s>` (hover sintético en el dock primario, para medir), `--quit-after <s>`.
+`--dev-overlay`, `--restore-taskbar`, `--autostart`, `--config-dir <ruta>` (settings.json y state.json en esa carpeta en lugar de `%APPDATA%\lumbak`), `--lift <px>` (separa el dock del borde), `--sweep-after <s> --sweep-secs <s>` (hover sintético en el dock primario, para medir), `--quit-after <s>`.
 
 ### Reglas
 - Nada bloqueante en el hilo de UI (red, WinRT, `system_stats`, extracción masiva de iconos): usa un hilo worker y vuelve con `slint::invoke_from_event_loop` o con un `Event`.
@@ -83,15 +84,34 @@ Ajustes solo compila con `target/release/lumbak-dock.exe` ya hecho (Tauri lo emp
 - Al medir o probar, comprueba al terminar que no queda ningún proceso tuyo.
 
 ## Cómo añadir un widget
-**Archivos que tocas:**
-- Dock: `apps/dock/src/widgets/<tipo>.rs` y `apps/dock/ui/widgets/<tipo>.slint`, más su registro: `mod <tipo>;` y el brazo `"<tipo>" => <tipo>::new(inst)` de `widgets::create` (`widgets/mod.rs`), y el `import` y la línea `if d.kind == "<tipo>"` de `WidgetView` y de `WidgetPop` en `ui/widgets/mod.slint`. Su nombre e icono en el menú del dock: `widget_def` en `popups/menu/items.rs`.
-- Core: el tipo en `WIDGET_TYPES` (`crates/core/src/settings.rs`); si no está, `parse` descarta sus instancias.
-- Ajustes: la carpeta `apps/settings/src/lib/widgets/<tipo>/` (`index.ts` con defaults + `migrate`, `Settings`, `PopSettings`, `View` e `i18n.ts`) y su entrada en `WIDGET_TYPES` de `src/lib/widgets/index.ts`.
+**Empieza con el generador** (desde la raíz):
 
-No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo a copiar: `widgets/clock.rs` + `ui/widgets/clock.slint` + `src/lib/widgets/clock/`.
+```sh
+npm run new-widget -- <tipo> "English name" "Nombre en español"   # --dry-run para ver qué haría
+npm run dock:widgets    # el dock con --dev-overlay y apps/dock/dev/widgets: un widget de cada tipo
+```
+
+`<tipo>` va en minúsculas, letras y dígitos (`uptime`, `cpu2`). El script copia la plantilla `scripts/widget-template/` (un widget mínimo que muestra un texto: el modelo a copiar) y registra el tipo en las cinco listas por sus anclas `new-widget:`; si falta un ancla no escribe nada. Después solo editas tus tres archivos: `widgets/<tipo>.rs` (qué muestra), `ui/widgets/<tipo>.slint` (cómo se dibuja) y `src/lib/widgets/<tipo>/` (formulario, vista previa, textos).
+
+**Archivos de un tipo** (lo que hace el generador, por si lo haces a mano):
+- Dock: `apps/dock/src/widgets/<tipo>.rs` y `apps/dock/ui/widgets/<tipo>.slint`, más su registro: `mod <tipo>;` y una línea `WidgetType { kind, en, es, icon, new }` en `widgets::TYPES` (`widgets/mod.rs`; de ahí salen `create` y el nombre e icono del menú del widget), y el `import` y la línea `if d.kind == "<tipo>"` de `WidgetView` y de `WidgetPop` en `ui/widgets/mod.slint`.
+- Core: el tipo en `WIDGET_TYPES` (`crates/core/src/settings.rs`); si no está, `parse` descarta sus instancias.
+- Ajustes: la carpeta `apps/settings/src/lib/widgets/<tipo>/` (`options.json`, `index.ts`, `Settings`, `View` e `i18n.ts`; `PopSettings` si tiene popover) y su entrada en `WIDGET_TYPES` de `src/lib/widgets/index.ts`. `category` es libre: una nueva necesita sus textos `widgets.cat.<categoría>` en `pages/i18n.ts`.
+
+**Opciones: `options.json`, una sola vez para los dos lados.** Clave → campo, en el orden del formulario:
+`bool` · `string` (`max` caracteres) · `number` (`min` y `max` obligatorios; `int` redondea; `step` y `unit` solo para la UI) · `enum` (`values`) · `list` (`of: "string"` filtra) · `object` (`fields` anidados) · `any` (JSON opaco, p. ej. un lugar geocodificado). Todos llevan `default` salvo `object`; `hidden: true` lo saca del formulario automático.
+- Ajustes: `fromSchema(asSchema(options))` (`widgets/shared/schema.ts`) da `defaults` y `migrate`, y `<AutoSettings {opts} schema ns="<tipo>" />` (`widgets/shared/AutoSettings.svelte`) dibuja el formulario: `Switch`, `TextField`, `Slider`, `Segmented` (≤ 3 valores) o `Select`, y un grupo por `object`. Textos: `<tipo>.<opción>`, `<tipo>.<opción>.hint` (opcional) y `<tipo>.<opción>.<valor>`. `list` y `any` necesitan formulario propio; `only` / `skip` permiten mezclar el automático con uno a mano.
+- Dock: `static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/<tipo>/options.json")));` y en `configure` `let o = OPTS.read(&inst.opts);` → `o.flag`, `o.str`, `o.num`, `o.pick` (índice del enum), `o.list`, `o.strings`, `o.obj`, `o.value`. Cada clave está presente y es válida.
+- Las dos normalizaciones son la misma: tipo erróneo → default, números al rango, enum fuera de `values` → default. Diferencia: Ajustes conserva las claves que no están en el esquema (`opts.pop`), el dock las ignora. El test `widget_schemas_parse` valida cada `options.json` (tipos, rangos, defaults).
+- Ejemplo real: `display` (`widgets/display.rs` + `src/lib/widgets/display/options.json`, con su formulario a mano). Los demás (reloj, tiempo…) siguen con `opts.rs` y su `index.ts` a mano; pásalos a `options.json` cuando se toquen.
+- Fixture: una instancia `<tipo>-dev` en `apps/dock/dev/widgets/settings.json`.
+
+El test `widgets::tests::widget_types_agree` (`cargo test -p lumbak-dock`) comprueba que las cinco listas coinciden y dice qué archivo arreglar. Un tipo desconocido en `create` se avisa por stderr en lugar de desaparecer en silencio.
+
+No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo mínimo: la plantilla; uno completo: `widgets/clock.rs` + `ui/widgets/clock.slint` + `src/lib/widgets/clock/`.
 
 **Rust (`widgets/<tipo>.rs`)**: `pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>>` y un struct que implementa `Widget` (en `widgets/mod.rs`):
-- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` (`serde_json::Value`) clave a clave sobre los defaults de `apps/settings/src/lib/widgets/<tipo>/index.ts`, como `migrate`, con los lectores de `widgets/opts.rs` (`flag`, `st`, `num`, `one_of`, `list`): un valor que falta o tiene un tipo erróneo conserva su default. `widgets::scale(s)` (el tile, `icon_size + 10`) escala la vista (el `--i` del CSS: la vista previa de Ajustes usa la misma proporción con la burbuja) y el idioma sale de `crate::lang::is_es(&s.lang)` (`lang::tr(es)` para los textos).
+- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` con `OPTS.read` (ver `options.json` arriba); los widgets antiguos lo hacen clave a clave con los lectores de `widgets/opts.rs` (`flag`, `st`, `num`, `one_of`, `list`). En ambos casos un valor que falta o tiene un tipo erróneo conserva su default. `widgets::scale(s)` (el tile, `icon_size + 10`) escala la vista (el `--i` del CSS: la vista previa de Ajustes usa la misma proporción con la burbuja) y el idioma sale de `crate::lang::is_es(&s.lang)` (`lang::tr(es)` para los textos).
 - `view(&self) -> WData` (obligatorio). Es el contenido de la card: `widgets::data(w, &[textos], &[números])`, más `img` si hace falta una imagen.
   - `w` es el **ancho del contenido en px lógicos** que necesita la card, sin el padding de 4 px por lado que añade el dock. Mídelo con `widgets::text_w(texto, px, peso)`, que mide con el mismo `Text` de Slint que dibuja, y súmale tus constantes de layout.
   - `w = 0` significa que no hay nada que mostrar: la card no ocupa sitio, ni ella ni su separador (como `.widget:empty`), y una burbuja con todos sus widgets a 0 desaparece. Si cambia `w`, los docks recolocan las burbujas.
@@ -104,14 +124,15 @@ No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo a copiar: `w
   - Se abre tras 200 ms de hover sobre la card, centrado sobre ella a 18 px de la barra (debajo si el dock está arriba) y dentro del monitor.
   - Se cierra 250 ms después de que el puntero salga de la card y del popover, con un clic derecho, o si se ocultan todos los docks.
   - Es una ventana `Layered` propia, creada al abrir y destruida al cerrar. Mientras está abierto, `pop()` se vuelve a pedir tras cada `true`, así que su contenido se refresca solo.
-- `pop_input(&mut self, WIn) -> bool`: el puntero sobre el popover, con coordenadas desde su caja de contenido. Los eventos llegan también a Slint, así que `TouchArea { has-hover }` sirve para los estados visuales, pero **la acción va en Rust** (sin callbacks de Slint).
+- `pop_action(&mut self, id: &str, v: f32) -> bool`: **la forma sencilla de reaccionar en el popover.** Tu `<Tipo>Pop` llama a `action("id", valor)` (p. ej. `TouchArea { clicked => { root.action("mute", 0); } }`) y te llega aquí; devuelve `true` si cambia lo que se ve. La llamada se encola y se entrega después del evento de puntero, nunca dentro de Slint, así que no hay reentrada. Así no repites en Rust la geometría del `.slint`. Ejemplo real: el popover de `sound` (clics, filas de dispositivos y arrastre de sliders con `pointer-event` / `moved`). Un `TouchArea` que deba sobrevivir a los refrescos durante un arrastre va fuera de `if` / `for` (con `enabled`), porque un elemento recreado pierde el puntero.
+- `pop_input(&mut self, WIn) -> bool`: el puntero sobre el popover, con coordenadas desde su caja de contenido, para lo que `action` no cubre (arrastrar un slider, la rueda). Los eventos llegan también a Slint, así que `TouchArea { has-hover }` sirve para los estados visuales. Los dos caminos pueden usarse a la vez.
 - `seen(&mut self, on: bool)`: llega una vez al crearse (tras `configure`) y luego en cada cambio. Vale `false` cuando todos los docks están ocultos (una app a pantalla completa). Arranca o para aquí lo que solo debe correr mientras se ve (`media_levels_watch`).
-- **Hilos**: nada bloqueante en el hilo de UI (red, WinRT, `system_stats`, `media_now`, `ai_usage`). Lanza un hilo y trae el resultado con `widgets::Inbox<T>`: guarda un `Inbox` en tu widget y pásale un `clone()` al hilo, que hace `put(v)` (guarda el valor y despierta el bucle). En `next_wake` combina `self.inbox.due()` con tu propia hora (`[a, b].into_iter().flatten().min()`), y en `on_wake` haz `if let Some(v) = self.inbox.take() { … }`. `due()` solo vence mientras hay un valor esperando, así que el bucle nunca gira en vacío. No devuelvas un `Instant` vencido mientras esperas: el bucle giraría al 100 %.
+- **Hilos**: nada bloqueante en el hilo de UI (red, WinRT, `system_stats`, `media_now`, `ai_usage`). Lanza un hilo y trae el resultado con `widgets::Inbox<T>`: guarda un `Inbox` en tu widget y pásale un `clone()` al hilo, que hace `put(v)` (guarda el valor y despierta el bucle). En `next_wake` combina `self.inbox.due()` con tu propia hora (`[a, b].into_iter().flatten().min()`), y en `on_wake` haz `if let Some(v) = self.inbox.take() { … }`. `due()` solo vence mientras hay un valor esperando, así que el bucle nunca gira en vacío. No devuelvas un `Instant` vencido mientras esperas: el bucle giraría al 100 %. Si tras `on_wake` tu `next_wake` sigue vencido, el registro lo avisa una vez por stderr (`next_wake() is still due after on_wake()`).
 - **Suscripciones** (`system_watch` / `media_levels_watch`): **una por widget, no por dock**. Los datos son los mismos en todos los monitores y todos los docks dibujan la misma fila. Usa `to = "native/<widget id>"` e `id = 0`. Desuscribe en `Drop` (`system_unwatch(to, 0)`, `media_levels_unwatch(to, 0)`): el registro suelta el widget cuando se borra de los ajustes, y como el `alive()` del dock siempre devuelve `true`, sin ese `Drop` el productor no para nunca.
 
 **Slint (`ui/widgets/<tipo>.slint`)**: exporta `<Tipo>View` y `<Tipo>Pop`, los dos `inherits Rectangle`, con **exactamente** estas propiedades (las pasan los despachadores de `mod.slint`):
-- `<Tipo>View`: `in property <WData> d; in property <color> fg; in property <color> accent; in property <length> icon; in property <bool> top; in property <bool> hot;`. Mide lo que el contenido de la card: ancho `d.w` y alto el de la barra. `fg` es el color del texto del dock (oscuro sobre un glass claro), `icon` el tamaño de icono, `top` dice si el dock está arriba y `hot` si el puntero está encima (el `:hover`).
-- `<Tipo>Pop`: `in property <WData> d; in property <color> accent;`. Mide `w × h` del `PopView`. El fondo es oscuro y el texto `#fff`.
+- `<Tipo>View`: `in property <WData> d; in property <color> fg; in property <color> accent; in property <length> icon; in property <bool> top; in property <bool> hot; in property <bool> button;`. Mide lo que el contenido de la card: ancho `d.w` y alto el de la barra. `fg` es el color del texto del dock (oscuro sobre un glass claro), `icon` el tamaño de icono, `top` dice si el dock está arriba, `hot` si el puntero está encima (el `:hover`) y `button` si el diseño pide el hover como botón de Windows 7 (dibújalo si encaja, como el reloj).
+- `<Tipo>Pop`: `in property <WData> d; in property <color> accent; callback action(string, float);`. Mide `w × h` del `PopView`. El fondo es oscuro y el texto `#fff`. `action` llega a `Widget::pop_action`.
 - Documenta al principio del archivo qué significa cada índice de `d.s` / `d.n`, como hace `clock.slint`. Un índice fuera de rango vale `""` o `0`.
 - Importa `WData` de `"card.slint"`. Nada de `for` sobre datos que cambien en cada frame. Las animaciones de Slint (`animate`) funcionan: el bucle pinta mientras están activas y luego vuelve a dormir.
 
@@ -122,4 +143,4 @@ No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo a copiar: `w
 
 El dock hace el hit-test y escala por DPI; tú solo trabajas en px lógicos de tu card.
 
-**Comprobación**: `cargo check` y `cargo test` en `apps/dock/`, con un test pequeño de tu lógica no trivial (parseo de opts, formato, layout). El exe solo se ejecuta como `target/release/lumbak-dock.exe --dev-overlay --lift 90 --quit-after N`. Sin `settings.json` el dock usa los defaults, que solo traen el reloj del tray. Para ver tu widget sin escribir ese archivo, añade temporalmente una instancia de prueba en `Registry::sync` y quítala antes de terminar.
+**Comprobación**: `cargo check` y `cargo test -p lumbak-core -p lumbak-dock` (incluye `widget_types_agree`), con un test pequeño de tu lógica no trivial (parseo de opts, formato, layout). Para verlo: `npm run dock:widgets`, que arranca el dock con `--dev-overlay --config-dir apps/dock/dev/widgets` y lee y escribe ahí `settings.json` y `state.json`, sin tocar `%APPDATA%\lumbak` (el `.gitignore` de esa carpeta solo deja versionado el fixture). Edita ese `settings.json` con el dock abierto y verás el cambio al momento. "Configurar widget…" abre Ajustes, que sigue usando `%APPDATA%\lumbak`. Para medir: `target/release/lumbak-dock.exe --dev-overlay --lift 90 --quit-after N`.

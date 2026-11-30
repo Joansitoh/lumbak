@@ -3,6 +3,10 @@ import type { WidgetDef } from "../types";
 import View from "./View.svelte";
 import Settings from "./Settings.svelte";
 import PopSettings from "./PopSettings.svelte";
+import { asSchema, fromSchema } from "../shared/schema";
+import options from "./options.json";
+
+// Keep these types in step with options.json (Rust reads it in apps/dock/src/widgets/clock.rs).
 
 export type DateStyle = "short" | "long" | "numeric" | "dayMonth" | "dayMonthNum" | "day";
 
@@ -36,6 +40,8 @@ export type ClockHover = {
 };
 
 export type ClockOpts = {
+  /** The hover popover (off by default; the dock reads it for every widget type). */
+  pop: boolean;
   show: "time" | "both" | "date";
   /** "auto" follows the locale. */
   hours: "auto" | "12" | "24";
@@ -63,42 +69,7 @@ export type ClockOpts = {
   hover: ClockHover;
 };
 
-const hover = (): ClockHover => ({
-  calendar: true,
-  title: true,
-  weekNumbers: false,
-  firstDay: "auto",
-  highlightToday: true,
-  todayColor: "",
-  dimWeekends: false,
-  dateLine: "none",
-  time: false,
-  hours: "auto",
-  seconds: false,
-  zones: [],
-  weekNumber: false,
-  dayOfYear: false,
-  progress: false,
-  scale: 1,
-});
-
-const defaults = (): ClockOpts => ({
-  show: "both",
-  hours: "auto",
-  seconds: false,
-  blink: false,
-  dateStyle: "short",
-  weekday: true,
-  layout: "stack",
-  align: "right",
-  weight: "medium",
-  scale: 1,
-  highlight: true,
-  click: true,
-  tz2: "",
-  tz2Label: "",
-  hover: hover(),
-});
+const { defaults, migrate } = fromSchema<ClockOpts>(asSchema(options));
 
 export const clock: WidgetDef<ClockOpts> = {
   type: "clock",
@@ -107,10 +78,7 @@ export const clock: WidgetDef<ClockOpts> = {
   category: "time",
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`,
   defaults,
-  migrate: (o) => {
-    const h = o?.hover && typeof o.hover === "object" ? o.hover : {};
-    return { ...defaults(), ...o, hover: { ...hover(), ...h, zones: Array.isArray(h.zones) ? h.zones : [] } };
-  },
+  migrate,
   View,
   Settings,
   PopSettings,

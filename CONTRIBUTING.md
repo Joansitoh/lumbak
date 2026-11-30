@@ -83,6 +83,8 @@ Every command runs from the repository root:
 | `npm run settings` | Runs the Settings app with hot reload. |
 | `npm run installer` | Builds the dock, then Settings, and writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
 | `npm run check` | Type-checks Settings and runs the Rust tests. CI runs it too. |
+| `npm run new-widget -- <type> "Name" "Nombre"` | Scaffolds a widget type from `scripts/widget-template/` and registers it everywhere (`--dry-run` to preview). |
+| `npm run dock:widgets` | Runs the dock with `--dev-overlay --config-dir apps/dock/dev/widgets`: one of every widget, without touching your own settings. |
 
 Good to know:
 
@@ -121,6 +123,21 @@ assets/          the app logo
 The Rust crates are one Cargo workspace (one `Cargo.lock`, one `target/`), and npm has one
 workspace (`apps/settings`). [docs/architecture.md](docs/architecture.md) (in Spanish) explains
 how everything fits together, including **how to add a widget**.
+
+### Adding a widget, in short
+
+1. `npm run new-widget -- uptime "Uptime" "Tiempo encendido"` creates a minimal working widget
+   (it shows a text) and registers it in the dock, core and Settings.
+2. Declare the options once in `apps/settings/src/lib/widgets/<type>/options.json`: Settings
+   builds its defaults, migration and form from it, and the dock reads the same file. Then edit
+   `apps/dock/src/widgets/<type>.rs` (what the card shows: implement `Widget`),
+   `apps/dock/ui/widgets/<type>.slint` (how it's drawn), and the preview and strings in Settings.
+3. `npm run dock:widgets` to see it, `npm run check` before the pull request. The test
+   `widget_types_agree` tells you if a registry is missing your type.
+
+In a popover, react to clicks with `action("id", value)` in Slint and `Widget::pop_action` in
+Rust instead of hit-testing coordinates. Open an issue before writing a new widget (see
+[Suggesting features](#suggesting-features)).
 
 ## Guidelines
 

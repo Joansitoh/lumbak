@@ -1,6 +1,10 @@
-//! The media widget's options: index.ts' defaults and `migrate`, key by key.
-use crate::widgets::opts::{flag, num, st};
+//! The media widget's options, from options.json (src/lib/widgets/media/options.json) plus the old shapes.
+use crate::widgets::schema::{self, Schema};
 use serde_json::Value;
+use std::sync::LazyLock;
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../../settings/src/lib/widgets/media/options.json")));
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Format {
@@ -129,126 +133,123 @@ pub(super) struct Opts {
     pub(super) hover: Hover,
 }
 
-pub(super) fn btns(v: Option<&Value>) -> [bool; 3] {
-    let z = Value::Null;
-    let v = v.unwrap_or(&z);
-    [flag(v, "prev", true), flag(v, "play", true), flag(v, "next", true)]
-}
-
-/// A visualizer's keys over `d`, key by key: a wrong type keeps the default.
-pub(super) fn parse_viz(vz: &Value, d: &Viz) -> Viz {
+/// One visualizer from its schema object (the card's `viz` or the hover card's `hover.viz`). The
+/// hover card's has no `width` in the schema (0 here, the caller sets it); an unparsable `custom`
+/// colour keeps the default one.
+fn viz_of(v: &schema::Opts<'_>) -> Viz {
     Viz {
-        on: flag(vz, "on", d.on),
-        place: match st(vz, "place") {
-            Some("beside") => Place::Beside,
-            Some("below") => Place::Below,
-            Some("replace") => Place::Replace,
-            Some("behind") => Place::Behind,
-            Some("none") => Place::None,
-            _ => d.place,
+        on: v.flag("on"),
+        place: match v.str("place") {
+            "below" => Place::Below,
+            "replace" => Place::Replace,
+            "behind" => Place::Behind,
+            "none" => Place::None,
+            _ => Place::Beside,
         },
-        style: style_of(st(vz, "style"), d.style),
-        color: match st(vz, "color") {
-            Some("accent") => Col::Accent,
-            Some("cover") => Col::Cover,
-            Some("text") => Col::Text,
-            Some("rainbow") => Col::Rainbow,
-            Some("custom") => Col::Custom,
-            _ => d.color,
+        style: style_of(v.str("style")),
+        color: match v.str("color") {
+            "cover" => Col::Cover,
+            "text" => Col::Text,
+            "rainbow" => Col::Rainbow,
+            "custom" => Col::Custom,
+            _ => Col::Accent,
         },
-        custom: st(vz, "custom").and_then(crate::apps::hex).map_or(d.custom, |c| [c.red(), c.green(), c.blue()]),
-        bands: num(vz, "bands", d.bands as f32, 1.0, 128.0) as usize,
-        gain: num(vz, "gain", d.gain, 0.5, 2.5),
-        smooth: num(vz, "smooth", d.smooth, 0.0, 1.0),
-        fps: num(vz, "fps", d.fps as f32, 1.0, 60.0) as u32, // the backend pushes 60 at most
-        width: num(vz, "width", d.width, 1.0, 2000.0),
-        height: num(vz, "height", d.height, 1.0, 400.0),
-        opacity: num(vz, "opacity", d.opacity, 0.0, 100.0),
+        custom: crate::apps::hex(v.str("custom")).map_or(Viz::card().custom, |c| [c.red(), c.green(), c.blue()]),
+        bands: v.num("bands") as usize,
+        gain: v.num("gain"),
+        smooth: v.num("smooth"),
+        fps: v.num("fps") as u32, // the backend pushes 60 at most
+        width: v.num("width"),
+        height: v.num("height"),
+        opacity: v.num("opacity"),
     }
 }
 
-/// The saved options over the defaults, key by key (`migrate`): a wrong type keeps the default.
-/// Old shapes: the card's `viz.popover` and the hover card sharing the card's waves (the hover's
-/// own `hover.viz` starts from them), and the first "waves" format.
-pub(super) fn parse(o: &Value) -> Opts {
-    let z = Value::Null;
-    let mut v = parse_viz(o.get("viz").unwrap_or(&z), &Viz::card());
-    let mut format = match st(o, "format") {
-        Some("cover") => Format::Cover,
-        _ => Format::Compact,
-    };
-    // The first visualizer was a "waves" format with only a style switch.
-    if st(o, "format") == Some("waves") {
-        format = Format::Compact;
+fn btns(b: &schema::Opts<'_>) -> [bool; 3] {
+    [b.flag("prev"), b.flag("play"), b.flag("next")]
+}
+
+/// The saved options over the defaults (options.json), key by key: a wrong type keeps the default.
+/// Old shapes (read from the raw `opts`, the schema can't see them): the card's `viz.popover` and
+/// the hover card sharing the card's waves (the hover's own `hover.viz` starts from them), the
+/// first "waves" format and the "controls" format's buttons.
+pub(super) fn parse(opts: &Value) -> Opts {
+    let o = OPTS.read(opts);
+    let raw = |k: &str| opts.get(k).and_then(Value::as_str);
+    let mut v = viz_of(&o.obj("viz"));
+    // The first visualizer was a "waves" format with only a style switch (the schema reads it as compact).
+    if raw("format") == Some("waves") {
         v.place = Place::Replace;
-        v.style = style_of(st(o, "waveStyle"), Style::Wave);
+        v.style = style_of(raw("waveStyle").unwrap_or(""));
     }
-    let hz = o.get("hover").unwrap_or(&z);
-    let hvz = hz.get("viz");
-    let mut hd = Viz::hover();
-    if hvz.is_none() {
-        let popover = flag(o.get("viz").unwrap_or(&z), "popover", true);
-        hd = Viz { on: v.on && popover, style: v.style, color: v.color, custom: v.custom, bands: v.bands, gain: v.gain, smooth: v.smooth, fps: v.fps, ..hd };
-    }
+    let hz = o.obj("hover");
+    let hvz = hz.obj("viz");
+    let hviz = if opts.get("hover").and_then(|h| h.get("viz")).is_none() {
+        let popover = opts.get("viz").and_then(|z| z.get("popover")).and_then(Value::as_bool).unwrap_or(true);
+        Viz { on: v.on && popover, style: v.style, color: v.color, custom: v.custom, bands: v.bands, gain: v.gain, smooth: v.smooth, fps: v.fps, ..Viz::hover() }
+    } else {
+        Viz { width: Viz::hover().width, ..viz_of(&hvz) }
+    };
     let hover = Hover {
-        layout: if st(hz, "layout") == Some("stack") { Layout::Stack } else { Layout::Row },
-        width: num(hz, "width", 276.0, 180.0, 600.0),
-        cover: flag(hz, "cover", true),
-        cover_size: num(hz, "coverSize", 72.0, 24.0, 300.0),
-        cover_radius: num(hz, "coverRadius", 10.0, 0.0, 150.0),
-        title: flag(hz, "title", true),
-        title_lines: num(hz, "titleLines", 2.0, 1.0, 3.0).round() as usize,
-        artist: flag(hz, "artist", true),
-        album: flag(hz, "album", true),
-        app: flag(hz, "app", true),
-        progress: flag(hz, "progress", true),
-        time: flag(hz, "time", true),
-        buttons: btns(hz.get("buttons")),
-        btn_size: num(hz, "btnSize", 20.0, 10.0, 48.0),
-        backdrop: flag(hz, "backdrop", true),
-        backdrop_op: num(hz, "backdropOpacity", 35.0, 0.0, 100.0) / 100.0,
-        viz_place: match hvz.and_then(|h| st(h, "place")) {
-            Some("bottom") => HPlace::Bottom,
-            Some("behind") => HPlace::Behind,
+        layout: if hz.str("layout") == "stack" { Layout::Stack } else { Layout::Row },
+        width: hz.num("width"),
+        cover: hz.flag("cover"),
+        cover_size: hz.num("coverSize"),
+        cover_radius: hz.num("coverRadius"),
+        title: hz.flag("title"),
+        title_lines: hz.num("titleLines") as usize,
+        artist: hz.flag("artist"),
+        album: hz.flag("album"),
+        app: hz.flag("app"),
+        progress: hz.flag("progress"),
+        time: hz.flag("time"),
+        buttons: btns(&hz.obj("buttons")),
+        btn_size: hz.num("btnSize"),
+        backdrop: hz.flag("backdrop"),
+        backdrop_op: hz.num("backdropOpacity") / 100.0,
+        viz_place: match hvz.str("place") {
+            "bottom" => HPlace::Bottom,
+            "behind" => HPlace::Behind,
             _ => HPlace::Middle,
         },
-        viz: parse_viz(hvz.unwrap_or(&z), &hd),
+        viz: hviz,
     };
     Opts {
-        format,
-        max_width: num(o, "maxWidth", 180.0, 40.0, 1000.0),
-        progress: flag(o, "progress", true),
-        show_app: flag(o, "showApp", false),
-        idle_hide: st(o, "idle") == Some("hide"),
-        show_title: flag(o, "showTitle", true),
-        show_artist: flag(o, "showArtist", true),
-        show_cover: flag(o, "showCover", true),
-        cover_radius: o.get("coverRadius").and_then(Value::as_f64).map(|x| (x as f32).clamp(0.0, 50.0)),
-        scroll: st(o, "textOverflow") == Some("scroll"),
+        format: if o.str("format") == "cover" { Format::Cover } else { Format::Compact },
+        max_width: o.num("maxWidth"),
+        progress: o.flag("progress"),
+        show_app: o.flag("showApp"),
+        idle_hide: o.str("idle") == "hide",
+        show_title: o.flag("showTitle"),
+        show_artist: o.flag("showArtist"),
+        show_cover: o.flag("showCover"),
+        // null / not a number = automatic (the schema passes it through as `any`).
+        cover_radius: o.value("coverRadius").as_f64().map(|x| (x as f32).clamp(0.0, 50.0)),
+        scroll: o.str("textOverflow") == "scroll",
         // Old saves had no `on`: the buttons were the Controls format's.
         // ("controls" is compact now: the buttons switch does it in every format.)
-        btn_on: { let ctl = st(o, "format") == Some("controls"); o.get("buttons").map_or(ctl, |b| flag(b, "on", ctl)) },
-        buttons: btns(o.get("buttons")),
-        click: match st(o, "click") {
-            Some("playpause") => Click::PlayPause,
-            Some("next") => Click::Next,
-            Some("previous") => Click::Previous,
+        btn_on: opts.get("buttons").and_then(|b| b.get("on")).and_then(Value::as_bool).unwrap_or(raw("format") == Some("controls")),
+        buttons: btns(&o.obj("buttons")),
+        click: match o.str("click") {
+            "playpause" => Click::PlayPause,
+            "next" => Click::Next,
+            "previous" => Click::Previous,
             _ => Click::None,
         },
-        pop: flag(o, "pop", true),
+        // `opts.pop` is any widget's (handled by the dock), not in the schema.
+        pop: opts.get("pop").and_then(Value::as_bool).unwrap_or(true),
         viz: v,
         hover,
     }
 }
 
-pub(super) fn style_of(s: Option<&str>, d: Style) -> Style {
+fn style_of(s: &str) -> Style {
     match s {
-        Some("bars") => Style::Bars,
-        Some("classic") => Style::Classic,
-        Some("wave") => Style::Wave,
-        Some("line") => Style::Line,
-        Some("dots") => Style::Dots,
-        _ => d,
+        "bars" => Style::Bars,
+        "classic" => Style::Classic,
+        "line" => Style::Line,
+        "dots" => Style::Dots,
+        _ => Style::Wave,
     }
 }
 
@@ -264,5 +265,40 @@ pub(super) fn vplace(o: &Opts) -> Option<Place> {
         Place::None => None,
         Place::Below | Place::Replace if cover_like(o) => Some(Place::Beside),
         p => Some(p),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&json!({}));
+        assert_eq!((o.str("format"), o.pick("format"), o.num("maxWidth"), o.str("idle"), o.str("click"), o.str("textOverflow")), ("compact", 0, 180.0, "placeholder", "none", "ellipsis"));
+        assert!(o.flag("progress") && o.flag("showTitle") && o.flag("showArtist") && o.flag("showCover") && !o.flag("showApp") && o.value("coverRadius").is_null());
+        let b = o.obj("buttons");
+        assert!(!b.flag("on") && b.flag("prev") && b.flag("play") && b.flag("next"));
+        let v = o.obj("viz");
+        assert_eq!((v.str("place"), v.str("style"), v.str("color"), v.str("custom")), ("beside", "wave", "accent", "#ff5fa2"));
+        assert_eq!((v.num("bands"), v.num("gain"), v.num("smooth"), v.num("fps"), v.num("width"), v.num("height"), v.num("opacity")), (24.0, 1.0, 0.5, 30.0, 90.0, 70.0, 100.0));
+        let h = o.obj("hover");
+        assert_eq!((h.str("layout"), h.num("width"), h.num("coverSize"), h.num("coverRadius"), h.num("titleLines"), h.num("btnSize"), h.num("backdropOpacity")), ("row", 276.0, 72.0, 10.0, 2.0, 20.0, 35.0));
+        assert!(h.flag("cover") && h.flag("title") && h.flag("artist") && h.flag("album") && h.flag("app") && h.flag("progress") && h.flag("time") && h.flag("backdrop"));
+        let hv = h.obj("viz");
+        assert_eq!((hv.str("place"), hv.str("style"), hv.num("height"), hv.num("opacity"), hv.num("bands"), hv.num("fps")), ("middle", "wave", 28.0, 85.0, 24.0, 30.0));
+        assert!(hv.flag("on") && h.obj("buttons").flag("prev"));
+    }
+
+    #[test]
+    fn parse_edges() {
+        // Unknown / wrong-typed values keep the defaults; an unparsable colour too; ranges clamp.
+        let o = parse(&json!({"viz": {"place": "x", "style": 3, "custom": "red", "bands": 500, "gain": 0.1}, "hover": {"viz": {"custom": "#0a0b0c", "height": 0, "place": "bottom"}}, "pop": "no", "coverRadius": "x"}));
+        assert_eq!((o.viz.place, o.viz.style, o.viz.custom, o.viz.bands, o.viz.gain, o.pop, o.cover_radius), (Place::Beside, Style::Wave, [0xff, 0x5f, 0xa2], 128, 0.5, true, None));
+        assert_eq!((o.hover.viz.custom, o.hover.viz.height, o.hover.viz_place), ([0x0a, 0x0b, 0x0c], 1.0, HPlace::Bottom));
+        // A card place "none" stays (the dock hides it); the hover's "behind" reads as such.
+        assert_eq!(parse(&json!({"viz": {"place": "none"}})).viz.place, Place::None);
+        assert_eq!(parse(&json!({"hover": {"viz": {"place": "behind"}}})).hover.viz_place, HPlace::Behind);
     }
 }

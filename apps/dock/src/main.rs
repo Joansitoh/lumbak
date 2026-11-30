@@ -9,6 +9,8 @@
 //!   --lift <px>          sit this many logical px away from the screen edge
 //!   --sweep-after <s> --sweep-secs <s>   synthetic hover, for measuring the magnifier
 //!   --quit-after <s>     exit by itself
+//!   --config-dir <path>  read and write settings.json / state.json there instead of
+//!                        %APPDATA%\lumbak (dev/widgets: one of every widget)
 //!
 //! One shell-mode dock per session (named mutex): a second start opens Settings and exits (with
 //! --autostart it just exits). --dev-overlay instances skip the check, so they can run next to it.
@@ -37,6 +39,11 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
     let num = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)?.parse::<f32>().ok());
+    // Before anything reads or watches settings.
+    if let Some(d) = args.iter().position(|a| a == "--config-dir").and_then(|i| args.get(i + 1)) {
+        let d = std::path::PathBuf::from(d);
+        lumbak_core::settings::set_dir(if d.is_absolute() { d } else { std::env::current_dir().unwrap_or_default().join(d) });
+    }
     if has("--restore-taskbar") {
         taskbar::restore();
         lumbak_core::shell::tray::rebroadcast(); // apps that registered with a dead tray window re-register with Explorer's

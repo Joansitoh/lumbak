@@ -37,8 +37,9 @@ export type WidgetDef<O = any> = {
   /** i18n keys (see $lib/i18n.svelte.ts) for the catalog. */
   nameKey: string;
   descKey: string;
-  /** Catalog filter (i18n "app.widgets.cat.<category>"). */
-  category: "time" | "media" | "system" | "ai";
+  /** Catalog filter. "time" | "media" | "system" | "ai" already have labels (pages/i18n.ts
+   *  `widgets.cat.<category>`); a new category needs those two strings (en, es) there. */
+  category: string;
   /** Inline SVG markup (24×24 viewBox, uses currentColor) for the catalog and lists. */
   icon: string;
   /** Options of a newly added instance. */

@@ -6,7 +6,7 @@
 //! (icuin.dll). Wakes on the next minute, or second when a visible part shows seconds (card
 //! seconds / blinking colon, or hover seconds while the pointer is over the card or popover);
 //! a resume or a clock change wakes it at once (`on_wake`).
-use super::opts::{flag, num, st};
+use super::schema::{Opts, Schema};
 use super::util::{capitalize, hex_rgb};
 use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
@@ -14,11 +14,15 @@ use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
 use std::ffi::c_void;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::{PCSTR, PCWSTR};
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/clock/options.json")));
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Clock::default()))
@@ -44,15 +48,14 @@ enum DateStyle {
 }
 
 impl DateStyle {
-    fn parse(s: Option<&str>, def: Self) -> Self {
+    fn parse(s: &str) -> Self {
         match s {
-            Some("short") => Self::Short,
-            Some("long") => Self::Long,
-            Some("numeric") => Self::Numeric,
-            Some("dayMonth") => Self::DayMonth,
-            Some("dayMonthNum") => Self::DayMonthNum,
-            Some("day") => Self::Day,
-            _ => def,
+            "long" => Self::Long,
+            "numeric" => Self::Numeric,
+            "dayMonth" => Self::DayMonth,
+            "dayMonthNum" => Self::DayMonthNum,
+            "day" => Self::Day,
+            _ => Self::Short,
         }
     }
 }
@@ -65,10 +68,10 @@ enum Layout {
     Inline,
 }
 
-fn hours(o: &Value) -> Option<bool> {
-    match st(o, "hours") {
-        Some("12") => Some(true),
-        Some("24") => Some(false),
+fn hours(o: &Opts) -> Option<bool> {
+    match o.str("hours") {
+        "12" => Some(true),
+        "24" => Some(false),
         _ => None,
     }
 }
@@ -77,8 +80,6 @@ fn hours(o: &Value) -> Option<bool> {
 fn zone(tz: &str, label: Option<&str>) -> Option<(Zone, String)> {
     Zone::open(tz).map(|z| (z, label.filter(|l| !l.is_empty()).map_or_else(|| tz.rsplit('/').next().unwrap_or(tz).replace('_', " "), str::to_owned)))
 }
-
-static NULL: Value = Value::Null;
 
 /// The hover popover's options (`opts.hover`).
 struct Hover {
@@ -104,37 +105,35 @@ struct Hover {
 }
 
 impl Hover {
-    /// `opts.hover` over the defaults, key by key (a missing or wrong-typed key keeps its default).
-    fn parse(o: &Value) -> Hover {
-        let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&NULL);
-        let zones = h.get("zones").and_then(Value::as_array).map_or_else(Vec::new, |a| {
-            a.iter().filter_map(|z| zone(st(z, "tz")?, st(z, "label"))).take(5).collect()
-        });
+    /// From `opts.hover` (`OPTS.read(..).obj("hover")`).
+    fn parse(h: &Opts) -> Hover {
+        // Up to 5 zones; an element that is no zone (wrong type, unknown tz) is skipped.
+        let zones = h.list("zones").iter().filter_map(|z| zone(z.get("tz")?.as_str()?, z.get("label").and_then(Value::as_str))).take(5).collect();
         Hover {
-            calendar: flag(h, "calendar", true),
-            title: flag(h, "title", true),
-            week_nums: flag(h, "weekNumbers", false),
-            first: match st(h, "firstDay") {
-                Some("mon") => Some(0),
-                Some("sat") => Some(5),
-                Some("sun") => Some(6),
+            calendar: h.flag("calendar"),
+            title: h.flag("title"),
+            week_nums: h.flag("weekNumbers"),
+            first: match h.str("firstDay") {
+                "mon" => Some(0),
+                "sat" => Some(5),
+                "sun" => Some(6),
                 _ => None,
             },
-            today: flag(h, "highlightToday", true),
-            today_color: st(h, "todayColor").and_then(hex_rgb),
-            dim_weekends: flag(h, "dimWeekends", false),
-            date_line: match st(h, "dateLine") {
-                Some("none") | None => None,
-                s => Some(DateStyle::parse(s, DateStyle::Short)),
+            today: h.flag("highlightToday"),
+            today_color: hex_rgb(h.str("todayColor")),
+            dim_weekends: h.flag("dimWeekends"),
+            date_line: match h.str("dateLine") {
+                "none" => None,
+                s => Some(DateStyle::parse(s)),
             },
-            time: flag(h, "time", false),
+            time: h.flag("time"),
             h12: hours(h),
-            seconds: flag(h, "seconds", false),
+            seconds: h.flag("seconds"),
             zones,
-            week: flag(h, "weekNumber", false),
-            day_of_year: flag(h, "dayOfYear", false),
-            progress: flag(h, "progress", false),
-            scale: num(h, "scale", 1.0, 0.8, 1.4),
+            week: h.flag("weekNumber"),
+            day_of_year: h.flag("dayOfYear"),
+            progress: h.flag("progress"),
+            scale: h.num("scale"),
         }
     }
 
@@ -193,7 +192,7 @@ impl Default for Clock {
             highlight: true,
             click: true,
             zone: None,
-            hover: Hover::parse(&Value::Null),
+            hover: Hover::parse(&OPTS.read(&Value::Null).obj("hover")),
             loc: Vec::new(),
             icon: 0.0,
             card_hot: false,
@@ -210,38 +209,38 @@ impl Default for Clock {
 
 impl Widget for Clock {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        // `migrate`: the saved options over the defaults, key by key.
-        let o = &inst.opts;
-        self.show = match st(o, "show") {
-            Some("time") => Show::Time,
-            Some("date") => Show::Date,
+        // The saved options over options.json's defaults, as Settings' `migrate`.
+        let o = OPTS.read(&inst.opts);
+        self.show = match o.str("show") {
+            "time" => Show::Time,
+            "date" => Show::Date,
             _ => Show::Both,
         };
-        self.h12 = hours(o);
-        self.seconds = flag(o, "seconds", false);
-        self.blink = flag(o, "blink", false);
-        self.style = DateStyle::parse(st(o, "dateStyle"), DateStyle::Short);
-        self.weekday = flag(o, "weekday", true);
-        self.layout = match st(o, "layout") {
-            Some("stackUp") => Layout::StackUp,
-            Some("inline") => Layout::Inline,
+        self.h12 = hours(&o);
+        self.seconds = o.flag("seconds");
+        self.blink = o.flag("blink");
+        self.style = DateStyle::parse(o.str("dateStyle"));
+        self.weekday = o.flag("weekday");
+        self.layout = match o.str("layout") {
+            "stackUp" => Layout::StackUp,
+            "inline" => Layout::Inline,
             _ => Layout::Stack,
         };
-        self.align = match st(o, "align") {
-            Some("left") => 1.0,
-            Some("center") => 2.0,
+        self.align = match o.str("align") {
+            "left" => 1.0,
+            "center" => 2.0,
             _ => 0.0,
         };
-        self.weight = match st(o, "weight") {
-            Some("normal") => 400,
-            Some("bold") => 700,
+        self.weight = match o.str("weight") {
+            "normal" => 400,
+            "bold" => 700,
             _ => 500,
         };
-        self.scale = num(o, "scale", 1.0, 0.8, 1.5);
-        self.highlight = flag(o, "highlight", true);
-        self.click = flag(o, "click", true);
-        self.zone = zone(st(o, "tz2").unwrap_or(""), st(o, "tz2Label"));
-        self.hover = Hover::parse(o);
+        self.scale = o.num("scale");
+        self.highlight = o.flag("highlight");
+        self.click = o.flag("click");
+        self.zone = zone(o.str("tz2"), Some(o.str("tz2Label")));
+        self.hover = Hover::parse(&o.obj("hover"));
         self.loc = locale(&s.lang);
         self.icon = super::scale(s);
         self.tick();
@@ -437,7 +436,7 @@ impl Clock {
     fn build(&mut self) {
         let i = self.icon;
         let k = self.scale;
-        let (tf, df) = ((i * 0.4).clamp(11.0, 15.0) * k, (i * 0.34).clamp(10.0, 13.0) * k);
+        let (tf, df) = (super::text_px(i) * k, (i * 0.34).clamp(10.0, 13.0) * k);
         let wt = self.weight;
         // `.date` is capitalised (CSS); with show = date the date takes the time's style instead.
         let date = if self.show == Show::Both { first_upper(&self.date) } else { self.date.clone() };
@@ -711,14 +710,39 @@ mod tests {
             "seconds": "yes", "hover": { "calendar": false, "scale": 9, "firstDay": "sun", "todayColor": "#ff8000",
             "dateLine": "long", "zones": [{ "tz": "Europe/Madrid", "label": "" }, { "tz": "Nope/Nowhere" }, 3] }
         });
-        let h = Hover::parse(&o);
+        let hover = |o: &Value| Hover::parse(&OPTS.read(o).obj("hover"));
+        let h = hover(&o);
         assert!(!h.calendar && h.title && h.today && !h.progress);
         assert_eq!((h.scale, h.first, h.today_color), (1.4, Some(6), Some(0xff8000)));
         assert!(h.date_line == Some(DateStyle::Long));
         assert_eq!(h.zones.len(), 1);
         assert_eq!(h.zones[0].1, "Madrid");
-        let d = Hover::parse(&Value::Null);
+        let d = hover(&Value::Null);
         assert!(d.calendar && d.date_line.is_none() && d.zones.is_empty() && d.scale == 1.0);
-        assert_eq!(flag(&o, "seconds", false), false); // wrong type: the default
+        assert!(!OPTS.read(&o).flag("seconds")); // wrong type: the default
+        // Unknown enum values, zones that is no list.
+        let h = hover(&serde_json::json!({ "hover": { "dateLine": "x", "firstDay": "fri", "hours": "13", "zones": "Europe/Madrid" } }));
+        assert!(h.date_line.is_none() && h.first.is_none() && h.h12.is_none() && h.zones.is_empty());
+        // A hover that is no object, a scale under the range.
+        let h = hover(&serde_json::json!({ "hover": 7 }));
+        assert!(h.calendar && h.scale == 1.0);
+        assert_eq!(hover(&serde_json::json!({ "hover": { "scale": 0.1 } })).scale, 0.8);
+        // At most 5 zones.
+        assert_eq!(hover(&serde_json::json!({ "hover": { "zones": vec![serde_json::json!({ "tz": "Europe/Madrid" }); 7] } })).zones.len(), 5);
+    }
+
+    #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&serde_json::json!({}));
+        assert_eq!((o.str("show"), o.pick("show"), o.str("hours"), o.str("dateStyle"), o.str("layout")), ("both", 1, "auto", "short", "stack"));
+        assert_eq!((o.str("align"), o.str("weight"), o.num("scale")), ("right", "medium", 1.0));
+        assert!(!o.flag("seconds") && !o.flag("blink") && o.flag("weekday") && o.flag("highlight") && o.flag("click"));
+        assert_eq!((o.str("tz2"), o.str("tz2Label")), ("", ""));
+        let h = o.obj("hover");
+        assert!(h.flag("calendar") && h.flag("title") && h.flag("highlightToday"));
+        assert!(!h.flag("weekNumbers") && !h.flag("dimWeekends") && !h.flag("time") && !h.flag("seconds"));
+        assert!(!h.flag("weekNumber") && !h.flag("dayOfYear") && !h.flag("progress"));
+        assert_eq!((h.str("firstDay"), h.str("dateLine"), h.str("hours"), h.str("todayColor"), h.num("scale")), ("auto", "none", "auto", "", 1.0));
+        assert!(h.list("zones").is_empty());
     }
 }

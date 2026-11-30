@@ -9,7 +9,7 @@
 //! and unsubscribes when the docks hide (and in `Drop`); the sampler stops when nobody is left.
 //! Everything (positions, texts, spark paths) is computed once per sample in `build`; the view
 //! only draws, so nothing runs between samples.
-use super::opts::{flag, list, num64, one_of, st};
+use super::schema::{Opts, Schema};
 use super::util::hex_rgb;
 use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
@@ -20,6 +20,10 @@ use lumbak_core::sources::system::{Sample, SystemStats, system_unwatch, system_w
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::fmt::Write;
+use std::sync::LazyLock;
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/system/options.json")));
 
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let mut w = System::default();
@@ -109,19 +113,18 @@ impl Default for Look {
     }
 }
 impl Look {
-    fn parse(o: &Value) -> Look {
-        let d = Look::default();
+    fn parse(o: &Opts) -> Look {
         Look {
-            accent_only: one_of(o, "colors", &["auto", "accent"], 0) == 1,
-            warn_use: num64(o, "warnUse", d.warn_use, 0.0, 100.0),
-            crit_use: num64(o, "critUse", d.crit_use, 0.0, 100.0),
-            warn_temp: num64(o, "warnTemp", d.warn_temp, 0.0, 200.0),
-            crit_temp: num64(o, "critTemp", d.crit_temp, 0.0, 200.0),
-            warn_bat: num64(o, "warnBat", d.warn_bat, 0.0, 100.0),
-            crit_bat: num64(o, "critBat", d.crit_bat, 0.0, 100.0),
-            ok: st(o, "okColor").and_then(hex_rgb).map(enc),
-            warn: st(o, "warnColor").and_then(hex_rgb).map_or(AMBER, |c| code(c, 0xf5b301, AMBER)),
-            crit: st(o, "critColor").and_then(hex_rgb).map_or(RED, |c| code(c, 0xff5a5f, RED)),
+            accent_only: o.pick("colors") == 1,
+            warn_use: o.num64("warnUse"),
+            crit_use: o.num64("critUse"),
+            warn_temp: o.num64("warnTemp"),
+            crit_temp: o.num64("critTemp"),
+            warn_bat: o.num64("warnBat"),
+            crit_bat: o.num64("critBat"),
+            ok: hex_rgb(o.str("okColor")).map(enc),
+            warn: hex_rgb(o.str("warnColor")).map_or(AMBER, |c| code(c, 0xf5b301, AMBER)),
+            crit: hex_rgb(o.str("critColor")).map_or(RED, |c| code(c, 0xff5a5f, RED)),
         }
     }
     fn color(&self, kind: Kind, v: f64) -> f32 {
@@ -155,13 +158,9 @@ impl Default for Fmt {
     }
 }
 impl Fmt {
-    fn parse(o: &Value) -> Fmt {
-        Fmt {
-            units: flag(o, "units", true),
-            fahrenheit: one_of(o, "tempUnit", &["c", "f"], 0) == 1,
-            bits: one_of(o, "netUnit", &["bytes", "bits"], 0) == 1,
-            prec: o.get("precision").and_then(Value::as_u64).map_or(0, |p| p.min(1) as usize),
-        }
+    /// The card has no `precision` (it reads 0).
+    fn parse(o: &Opts) -> Fmt {
+        Fmt { units: o.flag("units"), fahrenheit: o.pick("tempUnit") == 1, bits: o.pick("netUnit") == 1, prec: o.num64("precision") as usize }
     }
     fn num(&self, v: f64) -> String {
         format!("{:.*}", self.prec, v)
@@ -219,46 +218,60 @@ struct Hover {
 }
 impl Default for Hover {
     fn default() -> Hover {
-        Hover::parse(&Value::Null, &Value::Null, true)
+        Hover::parse(&Value::Null)
     }
 }
 
-fn history(o: &Value) -> usize {
-    num64(o, "history", SLOTS as f64, 10.0, SLOTS as f64).round() as usize
+fn history(o: &Opts) -> usize {
+    o.num64("history") as usize
+}
+
+/// Names → indexes into `all`, without duplicates and unknown names, in the given order (the
+/// schema only knows "a list of strings").
+fn known(names: &[&str], all: &[&str]) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    for i in names.iter().filter_map(|s| all.iter().position(|x| x == s)) {
+        if !out.contains(&i) {
+            out.push(i);
+        }
+    }
+    out
 }
 
 impl Card {
     /// `fresh`: saved before card and hover were separated (no `hover` object yet).
-    fn parse(o: &Value) -> Card {
-        let fresh = !o.get("hover").is_some_and(Value::is_object);
+    fn parse(opts: &Value) -> Card {
+        let o = OPTS.read(opts);
+        let fresh = !opts.get("hover").is_some_and(Value::is_object);
         let first = ["cpu", "ram", "battery"];
-        let mut show = list(o, "show", &METRICS).unwrap_or_else(|| {
-            // The first version had one switch per metric.
-            let legacy = o.get("show").is_none() && first.iter().any(|k| o.get(*k).is_some());
-            let l: Vec<&str> = if legacy { first.iter().copied().filter(|k| o.get(*k).and_then(Value::as_bool).unwrap_or(true)).collect() } else { vec!["cpu", "ram", "gpu", "battery"] };
-            l.iter().filter_map(|k| METRICS.iter().position(|m| m == k)).collect()
-        });
+        // The first version had one switch per metric (and no `show`).
+        let legacy = opts.get("show").is_none() && first.iter().any(|k| opts.get(*k).is_some());
+        let mut show = if legacy {
+            let l: Vec<&str> = first.iter().copied().filter(|k| opts.get(*k).and_then(Value::as_bool).unwrap_or(true)).collect();
+            known(&l, &METRICS)
+        } else {
+            known(&o.strings("show"), &METRICS)
+        };
         // It used to be shown in METRICS order whatever the list said.
         if fresh {
             show.sort_unstable();
         }
         let mut styles = [None; NI];
-        if let Some(st) = o.get("styles").filter(|v| v.is_object()) {
+        if let Some(st) = o.value("styles").as_object() {
             for (i, m) in METRICS.iter().enumerate() {
-                let f = one_of(st, m, &FORMATS, 4);
-                styles[i] = (f < 4).then(|| Format::of(f));
+                styles[i] = st.get(*m).and_then(Value::as_str).and_then(|s| FORMATS.iter().position(|f| *f == s)).map(Format::of);
             }
         }
         Card {
             show,
-            format: Format::of(one_of(o, "format", &FORMATS, 0)),
+            format: Format::of(o.pick("format")),
             styles,
-            labels: flag(o, "labels", true),
-            fmt: Fmt { prec: 0, ..Fmt::parse(o) },
-            net_dir: one_of(o, "netDir", &["down", "up", "total"], 0),
-            spacing: [0.5, 1.0, 1.6][one_of(o, "spacing", &["compact", "normal", "wide"], 1)],
-            history: history(o),
-            look: Look::parse(o),
+            labels: o.flag("labels"),
+            fmt: Fmt::parse(&o),
+            net_dir: o.pick("netDir"),
+            spacing: [0.5, 1.0, 1.6][o.pick("spacing")],
+            history: history(&o),
+            look: Look::parse(&o),
         }
     }
     fn fmt_of(&self, k: usize) -> Format {
@@ -267,33 +280,35 @@ impl Card {
 }
 
 impl Hover {
-    fn parse(o: &Value, h: &Value, fresh: bool) -> Hover {
-        let (mut metrics, mut footer) = (vec![0, 3, 2, 5, 6, 8, 9], vec![0, 1]);
+    /// `fresh` (no `hover` object): `h` is all defaults, except what the v1 keys say.
+    fn parse(opts: &Value) -> Hover {
+        let o = OPTS.read(opts);
+        let h = o.obj("hover");
+        let fresh = !opts.get("hover").is_some_and(Value::is_object);
+        let (mut metrics, mut footer) = (known(&h.strings("metrics"), &METRICS), known(&h.strings("footer"), &FOOTER));
         if fresh {
             // The v1 `cards` list: tiles and the two footer lines in one.
-            if let Some(c) = list(o, "cards", &CARDS) {
+            if let Some(a) = opts.get("cards").and_then(Value::as_array) {
+                let c = known(&a.iter().filter_map(Value::as_str).collect::<Vec<_>>(), &CARDS);
                 metrics = c.iter().filter(|&&i| i < 7).filter_map(|&i| METRICS.iter().position(|m| *m == CARDS[i])).collect();
                 footer = c.iter().filter(|&&i| i >= 7).map(|&i| i - 7).collect();
             }
-        } else {
-            metrics = list(h, "metrics", &METRICS).unwrap_or(metrics);
-            footer = list(h, "footer", &FOOTER).unwrap_or(footer);
         }
-        let style = if fresh { if o.get("cardStyle").and_then(Value::as_str) == Some("bar") { 0 } else { 1 } } else { [1, 0, 2][one_of(h, "style", &["graph", "bar", "number"], 0)] };
+        let style = if fresh { if opts.get("cardStyle").and_then(Value::as_str) == Some("bar") { 0 } else { 1 } } else { [1, 0, 2][h.pick("style")] };
         Hover {
             metrics,
             footer,
             style,
-            columns: h.get("columns").and_then(Value::as_u64).map_or(0, |c| c.min(3) as usize),
-            labels: flag(h, "labels", true),
-            fmt: Fmt::parse(h),
-            history: history(h),
-            det_temp: flag(h, "detTemp", true),
-            det_used: flag(h, "detUsed", true),
-            det_disk: one_of(h, "detDisk", &["pct", "free", "off"], 0),
-            det_net_up: flag(h, "detNetUp", true),
-            det_charging: flag(h, "detCharging", true),
-            look: Look::parse(h),
+            columns: h.num64("columns") as usize,
+            labels: h.flag("labels"),
+            fmt: Fmt::parse(&h),
+            history: history(&h),
+            det_temp: h.flag("detTemp"),
+            det_used: h.flag("detUsed"),
+            det_disk: h.pick("detDisk"),
+            det_net_up: h.flag("detNetUp"),
+            det_charging: h.flag("detCharging"),
+            look: Look::parse(&h),
         }
     }
 }
@@ -704,10 +719,8 @@ fn spark(h: &[f32], max: f64, w: f32, ht: f32, slots: usize) -> (String, String,
 impl System {
     fn parse(&mut self, inst: &WidgetInstance, s: &Settings) {
         // `migrate`: the saved options over the defaults, key by key.
-        let o = &inst.opts;
-        self.card = Card::parse(o);
-        let fresh = !o.get("hover").is_some_and(Value::is_object);
-        self.hover = Hover::parse(o, o.get("hover").unwrap_or(&Value::Null), fresh);
+        self.card = Card::parse(&inst.opts);
+        self.hover = Hover::parse(&inst.opts);
         self.icon = super::scale(s);
         self.es = crate::lang::is_es(&s.lang);
     }
@@ -827,10 +840,10 @@ mod tests {
         assert_eq!((l.color(Kind::Temp, 50.0), l.color(Kind::Temp, 70.0), l.color(Kind::Temp, 85.0)), (GREEN, AMBER, RED));
         assert_eq!((l.color(Kind::Bat, 80.0), l.color(Kind::Bat, 30.0), l.color(Kind::Bat, 15.0)), (GREEN, AMBER, RED));
         let o = serde_json::json!({ "colors": "accent", "warnUse": 10, "okColor": "#102030", "critColor": "#ff5a5f", "warnColor": "bad" });
-        let m = Look::parse(&o);
+        let m = Look::parse(&OPTS.read(&o));
         assert!(m.accent_only && m.warn_use == 10.0 && m.warn == AMBER && m.crit == RED);
         assert_eq!(m.color(Kind::Temp, 99.0), enc(0x102030));
-        assert_eq!(Look::parse(&serde_json::json!({ "critColor": "#123456" })).crit, enc(0x123456));
+        assert_eq!(Look::parse(&OPTS.read(&serde_json::json!({ "critColor": "#123456" }))).crit, enc(0x123456));
     }
 
     #[test]
@@ -903,6 +916,21 @@ mod tests {
         assert!(w.card.format == Format::Rings && w.card.labels);
         assert_eq!(w.hover.metrics.len(), 7);
         assert_eq!(w.hover.style, 1);
+    }
+
+    #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&serde_json::json!({}));
+        assert_eq!(o.strings("show"), ["cpu", "ram", "gpu", "battery"]);
+        assert_eq!((o.pick("format"), o.pick("netDir"), o.pick("spacing"), o.num64("history")), (0, 0, 1, 60.0));
+        assert!(o.flag("labels") && o.flag("units") && o.value("styles").as_object().is_some_and(|m| m.is_empty()));
+        assert_eq!((o.pick("colors"), o.num64("warnUse"), o.num64("critTemp"), o.num64("critBat")), (0, 60.0, 85.0, 15.0));
+        assert_eq!((o.str("okColor"), o.str("warnColor"), o.str("critColor")), ("", "#f5b301", "#ff5a5f"));
+        let h = o.obj("hover");
+        assert_eq!(h.strings("metrics"), ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery"]);
+        assert_eq!(h.strings("footer"), ["gpuName", "uptime"]);
+        assert_eq!((h.pick("style"), h.num64("columns"), h.num64("precision"), h.pick("detDisk"), h.num64("history")), (0, 0.0, 0.0, 0, 60.0));
+        assert!(h.flag("labels") && h.flag("units") && h.flag("detTemp") && h.flag("detUsed") && h.flag("detNetUp") && h.flag("detCharging"));
     }
 
     #[test]

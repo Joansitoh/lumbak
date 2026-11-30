@@ -68,6 +68,7 @@ export component MediaView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    in property <bool> button; // hoverStyle button: Windows 7 button-style hover; draw it if it fits your card
     property <int> hov: Math.round(d.n[19]);
     Rectangle {
         opacity: d.n[1] == 1 ? 0.45 : 1;
@@ -137,6 +138,7 @@ export component MediaView inherits Rectangle {
 export component MediaPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    callback action(string, float);
     property <int> hov: Math.round(d.n[11]);
     property <TextHorizontalAlignment> align: d.n[22] == 1 ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
     if d.n[1] == 0: Text {

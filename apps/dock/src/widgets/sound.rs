@@ -5,8 +5,11 @@
 //! never polled). Devices and apps have no events: they are read (on the worker) when the pointer
 //! enters the card and again on every pushed change while the popover can be up.
 //! Every COM call (reads, writes, output switch) runs on one worker thread per widget; its answers
-//! come back through an `Inbox`. Pointer actions are handled here (`input` / `pop_input`).
-use super::opts::{flag, num, st};
+//! come back through an `Inbox`. The card's pointer input is hit-tested here (`input`). The
+//! popover's geometry, hover and hit areas live only in sound.slint (`SoundPop`), whose TouchAreas
+//! send `action(id, v)`s (`pop_action`: ids documented there); `pop_input` only tracks whether the
+//! pointer is on the popover and takes its wheel.
+use super::schema::Schema;
 use super::util::capitalize;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
@@ -16,8 +19,12 @@ use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::media::volume::{self, Sound};
 use serde_json::Value;
+use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/sound/options.json")));
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -39,9 +46,6 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         hovered: false,
         over: false,
         hov: 0,
-        picking: false,
-        hov_pop: 0,
-        drag: None,
         cdrag: false,
         b1: 0.0,
         b2: 0.0,
@@ -112,25 +116,7 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<(bool, Sound)>) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Drag {
-    Master,
-    App(usize),
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Hit {
-    None,
-    Mute,
-    Master,
-    Cur,
-    Mic,
-    Dev(usize),
-    AppMute(usize),
-    AppSlider(usize),
-}
-
-/// Options (src/lib/widgets/sound/index.ts): card ones at the top level, popover ones in `hover`.
+/// Options (src/lib/widgets/sound/options.json): card ones at the top level, popover ones in `hover`.
 /// A missing key or a wrong type keeps its default.
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {
@@ -177,86 +163,100 @@ impl Hover {
     }
 }
 
-fn parse(o: &Value) -> Opts {
-    let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&Value::Null);
+fn parse(opts: &Value) -> Opts {
+    let o = OPTS.read(opts);
+    let h = o.obj("hover");
     Opts {
-        show_value: flag(o, "showValue", true),
-        show_mic: flag(o, "showMic", false),
-        show_slider: flag(o, "showSlider", false),
-        slider_w: num(o, "sliderWidth", 80.0, 40.0, 200.0).round(),
-        show_device: flag(o, "showDevice", false),
-        icon: match st(o, "icon") {
-            Some("plain") => 1,
-            Some("filled") => 2,
-            _ => 0,
-        },
-        click: match st(o, "click") {
-            Some("settings") => Click::Settings,
-            Some("none") => Click::None,
+        show_value: o.flag("showValue"),
+        show_mic: o.flag("showMic"),
+        show_slider: o.flag("showSlider"),
+        slider_w: o.num("sliderWidth"),
+        show_device: o.flag("showDevice"),
+        icon: o.pick("icon") as u8,
+        click: match o.str("click") {
+            "settings" => Click::Settings,
+            "none" => Click::None,
             _ => Click::Mute,
         },
-        wheel: flag(o, "wheel", true),
-        step: num(o, "wheelStep", 2.0, 1.0, 20.0).round() / 100.0,
+        wheel: o.flag("wheel"),
+        step: o.num("wheelStep") / 100.0,
         hover: Hover {
-            mute: flag(h, "mute", true),
-            slider: flag(h, "slider", true),
-            value: flag(h, "value", true),
-            devices: flag(h, "devices", true),
-            mic: flag(h, "mic", false),
-            apps: flag(h, "apps", true),
-            app_mute: flag(h, "appMute", true),
-            app_value: flag(h, "appValue", true),
-            apps_max: num(h, "appsMax", 0.0, 0.0, 12.0) as usize,
-            wheel: flag(h, "wheel", true),
-            step: num(h, "wheelStep", 2.0, 1.0, 20.0).round() / 100.0,
+            mute: h.flag("mute"),
+            slider: h.flag("slider"),
+            value: h.flag("value"),
+            devices: h.flag("devices"),
+            mic: h.flag("mic"),
+            apps: h.flag("apps"),
+            app_mute: h.flag("appMute"),
+            app_value: h.flag("appValue"),
+            apps_max: h.num("appsMax") as usize,
+            wheel: h.flag("wheel"),
+            step: h.num("wheelStep") / 100.0,
         },
     }
 }
 
-// Popover geometry (px, content box). View.svelte's .panel: gap 8, 32 px master row, 30 px device
-// and mic rows, apps under a 1 px rule + 8 px padding, 30 px rows 6 px apart.
-const POP_W: f32 = 240.0;
-const ROW: f32 = 30.0;
-const APP_PITCH: f32 = 36.0;
+// Popover layout (px, content box), the same blocks as the display widget's popover: a 20 px
+// header (dot, output device; only when there is no list to pick from), then blocks 14 px apart: a
+// slider is an 18 px label row (icon, label, value) and a 16 px track; the outputs are a 16 px
+// caption over a rounded container with a 26 px row per device; the mic is a 22 px switch row; the
+// apps come under a rule and a 16 px caption, one slider block each, 10 px apart. The y's and the
+// height go to sound.slint, which draws and hit-tests everything inside them.
+const POP_W: f32 = 260.0;
+const HEAD: f32 = 20.0;
+const GAP: f32 = 14.0;
+const LBL: f32 = 18.0;
+const TRACK_H: f32 = 16.0;
+const SW_ROW: f32 = 22.0;
+const CAPTION: f32 = 16.0;
+/// An app's block (label row, track) and the 10 px under it.
+const APP_PITCH: f32 = LBL + 4.0 + TRACK_H + 10.0;
+/// A device's row in the output list, and the container's padding.
+const DEV_ROW: f32 = 26.0;
+const DEV_PAD: f32 = 3.0;
 const DEV_MAX: f32 = 110.0;
 
 struct Geo {
-    cur_y: f32,
-    devs_y: f32,
+    master_y: f32,
+    /// The outputs' caption (the container is 22 px under it).
+    list_y: f32,
     mic_y: f32,
-    /// The rule above the apps (when something is above it) and the first app row.
-    apps_y: f32,
+    /// The rule above the apps (when something is above it) and the first app block.
+    rule_y: f32,
     apps0: f32,
     rule: bool,
     h: f32,
 }
 
-/// The device list unfolds as an overlay over what is under the device row, and the popover is
-/// tall enough for it from the start: opening it never resizes the popover, so the row that
-/// toggles it stays under the pointer (a bottom dock's popover grows upwards).
-fn geo(o: &Hover, has_cur: bool, has_mic: bool, ndev: usize, napps: usize) -> Geo {
-    let mut y = if o.master() { 32.0 } else { 0.0 };
-    let gap = |y: f32| if y > 0.0 { 8.0 } else { 0.0 };
-    let mut cur_y = 0.0;
-    if has_cur {
-        cur_y = y + gap(y);
-        y = cur_y + ROW;
+fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, ndev: usize, napps: usize) -> Geo {
+    let mut y = if has_head { HEAD + GAP } else { 0.0 };
+    let master_y = y;
+    if o.master() {
+        y += LBL + if o.slider { 4.0 + TRACK_H } else { 0.0 } + GAP;
     }
-    let devs_y = y + 4.0;
-    let mut mic_y = 0.0;
+    let list_y = y;
+    if has_list {
+        y += 22.0 + ndev as f32 * DEV_ROW + 2.0 * DEV_PAD + GAP;
+    }
+    let mic_y = y;
     if has_mic {
-        mic_y = y + gap(y);
-        y = mic_y + ROW;
+        y += SW_ROW + GAP;
     }
-    let apps_y = y + gap(y);
-    let rule = y > 0.0;
-    let apps0 = apps_y + if rule { 9.0 } else { 0.0 };
-    let h = if napps > 0 { apps0 + APP_PITCH * napps as f32 - 6.0 } else { y };
-    let list = if has_cur { devs_y + ROW * ndev as f32 + 4.0 } else { 0.0 };
-    Geo { cur_y, devs_y, mic_y, apps_y, apps0, rule, h: h.max(list) }
+    // Every block above added its gap: the content ends one gap earlier.
+    let mut h = if y > 0.0 { y - GAP } else { 0.0 };
+    let rule = napps > 0 && h > 0.0;
+    let rule_y = h + 12.0;
+    let mut apps0 = 0.0;
+    if napps > 0 {
+        let cap_y = if rule { rule_y + 14.0 } else { 0.0 };
+        apps0 = cap_y + CAPTION + 6.0;
+        h = apps0 + APP_PITCH * napps as f32 - 10.0;
+    }
+    Geo { master_y, list_y, mic_y, rule_y, apps0, rule, h }
 }
 
-/// Slider value for a pointer at `x` on a track spanning x0..x1 (the thumb's centre travels 6 px in).
+/// Slider value for a pointer at `x` on a track spanning x0..x1 (the knob's centre travels 7 px in;
+/// SoundPop's `slider-v` is the same for the popover's sliders; the card's slider has a 12 px knob).
 fn slider_value(x: f32, x0: f32, x1: f32) -> f32 {
     ((x - x0 - 6.0) / (x1 - x0 - 12.0).max(1.0)).clamp(0.0, 1.0)
 }
@@ -275,12 +275,10 @@ struct SoundW {
     /// Just changed something here: older pushes must not move the sliders back.
     busy: Instant,
     hovered: bool,
+    /// The pointer is on the popover.
     over: bool,
-    /// Card: hovered part (1 speaker, 2 mic, 3 slider). Popover: hovered `Hit` id for the view.
+    /// Card: hovered part (1 speaker, 2 mic, 3 slider). (The popover's hover is Slint's.)
     hov: u32,
-    hov_pop: u32,
-    picking: bool,
-    drag: Option<Drag>,
     /// Dragging the card's slider.
     cdrag: bool,
     b1: f32,
@@ -300,7 +298,7 @@ impl Widget for SoundW {
         self.es = is_es(&s.lang);
         self.system = if self.es { "Sonidos del sistema" } else { "System sounds" };
         self.sz = super::scale(s) * 0.5;
-        self.fs = (super::scale(s) * 0.36).clamp(11.0, 14.0);
+        self.fs = super::text_px(super::scale(s));
         self.numw = text_w("0000", self.fs, 400); // min-width: 4ch
         self.devname.clear();
         if self.o.show_device {
@@ -372,9 +370,6 @@ impl Widget for SoundW {
         match ev {
             WIn::Move(x, _) => {
                 if !self.hovered {
-                    if !self.over {
-                        self.picking = false;
-                    }
                     self.hovered = true;
                     _ = self.tx.send(Cmd::Fetch(true));
                 }
@@ -418,37 +413,36 @@ impl Widget for SoundW {
         let s = self.s.as_ref()?;
         let o = &self.o.hover;
         let cur = s.devices.iter().position(|d| d.active);
-        let has_cur = o.devices && s.devices.len() > 1 && cur.is_some();
+        // Several outputs: a list to pick from; else the header just names the one in use.
+        let has_list = o.devices && s.devices.len() > 1 && cur.is_some();
+        let has_head = cur.is_some() && !has_list;
         let has_mic = o.mic && s.mic_muted.is_some();
         let napps = self.napps();
-        let g = geo(o, has_cur, has_mic, s.devices.len(), napps);
+        let g = geo(o, has_head, has_list, has_mic, s.devices.len(), napps);
         if g.h <= 0.0 {
             return None;
         }
         let names: Vec<String> = s.apps.iter().take(napps).map(|a| if a.name.is_empty() { self.system.to_owned() } else { capitalize(&a.name) }).collect();
         let mic_muted = s.mic_muted == Some(true);
-        let mic_label = match (self.es, mic_muted) {
-            (false, false) => "Microphone",
-            (false, true) => "Microphone muted",
-            (true, false) => "Micrófono",
-            (true, true) => "Micrófono silenciado",
-        };
         let mut st: Vec<&str> = vec![cur.map_or("", |i| &s.devices[i].name)];
         st.extend(s.devices.iter().map(|d| d.name.as_str()));
         st.extend(names.iter().map(String::as_str));
-        st.push(mic_label);
+        st.push(if self.es { "Micrófono" } else { "Microphone" });
+        st.push(if self.es { "Aplicaciones" } else { "Apps" });
+        st.push(if self.es { "Volumen" } else { "Volume" });
+        st.push(if self.es { "Salida" } else { "Output" });
         let b = |v: bool| v as u8 as f32;
         let mut n = vec![
             s.volume,
             b(s.muted),
             s.devices.len() as f32,
-            b(self.picking),
+            0.0, // unused (was: the device list is open)
             napps as f32,
-            self.hov_pop as f32,
-            b(has_cur),
-            g.cur_y,
-            g.devs_y,
-            g.apps_y,
+            b(has_head),
+            b(has_list),
+            g.list_y,
+            g.master_y,
+            g.rule_y,
             self.pop_numw(),
             cur.unwrap_or(0) as f32,
             b(o.master()),
@@ -469,52 +463,35 @@ impl Widget for SoundW {
         Some(PopView { d: data(0.0, &st, &n), w: POP_W, h: g.h })
     }
 
+    /// Where the pointer is and the wheel; clicks and drags come as `pop_action`s (a slider drag
+    /// ends in Slint: on release or when the pointer leaves the popover).
     fn pop_input(&mut self, ev: WIn) -> bool {
         match ev {
-            WIn::Move(x, y) => {
+            WIn::Move(..) | WIn::Down(..) => {
                 self.over = true;
-                let hit = self.pop_hit(x, y);
-                let moved = match self.drag {
-                    Some(d) => self.drag_to(d, x),
-                    None => false,
-                };
-                self.set_pop_hov(hit) || moved
+                false
             }
             WIn::Leave => {
                 self.over = false;
-                self.drag = None;
-                self.set_pop_hov(Hit::None)
-            }
-            WIn::Down(Button::Left, x, y) => {
-                self.over = true;
-                let d = match self.pop_hit(x, y) {
-                    Hit::Master => Drag::Master,
-                    Hit::AppSlider(i) => Drag::App(i),
-                    _ => return false,
-                };
-                self.drag = Some(d);
-                self.drag_to(d, x)
-            }
-            WIn::Up(Button::Left, x, y) => {
-                if self.drag.take().is_some() {
-                    return false;
-                }
-                match self.pop_hit(x, y) {
-                    Hit::Mute => self.mute(),
-                    Hit::Cur => {
-                        self.picking = !self.picking;
-                        true
-                    }
-                    Hit::Mic => self.mic(),
-                    Hit::Dev(i) => {
-                        self.picking = false;
-                        self.pick(i)
-                    }
-                    Hit::AppMute(i) => self.app_mute(i),
-                    _ => false,
-                }
+                false
             }
             WIn::Wheel(d, ..) if d != 0 && self.o.hover.wheel => self.step(self.o.hover.step, d),
+            _ => false,
+        }
+    }
+
+    /// SoundPop's TouchAreas (ids and values: sound.slint's header).
+    fn pop_action(&mut self, id: &str, v: f32) -> bool {
+        let (id, arg) = id.split_once(':').unwrap_or((id, ""));
+        let i = v as usize; // an index for "dev" / "app-mute"
+        match id {
+            "mute" => self.mute(),
+            "mic" => self.mic(),
+            "dev" => self.pick(i),
+            "app-mute" => self.app_mute(i),
+            "master" => self.volume(v),
+            // Slint may write the index as "2" or "2.0".
+            "app-vol" => arg.parse::<f32>().is_ok_and(|n| self.app_volume(n as usize, v)),
             _ => false,
         }
     }
@@ -621,21 +598,9 @@ impl SoundW {
         c
     }
 
-    fn set_pop_hov(&mut self, h: Hit) -> bool {
-        let id = match h {
-            Hit::Mute => 1,
-            Hit::Cur => 2,
-            Hit::Mic => 3,
-            Hit::Dev(i) => 10 + i as u32,
-            Hit::AppMute(i) => 100 + i as u32,
-            _ => 0,
-        };
-        std::mem::replace(&mut self.hov_pop, id) != id
-    }
-
     fn pop_numw(&self) -> f32 {
-        // min-width 3ch at 15 px / 600; 3 digits is its widest content.
-        text_w("100", 15.0, 600)
+        // 3 digits at 12.5 px / 700, the percentage's widest content;
+        text_w("100", 12.5, 700)
     }
 
     fn settle(&mut self) {
@@ -700,73 +665,14 @@ impl SoundW {
         true
     }
 
-    /// Master slider's x range and the apps' left edge, from the options.
-    fn master_x(&self) -> (f32, f32) {
-        let o = &self.o.hover;
-        (if o.mute { 42.0 } else { 0.0 }, POP_W - if o.value { 10.0 + self.pop_numw() } else { 0.0 })
-    }
-
-    fn app_x(&self) -> f32 {
-        if self.o.hover.app_mute { 38.0 } else { 0.0 }
-    }
-
-    fn drag_to(&mut self, d: Drag, x: f32) -> bool {
-        match d {
-            Drag::Master => {
-                let (x0, x1) = self.master_x();
-                self.volume(slider_value(x, x0, x1))
-            }
-            Drag::App(i) => {
-                let v = slider_value(x, self.app_x(), POP_W);
-                let Some(a) = self.s.as_mut().and_then(|s| s.apps.get_mut(i)) else { return false };
-                (a.volume, a.muted) = (v, false);
-                _ = self.tx.send(Cmd::Set { mic: false, app: Some(a.name.clone()), volume: Some(v), muted: Some(false) });
-                self.settle();
-                true
-            }
-        }
-    }
-
-    fn pop_hit(&self, x: f32, y: f32) -> Hit {
-        let Some(s) = &self.s else { return Hit::None };
-        let o = &self.o.hover;
-        let has_cur = o.devices && s.devices.len() > 1 && s.devices.iter().any(|d| d.active);
-        let has_mic = o.mic && s.mic_muted.is_some();
-        let napps = self.napps();
-        let g = geo(o, has_cur, has_mic, s.devices.len(), napps);
-        if o.master() && y < 32.0 {
-            let (x0, x1) = self.master_x();
-            return if o.mute && x < 32.0 {
-                Hit::Mute
-            } else if o.slider && (x0..=x1).contains(&x) && y > 4.0 {
-                Hit::Master
-            } else {
-                Hit::None
-            };
-        }
-        if has_cur && (g.cur_y..g.cur_y + ROW).contains(&y) {
-            return Hit::Cur;
-        }
-        if has_cur && self.picking && y >= g.devs_y && y < g.devs_y + ROW * s.devices.len() as f32 {
-            return Hit::Dev(((y - g.devs_y) / ROW) as usize);
-        }
-        if has_mic && (g.mic_y..g.mic_y + ROW).contains(&y) {
-            return Hit::Mic;
-        }
-        if napps > 0 && y >= g.apps0 {
-            let k = (y - g.apps0) / APP_PITCH;
-            let (i, r) = (k as usize, (k - k.floor()) * APP_PITCH);
-            if i < napps && r < ROW {
-                return if o.app_mute && x < 28.0 && r < 29.0 {
-                    Hit::AppMute(i)
-                } else if r >= 14.0 && x >= self.app_x() {
-                    Hit::AppSlider(i)
-                } else {
-                    Hit::None
-                };
-            }
-        }
-        Hit::None
+    /// An app's slider (`v` 0..1, from Slint) moved: unmutes it, like the master's.
+    fn app_volume(&mut self, i: usize, v: f32) -> bool {
+        let v = v.clamp(0.0, 1.0);
+        let Some(a) = self.s.as_mut().and_then(|s| s.apps.get_mut(i)) else { return false };
+        (a.volume, a.muted) = (v, false);
+        _ = self.tx.send(Cmd::Set { mic: false, app: Some(a.name.clone()), volume: Some(v), muted: Some(false) });
+        self.settle();
+        true
     }
 }
 
@@ -793,6 +699,18 @@ mod tests {
     }
 
     #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&json!({}));
+        assert!(o.flag("showValue") && o.flag("wheel") && !o.flag("showMic") && !o.flag("showSlider") && !o.flag("showDevice"));
+        assert_eq!((o.num("sliderWidth"), o.num("wheelStep")), (80.0, 2.0));
+        assert_eq!((o.str("icon"), o.pick("icon"), o.str("click"), o.pick("click")), ("waves", 0, "mute", 0));
+        let h = o.obj("hover");
+        assert!(h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue") && h.flag("wheel"));
+        assert!(!h.flag("mic"));
+        assert_eq!((h.num("appsMax"), h.num("wheelStep")), (0.0, 2.0));
+    }
+
+    #[test]
     fn logic() {
         // A drag's Sets merge into one, the latest value wins; other targets stay apart.
         let set = |mic, app: Option<&str>, volume, muted| Cmd::Set { mic, app: app.map(Into::into), volume, muted };
@@ -810,17 +728,21 @@ mod tests {
         // Slider: thumb centre 6 px in from each end of the track.
         assert_eq!((slider_value(0.0, 40.0, 240.0), slider_value(46.0, 40.0, 240.0), slider_value(500.0, 40.0, 240.0)), (0.0, 0.0, 1.0));
         assert!((slider_value(140.0, 40.0, 240.0) - 0.5).abs() < 1e-6);
-        // Panel height: master only, then + device row, + open list, + 4 apps.
+        // Panel height: the master block (label row + track) alone, then + header, + output list, + 4 apps.
         let h = parse(&Value::Null).hover;
-        assert_eq!(geo(&h, false, false, 0, 0).h, 32.0);
-        // Room for the device list either way (it overlays the mixer).
-        assert_eq!(geo(&h, true, false, 3, 0).h, 70.0 + 4.0 + 90.0 + 4.0);
-        assert_eq!(geo(&h, true, false, 1, 4).h, 70.0 + 8.0 + 9.0 + 144.0 - 6.0);
-        // A mic row sits under the device row; without a master row the apps start at the top.
-        assert_eq!(geo(&h, true, true, 1, 0).h, 70.0 + 8.0 + 30.0);
+        assert_eq!(geo(&h, false, false, false, 0, 0).h, 38.0);
+        assert_eq!(geo(&h, true, false, false, 0, 0).h, 20.0 + 14.0 + 38.0);
+        // Outputs: a caption, then a container with a 26 px row each and 3 px around.
+        assert_eq!(geo(&h, false, true, false, 3, 0).h, 38.0 + 14.0 + 22.0 + 78.0 + 6.0);
+        // Apps: a rule 12 px under the last block, a caption, then 48 px blocks.
+        let g = geo(&h, true, false, false, 1, 4);
+        assert_eq!((g.rule, g.rule_y, g.apps0, g.h), (true, 84.0, 120.0, 120.0 + 4.0 * 48.0 - 10.0));
+        // A mic row sits under the master block; without any block above, the apps start at the top.
+        assert_eq!(geo(&h, false, false, true, 1, 0).h, 38.0 + 14.0 + 22.0);
         let bare = Hover { mute: false, slider: false, value: false, ..h };
-        assert_eq!(geo(&bare, false, false, 0, 0).h, 0.0);
-        assert_eq!(geo(&bare, false, false, 0, 2).h, 36.0 + 30.0);
+        assert_eq!(geo(&bare, false, false, false, 0, 0).h, 0.0);
+        let g = geo(&bare, false, false, false, 0, 2);
+        assert_eq!((g.rule, g.apps0, g.h), (false, 22.0, 22.0 + 2.0 * 48.0 - 10.0));
         assert_eq!(capitalize("chrome"), "Chrome");
     }
 }

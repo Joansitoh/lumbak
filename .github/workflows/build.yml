@@ -57,6 +57,10 @@ jobs:
       - name: Type-check Settings
         run: npm run check -w apps/settings
 
+      # The new-widget scaffold still finds every registry anchor (dry run: writes nothing).
+      - name: Check new-widget anchors
+        run: node scripts/new-widget.mjs cicheck --dry-run
+
       # Builds the dock (apps/dock, release) via beforeBuildCommand, then Settings and the NSIS installer.
       - name: Build installer
         run: npm run installer

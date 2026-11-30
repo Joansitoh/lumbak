@@ -1,8 +1,11 @@
-//! Widgets. A widget TYPE is a Rust module here (`widgets/<type>.rs`) plus its view in
-//! `ui/widgets/<type>.slint`; the user adds INSTANCES of a type in Settings (`Settings::widgets`,
-//! each with its own `opts` JSON, see src/lib/widgets/<type>/). The [`Registry`] keeps one
-//! `Box<dyn Widget>` per instance, alive across settings changes (matched by id), and drops the
-//! ones removed (unsubscribe in `Drop`). Contract for new types: docs/architecture.md, "Cómo añadir un widget".
+//! Widgets. A widget TYPE is a Rust module here (`widgets/<type>.rs`, listed in [`TYPES`] with its
+//! menu name and icon) plus its view in `ui/widgets/<type>.slint`; the user adds INSTANCES of a
+//! type in Settings (`Settings::widgets`, each with its own `opts` JSON, see
+//! src/lib/widgets/<type>/). The [`Registry`] keeps one `Box<dyn Widget>` per instance, alive
+//! across settings changes (matched by id), and drops the ones removed (unsubscribe in `Drop`).
+//! A type's options are declared once, in src/lib/widgets/<type>/options.json (Settings' form
+//! reads it too), and read with [`schema::Schema`].
+//! Contract for new types: docs/architecture.md, "Cómo añadir un widget".
 //!
 //! Data flow: backend `Event`s → `on_event` (cheap: store, true if the view changed) → the
 //! registry asks `view()` and writes that one row of `wdata`, a model shared by every dock (the
@@ -15,14 +18,15 @@
 //! hovered card, opens its popover after a short delay (`Widget::pop`, its own `Layered` window,
 //! made on open and dropped on close) and closes it when the pointer has left both the card and
 //! the popover for a grace period (one-shot timers, no polling, no mouse hook: hover popovers
-//! can't be open without the pointer on them).
+//! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
+//! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, Measure, WData, WidgetPop};
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Place, Settings, WidgetInstance};
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -32,11 +36,12 @@ mod ai;
 mod clock;
 mod display;
 mod media;
-mod opts;
+mod schema;
 mod sound;
 mod system;
 pub mod util;
 mod weather;
+// new-widget: mods end
 
 pub trait Widget {
     /// The instance's settings (also right after `create`, and on every settings change).
@@ -69,6 +74,11 @@ pub trait Widget {
     }
     /// The pointer on its open popover (logical px from the popover's content box). True: changed.
     fn pop_input(&mut self, _ev: WIn) -> bool {
+        false
+    }
+    /// A Slint `action(id, v)` from its popover (a TouchArea's `clicked`, a slider's value...).
+    /// True: the view changed. Simpler than hit-testing in `pop_input`; both may be used.
+    fn pop_action(&mut self, _id: &str, _v: f32) -> bool {
         false
     }
     /// Whether any dock shows it: once after creation, then on every change (false: every dock is
@@ -125,6 +135,12 @@ pub fn scale(s: &Settings) -> f32 {
     // The bar's height minus 14 (lumbak's tile: the icon + 10), so a lower Windows 7 bar gets
     // smaller widgets, not ones spilling out of it.
     s.icon_size + 2.0 * crate::bar::dock::vpad(s) - 14.0
+}
+
+/// The text size of a card's main line (a clock's time, a percentage): follows the bar like the icon.
+/// `icon` is [`scale`].
+pub fn text_px(icon: f32) -> f32 {
+    (icon * 0.4).clamp(11.0, 15.0)
 }
 
 /// A WData from texts and numbers (the meaning of each is up to the type's view).
@@ -188,18 +204,41 @@ pub(crate) fn card_key(inst: &WidgetInstance) -> String {
     }
 }
 
+/// A widget type: its `type` in settings.json, its name in the dock's menu (en, es), its icon
+/// (SVG path data, 24×24 viewBox) and how to make one. One entry per type; `create` and the
+/// widget menu read it.
+pub struct WidgetType {
+    pub kind: &'static str,
+    pub en: &'static str,
+    pub es: &'static str,
+    pub icon: &'static str,
+    pub new: fn(&WidgetInstance) -> Option<Box<dyn Widget>>,
+}
+
+/// Every type (src/lib/widgets/<type>/index.ts, i18n.ts; core's `WIDGET_TYPES` lists the same).
+pub const TYPES: &[WidgetType] = &[
+    WidgetType { kind: "ai", en: "AI usage", es: "Uso de IA", icon: "M12 3.5a8.5 8.5 0 1 1-8.5 8.5 M12 7.5a4.5 4.5 0 1 1-4.5 4.5 M4.5 4.5l2 2M3 9h2.2M9 3v2.2", new: ai::new },
+    WidgetType { kind: "clock", en: "Clock", es: "Reloj", icon: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2", new: clock::new },
+    WidgetType { kind: "media", en: "Now playing", es: "Reproduciendo", icon: "M9 18V5.5l11-2V16 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", new: media::new },
+    WidgetType { kind: "display", en: "Display", es: "Pantalla", icon: "M12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5z M12 3v1.5 M12 19.5V21 M3 12h1.5 M19.5 12H21 M5.64 5.64l1.06 1.06 M17.3 17.3l1.06 1.06 M5.64 18.36l1.06-1.06 M17.3 6.7l1.06-1.06", new: display::new },
+    WidgetType { kind: "sound", en: "Sound", es: "Sonido", icon: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", new: sound::new },
+    WidgetType { kind: "system", en: "System", es: "Sistema", icon: "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z M9.5 9.5h5v5h-5z M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5", new: system::new },
+    WidgetType { kind: "weather", en: "Weather", es: "Tiempo", icon: "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z", new: weather::new },
+    // new-widget: TYPES end
+];
+
+/// The type named `kind` (None: the dock has no such type).
+pub fn widget_type(kind: &str) -> Option<&'static WidgetType> {
+    TYPES.iter().find(|t| t.kind == kind)
+}
+
 /// A new widget of `inst.kind` (each type's `new` returns None until it is implemented).
 fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    match inst.kind.as_str() {
-        "clock" => clock::new(inst),
-        "media" => media::new(inst),
-        "sound" => sound::new(inst),
-        "system" => system::new(inst),
-        "weather" => weather::new(inst),
-        "ai" => ai::new(inst),
-        "display" => display::new(inst),
-        _ => None,
-    }
+    let Some(t) = widget_type(&inst.kind) else {
+        eprintln!("widget {}: unknown type {:?}", inst.id, inst.kind);
+        return None;
+    };
+    (t.new)(inst)
 }
 
 /// Delay before a hovered card's popover opens, and how long the
@@ -221,6 +260,8 @@ struct Entry {
     rank: usize,
     /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab).
     pop: bool,
+    /// Its `next_wake` was still due after `on_wake` (warned once).
+    warned: bool,
     w: Box<dyn Widget>,
 }
 
@@ -258,6 +299,9 @@ pub struct Registry {
     /// A closed popover still fading out, and since when.
     closing: Option<(Pop, Instant)>,
     flags: Rc<Flags>,
+    /// The open popover's Slint `action(id, v)`s, queued by its callback (which can't reach the
+    /// registry: it fires inside `pop_msg`) and run by `pop_actions`.
+    acts: Rc<RefCell<Vec<(SharedString, f32)>>>,
     open_t: Timer,
     close_t: Timer,
 }
@@ -278,13 +322,14 @@ impl Registry {
             let at = old.iter().position(|e| e.as_ref().is_some_and(|e| e.id == inst.id));
             let prev = at.and_then(|i| old[i].take());
             let fresh = prev.is_none();
+            let warned = prev.as_ref().is_some_and(|e| e.warned);
             let Some(mut w) = prev.map(|e| e.w).or_else(|| create(inst)) else { continue };
             w.configure(inst, s);
             if fresh {
                 w.seen(self.seen != Some(false)); // a new one learns where things stand
             }
             let pop = inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false);
-            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, w };
+            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, warned, w };
             match at {
                 Some(i) => kept.push((i, e)),
                 None => add.push(e),
@@ -361,7 +406,17 @@ impl Registry {
     /// Wake the widgets that are due (all that have a wake with `all`: the clock jumped).
     pub fn wake_due(&mut self, now: Instant, all: bool) {
         for i in 0..self.list.len() {
-            if self.list[i].w.next_wake().is_some_and(|t| all || t <= now) && self.list[i].w.on_wake() {
+            let e = &mut self.list[i];
+            if !e.w.next_wake().is_some_and(|t| all || t <= now) {
+                continue;
+            }
+            let changed = e.w.on_wake();
+            // Still due: the loop would spin at 100 % (an `Inbox` not `take`n?). Say so once.
+            if !e.warned && e.w.next_wake().is_some_and(|t| t <= now) {
+                e.warned = true;
+                eprintln!("widget {} ({}): next_wake() is still due after on_wake(): the loop spins", e.id, e.kind);
+            }
+            if changed {
                 self.refresh(i);
             }
         }
@@ -460,15 +515,29 @@ impl Registry {
                 let (x, y) = at(x, y);
                 WIn::Wheel(d, x, y)
             }
-            _ => return,
+            _ => return self.pop_actions(),
         };
         if self.list[slot].w.pop_input(ev) {
             self.refresh(slot);
+        }
+        self.pop_actions(); // what `forward` made Slint fire
+    }
+
+    /// Hand the queued popover actions to its widget; with no popover open they are dropped.
+    fn pop_actions(&mut self) {
+        let acts = std::mem::take(&mut *self.acts.borrow_mut());
+        let Some(slot) = self.pop.as_ref().map(|p| p.slot) else { return };
+        for (id, v) in acts {
+            // An action may close it (its `pop()` gave None): the rest go nowhere.
+            if self.pop.as_ref().is_some_and(|p| p.slot == slot) && self.list[slot].w.pop_action(&id, v) {
+                self.refresh(slot);
+            }
         }
     }
 
     /// After Slint's timers ran: open / close what they flagged, draw the popover.
     pub fn frame(&mut self) {
+        self.pop_actions();
         if self.flags.open.take()
             && let Some((s, a)) = self.pending.take()
             && self.hover.is_some_and(|h| h.1 == s)
@@ -503,6 +572,9 @@ impl Registry {
         let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
         ui.show().unwrap();
         ui.set_accent(self.accent);
+        self.acts.borrow_mut().clear(); // a closed popover's leftovers
+        let q = self.acts.clone();
+        ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
         let mut p = Pop { slot, ui, layer: Layered::new(win), a, fresh: true };
         p.set(pv, self.list[slot].kind.clone());
         p.layer.show(true);
@@ -540,7 +612,6 @@ impl Pop {
     }
 }
 
-/// Hand a window message to the Slint window too (physical px → logical).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,5 +631,56 @@ mod tests {
         *b.clone().v.lock().unwrap() = Some(7); // what `put` does, minus the wake
         assert!(b.due().is_some_and(|t| t <= Instant::now()));
         assert_eq!((b.take(), b.take(), b.due()), (Some(7), None, None));
+    }
+
+    /// A type is listed in several files (docs/architecture.md, "Cómo añadir un widget"): they agree.
+    #[test]
+    fn widget_types_agree() {
+        use lumbak_core::settings::WIDGET_TYPES;
+        use std::path::Path;
+        let kinds: Vec<&str> = TYPES.iter().map(|t| t.kind).collect();
+        for (i, k) in kinds.iter().enumerate() {
+            assert!(!kinds[..i].contains(k), "apps/dock/src/widgets/mod.rs: \"{k}\" is twice in TYPES");
+            assert!(WIDGET_TYPES.contains(k), "crates/core/src/settings.rs: add \"{k}\" to WIDGET_TYPES");
+        }
+        for k in WIDGET_TYPES {
+            assert!(kinds.contains(k), "apps/dock/src/widgets/mod.rs: add \"{k}\" to TYPES (or drop it from WIDGET_TYPES in crates/core/src/settings.rs)");
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let slint = std::fs::read_to_string(root.join("ui/widgets/mod.slint")).unwrap();
+        let ts = root.join("../settings/src/lib/widgets");
+        let index = std::fs::read_to_string(ts.join("index.ts")).unwrap();
+        for k in &kinds {
+            assert!(slint.contains(&format!("from \"{k}.slint\";")), "apps/dock/ui/widgets/mod.slint: import {{ ..View, ..Pop }} from \"{k}.slint\"");
+            assert_eq!(slint.matches(&format!("d.kind == \"{k}\"")).count(), 2, "apps/dock/ui/widgets/mod.slint: one `if d.kind == \"{k}\"` line in WidgetView and one in WidgetPop");
+            assert!(ts.join(k).join("index.ts").is_file(), "apps/settings/src/lib/widgets/{k}/index.ts is missing");
+            assert!(index.contains(&format!("from \"./{k}\"")), "apps/settings/src/lib/widgets/index.ts: import from \"./{k}\" and add it to WIDGET_TYPES");
+        }
+        for e in std::fs::read_dir(&ts).unwrap() {
+            let e = e.unwrap();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if e.path().is_dir() && name != "shared" {
+                assert!(kinds.contains(&name.as_str()), "apps/settings/src/lib/widgets/{name}/: not in TYPES (apps/dock/src/widgets/mod.rs)");
+            }
+        }
+    }
+
+    /// Every options.json (and the template's) passes the strict check `Schema::parse` relies on.
+    #[test]
+    fn widget_schemas_parse() {
+        use std::path::Path;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = vec![("scripts/widget-template/settings/options.json".to_owned(), root.join("../../scripts/widget-template/settings/options.json"))];
+        for e in std::fs::read_dir(root.join("../settings/src/lib/widgets")).unwrap() {
+            let e = e.unwrap();
+            let name = e.file_name().to_string_lossy().into_owned();
+            files.push((format!("apps/settings/src/lib/widgets/{name}/options.json"), e.path().join("options.json")));
+        }
+        for (name, path) in files {
+            let Ok(json) = std::fs::read_to_string(&path) else { continue }; // a type without one
+            if let Err(err) = schema::check(&json) {
+                panic!("{name}: {err}");
+            }
+        }
     }
 }

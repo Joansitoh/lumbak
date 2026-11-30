@@ -15,7 +15,14 @@
   let { onadd, onclose }: { onadd: (type: string, place: Place, mate?: WidgetInstance) => void; onclose: () => void } = $props();
 
   const PREVIEW_ICON = 32;
-  const CATS = ["time", "media", "system", "ai"] as const;
+  // Categories come from the widgets: the known ones first, then any new one in registry order.
+  const KNOWN_CATS = ["time", "media", "system", "ai"];
+  const CATS = [...new Set([...KNOWN_CATS, ...WIDGET_TYPES.map((d) => d.category)])];
+  // `t` returns the key itself when a string is missing: show the category id then.
+  const catName = (c: string) => {
+    const k = `app.widgets.cat.${c}`;
+    return t(k) === k ? c : t(k);
+  };
 
   let query = $state("");
   let cat = $state<string>("all");
@@ -27,7 +34,7 @@
   const inCat = (d: WidgetDef, c: string) => c === "all" || d.category === c || (c === "unused" && !used(d));
   const shown = $derived(
     WIDGET_TYPES.filter(
-      (d) => inCat(d, cat) && fold(`${t(d.nameKey)} ${t(d.descKey)} ${t(`app.widgets.cat.${d.category}`)}`).includes(fold(query.trim())),
+      (d) => inCat(d, cat) && fold(`${t(d.nameKey)} ${t(d.descKey)} ${catName(d.category)}`).includes(fold(query.trim())),
     ),
   );
   const chips = $derived(
@@ -65,7 +72,7 @@
   <div class="chips" role="radiogroup">
     {#each chips as { c, n } (c)}
       <button role="radio" aria-checked={cat === c} class:on={cat === c} onclick={() => (cat = c)}>
-        {t(`app.widgets.cat.${c}`)}<b>{n}</b>
+        {c === "all" || c === "unused" ? t(`app.widgets.cat.${c}`) : catName(c)}<b>{n}</b>
       </button>
     {/each}
   </div>
@@ -81,7 +88,7 @@
           <span class="icbox">{@html def.icon}</span>
           <span class="txt"><b>{t(def.nameKey)}</b><small>{t(def.descKey)}</small></span>
         </button>
-        <span class="cat">{t(`app.widgets.cat.${def.category}`)}</span>
+        <span class="cat">{catName(def.category)}</span>
         <span class="num" class:zero={!n}>{n || "—"}</span>
         <button class="add" aria-label="{t('app.widgets.addOne')}: {t(def.nameKey)}" onclick={() => add(def.type)}>
           <Icon name="plus" size={13} stroke={2.4} />{t("app.widgets.addOne")}

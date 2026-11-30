@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Once, RwLock};
+use std::sync::{Arc, Once, OnceLock, RwLock};
 use std::{fs, io, thread, time::Duration};
 use windows::Win32::Foundation::WAIT_OBJECT_0;
 use windows::Win32::Storage::FileSystem::{
@@ -78,7 +78,7 @@ pub enum Place {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WidgetInstance {
     pub id: String,
-    /// "ai" | "clock" | "media" | "weather" | "system" | "sound" | "display".
+    /// One of [`WIDGET_TYPES`].
     #[serde(rename = "type")]
     pub kind: String,
     pub place: Place,
@@ -92,7 +92,7 @@ pub struct WidgetInstance {
 }
 
 /// Widget types the dock knows; instances of others are dropped on load.
-pub const WIDGET_TYPES: [&str; 7] = ["ai", "clock", "media", "weather", "system", "sound", "display"];
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display"];
 
 /// One of Windows' own tray icons. `click`: "flyout" (Windows' panel) | "settings" | "mute" /
 /// "micmute" / "mixer" / "outputs" (volume) | "none" | "custom" (runs `command`: a path, URL or URI).
@@ -284,9 +284,20 @@ pub fn parse(text: Option<&str>) -> Settings {
     s
 }
 
-/// %APPDATA%\lumbak
+static DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Use this folder instead of %APPDATA%\lumbak (the dock's --config-dir, for trying widgets with
+/// a fixture). Once, before anything reads settings.
+pub fn set_dir(p: PathBuf) {
+    _ = DIR.set(p);
+}
+
+/// %APPDATA%\lumbak, or the folder given to `set_dir`.
 pub fn dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("lumbak")
+    match DIR.get() {
+        Some(d) => d.clone(),
+        None => PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("lumbak"),
+    }
 }
 
 pub fn path() -> PathBuf {

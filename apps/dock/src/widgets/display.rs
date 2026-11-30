@@ -7,7 +7,7 @@
 //! pointer enters the card, when the docks see WM_DISPLAYCHANGE (`Event::Displays`) and once a
 //! change settles. Writes go to the same worker; a burst (slider drag, wheel) merges into the
 //! latest value per control, so DDC only gets as many commands as it can take.
-use super::opts::{flag, num};
+use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
 use crate::platform::Button;
@@ -16,8 +16,12 @@ use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::display::{self, Ctl, Level, Monitor};
 use serde_json::Value;
+use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/display/options.json")));
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -97,7 +101,7 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<Vec<Monitor>>) {
     }
 }
 
-/// Options (src/lib/widgets/display/index.ts): card ones at the top level, popover ones in
+/// Options (src/lib/widgets/display/options.json): card ones at the top level, popover ones in
 /// `hover`. A missing key or a wrong type keeps its default.
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {
@@ -125,23 +129,25 @@ struct Hover {
     wheel: bool,
 }
 
-fn parse(o: &Value) -> Opts {
-    let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&Value::Null);
+fn parse(opts: &Value) -> Opts {
+    let o = OPTS.read(opts);
+    let h = o.obj("hover");
     Opts {
-        show_value: flag(o, "showValue", true),
-        wheel: flag(o, "wheel", true),
-        step: num(o, "wheelStep", 5.0, 1.0, 20.0).round() / 100.0,
-        wheel_all: flag(o, "wheelAll", true),
-        click: o.get("click").and_then(Value::as_str) != Some("none"),
+        show_value: o.flag("showValue"),
+        wheel: o.flag("wheel"),
+        // An int 1..20 (%).
+        step: o.num("wheelStep") / 100.0,
+        wheel_all: o.flag("wheelAll"),
+        click: o.str("click") != "none",
         hover: Hover {
-            contrast: flag(h, "contrast", true),
-            volume: flag(h, "volume", true),
-            input: flag(h, "input", true),
-            refresh: flag(h, "refresh", true),
-            preset: flag(h, "preset", false),
-            hdr: flag(h, "hdr", true),
-            power: flag(h, "power", false),
-            wheel: flag(h, "wheel", true),
+            contrast: h.flag("contrast"),
+            volume: h.flag("volume"),
+            input: h.flag("input"),
+            refresh: h.flag("refresh"),
+            preset: h.flag("preset"),
+            hdr: h.flag("hdr"),
+            power: h.flag("power"),
+            wheel: h.flag("wheel"),
         },
     }
 }
@@ -369,7 +375,7 @@ impl Widget for DisplayW {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
         self.sz = super::scale(s) * 0.5;
-        self.fs = (super::scale(s) * 0.36).clamp(11.0, 14.0);
+        self.fs = super::text_px(super::scale(s));
         self.numw = text_w("0000", self.fs, 400); // min-width: 4ch, like sound
         self.pnum = text_w("100", 12.0, 600);
         self.relayout();
@@ -632,6 +638,21 @@ mod tests {
         let o = parse(&json!({ "showValue": false, "wheelStep": 99, "wheelAll": false, "click": "none", "hover": { "preset": true, "input": 0 } }));
         assert!(!o.click && !o.show_value && !o.wheel_all && o.hover.preset && o.hover.input);
         assert_eq!(o.step, 0.2);
+        // Unknown click, step under the range / fractional.
+        let o = parse(&json!({ "click": "x", "wheelStep": -3 }));
+        assert!(o.click);
+        assert_eq!(o.step, 0.01);
+        assert_eq!(parse(&json!({ "wheelStep": 7.6 })).step, 0.08);
+    }
+
+    #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&json!({}));
+        assert!(o.flag("showValue") && o.flag("wheel") && o.flag("wheelAll"));
+        assert_eq!((o.str("click"), o.pick("click"), o.num("wheelStep")), ("settings", 0, 5.0));
+        let h = o.obj("hover");
+        assert!(h.flag("contrast") && h.flag("volume") && h.flag("input") && h.flag("refresh") && h.flag("hdr") && h.flag("wheel"));
+        assert!(!h.flag("preset") && !h.flag("power"));
     }
 
     #[test]

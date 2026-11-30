@@ -7,6 +7,8 @@
   ],
   "scripts": {
     "dock": "cargo run -p lumbak-dock --profile quick -- --dev-overlay",
+    "dock:widgets": "cargo run -p lumbak-dock --profile quick -- --dev-overlay --config-dir apps/dock/dev/widgets",
+    "new-widget": "node scripts/new-widget.mjs",
     "settings": "npm run tauri dev -w apps/settings",
     "installer": "npm run tauri build -w apps/settings",
     "check": "npm run check -w apps/settings && cargo test -p lumbak-core -p lumbak-dock"

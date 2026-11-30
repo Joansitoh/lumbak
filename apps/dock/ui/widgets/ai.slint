@@ -287,6 +287,7 @@ export component AiView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    in property <bool> button; // hoverStyle button: Windows 7 button-style hover; draw it if it fits your card
     property <int> cnt: d.n[1];
     if cnt == 0 && d.w > 0: Text {
         height: root.height;
@@ -313,6 +314,7 @@ export component AiView inherits Rectangle {
 export component AiPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    callback action(string, float);
     property <int> cnt: d.n[0];
     for i in cnt: Rectangle {
         property <int> b: 1 + i * 5;

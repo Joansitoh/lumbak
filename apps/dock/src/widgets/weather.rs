@@ -5,16 +5,20 @@
 //! every 10 min via `next_wake`; a failure retries after 1 min (that also covers coming back
 //! online: there is no network-change event to hook); a resume from sleep (`on_wake` out of hour)
 //! refreshes if the data is over a minute old. No timers, no polling.
-use super::opts::{flag, st};
+use super::schema::Schema;
 use super::{Inbox, PopView, Widget, data, text_w};
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::weather::Weather;
 use serde_json::Value;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 use windows::Win32::Globalization::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::PCWSTR;
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/weather/options.json")));
 
 const REFRESH: Duration = Duration::from_secs(600);
 const RETRY: Duration = Duration::from_secs(60);
@@ -94,59 +98,49 @@ impl Default for Opts {
     }
 }
 
-fn decimals(o: &Value) -> u8 {
-    (o.get("decimals").and_then(Value::as_f64) == Some(1.0)) as u8
-}
-
-fn mono(o: &Value) -> bool {
-    st(o, "iconStyle") == Some("mono")
-}
-
-/// `migrate`: the saved options over the defaults; the old `format` ("icon" | "hl" | "temp") sets
-/// `icon` / `hiLo`, and the old shared `units` seeds `hover.units`.
-fn parse(o: &Value) -> Opts {
-    let place = o.get("place").and_then(|p| {
-        Some(Place {
-            name: st(p, "name").unwrap_or("").to_owned(),
-            admin: st(p, "admin").unwrap_or("").to_owned(),
-            lat: p.get("lat")?.as_f64()?,
-            lon: p.get("lon")?.as_f64()?,
-        })
-    });
-    let fahrenheit = st(o, "units") == Some("f");
-    let format = st(o, "format");
-    let none = Value::Null;
-    let h = o.get("hover").filter(|h| h.is_object()).unwrap_or(&none);
-    let hd = Hover::default();
+/// `migrate`: the saved options over the defaults; the old `format` ("icon" | "hl" | "temp") seeds
+/// `icon` / `hiLo` when they are not saved, and the old shared `units` seeds `hover.units`.
+fn parse(opts: &Value) -> Opts {
+    let o = OPTS.read(opts);
+    let h = o.obj("hover");
+    let place = o.value("place");
+    let place = (|| {
+        let s = |k: &str| place.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+        Some(Place { name: s("name"), admin: s("admin"), lat: place.get("lat")?.as_f64()?, lon: place.get("lon")?.as_f64()? })
+    })();
+    let fahrenheit = o.str("units") == "f";
+    let format = opts.get("format").and_then(Value::as_str);
+    let saved = |k: &str| opts.get(k).is_some_and(Value::is_boolean);
+    let h_units = opts.get("hover").and_then(|h| h.get("units")).and_then(Value::as_str);
     Opts {
         place,
         fahrenheit,
-        decimals: decimals(o),
-        icon: flag(o, "icon", format != Some("temp")),
-        mono: mono(o),
-        temp: flag(o, "temp", true),
-        feels: flag(o, "feels", false),
-        text: flag(o, "text", false),
-        hilo: flag(o, "hiLo", format == Some("hl")),
-        city: flag(o, "city", false),
+        decimals: o.num64("decimals") as u8,
+        icon: if saved("icon") { o.flag("icon") } else { format != Some("temp") },
+        mono: o.str("iconStyle") == "mono",
+        temp: o.flag("temp"),
+        feels: o.flag("feels"),
+        text: o.flag("text"),
+        hilo: if saved("hiLo") { o.flag("hiLo") } else { format == Some("hl") },
+        city: o.flag("city"),
         hover: Hover {
-            fahrenheit: match st(h, "units") {
+            fahrenheit: match h_units {
                 Some("f") => true,
                 Some("c") => false,
                 _ => fahrenheit,
             },
-            decimals: decimals(h),
-            city: flag(h, "city", hd.city),
-            updated: flag(h, "updated", hd.updated),
-            current: flag(h, "current", hd.current),
-            icon: flag(h, "icon", hd.icon),
-            mono: mono(h),
-            cond: flag(h, "cond", hd.cond),
-            feels: flag(h, "feels", hd.feels),
-            hilo: flag(h, "hiLo", hd.hilo),
-            hourly: flag(h, "hourly", hd.hourly),
-            hours: h.get("hours").and_then(Value::as_f64).map_or(hd.hours, |v| (v.round() as usize).clamp(1, 12)),
-            hour_icons: flag(h, "hourIcons", hd.hour_icons),
+            decimals: h.num64("decimals") as u8,
+            city: h.flag("city"),
+            updated: h.flag("updated"),
+            current: h.flag("current"),
+            icon: h.flag("icon"),
+            mono: h.str("iconStyle") == "mono",
+            cond: h.flag("cond"),
+            feels: h.flag("feels"),
+            hilo: h.flag("hiLo"),
+            hourly: h.flag("hourly"),
+            hours: h.num64("hours") as usize,
+            hour_icons: h.flag("hourIcons"),
         },
     }
 }
@@ -453,6 +447,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn schema_defaults() {
+        let o = OPTS.read(&json!({}));
+        assert!(o.value("place").is_null());
+        assert_eq!((o.str("units"), o.pick("units"), o.num64("decimals"), o.str("iconStyle"), o.pick("iconStyle")), ("c", 0, 0.0, "color", 0));
+        assert!(o.flag("icon") && o.flag("temp") && !o.flag("feels") && !o.flag("text") && !o.flag("hiLo") && !o.flag("city"));
+        let h = o.obj("hover");
+        assert_eq!((h.str("units"), h.num64("decimals"), h.str("iconStyle"), h.num64("hours")), ("c", 0.0, "color", 6.0));
+        assert!(h.flag("city") && h.flag("current") && h.flag("icon") && h.flag("cond") && h.flag("feels") && h.flag("hiLo") && h.flag("hourly") && h.flag("hourIcons"));
+        assert!(!h.flag("updated"));
+    }
+
+    #[test]
     fn logic() {
         // Opts over the defaults; a bad type keeps the default.
         assert_eq!(parse(&json!({})), Opts::default());
@@ -461,11 +467,21 @@ mod tests {
         // Old format "hl" -> icon + high/low; the old shared units seed the hover's.
         assert!(o.fahrenheit && o.icon && o.hilo && o.hover.fahrenheit);
         assert!(!parse(&json!({"format": "temp"})).icon);
+        // The saved flag wins over the old format.
+        let o = parse(&json!({"format": "temp", "icon": true, "hiLo": false}));
+        assert!(o.icon && !o.hilo);
+        assert!(!parse(&json!({"format": "hl", "hiLo": false})).hilo);
+        // Decimals: 0 or 1.
+        assert_eq!((parse(&json!({"decimals": 1})).decimals, parse(&json!({"decimals": 0, "hover": {"decimals": 1}})).hover.decimals), (1, 1));
         assert_eq!(parse(&json!({"place": {"name": "x"}, "units": 3, "format": "nope", "icon": "x", "hover": 5})), Opts::default());
         // Nested hover over its defaults, independent of the card.
         let o = parse(&json!({"units": "f", "hover": {"units": "c", "hours": 99, "hourly": false, "iconStyle": "mono", "city": 1}}));
         assert!(o.fahrenheit && !o.hover.fahrenheit && o.hover.hours == 12 && !o.hover.hourly && o.hover.mono && o.hover.city);
         assert_eq!(parse(&json!({"hover": {"hours": 0}})).hover.hours, 1);
+        assert_eq!(parse(&json!({"hover": {"hours": 5.6}})).hover.hours, 6);
+        // Hover units: its own when valid, else the card's.
+        assert!(parse(&json!({"units": "f", "hover": {"units": "x"}})).hover.fahrenheit);
+        assert!(parse(&json!({"hover": {"units": "f"}})).hover.fahrenheit);
         // Icons.ts kinds.
         let k: Vec<u8> = [0, 1, 2, 3, 45, 53, 61, 66, 73, 80, 85, 95, 99].map(kind).into();
         assert_eq!(k, [0, 1, 1, 2, 3, 4, 5, 5, 6, 5, 6, 7, 7]);

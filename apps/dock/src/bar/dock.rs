@@ -485,8 +485,21 @@ impl Dock {
         // The tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
         let tray_split = self.split.1 && tray_area > 0.0;
         let tray_in_row = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
-        // A floating bar keeps the "show desktop" strip inside its end: room for it after the content.
-        let sd_room = if self.floating && !self.left { self.sd_w } else { 0.0 };
+        // A floating bar keeps the "show desktop" strip at the right end of its rightmost bubble,
+        // whichever that is (the main row, the tray's, a widget card): room for it after that one's content.
+        let sd_wanted = self.floating && !self.left && self.sd_w > 0.0;
+        let sd_idx = {
+            let mut names: Vec<&str> = vec!["main"];
+            if start_split {
+                names.push("start");
+            }
+            if tray_split {
+                names.push("tray");
+            }
+            names.extend(cards.iter().map(|c| c.0));
+            bubble_order(&self.saved_order, &names).last().copied().unwrap_or(0)
+        };
+        let sd_room = if sd_wanted && sd_idx == 0 { self.sd_w } else { 0.0 };
         self.row_w = 2.0 * PAD + tiles_w + dock_w + tray_in_row + sd_room;
         self.seg_w[0] = if start_split { self.tile } else { 0.0 };
         self.seg_w[1] = if tray_split { tray_area } else { 0.0 };
@@ -500,6 +513,10 @@ impl Dock {
         }
         for (n, c) in cards.iter().enumerate() {
             keys.push((c.0, Seg::Card(n), c.1 + 2.0 * PAD));
+        }
+        let sd_seg = sd_wanted.then(|| keys[sd_idx].1);
+        if sd_wanted && sd_idx != 0 {
+            keys[sd_idx].2 += self.sd_w;
         }
         let names: Vec<&str> = keys.iter().map(|k| k.0).collect();
         let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &names).into_iter().map(|i| (keys[i].1, keys[i].2)).collect();
@@ -567,12 +584,16 @@ impl Dock {
         // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
         // bubble widgets in their card, with separators between them.
         let row_x = self.row_cx - self.row_w / 2.0;
-        // The "show desktop" strip is the last thing of the row, like the tray: it moves with the
-        // magnifier's push (`sd_mv`); on a left-aligned or attached bar it sits at the bar's end.
+        // The "show desktop" strip is the last thing of the rightmost bubble: in the main row it
+        // moves with the magnifier's push like the tray (`sd_mv` 0), in another bubble with that
+        // bubble; on a left-aligned or attached bar it sits at the bar's end.
+        let sd_bubble = sd_seg.filter(|&g| g != Seg::Main).and_then(|g| self.placed.iter().find(|p| p.seg == g).map(|p| (g, *p)));
         (self.sd_x, self.sd_mv) = if !self.floating {
             (self.win_w - self.sd_w, 1)
         } else if self.left {
             (m.x + m.w - self.sd_w - 5.0, 1)
+        } else if let Some((g, p)) = sd_bubble {
+            (p.x + p.w - PAD - self.sd_w + 4.0, self.side(g))
         } else {
             (row_x + self.row_w - PAD - self.sd_w + 4.0, 0)
         };

@@ -3,9 +3,9 @@
 use crate::apps::Apps;
 use crate::lang::tr;
 use crate::tray::System;
-use crate::widgets::card_key;
+use crate::widgets::{card_key, widget_type};
 use lumbak_core::shell::apps as core;
-use lumbak_core::settings::{self as cfg, Glass, Place, Position, Settings, WIDGET_TYPES, WidgetInstance};
+use lumbak_core::settings::{self as cfg, Glass, Place, Position, Settings, WidgetInstance};
 use slint::Image;
 use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 
@@ -242,19 +242,6 @@ pub mod icon {
     pub const WIDGETS: &str = "M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 9V5A1.5 1.5 0 0 1 5 3.5z M13.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4A1.5 1.5 0 0 1 5 13.5z M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
 }
 
-/// A widget type's name (en, es) and its icon (src/lib/widgets/<type>/index.ts, i18n.ts).
-pub(super) fn widget_def(kind: &str) -> (&'static str, &'static str, &'static str) {
-    match kind {
-        "ai" => ("AI usage", "Uso de IA", "M12 3.5a8.5 8.5 0 1 1-8.5 8.5 M12 7.5a4.5 4.5 0 1 1-4.5 4.5 M4.5 4.5l2 2M3 9h2.2M9 3v2.2"),
-        "clock" => ("Clock", "Reloj", "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2"),
-        "media" => ("Now playing", "Reproduciendo", "M9 18V5.5l11-2V16 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"),
-        "display" => ("Display", "Pantalla", "M12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5z M12 3v1.5 M12 19.5V21 M3 12h1.5 M19.5 12H21 M5.64 5.64l1.06 1.06 M17.3 17.3l1.06 1.06 M5.64 18.36l1.06-1.06 M17.3 6.7l1.06-1.06"),
-        "sound" => ("Sound", "Sonido", "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"),
-        "system" => ("System", "Sistema", "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z M9.5 9.5h5v5h-5z M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"),
-        _ => ("Weather", "Tiempo", "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z"),
-    }
-}
-
 /// An app tile's menu. `wins`: (hwnd, title).
 pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins: &[(isize, String)], s: &Settings) -> Vec<Item> {
     let t = tr(es);
@@ -427,21 +414,19 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
 /// Widget instance `id`'s menu. Empty: no such widget.
 pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let t = tr(es);
-    let known = |w: &&WidgetInstance| WIDGET_TYPES.contains(&w.kind.as_str());
+    // Types the dock has (widgets::TYPES); parse already dropped the rest.
+    let known = |w: &&WidgetInstance| widget_type(&w.kind).is_some();
     let Some(w) = s.widgets.iter().filter(known).find(|w| w.id == id) else { return Vec::new() };
     let card_of = |w: &WidgetInstance| -> Vec<&WidgetInstance> {
         s.widgets.iter().filter(|x| if w.place == Place::Bubble { x.place == Place::Bubble && card_key(x) == card_key(w) } else { x.id == w.id }).collect()
     };
-    let name = |w: &WidgetInstance| {
-        let d = widget_def(&w.kind);
-        if es { d.1 } else { d.0 }
-    };
+    let name = |w: &WidgetInstance| widget_type(&w.kind).map_or("", |d| if es { d.es } else { d.en });
     let edit = || Cmd::Settings("widgets", Some(w.id.clone()));
     let card = card_of(w);
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
     let places = [(Place::Dock, "Dock", "Dock"), (Place::Bubble, "Bubble", "Burbuja"), (Place::Tray, "Tray", "Bandeja")];
     let mut m = vec![
-        Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_def(&w.kind).2, logo: false },
+        Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_type(&w.kind).map_or("", |d| d.icon), logo: false },
         Item::Sep,
         row(t("Configure widget…", "Configurar widget…"), icon::SLIDERS, edit()),
         Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { en }).into(), w.place == p, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect()),

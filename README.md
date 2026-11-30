@@ -199,6 +199,7 @@ npm run dock        # the dock, without touching your taskbar (--dev-overlay)
 npm run settings    # Settings with hot reload
 npm run installer   # target/release/bundle/nsis/lumbak_<version>_x64-setup.exe
 npm run check       # type-check + tests
+npm run new-widget -- <type> "Name" "Nombre"   # scaffold a new widget (see CONTRIBUTING.md)
 ```
 
 | Folder | What it is |

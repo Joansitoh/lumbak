@@ -76,6 +76,7 @@ export component WeatherView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    in property <bool> button; // hoverStyle button: Windows 7 button-style hover; draw it if it fits your card
     property <bool> ic: d.n[0] > 0.5;
     property <length> sz: d.n[1] * 1px;
     property <length> tf: d.n[4] * 1px;
@@ -125,6 +126,7 @@ export component WeatherView inherits Rectangle {
 export component WeatherPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    callback action(string, float);
     property <int> st: d.n[0];
     property <int> hc: d.n[3];
     property <bool> mono: d.n[4] > 0.5;

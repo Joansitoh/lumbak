@@ -12,7 +12,7 @@
 //                speaker's mute), 10 rounded container behind the pills, 11 slider label (text
 //                index = icon (0 sun, 1 contrast, 2 speaker) * 1024 + text; value + flag muted)
 import { WData } from "card.slint";
-import { Speaker } from "sound.slint";
+import { Speaker, PopSlider } from "sound.slint";
 
 component Sun inherits Rectangle {
     in property <length> size: 16px;
@@ -62,6 +62,7 @@ export component DisplayView inherits Rectangle {
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
+    in property <bool> button; // hoverStyle button: Windows 7 button-style hover; draw it if it fits your card
     property <length> sz: d.n[0] * 1px;
     Rectangle {
         y: 6px;
@@ -87,39 +88,10 @@ export component DisplayView inherits Rectangle {
     }
 }
 
-// The popover's own slider: a thin track, the accent part, a white round knob (14 px: Rust's
-// slider_value travels 7 px in from each end).
-component DSlider inherits Rectangle {
-    in property <float> value;
-    in property <bool> muted;
-    in property <color> accent;
-    height: 14px;
-    opacity: muted ? 0.4 : 1;
-    Rectangle {
-        y: 5px;
-        height: 4px;
-        border-radius: 2px;
-        background: #ffffff1a;
-        Rectangle {
-            x: 0;
-            width: 7px + (root.width - 14px) * root.value;
-            border-radius: 2px;
-            background: root.accent;
-        }
-    }
-    Rectangle {
-        x: (root.width - 14px) * root.value;
-        y: 0;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: #ffffff;
-    }
-}
-
 export component DisplayPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
+    callback action(string, float);
     property <int> count: d.n[0];
     property <int> hov: d.n[1];
     property <length> numw: d.n[2] * 1px;
@@ -206,7 +178,7 @@ export component DisplayPop inherits Rectangle {
             horizontal-alignment: right;
             vertical-alignment: center;
         }
-        if k == 2: DSlider {
+        if k == 2: PopSlider {
             x: ix;
             y: iy + 1px;
             width: iw;

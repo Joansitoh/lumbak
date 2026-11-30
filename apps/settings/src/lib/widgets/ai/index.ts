@@ -3,6 +3,10 @@ import type { AiSource, WidgetDef } from "../types";
 import View from "./View.svelte";
 import Settings from "./Settings.svelte";
 import PopSettings from "./PopSettings.svelte";
+import { asSchema, fromSchema } from "../shared/schema";
+import options from "./options.json";
+
+// Keep these types in step with options.json (Rust reads it in apps/dock/src/widgets/ai.rs).
 
 export type AiMeters = "all" | "main" | "first" | "second";
 export type AiColor = "threshold" | "accent" | "provider";
@@ -49,26 +53,7 @@ export type AiOpts = Look & {
   hover: AiHover;
 };
 
-const look = (meters: AiMeters): Look => ({
-  hide: [],
-  emphasis: "used",
-  showLogo: true,
-  showNames: true,
-  showPct: true,
-  showReset: true,
-  resetStyle: "relative",
-  meters,
-  color: "threshold",
-  warnAt: 60,
-  critAt: 85,
-});
-
-const defaults = (): AiOpts => ({
-  ...look("all"),
-  sources: ["claude_cli", "codex_local"],
-  format: "rings",
-  hover: { ...look("all"), bars: true, updated: true, errors: true, compact: false, width: 300, pace: true, mark: true, legend: true },
-});
+const { defaults, migrate: normalize } = fromSchema<AiOpts>(asSchema(options));
 
 export const ai: WidgetDef<AiOpts> = {
   type: "ai",
@@ -88,17 +73,10 @@ export const ai: WidgetDef<AiOpts> = {
     }
     // Before the split the popover had popBars / popReset / popMeters and followed the card's emphasis.
     const { popBars, popReset, popMeters, hover, ...card } = o;
-    const d = defaults();
-    d.hover = {
-      ...d.hover,
-      emphasis: card.emphasis ?? d.hover.emphasis,
-      bars: popBars ?? d.hover.bars,
-      showReset: popReset ?? d.hover.showReset,
-      meters: popMeters ?? d.hover.meters,
-    };
     // The card's old "main" (first two) is "all" now: the card draws up to 3 (e.g. Fable's weekly).
     if (card.meters === "main") card.meters = "all";
-    return { ...d, ...card, hover: { ...d.hover, ...(hover && typeof hover === "object" ? hover : {}) } };
+    const old = { emphasis: card.emphasis, bars: popBars, showReset: popReset, meters: popMeters };
+    return normalize({ ...card, hover: { ...old, ...(hover && typeof hover === "object" ? hover : {}) } });
   },
   View,
   Settings,

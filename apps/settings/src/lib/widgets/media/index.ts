@@ -3,6 +3,10 @@ import type { WidgetDef } from "../types";
 import View from "./View.svelte";
 import Settings from "./Settings.svelte";
 import PopSettings from "./PopSettings.svelte";
+import { asSchema, fromSchema } from "../shared/schema";
+import options from "./options.json";
+
+// Keep these types in step with options.json (Rust reads it in apps/dock/src/widgets/media/opts.rs).
 
 export type Buttons = { prev: boolean; play: boolean; next: boolean };
 
@@ -90,73 +94,36 @@ export type HoverOpts = {
   viz: HoverViz;
 };
 
-const vizDefaults = (): Viz => ({
-  on: true,
-  place: "beside",
-  style: "wave",
-  color: "accent",
-  custom: "#ff5fa2",
-  bands: 24,
-  gain: 1,
-  smooth: 0.5,
-  fps: 30,
-  width: 90,
-  height: 70,
-  opacity: 100,
-});
+const schema = fromSchema<MediaOpts>(asSchema(options));
+const { defaults } = schema;
 
-const hoverVizDefaults = (): HoverViz => ({
-  on: true,
-  place: "middle",
-  style: "wave",
-  color: "accent",
-  custom: "#ff5fa2",
-  bands: 24,
-  gain: 1,
-  smooth: 0.5,
-  fps: 30,
-  height: 28,
-  opacity: 85,
-});
+const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-const buttonsDefaults = (): Buttons => ({ prev: true, play: true, next: true });
-
-const hoverDefaults = (): HoverOpts => ({
-  layout: "row",
-  width: 276,
-  cover: true,
-  coverSize: 72,
-  coverRadius: 10,
-  title: true,
-  titleLines: 2,
-  artist: true,
-  album: true,
-  app: true,
-  progress: true,
-  time: true,
-  buttons: buttonsDefaults(),
-  btnSize: 20,
-  backdrop: true,
-  backdropOpacity: 35,
-  viz: hoverVizDefaults(),
-});
-
-const defaults = (): MediaOpts => ({
-  format: "compact",
-  maxWidth: 180,
-  viz: vizDefaults(),
-  progress: true,
-  showApp: false,
-  idle: "placeholder",
-  showTitle: true,
-  showArtist: true,
-  showCover: true,
-  coverRadius: null,
-  textOverflow: "ellipsis",
-  buttons: { on: false, ...buttonsDefaults() },
-  click: "none",
-  hover: hoverDefaults(),
-});
+/** Old shapes, as the dock reads them: rewritten to today's keys first, then normalized by the schema. */
+function migrate(o: unknown): MediaOpts {
+  const src: Record<string, any> = isObj(o) ? o : {};
+  let pre = src;
+  // Old saves: the card's buttons were only the "controls" format's ("controls" is compact now).
+  if (src.format === "controls" && !(isObj(src.buttons) && typeof src.buttons.on === "boolean")) {
+    pre = { ...pre, buttons: { ...(isObj(src.buttons) ? src.buttons : {}), on: true } };
+  }
+  // The first visualizer was a "waves" format with only a style switch.
+  if (src.format === "waves") {
+    pre = { ...pre, viz: { ...(isObj(src.viz) ? src.viz : {}), place: "replace", style: src.waveStyle } };
+  }
+  const out = schema.migrate(pre);
+  // The hover used to share the card's waves (and `viz.popover`): its own copy starts from them.
+  if (!(isObj(src.hover) && "viz" in src.hover)) {
+    const v = out.viz;
+    const popover = isObj(src.viz) && typeof src.viz.popover === "boolean" ? src.viz.popover : true;
+    out.hover.viz = { ...out.hover.viz, on: v.on && popover, style: v.style, color: v.color, custom: v.custom, bands: v.bands, gain: v.gain, smooth: v.smooth, fps: v.fps };
+  }
+  // "Hidden" was a place too: the switch does it.
+  if ((out.viz.place as string) === "none") out.viz = { ...out.viz, on: false, place: "beside" };
+  delete (out as any).waveStyle;
+  delete (out.viz as any).popover;
+  return out;
+}
 
 /** The card shows only the cover (no text lines): the Cover layout, with its progress ring. */
 export const coverLike = (o: MediaOpts) => o.format === "cover" || (!o.showTitle && !o.showArtist && !o.showApp);
@@ -176,37 +143,7 @@ export const media: WidgetDef<MediaOpts> = {
   category: "media",
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>`,
   defaults,
-  migrate: (o) => {
-    const d = defaults();
-    const hv = o?.hover;
-    const out = {
-      ...d,
-      ...o,
-      viz: { ...d.viz, ...o?.viz },
-      // Old saves: the card's buttons were only the "controls" format's.
-      buttons: { ...d.buttons, on: o?.format === "controls", ...o?.buttons },
-    } as MediaOpts;
-    // "controls" is compact now: the buttons switch above does it in every format.
-    if (o?.format === "controls") out.format = "compact";
-    // The first visualizer was a "waves" format with only a style switch.
-    if (o?.format === "waves") Object.assign(out, { format: "compact" }, { viz: { ...out.viz, place: "replace", style: o.waveStyle ?? "wave" } });
-    // The hover used to share the card's waves (and `viz.popover`): its own copy starts from them.
-    const v = out.viz;
-    const legacy = hv?.viz
-      ? {}
-      : { on: v.on && (o?.viz?.popover ?? true), style: v.style, color: v.color, custom: v.custom, bands: v.bands, gain: v.gain, smooth: v.smooth, fps: v.fps };
-    out.hover = {
-      ...d.hover,
-      ...hv,
-      buttons: { ...d.hover.buttons, ...hv?.buttons },
-      viz: { ...d.hover.viz, ...legacy, ...hv?.viz },
-    };
-    // "Hidden" was a place too: the switch does it.
-    if ((out.viz.place as string) === "none") out.viz = { ...out.viz, on: false, place: "beside" };
-    delete (out as any).waveStyle;
-    delete (out.viz as any).popover;
-    return out;
-  },
+  migrate,
   View,
   Settings,
   PopSettings,

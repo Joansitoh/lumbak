@@ -3,6 +3,10 @@ import type { WidgetDef } from "../types";
 import View from "./View.svelte";
 import Settings from "./Settings.svelte";
 import PopSettings from "./PopSettings.svelte";
+import { asSchema, fromSchema } from "../shared/schema";
+import options from "./options.json";
+
+// Keep these types in step with options.json (Rust reads it in apps/dock/src/widgets/sound.rs).
 
 /** Options of the hover popover (`opts.hover`); nothing here changes the card. */
 export type SoundHover = {
@@ -26,6 +30,8 @@ export type SoundHover = {
 
 /** Card options at the top level, popover options in `hover`. */
 export type SoundOpts = {
+  /** The hover popover (off by default; the dock reads it for every widget type). */
+  pop: boolean;
   showValue: boolean;
   /** Microphone mute button next to the volume. */
   showMic: boolean;
@@ -43,30 +49,7 @@ export type SoundOpts = {
   hover: SoundHover;
 };
 
-const defaults = (): SoundOpts => ({
-  showValue: true,
-  showMic: false,
-  showSlider: false,
-  sliderWidth: 80,
-  showDevice: false,
-  icon: "waves",
-  click: "mute",
-  wheel: true,
-  wheelStep: 2,
-  hover: {
-    mute: true,
-    slider: true,
-    value: true,
-    devices: true,
-    mic: false,
-    apps: true,
-    appMute: true,
-    appValue: true,
-    appsMax: 0,
-    wheel: true,
-    wheelStep: 2,
-  },
-});
+const { defaults, migrate } = fromSchema<SoundOpts>(asSchema(options));
 
 export const sound: WidgetDef<SoundOpts> = {
   type: "sound",
@@ -75,12 +58,7 @@ export const sound: WidgetDef<SoundOpts> = {
   category: "media",
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>`,
   defaults,
-  // No old key was a popover option: just fill what is missing (the nested `hover` merged).
-  migrate(o: any): SoundOpts {
-    const d = defaults();
-    o ??= {};
-    return { ...d, ...o, hover: { ...d.hover, ...(o.hover && typeof o.hover === "object" ? o.hover : {}) } };
-  },
+  migrate,
   View,
   Settings,
   PopSettings,
