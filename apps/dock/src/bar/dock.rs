@@ -207,6 +207,7 @@ pub struct Dock {
     sd_w: f32,
     /// Where the strip starts (logical x): the window's edge on an attached bar, inside the bar's end otherwise.
     sd_x: f32,
+    sd_mv: i32,
     sd_hot: bool,
     /// How far the icons stand inside the bar, top and bottom.
     vpad: f32,
@@ -289,6 +290,7 @@ impl Dock {
             tray_in: false,
             sd_w: 0.0,
             sd_x: 0.0,
+            sd_mv: 0,
             sd_hot: false,
             vpad: 12.0,
             tray_grab: false,
@@ -547,9 +549,6 @@ impl Dock {
         self.row_cx = if self.left { m.x + self.row_w / 2.0 } else { m.x + m.w / 2.0 };
         let (first, last) = (self.placed[0], self.placed[self.placed.len() - 1]);
         self.group = (first.x, last.x + last.w);
-        self.sd_x = if self.floating { m.x + m.w - self.sd_w - 5.0 } else { self.win_w - self.sd_w };
-        self.ui.set_sd_x(self.sd_x);
-        self.ui.set_sd_flush(!self.floating);
         // The main bubble grows into the free gap to its neighbour (or up to 4 px from the window
         // edge); beyond that it pushes the neighbours (`step`).
         self.room = (
@@ -568,6 +567,18 @@ impl Dock {
         // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
         // bubble widgets in their card, with separators between them.
         let row_x = self.row_cx - self.row_w / 2.0;
+        // The "show desktop" strip is the last thing of the row, like the tray: it moves with the
+        // magnifier's push (`sd_mv`); on a left-aligned or attached bar it sits at the bar's end.
+        (self.sd_x, self.sd_mv) = if !self.floating {
+            (self.win_w - self.sd_w, 1)
+        } else if self.left {
+            (m.x + m.w - self.sd_w - 5.0, 1)
+        } else {
+            (row_x + self.row_w - PAD - self.sd_w + 4.0, 0)
+        };
+        self.ui.set_sd_x(self.sd_x);
+        self.ui.set_sd_mv(self.sd_mv);
+        self.ui.set_sd_flush(!self.floating);
         self.tray_split = tray_split;
         // Left-aligned, the tray sits at the bar's right end, away from the tiles: the magnifier
         // doesn't push it (1: the right-hand bubbles' push, always 0 with one bar).

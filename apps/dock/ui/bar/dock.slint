@@ -90,6 +90,7 @@ export component DockUi inherits Window {
     // Attached bar: the "show desktop" strip at its right end (0: none) and the pointer on it.
     in property <length> sd-w;
     in property <length> sd-x;
+    in property <int> sd-mv; // like tray-mv: what pushes it (the magnifier)
     in property <bool> sd-flush; // attached bar: at the screen's edge
     in property <bool> sd-hot;
 
@@ -232,7 +233,7 @@ export component DockUi inherits Window {
     // Floating bar: a slim pill inside its end. Attached: Windows 10's flat strip with a line on its
     // left, or (button tiles) Windows 7's glassy rectangle.
     if sd-w > 0 && !sd-flush: Rectangle {
-        x: sd-x + (sd-w - self.width) / 2;
+        x: sd-x + root.dx(sd-mv) + (sd-w - self.width) / 2;
         y: bar-y + bar-h * 0.22;
         width: 6px;
         height: bar-h * 0.56;
@@ -241,7 +242,7 @@ export component DockUi inherits Window {
         animate background { duration: 150ms; }
     }
     if sd-w > 0 && sd-flush && ind-line: Rectangle {
-        x: sd-x;
+        x: sd-x + root.dx(sd-mv);
         y: bar-y;
         width: sd-w;
         height: bar-h;
@@ -253,7 +254,7 @@ export component DockUi inherits Window {
         }
     }
     if sd-w > 0 && sd-flush && !ind-line: Rectangle {
-        x: sd-x;
+        x: sd-x + root.dx(sd-mv);
         y: bar-y;
         width: sd-w;
         height: bar-h;
