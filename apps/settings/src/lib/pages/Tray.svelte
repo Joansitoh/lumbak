@@ -13,10 +13,10 @@
   // Windows' own icons and the clicks each one can take.
   const BASIC = ["flyout", "settings", "none", "custom"];
   const ICONS = [
-    { k: "volume", clicks: ["flyout", "mute", "micmute", "mixer", "outputs", "settings", "none", "custom"] },
-    { k: "network", clicks: BASIC },
-    { k: "power", clicks: BASIC },
-    { k: "hardware", clicks: [] as string[] },
+    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "mute", "micmute", "mixer", "outputs", "settings", "none", "custom"] },
+    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: BASIC },
+    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: BASIC },
+    { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] as string[] },
   ];
   const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "" };
   const set = (k: string, patch: Partial<SysIcon>) => (cfg.traySystem = { ...cfg.traySystem, [k]: { ...get(k), ...patch } });
@@ -51,25 +51,25 @@
   </Row>
 </Group>
 
+<p class="lead top">{t("app.tray.sys.hint")}</p>
 <Group title={t("app.tray.sys")}>
-  <p class="lead">{t("app.tray.sys.hint")}</p>
   {#each ICONS as ic (ic.k)}
-    <Row label={t(`app.tray.sys.${ic.k}`)}>
-      <Switch bind:checked={() => get(ic.k).show, (v) => set(ic.k, { show: v })} />
-    </Row>
-    {#if ic.clicks.length && get(ic.k).show}
-      <Row label={t("app.tray.sys.click")}>
-        <Select
-          bind:value={() => get(ic.k).click, (v) => set(ic.k, { click: v })}
-          options={ic.clicks.map((c) => ({ value: c, label: t(`app.tray.click.${c}`) }))}
-        />
-      </Row>
-      {#if get(ic.k).click === "custom"}
-        <Row label={t("app.tray.sys.command")}>
-          <TextField bind:value={() => get(ic.k).command, (v) => set(ic.k, { command: v })} placeholder={t("app.tray.sys.command.ph")} />
-        </Row>
+    <div class="sys">
+      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ic.d} /></svg></span>
+      <span class="name">{t(`app.tray.sys.${ic.k}`)}</span>
+      {#if ic.clicks.length && get(ic.k).show}
+        <span class="pick">
+          <Select
+            bind:value={() => get(ic.k).click, (v) => set(ic.k, { click: v })}
+            options={ic.clicks.map((c) => ({ value: c, label: t(`app.tray.click.${c}`) }))}
+          />
+        </span>
       {/if}
-    {/if}
+      <Switch bind:checked={() => get(ic.k).show, (v) => set(ic.k, { show: v })} />
+      {#if ic.clicks.length && get(ic.k).show && get(ic.k).click === "custom"}
+        <div class="cmd"><TextField bind:value={() => get(ic.k).command, (v) => set(ic.k, { command: v })} placeholder={t("app.tray.sys.command.ph")} /></div>
+      {/if}
+    </div>
   {/each}
 </Group>
 
@@ -116,6 +116,42 @@
   .win7 i {
     border-radius: 1px;
     background: #4a7fc0;
+  }
+  .lead.top {
+    padding: 0 16px 8px;
+  }
+  .sys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-height: 48px;
+    padding: 8px 16px;
+    box-sizing: border-box;
+  }
+  .sys + .sys {
+    border-top: 1px solid var(--line);
+  }
+  .ico {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.07);
+  }
+  .ico svg {
+    width: 18px;
+    height: 18px;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+  }
+  .cmd {
+    flex-basis: 100%;
+    display: flex;
+    justify-content: flex-end;
   }
   .lead {
     margin: 0;

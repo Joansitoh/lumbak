@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_ESCAPE, keybd_event};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetCursorPos, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL,
     WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN,
@@ -217,6 +217,8 @@ pub struct Tray {
     /// The network and battery icons made here, and the state each was drawn for.
     net: Option<(sysicons::Net, core::Rgba)>,
     bat: Option<((u8, bool), core::Rgba)>,
+    /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
+    qs_open: bool,
 }
 
 impl Tray {
@@ -265,6 +267,7 @@ impl Tray {
             es: false,
             net: None,
             bat: None,
+            qs_open: false,
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -528,6 +531,7 @@ impl Tray {
             }
             TrayWhat::Down(Button::Left) => {
                 self.dismiss_menu();
+                self.qs_open = quick_settings_open();
                 if let Some(m) = m {
                     let id = self.pinned.get(m).map(|&i| self.items[i].id.clone()).unwrap_or_default();
                     self.press = Some(Press { id, src: Src::Bar, ctx: d.tray_ctx(), start: ev.screen, moved: false });
@@ -586,6 +590,7 @@ impl Tray {
                 self.close_later();
             }
             Msg::Down(Button::Left, x, y) => {
+                self.qs_open = quick_settings_open();
                 let id = cell(x, y, p.list.len()).map(|i| p.list[i].clone());
                 let ctx = p.ctx;
                 self.dismiss_menu();
@@ -779,6 +784,16 @@ impl Tray {
                     }
                 });
             }
+            _ if self.qs_open => {
+                // A second click closes Windows' panel instead of opening it again (usually the press
+                // already closed it; if not, Escape does).
+                if quick_settings_open() {
+                    unsafe {
+                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+                    }
+                }
+            }
             _ => open(s.flyout()),
         }
     }
@@ -914,6 +929,18 @@ impl Tray {
         let y = if ctx.top { ctx.bar.bottom + gap } else { ctx.bar.top - size.cy - gap };
         p.layer.place(POINT { x, y }, size, k);
         p.rect = RECT { left: x, top: y, right: x + size.cx, bottom: y + size.cy };
+    }
+}
+
+/// Windows 11's Quick Settings (ShellHost's `ControlCenterWindow`) is on screen.
+fn quick_settings_open() -> bool {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible};
+    unsafe {
+        let Ok(h) = FindWindowW(windows::core::w!("ControlCenterWindow"), None) else { return false };
+        let mut cloaked = 0u32;
+        _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as _, 4);
+        IsWindowVisible(h).as_bool() && cloaked == 0
     }
 }
 
