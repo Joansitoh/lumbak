@@ -305,13 +305,16 @@
     gap: 3px;
     min-width: 40px;
   }
+  .info {
+    align-content: center;
+  }
   .lines {
     display: grid;
     grid-area: 1 / 1;
   }
   .info > :global(.bar),
   .info > .inline:last-child:not(:first-child) {
-    grid-row: 2;
+    grid-area: 2 / 1;
   }
   .ln {
     overflow: hidden;

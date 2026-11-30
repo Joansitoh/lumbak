@@ -205,6 +205,8 @@ pub struct Dock {
     tray_in: bool,
     /// Width of the "show desktop" strip (0: none) and the pointer on it.
     sd_w: f32,
+    /// Where the strip starts (logical x): the window's edge on an attached bar, inside the bar's end otherwise.
+    sd_x: f32,
     sd_hot: bool,
     /// How far the icons stand inside the bar, top and bottom.
     vpad: f32,
@@ -286,6 +288,7 @@ impl Dock {
             no_label: false,
             tray_in: false,
             sd_w: 0.0,
+            sd_x: 0.0,
             sd_hot: false,
             vpad: 12.0,
             tray_grab: false,
@@ -333,6 +336,7 @@ impl Dock {
         self.ui.set_hover_button(s.hover_style == "button");
         self.ui.set_ind_button(s.indicator == "button");
         self.ui.set_ind_line(s.indicator == "line");
+        self.ui.set_tray_shape(crate::tray::shape(&s.tray_hover));
         self.sd_w = if s.show_desktop { SD_W } else { 0.0 };
         self.ui.set_sd_w(self.sd_w);
         self.top = s.position == Position::Top;
@@ -479,7 +483,9 @@ impl Dock {
         // The tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
         let tray_split = self.split.1 && tray_area > 0.0;
         let tray_in_row = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
-        self.row_w = 2.0 * PAD + tiles_w + dock_w + tray_in_row;
+        // A floating bar keeps the "show desktop" strip inside its end: room for it after the content.
+        let sd_room = if self.floating && !self.left { self.sd_w } else { 0.0 };
+        self.row_w = 2.0 * PAD + tiles_w + dock_w + tray_in_row + sd_room;
         self.seg_w[0] = if start_split { self.tile } else { 0.0 };
         self.seg_w[1] = if tray_split { tray_area } else { 0.0 };
         let w = self.seg_w;
@@ -541,6 +547,9 @@ impl Dock {
         self.row_cx = if self.left { m.x + self.row_w / 2.0 } else { m.x + m.w / 2.0 };
         let (first, last) = (self.placed[0], self.placed[self.placed.len() - 1]);
         self.group = (first.x, last.x + last.w);
+        self.sd_x = if self.floating { m.x + m.w - self.sd_w - 5.0 } else { self.win_w - self.sd_w };
+        self.ui.set_sd_x(self.sd_x);
+        self.ui.set_sd_flush(!self.floating);
         // The main bubble grows into the free gap to its neighbour (or up to 4 px from the window
         // edge); beyond that it pushes the neighbours (`step`).
         self.room = (

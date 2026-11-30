@@ -34,6 +34,16 @@ export type Settings = {
   menuProperties: boolean; // app menu: "Properties"
   /** Notification area: lumbak's look, or Windows 7's (its sizes and white panel). */
   trayStyle: "modern" | "win7";
+  /** Tray icons' size in px (bar and menu), 0: the style's own. */
+  trayIconSize: number;
+  /** Columns of the hidden-icons menu, 0: the style's own. */
+  trayCols: number;
+  /** What marks the hovered tray icon. */
+  trayHover: "soft" | "square" | "circle" | "none";
+  /** Tray icons can be dragged (pin, reorder) and the arrow slid. */
+  trayMovable: boolean;
+  /** Windows' own icons (volume, network, power, hardware): shown or hidden, and what a click does. */
+  traySystem: Record<string, SysIcon>;
   splitStart: boolean; // the Start button in its own bubble
   startSeparator: boolean; // line between Start and the apps (when not split)
   splitTray: boolean; // tray icons + clock in their own bubble
@@ -56,6 +66,9 @@ export type Settings = {
   /** Settings format; core::settings::parse migrates older files. */
   schema: number;
 };
+
+/** "click": flyout | settings | mute | micmute | mixer | outputs | none | custom (runs `command`). */
+export type SysIcon = { show: boolean; click: string; command: string };
 
 /** The clock next to the tray is a regular clock widget, embedded there. */
 const trayClock = (): WidgetInstance => ({ ...newWidget("clock"), id: "clock-tray", place: "tray" });
@@ -84,6 +97,11 @@ export const DEFAULTS: Settings = {
   menuEndTask: false,
   menuProperties: false,
   trayStyle: "modern",
+  trayIconSize: 0,
+  trayCols: 0,
+  trayHover: "soft",
+  trayMovable: true,
+  traySystem: {},
   splitStart: false,
   startSeparator: true,
   splitTray: false,

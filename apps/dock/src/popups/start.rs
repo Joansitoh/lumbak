@@ -484,7 +484,8 @@ fn layout(kind: Kind, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_
     let size = SIZE { cx: px(g.w + 2.0 * PAD), cy: px(g.h + g.pad_y + PAD) };
     let x = match kind {
         Kind::Grid => (mon.left + mon.right - size.cx) / 2,
-        Kind::Tiles => mon.left - px(PAD), // Windows 10's hugs the screen's edge, wherever Start is
+        // Windows 10's stands on its Start button; one at the left end puts it on the screen's edge.
+        Kind::Tiles if tile_x - mon.left < px(64.0) => mon.left - px(PAD),
         _ => tile_x - px(PAD),
     };
     // Windows 10's sits flush on the bar (its own 8 px of margin kept off the monitor's edge).
@@ -736,7 +737,9 @@ impl Start {
         g.shut_w = if kind == Kind::Classic { shut_w } else { 0.0 };
         ui.set_kind(kind as i32);
         // The grid slides in from the dock's side.
-        ui.set_slide(if matches!(kind, Kind::Grid | Kind::Tiles) { if at.up { 14.0 } else { -14.0 } } else { 0.0 });
+        // The grid comes from (and goes back to) behind the bar, the whole box away; Windows 10's just a nudge.
+        let away = if kind == Kind::Grid { g.h + g.pad_y + PAD } else { 14.0 };
+        ui.set_slide(if matches!(kind, Kind::Grid | Kind::Tiles) { if at.up { away } else { -away } } else { 0.0 });
         ui.set_box_x(g.pad);
         ui.set_box_y(g.pad_y);
         ui.set_box_w(g.w);

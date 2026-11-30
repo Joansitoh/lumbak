@@ -144,7 +144,7 @@ export component TileView inherits Rectangle {
     }
     // The overlay badge: top right on the dock, inside the tile (clear of the progress bar), bottom right like
     // Windows 7 with buttons.
-    property <length> ov: max(14px, root.width * 0.42);
+    property <length> ov: max(19px, root.width * 0.5); // a "1" is thin: small bars still need it big enough to read
     if t.kind == 0 && t.overlay.width > 0: Image {
         x: root.width - ov * 0.95;
         y: ind-button ? root.height - ov * 0.85 : 0px; // inside the tile: above it the bar's window clips it when not magnified

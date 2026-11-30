@@ -52,7 +52,7 @@ impl Dock {
 
     /// Logical x is on the "show desktop" strip.
     pub(super) fn on_sd(&self, x: f32) -> bool {
-        self.sd_w > 0.0 && x >= self.win_w - self.sd_w
+        self.sd_w > 0.0 && x >= self.sd_x && x < self.sd_x + self.sd_w + 5.0
     }
 
     /// The widget card under logical (x, y) (its box over the bar).

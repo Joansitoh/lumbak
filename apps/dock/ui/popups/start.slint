@@ -172,10 +172,11 @@ export component StartUi inherits Window {
     Rectangle {
         // Grid and full fade (the grid also slides) in and out; classic shows at once (its opacity
         // layer left the glass see-through).
-        opacity: shown || kind == 0 ? 1 : 0;
+        // The grid has no fade: it rises out of the bar's side and sinks back into it.
+        opacity: shown || kind == 0 || kind == 1 ? 1 : 0;
         y: shown || (kind != 1 && kind != 3) ? 0px : slide;
         animate opacity { duration: shown ? 180ms : 120ms; easing: ease-out; }
-        animate y { duration: shown ? 180ms : 120ms; easing: ease-out; }
+        animate y { duration: kind == 1 ? (shown ? 260ms : 200ms) : (shown ? 180ms : 120ms); easing: shown ? ease-out : ease-in; }
         Rectangle {
             x: box-x;
             y: box-y;

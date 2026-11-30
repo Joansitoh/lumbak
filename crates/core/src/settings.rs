@@ -94,6 +94,22 @@ pub struct WidgetInstance {
 /// Widget types the dock knows; instances of others are dropped on load.
 pub const WIDGET_TYPES: [&str; 7] = ["ai", "clock", "media", "weather", "system", "sound", "display"];
 
+/// One of Windows' own tray icons. `click`: "flyout" (Windows' panel) | "settings" | "mute" /
+/// "micmute" / "mixer" / "outputs" (volume) | "none" | "custom" (runs `command`: a path, URL or URI).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SysIcon {
+    pub show: bool,
+    pub click: String,
+    pub command: String,
+}
+
+impl Default for SysIcon {
+    fn default() -> Self {
+        SysIcon { show: true, click: "flyout".into(), command: String::new() }
+    }
+}
+
 /// settings.ts `Settings`. Lengths are logical px.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -136,6 +152,16 @@ pub struct Settings {
     pub menu_properties: bool,
     /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel).
     pub tray_style: String,
+    /// Tray icons' size in px (bar and menu), 0: the style's own.
+    pub tray_icon_size: f32,
+    /// Columns of the hidden-icons menu, 0: the style's own.
+    pub tray_cols: u32,
+    /// What marks the hovered tray icon: "soft" (rounded backdrop) | "square" | "circle" | "none".
+    pub tray_hover: String,
+    /// Icons can be dragged (pin, reorder) and the arrow slid.
+    pub tray_movable: bool,
+    /// Windows' own icons by name (volume, network, power, hardware): shown or hidden, and their click.
+    pub tray_system: BTreeMap<String, SysIcon>,
     /// The Start button in its own bubble.
     pub split_start: bool,
     /// Line between Start and the apps (when not split).
@@ -190,6 +216,11 @@ impl Default for Settings {
             menu_end_task: false,
             menu_properties: false,
             tray_style: "modern".into(),
+            tray_icon_size: 0.0,
+            tray_cols: 0,
+            tray_hover: "soft".into(),
+            tray_movable: true,
+            tray_system: BTreeMap::new(),
             split_start: false,
             start_separator: true,
             split_tray: false,

@@ -48,6 +48,7 @@ export component DockUi inherits Window {
     in property <[TraySlot]> tray-slots;
     in property <length> tray-y;
     in property <int> tray-hot: -1;
+    in property <int> tray-shape; // 0 soft, 1 square, 2 circle, 3 none
     // Apps: row text / accent colours, the Start button, the
     // separator after it, and the tile under the pointer (its name floats above it; -1 = none).
     in property <color> accent: #4f9dff;
@@ -88,6 +89,8 @@ export component DockUi inherits Window {
     in property <length> slot-w;
     // Attached bar: the "show desktop" strip at its right end (0: none) and the pointer on it.
     in property <length> sd-w;
+    in property <length> sd-x;
+    in property <bool> sd-flush; // attached bar: at the screen's edge
     in property <bool> sd-hot;
 
     // Shell mode: the whole reserved strip, edge to edge, is the dock's (alpha 1), so a click
@@ -221,12 +224,36 @@ export component DockUi inherits Window {
         y: tray-y;
         slots: tray-slots;
         hot: tray-hot;
+        shape: tray-shape;
         top: top;
         button: hover-button;
     }
     // Show desktop (Windows 7): one glassy rectangle at the bar's end, lit while pointed at.
-    if sd-w > 0: Rectangle {
-        x: root.width - sd-w;
+    // Floating bar: a slim pill inside its end. Attached: Windows 10's flat strip with a line on its
+    // left, or (button tiles) Windows 7's glassy rectangle.
+    if sd-w > 0 && !sd-flush: Rectangle {
+        x: sd-x + (sd-w - self.width) / 2;
+        y: bar-y + bar-h * 0.22;
+        width: 6px;
+        height: bar-h * 0.56;
+        border-radius: 3px;
+        background: fg.with-alpha(sd-hot ? 0.42 : 0.2);
+        animate background { duration: 150ms; }
+    }
+    if sd-w > 0 && sd-flush && ind-line: Rectangle {
+        x: sd-x;
+        y: bar-y;
+        width: sd-w;
+        height: bar-h;
+        background: sd-hot ? fg.with-alpha(0.2) : transparent;
+        animate background { duration: 150ms; }
+        Rectangle {
+            width: 1px;
+            background: fg.with-alpha(0.4);
+        }
+    }
+    if sd-w > 0 && sd-flush && !ind-line: Rectangle {
+        x: sd-x;
         y: bar-y;
         width: sd-w;
         height: bar-h;

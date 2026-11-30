@@ -19,7 +19,9 @@ use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot};
 use lumbak_core::media::volume;
-use lumbak_core::settings::{load_state, save_state};
+use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
+use lumbak_core::shell::sysicons;
+use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
 use std::cell::Cell;
@@ -64,6 +66,22 @@ impl Look {
 
     fn of(style: &str) -> Look {
         if style == "win7" { Look::WIN7 } else { Look::MODERN }
+    }
+
+    /// The style's sizes, then the user's own icon size and columns over them.
+    fn from(s: &Settings) -> Look {
+        let mut l = Look::of(&s.tray_style);
+        if s.tray_icon_size > 0.0 {
+            let z = s.tray_icon_size.clamp(12.0, 28.0);
+            l.pin_icon = z;
+            l.panel_icon = z;
+            l.pin_w = l.pin_w.max(z + 8.0);
+            l.cell = l.cell.max(z + if l.win7 { 4.0 } else { 14.0 });
+        }
+        if s.tray_cols > 0 {
+            l.cols = (s.tray_cols as usize).clamp(1, 8);
+        }
+        l
     }
 
     /// The panel cell under logical (x, y), among `n` icons.
@@ -152,6 +170,8 @@ struct Panel {
 
 #[derive(Default)]
 struct Flags {
+    /// The network / battery state may have changed.
+    virt: Cell<bool>,
     close: Cell<bool>,
     click: Cell<bool>,
 }
@@ -186,6 +206,17 @@ pub struct Tray {
     flags: Rc<Flags>,
     close_t: Timer,
     click_t: Timer,
+    virt_t: Timer,
+    /// Windows' own icons: shown or not, and their clicks (setting `traySystem`).
+    sys: BTreeMap<String, SysIcon>,
+    /// Icons can be dragged and the arrow slid (setting `trayMovable`).
+    movable: bool,
+    /// Hover shape (setting `trayHover`).
+    shape: String,
+    es: bool,
+    /// The network and battery icons made here, and the state each was drawn for.
+    net: Option<(sysicons::Net, core::Rgba)>,
+    bat: Option<((u8, bool), core::Rgba)>,
 }
 
 impl Tray {
@@ -227,7 +258,17 @@ impl Tray {
             flags: Rc::default(),
             close_t: Timer::default(),
             click_t: Timer::default(),
+            virt_t: Timer::default(),
+            sys: BTreeMap::new(),
+            movable: true,
+            shape: String::new(),
+            es: false,
+            net: None,
+            bat: None,
         };
+        // Network and battery are made here (nothing registers them): look again every so often.
+        let f = t.flags.clone();
+        t.virt_t.start(TimerMode::Repeated, Duration::from_secs(15), move || f.virt.set(true));
         t.build_row();
         t
     }
@@ -247,10 +288,16 @@ impl Tray {
     }
 
     /// Setting `trayStyle`: lumbak's look or Windows 7's (sizes here, the drawing in tray.slint).
-    pub fn set_style(&mut self, s: &lumbak_core::settings::Settings) {
-        self.link = if crate::lang::is_es(&s.lang) { "Personalizar..." } else { "Customize..." };
-        let look = Look::of(&s.tray_style);
-        if look == self.look {
+    pub fn set_style(&mut self, s: &Settings) {
+        self.es = crate::lang::is_es(&s.lang);
+        self.link = if self.es { "Personalizar..." } else { "Customize..." };
+        self.movable = s.tray_movable;
+        self.shape = s.tray_hover.clone();
+        let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
+        let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
+        self.sys = s.tray_system.clone();
+        let look = Look::from(s);
+        if look == self.look && !hide_changed {
             return;
         }
         self.look = look;
@@ -283,7 +330,10 @@ impl Tray {
         if !self.live {
             return;
         }
-        let raw = core::tray_raw();
+        let mut raw = core::tray_raw();
+        let made = self.made(&raw);
+        raw.extend(made);
+        raw.retain(|r| self.shown(&r.id));
         let same = raw.len() == self.items.len() && raw.iter().zip(&self.items).all(|(r, i)| r.key == i.key && r.id == i.id && Arc::ptr_eq(&r.icon.px, &i.px));
         if same {
             for (r, i) in raw.into_iter().zip(&mut self.items) {
@@ -312,6 +362,46 @@ impl Tray {
         self.refresh_panel();
     }
 
+    /// Whether the user keeps this one of Windows' icons in the tray.
+    fn shown(&self, id: &str) -> bool {
+        sys_name(id).is_none_or(|n| self.sys.get(n).is_none_or(|c| c.show))
+    }
+
+    /// Network and battery, which Explorer doesn't register on Windows 11; redrawn when their state changes.
+    fn made(&mut self, raw: &[core::RawItem]) -> Vec<core::RawItem> {
+        let has = |id: &str| raw.iter().any(|r| r.id.eq_ignore_ascii_case(id));
+        let mut out = Vec::new();
+        if !has(NETWORK) {
+            let n = sysicons::net();
+            if self.net.as_ref().is_none_or(|(o, _)| *o != n) {
+                self.net = Some((n, sysicons::net_icon(n)));
+            }
+            let tip = match (n, self.es) {
+                (sysicons::Net::Off, true) => "Red: sin conexión",
+                (sysicons::Net::Off, false) => "Network: not connected",
+                (sysicons::Net::Wifi, true) => "Red: Wi-Fi conectado",
+                (sysicons::Net::Wifi, false) => "Network: connected over Wi-Fi",
+                (sysicons::Net::Wired, true) => "Red: cable conectado",
+                (sysicons::Net::Wired, false) => "Network: connected over Ethernet",
+            };
+            if let Some((_, icon)) = &self.net {
+                out.push(core::RawItem { key: NETWORK.into(), id: NETWORK.into(), tip: tip.into(), icon: icon.clone() });
+            }
+        }
+        if !has(POWER) {
+            self.bat = sysicons::battery().map(|b| match self.bat.take() {
+                Some((o, i)) if o == b => (o, i),
+                _ => (b, sysicons::battery_icon(b.0, b.1)),
+            });
+            if let Some(((pct, plugged), icon)) = &self.bat {
+                let (name, on) = if self.es { ("Batería", " (cargando)") } else { ("Battery", " (charging)") };
+                let tip = format!("{name}: {pct}%{}", if *plugged { on } else { "" });
+                out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip, icon: icon.clone() });
+            }
+        }
+        out
+    }
+
     /// The foreground changed: an app's menu may have closed.
     pub fn foreground(&mut self) {
         if self.menu.is_some_and(|t| t.elapsed() > Duration::from_millis(300)) && !core::menu_open() {
@@ -332,6 +422,9 @@ impl Tray {
             if self.panel.as_ref().is_some_and(|pn| !inside(&pn.rect, p) && !inside(&pn.ctx.bar, p)) {
                 self.close();
             }
+        }
+        if self.flags.virt.take() {
+            self.on_changed();
         }
         if self.flags.close.take() {
             self.maybe_close();
@@ -525,6 +618,10 @@ impl Tray {
     /// Pointer moved (screen px) with the button held: the chevron slides, an icon starts a drag.
     fn move_press(&mut self, p: POINT) {
         let Some(mut pr) = self.press.take() else { return };
+        if !self.movable {
+            self.press = Some(pr); // a click still opens the menu or starts the icon; nothing drags
+            return;
+        }
         let k = pr.ctx.scale;
         let (dx, dy) = ((p.x - pr.start.x) as f32, (p.y - pr.start.y) as f32);
         if pr.id.is_empty() {
@@ -634,7 +731,7 @@ impl Tray {
 
     fn left_click(&mut self, id: &str, from_panel: bool) {
         if let Some(s) = System::of(id) {
-            lumbak_core::shell::apps::launch(s.flyout().into());
+            self.system_click(s);
             if from_panel {
                 self.close();
             }
@@ -660,6 +757,29 @@ impl Tray {
                 let f = self.flags.clone();
                 self.click_t.start(TimerMode::SingleShot, Duration::from_millis(500), move || f.click.set(true));
             }
+        }
+    }
+
+    /// A left click on one of Windows' icons: what the user set for it (Windows' panel by default).
+    fn system_click(&self, s: System) {
+        let c = self.sys.get(s.name()).cloned().unwrap_or_default();
+        let open = |u: &str| lumbak_core::shell::apps::launch(u.into());
+        match c.click.as_str() {
+            "none" => {}
+            "settings" => open(s.settings()),
+            "mixer" => open("ms-settings:apps-volume"),
+            "outputs" => open("ms-controlcenter:volume"),
+            "custom" if !c.command.trim().is_empty() => open(c.command.trim()),
+            k @ ("mute" | "micmute") => {
+                let target = if k == "mute" { volume::Target::Output } else { volume::Target::Mic };
+                std::thread::spawn(move || {
+                    if let Some(st) = volume::sound_state(false) {
+                        let now = if target == volume::Target::Mic { st.mic_muted.unwrap_or(false) } else { st.muted };
+                        volume::sound_set(target, None, None, Some(!now));
+                    }
+                });
+            }
+            _ => open(s.flyout()),
         }
     }
 
@@ -709,6 +829,8 @@ impl Tray {
         ui.set_win7(self.look.win7);
         ui.set_link(self.link.into());
         ui.set_cols(self.look.cols as i32);
+        ui.set_glyph(self.look.panel_icon);
+        ui.set_shape(shape(&self.shape));
         ui.set_cell(self.look.cell);
         ui.set_pad(self.look.pad);
         let layer = Layered::new(win);
@@ -805,6 +927,27 @@ fn send(key: String, button: core::Click) {
     std::thread::spawn(move || core::tray_click(&key, button));
 }
 
+const VOLUME: &str = "7820AE73-23E3-4229-82C1-E41CB67D5B9C";
+const NETWORK: &str = "7820AE74-23E3-4229-82C1-E41CB67D5B9C";
+const POWER: &str = "7820AE75-23E3-4229-82C1-E41CB67D5B9C";
+/// "Safely remove hardware".
+const HARDWARE: &str = "7820AE78-23E3-4229-82C1-E41CB67D5B9C";
+
+/// The name Windows' icons go by in the settings (`traySystem`).
+fn sys_name(id: &str) -> Option<&'static str> {
+    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware")].into_iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|(_, n)| n)
+}
+
+/// Setting `trayHover` as the .slint files take it.
+pub fn shape(s: &str) -> i32 {
+    match s {
+        "square" => 1,
+        "circle" => 2,
+        "none" => 3,
+        _ => 0,
+    }
+}
+
 /// Explorer's own icons (their GUIDs are the same on every Windows). Windows 11's taskbar handles
 /// their clicks itself (a right click forwarded to Explorer's icon does nothing), so lumbak does
 /// what Windows 11 does: its flyouts by URI (no synthesized keystrokes) and its menus.
@@ -817,20 +960,31 @@ pub enum System {
 
 impl System {
     fn of(id: &str) -> Option<System> {
-        const IDS: [(&str, System); 3] = [
-            ("7820AE73-23E3-4229-82C1-E41CB67D5B9C", System::Volume),
-            ("7820AE74-23E3-4229-82C1-E41CB67D5B9C", System::Network),
-            ("7820AE75-23E3-4229-82C1-E41CB67D5B9C", System::Power),
-        ];
+        const IDS: [(&str, System); 3] = [(VOLUME, System::Volume), (NETWORK, System::Network), (POWER, System::Power)];
         IDS.iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|&(_, s)| s)
     }
 
-    /// Left click. `ms-controlcenter:` (ShellHost.exe) opens Quick Settings, at one of its pages
-    /// with a path: "volume" is Win+Ctrl+V's sound output list.
+    /// Left click. `ms-controlcenter:` (ShellHost.exe) opens Quick Settings, as Windows 11's
+    /// own three icons do (its "volume" page, the sound output list, is the "outputs" click).
     fn flyout(self) -> &'static str {
+        "ms-controlcenter:"
+    }
+
+    /// The name in the settings.
+    fn name(self) -> &'static str {
         match self {
-            System::Volume => "ms-controlcenter:volume",
-            System::Network | System::Power => "ms-controlcenter:",
+            System::Volume => "volume",
+            System::Network => "network",
+            System::Power => "power",
+        }
+    }
+
+    /// Its page in Windows' Settings.
+    fn settings(self) -> &'static str {
+        match self {
+            System::Volume => "ms-settings:sound",
+            System::Network => "ms-settings:network",
+            System::Power => "ms-settings:powersleep",
         }
     }
 }

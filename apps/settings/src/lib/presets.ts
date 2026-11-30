@@ -63,7 +63,7 @@ export const TEMPLATES: Template[] = [
     id: "minimal",
     match: { align: "center", floating: true, fullWidth: false, startSeparator: false },
     set: { ...modern, position: "bottom", align: "center", floating: true, fullWidth: false, ...solo, magnify: false, iconSize: 22, radius: 14, startIcon: "dots", startSeparator: false, startMenu: "windows" },
-    clock: { show: "time" },
+    clock: { show: "both" },
   },
 ];
 
