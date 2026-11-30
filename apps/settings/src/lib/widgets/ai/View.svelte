@@ -11,7 +11,7 @@
   import { poll, untilText } from "../shared/util";
   import Logo from "./Logo.svelte";
 
-  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<AiOpts> = $props();
+  let { opts, iconSize, hoverPreview = false }: ViewProps<AiOpts> = $props();
 
   const NAMES: Record<AiSource, string> = {
     claude_cli: "Claude",
@@ -40,13 +40,13 @@
       } catch (e) {
         if (alive) failure = String(e);
       }
-    }, 60_000, preview && !hoverPreview);
+    }, 60_000, !hoverPreview);
     return () => {
       alive = false;
       stop();
     };
   });
-  $effect(() => poll(() => (now = Date.now()), 30_000, preview && !hoverPreview));
+  $effect(() => poll(() => (now = Date.now()), 30_000, !hoverPreview));
 
   // Until the first answer show the configured providers, empty (with the error if the command
   // failed); a later failed poll keeps the last numbers.
@@ -160,7 +160,7 @@
   {#if opts.showReset && r}<span class="dim"> · {resetIn(opts, r)}</span>{/if}
 {/snippet}
 
-<Pop {top} {preview} {iconSize} width={opts.hover.width} only={hoverPreview}>
+<Pop {iconSize} width={opts.hover.width} only={hoverPreview}>
   <div class="ai {opts.format}">
     {#each list as p, i (i)}
       {@const [a, b, c] = ab(p)}

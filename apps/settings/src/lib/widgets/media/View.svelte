@@ -12,7 +12,7 @@
   import Waves from "./Waves.svelte";
   import { onEvent, poll } from "../shared/util";
 
-  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<MediaOpts> = $props();
+  let { opts, iconSize, hoverPreview = false }: ViewProps<MediaOpts> = $props();
 
   let m = $state<MediaNow | null>(null);
   // Settings' hover tab with nothing playing: a sample track so the layout can still be seen.
@@ -36,25 +36,6 @@
     m?.position == null ? null : m.playing ? Math.min(m.duration ?? Infinity, m.position + Math.max(0, t - at) / 1000) : m.position;
   const pos = $derived(posAt(tick));
 
-  async function act(action: "play_pause" | "next" | "previous" | "seek", position?: number) {
-    if (preview) return;
-    if (m && action === "play_pause") {
-      // optimistic; keep the position where it got to
-      m.position = posAt(performance.now());
-      at = performance.now();
-      m.playing = !m.playing;
-    }
-    if (m && action === "seek") (m.position = position!), (at = performance.now());
-    await invoke("media_control", { action, position }).catch(() => {});
-    setTimeout(refresh, 250);
-  }
-
-  function seek(e: MouseEvent) {
-    if (!m?.duration) return;
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    act("seek", Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * m.duration);
-  }
-
   const pct = $derived(m ? (m.duration && pos != null ? (pos / m.duration) * 100 : 0) : pm ? ((pm.position ?? 0) / (pm.duration ?? 1)) * 100 : 0);
   const track = $derived(m ? `${m.title}\u0000${m.artist}` : "");
   const sub = $derived(m ? [opts.showArtist ? m.artist : "", opts.showApp ? m.app : ""].filter(Boolean).join(" · ") : "");
@@ -71,10 +52,6 @@
     ro.observe(inner);
     return { destroy: () => ro.disconnect() };
   }
-  const click = (e: MouseEvent) => {
-    if (preview || opts.click === "none" || (e.target as HTMLElement).closest("button")) return;
-    act(opts.click === "playpause" ? "play_pause" : opts.click);
-  };
   const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
   // m:ss, or h:mm:ss for long tracks (podcasts).
   const clock = (s: number) =>
@@ -135,16 +112,16 @@
 
 {#snippet buttons(size: number, b: { prev: boolean; play: boolean; next: boolean })}
   <span class="transport">
-    {#if b.prev}<button aria-label={t("media.previous")} onclick={() => act("previous")}>
+    {#if b.prev}<button aria-label={t("media.previous")}>
       <svg viewBox="0 0 24 24" width={size} height={size}><path d="M7 6v12M18 6.5v11l-8.5-5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
     </button>{/if}
-    {#if b.play}<button class="pp" aria-label={pm?.playing ? t("media.pause") : t("media.play")} onclick={() => act("play_pause")}>
+    {#if b.play}<button class="pp" aria-label={pm?.playing ? t("media.pause") : t("media.play")}>
       <svg viewBox="0 0 24 24" width={size * 1.15} height={size * 1.15}>
         {#if pm?.playing}<path d="M8 5.5v13M16 5.5v13" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" />
         {:else}<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />{/if}
       </svg>
     </button>{/if}
-    {#if b.next}<button aria-label={t("media.next")} onclick={() => act("next")}>
+    {#if b.next}<button aria-label={t("media.next")}>
       <svg viewBox="0 0 24 24" width={size} height={size}><path d="M17 6v12M6 6.5v11l8.5-5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
     </button>{/if}
   </span>
@@ -161,7 +138,7 @@
     gain={c.gain}
     smooth={c.smooth}
     fps={c.fps}
-    preview={preview && !hoverPreview}
+    preview={!hoverPreview}
   />
 {/snippet}
 
@@ -173,95 +150,92 @@
   {/if}
 {/snippet}
 
-{#if m || opts.idle === "placeholder" || preview}
-  <Pop {top} {preview} {iconSize} width={hv.width + 24} bare only={hoverPreview}>
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="media" class:idle={!m} class:clickable={opts.click !== "none"} onclick={click}>
-      {#if place === "behind"}
-        <span class="behind" style:opacity={v.opacity / 100} bind:clientWidth={behindW} bind:clientHeight={behindH}>
-          {#if behindW}{@render viz(behindW, Math.round((behindH * v.height) / 100), v)}{/if}
-        </span>
+<Pop {iconSize} width={hv.width + 24} bare only={hoverPreview}>
+  <div class="media" class:idle={!m} class:clickable={opts.click !== "none"}>
+    {#if place === "behind"}
+      <span class="behind" style:opacity={v.opacity / 100} bind:clientWidth={behindW} bind:clientHeight={behindH}>
+        {#if behindW}{@render viz(behindW, Math.round((behindH * v.height) / 100), v)}{/if}
+      </span>
+    {/if}
+    {#if bare || !m}
+      {#if opts.progress && m}
+        {@const ringW = Math.max(3, Math.round(coverSize * 0.09))}
+        <Ring value={Math.max(pct, 2)} color="var(--accent, #4f9dff)" size={coverSize} stroke={ringW}>
+          {@render art(coverSize - ringW * 2 - 3, radius("50%"))}
+        </Ring>
+      {:else}
+        {@render art(coverSize, radius(m ? "50%" : "8px"))}
       {/if}
-      {#if bare || !m}
-        {#if opts.progress && m}
-          {@const ringW = Math.max(3, Math.round(coverSize * 0.09))}
-          <Ring value={Math.max(pct, 2)} color="var(--accent, #4f9dff)" size={coverSize} stroke={ringW}>
-            {@render art(coverSize - ringW * 2 - 3, radius("50%"))}
-          </Ring>
+      {#if place === "beside"}<span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH, v)}</span>{/if}
+    {:else}
+      {#if opts.showCover}{@render art(coverSize, radius("7px"))}{/if}
+      <span class="info" style:max-width="{opts.maxWidth}px" style:width={place === "replace" || place === "below" ? `${opts.maxWidth}px` : null}>
+        {#if place === "replace"}
+          <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, Math.round(vizH * (opts.progress ? 0.8 : 1)), v)}</span>
         {:else}
-          {@render art(coverSize, radius(m ? "50%" : "8px"))}
+          {#key track}
+            <span class="lines" in:fade={{ duration: 350 }}>
+              {#if opts.showTitle}{@render line(m.title, "b")}{/if}
+              {#if sub}{@render line(sub, "sub")}{/if}
+            </span>
+          {/key}
         {/if}
-        {#if place === "beside"}<span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH, v)}</span>{/if}
-      {:else}
-        {#if opts.showCover}{@render art(coverSize, radius("7px"))}{/if}
-        <span class="info" style:max-width="{opts.maxWidth}px" style:width={place === "replace" || place === "below" ? `${opts.maxWidth}px` : null}>
-          {#if place === "replace"}
-            <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, Math.round(vizH * (opts.progress ? 0.8 : 1)), v)}</span>
-          {:else}
-            {#key track}
-              <span class="lines" in:fade={{ duration: 350 }}>
-                {#if opts.showTitle}{@render line(m.title, "b")}{/if}
-                {#if sub}{@render line(sub, "sub")}{/if}
-              </span>
-            {/key}
-          {/if}
-          {#if place === "below"}
-            <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, belowH, v)}</span>
-          {:else if opts.progress}
-            <Bar value={pct} color="var(--fg, #fff)" height={3} />
-          {/if}
-        </span>
-        {#if place === "beside"}
-          <span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH, v)}</span>
+        {#if place === "below"}
+          <span class="inline" style:opacity={v.opacity / 100}>{@render viz(opts.maxWidth, belowH, v)}</span>
+        {:else if opts.progress}
+          <Bar value={pct} color="var(--fg, #fff)" height={3} />
         {/if}
+      </span>
+      {#if place === "beside"}
+        <span class="inline" style:opacity={v.opacity / 100}>{@render viz(v.width, vizH, v)}</span>
       {/if}
-      {#if m && opts.buttons.on && (opts.buttons.prev || opts.buttons.play || opts.buttons.next)}{@render buttons(Math.round(iconSize * 0.42), opts.buttons)}{/if}
-    </div>
+    {/if}
+    {#if m && opts.buttons.on && (opts.buttons.prev || opts.buttons.play || opts.buttons.next)}{@render buttons(Math.round(iconSize * 0.42), opts.buttons)}{/if}
+  </div>
 
-    {#snippet pop()}
-      {#if pm}
-        {@const iw = hv.width - 16}
-        {@const cs = Math.min(hv.coverSize, iw)}
-        {@const ppos = m ? (pos ?? 0) : (pm.position ?? 0)}
-        {@const meta = [hv.album ? pm.album : "", hv.app ? pm.app : ""].filter(Boolean).join(" · ")}
-        {@const dl = String(pm.duration ? clock(pm.duration) : "0:00").replace(/\d/g, "0").length}
-        <!-- Like native MediaPop: an 8 px padded card inside the popover frame. -->
-        <div class="mp">
-          {#if hv.backdrop && pm.cover}<img class="backdrop" src={pm.cover} alt="" style:opacity={hv.backdropOpacity / 100} />{/if}
-          {#if hv.viz.on && hv.viz.place === "behind"}
-            <div class="vizbg" style:opacity={hv.viz.opacity / 100} bind:clientWidth={popW} bind:clientHeight={popH}>
-              {#if popW && popH}{@render viz(popW, popH, hv.viz, "#fff")}{/if}
-            </div>
-          {/if}
-          <div class="card" class:stack={hv.layout === "stack"}>
-            {#if hv.cover}{@render art(cs, `min(${hv.coverRadius}px, 50%)`)}{/if}
-            <div class="meta">
-              {#key track}
-                <div in:fade={{ duration: 350 }}>
-                  {#if hv.title && pm.title}<div class="title" style:-webkit-line-clamp={hv.titleLines} title={pm.title}>{pm.title}</div>{/if}
-                  {#if hv.artist && pm.artist}<div class="artist one" title={pm.artist}>{pm.artist}</div>{/if}
-                  {#if meta}<div class="dim one">{meta}</div>{/if}
-                </div>
-              {/key}
-            </div>
+  {#snippet pop()}
+    {#if pm}
+      {@const iw = hv.width - 16}
+      {@const cs = Math.min(hv.coverSize, iw)}
+      {@const ppos = m ? (pos ?? 0) : (pm.position ?? 0)}
+      {@const meta = [hv.album ? pm.album : "", hv.app ? pm.app : ""].filter(Boolean).join(" · ")}
+      {@const dl = String(pm.duration ? clock(pm.duration) : "0:00").replace(/\d/g, "0").length}
+      <!-- Like native MediaPop: an 8 px padded card inside the popover frame. -->
+      <div class="mp">
+        {#if hv.backdrop && pm.cover}<img class="backdrop" src={pm.cover} alt="" style:opacity={hv.backdropOpacity / 100} />{/if}
+        {#if hv.viz.on && hv.viz.place === "behind"}
+          <div class="vizbg" style:opacity={hv.viz.opacity / 100} bind:clientWidth={popW} bind:clientHeight={popH}>
+            {#if popW && popH}{@render viz(popW, popH, hv.viz, "#fff")}{/if}
           </div>
-          {#if hv.viz.on && hv.viz.place === "middle"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
-          {#if hv.progress && pm.duration}
-            <div class="progress" style:grid-template-columns={hv.time ? `${dl}ch 1fr ${dl}ch` : "1fr"}>
-              {#if hv.time}<span>{clock(ppos)}</span>{/if}
-              <button class="seek" aria-label={t("media.seek")} onclick={seek}><Bar value={pct} color="#fff" width="auto" height={4} /></button>
-              {#if hv.time}<span class="end">{clock(pm.duration)}</span>{/if}
-            </div>
-          {/if}
-          {#if hv.buttons.prev || hv.buttons.play || hv.buttons.next}<div class="center" style:min-height="{hv.btnSize * 1.15 + 8}px">{@render buttons(hv.btnSize, hv.buttons)}</div>{/if}
-          {#if hv.viz.on && hv.viz.place === "bottom"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+        {/if}
+        <div class="card" class:stack={hv.layout === "stack"}>
+          {#if hv.cover}{@render art(cs, `min(${hv.coverRadius}px, 50%)`)}{/if}
+          <div class="meta">
+            {#key track}
+              <div in:fade={{ duration: 350 }}>
+                {#if hv.title && pm.title}<div class="title" style:-webkit-line-clamp={hv.titleLines} title={pm.title}>{pm.title}</div>{/if}
+                {#if hv.artist && pm.artist}<div class="artist one" title={pm.artist}>{pm.artist}</div>{/if}
+                {#if meta}<div class="dim one">{meta}</div>{/if}
+              </div>
+            {/key}
+          </div>
         </div>
-      {:else}
-        <div class="dim">{t("media.nothing")}</div>
-      {/if}
-    {/snippet}
-  </Pop>
-{/if}
+        {#if hv.viz.on && hv.viz.place === "middle"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+        {#if hv.progress && pm.duration}
+          <div class="progress" style:grid-template-columns={hv.time ? `${dl}ch 1fr ${dl}ch` : "1fr"}>
+            {#if hv.time}<span>{clock(ppos)}</span>{/if}
+            <button class="seek" aria-label={t("media.seek")}><Bar value={pct} color="#fff" width="auto" height={4} /></button>
+            {#if hv.time}<span class="end">{clock(pm.duration)}</span>{/if}
+          </div>
+        {/if}
+        {#if hv.buttons.prev || hv.buttons.play || hv.buttons.next}<div class="center" style:min-height="{hv.btnSize * 1.15 + 8}px">{@render buttons(hv.btnSize, hv.buttons)}</div>{/if}
+        {#if hv.viz.on && hv.viz.place === "bottom"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+      </div>
+    {:else}
+      <div class="dim">{t("media.nothing")}</div>
+    {/if}
+  {/snippet}
+</Pop>
 
 <style>
   .media {

@@ -5,7 +5,7 @@
     label,
     muted = false,
     onchange,
-  }: { value: number; label: string; muted?: boolean; onchange: (v: number) => void } = $props();
+  }: { value: number; label: string; muted?: boolean; onchange?: (v: number) => void } = $props();
 </script>
 
 <input
@@ -16,7 +16,7 @@
   class:muted
   value={Math.round(value * 100)}
   style:--p={value}
-  oninput={(e) => onchange(+e.currentTarget.value / 100)}
+  oninput={(e) => onchange?.(+e.currentTarget.value / 100)}
 />
 
 <style>

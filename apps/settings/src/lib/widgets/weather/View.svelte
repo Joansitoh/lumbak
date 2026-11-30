@@ -10,7 +10,7 @@
   import { locale, poll } from "../shared/util";
   import { icon, kind } from "./icons";
 
-  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<WeatherOpts> = $props();
+  let { opts, iconSize, hoverPreview = false }: ViewProps<WeatherOpts> = $props();
 
   let w = $state<Weather | null>(null);
   let failed = $state<string | null>(null);
@@ -30,7 +30,7 @@
       } catch (e) {
         if (alive) failed = String(e);
       }
-    }, 10 * 60_000, preview);
+    }, 10 * 60_000, true);
     return () => {
       alive = false;
       stop();
@@ -81,7 +81,7 @@
   );
 </script>
 
-<Pop {top} {preview} {iconSize} width={280} only={hoverPreview}>
+<Pop {iconSize} width={280} only={hoverPreview}>
   {#if opts.icon || opts.temp || lines.length}
     <div class="wx" class:idle={!w}>
       {#if opts.icon}

@@ -1,16 +1,16 @@
 <script lang="ts">
   // Live preview of the card (the dock draws it natively, widgets/clock.rs): time and/or date, an
-  // optional second zone. The hover popover (opts.hover) isn't previewed.
+  // optional second zone; with `hoverPreview`, the popover (opts.hover).
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { ClockOpts } from "./index";
   import { locale, poll } from "../shared/util";
   import Pop from "../shared/Pop.svelte";
 
-  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<ClockOpts> = $props();
+  let { opts, iconSize, hoverPreview = false }: ViewProps<ClockOpts> = $props();
 
   let now = $state(new Date());
-  $effect(() => poll(() => (now = new Date()), 1000, preview && !hoverPreview));
+  $effect(() => poll(() => (now = new Date()), 1000, !hoverPreview));
 
   // ---- Hover popover (opts.hover), a replica of the native one ----
   const hv = $derived(opts.hover);
@@ -153,7 +153,7 @@
   {#each parts as p, i (i)}<span class:blink={opts.blink && p.type === "literal" && p.value.includes(":")}>{p.value}</span>{/each}
 {/snippet}
 
-<Pop {top} {preview} {iconSize} width={popW} only={hoverPreview}>
+<Pop {iconSize} width={popW} only={hoverPreview}>
 <button
   class="clock {opts.layout} {opts.align}"
   class:nohl={!opts.highlight}

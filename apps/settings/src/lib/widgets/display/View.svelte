@@ -8,7 +8,7 @@
   import Pop from "../shared/Pop.svelte";
   import Range from "../shared/Range.svelte";
 
-  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<DisplayOpts> = $props();
+  let { opts, iconSize, hoverPreview = false }: ViewProps<DisplayOpts> = $props();
 
   type Sample = {
     name: string;
@@ -62,14 +62,10 @@
   const wheel = (m: Sample, step: number) => (e: WheelEvent) => {
     m.brightness = Math.min(1, Math.max(0, m.brightness - Math.sign(e.deltaY) * (step / 100)));
   };
-  const cardWheel = (e: WheelEvent) => {
-    if (!opts.wheel || preview) return;
-    for (const m of opts.wheelAll ? mons : mons.slice(0, 1)) wheel(m, opts.wheelStep)(e);
-  };
 </script>
 
-<Pop {top} {preview} only={hoverPreview} {iconSize} width={286}>
-  <div class="display" role="group" onwheel={cardWheel}>
+<Pop only={hoverPreview} {iconSize} width={286}>
+  <div class="display">
     <button aria-label={t("display.brightness")}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="3.75" />

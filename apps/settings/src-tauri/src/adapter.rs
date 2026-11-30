@@ -1,6 +1,6 @@
 //! lumbak-core behind Tauri: the bus sink that turns core events into webview events, and the
-//! `#[tauri::command]` wrappers (same names and arguments as before, so the web side is unchanged).
-//! Blocking core calls run on Tauri's blocking pool, as they did when they lived here.
+//! `#[tauri::command]` wrappers Settings' pages and widget previews call. Blocking core calls run
+//! on Tauri's blocking pool.
 use lumbak_core::bus::{Event, Sink};
 use lumbak_core::media::{levels, now_playing, volume};
 use lumbak_core::secrets;
@@ -32,10 +32,6 @@ impl Sink for TauriSink {
 /* ---------------- commands ---------------- */
 
 #[tauri::command]
-pub fn calendar() {
-    apps::calendar()
-}
-#[tauri::command]
 pub fn app_icon(app: String) -> Option<String> {
     apps::app_icon(app)
 }
@@ -58,10 +54,6 @@ pub async fn media_now() -> Option<now_playing::MediaNow> {
     spawn_blocking(now_playing::media_now).await.ok().flatten()
 }
 #[tauri::command]
-pub async fn media_control(action: String, position: Option<f64>) -> Result<(), String> {
-    spawn_blocking(move || now_playing::media_control(action, position)).await.map_err(|e| e.to_string())?
-}
-#[tauri::command]
 pub fn media_levels_watch(webview: Webview, id: u32, fps: u32, bands: usize) {
     levels::media_levels_watch(webview.label(), id, fps, bands)
 }
@@ -73,14 +65,6 @@ pub fn media_levels_unwatch(webview: Webview, id: u32) {
 #[tauri::command]
 pub async fn sound_state(details: bool) -> Option<volume::Sound> {
     volume::sound_state(details)
-}
-#[tauri::command]
-pub async fn sound_set(target: String, app: Option<String>, volume: Option<f32>, muted: Option<bool>) {
-    volume::sound_set(target, app, volume, muted)
-}
-#[tauri::command]
-pub async fn sound_output(id: String) -> Result<(), String> {
-    volume::sound_output(id)
 }
 
 #[tauri::command]
@@ -104,8 +88,6 @@ pub async fn geocode(query: String, lang: String) -> Result<Vec<weather::GeoPlac
 pub async fn weather(lat: f64, lon: f64) -> Result<weather::Weather, String> {
     spawn_blocking(move || weather::weather(lat, lon)).await.map_err(|e| e.to_string())?
 }
-
-
 
 #[tauri::command]
 pub fn autostart_get() -> bool {

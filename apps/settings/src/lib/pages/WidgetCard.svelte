@@ -57,7 +57,7 @@
       <div class="preview" style:--i="{PREVIEW_ICON}px">
         <Fit>
           <svelte:boundary>
-            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} top={false} preview />
+            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} />
             {#snippet failed()}
               <span class="icon">{@html def.icon}</span>
             {/snippet}

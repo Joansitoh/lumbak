@@ -1,7 +1,7 @@
 // Widget contract. A widget TYPE (clock, AI usage, media…) is a folder in src/lib/widgets/<type>/
 // exporting a WidgetDef; the user adds INSTANCES of a type, each with its own options.
-// The dock renders `View` (inside the bar or in its own glass bubble); the settings app renders
-// `Settings` to edit that instance's options.
+// The dock draws widgets natively; `View` is Settings' live preview of one (no clicks that act on the
+// system) and `Settings` edits that instance's options.
 import type { Component } from "svelte";
 
 /** Inside the bar, in its own bubble, or embedded next to the tray (where the clock goes). */
@@ -22,10 +22,6 @@ export type ViewProps<O = any> = {
   iconSize: number;
   /** Height of the bar in px: the View must fit in it (it gets the full height). */
   barHeight: number;
-  /** Bar on top of the screen: popovers open downwards instead of upwards. */
-  top: boolean;
-  /** Rendered in the settings app as a live preview: no popovers, no clicks that act on the system. */
-  preview?: boolean;
   /** Settings' "On hover" tab: render only the hover popover, open and static (pass it to
    *  `Pop` as `only`), so its options can be seen while they're changed. */
   hoverPreview?: boolean;

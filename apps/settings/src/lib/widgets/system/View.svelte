@@ -13,7 +13,7 @@
   import Num from "../shared/Num.svelte";
   import { nextId, onEvent, whileVisible } from "../shared/util";
 
-  let { opts, iconSize, top, preview = false, hoverPreview = false }: ViewProps<SystemOpts> = $props();
+  let { opts, iconSize, hoverPreview = false }: ViewProps<SystemOpts> = $props();
   const hv = $derived(opts.hover);
 
   let s = $state<SystemStats | null>(null);
@@ -246,7 +246,7 @@
   });
 </script>
 
-<Pop {top} preview={preview || (!hv.metrics.length && !hv.footer.length)} only={hoverPreview} {iconSize} width={popWidth}>
+<Pop only={hoverPreview} {iconSize} width={popWidth}>
   <div class="sys" class:idle={!s} style:--sp={sp}>
     {#each blocks as b, bi (bi)}
       <span class={b.col ? "col" : "one"} class:join={b.join}>

@@ -96,7 +96,7 @@
               <div class="pill" style:--i="{PREVIEW_ICON}px">
                 <Fit>
                   <svelte:boundary>
-                    <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
+                    <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} />
                     {#snippet failed()}<span class="icbox">{@html def.icon}</span>{/snippet}
                   </svelte:boundary>
                 </Fit>

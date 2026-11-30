@@ -73,7 +73,7 @@
               <div class="pill" style:--i="{PREVIEW_ICON}px">
                 <Fit>
                   <svelte:boundary>
-                    <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview />
+                    <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} />
                     {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
                   </svelte:boundary>
                 </Fit>
@@ -110,7 +110,7 @@
             <div class="sticky">
               <div class="stage tall" inert>
                 <svelte:boundary>
-                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} top={false} preview hoverPreview />
+                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} hoverPreview />
                   {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
                 </svelte:boundary>
               </div>
@@ -244,7 +244,7 @@
       radial-gradient(circle at 85% 100%, rgb(138 92 255 / 0.35), transparent 60%),
       #17181d;
   }
-  /* The hover preview: as tall as the popover (it caps itself at 320 px). */
+  /* The hover preview: as tall as the popover (uncapped, like the dock's). */
   .stage.tall {
     height: auto;
     min-height: 112px;
