@@ -3,8 +3,8 @@ use super::items::*;
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{MenuChoice, MenuColors, MenuRow, MenuUi};
 use crate::widgets::text_w;
-use lumbak_core::settings::{self as cfg, Place, Settings, WidgetInstance};
-use slint::{Color, ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
+use lumbak_core::settings::{self as cfg, Settings};
+use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -476,6 +476,8 @@ impl Open {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumbak_core::settings::{Place, WidgetInstance};
+    use slint::Image;
 
     fn labels(m: &[Item]) -> Vec<&str> {
         m.iter()

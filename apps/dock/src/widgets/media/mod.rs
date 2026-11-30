@@ -17,8 +17,10 @@
 mod opts;
 mod raster;
 
-use opts::{Format, Place, Style, Col, Click, HPlace, Layout, Viz, Hover, Opts, btns, parse, cover_like, vplace};
-use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover, vivid};
+use opts::{Place, Style, Col, Click, HPlace, Layout, Viz, Hover, Opts, parse, cover_like, vplace};
+use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover};
+#[cfg(test)]
+use {opts::Format, raster::vivid};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
 use crate::platform::Button;
