@@ -1,6 +1,6 @@
 # Arquitectura
 
-Motivo: la build Tauri pesa ~406 MB privados (~380 MB son 10 procesos msedgewebview2). El dock nativo (`apps/dock/`, Slint 1.19.1, software renderer en ventanas layered) mide hoy **~11 MB privados, ~48 MB WS y 0,00 % de CPU en reposo**. Con eventos de ventanas (p. ej. un vídeo que cambia el título) sube a ~0,3 %: cada `Event::Windows` relee `list_windows` (lookups de AUMID); lo resuelve P2 con una caché. El barrido sintético del magnificador da ~4,3 % de un núcleo en el dock primario a la frecuencia del monitor; la cifra del prototipo (1,6 %) no se volvió a medir en esta máquina.
+Motivo: la build Tauri del dock pesaba ~406 MB privados (~380 MB son 10 procesos msedgewebview2). El dock nativo (`apps/dock/`, Slint 1.19.1, software renderer en ventanas layered) mide hoy **~11 MB privados, ~48 MB WS y 0,00 % de CPU en reposo**. Cada `Event::Windows` relee la lista de ventanas con `list_windows_with` y la caché de AUMID por HWND del dock. El barrido sintético del magnificador da ~4,3 % de un núcleo en el dock primario a la frecuencia del monitor; la cifra del prototipo (1,6 %) no se volvió a medir en esta máquina.
 
 **Requisito del usuario para toda la migración:** que todo siga funcionando, que se vea igual o mejor que hoy, y optimización extrema. En reposo no hay ningún despertar, no se hace polling donde exista un evento del SO, las asignaciones son mínimas y solo se redibuja lo que cambia y mientras algo se anima.
 
@@ -8,8 +8,8 @@ Motivo: la build Tauri pesa ~406 MB privados (~380 MB son 10 procesos msedgewebv
 - **Procesos**: `lumbak-dock.exe` (instalado como `lumbak.exe`) es la UI Slint más el backend, con su propio bucle de mensajes Win32. Ajustes es la app Tauri/SvelteKit (`apps/settings/src-tauri/`) como proceso aparte: se abre bajo demanda y termina al cerrarse. Tauri y Slint no se mezclan en un proceso.
 - **Renderer**: el software renderer de Slint pinta en un DIB de 32 bits, que pasa a `UpdateLayeredWindowIndirect` solo con el rect sucio. No hay GPU ni winit. Los píxeles con alpha 0 dejan pasar el clic, y una zona de hover con alpha 1 sustituye a `set_hover`/`clip_dock`/`SetWindowRgn`.
 - **Ritmo**: un timer de alta resolución a la frecuencia del monitor, y solo mientras algo se anima. En reposo, `MsgWaitForMultipleObjectsEx(INFINITE)`.
-- **Glass (P3)**: recorte del wallpaper detrás de cada dock (WIC, desenfoque, saturación y tinte una vez por cambio) dibujado como `Image` dentro de un `Rectangle { border-radius; clip }`. Se descarta el backdrop de DWM (siempre "inactivo" en ventanas NOACTIVATE y no funciona en layered).
-- **Popovers**: el panel del tray, los popovers de widgets, el menú y las previews son **ventanas `platform::Layered` aparte**. La ventana del dock no crece (hoy en Tauri mide `TRAY_ROOM` = 380 px de alto); mide `barH + ceil(icon·(scale−1)) + 6 + 34 + EDGE_GAP`.
+- **Glass**: recorte del wallpaper detrás de cada dock (WIC, desenfoque, saturación y tinte una vez por cambio) dibujado como `Image` dentro de un `Rectangle { border-radius; clip }`. Se descarta el backdrop de DWM (siempre "inactivo" en ventanas NOACTIVATE y no funciona en layered).
+- **Popovers**: el panel del tray, los popovers de widgets, los menús, el Inicio propio y las previews son **ventanas `platform::Layered` aparte**. La ventana del dock no crece por ellos; mide `barH + ceil(icon·(scale−1)) + 6 + 34 + EDGE_GAP`.
 
 ## Estructura
 
@@ -17,30 +17,43 @@ Motivo: la build Tauri pesa ~406 MB privados (~380 MB son 10 procesos msedgewebv
 Cargo.toml                 workspace: un Cargo.lock y un target/ para los tres crates
 package.json               workspace de npm (apps/settings) y atajos: npm run dock | settings | installer | check
 crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajustes)
-  src/bus.rs               Event + trait Sink + emit()/alive(): sustituye a AppHandle::emit
-  src/settings.rs          Settings (espejo de apps/settings/src/lib/settings.ts), DockState (state.json), watch()
+  src/bus.rs               Event + trait Sink + emit()/alive()
+  src/settings.rs          Settings (espejo de apps/settings/src/lib/settings.ts), parse/load/get/watch,
+                           DockState (state.json); escritura atómica
   src/watch.rs, secrets.rs suscripciones a productores; API keys en el Credential Manager
-  src/shell/               apps (ventanas, iconos, activar/lanzar, hooks, pantalla completa), taskbar
-                           (ocultar/restaurar, appbar), tray (Shell_TrayWnd propio), autostart
+  src/update.rs            actualizaciones desde GitHub Releases (nightly / estable)
+  src/shell/               apps (ventanas, iconos, activar/lanzar, Inicio de Windows, energía, hooks,
+                           pantalla completa), taskbar (ocultar/restaurar, appbar), tray (Shell_TrayWnd
+                           propio), autostart, startdata (lo que lista el Inicio propio), dock (el dock
+                           en marcha visto desde Ajustes: cerrarlo / pararlo)
   src/media/               now_playing (sesión de medios), levels (niveles de audio, las ondas), volume (mezclador)
-  src/sources/             ai, system, wallpaper, weather
+  src/sources/             ai, display (brillo, DDC/CI, HDR, Hz por monitor), system, wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
   src/ui.rs                slint! { export … from "../ui/**/*.slint" }
-  src/platform/            plataforma Slint multiventana, Layered, cola de Msg, wake; resample (iconos 1:1)
-  src/bar/                 dock (un dock por monitor: geometría, appbar, puntero), magnify, glass
+  src/lang.rs              idioma de los textos propios del dock (is_es, tr, locale)
+  src/keyhook.rs           la tecla Windows sola abre el Inicio propio (hook LL de teclado)
+  src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;
+                           resample (iconos 1:1)
+  src/bar/                 dock (un dock por monitor: geometría, appbar; dock/input.rs: puntero y
+                           hit-tests), layout (orden y posición de las burbujas), monitors, magnify, glass
   src/apps/                lista de apps (pins + ventanas agrupadas) y tiles (modelo, fades, arrastrar)
-  src/popups/              menu (menús contextuales), preview (previews y peek)
+  src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
+                           (previews y peek), start (el Inicio propio: classic, grid, full)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
-  src/widgets/             mod.rs (trait Widget, Registry, layout, popovers) + un módulo por tipo
+  src/widgets/             mod.rs (trait Widget, Registry, layout, popovers), opts.rs (lectores de
+                           opts), util.rs (color, acento, hora), un módulo por tipo (media/ en tres)
   ui/                      los .slint con las mismas carpetas (bar/, apps/, popups/, widgets/, tray.slint)
 apps/settings/             Ajustes (lumbak-settings.exe): Tauri + SvelteKit
-  src/lib/pages/           las páginas (General, Dock, Apariencia, Widgets) y sus piezas
+  src/lib/pages/           las páginas (Apariencia, Dock, Inicio, Bandeja, Widgets, General con
+                           copias de seguridad y actualizaciones) y sus piezas
   src/lib/components/      controles (Switch, Slider, Select, ColorPicker…)
   src/lib/widgets/<tipo>/  opciones (index.ts: defaults + migrate), Settings, PopSettings y vista previa
-  src-tauri/               la ventana Tauri: adapter.rs (comandos sobre lumbak-core), lib.rs
+                           (View: solo dibuja, no actúa sobre el sistema)
+  src-tauri/               la ventana Tauri: adapter.rs (comandos sobre lumbak-core), backup.rs
+                           (exportar / importar / perfiles de configuración), lib.rs
 installer/                 plantilla NSIS, hooks e imagen lateral (ver installer.md)
 ```
 
@@ -49,31 +62,35 @@ Ajustes solo compila con `target/release/lumbak-dock.exe` ya hecho (Tauri lo emp
 
 ### Cómo funciona el dock nativo
 - **Hilo de UI = hilo principal.** `app::run`: vacía la cola Win32 → `platform::take_msgs()` (lo que encolaron los wndproc) → `platform::drain()` (closures de `slint::invoke_from_event_loop` y `Event`s del bus) → `App::frame()` (pasos de animación, `update_timers_and_animations`, render de cada dock) → `Sleeper::sleep(wait)`.
-- **Los wndproc nunca tocan el estado de la app**: encolan `platform::Msg` (`Move/Leave/Down/Up/Wheel/Displays/TaskbarCreated/Appbar`). No hay reentrada.
+- **Los wndproc nunca tocan el estado de la app**: encolan `platform::Msg` (`Move/Leave/Down/Up/Wheel/Displays/TaskbarCreated/Appbar/TimeChanged`, y `Key/Char/Deactivate` para la ventana que toma el foco: menú e Inicio). No hay reentrada.
 - **Desde otros hilos**: `lumbak_core::bus::emit(Event)` o `slint::invoke_from_event_loop(f)`. Ambos encolan y hacen un único `PostMessage` a una ventana message-only (las ráfagas se coalescen) y el bucle se despierta. **No hace falta ninguna otra vía.**
-- **Una ventana Slint por componente**: `platform::create(|| X::new().unwrap())` devuelve `(componente, MinimalSoftwareWindow)` → `Layered::new(win)` → `layered.place(pos, size, scale)` → `layered.render()` en `frame()`. Sirve igual para popups (P4/P5/P6): son topmost, NOACTIVATE y layered.
+- **Una ventana Slint por componente**: `platform::create(|| X::new().unwrap())` devuelve `(componente, MinimalSoftwareWindow)` → `Layered::new(win)` → `layered.place(pos, size, scale)` → `layered.render()` en `frame()`. Sirve igual para los popups: son topmost, NOACTIVATE y layered.
 - **Animación**: `Dock::step` solo trabaja si algo cambió (puntero, tiles) o sigue easing. `frame()` duerme un periodo del monitor mientras algún dock anima (`Dock::animating`, que incluye las animaciones de Slint), y si no, hasta el próximo timer de Slint o `Widget::next_wake`, o para siempre.
 - **Monitores**: `dock::monitors()` (rect, escala por `GetDpiForMonitor`, Hz y key `"main"`/`"dock:x:y"`). `WM_DISPLAYCHANGE`/`WM_DPICHANGED` reconstruyen todos los docks.
 - **Modo shell** (por defecto) frente a **`--dev-overlay`**. En modo shell: `taskbar::hide()`, appbar por dock (`taskbar::reserve`, solo cuando cambian el borde o el grosor), `explorer_restarted()` y re-registro de appbars en `TaskbarCreated`, `ABN_FULLSCREENAPP` → `apps::wake()`, y restauración en la salida normal, en el panic hook, en `WM_ENDSESSION` y en `WM_CLOSE` (`taskkill` sin /F sale limpio). `--restore-taskbar` restaura y sale. Con `--dev-overlay` **no se toca nada de eso**, y tampoco se debe arrancar el tray.
-- **Pantalla completa**: `apps::watch_fullscreen(hwnd, None)` → `Event::Fullscreen{dock, full}` → `Dock::set_hidden`. No hay poll de respaldo (Tauri sigue con 1 s): F11 de un navegador llega por `ABN_FULLSCREENAPP`. Con `--dev-overlay` (sin appbar) se detecta al siguiente evento de ventana.
-- **Ajustes**: `lumbak_core::settings::get()` → `Arc<Settings>`, leído desde `%APPDATA%\lumbak\settings.json`. `settings::watch()` (`FindFirstChangeNotificationW` en el directorio, sin polling) compara los bytes, reparsea y emite `Event::Settings(Arc<Settings>)`; `App` llama a `Dock::configure` y a `widgets.sync`. El parseo es como `loadSettings()`: valores sobre los defaults **clave a clave** (un valor erróneo conserva su default), widgets erróneos o de tipo desconocido descartados uno a uno, migración de schema<1 (reloj del tray) y glass ausente → preset del estilo. `settings.json` lo escriben Ajustes (`settings::save`: tmp + rename) y los interruptores rápidos del menú del dock (`settings::update`: guarda, actualiza `get()` y emite `Event::Settings` sin esperar al watcher). Ajustes guarda al perder el foco y relee el archivo al recuperarlo. Lo que es del dock (pins, layout(s), trayPins, trayOrder, chevronAt) va en `state.json` (`DockState`, `load_state`/`save_state`).
+- **Pantalla completa**: `apps::watch_fullscreen(hwnd)` → `Event::Fullscreen{dock, full}` → `Dock::set_hidden`. No hay poll de respaldo: F11 de un navegador llega por `ABN_FULLSCREENAPP`. Con `--dev-overlay` (sin appbar) se detecta al siguiente evento de ventana.
+- **Ajustes**: `lumbak_core::settings::get()` → `Arc<Settings>`, leído desde `%APPDATA%\lumbak\settings.json`. `settings::watch()` (`FindFirstChangeNotificationW` en el directorio, sin polling) compara los bytes, reparsea y emite `Event::Settings(Arc<Settings>)`; `App` llama a `Dock::configure` y a `widgets.sync`. El parseo (`settings::parse`; `settings::load()` lee el archivo sin caché) pone los valores sobre los defaults **clave a clave** (un valor erróneo conserva su default), widgets erróneos o de tipo desconocido descartados uno a uno, migración de schema<1 (reloj del tray) y glass ausente → preset del estilo. `settings.json` lo escriben Ajustes (`settings::save`: tmp + rename) y los interruptores rápidos del menú del dock (`settings::update`: guarda, actualiza `get()` y emite `Event::Settings` sin esperar al watcher). Ajustes guarda con debounce (120 ms) y relee el archivo al recuperar el foco; `settings.ts` solo pone al día las opciones de cada widget (`migrate`). Lo que es del dock (pins, layout(s), trayPins, trayOrder, chevronAt) va en `state.json` (`DockState`, `load_state`/`save_state`).
 
 ### Flags de native
 `--dev-overlay`, `--restore-taskbar`, `--autostart`, `--lift <px>` (separa el dock del borde), `--sweep-after <s> --sweep-secs <s>` (hover sintético en el dock primario, para medir), `--quit-after <s>`.
 
 ### Reglas
-- Cada paquete toca **su** módulo y las líneas ya marcadas en `app.rs`/`dock.slint`. Los hooks están cableados: no reestructures `app.rs` ni `platform.rs`.
 - Nada bloqueante en el hilo de UI (red, WinRT, `system_stats`, extracción masiva de iconos): usa un hilo worker y vuelve con `slint::invoke_from_event_loop` o con un `Event`.
 - Prohibido el polling si existe un evento del SO. Si de verdad no lo hay, deja un comentario `ponytail:` con el techo y la alternativa.
-- No toques `crates/core/` salvo para exponer algo (`pub`) o añadir una variante a `Event` (y su brazo en `apps/settings/src-tauri/src/adapter.rs`). Cambiar la lógica de un módulo de core cambia la app Tauri.
+- `crates/core/` lo comparten el dock y Ajustes: un cambio de lógica ahí afecta a los dos. Una variante nueva de `Event` que Ajustes necesite lleva su brazo en `apps/settings/src-tauri/src/adapter.rs`.
 - Pruebas: `cargo check --workspace` y `cargo test -p lumbak-core -p lumbak-dock` desde la raíz. El exe nativo solo se ejecuta con `--dev-overlay --quit-after N`. Nunca se mata ni se interfiere con el lumbak.exe instalado.
-- Para medir: `perf_native.py <seg> lumbak-dock.exe` (ctypes, `GetProcessTimes`/`PrivateUsage`). Al terminar, comprueba que no queda ningún proceso tuyo.
+- Al medir o probar, comprueba al terminar que no queda ningún proceso tuyo.
 
 ## Cómo añadir un widget
-**Archivos que tocas (solo estos dos):** `apps/dock/src/widgets/<tipo>.rs` y `apps/dock/ui/widgets/<tipo>.slint`. Ya existen como stub y ya están registrados: el brazo de `widgets::create` (`"<tipo>" => <tipo>::new(inst)`), el `mod <tipo>;`, el `import` y la línea `if d.kind == "<tipo>"` de `WidgetView` y de `WidgetPop` en `ui/widgets/mod.slint`. No edites `mod.rs`, `mod.slint`, `card.slint`, `dock.rs`, `dock.slint`, `app.rs` ni `Cargo.toml`. Si de verdad necesitas una feature de `windows` o algo de `crates/core/`, dilo en tu informe y no lo toques. Modelo a copiar: `widgets/clock.rs` + `ui/widgets/clock.slint`.
+**Archivos que tocas:**
+- Dock: `apps/dock/src/widgets/<tipo>.rs` y `apps/dock/ui/widgets/<tipo>.slint`, más su registro: `mod <tipo>;` y el brazo `"<tipo>" => <tipo>::new(inst)` de `widgets::create` (`widgets/mod.rs`), y el `import` y la línea `if d.kind == "<tipo>"` de `WidgetView` y de `WidgetPop` en `ui/widgets/mod.slint`. Su nombre e icono en el menú del dock: `widget_def` en `popups/menu/items.rs`.
+- Core: el tipo en `WIDGET_TYPES` (`crates/core/src/settings.rs`); si no está, `parse` descarta sus instancias.
+- Ajustes: la carpeta `apps/settings/src/lib/widgets/<tipo>/` (`index.ts` con defaults + `migrate`, `Settings`, `PopSettings`, `View` e `i18n.ts`) y su entrada en `WIDGET_TYPES` de `src/lib/widgets/index.ts`.
+
+No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo a copiar: `widgets/clock.rs` + `ui/widgets/clock.slint` + `src/lib/widgets/clock/`.
 
 **Rust (`widgets/<tipo>.rs`)**: `pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>>` y un struct que implementa `Widget` (en `widgets/mod.rs`):
-- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` (`serde_json::Value`) clave a clave sobre los defaults de `apps/settings/src/lib/widgets/<tipo>/index.ts`, como `migrate`: un valor que falta o tiene un tipo erróneo conserva su default. `widgets::scale(s)` (el tile, `icon_size + 10`) escala la vista (el `--i` del CSS: la vista previa de Ajustes usa la misma proporción con la burbuja) y `s.lang` vale `"auto"|"en"|"es"`.
+- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` (`serde_json::Value`) clave a clave sobre los defaults de `apps/settings/src/lib/widgets/<tipo>/index.ts`, como `migrate`, con los lectores de `widgets/opts.rs` (`flag`, `st`, `num`, `one_of`, `list`): un valor que falta o tiene un tipo erróneo conserva su default. `widgets::scale(s)` (el tile, `icon_size + 10`) escala la vista (el `--i` del CSS: la vista previa de Ajustes usa la misma proporción con la burbuja) y el idioma sale de `crate::lang::is_es(&s.lang)` (`lang::tr(es)` para los textos).
 - `view(&self) -> WData` (obligatorio). Es el contenido de la card: `widgets::data(w, &[textos], &[números])`, más `img` si hace falta una imagen.
   - `w` es el **ancho del contenido en px lógicos** que necesita la card, sin el padding de 4 px por lado que añade el dock. Mídelo con `widgets::text_w(texto, px, peso)`, que mide con el mismo `Text` de Slint que dibuja, y súmale tus constantes de layout.
   - `w = 0` significa que no hay nada que mostrar: la card no ocupa sitio, ni ella ni su separador (como `.widget:empty`), y una burbuja con todos sus widgets a 0 desaparece. Si cambia `w`, los docks recolocan las burbujas.
@@ -81,7 +98,7 @@ Ajustes solo compila con `target/release/lumbak-dock.exe` ya hecho (Tauri lo emp
   - Se pide después de `configure` y cada vez que un método devuelve `true`. Guarda lo calculado y devuélvelo con `clone()`: `view()` no debe hacer trabajo caro.
 - `on_event(&mut self, &Event) -> bool`: cada `Event` del bus llega a todos los widgets. Filtra el tuyo, guárdalo y devuelve `true` solo si cambia lo que se ve.
 - `next_wake(&self) -> Option<Instant>` / `on_wake(&mut self) -> bool`: refrescos a una hora (el minuto del reloj, el refresco del tiempo o de la IA). El bucle duerme hasta el más próximo. **No uses `slint::Timer` periódicos ni hilos con `sleep` para refrescar.** Si el reloj del sistema salta (reanudación tras suspender, `WM_TIMECHANGE`), `on_wake` llega también fuera de hora a todos los widgets con `next_wake` = `Some`.
-- `input(&mut self, WIn) -> bool`: el puntero sobre tu card. Los eventos son `Move(x, y)`, `Leave`, `Down(Button, x, y)`, `Up(Button, x, y)` (el clic es el `Up` izquierdo) y `Wheel(delta, x, y)` (120 por muesca, positivo hacia arriba). x, y van en px lógicos desde la esquina superior izquierda del contenido, y el alto es el de la barra (`bar_h`). El clic derecho está reservado: cierra el popover y P6 pondrá ahí el menú del widget.
+- `input(&mut self, WIn) -> bool`: el puntero sobre tu card. Los eventos son `Move(x, y)`, `Leave`, `Down(Button, x, y)`, `Up(Button, x, y)` (el clic es el `Up` izquierdo) y `Wheel(delta, x, y)` (120 por muesca, positivo hacia arriba). x, y van en px lógicos desde la esquina superior izquierda del contenido, y el alto es el de la barra (`bar_h`). El clic derecho está reservado: cierra el popover y abre el menú del widget.
 - `pop(&self) -> Option<PopView>`: tu popover, como `PopView { d: WData, w, h }` (el contenido y su tamaño en px lógicos). El marco oscuro con borde y padding 12/10 de `Pop.svelte` lo pone `WidgetPop`. `None` = sin popover.
   - Se abre tras 200 ms de hover sobre la card, centrado sobre ella a 18 px de la barra (debajo si el dock está arriba) y dentro del monitor.
   - Se cierra 250 ms después de que el puntero salga de la card y del popover, con un clic derecho, o si se ocultan todos los docks.
