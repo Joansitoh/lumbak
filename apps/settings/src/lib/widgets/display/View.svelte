@@ -41,21 +41,6 @@
       hdr: true,
       power: true,
     },
-    {
-      name: "",
-      brightness: 0.55,
-      contrast: null,
-      volume: null,
-      muted: false,
-      inputs: [],
-      input: "",
-      rates: [60, 120],
-      rate: 120,
-      presets: [],
-      preset: "",
-      hdr: null,
-      power: false,
-    },
   ]);
   const h = $derived(opts.hover);
   const label = (p: string) => (p === "user1" ? `${t("display.user")} 1` : p);
@@ -66,7 +51,7 @@
 
 <Pop only={hoverPreview} {iconSize} width={286}>
   <div class="display">
-    <button aria-label={t("display.brightness")}>
+    <button class:nohl={!opts.highlight} aria-label={t("display.brightness")}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="3.75" />
         <path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.64 5.64l1.06 1.06M17.3 17.3l1.06 1.06M5.64 18.36l1.06-1.06M17.3 6.7l1.06-1.06" />
@@ -172,7 +157,7 @@
     font-size: clamp(11px, calc(var(--i) * 0.36), 14px);
     transition: background 0.15s;
   }
-  .display button:hover {
+  .display button:not(.nohl):hover {
     background: color-mix(in srgb, currentColor 12%, transparent);
   }
   svg {

@@ -33,6 +33,8 @@ export type DisplayOpts = {
   /** The hover popover (off by default; the dock reads it for every widget type). */
   pop: boolean;
   showValue: boolean;
+  /** Highlight pill when the pointer is over the card (off by default). */
+  highlight: boolean;
   /** Scrolling over the card changes the brightness, by this many % per notch... */
   wheel: boolean;
   wheelStep: number;

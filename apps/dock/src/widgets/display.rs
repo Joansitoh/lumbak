@@ -49,6 +49,7 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         hov_pop: 0,
         drag: None,
         lay: Lay::default(),
+        tab: 0,
         view: None,
     }))
 }
@@ -106,6 +107,8 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<Vec<Monitor>>) {
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {
     show_value: bool,
+    /// A pill behind the card while the pointer is over it.
+    highlight: bool,
     wheel: bool,
     /// Fraction of the range per notch.
     step: f32,
@@ -134,6 +137,7 @@ fn parse(opts: &Value) -> Opts {
     let h = o.obj("hover");
     Opts {
         show_value: o.flag("showValue"),
+        highlight: o.flag("highlight"),
         wheel: o.flag("wheel"),
         // An int 1..20 (%).
         step: o.num("wheelStep") / 100.0,
@@ -152,8 +156,8 @@ fn parse(opts: &Value) -> Opts {
     }
 }
 
-// Popover geometry (px, content box): one section per monitor, 12 px + a rule + 12 px between
-// them. A 20 px header (status dot, name, power), then blocks 14 px apart: a slider is an 18 px
+// Popover geometry (px, content box): one monitor at a time; with several, tabs on top (a
+// segmented control like the pickers below, the power button at its end). A 20 px header (status dot, name, power), then blocks 14 px apart: a slider is an 18 px
 // label row (icon, label, value) and a 16 px track; a segmented control is a 16 px caption and a
 // rounded container with 24 px pills (up to 5 a row); HDR is a 22 px row with the switch at the end.
 const POP_W: f32 = 260.0;
@@ -175,6 +179,8 @@ enum Act {
     Drag(Ctl),
     Toggle(Ctl),
     Pick(Ctl, u32),
+    /// Show monitor n (the tabs, when there are several).
+    Tab(usize),
     Power,
 }
 
@@ -186,7 +192,6 @@ enum Kind {
     Caption = 3,
     Chip = 4,
     Switch = 5,
-    Rule = 6,
     Note = 7,
     Power = 8,
     IconBtn = 9,
@@ -233,28 +238,44 @@ impl Lay {
 }
 
 /// The popover's items for these monitors and options.
-fn layout(mons: &[Monitor], o: &Hover, es: bool) -> Lay {
+fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
     let tr = |en: &'static str, sp: &'static str| if es { sp } else { en };
     let mut l = Lay::default();
     let mut y = 0.0;
-    for (i, m) in mons.iter().enumerate() {
-        if i > 0 {
-            y += 12.0;
-            l.add(Kind::Rule, i, 0.0, y, POP_W, 1.0, 0, Act::None);
-            y += 13.0;
-        }
-        let name = match (m.name.is_empty(), m.internal) {
-            (false, _) => m.name.clone(),
-            (true, true) => tr("Built-in display", "Pantalla integrada").to_owned(),
-            (true, false) => format!("{} {}", tr("Display", "Pantalla"), i + 1),
-        };
+    let name = |i: usize, m: &Monitor| match (m.name.is_empty(), m.internal) {
+        (false, _) => m.name.clone(),
+        (true, true) => tr("Built-in display", "Pantalla integrada").to_owned(),
+        (true, false) => format!("{} {}", tr("Display", "Pantalla"), i + 1),
+    };
+    // Several monitors: tabs on top (with the power button at their end), one monitor at a time.
+    let tab = tab.min(mons.len().saturating_sub(1));
+    let multi = mons.len() > 1;
+    for (i, m) in mons.iter().enumerate().filter(|(i, _)| *i == tab) {
         let power = o.power && m.power_off;
-        let si = l.text(name);
-        l.add(Kind::Head, i, 0.0, y, POP_W - if power { 28.0 } else { 0.0 }, HEAD, si, Act::None);
-        if power {
-            l.add(Kind::Power, i, POP_W - HEAD, y, HEAD, HEAD, 0, Act::Power);
+        if multi {
+            let w = POP_W - if power { 28.0 } else { 0.0 };
+            let rows = mons.len().div_ceil(PILLS);
+            let per = mons.len().min(PILLS);
+            let h = rows as f32 * PILL_H + 2.0 * PILL_PAD;
+            l.add(Kind::Seg, i, 0.0, y, w, h, 0, Act::None);
+            let cw = (w - 2.0 * PILL_PAD) / per as f32;
+            for (k, mk) in mons.iter().enumerate() {
+                let si = l.text(name(k, mk));
+                let (cx, cy) = (PILL_PAD + (k % PILLS) as f32 * cw, y + PILL_PAD + (k / PILLS) as f32 * PILL_H);
+                l.add(Kind::Chip, k, cx, cy, cw, PILL_H, si, Act::Tab(k)).flag = k == tab;
+            }
+            if power {
+                l.add(Kind::Power, i, POP_W - HEAD, y + (h - HEAD) / 2.0, HEAD, HEAD, 0, Act::Power);
+            }
+            y += h + GAP;
+        } else {
+            let si = l.text(name(i, m));
+            l.add(Kind::Head, i, 0.0, y, POP_W - if power { 28.0 } else { 0.0 }, HEAD, si, Act::None);
+            if power {
+                l.add(Kind::Power, i, POP_W - HEAD, y, HEAD, HEAD, 0, Act::Power);
+            }
+            y += HEAD + GAP;
         }
-        y += HEAD + GAP;
         let start = l.items.len();
         let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, label: &str, muted: bool, mute: bool| {
             let si = l.text(label.to_owned());
@@ -367,6 +388,8 @@ struct DisplayW {
     /// The slider item being dragged.
     drag: Option<usize>,
     lay: Lay,
+    /// The monitor shown in the popover (tabs, with several).
+    tab: usize,
     view: Option<WData>,
 }
 
@@ -489,10 +512,9 @@ impl Widget for DisplayW {
                     _ => false,
                 }
             }
-            WIn::Wheel(d, _, y) if d != 0 && self.o.hover.wheel => {
+            WIn::Wheel(d, ..) if d != 0 && self.o.hover.wheel => {
                 // The monitor whose section is under the pointer.
-                let Some(m) = self.lay.items.iter().rev().find(|it| it.y <= y).map(|it| it.mon) else { return false };
-                self.wheel(&[m], self.o.step, d)
+                self.wheel(&[self.tab.min(self.mons.len().saturating_sub(1))], self.o.step, d)
             }
             _ => false,
         }
@@ -501,7 +523,9 @@ impl Widget for DisplayW {
 
 impl DisplayW {
     fn relayout(&mut self) {
-        self.lay = layout(&self.mons, &self.o.hover, self.es);
+        self.lay = layout(&self.mons, &self.o.hover, self.es, self.tab);
+        // As tall as the tallest monitor's tab, so the panel (and the tabs) stay put when switching.
+        self.lay.h = (0..self.mons.len()).map(|t| layout(&self.mons, &self.o.hover, self.es, t).h).fold(self.lay.h, f32::max);
     }
 
     /// Re-measure and rebuild the card's view: `.display button` padding 8, gap 6.
@@ -515,7 +539,7 @@ impl DisplayW {
             vx = x;
             x += self.numw;
         }
-        let n = [self.sz, self.fs, self.hov as u8 as f32, vx, lv.map_or(-1.0, |l| l.ratio())];
+        let n = [self.sz, self.fs, (self.hov && self.o.highlight) as u8 as f32, vx, lv.map_or(-1.0, |l| l.ratio())];
         self.view = Some(data(x + 8.0, &[&text], &n));
     }
 
@@ -585,6 +609,15 @@ impl DisplayW {
     /// Item `i` clicked (or dragged, at `x`).
     fn act(&mut self, i: usize, x: f32) -> bool {
         let Some(it) = self.lay.items.get(i).cloned() else { return false };
+        if let Act::Tab(k) = it.act {
+            if k == self.tab {
+                return false;
+            }
+            self.tab = k;
+            self.relayout();
+            self.build();
+            return true;
+        }
         let m = it.mon;
         let Some(mon) = self.mons.get_mut(m) else { return false };
         match it.act {
@@ -615,6 +648,7 @@ impl DisplayW {
                 // A new input may take the monitor away; a new rate re-reads on WM_DISPLAYCHANGE too.
                 self.again = Some(Instant::now() + Duration::from_millis(1500));
             }
+            Act::Tab(_) => return false,
             Act::Power => {
                 self.send(m, Ctl::PowerOff, 4);
                 return false;
@@ -632,7 +666,7 @@ mod tests {
     #[test]
     fn opts() {
         let d = parse(&Value::Null);
-        assert!(d.click && d.show_value && d.wheel && d.wheel_all && d.hover.contrast && d.hover.hdr && !d.hover.preset && !d.hover.power);
+        assert!(d.click && d.show_value && !d.highlight && d.wheel && d.wheel_all && d.hover.contrast && d.hover.hdr && !d.hover.preset && !d.hover.power);
         assert_eq!(d.step, 0.05);
         assert_eq!(parse(&json!({ "hover": 3, "showValue": "x" })), d);
         let o = parse(&json!({ "showValue": false, "wheelStep": 99, "wheelAll": false, "click": "none", "hover": { "preset": true, "input": 0 } }));
@@ -689,21 +723,26 @@ mod tests {
         };
         let bare = Monitor { internal: false, ..Default::default() };
         let h = parse(&json!({ "hover": { "power": true } })).hover;
-        let l = layout(&[full, bare], &h, true);
+        let l = layout(&[full.clone(), bare.clone()], &h, true, 0);
         let kinds: Vec<Kind> = l.items.iter().map(|i| i.kind).collect();
         use Kind::*;
-        assert_eq!(kinds[..9], [Head, Power, Label, Slider, Label, Slider, Label, IconBtn, Slider]);
-        // 4 inputs: two chip rows; 2 rates: one.
-        assert_eq!(l.items.iter().filter(|i| i.kind == Chip).count(), 6);
-        assert_eq!(*kinds.last().unwrap(), Note);
+        // Two monitors: the tabs (a container, a chip each, the power button), then the first one's controls.
+        assert_eq!(kinds[..11], [Seg, Chip, Chip, Power, Label, Slider, Label, Slider, Label, IconBtn, Slider]);
+        // Tabs 2 chips + 4 inputs (two rows) + 2 rates.
+        assert_eq!(l.items.iter().filter(|i| i.kind == Chip).count(), 8);
         assert!(l.s.contains(&"Pantalla 2".to_owned()) && l.s.contains(&"USB-C".to_owned()) && l.s.contains(&"60".to_owned()));
-        // Heights: head 34, 3 sliders of 52, input 66, rates 84, HDR 36, minus the last gap; then rule 25 + head 34 + note 18.
-        let first = 34.0 + 3.0 * 52.0 + 66.0 + 84.0 + 36.0 - 14.0;
-        assert_eq!(l.h, first + 25.0 + 34.0 + 18.0);
+        // Heights: tabs 30 + 14, 3 sliders of 52, input 66, rates 84, HDR 36, minus the last gap.
+        assert_eq!(l.h, 30.0 + 14.0 + 3.0 * 52.0 + 66.0 + 84.0 + 36.0 - 14.0);
         let sw = l.items.iter().find(|i| i.kind == Switch).unwrap();
         assert!(sw.flag && sw.act == Act::Toggle(Ctl::Hdr));
         assert!(l.items.iter().any(|i| i.kind == Chip && i.flag && i.act == Act::Pick(Ctl::Input, 0x0F)));
-        assert!(layout(&[], &h, false).items.is_empty());
+        // The bare one's tab: only the tabs and a note.
+        let l = layout(&[full.clone(), bare], &h, true, 1);
+        assert_eq!(l.items.iter().map(|i| i.kind).collect::<Vec<_>>(), [Seg, Chip, Chip, Note]);
+        assert_eq!(l.h, 30.0 + 14.0 + 18.0);
+        // One monitor: its header, no tabs.
+        assert_eq!(layout(&[full], &h, true, 0).items[0].kind, Head);
+        assert!(layout(&[], &h, false, 0).items.is_empty());
         assert!((slider_value(30.0 + 7.0 + 50.0, 30.0, 30.0 + 114.0) - 0.5).abs() < 1e-6);
     }
 }

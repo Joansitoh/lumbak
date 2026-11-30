@@ -10,6 +10,7 @@
 
 <Group title={t("display.card")}>
   <Row label={t("display.showValue")}><Switch bind:checked={opts.showValue} /></Row>
+  <Row label={t("display.highlight")}><Switch bind:checked={opts.highlight} /></Row>
 </Group>
 
 <Group title={t("display.actions")}>

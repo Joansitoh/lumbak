@@ -370,11 +370,12 @@ impl Tray {
                 let old = self.items.iter().find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
                 // Drawn 1:1 at the sizes they are shown at (resample.rs), for `scale`.
                 let k = self.scale;
-                let aspect = (r.icon.w as f32 / r.icon.h.max(1) as f32).clamp(1.0, 2.2);
+                let (cpx, cw, ch) = centred(&r.icon);
+                let aspect = (cw as f32 / ch.max(1) as f32).clamp(1.0, 3.0);
                 let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
                     let at = |size: f32| {
                         let px = (size * k).round() as u32;
-                        Image::from_rgba8(crate::platform::resample::resize(&r.icon.px, r.icon.w, r.icon.h, (px as f32 * aspect).round() as u32, px))
+                        Image::from_rgba8(crate::platform::resample::resize(&cpx, cw, ch, (px as f32 * aspect).round() as u32, px))
                     };
                     (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
@@ -1122,6 +1123,21 @@ fn chevron(down: bool, k: f32) -> Image {
 static CLICKED: AtomicBool = AtomicBool::new(false);
 static CLICK_X: AtomicI32 = AtomicI32::new(0);
 static CLICK_Y: AtomicI32 = AtomicI32::new(0);
+/// The icon with its transparent columns trimmed off both sides and the content centred (width
+/// kept at least its height): an icon with a margin on one side leaves a gap beside its slot.
+fn centred(i: &core::Rgba) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (i.w as usize, i.h as usize);
+    let lit = |x: usize| (0..h).any(|y| i.px[(y * w + x) * 4 + 3] > 12);
+    let (Some(l), Some(r)) = ((0..w).find(|&x| lit(x)), (0..w).rev().find(|&x| lit(x))) else { return (i.px.to_vec(), i.w, i.h) };
+    let cw = (r - l + 1).max(h);
+    let off = (cw - (r - l + 1)) / 2;
+    let mut out = vec![0u8; cw * h * 4];
+    for y in 0..h {
+        out[(y * cw + off) * 4..][..(r - l + 1) * 4].copy_from_slice(&i.px[(y * w + l) * 4..][..(r - l + 1) * 4]);
+    }
+    (out, cw as u32, i.h)
+}
+
 static HOOK: AtomicIsize = AtomicIsize::new(0);
 
 unsafe extern "system" fn on_mouse(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {

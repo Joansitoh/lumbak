@@ -10,7 +10,7 @@ use crate::shell::taskbar::explorer_tray;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
+use windows::Win32::Graphics::Gdi::{DeleteObject, GetMonitorInfoW, HGDIOBJ, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetForegroundWindow, GetWindowLongPtrW, GWL_EXSTYLE, DefWindowProcW, DestroyWindow, GetCursorPos,
     GetIconInfo, GetWindowThreadProcessId, HICON, HWND_BOTTOM, HWND_BROADCAST, HWND_NOTOPMOST, HWND_TOPMOST, ICONINFO,
     IsWindow, PostMessageW, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageTimeoutW, SetWindowPos,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE, SendMessageTimeoutW, SetWindowPos,
     WM_CONTEXTMENU, WM_COPYDATA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, EVENT_OBJECT_REORDER, WINEVENT_OUTOFCONTEXT, HWND_MESSAGE, SetParent,
 };
@@ -108,6 +108,8 @@ impl Icon {
 
 static ICONS: Mutex<Vec<Icon>> = Mutex::new(Vec::new());
 static OURS: Mutex<isize> = Mutex::new(0);
+/// Our `TrayNotifyWnd` (child of our Shell_TrayWnd): apps find the tray's rect through it.
+static NOTIFY: AtomicIsize = AtomicIsize::new(0);
 static HOOK: AtomicIsize = AtomicIsize::new(0);
 
 /// Sign-extend a 32-bit handle from the wire format.
@@ -217,6 +219,13 @@ pub fn start() {
             return;
         };
         *OURS.lock().unwrap() = h.0 as isize;
+        // Apps that place their menu by the taskbar / tray (FindWindow Shell_TrayWnd, then its
+        // TrayNotifyWnd, GetWindowRect) got an empty rect from us: menu in a screen corner.
+        let child = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: w!("TrayNotifyWnd"), ..Default::default() };
+        RegisterClassExW(&child);
+        if let Ok(c) = CreateWindowExW(Default::default(), w!("TrayNotifyWnd"), w!(""), WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, Some(h), None, Some(inst.into()), None) {
+            NOTIFY.store(c.0 as isize, Ordering::Relaxed);
+        }
         crate::shell::taskband::start(h);
         let created = RegisterWindowMessageW(w!("TaskbarCreated"));
         _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
@@ -361,6 +370,7 @@ pub fn tray_click(key: &str, button: Click) {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         _ = AllowSetForegroundWindow(pid);
     }
+    place_near(pt);
     // The dock never takes focus, so the allowance above is void (only the foreground process
     // may grant it). Without the foreground, an app's tray menu can't close when you click
     // elsewhere.
@@ -395,6 +405,27 @@ pub fn tray_click(key: &str, button: Click) {
             if i.version >= 4 {
                 send(NIN_SELECT);
             }
+        }
+    }
+}
+
+/// Give our Shell_TrayWnd a believable rect for a click at `pt`: a strip across that monitor
+/// as tall as a taskbar, around the pointer, and its TrayNotifyWnd as the icon under it.
+fn place_near(pt: POINT) {
+    let (h, c) = (*OURS.lock().unwrap(), NOTIFY.load(Ordering::Relaxed));
+    if h == 0 {
+        return;
+    }
+    unsafe {
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return;
+        }
+        let m = mi.rcMonitor;
+        let top = (pt.y - 24).clamp(m.top, (m.bottom - 48).max(m.top));
+        let _ = SetWindowPos(HWND(h as _), None, m.left, top, m.right - m.left, 48, SWP_NOZORDER | SWP_NOACTIVATE);
+        if c != 0 {
+            let _ = SetWindowPos(HWND(c as _), None, (pt.x - 12 - m.left).max(0), pt.y - 12 - top, 24, 24, SWP_NOZORDER | SWP_NOACTIVATE);
         }
     }
 }

@@ -127,6 +127,16 @@ fn digits(text: &str, x: f32, y: f32, ox: f32, oy: f32, k: f32) -> bool {
 
 /// `mode`: 0 the battery alone, 1 the percentage inside it, 2 beside it.
 pub fn battery_icon(pct: u8, plugged: bool, mode: u8) -> Rgba {
+    crop(battery_full(pct, plugged, mode), 5, 27)
+}
+
+/// Rows `t..b` of `i`: the battery is 14 rows in a 32 tall canvas, so it shows tiny at the tray's icon height.
+fn crop(i: Rgba, t: usize, b: usize) -> Rgba {
+    let w = i.w as usize;
+    Rgba { w: i.w, h: (b - t) as u32, px: Arc::new(i.px[t * w * 4..b * w * 4].to_vec()) }
+}
+
+fn battery_full(pct: u8, plugged: bool, mode: u8) -> Rgba {
     let fill = if plugged { [111, 224, 127] } else if pct <= 20 { [255, 90, 90] } else { WHITE };
     let text = if mode == 0 { String::new() } else { pct.min(99).to_string() };
     let bw = 18.0 * pct.max(4) as f32 / 100.0;

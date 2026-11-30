@@ -1,5 +1,6 @@
 {
   "showValue": { "type": "bool", "default": true },
+  "highlight": { "type": "bool", "default": false },
   "click": { "type": "enum", "default": "settings", "values": ["settings", "none"] },
   "wheel": { "type": "bool", "default": true },
   "wheelAll": { "type": "bool", "default": true },
