@@ -405,6 +405,25 @@ pub fn app_icon(app: String) -> Option<String> {
     cache.entry(app.clone()).or_insert_with(|| icon_png(&app)).clone()
 }
 
+type SrcIcon = Option<std::sync::Arc<(u32, u32, Vec<u8>)>>;
+static SRC_ICONS: Mutex<Option<HashMap<String, SrcIcon>>> = Mutex::new(None);
+
+/// 64 px RGBA icon of a media session's source (its AUMID: `shell:AppsFolder\<id>`, else an exe
+/// path / a file name on PATH). Cached per id. Blocks (shell): not on a UI thread.
+pub fn source_icon(aumid: &str) -> SrcIcon {
+    if let Some(c) = SRC_ICONS.lock().unwrap().get_or_insert_with(HashMap::new).get(aumid) {
+        return c.clone();
+    }
+    unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let on_path = || std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(aumid)).find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned());
+    let icon = icon_rgba(&format!("shell:AppsFolder\\{aumid}"), 64)
+        .or_else(|| icon_rgba(aumid, 64))
+        .or_else(|| icon_rgba(&on_path()?, 64))
+        .map(std::sync::Arc::new);
+    SRC_ICONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(aumid.to_string(), icon.clone());
+    icon
+}
+
 fn icon_png(app: &str) -> Option<String> {
     unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let (w, h, px) = icon_rgba(app, 64)?;

@@ -17,6 +17,13 @@
   let m = $state<MediaNow | null>(null);
   // Settings' hover tab with nothing playing: a sample track so the layout can still be seen.
   const SAMPLE: MediaNow = { title: "Song title", artist: "Artist", album: "Album", app: "Spotify", playing: true, cover: null, position: 83, duration: 215 };
+  // No cover (browsers): the source app's icon on a soft tile, as the dock does.
+  let srcIcon = $state<{ id: string; src: string } | null>(null);
+  $effect(() => {
+    const id = m?.source;
+    if (!id || m?.cover) return;
+    if (srcIcon?.id !== id) invoke<string | null>("app_icon", { app: `shell:AppsFolder\${id}` }).then((src) => (srcIcon = src ? { id, src } : null), () => {});
+  });
   const pm = $derived(m ?? (hoverPreview ? SAMPLE : null));
   let at = 0; // when m.position was right
   const set = (v: MediaNow | null) => ((m = v), (at = performance.now()));
@@ -101,6 +108,10 @@
     {#key m?.cover}
       {#if m?.cover}
         <img src={m.cover} alt="" transition:fade={{ duration: 300 }} />
+      {:else if srcIcon && srcIcon.id === m?.source}
+        <span class="note tile" transition:fade={{ duration: 300 }}>
+          <img class="app" src={srcIcon.src} alt="" style:width="{size * 0.62}px" style:height="{size * 0.62}px" />
+        </span>
       {:else}
         <span class="note" transition:fade={{ duration: 300 }}>
           <svg viewBox="0 0 24 24" width={size * 0.5} height={size * 0.5} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5.5l11-2V16" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></svg>
@@ -280,6 +291,14 @@
   .note {
     display: grid;
     place-items: center;
+  }
+  .tile {
+    width: 100%;
+    height: 100%;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .tile .app {
+    object-fit: contain;
   }
   .info {
     display: grid;

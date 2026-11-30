@@ -24,6 +24,8 @@ pub struct MediaNow {
     pub artist: String,
     pub album: String,
     pub app: String,
+    /// The session's AppUserModelId (what `shell::apps::source_icon` resolves).
+    pub source: String,
     pub playing: bool,
     pub cover: Option<String>,
     pub position: Option<f64>,
@@ -97,11 +99,13 @@ fn now() -> windows::core::Result<MediaNow> {
             c
         }
     };
+    let source = s.SourceAppUserModelId()?.to_string();
     Ok(MediaNow {
         title,
         artist,
         album: p.AlbumTitle()?.to_string(),
-        app: app_name(&s.SourceAppUserModelId()?.to_string()),
+        app: app_name(&source),
+        source,
         playing,
         cover,
         position,

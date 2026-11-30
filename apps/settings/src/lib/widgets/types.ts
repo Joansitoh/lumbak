@@ -89,6 +89,7 @@ export type MediaNow = {
   artist: string;
   album: string;
   app: string; // e.g. "Spotify"
+  source?: string; // the session's AppUserModelId (its icon stands in for a missing cover)
   playing: boolean;
   /** data: URL of the cover, or null. */
   cover: string | null;

@@ -30,6 +30,8 @@ pub(super) enum Kind {
     /// Corner radius in logical px, the hover card's cover (else the card's).
     Cover(f32, bool),
     Backdrop,
+    /// The source app's icon on a tinted rounded square: corner radius (logical px), tint opacity.
+    Source(f32, f32),
     Note,
     Track,
     Arc,

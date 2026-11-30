@@ -18,9 +18,9 @@ mod opts;
 mod raster;
 
 use opts::{Place, Style, Col, Click, HPlace, Layout, Viz, Hover, Opts, parse, cover_like, vplace};
-use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover};
+use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover, vivid};
 #[cfg(test)]
-use {opts::Format, raster::vivid};
+use opts::Format;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
 use crate::platform::Button;
@@ -54,6 +54,9 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         gen_: 0,
         job: None,
         covers: Inbox::new(),
+        src_icon: None,
+        src_id: String::new(),
+        icons: Inbox::new(),
         first: Inbox::new(),
         got_event: false,
         lay: CardLay::default(),
@@ -173,6 +176,11 @@ struct Media {
     /// Last cover job asked: (generation, sizes).
     job: Option<(u64, (u32, u32))>,
     covers: Inbox<CoverRes>,
+    /// The session source's app icon (shown when there is no cover), its tint, the id it is for
+    /// and the worker's answer.
+    src_icon: Option<(Arc<(u32, u32, Vec<u8>)>, [u8; 3])>,
+    src_id: String,
+    icons: Inbox<(String, Option<Arc<(u32, u32, Vec<u8>)>>)>,
     first: Inbox<Option<MediaNow>>,
     got_event: bool,
     lay: CardLay,
@@ -241,7 +249,7 @@ impl Widget for Media {
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        [self.tick_due, self.vz[0].decay_due, self.vz[1].decay_due, self.covers.due(), self.first.due()].into_iter().flatten().min()
+        [self.tick_due, self.vz[0].decay_due, self.vz[1].decay_due, self.covers.due(), self.icons.due(), self.first.due()].into_iter().flatten().min()
     }
 
     fn on_wake(&mut self) -> bool {
@@ -257,6 +265,17 @@ impl Widget for Media {
         {
             self.job = Some((r.gen_, r.px));
             self.cover = r.c;
+            self.dirty();
+            changed = true;
+        }
+        if let Some((id, ic)) = self.icons.take()
+            && id == self.src_id
+        {
+            self.src_icon = ic.map(|i| {
+                let opaque: Vec<u8> = i.2.chunks_exact(4).filter(|p| p[3] > 128).flatten().copied().collect();
+                let tint = if opaque.is_empty() { WHITE } else { vivid(&opaque) };
+                (i, tint)
+            });
             self.dirty();
             changed = true;
         }
@@ -378,6 +397,15 @@ impl Media {
             self.cover = None;
             self.job = None;
             self.gen_ += 1;
+        }
+        let src = m.as_ref().map(|m| m.source.clone()).unwrap_or_default();
+        if src != self.src_id {
+            self.src_id = src.clone();
+            self.src_icon = None;
+            if !src.is_empty() {
+                let inbox = self.icons.clone();
+                std::thread::spawn(move || inbox.put((src.clone(), lumbak_core::shell::apps::source_icon(&src))));
+            }
         }
         self.base = m.as_ref().and_then(|m| m.position).unwrap_or(0.0);
         self.at = Instant::now();
@@ -769,6 +797,24 @@ impl Media {
                     cv.over(x, y, [p[0], p[1], p[2]], p[3] as f32 / 255.0 * cov);
                 }
             }
+            Kind::Source(shape_r, a) => {
+                let Some((ic, tint)) = &self.src_icon else { return };
+                let r = shape_r * k;
+                for y in 0..cv.h as i32 {
+                    for x in 0..cv.w as i32 {
+                        let cov = (0.5 - sd_rrect(x as f32 + 0.5, y as f32 + 0.5, w / 2.0, h / 2.0, w / 2.0, h / 2.0, r, r)).clamp(0.0, 1.0);
+                        cv.over(x, y, *tint, a * cov);
+                    }
+                }
+                // Centred, not stretched: the icon's longer side fills 62 % of the square.
+                let f = 0.62 * w.min(h) / ic.0.max(ic.1) as f32;
+                let (iw, ih) = (((ic.0 as f32 * f).round() as u32).max(1), ((ic.1 as f32 * f).round() as u32).max(1));
+                let img = resample::resize(&ic.2, ic.0, ic.1, iw, ih);
+                let (ox, oy) = ((cv.w as u32).saturating_sub(iw) / 2, (cv.h as u32).saturating_sub(ih) / 2);
+                for (j, p) in img.as_bytes().chunks_exact(4).enumerate() {
+                    cv.over((ox + j as u32 % iw) as i32, (oy + j as u32 / iw) as i32, [p[0], p[1], p[2]], p[3] as f32 / 255.0);
+                }
+            }
             Kind::Backdrop => {
                 let Some(c) = &self.cover else { return };
                 let big = resample::resize(c.tiny.as_bytes(), c.tiny.width(), c.tiny.height(), cv.w as u32, cv.h as u32);
@@ -861,6 +907,8 @@ impl Media {
             }
             if self.cover.is_some() {
                 specs.push(Spec { kind: Kind::Cover(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }, false), r: ir, tint: Tint::None, op: 1.0 });
+            } else if self.src_icon.is_some() {
+                specs.push(Spec { kind: Kind::Source(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }, 0.22), r: ir, tint: Tint::None, op: 1.0 });
             } else {
                 let s = (a.w * 0.5).round();
                 specs.push(Spec { kind: Kind::Note, r: R { x: a.x + (a.w - s) / 2.0, y: a.y + (a.h - s) / 2.0, w: s, h: s }, tint: Tint::Fg, op: 1.0 });
@@ -916,6 +964,8 @@ impl Media {
             let rad = h.cover_radius.min(r.w / 2.0);
             if self.cover.is_some() {
                 specs.push(Spec { kind: Kind::Cover(rad, true), r, tint: Tint::None, op: 1.0 });
+            } else if self.src_icon.is_some() {
+                specs.push(Spec { kind: Kind::Source(rad, 0.3), r, tint: Tint::None, op: 1.0 });
             } else {
                 let s = (r.w * 0.5).round();
                 specs.push(Spec { kind: Kind::Note, r: R { x: r.x + (r.w - s) / 2.0, y: r.y + (r.h - s) / 2.0, w: s, h: s }, tint: Tint::White, op: 1.0 });
