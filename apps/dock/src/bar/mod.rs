@@ -2,4 +2,6 @@
 //! the glass behind the bubbles.
 pub mod dock;
 pub mod glass;
+mod layout;
 pub mod magnify;
+mod monitors;

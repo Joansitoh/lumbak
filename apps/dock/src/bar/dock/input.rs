@@ -1,0 +1,216 @@
+//! A dock's pointer input: `on_msg` (also forwarded to Slint) and the hit tests behind it.
+use super::*;
+use crate::platform::Msg;
+use slint::LogicalPosition;
+
+impl Dock {
+    /// App tile under logical x: the nearest one, so the gap between two tiles belongs to them
+    /// (magnified tiles spread apart; a "no tile" there would flicker the label). Beyond the
+    /// row's ends, or across the wide gap to a split-off bubble, there is none.
+    pub(super) fn tile_at(&self, x: f32) -> Option<usize> {
+        // Not over the in-row tray (it sits within reach of the last tile).
+        let tx = self.tray_x + self.tray_dx;
+        if self.tray_w > 0.0 && x >= tx - TRAY_GAP / 2.0 && x < tx + self.tray_w {
+            return None;
+        }
+        let reach = GAP / 2.0 + 5.0 + self.tile / 2.0;
+        (0..self.tiles.row_count())
+            .map(|i| {
+                let t = self.tiles.row_data(i).unwrap();
+                (i, (t.x - x).max(x - t.x - t.size).max(0.0))
+            })
+            .filter(|&(_, d)| d < reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// P6: a right click at logical (x, y): on a tile itself (not just near it, as `tile_at`
+    /// counts for hovering), else on a bubble's background.
+    pub(super) fn menu_at(&self, x: f32, y: f32) -> Option<MenuAt> {
+        let on = |i: usize| self.tiles.row_data(i).is_some_and(|t| x >= t.x - GAP && x < t.x + t.size + GAP);
+        match self.tile_at(x).filter(|&i| on(i)) {
+            Some(0) => Some(MenuAt::Start),
+            Some(i) => Some(MenuAt::App(i - 1)),
+            None => ((x >= self.group.0 && x < self.group.1 && y >= self.bar_y && y < self.bar_y + self.bar_h) || (y >= self.strip.0 && y < self.strip.1))
+                .then_some(MenuAt::Bar),
+        }
+    }
+
+    /// Logical y is beyond the bar's hover zone with nothing rising out of it (no magnifier) and
+    /// no drag holding the pointer.
+    pub(super) fn off_bar(&self, y: f32) -> bool {
+        self.max_scale <= 1.0
+            && self.ts.drag.is_none()
+            && !self.tray_grab
+            && if self.top { y >= self.bar_y + self.bar_h + EDGE_GAP } else { y < self.bar_y - EDGE_GAP }
+    }
+
+    /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
+    pub(super) fn tray_hit(&self, x: f32, y: f32) -> bool {
+        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
+    }
+
+    /// Logical x is on the "show desktop" strip.
+    pub(super) fn on_sd(&self, x: f32) -> bool {
+        self.sd_w > 0.0 && x >= self.win_w - self.sd_w
+    }
+
+    /// P5: the widget card under logical (x, y) (its box over the bar).
+    pub(super) fn widget_at(&self, x: f32, y: f32) -> Option<usize> {
+        if y < self.bar_y || y >= self.bar_y + self.bar_h {
+            return None;
+        }
+        (0..self.wbox.len()).find(|&i| {
+            let (bx, bw) = self.wx(i);
+            bw > 0.0 && x >= bx && x < bx + bw
+        })
+    }
+
+    /// P5: `make(x, y)` with (x, y) relative to widget `i`'s content box.
+    pub(super) fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
+        let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
+        Action::Widget(i, make(x - bx, y - self.bar_y))
+    }
+
+    /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
+    pub(super) fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
+        let p = self.layer.pos;
+        Action::Tray(TrayIn { what, x: lx - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
+    }
+
+    /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
+    pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
+        let k = self.mon.scale;
+        let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
+        match m {
+            // Without the magnifier only the bar is the dock (dock.slint's hit area): the name
+            // label drawn above it takes the pointer, but as if it weren't there.
+            Msg::Move(x, y) if self.off_bar(at(x, y).y) => return self.on_msg(Msg::Leave),
+            Msg::Down(_, x, y) if self.off_bar(at(x, y).y) => {}
+            Msg::Move(x, y) => {
+                self.layer.forward(m, k);
+                let (px, py) = (at(x, y).x, at(x, y).y);
+                if self.pointer.is_none() {
+                    self.layer.raise(); // the label above the bar must not end up under a window
+                }
+                self.pointer = Some((px, py));
+                self.moving = true;
+                let sd = self.on_sd(px);
+                if sd != self.sd_hot {
+                    self.sd_hot = sd;
+                    self.ui.set_sd_hot(sd);
+                }
+                // Dragging an app tile: its slot is the nearest one; no hover changes meanwhile.
+                if let Some(id) = self.ts.drag_to(px) {
+                    let from = self.ts.row_of(id)?;
+                    let n = self.tiles.row_count();
+                    let row_x = self.row_cx - self.row_w / 2.0;
+                    let to = ((px - row_x - PAD - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
+                    return (to != from).then_some(Action::Reorder(from - 1, to - 1));
+                }
+                let t = self.tile_at(px);
+                if t != self.hovered {
+                    self.hovered = t;
+                    self.no_label = false;
+                    return Some(Action::Hover(t.and_then(|t| t.checked_sub(1))));
+                }
+                // P5: on a widget card, or just off one.
+                let w = self.widget_at(px, py);
+                if w.is_some() || self.whov.is_some() {
+                    if w != self.whov {
+                        self.whov = w;
+                        self.ui.set_whot(w.map_or(-1, |w| w as i32));
+                    }
+                    return Some(self.widget_action(w, px, py, WIn::Move));
+                }
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if self.tray_hit(lx, ly) || self.tray_in {
+                    self.tray_in = self.tray_hit(lx, ly);
+                    return Some(self.tray_action(if self.tray_in { TrayWhat::Move } else { TrayWhat::Out }, lx, x, y));
+                }
+            }
+            Msg::Leave => {
+                self.layer.forward(m, k);
+                self.pointer = None;
+                self.moving = true;
+                if std::mem::take(&mut self.sd_hot) {
+                    self.ui.set_sd_hot(false);
+                }
+                if self.whov.take().is_some() {
+                    self.ui.set_whot(-1);
+                    return Some(Action::Widget(None, WIn::Leave));
+                }
+                self.no_label = false;
+                if self.hovered.take().is_some() {
+                    return Some(Action::Hover(None));
+                }
+                if std::mem::take(&mut self.tray_in) {
+                    return Some(self.tray_action(TrayWhat::Out, 0.0, 0, 0));
+                }
+            }
+            Msg::Down(b, x, y) => {
+                self.layer.forward(m, k);
+                if self.tray_hit(at(x, y).x, at(x, y).y) {
+                    return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
+                }
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if let Some(w) = self.widget_at(lx, ly) {
+                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Down(b, x, y)));
+                }
+                if b == Button::Left
+                    && let Some(t) = self.tile_at(at(x, y).x)
+                {
+                    self.ts.press(t, at(x, y).x);
+                }
+            }
+            Msg::Up(b, x, y) => {
+                self.layer.forward(m, k);
+                if b == Button::Left && self.ts.drag.is_none() && self.on_sd(at(x, y).x) {
+                    self.ts.release(None);
+                    return Some(Action::ShowDesktop);
+                }
+                if self.tray_hit(at(x, y).x, at(x, y).y) {
+                    return Some(self.tray_action(TrayWhat::Up(b), at(x, y).x, x, y));
+                }
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if self.ts.drag.is_none()
+                    && let Some(w) = self.widget_at(lx, ly)
+                {
+                    self.ts.release(None); // a press that began on a tile ends here: no click
+                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Up(b, x, y)));
+                }
+                let t = self.tile_at(at(x, y).x);
+                match b {
+                    Button::Left => {
+                        return match self.ts.release(t)? {
+                            true => {
+                                self.moving = true;
+                                Some(Action::Drop)
+                            }
+                            false => Some(if t? == 0 { Action::Start } else { Action::Click(t? - 1) }),
+                        };
+                    }
+                    Button::Right => {
+                        // The menu opens over the tile: its name label would sit under it.
+                        self.no_label = true;
+                        self.moving = true;
+                        return self.menu_at(lx, ly).map(Action::Menu); // P6
+                    }
+                    Button::Middle => {}
+                }
+            }
+            Msg::Wheel(d, x, y) => {
+                self.layer.forward(m, k);
+                let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if let Some(w) = self.widget_at(lx, ly) {
+                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Wheel(d, x, y)));
+                }
+                if self.tray_hit(lx, ly) {
+                    return Some(self.tray_action(TrayWhat::Wheel(d), lx, x, y));
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+}

@@ -1,28 +1,26 @@
 //! One dock per monitor: its layered window and `DockUi`, the geometry (same numbers as
 //! +page.svelte / lib.rs), the appbar strip it reserves, the pointer and the magnifier animation.
 //! It only reports what the user did ([`Action`]); app.rs decides what that means.
+mod input; // on_msg and the hit tests
+
+pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
+pub use super::monitors::{Monitor, monitors};
+use super::layout::{BUBBLE_GAP, Slide, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
-use crate::platform::{Button, Layered, Msg};
+use crate::platform::{Button, Layered};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
 use crate::ui::{Bubble, DockUi, Tile, WPos};
 use crate::widgets::{Anchor, WIn, WLay};
 use lumbak_core::settings::{Glass, Place, Position, Settings};
 use lumbak_core::shell::{apps, taskbar};
-use slint::{Color, ComponentHandle, LogicalPosition, Model, VecModel};
+use slint::{Color, ComponentHandle, Model, VecModel};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, SIZE};
-use windows::Win32::Graphics::Gdi::{
-    DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-    MONITORINFOEXW,
-};
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
-use windows::core::{BOOL, PCWSTR};
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 
 /// Gap between the bar and the screen edge (logical px). Also an approach zone.
 pub const EDGE_GAP: f32 = 10.0;
@@ -39,8 +37,6 @@ pub fn vpad(s: &Settings) -> f32 {
 
 /// The "show desktop" strip at an attached bar's right end (Windows 7: 15 px).
 const SD_W: f32 = 15.0;
-/// Space between bubbles.
-const BUBBLE_GAP: f32 = 8.0;
 /// Bubbles glide to a new order or width this long.
 const SLIDE: Duration = Duration::from_millis(240);
 /// P5: a widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
@@ -50,156 +46,10 @@ const WPAD: f32 = 4.0;
 const TRAY_WPAD: f32 = 6.0;
 const WSEP: f32 = GAP + 13.0 + GAP;
 
-/// A bubble: the main bar plus whatever the user split off (src/routes/+page.svelte `bubbles`).
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Seg {
-    Start,
-    Main,
-    Tray,
-    /// P5: widget card n of the dock's `cards`.
-    Card(usize),
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Shape {
-    Pill,
-    Full,
-    Spread,
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Placed {
-    pub seg: Seg,
-    pub x: f32,
-    pub w: f32,
-}
-
-/// The bubbles gliding from where they were to `target`. A bubble that splits off comes out of
-/// the main bar's end (a new widget card grows from its middle); one that goes away (`gone`, its
-/// start and end) sinks back into the main bar. `tray_x`: where the tray icons were, so they glide
-/// between the row and their own bubble too.
-struct Slide {
-    from: Vec<Placed>,
-    gone: Vec<(Placed, Placed)>,
-    /// Set when the tray moves between the row and its own bubble.
-    tray_x: Option<f32>,
-    t0: Instant,
-}
-
-/// Where a bubble that appears or disappears starts or ends, next to main bar `m`.
-fn tucked(p: &Placed, m: &Placed) -> Placed {
-    let x = match p.seg {
-        Seg::Card(_) => return Placed { seg: p.seg, x: p.x + p.w / 2.0, w: 0.0 },
-        _ if p.x + p.w / 2.0 > m.x + m.w / 2.0 => m.x + m.w - p.w,
-        _ => m.x,
-    };
-    Placed { seg: p.seg, x, w: p.w }
-}
-
-/// The `present` bubble keys ("main", "start", "tray", "w:<id>" / "g:<group>") in the user's
-/// `bubbleOrder`, as indices into `present`; new ones: Start on the left, each new widget card
-/// right after the bar (+page.svelte `bubbles`), the rest at the end.
-pub fn bubble_order(saved: &[String], present: &[&str]) -> Vec<usize> {
-    let mut out: Vec<usize> = Vec::new();
-    for k in saved {
-        if let Some(i) = present.iter().position(|p| p == k)
-            && !out.contains(&i)
-        {
-            out.push(i);
-        }
-    }
-    for (i, k) in present.iter().enumerate() {
-        if out.contains(&i) {
-            continue;
-        }
-        if *k == "start" {
-            out.insert(0, i);
-        } else if k.starts_with("w:") || k.starts_with("g:") {
-            out.insert(out.iter().position(|&j| present[j] == "main").map_or(out.len(), |m| m + 1), i);
-        } else {
-            out.push(i);
-        }
-    }
-    out
-}
-
-/// x and width of each bubble (`items`: segment and its pill width, `Main` among them).
-/// Pill: all together, centred. Full: edge to edge, the main bar takes what the others leave.
-/// Spread: side bubbles at the screen edges, the main bar at the exact centre unless a neighbour
-/// is in the way (then right next to it).
-pub fn place(win_w: f32, shape: Shape, items: &[(Seg, f32)]) -> Vec<Placed> {
-    let mut w: Vec<f32> = items.iter().map(|i| i.1).collect();
-    let mi = items.iter().position(|i| i.0 == Seg::Main).unwrap_or(0);
-    let gaps = BUBBLE_GAP * items.len().saturating_sub(1) as f32;
-    let mut x = vec![0.0; items.len()];
-    match shape {
-        Shape::Pill | Shape::Full => {
-            if shape == Shape::Full {
-                w[mi] = (win_w - 2.0 * EDGE_GAP - gaps - (w.iter().sum::<f32>() - w[mi])).max(w[mi]);
-            }
-            let mut at = if shape == Shape::Full { EDGE_GAP } else { (win_w - w.iter().sum::<f32>() - gaps) / 2.0 };
-            for (x, w) in x.iter_mut().zip(&w) {
-                *x = at;
-                at += w + BUBBLE_GAP;
-            }
-        }
-        Shape::Spread => {
-            let mut at = EDGE_GAP;
-            for i in 0..mi {
-                x[i] = at;
-                at += w[i] + BUBBLE_GAP;
-            }
-            let lo = at;
-            let mut at = win_w - EDGE_GAP;
-            for i in (mi + 1..w.len()).rev() {
-                at -= w[i];
-                x[i] = at;
-                at -= BUBBLE_GAP;
-            }
-            let hi = at - w[mi];
-            x[mi] = ((win_w - w[mi]) / 2.0).max(lo).min(hi.max(lo));
-        }
-    }
-    items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
-}
 /// Space between the last app tile and the tray row (P4).
 const TRAY_GAP: f32 = 10.0;
 /// Height of the tray row's slots (P4).
 pub const TRAY_H: f32 = 32.0;
-
-#[derive(Clone, Debug)]
-pub struct Monitor {
-    /// Physical px, virtual-screen coords.
-    pub rect: RECT,
-    /// "main" for the primary, "dock:<x>:<y>" for the others (the Tauri window labels): stable
-    /// name for per-monitor state and for `system_watch`-style subscriptions.
-    pub key: String,
-    pub scale: f32,
-    pub hz: u32,
-}
-
-pub fn monitors() -> Vec<Monitor> {
-    unsafe extern "system" fn each(h: HMONITOR, _: HDC, _: *mut RECT, out: LPARAM) -> BOOL {
-        unsafe { (*(out.0 as *mut Vec<HMONITOR>)).push(h) };
-        true.into()
-    }
-    let mut hs: Vec<HMONITOR> = Vec::new();
-    unsafe { _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&mut hs as *mut _ as isize)) };
-    hs.into_iter()
-        .filter_map(|h| unsafe {
-            let mut mi = MONITORINFOEXW { monitorInfo: MONITORINFO { cbSize: size_of::<MONITORINFOEXW>() as u32, ..Default::default() }, ..Default::default() };
-            GetMonitorInfoW(h, &mut mi as *mut _ as *mut MONITORINFO).ok().ok()?;
-            let (mut dx, mut dy) = (96, 96);
-            _ = GetDpiForMonitor(h, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
-            let mut dm = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
-            _ = EnumDisplaySettingsW(PCWSTR(mi.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut dm);
-            let r = mi.monitorInfo.rcMonitor;
-            let primary = mi.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0;
-            let key = if primary { "main".into() } else { format!("dock:{}:{}", r.left, r.top) };
-            Some(Monitor { rect: r, key, scale: dx as f32 / 96.0, hz: dm.dmDisplayFrequency.max(60) })
-        })
-        .collect()
-}
 
 /// What the user did on a dock, for app.rs.
 pub enum Action {
@@ -934,38 +784,6 @@ impl Dock {
         }
     }
 
-    /// App tile under logical x: the nearest one, so the gap between two tiles belongs to them
-    /// (magnified tiles spread apart; a "no tile" there would flicker the label). Beyond the
-    /// row's ends, or across the wide gap to a split-off bubble, there is none.
-    fn tile_at(&self, x: f32) -> Option<usize> {
-        // Not over the in-row tray (it sits within reach of the last tile).
-        let tx = self.tray_x + self.tray_dx;
-        if self.tray_w > 0.0 && x >= tx - TRAY_GAP / 2.0 && x < tx + self.tray_w {
-            return None;
-        }
-        let reach = GAP / 2.0 + 5.0 + self.tile / 2.0;
-        (0..self.tiles.row_count())
-            .map(|i| {
-                let t = self.tiles.row_data(i).unwrap();
-                (i, (t.x - x).max(x - t.x - t.size).max(0.0))
-            })
-            .filter(|&(_, d)| d < reach)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
-    }
-
-    /// P6: a right click at logical (x, y): on a tile itself (not just near it, as `tile_at`
-    /// counts for hovering), else on a bubble's background.
-    fn menu_at(&self, x: f32, y: f32) -> Option<MenuAt> {
-        let on = |i: usize| self.tiles.row_data(i).is_some_and(|t| x >= t.x - GAP && x < t.x + t.size + GAP);
-        match self.tile_at(x).filter(|&i| on(i)) {
-            Some(0) => Some(MenuAt::Start),
-            Some(i) => Some(MenuAt::App(i - 1)),
-            None => ((x >= self.group.0 && x < self.group.1 && y >= self.bar_y && y < self.bar_y + self.bar_h) || (y >= self.strip.0 && y < self.strip.1))
-                .then_some(MenuAt::Bar),
-        }
-    }
-
     /// P6: for the previews of app tile `i`: the screen point (physical px) at the centre of the
     /// icon as drawn now, `lift` logical px beyond its far end.
     pub fn tile_anchor(&self, i: usize, lift: f32) -> Option<POINT> {
@@ -974,25 +792,6 @@ impl Dock {
         let y = if self.top { self.bar_y + reach } else { self.bar_y + self.bar_h - reach };
         let (k, p) = (self.mon.scale, self.layer.pos);
         Some(POINT { x: p.x + ((t.x + t.size / 2.0) * k).round() as i32, y: p.y + (y * k).round() as i32 })
-    }
-
-    /// Logical y is beyond the bar's hover zone with nothing rising out of it (no magnifier) and
-    /// no drag holding the pointer.
-    fn off_bar(&self, y: f32) -> bool {
-        self.max_scale <= 1.0
-            && self.ts.drag.is_none()
-            && !self.tray_grab
-            && if self.top { y >= self.bar_y + self.bar_h + EDGE_GAP } else { y < self.bar_y - EDGE_GAP }
-    }
-
-    /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
-    fn tray_hit(&self, x: f32, y: f32) -> bool {
-        self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
-    }
-
-    /// Logical x is on the "show desktop" strip.
-    fn on_sd(&self, x: f32) -> bool {
-        self.sd_w > 0.0 && x >= self.win_w - self.sd_w
     }
 
     /// Which side of the main bubble bubble `s` is on (-1 / 1; 0: the main one or gone).
@@ -1022,23 +821,6 @@ impl Dock {
         (x + self.dx(mv), w)
     }
 
-    /// P5: the widget card under logical (x, y) (its box over the bar).
-    fn widget_at(&self, x: f32, y: f32) -> Option<usize> {
-        if y < self.bar_y || y >= self.bar_y + self.bar_h {
-            return None;
-        }
-        (0..self.wbox.len()).find(|&i| {
-            let (bx, bw) = self.wx(i);
-            bw > 0.0 && x >= bx && x < bx + bw
-        })
-    }
-
-    /// P5: `make(x, y)` with (x, y) relative to widget `i`'s content box.
-    fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
-        let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
-        Action::Widget(i, make(x - bx, y - self.bar_y))
-    }
-
     /// P5: where widget `i`'s card is on screen, for its popover.
     pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
         let (x, w) = Some(i).filter(|&i| i < self.wbox.len()).map(|i| self.wx(i)).filter(|b| b.1 > 0.0)?;
@@ -1050,147 +832,6 @@ impl Dock {
         Some(Anchor { card: RECT { left: l, top: t, right: r, bottom: b }, mon: self.mon.rect, scale: k, top: self.top, hz: self.mon.hz })
     }
 
-    /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
-    fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
-        let p = self.layer.pos;
-        Action::Tray(TrayIn { what, x: lx - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
-    }
-
-    /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
-    pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
-        let k = self.mon.scale;
-        let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
-        match m {
-            // Without the magnifier only the bar is the dock (dock.slint's hit area): the name
-            // label drawn above it takes the pointer, but as if it weren't there.
-            Msg::Move(x, y) if self.off_bar(at(x, y).y) => return self.on_msg(Msg::Leave),
-            Msg::Down(_, x, y) if self.off_bar(at(x, y).y) => {}
-            Msg::Move(x, y) => {
-                self.layer.forward(m, k);
-                let (px, py) = (at(x, y).x, at(x, y).y);
-                if self.pointer.is_none() {
-                    self.layer.raise(); // the label above the bar must not end up under a window
-                }
-                self.pointer = Some((px, py));
-                self.moving = true;
-                let sd = self.on_sd(px);
-                if sd != self.sd_hot {
-                    self.sd_hot = sd;
-                    self.ui.set_sd_hot(sd);
-                }
-                // Dragging an app tile: its slot is the nearest one; no hover changes meanwhile.
-                if let Some(id) = self.ts.drag_to(px) {
-                    let from = self.ts.row_of(id)?;
-                    let n = self.tiles.row_count();
-                    let row_x = self.row_cx - self.row_w / 2.0;
-                    let to = ((px - row_x - PAD - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
-                    return (to != from).then_some(Action::Reorder(from - 1, to - 1));
-                }
-                let t = self.tile_at(px);
-                if t != self.hovered {
-                    self.hovered = t;
-                    self.no_label = false;
-                    return Some(Action::Hover(t.and_then(|t| t.checked_sub(1))));
-                }
-                // P5: on a widget card, or just off one.
-                let w = self.widget_at(px, py);
-                if w.is_some() || self.whov.is_some() {
-                    if w != self.whov {
-                        self.whov = w;
-                        self.ui.set_whot(w.map_or(-1, |w| w as i32));
-                    }
-                    return Some(self.widget_action(w, px, py, WIn::Move));
-                }
-                let (lx, ly) = (at(x, y).x, at(x, y).y);
-                if self.tray_hit(lx, ly) || self.tray_in {
-                    self.tray_in = self.tray_hit(lx, ly);
-                    return Some(self.tray_action(if self.tray_in { TrayWhat::Move } else { TrayWhat::Out }, lx, x, y));
-                }
-            }
-            Msg::Leave => {
-                self.layer.forward(m, k);
-                self.pointer = None;
-                self.moving = true;
-                if std::mem::take(&mut self.sd_hot) {
-                    self.ui.set_sd_hot(false);
-                }
-                if self.whov.take().is_some() {
-                    self.ui.set_whot(-1);
-                    return Some(Action::Widget(None, WIn::Leave));
-                }
-                self.no_label = false;
-                if self.hovered.take().is_some() {
-                    return Some(Action::Hover(None));
-                }
-                if std::mem::take(&mut self.tray_in) {
-                    return Some(self.tray_action(TrayWhat::Out, 0.0, 0, 0));
-                }
-            }
-            Msg::Down(b, x, y) => {
-                self.layer.forward(m, k);
-                if self.tray_hit(at(x, y).x, at(x, y).y) {
-                    return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
-                }
-                let (lx, ly) = (at(x, y).x, at(x, y).y);
-                if let Some(w) = self.widget_at(lx, ly) {
-                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Down(b, x, y)));
-                }
-                if b == Button::Left
-                    && let Some(t) = self.tile_at(at(x, y).x)
-                {
-                    self.ts.press(t, at(x, y).x);
-                }
-            }
-            Msg::Up(b, x, y) => {
-                self.layer.forward(m, k);
-                if b == Button::Left && self.ts.drag.is_none() && self.on_sd(at(x, y).x) {
-                    self.ts.release(None);
-                    return Some(Action::ShowDesktop);
-                }
-                if self.tray_hit(at(x, y).x, at(x, y).y) {
-                    return Some(self.tray_action(TrayWhat::Up(b), at(x, y).x, x, y));
-                }
-                let (lx, ly) = (at(x, y).x, at(x, y).y);
-                if self.ts.drag.is_none()
-                    && let Some(w) = self.widget_at(lx, ly)
-                {
-                    self.ts.release(None); // a press that began on a tile ends here: no click
-                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Up(b, x, y)));
-                }
-                let t = self.tile_at(at(x, y).x);
-                match b {
-                    Button::Left => {
-                        return match self.ts.release(t)? {
-                            true => {
-                                self.moving = true;
-                                Some(Action::Drop)
-                            }
-                            false => Some(if t? == 0 { Action::Start } else { Action::Click(t? - 1) }),
-                        };
-                    }
-                    Button::Right => {
-                        // The menu opens over the tile: its name label would sit under it.
-                        self.no_label = true;
-                        self.moving = true;
-                        return self.menu_at(lx, ly).map(Action::Menu); // P6
-                    }
-                    Button::Middle => {}
-                }
-            }
-            Msg::Wheel(d, x, y) => {
-                self.layer.forward(m, k);
-                let (lx, ly) = (at(x, y).x, at(x, y).y);
-                if let Some(w) = self.widget_at(lx, ly) {
-                    return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Wheel(d, x, y)));
-                }
-                if self.tray_hit(lx, ly) {
-                    return Some(self.tray_action(TrayWhat::Wheel(d), lx, x, y));
-                }
-            }
-            _ => {}
-        }
-        None
-    }
 }
 
 impl Drop for Dock {
@@ -1199,36 +840,5 @@ impl Drop for Dock {
         if self.reserved.is_some() {
             taskbar::unreserve(self.hwnd());
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bubbles_place_and_order() {
-        let at = |p: &[Placed], s| p.iter().find(|p| p.seg == s).map(|p| (p.x, p.w)).unwrap();
-        let items = [(Seg::Start, 60.0), (Seg::Main, 300.0), (Seg::Tray, 100.0)];
-        // Pill: together, centred.
-        let p = place(1000.0, Shape::Pill, &items);
-        assert_eq!(at(&p, Seg::Start).0, (1000.0 - 460.0 - 16.0) / 2.0);
-        assert_eq!(at(&p, Seg::Tray).0 + 100.0, 1000.0 - at(&p, Seg::Start).0);
-        // Full: edge to edge, the main bar takes the rest.
-        let p = place(1000.0, Shape::Full, &items);
-        assert_eq!((at(&p, Seg::Main).1, at(&p, Seg::Tray).0 + 100.0), (980.0 - 160.0 - 16.0, 990.0));
-        // Spread: sides at the edges, main at the exact centre while it fits...
-        let p = place(1000.0, Shape::Spread, &items);
-        assert_eq!((at(&p, Seg::Start).0, at(&p, Seg::Main).0, at(&p, Seg::Tray).0), (10.0, 350.0, 890.0));
-        // ...and next to the neighbour when it doesn't.
-        let p = place(1000.0, Shape::Spread, &[(Seg::Start, 400.0), (Seg::Main, 300.0)]);
-        assert_eq!(at(&p, Seg::Main).0, 10.0 + 400.0 + BUBBLE_GAP);
-        // Order: saved first, new Start on the left, each new widget card right after the bar.
-        let saved: Vec<String> = ["tray", "main", "w:clock", "gone", "g:a"].map(String::from).into();
-        let order = |saved: &[String], present: &[&'static str]| bubble_order(saved, present).into_iter().map(|i| present[i]).collect::<Vec<_>>();
-        assert_eq!(order(&saved, &["main", "start", "tray", "w:clock", "g:a"]), ["start", "tray", "main", "w:clock", "g:a"]);
-        assert_eq!(order(&[], &["main", "tray", "w:x"]), ["main", "w:x", "tray"]);
-        // Two new cards: +page.svelte splices each one right after main (so the later one comes first).
-        assert_eq!(order(&saved, &["main", "tray", "w:clock", "w:new1", "g:new2"]), ["tray", "main", "g:new2", "w:new1", "w:clock"]);
     }
 }
