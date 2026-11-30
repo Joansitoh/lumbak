@@ -1,11 +1,11 @@
-//! P2 — the main row's tiles as the dock shows them: the Slint model (Start + one per app),
+//! The main row's tiles as the dock shows them: the Slint model (Start + one per app),
 //! each tile's enter / exit fade, the glide of its neighbours, and drag to reorder.
 //! dock.rs owns the geometry and the magnifier; it asks this for the per-tile extras.
 use crate::apps::{AppTile, Apps, SEP_EXTRA};
 use crate::ui::{DockUi, Tile};
 use slint::{Model, VecModel};
 
-/// Enter / exit seconds (+page.svelte: 240 ms).
+/// Enter / exit seconds.
 const FADE: f32 = 0.24;
 /// Px the pointer must travel before a press becomes a drag.
 const DRAG_AFTER: f32 = 6.0;

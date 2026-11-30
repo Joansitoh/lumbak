@@ -236,7 +236,7 @@ pub(super) fn widget_def(kind: &str) -> (&'static str, &'static str, &'static st
     }
 }
 
-/// +page.svelte `appMenu`. `wins`: (hwnd, title).
+/// An app tile's menu. `wins`: (hwnd, title).
 pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins: &[(isize, String)]) -> Vec<Item> {
     let t = tr(es);
     let n = wins.len();
@@ -279,7 +279,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     m
 }
 
-/// +page.svelte `startMenu`.
+/// The Start tile's menu.
 pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
@@ -303,7 +303,7 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     m
 }
 
-/// +page.svelte `dockMenu`.
+/// The bar's own menu (its background).
 pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
     let t = tr(es);
     let look = || Cmd::Settings("look", None);
@@ -344,7 +344,7 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
     ]
 }
 
-/// +page.svelte `widgetMenu` for instance `id`. Empty: no such widget.
+/// Widget instance `id`'s menu. Empty: no such widget.
 pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let t = tr(es);
     let known = |w: &&WidgetInstance| WIDGET_TYPES.contains(&w.kind.as_str());

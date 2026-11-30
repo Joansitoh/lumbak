@@ -1,4 +1,4 @@
-//! P6 — window previews and peek (ported from the old Tauri dock's preview.rs + routes/{preview,peek}).
+//! Window previews and peek.
 //!
 //! Hovering an app tile with windows for `previewDelay` ms opens one `Layered` popup over it
 //! ([`PreviewUi`]: the box, headers and close buttons) with a live DWM thumbnail per window,

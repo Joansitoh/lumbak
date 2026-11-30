@@ -1,4 +1,4 @@
-//! P5 weather (src/lib/widgets/weather/): the card (icon, temperature, feels like, condition, high /
+//! The weather widget (src/lib/widgets/weather/): the card (icon, temperature, feels like, condition, high /
 //! low, city: each optional) and the popover (`opts.hover`: current block, hourly forecast, city,
 //! last update; its own units) are configured separately. Open-Meteo through
 //! `lumbak_core::sources::weather::weather` on a worker thread (result back through an `Inbox`). Refresh:

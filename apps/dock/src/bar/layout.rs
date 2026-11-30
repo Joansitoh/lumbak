@@ -6,13 +6,13 @@ use std::time::Instant;
 /// Space between bubbles.
 pub(super) const BUBBLE_GAP: f32 = 8.0;
 
-/// A bubble: the main bar plus whatever the user split off (src/routes/+page.svelte `bubbles`).
+/// A bubble: the main bar plus whatever the user split off.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Seg {
     Start,
     Main,
     Tray,
-    /// P5: widget card n of the dock's `cards`.
+    /// Widget card n of the dock's `cards`.
     Card(usize),
 }
 
@@ -54,7 +54,7 @@ pub(super) fn tucked(p: &Placed, m: &Placed) -> Placed {
 
 /// The `present` bubble keys ("main", "start", "tray", "w:<id>" / "g:<group>") in the user's
 /// `bubbleOrder`, as indices into `present`; new ones: Start on the left, each new widget card
-/// right after the bar (+page.svelte `bubbles`), the rest at the end.
+/// right after the bar, the rest at the end (Settings' DockPreview orders them the same way).
 pub fn bubble_order(saved: &[String], present: &[&str]) -> Vec<usize> {
     let mut out: Vec<usize> = Vec::new();
     for k in saved {
@@ -145,7 +145,7 @@ mod tests {
         let order = |saved: &[String], present: &[&'static str]| bubble_order(saved, present).into_iter().map(|i| present[i]).collect::<Vec<_>>();
         assert_eq!(order(&saved, &["main", "start", "tray", "w:clock", "g:a"]), ["start", "tray", "main", "w:clock", "g:a"]);
         assert_eq!(order(&[], &["main", "tray", "w:x"]), ["main", "w:x", "tray"]);
-        // Two new cards: +page.svelte splices each one right after main (so the later one comes first).
+        // Two new cards: each one goes right after main (so the later one comes first).
         assert_eq!(order(&saved, &["main", "tray", "w:clock", "w:new1", "g:new2"]), ["tray", "main", "g:new2", "w:new1", "w:clock"]);
     }
 }

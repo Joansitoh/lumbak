@@ -1,4 +1,4 @@
-//! P3 — the glass behind the bubbles. One image per dock window: the wallpaper as Windows draws
+//! The glass behind the bubbles. One image per dock window: the wallpaper as Windows draws
 //! it on that monitor, cropped to the window, blurred, saturated and tinted from `settings::Glass`
 //! (same pipeline as src/lib/glass.ts minus the rim refraction). It is baked on a worker thread
 //! once per wallpaper / glass / window-size change, never per frame; every bubble just shows the

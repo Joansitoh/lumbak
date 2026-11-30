@@ -91,7 +91,7 @@ pub struct WidgetInstance {
     pub opts: Value,
 }
 
-/// Widget types the dock knows; instances of others are dropped on load (as loadSettings does).
+/// Widget types the dock knows; instances of others are dropped on load.
 pub const WIDGET_TYPES: [&str; 7] = ["ai", "clock", "media", "weather", "system", "sound", "display"];
 
 /// settings.ts `Settings`. Lengths are logical px.
@@ -210,7 +210,7 @@ fn tray_clock() -> WidgetInstance {
     WidgetInstance { id: "clock-tray".into(), kind: "clock".into(), place: Place::Tray, group: None, opts }
 }
 
-/// loadSettings(): the saved values over the defaults, key by key (a bad value keeps its default
+/// The saved values over the defaults, key by key (a bad value keeps its default
 /// instead of throwing the whole file away), plus its migrations. None / garbage: a fresh install.
 pub fn parse(text: Option<&str>) -> Settings {
     let saved = text.and_then(|t| serde_json::from_str::<Value>(t).ok());
@@ -303,7 +303,7 @@ pub fn watch() {
     });
 }
 
-/// A pinned app (+page.svelte `Pin`).
+/// A pinned app.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Pin {
     /// `shell:AppsFolder\<AUMID>` or the exe path (apps::Win::app).
@@ -311,7 +311,7 @@ pub struct Pin {
     pub name: String,
 }
 
-/// What the dock itself remembers (localStorage keys of +page.svelte today), in state.json.
+/// What the dock itself remembers, in state.json.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DockState {

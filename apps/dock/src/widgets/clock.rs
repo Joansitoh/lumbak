@@ -1,4 +1,4 @@
-//! P5 clock (src/lib/widgets/clock/): time and/or date, an optional second zone, click opens
+//! The clock widget (src/lib/widgets/clock/): time and/or date, an optional second zone, click opens
 //! Windows' calendar flyout (Win+N), hover shows a configurable popover (calendar, date line,
 //! time, extra zones, week / day info, day progress). Card options are top-level in `opts`, the
 //! popover's are in `opts.hover`; nothing is shared. Formatting is Windows' own (GetTimeFormatEx /

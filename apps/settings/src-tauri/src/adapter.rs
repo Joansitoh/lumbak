@@ -98,7 +98,7 @@ pub fn autostart_set(enabled: bool) -> Result<(), String> {
     autostart::autostart_set(&dock_exe(), enabled)
 }
 
-/// Autostart runs the dock, installed next to us as lumbak.exe (P8), not this Settings exe.
+/// Autostart runs the dock, installed next to us as lumbak.exe, not this Settings exe.
 pub fn dock_exe() -> std::path::PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name("lumbak.exe")
 }

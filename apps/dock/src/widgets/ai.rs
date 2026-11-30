@@ -1,4 +1,4 @@
-//! P5 ai widget (src/lib/widgets/ai/): plan usage per provider as rings / bars / compact /
+//! The AI usage widget (src/lib/widgets/ai/): plan usage per provider as rings / bars / compact /
 //! minimal, hover for every meter. Data is `lumbak_core::sources::ai::ai_usage` (network / log reads), run
 //! on a worker thread; the result comes back through an `Inbox`. Refresh: once a minute while a
 //! dock is visible (`next_wake`), plus a 30 s tick for the reset countdowns when they are shown.
@@ -497,7 +497,7 @@ impl Ai {
         let refs: Vec<&str> = it.s.iter().map(String::as_str).collect();
         let mut n = vec![(it.n.len() / 5) as f32];
         n.extend(&it.n);
-        // ponytail: taller than 400 px is cut, not scrolled (Pop.svelte scrolls); needs ~10 meters.
+        // ponytail: taller than 400 px is cut, not scrolled; needs ~10 meters.
         PopView { d: data(0.0, &refs, &n), w, h: y.clamp(1.0, 400.0) }
     }
 }

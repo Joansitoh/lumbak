@@ -24,7 +24,7 @@ impl Dock {
             .map(|(i, _)| i)
     }
 
-    /// P6: a right click at logical (x, y): on a tile itself (not just near it, as `tile_at`
+    /// A right click at logical (x, y): on a tile itself (not just near it, as `tile_at`
     /// counts for hovering), else on a bubble's background.
     pub(super) fn menu_at(&self, x: f32, y: f32) -> Option<MenuAt> {
         let on = |i: usize| self.tiles.row_data(i).is_some_and(|t| x >= t.x - GAP && x < t.x + t.size + GAP);
@@ -45,7 +45,7 @@ impl Dock {
             && if self.top { y >= self.bar_y + self.bar_h + EDGE_GAP } else { y < self.bar_y - EDGE_GAP }
     }
 
-    /// P4: is logical (x, y) on the tray row (or is a drag from it in progress)?
+    /// Is logical (x, y) on the tray row (or is a drag from it in progress)?
     pub(super) fn tray_hit(&self, x: f32, y: f32) -> bool {
         self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
     }
@@ -55,7 +55,7 @@ impl Dock {
         self.sd_w > 0.0 && x >= self.win_w - self.sd_w
     }
 
-    /// P5: the widget card under logical (x, y) (its box over the bar).
+    /// The widget card under logical (x, y) (its box over the bar).
     pub(super) fn widget_at(&self, x: f32, y: f32) -> Option<usize> {
         if y < self.bar_y || y >= self.bar_y + self.bar_h {
             return None;
@@ -66,7 +66,7 @@ impl Dock {
         })
     }
 
-    /// P5: `make(x, y)` with (x, y) relative to widget `i`'s content box.
+    /// `make(x, y)` with (x, y) relative to widget `i`'s content box.
     pub(super) fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
         let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
         Action::Widget(i, make(x - bx, y - self.bar_y))
@@ -114,7 +114,7 @@ impl Dock {
                     self.no_label = false;
                     return Some(Action::Hover(t.and_then(|t| t.checked_sub(1))));
                 }
-                // P5: on a widget card, or just off one.
+                // On a widget card, or just off one.
                 let w = self.widget_at(px, py);
                 if w.is_some() || self.whov.is_some() {
                     if w != self.whov {
@@ -194,7 +194,7 @@ impl Dock {
                         // The menu opens over the tile: its name label would sit under it.
                         self.no_label = true;
                         self.moving = true;
-                        return self.menu_at(lx, ly).map(Action::Menu); // P6
+                        return self.menu_at(lx, ly).map(Action::Menu);
                     }
                     Button::Middle => {}
                 }

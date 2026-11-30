@@ -1,5 +1,4 @@
-//! P6 — lumbak's context menus (src/lib/menu.ts + the `*Menu` functions of +page.svelte +
-//! src/routes/menu). The items are built by pure functions ([`app_items`], [`start_items`],
+//! lumbak's context menus. The items are built by pure functions ([`app_items`], [`start_items`],
 //! [`dock_items`], [`widget_items`]); each carries a [`Cmd`] that app.rs runs on pick.
 //!
 //! One `Layered` window ([`MenuUi`]), made on open and dropped on close. Unlike every other

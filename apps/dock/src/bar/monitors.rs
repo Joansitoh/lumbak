@@ -12,7 +12,7 @@ use windows::core::{BOOL, PCWSTR};
 pub struct Monitor {
     /// Physical px, virtual-screen coords.
     pub rect: RECT,
-    /// "main" for the primary, "dock:<x>:<y>" for the others (the Tauri window labels): stable
+    /// "main" for the primary, "dock:<x>:<y>" for the others: stable
     /// name for per-monitor state and for `system_watch`-style subscriptions.
     pub key: String,
     pub scale: f32,

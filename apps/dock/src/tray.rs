@@ -1,4 +1,4 @@
-//! P4 — the notification area. `lumbak_core::shell::tray` owns `Shell_TrayWnd` (apps register their icons
+//! The notification area. `lumbak_core::shell::tray` owns `Shell_TrayWnd` (apps register their icons
 //! with us, we forward to Explorer so nothing is lost if we die); this module draws what the
 //! user pinned on the bar (+ the chevron) and the hidden-icons panel, and turns clicks into
 //! `tray_click`. Only in shell mode: with --dev-overlay `start()` would take Shell_TrayWnd from the
@@ -13,7 +13,7 @@
 //! - Pins / panel order / chevron slot: `DockState` (state.json), written on change.
 //! - Drag: the chevron along the row; an icon from the panel onto the bar (pin), along the bar
 //!   (reorder), off it (unpin), or inside the panel (reorder), with a small ghost window.
-//! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are P5's: they take their
+//! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
 //! room next to these slots when merged.
 use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
@@ -55,7 +55,7 @@ struct Look {
 }
 
 impl Look {
-    // lumbak's: the numbers of the old CSS in +page.svelte.
+    // lumbak's own sizes.
     const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false };
     // Windows 7's, measured on its screenshots: 16 px icons every 24 px, the chevron's button 20
     // wide; the panel: a 6 px glass frame, 3 columns of 32 px cells 8 px in, a 42 px footer.
@@ -617,7 +617,7 @@ impl Tray {
         self.refresh_panel();
     }
 
-    /// Writes only the tray's fields: P2 keeps its own copy of the pins in the same file.
+    /// Writes only the tray's fields: apps/mod.rs keeps its own copy of the pins in the same file.
     fn save(&self) {
         let mut s = load_state();
         s.tray_pins = self.pins.clone();

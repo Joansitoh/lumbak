@@ -1,4 +1,4 @@
-//! P5 — widgets. A widget TYPE is a Rust module here (`widgets/<type>.rs`) plus its view in
+//! Widgets. A widget TYPE is a Rust module here (`widgets/<type>.rs`) plus its view in
 //! `ui/widgets/<type>.slint`; the user adds INSTANCES of a type in Settings (`Settings::widgets`,
 //! each with its own `opts` JSON, see src/lib/widgets/<type>/). The [`Registry`] keeps one
 //! `Box<dyn Widget>` per instance, alive across settings changes (matched by id), and drops the
@@ -202,7 +202,7 @@ fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     }
 }
 
-/// Delay before a hovered card's popover opens (Pop.svelte's transition-delay), and how long the
+/// Delay before a hovered card's popover opens, and how long the
 /// pointer may be off the card and the popover (crossing the gap between them) before it closes.
 const OPEN_MS: u64 = 200;
 const CLOSE_MS: u64 = 250;
@@ -409,7 +409,7 @@ impl Registry {
         }
         let Some(s) = slot.filter(|&s| s < self.list.len()) else { return };
         if let WIn::Down(..) = ev {
-            // Pop.svelte: right click (the widget's menu, P6) hides the popover until the pointer
+            // A right click (the widget's menu) hides the popover until the pointer
             // leaves; so does a left click (it opens something: Windows' calendar, a player...).
             self.open_t.stop();
             self.pending = None;
@@ -420,7 +420,7 @@ impl Registry {
         }
     }
 
-    /// P6: the instance id of widget `slot`, for its context menu.
+    /// The instance id of widget `slot`, for its context menu.
     pub fn id(&self, slot: usize) -> Option<&str> {
         self.list.get(slot).map(|e| e.id.as_str())
     }

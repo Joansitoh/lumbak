@@ -1,7 +1,7 @@
 // One dock (one per monitor). All lengths are logical px; Rust (dock.rs) computes the geometry
 // and the magnified tiles every animation frame, this file only draws them.
-// Extension points: P2 adds Start / active-app marks / labels, P4 the tray row (at tray-x),
-// P5 the widget cards (ui/widgets/: WidgetView by kind, at `wpos`). The glass (glass.rs) is one image of the wallpaper behind the
+// On top of the bar: Start, active-app marks and labels, the tray row (at tray-x) and the widget
+// cards (ui/widgets/: WidgetView by kind, at `wpos`). The glass (glass.rs) is one image of the wallpaper behind the
 // whole window; every bubble shows the part behind itself.
 import { TrayRow, TraySlot } from "../tray.slint";
 
@@ -31,7 +31,7 @@ export component DockUi inherits Window {
     // Left end of the first bubble and width of them all: the hover zone is this plus the side zone.
     in property <length> hit-x;
     in property <length> hit-w;
-    // Where the content of the split-off bubbles starts (bubble x + padding); P2/P4/P5 place their
+    // Where the content of the split-off bubbles starts (bubble x + padding); Start, the tray and widget cards place their
     // views here (valid while that bubble exists).
     in property <length> start-x;
     in property <length> tray-x;
@@ -44,11 +44,11 @@ export component DockUi inherits Window {
     in property <image> glass-image; // blurred wallpaper behind the window (empty = tint only)
     // Pointer over the dock: the hit area covers the whole window so magnified icons take clicks.
     in property <bool> hover;
-    // P4: the tray row at the right end of the main row (tray.rs / tray.slint).
+    // The tray row at the right end of the main row (tray.rs / tray.slint).
     in property <[TraySlot]> tray-slots;
     in property <length> tray-y;
     in property <int> tray-hot: -1;
-    // P2 (apps): row text / accent colours (P3's isLight will drive fg), the Start button, the
+    // Apps: row text / accent colours, the Start button, the
     // separator after it, and the tile under the pointer (its name floats above it; -1 = none).
     in property <color> accent: #4f9dff;
     in property <string> start-icon: "grid";
@@ -57,7 +57,7 @@ export component DockUi inherits Window {
     in property <length> sep-x;
     in property <bool> sep-on;
     in property <int> hov: -1;
-    // P5 (widgets/mod.rs): every widget's content (one model shared by all docks, registry order),
+    // Widgets (widgets/mod.rs): every widget's content (one model shared by all docks, registry order),
     // where each sits in this dock (same order), the separators between them and the hovered one.
     in property <[WData]> wdata;
     in property <[WPos]> wpos;
@@ -144,7 +144,7 @@ export component DockUi inherits Window {
             background: @linear-gradient(180deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
         }
     }
-    // P2: separator after Start, the tiles (apps.slint) and the hovered tile's name.
+    // Separator after Start, the tiles (apps.slint) and the hovered tile's name.
     if sep-on: Rectangle {
         x: sep-x;
         y: bar-y + bar-h / 2 - (bar-h - 14px) / 4;
@@ -210,7 +210,7 @@ export component DockUi inherits Window {
             overflow: elide;
         }
     }
-    // P4: tray row.
+    // Tray row.
     TrayRow {
         visible: tray-slots.length > 0;
         x: tray-x + root.dx(tray-mv);
@@ -239,7 +239,7 @@ export component DockUi inherits Window {
             border-color: sd-hot ? #ffffff80 : #ffffff40;
         }
     }
-    // P5: widget cards and the separators between them (inside the bar, the tray row or their bubbles).
+    // Widget cards and the separators between them (inside the bar, the tray row or their bubbles).
     // Moved widgets (and the lines between them) glide to their new place; the magnifier's
     // push (`dx`) stays instant.
     for sx in wseps: Rectangle {

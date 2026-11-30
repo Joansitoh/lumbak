@@ -1,11 +1,11 @@
-//! P3 — the magnifier (port of +page.svelte step()). Pure math, no UI: dock.rs feeds it the
-//! pointer and the tiles' rest centres every animation frame and lays out what it returns.
-//! P3 owns this file: approach ramp (vertical zone), label, several bubbles.
+//! The magnifier. Pure math, no UI: dock.rs feeds it the pointer and the tiles' rest centres
+//! every animation frame and lays out what it returns: approach ramp (vertical zone), label,
+//! several bubbles.
 
-/// Approach zone left/right of the bubbles (logical px), +page.svelte SIDE_ZONE.
+/// Approach zone left/right of the bubbles (logical px).
 pub const SIDE_ZONE: f32 = 40.0;
 
-/// Approach ramp (step() in +page.svelte): 0 at the outer edge of the zone around the bubbles
+/// Approach ramp: 0 at the outer edge of the zone around the bubbles
 /// (`edge_gap` above and below, SIDE_ZONE left and right), 1 a bit inside them; the smallest of the
 /// four edges, i.e. the one the pointer comes through. `bar`: (left, top, right, bottom) at rest.
 pub fn ramp(p: (f32, f32), bar: (f32, f32, f32, f32), edge_gap: f32, tile: f32) -> f32 {

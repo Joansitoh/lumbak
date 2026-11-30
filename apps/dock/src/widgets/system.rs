@@ -1,4 +1,4 @@
-//! P5 system widget (src/lib/widgets/system/): CPU, GPU, temperatures, memory, disk, network and
+//! The system widget (src/lib/widgets/system/): CPU, GPU, temperatures, memory, disk, network and
 //! battery as rings, bars, text or sparklines; hover shows a grid of tiles with every number.
 //! The card (opts) and the hover popover (opts.hover) are configured separately: each has its own
 //! metric list and order, units, precision, thresholds and colors.

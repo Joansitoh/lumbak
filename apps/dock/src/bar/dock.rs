@@ -1,5 +1,5 @@
-//! One dock per monitor: its layered window and `DockUi`, the geometry (same numbers as
-//! +page.svelte / lib.rs), the appbar strip it reserves, the pointer and the magnifier animation.
+//! One dock per monitor: its layered window and `DockUi`, the geometry (the numbers Settings'
+//! DockPreview mirrors), the appbar strip it reserves, the pointer and the magnifier animation.
 //! It only reports what the user did ([`Action`]); app.rs decides what that means.
 mod input; // on_msg and the hit tests
 
@@ -39,16 +39,16 @@ pub fn vpad(s: &Settings) -> f32 {
 const SD_W: f32 = 15.0;
 /// Bubbles glide to a new order or width this long.
 const SLIDE: Duration = Duration::from_millis(240);
-/// P5: a widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
+/// A widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
 /// bubble's edge (`.tray-widget`, once, after the last one), and gap + separator (1 px, 6 px margins) + gap before a widget
 /// that follows the tiles or another widget of its card. Tray slots and tray widgets: `GAP` apart.
 const WPAD: f32 = 4.0;
 const TRAY_WPAD: f32 = 6.0;
 const WSEP: f32 = GAP + 13.0 + GAP;
 
-/// Space between the last app tile and the tray row (P4).
+/// Space between the last app tile and the tray row.
 const TRAY_GAP: f32 = 10.0;
-/// Height of the tray row's slots (P4).
+/// Height of the tray row's slots.
 pub const TRAY_H: f32 = 32.0;
 
 /// What the user did on a dock, for app.rs.
@@ -63,17 +63,17 @@ pub enum Action {
     Reorder(usize, usize),
     /// The drag ended: save the order.
     Drop,
-    /// Right click (P6: context menu).
+    /// Right click (context menu).
     Menu(MenuAt),
-    /// The pointer moved onto another tile, or off them (P6: previews).
+    /// The pointer moved onto another tile, or off them (previews).
     Hover(Option<usize>),
-    /// P4: the pointer on the tray row (or dragging from it); see tray.rs.
+    /// The pointer on the tray row (or dragging from it); see tray.rs.
     Tray(TrayIn),
-    /// P5: the pointer over widget card `.0` (registry slot; None: over none of them any more).
+    /// The pointer over widget card `.0` (registry slot; None: over none of them any more).
     Widget(Option<usize>, WIn),
 }
 
-/// P6: what a right click landed on (widgets report their own through `Widget`).
+/// What a right click landed on (widgets report their own through `Widget`).
 #[derive(Clone, Copy, Debug)]
 pub enum MenuAt {
     App(usize),
@@ -118,7 +118,7 @@ pub struct Dock {
     pub ui: DockUi,
     layer: Layered,
     tiles: Rc<VecModel<Tile>>,
-    /// P2: tile animation, drag, model diffing (tiles.rs).
+    /// Tile animation, drag, model diffing (tiles.rs).
     ts: Tiles,
     /// The icons at the sizes the magnifier draws them (1:1, see resample.rs).
     sizes: Sizes,
@@ -184,7 +184,7 @@ pub struct Dock {
     glass: Glass,
     baked: Option<(RECT, Glass)>,
     glass_seq: Arc<AtomicU64>,
-    // P4: the tray row at the right end of the main row.
+    // The tray row at the right end of the main row.
     tray_w: f32,
     tray_x: f32,
     /// How far the magnifier pushed the in-row tray right of `tray_x`.
@@ -205,7 +205,7 @@ pub struct Dock {
     vpad: f32,
     /// A drag that started on the tray row: it gets the pointer wherever it goes.
     tray_grab: bool,
-    // P5: the widgets (registry order), the keys of this dock's widget cards (`Seg::Card(n)`), each
+    // The widgets (registry order), the keys of this dock's widget cards (`Seg::Card(n)`), each
     // widget's box (x, w incl. padding; w = 0: not shown), the models the view reads, the hovered one.
     wl: Vec<WLay>,
     cards: Vec<String>,
@@ -389,7 +389,7 @@ impl Dock {
         self.baked = Some(key);
     }
 
-    /// P5: the widgets changed place, card or width (`widgets::Registry::take_layout`).
+    /// The widgets changed place, card or width (`widgets::Registry::take_layout`).
     pub fn set_widgets(&mut self, wl: &[WLay]) {
         if self.wl != wl {
             self.wl = wl.to_vec();
@@ -439,7 +439,7 @@ impl Dock {
         let in_row = n - start_split as usize;
         // Content of the main row: Start (unless split), separator, apps.
         let tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - PAD).max(0.0) };
-        // P5: widget boxes; an empty widget (width 0) takes no room and gets no separator.
+        // Widget boxes; an empty widget (width 0) takes no room and gets no separator.
         let wl = std::mem::take(&mut self.wl);
         let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD } else { 0.0 };
         // Attached or full width: bubble widgets join the bar like dock widgets (no room for bubbles).
@@ -465,7 +465,7 @@ impl Dock {
                 None => cards.push((&l.card, bw(l))),
             }
         }
-        // P4: the tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
+        // The tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
         let tray_split = self.split.1 && tray_area > 0.0;
         let tray_in_row = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
         self.row_w = 2.0 * PAD + tiles_w + dock_w + tray_in_row;
@@ -545,8 +545,8 @@ impl Dock {
         let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + PAD);
         let ui = &self.ui;
         ui.set_start_x(content(Seg::Start));
-        // P5: each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
-        // bubble widgets in their card, separated as in +page.svelte.
+        // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
+        // bubble widgets in their card, with separators between them.
         let row_x = self.row_cx - self.row_w / 2.0;
         self.tray_split = tray_split;
         // Left-aligned, the tray sits at the bar's right end, away from the tiles: the magnifier
@@ -616,7 +616,7 @@ impl Dock {
         self.moving = true;
     }
 
-    /// P4: the tray row's width changed (0: no tray).
+    /// The tray row's width changed (0: no tray).
     pub fn set_tray_width(&mut self, w: f32) {
         if w != self.tray_w {
             self.tray_w = w;
@@ -784,7 +784,7 @@ impl Dock {
         }
     }
 
-    /// P6: for the previews of app tile `i`: the screen point (physical px) at the centre of the
+    /// For the previews of app tile `i`: the screen point (physical px) at the centre of the
     /// icon as drawn now, `lift` logical px beyond its far end.
     pub fn tile_anchor(&self, i: usize, lift: f32) -> Option<POINT> {
         let t = self.tiles.row_data(i + 1)?;
@@ -821,7 +821,7 @@ impl Dock {
         (x + self.dx(mv), w)
     }
 
-    /// P5: where widget `i`'s card is on screen, for its popover.
+    /// Where widget `i`'s card is on screen, for its popover.
     pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
         let (x, w) = Some(i).filter(|&i| i < self.wbox.len()).map(|i| self.wx(i)).filter(|b| b.1 > 0.0)?;
         let k = self.mon.scale;

@@ -1,4 +1,4 @@
-//! P5 media widget (src/lib/widgets/media/): now playing (Windows media session) with cover /
+//! The media widget (src/lib/widgets/media/): now playing (Windows media session) with cover /
 //! compact / controls formats, an optional audio visualizer and a hover card with seek + transport.
 //!
 //! Data: `Event::Media` (pushed by the backend watcher) + one `media_now` on a worker for the

@@ -1,4 +1,4 @@
-//! P2 — the dock's app icons: pinned apps (state.json) + running ones (lumbak-core's window list,
+//! The dock's app icons: pinned apps (state.json) + running ones (lumbak-core's window list,
 //! re-read on `Event::Windows`, never polled), one list per dock (`perMonitor`), the user's order,
 //! icons extracted on a worker thread, the Start button's look, and what a click does.
 //! The rows themselves (animation, drag, the Slint model) live in tiles.rs.
@@ -15,7 +15,7 @@ use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
-/// A closed app's tile shrinks away this long before it leaves the list (+page.svelte: 260 ms).
+/// A closed app's tile shrinks away this long before it leaves the list.
 const LEAVE: Duration = Duration::from_millis(260);
 /// Extra px between the Start button and the first app when the separator shows
 /// (the 1 px line + 2 × 6 px margin + 2 × 4 px flex gap, minus the usual single gap).
@@ -148,7 +148,7 @@ impl Apps {
     pub fn set_settings(&mut self, s: &Settings) {
         let accent = hex(&s.accent).unwrap_or(self.start.accent);
         let color = match s.start_color.as_str() {
-            "auto" => Color::from_argb_u8(0xeb, 255, 255, 255), // ponytail: P3's isLight picks the dark text colour
+            "auto" => Color::from_argb_u8(0xeb, 255, 255, 255), // ponytail: glass::is_light could pick a dark text colour here
             "accent" => accent,
             c => hex(c).unwrap_or(accent),
         };
@@ -194,7 +194,7 @@ impl Apps {
         self.rebuild()
     }
 
-    /// The lists from the windows, pins and layouts (see `poll` in +page.svelte). Doesn't save:
+    /// The lists from the windows, pins and layouts. Doesn't save:
     /// order is only persisted when the user changes it.
     fn rebuild(&mut self) -> bool {
         let now = Instant::now();
@@ -334,14 +334,14 @@ impl Apps {
 
     /// The drag ended: persist the order.
     pub fn save(&self) {
-        // Re-read first: the tray (P4) keeps its own fields in the same file.
+        // Re-read first: the tray keeps its own fields in the same file.
         let mut s = load_state();
         (s.pins, s.layout, s.layouts) = (self.state.pins.clone(), self.state.layout.clone(), self.state.layouts.clone());
         // ponytail: sync write on the UI thread, a few hundred bytes once per drop / pin
         _ = save_state(&s);
     }
 
-    /// Pin / unpin tile `i` (the context menu, P6).
+    /// Pin / unpin tile `i` (the context menu).
     pub fn toggle_pin(&mut self, key: &str, i: usize) {
         let Some(t) = self.views.iter().find(|v| v.key == key).and_then(|v| v.tiles.get(i)) else { return };
         let (app, name) = (t.app.to_string(), t.name.to_string());

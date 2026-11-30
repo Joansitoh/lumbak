@@ -1,4 +1,4 @@
-// P6 — window previews (src/routes/preview/+page.svelte) and the peek's backdrop. The live
+// Window previews and the peek's backdrop. The live
 // thumbnails are DWM's, drawn by Windows on top of the empty area under each card's header;
 // preview.rs computes the layout (logical px) and does the hit tests.
 export struct PreviewCard {
@@ -88,7 +88,7 @@ export component PreviewUi inherits Window {
     }
 }
 
-// The monitor dimmed behind the peeked window (src/routes/peek/+page.svelte).
+// The monitor dimmed behind the peeked window.
 export component PeekUi inherits Window {
     background: transparent;
     in property <bool> shown;

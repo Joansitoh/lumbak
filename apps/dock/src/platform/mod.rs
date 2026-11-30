@@ -156,7 +156,7 @@ pub enum Msg {
     Appbar(u32),
     /// The wall clock jumped: resume from sleep (WM_POWERBROADCAST) or WM_TIMECHANGE.
     TimeChanged,
-    /// P6: a key went down (virtual-key code) / the window lost the activation. Only a window
+    /// A key went down (virtual-key code) / the window lost the activation. Only a window
     /// that took the focus (`Layered::take_focus`) ever gets these.
     Key(u32),
     /// A typed character (WM_CHAR, UTF-16 unit; control chars too: Backspace comes as `Key`).
@@ -225,7 +225,7 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             push(h, Msg::Wheel((wp.0 >> 16) as i16 as i32, p.x, p.y));
         }
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        // P6
+        // Only reach a window that took the focus (menu, Start).
         WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
         WM_CHAR => push(h, Msg::Char(wp.0 as u32)),
         WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => push(h, Msg::Deactivate),
@@ -415,7 +415,7 @@ impl Layered {
         unsafe { _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
     }
 
-    /* ---- P6 ---- */
+    /* ---- focus (menus and Start take it) ---- */
 
     /// Make this window the active one (the context menu: keyboard, and `Msg::Deactivate` when
     /// the user goes elsewhere).

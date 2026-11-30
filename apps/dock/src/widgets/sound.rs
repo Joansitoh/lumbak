@@ -1,4 +1,4 @@
-//! P5 sound (src/lib/widgets/sound/): speaker (click: mute / open the mixer / nothing, wheel:
+//! The sound widget (src/lib/widgets/sound/): speaker (click: mute / open the mixer / nothing, wheel:
 //! volume, optional % / slider / device name), optional mic button, and a popover with the master
 //! slider, the output devices, the mic and the per-app mixer, every part of it switchable.
 //! Volume / mutes arrive as `Event::Sound` (lumbak_core::media::volume pushes them on Windows' notifications,
