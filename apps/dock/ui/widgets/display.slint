@@ -6,12 +6,13 @@
 //   pop:  s = [texts the items point at]
 //         n = [items, hovered item + 1 (0 none), number column w,
 //              then per item: kind, x, y, w, h, value, flag, text index]
-//         kinds: 1 monitor name, 2 slider (value 0..1, flag muted, text index = icon: 0 sun,
-//                1 contrast, 2 speaker; x / w = the track), 3 caption, 4 chip (flag current),
-//                5 switch (flag on; drawn 34 × 18 at x), 6 rule, 7 note, 8 power button,
-//                9 round hover spot under a slider's icon (the speaker's mute)
+//         kinds: 1 monitor name (green dot + bold name), 2 slider track (value 0..1, flag muted),
+//                3 caption, 4 pill (flag current), 5 switch (flag on; drawn 36 × 20 at the row's
+//                end), 6 rule, 7 note, 8 power button, 9 hover spot under a slider's icon (the
+//                speaker's mute), 10 rounded container behind the pills, 11 slider label (text
+//                index = icon (0 sun, 1 contrast, 2 speaker) * 1024 + text; value + flag muted)
 import { WData } from "card.slint";
-import { Slider, Speaker } from "sound.slint";
+import { Speaker } from "sound.slint";
 
 component Sun inherits Rectangle {
     in property <length> size: 16px;
@@ -86,6 +87,36 @@ export component DisplayView inherits Rectangle {
     }
 }
 
+// The popover's own slider: a thin track, the accent part, a white round knob (14 px: Rust's
+// slider_value travels 7 px in from each end).
+component DSlider inherits Rectangle {
+    in property <float> value;
+    in property <bool> muted;
+    in property <color> accent;
+    height: 14px;
+    opacity: muted ? 0.4 : 1;
+    Rectangle {
+        y: 5px;
+        height: 4px;
+        border-radius: 2px;
+        background: #ffffff1a;
+        Rectangle {
+            x: 0;
+            width: 7px + (root.width - 14px) * root.value;
+            border-radius: 2px;
+            background: root.accent;
+        }
+    }
+    Rectangle {
+        x: (root.width - 14px) * root.value;
+        y: 0;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #ffffff;
+    }
+}
+
 export component DisplayPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
@@ -104,61 +135,84 @@ export component DisplayPop inherits Rectangle {
         property <float> val: d.n[b + 5];
         property <bool> flag: d.n[b + 6] > 0.5;
         property <int> si: d.n[b + 7];
+        property <int> icon: Math.floor(si / 1024);
+        property <int> ti: si - icon * 1024;
         property <bool> lit: hov == i + 1;
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
-        if k == 1: Text {
+        if k == 1: Rectangle {
             x: ix;
+            y: iy + (ih - 8px) / 2;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: #3ddc84;
+        }
+        if k == 1: Text {
+            x: ix + 16px;
             y: iy;
-            width: iw;
+            width: iw - 16px;
             height: ih;
             text: d.s[si];
-            font-size: 12.5px;
-            font-weight: 600;
+            font-size: 13px;
+            font-weight: 700;
             color: #ffffff;
             overflow: elide;
             vertical-alignment: center;
         }
-        if k == 2 && si == 0: Sun {
-            x: 4px;
-            y: iy + 5px;
-            size: 16px;
+        if k == 11 && icon == 0: Sun {
+            x: 2px;
+            y: iy + (ih - 14px) / 2;
+            size: 14px;
+            c: #ffffffb3;
         }
-        if k == 2 && si == 1: Contrast {
-            x: 4px;
-            y: iy + 5px;
-            size: 16px;
+        if k == 11 && icon == 1: Contrast {
+            x: 2px;
+            y: iy + (ih - 14px) / 2;
+            size: 14px;
+            c: #ffffffb3;
         }
-        if k == 2 && si == 2: Speaker {
-            x: 4px;
-            y: iy + 5px;
-            size: 16px;
-            c: flag ? #ff6b70 : #ffffff;
+        if k == 11 && icon == 2: Speaker {
+            x: 2px;
+            y: iy + (ih - 14px) / 2;
+            size: 14px;
+            c: flag ? #ff6b70 : #ffffffb3;
             waves: flag ? 0 : 1;
             cross: flag;
         }
-        if k == 2: Slider {
-            x: ix;
-            y: iy + 6px;
-            width: iw;
-            value: val;
-            muted: flag;
-            accent: root.accent;
+        if k == 11: Text {
+            x: 24px;
+            y: iy;
+            width: iw - 24px - numw - 4px;
+            height: ih;
+            text: d.s[ti];
+            font-size: 12px;
+            color: #ffffffcc;
+            overflow: elide;
+            vertical-alignment: center;
         }
-        if k == 2: Text {
+        if k == 11: Text {
             x: root.width - numw;
             y: iy;
             width: numw;
             height: ih;
             text: Math.round(val * 100);
-            font-size: 12px;
-            font-weight: 600;
+            font-size: 12.5px;
+            font-weight: 700;
             color: #ffffff;
             opacity: flag ? 0.4 : 1;
             horizontal-alignment: right;
             vertical-alignment: center;
+        }
+        if k == 2: DSlider {
+            x: ix;
+            y: iy + 1px;
+            width: iw;
+            value: val;
+            muted: flag;
+            accent: root.accent;
         }
         if k == 3: Text {
             x: ix;
@@ -166,10 +220,18 @@ export component DisplayPop inherits Rectangle {
             width: iw;
             height: ih;
             text: d.s[si];
-            font-size: 11px;
-            color: #ffffff99;
+            font-size: 12px;
+            color: #ffffffcc;
             overflow: elide;
             vertical-alignment: center;
+        }
+        if k == 10: Rectangle {
+            x: ix;
+            y: iy;
+            width: iw;
+            height: ih;
+            border-radius: 9px;
+            background: #0000004d;
         }
         if k == 4: Rectangle {
             x: ix;
@@ -177,16 +239,16 @@ export component DisplayPop inherits Rectangle {
             width: iw;
             height: ih;
             border-radius: 7px;
-            background: flag ? accent : lit ? #ffffff1c : #ffffff0f;
+            background: flag ? accent : lit ? #ffffff1c : transparent;
             animate background { duration: 120ms; }
             Text {
-                x: 4px;
+                x: 2px;
                 y: 0;
-                width: parent.width - 8px;
+                width: parent.width - 4px;
                 height: parent.height;
                 text: d.s[si];
-                font-size: 11px;
-                font-weight: flag ? 600 : 400;
+                font-size: 12px;
+                font-weight: flag ? 700 : 400;
                 color: #ffffff;
                 overflow: elide;
                 horizontal-alignment: center;
@@ -194,19 +256,19 @@ export component DisplayPop inherits Rectangle {
             }
         }
         if k == 5: Rectangle {
-            x: ix;
-            y: iy + 4px;
-            width: 34px;
-            height: 18px;
-            border-radius: 9px;
-            background: flag ? accent : lit ? #ffffff38 : #ffffff26;
+            x: ix + iw - 36px;
+            y: iy + (ih - 20px) / 2;
+            width: 36px;
+            height: 20px;
+            border-radius: 10px;
+            background: flag ? accent : lit ? #ffffff40 : #ffffff2e;
             animate background { duration: 150ms; }
             Rectangle {
                 x: flag ? 18px : 2px;
                 y: 2px;
-                width: 14px;
-                height: 14px;
-                border-radius: 7px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
                 background: #ffffff;
                 animate x { duration: 150ms; easing: ease-out; }
             }
@@ -224,8 +286,8 @@ export component DisplayPop inherits Rectangle {
             width: iw;
             height: ih;
             text: d.s[si];
-            font-size: 11.5px;
-            color: #ffffff80;
+            font-size: 11px;
+            color: #ffffff66;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -234,17 +296,18 @@ export component DisplayPop inherits Rectangle {
             y: iy;
             width: iw;
             height: ih;
-            border-radius: 6px;
-            background: lit ? #ff6b7033 : transparent;
+            border-radius: 10px;
+            background: lit ? #ff6b7033 : #ffffff14;
+            animate background { duration: 120ms; }
             Path {
-                x: 3px;
-                y: 3px;
-                width: 14px;
-                height: 14px;
+                x: 4px;
+                y: 4px;
+                width: 12px;
+                height: 12px;
                 viewbox-width: 24;
                 viewbox-height: 24;
                 stroke: lit ? #ff6b70 : #ffffffb3;
-                stroke-width: 1.3px;
+                stroke-width: 2.2px;
                 stroke-line-cap: round;
                 commands: "M12 3.5v8 M7 6.4a7.5 7.5 0 1 0 10 0";
             }
@@ -254,7 +317,7 @@ export component DisplayPop inherits Rectangle {
             y: iy;
             width: iw;
             height: ih;
-            border-radius: 8px;
+            border-radius: 6px;
             background: lit ? #ffffff1c : transparent;
         }
     }

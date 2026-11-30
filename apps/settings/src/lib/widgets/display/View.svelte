@@ -80,6 +80,7 @@
       {#each mons as m, i (i)}
         <section onwheel={h.wheel ? wheel(m, opts.wheelStep) : undefined}>
           <div class="head">
+            <i class="dot"></i>
             <span>{m.name || t("display.builtin")}</span>
             {#if h.power && m.power}
               <button class="power" title={t("display.power")} aria-label={t("display.power")}>
@@ -88,53 +89,60 @@
             {/if}
           </div>
           <div class="slider">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="3.75" />
-              <path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.64 5.64l1.06 1.06M17.3 17.3l1.06 1.06M5.64 18.36l1.06-1.06M17.3 6.7l1.06-1.06" />
-            </svg>
+            <div class="lbl">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.75" /><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.64 5.64l1.06 1.06M17.3 17.3l1.06 1.06M5.64 18.36l1.06-1.06M17.3 6.7l1.06-1.06" /></svg>
+              <span>{t("display.brightness")}</span>
+              <b>{Math.round(m.brightness * 100)}</b>
+            </div>
             <Range label={t("display.brightness")} value={m.brightness} onchange={(v) => (m.brightness = v)} />
-            <span class="num">{Math.round(m.brightness * 100)}</span>
           </div>
           {#if h.contrast && m.contrast !== null}
             <div class="slider">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path class="fill" d="M12 4a8 8 0 0 1 0 16z" /></svg>
+              <div class="lbl">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path class="fill" d="M12 4a8 8 0 0 1 0 16z" /></svg>
+                <span>{t("display.contrast")}</span>
+                <b>{Math.round(m.contrast * 100)}</b>
+              </div>
               <Range label={t("display.contrast")} value={m.contrast} onchange={(v) => (m.contrast = v)} />
-              <span class="num">{Math.round(m.contrast * 100)}</span>
             </div>
           {/if}
           {#if h.volume && m.volume !== null}
             <div class="slider" class:muted={m.muted}>
-              <button class="mute" aria-label={t("display.volume")} onclick={() => (m.muted = !m.muted)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-                  {#if m.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
-                </svg>
-              </button>
+              <div class="lbl">
+                <button class="mute" aria-label={t("display.volume")} onclick={() => (m.muted = !m.muted)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+                    {#if m.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
+                  </svg>
+                </button>
+                <span>{t("display.volume")}</span>
+                <b>{Math.round(m.volume * 100)}</b>
+              </div>
               <Range label={t("display.volume")} value={m.volume} muted={m.muted} onchange={(v) => ((m.volume = v), (m.muted = false))} />
-              <span class="num">{Math.round(m.volume * 100)}</span>
             </div>
           {/if}
           {#if h.input && m.inputs.length}
-            <div class="chips">
+            <div class="block">
               <span class="cap">{t("display.input")}</span>
-              <div>{#each m.inputs as x (x)}<button class:on={x === m.input} onclick={() => (m.input = x)}>{x}</button>{/each}</div>
+              <div class="seg">{#each m.inputs as x (x)}<button class:on={x === m.input} onclick={() => (m.input = x)}>{x}</button>{/each}</div>
             </div>
           {/if}
           {#if h.refresh && m.rates.length > 1}
-            <div class="chips">
+            <div class="block">
               <span class="cap">{t("display.refresh")}</span>
-              <div>{#each m.rates as r (r)}<button class:on={r === m.rate} onclick={() => (m.rate = r)}>{r} Hz</button>{/each}</div>
+              <div class="seg">{#each m.rates as r (r)}<button class:on={r === m.rate} onclick={() => (m.rate = r)}>{r}</button>{/each}</div>
+              <span class="hz">Hz</span>
             </div>
           {/if}
           {#if h.preset && m.presets.length}
-            <div class="chips">
+            <div class="block">
               <span class="cap">{t("display.color")}</span>
-              <div>{#each m.presets as p (p)}<button class:on={p === m.preset} onclick={() => (m.preset = p)}>{label(p)}</button>{/each}</div>
+              <div class="seg">{#each m.presets as p (p)}<button class:on={p === m.preset} onclick={() => (m.preset = p)}>{label(p)}</button>{/each}</div>
             </div>
           {/if}
           {#if h.hdr && m.hdr !== null}
-            <div class="chips">
-              <span class="cap">HDR</span>
+            <div class="hdr">
+              <span>HDR</span>
               <button class="switch" class:on={m.hdr} role="switch" aria-checked={m.hdr} aria-label="HDR" onclick={() => (m.hdr = !m.hdr)}><i></i></button>
             </div>
           {/if}
@@ -185,8 +193,9 @@
   .display .num {
     min-width: 4ch;
   }
-  /* Matches widgets/display.rs: 260 px content, 10 px + rule + 10 px between monitors, a 20 px
-     name row, 26 px rows 4 px apart, a 64 px caption column and chips three a row. */
+  /* Matches widgets/display.rs: 260 px content, 12 px + rule + 12 px between monitors, blocks
+     14 px apart; a slider is an 18 px label row and a 16 px track, a segmented control a 16 px
+     caption and a rounded container of 24 px pills, the HDR row 22 px. */
   .panel {
     display: grid;
   }
@@ -199,23 +208,30 @@
   }
   section {
     display: grid;
-    gap: 4px;
+    gap: 14px;
   }
   section + section {
-    margin-top: 10px;
-    padding-top: 10px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid rgb(255 255 255 / 0.08);
   }
   .head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
     height: 20px;
-    margin-bottom: 2px;
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #3ddc84;
   }
   .head span {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -225,8 +241,10 @@
     place-items: center;
     width: 20px;
     height: 20px;
-    border-radius: 6px;
-    opacity: 0.7;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.08);
+    opacity: 0.85;
+    transition: background 0.12s;
   }
   .panel .power:hover {
     opacity: 1;
@@ -234,21 +252,38 @@
     background: rgb(255 107 112 / 0.2);
   }
   .power svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.2;
   }
   .slider {
     display: grid;
-    grid-template-columns: 30px 1fr auto;
-    column-gap: 0;
-    align-items: center;
-    height: 26px;
+    gap: 4px;
   }
-  .slider > svg,
-  .slider .mute svg {
-    width: 16px;
+  .lbl {
+    display: flex;
+    align-items: center;
+    height: 18px;
+    font-size: 12px;
+  }
+  .lbl > svg,
+  .lbl .mute svg {
+    width: 14px;
+    height: 14px;
+    margin: 0 8px 0 2px;
+    opacity: 0.7;
+  }
+  .lbl span {
+    flex: 1;
+    opacity: 0.8;
+  }
+  .lbl b {
+    font-size: 12.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .slider :global(input) {
     height: 16px;
-    margin-left: 4px;
   }
   .slider .fill {
     fill: currentColor;
@@ -257,9 +292,8 @@
   .panel .mute {
     display: grid;
     align-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 8px;
+    height: 18px;
+    border-radius: 6px;
   }
   .panel .mute:hover {
     background: rgb(255 255 255 / 0.11);
@@ -267,56 +301,64 @@
   .slider.muted .mute {
     color: #ff6b70;
   }
-  .slider .num {
-    min-width: 3ch;
-    margin-left: 10px;
-    font-size: 12px;
-    font-weight: 600;
-    text-align: right;
-  }
-  .slider.muted .num {
+  .slider.muted b {
     opacity: 0.4;
   }
-  .chips {
+  .block {
     display: grid;
-    grid-template-columns: 64px 1fr;
-    align-items: start;
+    gap: 6px;
   }
   .cap {
-    height: 22px;
-    line-height: 22px;
+    height: 16px;
+    line-height: 16px;
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  .hz {
+    margin-top: -2px;
     font-size: 11px;
-    opacity: 0.6;
+    opacity: 0.4;
   }
-  .chips > div {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
+  .seg {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgb(0 0 0 / 0.3);
   }
-  .chips > div button {
-    height: 22px;
+  .seg button {
+    flex: 1 0 calc(20% - 0px);
+    height: 24px;
     border-radius: 7px;
-    background: rgb(255 255 255 / 0.06);
-    font-size: 11px;
+    font-size: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     transition: background 0.12s;
   }
-  .chips > div button:hover {
+  .seg button:hover {
     background: rgb(255 255 255 / 0.11);
   }
-  .chips > div button.on {
+  .seg button.on {
     background: var(--accent, #4f9dff);
-    font-weight: 600;
+    font-weight: 700;
+  }
+  .hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 22px;
+    font-size: 12px;
+  }
+  .hdr span {
+    opacity: 0.8;
   }
   .panel .switch {
     position: relative;
-    width: 34px;
-    height: 18px;
-    margin: 2px 0;
-    border-radius: 9px;
-    background: rgb(255 255 255 / 0.15);
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.18);
     transition: background 0.15s;
   }
   .panel .switch.on {
@@ -326,8 +368,8 @@
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     background: #fff;
     transition: left 0.15s ease-out;

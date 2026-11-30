@@ -30,6 +30,8 @@ export type DisplayOpts = {
   /** Scrolling over the card changes the brightness, by this many % per notch... */
   wheel: boolean;
   wheelStep: number;
+  /** What a click on the card does: open Windows' display settings, or nothing. */
+  click: "settings" | "none";
   /** ...of every monitor (false: only the main one). */
   wheelAll: boolean;
   hover: DisplayHover;
@@ -39,6 +41,7 @@ const defaults = (): DisplayOpts => ({
   showValue: true,
   wheel: true,
   wheelStep: 5,
+  click: "settings",
   wheelAll: true,
   hover: {
     contrast: true,

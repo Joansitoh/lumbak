@@ -107,6 +107,8 @@ struct Opts {
     step: f32,
     /// The wheel on the card moves every monitor (false: the first one, the primary).
     wheel_all: bool,
+    /// A click on the card opens Windows' display settings.
+    click: bool,
     hover: Hover,
 }
 
@@ -130,6 +132,7 @@ fn parse(o: &Value) -> Opts {
         wheel: flag(o, "wheel", true),
         step: num(o, "wheelStep", 5.0, 1.0, 20.0).round() / 100.0,
         wheel_all: flag(o, "wheelAll", true),
+        click: o.get("click").and_then(Value::as_str) != Some("none"),
         hover: Hover {
             contrast: flag(h, "contrast", true),
             volume: flag(h, "volume", true),
@@ -143,17 +146,21 @@ fn parse(o: &Value) -> Opts {
     }
 }
 
-// Popover geometry (px, content box): one section per monitor, 10 px + a rule + 10 px between
-// them. A 20 px name row, then 26 px rows 4 px apart: sliders (16 px icon, track from 30 px,
-// number on the right), and caption + control rows (64 px caption column, chips 3 a row).
+// Popover geometry (px, content box): one section per monitor, 12 px + a rule + 12 px between
+// them. A 20 px header (status dot, name, power), then blocks 14 px apart: a slider is an 18 px
+// label row (icon, label, value) and a 16 px track; a segmented control is a 16 px caption and a
+// rounded container with 24 px pills (up to 5 a row); HDR is a 22 px row with the switch at the end.
 const POP_W: f32 = 260.0;
-const ROW: f32 = 26.0;
-const GAP: f32 = 4.0;
 const HEAD: f32 = 20.0;
-const CAP_W: f32 = 64.0;
-const CHIP_H: f32 = 22.0;
-const CHIPS: usize = 3;
-const TRACK_X: f32 = 30.0;
+const GAP: f32 = 14.0;
+const LBL: f32 = 18.0;
+const TRACK_H: f32 = 16.0;
+const PILL_H: f32 = 24.0;
+const PILL_PAD: f32 = 3.0;
+const PILLS: usize = 5;
+const SW_ROW: f32 = 22.0;
+/// The slider thumb's width / 2: its centre travels this far in from each end of the track.
+const THUMB: f32 = 7.0;
 
 /// What a click / drag on an item does (to its monitor).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -177,6 +184,10 @@ enum Kind {
     Note = 7,
     Power = 8,
     IconBtn = 9,
+    /// The rounded container behind a segmented control's pills.
+    Seg = 10,
+    /// A slider's icon, label (si: icon * 1024 + text index) and value.
+    Label = 11,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,7 +202,7 @@ struct Item {
     value: f32,
     /// Chip: the current one; switch: on; slider: muted.
     flag: bool,
-    /// Text index in `Lay::s` (slider: its icon, 0 sun, 1 contrast, 2 speaker).
+    /// Text index in `Lay::s` (label: icon (0 sun, 1 contrast, 2 speaker) * 1024 + it).
     si: usize,
     act: Act,
 }
@@ -216,15 +227,15 @@ impl Lay {
 }
 
 /// The popover's items for these monitors and options.
-fn layout(mons: &[Monitor], o: &Hover, es: bool, numw: f32) -> Lay {
+fn layout(mons: &[Monitor], o: &Hover, es: bool) -> Lay {
     let tr = |en: &'static str, sp: &'static str| if es { sp } else { en };
     let mut l = Lay::default();
     let mut y = 0.0;
     for (i, m) in mons.iter().enumerate() {
         if i > 0 {
-            y += 10.0;
+            y += 12.0;
             l.add(Kind::Rule, i, 0.0, y, POP_W, 1.0, 0, Act::None);
-            y += 11.0;
+            y += 13.0;
         }
         let name = match (m.name.is_empty(), m.internal) {
             (false, _) => m.name.clone(),
@@ -233,62 +244,74 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, numw: f32) -> Lay {
         };
         let power = o.power && m.power_off;
         let si = l.text(name);
-        l.add(Kind::Head, i, 0.0, y, POP_W - if power { 26.0 } else { 0.0 }, HEAD, si, Act::None);
+        l.add(Kind::Head, i, 0.0, y, POP_W - if power { 28.0 } else { 0.0 }, HEAD, si, Act::None);
         if power {
             l.add(Kind::Power, i, POP_W - HEAD, y, HEAD, HEAD, 0, Act::Power);
         }
-        y += HEAD + 6.0;
+        y += HEAD + GAP;
         let start = l.items.len();
-        let track_w = POP_W - numw - 10.0 - TRACK_X;
-        let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, muted: bool| {
-            let it = l.add(Kind::Slider, i, TRACK_X, *y, track_w, ROW, icon, Act::Drag(ctl));
+        let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, label: &str, muted: bool, mute: bool| {
+            let si = l.text(label.to_owned());
+            let it = l.add(Kind::Label, i, 0.0, *y, POP_W, LBL, icon * 1024 + si, Act::None);
             (it.value, it.flag) = (lv.ratio(), muted);
-            *y += ROW + GAP;
+            if mute {
+                l.add(Kind::IconBtn, i, 0.0, *y, 20.0, LBL, 0, Act::Toggle(Ctl::Mute));
+            }
+            let it = l.add(Kind::Slider, i, 0.0, *y + LBL + 4.0, POP_W, TRACK_H, 0, Act::Drag(ctl));
+            (it.value, it.flag) = (lv.ratio(), muted);
+            *y += LBL + 4.0 + TRACK_H + GAP;
         };
         if let Some(b) = m.brightness {
-            slider(&mut l, &mut y, b, Ctl::Brightness, 0, false);
+            slider(&mut l, &mut y, b, Ctl::Brightness, 0, tr("Brightness", "Brillo"), false, false);
         }
         if let Some(c) = m.contrast.filter(|_| o.contrast) {
-            slider(&mut l, &mut y, c, Ctl::Contrast, 1, false);
+            slider(&mut l, &mut y, c, Ctl::Contrast, 1, tr("Contrast", "Contraste"), false, false);
         }
         if let Some(v) = m.volume.filter(|_| o.volume) {
             let muted = m.muted == Some(true);
-            if m.muted.is_some() {
-                l.add(Kind::IconBtn, i, 0.0, y + 1.0, 24.0, 24.0, 0, Act::Toggle(Ctl::Mute));
-            }
-            slider(&mut l, &mut y, v, Ctl::Volume, 2, muted);
+            slider(&mut l, &mut y, v, Ctl::Volume, 2, tr("Volume", "Volumen"), muted, m.muted.is_some());
         }
-        let chips = |l: &mut Lay, y: &mut f32, cap: &str, ctl: Ctl, vals: Vec<(String, u32, bool)>| {
+        let segs = |l: &mut Lay, y: &mut f32, cap: &str, note: Option<&str>, ctl: Ctl, vals: Vec<(String, u32, bool)>| {
             let si = l.text(cap.to_owned());
-            l.add(Kind::Caption, i, 0.0, *y, CAP_W, CHIP_H, si, Act::None);
-            let cw = (POP_W - CAP_W - GAP * (CHIPS - 1) as f32) / CHIPS as f32;
-            let rows = vals.len().div_ceil(CHIPS);
+            l.add(Kind::Caption, i, 0.0, *y, POP_W, 16.0, si, Act::None);
+            let top = *y + 22.0;
+            let rows = vals.len().div_ceil(PILLS);
+            let per = vals.len().min(PILLS);
+            let h = rows as f32 * PILL_H + 2.0 * PILL_PAD;
+            l.add(Kind::Seg, i, 0.0, top, POP_W, h, 0, Act::None);
+            let cw = (POP_W - 2.0 * PILL_PAD) / per as f32;
             for (k, (label, v, on)) in vals.into_iter().enumerate() {
                 let si = l.text(label);
-                let (cx, cy) = (CAP_W + (k % CHIPS) as f32 * (cw + GAP), *y + (k / CHIPS) as f32 * (CHIP_H + GAP));
-                l.add(Kind::Chip, i, cx, cy, cw, CHIP_H, si, Act::Pick(ctl, v)).flag = on;
+                let (cx, cy) = (PILL_PAD + (k % PILLS) as f32 * cw, top + PILL_PAD + (k / PILLS) as f32 * PILL_H);
+                l.add(Kind::Chip, i, cx, cy, cw, PILL_H, si, Act::Pick(ctl, v)).flag = on;
             }
-            *y += rows as f32 * (CHIP_H + GAP);
+            *y = top + h;
+            if let Some(n) = note {
+                let si = l.text(n.to_owned());
+                l.add(Kind::Note, i, 0.0, *y + 4.0, POP_W, 14.0, si, Act::None);
+                *y += 18.0;
+            }
+            *y += GAP;
         };
         if o.input && !m.inputs.is_empty() {
             let vals = m.inputs.iter().map(|&v| (display::input_name(v), v as u32, m.input == Some(v))).collect();
-            chips(&mut l, &mut y, tr("Input", "Entrada"), Ctl::Input, vals);
+            segs(&mut l, &mut y, tr("Input", "Entrada"), None, Ctl::Input, vals);
         }
         if o.refresh && m.rates.len() > 1 {
-            let vals = m.rates.iter().map(|&r| (format!("{r} Hz"), r, r == m.rate)).collect();
-            chips(&mut l, &mut y, tr("Refresh", "Frecuencia"), Ctl::Rate, vals);
+            let vals = m.rates.iter().map(|&r| (r.to_string(), r, r == m.rate)).collect();
+            segs(&mut l, &mut y, tr("Refresh rate", "Frecuencia"), Some("Hz"), Ctl::Rate, vals);
         }
         if o.preset && !m.presets.is_empty() {
             let (native, user) = (tr("Native", "Nativo"), tr("User", "Usuario"));
             let vals = m.presets.iter().map(|&v| (display::preset_name(v, native, user), v as u32, m.preset == Some(v))).collect();
-            chips(&mut l, &mut y, tr("Color", "Color"), Ctl::Preset, vals);
+            segs(&mut l, &mut y, tr("Color", "Color"), None, Ctl::Preset, vals);
         }
         if let Some(on) = m.hdr.filter(|_| o.hdr) {
             let si = l.text("HDR".into());
-            l.add(Kind::Caption, i, 0.0, y, CAP_W, ROW, si, Act::None);
-            // Drawn 34 × 18 at its x; the whole rest of the row is the click target.
-            l.add(Kind::Switch, i, CAP_W, y, POP_W - CAP_W, ROW, 0, Act::Toggle(Ctl::Hdr)).flag = on;
-            y += ROW + GAP;
+            l.add(Kind::Caption, i, 0.0, y, POP_W, SW_ROW, si, Act::None);
+            // Drawn 36 × 20 at the row's end; the whole row is the click target.
+            l.add(Kind::Switch, i, 0.0, y, POP_W, SW_ROW, 0, Act::Toggle(Ctl::Hdr)).flag = on;
+            y += SW_ROW + GAP;
         }
         if l.items.len() == start {
             let si = l.text(tr("Can't be adjusted from here", "No se puede ajustar desde aquí").into());
@@ -301,9 +324,9 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, numw: f32) -> Lay {
     l
 }
 
-/// Slider value for a pointer at `x` on a track spanning x0..x1 (the thumb's centre travels 6 px in).
+/// Slider value for a pointer at `x` on a track spanning x0..x1 (the thumb's centre travels THUMB px in).
 fn slider_value(x: f32, x0: f32, x1: f32) -> f32 {
-    ((x - x0 - 6.0) / (x1 - x0 - 12.0).max(1.0)).clamp(0.0, 1.0)
+    ((x - x0 - THUMB) / (x1 - x0 - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0)
 }
 
 /// One wheel notch (`d` > 0: up) on a level: `step` of its range, at least one raw unit.
@@ -405,7 +428,9 @@ impl Widget for DisplayW {
                 self.set_hov(false)
             }
             WIn::Up(Button::Left, ..) => {
-                lumbak_core::shell::apps::launch("ms-settings:display".into());
+                if self.o.click {
+                    lumbak_core::shell::apps::launch("ms-settings:display".into());
+                }
                 false
             }
             WIn::Wheel(d, ..) if d != 0 && self.o.wheel => {
@@ -470,7 +495,7 @@ impl Widget for DisplayW {
 
 impl DisplayW {
     fn relayout(&mut self) {
-        self.lay = layout(&self.mons, &self.o.hover, self.es, self.pnum);
+        self.lay = layout(&self.mons, &self.o.hover, self.es);
     }
 
     /// Re-measure and rebuild the card's view: `.display button` padding 8, gap 6.
@@ -499,7 +524,7 @@ impl DisplayW {
 
     fn hit(&self, x: f32, y: f32) -> Option<usize> {
         self.lay.items.iter().rposition(|it| {
-            let pad = if it.kind == Kind::Slider { 4.0 } else { 0.0 }; // the thumb overhangs the track
+            let pad = if it.kind == Kind::Slider { 2.0 } else { 0.0 };
             it.act != Act::None && (it.x - pad..it.x + it.w + pad).contains(&x) && (it.y..it.y + it.h).contains(&y)
         })
     }
@@ -601,11 +626,11 @@ mod tests {
     #[test]
     fn opts() {
         let d = parse(&Value::Null);
-        assert!(d.show_value && d.wheel && d.wheel_all && d.hover.contrast && d.hover.hdr && !d.hover.preset && !d.hover.power);
+        assert!(d.click && d.show_value && d.wheel && d.wheel_all && d.hover.contrast && d.hover.hdr && !d.hover.preset && !d.hover.power);
         assert_eq!(d.step, 0.05);
         assert_eq!(parse(&json!({ "hover": 3, "showValue": "x" })), d);
-        let o = parse(&json!({ "showValue": false, "wheelStep": 99, "wheelAll": false, "hover": { "preset": true, "input": 0 } }));
-        assert!(!o.show_value && !o.wheel_all && o.hover.preset && o.hover.input);
+        let o = parse(&json!({ "showValue": false, "wheelStep": 99, "wheelAll": false, "click": "none", "hover": { "preset": true, "input": 0 } }));
+        assert!(!o.click && !o.show_value && !o.wheel_all && o.hover.preset && o.hover.input);
         assert_eq!(o.step, 0.2);
     }
 
@@ -643,21 +668,21 @@ mod tests {
         };
         let bare = Monitor { internal: false, ..Default::default() };
         let h = parse(&json!({ "hover": { "power": true } })).hover;
-        let l = layout(&[full, bare], &h, true, 24.0);
+        let l = layout(&[full, bare], &h, true);
         let kinds: Vec<Kind> = l.items.iter().map(|i| i.kind).collect();
         use Kind::*;
-        assert_eq!(kinds[..6], [Head, Power, Slider, Slider, IconBtn, Slider]);
+        assert_eq!(kinds[..9], [Head, Power, Label, Slider, Label, Slider, Label, IconBtn, Slider]);
         // 4 inputs: two chip rows; 2 rates: one.
         assert_eq!(l.items.iter().filter(|i| i.kind == Chip).count(), 6);
         assert_eq!(*kinds.last().unwrap(), Note);
-        assert!(l.s.contains(&"Pantalla 2".to_owned()) && l.s.contains(&"USB-C".to_owned()) && l.s.contains(&"60 Hz".to_owned()));
-        // Heights: 26 head, 3 sliders, 2 + 1 chip rows, HDR row, minus the last gap; then 21 + 26 + 18.
-        let first = 26.0 + 3.0 * 30.0 + 3.0 * 26.0 + 30.0 - 4.0;
-        assert_eq!(l.h, first + 21.0 + 26.0 + 18.0);
+        assert!(l.s.contains(&"Pantalla 2".to_owned()) && l.s.contains(&"USB-C".to_owned()) && l.s.contains(&"60".to_owned()));
+        // Heights: head 34, 3 sliders of 52, input 66, rates 84, HDR 36, minus the last gap; then rule 25 + head 34 + note 18.
+        let first = 34.0 + 3.0 * 52.0 + 66.0 + 84.0 + 36.0 - 14.0;
+        assert_eq!(l.h, first + 25.0 + 34.0 + 18.0);
         let sw = l.items.iter().find(|i| i.kind == Switch).unwrap();
         assert!(sw.flag && sw.act == Act::Toggle(Ctl::Hdr));
         assert!(l.items.iter().any(|i| i.kind == Chip && i.flag && i.act == Act::Pick(Ctl::Input, 0x0F)));
-        assert!(layout(&[], &h, false, 24.0).items.is_empty());
-        assert!((slider_value(30.0 + 6.0 + 50.0, 30.0, 30.0 + 112.0) - 0.5).abs() < 1e-6);
+        assert!(layout(&[], &h, false).items.is_empty());
+        assert!((slider_value(30.0 + 7.0 + 50.0, 30.0, 30.0 + 114.0) - 0.5).abs() < 1e-6);
     }
 }
