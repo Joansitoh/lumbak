@@ -13,11 +13,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::SIZE;
-use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY};
-use windows::core::HSTRING;
 
 /// A closed app's tile shrinks away this long before it leaves the list (+page.svelte: 260 ms).
 const LEAVE: Duration = Duration::from_millis(260);
@@ -443,27 +439,7 @@ fn request(app: &str, px: i32) {
     _ = tx.send((app.to_string(), px));
 }
 
-/// Icon as RGBA pixels (apps.rs::icon_png's extraction, minus the PNG round trip).
 fn icon(app: &str, px: i32) -> Icon {
-    unsafe {
-        let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(app), None).ok()?;
-        let bmp = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
-        let pixels = apps::bitmap_bgra(bmp);
-        _ = DeleteObject(HGDIOBJ(bmp.0));
-        let (w, h, mut px) = pixels?;
-        // BGRA premultiplied -> RGBA straight. No alpha at all means an opaque bitmap.
-        let opaque = px.chunks(4).all(|p| p[3] == 0);
-        for p in px.chunks_mut(4) {
-            p.swap(0, 2);
-            let a = p[3] as u32;
-            if opaque {
-                p[3] = 255
-            } else if a > 0 && a < 255 {
-                for c in &mut p[..3] {
-                    *c = ((*c as u32 * 255) / a).min(255) as u8
-                }
-            }
-        }
-        Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h))
-    }
+    let (w, h, px) = apps::icon_rgba(app, px)?;
+    Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h))
 }

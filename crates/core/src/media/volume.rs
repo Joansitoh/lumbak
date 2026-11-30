@@ -238,8 +238,15 @@ pub fn sound_state(details: bool) -> Option<Sound> {
     state(details)
 }
 
-/// Change the volume and/or mute of "output", "mic", or (with `app`) every session of an app.
-pub fn sound_set(target: String, app: Option<String>, volume: Option<f32>, muted: Option<bool>) {
+/// The default device `sound_set` changes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Target {
+    Output,
+    Mic,
+}
+
+/// Change the volume and/or mute of `target`, or (with `app`) of every session of an app.
+pub fn sound_set(target: Target, app: Option<String>, volume: Option<f32>, muted: Option<bool>) {
     let volume = volume.map(|v| v.clamp(0., 1.));
     unsafe {
         if let Some(app) = app {
@@ -251,7 +258,7 @@ pub fn sound_set(target: String, app: Option<String>, volume: Option<f32>, muted
                     _ = s.SetMute(m, std::ptr::null());
                 }
             }
-        } else if let Ok(e) = endpoint(if target == "mic" { eCapture } else { eRender }) {
+        } else if let Ok(e) = endpoint(if target == Target::Mic { eCapture } else { eRender }) {
             if let Some(v) = volume {
                 _ = e.SetMasterVolumeLevelScalar(v, std::ptr::null());
             }

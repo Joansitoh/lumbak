@@ -61,9 +61,9 @@ impl NotifyIcon {
     pub fn add() -> Option<Self> {
         unsafe {
             let inst = GetModuleHandleW(None).ok()?;
-            let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: w!("lumbak-notify"), ..Default::default() };
+            let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: lumbak_core::shell::dock::CLASS, ..Default::default() };
             RegisterClassW(&wc);
-            let h = CreateWindowExW(WS_EX_TOOLWINDOW, w!("lumbak-notify"), w!("lumbak"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None).ok()?;
+            let h = CreateWindowExW(WS_EX_TOOLWINDOW, lumbak_core::shell::dock::CLASS, w!("lumbak"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None).ok()?;
             _ = Shell_NotifyIconW(NIM_ADD, &data(h));
             Some(NotifyIcon(h))
         }

@@ -11,11 +11,9 @@ use lumbak_core::media::levels;
 use lumbak_core::sources::system;
 use serde_json::Value;
 use std::sync::Mutex;
-use std::fs;
 use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, SwitchToThisWindow, WM_CLOSE};
-use windows::core::w;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow;
 
 /// Section (and widget id) to open on. A launch without `--settings` and no dock next to us (dev)
 /// opens Settings too.
@@ -37,11 +35,7 @@ fn settings_go_take() -> Option<(String, Option<String>)> {
 /// this window.
 #[tauri::command]
 fn quit(app: AppHandle) {
-    unsafe {
-        if let Ok(h) = FindWindowW(w!("lumbak-notify"), None) {
-            _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
-        }
-    }
+    lumbak_core::shell::dock::close();
     app.exit(0);
 }
 
@@ -50,7 +44,7 @@ fn quit(app: AppHandle) {
 /// after our own saves (a page reload would show old values).
 #[tauri::command]
 fn settings_get() -> Settings {
-    settings::parse(fs::read_to_string(settings::path()).ok().as_deref())
+    settings::load()
 }
 
 /// Atomic write (temp + rename), so the dock's watcher never reads half a file. Parsed key by key

@@ -17,7 +17,7 @@ use windows::Storage::Streams::DataReader;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::core::RuntimeType;
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaNow {
     pub title: String,
@@ -132,7 +132,7 @@ pub fn watch() {
             let (tx, rx) = channel();
             manager.CurrentSessionChanged(&ping::<Manager, CurrentSessionChangedEventArgs>(&tx, true))?;
             let mut hooked: Option<(Session, [i64; 3])> = None;
-            let (mut rehook, mut last) = (true, String::new());
+            let (mut rehook, mut last) = (true, None);
             loop {
                 if rehook {
                     if let Some((s, [a, b, c])) = hooked.take() {
@@ -151,10 +151,9 @@ pub fn watch() {
                     }
                 }
                 let m = now().ok();
-                let json = serde_json::to_string(&m).unwrap_or_default();
-                if json != last {
-                    crate::bus::emit(crate::bus::Event::Media(m));
-                    last = json;
+                if last.as_ref() != Some(&m) {
+                    crate::bus::emit(crate::bus::Event::Media(m.clone()));
+                    last = Some(m);
                 }
                 // Asleep until the next event; a new track fires a burst of them: coalesced.
                 rehook = rx.recv().unwrap_or(false);
@@ -177,21 +176,27 @@ pub fn media_now() -> Option<MediaNow> {
     now().ok()
 }
 
-/// "play_pause" | "next" | "previous" | "seek" (to `position` s). Blocks: not on a UI thread.
-pub fn media_control(action: String, position: Option<f64>) -> Result<(), String> {
-    {
-        let s = session().map_err(|_| "no media session".to_string())?;
-        let ok = match action.as_str() {
-            "play_pause" => s.TryTogglePlayPauseAsync(),
-            "next" => s.TrySkipNextAsync(),
-            "previous" => s.TrySkipPreviousAsync(),
-            "seek" => s.TryChangePlaybackPositionAsync((position.unwrap_or(0.) * 1e7) as i64),
-            _ => return Err("unknown action".to_string()),
-        }
-        .and_then(|a| a.join())
-        .map_err(|e| e.message())?;
-        if ok { Ok(()) } else { Err("command rejected".into()) }
+#[derive(Clone, Copy, Debug)]
+pub enum MediaAction {
+    PlayPause,
+    Next,
+    Previous,
+    /// To this position, s.
+    Seek(f64),
+}
+
+/// Blocks: not on a UI thread.
+pub fn media_control(action: MediaAction) -> Result<(), String> {
+    let s = session().map_err(|_| "no media session".to_string())?;
+    let ok = match action {
+        MediaAction::PlayPause => s.TryTogglePlayPauseAsync(),
+        MediaAction::Next => s.TrySkipNextAsync(),
+        MediaAction::Previous => s.TrySkipPreviousAsync(),
+        MediaAction::Seek(pos) => s.TryChangePlaybackPositionAsync((pos * 1e7) as i64),
     }
+    .and_then(|a| a.join())
+    .map_err(|e| e.message())?;
+    if ok { Ok(()) } else { Err("command rejected".into()) }
 }
 
 #[cfg(test)]

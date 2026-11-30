@@ -10,7 +10,6 @@ use crate::ui::{Bubble, DockUi, Tile, WPos};
 use crate::widgets::{Anchor, WIn, WLay};
 use lumbak_core::settings::{Glass, Place, Position, Settings};
 use lumbak_core::shell::{apps, taskbar};
-use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{Color, ComponentHandle, LogicalPosition, Model, VecModel};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -595,12 +594,10 @@ impl Dock {
         let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD } else { 0.0 };
         // Attached or full width: bubble widgets join the bar like dock widgets (no room for bubbles).
         let merge = self.shape == Shape::Full;
-        // In the settings' order (`rank`), not the registry's.
-        let shown = |p: Place| {
-            let mut v: Vec<(usize, &WLay)> = wl.iter().enumerate().filter(|(_, l)| (if merge && l.place == Place::Bubble { Place::Dock } else { l.place }) == p && l.w > 0.0).collect();
-            v.sort_by_key(|(_, l)| l.rank);
-            v.into_iter()
-        };
+        // In the settings' order (`rank`), not the registry's: sorted once, filtered per place.
+        let mut ranked: Vec<(usize, &WLay)> = wl.iter().enumerate().filter(|(_, l)| l.w > 0.0).collect();
+        ranked.sort_by_key(|(_, l)| l.rank);
+        let shown = |p: Place| ranked.iter().copied().filter(move |(_, l)| (if merge && l.place == Place::Bubble { Place::Dock } else { l.place }) == p);
         let dock_w: f32 = shown(Place::Dock).map(|(_, l)| WSEP + bw(l)).sum();
         // The tray row: its slots, then the tray widgets (the clock).
         // TRAY_WPAD only once, after the last widget (the room before the bubble's edge).
@@ -1063,19 +1060,13 @@ impl Dock {
     pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
         let k = self.mon.scale;
         let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
-        let button = |b: Button| match b {
-            Button::Left => PointerEventButton::Left,
-            Button::Right => PointerEventButton::Right,
-            Button::Middle => PointerEventButton::Middle,
-        };
-        let win = &self.layer.win;
         match m {
             // Without the magnifier only the bar is the dock (dock.slint's hit area): the name
             // label drawn above it takes the pointer, but as if it weren't there.
             Msg::Move(x, y) if self.off_bar(at(x, y).y) => return self.on_msg(Msg::Leave),
             Msg::Down(_, x, y) if self.off_bar(at(x, y).y) => {}
             Msg::Move(x, y) => {
-                win.dispatch_event(WindowEvent::PointerMoved { position: at(x, y) });
+                self.layer.forward(m, k);
                 let (px, py) = (at(x, y).x, at(x, y).y);
                 if self.pointer.is_none() {
                     self.layer.raise(); // the label above the bar must not end up under a window
@@ -1117,7 +1108,7 @@ impl Dock {
                 }
             }
             Msg::Leave => {
-                win.dispatch_event(WindowEvent::PointerExited);
+                self.layer.forward(m, k);
                 self.pointer = None;
                 self.moving = true;
                 if std::mem::take(&mut self.sd_hot) {
@@ -1136,7 +1127,7 @@ impl Dock {
                 }
             }
             Msg::Down(b, x, y) => {
-                win.dispatch_event(WindowEvent::PointerPressed { position: at(x, y), button: button(b) });
+                self.layer.forward(m, k);
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
                 }
@@ -1151,7 +1142,7 @@ impl Dock {
                 }
             }
             Msg::Up(b, x, y) => {
-                win.dispatch_event(WindowEvent::PointerReleased { position: at(x, y), button: button(b) });
+                self.layer.forward(m, k);
                 if b == Button::Left && self.ts.drag.is_none() && self.on_sd(at(x, y).x) {
                     self.ts.release(None);
                     return Some(Action::ShowDesktop);
@@ -1187,7 +1178,7 @@ impl Dock {
                 }
             }
             Msg::Wheel(d, x, y) => {
-                win.dispatch_event(WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 });
+                self.layer.forward(m, k);
                 let (lx, ly) = (at(x, y).x, at(x, y).y);
                 if let Some(w) = self.widget_at(lx, ly) {
                     return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Wheel(d, x, y)));

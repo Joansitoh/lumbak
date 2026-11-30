@@ -11,7 +11,7 @@
 pub mod resample;
 use lumbak_core::bus::{Event, Sink};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
-use slint::platform::{EventLoopProxy, Platform, WindowAdapter, WindowEvent};
+use slint::platform::{EventLoopProxy, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -303,6 +303,25 @@ pub struct Layered {
 }
 
 impl Layered {
+    /// Hand a pointer message to Slint too (TouchArea hover visuals), `k` = physical px per logical.
+    pub fn forward(&self, m: Msg, k: f32) {
+        let at = |x: i32, y: i32| slint::LogicalPosition::new(x as f32 / k, y as f32 / k);
+        let button = |b: Button| match b {
+            Button::Left => PointerEventButton::Left,
+            Button::Right => PointerEventButton::Right,
+            Button::Middle => PointerEventButton::Middle,
+        };
+        let ev = match m {
+            Msg::Move(x, y) => WindowEvent::PointerMoved { position: at(x, y) },
+            Msg::Leave => WindowEvent::PointerExited,
+            Msg::Down(b, x, y) => WindowEvent::PointerPressed { position: at(x, y), button: button(b) },
+            Msg::Up(b, x, y) => WindowEvent::PointerReleased { position: at(x, y), button: button(b) },
+            Msg::Wheel(d, x, y) => WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 },
+            _ => return,
+        };
+        self.win.dispatch_event(ev);
+    }
+
     pub fn new(win: Rc<MinimalSoftwareWindow>) -> Self {
         let hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();

@@ -256,12 +256,17 @@ pub fn path() -> PathBuf {
 
 static CURRENT: RwLock<Option<Arc<Settings>>> = RwLock::new(None);
 
+/// settings.json as it is on disk now (no cache; see `get`).
+pub fn load() -> Settings {
+    parse(fs::read_to_string(path()).ok().as_deref())
+}
+
 /// The current settings (read from disk on the first call). Cheap: clone of an Arc.
 pub fn get() -> Arc<Settings> {
     if let Some(s) = CURRENT.read().unwrap().clone() {
         return s;
     }
-    let s = Arc::new(parse(fs::read_to_string(path()).ok().as_deref()));
+    let s = Arc::new(load());
     CURRENT.write().unwrap().get_or_insert(s).clone()
 }
 
@@ -335,12 +340,18 @@ pub fn load_state() -> DockState {
     fs::read_to_string(dir().join("state.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-/// Atomic (temp file + rename). Call it when something changed, not per frame.
-pub fn save_state(s: &DockState) -> io::Result<()> {
+/// Write %APPDATA%\lumbak\`name` atomically (temp file + rename), so a reader (the other
+/// process, its watcher) never sees half a file.
+fn write_atomic<T: Serialize>(name: &str, v: &T) -> io::Result<()> {
     fs::create_dir_all(dir())?;
-    let tmp = dir().join("state.json.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
-    fs::rename(tmp, dir().join("state.json"))
+    let tmp = dir().join(format!("{name}.tmp"));
+    fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
+    fs::rename(tmp, dir().join(name))
+}
+
+/// Call it when something changed, not per frame.
+pub fn save_state(s: &DockState) -> io::Result<()> {
+    write_atomic("state.json", s)
 }
 
 /// The dock's quick toggles (its context menu): change, write and apply at once, without
@@ -356,12 +367,9 @@ pub fn update(f: impl FnOnce(&mut Settings)) -> io::Result<()> {
     Ok(())
 }
 
-/// For the Settings process: same atomic write for settings.json.
+/// For the Settings process (and `update`).
 pub fn save(s: &Settings) -> io::Result<()> {
-    fs::create_dir_all(dir())?;
-    let tmp = dir().join("settings.json.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
-    fs::rename(tmp, path())
+    write_atomic("settings.json", s)
 }
 
 #[cfg(test)]

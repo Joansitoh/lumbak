@@ -91,6 +91,7 @@ impl App {
         self.widgets.close(); // so does a widget's popover
         self.close_popups(); // P6
         let mut mons = dock::monitors();
+        self.tray.set_scale(mons.iter().map(|m| m.scale).fold(1.0, f32::max)); // P4: what it draws for
         // "primary": the main monitor's dock only (kept all if Windows reports no primary).
         if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
             mons.retain(|m| m.key == "main");

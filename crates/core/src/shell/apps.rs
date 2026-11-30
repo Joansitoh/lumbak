@@ -255,11 +255,19 @@ pub fn user_name() -> String {
 /// back). Explorer's own toggles (the tray's WM_COMMAND 407, IShellDispatch4::ToggleDesktop)
 /// did nothing with its taskbar hidden. The Win key hook skips injected keys: no Start.
 pub fn toggle_desktop() {
+    win_chord(Some(b'D'));
+}
+
+/// Type Win (+ `key`) as injected input.
+fn win_chord(key: Option<u8>) {
+    let win = VK_LWIN.0 as u8;
     unsafe {
-        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(b'D', 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(b'D', 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(win, 0, KEYBD_EVENT_FLAGS(0), 0);
+        if let Some(k) = key {
+            keybd_event(k, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(k, 0, KEYEVENTF_KEYUP, 0);
+        }
+        keybd_event(win, 0, KEYEVENTF_KEYUP, 0);
     }
 }
 
@@ -285,10 +293,7 @@ pub fn start_menu() {
             return;
         }
     }
-    unsafe {
-        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-    }
+    win_chord(None);
 }
 
 /// Clock click: Windows' own calendar + notifications flyout (Win+N).
@@ -299,13 +304,7 @@ pub fn calendar() {
     if let Ok((launcher, monitor)) = immersive_here() {
         unsafe { _ = slot::<Connect>(&launcher, CONNECT_TO_MONITOR)(launcher.as_raw(), monitor.as_raw()) };
     }
-    let n = 0x4E; // 'N'
-    unsafe {
-        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(n, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(n, 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-    }
+    win_chord(Some(b'N'));
 }
 
 // IImmersiveLauncher10RS vtable slots (IUnknown is 0-2) and their signatures.
@@ -407,14 +406,20 @@ pub fn app_icon(app: String) -> Option<String> {
 }
 
 fn icon_png(app: &str) -> Option<String> {
+    unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let (w, h, px) = icon_rgba(app, 64)?;
+    png_url(w, h, &px)
+}
+
+/// `px` px icon of an exe/lnk/AppsFolder item as straight RGBA (w, h, pixels). Needs COM on the
+/// calling thread.
+pub fn icon_rgba(app: &str, px: i32) -> Option<(u32, u32, Vec<u8>)> {
     unsafe {
-        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(app), None).ok()?;
-        let bmp = f.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let bmp = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
         let pixels = bitmap_bgra(bmp);
         _ = DeleteObject(HGDIOBJ(bmp.0));
         let (w, h, mut px) = pixels?;
-
         // BGRA premultiplied -> RGBA straight. No alpha at all means an opaque bitmap.
         let opaque = px.chunks(4).all(|p| p[3] == 0);
         for p in px.chunks_mut(4) {
@@ -428,7 +433,7 @@ fn icon_png(app: &str) -> Option<String> {
                 }
             }
         }
-        png_url(w, h, &px)
+        Some((w, h, px))
     }
 }
 

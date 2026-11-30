@@ -168,6 +168,9 @@ pub struct Tray {
     slots: Rc<VecModel<TraySlot>>,
     width: f32,
     sent: f32,
+    /// Largest monitor scale: icons and the chevron are drawn for it (`set_scale`).
+    /// ponytail: a mixed-DPI setup draws them scaled on the other monitors.
+    scale: f32,
     chev: [Image; 2],
     look: Look,
     /// Windows 7's footer link, in the settings' language.
@@ -199,6 +202,7 @@ impl Tray {
             });
         }
         let st = load_state();
+        let scale = crate::bar::dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max);
         let mut t = Tray {
             live: shell,
             items: Vec::new(),
@@ -210,7 +214,8 @@ impl Tray {
             slots: Rc::new(VecModel::default()),
             width: 0.0,
             sent: 0.0,
-            chev: [chevron(false), chevron(true)],
+            scale,
+            chev: [chevron(false, scale), chevron(true, scale)],
             look: Look::MODERN,
             link: "Customize...",
             panel: None,
@@ -255,6 +260,19 @@ impl Tray {
         self.build_row();
     }
 
+    /// The docks were rebuilt: `k` is the largest monitor scale now. A new one redraws everything.
+    pub fn set_scale(&mut self, k: f32) {
+        if k == self.scale {
+            return;
+        }
+        self.scale = k;
+        self.chev = [chevron(false, k), chevron(true, k)];
+        self.close();
+        self.items.clear(); // icons are resampled for the new scale
+        self.on_changed();
+        self.build_row();
+    }
+
     /// Give a dock the row's model.
     pub fn apply(&self, ui: &DockUi) {
         ui.set_tray_slots(self.slots.clone().into());
@@ -277,10 +295,9 @@ impl Tray {
             .into_iter()
             .map(|r| {
                 let old = self.items.iter().find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
-                // Drawn 1:1 at the sizes they are shown at (resample.rs).
-                // ponytail: resampled for the largest monitor scale; a mixed-DPI setup draws them scaled on the others.
+                // Drawn 1:1 at the sizes they are shown at (resample.rs), for `scale`.
+                let k = self.scale;
                 let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
-                    let k = crate::bar::dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max);
                     let at = |size: f32| {
                         let px = (size * k).round() as u32;
                         Image::from_rgba8(crate::platform::resample::resize(&r.icon.px, r.icon.w, r.icon.h, px, px))
@@ -619,13 +636,13 @@ impl Tray {
         if dbl {
             // What a real double click on the taskbar sends: the second press arrives as DBLCLK.
             self.click_t.stop();
-            send(key, "double");
+            send(key, core::Click::Double);
             if from_panel {
                 self.close();
             }
         } else {
             self.last_click = Some((key.clone(), now));
-            send(key, "left");
+            send(key, core::Click::Left);
             if from_panel {
                 // Many apps (Epic, SteelSeries...) open on double click: closing right away
                 // would remove the icon before the second click lands.
@@ -637,7 +654,7 @@ impl Tray {
 
     fn right_click(&mut self, id: &str) {
         if let Some(key) = self.items.iter().find(|i| i.id == id).map(|i| i.key.clone()) {
-            send(key, "right");
+            send(key, core::Click::Right);
             self.menu = Some(Instant::now());
         }
     }
@@ -768,8 +785,8 @@ fn inside(r: &RECT, p: POINT) -> bool {
 
 /// Forward a click to the app, off the UI thread (it borrows the foreground, which can wait on
 /// a busy app).
-fn send(key: String, button: &'static str) {
-    std::thread::spawn(move || core::tray_click(key, button.into()));
+fn send(key: String, button: core::Click) {
+    std::thread::spawn(move || core::tray_click(&key, button));
 }
 
 /// The system volume icon's GUID (Explorer's own, same on every locale).
@@ -783,7 +800,7 @@ fn wheel(id: &str, d: i32) {
     if d != 0 && id.eq_ignore_ascii_case(VOLUME_ID) {
         std::thread::spawn(move || {
             if let Some(s) = volume::sound_state(false) {
-                volume::sound_set("output".into(), None, Some(s.volume + VOLUME_STEP * d.signum() as f32), None);
+                volume::sound_set(volume::Target::Output, None, Some(s.volume + VOLUME_STEP * d.signum() as f32), None);
             }
         });
     }
@@ -802,9 +819,7 @@ fn ghost(img: Image, k: f32, at: POINT) -> Ghost {
 
 /// The chevron (pointing up, or down) as a white mask, drawn once at the exact size it is shown
 /// at (the renderer scales images nearest-neighbour; no SVG support in this build).
-fn chevron(down: bool) -> Image {
-    // ponytail: drawn for the largest monitor scale, like the tray icons.
-    let k = crate::bar::dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max);
+fn chevron(down: bool, k: f32) -> Image {
     let n = (CHEV_ICON * k).round() as u32;
     let s = n as f32 / 16.0; // the 16-unit viewBox of the CSS icon: M4 10 l4 -4 l4 4
     let y = |v: f32| if down { 16.0 - v } else { v };

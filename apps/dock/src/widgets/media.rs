@@ -21,7 +21,7 @@ use crate::platform::Button;
 use crate::platform::resample;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
-use lumbak_core::media::now_playing::MediaNow;
+use lumbak_core::media::now_playing::{MediaAction, MediaNow};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
@@ -740,8 +740,8 @@ impl Media {
     /// 0 previous, 1 play/pause, 2 next.
     fn press(&mut self, b: usize) {
         match b {
-            0 => control("previous", None),
-            2 => control("next", None),
+            0 => control(MediaAction::Previous),
+            2 => control(MediaAction::Next),
             _ => {
                 // Optimistic, keeping the position where it got to.
                 if let Some(p) = self.pos() {
@@ -751,7 +751,7 @@ impl Media {
                 if let Some(m) = &mut self.m {
                     m.playing = !m.playing;
                 }
-                control("play_pause", None);
+                control(MediaAction::PlayPause);
                 self.refresh_all();
             }
         }
@@ -760,7 +760,7 @@ impl Media {
     fn seek(&mut self, to: f64) {
         self.base = to;
         self.at = Instant::now();
-        control("seek", Some(to));
+        control(MediaAction::Seek(to));
         self.dirty();
     }
 
@@ -1235,9 +1235,9 @@ fn btns_w(s: f32, mask: [bool; 3]) -> f32 {
     btn_slots(s, mask).iter().map(|&(off, w)| off + w).fold(0.0, f32::max)
 }
 
-fn control(action: &'static str, pos: Option<f64>) {
+fn control(action: MediaAction) {
     // ponytail: a thread per click (WinRT blocks); the backend's event brings the real state back.
-    std::thread::spawn(move || _ = lumbak_core::media::now_playing::media_control(action.into(), pos));
+    std::thread::spawn(move || _ = lumbak_core::media::now_playing::media_control(action));
 }
 
 fn px(v: f32, k: f32) -> u32 {

@@ -102,7 +102,7 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<(bool, Sound)>) {
         for c in coalesce(batch) {
             match c {
                 Cmd::Fetch(d) => fetch(d),
-                Cmd::Set { mic, app, volume, muted } => volume::sound_set(if mic { "mic" } else { "output" }.into(), app, volume, muted),
+                Cmd::Set { mic, app, volume, muted } => volume::sound_set(if mic { volume::Target::Mic } else { volume::Target::Output }, app, volume, muted),
                 Cmd::Output(id) => {
                     _ = volume::sound_output(id);
                     fetch(true);

@@ -6,13 +6,6 @@ use lumbak_core::settings::{self, DockState};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
-use windows::Win32::Foundation::{CloseHandle, LPARAM, WPARAM};
-use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW,
-    WaitForSingleObject,
-};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
-use windows::core::{PWSTR, w};
 
 fn profiles() -> PathBuf {
     settings::dir().join("profiles")
@@ -31,8 +24,7 @@ fn file(name: &str) -> Result<PathBuf, String> {
 /// The current config.
 #[tauri::command]
 pub fn config_export() -> Value {
-    let s = settings::parse(fs::read_to_string(settings::path()).ok().as_deref());
-    json!({ "lumbak": 1, "settings": s, "state": settings::load_state() })
+    json!({ "lumbak": 1, "settings": settings::load(), "state": settings::load_state() })
 }
 
 /// Replace the current config with `config` (an export or a saved one). Settings are parsed key by
@@ -46,38 +38,13 @@ pub fn config_import(config: Value) -> Result<(), String> {
     if st == settings::load_state() {
         return Ok(());
     }
-    let dock = stop_dock();
+    // Closed first, so it can't write its old state back.
+    let dock = lumbak_core::shell::dock::stop().map(|exe| exe.unwrap_or_else(crate::adapter::dock_exe));
     settings::save_state(&st).map_err(|e| e.to_string())?;
     if let Some(exe) = dock {
         std::process::Command::new(exe).spawn().map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-/// Close the running dock (WM_CLOSE, as Quit does) and wait for it to exit. Its exe, to start it
-/// again; None when no dock runs.
-fn stop_dock() -> Option<PathBuf> {
-    unsafe {
-        let h = FindWindowW(w!("lumbak-notify"), None).ok()?;
-        let mut pid = 0;
-        GetWindowThreadProcessId(h, Some(&mut pid));
-        let p = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok();
-        let mut exe = None;
-        if let Some(p) = p {
-            let mut buf = [0u16; 1024];
-            let mut n = buf.len() as u32;
-            if QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok() {
-                exe = Some(PathBuf::from(String::from_utf16_lossy(&buf[..n as usize])));
-            }
-        }
-        _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
-        if let Some(p) = p {
-            // It gives the taskbar back and releases its single-instance mutex on the way out.
-            WaitForSingleObject(p, 5000);
-            _ = CloseHandle(p);
-        }
-        Some(exe.unwrap_or_else(crate::adapter::dock_exe))
-    }
 }
 
 /// Saved configs, newest first.

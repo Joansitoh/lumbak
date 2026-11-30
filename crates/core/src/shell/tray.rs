@@ -355,8 +355,16 @@ pub fn tray_raw() -> Vec<RawItem> {
     visible(&mut icons).filter_map(|i| Some(RawItem { key: i.key(), id: i.id(), tip: i.tip.clone(), icon: i.rgba.clone()? })).collect()
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Click {
+    Left,
+    Right,
+    /// The second press of a double click.
+    Double,
+}
+
 /// Forward a click to the app that owns the icon, the way Explorer would.
-pub fn tray_click(key: String, button: String) {
+pub fn tray_click(key: &str, button: Click) {
     let icons = ICONS.lock().unwrap();
     let Some(i) = icons.iter().find(|i| i.key() == key) else { return };
     let hwnd = HWND(i.hwnd as _);
@@ -385,18 +393,18 @@ pub fn tray_click(key: String, button: String) {
         };
         unsafe { _ = PostMessageW(Some(hwnd), i.callback, WPARAM(w), LPARAM(l as isize)) };
     };
-    match button.as_str() {
-        "right" => {
+    match button {
+        Click::Right => {
             send(WM_RBUTTONDOWN);
             send(WM_RBUTTONUP);
             send(WM_CONTEXTMENU);
         }
         // Same as a real double click on the taskbar: the second press arrives as DBLCLK.
-        "double" => {
+        Click::Double => {
             send(WM_LBUTTONDBLCLK);
             send(WM_LBUTTONUP);
         }
-        _ => {
+        Click::Left => {
             send(WM_LBUTTONDOWN);
             send(WM_LBUTTONUP);
             if i.version >= 4 {

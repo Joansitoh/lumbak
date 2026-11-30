@@ -21,8 +21,7 @@ use crate::ui::{DockUi, Measure, WData, WidgetPop};
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Place, Settings, WidgetInstance};
 use slint::platform::software_renderer::MinimalSoftwareWindow;
-use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{Color, ComponentHandle, LogicalPosition, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -435,7 +434,7 @@ impl Registry {
     pub fn pop_msg(&mut self, m: Msg) {
         let Some(p) = &self.pop else { return };
         let (k, slot) = (p.a.scale, p.slot);
-        forward(&p.layer.win, m, k); // Slint sees it too (TouchArea hover visuals)
+        p.layer.forward(m, k); // Slint sees it too (TouchArea hover visuals)
         let at = |x: i32, y: i32| (x as f32 / k - POP_PAD_X, y as f32 / k - POP_PAD_Y);
         let ev = match m {
             Msg::Move(x, y) => {
@@ -542,24 +541,6 @@ impl Pop {
 }
 
 /// Hand a window message to the Slint window too (physical px → logical).
-fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
-    let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
-    let button = |b: Button| match b {
-        Button::Left => PointerEventButton::Left,
-        Button::Right => PointerEventButton::Right,
-        Button::Middle => PointerEventButton::Middle,
-    };
-    let ev = match m {
-        Msg::Move(x, y) => WindowEvent::PointerMoved { position: at(x, y) },
-        Msg::Leave => WindowEvent::PointerExited,
-        Msg::Down(b, x, y) => WindowEvent::PointerPressed { position: at(x, y), button: button(b) },
-        Msg::Up(b, x, y) => WindowEvent::PointerReleased { position: at(x, y), button: button(b) },
-        Msg::Wheel(d, x, y) => WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 },
-        _ => return,
-    };
-    win.dispatch_event(ev);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
