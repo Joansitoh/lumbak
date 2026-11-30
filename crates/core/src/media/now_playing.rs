@@ -132,7 +132,7 @@ pub fn watch() {
             let (tx, rx) = channel();
             manager.CurrentSessionChanged(&ping::<Manager, CurrentSessionChangedEventArgs>(&tx, true))?;
             let mut hooked: Option<(Session, [i64; 3])> = None;
-            let (mut rehook, mut last) = (true, None);
+            let (mut rehook, mut last): (bool, Option<Option<MediaNow>>) = (true, None);
             loop {
                 if rehook {
                     if let Some((s, [a, b, c])) = hooked.take() {
