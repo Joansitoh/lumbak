@@ -209,7 +209,7 @@ export component TrayPanel inherits Window {
                 border-width: i == hot ? 1px : 0;
                 border-color: #7da2ce;
                 background: i == hot ? @linear-gradient(180deg, #e8f2fd 0%, #c4ddfc 100%) : transparent;
-                pimg := Image {
+                wimg := Image {
                     source: ic.img;
                     width: min(glyph * ic.aspect, cell - 2px);
                     height: glyph;
@@ -218,11 +218,11 @@ export component TrayPanel inherits Window {
                     image-rendering: smooth;
                 }
                 if ic.label != "": InsideLabel {
-                    icon: pimg.height;
-                    x: pimg.x + pimg.width * BatteryText.left;
-                    y: pimg.y + pimg.height * BatteryText.top;
-                    width: pimg.width * BatteryText.wide;
-                    height: pimg.height * BatteryText.tall;
+                    icon: wimg.height;
+                    x: wimg.x + wimg.width * BatteryText.left;
+                    y: wimg.y + wimg.height * BatteryText.top;
+                    width: wimg.width * BatteryText.wide;
+                    height: wimg.height * BatteryText.tall;
                     text: ic.label;
                 }
             }
