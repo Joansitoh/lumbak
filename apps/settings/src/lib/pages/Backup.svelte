@@ -5,13 +5,25 @@
   import { t } from "$lib/i18n.svelte";
   import { fetchSettings, flushSettings } from "$lib/settings";
   import { Button, Group, Row, TextField } from "$lib/components";
-  import { cfg } from "./state.svelte";
+  import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
+  import { cfg, ms } from "./state.svelte";
 
   const PREV = "~previous"; // the automatic undo slot's file name
   let list = $state<string[]>([]);
   let name = $state("");
-  let armed = $state(""); // the setup whose Delete was clicked once
+  let armed = $state(""); // the setup whose Delete was clicked once (a second click within 3 s deletes)
+  let armTimer: ReturnType<typeof setTimeout>;
   let note = $state("");
+  let lit = $state(""); // the setup just saved or applied: its row glows for a moment
+  let litTimer: ReturnType<typeof setTimeout>;
+  function glow(n: string) {
+    clearTimeout(litTimer);
+    lit = "";
+    // Next frame, so a second glow on the same row restarts the animation.
+    requestAnimationFrame(() => (lit = n));
+    litTimer = setTimeout(() => (lit = ""), 1400);
+  }
   let picker: HTMLInputElement;
 
   const refresh = () => invoke<string[]>("profiles_list").then((v) => (list = v));
@@ -20,21 +32,29 @@
   async function save() {
     if (!name.trim()) return;
     await flushSettings();
-    await invoke("profile_save", { name: name.trim(), config: null });
+    const n = name.trim();
+    await invoke("profile_save", { name: n, config: null });
     name = "";
-    refresh();
+    await refresh();
+    glow(list.find((x) => x.toLowerCase() === n.toLowerCase()) ?? n);
   }
 
-  async function apply(config: unknown) {
+  async function apply(config: unknown, n?: string) {
     await flushSettings();
     await invoke("profile_save", { name: PREV, config: null });
     await invoke("config_import", { config });
     await fetchSettings(cfg);
-    refresh();
+    await refresh();
+    if (n) glow(n);
   }
 
   async function del(n: string) {
-    if (armed !== n) return void (armed = n);
+    clearTimeout(armTimer);
+    if (armed !== n) {
+      armed = n;
+      armTimer = setTimeout(() => (armed = ""), 3000);
+      return;
+    }
     armed = "";
     await invoke("profile_delete", { name: n });
     refresh();
@@ -74,7 +94,7 @@
       const config = JSON.parse(await f.text());
       if (!config?.settings || typeof config.settings !== "object") throw 0;
       await invoke("profile_save", { name: f.name.replace(/\.(lumbak|json)$/i, ""), config });
-      await apply(config);
+      await apply(config, f.name.replace(/\.(lumbak|json)$/i, ""));
       note = t("app.backup.imported");
     } catch {
       note = t("app.backup.bad");
@@ -90,9 +110,10 @@
     </form>
   </Row>
   {#each list as n (n)}
+    <div class="item" class:lit={lit === n} animate:flip={{ duration: ms(220) }} transition:slide={{ duration: ms(220) }}>
     <Row label={n === PREV ? t("app.backup.previous") : n} hint={n === PREV ? t("app.backup.previous.hint") : undefined}>
       <div class="act">
-        <Button onclick={async () => apply(await invoke("profile_get", { name: n }))}>{t("app.backup.apply")}</Button>
+        <Button onclick={async () => apply(await invoke("profile_get", { name: n }), n)}>{t("app.backup.apply")}</Button>
         <Button variant="ghost" onclick={async () => exportFile(await invoke("profile_get", { name: n }), n === PREV ? "lumbak" : n)}>
           {t("app.backup.export")}
         </Button>
@@ -101,6 +122,7 @@
         </Button>
       </div>
     </Row>
+    </div>
   {/each}
   <Row label={t("app.backup.file")} hint={note || t("app.backup.file.hint")}>
     <div class="act">
@@ -113,6 +135,27 @@
 </Group>
 
 <style>
+  .item {
+    border-top: 1px solid var(--line);
+    transition: background 0.6s ease-out;
+  }
+  .item + :global(.row) {
+    border-top: 1px solid var(--line);
+  }
+  /* Just saved or applied: a short accent glow that fades out. */
+  .item.lit {
+    animation: glow 1.4s ease-out;
+  }
+  @keyframes glow {
+    from {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .item.lit {
+      animation: none;
+    }
+  }
   .act {
     display: flex;
     align-items: center;

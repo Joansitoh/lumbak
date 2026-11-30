@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { fade } from "svelte/transition";
   let { label, hint, disabled = false, children }: { label: string; hint?: string; disabled?: boolean; children?: Snippet } =
     $props();
 </script>
@@ -7,7 +8,8 @@
 <div class="row" class:disabled>
   <div class="text">
     <span>{label}</span>
-    {#if hint}<small>{hint}</small>{/if}
+    <!-- A changed hint (confirmations, results) fades in instead of snapping. -->
+    {#if hint}{#key hint}<small in:fade={{ duration: 180 }}>{hint}</small>{/key}{/if}
   </div>
   {@render children?.()}
 </div>
