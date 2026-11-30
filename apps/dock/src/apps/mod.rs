@@ -388,6 +388,11 @@ impl Apps {
     pub fn toggle_pin(&mut self, key: &str, i: usize) {
         let Some(t) = self.views.iter().find(|v| v.key == key).and_then(|v| v.tiles.get(i)) else { return };
         let (app, name) = (t.app.to_string(), t.name.to_string());
+        self.toggle_pin_app(app, name);
+    }
+
+    /// Pin / unpin an app that may have no tile (Start's menu).
+    pub fn toggle_pin_app(&mut self, app: String, name: String) {
         match self.state.pins.iter().position(|p| same(&p.app, &app)) {
             Some(p) => _ = self.state.pins.remove(p),
             None => self.state.pins.push(Pin { app, name }),

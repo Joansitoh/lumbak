@@ -5,13 +5,17 @@
   import { cfg } from "./state.svelte";
 
   const px = (v: number) => `${v} px`;
-  // Forma: Centrada = floating, not full width; Ancho completo = floating, full width;
-  // Pegada = flush, full width. Spread (bubbles at the edges) only exists on Centrada.
-  const shape = $derived(!cfg.floating ? "attached" : cfg.fullWidth ? "full" : "centered");
+  // Forma: Centrada = floating, not full width; Separada = Centrada with the bubbles at the edges;
+  // Ancho completo = floating, full width; Pegada = flush, full width.
+  const shape = $derived(!cfg.floating ? "attached" : cfg.fullWidth ? "full" : cfg.spread ? "spread" : "centered");
+  // Button tiles and the magnifier don't mix: turning the magnifier on drops the buttons.
+  $effect(() => {
+    if (cfg.magnify && cfg.indicator !== "dots") cfg.indicator = "dots";
+  });
   function setShape(v: string) {
     cfg.floating = v !== "attached";
-    cfg.fullWidth = v !== "centered";
-    if (v !== "centered") cfg.spread = false;
+    cfg.fullWidth = v === "full" || v === "attached";
+    cfg.spread = v === "spread";
   }
 </script>
 
@@ -32,25 +36,25 @@
       bind:value={() => shape, setShape}
       options={[
         { value: "centered", label: t("app.dock.centered") },
+        { value: "spread", label: t("app.dock.spread") },
         { value: "full", label: t("app.dock.full") },
         { value: "attached", label: t("app.dock.attached") },
       ]}
     />
   </Row>
-  <Row label={t("app.dock.indicator")}>
+  <Row label={t("app.dock.indicator")} hint={cfg.magnify ? t("app.dock.indicator.hint") : undefined} warn>
     <Segmented
       bind:value={cfg.indicator}
       options={[
         { value: "dots", label: t("app.dock.indicator.dots") },
-        { value: "button", label: t("app.dock.indicator.button") },
+        { value: "button", label: t("app.dock.indicator.button"), disabled: cfg.magnify, why: t("app.dock.indicator.hint") },
+        { value: "line", label: t("app.dock.indicator.line"), disabled: cfg.magnify, why: t("app.dock.indicator.hint") },
       ]}
     />
   </Row>
-  {#if shape === "attached"}
-    <Row label={t("app.dock.showDesktop")} hint={t("app.dock.showDesktop.hint")}>
-      <Switch bind:checked={cfg.showDesktop} />
-    </Row>
-  {/if}
+  <Row label={t("app.dock.showDesktop")} hint={t("app.dock.showDesktop.hint")}>
+    <Switch bind:checked={cfg.showDesktop} />
+  </Row>
   <Row label={t("app.dock.iconSize")}>
     <Slider bind:value={cfg.iconSize} min={18} max={64} step={2} format={px} />
   </Row>
@@ -59,16 +63,13 @@
   </Row>
 </Group>
 
-{#if shape === "centered"}
+{#if shape === "centered" || shape === "spread"}
   <Group title={t("app.dock.bubbles")}>
     <Row label={t("app.dock.splitStart")} hint={t("app.dock.splitStart.hint")}>
       <Switch bind:checked={cfg.splitStart} />
     </Row>
     <Row label={t("app.dock.splitTray")}>
       <Switch bind:checked={cfg.splitTray} />
-    </Row>
-    <Row label={t("app.dock.spread")} hint={t("app.dock.spread.hint")}>
-      <Switch bind:checked={cfg.spread} />
     </Row>
   </Group>
 {/if}
@@ -106,6 +107,15 @@
       <Slider bind:value={cfg.previewDelay} min={0} max={1500} step={50} format={(v) => `${v} ms`} disabled={!cfg.previews} />
     </Row>
   {/snippet}
+</Group>
+
+<Group title={t("app.dock.menu")}>
+  <Row label={t("app.dock.menuEndTask")} hint={t("app.dock.menuEndTask.hint")}>
+    <Switch bind:checked={cfg.menuEndTask} />
+  </Row>
+  <Row label={t("app.dock.menuProperties")}>
+    <Switch bind:checked={cfg.menuProperties} />
+  </Row>
 </Group>
 
 <Group title={t("app.dock.monitors")}>

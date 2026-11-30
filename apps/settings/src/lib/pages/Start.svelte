@@ -10,7 +10,7 @@
   type Menu = Settings["startMenu"];
   const NATIVES: Menu[] = ["classic", "win8", "win10"];
   const OWN: Menu[] = ["windows", "grid", "full"];
-  const SOON = ["win8", "win10"]; // not implemented yet
+  const SOON = ["win8"]; // not implemented yet
   let picker: HTMLInputElement;
 
   async function pick() {

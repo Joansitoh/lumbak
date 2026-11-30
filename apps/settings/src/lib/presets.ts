@@ -30,10 +30,9 @@ export const TEMPLATES: Template[] = [
   {
     id: "win10",
     native: true,
-    match: { align: "left", floating: false, startIcon: "win10", startMenu: "windows" },
-    // startMenu stays "windows" until lumbak has its own Windows 10 menu.
-    set: { ...flat, ...modern, showDesktop: true, align: "left", startIcon: "win10", startMenu: "windows", style: "black", glass: { ...STYLES.black.glass } },
-    clock: { show: "both", dateStyle: "numeric", weekday: false },
+    match: { align: "left", floating: false, indicator: "line", startMenu: "win10" },
+    set: { ...flat, ...modern, showDesktop: true, align: "left", startIcon: "win10", startMenu: "win10", indicator: "line", hoverLabel: false, previews: true, previewDelay: 400, style: "black", glass: { ...STYLES.black.glass } },
+    clock: { show: "both", dateStyle: "numeric", weekday: false, layout: "stack", align: "right", weight: "normal", scale: 1 },
   },
   {
     id: "win11",
@@ -52,7 +51,7 @@ export const TEMPLATES: Template[] = [
     id: "bar",
     match: { align: "center", fullWidth: true, startMenu: "classic" },
     set: { ...modern, position: "bottom", align: "center", floating: false, fullWidth: true, ...solo, magnify: false, iconSize: 20, radius: 4, startIcon: "orb", startSeparator: true, startMenu: "classic" },
-    clock: { show: "both", dateStyle: "numeric", weekday: false },
+    clock: { show: "both", dateStyle: "numeric", weekday: false, layout: "stack", align: "right", weight: "normal", scale: 1 },
   },
   {
     id: "grid",

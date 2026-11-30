@@ -2,7 +2,7 @@
   let {
     value = $bindable(),
     options,
-  }: { value: T; options: { value: T; label: string }[] } = $props();
+  }: { value: T; options: { value: T; label: string; disabled?: boolean; why?: string }[] } = $props();
 
   const index = $derived(options.findIndex((o) => o.value === value));
 </script>
@@ -11,7 +11,7 @@
 <div class="seg" role="radiogroup" style:--n={options.length} style:--i={index}>
   <span class="pill" class:hidden={index < 0} aria-hidden="true"></span>
   {#each options as o (o.value)}
-    <button role="radio" aria-checked={value === o.value} class:on={value === o.value} onclick={() => (value = o.value)}>
+    <button role="radio" aria-checked={value === o.value} class:on={value === o.value} disabled={o.disabled} title={o.disabled ? o.why : undefined} onclick={() => (value = o.value)}>
       {o.label}
     </button>
   {/each}
@@ -62,6 +62,10 @@
   button:hover,
   button.on {
     opacity: 1;
+  }
+  button:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
   }
   button:focus-visible {
     outline: 2px solid var(--accent);

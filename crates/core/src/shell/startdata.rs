@@ -153,6 +153,33 @@ fn resolve(raw: &str) -> Option<String> {
     Some(format!("{}{rest}", known(&id)?))
 }
 
+/// The program file behind an app key (`shell:AppsFolder\{known folder}\x.exe` or a path): the
+/// exe / shortcut that "Run as administrator", "Open file location" and Properties act on. None
+/// for packaged apps and links.
+pub fn app_path(key: &str) -> Option<String> {
+    let raw = key.strip_prefix(APPS).unwrap_or(key);
+    let ok = |p: &String| {
+        let f = p.to_lowercase();
+        (f.ends_with(".exe") || f.ends_with(".lnk")) && Path::new(p).exists()
+    };
+    // Desktop apps listed by an id of their own (Edge: `MSEdge`) keep their target in the entry.
+    resolve(raw).filter(ok).or_else(|| entry_target(key).filter(ok))
+}
+
+/// An Apps-folder entry's shortcut target (System.Link.TargetParsingPath).
+fn entry_target(key: &str) -> Option<String> {
+    use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
+    use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(key), None).ok()?;
+        let p = item.GetString(&PKEY_Link_TargetParsingPath).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s.filter(|s| !s.is_empty())
+    }
+}
+
 fn known(id: &GUID) -> Option<String> {
     use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
     unsafe {
@@ -311,10 +338,40 @@ pub fn hibernate() {
 /// The account picture as straight RGBA, `size`x`size`.
 // ponytail: stretched to a square (account pictures are square); crop if a non-square one shows up.
 pub fn user_picture(size: u32) -> Option<(u32, u32, Vec<u8>)> {
-    let path = picture_path().filter(|p| Path::new(p).exists()).or_else(|| {
+    let path = registry_picture().or_else(picture_path).filter(|p| Path::new(p).exists()).or_else(|| {
         Some(format!(r"{}\Microsoft\User Account Pictures\user.png", std::env::var("ProgramData").ok()?))
     })?;
     decode(&path, size.max(1))
+}
+
+/// The current account's picture as Settings stores it (HKLM\...\AccountPicture\Users\<SID>\Image448,
+/// what Windows' own Start shows; works for Microsoft and local accounts).
+fn registry_picture() -> Option<String> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
+    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut tok = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok).ok()?;
+        let mut buf = vec![0u8; 256];
+        let mut n = 0u32;
+        let got = GetTokenInformation(tok, TokenUser, Some(buf.as_mut_ptr().cast()), buf.len() as u32, &mut n);
+        _ = CloseHandle(tok);
+        got.ok()?;
+        let sid = (*(buf.as_ptr() as *const TOKEN_USER)).User.Sid;
+        let mut s = PWSTR::null();
+        ConvertSidToStringSidW(sid, &mut s).ok()?;
+        let sid = s.to_string().ok();
+        _ = LocalFree(Some(HLOCAL(s.0 as _)));
+        let key = HSTRING::from(format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\{}", sid?));
+        let mut bytes = 0u32;
+        RegGetValueW(HKEY_LOCAL_MACHINE, &key, w!("Image448"), RRF_RT_REG_SZ, None, None, Some(&mut bytes)).ok().ok()?;
+        let mut v = vec![0u16; bytes as usize / 2];
+        RegGetValueW(HKEY_LOCAL_MACHINE, &key, w!("Image448"), RRF_RT_REG_SZ, None, Some(v.as_mut_ptr().cast()), Some(&mut bytes)).ok().ok()?;
+        Some(String::from_utf16_lossy(&v).trim_end_matches('\0').to_string())
+    }
 }
 
 /// shell32!SHGetUserPicturePathW, ordinal 261: undocumented, what Open-Shell / StartIsBack use.

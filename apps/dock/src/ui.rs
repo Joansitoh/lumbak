@@ -8,5 +8,5 @@ slint::slint! {
     export { WidgetPop, Measure } from "../ui/widgets/mod.slint";
     export { MenuUi, MenuRow, MenuChoice, MenuColors } from "../ui/popups/menu.slint";
     export { PreviewUi, PreviewCard, PeekUi } from "../ui/popups/preview.slint";
-    export { StartUi, StartRow, StartPlace } from "../ui/popups/start.slint";
+    export { StartUi, StartRow, StartPlace, StartTile } from "../ui/popups/start.slint";
 }

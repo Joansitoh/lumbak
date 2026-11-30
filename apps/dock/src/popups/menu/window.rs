@@ -492,10 +492,10 @@ mod tests {
 
     #[test]
     fn items_per_menu() {
-        let m = app_items(false, "a.exe", "A", Image::default(), false, &[]);
+        let m = app_items(false, "a.exe", "A", Image::default(), false, &[], &Settings::default());
         assert_eq!(labels(&m), ["A", "-", "Open", "Pin to the dock", "Pin to Start"]);
         let wins = [(1, "one".to_string()), (2, String::new())];
-        let m = app_items(false, "a.exe", "A", Image::default(), true, &wins);
+        let m = app_items(false, "a.exe", "A", Image::default(), true, &wins, &Settings::default());
         assert_eq!(labels(&m), ["A", "-", "one", "A", "-", "New window", "Unpin from the dock", "Pin to Start", "Minimize all", "-", "Close all windows"]);
         assert!(matches!(&m[10],Item::Row(r) if r.danger && r.cmd == Some(Cmd::Close(vec![1, 2]))));
 
@@ -520,11 +520,11 @@ mod tests {
         assert_eq!((ids(&e).as_str(), e.bubble_order.join(" ")), ("b ag cg", "g:g w:b main".into()));
         Edit::Remove("a".into()).apply(&mut e);
         assert_eq!(ids(&e), "b cg");
-        // Shapes: Attached ignores full width; leaving Centred turns spread off.
+        // Shapes: Attached ignores full width; Spread is Centred with the bubbles out.
         let mut e = Settings { spread: true, ..Default::default() };
-        assert!(Edit::Shape(true, false).on(&e) && !Edit::Shape(false, true).on(&e));
-        Edit::Shape(false, true).apply(&mut e);
-        assert!(!e.spread && Edit::Shape(false, true).on(&Settings { floating: false, full_width: false, ..e.clone() }));
+        assert!(Edit::Shape(true, false, true).on(&e) && !Edit::Shape(true, false, false).on(&e) && !Edit::Shape(false, true, false).on(&e));
+        Edit::Shape(false, true, false).apply(&mut e);
+        assert!(!e.spread && Edit::Shape(false, true, false).on(&Settings { floating: false, full_width: false, ..e.clone() }));
         // Split Start: no separator switch.
         let split = Settings { split_start: true, ..Default::default() };
         assert_eq!(start_items(false, &split).len() + 1, start_items(false, &Settings::default()).len());
@@ -545,7 +545,7 @@ mod tests {
         assert_eq!(at(100, 5, 0, false), (100, 5, false)); // below it
         assert_eq!(at(990, 100, 0, true), (750, 0, false)); // clamped into the monitor
         assert_eq!(at(700, 780, 224, true), (700 - 224, 480, true)); // no room for the submenu: left
-        let m = app_items(false, "a", "A", Image::default(), false, &[]);
+        let m = app_items(false, "a", "A", Image::default(), false, &[], &Settings::default());
         assert_eq!(hit(&m, 10.0), None); // header
         assert_eq!(hit(&m, EDGE + 44.0 + 9.0 + 1.0), Some(2));
         assert_eq!(hit(&m, 1000.0), None);

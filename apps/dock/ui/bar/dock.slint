@@ -81,6 +81,8 @@ export component DockUi inherits Window {
     in property <bool> hover-label: true;
     in property <bool> hover-button;
     in property <bool> ind-button;
+    in property <bool> start-open;
+    in property <bool> ind-line; // "line": Windows 10's flat button with a line under it
     // How far the icons stand inside the bar, and a tile's whole slot (its button's width).
     in property <length> vpad: 12px;
     in property <length> slot-w;
@@ -153,7 +155,7 @@ export component DockUi inherits Window {
         background: fg.with-alpha(0.22);
     }
     // Without the magnifier, the hovered tile sits on a soft backdrop that glides between tiles.
-    if !magnify && !hover-button: Rectangle {
+    if !magnify && !hover-button && !ind-line: Rectangle {
         property <Tile> h: tiles[hov >= 0 ? hov : lab];
         x: h.x - 5px;
         y: (top ? bar-y + vpad : bar-y + bar-h - vpad - h.size) - 5px;
@@ -172,6 +174,8 @@ export component DockUi inherits Window {
         vpad: vpad;
         slot-w: slot-w;
         ind-button: ind-button;
+        ind-line: ind-line;
+        start-open: start-open;
         hover-button: hover-button && !magnify;
         top: top;
         bar-y: bar-y;

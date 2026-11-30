@@ -47,6 +47,10 @@ export component TileView inherits Rectangle {
     // Windows 7 look: open apps framed as buttons (`indicator` "button", no dots), and / or the
     // hovered tile lit as one (`hoverStyle` "button").
     in property <bool> ind-button;
+    // Windows 10 look (`indicator` "line"): a flat button the slot wide, lit when hovered / in front,
+    // a 2 px line along its bottom while the app is open.
+    in property <bool> ind-line;
+    in property <bool> start-open; // the Start menu is open: its button stays lit
     in property <bool> hover-button;
     in property <bool> hot;
     in property <length> vpad: 12px;
@@ -78,6 +82,22 @@ export component TileView inherits Rectangle {
         // Windows 7 fills the button itself; a hover-only button is hidden at rest, so the bar below.
         pstate: ind-button ? t.pstate : 0;
         progress: t.progress;
+    }
+    if (t.kind == 0 || t.kind == 1) && ind-line: Rectangle {
+        property <length> w: max(slot-w, root.width + 8px);
+        x: (root.width - w) / 2;
+        y: bar-y - root.y + t.dy;
+        width: w;
+        height: bar-h;
+        background: (t.kind == 1 && start-open) || t.active >= 0 ? fg.with-alpha(hot ? 0.28 : 0.2) : hot ? fg.with-alpha(0.12) : transparent;
+        animate background { duration: 83ms; easing: ease-out; }
+        if t.dots > 0: Rectangle {
+            x: 2px;
+            y: top ? 0px : parent.height - 2px;
+            width: parent.width - 4px;
+            height: 2px;
+            background: t.active >= 0 ? accent : fg.with-alpha(0.6);
+        }
     }
     // Attention without a button: a warm glow behind the icon until the app is activated.
     if t.kind == 0 && t.flash && !ind-button && !hover-button: Rectangle {
@@ -122,20 +142,20 @@ export component TileView inherits Rectangle {
             value: t.progress;
         }
     }
-    // The overlay badge: top right on the dock (clear of the progress bar), bottom right like
+    // The overlay badge: top right on the dock, inside the tile (clear of the progress bar), bottom right like
     // Windows 7 with buttons.
     property <length> ov: max(14px, root.width * 0.42);
     if t.kind == 0 && t.overlay.width > 0: Image {
-        x: root.width - ov * 0.85;
-        y: ind-button ? root.height - ov * 0.85 : -ov * 0.15;
+        x: root.width - ov * 0.95;
+        y: ind-button ? root.height - ov * 0.85 : 0px; // inside the tile: above it the bar's window clips it when not magnified
         width: ov;
         height: ov;
         source: t.overlay;
         image-rendering: smooth;
     }
     if t.kind == 0 && t.badge && t.overlay.width == 0: Rectangle {
-        x: root.width - 10px;
-        y: -2px;
+        x: root.width - 12px;
+        y: 0px;
         width: 12px;
         height: 12px;
         border-radius: 6px;
@@ -159,7 +179,7 @@ export component TileView inherits Rectangle {
     property <length> w2: (t.active == 2) ? 14px : 5px;
     animate w0, w1, w2 { duration: 200ms; }
     property <length> d0: (root.width - w0 - (t.dots > 1 ? w1 + 3px : 0) - (t.dots > 2 ? w2 + 3px : 0)) / 2;
-    if t.dots > 0 && !ind-button: Rectangle {
+    if t.dots > 0 && !ind-button && !ind-line: Rectangle {
         x: d0;
         y: dot-y;
         width: w0;
@@ -168,7 +188,7 @@ export component TileView inherits Rectangle {
         background: (t.active == 0) ? accent : fg;
         opacity: (t.active == 0) ? 1 : 0.5;
     }
-    if t.dots > 1 && !ind-button: Rectangle {
+    if t.dots > 1 && !ind-button && !ind-line: Rectangle {
         x: d0 + w0 + 3px;
         y: dot-y;
         width: w1;
@@ -177,7 +197,7 @@ export component TileView inherits Rectangle {
         background: (t.active == 1) ? accent : fg;
         opacity: (t.active == 1) ? 1 : 0.5;
     }
-    if t.dots > 2 && !ind-button: Rectangle {
+    if t.dots > 2 && !ind-button && !ind-line: Rectangle {
         x: d0 + w0 + w1 + 6px;
         y: dot-y;
         width: w2;

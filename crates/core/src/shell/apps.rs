@@ -167,15 +167,97 @@ pub fn close_window(hwnd: isize) {
     unsafe { _ = PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
+/// "End task": kill the process that owns the window (never ourselves).
+pub fn end_task(hwnd: isize) {
+    use windows::Win32::System::Threading::{PROCESS_TERMINATE, TerminateProcess};
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid));
+        if pid == 0 || pid == GetCurrentProcessId() {
+            return;
+        }
+        if let Ok(p) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            _ = TerminateProcess(p, 1);
+            _ = CloseHandle(p);
+        }
+    }
+}
+
+/// The shell's Properties dialog for a file (an app's exe path).
+pub fn properties(path: String) {
+    use windows::Win32::UI::Shell::{SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW, ShellExecuteExW};
+    let file = HSTRING::from(path);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_INVOKEIDLIST,
+        lpVerb: w!("properties"),
+        lpFile: windows::core::PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { _ = ShellExecuteExW(&mut info) };
+}
+
 pub fn launch(app: String) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(app), None, None, SW_SHOWNORMAL);
     }
 }
 
+/// "Run as administrator" (the UAC prompt comes from the shell).
+pub fn launch_admin(path: String) {
+    unsafe {
+        ShellExecuteW(None, w!("runas"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);
+    }
+}
+
+/// "Uninstall": Settings' Installed apps, filtered to `name` like Windows' own Start does (its
+/// search box takes Ctrl+F and the typed text).
+// ponytail: types into whatever Settings window shows up within 6 s; UI Automation would be exact.
+pub fn uninstall(name: String) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_UNICODE, SendInput, VK_CONTROL};
+    launch("ms-settings:appsfeatures".into());
+    std::thread::spawn(move || unsafe {
+        let settings = || {
+            let mut cls = [0u16; 64];
+            let n = GetClassNameW(GetForegroundWindow(), &mut cls);
+            String::from_utf16_lossy(&cls[..n.max(0) as usize]) == "ApplicationFrameWindow"
+        };
+        for _ in 0..30 {
+            if settings() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        thread::sleep(Duration::from_millis(900)); // the page loads
+        if !settings() {
+            return;
+        }
+        keybd_event(VK_CONTROL.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(b'F', 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(b'F', 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_CONTROL.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        thread::sleep(Duration::from_millis(250));
+        let key = |c: u16, up: bool| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: Default::default(), wScan: c, dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE }, time: 0, dwExtraInfo: 0 } },
+        };
+        let inputs: Vec<INPUT> = name.encode_utf16().flat_map(|c| [key(c, false), key(c, true)]).collect();
+        SendInput(&inputs, size_of::<INPUT>() as i32);
+    });
+}
+
+/// "Open file location": Explorer with the file selected. Started directly, never through cmd.exe.
+pub fn show_in_folder(path: String) {
+    let exe = format!("{}\\explorer.exe", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()));
+    _ = std::process::Command::new(exe).arg(format!("/select,{path}")).spawn();
+}
+
 /// Every app Start lists (FOLDERID_AppsFolder), A–Z: (name, `shell:AppsFolder\<parsing name>`),
 /// the same key `app_key` / `launch` / `icon_png` use. Slow-ish (~100 ms): call off the UI thread.
-// ponytail: flat list, uninstallers and readme links included like the shell lists them.
+/// Without what Start doesn't show a user: web / readme links, uninstallers, some system components.
+// ponytail: Start's own list is a shell policy we can't query; `hidden` is a heuristic by parsing
+// name and title. Add to it as odd entries show up.
 pub fn all_apps() -> Vec<(String, String)> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING};
@@ -197,12 +279,26 @@ pub fn all_apps() -> Vec<(String, String)> {
             }
             let Some(it) = one[0].take() else { break };
             if let (Some(n), Some(p)) = (name(&it, SIGDN_NORMALDISPLAY), name(&it, SIGDN_PARENTRELATIVEPARSING)) {
-                out.push((n, format!("shell:AppsFolder\\{p}")));
+                if !hidden(&n, &p) {
+                    out.push((n, format!("shell:AppsFolder\\{p}")));
+                }
             }
         }
     }
     out.sort_by_cached_key(|a| a.0.to_lowercase());
     out
+}
+
+/// Apps-folder entries that aren't apps to the user: links to the web or to documents (shortcuts
+/// to readmes, manuals, "Visit website"), uninstallers, and system components with no window of
+/// their own that Start itself hides.
+fn hidden(name: &str, id: &str) -> bool {
+    let (n, i) = (name.to_lowercase(), id.to_lowercase());
+    let doc = [".url", ".html", ".htm", ".chm", ".txt", ".pdf", ".md", ".rtf"].iter().any(|e| i.ends_with(e));
+    let web = i.starts_with("http://") || i.starts_with("https://");
+    let uninstall = ["uninstall ", "desinstalar "].iter().any(|p| n.starts_with(p));
+    let system = ["clicktodoapp", "webexperiencehost"].iter().any(|c| i.contains(c));
+    doc || web || uninstall || system
 }
 
 /// "lock" | "sleep" | "restart" | "shutdown" | "signout". shutdown.exe is started directly with no
@@ -572,5 +668,20 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
         }
         let m = mi.rcMonitor;
         r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hidden;
+
+    #[test]
+    fn apps_folder_noise() {
+        assert!(hidden("Click to Do", "MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy!ClickToDoApp"));
+        assert!(hidden("Uninstall Node.js", "Microsoft.AutoGenerated.{E5A4}"));
+        assert!(hidden("Git Release Notes", r"{6D80}\Git\ReleaseNotes.html"));
+        assert!(hidden("Node.js website", "https://nodejs.org/"));
+        assert!(!hidden("Call of Duty", "steam://rungameid/1938090"));
+        assert!(!hidden("Microsoft Edge", "MSEdge"));
     }
 }

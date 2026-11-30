@@ -222,17 +222,32 @@ impl App {
             }
             // The context menu and the previews popup.
             _ if self.menu.owns(h) => {
-                match self.menu.msg(m) {
+                let picked = self.menu.msg(m);
+                // A menu of Start's app rows is gone: Start closes after a pick (not after a pin
+                // change, which it shows), else gets the focus back.
+                let pin = matches!(picked, Some((menu::Cmd::StartPin(..) | menu::Cmd::PinApp(..), _)));
+                if !self.menu.is_open() {
+                    self.start_menu.menu_done(picked.is_some() && !pin);
+                }
+                match picked {
                     Some((menu::Cmd::Classic, dock)) => self.open_start(&dock),
                     Some((cmd, dock)) => {
                         if cmd.run(&mut self.apps, &dock) {
                             self.refresh_tiles();
                         }
+                        if pin {
+                            self.start_menu.reload_pins(&mut self.apps);
+                        }
                     }
                     None => {}
                 }
             }
-            _ if self.start_menu.owns(h) => self.start_menu.msg(m, &mut self.apps),
+            _ if self.start_menu.owns(h) => {
+                // A right click on an app: its context menu.
+                if let Some((key, name)) = self.start_menu.msg(m, &mut self.apps) {
+                    self.start_app_menu(&key, &name);
+                }
+            }
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ => {
                 // A press anywhere else on lumbak closes them (the dock never takes the
@@ -242,7 +257,13 @@ impl App {
                 }
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
                 let at = at_for(d, &self.settings);
-                match d.on_msg(m) {
+                let act = d.on_msg(m);
+                // The dock raises itself when the pointer enters it, over the part of the Start menu
+                // that reaches down into its window (Windows 10's sits flush on the bar): put Start back on top.
+                if self.start_menu.is_open() {
+                    self.start_menu.raise();
+                }
+                match act {
                     // A click may move the active mark; a drag reorders live, saves on drop.
                     Some(Action::Click(i)) => {
                         if self.apps.click(&d.mon.key, i) {
@@ -262,14 +283,13 @@ impl App {
                         let items = match on {
                             MenuAt::App(i) => self.apps.view(&d.mon.key).get(i).filter(|t| !t.leaving).map_or_else(Vec::new, |t| {
                                 let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
-                                menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins)
+                                menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins, &self.settings)
                             }),
                             MenuAt::Start => menu::start_items(es, &self.settings),
                             MenuAt::Bar => menu::dock_items(es, &self.settings),
                         };
                         self.preview.hide();
-                        self.menu.show(items, at, &self.settings);
-                    }
+                        self.menu.show(items, at, &self.settings);                    }
                     Some(Action::Hover(i)) => {
                         if !self.menu.is_open() && !self.start_menu.is_open() {
                             self.preview.hover(&self.apps, &self.settings, d, i);
@@ -332,6 +352,14 @@ impl App {
         self.start_menu.show(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings);
     }
 
+    /// The context menu of an app row in our Start menu, at the pointer (below it when it fits).
+    fn start_app_menu(&mut self, key: &str, name: &str) {
+        let Some(at) = self.dock_at_cursor().map(|d| menu::At { up: false, ..at_for(d, &self.settings) }) else { return };
+        let img = self.apps.icon(key);
+        let items = menu::start_app_items(crate::lang::is_es(&self.settings.lang), key, name, img, &self.apps);
+        self.menu.show(items, at, &self.settings);
+    }
+
     /// The Win key alone (keyhook.rs): toggle our Start menu on the dock of the pointer's monitor.
     fn start_key(&mut self) {
         if self.start_menu.is_open() {
@@ -381,7 +409,9 @@ impl App {
         self.widgets.wake_due(now, false);
         self.sync_widgets();
         let mut hz = 0;
+        let start_open = self.start_menu.is_open();
         for d in &mut self.docks {
+            d.set_start_open(start_open);
             // The synthetic hover is on the primary dock only, like a real pointer.
             if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
                 hz = hz.max(d.mon.hz);

@@ -30,9 +30,14 @@ const LABEL_ROOM: f32 = 34.0;
 const PAD: f32 = 14.0;
 const GAP: f32 = 4.0;
 /// How far the icons stand inside the bar, top and bottom: 7 px around Windows 7's buttons'
-/// icons (a clear margin inside the button: its icons had transparent padding), lumbak's 12. The bar is the icon plus twice this.
+/// icons (a clear margin inside the button: its icons had transparent padding), 8 for Windows 10's
+/// (24 px icons in its 40 px bar), lumbak's 12. The bar is the icon plus twice this.
 pub fn vpad(s: &Settings) -> f32 {
-    if s.indicator == "button" { 7.0 } else { 12.0 }
+    match s.indicator.as_str() {
+        "button" => 7.0,
+        "line" => 8.0,
+        _ => 12.0,
+    }
 }
 
 /// The "show desktop" strip at an attached bar's right end (Windows 7: 15 px).
@@ -311,9 +316,14 @@ impl Dock {
         self.icon = s.icon_size;
         // Windows 7 buttons (`indicator` "button"): 1.5 times the bar's height wide (60 in its
         // 40 px bar), side by side; lumbak's tiles: the icon + 10 px, 12 px inside the bar.
-        let button = s.indicator == "button";
+        // Windows 10's (`indicator` "line"): 1.2 times (48 in its 40 px bar), a flat button with a line under it.
+        let wide = match s.indicator.as_str() {
+            "button" => 1.5,
+            "line" => 1.2,
+            _ => 0.0,
+        };
         self.vpad = vpad(s);
-        self.tile = if button { ((s.icon_size + 2.0 * self.vpad) * 1.5).round() - GAP } else { s.icon_size + 10.0 };
+        self.tile = if wide > 0.0 { ((s.icon_size + 2.0 * self.vpad) * wide).round() - GAP } else { s.icon_size + 10.0 };
         self.bar_h = s.icon_size + 2.0 * self.vpad;
         self.ui.set_vpad(self.vpad);
         self.ui.set_slot_w(self.tile + GAP);
@@ -322,7 +332,8 @@ impl Dock {
         self.ui.set_hover_label(s.hover_label);
         self.ui.set_hover_button(s.hover_style == "button");
         self.ui.set_ind_button(s.indicator == "button");
-        self.sd_w = if s.show_desktop && !s.floating { SD_W } else { 0.0 };
+        self.ui.set_ind_line(s.indicator == "line");
+        self.sd_w = if s.show_desktop { SD_W } else { 0.0 };
         self.ui.set_sd_w(self.sd_w);
         self.top = s.position == Position::Top;
         // Not floating: one bar (no splits), edge to edge (`relayout`), flush with the edge, square.
@@ -637,6 +648,11 @@ impl Dock {
         let (l, t) = at(bx, self.bar_y);
         let (r, b) = at(bx + bw, self.bar_y + self.bar_h);
         TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x + self.tray_dx, 0.0).0 }
+    }
+
+    /// The Start menu is open (its button stays lit in the Windows 10 look).
+    pub fn set_start_open(&self, on: bool) {
+        self.ui.set_start_open(on);
     }
 
     /// Screen x of the Start tile's left edge (at rest, not magnified).

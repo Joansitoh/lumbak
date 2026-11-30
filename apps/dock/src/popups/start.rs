@@ -6,6 +6,8 @@
 //!   columns (Right / Left between them).
 //! - "grid": a centred panel, search over a grid of every app A–Z, the user and power below.
 //! - "full": the whole monitor but the dock, darkened; search, a big grid, user and power top right.
+//! - "win10" (`Kind::Tiles`): Windows 10's: an icon rail (user, documents, pictures, settings, power),
+//!   the A–Z list under letter headings, and groups of medium tiles (pins, most used) on the right.
 //!
 //! Same life as the context menu (menu.rs): one `Layered` window made on open and dropped on close
 //! (the full one is monitor-sized: nothing of it outlives the close); it takes the focus, so it gets
@@ -14,11 +16,16 @@
 //! programs, folders and the user's picture too); the last ones show meanwhile.
 //! Every layout is the same code: a list of cells `cols` wide (classic: 1), fixed cell sizes,
 //! icons asked only for the cells on screen.
+//! The search is a real Slint `TextInput` (caret, selection, clipboard, Ctrl+A / Backspace / Home...
+//! are Slint's): the window forwards the pointer and the keys to it (`Layered::key` / `text`), and
+//! `msg` reads the text back after each event. Right click on an app asks app.rs for its context
+//! menu (`menu::start_app_items`); while that menu has the focus this window doesn't close.
+//! Grid and full fade out on close (`dying`); classic closes at once.
 // ponytail: typing is plain WM_CHAR: no IME composition, surrogate pairs (emoji) dropped.
 use crate::apps::Apps;
 use crate::platform::{self, Button, Layered, Msg, resample};
 use crate::popups::menu::{self, icon};
-use crate::ui::{StartPlace, StartRow, StartUi};
+use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
 use lumbak_core::settings::Settings;
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::startdata::{self, Node, Prog};
@@ -27,7 +34,7 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP};
 
 /* ---------------- layout (logical px, box coords) ---------------- */
 
@@ -79,6 +86,80 @@ const SUB_SEP: usize = 3;
 
 /// The power row: 5 buttons 32 wide, 34 apart.
 const POWER_W: f32 = 4.0 * 34.0 + 32.0;
+/* Windows 10 (`Kind::Tiles`). Measured on a 150 % capture (docs/win10-research/MEASURED.md): medium
+tile 100, gap 4, 48 px rail, 36 px list rows, 24 px icons, group heading + gap 40 between groups.
+The box size is a default (the user's real one is resizable): (incierto). */
+const T_W: f32 = 648.0;
+const T_H: f32 = 600.0;
+const T_RAIL: f32 = 48.0;
+const T_LIST_X: f32 = T_RAIL;
+/// The strip over the list holds the search field (typing searches, as the taskbar's box does).
+const T_LIST_Y: f32 = 40.0;
+const T_CELL_W: f32 = 272.0;
+const T_ROW: f32 = 36.0;
+const T_ROWS: usize = ((T_H - T_LIST_Y) / T_ROW) as usize;
+const T_TILE: f32 = 100.0;
+const T_GAP: f32 = 4.0;
+const T_COLS: usize = 3;
+const T_X: f32 = 324.0;
+/// Top of the first group's heading; its tiles are 36 under it.
+const T_Y: f32 = 14.0;
+const T_HEAD: f32 = 36.0;
+/// Power flyout (Sleep, Shut down, Restart): rows 40 tall, 192 wide, over the power button.
+const T_SUB_W: f32 = 192.0;
+const T_SUB_ROW: f32 = 40.0;
+const TSUB: [(&str, &str, &str, &str); 3] = [
+    ("Sleep", "Suspender", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z", "sleep"),
+    ("Shut down", "Apagar", icon::POWER, "shutdown"),
+    ("Restart", "Reiniciar", "M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4", "restart"),
+];
+/// The rail's launchers under the user (documents, pictures, settings): (en, es, glyph, target).
+const RAIL: [(&str, &str, &str, &str); 3] = [
+    ("Documents", "Documentos", "M7.5 3H14l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3z M14 3v5h5", "shell:Personal"),
+    ("Pictures", "Imágenes", "M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4z M4 16l5-5 4 4 2-2 5 5 M14.5 8.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0", "shell:My Pictures"),
+    ("Settings", "Configuración", icon::SLIDERS, "ms-settings:"),
+];
+/// Rail row `k` from the top of the rail group (0 user ... 4 power), 48 tall each, bottom-aligned.
+fn rail_y(k: usize) -> f32 {
+    T_H - 48.0 * (5 - k) as f32
+}
+
+/// A pinned tile: where (box coords) and what it launches.
+#[derive(Clone, Debug, PartialEq)]
+struct Tile {
+    x: f32,
+    y: f32,
+    key: String,
+    name: String,
+}
+
+/// Tiles in groups of 3 columns: the pins, then the most used ones that aren't pinned; each group
+/// under a heading (y, label). Whatever doesn't fit the box's height is left out.
+// ponytail: no scrolling, resizing, folders or small / wide / large sizes: medium tiles only.
+fn tile_cells(pins: &[Prog], freq: &[Prog], pinned: &str, used: &str) -> (Vec<Tile>, Vec<(f32, String)>) {
+    let rest: Vec<&Prog> = freq.iter().filter(|f| !pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).take(6).collect();
+    let groups = [(pinned, pins.iter().collect::<Vec<_>>()), (used, rest)];
+    let (mut tiles, mut heads, mut y) = (Vec::new(), Vec::new(), T_Y);
+    for (label, g) in groups.iter().filter(|(_, g)| !g.is_empty()) {
+        heads.push((y, label.to_string()));
+        let top = y + T_HEAD;
+        let mut n = 0;
+        for (i, p) in g.iter().enumerate() {
+            let ty = top + (i / T_COLS) as f32 * (T_TILE + T_GAP);
+            if ty + T_TILE > T_H - 8.0 {
+                break;
+            }
+            tiles.push(Tile { x: T_X + (i % T_COLS) as f32 * (T_TILE + T_GAP), y: ty, key: p.key.clone(), name: p.name.clone() });
+            n = i + 1;
+        }
+        y = top + n.div_ceil(T_COLS) as f32 * (T_TILE + T_GAP) + 4.0;
+        if y + T_HEAD + T_TILE > T_H {
+            break;
+        }
+    }
+    (tiles, heads)
+}
+
 /// Grid layout: 6 × 6 cells of 100 × 88, then a 56 px strip (user, power).
 const GRID_W: f32 = 640.0;
 const GRID_H: f32 = 68.0 + 6.0 * 88.0 + 8.0 + 56.0;
@@ -129,6 +210,7 @@ enum Kind {
     Classic,
     Grid,
     Full,
+    Tiles,
 }
 
 /// One layout's geometry. The box sits `pad` into the window, `pad_y` from its top.
@@ -206,6 +288,28 @@ impl Geo {
         label: [GRID_W - 16.0 - POWER_W - 148.0, GRID_H - 37.0, 140.0],
     };
 
+    /// Windows 10's: the rail at the left, the list, the tiles. No search line (typing searches).
+    const TILES: Geo = Geo {
+        kind: Kind::Tiles,
+        pad: PAD,
+        pad_y: PAD,
+        w: T_W,
+        h: T_H,
+        search: [0.0, 0.0, 0.0],
+        list_x: T_LIST_X,
+        list_y: T_LIST_Y,
+        cols: 1,
+        rows: T_ROWS,
+        cell_w: T_CELL_W,
+        cell_h: T_ROW,
+        icon: 24.0,
+        power_x: 0.0,
+        power_y: T_H - 48.0,
+        shut_w: 0.0,
+        user: [9.0, T_H - 48.0 * 5.0 + 9.0, 0.0],
+        label: [0.0; 3],
+    };
+
     /// The full-screen one, `w` × `h`: as many 120 × 112 cells as fit, centred. `name_w`: the
     /// user's name, laid out right-aligned against the power row.
     fn full(w: f32, h: f32, name_w: f32) -> Geo {
@@ -244,6 +348,13 @@ impl Geo {
         if self.kind == Kind::Classic {
             return self.classic_hit(x, y);
         }
+        if self.kind == Kind::Tiles {
+            return self.rail_hit(x, y);
+        }
+        // The user (avatar and name): their profile.
+        if x >= self.user[0] && x < self.user[0] + 38.0 + self.user[2].min(120.0) && y >= self.user[1] && y < self.user[1] + 30.0 {
+            return Some(Hot::User);
+        }
         let px = x - self.power_x;
         let k = (px / 34.0).floor();
         (y >= self.power_y && y < self.power_y + 32.0 && k >= 0.0 && (k as usize) < POWER.len() && px - k * 34.0 < 32.0).then(|| Hot::Power(k as usize))
@@ -255,12 +366,39 @@ impl Geo {
 }
 
 impl Geo {
+    /// Windows 10's rail: the user, documents, pictures, settings, power (opens its flyout).
+    fn rail_hit(&self, x: f32, y: f32) -> Option<Hot> {
+        if !(0.0..T_RAIL).contains(&x) {
+            return None;
+        }
+        match ((y - rail_y(0)) / 48.0).floor() {
+            k if k < 0.0 || y >= T_H => None,
+            k if k == 0.0 => Some(Hot::User),
+            k if (k as usize) <= RAIL.len() => Some(Hot::Rail(k as usize - 1)),
+            _ => Some(Hot::Arrow),
+        }
+    }
+
+    /// Windows 10's power flyout with `n` rows: x, y, height. Over the power button, at the rail's edge.
+    fn tsub(&self) -> [f32; 3] {
+        let h = TSUB.len() as f32 * T_SUB_ROW;
+        [0.0, T_H - 48.0 - h, h]
+    }
+
+    fn tsub_hit(&self, x: f32, y: f32) -> Option<usize> {
+        let [sx, sy, h] = self.tsub();
+        (x >= sx && x < sx + T_SUB_W && y >= sy && y < sy + h).then(|| ((y - sy) / T_SUB_ROW) as usize)
+    }
+
     /// Classic, past its list: "All Programs" / "Back" / "See more results", the search line's ×,
     /// a place, shut down or its arrow.
     fn classic_hit(&self, x: f32, y: f32) -> Option<Hot> {
         let inside = |x0: f32, y0: f32, w: f32, h: f32| x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
         if inside(LIST_X, MORE_Y, CELL_W, MORE_H) {
             return Some(Hot::More);
+        }
+        if inside(self.user[0], self.user[1], 56.0, 56.0) {
+            return Some(Hot::User); // the picture's frame
         }
         if inside(self.search[0] + self.search[2] - 22.0, self.search[1], 22.0, 24.0) {
             return Some(Hot::Clear);
@@ -321,6 +459,11 @@ enum Hot {
     Arrow,
     Sub(usize),
     Clear,
+    /// The user's picture / avatar: their profile in Settings.
+    User,
+    /// Windows 10: a rail launcher (`RAIL`), a pinned tile.
+    Rail(usize),
+    Tile(usize),
 }
 
 /// The layout, where its window goes and its size (physical px). Classic: over the dock's bar
@@ -333,13 +476,24 @@ fn layout(kind: Kind, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_
         let size = SIZE { cx: mon.right - mon.left, cy: (bottom - top).max(1) };
         return (Geo::full(size.cx as f32 / k, size.cy as f32 / k, name_w), POINT { x: mon.left, y: top }, size);
     }
-    let g = if kind == Kind::Grid { Geo::GRID } else { Geo::CLASSIC };
+    let g = match kind {
+        Kind::Grid => Geo::GRID,
+        Kind::Tiles => Geo::TILES,
+        _ => Geo::CLASSIC,
+    };
     let size = SIZE { cx: px(g.w + 2.0 * PAD), cy: px(g.h + g.pad_y + PAD) };
-    let x = if kind == Kind::Grid { (mon.left + mon.right - size.cx) / 2 } else { tile_x - px(PAD) };
+    let x = match kind {
+        Kind::Grid => (mon.left + mon.right - size.cx) / 2,
+        Kind::Tiles => mon.left - px(PAD), // Windows 10's hugs the screen's edge, wherever Start is
+        _ => tile_x - px(PAD),
+    };
+    // Windows 10's sits flush on the bar (its own 8 px of margin kept off the monitor's edge).
     // Under a top bar the classic picture's overhang stays clear of it too.
-    let y = if up { bar.top - px(6.0) - size.cy + px(PAD) } else { bar.bottom + px(6.0 + g.pad_y - 2.0 * PAD) };
-    let lo = mon.left + px(8.0) - px(PAD); // the box keeps 8 px from the monitor's edge
-    let x = x.clamp(lo, (mon.right - size.cx + px(PAD) - px(8.0)).max(lo));
+    // Windows 10's sits flush on the bar and the monitor's edge; the others float 6 px off the bar, 8 px in.
+    let (gap, edge) = if kind == Kind::Tiles { (0.0, 0.0) } else { (6.0, 8.0) };
+    let y = if up { bar.top - px(gap) - size.cy + px(PAD) } else { bar.bottom + px(gap + g.pad_y - 2.0 * PAD) };
+    let lo = mon.left + px(edge) - px(PAD); // the box keeps `edge` px from the monitor's edge
+    let x = x.clamp(lo, (mon.right - size.cx + px(PAD) - px(edge)).max(lo));
     (g, POINT { x, y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }, size)
 }
 
@@ -376,10 +530,12 @@ struct Line {
     folder: Option<bool>,
     /// A line under it (the last pin).
     sep: bool,
+    /// Windows 10's letter heading (not a stop).
+    head: bool,
 }
 
 fn line(p: &Prog) -> Line {
-    Line { name: p.name.clone(), key: p.key.clone(), depth: 0, folder: None, sep: false }
+    Line { name: p.name.clone(), key: p.key.clone(), depth: 0, folder: None, sep: false, head: false }
 }
 
 /// The home list: the pins, then the frequent programs that aren't pinned, as many as fit.
@@ -394,6 +550,21 @@ fn home(pins: &[Prog], freq: &[Prog]) -> Vec<Line> {
     v
 }
 
+/// Windows 10's list: every app A–Z under its letter ("&" for the rest).
+fn lettered(apps: &[(String, String, String)]) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::new();
+    let mut cur = None;
+    for (name, key, folded) in apps {
+        let l = folded.chars().next().filter(char::is_ascii_alphabetic).map_or('#', |c| c.to_ascii_uppercase());
+        if cur != Some(l) {
+            cur = Some(l);
+            out.push(Line { name: l.to_string(), key: String::new(), depth: 0, folder: None, sep: false, head: true });
+        }
+        out.push(Line { name: name.clone(), key: key.clone(), depth: 0, folder: None, sep: false, head: false });
+    }
+    out
+}
+
 /// All Programs, flattened: the expanded folders' contents under them, 1 deeper.
 fn flat(nodes: &[Node], path: &str, depth: usize, open: &HashSet<String>, out: &mut Vec<Line>) {
     for n in nodes {
@@ -402,7 +573,7 @@ fn flat(nodes: &[Node], path: &str, depth: usize, open: &HashSet<String>, out: &
             Node::Folder { name, kids } => {
                 let key = format!("{path}\\{name}");
                 let is = open.contains(&key);
-                out.push(Line { name: name.clone(), key: key.clone(), depth, folder: Some(is), sep: false });
+                out.push(Line { name: name.clone(), key: key.clone(), depth, folder: Some(is), sep: false, head: false });
                 if is {
                     flat(kids, &key, depth + 1, open, out);
                 }
@@ -435,11 +606,19 @@ struct Open {
     sel: usize,
     hot: Option<Hot>,
     fresh: bool,
+    /// A context menu of ours has the focus: losing the activation isn't a click elsewhere.
+    ctx: bool,
+    /// Windows 10: the pinned tiles (box coords) and their group headings; whether a list row is
+    /// picked (hovered / keys) — nothing is until then.
+    tiles: Vec<Tile>,
+    picked: bool,
 }
 
 #[derive(Default)]
 pub struct Start {
     open: Option<Open>,
+    /// A closed grid / full menu fading out, and since when.
+    dying: Option<(Open, Instant)>,
     /// (name, key, folded name), A–Z: the last list read, kept between opens.
     apps: Vec<(String, String, String)>,
     /// Classic's, kept between opens too: pins, frequent programs, All Programs, the user's
@@ -467,28 +646,41 @@ static DATA: Mutex<Option<Data>> = Mutex::new(None);
 impl Start {
     /// The Start tile was clicked, on the dock whose bar is at `bar` (screen px): open or close.
     pub fn toggle(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
-        // The press on the tile already closed it (app.rs closes popups on any press on a dock).
-        if self.open.is_some() || self.closed.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
-            return self.close();
+        // The press on the tile already closed it (app.rs closes popups on any press on a dock):
+        // that click, and only that one, must not open it again. (A window of time alone made the
+        // next quick clicks do nothing until it ran out.)
+        let just_closed = self.closed.take().is_some_and(|t| t.elapsed() < Duration::from_millis(500));
+        if self.open.is_some() {
+            self.close();
+            self.closed = None;
+            return;
+        }
+        if just_closed {
+            return;
         }
         self.show(apps, bar, tile_x, at, s);
     }
 
     pub fn show(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
         self.close();
+        self.dying = None;
         let kind = match s.start_menu.as_str() {
             "grid" => Kind::Grid,
             "full" => Kind::Full,
+            "win10" => Kind::Tiles,
             _ => Kind::Classic,
         };
         let pic_px = (48.0 * at.scale).round();
         std::thread::spawn(move || {
-            // Classic's own first: they're what it shows until something is typed.
-            if kind == Kind::Classic {
-                let d = Data { pins: startdata::start_pins(), freq: startdata::frequent(10), tree: startdata::programs_tree(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() };
-                *DATA.lock().unwrap() = Some(d);
-                _ = slint::invoke_from_event_loop(|| {});
-            }
+            // Classic's own first: they're what it shows until something is typed. The user's
+            // picture and name are every layout's.
+            let d = if matches!(kind, Kind::Classic | Kind::Tiles) {
+                Data { pins: startdata::start_pins(), freq: startdata::frequent(10), tree: startdata::programs_tree(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() }
+            } else {
+                Data { pins: Vec::new(), freq: Vec::new(), tree: Vec::new(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() }
+            };
+            *DATA.lock().unwrap() = Some(d);
+            _ = slint::invoke_from_event_loop(|| {});
             *LIST.lock().unwrap() = Some(core::all_apps());
             _ = slint::invoke_from_event_loop(|| {}); // wakes the UI thread: `frame` picks it up
         });
@@ -529,11 +721,22 @@ impl Start {
             ui.set_sub_w(SUB_W);
             ui.set_sub_h(h);
         }
+        if kind == Kind::Tiles {
+            let sub = TSUB.iter().enumerate().map(|(k, p)| StartPlace { y: k as f32 * T_SUB_ROW, label: t(p.0, p.1).into(), icon: p.2.into() });
+            ui.set_sub(ModelRc::new(VecModel::from(sub.collect::<Vec<_>>())));
+            let [x, y, h] = Geo::TILES.tsub();
+            ui.set_sub_x(x);
+            ui.set_sub_y(y);
+            ui.set_sub_w(T_SUB_W);
+            ui.set_sub_h(h);
+        }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
         let k = at.scale;
         let (mut g, pos, size) = layout(kind, tile_x, bar, at.up, at.mon, k, name_w);
         g.shut_w = if kind == Kind::Classic { shut_w } else { 0.0 };
         ui.set_kind(kind as i32);
+        // The grid slides in from the dock's side.
+        ui.set_slide(if matches!(kind, Kind::Grid | Kind::Tiles) { if at.up { 14.0 } else { -14.0 } } else { 0.0 });
         ui.set_box_x(g.pad);
         ui.set_box_y(g.pad_y);
         ui.set_box_w(g.w);
@@ -544,7 +747,7 @@ impl Start {
         ui.set_cell_w(g.cell_w);
         ui.set_cell_h(g.cell_h);
         ui.set_icon_size(g.icon);
-        ui.set_thumb_x(g.list_x + g.cols as f32 * g.cell_w + 4.0);
+        ui.set_thumb_x(if kind == Kind::Tiles { T_X - 10.0 } else { g.list_x + g.cols as f32 * g.cell_w + 4.0 });
         ui.set_power_x(g.power_x);
         ui.set_power_y(g.power_y);
         ui.set_user_x(g.user[0]);
@@ -557,14 +760,46 @@ impl Start {
         layer.place(pos, size, k);
         layer.show(true);
         layer.take_focus();
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub, top: 0, sel: 0, hot: None, fresh: true });
+        layer.activate();
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Tiles { TSUB.len() } else { nsub }, top: 0, sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
         self.face();
         self.filter(apps);
     }
 
     pub fn close(&mut self) {
-        if self.open.take().is_some() {
+        if let Some(o) = self.open.take() {
             self.closed = Some(Instant::now());
+            // Grid and full fade out first (the window lets clicks through meanwhile).
+            if o.g.kind != Kind::Classic && !o.fresh {
+                o.ui.set_shown(false);
+                o.layer.click_through();
+                self.dying = Some((o, Instant::now()));
+            }
+        }
+    }
+
+    /// Start pins changed (its context menu): read them again and redraw the list.
+    pub fn reload_pins(&mut self, apps: &mut Apps) {
+        self.pins = startdata::start_pins();
+        self.relist();
+        self.rows(apps);
+    }
+
+    /// The context menu this window asked for is gone: after a pick, close; else take the focus back.
+    pub fn menu_done(&mut self, picked: bool) {
+        let Some(o) = self.open.as_mut().filter(|o| o.ctx) else { return };
+        o.ctx = false;
+        if picked {
+            self.close();
+        } else {
+            o.layer.take_focus();
+        }
+    }
+
+    /// Back above the dock (which raises itself on pointer entry).
+    pub fn raise(&self) {
+        if let Some(o) = &self.open {
+            o.layer.raise();
         }
     }
 
@@ -577,46 +812,79 @@ impl Start {
     }
 
     /// Input on its window. A pick closes it first, then runs: what it opens isn't disturbed by
-    /// our window going away.
-    pub fn msg(&mut self, m: Msg, apps: &mut Apps) {
-        let Some(o) = &mut self.open else { return };
+    /// our window going away. A right click on an app: its (key, name), for app.rs to show the menu.
+    pub fn msg(&mut self, m: Msg, apps: &mut Apps) -> Option<(String, String)> {
+        let o = self.open.as_mut()?;
         let (mut go, mut close, mut refilter, mut relist, mut moved) = (None, false, false, false, false);
+        let mut ctx = None;
         let g = o.g;
+        o.layer.forward(m, o.scale); // the search field's clicks and drags
         match m {
             Msg::Move(x, y) => {
                 o.hot = o.hot_at(x, y);
                 if let Some(Hot::Row(i)) = o.hot {
                     o.sel = i;
                 }
+                o.picked = matches!(o.hot, Some(Hot::Row(_)));
             }
-            Msg::Leave => o.hot = None,
+            Msg::Leave => (o.hot, o.picked) = (None, false),
             // The transparent margin lets clicks through (and that deactivates us): only the box is
             // ours. The full one is all box: a press on nothing in it closes it.
             Msg::Down(_, wx, wy) => {
+                // Our context menu has the activation and this window never takes it on a click:
+                // take it, so the menu sees it lost it and closes.
+                if o.ctx {
+                    o.layer.take_focus();
+                }
                 let (x, y) = (wx as f32 / o.scale - g.pad, wy as f32 / o.scale - g.pad_y);
-                close = !(x >= 0.0 && x < g.w && y >= 0.0 && y < g.h) || (g.kind == Kind::Full && o.hot_at(wx, wy).is_none() && !g.in_search(x, y));
+                close = (!(x >= 0.0 && x < g.w && y >= 0.0 && y < g.h) && o.hot_at(wx, wy) != Some(Hot::User)) || (g.kind == Kind::Full && o.hot_at(wx, wy).is_none() && !g.in_search(x, y));
             }
             Msg::Up(Button::Left, x, y) => {
                 go = o.hot_at(x, y);
                 o.sub &= go.is_some(); // a click on nothing closes the power submenu
             }
+            Msg::Up(Button::Right, x, y) => {
+                if let Some(Hot::Row(i)) = o.hot_at(x, y) {
+                    o.sel = i;
+                    ctx = if o.listing() {
+                        o.lines.get(i).filter(|l| l.folder.is_none() && !l.head).map(|l| (l.key.clone(), l.name.clone()))
+                    } else {
+                        i.checked_sub(o.head()).and_then(|k| o.hits.get(k)).map(|&a| (self.apps[a].1.clone(), self.apps[a].0.clone()))
+                    };
+                    o.ctx = ctx.is_some();
+                } else if let Some(Hot::Tile(i)) = o.hot_at(x, y) {
+                    ctx = o.tiles.get(i).map(|t| (t.key.clone(), t.name.clone()));
+                    o.ctx = ctx.is_some();
+                }
+            }
             Msg::Wheel(d, ..) => {
                 // Classic: 3 rows a notch; the grids: 1.
                 // ponytail: no remainder kept, so touchpad deltas under a notch / 3 don't scroll.
-                let step = if g.kind == Kind::Classic { 3 } else { 1 };
+                let step = if matches!(g.kind, Kind::Classic | Kind::Tiles) { 3 } else { 1 };
                 let max = o.total().div_ceil(g.cols).saturating_sub(g.rows) as i32;
                 o.top = ((o.top / g.cols) as i32 - d * step / 120).clamp(0, max) as usize * g.cols;
                 moved = true;
             }
             Msg::Key(key) => {
                 let is = |v: VIRTUAL_KEY| key == v.0 as u32;
-                let side = g.cols > 1 && (is(VK_LEFT) || is(VK_RIGHT));
+                let held = |v: VIRTUAL_KEY| unsafe { GetKeyState(v.0 as i32) < 0 };
+                let (ctrl, shift) = (held(VK_CONTROL), held(VK_SHIFT));
+                // The search field takes the editing keys, the modifiers, Ctrl+letter shortcuts and
+                // Left / Right (caret, words, selection) once there is text or Ctrl / Shift is down.
+                let in_column = matches!(o.hot, Some(Hot::Place(_) | Hot::Power(_) | Hot::Arrow | Hot::More));
+                let sideways = is(VK_LEFT) || is(VK_RIGHT);
+                let to_field = [VK_BACK, VK_DELETE, VK_HOME, VK_END, VK_SHIFT, VK_CONTROL].iter().any(|&v| is(v))
+                    || (ctrl && (0x41..=0x5a).contains(&key))
+                    || (sideways && (ctrl || shift || (!o.q.is_empty() && !in_column)));
+                let side = g.cols > 1 && sideways;
                 let classic = g.kind == Kind::Classic;
                 let col = if classic { column(o.hot, VIRTUAL_KEY(key as u16)) } else { None };
                 // Classic, as Windows 7: Down past the list's last row reaches "All Programs" /
                 // "Back" / "See more results"; there Up goes back, Enter or Right opens it.
                 let at_more = classic && o.hot == Some(Hot::More);
-                if at_more && is(VK_UP) {
+                if to_field {
+                    o.layer.key(key, true);
+                } else if at_more && is(VK_UP) {
                     o.hot = None;
                     o.sel = o.total().saturating_sub(1).max(o.head());
                     let r = o.sel / g.cols;
@@ -646,25 +914,31 @@ impl Start {
                         _ if g.kind == Kind::Classic && !o.q.is_empty() => Some(Hot::More), // no match: "See more results"
                         _ => None,
                     };
-                } else if is(VK_BACK) {
-                    refilter = o.q.pop().is_some();
                 } else if (is(VK_DOWN) || is(VK_UP) || side) && o.total() > 0 {
                     let by = if side { 1 } else { g.cols };
                     // Classic's search header isn't a stop.
                     o.sel = if is(VK_DOWN) || is(VK_RIGHT) { (o.sel + by).min(o.total() - 1) } else { o.sel.saturating_sub(by).max(o.head()) };
+                    o.skip_heads(is(VK_DOWN) || is(VK_RIGHT));
+                    o.picked = true;
                     let r = o.sel / g.cols;
                     o.top = (o.top / g.cols).min(r).max((r + 1).saturating_sub(g.rows)) * g.cols;
                     moved = true;
                 }
             }
+            Msg::KeyUp(key) => o.layer.key(key, false),
             Msg::Char(c) => {
                 if let Some(c) = char::from_u32(c).filter(|c| !c.is_control()) {
-                    o.q.push(c);
-                    refilter = true;
+                    o.layer.text(c);
                 }
             }
-            Msg::Deactivate => close = true,
+            Msg::Deactivate => close = !o.ctx,
             _ => {}
+        }
+        // What the field holds now (typed, pasted, cut, deleted...).
+        let text = o.ui.get_query();
+        if text.as_str() != o.q {
+            o.q = text.to_string();
+            refilter = true;
         }
         // Classic: a folder opens / closes in place, "All Programs" / "Back" swaps the list, the
         // arrow opens / closes the power submenu, × empties the search.
@@ -692,7 +966,11 @@ impl Start {
             Some(Hot::Row(i)) => (Some(o.hits.get(i - o.head()).map_or_else(|| format!("search-ms:query={}", url(&o.q)), |&a| self.apps[a].1.clone())), None),
             Some(Hot::More) => (Some(format!("search-ms:query={}", url(&o.q))), None), // See more results
             Some(Hot::Place(j)) => (Some(PLACES[j].3.to_string()), None),
+            Some(Hot::User) => (Some("ms-settings:yourinfo".to_string()), None),
             Some(Hot::Power(k)) => (None, Some(POWER[k].3)),
+            Some(Hot::Tile(i)) => (o.tiles.get(i).map(|t| t.key.clone()), None),
+            Some(Hot::Rail(k)) => (Some(RAIL[k].3.to_string()), None),
+            Some(Hot::Sub(k)) if g.kind == Kind::Tiles => (None, Some(TSUB[k].3)),
             Some(Hot::Sub(k)) => (None, Some(SUB[k].2)),
             _ => (None, None),
         };
@@ -719,6 +997,7 @@ impl Start {
         } else {
             o.sync(apps);
         }
+        ctx
     }
 
     /// Icons arrived (`Apps::take_icons`): show them.
@@ -740,28 +1019,41 @@ impl Start {
     }
 
     /// Classic's list while not searching: home, or All Programs with its expanded folders.
+    /// Windows 10's: every app under its letter.
     fn relist(&mut self) {
         let Some(o) = &mut self.open else { return };
-        if o.g.kind != Kind::Classic {
-            return;
-        }
-        o.lines = if o.tree { Vec::new() } else { home(&self.pins, &self.freq) };
-        if o.tree {
-            flat(&self.tree, "", 0, &o.expanded, &mut o.lines);
+        match o.g.kind {
+            Kind::Classic => {
+                o.lines = if o.tree { Vec::new() } else { home(&self.pins, &self.freq) };
+                if o.tree {
+                    flat(&self.tree, "", 0, &o.expanded, &mut o.lines);
+                }
+            }
+            Kind::Tiles => {
+                o.lines = if o.q.is_empty() { lettered(&self.apps) } else { Vec::new() };
+                o.sel = 0;
+                o.skip_heads(true);
+            }
+            _ => {}
         }
     }
 
-    /// Classic: the user's picture (or their initial) and name.
+    /// The user's picture (or their initial); classic: and name in its right column.
     fn face(&self) {
         let Some(o) = &self.open else { return };
-        if o.g.kind != Kind::Classic {
-            return;
-        }
-        let px = (48.0 * o.scale).round() as u32;
+        let px = ((if o.g.kind == Kind::Classic { 48.0 } else { 30.0 }) * o.scale).round() as u32;
         let pic = self.pic.as_ref().filter(|(w, h, p)| *w > 0 && *h > 0 && p.len() >= (w * h * 4) as usize);
         o.ui.set_pic(pic.map_or_else(Image::default, |(w, h, p)| Image::from_rgba8(resample::resize(p, *w, *h, px, px))));
         let name = if self.name.is_empty() { core::user_name() } else { self.name.clone() };
         o.ui.set_initial(name.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default().into());
+        if o.g.kind == Kind::Tiles {
+            let rail = RAIL.iter().enumerate().map(|(k, p)| StartPlace { y: rail_y(k + 1), label: if o.es { p.1 } else { p.0 }.into(), icon: p.2.into() });
+            o.ui.set_places(ModelRc::new(VecModel::from(rail.collect::<Vec<_>>())));
+            return;
+        }
+        if o.g.kind != Kind::Classic {
+            return;
+        }
         let places: Vec<StartPlace> = PLACES.iter().enumerate().map(|(j, p)| StartPlace { y: place_y(j), label: if j == 0 { name.as_str() } else if o.es { p.1 } else { p.0 }.into(), icon: "".into() }).collect();
         o.ui.set_places(ModelRc::new(VecModel::from(places)));
     }
@@ -785,9 +1077,9 @@ impl Start {
                 let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, sep: false, head: false };
                 if listing {
                     let l = &o.lines[i];
-                    let img = if l.folder.is_some() { Image::default() } else { resample::square(&apps.icon(&l.key), px) };
+                    let img = if l.folder.is_some() || l.head { Image::default() } else { resample::square(&apps.icon(&l.key), px) };
                     // Programs_indent=-5: a level is the icon's 20 px less 5.
-                    return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), sep: l.sep, ..row(&l.name, img) };
+                    return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), sep: l.sep, head: l.head, ..row(&l.name, img) };
                 }
                 if i < head {
                     return StartRow { head: true, ..row(&header, Image::default()) };
@@ -799,7 +1091,18 @@ impl Start {
             })
             .collect();
         o.ui.set_rows(ModelRc::new(VecModel::from(v)));
-        o.ui.set_query(o.q.as_str().into());
+        if g.kind == Kind::Tiles {
+            let (tiles, heads) = tile_cells(&self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
+            let tpx = (32.0 * o.scale).round() as u32;
+            let cells = tiles.iter().map(|c| StartTile { x: c.x, y: c.y, w: T_TILE, h: T_TILE, label: c.name.as_str().into(), img: resample::square(&apps.icon(&c.key), tpx) });
+            o.ui.set_tiles(ModelRc::new(VecModel::from(cells.collect::<Vec<_>>())));
+            let heads = heads.into_iter().map(|(y, l)| StartPlace { y, label: l.into(), icon: "".into() });
+            o.ui.set_tile_heads(ModelRc::new(VecModel::from(heads.collect::<Vec<_>>())));
+            o.tiles = tiles;
+        }
+        if o.ui.get_query().as_str() != o.q {
+            o.ui.set_query(o.q.as_str().into()); // the × / a new search: the field follows
+        }
         // Classic's bottom row: ▸ "All Programs", ◂ "Back", or (typing) 🔍 "See more results".
         let (more, kind) = if g.kind != Kind::Classic { ("", 0) } else if !listing { (t("See more results", "Ver más resultados"), 2) } else if o.tree { (t("Back", "Atrás"), 1) } else { (t("All Programs", "Todos los programas"), 0) };
         o.ui.set_more_label(more.into());
@@ -831,8 +1134,14 @@ impl Start {
                 .collect();
             // Classic's list doesn't show these until something is typed (and that re-filters):
             // don't send it back to the top meanwhile.
-            if !self.open.as_ref().is_some_and(Open::listing) {
+            if !self.open.as_ref().is_some_and(|o| o.listing() && o.g.kind != Kind::Tiles) {
                 self.filter(apps);
+            }
+        }
+        if let Some((d, since)) = &mut self.dying {
+            d.layer.render();
+            if since.elapsed() >= Duration::from_millis(160) {
+                self.dying = None;
             }
         }
         let Some(o) = &mut self.open else { return };
@@ -842,16 +1151,35 @@ impl Start {
         }
     }
 
-    /// The refresh rate to animate at while it fades in (None: still).
+    /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz)
+        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 
 impl Open {
     /// Classic, nothing typed: the list is `lines`, not search results.
     fn listing(&self) -> bool {
-        self.g.kind == Kind::Classic && self.q.is_empty()
+        matches!(self.g.kind, Kind::Classic | Kind::Tiles) && self.q.is_empty()
+    }
+
+    /// Windows 10's letter headings aren't stops: from `sel`, on in that direction (back at an end).
+    fn skip_heads(&mut self, mut down: bool) {
+        let mut i = self.sel;
+        while self.listing() && self.lines.get(i).is_some_and(|l| l.head) {
+            if down {
+                i += 1;
+            } else if i > 0 {
+                i -= 1;
+            } else {
+                (down, i) = (true, 1);
+            }
+        }
+        self.sel = i.min(self.total().saturating_sub(1));
+    }
+
+    fn is_head(&self, i: usize) -> bool {
+        self.listing() && self.lines.get(i).is_some_and(|l| l.head)
     }
 
     /// Classic, typing: 1 for the "Programs (N)" header over the matches (none without any).
@@ -883,11 +1211,17 @@ impl Open {
     /// What's under window point (x, y) (physical px), list cells as absolute indexes.
     fn hot_at(&self, x: i32, y: i32) -> Option<Hot> {
         let (x, y) = (x as f32 / self.scale - self.g.pad, y as f32 / self.scale - self.g.pad_y);
-        if let Some(k) = self.g.sub_hit(x, y, self.nsub).filter(|_| self.sub) {
+        let sub = if self.g.kind == Kind::Tiles { self.g.tsub_hit(x, y) } else { self.g.sub_hit(x, y, self.nsub) };
+        if let Some(k) = sub.filter(|_| self.sub) {
             return Some(Hot::Sub(k));
         }
+        if self.g.kind == Kind::Tiles && self.q.is_empty() {
+            if let Some(i) = self.tiles.iter().position(|t| x >= t.x && x < t.x + T_TILE && y >= t.y && y < t.y + T_TILE) {
+                return Some(Hot::Tile(i));
+            }
+        }
         match self.g.hit(x, y)? {
-            Hot::Row(r) => (self.top + r < self.total() && self.top + r >= self.head()).then_some(Hot::Row(self.top + r)),
+            Hot::Row(r) => (self.top + r < self.total() && self.top + r >= self.head() && !self.is_head(self.top + r)).then_some(Hot::Row(self.top + r)),
             Hot::Clear => (!self.q.is_empty()).then_some(Hot::Clear),
             h => Some(h),
         }
@@ -897,10 +1231,14 @@ impl Open {
         let n = |v: Option<usize>| v.map_or(-1, |v| v as i32);
         // Classic: the right column (pointer or keyboard) takes the selection off the list.
         let col = matches!(self.hot, Some(Hot::Place(_) | Hot::Power(_) | Hot::Arrow | Hot::More)) && self.g.kind == Kind::Classic;
-        let lit = self.sel.checked_sub(self.top).filter(|&r| r < self.g.cols * self.g.rows && self.sel < self.total() && !col);
+        let lit = self.sel.checked_sub(self.top).filter(|&r| r < self.g.cols * self.g.rows && self.sel < self.total() && !col && (self.g.kind != Kind::Tiles || self.picked));
+        self.ui.set_tile_lit(n(match self.hot {
+            Some(Hot::Tile(i)) => Some(i),
+            _ => None,
+        }));
         self.ui.set_lit(n(lit));
         let place = match self.hot {
-            Some(Hot::Place(j)) => Some(j),
+            Some(Hot::Place(j) | Hot::Rail(j)) => Some(j),
             _ => None,
         };
         self.ui.set_place_lit(n(place));
@@ -914,6 +1252,7 @@ impl Open {
         self.ui.set_pic_icon(img);
         self.ui.set_clear(!self.q.is_empty());
         self.ui.set_clear_lit(self.hot == Some(Hot::Clear));
+        self.ui.set_user_lit(self.hot == Some(Hot::User));
         self.ui.set_more_lit(self.hot == Some(Hot::More));
         self.ui.set_shut_lit(match self.hot {
             Some(Hot::Power(_)) => 1,
@@ -1020,6 +1359,35 @@ mod tests {
         // Under a top bar, the classic picture's top clears the bar.
         let (_, y, _, _) = at(Kind::Classic, false, top);
         assert!(y as f32 + Geo::CLASSIC.pad_y + FRAME[1] >= 60.0 + 4.0);
+    }
+
+    #[test]
+    fn windows10_menu() {
+        let p = |n: &str| Prog { name: n.into(), key: format!("k:{n}") };
+        // The rail, bottom-aligned: user, three launchers, power; nothing over it (the hamburger).
+        let g = Geo::TILES;
+        assert_eq!(g.rail_hit(10.0, rail_y(0) + 1.0), Some(Hot::User));
+        assert_eq!(g.rail_hit(10.0, rail_y(3) + 1.0), Some(Hot::Rail(2)));
+        assert_eq!(g.rail_hit(10.0, T_H - 1.0), Some(Hot::Arrow));
+        assert_eq!(g.rail_hit(10.0, 20.0), None);
+        assert_eq!(g.rail_hit(T_RAIL + 1.0, T_H - 1.0), None);
+        // The list is right of the rail, under the search strip; the flyout over the power button.
+        assert_eq!(g.hit(T_LIST_X + 5.0, T_LIST_Y + 1.0), Some(Hot::Row(0)));
+        assert_eq!(g.hit(T_LIST_X + 5.0, 10.0), None);
+        let [_, sy, sh] = g.tsub();
+        assert_eq!(sy + sh, T_H - 48.0);
+        assert_eq!((g.tsub_hit(5.0, sy + 1.0), g.tsub_hit(5.0, sy + 85.0), g.tsub_hit(T_SUB_W + 1.0, sy + 1.0)), (Some(0), Some(2), None));
+        assert!(T_LIST_Y + T_ROWS as f32 * T_ROW <= T_H && T_LIST_X + T_CELL_W <= T_X && T_X + 3.0 * T_TILE + 2.0 * T_GAP <= T_W);
+        // Letters: one heading per initial, "#" for the rest.
+        let app = |n: &str| (n.to_string(), format!("k:{n}"), fold(n));
+        let l = lettered(&[app("Alarmas"), app("Aplicaciones"), app("Calc"), app("7-Zip")]);
+        assert_eq!(l.iter().map(|x| (x.name.as_str(), x.head)).collect::<Vec<_>>(), [("A", true), ("Alarmas", false), ("Aplicaciones", false), ("C", true), ("Calc", false), ("#", true), ("7-Zip", false)]);
+        // Tiles: 3 columns 104 apart, a heading per group, the used ones minus the pinned.
+        let (t, h) = tile_cells(&[p("a"), p("b"), p("c"), p("d")], &[p("B"), p("x")], "Pinned", "Used");
+        assert_eq!(t.iter().map(|c| (c.name.as_str(), c.x, c.y)).collect::<Vec<_>>(), [("a", T_X, 50.0), ("b", T_X + 104.0, 50.0), ("c", T_X + 208.0, 50.0), ("d", T_X, 154.0), ("x", T_X, 50.0 + 2.0 * 104.0 + 4.0 + T_HEAD)]);
+        assert_eq!(h.iter().map(|(y, l)| (*y, l.as_str())).collect::<Vec<_>>(), [(14.0, "Pinned"), (50.0 + 2.0 * 104.0 + 4.0, "Used")]);
+        assert!(tile_cells(&[], &[], "a", "b").0.is_empty());
+        assert!(t.iter().all(|c| c.y + T_TILE <= T_H));
     }
 
     #[test]

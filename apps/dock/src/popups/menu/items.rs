@@ -23,6 +23,17 @@ pub enum Cmd {
     StartPin(String, String, bool),
     Minimize(Vec<isize>),
     Close(Vec<isize>),
+    /// Kill the processes owning these windows.
+    EndTask(Vec<isize>),
+    /// The shell's Properties dialog for this path.
+    Properties(String),
+    /// (app, name): pin / unpin an app with no tile (Start's menu).
+    PinApp(String, String),
+    /// Run this program file as administrator / show it in Explorer.
+    Admin(String),
+    Locate(String),
+    /// Settings' Installed apps, filtered to this name.
+    Uninstall(String),
     /// Windows' Start.
     Start,
     /// lumbak's own Start menu (start.rs); app.rs opens it.
@@ -39,8 +50,8 @@ pub enum Cmd {
 pub enum Edit {
     Position(Position),
     Style(&'static str),
-    /// (floating, full width): Centred (true, false), Full width (true, true), Attached (false, true).
-    Shape(bool, bool),
+    /// (floating, full width, spread): Centred (true, false, false), Spread (true, false, true), Full width (true, true, false), Attached (false, true, false).
+    Shape(bool, bool, bool),
     Magnify,
     StartSeparator,
     Place(String, Place),
@@ -65,11 +76,7 @@ impl Edit {
             Edit::Position(p) => s.position = *p,
             // Like settings.ts `withStyle`: the preset's glass comes along.
             Edit::Style(k) => (s.style, s.glass) = ((*k).into(), Glass::preset(k)),
-            // Spread is a Centred-only variant: the other two shapes turn it off.
-            Edit::Shape(f, fw) => {
-                (s.floating, s.full_width) = (*f, *fw);
-                s.spread &= *f && !*fw;
-            }
+            Edit::Shape(f, fw, sp) => (s.floating, s.full_width, s.spread) = (*f, *fw, *sp),
             Edit::Magnify => s.magnify ^= true,
             Edit::StartSeparator => s.start_separator ^= true,
             Edit::Place(id, p) => s.widgets.iter_mut().filter(|w| w.id == *id).for_each(|w| w.place = *p),
@@ -125,7 +132,7 @@ impl Edit {
             Edit::Position(p) => s.position == *p,
             Edit::Style(k) => s.style == *k,
             // Attached is attached whatever full_width says.
-            Edit::Shape(f, fw) => s.floating == *f && (!*f || s.full_width == *fw),
+            Edit::Shape(f, fw, sp) => s.floating == *f && (!*f || (s.full_width == *fw && (*fw || s.spread == *sp))),
             Edit::Magnify => s.magnify,
             Edit::StartSeparator => s.start_separator,
             Edit::Place(id, p) => s.widgets.iter().any(|w| w.id == *id && w.place == *p),
@@ -150,6 +157,15 @@ impl Cmd {
             Cmd::StartPin(a, n, on) => lumbak_core::shell::startdata::set_start_pin(&a, &n, on),
             Cmd::Minimize(w) => w.into_iter().for_each(core::minimize),
             Cmd::Close(w) => w.into_iter().for_each(core::close_window),
+            Cmd::EndTask(w) => w.into_iter().for_each(core::end_task),
+            Cmd::Properties(p) => core::properties(p),
+            Cmd::PinApp(a, n) => {
+                apps.toggle_pin_app(a, n);
+                return true;
+            }
+            Cmd::Admin(p) => core::launch_admin(p),
+            Cmd::Locate(p) => core::show_in_folder(p),
+            Cmd::Uninstall(n) => core::uninstall(n),
             Cmd::Start => core::start_menu(),
             Cmd::Classic => {}
             Cmd::Settings(section, widget) => crate::settings_proc::open_settings_at(Some(section), widget.as_deref()),
@@ -216,6 +232,7 @@ pub mod icon {
     pub const PALETTE: &str = "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.4-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.2-4-7.6-9-7.6z M6.5 11.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M9.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M14.5 8a1 1 0 1 0 2 0a1 1 0 1 0-2 0";
     pub const WIDTH: &str = "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4";
     pub const MAGNIFY: &str = "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M20 20l-4-4M11 8v6M8 11h6";
+    pub const SHIELD: &str = "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z";
     pub const POWER: &str = "M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0";
     pub const GAUGE: &str = "M4 18a8 8 0 1 1 16 0M12 18l4-6";
     pub const FOLDER: &str = "M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z";
@@ -238,7 +255,7 @@ pub(super) fn widget_def(kind: &str) -> (&'static str, &'static str, &'static st
 }
 
 /// An app tile's menu. `wins`: (hwnd, title).
-pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins: &[(isize, String)]) -> Vec<Item> {
+pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins: &[(isize, String)], s: &Settings) -> Vec<Item> {
     let t = tr(es);
     let n = wins.len();
     let sub = match n {
@@ -272,11 +289,54 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     if n > 1 {
         m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
     }
+    // Store apps have no exe key: use the first window's process.
+    let target = if app.starts_with("shell:") {
+        wins.first().and_then(|w| core::exe_path(windows::Win32::Foundation::HWND(w.0 as _)))
+    } else {
+        Some(app.to_string())
+    };
+    if let (true, Some(p)) = (s.menu_properties, target) {
+        m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
+    }
     if n > 0 {
         m.push(Item::Sep);
         let label = if n > 1 { t("Close all windows", "Cerrar todas las ventanas") } else { t("Close window", "Cerrar ventana") };
         m.push(danger(label, icon::CLOSE, Cmd::Close(all())));
+        if s.menu_end_task {
+            m.push(danger(t("End task", "Finalizar tarea"), icon::CLOSE, Cmd::EndTask(all())));
+        }
     }
+    m
+}
+
+/// The menu of an app row in lumbak's Start menu (`key`: its app key). Programs have a file to
+/// act on; packaged apps only get what needs no path.
+pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps) -> Vec<Item> {
+    let t = tr(es);
+    let path = lumbak_core::shell::startdata::app_path(key);
+    // The dock keys programs by their file, packaged apps by their AppsFolder id.
+    let dock_key = path.clone().unwrap_or_else(|| key.to_string());
+    let mut m = vec![Item::Header { title: name.into(), sub: String::new(), img, icon: "", logo: false }, Item::Sep, row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(key.into()))];
+    if let Some(p) = &path {
+        m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(p.clone())));
+        m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(p.clone())));
+    }
+    m.push(Item::Sep);
+    m.push(if cfg::load_state().start_pins.iter().any(|k| k == key) {
+        row(t("Unpin from Start", "Quitar de Inicio"), icon::UNPIN, Cmd::StartPin(key.into(), name.into(), false))
+    } else {
+        row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(key.into(), name.into(), true))
+    });
+    m.push(if apps.is_pinned(&dock_key) {
+        row(t("Unpin from the dock", "Quitar del dock"), icon::UNPIN, Cmd::PinApp(dock_key, name.into()))
+    } else {
+        row(t("Pin to the dock", "Fijar en el dock"), icon::PIN, Cmd::PinApp(dock_key, name.into()))
+    });
+    if let Some(p) = path {
+        m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
+    }
+    m.push(Item::Sep);
+    m.push(danger(t("Uninstall", "Desinstalar"), icon::TRASH, Cmd::Uninstall(name.into())));
     m
 }
 
@@ -336,7 +396,7 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
         ("white", t("White", "Blanco")),
     ];
     // Dock.svelte's three shapes.
-    let shapes = [(true, false, t("Centred", "Centrada")), (true, true, t("Full width", "Ancho completo")), (false, true, t("Attached to the edge", "Pegada al borde"))];
+    let shapes = [(true, false, false, t("Centred", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
     vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
@@ -353,7 +413,7 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
             ..entry(t("Style", "Estilo"), icon::PALETTE, look())
         }),
         Item::Row(Row {
-            sub: shapes.iter().map(|&(f, fw, name)| row(name, if Edit::Shape(f, fw).on(s) { icon::CHECK } else { "" }, Cmd::Set(Edit::Shape(f, fw)))).collect(),
+            sub: shapes.iter().map(|&(f, fw, sp, name)| row(name, if Edit::Shape(f, fw, sp).on(s) { icon::CHECK } else { "" }, Cmd::Set(Edit::Shape(f, fw, sp)))).collect(),
             cmd: None,
             ..entry(t("Shape", "Forma"), icon::WIDTH, dock())
         }),

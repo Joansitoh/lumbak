@@ -1,15 +1,20 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { fade } from "svelte/transition";
-  let { label, hint, disabled = false, children }: { label: string; hint?: string; disabled?: boolean; children?: Snippet } =
-    $props();
+  let {
+    label,
+    hint,
+    warn = false,
+    disabled = false,
+    children,
+  }: { label: string; hint?: string; warn?: boolean; disabled?: boolean; children?: Snippet } = $props();
 </script>
 
 <div class="row" class:disabled>
   <div class="text">
     <span>{label}</span>
     <!-- A changed hint (confirmations, results) fades in instead of snapping. -->
-    {#if hint}{#key hint}<small in:fade={{ duration: 180 }}>{hint}</small>{/key}{/if}
+    {#if hint}{#key hint}<small class:warn in:fade={{ duration: 180 }}>{warn ? "⚠ " : ""}{hint}</small>{/key}{/if}
   </div>
   {@render children?.()}
 </div>
@@ -39,6 +44,9 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+  }
+  .warn {
+    color: #f0b44c;
   }
   small {
     font-size: 12px;

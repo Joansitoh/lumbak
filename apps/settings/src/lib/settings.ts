@@ -28,8 +28,10 @@ export type Settings = {
   /** Without the magnifier: a backdrop gliding between tiles, or the tile lit as a Windows 7 button. */
   hoverStyle: "slide" | "button";
   /** Open apps: dots under the icon, or a Windows 7 button frame. */
-  indicator: "dots" | "button";
-  showDesktop: boolean; // attached bar: a "show desktop" strip at its right end
+  indicator: "dots" | "button" | "line";
+  showDesktop: boolean; // a "show desktop" strip at the screen's right end
+  menuEndTask: boolean; // app menu: "End task"
+  menuProperties: boolean; // app menu: "Properties"
   /** Notification area: lumbak's look, or Windows 7's (its sizes and white panel). */
   trayStyle: "modern" | "win7";
   splitStart: boolean; // the Start button in its own bubble
@@ -41,7 +43,7 @@ export type Settings = {
   /** "auto" (dock text color), "accent" or a hex color; SVG icons only. */
   startColor: string;
   /** What the Start button opens: Windows' Start or one of lumbak's own menus. */
-  startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10"; // win8/win10: not implemented yet
+  startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10"; // win8: not implemented yet
   /** "auto" follows Windows. */
   lang: "auto" | "en" | "es";
   /** Updates offered: preview builds too, or stable releases only. */
@@ -79,6 +81,8 @@ export const DEFAULTS: Settings = {
   hoverStyle: "slide",
   indicator: "dots",
   showDesktop: false,
+  menuEndTask: false,
+  menuProperties: false,
   trayStyle: "modern",
   splitStart: false,
   startSeparator: true,

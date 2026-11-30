@@ -11,7 +11,7 @@
 pub mod resample;
 use lumbak_core::bus::{Event, Sink};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
-use slint::platform::{EventLoopProxy, Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::platform::{Clipboard, EventLoopProxy, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -21,7 +21,9 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -67,6 +69,60 @@ impl Platform for Plat {
     }
     fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
         Some(Box::new(Proxy))
+    }
+    // Text fields (Start's search): Ctrl+C / X / V go through the system clipboard.
+    fn set_clipboard_text(&self, text: &str, clipboard: Clipboard) {
+        if matches!(clipboard, Clipboard::DefaultClipboard) {
+            clipboard_set(text);
+        }
+    }
+    fn clipboard_text(&self, clipboard: Clipboard) -> Option<String> {
+        matches!(clipboard, Clipboard::DefaultClipboard).then(clipboard_get).flatten()
+    }
+}
+
+/// CF_UNICODETEXT.
+const CF_TEXT_W: u32 = 13;
+
+fn clipboard_get() -> Option<String> {
+    unsafe {
+        OpenClipboard(None).ok()?;
+        let text = (|| {
+            let h = GetClipboardData(CF_TEXT_W).ok()?;
+            let p = GlobalLock(HGLOBAL(h.0)) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            let mut n = 0;
+            while *p.add(n) != 0 {
+                n += 1;
+            }
+            let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+            _ = GlobalUnlock(HGLOBAL(h.0));
+            Some(s)
+        })();
+        _ = CloseClipboard();
+        text
+    }
+}
+
+fn clipboard_set(text: &str) {
+    let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return;
+        }
+        _ = EmptyClipboard();
+        if let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) {
+            let p = GlobalLock(mem) as *mut u16;
+            if !p.is_null() {
+                std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
+                _ = GlobalUnlock(mem);
+                // The clipboard owns the memory once this succeeds.
+                _ = SetClipboardData(CF_TEXT_W, Some(HANDLE(mem.0)));
+            }
+        }
+        _ = CloseClipboard();
     }
 }
 
@@ -159,6 +215,8 @@ pub enum Msg {
     /// A key went down (virtual-key code) / the window lost the activation. Only a window
     /// that took the focus (`Layered::take_focus`) ever gets these.
     Key(u32),
+    /// ...and came back up (modifiers matter to a text field).
+    KeyUp(u32),
     /// A typed character (WM_CHAR, UTF-16 unit; control chars too: Backspace comes as `Key`).
     Char(u32),
     Deactivate,
@@ -227,6 +285,7 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         // Only reach a window that took the focus (menu, Start).
         WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
+        WM_KEYUP => push(h, Msg::KeyUp(wp.0 as u32)),
         WM_CHAR => push(h, Msg::Char(wp.0 as u32)),
         WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => push(h, Msg::Deactivate),
         WM_WINDOWPOSCHANGING => {
@@ -320,6 +379,59 @@ impl Layered {
             _ => return,
         };
         self.win.dispatch_event(ev);
+    }
+
+    /// Give Slint's focused text field a key (virtual-key code): the editing keys, the modifiers
+    /// and Ctrl+letter shortcuts. Typed characters come through [`Layered::text`].
+    pub fn key(&self, vk: u32, down: bool) {
+        let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
+        let special = match VIRTUAL_KEY(vk as u16) {
+            VK_BACK => Some(Key::Backspace),
+            VK_DELETE => Some(Key::Delete),
+            VK_LEFT => Some(Key::LeftArrow),
+            VK_RIGHT => Some(Key::RightArrow),
+            VK_UP => Some(Key::UpArrow),
+            VK_DOWN => Some(Key::DownArrow),
+            VK_HOME => Some(Key::Home),
+            VK_END => Some(Key::End),
+            VK_RETURN => Some(Key::Return),
+            VK_ESCAPE => Some(Key::Escape),
+            VK_SHIFT => Some(Key::Shift),
+            VK_CONTROL => Some(Key::Control),
+            VK_MENU => Some(Key::Alt),
+            _ => None,
+        };
+        // Ctrl+A / C / V...: the shortcut's letter (WM_CHAR would give a control character). AltGr
+        // is Ctrl+Alt: its letters are typing.
+        let text = match special {
+            Some(k) => char::from(k),
+            None if (0x41..=0x5a).contains(&vk) && state(VK_CONTROL) && !state(VK_MENU) => (vk as u8 + 32) as char,
+            None => return,
+        };
+        let text = text.to_string().into();
+        self.win.dispatch_event(if down { WindowEvent::KeyPressed { text } } else { WindowEvent::KeyReleased { text } });
+    }
+
+    /// A typed character to the focused text field.
+    pub fn text(&self, c: char) {
+        let text: slint::SharedString = c.to_string().into();
+        let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
+        // AltGr (Ctrl+Alt) types: Slint ignores text typed while Control is held, so lift it.
+        let altgr = state(VK_CONTROL) && state(VK_MENU);
+        let ctrl = || char::from(Key::Control).to_string();
+        if altgr {
+            self.win.dispatch_event(WindowEvent::KeyReleased { text: ctrl().into() });
+        }
+        self.win.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        self.win.dispatch_event(WindowEvent::KeyReleased { text });
+        if altgr {
+            self.win.dispatch_event(WindowEvent::KeyPressed { text: ctrl().into() });
+        }
+    }
+
+    /// The window is the active one (a text field draws its caret, takes keys).
+    pub fn activate(&self) {
+        self.win.dispatch_event(WindowEvent::WindowActiveChanged(true));
     }
 
     pub fn new(win: Rc<MinimalSoftwareWindow>) -> Self {

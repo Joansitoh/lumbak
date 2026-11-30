@@ -129,8 +129,11 @@ pub struct Settings {
     pub hover_style: String,
     /// Open apps: "dots" (one per window under the icon) | "button" (a Windows 7 button frame).
     pub indicator: String,
-    /// Attached bar: a "show desktop" strip at its right end.
+    /// A "show desktop" strip at the screen's right end of the bar.
     pub show_desktop: bool,
+    /// App tile menu: "End task" / "Properties" rows.
+    pub menu_end_task: bool,
+    pub menu_properties: bool,
     /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel).
     pub tray_style: String,
     /// The Start button in its own bubble.
@@ -184,6 +187,8 @@ impl Default for Settings {
             hover_style: "slide".into(),
             indicator: "dots".into(),
             show_desktop: false,
+            menu_end_task: false,
+            menu_properties: false,
             tray_style: "modern".into(),
             split_start: false,
             start_separator: true,
