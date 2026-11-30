@@ -1,7 +1,7 @@
 //! The main row's tiles as the dock shows them: the Slint model (Start + one per app),
 //! each tile's enter / exit fade, the glide of its neighbours, and drag to reorder.
 //! dock.rs owns the geometry and the magnifier; it asks this for the per-tile extras.
-use crate::apps::{AppTile, Apps, SEP_EXTRA};
+use crate::apps::{AppTile, Apps, Band, SEP_EXTRA};
 use crate::ui::{DockUi, Tile};
 use slint::{Model, VecModel};
 
@@ -16,8 +16,9 @@ pub struct Tiles {
     /// Each row's icon as extracted (empty: Start, or not extracted yet); the dock draws it
     /// resampled to the exact size it is shown at (resample.rs).
     pub src: Vec<slint::Image>,
-    /// Per row: what the model shows besides geometry (icon revision, dots, active, leaving).
-    sigs: Vec<u64>,
+    /// Per row: what the model shows besides geometry (icon revision, dots, active, leaving;
+    /// taskbar button state).
+    sigs: Vec<(u64, Band)>,
     /// Enter / exit progress now and where it goes.
     a: Vec<f32>,
     want: Vec<f32>,
@@ -68,7 +69,7 @@ impl Tiles {
         let row = |i: usize, old: Option<Tile>| -> Tile {
             let (x, size, dy) = old.map_or((0.0, icon, 0.0), |o| (o.x, o.size, o.dy));
             match i.checked_sub(1).map(|i| &list[i]) {
-                None => Tile { img: Default::default(), name: "Inicio".into(), letter: "".into(), kind: 1, x, size, dy, a: 1.0, dots: 0, active: -1, glow: Default::default() },
+                None => Tile { name: "Inicio".into(), kind: 1, x, size, dy, a: 1.0, active: -1, ..Default::default() },
                 Some(t) => Tile {
                     img: t.img.clone(),
                     name: (&*t.name).into(),
@@ -81,10 +82,15 @@ impl Tiles {
                     dots: t.wins.len().min(3) as i32,
                     active: lit(t),
                     glow: glow(&t.img),
+                    overlay: t.band.overlay.clone(),
+                    badge: t.band.badge,
+                    pstate: t.band.state as i32,
+                    progress: t.band.progress,
+                    flash: t.band.flash,
                 },
             }
         };
-        let sigs: Vec<u64> = std::iter::once(0).chain(list.iter().map(flags)).collect();
+        let sigs: Vec<(u64, Band)> = std::iter::once((0, Band::default())).chain(list.iter().map(|t| (flags(t), t.band.clone()))).collect();
         if same_ids && model.row_count() == n {
             for i in 0..n {
                 let name_changed = i > 0 && model.row_data(i).is_some_and(|r| r.name.as_str() != &*list[i - 1].name);

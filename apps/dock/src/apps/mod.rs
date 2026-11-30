@@ -5,6 +5,7 @@
 pub mod tiles;
 use crate::bar::dock::Monitor;
 use lumbak_core::shell::apps::{self, Win};
+use lumbak_core::shell::{taskband, tray::Rgba};
 use lumbak_core::bus::{Event, emit};
 use lumbak_core::settings::{self, DockState, Pin, Settings, load_state, save_state};
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
@@ -48,6 +49,33 @@ pub struct AppTile {
     pub recent: isize,
     /// Closed and unpinned: shrinking away.
     pub leaving: bool,
+    pub band: Band,
+}
+
+/// Taskbar button state (core `taskband`): a window's, or a tile's from its windows'.
+#[derive(Clone, Default, PartialEq)]
+pub struct Band {
+    /// TBPFLAG (0: no progress).
+    pub state: u32,
+    pub progress: f32,
+    /// An overlay is set; `overlay` is empty when its icon couldn't be read (the tile draws a dot).
+    pub badge: bool,
+    pub overlay: Image,
+    pub flash: bool,
+}
+
+impl Band {
+    /// A tile from its windows: flashing if any is, the first one's progress and the first badge.
+    fn of<'a>(wins: impl Iterator<Item = &'a Band> + Clone) -> Band {
+        let mut t = Band { flash: wins.clone().any(|b| b.flash), ..Band::default() };
+        if let Some(b) = wins.clone().find(|b| b.state != 0) {
+            (t.state, t.progress) = (b.state, b.progress);
+        }
+        if let Some(b) = wins.clone().find(|b| b.badge) {
+            (t.badge, t.overlay) = (true, b.overlay.clone());
+        }
+        t
+    }
 }
 
 /// The Start button's look, from the settings.
@@ -97,6 +125,8 @@ pub struct Apps {
     keys: HashMap<isize, String>,
     /// Re-reads the list once the first leaving tile is due.
     timer: Timer,
+    /// HWND → its taskbar button state (only windows that have one).
+    bands: HashMap<isize, Band>,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -122,6 +152,7 @@ impl Apps {
             icon_px,
             keys: HashMap::new(),
             timer: Timer::default(),
+            bands: HashMap::new(),
         };
         a.set_settings(&settings::get());
         a
@@ -194,6 +225,16 @@ impl Apps {
         self.rebuild()
     }
 
+    /// `Event::Taskband`: read the windows' button states again. True if a tile changed.
+    pub fn set_bands(&mut self) -> bool {
+        let image = |i: Rgba| Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&i.px, i.w, i.h));
+        self.bands = taskband::buttons()
+            .into_iter()
+            .map(|(h, b)| (h, Band { state: b.state, progress: b.progress, badge: b.badge, overlay: b.overlay.map(image).unwrap_or_default(), flash: b.flash }))
+            .collect();
+        self.rebuild()
+    }
+
     /// The lists from the windows, pins and layouts. Doesn't save:
     /// order is only persisted when the user changes it.
     fn rebuild(&mut self) -> bool {
@@ -202,6 +243,7 @@ impl Apps {
         let mut changed = false;
         let mut wake: Option<Duration> = None;
         let wins = &self.wins;
+        let bands = &self.bands;
         let st = &mut self.state;
         let pins = &st.pins;
         for v in &mut self.views {
@@ -252,11 +294,12 @@ impl Apps {
                 let recent = ws.first().map_or(0, |w| w.hwnd);
                 ws.sort_by_key(|w| w.hwnd);
                 let leaving = v.leaving.iter().any(|(l, _)| same(l, a));
-                tiles.push(AppTile { id: m.id, app, name, img: m.img.clone(), rev: m.rev, wins: ws, recent, leaving });
+                let band = Band::of(ws.iter().filter_map(|w| bands.get(&w.hwnd)));
+                tiles.push(AppTile { id: m.id, app, name, img: m.img.clone(), rev: m.rev, wins: ws, recent, leaving, band });
             }
             let same_view = tiles.len() == v.tiles.len()
                 && tiles.iter().zip(&v.tiles).all(|(n, o)| {
-                    n.id == o.id && n.rev == o.rev && n.leaving == o.leaving && n.name == o.name && n.wins.iter().map(|w| w.hwnd).eq(o.wins.iter().map(|w| w.hwnd))
+                    n.id == o.id && n.rev == o.rev && n.leaving == o.leaving && n.name == o.name && n.band == o.band && n.wins.iter().map(|w| w.hwnd).eq(o.wins.iter().map(|w| w.hwnd))
                 });
             changed |= !same_view;
             v.tiles = tiles;
@@ -442,4 +485,20 @@ fn request(app: &str, px: i32) {
 fn icon(app: &str, px: i32) -> Icon {
     let (w, h, px) = apps::icon_rgba(app, px)?;
     Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Band;
+
+    #[test]
+    fn tile_band() {
+        let a = Band { flash: true, ..Band::default() };
+        let b = Band { state: 2, progress: 0.5, badge: true, ..Band::default() };
+        let c = Band { state: 4, progress: 0.9, ..Band::default() };
+        let t = Band::of([&a, &b, &c].into_iter());
+        assert!(t.flash && t.badge);
+        assert_eq!((t.state, t.progress), (2, 0.5)); // the first window with progress
+        assert!(Band::of(std::iter::empty()) == Band::default());
+    }
 }

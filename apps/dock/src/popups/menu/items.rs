@@ -2,6 +2,7 @@
 //! pure functions that build each menu.
 use crate::apps::Apps;
 use crate::lang::tr;
+use crate::tray::System;
 use crate::widgets::card_key;
 use lumbak_core::shell::apps as core;
 use lumbak_core::settings::{self as cfg, Glass, Place, Position, Settings, WIDGET_TYPES, WidgetInstance};
@@ -277,6 +278,24 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
         m.push(danger(label, icon::CLOSE, Cmd::Close(all())));
     }
     m
+}
+
+/// The menu of one of Explorer's tray icons, as Windows 11's (the URIs its own icons open).
+pub fn system_items(es: bool, s: System) -> Vec<Item> {
+    let t = tr(es);
+    let launch = |a: &str| Cmd::Launch(a.into());
+    match s {
+        System::Volume => vec![
+            row(t("Troubleshoot sound problems", "Solucionar problemas de sonido"), "", launch("ms-contact-support://windows-speaker-icon//?Product=Windows&SearchKey=Audio%20Issues")),
+            row(t("Open volume mixer", "Abrir el mezclador de volumen"), icon::SLIDERS, launch("ms-settings:apps-volume")),
+            row(t("Sound settings", "Configuración de sonido"), icon::SETTINGS, launch("ms-settings:sound")),
+        ],
+        System::Network => vec![
+            row(t("Diagnose network problems", "Diagnosticar problemas de red"), "", launch("ms-contact-support://?ActivationType=NetworkDiagnostics&invoker=NetworkConnections")),
+            row(t("Network and Internet settings", "Configuración de red e Internet"), icon::SETTINGS, launch("ms-settings:network")),
+        ],
+        System::Power => vec![row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep"))],
+    }
 }
 
 /// The Start tile's menu.

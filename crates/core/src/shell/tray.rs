@@ -16,7 +16,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CreateWindowExW, GetPropW, SetPropW, GetShellWindow, FindWindowW, GetForegroundWindow, IsWindowVisible,
+    AllowSetForegroundWindow, CreateWindowExW, GetShellWindow, FindWindowW, GetForegroundWindow, IsWindowVisible,
     SetForegroundWindow, GetWindowLongPtrW, GWL_EXSTYLE, DefWindowProcW, DestroyWindow, GetCursorPos,
     GetIconInfo, GetWindowThreadProcessId, HICON, HWND_BOTTOM, HWND_BROADCAST, HWND_NOTOPMOST, HWND_TOPMOST, ICONINFO,
     IsWindow, PostMessageW, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG,
@@ -217,7 +217,7 @@ pub fn start() {
             return;
         };
         *OURS.lock().unwrap() = h.0 as isize;
-        mirror_taskband();
+        crate::shell::taskband::start(h);
         let created = RegisterWindowMessageW(w!("TaskbarCreated"));
         _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
     }
@@ -231,23 +231,6 @@ pub fn start() {
     }
     let hook = unsafe { SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(on_reorder), 0, 0, WINEVENT_OUTOFCONTEXT) };
     HOOK.store(hook.0 as isize, Ordering::Relaxed);
-}
-
-/// `ITaskbarList::HrInit` reads the "TaskbandHWND" prop of the first Shell_TrayWnd it finds (ours)
-/// and fails with E_NOTIMPL without it: WPF windows that show taskbar progress crash (Discord's
-/// installer). Copy Explorer's. Again after Explorer restarts: its taskband is a new window.
-pub fn mirror_taskband() {
-    let ours = HWND(*OURS.lock().unwrap() as _);
-    let Some(explorer) = explorer_tray() else { return };
-    if ours.is_invalid() {
-        return;
-    }
-    unsafe {
-        let band = GetPropW(explorer, w!("TaskbandHWND"));
-        if !band.is_invalid() {
-            _ = SetPropW(ours, w!("TaskbandHWND"), Some(band));
-        }
-    }
 }
 
 /// Put our tray window back in front of Explorer's if something got above it (also after Explorer
@@ -293,6 +276,7 @@ pub fn stop() {
     }
     let h = std::mem::take(&mut *OURS.lock().unwrap());
     if h != 0 {
+        crate::shell::taskband::stop(HWND(h as _)); // before the window goes (its property with it)
         unsafe {
             // From the thread that owns it. From any other (a panic elsewhere) DestroyWindow fails:
             // then make it unfindable (message-only windows are invisible to FindWindow) so the
@@ -301,6 +285,7 @@ pub fn stop() {
                 _ = SetParent(HWND(h as _), Some(HWND_MESSAGE));
             }
         }
+        crate::shell::taskband::nudge(); // apps re-init their taskbar calls with Explorer's tray
         rebroadcast();
     }
 }
@@ -314,7 +299,7 @@ pub fn rebroadcast() {
     }
 }
 
-fn icon_rgba(icon: HICON) -> Option<Rgba> {
+pub(crate) fn icon_rgba(icon: HICON) -> Option<Rgba> {
     unsafe {
         let mut info = ICONINFO::default();
         GetIconInfo(icon, &mut info).ok()?;

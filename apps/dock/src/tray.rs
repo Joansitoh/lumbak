@@ -413,10 +413,11 @@ impl Tray {
 
     /* ---------------- input ---------------- */
 
-    /// The pointer on a dock's tray row (see `Action::Tray`).
-    pub fn input(&mut self, d: &mut Dock, ev: TrayIn) {
+    /// The pointer on a dock's tray row (see `Action::Tray`). Some: a right click on one of
+    /// Explorer's icons, app.rs shows lumbak's menu for it.
+    pub fn input(&mut self, d: &mut Dock, ev: TrayIn) -> Option<System> {
         if !self.live {
-            return;
+            return None;
         }
         let np = self.pinned.len();
         let m = self.slot_at(ev.x).map(|s| s.m);
@@ -448,7 +449,7 @@ impl Tray {
             TrayWhat::Up(Button::Right) => {
                 if let Some(&i) = m.filter(|&m| m < np).and_then(|m| self.pinned.get(m)) {
                     let id = self.items[i].id.clone();
-                    self.right_click(&id);
+                    return self.right_click(&id);
                 }
             }
             TrayWhat::Up(_) => {}
@@ -458,6 +459,7 @@ impl Tray {
                 }
             }
         }
+        None
     }
 
     /// Input on the panel's window.
@@ -465,8 +467,9 @@ impl Tray {
         self.panel.as_ref().is_some_and(|p| p.layer.hwnd == h)
     }
 
-    pub fn panel_msg(&mut self, m: Msg) {
-        let Some(p) = &mut self.panel else { return };
+    /// Input on the panel's window; Some as in [`Tray::input`].
+    pub fn panel_msg(&mut self, m: Msg) -> Option<System> {
+        let Some(p) = &mut self.panel else { return None };
         let (k, base) = (p.ctx.scale, p.layer.pos);
         let screen = |x: i32, y: i32| POINT { x: base.x + x, y: base.y + y };
         let lk = self.look;
@@ -506,7 +509,7 @@ impl Tray {
             Msg::Up(Button::Left, x, y) => self.release(screen(x, y)),
             Msg::Up(Button::Right, x, y) => {
                 if let Some(id) = cell(x, y, p.list.len()).map(|i| p.list[i].clone()) {
-                    self.right_click(&id);
+                    return self.right_click(&id);
                 }
             }
             Msg::Wheel(d, x, y) => {
@@ -516,6 +519,7 @@ impl Tray {
             }
             _ => {}
         }
+        None
     }
 
     /// Pointer moved (screen px) with the button held: the chevron slides, an icon starts a drag.
@@ -629,6 +633,13 @@ impl Tray {
     /* ---------------- clicks ---------------- */
 
     fn left_click(&mut self, id: &str, from_panel: bool) {
+        if let Some(s) = System::of(id) {
+            lumbak_core::shell::apps::launch(s.flyout().into());
+            if from_panel {
+                self.close();
+            }
+            return;
+        }
         let Some(key) = self.items.iter().find(|i| i.id == id).map(|i| i.key.clone()) else { return };
         let now = Instant::now();
         let dbl_ms = unsafe { GetDoubleClickTime() } as u64;
@@ -652,11 +663,16 @@ impl Tray {
         }
     }
 
-    fn right_click(&mut self, id: &str) {
+    /// Some: one of Explorer's icons, whose menu is lumbak's (app.rs shows it).
+    fn right_click(&mut self, id: &str) -> Option<System> {
+        if let Some(s) = System::of(id) {
+            return Some(s);
+        }
         if let Some(key) = self.items.iter().find(|i| i.id == id).map(|i| i.key.clone()) {
             send(key, core::Click::Right);
             self.menu = Some(Instant::now());
         }
+        None
     }
 
     /// Clicking the dock or the panel while an app's menu is up closes the menu (the dock never
@@ -789,15 +805,43 @@ fn send(key: String, button: core::Click) {
     std::thread::spawn(move || core::tray_click(&key, button));
 }
 
-/// The system volume icon's GUID (Explorer's own, same on every locale).
-const VOLUME_ID: &str = "7820AE73-23E3-4229-82C1-E41CB67D5B9C";
+/// Explorer's own icons (their GUIDs are the same on every Windows). Windows 11's taskbar handles
+/// their clicks itself (a right click forwarded to Explorer's icon does nothing), so lumbak does
+/// what Windows 11 does: its flyouts by URI (no synthesized keystrokes) and its menus.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum System {
+    Volume,
+    Network,
+    Power,
+}
+
+impl System {
+    fn of(id: &str) -> Option<System> {
+        const IDS: [(&str, System); 3] = [
+            ("7820AE73-23E3-4229-82C1-E41CB67D5B9C", System::Volume),
+            ("7820AE74-23E3-4229-82C1-E41CB67D5B9C", System::Network),
+            ("7820AE75-23E3-4229-82C1-E41CB67D5B9C", System::Power),
+        ];
+        IDS.iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|&(_, s)| s)
+    }
+
+    /// Left click. `ms-controlcenter:` (ShellHost.exe) opens Quick Settings, at one of its pages
+    /// with a path: "volume" is Win+Ctrl+V's sound output list.
+    fn flyout(self) -> &'static str {
+        match self {
+            System::Volume => "ms-controlcenter:volume",
+            System::Network | System::Power => "ms-controlcenter:",
+        }
+    }
+}
+
 /// Per wheel notch, like the sound widget's default.
 const VOLUME_STEP: f32 = 0.04;
 
 /// Icons never get the wheel (Explorer does it for the taskbar): over the volume one, move the
 /// default output volume. Off the UI thread (COM).
 fn wheel(id: &str, d: i32) {
-    if d != 0 && id.eq_ignore_ascii_case(VOLUME_ID) {
+    if d != 0 && System::of(id) == Some(System::Volume) {
         std::thread::spawn(move || {
             if let Some(s) = volume::sound_state(false) {
                 volume::sound_set(volume::Target::Output, None, Some(s.volume + VOLUME_STEP * d.signum() as f32), None);
@@ -878,6 +922,13 @@ fn hook(on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_icons() {
+        assert_eq!(System::of("7820ae73-23e3-4229-82c1-e41cb67d5b9c"), Some(System::Volume));
+        assert_eq!(System::of("7820AE75-23E3-4229-82C1-E41CB67D5B9C"), Some(System::Power));
+        assert_eq!(System::of(r"C:\app.exe:1"), None);
+    }
 
     #[test]
     fn panel_cells() {

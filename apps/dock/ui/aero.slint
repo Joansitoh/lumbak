@@ -1,7 +1,11 @@
 // A Windows 7 taskbar button (settings `indicator` / `hoverStyle` "button"): a glassy frame with
 // a dark outer and a light inner edge. `rest`: how much of it shows at rest (0: only when hot,
 // 1: an open app, more: the app in front); `hot`: the pointer is on it, it lights up and glows
-// from its bottom edge in `glow` (the icon's own colour). Fades like Windows 7's.
+// from its bottom edge in `glow` (the icon's own colour). Fades like Windows 7's. `flash`: the app
+// asks for attention (orange until activated); `pstate` / `progress`: its taskbar progress, which
+// Windows 7 draws as the button's own background filling up.
+import { ProgressFill } from "apps/progress.slint";
+
 export component AeroButton inherits Rectangle {
     in property <float> rest;
     in property <bool> hot;
@@ -9,8 +13,11 @@ export component AeroButton inherits Rectangle {
     // Buttons of the app's other windows stacked behind (Windows 7 shows two at most); the
     // front one narrows by 4 px for each.
     in property <int> stack;
+    in property <bool> flash;
+    in property <int> pstate;
+    in property <float> progress;
     property <length> fw: root.width - stack * 5px;
-    property <float> base: min(rest, 1);
+    property <float> base: max(min(rest, 1), flash || pstate != 0 ? 1 : 0);
     property <float> lit: hot ? 1 : 0;
     animate lit { duration: hot ? 80ms : 250ms; easing: ease-out; }
 
@@ -52,6 +59,14 @@ export component AeroButton inherits Rectangle {
             ? @linear-gradient(180deg, #ffffff2c 0%, #ffffff0c 45%, #00000038 50%, #00000052 100%)
             : @linear-gradient(180deg, #ffffff24 0%, #ffffff10 50%, #ffffff06 51%, #ffffff14 100%);
         clip: true;
+        if flash: Rectangle {
+            background: @linear-gradient(180deg, #ffc46bd0 0%, #ff9a1fb0 50%, #e2700ac0 100%);
+        }
+        if pstate != 0: ProgressFill {
+            state: pstate;
+            value: progress;
+            alpha: 0.6;
+        }
         // The pointer's light: a brighter sheen and the icon's colour rising from the bottom.
         Rectangle {
             opacity: lit;

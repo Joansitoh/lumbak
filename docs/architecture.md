@@ -24,7 +24,8 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
   src/update.rs            actualizaciones desde GitHub Releases (nightly / estable)
   src/shell/               apps (ventanas, iconos, activar/lanzar, Inicio de Windows, energía, hooks,
                            pantalla completa), taskbar (ocultar/restaurar, appbar), tray (Shell_TrayWnd
-                           propio), autostart, startdata (lo que lista el Inicio propio), dock (el dock
+                           propio), taskband (progreso / overlay / parpadeo de los botones: ITaskbarList3
+                           reenviado a Explorer, HSHELL_FLASH), autostart, startdata (lo que lista el Inicio propio), dock (el dock
                            en marcha visto desde Ajustes: cerrarlo / pararlo)
   src/media/               now_playing (sesión de medios), levels (niveles de audio, las ondas), volume (mezclador)
   src/sources/             ai, display (brillo, DDC/CI, HDR, Hz por monitor), system, wallpaper, weather

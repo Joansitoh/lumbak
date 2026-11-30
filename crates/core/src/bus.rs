@@ -18,6 +18,8 @@ pub enum Event {
     Fullscreen { dock: isize, full: bool },
     /// Tray icons changed: read `tray::tray_raw()` again.
     Tray,
+    /// An app's taskbar button state (progress, overlay, flash) changed: read `taskband::buttons()`.
+    Taskband,
     /// Now playing changed (None: nothing plays).
     Media(Option<MediaNow>),
     /// Volume / mutes changed.

@@ -4,5 +4,6 @@ pub mod apps;
 pub mod autostart;
 pub mod dock;
 pub mod startdata;
+pub mod taskband;
 pub mod taskbar;
 pub mod tray;

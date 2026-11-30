@@ -165,6 +165,13 @@ impl App {
                 self.tray.on_changed();
                 self.sync_tray();
             }
+            Event::Taskband => {
+                if self.apps.set_bands() {
+                    for d in &mut self.docks {
+                        d.set_tiles(&self.apps);
+                    }
+                }
+            }
             Event::Wallpaper => {
                 if crate::bar::glass::wallpaper_changed() {
                     for d in &mut self.docks {
@@ -205,7 +212,12 @@ impl App {
                 self.sync_widgets();
             }
             _ if self.tray.owns(h) => {
-                self.tray.panel_msg(m); // the hidden-icons panel
+                // The hidden-icons panel.
+                if let Some(s) = self.tray.panel_msg(m) {
+                    if let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) {
+                        self.system_menu(s, at);
+                    }
+                }
                 self.sync_tray();
             }
             // The context menu and the previews popup.
@@ -263,7 +275,11 @@ impl App {
                             self.preview.hover(&self.apps, &self.settings, d, i);
                         }
                     }
-                    Some(Action::Tray(t)) => self.tray.input(d, t),
+                    Some(Action::Tray(t)) => {
+                        if let Some(s) = self.tray.input(d, t) {
+                            self.system_menu(s, at);
+                        }
+                    }
                     Some(Action::Widget(slot, ev)) => {
                         let a = slot.and_then(|s| d.widget_anchor(s));
                         self.widgets.input(d.hwnd(), slot, a, ev);
@@ -321,12 +337,23 @@ impl App {
         if self.start_menu.is_open() {
             return self.start_menu.close();
         }
+        if let Some(key) = self.dock_at_cursor().map(|d| d.mon.key.clone()) {
+            self.open_start(&key);
+        }
+    }
+
+    /// The dock of the pointer's monitor (else the first).
+    fn dock_at_cursor(&self) -> Option<&Dock> {
         let mut p = windows::Win32::Foundation::POINT::default();
         unsafe { _ = GetCursorPos(&mut p) };
         let inside = |d: &&Dock| (d.mon.rect.left..d.mon.rect.right).contains(&p.x) && (d.mon.rect.top..d.mon.rect.bottom).contains(&p.y);
-        if let Some(key) = self.docks.iter().find(inside).or(self.docks.first()).map(|d| d.mon.key.clone()) {
-            self.open_start(&key);
-        }
+        self.docks.iter().find(inside).or(self.docks.first())
+    }
+
+    /// The menu of one of Explorer's tray icons (tray.rs `System`).
+    fn system_menu(&mut self, s: crate::tray::System, at: menu::At) {
+        self.preview.hide();
+        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s), at, &self.settings);
     }
 
     /// The context menu, the previews and the peek, and our Start menu.

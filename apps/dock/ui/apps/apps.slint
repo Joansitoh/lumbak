@@ -2,6 +2,7 @@
 // dots, or the Start button. Geometry (x, size, lift, fade) is computed per frame in Rust.
 import { StartGlyph } from "start.slint";
 import { AeroButton } from "../aero.slint";
+import { ProgressFill } from "progress.slint";
 
 export struct Tile {
     img: image,
@@ -23,6 +24,14 @@ export struct Tile {
     active: int,
     // The icon's colour: the glow of a hovered Windows 7 button.
     glow: color,
+    // What the app set on its taskbar button: an overlay badge (`badge` with an empty `overlay`:
+    // its icon couldn't be read, draw a dot), progress (`pstate` TBPFLAG: 0 none, 1 indeterminate,
+    // 2 normal, 4 error, 8 paused; `progress` 0..1) and a request for attention (FlashWindowEx).
+    overlay: image,
+    badge: bool,
+    pstate: int,
+    progress: float,
+    flash: bool,
 }
 
 export component TileView inherits Rectangle {
@@ -65,6 +74,19 @@ export component TileView inherits Rectangle {
         hot: hot && hover-button;
         glow: t.glow;
         stack: ind-button ? min(t.dots - 1, 2) : 0;
+        flash: t.flash;
+        // Windows 7 fills the button itself; a hover-only button is hidden at rest, so the bar below.
+        pstate: ind-button ? t.pstate : 0;
+        progress: t.progress;
+    }
+    // Attention without a button: a warm glow behind the icon until the app is activated.
+    if t.kind == 0 && t.flash && !ind-button && !hover-button: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.height + 8px;
+        border-radius: self.width * 0.26;
+        background: #ff8c00.with-alpha(0.45);
     }
     if t.kind == 0 && t.img.width > 0: Image {
         x: 0;
@@ -84,6 +106,42 @@ export component TileView inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
+    }
+    // Progress without a Windows 7 button: a thin bar over the icon's bottom edge.
+    if t.kind == 0 && t.pstate != 0 && !ind-button: Rectangle {
+        x: root.width * 0.12;
+        y: root.height - 5px;
+        width: root.width * 0.76;
+        height: 4px;
+        border-radius: 2px;
+        background: #000000a0;
+        clip: true;
+        ProgressFill {
+            border-radius: 2px;
+            state: t.pstate;
+            value: t.progress;
+        }
+    }
+    // The overlay badge: top right on the dock (clear of the progress bar), bottom right like
+    // Windows 7 with buttons.
+    property <length> ov: max(14px, root.width * 0.42);
+    if t.kind == 0 && t.overlay.width > 0: Image {
+        x: root.width - ov * 0.85;
+        y: ind-button ? root.height - ov * 0.85 : -ov * 0.15;
+        width: ov;
+        height: ov;
+        source: t.overlay;
+        image-rendering: smooth;
+    }
+    if t.kind == 0 && t.badge && t.overlay.width == 0: Rectangle {
+        x: root.width - 10px;
+        y: -2px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        border-width: 1.5px;
+        border-color: #ffffffd0;
+        background: #e8473c;
     }
     if t.kind == 1: StartGlyph {
         width: 100%;
