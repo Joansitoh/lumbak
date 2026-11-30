@@ -4,6 +4,7 @@
 //! watcher (each dock window, the settings preview) shares one FFT per batch of new samples.
 use crate::watch::Watchers;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::mpsc::channel;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::*;
@@ -91,13 +92,17 @@ fn capture(push: &mut Push) -> windows::core::Result<bool> {
             let mut r = RING.lock().unwrap();
             *r = Ring { buf: vec![0.; N], pos: 0, rate, seq: r.seq + 1 };
         }
-        let mut checked = Instant::now();
-        let stop = loop {
+        // Device changes come from Windows (volume.rs's client, called on its own MTA threads; it
+        // only sends): the default output is re-read then, not polled.
+        let (tx, changed) = channel();
+        let devices: IMMNotificationClient = crate::media::volume::OnDevice(tx).into();
+        en.RegisterEndpointNotificationCallback(&devices)?;
+        let stop = (|| -> windows::core::Result<bool> { loop {
             std::thread::sleep(push.wait());
-            if checked.elapsed() > Duration::from_secs(2) {
-                checked = Instant::now();
+            if changed.try_recv().is_ok() {
+                while changed.try_recv().is_ok() {}
                 if en.GetDefaultAudioEndpoint(eRender, eConsole)?.GetId()?.to_string()? != id {
-                    break false;
+                    return Ok(false);
                 }
             }
             while cap.GetNextPacketSize()? > 0 {
@@ -118,11 +123,12 @@ fn capture(push: &mut Push) -> windows::core::Result<bool> {
                 cap.ReleaseBuffer(frames)?;
             }
             if !push.tick() {
-                break true;
+                return Ok(true);
             }
-        };
+        } })();
+        _ = en.UnregisterEndpointNotificationCallback(&devices);
         let _ = client.Stop();
-        Ok(stop)
+        stop
     }
 }
 

@@ -158,8 +158,9 @@ impl IAudioEndpointVolumeCallback_Impl for OnVolume_Impl {
     }
 }
 
+/// Also levels.rs's: its capture re-checks the default output when this fires.
 #[implement(IMMNotificationClient)]
-struct OnDevice(Sender<bool>);
+pub(crate) struct OnDevice(pub(crate) Sender<bool>);
 impl IMMNotificationClient_Impl for OnDevice_Impl {
     fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
         _ = self.0.send(true);
