@@ -13,6 +13,7 @@ export struct TraySlot {
     x: length,
     w: length,
     size: length,
+    aspect: float, // width over height
     mono: bool,
     ghost: bool,
     active: bool,
@@ -44,9 +45,9 @@ export component TrayRow inherits Rectangle {
         }
         Image {
             source: (s.mono && s.active != top) ? s.alt : s.img;
-            width: s.size;
+            width: s.size * s.aspect;
             height: s.size;
-            x: (parent.width - s.size) / 2;
+            x: (parent.width - self.width) / 2;
             y: (parent.height - s.size) / 2;
             image-rendering: smooth;
             colorize: s.mono ? fg : transparent;
@@ -56,6 +57,7 @@ export component TrayRow inherits Rectangle {
 
 export struct PanelIcon {
     img: image,
+    aspect: float,
     ghost: bool,
 }
 
@@ -102,7 +104,7 @@ export component TrayPanel inherits Window {
             background: i == hot && shape != 3 ? #ffffff1f : transparent;
             Image {
                 source: ic.img;
-                width: glyph;
+                width: min(glyph * ic.aspect, cell - 2px);
                 height: glyph;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
@@ -159,7 +161,7 @@ export component TrayPanel inherits Window {
                 background: i == hot ? @linear-gradient(180deg, #e8f2fd 0%, #c4ddfc 100%) : transparent;
                 Image {
                     source: ic.img;
-                    width: glyph;
+                    width: min(glyph * ic.aspect, cell - 2px);
                     height: glyph;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
@@ -185,6 +187,28 @@ export component TrayPanel inherits Window {
                     vertical-alignment: center;
                 }
             }
+        }
+    }
+}
+
+// A panel icon's tooltip: its own window over the panel, as tall as its lines need.
+export component TrayTip inherits Window {
+    background: transparent;
+    in property <string> text;
+    // What the text needs (its own lines, none wrapped), plus the padding: Rust sizes the window to it.
+    out property <length> need-w: txt.preferred-width + 24px;
+    out property <length> need-h: txt.preferred-height + 18px;
+    Rectangle {
+        border-radius: 8px;
+        background: #181a22f7;
+        border-width: 1px;
+        border-color: #ffffff1c;
+        txt := Text {
+            x: 12px;
+            y: 9px;
+            text: text;
+            color: #ffffffd9;
+            font-size: 12px;
         }
     }
 }

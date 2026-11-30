@@ -109,6 +109,15 @@ impl Thumb {
                 let (l, tp) = (r.left as f32 + (bw - sw * k) / 2.0, r.top as f32 + (bh - sh * k) / 2.0);
                 r = RECT { left: l.round() as i32, top: tp.round() as i32, right: (l + sw * k).round() as i32, bottom: (tp + sh * k).round() as i32 };
             }
+            else {
+                // Full size, as the window is: the picture's own size (its rect can differ from it,
+                // e.g. a minimized window's), centred on that rect, so it is never stretched.
+                let s = DwmQueryThumbnailSourceSize(t.0).unwrap_or_default();
+                if s.cx > 0 && s.cy > 0 {
+                    let (cx, cy) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+                    r = RECT { left: cx - s.cx / 2, top: cy - s.cy / 2, right: cx - s.cx / 2 + s.cx, bottom: cy - s.cy / 2 + s.cy };
+                }
+            }
             let props = DWM_THUMBNAIL_PROPERTIES {
                 dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY,
                 rcDestination: r,
@@ -138,6 +147,14 @@ fn window_rect(h: isize) -> RECT {
             let mut wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
             _ = GetWindowPlacement(h, &mut wp);
             r = wp.rcNormalPosition;
+            // Restoring to maximized (WPF_RESTORETOMAXIMIZED): it comes back filling its monitor's work
+            // area, not at that restored size.
+            if wp.flags.0 & 2 != 0 {
+                let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                if windows::Win32::Graphics::Gdi::GetMonitorInfoW(windows::Win32::Graphics::Gdi::MonitorFromRect(&r, windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+                    r = mi.rcWork;
+                }
+            }
         } else {
             _ = GetWindowRect(h, &mut r);
         }

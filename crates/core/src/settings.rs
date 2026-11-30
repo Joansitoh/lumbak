@@ -162,6 +162,8 @@ pub struct Settings {
     pub tray_movable: bool,
     /// Windows' own icons by name (volume, network, power, hardware): shown or hidden, and their click.
     pub tray_system: BTreeMap<String, SysIcon>,
+    /// The battery icon's percentage: "none" | "inside" (digits in the battery) | "beside" (next to it).
+    pub tray_battery: String,
     /// The Start button in its own bubble.
     pub split_start: bool,
     /// Line between Start and the apps (when not split).
@@ -221,6 +223,7 @@ impl Default for Settings {
             tray_hover: "soft".into(),
             tray_movable: true,
             tray_system: BTreeMap::new(),
+            tray_battery: "none".into(),
             split_start: false,
             start_separator: true,
             split_tray: false,

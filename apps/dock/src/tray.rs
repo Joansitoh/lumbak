@@ -17,7 +17,7 @@
 //! room next to these slots when merged.
 use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
-use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot};
+use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::sysicons;
@@ -122,6 +122,8 @@ struct Item {
     pin: Image,
     /// What `img` was made from: same Arc = same pixels.
     px: Arc<Vec<u8>>,
+    /// Width over height of the icon: 1, more for the battery with its percentage beside it.
+    aspect: f32,
 }
 
 /// A slot of the bar row at its layout position. `m`: its row in the Slint model (pins in pin
@@ -146,6 +148,11 @@ struct Press {
     ctx: TrayCtx,
     start: POINT,
     moved: bool,
+}
+
+struct Tip {
+    _ui: TrayTip,
+    layer: Layered,
 }
 
 struct Ghost {
@@ -207,6 +214,8 @@ pub struct Tray {
     close_t: Timer,
     click_t: Timer,
     virt_t: Timer,
+    /// The hovered panel icon's tooltip.
+    tip: Option<Tip>,
     /// Windows' own icons: shown or not, and their clicks (setting `traySystem`).
     sys: BTreeMap<String, SysIcon>,
     /// Icons can be dragged and the arrow slid (setting `trayMovable`).
@@ -216,7 +225,9 @@ pub struct Tray {
     es: bool,
     /// The network and battery icons made here, and the state each was drawn for.
     net: Option<(sysicons::Net, core::Rgba)>,
-    bat: Option<((u8, bool), core::Rgba)>,
+    bat: Option<((u8, bool, u8), core::Rgba)>,
+    /// The battery icon's percentage (setting `trayBattery`): 0 none, 1 inside, 2 beside.
+    bat_mode: u8,
     /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
     qs_open: bool,
 }
@@ -261,12 +272,14 @@ impl Tray {
             close_t: Timer::default(),
             click_t: Timer::default(),
             virt_t: Timer::default(),
+            tip: None,
             sys: BTreeMap::new(),
             movable: true,
             shape: String::new(),
             es: false,
             net: None,
             bat: None,
+            bat_mode: 0,
             qs_open: false,
         };
         // Network and battery are made here (nothing registers them): look again every so often.
@@ -299,6 +312,13 @@ impl Tray {
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
         self.sys = s.tray_system.clone();
+        let mode = match s.tray_battery.as_str() {
+            "inside" => 1,
+            "beside" => 2,
+            _ => 0,
+        };
+        let hide_changed = hide_changed || mode != self.bat_mode;
+        self.bat_mode = mode;
         let look = Look::from(s);
         if look == self.look && !hide_changed {
             return;
@@ -350,14 +370,15 @@ impl Tray {
                 let old = self.items.iter().find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
                 // Drawn 1:1 at the sizes they are shown at (resample.rs), for `scale`.
                 let k = self.scale;
+                let aspect = (r.icon.w as f32 / r.icon.h.max(1) as f32).clamp(1.0, 2.2);
                 let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
                     let at = |size: f32| {
                         let px = (size * k).round() as u32;
-                        Image::from_rgba8(crate::platform::resample::resize(&r.icon.px, r.icon.w, r.icon.h, px, px))
+                        Image::from_rgba8(crate::platform::resample::resize(&r.icon.px, r.icon.w, r.icon.h, (px as f32 * aspect).round() as u32, px))
                     };
                     (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
-                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px }
+                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect }
             })
             .collect();
         self.items = items;
@@ -392,11 +413,12 @@ impl Tray {
             }
         }
         if !has(POWER) {
-            self.bat = sysicons::battery().map(|b| match self.bat.take() {
-                Some((o, i)) if o == b => (o, i),
-                _ => (b, sysicons::battery_icon(b.0, b.1)),
+            let mode = self.bat_mode;
+            self.bat = sysicons::battery().map(|(p, c)| match self.bat.take() {
+                Some((o, i)) if o == (p, c, mode) => (o, i),
+                _ => ((p, c, mode), sysicons::battery_icon(p, c, mode)),
             });
-            if let Some(((pct, plugged), icon)) = &self.bat {
+            if let Some(((pct, plugged, _), icon)) = &self.bat {
                 let (name, on) = if self.es { ("Batería", " (cargando)") } else { ("Battery", " (charging)") };
                 let tip = format!("{name}: {pct}%{}", if *plugged { on } else { "" });
                 out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip, icon: icon.clone() });
@@ -450,6 +472,31 @@ impl Tray {
         if let Some((_, g)) = &mut self.drag {
             g.layer.render();
         }
+        if let Some(t) = &mut self.tip {
+            t.layer.render();
+        }
+    }
+
+    /// A tooltip over the hovered panel cell `i`, centred on it, as big as its text needs (None: gone).
+    fn set_tip(&mut self, tip: Option<(String, usize)>) {
+        self.tip = None;
+        let (Some((text, i)), Some(p)) = (tip.filter(|t| !t.0.trim().is_empty()), &self.panel) else { return };
+        let (k, lk) = (p.ctx.scale, self.look);
+        let (ui, win) = platform::create(|| TrayTip::new().unwrap());
+        ui.set_text(text.into());
+        ui.show().unwrap();
+        let (w, h) = (ui.get_need_w().max(40.0), ui.get_need_h());
+        let (pw, ph) = (w * k, h * k);
+        let step = lk.cell + lk.cell_gap;
+        let (c, r) = ((i % lk.cols) as f32, (i / lk.cols) as f32);
+        let cell_x = p.rect.left as f32 + (lk.pad + c * step + lk.cell / 2.0) * k;
+        let cell_y = p.rect.top as f32 + (lk.pad + r * step) * k;
+        let x = (cell_x - pw / 2.0).clamp(p.ctx.mon.left as f32, (p.ctx.mon.right as f32 - pw).max(p.ctx.mon.left as f32)) as i32;
+        let y = (cell_y - ph - 4.0 * k).max(p.ctx.mon.top as f32) as i32;
+        let mut layer = Layered::new(win);
+        layer.place(POINT { x, y }, SIZE { cx: pw.round() as i32, cy: ph.round() as i32 }, k);
+        layer.show(true);
+        self.tip = Some(Tip { _ui: ui, layer });
     }
 
     /* ---------------- the bar row ---------------- */
@@ -467,7 +514,7 @@ impl Tray {
         let mut x = 0.0;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
-            let w = if m == np { self.look.chev_w } else { self.look.pin_w };
+            let w = if m == np { self.look.chev_w } else { self.look.pin_w + (self.items[self.pinned[m]].aspect - 1.0) * self.look.pin_icon };
             self.row.push(Slot { m, x, w });
             x += w + self.look.slot_gap;
         }
@@ -487,9 +534,9 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot { img: it.pin.clone(), alt: Image::default(), x: s.x, w: s.w, size: self.look.pin_icon, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
+                        TraySlot { img: it.pin.clone(), alt: Image::default(), x: s.x, w: s.w, size: self.look.pin_icon, aspect: it.aspect, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
                     }
-                    None => TraySlot { img: self.chev[0].clone(), alt: self.chev[1].clone(), x: s.x, w: s.w, size: CHEV_ICON, mono: true, ghost: false, active: self.panel.is_some() },
+                    None => TraySlot { img: self.chev[0].clone(), alt: self.chev[1].clone(), x: s.x, w: s.w, size: CHEV_ICON, aspect: 1.0, mono: true, ghost: false, active: self.panel.is_some() },
                 }
             })
             .collect();
@@ -571,15 +618,14 @@ impl Tray {
         let screen = |x: i32, y: i32| POINT { x: base.x + x, y: base.y + y };
         let lk = self.look;
         let cell = |x: i32, y: i32, n: usize| lk.cell_at(x as f32 / k, y as f32 / k, n);
+        let mut new_tip: Option<Option<(String, usize)>> = None;
         match m {
             Msg::Move(x, y) => {
                 let hot = cell(x, y, p.list.len());
                 if hot != p.hot {
                     p.hot = hot;
                     p.ui.set_hot(hot.map_or(-1, |i| i as i32));
-                    if let Some(it) = hot.and_then(|i| self.items.iter().find(|it| it.id == p.list[i])) {
-                        p.ui.set_tip(it.tip.as_str().into());
-                    }
+                    new_tip = Some(hot.and_then(|i| self.items.iter().find(|it| it.id == p.list[i]).map(|it| (it.tip.clone(), i))));
                 }
                 self.close_t.stop();
                 self.move_press(screen(x, y));
@@ -587,6 +633,7 @@ impl Tray {
             Msg::Leave => {
                 p.hot = None;
                 p.ui.set_hot(-1);
+                new_tip = Some(None);
                 self.close_later();
             }
             Msg::Down(Button::Left, x, y) => {
@@ -616,6 +663,9 @@ impl Tray {
                 }
             }
             _ => {}
+        }
+        if let Some(t) = new_tip {
+            self.set_tip(t);
         }
         None
     }
@@ -862,6 +912,7 @@ impl Tray {
 
     /// Also when the docks are rebuilt (monitors changed): the panel's anchor is gone.
     pub fn close(&mut self) {
+        self.tip = None;
         if let Some(p) = self.panel.take() {
             p.ui.set_open(false); // fades out, then `frame` drops it
             self.closing = Some((p, Instant::now()));
@@ -911,7 +962,7 @@ impl Tray {
             .list
             .iter()
             .filter_map(|id| self.items.iter().find(|i| i.id == *id))
-            .map(|i| PanelIcon { img: i.img.clone(), ghost: dragged == Some(i.id.as_str()) })
+            .map(|i| PanelIcon { img: i.img.clone(), aspect: i.aspect, ghost: dragged == Some(i.id.as_str()) })
             .collect();
         p.model.set_vec(rows);
     }

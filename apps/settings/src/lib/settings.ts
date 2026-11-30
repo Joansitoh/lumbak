@@ -44,6 +44,8 @@ export type Settings = {
   trayMovable: boolean;
   /** Windows' own icons (volume, network, power, hardware): shown or hidden, and what a click does. */
   traySystem: Record<string, SysIcon>;
+  /** The battery icon's percentage: not shown, inside the battery or beside it. */
+  trayBattery: "none" | "inside" | "beside";
   splitStart: boolean; // the Start button in its own bubble
   startSeparator: boolean; // line between Start and the apps (when not split)
   splitTray: boolean; // tray icons + clock in their own bubble
@@ -102,6 +104,7 @@ export const DEFAULTS: Settings = {
   trayHover: "soft",
   trayMovable: true,
   traySystem: {},
+  trayBattery: "none",
   splitStart: false,
   startSeparator: true,
   splitTray: false,

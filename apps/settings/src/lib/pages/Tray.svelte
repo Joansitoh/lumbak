@@ -51,8 +51,8 @@
   </Row>
 </Group>
 
-<p class="lead top">{t("app.tray.sys.hint")}</p>
 <Group title={t("app.tray.sys")}>
+  <p class="note">{t("app.tray.sys.hint")}</p>
   {#each ICONS as ic (ic.k)}
     <div class="sys">
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ic.d} /></svg></span>
@@ -66,6 +66,15 @@
         </span>
       {/if}
       <Switch bind:checked={() => get(ic.k).show, (v) => set(ic.k, { show: v })} />
+      {#if ic.k === "power" && get(ic.k).show}
+        <div class="cmd">
+          <span class="lbl">{t("app.tray.battery")}</span>
+          <Segmented
+            bind:value={cfg.trayBattery}
+            options={(["none", "inside", "beside"] as const).map((v) => ({ value: v, label: t(`app.tray.battery.${v}`) }))}
+          />
+        </div>
+      {/if}
       {#if ic.clicks.length && get(ic.k).show && get(ic.k).click === "custom"}
         <div class="cmd"><TextField bind:value={() => get(ic.k).command, (v) => set(ic.k, { command: v })} placeholder={t("app.tray.sys.command.ph")} /></div>
       {/if}
@@ -117,8 +126,12 @@
     border-radius: 1px;
     background: #4a7fc0;
   }
-  .lead.top {
-    padding: 0 16px 8px;
+  .note {
+    margin: 0;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--text-2);
+    border-bottom: 1px solid var(--line);
   }
   .sys {
     display: flex;
@@ -151,7 +164,13 @@
   .cmd {
     flex-basis: 100%;
     display: flex;
+    align-items: center;
     justify-content: flex-end;
+    gap: 12px;
+  }
+  .lbl {
+    font-size: 12px;
+    color: var(--text-2);
   }
   .lead {
     margin: 0;

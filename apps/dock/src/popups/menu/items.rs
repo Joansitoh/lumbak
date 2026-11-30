@@ -220,6 +220,7 @@ pub mod icon {
     pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
     pub const SETTINGS: &str = "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
     pub const SLIDERS: &str = "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12 M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M8 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
+    pub const HELP: &str = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6 M12 17h.01";
     pub const PIN: &str = "M12 17v5M8 3h8l-1 6 3 4H6l3-4z";
     pub const UNPIN: &str = "M12 17v5M8 3h8l-1 6 3 4H6l3-4zM3 3l18 18";
     pub const PLUS: &str = "M12 5v14M5 12h14";
@@ -346,12 +347,12 @@ pub fn system_items(es: bool, s: System) -> Vec<Item> {
     let launch = |a: &str| Cmd::Launch(a.into());
     match s {
         System::Volume => vec![
-            row(t("Troubleshoot sound problems", "Solucionar problemas de sonido"), "", launch("ms-contact-support://windows-speaker-icon//?Product=Windows&SearchKey=Audio%20Issues")),
+            row(t("Troubleshoot sound problems", "Solucionar problemas de sonido"), icon::HELP, launch("ms-contact-support://windows-speaker-icon//?Product=Windows&SearchKey=Audio%20Issues")),
             row(t("Open volume mixer", "Abrir el mezclador de volumen"), icon::SLIDERS, launch("ms-settings:apps-volume")),
             row(t("Sound settings", "Configuración de sonido"), icon::SETTINGS, launch("ms-settings:sound")),
         ],
         System::Network => vec![
-            row(t("Diagnose network problems", "Diagnosticar problemas de red"), "", launch("ms-contact-support://?ActivationType=NetworkDiagnostics&invoker=NetworkConnections")),
+            row(t("Diagnose network problems", "Diagnosticar problemas de red"), icon::HELP, launch("ms-contact-support://?ActivationType=NetworkDiagnostics&invoker=NetworkConnections")),
             row(t("Network and Internet settings", "Configuración de red e Internet"), icon::SETTINGS, launch("ms-settings:network")),
         ],
         System::Power => vec![row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep"))],
