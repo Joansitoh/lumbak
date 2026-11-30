@@ -36,7 +36,8 @@
     const stop = poll(async () => {
       try {
         const r = await invoke<AiProvider[]>("ai_usage", { sources });
-        if (alive) [data, failure, fetched] = [r ?? [], null, Date.now()];
+        // A provider that fails (a 429, no network) keeps its last numbers; the "updated" time shows their age.
+        if (alive) [data, failure, fetched] = [(r ?? []).map((p) => (p.error && !p.meters.length ? (data?.find((o) => o.source === p.source && o.meters.length) ?? p) : p)), null, Date.now()];
       } catch (e) {
         if (alive) failure = String(e);
       }
@@ -124,7 +125,7 @@
   const updatedText = $derived.by(() => {
     const f = fetched || now - 120_000; // sample (nothing fetched yet): "2 min ago"
     const m = Math.round((now - f) / 60000);
-    return m < 1 ? t("ai.updatedNow") : t("ai.updated", { t: untilText(now + (now - f), now) });
+    return m < 1 ? t("ai.agoNow") : t("ai.ago", { t: untilText(now + (now - f), now) });
   });
   function label(m: AiMeter) {
     const k = `ai.m.${m.id}`;
@@ -138,6 +139,41 @@
     return m.unit === "tokens" ? t("ai.tokens", { n }) : n;
   }
   const pctText = (v: number) => `${Math.round(v)}%`;
+  const H = 3_600_000;
+  /** Period of a meter in ms (5 h / weekly windows); null for spend / unknown ones. */
+  function periodOf(m: AiMeter) {
+    if (m.id === "five_hour" || m.id === "tokens_5h") return 5 * H;
+    if (m.id.startsWith("seven_day") || m.id.includes("fable") || m.id === "tokens_7d") return 168 * H;
+    if (m.id === "primary" || m.id === "secondary") {
+      if (m.label === "Weekly") return 168 * H;
+      const h = /^(\d+(?:\.\d+)?)h$/.exec(m.label);
+      const mi = /^(\d+(?:\.\d+)?)min$/.exec(m.label);
+      return h ? +h[1] * H : mi ? +mi[1] * 60_000 : null;
+    }
+    return null;
+  }
+  const approx = (ms: number) => {
+    const m = Math.max(1, Math.round(ms / 60000));
+    return m >= 1440 ? `${Math.floor((m + 720) / 1440)} d` : m >= 60 ? `${Math.floor((m + 30) / 60)} h` : `${m} min`;
+  };
+  /** Where a meter stands against its period (widgets/ai.rs `pace`): expected % now, state 0 / 1 high / 2 near the limit, text. */
+  function pace(m: AiMeter) {
+    const per = periodOf(m);
+    if (m.percent == null || !per || !m.resets) return null;
+    const used = m.percent;
+    const left = Math.min(per, Math.max(0, m.resets - now));
+    const el = per - left;
+    const expected = (el / per) * 100;
+    const fine = t("ai.pace.fine");
+    if (used >= 99.5) return { expected, state: 2, text: t("ai.pace.limit") };
+    if (el < per * 0.03 || used <= 0) return { expected, state: 0, text: used <= 0 ? fine : "" };
+    const full = (el * (100 - used)) / used;
+    if (full < left) return { expected, state: used >= hv.critAt || full < 30 * 60_000 ? 2 : 1, text: `${t("ai.pace.high")} ~${approx(full)}` };
+    return { expected, state: 0, text: fine };
+  }
+  /** The popover's colour: the usual one, raised by the pace state. */
+  const ptint = (used: number, source: AiSource, st: number) =>
+    hv.color === "threshold" && st > 0 ? (st === 2 || used >= hv.critAt ? "#ff5a5f" : "#f5b301") : tint(hv, used, source);
   const resetOf = (p: AiProvider) => {
     const any = p.meters.find((m) => m.resets)?.resets ?? null;
     return opts.meters === "main" || opts.meters === "all" ? any : (ab(p)[0]?.resets ?? any);
@@ -237,23 +273,50 @@
     <div class="hov" class:compact={hv.compact}>
       {#each hlist as p, i (i)}
         {#if i > 0}<div class="div"></div>{/if}
-        {#if hv.showLogo || hv.showNames}<div class="name">{#if hv.showLogo}{@render logo(p, "15px")}{/if}{#if hv.showNames}<span>{p.name}</span>{/if}</div>{/if}
+        {#if hv.showLogo || hv.showNames || i === 0}
+          <div class="name">
+            {#if hv.showLogo}{@render logo(p, "17px")}{/if}{#if hv.showNames}<span>{p.name}</span>{/if}
+            {#if i === 0}
+              <span class="ago">{#if hv.updated && (data || hoverPreview)}{updatedText}{/if}</span>
+              <button class="refresh" type="button" aria-label={t("ai.refresh")}>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></svg>
+              </button>
+            {/if}
+          </div>
+        {/if}
         {#if p.error && hv.errors}<div class="error"><i>!</i><span>{p.error}</span></div>
         {:else if !p.error && !p.meters.length}<div class="muted">{data ? t("widget.noData") : t("widget.loading")}</div>{/if}
         {#each hmeters(p) as m (m.id)}
+          {@const pa = pace(m)}
+          {@const col = m.percent == null ? "#fff" : ptint(m.percent, p.source, pa?.state ?? 0)}
           <div class="meter">
             <div class="line">
               <span class="what">{label(m)}</span>
-              <span class="val">{#if m.percent == null}{amount(m)}{:else if hv.showPct}{pctText(shownIn(hv, m.percent))}{/if}</span>
+              <span class="val" style:color={col}>
+                {#if m.percent == null}<small>{amount(m)}</small>{:else if hv.showPct}{Math.round(shownIn(hv, m.percent))}<small>%</small>{/if}
+              </span>
             </div>
-            {#if m.percent != null && hv.bars}<div class="mbar"><Bar value={shownIn(hv, m.percent)} color={tint(hv, m.percent, p.source)} width="100%" height={5} /></div>{/if}
-            {#if m.resets && hv.showReset}<div class="reset">{t(hv.resetStyle === "absolute" ? "ai.resetsAt" : "widget.resetsIn", { t: resetIn(hv, m.resets) })}</div>{/if}
+            {#if m.percent != null && hv.bars}
+              <div class="mbar">
+                <Bar value={shownIn(hv, m.percent)} color={col} width="100%" height={8} />
+                {#if pa && hv.mark}<i class="mark" style:left="{shownIn(hv, pa.expected)}%"></i>{/if}
+              </div>
+            {/if}
+            {#if (m.resets && hv.showReset) || (pa?.text && hv.pace)}
+              <div class="reset">
+                <span>{#if m.resets && hv.showReset}{t(hv.resetStyle === "absolute" ? "ai.resetsAt" : "widget.resetsIn", { t: resetIn(hv, m.resets) })}{/if}</span>
+                {#if pa?.text && hv.pace}<b style:color={col}>{pa.text}</b>{/if}
+              </div>
+            {/if}
           </div>
         {/each}
       {:else}
         <div class="muted">{t(opts.sources.length ? "ai.allHidden" : "ai.none")}</div>
       {/each}
-      {#if hv.updated && (data || hoverPreview) && hlist.length}<div class="muted upd">{updatedText}</div>{/if}
+      {#if hv.legend && hv.mark && hv.bars && hlist.some((p) => hmeters(p).some((m) => pace(m)))}
+        <div class="div legend-div"></div>
+        <div class="legend"><i></i>{t("ai.legend")}</div>
+      {/if}
     </div>
   {/snippet}
 </Pop>
@@ -375,16 +438,16 @@
     align-items: center;
     gap: 4px;
   }
-  /* Popover: fixed metrics of native AiPop (line 16, bar 5 + 5 above, reset 14 + 4 above, name 18 + 8). */
+  /* Popover: fixed metrics of native AiPop (header 20 + 10, label line 24 + 2, bar 8 + 7, reset / pace 14). */
   .hov {
     --div: 12px;
-    --between: 9px;
-    --name-gap: 8px;
+    --between: 14px;
+    --name-gap: 10px;
   }
   .hov.compact {
     --div: 8px;
-    --between: 5px;
-    --name-gap: 4px;
+    --between: 8px;
+    --name-gap: 6px;
   }
   .div {
     height: 1px;
@@ -395,15 +458,37 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    height: 18px;
+    height: 20px;
     margin-bottom: var(--name-gap);
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 700;
   }
   .name span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .ago {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 400;
+    color: rgb(255 255 255 / 0.55);
+  }
+  .refresh {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgb(255 255 255 / 0.6);
+  }
+  .refresh:hover {
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
   }
   .meter + .meter {
     margin-top: var(--between);
@@ -413,32 +498,71 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    height: 16px;
-    font-size: 12px;
+    height: 24px;
+    margin-bottom: 2px;
+    font-size: 13px;
   }
   .what {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: rgb(255 255 255 / 0.75);
+    color: rgb(255 255 255 / 0.85);
   }
   .val {
     flex: none;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
-    color: #fff;
+  }
+  .val small {
+    font-size: 12px;
+    font-weight: 700;
   }
   .mbar {
-    margin-top: 5px;
-    height: 5px;
+    position: relative;
+    height: 8px;
+    margin-bottom: 7px;
+  }
+  .mark {
+    position: absolute;
+    top: -2px;
+    width: 2px;
+    height: 12px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: rgb(255 255 255 / 0.9);
   }
   .reset {
-    margin-top: 4px;
-    height: 14px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 14px;
     line-height: 14px;
     font-size: 11px;
+    color: rgb(255 255 255 / 0.5);
+  }
+  .reset b {
+    margin-left: auto;
+    font-weight: 600;
+  }
+  .legend-div {
+    margin: 9px 0 0;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 14px;
+    margin-top: 8px;
+    font-size: 10.5px;
     color: rgb(255 255 255 / 0.45);
+  }
+  .legend i {
+    width: 2px;
+    height: 10px;
+    border-radius: 1px;
+    background: rgb(255 255 255 / 0.9);
   }
   .error {
     display: flex;
@@ -466,8 +590,5 @@
     line-height: 14px;
     font-size: 11px;
     color: rgb(255 255 255 / 0.55);
-  }
-  .upd {
-    margin-top: 10px;
   }
 </style>

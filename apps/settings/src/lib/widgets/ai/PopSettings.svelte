@@ -50,11 +50,14 @@
     />
   </Row>
   <Row label={t("ai.pop.bars")}><Switch bind:checked={h.bars} /></Row>
+  <Row label={t("ai.pop.mark")} hint={t("ai.pop.markHint")} disabled={!h.bars}><Switch bind:checked={h.mark} /></Row>
+  <Row label={t("ai.pop.pace")} hint={t("ai.pop.paceHint")}><Switch bind:checked={h.pace} /></Row>
   <Row label={t("ai.showPct")}><Switch bind:checked={h.showPct} /></Row>
   {#snippet more()}
     <Row label={t("ai.pop.errors")} hint={t("ai.pop.errorsHint")}><Switch bind:checked={h.errors} /></Row>
     <Row label={t("ai.showLogo")}><Switch bind:checked={h.showLogo} /></Row>
     <Row label={t("ai.showNames")}><Switch bind:checked={h.showNames} /></Row>
+    <Row label={t("ai.pop.legend")} disabled={!h.mark || !h.bars}><Switch bind:checked={h.legend} /></Row>
     <Row label={t("ai.pop.updated")} hint={t("ai.pop.updatedHint")}><Switch bind:checked={h.updated} /></Row>
   {/snippet}
 </Group>
@@ -97,7 +100,7 @@
   <Row label={t("ai.pop.compact")} hint={t("ai.pop.compactHint")}><Switch bind:checked={h.compact} /></Row>
   {#snippet more()}
     <Row label={t("ai.pop.width")}>
-      <Slider bind:value={h.width} min={180} max={360} step={10} format={(v) => `${v} px`} />
+      <Slider bind:value={h.width} min={240} max={420} step={10} format={(v) => `${v} px`} />
     </Row>
   {/snippet}
 </Group>

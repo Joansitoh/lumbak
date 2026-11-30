@@ -9,8 +9,10 @@
 //              tint: -1 the dock's accent, else the colour packed as 0xRRGGBB (widgets/ai.rs `Look::code`)
 //         s = per provider (5 each): [name, value (a), dim text (reset), b value, c value]  ("" = not drawn)
 //   pop:  n = [items, then per item (5 each): kind, y, h, a, b]   s = per item (2 each): [text, value]
-//         kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line, 4 label + value,
-//                5 bar (a shown %, b tint as above), 6 reset line / muted line
+//         kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line,
+//                4 label + value (a: 1 draws "%" after it; b tint), 5 bar (a shown %, b tint),
+//                6 reset line, 7 mark (a shown %), 8 pace line (b tint), 9 legend,
+//                10 header right: time text + refresh button (a: 0 idle, 1 hover, 2 fetching)
 import { WData } from "card.slint";
 
 // Colour code from Rust (-1 the accent, else 0xRRGGBB): the thresholds / provider colours are
@@ -320,17 +322,42 @@ export component AiPop inherits Rectangle {
         height: d.n[b + 2] * 1px;
         width: root.width;
         if k == 0: Rectangle { x: 0; width: parent.width; height: 1px; background: #ffffff1a; }
-        if k == 1: Logo { x: 0; width: 15px; height: parent.height; k: d.n[b + 3]; size: 15px; mono: #ffffff; }
+        if k == 1: Logo { x: 0; width: 17px; height: parent.height; k: d.n[b + 3]; size: 17px; mono: #ffffff; }
         if k == 1: Text {
-            x: d.n[b + 3] > 0 ? 22px : 0;
-            width: root.width - self.x;
+            x: d.n[b + 3] > 0 ? 24px : 0;
+            width: root.width - self.x - 110px;
             height: parent.height;
             text: d.s[i * 2];
             color: #ffffff;
-            font-size: 12.5px;
-            font-weight: 600;
+            font-size: 14px;
+            font-weight: 700;
             vertical-alignment: center;
             overflow: elide;
+        }
+        // Header right: "updated" time and the refresh button (a: 0 idle, 1 hover, 2 fetching).
+        if k == 10: Text { x: 0; width: root.width - 28px; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 10: Rectangle {
+            x: root.width - 20px;
+            width: 20px;
+            height: 20px;
+            border-radius: 6px;
+            background: d.n[b + 3] == 1 ? #ffffff24 : transparent;
+            animate background { duration: 150ms; }
+            for pd in ["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"]: Path {
+                x: 3px;
+                y: 3px;
+                width: 14px;
+                height: 14px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                stroke: #ffffff;
+                stroke-width: 2.2px;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                commands: pd;
+                opacity: d.n[b + 3] == 2 ? 0.3 : d.n[b + 3] == 1 ? 1 : 0.6;
+                animate opacity { duration: 200ms; }
+            }
         }
         if k == 2: Rectangle {
             x: 0;
@@ -343,17 +370,36 @@ export component AiPop inherits Rectangle {
         }
         if k == 2: Text { x: 21px; width: root.width - 21px; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
         if k == 3: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: #ffffff8c; font-size: 11px; vertical-alignment: center; }
-        if k == 4: Text { x: 0; width: root.width - 80px; height: parent.height; text: d.s[i * 2]; color: #ffffffbf; font-size: 12px; vertical-alignment: center; overflow: elide; }
-        if k == 4: Text { x: root.width - 70px; width: 70px; height: parent.height; text: d.s[i * 2 + 1]; color: #ffffff; font-size: 12px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 4: Text { x: 0; width: root.width - 90px; height: parent.height; text: d.s[i * 2]; color: #ffffffd9; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        if k == 4: HorizontalLayout {
+            x: root.width - 90px;
+            width: 90px;
+            alignment: end;
+            spacing: 1px;
+            Text { text: d.s[i * 2 + 1]; color: Meter.pc(d.n[b + 4], accent); font-size: d.n[b + 3] > 0 ? 22px : 13px; font-weight: 700; vertical-alignment: center; }
+            if d.n[b + 3] > 0 && d.s[i * 2 + 1] != "": Text { text: "%"; color: Meter.pc(d.n[b + 4], accent); font-size: 12px; font-weight: 700; vertical-alignment: bottom; }
+        }
         if k == 5: Bar {
             x: 0;
             y: 0;
             width: root.width;
-            bh: 5px;
+            bh: 8px;
             value: d.n[b + 3];
             tint: Meter.pc(d.n[b + 4], accent);
             track: #ffffff1f;
         }
-        if k == 6: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: #ffffff73; font-size: 11px; vertical-alignment: center; }
+        // Expected usage at this point of the period.
+        if k == 7: Rectangle {
+            x: Math.min(root.width - 2px, Math.max(0px, root.width * d.n[b + 3] / 100 - 1px));
+            width: 2px;
+            height: parent.height;
+            border-radius: 1px;
+            background: #ffffffe6;
+            animate x { duration: 700ms; easing: ease-out; }
+        }
+        if k == 6: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: #ffffff80; font-size: 11px; vertical-alignment: center; }
+        if k == 8: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: Meter.pc(d.n[b + 4], accent); font-size: 11px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 9: Rectangle { x: 0; y: 2px; width: 2px; height: 10px; border-radius: 1px; background: #ffffffe6; }
+        if k == 9: Text { x: 9px; width: root.width - 9px; height: parent.height; text: d.s[i * 2]; color: #ffffff73; font-size: 10.5px; vertical-alignment: center; overflow: elide; }
     }
 }

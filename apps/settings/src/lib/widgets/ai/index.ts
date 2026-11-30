@@ -28,11 +28,17 @@ type Look = {
 
 export type AiHover = Look & {
   bars: boolean;
-  /** "Updated 2 min ago" at the bottom. */
+  /** "2 min ago" (the last answer) in the header, beside the refresh button. */
   updated: boolean;
   errors: boolean;
   compact: boolean;
   width: number;
+  /** The pace line: when the meter runs out at the current rate. */
+  pace: boolean;
+  /** The mark on the bar: expected usage at this point of the period. */
+  mark: boolean;
+  /** The footer that explains the mark. */
+  legend: boolean;
 };
 
 export type AiOpts = Look & {
@@ -61,7 +67,7 @@ const defaults = (): AiOpts => ({
   ...look("all"),
   sources: ["claude_cli", "codex_local"],
   format: "rings",
-  hover: { ...look("all"), bars: true, updated: false, errors: true, compact: false, width: 220 },
+  hover: { ...look("all"), bars: true, updated: true, errors: true, compact: false, width: 300, pace: true, mark: true, legend: true },
 });
 
 export const ai: WidgetDef<AiOpts> = {

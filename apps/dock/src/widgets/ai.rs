@@ -9,10 +9,11 @@
 //! `popMeters`, and the card's `emphasis` for the popover), like `migrate` in index.ts.
 use super::opts::{flag, num, num64, st, strings};
 use super::util::{now_ms, utc_offset_min};
-use super::{Inbox, PopView, Widget, data, text_w};
+use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use crate::platform::Button;
 use crate::lang::{is_es, tr};
 use crate::ui::WData;
-use lumbak_core::sources::ai::{Meter, Provider, ai_usage};
+use lumbak_core::sources::ai::{Meter, Provider, ai_usage, forget};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -83,6 +84,15 @@ impl Look {
         }
     }
 
+    /// Like `code`, with the pace state (1 runs out before the reset, 2 near / at the limit).
+    fn code_p(&self, used: f64, source: &str, st: u8) -> f32 {
+        match self.tint {
+            Tint::Threshold if used >= self.crit || st == 2 => 0xff5a5f as f32,
+            Tint::Threshold if used >= self.warn || st == 1 => 0xf5b301 as f32,
+            _ => self.code(used, source),
+        }
+    }
+
     fn reset_text(&self, at: f64, now: f64, es: bool) -> String {
         if self.abs { clock_text(at, now, utc_offset_min() as f64 * 60000.0, es) } else { until_text(at, now) }
     }
@@ -125,12 +135,16 @@ struct Opts {
     format: Format,
     card: Look,
     pop: Look,
-    /// Popover only: bars, the "updated" line, error lines, tight spacing, width in px.
+    /// Popover only: bars, the "updated" time in the header, error lines, tight spacing, width in px.
     bars: bool,
     updated: bool,
     errors: bool,
     compact: bool,
     width: f32,
+    /// Popover only: the pace line, the expected-usage mark and its legend.
+    pace: bool,
+    mark: bool,
+    legend: bool,
 }
 
 /// `migrate` in index.ts: the saved options over the defaults, key by key.
@@ -147,14 +161,18 @@ fn parse(o: &Value) -> Opts {
     pop.reset = flag(o, "popReset", true);
     pop.sel = if st(o, "popMeters") == Some("main") { Sel::Main } else { Sel::All };
     let mut bars = flag(o, "popBars", true);
-    let (mut updated, mut errors, mut compact, mut width) = (false, true, false, 220.0);
+    let (mut updated, mut errors, mut compact, mut width) = (true, true, false, 300.0);
+    let (mut pace, mut mark, mut legend) = (true, true, true);
     if let Some(h) = o.get("hover").filter(|h| h.is_object()) {
         pop.read(h);
         bars = flag(h, "bars", bars);
         updated = flag(h, "updated", updated);
         errors = flag(h, "errors", errors);
         compact = flag(h, "compact", compact);
-        width = num(h, "width", width, 160.0, 400.0);
+        width = num(h, "width", width, 240.0, 420.0);
+        pace = flag(h, "pace", pace);
+        mark = flag(h, "mark", mark);
+        legend = flag(h, "legend", legend);
     }
     let sources = strings(o, "sources").unwrap_or_else(|| vec!["claude_cli".into(), "codex_local".into()]);
     let format = match st(o, "format") {
@@ -163,7 +181,7 @@ fn parse(o: &Value) -> Opts {
         Some("minimal") => Format::Minimal,
         _ => Format::Rings,
     };
-    Opts { sources, format, card, pop, bars, updated, errors, compact, width }
+    Opts { sources, format, card, pop, bars, updated, errors, compact, width, pace, mark, legend }
 }
 
 #[derive(Default)]
@@ -176,8 +194,8 @@ struct Ai {
     icon: f32,
     es: bool,
     data: Option<Vec<Provider>>,
-    /// When the data arrived (unix ms), for the popover's "updated" line.
-    fetched: f64,
+    /// When each source last answered with numbers (unix ms), for the popover's "updated" time.
+    at: Vec<(String, f64)>,
     inbox: Inbox<(u32, Vec<Provider>)>,
     /// Bumped when the sources change: older answers are dropped.
     epoch: u32,
@@ -187,6 +205,8 @@ struct Ai {
     /// The countdowns move on every 30 s (only while some are on screen).
     tick: Option<Instant>,
     view: Option<WData>,
+    /// The pointer is on the popover's refresh button.
+    hov_btn: bool,
 }
 
 impl<T: Send + 'static> Default for Inbox<T> {
@@ -240,8 +260,22 @@ impl Widget for Ai {
         if let Some((g, v)) = self.inbox.take()
             && g == self.epoch
         {
+            // A failed ask (a 429, no network) keeps what that source showed before; the
+            // popover's "updated" time says how old it is.
+            let old = self.data.take().unwrap_or_default();
+            let t = now_ms();
+            let v = v
+                .into_iter()
+                .map(|p| match old.iter().find(|o| o.source == p.source && !o.meters.is_empty()) {
+                    Some(o) if p.meters.is_empty() && p.error.is_some() => o.clone(),
+                    _ => {
+                        self.at.retain(|(s, _)| *s != p.source);
+                        self.at.push((p.source.clone(), t));
+                        p
+                    }
+                })
+                .collect();
             self.data = Some(v);
-            self.fetched = now_ms();
             self.busy = false;
             self.next_fetch = Some(now + Duration::from_secs(60));
             changed = true;
@@ -260,6 +294,25 @@ impl Widget for Ai {
 
     fn pop(&self) -> Option<PopView> {
         self.o.as_ref().map(|o| self.pop_view(o))
+    }
+
+    fn pop_input(&mut self, ev: WIn) -> bool {
+        let Some(o) = self.o.as_ref() else { return false };
+        let on = |x: f32, y: f32| x >= o.width - 24.0 && y <= 22.0 && !self.sources.is_empty();
+        match ev {
+            WIn::Move(x, y) => {
+                let h = on(x, y);
+                std::mem::replace(&mut self.hov_btn, h) != h
+            }
+            WIn::Leave => std::mem::replace(&mut self.hov_btn, false),
+            // The refresh button asks every source again, past core's cache.
+            WIn::Up(Button::Left, x, y) if on(x, y) && !self.busy => {
+                self.sources.iter().for_each(|s| forget(s));
+                self.fetch();
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -416,18 +469,26 @@ impl Ai {
         let now = now_ms();
         let mut it = Items::default();
         let mut y = 0.0f32;
-        let (div, between) = if o.compact { (8.0, 5.0) } else { (12.0, 9.0) };
-        // Per provider (a divider between them): logo + name, then each meter as label / % line,
-        // bar and reset.
+        let (div, between) = if o.compact { (8.0, 8.0) } else { (12.0, 14.0) };
+        let mut marked = false;
+        // Per provider (a divider between them): header (logo + name; the first one also has the
+        // "updated" time and the refresh button), then each meter as label / big % line, thick
+        // bar with the expected-usage mark, and the reset / pace line.
         for (k, p) in list.iter().enumerate() {
             if k > 0 {
                 it.put(0, y + div, 1.0, "", "", 0.0, 0.0);
                 y += div * 2.0 + 1.0;
             }
             let logo = if l.logo { logo_of(&p.source) } else { 0.0 };
-            if l.names || logo > 0.0 {
-                it.put(1, y, 18.0, if l.names { p.name } else { "" }, "", logo, 0.0);
-                y += if o.compact { 22.0 } else { 26.0 };
+            if l.names || logo > 0.0 || k == 0 {
+                it.put(1, y, 20.0, if l.names { p.name } else { "" }, "", logo, 0.0);
+                if k == 0 {
+                    let ago = if o.updated { self.ago(&p.source, now) } else { String::new() };
+                    // 0 idle, 1 pointer on it, 2 fetching.
+                    let st = if self.busy { 2.0 } else if self.hov_btn { 1.0 } else { 0.0 };
+                    it.put(10, y, 20.0, &ago, "", st, 0.0);
+                }
+                y += if o.compact { 26.0 } else { 30.0 };
             }
             if let Some(e) = p.error.as_ref().filter(|_| o.errors) {
                 let lines = (text_w(e, 11.0, 400) / ((w - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
@@ -448,46 +509,61 @@ impl Ai {
                     y += between;
                 }
                 let label = label_of(m, self.es);
-                match m.percent {
-                    Some(pc) => {
-                        let sh = l.shown(pc);
-                        it.put(4, y, 16.0, &label, &if l.pct { pct_text(sh) } else { String::new() }, 0.0, 0.0);
-                        y += 16.0;
-                        if o.bars {
-                            it.put(5, y + 5.0, 5.0, "", "", sh as f32, l.code(pc, &p.source));
-                            y += 10.0;
-                        }
-                    }
-                    None => {
-                        it.put(4, y, 16.0, &label, &amount(m, self.es), 0.0, 0.0);
-                        y += 16.0;
-                    }
-                }
-                if let Some(r) = m.resets.filter(|_| l.reset) {
+                let reset = m.resets.filter(|_| l.reset).map(|r| {
                     let u = l.reset_text(r, now, self.es);
-                    let line = match (l.abs, self.es) {
+                    match (l.abs, self.es) {
                         (false, true) => format!("Se renueva en {u}"),
                         (false, false) => format!("Resets in {u}"),
                         (true, true) => format!("Se renueva: {u}"),
                         (true, false) => format!("Resets: {u}"),
-                    };
-                    it.put(6, y + 4.0, 14.0, &line, "", 0.0, 0.0);
-                    y += 18.0;
+                    }
+                });
+                match m.percent {
+                    Some(u) => {
+                        // Spend / credits have no period, so no pace and no mark.
+                        let pa = pace(m, u, now, l.crit, self.es);
+                        let code = l.code_p(u, &p.source, pa.as_ref().map_or(0, |p| p.state));
+                        it.put(4, y, 24.0, &label, &if l.pct { pct_num(l.shown(u)) } else { String::new() }, if l.pct { 1.0 } else { 0.0 }, code);
+                        y += 26.0;
+                        if o.bars {
+                            it.put(5, y, 8.0, "", "", l.shown(u) as f32, code);
+                            if let Some(pa) = pa.as_ref().filter(|_| o.mark) {
+                                it.put(7, y - 2.0, 12.0, "", "", l.shown(pa.expected) as f32, 0.0);
+                                marked = true;
+                            }
+                            y += 15.0;
+                        }
+                        let pl = pa.as_ref().filter(|_| o.pace).and_then(|p| p.text.as_deref());
+                        if let Some(r) = reset.as_deref() {
+                            it.put(6, y, 14.0, r, "", 0.0, 0.0);
+                        }
+                        if let Some(pl) = pl {
+                            // Beside the reset line when both fit, else on a line of its own.
+                            let both = reset.as_deref().map_or(0.0, |r| text_w(r, 11.0, 400) + 12.0) + text_w(pl, 11.0, 600);
+                            if both > w {
+                                y += 16.0;
+                            }
+                            it.put(8, y, 14.0, pl, "", 0.0, code);
+                        }
+                        if reset.is_some() || pl.is_some() {
+                            y += 14.0;
+                        }
+                    }
+                    None => {
+                        it.put(4, y, 24.0, &label, &amount(m, self.es), 0.0, 0xffffff as f32);
+                        y += 24.0;
+                        if let Some(r) = reset.as_deref() {
+                            it.put(6, y, 14.0, r, "", 0.0, 0.0);
+                            y += 14.0;
+                        }
+                    }
                 }
             }
         }
-        if o.updated && self.data.is_some() && !list.is_empty() {
-            let m = ((now - self.fetched) / 60000.0).round();
-            let line = if m < 1.0 {
-                t("Updated just now", "Actualizado ahora").to_owned()
-            } else if self.es {
-                format!("Actualizado hace {}", until_text(now + (now - self.fetched), now))
-            } else {
-                format!("Updated {} ago", until_text(now + (now - self.fetched), now))
-            };
-            y += 10.0;
-            it.put(3, y, 14.0, &line, "", 0.0, 0.0);
-            y += 14.0;
+        if marked && o.legend {
+            it.put(0, y + 9.0, 1.0, "", "", 0.0, 0.0);
+            it.put(9, y + 17.0, 14.0, t("Mark = expected usage at this point of the period", "Marca = uso esperado a este punto del periodo"), "", 0.0, 0.0);
+            y += 31.0;
         }
         if list.is_empty() {
             let msg = if o.sources.is_empty() { t("No providers: add one in settings", "Sin proveedores: añade uno en ajustes") } else { t("All providers are hidden", "Todos los proveedores están ocultos") };
@@ -500,6 +576,82 @@ impl Ai {
         // ponytail: taller than 400 px is cut, not scrolled; needs ~10 meters.
         PopView { d: data(0.0, &refs, &n), w, h: y.clamp(1.0, 400.0) }
     }
+
+    /// "hace 3 min" / "3 min ago" for the source's last answer with data ("" if it never had any).
+    fn ago(&self, source: &str, now: f64) -> String {
+        let Some((_, at)) = self.at.iter().find(|(s, _)| s == source) else { return String::new() };
+        let d = (now - at).max(0.0);
+        if d < 60_000.0 {
+            return tr(self.es)("just now", "ahora").into();
+        }
+        let u = until_text(now + d, now);
+        if self.es { format!("hace {u}") } else { format!("{u} ago") }
+    }
+}
+
+/// Where a meter stands against the time elapsed in its period.
+#[derive(Debug, PartialEq)]
+struct Pace {
+    /// Usage (0-100) an even spend would have reached by now: where the mark goes.
+    expected: f64,
+    /// 0 fine, 1 runs out before the reset, 2 at / near the limit.
+    state: u8,
+    /// None while too little of the period has passed to say anything.
+    text: Option<String>,
+}
+
+/// Length of a meter's period in ms: the 5 h / weekly windows; None for spend / unknown ones.
+fn period_ms(m: &Meter) -> Option<f64> {
+    const H: f64 = 3_600_000.0;
+    match m.id.as_str() {
+        "five_hour" | "tokens_5h" => Some(5.0 * H),
+        id if id.starts_with("seven_day") || id.contains("fable") || id == "tokens_7d" => Some(168.0 * H),
+        // Codex: the label says the window ("5h", "Weekly", "90min").
+        "primary" | "secondary" => match m.label.as_str() {
+            "Weekly" => Some(168.0 * H),
+            l => l.strip_suffix('h').and_then(|v| v.parse::<f64>().ok()).map(|v| v * H).or_else(|| l.strip_suffix("min").and_then(|v| v.parse::<f64>().ok()).map(|v| v * 60_000.0)),
+        },
+        _ => None,
+    }
+}
+
+/// `used` (0-100) at `now` against the period that ends at `m.resets`.
+fn pace(m: &Meter, used: f64, now: f64, crit: f64, es: bool) -> Option<Pace> {
+    let per = period_ms(m).filter(|p| *p > 0.0)?;
+    let left = (m.resets? - now).clamp(0.0, per);
+    let el = per - left;
+    let expected = el / per * 100.0;
+    let t = tr(es);
+    let fine = || t("At this pace: plenty left", "Al ritmo actual: te sobra").to_owned();
+    if used >= 99.5 {
+        return Some(Pace { expected, state: 2, text: Some(t("Limit reached", "Límite alcanzado").into()) });
+    }
+    // Under 3 % of the period the rate is noise.
+    if el < per * 0.03 || used <= 0.0 {
+        return Some(Pace { expected, state: 0, text: (used <= 0.0).then(fine) });
+    }
+    let full = el * (100.0 - used) / used;
+    Some(if full < left {
+        let state = if used >= crit || full < 30.0 * 60_000.0 { 2 } else { 1 };
+        Pace { expected, state, text: Some(format!("{} ~{}", t("High pace: runs out in", "Ritmo alto: se agota en"), approx(full))) }
+    } else {
+        Pace { expected, state: 0, text: Some(fine()) }
+    })
+}
+
+/// Rough duration: "1 d", "2 h", "40 min".
+fn approx(ms: f64) -> String {
+    let m = (ms / 60000.0).round().max(1.0) as i64;
+    match m {
+        1440.. => format!("{} d", (m + 720) / 1440),
+        60.. => format!("{} h", (m + 30) / 60),
+        _ => format!("{m} min"),
+    }
+}
+
+/// The percentage without its sign (ai.slint draws the "%" smaller).
+fn pct_num(v: f64) -> String {
+    format!("{}", v.round() as i64)
 }
 
 /// Width of one bar of the "bars" card (ai.slint draws the same).
@@ -535,7 +687,9 @@ fn clock_text(at: f64, now: f64, off: f64, es: bool) -> String {
 
 /// Popover items, 5 numbers each: [kind, y, h, a, b], and 2 texts.
 ///   kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line,
-///          4 label + value line, 5 bar (a shown %, b used %), 6 reset line
+///          4 label + value (a: 1 draws "%" after it; b: colour code), 5 bar (a shown %, b colour),
+///          6 reset line, 7 mark (a shown %), 8 pace line (b colour), 9 legend,
+///          10 header right: text = "updated", a = refresh button (0 idle, 1 hover, 2 busy)
 #[derive(Default)]
 struct Items {
     n: Vec<f32>,
@@ -665,7 +819,7 @@ mod tests {
     #[test]
     fn opts_old_keys_and_defaults() {
         let d = parse(&serde_json::json!({}));
-        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.bars, d.card.reset, d.pop.reset, d.width), (2, Format::Rings, Sel::All, Sel::All, true, true, true, 220.0));
+        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.bars, d.card.reset, d.pop.reset, d.width), (2, Format::Rings, Sel::All, Sel::All, true, true, true, 300.0));
         assert_eq!(parse(&serde_json::json!({"meters": "main"})).card.sel, Sel::All);
         // Old keys: the popover keeps following what they said, the card is untouched.
         let o = parse(&serde_json::json!({"emphasis": "remaining", "popBars": false, "popReset": false, "popMeters": "main", "showNames": false}));
@@ -673,10 +827,27 @@ mod tests {
         // New shape: the hover object wins and is independent; wrong types keep the default.
         let o = parse(&serde_json::json!({"emphasis": "remaining", "hide": ["cursor"], "meters": "second", "hover": {"emphasis": "used", "meters": "first", "bars": false, "hide": ["codex_local"], "warnAt": "x", "critAt": 120, "width": 9999}}));
         assert_eq!((o.card.remaining, o.pop.remaining, o.card.sel, o.pop.sel, o.bars), (true, false, Sel::Second, Sel::First, false));
-        assert_eq!((o.card.hide, o.pop.hide, o.pop.warn, o.pop.crit, o.width), (vec!["cursor".to_string()], vec!["codex_local".to_string()], 60.0, 100.0, 400.0));
+        assert_eq!((o.card.hide, o.pop.hide, o.pop.warn, o.pop.crit, o.width), (vec!["cursor".to_string()], vec!["codex_local".to_string()], 60.0, 100.0, 420.0));
         assert_eq!(Look::new(Sel::Main).code(70.0, "x"), 0xf5b301 as f32);
         assert_eq!(clock_text(90_000_000.0, 0.0, 0.0, false), "Fri 01:00");
         assert_eq!(clock_text(3_600_000.0, 0.0, 3_600_000.0, false), "02:00");
+    }
+
+    #[test]
+    fn pace_marks_and_wording() {
+        let m = |id: &str| Meter { id: id.into(), label: String::new(), percent: Some(0.0), value: None, unit: None, resets: Some(3.0 * 3_600_000.0) };
+        let (h, five) = (3_600_000.0, m("five_hour"));
+        // 2 h of 5 elapsed: expected 40 %. 31 % used: full in 4.45 h > 3 h left: fine.
+        let p = pace(&five, 31.0, 0.0, 85.0, true).unwrap();
+        assert_eq!((p.expected.round(), p.state, p.text.as_deref()), (40.0, 0, Some("Al ritmo actual: te sobra")));
+        // 70 % in 2 h: full in 51 min < 3 h left: high pace; 90 % is near the limit.
+        let p = pace(&five, 70.0, 0.0, 85.0, false).unwrap();
+        assert_eq!((p.state, p.text.as_deref()), (1, Some("High pace: runs out in ~51 min")));
+        assert_eq!(pace(&five, 90.0, 0.0, 85.0, false).unwrap().state, 2);
+        assert_eq!(pace(&five, 100.0, 0.0, 85.0, true).unwrap().text.as_deref(), Some("Límite alcanzado"));
+        // No period (spend) or no reset: nothing.
+        assert!(pace(&m("cost_month"), 10.0, 0.0, 85.0, true).is_none());
+        assert_eq!((period_ms(&m("seven_day_sonnet")), approx(26.0 * h), approx(2.0 * h)), (Some(168.0 * h), "1 d".into(), "2 h".into()));
     }
 
     #[test]
