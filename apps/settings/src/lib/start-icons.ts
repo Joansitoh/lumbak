@@ -18,7 +18,7 @@ export const startImage = (icon: StartIcon, custom: string) =>
 export const startColor = (color: string, accent: string) =>
   color === "auto" ? "currentColor" : color === "accent" ? accent : color;
 
-/** Shrinks a picked image to a 128 px PNG data URL (small enough for localStorage). */
+/** Shrinks a picked image to a 128 px PNG data URL (small enough for settings.json). */
 export function imageToIcon(file: File): Promise<string> {
   return new Promise((ok, fail) => {
     const img = new Image();

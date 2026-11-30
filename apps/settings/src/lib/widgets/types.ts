@@ -56,27 +56,6 @@ export type WidgetDef<O = any> = {
   PopSettings?: Component<SettingsProps<O>>;
 };
 
-/* ---------------- Tauri commands the widgets use (implemented in src-tauri) ----------------
- *
- * AI usage
- *   invoke<AiProvider[]>("ai_usage", { sources: AiSource[] })
- *   invoke("secret_set", { key: string, value: string | null })  // stored in Windows Credential Manager
- *   invoke<boolean>("secret_has", { key: string })
- *
- * Media (whatever is playing: Spotify, browser, …; Windows media session, no login)
- *   invoke<MediaNow | null>("media_now")  // then event "media": MediaNow | null on every change
- *   invoke("media_control", { action: "play_pause" | "next" | "previous" })
- *   invoke("media_levels_watch", { id, fps, bands }) / ("media_levels_unwatch", { id })  // event "media-levels": { [bands]: number[] }
- *
- * System
- *   invoke<SystemStats>("system_stats", { want?: ("gpu" | "temp" | "net" | "disk")[] })
- *   invoke<(SystemStats & { seq })[]>("system_watch", { id }) / ("system_unwatch", { id })  // history, then event "system" every 2 s
- *
- * Weather (Open-Meteo, no key)
- *   invoke<Place[]>("geocode", { query: string, lang: "en" | "es" })
- *   invoke<Weather>("weather", { lat: number, lon: number })
- */
-
 /** Where an AI provider's numbers come from. */
 export type AiSource =
   | "claude_cli" // official plan meter, with the sign-in Claude Code (CLI) keeps on disk

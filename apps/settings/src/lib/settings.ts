@@ -51,7 +51,7 @@ export type Settings = {
   bubbleOrder: string[];
   radius: number; // px
   accent: string;
-  /** Settings format; see loadSettings. */
+  /** Settings format; core::settings::parse migrates older files. */
   schema: number;
 };
 
@@ -96,20 +96,12 @@ export const DEFAULTS: Settings = {
   schema: 1,
 };
 
-/** loadSettings' rules on an already parsed value (null: a fresh install). */
-export function parseSettings(saved: any): Settings {
+/** null: a fresh install. Otherwise settings.json as `settings_get` parsed it (core::settings::parse
+ *  already did the defaults and format migrations): only widget options are brought up to date here. */
+export function parseSettings(saved: Settings | null): Settings {
   try {
     if (!saved) return { ...DEFAULTS, glass: { ...DEFAULTS.glass }, widgets: [trayClock()] };
     const s = { ...DEFAULTS, ...saved };
-    // Before schema 1 the tray clock was fixed: it's now a widget the user can change or remove.
-    if (!(saved.schema >= 1)) {
-      s.widgets = [...(s.widgets ?? []), trayClock()];
-      s.schema = 1;
-    }
-    // Older settings had only a style name: start its glass from that preset.
-    if (!s.glass) s.glass = { ...(STYLES[s.style as StyleName] ?? STYLES.glass).glass };
-    // The first version had a single AI widget switch.
-    delete s.aiWidget;
     // Drop widgets of unknown types; bring the others' options up to date.
     s.widgets = (s.widgets as WidgetInstance[]).flatMap((w) => {
       const def = widgetDef(w.type);
@@ -122,26 +114,14 @@ export function parseSettings(saved: any): Settings {
   }
 }
 
-/** Legacy: the old webview dock routes (/, menu, preview) read localStorage. The Tauri app only
- *  shows Settings now; those routes stay as the native dock's parity reference. */
-export function loadSettings(): Settings {
-  try {
-    return parseSettings(JSON.parse(localStorage.settings ?? "null"));
-  } catch {
-    return parseSettings(null);
-  }
-}
-
 /** What settings.json holds (last read or written): unchanged settings aren't written again. */
 let saved = "";
 let pending: Settings | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Patch settings.json (parsed like the dock does) into `cfg`. On the first run (no file yet) the
- *  command migrates the old webview's localStorage into settings.json / state.json, once. */
+/** Patch settings.json (parsed like the dock does) into `cfg`. */
 export async function fetchSettings(cfg: Settings) {
-  const local = Object.fromEntries(Object.entries(localStorage));
-  patch(cfg, parseSettings(await invoke("settings_get", { local })));
+  patch(cfg, parseSettings(await invoke<Settings>("settings_get")));
   // As cfg serializes (its key order), so opening Settings never rewrites the file.
   saved = JSON.stringify(cfg);
 }

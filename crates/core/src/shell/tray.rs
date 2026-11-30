@@ -5,9 +5,8 @@
 //! own copy of their icons, and forward every message to Explorer's real tray so it stays in
 //! sync (and nothing is lost if lumbak quits or crashes). Same trick as RetroBar/ManagedShell.
 
-use crate::shell::apps::{bitmap_bgra, png_url};
+use crate::shell::apps::bitmap_bgra;
 use crate::shell::taskbar::explorer_tray;
-use serde::Serialize;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -79,8 +78,6 @@ struct Icon {
     hidden: bool,
     /// Straight RGBA, as decoded from the HICON.
     rgba: Option<Rgba>,
-    /// PNG data URL of `rgba`, for the web frontend: made on first `tray_icons`.
-    png: Option<String>,
 }
 
 #[derive(Clone)]
@@ -137,7 +134,7 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             let i = match pos {
                 Some(p) => &mut icons[p],
                 None if msg == NIM_ADD => {
-                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, png: None });
+                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None });
                     icons.last_mut().unwrap()
                 }
                 None => return false,
@@ -151,7 +148,6 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             if nid.flags & NIF_ICON != 0 && handle(nid.hicon) != i.hicon {
                 i.hicon = handle(nid.hicon);
                 i.rgba = icon_rgba(HICON(i.hicon as _));
-                i.png = None;
             }
             if nid.flags & NIF_TIP != 0 {
                 let n = nid.tip.iter().position(|&c| c == 0).unwrap_or(nid.tip.len());
@@ -340,33 +336,13 @@ fn icon_rgba(icon: HICON) -> Option<Rgba> {
     }
 }
 
-#[derive(Serialize)]
-pub struct TrayItem {
-    pub key: String,
-    pub id: String,
-    pub tip: String,
-    pub icon: Option<String>,
-}
-
 /// Live, visible icons: drops the ones whose app died without NIM_DELETE.
 fn visible(icons: &mut Vec<Icon>) -> impl Iterator<Item = &mut Icon> {
     icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as _))).as_bool() });
     icons.iter_mut().filter(|i| !i.hidden && i.rgba.is_some())
 }
 
-pub fn tray_icons() -> Vec<TrayItem> {
-    let mut icons = ICONS.lock().unwrap();
-    visible(&mut icons)
-        .map(|i| {
-            if i.png.is_none() {
-                i.png = i.rgba.as_ref().and_then(|r| png_url(r.w, r.h, &r.px));
-            }
-            TrayItem { key: i.key(), id: i.id(), tip: i.tip.clone(), icon: i.png.clone() }
-        })
-        .collect()
-}
-
-/// An icon as raw pixels, for a native frontend (no PNG round trip).
+/// A visible icon as raw pixels.
 pub struct RawItem {
     pub key: String,
     pub id: String,

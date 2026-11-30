@@ -100,9 +100,9 @@ impl App {
         self.apps.set_icon_px(icon_px(&self.settings, scale));
         for m in mons {
             let mut d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
-            // No fallback poll: as appbars the docks get ABN_FULLSCREENAPP (see on_msg).
+            // No poll: as appbars the docks get ABN_FULLSCREENAPP (see on_msg).
             // ponytail: with --dev-overlay (no appbar) a browser's F11 isn't seen until the next window event.
-            apps::watch_fullscreen(d.hwnd().0 as isize, None);
+            apps::watch_fullscreen(d.hwnd().0 as isize);
             self.widgets.apply(&d.ui); // P5: the shared content model, then where each card goes
             d.set_widgets(self.widgets.layout());
             self.tray.apply(&d.ui); // P4

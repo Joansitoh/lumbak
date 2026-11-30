@@ -1,7 +1,6 @@
 //! Open windows, app icons, and the clicks that act on them.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use crate::bus::{Event, emit};
@@ -36,7 +35,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
-#[derive(Serialize)]
 pub struct Win {
     pub hwnd: isize,
     pub title: String,
@@ -47,7 +45,6 @@ pub struct Win {
     pub monitor: (i32, i32),
 }
 
-#[derive(Serialize)]
 pub struct Snapshot {
     pub windows: Vec<Win>,
     pub active: isize,
@@ -112,16 +109,13 @@ fn aumid(h: HWND) -> Option<String> {
 }
 
 /// The app a window belongs to (`Win::app`). A frontend may cache it per HWND: the property-store
-/// lookup is the expensive part of `list_windows`.
+/// lookup is the expensive part of `list_windows_with`.
 pub fn app_key(h: HWND) -> Option<String> {
     aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h))
 }
 
-pub fn list_windows() -> Snapshot {
-    list_windows_with(app_key)
-}
-
-/// `list_windows` with the app key lookup supplied (a per-HWND cache, see `app_key`).
+/// The windows the taskbar would show, with the app key lookup supplied (a per-HWND cache of
+/// `app_key`).
 pub fn list_windows_with(mut key: impl FnMut(HWND) -> Option<String>) -> Snapshot {
     unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
         let out = unsafe { &mut *(out.0 as *mut Vec<HWND>) };
@@ -491,20 +485,15 @@ pub fn wake() {
 
 /// Emit `Event::Fullscreen` when a fullscreen app (game, video) comes to the front on a dock's
 /// monitor or leaves, and `Event::Windows` when the window list changed so nobody has to poll it.
-/// One thread for all docks, asleep until a window event, or the `fallback` timeout (the first
-/// caller's) for browser F11, which only moves a window: LOCATIONCHANGE fires on every mouse move,
-/// too costly to hook. A frontend whose docks are appbars gets ABN_FULLSCREENAPP for that instead:
-/// it passes None and calls `wake()` on it.
-pub fn watch_fullscreen(dock: isize, fallback: Option<Duration>) {
+/// One thread for all docks, asleep until a window event. Browser F11 only moves a window
+/// (LOCATIONCHANGE fires on every mouse move, too costly to hook): appbar docks get
+/// ABN_FULLSCREENAPP for it and call `wake()`.
+pub fn watch_fullscreen(dock: isize) {
     DOCKS.lock().unwrap().push((dock, false));
     static START: Once = Once::new();
-    START.call_once(|| { thread::spawn(move || {
+    START.call_once(|| { thread::spawn(|| {
         loop {
-            let dirty = DIRTY.lock().unwrap();
-            let mut dirty = match fallback {
-                Some(t) => WAKE.wait_timeout_while(dirty, t, |d| !*d).unwrap().0,
-                None => WAKE.wait_while(dirty, |d| !*d).unwrap(),
-            };
+            let mut dirty = WAKE.wait_while(DIRTY.lock().unwrap(), |d| !*d).unwrap();
             let changed = std::mem::take(&mut *dirty);
             drop(dirty);
             for (dock, hidden) in DOCKS.lock().unwrap().iter_mut() {

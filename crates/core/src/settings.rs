@@ -315,7 +315,7 @@ pub struct DockState {
     pub layout: Vec<String>,
     /// ...except with `per_monitor`: then per secondary dock, by monitor key.
     pub layouts: BTreeMap<String, Vec<String>>,
-    /// Tray icons dragged onto the bar, by stable id (tray::TrayItem::id), in order.
+    /// Tray icons dragged onto the bar, by stable id (tray::RawItem::id), in order.
     pub tray_pins: Vec<String>,
     /// Order of the hidden-icons panel.
     pub tray_order: Vec<String>,

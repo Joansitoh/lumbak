@@ -6,13 +6,12 @@
 mod adapter;
 mod backup;
 
-use lumbak_core::settings::{self, DockState, Pin, Settings};
+use lumbak_core::settings::{self, Settings};
 use lumbak_core::media::levels;
 use lumbak_core::sources::system;
 use serde_json::Value;
-use std::collections::HashMap;
 use std::sync::Mutex;
-use std::{fs, io};
+use std::fs;
 use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, SwitchToThisWindow, WM_CLOSE};
@@ -46,14 +45,12 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// settings.json, parsed as the dock parses it. First run (no settings.json yet): the old webview
-/// kept everything in localStorage; `local` is that (key → raw value) and gets migrated, once.
+/// settings.json, parsed as the dock parses it.
 /// ponytail: reads the file instead of `settings::get()`, whose process-wide cache would go stale
 /// after our own saves (a page reload would show old values).
 #[tauri::command]
-fn settings_get(local: HashMap<String, String>) -> Result<Settings, String> {
-    migrate(&local).map_err(|e| e.to_string())?;
-    Ok(settings::parse(fs::read_to_string(settings::path()).ok().as_deref()))
+fn settings_get() -> Settings {
+    settings::parse(fs::read_to_string(settings::path()).ok().as_deref())
 }
 
 /// Atomic write (temp + rename), so the dock's watcher never reads half a file. Parsed key by key
@@ -61,48 +58,6 @@ fn settings_get(local: HashMap<String, String>) -> Result<Settings, String> {
 #[tauri::command]
 fn settings_save(settings: Value) -> Result<(), String> {
     settings::save(&settings::parse(Some(&settings.to_string()))).map_err(|e| e.to_string())
-}
-
-/// Write settings.json / state.json from the old localStorage, if settings.json doesn't exist yet.
-/// Never overwrites: state.json may already be the dock's.
-fn migrate(local: &HashMap<String, String>) -> io::Result<()> {
-    if settings::path().exists() {
-        return Ok(());
-    }
-    let (s, st) = from_local(local);
-    if let Some(s) = s {
-        settings::save(&s)?;
-    }
-    let state = settings::dir().join("state.json");
-    if let Some(st) = st
-        && !state.exists()
-    {
-        settings::save_state(&st)?;
-    }
-    Ok(())
-}
-
-/// The old webview's localStorage keys → (settings.json, state.json). `layout:<label>` was the
-/// per-monitor order, labelled like the native dock's monitor keys ("dock:x:y").
-fn from_local(local: &HashMap<String, String>) -> (Option<Settings>, Option<DockState>) {
-    let s = local.get("settings").map(|t| settings::parse(Some(t)));
-    let list = |k: &str| local.get(k).and_then(|t| serde_json::from_str::<Vec<Value>>(t).ok()).unwrap_or_default();
-    let strings = |k: &str| list(k).into_iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>();
-    let keys = ["pins", "layout", "trayPins", "trayOrder", "chevronAt"];
-    if !local.keys().any(|k| keys.contains(&k.as_str()) || k.starts_with("layout:")) {
-        return (s, None);
-    }
-    let st = DockState {
-        // One bad pin is dropped, not all of them.
-        pins: list("pins").into_iter().filter_map(|v| serde_json::from_value::<Pin>(v).ok()).collect(),
-        layout: strings("layout"),
-        layouts: local.keys().filter_map(|k| Some((k.strip_prefix("layout:")?.to_string(), strings(k)))).collect(),
-        tray_pins: strings("trayPins"),
-        tray_order: strings("trayOrder"),
-        chevron_at: local.get("chevronAt").and_then(|v| v.trim().parse::<f64>().ok()).map_or(-1, |n| n as i32),
-        ..Default::default()
-    };
-    (s, Some(st))
 }
 
 /// The dock never takes focus, so the window it asks for would open behind everything: switch to
@@ -208,55 +163,5 @@ mod tests {
         assert_eq!(args("x --settings dock"), Some(("dock".into(), None)));
         assert_eq!(args("x --autostart --settings widgets w1"), Some(("widgets".into(), Some("w1".into()))));
         assert_eq!(args("x --settings --foo look"), Some(("look".into(), None)));
-    }
-
-    fn local(kv: &[(&str, &str)]) -> HashMap<String, String> {
-        kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
-    }
-
-    #[test]
-    fn maps_local_storage() {
-        assert_eq!(from_local(&local(&[])), (None, None));
-        let (s, st) = from_local(&local(&[
-            ("settings", r#"{"schema":1,"iconSize":40,"position":"top"}"#),
-            ("pins", r#"[{"app":"a.exe","name":"A"},{"app":"broken"},{"app":"b.exe","name":"B","extra":1}]"#),
-            ("layout", r#"["a.exe","b.exe"]"#),
-            ("layout:dock:1920:0", r#"["b.exe"]"#),
-            ("trayPins", r#"["{GUID}"]"#),
-            ("trayOrder", "garbage"),
-            ("chevronAt", "3"),
-        ]));
-        let s = s.unwrap();
-        assert_eq!((s.icon_size, s.position), (40.0, settings::Position::Top));
-        let st = st.unwrap();
-        assert_eq!(st.pins.iter().map(|p| p.app.as_str()).collect::<Vec<_>>(), ["a.exe", "b.exe"]);
-        assert_eq!(st.layout, ["a.exe", "b.exe"]);
-        assert_eq!(st.layouts["dock:1920:0"], ["b.exe"]);
-        assert_eq!((st.tray_pins.len(), st.tray_order.len(), st.chevron_at), (1, 0, 3));
-        // Only dock state: settings.json stays as it is (defaults), state still migrates.
-        let (s, st) = from_local(&local(&[("chevronAt", "-1")]));
-        assert!(s.is_none() && st.unwrap().chevron_at == -1);
-    }
-
-    /// Writes into a temp %APPDATA%: once, and never over existing files.
-    #[test]
-    fn migrates_once() {
-        let dir = std::env::temp_dir().join(format!("lumbak-migrate-{}", std::process::id()));
-        _ = fs::remove_dir_all(&dir);
-        unsafe { std::env::set_var("APPDATA", &dir) }; // only this test touches APPDATA
-        let ls = local(&[("settings", r#"{"schema":1,"iconSize":40}"#), ("pins", r#"[{"app":"a","name":"A"}]"#)]);
-        migrate(&ls).unwrap();
-        assert_eq!(settings::parse(fs::read_to_string(settings::path()).ok().as_deref()).icon_size, 40.0);
-        assert_eq!(settings::load_state().pins.len(), 1);
-        // settings.json exists now: a second run (other values) changes nothing.
-        migrate(&local(&[("settings", r#"{"schema":1,"iconSize":10}"#), ("pins", "[]")])).unwrap();
-        assert_eq!(settings::parse(fs::read_to_string(settings::path()).ok().as_deref()).icon_size, 40.0);
-        assert_eq!(settings::load_state().pins.len(), 1);
-        // No settings.json but a state.json of the dock's: state.json is kept.
-        fs::remove_file(settings::path()).unwrap();
-        migrate(&local(&[("settings", "{}"), ("pins", "[]")])).unwrap();
-        assert!(settings::path().exists());
-        assert_eq!(settings::load_state().pins.len(), 1);
-        _ = fs::remove_dir_all(&dir);
     }
 }

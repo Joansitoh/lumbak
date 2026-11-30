@@ -1,8 +1,6 @@
 //! The desktop wallpaper, which the glass shader refracts.
 
-use base64::{Engine, engine::general_purpose::STANDARD};
-use serde::Serialize;
-use std::{fs, path::PathBuf, sync::Once, time::{Duration, UNIX_EPOCH}};
+use std::{path::PathBuf, sync::Once, time::Duration};
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification,
 };
@@ -12,13 +10,6 @@ use windows::core::HSTRING;
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
-
-#[derive(Serialize)]
-pub struct Wallpaper {
-    /// Changes whenever the wallpaper does; pass it back as `since`.
-    pub key: String,
-    pub data: String,
-}
 
 pub fn current_path() -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
@@ -67,19 +58,4 @@ pub fn watch() {
             crate::bus::emit(crate::bus::Event::Wallpaper);
         }
     });
-}
-
-/// Returns `None` when there's no image wallpaper or it hasn't changed since `since`.
-/// The first call starts the `Event::Wallpaper` change events.
-pub fn wallpaper(since: String) -> Option<Wallpaper> {
-    watch();
-    let path = current_path()?;
-    let mtime = fs::metadata(&path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
-    let key = format!("{}|{}", path.display(), mtime.as_millis());
-    if key == since {
-        return None;
-    }
-    // The webview sniffs the real image type, so the mime here doesn't matter.
-    let data = format!("data:image/jpeg;base64,{}", STANDARD.encode(fs::read(&path).ok()?));
-    Some(Wallpaper { key, data })
 }

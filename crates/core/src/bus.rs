@@ -9,14 +9,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 pub enum Event {
-    /// The window list changed: read `apps::list_windows()` again.
+    /// The window list changed: read `apps::list_windows_with()` again.
     Windows,
     /// This window (HWND) came to the front.
     Foreground(isize),
     /// A fullscreen app is (or stopped being) in front on the monitor of `dock` (an HWND passed to
     /// `apps::watch_fullscreen`): hide / show that dock.
     Fullscreen { dock: isize, full: bool },
-    /// Tray icons changed: read `tray::tray_icons()` again.
+    /// Tray icons changed: read `tray::tray_raw()` again.
     Tray,
     /// Now playing changed (None: nothing plays).
     Media(Option<MediaNow>),
