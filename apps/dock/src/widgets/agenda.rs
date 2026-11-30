@@ -1,0 +1,463 @@
+//! The meetings widget (src/lib/widgets/agenda/): the next meeting on the bar ("Daily · in 12
+//! min", "18 min left" with a progress line while it runs, "Free until 15:00" when there's
+//! nothing), today's and tomorrow's agenda on hover with a Join button per online meeting, and a
+//! click that joins the meeting that's on or about to start. Its view is ui/widgets/agenda.slint.
+//! The calendars are lumbak_core::sources::agenda (classic Outlook, calendar links, Microsoft
+//! 365), read on a worker thread every `REFRESH` and when the pointer comes back after a while;
+//! the card itself only re-counts each minute (`next_wake` on the minute).
+use super::schema::Schema;
+use super::{Inbox, PopView, WIn, Widget, data, scale, text_px, text_w};
+use crate::lang::is_es;
+use crate::platform::Button;
+use crate::ui::WData;
+use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::sources::agenda::{self, Agenda, Meeting, Tz, civil_from_days, days_from_civil};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
+use windows::Win32::Globalization::{GetTimeFormatEx, TIME_NOSECONDS};
+use windows::core::PCWSTR;
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/agenda/options.json")));
+
+/// Calendars are read again this often, and on hover when the last reading is older than `STALE`.
+const REFRESH: Duration = Duration::from_secs(300);
+const STALE: Duration = Duration::from_secs(60);
+/// A reading still out after this is given up on (a hung request) and asked again.
+const HUNG: Duration = Duration::from_secs(90);
+/// A meeting that started this recently still gets the "starting" highlight.
+const JUST_STARTED: i64 = 5 * 60;
+/// Card layout: padding, icon → text gap.
+const PAD: f32 = 8.0;
+const GAP: f32 = 8.0;
+/// Popover: width, row heights, rows per day before "N more".
+const POP_W: f32 = 300.0;
+const ROW_H: f32 = 46.0;
+const HEAD_H: f32 = 26.0;
+const NOTE_H: f32 = 20.0;
+const MAX_ROWS: usize = 8;
+
+pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
+    Some(Box::new(AgendaW {
+        o: Opts::default(),
+        id: String::new(),
+        es: false,
+        loc: Vec::new(),
+        icon: 12.0,
+        tf: 12.0,
+        df: 11.0,
+        agenda: None,
+        inbox: Inbox::new(),
+        asked: None,
+        read_at: None,
+        hovered: false,
+        seen: true,
+        tick: Instant::now(),
+        now_join: None,
+        links: Vec::new(),
+        view: data(0.0, &[], &[]),
+        pop: None,
+    }))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Opts {
+    sources: Vec<String>,
+    client: String,
+    tenant: String,
+    /// Hours ahead a meeting counts as "next" on the card.
+    ahead: i64,
+    /// Minutes before the start that highlight it.
+    soon: i64,
+    /// Nothing within `ahead`: "free" (Free until…), "next" (the next one anyway), "hide".
+    idle: String,
+    titles: bool,
+    max_title: usize,
+    /// Free / declined meetings count as the next one too.
+    show_free: bool,
+    click_join: bool,
+    alert: bool,
+    tomorrow: bool,
+    location: bool,
+    past: bool,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Opts::parse(&serde_json::Value::Null)
+    }
+}
+
+impl Opts {
+    fn parse(v: &serde_json::Value) -> Opts {
+        let o = OPTS.read(v);
+        let h = o.obj("hover");
+        Opts {
+            sources: o.strings("sources").into_iter().map(str::to_string).collect(),
+            client: o.str("graphClient").trim().to_string(),
+            tenant: o.str("graphTenant").trim().to_string(),
+            ahead: o.num("ahead") as i64,
+            soon: o.num("soon") as i64,
+            idle: o.str("idle").to_string(),
+            titles: o.flag("titles"),
+            max_title: o.num("maxTitle") as usize,
+            show_free: o.flag("showFree"),
+            click_join: o.flag("clickJoin"),
+            alert: o.flag("alert"),
+            tomorrow: h.flag("tomorrow"),
+            location: h.flag("location"),
+            past: h.flag("past"),
+        }
+    }
+}
+
+struct AgendaW {
+    o: Opts,
+    id: String,
+    es: bool,
+    /// Null-terminated locale name (the dock's language) for the times.
+    loc: Vec<u16>,
+    icon: f32,
+    tf: f32,
+    df: f32,
+    agenda: Option<Agenda>,
+    inbox: Inbox<Agenda>,
+    /// A reading is out since then.
+    asked: Option<Instant>,
+    read_at: Option<Instant>,
+    hovered: bool,
+    seen: bool,
+    /// The next minute boundary: the card re-counts.
+    tick: Instant,
+    /// What a click on the card joins now.
+    now_join: Option<String>,
+    /// The popover rows' links (by row index; "" none).
+    links: Vec<String>,
+    view: WData,
+    pop: Option<PopView>,
+}
+
+/// What the card says.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum State {
+    Idle = 0,
+    Next = 1,
+    Soon = 2,
+    Now = 3,
+    Problem = 4,
+}
+
+impl AgendaW {
+    fn tr<'a>(&self, es: &'a str, en: &'a str) -> &'a str {
+        if self.es { es } else { en }
+    }
+
+    /// Read the calendars on a worker (unless a reading is already out).
+    fn fetch(&mut self) {
+        if self.asked.is_some_and(|t| t.elapsed() < HUNG) || self.o.sources.is_empty() {
+            return;
+        }
+        self.asked = Some(Instant::now());
+        let (sources, client, tenant, inbox) = (self.o.sources.clone(), self.o.client.clone(), self.o.tenant.clone(), self.inbox.clone());
+        std::thread::spawn(move || {
+            let (from, to) = window();
+            inbox.put(agenda::agenda(&sources, from, to, &client, &tenant));
+        });
+    }
+
+    fn time(&self, t: i64) -> String {
+        let st = Tz::local().map(|z| z.parts(t)).unwrap_or_default().systemtime();
+        let mut buf = [0u16; 32];
+        let n = unsafe { GetTimeFormatEx(PCWSTR(self.loc.as_ptr()), TIME_NOSECONDS, Some(&st), PCWSTR::null(), Some(&mut buf)) }.max(1) as usize - 1;
+        String::from_utf16_lossy(&buf[..n])
+    }
+
+    fn title(&self, m: &Meeting) -> String {
+        if !self.o.titles {
+            return self.tr("Reunión", "Meeting").to_string();
+        }
+        let t = if m.title.is_empty() { self.tr("(Sin título)", "(No title)") } else { m.title.as_str() };
+        elide(t, self.o.max_title)
+    }
+
+    /// An error code from the core in words.
+    fn error(&self, code: &str) -> String {
+        let (key, n) = code.split_once(':').unwrap_or((code, ""));
+        let es = self.es;
+        let s = match (key, es) {
+            ("outlook_closed", true) => "Outlook está cerrado",
+            ("outlook_closed", false) => "Outlook isn't running",
+            ("outlook_missing", true) => "Outlook clásico no está instalado",
+            ("outlook_missing", false) => "Classic Outlook isn't installed",
+            ("ics_none", true) => "Falta el enlace del calendario",
+            ("ics_none", false) => "No calendar link saved",
+            ("ics_net", true) => "No se pudo descargar el calendario",
+            ("ics_net", false) => "Couldn't download the calendar",
+            ("ics_http", true) => return format!("El enlace del calendario falló ({n})"),
+            ("ics_http", false) => return format!("The calendar link failed ({n})"),
+            ("ics_parse", true) => "El enlace no es un calendario",
+            ("ics_parse", false) => "The link isn't a calendar",
+            ("graph_client", true) => "Falta el Client ID de Microsoft 365",
+            ("graph_client", false) => "Microsoft 365 needs a client ID",
+            ("graph_signin", true) => "Inicia sesión en Microsoft 365",
+            ("graph_signin", false) => "Sign in to Microsoft 365",
+            ("graph_net", true) => "Sin conexión con Microsoft 365",
+            ("graph_net", false) => "Couldn't reach Microsoft 365",
+            ("graph_http" | "graph_error", true) => return format!("Error de Microsoft 365 {n}").trim().to_string(),
+            ("graph_http" | "graph_error", false) => return format!("Microsoft 365 error {n}").trim().to_string(),
+            _ => return code.to_string(),
+        };
+        s.to_string()
+    }
+
+    /// "in 12 min", "at 15:30", "tomorrow 9:00".
+    fn when(&self, m: &Meeting, now: i64, today_end: i64) -> String {
+        let mins = (m.start - now + 59).div_euclid(60);
+        if mins <= 0 {
+            self.tr("ahora", "now").to_string()
+        } else if mins < 60 {
+            format!("{} {mins} min", self.tr("en", "in"))
+        } else if m.start < today_end {
+            format!("{} {}", self.tr("a las", "at"), self.time(m.start))
+        } else {
+            format!("{} {}", self.tr("mañana", "tomorrow"), self.time(m.start))
+        }
+    }
+
+    fn build(&mut self) {
+        let now = agenda::now();
+        let (today, tomorrow, after) = days();
+        let empty = Vec::new();
+        let list = self.agenda.as_ref().map_or(&empty, |a| &a.meetings);
+        let counts = |m: &&Meeting| !m.all_day && (self.o.show_free || !m.free);
+        // The one on now (the latest started), and the next one.
+        let current = list.iter().filter(counts).filter(|m| m.start <= now && now < m.end).max_by_key(|m| m.start);
+        let next = list.iter().filter(counts).find(|m| m.start > now);
+        let ahead = next.filter(|m| m.start - now <= self.o.ahead * 3600);
+        let soon = |m: &Meeting| m.start - now <= self.o.soon * 60;
+        let (state, title, sub, progress, join): (State, String, String, f32, Option<&Meeting>) = if self.o.sources.is_empty() {
+            (State::Problem, self.tr("Reuniones", "Meetings").into(), self.tr("Elige un calendario", "Pick a calendar").into(), -1.0, None)
+        } else if let Some(m) = current {
+            let left = (m.end - now + 59).div_euclid(60);
+            let sub = if self.es { format!("quedan {left} min") } else { format!("{left} min left") };
+            let p = ((now - m.start) as f32 / (m.end - m.start).max(1) as f32).clamp(0.0, 1.0);
+            let st = if self.o.alert && now - m.start < JUST_STARTED { State::Soon } else { State::Now };
+            // A next one about to start takes the click once this one is nearly over.
+            let join = match next {
+                Some(n) if soon(n) && !n.join.is_empty() && m.end - now <= self.o.soon * 60 => Some(n),
+                _ => Some(m),
+            };
+            (st, self.title(m), sub, p, join)
+        } else if let Some(m) = ahead.or(next.filter(|_| self.o.idle == "next")) {
+            let st = if self.o.alert && soon(m) { State::Soon } else { State::Next };
+            (st, self.title(m), self.when(m, now, tomorrow), -1.0, Some(m))
+        } else if let Some((_, e)) = self.agenda.as_ref().filter(|a| a.meetings.is_empty()).and_then(|a| a.errors.first()) {
+            (State::Problem, self.tr("Reuniones", "Meetings").into(), self.error(e), -1.0, None)
+        } else if self.agenda.is_none() || self.o.idle == "hide" {
+            (State::Idle, String::new(), String::new(), -1.0, None)
+        } else {
+            let sub = match next {
+                Some(m) if m.start < tomorrow => format!("{} {}", self.tr("hasta las", "until"), self.time(m.start)),
+                Some(m) => self.when(m, now, tomorrow),
+                None => self.tr("Sin más reuniones", "No more meetings").into(),
+            };
+            (State::Idle, self.tr("Libre", "Free").into(), sub, -1.0, None)
+        };
+        self.now_join = join.filter(|m| !m.join.is_empty()).map(|m| m.join.clone());
+        let tw = text_w(&title, self.tf, 600).max(text_w(&sub, self.df, 400));
+        let w = if title.is_empty() { 0.0 } else { PAD + self.icon + GAP + tw + PAD };
+        let n = [self.icon, self.tf, self.df, PAD + self.icon + GAP, tw, state as i32 as f32, progress, PAD, self.now_join.is_some() as u8 as f32];
+        self.view = data(w, &[&title, &sub], &n);
+        self.build_pop(now, today, tomorrow, after);
+    }
+
+    /// The popover: today, tomorrow (option), each meeting with its times, location and Join.
+    fn build_pop(&mut self, now: i64, today: i64, tomorrow: i64, after: i64) {
+        let Some(a) = self.agenda.as_ref() else {
+            self.pop = None;
+            return;
+        };
+        let join_label = self.tr("Unirse", "Join").to_string();
+        let mut texts: Vec<String> = vec![join_label];
+        let mut nums: Vec<f32> = vec![POP_W, 0.0];
+        let mut links = Vec::new();
+        let mut y = 0.0f32;
+        let mut row = |texts: &mut Vec<String>, nums: &mut Vec<f32>, s: [String; 4], kind: f32, state: f32, link: &str, progress: f32, h: f32| {
+            texts.extend(s);
+            nums.extend([kind, state, f32::from(u8::from(!link.is_empty())), progress, y]);
+            links.push(link.to_string());
+            y += h;
+        };
+        let days: Vec<(&str, i64, i64)> = [(self.tr("Hoy", "Today"), today, tomorrow), (self.tr("Mañana", "Tomorrow"), tomorrow, after)].into_iter().take(if self.o.tomorrow { 2 } else { 1 }).collect();
+        for (label, from, to) in days {
+            row(&mut texts, &mut nums, [label.to_string(), String::new(), String::new(), String::new()], 0.0, 0.0, "", -1.0, HEAD_H);
+            let day: Vec<&Meeting> = a.meetings.iter().filter(|m| m.start < to && m.end > from && (self.o.past || m.end > now || m.all_day)).collect();
+            if day.is_empty() {
+                let none = if from == today { self.tr("No quedan reuniones hoy", "No more meetings today") } else { self.tr("Sin reuniones", "No meetings") };
+                row(&mut texts, &mut nums, [none.to_string(), String::new(), String::new(), String::new()], 2.0, 0.0, "", -1.0, NOTE_H);
+            }
+            for m in day.iter().take(MAX_ROWS) {
+                let (t1, t2) = if m.all_day { (self.tr("Todo el día", "All day").to_string(), String::new()) } else { (self.time(m.start), self.time(m.end)) };
+                let sub = if self.o.location && !m.location.is_empty() && m.location != m.join { m.location.clone() } else { String::new() };
+                let on = m.start <= now && now < m.end && !m.all_day;
+                let state = if on { 1.0 } else if m.end <= now { 2.0 } else if m.free { 3.0 } else { 0.0 };
+                let p = if on { (now - m.start) as f32 / (m.end - m.start).max(1) as f32 } else { -1.0 };
+                row(&mut texts, &mut nums, [t1, t2, self.title(m), sub], 1.0, state, &m.join, p, ROW_H);
+            }
+            if day.len() > MAX_ROWS {
+                let more = if self.es { format!("y {} más", day.len() - MAX_ROWS) } else { format!("and {} more", day.len() - MAX_ROWS) };
+                row(&mut texts, &mut nums, [more, String::new(), String::new(), String::new()], 2.0, 0.0, "", -1.0, NOTE_H);
+            }
+        }
+        for (src, e) in &a.errors {
+            let name = match src.as_str() {
+                "outlook" => "Outlook",
+                "ics" => "iCal",
+                "graph" => "Microsoft 365",
+                s => s,
+            };
+            row(&mut texts, &mut nums, [format!("{name}: {}", self.error(e)), String::new(), String::new(), String::new()], 3.0, 0.0, "", -1.0, NOTE_H);
+        }
+        nums[1] = links.len() as f32;
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        self.links = links;
+        self.pop = Some(PopView { d: data(0.0, &refs, &nums), w: POP_W, h: y });
+    }
+}
+
+/// `s` cut to `max` characters with an ellipsis.
+fn elide(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>().trim_end()) }
+}
+
+/// Local midnights: today, tomorrow and the day after (unix seconds).
+fn days() -> (i64, i64, i64) {
+    let now = agenda::now();
+    let Some(tz) = Tz::local() else {
+        let d = now.div_euclid(86_400) * 86_400;
+        return (d, d + 86_400, d + 2 * 86_400);
+    };
+    let p = tz.parts(now);
+    let day = days_from_civil(p.y, p.mo, p.d);
+    let at = |k: i64| {
+        let (y, m, d) = civil_from_days(day + k);
+        tz.utc(y, m, d, 0)
+    };
+    (at(0), at(1), at(2))
+}
+
+/// What the calendars are asked for: today and tomorrow.
+fn window() -> (i64, i64) {
+    let (today, _, after) = days();
+    (today, after)
+}
+
+impl Widget for AgendaW {
+    fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
+        let o = Opts::parse(&inst.opts);
+        let refetch = o.sources != self.o.sources || o.client != self.o.client || o.tenant != self.o.tenant;
+        self.o = o;
+        self.id = inst.id.clone();
+        self.es = is_es(&s.lang);
+        self.loc = crate::lang::locale(self.es).encode_utf16().chain([0]).collect();
+        let i = scale(s);
+        self.icon = (i * 0.5).round();
+        self.tf = (text_px(i) - 1.0).max(11.0);
+        self.df = (i * 0.32).clamp(10.0, 12.0);
+        if refetch {
+            self.agenda = None;
+            self.asked = None;
+            self.read_at = None;
+        }
+        if self.read_at.is_none() {
+            self.fetch(); // no-op while a reading is out
+        }
+        self.build();
+    }
+
+    fn view(&self) -> WData {
+        self.view.clone()
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        let refresh = self.read_at.map(|t| t + REFRESH).filter(|_| self.seen && !self.o.sources.is_empty());
+        [self.inbox.due(), Some(self.tick), refresh].into_iter().flatten().min()
+    }
+
+    fn on_wake(&mut self) -> bool {
+        if let Some(a) = self.inbox.take() {
+            self.agenda = Some(a);
+            self.asked = None;
+            self.read_at = Some(Instant::now());
+        }
+        if self.read_at.is_some_and(|t| t.elapsed() >= REFRESH) && self.seen {
+            self.fetch();
+        }
+        // Wake again just after the next minute starts.
+        let into = agenda::now().rem_euclid(60) as u64;
+        self.tick = Instant::now() + Duration::from_millis((60 - into) * 1000 + 50);
+        self.build();
+        true
+    }
+
+    fn input(&mut self, ev: WIn) -> bool {
+        match ev {
+            WIn::Move(..) if !self.hovered => {
+                self.hovered = true;
+                if self.read_at.is_none_or(|t| t.elapsed() >= STALE) {
+                    self.fetch();
+                }
+                false
+            }
+            WIn::Leave => {
+                self.hovered = false;
+                false
+            }
+            WIn::Up(Button::Left, ..) => {
+                if self.o.click_join
+                    && let Some(url) = &self.now_join
+                {
+                    agenda::open_join(url);
+                } else if self.o.sources.is_empty() || self.agenda.as_ref().is_some_and(|a| !a.errors.is_empty() && a.meetings.is_empty()) {
+                    crate::settings_proc::open_settings_at(Some("widgets"), Some(self.id.as_str()));
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn pop(&self) -> Option<PopView> {
+        self.pop.as_ref().map(|p| PopView { d: p.d.clone(), w: p.w, h: p.h })
+    }
+
+    fn pop_action(&mut self, id: &str, v: f32) -> bool {
+        if id == "join"
+            && let Some(url) = self.links.get(v as usize).filter(|u| !u.is_empty())
+        {
+            agenda::open_join(url);
+        }
+        false
+    }
+
+    fn seen(&mut self, on: bool) {
+        self.seen = on;
+        if on && self.read_at.is_none_or(|t| t.elapsed() >= REFRESH) {
+            self.fetch();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_and_elide() {
+        let o = Opts::default();
+        assert_eq!((o.sources.as_slice(), o.ahead, o.soon, o.idle.as_str()), (&["outlook".to_string()][..], 8, 10, "free"));
+        assert!(o.titles && o.click_join && o.tomorrow);
+        assert_eq!(elide("Daily standup", 40), "Daily standup");
+        assert_eq!(elide("Planificación trimestral", 10), "Planifica…");
+    }
+}

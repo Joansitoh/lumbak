@@ -15,7 +15,7 @@
 //!   (reorder), off it (unpin), or inside the panel (reorder), with a small ghost window.
 //! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
 //! room next to these slots when merged.
-use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
+use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
 use lumbak_core::media::volume;
@@ -110,6 +110,12 @@ const CHEV_ICON: f32 = 14.0;
 const PANEL_GAP: f32 = 6.0;
 const DRAG_PX: f32 = 6.0;
 const GHOST: f32 = 30.0;
+/// Between an icon and its text beside it (the battery's percentage).
+const LABEL_GAP: f32 = 3.0;
+/// The text beside an icon of `icon` px: as tall as tray.slint draws it.
+fn label_px(icon: f32) -> f32 {
+    (icon * 0.7).round()
+}
 const DEFAULT_TIP: &str = "Arrastra un icono a la barra para fijarlo";
 
 struct Item {
@@ -122,8 +128,12 @@ struct Item {
     pin: Image,
     /// What `img` was made from: same Arc = same pixels.
     px: Arc<Vec<u8>>,
-    /// Width over height of the icon: 1, more for the battery with its percentage beside it.
+    /// Width over height of the icon: 1, more for a wide one (the battery).
     aspect: f32,
+    /// Text drawn with the icon (the battery's percentage, setting `trayBattery`), and whether
+    /// on it (`sysicons::INSIDE_TEXT`) or after it.
+    label: String,
+    inside: bool,
 }
 
 /// A slot of the bar row at its layout position. `m`: its row in the Slint model (pins in pin
@@ -225,9 +235,11 @@ pub struct Tray {
     es: bool,
     /// The network and battery icons made here, and the state each was drawn for.
     net: Option<(sysicons::Net, core::Rgba)>,
-    bat: Option<((u8, bool, u8), core::Rgba)>,
+    bat: Option<((u8, bool, u8, u8), core::Rgba)>,
     /// The battery icon's percentage (setting `trayBattery`): 0 none, 1 inside, 2 beside.
     bat_mode: u8,
+    /// Its level's colour (setting `trayBatteryColor`, `sysicons::battery_icon`): 0 status, 1 by level, 2 white.
+    bat_color: u8,
     /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
     qs_open: bool,
 }
@@ -280,6 +292,7 @@ impl Tray {
             net: None,
             bat: None,
             bat_mode: 0,
+            bat_color: 0,
             qs_open: false,
         };
         // Network and battery are made here (nothing registers them): look again every so often.
@@ -317,8 +330,14 @@ impl Tray {
             "beside" => 2,
             _ => 0,
         };
-        let hide_changed = hide_changed || mode != self.bat_mode;
+        let color = match s.tray_battery_color.as_str() {
+            "level" => 1,
+            "mono" => 2,
+            _ => 0,
+        };
+        let hide_changed = hide_changed || mode != self.bat_mode || color != self.bat_color;
         self.bat_mode = mode;
+        self.bat_color = color;
         let look = Look::from(s);
         if look == self.look && !hide_changed {
             return;
@@ -379,7 +398,11 @@ impl Tray {
                     };
                     (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
-                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect }
+                let (label, inside) = match (&self.bat, self.bat_mode) {
+                    (Some(((pct, ..), _)), m @ (1 | 2)) if r.key == POWER => (if m == 1 { pct.to_string() } else { format!("{pct}%") }, m == 1),
+                    _ => (String::new(), false),
+                };
+                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside }
             })
             .collect();
         self.items = items;
@@ -414,12 +437,12 @@ impl Tray {
             }
         }
         if !has(POWER) {
-            let mode = self.bat_mode;
+            let (mode, color) = (self.bat_mode, self.bat_color);
             self.bat = sysicons::battery().map(|(p, c)| match self.bat.take() {
-                Some((o, i)) if o == (p, c, mode) => (o, i),
-                _ => ((p, c, mode), sysicons::battery_icon(p, c, mode)),
+                Some((o, i)) if o == (p, c, mode, color) => (o, i),
+                _ => ((p, c, mode, color), sysicons::battery_icon(p, c, mode == 1, color)),
             });
-            if let Some(((pct, plugged, _), icon)) = &self.bat {
+            if let Some(((pct, plugged, ..), icon)) = &self.bat {
                 let (name, on) = if self.es { ("Batería", " (cargando)") } else { ("Battery", " (charging)") };
                 let tip = format!("{name}: {pct}%{}", if *plugged { on } else { "" });
                 out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip, icon: icon.clone() });
@@ -515,12 +538,27 @@ impl Tray {
         let mut x = 0.0;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
-            let w = if m == np { self.look.chev_w } else { self.look.pin_w + (self.items[self.pinned[m]].aspect - 1.0) * self.look.pin_icon };
+            let w = if m == np {
+                self.look.chev_w
+            } else {
+                let it = &self.items[self.pinned[m]];
+                self.look.pin_w + (it.aspect - 1.0) * self.look.pin_icon + self.label_w(it)
+            };
             self.row.push(Slot { m, x, w });
             x += w + self.look.slot_gap;
         }
         self.width = if self.live { x - self.look.slot_gap } else { 0.0 };
         self.sync_slots();
+    }
+
+    /// Room the text after an icon takes on the bar (logical px; 0: none or on the icon). Estimated
+    /// from Segoe UI's semibold advances (digits 0.56 em, "%" 0.84 em): Rust lays the row out.
+    fn label_w(&self, it: &Item) -> f32 {
+        if it.label.is_empty() || it.inside {
+            return 0.0;
+        }
+        let em = label_px(self.look.pin_icon);
+        LABEL_GAP + it.label.chars().map(|c| if c.is_ascii_digit() { 0.56 } else { 0.84 }).sum::<f32>() * em
     }
 
     fn sync_slots(&self) {
@@ -535,9 +573,35 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot { img: it.pin.clone(), alt: Image::default(), x: s.x, w: s.w, size: self.look.pin_icon, aspect: it.aspect, mono: false, ghost: dragged == Some(it.id.as_str()), active: false }
+                        TraySlot {
+                            img: it.pin.clone(),
+                            alt: Image::default(),
+                            x: s.x,
+                            w: s.w,
+                            size: self.look.pin_icon,
+                            aspect: it.aspect,
+                            mono: false,
+                            ghost: dragged == Some(it.id.as_str()),
+                            active: false,
+                            label: it.label.as_str().into(),
+                            inside: it.inside,
+                            label_w: self.label_w(it),
+                        }
                     }
-                    None => TraySlot { img: self.chev[0].clone(), alt: self.chev[1].clone(), x: s.x, w: s.w, size: CHEV_ICON, aspect: 1.0, mono: true, ghost: false, active: self.panel.is_some() },
+                    None => TraySlot {
+                        img: self.chev[0].clone(),
+                        alt: self.chev[1].clone(),
+                        x: s.x,
+                        w: s.w,
+                        size: CHEV_ICON,
+                        aspect: 1.0,
+                        mono: true,
+                        ghost: false,
+                        active: self.panel.is_some(),
+                        label: Default::default(),
+                        inside: false,
+                        label_w: 0.0,
+                    },
                 }
             })
             .collect();
@@ -594,7 +658,7 @@ impl Tray {
             TrayWhat::Up(Button::Right) => {
                 if let Some(&i) = m.filter(|&m| m < np).and_then(|m| self.pinned.get(m)) {
                     let id = self.items[i].id.clone();
-                    return self.right_click(&id);
+                    return self.right_click(&id, &d.tray_ctx());
                 }
             }
             TrayWhat::Up(_) => {}
@@ -655,7 +719,8 @@ impl Tray {
             Msg::Up(Button::Left, x, y) => self.release(screen(x, y)),
             Msg::Up(Button::Right, x, y) => {
                 if let Some(id) = cell(x, y, p.list.len()).map(|i| p.list[i].clone()) {
-                    return self.right_click(&id);
+                    let ctx = p.ctx;
+                    return self.right_click(&id, &ctx);
                 }
             }
             Msg::Wheel(d, x, y) => {
@@ -726,7 +791,7 @@ impl Tray {
         } else if self.drag.is_some() {
             self.drop_icon(pr, p);
         } else {
-            self.left_click(&pr.id, pr.src == Src::Panel);
+            self.left_click(&pr.id, pr.src == Src::Panel, &pr.ctx);
         }
     }
 
@@ -748,13 +813,7 @@ impl Tray {
             self.pins = rest;
             // Dropped inside the panel: that is where it lands in the panel's order.
             if let Some(pn) = self.panel.as_ref().filter(|pn| inside(&pn.rect, p)) {
-                let cell = |j: usize| {
-                    let lk = self.look;
-                    let (c, r) = ((j % lk.cols) as f32, (j / lk.cols) as f32);
-                    let step = lk.cell + lk.cell_gap;
-                    let (l, t) = (pn.rect.left as f32 + (lk.pad + c * step) * k, pn.rect.top as f32 + (lk.pad + r * step) * k);
-                    (l, t, l + lk.cell * k, t + lk.cell * k)
-                };
+                let cell = |j: usize| self.cell_box(pn, j);
                 let others: Vec<(usize, &String)> = pn.list.iter().enumerate().filter(|(_, x)| **x != id).collect();
                 let (px, py) = (p.x as f32, p.y as f32);
                 let at = others
@@ -783,9 +842,35 @@ impl Tray {
         _ = save_state(&s);
     }
 
+    /// Panel cell `j` on screen (physical px): left, top, right, bottom.
+    fn cell_box(&self, pn: &Panel, j: usize) -> (f32, f32, f32, f32) {
+        let (lk, k) = (self.look, pn.ctx.scale);
+        let (c, r) = ((j % lk.cols) as f32, (j / lk.cols) as f32);
+        let step = lk.cell + lk.cell_gap;
+        let (l, t) = (pn.rect.left as f32 + (lk.pad + c * step) * k, pn.rect.top as f32 + (lk.pad + r * step) * k);
+        (l, t, l + lk.cell * k, t + lk.cell * k)
+    }
+
+    /// Where icon `id` is on screen (physical px): its panel cell while the panel shows it, else
+    /// its slot on the bar. Apps that place their menu by the icon ask for it (`tray_click`).
+    fn rect_of(&self, id: &str, ctx: &TrayCtx) -> Option<RECT> {
+        let r = |(l, t, r, b): (f32, f32, f32, f32)| RECT { left: l.round() as i32, top: t.round() as i32, right: r.round() as i32, bottom: b.round() as i32 };
+        if let Some(pn) = &self.panel
+            && let Some(j) = pn.list.iter().position(|x| x == id)
+        {
+            return Some(r(self.cell_box(pn, j)));
+        }
+        let i = self.items.iter().position(|it| it.id == id)?;
+        let m = self.pinned.iter().position(|&p| p == i)?;
+        let s = self.row.iter().find(|s| s.m == m)?;
+        let (k, l) = (ctx.scale, ctx.left as f32);
+        let cy = (ctx.bar.top + ctx.bar.bottom) as f32 / 2.0;
+        Some(r((l + s.x * k, cy - TRAY_H / 2.0 * k, l + (s.x + s.w) * k, cy + TRAY_H / 2.0 * k)))
+    }
+
     /* ---------------- clicks ---------------- */
 
-    fn left_click(&mut self, id: &str, from_panel: bool) {
+    fn left_click(&mut self, id: &str, from_panel: bool, ctx: &TrayCtx) {
         if let Some(s) = System::of(id) {
             self.system_click(s);
             if from_panel {
@@ -794,19 +879,20 @@ impl Tray {
             return;
         }
         let Some(key) = self.items.iter().find(|i| i.id == id).map(|i| i.key.clone()) else { return };
+        let at = self.rect_of(id, ctx);
         let now = Instant::now();
         let dbl_ms = unsafe { GetDoubleClickTime() } as u64;
         let dbl = self.last_click.take().is_some_and(|(k, t)| k == key && now.duration_since(t) < Duration::from_millis(dbl_ms));
         if dbl {
             // What a real double click on the taskbar sends: the second press arrives as DBLCLK.
             self.click_t.stop();
-            send(key, core::Click::Double);
+            send(key, core::Click::Double, at);
             if from_panel {
                 self.close();
             }
         } else {
             self.last_click = Some((key.clone(), now));
-            send(key, core::Click::Left);
+            send(key, core::Click::Left, at);
             if from_panel {
                 // Many apps (Epic, SteelSeries...) open on double click: closing right away
                 // would remove the icon before the second click lands.
@@ -850,12 +936,12 @@ impl Tray {
     }
 
     /// Some: one of Explorer's icons, whose menu is lumbak's (app.rs shows it).
-    fn right_click(&mut self, id: &str) -> Option<System> {
+    fn right_click(&mut self, id: &str, ctx: &TrayCtx) -> Option<System> {
         if let Some(s) = System::of(id) {
             return Some(s);
         }
         if let Some(key) = self.items.iter().find(|i| i.id == id).map(|i| i.key.clone()) {
-            send(key, core::Click::Right);
+            send(key, core::Click::Right, self.rect_of(id, ctx));
             self.menu = Some(Instant::now());
         }
         None
@@ -963,7 +1049,8 @@ impl Tray {
             .list
             .iter()
             .filter_map(|id| self.items.iter().find(|i| i.id == *id))
-            .map(|i| PanelIcon { img: i.img.clone(), aspect: i.aspect, ghost: dragged == Some(i.id.as_str()) })
+            // In a cell there is no room beside the icon: only a percentage on it shows (the tip has it).
+            .map(|i| PanelIcon { img: i.img.clone(), aspect: i.aspect, ghost: dragged == Some(i.id.as_str()), label: if i.inside { i.label.as_str().into() } else { Default::default() } })
             .collect();
         p.model.set_vec(rows);
     }
@@ -1002,8 +1089,8 @@ fn inside(r: &RECT, p: POINT) -> bool {
 
 /// Forward a click to the app, off the UI thread (it borrows the foreground, which can wait on
 /// a busy app).
-fn send(key: String, button: core::Click) {
-    std::thread::spawn(move || core::tray_click(&key, button));
+fn send(key: String, button: core::Click, at: Option<RECT>) {
+    std::thread::spawn(move || core::tray_click(&key, button, at));
 }
 
 const VOLUME: &str = "7820AE73-23E3-4229-82C1-E41CB67D5B9C";

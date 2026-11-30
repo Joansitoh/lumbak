@@ -74,6 +74,13 @@
             options={(["none", "inside", "beside"] as const).map((v) => ({ value: v, label: t(`app.tray.battery.${v}`) }))}
           />
         </div>
+        <div class="cmd">
+          <span class="lbl">{t("app.tray.batteryColor")}</span>
+          <Segmented
+            bind:value={cfg.trayBatteryColor}
+            options={(["auto", "level", "mono"] as const).map((v) => ({ value: v, label: t(`app.tray.batteryColor.${v}`) }))}
+          />
+        </div>
       {/if}
       {#if ic.clicks.length && get(ic.k).show && get(ic.k).click === "custom"}
         <div class="cmd"><TextField bind:value={() => get(ic.k).command, (v) => set(ic.k, { command: v })} placeholder={t("app.tray.sys.command.ph")} /></div>

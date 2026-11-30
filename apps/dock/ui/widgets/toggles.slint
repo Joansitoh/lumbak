@@ -1,0 +1,109 @@
+// The quick toggles widget (src/lib/widgets/toggles/View.svelte): a row of switch buttons on the
+// bar, every switch as a tile in the popover. Rust (widgets/toggles.rs) owns the state, the
+// card's hit-testing and every action; the popover's tiles send `action("t", index)`.
+// A switch's look: 0 off, 1 on (accent), 2 on and worth noticing (a mute: red), 3 unavailable.
+//   card: s = [icon path per button (24 × 24, stroked)]
+//         n = [icon px, button w, gap, hovered button (-1: none), then per button: its look]
+//   pop:  s = per tile: [name, status, icon path]
+//         n = [columns, tile w, tile h, gap, tiles, then per tile: its look]
+import { WData } from "card.slint";
+
+export component TogglesView inherits Rectangle {
+    in property <WData> d;
+    in property <color> fg; // dock text colour
+    in property <color> accent;
+    in property <length> icon; // the dock's icon size
+    in property <bool> top; // dock on the top edge
+    in property <bool> hot; // the pointer is over the card
+    in property <bool> button; // hoverStyle "button"
+    property <length> sz: d.n[0] * 1px;
+    property <length> bw: d.n[1] * 1px;
+    property <length> gap: d.n[2] * 1px;
+    property <int> hov: d.n[3];
+    for p[i] in d.s: Rectangle {
+        property <int> look: d.n[4 + i];
+        x: i * (bw + gap);
+        width: bw;
+        height: min(root.height - 12px, bw + 4px);
+        y: (root.height - self.height) / 2;
+        border-radius: 8px;
+        background: look == 2 ? #ff5a5a40 : look == 1 ? accent.with-alpha(0.32) : hot && hov == i ? fg.with-alpha(0.12) : fg.with-alpha(0);
+        animate background { duration: 150ms; }
+        Path {
+            x: (parent.width - root.sz) / 2;
+            y: (parent.height - root.sz) / 2;
+            width: root.sz;
+            height: root.sz;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: look == 2 ? #ff8a8a : fg;
+            stroke-width: root.sz * 1.8 / 24;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: p;
+        }
+    }
+}
+
+export component TogglesPop inherits Rectangle {
+    in property <WData> d;
+    in property <color> accent;
+    callback action(string, float);
+    property <int> cols: d.n[0];
+    property <length> tw: d.n[1] * 1px;
+    property <length> th: d.n[2] * 1px;
+    property <length> gap: d.n[3] * 1px;
+    property <int> count: d.n[4];
+    for k in count: Rectangle {
+        property <int> look: d.n[5 + k];
+        x: Math.mod(k, root.cols) * (root.tw + root.gap);
+        y: Math.floor(k / root.cols) * (root.th + root.gap);
+        width: root.tw;
+        height: root.th;
+        border-radius: 10px;
+        opacity: look == 3 ? 0.45 : 1;
+        background: look == 1 ? accent : look == 2 ? #d9434a : ta.has-hover && look != 3 ? #ffffff26 : #ffffff14;
+        animate background { duration: 150ms; }
+        Path {
+            x: 10px;
+            y: 9px;
+            width: 20px;
+            height: 20px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: #ffffff;
+            stroke-width: 1.8px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: d.s[k * 3 + 2];
+        }
+        Text {
+            x: 10px;
+            y: root.th - 33px;
+            width: root.tw - 20px;
+            text: d.s[k * 3];
+            font-size: 12px;
+            font-weight: 600;
+            color: #ffffff;
+            overflow: elide;
+        }
+        Text {
+            x: 10px;
+            y: root.th - 18px;
+            width: root.tw - 20px;
+            text: d.s[k * 3 + 1];
+            font-size: 11px;
+            color: #ffffffb8;
+            overflow: elide;
+        }
+        ta := TouchArea {
+            enabled: look != 3;
+            mouse-cursor: pointer;
+            clicked => {
+                root.action("t", k);
+            }
+        }
+    }
+}

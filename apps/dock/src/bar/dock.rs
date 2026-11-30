@@ -46,8 +46,11 @@ const SD_W: f32 = 15.0;
 const SLIDE: Duration = Duration::from_millis(240);
 /// A widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
 /// bubble's edge (`.tray-widget`, once, after the last one), and gap + separator (1 px, 6 px margins) + gap before a widget
-/// that follows the tiles or another widget of its card. Tray slots and tray widgets: `GAP` apart.
+/// that follows the tiles or another widget of its card.
 const WPAD: f32 = 4.0;
+/// Between the tray row's last slot and the first tray widget's content (the clock's pill): what
+/// the slots' own buttons leave between them (tray.rs `Look::slot_gap`).
+const TRAY_WGAP: f32 = 2.0;
 const TRAY_WPAD: f32 = 6.0;
 const WSEP: f32 = GAP + 13.0 + GAP;
 
@@ -468,9 +471,10 @@ impl Dock {
         let dock_w: f32 = shown(Place::Dock).map(|(_, l)| WSEP + bw(l)).sum();
         // The tray row: its slots, then the tray widgets (the clock).
         // TRAY_WPAD only once, after the last widget (the room before the bubble's edge).
-        // Before tray widget j: GAP after the icons; between two widgets their boxes overlap by
-        // their WPADs, so their hover backgrounds sit GAP apart like the icons do.
-        let tray_gap = |j: usize| if j > 0 { GAP - 2.0 * WPAD } else if self.tray_w == 0.0 { 0.0 } else { GAP };
+        // Before tray widget j: its content TRAY_WGAP after the icons' last button (the box's WPAD
+        // reaches back over it); between two widgets their boxes overlap by their WPADs, so their
+        // hover backgrounds sit GAP apart.
+        let tray_gap = |j: usize| if j > 0 { GAP - 2.0 * WPAD } else if self.tray_w == 0.0 { 0.0 } else { TRAY_WGAP - WPAD };
         let tray_area = self.tray_w
             + shown(Place::Tray).enumerate().map(|(j, (_, l))| tray_gap(j) + bw(l)).sum::<f32>()
             + if shown(Place::Tray).next().is_some() { TRAY_WPAD } else { 0.0 };

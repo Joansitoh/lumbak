@@ -41,6 +41,8 @@ mod sound;
 mod system;
 pub mod util;
 mod weather;
+mod toggles;
+mod agenda;
 // new-widget: mods end
 
 pub trait Widget {
@@ -224,6 +226,8 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "sound", en: "Sound", es: "Sonido", icon: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", new: sound::new },
     WidgetType { kind: "system", en: "System", es: "Sistema", icon: "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z M9.5 9.5h5v5h-5z M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5", new: system::new },
     WidgetType { kind: "weather", en: "Weather", es: "Tiempo", icon: "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z", new: weather::new },
+    WidgetType { kind: "toggles", en: "Quick toggles", es: "Interruptores", icon: "M7 7.5h10a4.5 4.5 0 0 1 0 9H7a4.5 4.5 0 0 1 0-9z M16.5 12h.01", new: toggles::new },
+    WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new },
     // new-widget: TYPES end
 ];
 

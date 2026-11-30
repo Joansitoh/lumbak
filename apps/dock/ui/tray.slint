@@ -4,8 +4,27 @@
 
 // One slot of the bar row. `size` is the glyph's size; `mono`: tint it with the foreground
 // (the chevron is a white mask, `img` points up and `alt` down), app icons keep their colours.
-// `active`: the chevron while its panel is open.
+// `active`: the chevron while its panel is open. `label`: text with the icon (the battery's
+// percentage), on it when `inside`, else after it in `label-w` of the slot.
 import { AeroButton } from "aero.slint";
+
+// Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs `INSIDE_TEXT`.
+global BatteryText {
+    out property <float> left: 0.5 / 30;
+    out property <float> top: 2 / 22;
+    out property <float> wide: 26 / 30;
+    out property <float> tall: 18 / 22;
+}
+
+// The percentage on the inside battery: dark, bold, over its bright level and dim rest.
+component InsideLabel inherits Text {
+    in property <length> icon; // the icon's height
+    font-size: round(icon * 0.56 / 1px) * 1px;
+    font-weight: 700;
+    color: #000000d9;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
 
 export struct TraySlot {
     img: image,
@@ -17,6 +36,9 @@ export struct TraySlot {
     mono: bool,
     ghost: bool,
     active: bool,
+    label: string,
+    inside: bool,
+    label-w: length,
 }
 
 export component TrayRow inherits Rectangle {
@@ -43,14 +65,33 @@ export component TrayRow inherits Rectangle {
             rest: s.active ? 1 : 0;
             hot: i == hot;
         }
-        Image {
+        img := Image {
             source: (s.mono && s.active != top) ? s.alt : s.img;
             width: s.size * s.aspect;
             height: s.size;
-            x: (parent.width - self.width) / 2;
+            x: (parent.width - self.width - s.label-w) / 2;
             y: (parent.height - s.size) / 2;
             image-rendering: smooth;
             colorize: s.mono ? fg : transparent;
+        }
+        if s.inside: InsideLabel {
+            icon: s.size;
+            x: img.x + img.width * BatteryText.left;
+            y: img.y + img.height * BatteryText.top;
+            width: img.width * BatteryText.wide;
+            height: img.height * BatteryText.tall;
+            text: s.label;
+        }
+        // tray.rs `label_px` / `LABEL_GAP`: it measures this text to size the slot.
+        if !s.inside && s.label != "": Text {
+            x: img.x + img.width + 3px;
+            y: 0;
+            height: parent.height;
+            text: s.label;
+            font-size: round(s.size * 0.7 / 1px) * 1px;
+            font-weight: 600;
+            color: fg;
+            vertical-alignment: center;
         }
     }
 }
@@ -59,6 +100,7 @@ export struct PanelIcon {
     img: image,
     aspect: float,
     ghost: bool,
+    label: string, // the inside battery's percentage
 }
 
 export component TrayPanel inherits Window {
@@ -102,13 +144,21 @@ export component TrayPanel inherits Window {
             border-radius: shape == 1 ? 0px : shape == 2 ? cell / 2 : 10px;
             opacity: ic.ghost ? 0.3 : 1;
             background: i == hot && shape != 3 ? #ffffff1f : transparent;
-            Image {
+            pimg := Image {
                 source: ic.img;
                 width: min(glyph * ic.aspect, cell - 2px);
                 height: glyph;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 image-rendering: smooth;
+            }
+            if ic.label != "": InsideLabel {
+                icon: pimg.height;
+                x: pimg.x + pimg.width * BatteryText.left;
+                y: pimg.y + pimg.height * BatteryText.top;
+                width: pimg.width * BatteryText.wide;
+                height: pimg.height * BatteryText.tall;
+                text: ic.label;
             }
         }
         Text {
@@ -159,13 +209,21 @@ export component TrayPanel inherits Window {
                 border-width: i == hot ? 1px : 0;
                 border-color: #7da2ce;
                 background: i == hot ? @linear-gradient(180deg, #e8f2fd 0%, #c4ddfc 100%) : transparent;
-                Image {
+                wimg := Image {
                     source: ic.img;
                     width: min(glyph * ic.aspect, cell - 2px);
                     height: glyph;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     image-rendering: smooth;
+                }
+                if ic.label != "": InsideLabel {
+                    icon: wimg.height;
+                    x: wimg.x + wimg.width * BatteryText.left;
+                    y: wimg.y + wimg.height * BatteryText.top;
+                    width: wimg.width * BatteryText.wide;
+                    height: wimg.height * BatteryText.tall;
+                    text: ic.label;
                 }
             }
             Rectangle {

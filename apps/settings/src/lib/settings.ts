@@ -46,6 +46,8 @@ export type Settings = {
   traySystem: Record<string, SysIcon>;
   /** The battery icon's percentage: not shown, inside the battery or beside it. */
   trayBattery: "none" | "inside" | "beside";
+  /** The battery's level colour: green charging / red low, by charge, or always white. */
+  trayBatteryColor: "auto" | "level" | "mono";
   splitStart: boolean; // the Start button in its own bubble
   startSeparator: boolean; // line between Start and the apps (when not split)
   splitTray: boolean; // tray icons + clock in their own bubble
@@ -105,6 +107,7 @@ export const DEFAULTS: Settings = {
   trayMovable: true,
   traySystem: {},
   trayBattery: "none",
+  trayBatteryColor: "auto",
   splitStart: false,
   startSeparator: true,
   splitTray: false,

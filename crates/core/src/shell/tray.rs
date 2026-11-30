@@ -9,7 +9,7 @@ use crate::shell::apps::bitmap_bgra;
 use crate::shell::taskbar::explorer_tray;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetMonitorInfoW, HGDIOBJ, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -59,6 +59,20 @@ struct NotifyIconData32 {
     balloon_icon: u32,
 }
 
+/// What `Shell_NotifyIconGetRect` sends (WM_COPYDATA, dwData 3): which icon, and which corner
+/// it wants back (1 top left, 2 bottom right) as the result's low / high words.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct IconIdentifier {
+    magic: u32,
+    message: u32,
+    cb_size: u32,
+    padding: u32,
+    hwnd: u32,
+    uid: u32,
+    guid: GUID,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct ShellTrayData {
@@ -78,6 +92,8 @@ struct Icon {
     hidden: bool,
     /// Straight RGBA, as decoded from the HICON.
     rgba: Option<Rgba>,
+    /// Where the dock showed it when it was last clicked (screen px): what `Shell_NotifyIconGetRect` answers.
+    rect: Option<RECT>,
 }
 
 #[derive(Clone)]
@@ -136,7 +152,7 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             let i = match pos {
                 Some(p) => &mut icons[p],
                 None if msg == NIM_ADD => {
-                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None });
+                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, rect: None });
                     icons.last_mut().unwrap()
                 }
                 None => return false,
@@ -167,8 +183,18 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
 unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if msg == WM_COPYDATA {
         let cds = unsafe { &*(lp.0 as *const COPYDATASTRUCT) };
-        // dwData 1 = Shell_NotifyIcon. Others (0 = SHAppBarMessage, 3 = icon position…)
-        // are only Explorer's business; it gets all of them below.
+        // dwData 3 = Shell_NotifyIconGetRect: apps (FortiClient, Electron's tray...) place their
+        // menu by it. Explorer would answer with where its own hidden taskbar has the icon, far
+        // from the dock: answer with where the dock showed it.
+        if cds.dwData == 3 && cds.cbData as usize >= size_of::<IconIdentifier>() {
+            let id = unsafe { std::ptr::read_unaligned(cds.lpData as *const IconIdentifier) };
+            if let Some(r) = icon_rect(&id) {
+                let (x, y) = if id.message == 2 { (r.right, r.bottom) } else { (r.left, r.top) };
+                return LRESULT(((x as u16 as u32) | ((y as u16 as u32) << 16)) as i32 as isize);
+            }
+        }
+        // dwData 1 = Shell_NotifyIcon. The rest (0 = SHAppBarMessage, 3 for an icon we never
+        // showed…) is only Explorer's business; it gets all of them below.
         if cds.dwData == 1 && cds.cbData as usize >= 8 + 24 {
             let mut data: ShellTrayData = unsafe { std::mem::zeroed() };
             let n = (cds.cbData as usize).min(size_of::<ShellTrayData>());
@@ -187,6 +213,17 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         return LRESULT(1);
     }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
+}
+
+/// The rect the dock last showed the icon at, for `Shell_NotifyIconGetRect`.
+fn icon_rect(id: &IconIdentifier) -> Option<RECT> {
+    let guid = (id.guid != GUID::zeroed()).then_some(id.guid);
+    let icons = ICONS.lock().ok()?;
+    let i = icons.iter().find(|i| match guid {
+        Some(g) => i.guid == Some(g),
+        None => i.guid.is_none() && i.hwnd == handle(id.hwnd) && i.uid == id.uid,
+    })?;
+    i.rect
 }
 
 /// Create our tray window and ask every app to (re)register its icons. Main thread only
@@ -357,14 +394,19 @@ pub enum Click {
     Double,
 }
 
-/// Forward a click to the app that owns the icon, the way Explorer would.
-pub fn tray_click(key: &str, button: Click) {
-    let icons = ICONS.lock().unwrap();
-    let Some(i) = icons.iter().find(|i| i.key() == key) else { return };
-    let hwnd = HWND(i.hwnd as _);
+/// Forward a click to the app that owns the icon, the way Explorer would. `at`: the icon's box on
+/// screen (physical px), which apps that ask `Shell_NotifyIconGetRect` get (None: around the pointer).
+pub fn tray_click(key: &str, button: Click, at: Option<RECT>) {
     let mut pt = POINT::default();
+    unsafe { _ = GetCursorPos(&mut pt) };
+    // Copied out, the lock let go: the app may ask for the rect (our window, on the main thread) meanwhile.
+    let (hwnd, version, uid, callback) = {
+        let mut icons = ICONS.lock().unwrap();
+        let Some(i) = icons.iter_mut().find(|i| i.key() == key) else { return };
+        i.rect = Some(at.unwrap_or(RECT { left: pt.x - 12, top: pt.y - 12, right: pt.x + 12, bottom: pt.y + 12 }));
+        (HWND(i.hwnd as _), i.version, i.uid, i.callback)
+    };
     unsafe {
-        _ = GetCursorPos(&mut pt);
         // Let the app bring its own window/menu to the front.
         let mut pid = 0;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
@@ -377,16 +419,16 @@ pub fn tray_click(key: &str, button: Click) {
     force_foreground(hwnd);
     let xy = (pt.x as u16 as usize) | ((pt.y as u16 as usize) << 16);
     let send = |msg: u32| {
-        let (w, l) = if i.version >= 4 {
-            (xy, (msg as usize & 0xffff) | ((i.uid as usize & 0xffff) << 16))
+        let (w, l) = if version >= 4 {
+            (xy, (msg as usize & 0xffff) | ((uid as usize & 0xffff) << 16))
         } else if msg == WM_CONTEXTMENU {
             // Old icons too: Epic (version 0) opens its menu on this, at the point in wParam
             // (with the uid there it opened at the screen's top left). Tried by hand.
             (xy, msg as usize)
         } else {
-            (i.uid as usize, msg as usize)
+            (uid as usize, msg as usize)
         };
-        unsafe { _ = PostMessageW(Some(hwnd), i.callback, WPARAM(w), LPARAM(l as isize)) };
+        unsafe { _ = PostMessageW(Some(hwnd), callback, WPARAM(w), LPARAM(l as isize)) };
     };
     match button {
         Click::Right => {
@@ -402,7 +444,7 @@ pub fn tray_click(key: &str, button: Click) {
         Click::Left => {
             send(WM_LBUTTONDOWN);
             send(WM_LBUTTONUP);
-            if i.version >= 4 {
+            if version >= 4 {
                 send(NIN_SELECT);
             }
         }
