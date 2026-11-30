@@ -63,6 +63,12 @@ impl Dock {
         if y < self.bar_y || y >= self.bar_y + self.bar_h {
             return None;
         }
+        // The first tray widget's box reaches back over the tray row's last slot (dock.rs
+        // `TRAY_WGAP`): that strip is the slot's.
+        let tx = self.tray_x + self.tray_dx;
+        if self.tray_w > 0.0 && x >= tx && x < tx + self.tray_w {
+            return None;
+        }
         (0..self.wbox.len()).find(|&i| {
             let (bx, bw) = self.wx(i);
             bw > 0.0 && x >= bx && x < bx + bw

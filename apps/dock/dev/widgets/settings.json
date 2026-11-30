@@ -16,6 +16,8 @@
     {"id":"weather-dev","type":"weather","place":"bubble","opts":{"place":{"name":"Madrid","admin":"Comunidad de Madrid","country":"ES","lat":40.4168,"lon":-3.7038}}},
     {"id":"system-dev","type":"system","place":"bubble","opts":{}},
     {"id":"sound-dev","type":"sound","place":"bubble","opts":{}},
-    {"id":"display-dev","type":"display","place":"bubble","opts":{}}
+    {"id":"display-dev","type":"display","place":"bubble","opts":{}},
+    {"id":"toggles-dev","type":"toggles","place":"bubble","opts":{}},
+    {"id":"agenda-dev","type":"agenda","place":"bubble","opts":{}}
   ]
 }

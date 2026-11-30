@@ -92,7 +92,7 @@ pub struct WidgetInstance {
 }
 
 /// Widget types the dock knows; instances of others are dropped on load.
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display"];
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "toggles", "agenda"];
 
 /// One of Windows' own tray icons. `click`: "flyout" (Windows' panel) | "settings" | "mute" /
 /// "micmute" / "mixer" / "outputs" (volume) | "none" | "custom" (runs `command`: a path, URL or URI).
@@ -164,6 +164,9 @@ pub struct Settings {
     pub tray_system: BTreeMap<String, SysIcon>,
     /// The battery icon's percentage: "none" | "inside" (digits in the battery) | "beside" (next to it).
     pub tray_battery: String,
+    /// The battery's level colour: "auto" (green charging, red when low, else white) | "level"
+    /// (green / amber / red by charge) | "mono" (always white).
+    pub tray_battery_color: String,
     /// The Start button in its own bubble.
     pub split_start: bool,
     /// Line between Start and the apps (when not split).
@@ -224,6 +227,7 @@ impl Default for Settings {
             tray_movable: true,
             tray_system: BTreeMap::new(),
             tray_battery: "none".into(),
+            tray_battery_color: "auto".into(),
             split_start: false,
             start_separator: true,
             split_tray: false,

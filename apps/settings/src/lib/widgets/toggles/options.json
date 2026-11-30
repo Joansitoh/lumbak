@@ -1,0 +1,5 @@
+{
+  "items": { "type": "list", "default": ["mic", "awake", "dark"], "of": "string" },
+  "onlyActive": { "type": "list", "default": [], "of": "string" },
+  "screen": { "type": "bool", "default": true }
+}

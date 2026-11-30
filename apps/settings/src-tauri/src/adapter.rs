@@ -6,7 +6,7 @@ use lumbak_core::media::{levels, now_playing, volume};
 use lumbak_core::secrets;
 use lumbak_core::update::{self, Update};
 use lumbak_core::shell::{apps, autostart};
-use lumbak_core::sources::{ai, system, weather};
+use lumbak_core::sources::{agenda, ai, system, weather};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Emitter, Manager, Webview};
 
@@ -47,6 +47,39 @@ pub fn secret_set(key: String, value: Option<String>) -> Result<(), String> {
 #[tauri::command]
 pub fn secret_has(key: String) -> bool {
     secrets::secret_has(key)
+}
+
+/// The agenda widget's "Check": its calendars read now (today and tomorrow, as the dock asks).
+#[tauri::command]
+pub async fn agenda_test(sources: Vec<String>, client: String, tenant: String) -> agenda::Agenda {
+    spawn_blocking(move || {
+        let now = agenda::now();
+        let today = agenda::Tz::local().map_or(now - now.rem_euclid(86_400), |z| z.day_start(now));
+        agenda::agenda(&sources, today, today + 2 * 86_400, &client, &tenant)
+    })
+    .await
+    .unwrap_or_default()
+}
+/// Start a Microsoft 365 sign-in: the code to show. A thread waits for the user to finish and
+/// saves the sign-in (Settings watches `secret_has("agenda_graph")`).
+#[tauri::command]
+pub async fn agenda_graph_start(client: String, tenant: String) -> Result<agenda::DeviceCode, String> {
+    let (c, t) = (client.clone(), tenant.clone());
+    let dc = spawn_blocking(move || agenda::graph_device_start(&c, &t)).await.map_err(|e| e.to_string())??;
+    let wait = dc.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = agenda::graph_device_wait(&client, &tenant, &wait) {
+            eprintln!("agenda: Microsoft 365 sign-in: {e}");
+        }
+    });
+    Ok(dc)
+}
+/// Open a web page in the browser (https only).
+#[tauri::command]
+pub fn open_link(url: String) {
+    if url.starts_with("https://") {
+        apps::launch(url);
+    }
 }
 
 #[tauri::command]

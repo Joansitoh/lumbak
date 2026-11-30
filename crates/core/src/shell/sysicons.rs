@@ -97,38 +97,49 @@ fn rrect(x: f32, y: f32, (l, t, r, b): (f32, f32, f32, f32), rad: f32) -> bool {
     x >= l && x <= r && y >= t && y <= b && (x - cx).hypot(y - cy) <= rad
 }
 
-/// 3x5 digits, a row per 3 bits.
-const DIGITS: [[u8; 5]; 10] = [
-    [7, 5, 5, 5, 7],
-    [2, 6, 2, 2, 7],
-    [7, 1, 7, 4, 7],
-    [7, 1, 7, 1, 7],
-    [5, 5, 7, 1, 1],
-    [7, 4, 7, 1, 7],
-    [7, 4, 7, 5, 7],
-    [7, 1, 1, 1, 1],
-    [7, 5, 7, 1, 7],
-    [7, 5, 7, 1, 7],
-];
-
-/// Whether (x, y) is on one of `text`'s digits, drawn with its top left at (ox, oy), `k` px a dot.
-fn digits(text: &str, x: f32, y: f32, ox: f32, oy: f32, k: f32) -> bool {
-    let (dx, dy) = ((x - ox) / k, (y - oy) / k);
-    if dy < 0.0 || dy >= 5.0 || dx < 0.0 {
-        return false;
+/// The level's colour. `color`: 0 status (green charging, red at 20 % or less, else white),
+/// 1 by level (green, amber under 50 %, red at 20 % or less), 2 always white.
+fn level_color(pct: u8, plugged: bool, color: u8) -> [u8; 3] {
+    const GREEN: [u8; 3] = [111, 224, 127];
+    const AMBER: [u8; 3] = [255, 196, 64];
+    const RED: [u8; 3] = [255, 90, 90];
+    match color {
+        2 => WHITE,
+        1 if plugged || pct >= 50 => GREEN,
+        1 if pct > 20 => AMBER,
+        _ if plugged => GREEN,
+        _ if pct <= 20 => RED,
+        _ => WHITE,
     }
-    let (i, cx) = ((dx / 4.0) as usize, dx % 4.0);
-    if cx >= 3.0 {
-        return false;
-    }
-    let Some(d) = text.chars().nth(i).and_then(|c| c.to_digit(10)) else { return false };
-    DIGITS[d as usize][dy as usize] >> (2 - cx as usize) & 1 == 1
 }
 
-/// `mode`: 0 the battery alone, 1 the percentage inside it, 2 beside it.
-pub fn battery_icon(pct: u8, plugged: bool, mode: u8) -> Rgba {
-    crop(battery_full(pct, plugged, mode), 5, 27)
+/// The battery. `inside`: a solid body (the level bright, the rest dim) for the dock to write the
+/// percentage on in dark text (tray.slint), [`INSIDE_TEXT`] gives where; else an outline with the
+/// level in it. The percentage itself is text the dock draws, not pixels: legible at any size.
+/// `color` as [`level_color`].
+pub fn battery_icon(pct: u8, plugged: bool, inside: bool, color: u8) -> Rgba {
+    let fill = level_color(pct, plugged, color);
+    if inside {
+        // 30 wide: no transparent column for the dock to trim, so INSIDE_TEXT stays true.
+        let lvl = 0.5 + 26.0 * pct.max(6) as f32 / 100.0;
+        return crop(
+            paint(30, move |x, y| {
+                if rrect(x, y, (0.5, 7.0, 26.5, 25.0), 4.0) {
+                    return Some(if x <= lvl { (fill, 1.0) } else { (WHITE, 0.4) });
+                }
+                (x >= 27.5 && x <= 29.5 && y >= 12.5 && y <= 19.5).then_some((WHITE, if pct >= 99 { 0.95 } else { 0.4 }))
+            }),
+            5,
+            27,
+        );
+    }
+    let bw = 18.0 * pct.max(4) as f32 / 100.0;
+    crop(paint(N, move |x, y| battery_shape(x, y, bw, fill)), 5, 27)
 }
+
+/// Where the inside battery's body is, as fractions of its icon (left, top, width, height): the
+/// box the dock centres the percentage in.
+pub const INSIDE_TEXT: (f32, f32, f32, f32) = (0.5 / 30.0, 2.0 / 22.0, 26.0 / 30.0, 18.0 / 22.0);
 
 /// Rows `t..b` of `i`: the battery is 14 rows in a 32 tall canvas, so it shows tiny at the tray's icon height.
 fn crop(i: Rgba, t: usize, b: usize) -> Rgba {
@@ -136,40 +147,13 @@ fn crop(i: Rgba, t: usize, b: usize) -> Rgba {
     Rgba { w: i.w, h: (b - t) as u32, px: Arc::new(i.px[t * w * 4..b * w * 4].to_vec()) }
 }
 
-fn battery_full(pct: u8, plugged: bool, mode: u8) -> Rgba {
-    let fill = if plugged { [111, 224, 127] } else if pct <= 20 { [255, 90, 90] } else { WHITE };
-    let text = if mode == 0 { String::new() } else { pct.min(99).to_string() };
-    let bw = 18.0 * pct.max(4) as f32 / 100.0;
-    if mode == 2 {
-        // The digits at 2 px a dot, 8 px per digit, after the battery; "100" in full.
-        let text = pct.to_string();
-        let w = N + 3 + text.len() * 8 - 2;
-        return paint(w, move |x, y| {
-            if x < N as f32 {
-                return battery_shape(x, y, bw, fill, false);
-            }
-            digits(&text, x, y, N as f32 + 3.0, 11.0, 2.0).then_some((WHITE, 0.95))
-        });
-    }
-    paint(N, move |x, y| {
-        if mode == 1 {
-            // Digits over a dimmed level (two digits of 6 px, 2 apart, centred in the body).
-            let w = text.len() as f32 * 8.0 - 2.0;
-            if digits(&text, x, y, 15.0 - w / 2.0 + 0.5, 11.0, 2.0) {
-                return Some((WHITE, 1.0));
-            }
-        }
-        battery_shape(x, y, bw, fill, mode == 1)
-    })
-}
-
-fn battery_shape(x: f32, y: f32, bw: f32, fill: [u8; 3], dim: bool) -> Option<([u8; 3], f32)> {
+fn battery_shape(x: f32, y: f32, bw: f32, fill: [u8; 3]) -> Option<([u8; 3], f32)> {
     let body = rrect(x, y, (2.5, 9.0, 27.0, 23.0), 3.0);
     let hole = rrect(x, y, (4.5, 11.0, 25.0, 21.0), 1.5);
     if (body && !hole) || (x >= 27.5 && x <= 29.5 && y >= 13.5 && y <= 18.5) {
         return Some((WHITE, 0.95));
     }
-    (x >= 5.0 && x <= 5.0 + bw && y >= 12.0 && y <= 20.0).then_some((fill, if dim { 0.35 } else { 1.0 }))
+    (x >= 5.0 && x <= 5.0 + bw && y >= 12.0 && y <= 20.0).then_some((fill, 1.0))
 }
 
 pub fn net_icon(n: Net) -> Rgba {
@@ -202,22 +186,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn battery_widths() {
-        assert_eq!(battery_icon(80, false, 0).w, 32);
-        assert_eq!(battery_icon(80, false, 1).w, 32);
-        assert_eq!(battery_icon(80, false, 2).w, 32 + 3 + 14);
-        assert_eq!(battery_icon(100, false, 2).w, 32 + 3 + 22);
-        // The percentage inside is drawn: more lit pixels than the battery alone.
-        let lit = |i: Rgba| i.px.chunks(4).filter(|p| p[3] > 128 && p[1] == 255 && p[0] == 255).count();
-        assert!(lit(battery_icon(50, false, 1)) > lit(battery_icon(50, false, 0)) - 40);
+    fn battery_sizes() {
+        let (o, i) = (battery_icon(80, false, false, 0), battery_icon(80, false, true, 0));
+        assert_eq!((o.w, o.h), (32, 22));
+        assert_eq!((i.w, i.h), (30, 22));
+        // The inside body has no transparent column at either side (the dock trims those).
+        let lit = |x: usize| (0..22).any(|y| i.px[(y * 30 + x) * 4 + 3] > 12);
+        assert!(lit(0) && lit(29));
+    }
+
+    #[test]
+    fn colors() {
+        assert_eq!(level_color(80, false, 0), WHITE);
+        assert_eq!(level_color(15, false, 0), [255, 90, 90]);
+        assert_eq!(level_color(15, true, 0), [111, 224, 127]);
+        assert_eq!(level_color(35, false, 1), [255, 196, 64]);
+        assert_eq!(level_color(60, false, 1), [111, 224, 127]);
+        assert_eq!(level_color(10, true, 2), WHITE);
     }
 
     #[test]
     #[ignore]
     fn ascii() {
-        for mode in [1u8, 2] {
-            let i = battery_icon(87, false, mode);
-            for y in 0..32usize {
+        for inside in [false, true] {
+            let i = battery_icon(87, false, inside, 0);
+            for y in 0..i.h as usize {
                 println!("{}", (0..i.w as usize).map(|x| if i.px[(y * i.w as usize + x) * 4 + 3] > 100 { '#' } else { '.' }).collect::<String>());
             }
         }

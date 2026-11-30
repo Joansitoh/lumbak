@@ -11,7 +11,7 @@ use super::util::{capitalize, hex_rgb};
 use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::ui::WData;
-use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::settings::{Place, Settings, WidgetInstance};
 use serde_json::Value;
 use std::ffi::c_void;
 use std::sync::LazyLock;
@@ -163,6 +163,8 @@ pub struct Clock {
     /// Null-terminated locale name.
     loc: Vec<u16>,
     icon: f32,
+    /// The pill's padding on each side: 10, 6 in the tray (as the tray icons' own buttons).
+    pad: f32,
     /// The pointer is over the card / the popover: the popover is (about to be) open.
     card_hot: bool,
     pop_hot: bool,
@@ -195,6 +197,7 @@ impl Default for Clock {
             hover: Hover::parse(&OPTS.read(&Value::Null).obj("hover")),
             loc: Vec::new(),
             icon: 0.0,
+            pad: 10.0,
             card_hot: false,
             pop_hot: false,
             time: String::new(),
@@ -243,6 +246,7 @@ impl Widget for Clock {
         self.hover = Hover::parse(&o.obj("hover"));
         self.loc = locale(&s.lang);
         self.icon = super::scale(s);
+        self.pad = if inst.place == Place::Tray { 6.0 } else { 10.0 };
         self.tick();
     }
 
@@ -457,8 +461,8 @@ impl Clock {
             }
             _ => (String::new(), 0.0),
         };
-        // Pill padding 10 + main column [+ gap 12 + divider 1 + padding 12 + second column] + 10.
-        let w = 20.0 + main_w + if sec_w > 0.0 { 25.0 + sec_w } else { 0.0 };
+        // Pill padding + main column [+ gap 12 + divider 1 + padding 12 + second column] + padding.
+        let w = 2.0 * self.pad + main_w + if sec_w > 0.0 { 25.0 + sec_w } else { 0.0 };
         let show = match self.show {
             Show::Time => 0.0,
             Show::Both => 1.0,
@@ -469,7 +473,7 @@ impl Clock {
             Layout::StackUp => 1.0,
             Layout::Inline => 2.0,
         };
-        let n = [show, main_w, sec_w, tf, df, layout, self.align, wt as f32, self.highlight as u8 as f32, tw, dw];
+        let n = [show, main_w, sec_w, tf, df, layout, self.align, wt as f32, self.highlight as u8 as f32, tw, dw, self.pad];
         self.view = Some(data(w, &[&self.shown, &date, &label, &self.time2], &n));
     }
 }

@@ -4,7 +4,7 @@
 //   card: s = [time as drawn, date, zone label, zone time]
 //         n = [show (0 time, 1 both, 2 date), main column w, second column w (0: none), time px,
 //              date px, layout (0 date below, 1 date above, 2 one line), align (0 right, 1 left,
-//              2 center), time weight, hover pill (0/1), time w, date w]
+//              2 center), time weight, hover pill (0/1), time w, date w, pill padding (10, 6 in the tray)]
 //   pop:  s = [month title, 7 weekday heads, date line, time, week / day info, progress text,
 //              6 week numbers, 5 × (zone label, zone time)]
 //         n = [scale k, y of: date line, time, calendar, zones, info, progress (-1: absent),
@@ -31,6 +31,7 @@ export component ClockView inherits Rectangle {
     property <int> weight: d.n[7];
     property <length> tw: d.n[9] * 1px;
     property <length> dw: d.n[10] * 1px;
+    property <length> pad: d.n[11] * 1px;
     property <bool> inl: show == 1 && layout == 2;
     property <bool> two: show == 1 && layout != 2;
     property <bool> up: two && layout == 1;
@@ -40,7 +41,7 @@ export component ClockView inherits Rectangle {
     property <length> ld: df * 1.25;
     property <length> main-y: (root.height - (two ? lt + ld : lt)) / 2;
     property <length> sec-y: (root.height - lt - ld) / 2;
-    property <length> sec-x: 10px + main-w + 12px;
+    property <length> sec-x: pad + main-w + 12px;
     // The pill, inset from the bar's edges so the hover doesn't touch them.
     if !button: Rectangle {
         y: 6px;
@@ -58,7 +59,7 @@ export component ClockView inherits Rectangle {
     }
     // Main column: the time (or the date in its place), the date over / under it or beside it.
     Text {
-        x: 10px;
+        x: pad;
         y: main-y + (up ? ld : 0px);
         width: inl ? tw : main-w;
         height: lt;
@@ -70,7 +71,7 @@ export component ClockView inherits Rectangle {
         vertical-alignment: center;
     }
     if show == 1: Text {
-        x: inl ? 10px + tw + 6px : 10px;
+        x: inl ? pad + tw + 6px : pad;
         y: inl ? main-y : main-y + (up ? 0px : lt);
         width: inl ? dw : main-w;
         height: inl ? lt : ld;
