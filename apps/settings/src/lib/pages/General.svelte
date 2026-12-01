@@ -7,7 +7,8 @@
   import { cfg, checkUpdates, upd } from "./state.svelte";
   import Backup from "./Backup.svelte";
 
-  // Read from the registry, not the config: the real state of the Run value. Debug builds can't set it.
+  // Read from the registry, not the config: the real state of the Run value (and Windows' Startup
+  // apps switch for it). Debug builds can't set it.
   const dev = import.meta.env.DEV;
   let auto = $state(false);
   invoke<boolean>("autostart_get").then((v) => (auto = v));

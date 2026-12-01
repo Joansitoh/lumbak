@@ -50,8 +50,13 @@
 !macroend
 
 ; Tauri deletes the autostart value and its own app data dirs; settings.json/state.json live in
-; %APPDATA%\lumbak.
+; %APPDATA%\lumbak. The "at log on" task is ours (crates/core/src/shell/autostart.rs, same name).
 !macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    ReadEnvStr $0 USERNAME
+    nsExec::Exec 'schtasks /delete /tn "lumbak ($0)" /f'
+    Pop $0
+  ${EndIf}
   ; Tauri only deletes shortcuts that point at its main binary; older ones pointed at lumbak.exe.
   ${If} $UpdateMode <> 1
     Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"

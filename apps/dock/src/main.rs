@@ -6,6 +6,8 @@
 //!                        nothing restored on exit (run it next to the installed lumbak)
 //!   --restore-taskbar    give the taskbar back (after a crash / kill) and exit
 //!   --autostart          started by Windows: wait for Explorer first
+//!   --logon              ...by the "at log on" task (crates/core/src/shell/autostart.rs): only
+//!                        with Start with Windows still on
 //!   --lift <px>          sit this many logical px away from the screen edge
 //!   --sweep-after <s> --sweep-secs <s>   synthetic hover, for measuring the magnifier
 //!   --quit-after <s>     exit by itself
@@ -50,6 +52,11 @@ fn main() {
         return;
     }
     let shell = !has("--dev-overlay");
+    let exe = std::env::current_exe().unwrap_or_default();
+    // The task outlives a switch turned off elsewhere (Startup apps, the installer's box).
+    if has("--logon") && !autostart::logon_allowed(&exe) {
+        return;
+    }
     // Held (leaked) until the process exits.
     if shell && unsafe { CreateMutexW(None, false, windows::core::w!(r"Local\lumbak-dock")).is_ok() && GetLastError() == ERROR_ALREADY_EXISTS } {
         if !has("--autostart") {
@@ -76,6 +83,12 @@ fn main() {
         }
         // Taskbar first: auto-hide frees its strip, then the docks claim their own.
         taskbar::hide();
+        // The fast start at sign-in (installs that only wrote the Run value). Once, later: not in
+        // the way of the first frames, at sign-in least of all.
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            autostart::ensure_task(&exe);
+        });
     }
     let app = app::App::new(app::Args {
         shell,

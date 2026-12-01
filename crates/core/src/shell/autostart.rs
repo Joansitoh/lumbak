@@ -1,17 +1,31 @@
-//! "Run at Windows startup": a value under HKCU\...\Run pointing at the dock's exe with `--autostart`.
-//! Per-user, no admin. The NSIS uninstaller deletes the same value (windows/hooks.nsi).
+//! "Run at Windows startup", per-user, no admin. Two parts:
+//! - The value under HKCU\...\Run ("<dock exe>" --autostart) is the switch: Windows' Startup apps
+//!   page and Task Manager list it and can turn it off (StartupApproved), the installer writes it,
+//!   the uninstaller deletes it. It's also the fallback start.
+//! - A scheduled task "at log on" for this user ("<dock exe>" --autostart --logon) is the fast
+//!   start. Explorer starts Run apps late: after the desktop settles, one after another, often
+//!   10-30 s in. The task starts us with the session; the Run start then finds us running and exits.
+//!   The task obeys the switch: with the value gone or turned off it removes itself and exits.
+//!
+//! The task goes through schtasks.exe (in the box, the same as the Task Scheduler UI), always off
+//! the UI thread. The NSIS uninstaller deletes both (installer/hooks.nsi).
 
-use std::{thread, time::Duration};
+use std::process::{Command, Output, Stdio};
+use std::{path::Path, thread, time::Duration};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 use windows::core::HSTRING;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+/// Startup apps / Task Manager's switch for each Run value: first byte odd = turned off.
+const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const NAME: &str = "lumbak";
+/// The task's arguments; `--logon` tells the dock it came from the task.
+const TASK_ARGS: &str = "--autostart --logon";
 
-fn cmd_for(exe: &std::path::Path) -> String {
+fn cmd_for(exe: &Path) -> String {
     format!("\"{}\" --autostart", exe.display())
 }
 
@@ -38,34 +52,144 @@ fn del_at(key: &str, name: &str) -> windows::core::Result<()> {
     if e == ERROR_FILE_NOT_FOUND { Ok(()) } else { e.ok() }
 }
 
-/// What the registry says, not a cached flag: false if the value is gone or points at another exe.
-pub fn autostart_get(exe: &std::path::Path) -> bool {
-    get_at(RUN, NAME).is_some_and(|v| v == cmd_for(exe))
+/// Turned off in Windows' Startup apps (or Task Manager): the value stays, flagged.
+fn turned_off() -> bool {
+    let (key, name) = (HSTRING::from(APPROVED), HSTRING::from(NAME));
+    let mut buf = [0u8; 16];
+    let mut bytes = buf.len() as u32;
+    let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_BINARY, None, Some(buf.as_mut_ptr().cast()), Some(&mut bytes)).is_ok() };
+    ok && bytes > 0 && buf[0] & 1 == 1
+}
+
+/// What the registry says, not a cached flag: false if the value is gone, points at another exe or
+/// is turned off in Windows' Startup apps.
+pub fn autostart_get(exe: &Path) -> bool {
+    get_at(RUN, NAME).is_some_and(|v| v == cmd_for(exe)) && !turned_off()
 }
 
 /// Debug builds refuse: the dev exe path would be registered and vanish on the next clean.
-/// `exe` is the dock (the Settings process sets it, not for itself).
-pub fn autostart_set(exe: &std::path::Path, enabled: bool) -> Result<(), String> {
+/// `exe` is the dock (the Settings process sets it, not for itself). Runs schtasks: not on a UI thread.
+pub fn autostart_set(exe: &Path, enabled: bool) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("only in the installed app".into());
     }
-    let r = if enabled {
-        set_at(RUN, NAME, &cmd_for(exe))
+    if enabled {
+        set_at(RUN, NAME, &cmd_for(exe)).map_err(|e| e.to_string())?;
+        // Turned off in Startup apps earlier: on again (no flag = on).
+        _ = del_at(APPROVED, NAME);
+        // Without the task the Run value still starts us, only later.
+        task_create(exe);
     } else {
-        del_at(RUN, NAME)
-    };
-    r.map_err(|e| e.to_string())
+        del_at(RUN, NAME).map_err(|e| e.to_string())?;
+        task_delete();
+    }
+    Ok(())
 }
 
-/// `--autostart` fires while the shell is still coming up: hiding a taskbar that doesn't exist yet
-/// would do nothing. Wait (max 15 s) for Explorer's, without hammering it.
+/// The dock at startup (off the UI thread): with the switch on, make sure the fast start is there
+/// and points at this exe (installs that only wrote the Run value, an install that moved).
+pub fn ensure_task(exe: &Path) {
+    if autostart_get(exe) && !task_points_at(exe) {
+        task_create(exe);
+    }
+}
+
+/// Started by the task (`--logon`): go on only with the switch on. Off, the task removes itself.
+pub fn logon_allowed(exe: &Path) -> bool {
+    let on = autostart_get(exe);
+    if !on {
+        task_delete();
+    }
+    on
+}
+
+/// `--autostart` fires while the shell is still coming up (the task's start even before Explorer
+/// has a taskbar): hiding a taskbar that doesn't exist yet would do nothing. Wait for Explorer's
+/// (max 60 s, a slow sign-in), checking every 100 ms (one FindWindow).
 pub fn wait_for_shell() {
-    for _ in 0..60 {
+    for _ in 0..600 {
         if crate::shell::taskbar::explorer_tray().is_some() {
             return;
         }
-        thread::sleep(Duration::from_millis(250));
+        thread::sleep(Duration::from_millis(100));
     }
+}
+
+/* ---------------- the scheduled task ---------------- */
+
+/// Task names are machine-wide: one per user.
+fn task_name() -> String {
+    format!("lumbak ({})", std::env::var("USERNAME").unwrap_or_default())
+}
+
+/// DOMAIN\user (AzureAD\name on Entra accounts): the task's trigger and principal. Naming the user
+/// is what lets a non-admin register a logon task (for any user it needs admin).
+fn user_id() -> String {
+    let v = |k: &str| std::env::var(k).unwrap_or_default();
+    format!("{}\\{}", v("USERDOMAIN"), v("USERNAME"))
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// Priority 4: normal. The default (7) is below normal, with low I/O and memory priority too, for
+/// the dock's whole life. No time limit (the default stops it after 3 days), battery doesn't matter.
+fn task_xml(exe: &Path, user: &str) -> String {
+    let (exe, user) = (xml_escape(&exe.display().to_string()), xml_escape(user));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Starts lumbak with your session. Settings › General › Start with Windows.</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>"{exe}"</Command><Arguments>{TASK_ARGS}</Arguments></Exec></Actions>
+</Task>
+"#
+    )
+}
+
+fn schtasks(args: &[&str]) -> Option<Output> {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    let sys = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
+    Command::new(sys.join(r"System32\schtasks.exe"))
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .output()
+        .ok()
+}
+
+/// The task is there and starts this exe. Its XML comes back in the console's code page: a path
+/// with non-ASCII letters may not match, and then the task is only written again (harmless).
+fn task_points_at(exe: &Path) -> bool {
+    let Some(o) = schtasks(&["/query", "/tn", &task_name(), "/xml"]).filter(|o| o.status.success()) else { return false };
+    let xml = String::from_utf8_lossy(&o.stdout);
+    xml.contains(&xml_escape(&exe.display().to_string())) && xml.contains(TASK_ARGS) && xml.contains("<Priority>4</Priority>")
+}
+
+/// schtasks takes the XML from a file, UTF-16 with a BOM.
+fn task_create(exe: &Path) {
+    let file = std::env::temp_dir().join(format!("lumbak-task-{}.xml", std::process::id()));
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(task_xml(exe, &user_id()).encode_utf16().flat_map(u16::to_le_bytes));
+    if std::fs::write(&file, bytes).is_ok() {
+        _ = schtasks(&["/create", "/tn", &task_name(), "/xml", &file.display().to_string(), "/f"]);
+    }
+    _ = std::fs::remove_file(&file);
+}
+
+fn task_delete() {
+    _ = schtasks(&["/delete", "/tn", &task_name(), "/f"]);
 }
 
 #[cfg(test)]
@@ -74,7 +198,16 @@ mod tests {
 
     #[test]
     fn command_is_quoted_with_flag() {
-        assert_eq!(cmd_for(std::path::Path::new(r"C:\Program Files\lumbak\lumbak.exe")), r#""C:\Program Files\lumbak\lumbak.exe" --autostart"#);
+        assert_eq!(cmd_for(Path::new(r"C:\Program Files\lumbak\lumbak.exe")), r#""C:\Program Files\lumbak\lumbak.exe" --autostart"#);
+    }
+
+    #[test]
+    fn task_xml_names_the_user_and_exe() {
+        let x = task_xml(Path::new(r"C:\a&b\lumbak.exe"), r"AzureAD\Joan");
+        assert!(x.contains(r#"<Command>"C:\a&amp;b\lumbak.exe"</Command>"#));
+        assert_eq!(x.matches(r"<UserId>AzureAD\Joan</UserId>").count(), 2);
+        assert!(x.contains("<Arguments>--autostart --logon</Arguments>"));
+        assert!(x.contains("<Priority>4</Priority>"));
     }
 
     #[test]
