@@ -615,8 +615,9 @@ mod tests {
         assert!(o.flag("wheel") && o.str("text") == "none");
         assert_eq!(o.num("wheelStep"), 2.0);
         let h = o.obj("hover");
-        assert!(h.flag("head") && h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue") && h.flag("wheel"));
-        assert!(!h.flag("mic"));
+        assert!(h.flag("head") && h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue"));
+        // Off out of the box: the wheel over the panel (the icon's, above, stays on).
+        assert!(!h.flag("mic") && !h.flag("wheel"));
         assert_eq!((h.num("appsMax"), h.num("wheelStep"), h.num("appsRows")), (0.0, 2.0, 4.0));
     }
 
