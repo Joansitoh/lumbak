@@ -1370,9 +1370,15 @@ impl Tray {
             }
             // Windows' "Add a device" (what Settings' Bluetooth & devices > Add device opens).
             "add" => open("ms-settings-connectabledevices:devicediscovery"),
-            // The notification center; a second click closes it (the press already did: nothing to open).
+            // The notification center; a second click closes it. The press doesn't (the bar never
+            // takes the focus, so it keeps it): Escape, which it takes as Windows' own close.
             _ if s == System::Notifications => {
-                if !self.nc_open {
+                if notification_center_open() {
+                    unsafe {
+                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+                    }
+                } else if !self.nc_open {
                     open(s.flyout());
                 }
             }
