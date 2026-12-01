@@ -13,5 +13,5 @@ target/
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# promo video sources: local only (licensed music and images); the render is docs/media/promo.mp4
+# promo video sources: local only (licensed music and images)
 /assets/promo/
