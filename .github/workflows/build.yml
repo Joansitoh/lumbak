@@ -1,13 +1,29 @@
-# Builds the Windows installer on every push and pull request to main. Every push to main also
-# publishes it as a nightly: a GitHub pre-release `v<version>`. An official release is a nightly
-# whose "Set as a pre-release" box a maintainer unticks on GitHub (see crates/core/src/update.rs).
+# Builds the Windows installer on every push and pull request to main that changes the app. Every
+# such push to main also publishes it as a nightly: a GitHub pre-release `v<version>`. An official
+# release is a nightly whose "Set as a pre-release" box a maintainer unticks on GitHub (see
+# crates/core/src/update.rs).
 name: Build installer
 
+# Not for changes that can't alter the installer (docs, pictures, editor and assistant settings): a
+# nightly of the same binaries would only offer everyone an update with nothing in it. A push that
+# touches anything else as well still builds.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".vscode/**"
+      - ".claude/**"
+      - ".gitignore"
   pull_request:
     branches: [main]
+    paths-ignore: # the same list
+      - "**/*.md"
+      - "docs/**"
+      - ".vscode/**"
+      - ".claude/**"
+      - ".gitignore"
   workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the run in progress.
