@@ -1,22 +1,70 @@
 // Registry of widget types. Each type lives in its own folder and is listed here once.
+//
+// A broken widget must never take Settings down with it, so each type is loaded on its own
+// (`loadWidgets`, before the page mounts): one that throws while loading (a bug at import time,
+// an import cycle) ends up in `loadErrors` and the others load. Nothing here imports a widget
+// statically, so no widget is evaluated as part of `$lib/settings` / `$lib/pages/state.svelte`.
+// What a loaded widget throws while rendering is fenced by `WidgetSafe` (pages/), and options that
+// fail to migrate by `parseSettings`.
 import type { WidgetDef, WidgetInstance } from "./types";
-import { ai } from "./ai";
-import { clock } from "./clock";
-import { media } from "./media";
-import { weather } from "./weather";
-import { system } from "./system";
-import { sound } from "./sound";
-import { display } from "./display";
-import { toggles } from "./toggles";
-import { agenda } from "./agenda";
 
-export const WIDGET_TYPES: WidgetDef[] = [ai, clock, media, weather, system, sound, display, toggles, agenda];
+/** Every type, in the gallery's order. */
+const LOADERS: Record<string, () => Promise<Record<string, unknown>>> = {
+  ai: () => import("./ai"),
+  clock: () => import("./clock"),
+  media: () => import("./media"),
+  weather: () => import("./weather"),
+  system: () => import("./system"),
+  sound: () => import("./sound"),
+  display: () => import("./display"),
+  toggles: () => import("./toggles"),
+  agenda: () => import("./agenda"),
+};
+
+/** The types that loaded (filled by `loadWidgets`). */
+export const WIDGET_TYPES: WidgetDef[] = [];
+
+/** Types that failed to load, with why. Filled before the page mounts. */
+export const loadErrors: Record<string, string> = {};
+/** Widgets (by id) whose options threw while migrating; they're kept as they were. */
+export const optionErrors: Record<string, string> = {};
+
+/** A widget's error for the UI: its type's, its own, or "unknown type" (from a newer lumbak). */
+export const widgetError = (w: WidgetInstance): string | undefined =>
+  loadErrors[w.type] ?? optionErrors[w.id] ?? (widgetDef(w.type) ? undefined : `unknown widget type "${w.type}"`);
+
+export const errorText = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
+let loading: Promise<void> | undefined;
+
+/** Load every type, each on its own. Never rejects; call it before reading settings. */
+export function loadWidgets(): Promise<void> {
+  const types = Object.keys(LOADERS);
+  loading ??= Promise.allSettled(
+    types.map(async (type) => {
+      const m = await LOADERS[type]();
+      const def = Object.values(m).find((v) => !!v && typeof v === "object" && (v as WidgetDef).type === type);
+      if (!def) throw new Error(`./${type} exports no widget "${type}"`);
+      return def as WidgetDef;
+    }),
+  ).then((rs) =>
+    rs.forEach((r, i) => {
+      if (r.status === "fulfilled") WIDGET_TYPES.push(r.value);
+      else {
+        loadErrors[types[i]] = errorText(r.reason);
+        console.error(`widget ${types[i]} failed to load`, r.reason);
+      }
+    }),
+  );
+  return loading;
+}
 
 export const widgetDef = (type: string) => WIDGET_TYPES.find((d) => d.type === type);
 
+/** Without its type loaded (yet: the defaults Settings starts from) its options start empty;
+ *  `parseSettings` fills them in once it is. */
 export function newWidget(type: string): WidgetInstance {
-  const def = widgetDef(type)!;
-  return { id: `${type}-${Date.now().toString(36)}`, type, place: "bubble", opts: def.defaults() };
+  return { id: `${type}-${Date.now().toString(36)}`, type, place: "bubble", opts: widgetDef(type)?.defaults() ?? {} };
 }
 
 /* ---- Cards: bubble widgets with the same `group` share one glass card, in list order. ---- */

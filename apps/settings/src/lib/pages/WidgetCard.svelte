@@ -1,10 +1,12 @@
 <script lang="ts">
   // A widget in the list: drag handle, name, live preview; clicking it opens its editor.
   import { t } from "$lib/i18n.svelte";
-  import { widgetDef } from "$lib/widgets";
+  import { widgetDef, widgetError } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
+  import { trayIcon } from "./state.svelte";
+  import WidgetSafe from "./WidgetSafe.svelte";
 
   let {
     w,
@@ -24,54 +26,58 @@
   } = $props();
 
   const def = $derived(widgetDef(w.type));
+  // Its type didn't load, or its options didn't migrate: listed all the same, with the error (the
+  // editor shows it and can remove it), never left out.
+  const err = $derived(widgetError(w));
   const PREVIEW_ICON = 26;
+  const WARN = `<svg viewBox="0 0 24 24" fill="none" stroke="#e5534b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>`;
 </script>
 
-{#if def}
-  <div class="card" class:dragging style:translate="0 {dy}px">
-    <div class="head">
-      <button
-        class="grip"
-        aria-label={t("app.widgets.reorder")}
-        title={t("app.widgets.reorder")}
-        onpointerdown={ongrab}
-        onkeydown={(e) => {
-          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            e.preventDefault();
-            onkeymove(e.key === "ArrowUp" ? -1 : 1);
-          }
-        }}
-      >
-        <Icon name="grip" />
-      </button>
+<div class="card" class:dragging style:translate="0 {dy}px">
+  <div class="head">
+    <button
+      class="grip"
+      aria-label={t("app.widgets.reorder")}
+      title={t("app.widgets.reorder")}
+      onpointerdown={ongrab}
+      onkeydown={(e) => {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          onkeymove(e.key === "ArrowUp" ? -1 : 1);
+        }
+      }}
+    >
+      <Icon name="grip" />
+    </button>
 
-      <button class="title" onclick={onopen}>
-        <span class="icon">{@html def.icon}</span>
-        <span class="text">
-          <b>{t(def.nameKey)}</b>
-          <small>{t(def.descKey)}</small>
-        </span>
-      </button>
+    <button class="title" onclick={onopen}>
+      <span class="icon">{@html def && !err ? def.icon : WARN}</span>
+      <span class="text">
+        <b>{def ? t(def.nameKey) : w.type}</b>
+        <small class:bad={err} title={err}>{err || !def ? t("app.widgets.failed") : t(def.descKey)}</small>
+      </span>
+    </button>
 
-      <!-- Live preview on a glass-like pill, the way the dock would show it. -->
+    <!-- Live preview on a glass-like pill, the way the dock would show it. -->
+    {#if def && !err}
       <div class="preview" style:--i="{PREVIEW_ICON}px">
         <Fit>
-          <svelte:boundary>
-            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} />
-            {#snippet failed()}
-              <span class="icon">{@html def.icon}</span>
-            {/snippet}
-          </svelte:boundary>
+          <WidgetSafe compact name={def.type} icon={def.icon}>
+            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} trayIcon={trayIcon()} />
+          </WidgetSafe>
         </Fit>
       </div>
+    {/if}
 
-      <button class="chev" aria-label={t(def.nameKey)} onclick={onopen}><span class="go"><Icon name="chevron" /></span></button>
-    </div>
-
+    <button class="chev" aria-label={def ? t(def.nameKey) : w.type} onclick={onopen}><span class="go"><Icon name="chevron" /></span></button>
   </div>
-{/if}
+
+</div>
 
 <style>
+  small.bad {
+    color: #e5534b;
+  }
   /* A row of a section box (Widgets.svelte draws the frame). */
   .card {
     border-radius: 13px;

@@ -103,13 +103,10 @@ const patches = [
     (t) => {
       const eol = eolOf(t);
       const lines = t.split(/\r?\n/);
-      const last = lines.findLastIndex((l) => /^import \{[^}]*\} from "\.\/[^"]+";\s*$/.test(l));
-      if (last < 0) throw new Error('no `import { … } from "./…";` line found');
-      lines.splice(last + 1, 0, `import { ${kind} } from "./${kind}";`);
-      const re = /^(export const WIDGET_TYPES: WidgetDef\[\] = \[)(.*?)(\];\s*)$/;
-      const i = lines.findIndex((l) => re.test(l));
-      if (i < 0) throw new Error("the `export const WIDGET_TYPES: WidgetDef[] = [ … ];` line not found");
-      lines[i] = lines[i].replace(re, (_, a, b, c) => `${a}${b}, ${kind}${c}`);
+      // LOADERS: one `type: () => import("./type"),` line each (each type loads on its own).
+      const last = lines.findLastIndex((l) => /^\s+\w+: \(\) => import\("\.\/[^"]+"\),\s*$/.test(l));
+      if (last < 0) throw new Error('no `  type: () => import("./type"),` line found in LOADERS');
+      lines.splice(last + 1, 0, `  ${kind}: () => import("./${kind}"),`);
       return lines.join(eol);
     },
   ],

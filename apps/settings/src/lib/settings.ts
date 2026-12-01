@@ -5,7 +5,7 @@ import { STYLES, type Glass, type StyleName } from "./glass";
 
 import type { WidgetInstance } from "./widgets/types";
 import type { StartIcon } from "./start-icons";
-import { newWidget, widgetDef } from "./widgets";
+import { errorText, newWidget, optionErrors, widgetDef } from "./widgets";
 
 export type Settings = {
   style: StyleName | "custom";
@@ -125,21 +125,26 @@ export const DEFAULTS: Settings = {
 };
 
 /** null: a fresh install. Otherwise settings.json as `settings_get` parsed it (core::settings::parse
- *  already did the defaults and format migrations): only widget options are brought up to date here. */
+ *  already did the defaults and format migrations): only widget options are brought up to date here.
+ *  One widget at a time: one whose type didn't load (or that this build doesn't know) or whose
+ *  migration throws stays exactly as saved, so a save can't drop or reset it; the UI shows its
+ *  error (`widgetError`). The dock skips types it doesn't know. */
 export function parseSettings(saved: Settings | null): Settings {
-  try {
-    if (!saved) return { ...DEFAULTS, glass: { ...DEFAULTS.glass }, widgets: [trayClock()] };
-    const s = { ...DEFAULTS, ...saved };
-    // Drop widgets of unknown types; bring the others' options up to date.
-    s.widgets = (s.widgets as WidgetInstance[]).flatMap((w) => {
+  if (!saved) return { ...DEFAULTS, glass: { ...DEFAULTS.glass }, widgets: [trayClock()] };
+  const s = { ...DEFAULTS, ...saved };
+  if (Array.isArray(s.widgets))
+    s.widgets = s.widgets.map((w) => {
       const def = widgetDef(w.type);
-      if (!def) return [];
-      return [{ ...w, opts: def.migrate ? def.migrate(w.opts) : { ...def.defaults(), ...w.opts } }];
+      if (!def) return w;
+      try {
+        return { ...w, opts: def.migrate ? def.migrate(w.opts) : { ...def.defaults(), ...w.opts } };
+      } catch (e) {
+        optionErrors[w.id] = errorText(e);
+        console.error(`widget ${w.id}: options didn't migrate`, e);
+        return w;
+      }
     });
-    return s;
-  } catch {
-    return { ...DEFAULTS, widgets: [trayClock()] };
-  }
+  return s;
 }
 
 /** What settings.json holds (last read or written): unchanged settings aren't written again. */

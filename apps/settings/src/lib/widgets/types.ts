@@ -22,6 +22,10 @@ export type ViewProps<O = any> = {
   iconSize: number;
   /** Height of the bar in px: the View must fit in it (it gets the full height). */
   barHeight: number;
+  /** The tray's icon size in px (its own, or the style's auto), for widgets that match it. From
+   *  the page: a widget mustn't import `$lib/pages/state.svelte` (state → settings → this
+   *  registry → the widget: a cycle, and Settings fails to load). */
+  trayIcon?: number;
   /** Settings' "On hover" tab: render only the hover popover, open and static (pass it to
    *  `Pop` as `only`), so its options can be seen while they're changed. */
   hoverPreview?: boolean;

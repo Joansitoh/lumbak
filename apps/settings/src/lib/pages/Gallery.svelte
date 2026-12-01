@@ -5,12 +5,13 @@
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
   import { Button, Segmented, Select } from "$lib/components";
-  import { WIDGET_TYPES, cardKey, cardOf, widgetDef } from "$lib/widgets";
+  import { WIDGET_TYPES, cardKey, cardOf, loadErrors, widgetDef } from "$lib/widgets";
   import type { Place, WidgetDef, WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
   import Search, { fold } from "./Search.svelte";
-  import { cfg, ms } from "./state.svelte";
+  import WidgetSafe from "./WidgetSafe.svelte";
+  import { cfg, ms, trayIcon } from "./state.svelte";
 
   let { onadd, onclose }: { onadd: (type: string, place: Place, mate?: WidgetInstance) => void; onclose: () => void } = $props();
 
@@ -69,6 +70,11 @@
     <Search bind:value={query} placeholder={t("app.widgets.search")} />
   </div>
 
+  <!-- Types that failed to load (widgets/index.ts): not addable, said so instead of missing. -->
+  {#each Object.entries(loadErrors) as [type, err] (type)}
+    <p class="broken" title={err}>⚠ {t("app.widgets.failedType", { name: type })}</p>
+  {/each}
+
   <div class="chips" role="radiogroup">
     {#each chips as { c, n } (c)}
       <button role="radio" aria-checked={cat === c} class:on={cat === c} onclick={() => (cat = c)}>
@@ -102,10 +108,9 @@
             <div class="stage" inert>
               <div class="pill" style:--i="{PREVIEW_ICON}px">
                 <Fit>
-                  <svelte:boundary>
-                    <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} />
-                    {#snippet failed()}<span class="icbox">{@html def.icon}</span>{/snippet}
-                  </svelte:boundary>
+                  <WidgetSafe compact name={def.type} icon={def.icon}>
+                    <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} trayIcon={trayIcon()} />
+                  </WidgetSafe>
                 </Fit>
               </div>
             </div>
@@ -370,6 +375,11 @@
   }
   .go {
     margin-left: auto;
+  }
+  .broken {
+    margin: 0 0 10px;
+    font-size: 12px;
+    color: #e5534b;
   }
   .none {
     margin: 20px 0;

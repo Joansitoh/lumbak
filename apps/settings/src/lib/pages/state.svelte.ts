@@ -9,6 +9,10 @@ export const cfg = $state(parseSettings(null));
  *  Windows icon to scroll to on the Tray page ("Customize this icon…": volume, network, power). */
 export const focus = $state<{ widget: string | null; tray: string | null }>({ widget: null, tray: null });
 
+/** The tray's icon size in px: its own, else the style's (Windows 7 16, the rest 18), as the dock
+ *  draws it (apps/dock/src/tray.rs). For widget previews that follow it (`ViewProps.trayIcon`). */
+export const trayIcon = () => (cfg.trayIconSize > 0 ? Math.max(12, cfg.trayIconSize) : cfg.trayStyle === "win7" ? 16 : 18);
+
 /** Svelte transition durations: 0 when the system asks for reduced motion. */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const ms = (n: number) => (reduced ? 0 : n);

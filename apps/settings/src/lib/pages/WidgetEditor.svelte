@@ -5,15 +5,18 @@
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
   import { Button, Group, Row, Segmented, Select, Switch } from "$lib/components";
-  import { cardKey, cardOf, joinCard, leaveCard, widgetDef } from "$lib/widgets";
+  import { cardKey, cardOf, joinCard, leaveCard, widgetDef, widgetError } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
-  import { cfg, ms } from "./state.svelte";
+  import { cfg, ms, trayIcon } from "./state.svelte";
+  import WidgetSafe from "./WidgetSafe.svelte";
 
   let { w, onback, onremove }: { w: WidgetInstance; onback: () => void; onremove: () => void } = $props();
 
   const def = $derived(widgetDef(w.type));
+  // Its type didn't load or its options didn't migrate: the error and "remove" instead of its tabs.
+  const err = $derived(widgetError(w));
   const PREVIEW_ICON = 34;
   /** "widget": the card and where it goes; "hover": its popover. */
   let tab = $state<"widget" | "hover">("widget");
@@ -40,7 +43,7 @@
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && !document.querySelector("[role=listbox]") && onback()} />
 
-{#if def}
+{#if def && !err}
   <!-- |global: it also slides in when the page switches from the list to it. -->
   <div class="view" in:fly|global={{ x: 24, duration: ms(220), easing: cubicOut }}>
     <div class="bar">
@@ -72,10 +75,9 @@
             <div class="stage" inert>
               <div class="pill" style:--i="{PREVIEW_ICON}px">
                 <Fit>
-                  <svelte:boundary>
-                    <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} />
-                    {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
-                  </svelte:boundary>
+                  <WidgetSafe compact name={def.type} icon={def.icon}>
+                    <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} trayIcon={trayIcon()} />
+                  </WidgetSafe>
                 </Fit>
               </div>
             </div>
@@ -99,7 +101,9 @@
             {/if}
           </Group>
 
-          <def.Settings opts={w.opts} />
+          <WidgetSafe name={def.type}>
+            <def.Settings opts={w.opts} />
+          </WidgetSafe>
 
           <div class="actions">
             <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
@@ -109,10 +113,9 @@
             <!-- The popover as the dock shows it on hover, open; sticky like the card's preview. -->
             <div class="sticky">
               <div class="stage tall" inert>
-                <svelte:boundary>
-                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} hoverPreview />
-                  {#snippet failed()}<span class="icon">{@html def.icon}</span>{/snippet}
-                </svelte:boundary>
+                <WidgetSafe compact name={def.type} icon={def.icon}>
+                  <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} trayIcon={trayIcon()} hoverPreview />
+                </WidgetSafe>
               </div>
             </div>
           {/if}
@@ -123,7 +126,9 @@
           </Group>
           {#if w.opts.pop !== false}
             {#if def.PopSettings}
-              <def.PopSettings opts={w.opts} />
+              <WidgetSafe name={def.type}>
+                <def.PopSettings opts={w.opts} />
+              </WidgetSafe>
             {:else}
               <p class="none">{t("app.widgets.pop.none")}</p>
             {/if}
@@ -131,6 +136,26 @@
         {/if}
       </div>
     {/key}
+  </div>
+{:else}
+  <!-- Can't be opened: why, and a way out. Its settings stay as saved meanwhile. -->
+  <div class="view" in:fly|global={{ x: 24, duration: ms(220), easing: cubicOut }}>
+    <div class="bar">
+      <Button variant="ghost" onclick={onback}>
+        <span class="back"><Icon name="chevron" size={14} stroke={2.2} /></span>{t("app.widgets.back")}
+      </Button>
+    </div>
+    <header>
+      <div>
+        <h2>{def ? t(def.nameKey) : w.type}</h2>
+        <p class="bad">{t("app.widgets.failed")}</p>
+      </div>
+    </header>
+    <code class="err">{err}</code>
+    <p class="none">{t("app.widgets.failed.hint")}</p>
+    <div class="actions">
+      <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
+    </div>
   </div>
 {/if}
 
@@ -226,6 +251,19 @@
     margin: 0 -6px;
     padding: 8px 6px 18px;
     background: linear-gradient(var(--bg) 85%, transparent);
+  }
+  .bad {
+    color: #e5534b;
+  }
+  .err {
+    display: block;
+    margin: 12px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, #e5534b 10%, transparent);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
   .none {
     margin: 18px 4px 0;

@@ -658,7 +658,7 @@ mod tests {
             assert!(slint.contains(&format!("from \"{k}.slint\";")), "apps/dock/ui/widgets/mod.slint: import {{ ..View, ..Pop }} from \"{k}.slint\"");
             assert_eq!(slint.matches(&format!("d.kind == \"{k}\"")).count(), 2, "apps/dock/ui/widgets/mod.slint: one `if d.kind == \"{k}\"` line in WidgetView and one in WidgetPop");
             assert!(ts.join(k).join("index.ts").is_file(), "apps/settings/src/lib/widgets/{k}/index.ts is missing");
-            assert!(index.contains(&format!("from \"./{k}\"")), "apps/settings/src/lib/widgets/index.ts: import from \"./{k}\" and add it to WIDGET_TYPES");
+            assert!(index.contains(&format!("{k}: () => import(\"./{k}\")")), "apps/settings/src/lib/widgets/index.ts: add `{k}: () => import(\"./{k}\"),` to LOADERS");
         }
         for e in std::fs::read_dir(&ts).unwrap() {
             let e = e.unwrap();

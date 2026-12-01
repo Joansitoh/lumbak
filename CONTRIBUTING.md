@@ -155,6 +155,11 @@ in the way. These rules come from that:
 - **Keep Settings and the dock in sync.** A widget option is defined in
   `apps/settings/src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and read again in
   `apps/dock/src/widgets/<type>.rs`. Change both, and migrate old settings instead of breaking them.
+- **A broken widget never takes Settings down.** Each type loads on its own
+  (`widgets/index.ts` `LOADERS`), its UI is fenced by `WidgetSafe`, and options that fail to migrate
+  are kept as saved. Keep it that way: never import a widget statically from outside its folder,
+  and a widget never imports `$lib/pages/…` (state → settings → registry → widget is a cycle).
+  What it needs from the page comes in as a prop (`ViewProps`).
 - **Every string in English and Spanish.** In Settings they live in the `i18n.ts` files; in the
   dock, both strings sit side by side and the `lang` setting picks one.
 - **Test the logic you add** (parsing, layout, formatting) with a small unit test next to it.
