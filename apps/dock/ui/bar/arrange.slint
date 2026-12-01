@@ -44,7 +44,7 @@ export struct ArrState {
 // Six dots: 2 columns × 3 rows (`vertical`) or 3 × 2.
 component Grip inherits Rectangle {
     in property <bool> vertical;
-    in property <color> color;
+    in property <color> tint;
     width: vertical ? 6px : 10px;
     height: vertical ? 10px : 6px;
     for i in 6: Rectangle {
@@ -53,7 +53,7 @@ component Grip inherits Rectangle {
         width: 2px;
         height: 2px;
         border-radius: 1px;
-        background: root.color;
+        background: root.tint;
     }
 }
 
@@ -100,7 +100,7 @@ export component ArrangeLayer inherits Rectangle {
             vertical: true;
             x: 4px;
             y: (parent.height - self.height) / 2 + root.rise;
-            color: b.look == 2 ? accent : fg.with-alpha(b.look == 1 ? 0.95 : 0.6);
+            tint: b.look == 2 ? accent : fg.with-alpha(b.look == 1 ? 0.95 : 0.6);
         }
     }
     // Widgets: a rounded outline inside the bar, the grip on its inner margin.
@@ -124,7 +124,7 @@ export component ArrangeLayer inherits Rectangle {
             vertical: false;
             x: (parent.width - self.width) / 2;
             y: (top ? parent.height - self.height - 1px : 1px) + root.rise;
-            color: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.95 : 0.6);
+            tint: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.95 : 0.6);
         }
     }
     // The card / part of the bar a widget would join.
@@ -180,13 +180,13 @@ export component ArrangeLayer inherits Rectangle {
             vertical: true;
             x: 4px;
             y: (parent.height - self.height) / 2;
-            color: root.accent;
+            tint: root.accent;
         }
         if st.ghost-kind == 1: Grip {
             vertical: false;
             x: (parent.width - self.width) / 2;
             y: root.top ? parent.height - self.height - 3px : 3px;
-            color: root.accent;
+            tint: root.accent;
         }
     }
     // Done.

@@ -335,7 +335,7 @@ struct SoundW {
     fs: f32,
     numw: f32,
     tx: Sender<Cmd>,
-    inbox: Inbox<(bool, Sound)>,
+    inbox: Inbox<Got>,
     s: Option<Sound>,
     /// Just changed something here: older pushes must not move the sliders back.
     busy: Instant,
