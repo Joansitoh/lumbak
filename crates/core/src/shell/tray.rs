@@ -59,8 +59,9 @@ struct NotifyIconData32 {
     balloon_icon: u32,
 }
 
-/// What `Shell_NotifyIconGetRect` sends (WM_COPYDATA, dwData 3): which icon, and which corner
-/// it wants back (1 top left, 2 bottom right) as the result's low / high words.
+/// What `Shell_NotifyIconGetRect` sends (WM_COPYDATA, dwData 3): which icon, and what it wants
+/// back as the result's low / high words: 1 its top left, 2 its width and height. shell32 asks 2
+/// first (0 = no such icon) and adds it to 1 for the rect's right / bottom (seen in its code).
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct IconIdentifier {
@@ -189,7 +190,9 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         if cds.dwData == 3 && cds.cbData as usize >= size_of::<IconIdentifier>() {
             let id = unsafe { std::ptr::read_unaligned(cds.lpData as *const IconIdentifier) };
             if let Some(r) = icon_rect(&id) {
-                let (x, y) = if id.message == 2 { (r.right, r.bottom) } else { (r.left, r.top) };
+                // Not the bottom right corner for 2: FortiClient opened its menu at the icon's
+                // `right`, which then came out twice as far from the screen's left: at its edge.
+                let (x, y) = if id.message == 2 { (r.right - r.left, r.bottom - r.top) } else { (r.left, r.top) };
                 return LRESULT(((x as u16 as u32) | ((y as u16 as u32) << 16)) as i32 as isize);
             }
         }
