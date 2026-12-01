@@ -14,9 +14,10 @@ Windows 7 style taskbar, with its own Start menus, tray and widgets. Native, and
 [FAQ](#faq) ·
 [Build from source](#build-from-source)
 
-<!-- SHOT hero.png (1920×1080): whole desktop. "Dock" design, Liquid Glass, magnifier on with the
-     pointer over an app, now playing and weather in their own bubbles, clock in the tray. -->
-<img src="docs/media/shots/hero.png" alt="A floating glass dock with magnified icons and widget bubbles on a Windows desktop" width="100%">
+<img src="docs/media/shots/hero.jpg" alt="A floating glass dock with magnified icons and widget bubbles on a Windows desktop" width="100%">
+
+<sub>The pictures here are rendered from the dock's own geometry and the Settings app's real
+previews, with stand-in apps and sample data.</sub>
 
 </div>
 
@@ -41,12 +42,9 @@ One click applies a **design** (shape, icons, Start and clock together). Then ch
 - **Apps**: pinned and running apps grouped by app, drag to reorder, context menus, window
   thumbnails and **peek**. Magnifier, sliding highlight or Windows 7 glow on hover.
 
-<!-- SHOT templates.png (1600 wide): the bar only, cropped from one screenshot per design (Windows 7,
-     Windows 10, Windows 11, Dock, Bar, Grid, Minimal), stacked and labelled. Same wallpaper. -->
-<img src="docs/media/shots/templates.png" alt="The seven designs: Windows 7, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
+<img src="docs/media/shots/templates.jpg" alt="The seven designs: Windows 7, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
 
-<!-- SHOT previews.png (1280×720): pointer on a thumbnail of an app with 2-3 windows, peek active. -->
-<img src="docs/media/shots/previews.png" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
+<img src="docs/media/shots/previews.jpg" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
 
 ### Look
 
@@ -54,9 +52,7 @@ One click applies a **design** (shape, icons, Start and clock together). Then ch
   your wallpaper behind the bar.
 - Your own **accent colour**, plus tint, opacity, blur, vividness, highlight and edge line.
 
-<!-- SHOT styles.png (1600 wide): the "Dock" design cropped to the bar in the six styles, stacked and
-     labelled, over a colourful wallpaper. -->
-<img src="docs/media/shots/styles.png" alt="The same dock in the six styles" width="100%">
+<img src="docs/media/shots/styles.jpg" alt="The same dock in the six styles" width="100%">
 
 ### Start menu
 
@@ -71,11 +67,9 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 
 <table>
   <tr>
-    <!-- SHOT start-classic.png / start-grid.png / start-full.png: each menu open, cropped to the menu
-         plus the bar (full screen: whole monitor). English, no private app names or user picture. -->
-    <td width="33%"><img src="docs/media/shots/start-classic.png" alt="Windows 7 style Start menu"></td>
-    <td width="33%"><img src="docs/media/shots/start-grid.png" alt="Grid Start menu"></td>
-    <td width="33%"><img src="docs/media/shots/start-full.png" alt="Full screen Start menu"></td>
+    <td width="33%"><img src="docs/media/shots/start-classic.jpg" alt="Windows 7 style Start menu"></td>
+    <td width="33%"><img src="docs/media/shots/start-grid.jpg" alt="Grid Start menu"></td>
+    <td width="33%"><img src="docs/media/shots/start-full.jpg" alt="Full screen Start menu"></td>
   </tr>
 </table>
 
@@ -88,9 +82,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 - Right-click the bar for **Dark mode**, **Show desktop icons** and **Keep awake** (the PC and the screen stay on until you turn it off; the battery icon's click can do it too).
 - Two styles: **lumbak** or **Windows 7**.
 
-<!-- SHOT tray.png (800×600): "Windows 7" design, hidden-icons panel open, a few icons pinned, clock
-     with date and show desktop strip visible. -->
-<img src="docs/media/shots/tray.png" alt="Windows 7 style tray with the hidden icons panel open" width="60%">
+<img src="docs/media/shots/tray.jpg" alt="Windows 7 style tray with the hidden icons panel open" width="60%">
 
 ### Widgets
 
@@ -110,9 +102,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.
 Every widget has its own options and hover panel.
 
-<!-- SHOT widgets.png (1600×700): several widgets in bubbles with one hover panel open (sound mixer or
-     system graphs). No real account data in the AI widget. -->
-<img src="docs/media/shots/widgets.png" alt="Widgets in glass bubbles with a hover panel open" width="100%">
+<img src="docs/media/shots/widgets.jpg" alt="Widgets in glass bubbles with a hover panel open" width="100%">
 
 ### Multi-monitor
 
@@ -125,8 +115,7 @@ Save your whole configuration (look, shape, Start, tray, widgets, pins) and swit
 Export it to a `.lumbak` file to back it up or share it, and import other people's. The setup you
 replace is kept, so you can go back. API keys are never included.
 
-<!-- SHOT settings.png (1280×800): Settings window, Taskbar page with the design cards, English. -->
-<img src="docs/media/shots/settings.png" alt="lumbak Settings showing the design cards" width="100%">
+<img src="docs/media/shots/settings.jpg" alt="lumbak Settings showing the design cards" width="100%">
 
 Settings are in **English and Spanish**.
 
