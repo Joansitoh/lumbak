@@ -471,6 +471,9 @@ impl Tray {
             return;
         }
         let mut raw = core::tray_raw();
+        // Explorer's own Bluetooth icon (Windows' "Show the Bluetooth icon in the notification
+        // area"): lumbak draws Bluetooth itself (`made`), so it would show twice.
+        raw.retain(|r| !r.id.eq_ignore_ascii_case(WIN_BLUETOOTH));
         let made = self.made(&raw);
         raw.extend(made);
         raw.retain(|r| self.shown(&r.id));
@@ -1327,7 +1330,8 @@ impl Tray {
             "none" => {}
             "settings" => open(s.settings()),
             "mixer" => open("ms-settings:apps-volume"),
-            "outputs" => open("ms-controlcenter:volume"),
+            // Quick Settings' sound outputs page; a second click closes it (`qs_open` below).
+            "outputs" if !self.qs_open => open("ms-controlcenter:volume"),
             "custom" if !c.command.trim().is_empty() => open(c.command.trim()),
             "battery" => open("ms-settings:batterysaver"),
             "mode" => {
@@ -1538,11 +1542,22 @@ impl Tray {
     }
 }
 
-/// Windows 11's Quick Settings (ShellHost's `ControlCenterWindow`) is on screen.
+/// Windows 11's Quick Settings (ShellHost's `ControlCenterWindow`, any of its pages: Wi-Fi,
+/// Bluetooth, sound outputs) is on screen. While open it has the focus, and on recent Windows 11
+/// FindWindow doesn't see it (it lives in the shell's own window band), so the foreground window
+/// is checked first.
 fn quick_settings_open() -> bool {
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetClassNameW, GetForegroundWindow, IsWindowVisible};
     unsafe {
+        let fg = GetForegroundWindow();
+        if !fg.is_invalid() {
+            let mut buf = [0u16; 64];
+            let n = GetClassNameW(fg, &mut buf) as usize;
+            if String::from_utf16_lossy(&buf[..n.min(buf.len())]) == "ControlCenterWindow" {
+                return true;
+            }
+        }
         let Ok(h) = FindWindowW(windows::core::w!("ControlCenterWindow"), None) else { return false };
         let mut cloaked = 0u32;
         _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as _, 4);
@@ -1565,6 +1580,9 @@ const NETWORK: &str = "7820AE74-23E3-4229-82C1-E41CB67D5B9C";
 const POWER: &str = "7820AE75-23E3-4229-82C1-E41CB67D5B9C";
 /// "Safely remove hardware".
 const HARDWARE: &str = "7820AE78-23E3-4229-82C1-E41CB67D5B9C";
+/// Explorer's Bluetooth icon, registered when Windows' "Show the Bluetooth icon in the
+/// notification area" is on; dropped (`on_changed`): lumbak's own `BLUETOOTH` replaces it.
+const WIN_BLUETOOTH: &str = "6DA68F06-00F1-4E6E-8158-7F1FFD4F9DB9";
 /// lumbak's status icons (made here, not GUIDs: no app can register these ids).
 const MIC: &str = "lumbak.mic";
 const AWAKE: &str = "lumbak.awake";
