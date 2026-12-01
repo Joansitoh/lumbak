@@ -27,6 +27,9 @@ const STALE: Duration = Duration::from_secs(60);
 const HUNG: Duration = Duration::from_secs(90);
 /// A meeting that started this recently still gets the "starting" highlight.
 const JUST_STARTED: i64 = 5 * 60;
+/// A click joins a meeting from this long before it starts (online meetings open their lobby
+/// early), and the next one instead of the current one once that has this long left.
+const JOIN_EARLY: i64 = 15 * 60;
 /// Card layout: padding, icon → text gap.
 const PAD: f32 = 8.0;
 const GAP: f32 = 8.0;
@@ -67,7 +70,7 @@ struct Opts {
     tenant: String,
     /// Hours ahead a meeting counts as "next" on the card.
     ahead: i64,
-    /// Minutes before the start that highlight it.
+    /// Minutes before the start that highlight it (0: never).
     soon: i64,
     /// Nothing within `ahead`: "free" (Free until…), "next" (the next one anyway), "hide".
     idle: String,
@@ -76,7 +79,6 @@ struct Opts {
     /// Free / declined meetings count as the next one too.
     show_free: bool,
     click_join: bool,
-    alert: bool,
     tomorrow: bool,
     location: bool,
     past: bool,
@@ -97,13 +99,13 @@ impl Opts {
             client: o.str("graphClient").trim().to_string(),
             tenant: o.str("graphTenant").trim().to_string(),
             ahead: o.num("ahead") as i64,
-            soon: o.num("soon") as i64,
+            // Older versions had a separate "Highlight" switch: off meant never.
+            soon: if v.get("alert") == Some(&serde_json::Value::Bool(false)) { 0 } else { o.num("soon") as i64 },
             idle: o.str("idle").to_string(),
             titles: o.flag("titles"),
             max_title: o.num("maxTitle") as usize,
             show_free: o.flag("showFree"),
             click_join: o.flag("clickJoin"),
-            alert: o.flag("alert"),
             tomorrow: h.flag("tomorrow"),
             location: h.flag("location"),
             past: h.flag("past"),
@@ -189,6 +191,8 @@ impl AgendaW {
             ("outlook_closed", false) => "Outlook isn't running",
             ("outlook_missing", true) => "Outlook clásico no está instalado",
             ("outlook_missing", false) => "Classic Outlook isn't installed",
+            ("outlook_new", true) => "El Outlook nuevo no deja leer su calendario",
+            ("outlook_new", false) => "The new Outlook doesn't share its calendar",
             ("ics_none", true) => "Falta el enlace del calendario",
             ("ics_none", false) => "No calendar link saved",
             ("ics_net", true) => "No se pudo descargar el calendario",
@@ -241,16 +245,16 @@ impl AgendaW {
             let left = (m.end - now + 59).div_euclid(60);
             let sub = if self.es { format!("quedan {left} min") } else { format!("{left} min left") };
             let p = ((now - m.start) as f32 / (m.end - m.start).max(1) as f32).clamp(0.0, 1.0);
-            let st = if self.o.alert && now - m.start < JUST_STARTED { State::Soon } else { State::Now };
+            let st = if self.o.soon > 0 && now - m.start < JUST_STARTED { State::Soon } else { State::Now };
             // A next one about to start takes the click once this one is nearly over.
             let join = match next {
-                Some(n) if soon(n) && !n.join.is_empty() && m.end - now <= self.o.soon * 60 => Some(n),
+                Some(n) if n.start - now <= JOIN_EARLY && !n.join.is_empty() && m.end - now <= JOIN_EARLY => Some(n),
                 _ => Some(m),
             };
             (st, self.title(m), sub, p, join)
         } else if let Some(m) = ahead.or(next.filter(|_| self.o.idle == "next")) {
-            let st = if self.o.alert && soon(m) { State::Soon } else { State::Next };
-            (st, self.title(m), self.when(m, now, tomorrow), -1.0, Some(m))
+            let st = if self.o.soon > 0 && soon(m) { State::Soon } else { State::Next };
+            (st, self.title(m), self.when(m, now, tomorrow), -1.0, Some(m).filter(|m| m.start - now <= JOIN_EARLY))
         } else if let Some((_, e)) = self.agenda.as_ref().filter(|a| a.meetings.is_empty()).and_then(|a| a.errors.first()) {
             (State::Problem, self.tr("Reuniones", "Meetings").into(), self.error(e), -1.0, None)
         } else if self.agenda.is_none() || self.o.idle == "hide" {
@@ -457,6 +461,9 @@ mod tests {
         let o = Opts::default();
         assert_eq!((o.sources.as_slice(), o.ahead, o.soon, o.idle.as_str()), (&["outlook".to_string()][..], 8, 10, "free"));
         assert!(o.titles && o.click_join && o.tomorrow);
+        // The old "Highlight" switch, off: never highlight.
+        assert_eq!(Opts::parse(&serde_json::json!({"alert": false, "soon": 20})).soon, 0);
+        assert_eq!(Opts::parse(&serde_json::json!({"alert": true, "soon": 20})).soon, 20);
         assert_eq!(elide("Daily standup", 40), "Daily standup");
         assert_eq!(elide("Planificación trimestral", 10), "Planifica…");
     }

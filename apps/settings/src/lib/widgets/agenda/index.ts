@@ -21,14 +21,13 @@ export type AgendaOpts = {
   graphTenant: string;
   /** Hours ahead a meeting shows as the next one. */
   ahead: number;
-  /** Minutes before its start that a meeting is highlighted. */
+  /** Minutes before its start that a meeting is highlighted (and its first 5); 0: never. */
   soon: number;
   /** Nothing within `ahead`: "Free until…", the next one anyway, or hide the widget. */
   idle: "free" | "next" | "hide";
   /** Off: "Meeting" instead of the title (sharing your screen). */
   titles: boolean;
   maxTitle: number;
-  alert: boolean;
   /** A click joins the meeting that's on or about to start (Teams, Meet, Zoom...). */
   clickJoin: boolean;
   /** Free and declined meetings count as the next one too. */
@@ -46,8 +45,9 @@ export const agenda: WidgetDef<AgendaOpts> = {
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4"/></svg>`,
   defaults,
   migrate(o: any): AgendaOpts {
-    const n = normalize(o);
-    return { ...n, sources: [...new Set(n.sources.filter((s) => AGENDA_SOURCES.includes(s)))] };
+    // `alert`: an older separate "Highlight" switch; off meant never (now `soon` 0).
+    const { alert, ...n } = normalize(o) as AgendaOpts & { alert?: unknown };
+    return { ...n, soon: alert === false ? 0 : n.soon, sources: [...new Set(n.sources.filter((s) => AGENDA_SOURCES.includes(s)))] };
   },
   View,
   Settings,

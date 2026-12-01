@@ -106,7 +106,7 @@
       ? [t("agenda.found", { n: result.n }), ...result.errors.map(([s, e]) => `${NAMES[s] ?? s}: ${errorText(t, e)}`)].join(" · ")
       : t("agenda.testHint"),
   );
-  const mins = (v: number) => (v === 0 ? "—" : `${v} min`);
+  const mins = (v: number) => (v === 0 ? t("agenda.never") : `${v} min`);
 </script>
 
 <Group title={t("agenda.calendars")}>
@@ -150,6 +150,9 @@
       </Row>
     {/if}
   {/each}
+  {#if on("outlook") && on("graph")}
+    <p class="note warn">⚠ {t("agenda.sameAccount")}</p>
+  {/if}
   <Row label={t("agenda.test")} hint={testHint} warn={!!result?.errors.length}>
     <Button onclick={test} disabled={testing || !opts.sources.length}>{testing ? t("agenda.testing") : t("agenda.test")}</Button>
   </Row>
@@ -171,7 +174,6 @@
     <Row label={t("agenda.maxTitle")} disabled={!opts.titles}>
       <Slider bind:value={opts.maxTitle} min={8} max={60} step={1} />
     </Row>
-    <Row label={t("agenda.alert")}><Switch bind:checked={opts.alert} /></Row>
     <Row label={t("agenda.showFree")}><Switch bind:checked={opts.showFree} /></Row>
   {/snippet}
 </Group>
@@ -183,6 +185,11 @@
     font-size: 12px;
     color: var(--text-2);
     border-bottom: 1px solid var(--line);
+  }
+  .note.warn {
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    color: #f0b44c;
   }
   .ctl {
     display: flex;

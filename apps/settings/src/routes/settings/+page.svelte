@@ -60,7 +60,8 @@
   function goTo([section, widget]: [string, string | null]) {
     const i = SECTIONS.findIndex((s) => s.id === section);
     if (i >= 0) go(i);
-    focus.widget = widget;
+    if (section === "tray") focus.tray = widget;
+    else focus.widget = widget;
   }
   onMount(() => {
     invoke<[string, string | null] | null>("settings_go_take").then((g) => g && goTo(g));

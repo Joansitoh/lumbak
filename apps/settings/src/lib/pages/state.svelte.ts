@@ -5,8 +5,9 @@ import { parseSettings } from "$lib/settings";
 
 export const cfg = $state(parseSettings(null));
 
-/** Widget card to open (and scroll to) on the Widgets page: set from a dock's "Configure…". */
-export const focus = $state<{ widget: string | null }>({ widget: null });
+/** Set from a dock's menu: the widget to open on the Widgets page ("Configure…"), and the
+ *  Windows icon to scroll to on the Tray page ("Customize this icon…": volume, network, power). */
+export const focus = $state<{ widget: string | null; tray: string | null }>({ widget: null, tray: null });
 
 /** Svelte transition durations: 0 when the system asks for reduced motion. */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -332,7 +332,7 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
 pub fn system_items(es: bool, s: System) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
-    match s {
+    let mut m = match s {
         System::Volume => vec![
             row(t("Troubleshoot sound problems", "Solucionar problemas de sonido"), icon::HELP, launch("ms-contact-support://windows-speaker-icon//?Product=Windows&SearchKey=Audio%20Issues")),
             row(t("Open volume mixer", "Abrir el mezclador de volumen"), icon::SLIDERS, launch("ms-settings:apps-volume")),
@@ -343,7 +343,11 @@ pub fn system_items(es: bool, s: System) -> Vec<Item> {
             row(t("Network and Internet settings", "Configuración de red e Internet"), icon::SETTINGS, launch("ms-settings:network")),
         ],
         System::Power => vec![row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep"))],
-    }
+    };
+    // lumbak's own options for the icon (Tray.svelte scrolls to its row): shown or not, what a
+    // click does, the battery's percentage.
+    m.extend([Item::Sep, row(t("Customize this icon…", "Personalizar este icono…"), icon::SLIDERS, Cmd::Settings("tray", Some(s.name().into())))]);
+    m
 }
 
 /// The Start tile's menu.

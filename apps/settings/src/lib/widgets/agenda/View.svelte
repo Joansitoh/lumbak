@@ -22,7 +22,7 @@
 </script>
 
 <Pop {iconSize} width={300} only={hoverPreview}>
-  <span class="card" class:alert={!none && opts.alert && opts.soon >= 12}>
+  <span class="card" class:alert={!none && opts.soon >= 12}>
     <svg viewBox="0 0 24 24" style:width="{Math.round(tile * 0.5)}px"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4" /></svg>
     <span class="txt">
       <b style:font-size="{tf}px">{title}</b>

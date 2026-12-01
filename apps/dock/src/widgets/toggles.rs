@@ -1,7 +1,8 @@
 //! The quick toggles widget (src/lib/widgets/toggles/): a row of switches on the bar (mute the
-//! microphone, keep awake, dark mode...) and, on hover, every switch as a tile. Each bar switch
-//! can show always or only while it's on (`onlyActive`): a muted microphone in red, a coffee cup
-//! while the PC is kept awake, and nothing otherwise. Its view is ui/widgets/toggles.slint.
+//! microphone, keep awake, dark mode...) and, on hover, the chosen switches as tiles (`panel`).
+//! Each bar switch can show always or only while it's on (`onlyActive`): a muted microphone in
+//! red, a coffee cup while the PC is kept awake, and nothing otherwise. Its view is
+//! ui/widgets/toggles.slint.
 //! The switches themselves are lumbak_core::sources::toggles; every read and write runs on one
 //! worker thread per widget (answers come back through an `Inbox`), except keep awake, which
 //! holds on the UI thread (the request belongs to the thread that makes it). The mutes also
@@ -28,7 +29,7 @@ const REFRESH: Duration = Duration::from_secs(20);
 /// Bar button: the icon plus this on each side; buttons this far apart.
 const BTN_PAD: f32 = 6.0;
 const BTN_GAP: f32 = 2.0;
-/// Popover tiles.
+/// Popover tiles (fewer columns when there are fewer tiles).
 const COLS: usize = 3;
 const TILE_W: f32 = 104.0;
 const TILE_H: f32 = 64.0;
@@ -43,6 +44,7 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Toggles {
         items: Vec::new(),
         only: Vec::new(),
+        panel: Toggle::ALL.to_vec(),
         screen: true,
         es: false,
         sz: 12.0,
@@ -92,6 +94,8 @@ struct Toggles {
     /// On the bar, in order (`items`), and those of them shown only while on (`onlyActive`).
     items: Vec<Toggle>,
     only: Vec<Toggle>,
+    /// The popover's tiles (`panel`), in the standard order.
+    panel: Vec<Toggle>,
     /// Keep awake holds the screen on too (`screen`).
     screen: bool,
     es: bool,
@@ -263,6 +267,8 @@ impl Widget for Toggles {
         let o = OPTS.read(&inst.opts);
         self.items = parse_ids(&o.strings("items"));
         self.only = parse_ids(&o.strings("onlyActive"));
+        let panel = parse_ids(&o.strings("panel"));
+        self.panel = Toggle::ALL.into_iter().filter(|t| panel.contains(t)).collect();
         let screen = o.flag("screen");
         if screen != self.screen && self.awake {
             toggles::keep_awake(true, screen);
@@ -341,21 +347,26 @@ impl Widget for Toggles {
     }
 
     fn pop(&self) -> Option<PopView> {
-        let mut texts: Vec<&str> = Vec::with_capacity(Toggle::ALL.len() * 3);
-        let mut nums = vec![COLS as f32, TILE_W, TILE_H, TILE_GAP, Toggle::ALL.len() as f32];
-        for t in Toggle::ALL {
+        let n = self.panel.len();
+        if n == 0 {
+            return None;
+        }
+        let cols = n.min(COLS);
+        let mut texts: Vec<&str> = Vec::with_capacity(n * 3);
+        let mut nums = vec![cols as f32, TILE_W, TILE_H, TILE_GAP, n as f32];
+        for &t in &self.panel {
             let on = self.on(t);
             texts.extend([name(t, self.es), status(t, on, self.es), icon(t, on == Some(true))]);
             nums.push(look(t, on) as f32);
         }
-        let rows = Toggle::ALL.len().div_ceil(COLS);
-        let w = COLS as f32 * TILE_W + (COLS - 1) as f32 * TILE_GAP;
+        let rows = n.div_ceil(cols);
+        let w = cols as f32 * TILE_W + (cols - 1) as f32 * TILE_GAP;
         let h = rows as f32 * TILE_H + (rows - 1) as f32 * TILE_GAP;
         Some(PopView { d: data(0.0, &texts, &nums), w, h })
     }
 
     fn pop_action(&mut self, id: &str, v: f32) -> bool {
-        match (id, Toggle::ALL.get(v as usize)) {
+        match (id, self.panel.get(v as usize)) {
             ("t", Some(&t)) => self.flip(t),
             _ => false,
         }

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Which switches go on the bar (always, or only while on) and in what order; every switch is
-  // in the hover panel regardless.
+  // Which switches go on the bar (always, only while on, or not at all) and in what order. The
+  // hover panel's switches are in PopSettings (the "Panel" tab).
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Segmented, Switch } from "$lib/components";
   import type { SettingsProps } from "../types";
@@ -9,10 +9,10 @@
 
   let { opts }: SettingsProps<TogglesOpts> = $props();
 
-  type Mode = "bar" | "active" | "panel";
-  const mode = (id: ToggleId): Mode => (!opts.items.includes(id) ? "panel" : opts.onlyActive.includes(id) ? "active" : "bar");
+  type Mode = "bar" | "active" | "off";
+  const mode = (id: ToggleId): Mode => (!opts.items.includes(id) ? "off" : opts.onlyActive.includes(id) ? "active" : "bar");
   function setMode(id: ToggleId, m: Mode) {
-    if (m === "panel") opts.items = opts.items.filter((x) => x !== id);
+    if (m === "off") opts.items = opts.items.filter((x) => x !== id);
     else if (!opts.items.includes(id)) opts.items.push(id);
     const only = opts.onlyActive.filter((x) => x !== id);
     opts.onlyActive = m === "active" ? [...only, id] : only;
@@ -25,12 +25,18 @@
     if (i < 0 || j < 0 || j >= opts.items.length) return;
     [opts.items[i], opts.items[j]] = [opts.items[j], opts.items[i]];
   }
-  const modes = $derived((["bar", "active", "panel"] as const).map((v) => ({ value: v, label: t(`toggles.mode.${v}`) })));
-  const nothingAlways = $derived(opts.items.every((x) => opts.onlyActive.includes(x)));
+  const modes = $derived((["bar", "active", "off"] as const).map((v) => ({ value: v, label: t(`toggles.mode.${v}`) })));
+  const foot = $derived(
+    !opts.items.length
+      ? t("toggles.none")
+      : opts.items.every((x) => opts.onlyActive.includes(x))
+        ? t("toggles.empty")
+        : t("toggles.onlyActiveHint"),
+  );
 </script>
 
-<Group title={t("toggles.switches")}>
-  <p class="note">{t("toggles.switchesHint")}</p>
+<Group title={t("toggles.bar")}>
+  <p class="note">{t("toggles.barHint")}</p>
   {#each rows as id (id)}
     <div class="sw">
       <span class="ico"><svg viewBox="0 0 24 24"><path d={TOGGLE_ICONS[id]} /></svg></span>
@@ -55,7 +61,7 @@
       </span>
     </div>
   {/each}
-  <p class="note foot">{nothingAlways ? t("toggles.empty") : t("toggles.onlyActiveHint")}</p>
+  <p class="note foot" class:warn={!opts.items.length}>{foot}</p>
 </Group>
 
 <Group title={t("toggles.behaviour")}>
@@ -73,6 +79,9 @@
   .note.foot {
     border-bottom: 0;
     border-top: 1px solid var(--line);
+  }
+  .note.warn {
+    color: #f0b44c;
   }
   .sw {
     display: flex;

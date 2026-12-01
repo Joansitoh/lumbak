@@ -4,7 +4,7 @@
   import { Group, Row, Segmented, Select, Slider, Switch, TextField } from "$lib/components";
   import type { SysIcon } from "$lib/settings";
   import Card from "./Card.svelte";
-  import { cfg } from "./state.svelte";
+  import { cfg, focus } from "./state.svelte";
 
   const STYLES = ["modern", "win7"] as const;
   const px = (v: number) => (v === 0 ? t("app.tray.iconSize.auto") : `${v} px`);
@@ -20,6 +20,19 @@
   ];
   const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "" };
   const set = (k: string, patch: Partial<SysIcon>) => (cfg.traySystem = { ...cfg.traySystem, [k]: { ...get(k), ...patch } });
+
+  // "Customize this icon…" from the icon's menu on the dock: bring its row into view and mark it.
+  let flash = $state<string | null>(null);
+  let flashTimer: ReturnType<typeof setTimeout>;
+  $effect(() => {
+    const k = focus.tray;
+    if (!k) return;
+    focus.tray = null;
+    requestAnimationFrame(() => document.querySelector(`.sys[data-k="${k}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+    flash = k;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (flash = null), 1600);
+  });
 </script>
 
 <Group title={t("app.tray.style")}>
@@ -54,7 +67,7 @@
 <Group title={t("app.tray.sys")}>
   <p class="note">{t("app.tray.sys.hint")}</p>
   {#each ICONS as ic (ic.k)}
-    <div class="sys">
+    <div class="sys" class:flash={flash === ic.k} data-k={ic.k}>
       <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ic.d} /></svg></span>
       <span class="name">{t(`app.tray.sys.${ic.k}`)}</span>
       {#if ic.clicks.length && get(ic.k).show}
@@ -151,6 +164,12 @@
   }
   .sys + .sys {
     border-top: 1px solid var(--line);
+  }
+  .sys {
+    transition: background-color 0.4s ease-out;
+  }
+  .sys.flash {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
   .ico {
     display: grid;

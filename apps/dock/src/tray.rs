@@ -1136,8 +1136,8 @@ impl System {
         "ms-controlcenter:"
     }
 
-    /// The name in the settings.
-    fn name(self) -> &'static str {
+    /// The name in the settings (`traySystem`, Settings' Tray page).
+    pub fn name(self) -> &'static str {
         match self {
             System::Volume => "volume",
             System::Network => "network",

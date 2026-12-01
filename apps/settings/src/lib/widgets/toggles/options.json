@@ -1,5 +1,6 @@
 {
   "items": { "type": "list", "default": ["mic", "awake", "dark"], "of": "string" },
   "onlyActive": { "type": "list", "default": [], "of": "string" },
+  "panel": { "type": "list", "default": ["mic", "mute", "awake", "dark", "wifi", "bluetooth", "desktop"], "of": "string" },
   "screen": { "type": "bool", "default": true }
 }

@@ -2,16 +2,19 @@ import "./i18n";
 import type { WidgetDef } from "../types";
 import View from "./View.svelte";
 import Settings from "./Settings.svelte";
+import PopSettings from "./PopSettings.svelte";
 import { asSchema, fromSchema } from "../shared/schema";
 import options from "./options.json";
 import { TOGGLES, type ToggleId } from "./icons";
 
 /** The instance's options (`opts`): keep it in step with options.json. Rust reads them in apps/dock/src/widgets/toggles.rs. */
 export type TogglesOpts = {
-  /** Switches on the bar, in order. Every switch is always in the popover. */
+  /** Switches on the bar, in order. */
   items: ToggleId[];
   /** Those of `items` shown only while on (a muted microphone, keep awake...). */
   onlyActive: ToggleId[];
+  /** Switches in the hover panel (always in the standard order, `TOGGLES`). */
+  panel: ToggleId[];
   /** Keep awake holds the screen on too. */
   screen: boolean;
 };
@@ -28,8 +31,10 @@ export const toggles: WidgetDef<TogglesOpts> = {
   defaults,
   migrate(o: any): TogglesOpts {
     const n = normalize(o);
-    return { ...n, items: [...new Set(known(n.items))], onlyActive: [...new Set(known(n.onlyActive))] };
+    const ids = (l: unknown) => [...new Set(known(l))];
+    return { ...n, items: ids(n.items), onlyActive: ids(n.onlyActive), panel: ids(n.panel) };
   },
   View,
   Settings,
+  PopSettings,
 };

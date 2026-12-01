@@ -852,17 +852,31 @@ mod com {
 const TEAMS_URL_PROP: &str = "http://schemas.microsoft.com/mapi/string/{00020329-0000-0000-C000-000000000046}/SkypeTeamsMeetingUrl";
 
 /// The running Outlook's calendar. Never starts Outlook (that would pop up its profile, its
-/// sign-in...): closed, it's the `outlook_closed` error until it runs again.
+/// sign-in...): closed, it's the `outlook_closed` error until it runs again (`outlook_new` when
+/// only the new Outlook is open: it has no object model for other apps).
 fn outlook(from: i64, to: i64) -> Result<Vec<Meeting>, String> {
-    use windows::Win32::System::Com::{CLSIDFromProgID, COINIT_APARTMENTTHREADED, CoInitializeEx, IDispatch};
+    use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CLSIDFromProgID, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IDispatch};
     use windows::Win32::System::Ole::GetActiveObject;
     use windows::Win32::System::Variant::VARIANT;
-    use windows::core::{IUnknown, Interface, w};
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::{IUnknown, Interface, PCWSTR, w};
     unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let clsid = unsafe { CLSIDFromProgID(w!("Outlook.Application")) }.map_err(|_| "outlook_missing".to_string())?;
     let mut unk: Option<IUnknown> = None;
-    unsafe { GetActiveObject(&clsid, None, &mut unk) }.map_err(|_| "outlook_closed".to_string())?;
-    let app: IDispatch = unk.ok_or("outlook_closed")?.cast().map_err(|e| e.message())?;
+    let app: IDispatch = match unsafe { GetActiveObject(&clsid, None, &mut unk) }.ok().and(unk) {
+        Some(u) => u.cast().map_err(|e| e.message())?,
+        None => {
+            // Not in the Running Object Table, yet maybe running: Office apps only register there
+            // once their window has lost focus (KB 238975), and an Outlook started at sign-in or
+            // minimized to the notification area can go a long time without doing it. Outlook is
+            // a single-instance server, so while its main window (class rctrl_renwnd32, there
+            // even when hidden) exists, asking COM for one hands back the running Outlook.
+            if unsafe { FindWindowW(w!("rctrl_renwnd32"), PCWSTR::null()) }.is_err() {
+                return Err(if new_outlook_running() { "outlook_new" } else { "outlook_closed" }.into());
+            }
+            unsafe { CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER) }.map_err(|_| "outlook_closed".to_string())?
+        }
+    };
     let ns = com::object(&com::call(&app, "GetNamespace", &[VARIANT::from("MAPI")])?)?;
     let folder = com::object(&com::call(&ns, "GetDefaultFolder", &[VARIANT::from(9i32)])?)?; // olFolderCalendar
     let items = com::object(&com::get(&folder, "Items")?)?;
@@ -885,6 +899,25 @@ fn outlook(from: i64, to: i64) -> Result<Vec<Meeting>, String> {
         next = com::call(&found, "GetNext", &[]);
     }
     Ok(out)
+}
+
+/// The new Outlook (olk.exe, a web app) has a window open: classic Outlook's calendar can't be
+/// read then, and saying "Outlook is closed" would be wrong.
+fn new_outlook_running() -> bool {
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsWindowVisible};
+    use windows::core::BOOL;
+    unsafe extern "system" fn each(h: HWND, found: LPARAM) -> BOOL {
+        let olk = unsafe { IsWindowVisible(h) }.as_bool()
+            && crate::shell::apps::exe_path(h).is_some_and(|p| p.rsplit(['\\', '/']).next().is_some_and(|n| n.eq_ignore_ascii_case("olk.exe")));
+        if olk {
+            unsafe { *(found.0 as *mut bool) = true };
+        }
+        BOOL::from(!olk) // stop at the first
+    }
+    let mut found = false;
+    unsafe { _ = EnumWindows(Some(each), LPARAM(&mut found as *mut bool as isize)) };
+    found
 }
 
 fn outlook_item(it: &windows::Win32::System::Com::IDispatch) -> Option<Meeting> {

@@ -7,7 +7,6 @@
   "idle": { "type": "enum", "default": "free", "values": ["free", "next", "hide"] },
   "titles": { "type": "bool", "default": true },
   "maxTitle": { "type": "number", "default": 24, "min": 8, "max": 60, "step": 1, "int": true },
-  "alert": { "type": "bool", "default": true },
   "clickJoin": { "type": "bool", "default": true },
   "showFree": { "type": "bool", "default": false },
   "hover": {
