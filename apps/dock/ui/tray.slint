@@ -8,11 +8,10 @@
 // percentage), on it when `inside`, else after it in `label-w` of the slot.
 import { AeroButton } from "aero.slint";
 
-// Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs `INSIDE_TEXT`.
+// Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs
+// `inside_text` (its left and width come per slot, `text-l` / `text-w`: wider with the bolt).
 global BatteryText {
-    out property <float> left: 0.5 / 30;
     out property <float> top: 2 / 22;
-    out property <float> wide: 26 / 30;
     out property <float> tall: 18 / 22;
 }
 
@@ -39,6 +38,8 @@ export struct TraySlot {
     label: string,
     inside: bool,
     label-w: length,
+    text-l: float, // the inside battery's body: left and width, fractions of the icon
+    text-w: float,
 }
 
 export component TrayRow inherits Rectangle {
@@ -76,9 +77,9 @@ export component TrayRow inherits Rectangle {
         }
         if s.inside: InsideLabel {
             icon: s.size;
-            x: img.x + img.width * BatteryText.left;
+            x: img.x + img.width * s.text-l;
             y: img.y + img.height * BatteryText.top;
-            width: img.width * BatteryText.wide;
+            width: img.width * s.text-w;
             height: img.height * BatteryText.tall;
             text: s.label;
         }
@@ -101,6 +102,8 @@ export struct PanelIcon {
     aspect: float,
     ghost: bool,
     label: string, // the inside battery's percentage
+    text-l: float, // ...where its body is: left and width, fractions of the icon (as TraySlot's)
+    text-w: float,
 }
 
 export component TrayPanel inherits Window {
@@ -154,9 +157,9 @@ export component TrayPanel inherits Window {
             }
             if ic.label != "": InsideLabel {
                 icon: pimg.height;
-                x: pimg.x + pimg.width * BatteryText.left;
+                x: pimg.x + pimg.width * ic.text-l;
                 y: pimg.y + pimg.height * BatteryText.top;
-                width: pimg.width * BatteryText.wide;
+                width: pimg.width * ic.text-w;
                 height: pimg.height * BatteryText.tall;
                 text: ic.label;
             }
@@ -219,9 +222,9 @@ export component TrayPanel inherits Window {
                 }
                 if ic.label != "": InsideLabel {
                     icon: wimg.height;
-                    x: wimg.x + wimg.width * BatteryText.left;
+                    x: wimg.x + wimg.width * ic.text-l;
                     y: wimg.y + wimg.height * BatteryText.top;
-                    width: wimg.width * BatteryText.wide;
+                    width: wimg.width * ic.text-w;
                     height: wimg.height * BatteryText.tall;
                     text: ic.label;
                 }

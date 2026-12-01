@@ -893,6 +893,11 @@ impl Dock {
         Some(Anchor { card: RECT { left: l, top: t, right: r, bottom: b }, mon: self.mon.rect, scale: k, top: self.top, hz: self.mon.hz })
     }
 
+    /// A popover anchor on this dock over `card` (screen px): a tray icon's (widgets.rs `HOSTED`).
+    pub fn anchor_at(&self, card: RECT) -> Anchor {
+        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, top: self.top, hz: self.mon.hz }
+    }
+
 }
 
 impl Drop for Dock {

@@ -1,0 +1,315 @@
+// The battery widget (src/lib/widgets/battery/View.svelte) and the tray battery's panel. Rust
+// (widgets/battery.rs) reads the battery and lays the panel out; this only draws. The panel's
+// power mode buttons send `action("mode", 0..2)`, its link `action("settings", 0)`.
+// look: 0 plain, 1 charging / full (green), 2 low (amber), 3 critical (red).
+//   card: s = [text beside the glyph ("": none)]
+//         n = [glyph w, glyph h, level 0..1, look, charging 0/1, text px, gap]
+//   pop:  s = [percentage, status, mode title, mode 0, mode 1, mode 2, programs title,
+//              programs placeholder, link, then per row: label, value; then per program: name, value]
+//         n = [status y, bar y, level 0..1, look, charging 0/1, rows y, rows, mode y, mode (0..2),
+//              programs y, programs, link y, then per program: its bar 0..1]   (a y of -1: not shown)
+import { WData } from "card.slint";
+
+// A battery: outlined body with the level in it, the cap, a bolt while charging.
+component Glyph inherits Rectangle {
+    in property <float> level;
+    in property <color> ink;
+    in property <color> fill;
+    in property <bool> charging;
+    property <length> cap: max(2px, root.height * 0.16);
+    property <length> line: max(1px, round(root.height * 0.1 / 1px) * 1px);
+    body := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width - root.cap - 1px;
+        height: root.height;
+        border-radius: root.height * 0.22;
+        border-width: root.line;
+        border-color: root.ink;
+        Rectangle {
+            x: root.line + 1px;
+            y: root.line + 1px;
+            height: parent.height - 2 * (root.line + 1px);
+            width: max(0px, (parent.width - 2 * (root.line + 1px)) * root.level);
+            border-radius: max(0px, parent.border-radius - root.line - 1px);
+            background: root.fill;
+        }
+    }
+    Rectangle {
+        x: root.width - root.cap;
+        y: root.height * 0.3;
+        width: root.cap;
+        height: root.height * 0.4;
+        border-radius: root.cap / 2;
+        background: root.ink;
+    }
+    if root.charging: Path {
+        height: root.height * 0.86;
+        width: self.height * 8 / 14;
+        x: (body.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        viewbox-width: 8;
+        viewbox-height: 14;
+        commands: "M4.8 0 L0.5 8 L3.8 8 L3 14 L7.5 5.6 L4.3 5.6 L5.6 0 Z";
+        fill: #ffffff;
+        stroke: #000000a6;
+        stroke-width: 1px;
+    }
+}
+
+export component BatteryView inherits Rectangle {
+    in property <WData> d;
+    in property <color> fg; // dock text colour
+    in property <color> accent;
+    in property <length> icon; // the dock's icon size
+    in property <bool> top; // dock on the top edge
+    in property <bool> hot; // the pointer is over the card
+    in property <bool> button; // hoverStyle "button"
+    property <int> look: d.n[3];
+    property <color> lc: look == 1 ? #6fe07f : look == 2 ? #ffc440 : look == 3 ? #ff5a5a : fg;
+    g := Glyph {
+        x: 2px;
+        width: root.d.n[0] * 1px;
+        height: root.d.n[1] * 1px;
+        y: (root.height - self.height) / 2;
+        level: root.d.n[2];
+        ink: root.fg.with-alpha(0.9);
+        fill: root.lc;
+        charging: root.d.n[4] > 0.5;
+    }
+    if root.d.s[0] != "": Text {
+        x: g.x + g.width + root.d.n[6] * 1px;
+        y: 0px;
+        height: root.height;
+        vertical-alignment: center;
+        text: root.d.s[0];
+        font-size: root.d.n[5] * 1px;
+        font-weight: 500;
+        color: root.fg;
+    }
+}
+
+export component BatteryPop inherits Rectangle {
+    in property <WData> d;
+    in property <color> accent;
+    callback action(string, float);
+    property <int> look: d.n[3];
+    property <color> lc: look == 1 ? #6fe07f : look == 2 ? #ffc440 : look == 3 ? #ff5a5a : #ffffff;
+    property <int> rows: d.n[6];
+    property <int> mode: d.n[8];
+    property <int> apps: d.n[10];
+    // Where the programs' strings start in `s`.
+    property <int> apps-s: 9 + root.rows * 2;
+    property <length> bw: (root.width - 12px) / 3; // a power mode button
+
+    // Charge and state.
+    if root.d.n[0] >= 0: Rectangle {
+        y: root.d.n[0] * 1px;
+        width: root.width;
+        height: 46px;
+        Glyph {
+            x: 0px;
+            y: 4px;
+            width: 40px;
+            height: 20px;
+            level: root.d.n[2];
+            ink: #ffffffe6;
+            fill: root.lc;
+            charging: root.d.n[4] > 0.5;
+        }
+        Text {
+            x: 50px;
+            y: 0px;
+            height: 28px;
+            vertical-alignment: center;
+            text: root.d.s[0];
+            font-size: 22px;
+            font-weight: 600;
+            color: #ffffff;
+        }
+        Text {
+            x: 0px;
+            y: 30px;
+            width: root.width;
+            text: root.d.s[1];
+            font-size: 12px;
+            color: #ffffffb8;
+            overflow: elide;
+        }
+    }
+
+    // Level bar.
+    if root.d.n[1] >= 0: Rectangle {
+        y: root.d.n[1] * 1px;
+        width: root.width;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff1f;
+        Rectangle {
+            x: 0px;
+            width: parent.width * root.d.n[2];
+            height: parent.height;
+            border-radius: 3px;
+            background: root.lc;
+        }
+    }
+
+    // Label / value rows.
+    for i in root.rows: Rectangle {
+        y: root.d.n[5] * 1px + i * 22px;
+        width: root.width;
+        height: 22px;
+        Text {
+            x: 0px;
+            width: root.width * 0.6;
+            height: 22px;
+            vertical-alignment: center;
+            text: root.d.s[9 + i * 2];
+            font-size: 12px;
+            color: #ffffffb8;
+            overflow: elide;
+        }
+        Text {
+            x: root.width * 0.4;
+            width: root.width * 0.6;
+            height: 22px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            text: root.d.s[10 + i * 2];
+            font-size: 12px;
+            font-weight: 600;
+            color: #ffffff;
+            overflow: elide;
+        }
+    }
+
+    // Power mode.
+    if root.d.n[7] >= 0: Rectangle {
+        y: root.d.n[7] * 1px;
+        width: root.width;
+        height: 52px;
+        Text {
+            x: 0px;
+            y: 0px;
+            height: 18px;
+            vertical-alignment: center;
+            text: root.d.s[2];
+            font-size: 12px;
+            color: #ffffffb8;
+        }
+        for k in 3: Rectangle {
+            x: k * (root.bw + 6px);
+            y: 22px;
+            width: root.bw;
+            height: 30px;
+            border-radius: 8px;
+            background: root.mode == k ? root.accent : mta.has-hover ? #ffffff26 : #ffffff14;
+            animate background { duration: 150ms; }
+            Text {
+                width: parent.width - 8px;
+                x: 4px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: root.d.s[3 + k];
+                font-size: 11px;
+                font-weight: root.mode == k ? 600 : 400;
+                color: #ffffff;
+                overflow: elide;
+            }
+            mta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.action("mode", k);
+                }
+            }
+        }
+    }
+
+    // What uses the most.
+    if root.d.n[9] >= 0: Rectangle {
+        y: root.d.n[9] * 1px;
+        width: root.width;
+        height: 20px + max(1, root.apps) * 22px;
+        Text {
+            x: 0px;
+            y: 0px;
+            height: 20px;
+            vertical-alignment: center;
+            text: root.d.s[6];
+            font-size: 12px;
+            color: #ffffffb8;
+        }
+        if root.apps == 0: Text {
+            x: 0px;
+            y: 20px;
+            height: 22px;
+            vertical-alignment: center;
+            text: root.d.s[7];
+            font-size: 12px;
+            color: #ffffff80;
+        }
+        for i in root.apps: Rectangle {
+            y: 20px + i * 22px;
+            width: root.width;
+            height: 22px;
+            Text {
+                x: 0px;
+                width: root.width - 100px;
+                height: 22px;
+                vertical-alignment: center;
+                text: root.d.s[root.apps-s + i * 2];
+                font-size: 12px;
+                color: #ffffff;
+                overflow: elide;
+            }
+            Rectangle {
+                x: root.width - 92px;
+                y: 9px;
+                width: 50px;
+                height: 4px;
+                border-radius: 2px;
+                background: #ffffff1f;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * root.d.n[12 + i];
+                    height: parent.height;
+                    border-radius: 2px;
+                    background: root.accent;
+                }
+            }
+            Text {
+                x: root.width - 38px;
+                width: 38px;
+                height: 22px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                text: root.d.s[root.apps-s + i * 2 + 1];
+                font-size: 12px;
+                font-weight: 600;
+                color: #ffffff;
+            }
+        }
+    }
+
+    // Windows' battery settings.
+    if root.d.n[11] >= 0: Rectangle {
+        y: root.d.n[11] * 1px;
+        width: root.width;
+        height: 24px;
+        Text {
+            x: 0px;
+            height: 24px;
+            vertical-alignment: center;
+            text: root.d.s[8] + "  ›";
+            font-size: 12px;
+            color: lta.has-hover ? #ffffff : root.accent;
+        }
+        lta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.action("settings", 0);
+            }
+        }
+    }
+}

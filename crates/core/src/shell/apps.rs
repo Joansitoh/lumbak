@@ -111,7 +111,66 @@ fn aumid(h: HWND) -> Option<String> {
 /// The app a window belongs to (`Win::app`). A frontend may cache it per HWND: the property-store
 /// lookup is the expensive part of `list_windows_with`.
 pub fn app_key(h: HWND) -> Option<String> {
-    aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h))
+    aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h).map(|p| canonical_app(&p)))
+}
+
+/// An app key as it's made now. Packaged apps (MSIX: the new Teams, WhatsApp...) run from
+/// `...\WindowsApps\<package>\`: keyed by that path they changed with every update (the version is
+/// in it), and their windows carry their AUMID only sometimes (Teams sets it on some windows and
+/// not others), so one app split into two tiles, a pinned one and a running one. Their key is
+/// their AUMID, from the package's manifest, as Explorer groups them: `shell:AppsFolder\<family>!<app>`.
+/// Anything else comes back as it is. The manifest is read once per path.
+pub fn canonical_app(app: &str) -> String {
+    const DIR: &str = r"\windowsapps\";
+    let lower = app.to_ascii_lowercase();
+    if app.starts_with("shell:") || !lower.contains(DIR) {
+        return app.to_string();
+    }
+    static CACHE: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+    let id = {
+        let mut c = CACHE.lock().unwrap();
+        c.get_or_insert_with(HashMap::new).entry(lower).or_insert_with(|| packaged_aumid(app)).clone()
+    };
+    id.map_or_else(|| app.to_string(), |id| format!("shell:AppsFolder\\{id}"))
+}
+
+/// `<family>!<app>` of an exe inside a package folder (Name_Version_Arch_ResourceId_PublisherId).
+fn packaged_aumid(exe: &str) -> Option<String> {
+    const DIR: &str = r"\windowsapps\";
+    let i = exe.to_ascii_lowercase().find(DIR)? + DIR.len();
+    let (pkg, rel) = exe[i..].split_once('\\')?;
+    let parts: Vec<&str> = pkg.split('_').collect();
+    if parts.len() < 5 {
+        return None;
+    }
+    let (name, publisher) = (parts[0], parts[parts.len() - 1]);
+    let xml = std::fs::read_to_string(std::path::Path::new(&exe[..i]).join(pkg).join("AppxManifest.xml")).ok()?;
+    Some(format!("{name}_{publisher}!{}", manifest_app(&xml, name, rel)?))
+}
+
+/// The `<Application Id>` whose `Executable` is `rel` (the exe's path in the package). Several may
+/// share one (Teams: the app and a "remote module" container): the one named like the package,
+/// else the full-trust one, else the first.
+fn manifest_app(xml: &str, name: &str, rel: &str) -> Option<String> {
+    let mut found: Vec<(String, bool)> = Vec::new();
+    for tag in xml.split("<Application").skip(1) {
+        if !tag.starts_with(char::is_whitespace) {
+            continue; // <Applications>
+        }
+        let tag = format!(" {}", tag.split('>').next().unwrap_or("").replace(['\r', '\n', '\t'], " "));
+        let attr = |k: &str| {
+            let pat = format!(" {k}=\"");
+            let at = tag.find(&pat)? + pat.len();
+            tag[at..].split('"').next().map(str::to_string)
+        };
+        let exe = attr("Executable").unwrap_or_default().replace('/', "\\");
+        if exe.eq_ignore_ascii_case(rel)
+            && let Some(id) = attr("Id")
+        {
+            found.push((id, attr("EntryPoint").as_deref() == Some("Windows.FullTrustApplication")));
+        }
+    }
+    found.iter().find(|(id, _)| id == name).or_else(|| found.iter().find(|(_, ft)| *ft)).or(found.first()).map(|(id, _)| id.clone())
 }
 
 /// The windows the taskbar would show, with the app key lookup supplied (a per-HWND cache of
@@ -673,7 +732,28 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::hidden;
+    use super::{canonical_app, hidden, manifest_app};
+
+    #[test]
+    fn packaged_apps() {
+        // Teams' manifest: two applications share its exe.
+        let xml = r#"<Applications>
+    <Application Id="MSTeamsRemoteModuleContainer" Executable="ms-teams.exe" EntryPoint="Windows.PartialTrustApplication">
+    <Application Id="MSTeams" Executable="ms-teams.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application
+        Id="Updater" Executable="app/update.exe">
+  </Applications>"#;
+        assert_eq!(manifest_app(xml, "MSTeams", "ms-teams.exe").as_deref(), Some("MSTeams"));
+        assert_eq!(manifest_app(xml, "Other", "ms-teams.exe").as_deref(), Some("MSTeams")); // the full-trust one
+        assert_eq!(manifest_app(xml, "MSTeams", r"app\update.exe").as_deref(), Some("Updater")); // attributes on new lines, / or \
+        assert_eq!(manifest_app(xml, "MSTeams", "nope.exe"), None);
+        // Not packaged, or already an AUMID: as they are.
+        assert_eq!(canonical_app(r"C:\Program Files\App\app.exe"), r"C:\Program Files\App\app.exe");
+        assert_eq!(canonical_app(r"shell:AppsFolder\MSEdge"), r"shell:AppsFolder\MSEdge");
+        // Packaged but unreadable: as it is too.
+        let gone = r"C:\Program Files\WindowsApps\Gone_1.0.0.0_x64__abc\gone.exe";
+        assert_eq!(canonical_app(gone), gone);
+    }
 
     #[test]
     fn apps_folder_noise() {

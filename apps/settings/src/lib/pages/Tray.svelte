@@ -1,33 +1,59 @@
 <script lang="ts">
-  // The notification area: how its row and its hidden-icons panel look.
+  // The notification area: how its row and its hidden-icons panel look, and Windows' own icons
+  // (each opens its editor: TrayIconEditor).
+  import { tick } from "svelte";
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Select, Slider, Switch, TextField } from "$lib/components";
+  import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { SysIcon } from "$lib/settings";
   import Card from "./Card.svelte";
+  import Icon from "./Icon.svelte";
+  import TrayIconEditor, { type TrayIconDef } from "./TrayIconEditor.svelte";
   import { cfg, focus } from "./state.svelte";
 
   const STYLES = ["modern", "win7"] as const;
   const px = (v: number) => (v === 0 ? t("app.tray.iconSize.auto") : `${v} px`);
   const cols = (v: number) => (v === 0 ? t("app.tray.cols.auto") : String(v));
 
-  // Windows' own icons and the clicks each one can take.
-  const BASIC = ["flyout", "settings", "none", "custom"];
-  const ICONS = [
-    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "mute", "micmute", "mixer", "outputs", "settings", "none", "custom"] },
-    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: BASIC },
-    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: BASIC },
-    { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] as string[] },
+  // Windows' own icons, the clicks each one can take and the widget whose popover is its hover
+  // panel (apps/dock/src/widgets/mod.rs `HOSTED`; the others show their tooltip).
+  const ICONS: TrayIconDef[] = [
+    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "mute", "micmute", "mixer", "outputs", "settings", "none", "custom"], host: "sound" },
+    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: ["flyout", "wifi", "settings", "none", "custom"] },
+    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "battery", "mode", "settings", "none", "custom"], host: "battery" },
+    { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] },
   ];
-  const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "" };
+  const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "", hover: "panel" };
   const set = (k: string, patch: Partial<SysIcon>) => (cfg.traySystem = { ...cfg.traySystem, [k]: { ...get(k), ...patch } });
+  /** "Panel · Windows panel": what hovering and clicking it do. */
+  function summary(ic: TrayIconDef) {
+    const s = get(ic.k);
+    const h = !ic.host && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
+    return `${t(`app.tray.hov.${h}`)} · ${t(`app.tray.click.${s.click}`)}`;
+  }
 
-  // "Customize this icon…" from the icon's menu on the dock: bring its row into view and mark it.
+  /** The icon whose editor is open. */
+  let edit = $state<TrayIconDef | null>(null);
+  function open(ic: TrayIconDef) {
+    edit = ic;
+    document.querySelector("main")?.scrollTo({ top: 0 });
+  }
+  async function back() {
+    const k = edit?.k;
+    edit = null;
+    await tick();
+    if (k) document.querySelector(`.sys[data-k="${k}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  // "Customize this icon…" from the icon's menu on the dock: its editor (the hardware icon, which
+  // has none: its row, marked).
   let flash = $state<string | null>(null);
   let flashTimer: ReturnType<typeof setTimeout>;
   $effect(() => {
     const k = focus.tray;
     if (!k) return;
     focus.tray = null;
+    const ic = ICONS.find((x) => x.k === k);
+    if (ic?.clicks.length) return open(ic);
     requestAnimationFrame(() => document.querySelector(`.sys[data-k="${k}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
     flash = k;
     clearTimeout(flashTimer);
@@ -35,72 +61,59 @@
   });
 </script>
 
-<Group title={t("app.tray.style")}>
-  <div class="cards">
-    {#each STYLES as st}
-      <Card on={cfg.trayStyle === st} name={t(`app.tray.style.${st}`)} onclick={() => (cfg.trayStyle = st)}>
-        <span class="tp {st}"><b>{#each Array(6) as _}<i></i>{/each}</b><em></em></span>
-      </Card>
-    {/each}
-  </div>
-  <p class="lead">{t("app.tray.style.hint")}</p>
-</Group>
-
-<Group title={t("app.tray.icons")}>
-  <Row label={t("app.tray.iconSize")}>
-    <Slider bind:value={cfg.trayIconSize} min={0} max={28} step={2} format={px} />
-  </Row>
-  <Row label={t("app.tray.cols")}>
-    <Slider bind:value={cfg.trayCols} min={0} max={8} format={cols} />
-  </Row>
-  <Row label={t("app.tray.hover")}>
-    <Segmented
-      bind:value={cfg.trayHover}
-      options={(["soft", "square", "circle", "none"] as const).map((v) => ({ value: v, label: t(`app.tray.hover.${v}`) }))}
-    />
-  </Row>
-  <Row label={t("app.tray.movable")} hint={t("app.tray.movable.hint")}>
-    <Switch bind:checked={cfg.trayMovable} />
-  </Row>
-</Group>
-
-<Group title={t("app.tray.sys")}>
-  <p class="note">{t("app.tray.sys.hint")}</p>
-  {#each ICONS as ic (ic.k)}
-    <div class="sys" class:flash={flash === ic.k} data-k={ic.k}>
-      <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ic.d} /></svg></span>
-      <span class="name">{t(`app.tray.sys.${ic.k}`)}</span>
-      {#if ic.clicks.length && get(ic.k).show}
-        <span class="pick">
-          <Select
-            bind:value={() => get(ic.k).click, (v) => set(ic.k, { click: v })}
-            options={ic.clicks.map((c) => ({ value: c, label: t(`app.tray.click.${c}`) }))}
-          />
-        </span>
-      {/if}
-      <Switch bind:checked={() => get(ic.k).show, (v) => set(ic.k, { show: v })} />
-      {#if ic.k === "power" && get(ic.k).show}
-        <div class="cmd">
-          <span class="lbl">{t("app.tray.battery")}</span>
-          <Segmented
-            bind:value={cfg.trayBattery}
-            options={(["none", "inside", "beside"] as const).map((v) => ({ value: v, label: t(`app.tray.battery.${v}`) }))}
-          />
-        </div>
-        <div class="cmd">
-          <span class="lbl">{t("app.tray.batteryColor")}</span>
-          <Segmented
-            bind:value={cfg.trayBatteryColor}
-            options={(["auto", "level", "mono"] as const).map((v) => ({ value: v, label: t(`app.tray.batteryColor.${v}`) }))}
-          />
-        </div>
-      {/if}
-      {#if ic.clicks.length && get(ic.k).show && get(ic.k).click === "custom"}
-        <div class="cmd"><TextField bind:value={() => get(ic.k).command, (v) => set(ic.k, { command: v })} placeholder={t("app.tray.sys.command.ph")} /></div>
-      {/if}
+{#if edit}
+  <TrayIconEditor ic={edit} onback={back} />
+{:else}
+  <Group title={t("app.tray.style")}>
+    <div class="cards">
+      {#each STYLES as st}
+        <Card on={cfg.trayStyle === st} name={t(`app.tray.style.${st}`)} onclick={() => (cfg.trayStyle = st)}>
+          <span class="tp {st}"><b>{#each Array(6) as _}<i></i>{/each}</b><em></em></span>
+        </Card>
+      {/each}
     </div>
-  {/each}
-</Group>
+    <p class="lead">{t("app.tray.style.hint")}</p>
+  </Group>
+
+  <Group title={t("app.tray.icons")}>
+    <Row label={t("app.tray.iconSize")}>
+      <Slider bind:value={cfg.trayIconSize} min={0} max={28} step={2} format={px} />
+    </Row>
+    <Row label={t("app.tray.cols")}>
+      <Slider bind:value={cfg.trayCols} min={0} max={8} format={cols} />
+    </Row>
+    <Row label={t("app.tray.hover")}>
+      <Segmented
+        bind:value={cfg.trayHover}
+        options={(["soft", "square", "circle", "none"] as const).map((v) => ({ value: v, label: t(`app.tray.hover.${v}`) }))}
+      />
+    </Row>
+    <Row label={t("app.tray.movable")} hint={t("app.tray.movable.hint")}>
+      <Switch bind:checked={cfg.trayMovable} />
+    </Row>
+  </Group>
+
+  <Group title={t("app.tray.sys")}>
+    <p class="note">{t("app.tray.sys.hint")}</p>
+    {#each ICONS as ic (ic.k)}
+      <div class="sys" class:flash={flash === ic.k} data-k={ic.k}>
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ic.d} /></svg></span>
+        {#if ic.clicks.length}
+          <button class="name" onclick={() => open(ic)}>
+            <b>{t(`app.tray.sys.${ic.k}`)}</b>
+            <small>{get(ic.k).show ? summary(ic) : t("app.tray.hidden")}</small>
+          </button>
+        {:else}
+          <span class="name"><b>{t(`app.tray.sys.${ic.k}`)}</b></span>
+        {/if}
+        <Switch bind:checked={() => get(ic.k).show, (v) => set(ic.k, { show: v })} />
+        {#if ic.clicks.length}
+          <button class="go" aria-label={t("app.tray.edit")} title={t("app.tray.edit")} onclick={() => open(ic)}><Icon name="chevron" /></button>
+        {/if}
+      </div>
+    {/each}
+  </Group>
+{/if}
 
 <style>
   /* The panel over the bar's end: dark rounded (lumbak) or white in a glass frame (Windows 7). */
@@ -155,18 +168,15 @@
   }
   .sys {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    min-height: 48px;
-    padding: 8px 16px;
+    gap: 12px;
+    min-height: 52px;
+    padding: 8px 12px 8px 16px;
     box-sizing: border-box;
+    transition: background-color 0.4s ease-out;
   }
   .sys + .sys {
     border-top: 1px solid var(--line);
-  }
-  .sys {
-    transition: background-color 0.4s ease-out;
   }
   .sys.flash {
     background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -176,6 +186,7 @@
     place-items: center;
     width: 30px;
     height: 30px;
+    flex: none;
     border-radius: 8px;
     background: rgb(255 255 255 / 0.07);
   }
@@ -184,19 +195,46 @@
     height: 18px;
   }
   .name {
+    display: grid;
     flex: 1;
     min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
   }
-  .cmd {
-    flex-basis: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
+  button.name {
+    cursor: pointer;
   }
-  .lbl {
-    font-size: 12px;
+  .name b {
+    font-weight: 500;
+  }
+  .name small {
+    overflow: hidden;
     color: var(--text-2);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .go {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-2);
+    cursor: pointer;
+    rotate: -90deg;
+  }
+  .go:hover {
+    background: rgb(255 255 255 / 0.07);
+    color: var(--text);
   }
   .lead {
     margin: 0;

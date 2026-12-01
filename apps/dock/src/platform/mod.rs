@@ -212,6 +212,8 @@ pub enum Msg {
     Appbar(u32),
     /// The wall clock jumped: resume from sleep (WM_POWERBROADCAST) or WM_TIMECHANGE.
     TimeChanged,
+    /// The power status changed: plugged in or out, the battery's charge (WM_POWERBROADCAST).
+    Power,
     /// A key went down (virtual-key code) / the window lost the activation. Only a window
     /// that took the focus (`Layered::take_focus`) ever gets these.
     Key(u32),
@@ -300,6 +302,8 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_DISPLAYCHANGE | WM_DPICHANGED => push(h, Msg::Displays),
         WM_TIMECHANGE => push(h, Msg::TimeChanged),
         WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => push(h, Msg::TimeChanged),
+        // PBT_APMPOWERSTATUSCHANGE (every dock gets it: a few in a row, each cheap).
+        WM_POWERBROADCAST if wp.0 as u32 == 0x000A => push(h, Msg::Power),
         // `taskkill` (without /F), the installer: quit cleanly (gives the shell back) instead of
         // DefWindowProc destroying one dock under us.
         WM_CLOSE => {

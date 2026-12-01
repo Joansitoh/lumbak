@@ -92,21 +92,29 @@ pub struct WidgetInstance {
 }
 
 /// Widget types the dock knows; instances of others are dropped on load.
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "toggles", "agenda"];
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "toggles", "agenda", "battery"];
 
 /// One of Windows' own tray icons. `click`: "flyout" (Windows' panel) | "settings" | "mute" /
-/// "micmute" / "mixer" / "outputs" (volume) | "none" | "custom" (runs `command`: a path, URL or URI).
+/// "micmute" / "mixer" / "outputs" (volume) | "wifi" (network: Wi-Fi on / off) | "battery" /
+/// "mode" (power: its settings page / the next power mode) | "none" | "custom" (runs `command`:
+/// a path, URL or URI).
+/// `hover`: "panel" (a widget's popover: volume the sound widget's, power the battery widget's;
+/// the others have none and show their tooltip) | "tip" | "none". `pop`: that widget's options
+/// (its `hover` object is what the panel shows; the dock reads them with the type's schema).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SysIcon {
     pub show: bool,
     pub click: String,
     pub command: String,
+    pub hover: String,
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub pop: Value,
 }
 
 impl Default for SysIcon {
     fn default() -> Self {
-        SysIcon { show: true, click: "flyout".into(), command: String::new() }
+        SysIcon { show: true, click: "flyout".into(), command: String::new(), hover: "panel".into(), pop: Value::Null }
     }
 }
 
@@ -391,7 +399,49 @@ impl Default for DockState {
 }
 
 pub fn load_state() -> DockState {
-    fs::read_to_string(dir().join("state.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    let s: DockState = fs::read_to_string(dir().join("state.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    s.canonical()
+}
+
+impl DockState {
+    /// App keys and tray icon ids as they're made now (`apps::canonical_app`): a packaged app
+    /// saved by its versioned path becomes its AUMID; the duplicates that leaves are dropped.
+    fn canonical(mut self) -> DockState {
+        use crate::shell::apps::canonical_app;
+        // "<exe>:<uid>" (a GUID id has no ':'; "shell:AppsFolder\..." is already canonical).
+        let icon = |id: &str| match id.rsplit_once(':') {
+            Some((exe, uid)) if uid.parse::<u32>().is_ok() => format!("{}:{uid}", canonical_app(exe)),
+            _ => id.to_string(),
+        };
+        let mut pins: Vec<Pin> = Vec::with_capacity(self.pins.len());
+        for p in std::mem::take(&mut self.pins) {
+            let app = canonical_app(&p.app);
+            if !pins.iter().any(|x| x.app.eq_ignore_ascii_case(&app)) {
+                pins.push(Pin { app, ..p });
+            }
+        }
+        self.pins = pins;
+        self.layout = dedup(std::mem::take(&mut self.layout), canonical_app);
+        for v in self.layouts.values_mut() {
+            *v = dedup(std::mem::take(v), canonical_app);
+        }
+        self.start_pins = dedup(std::mem::take(&mut self.start_pins), canonical_app);
+        self.tray_pins = dedup(std::mem::take(&mut self.tray_pins), icon);
+        self.tray_order = dedup(std::mem::take(&mut self.tray_order), icon);
+        self
+    }
+}
+
+/// Each key through `f`, the first of equal ones (ignoring case) kept.
+fn dedup(v: Vec<String>, f: impl Fn(&str) -> String) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(v.len());
+    for x in v {
+        let x = f(&x);
+        if !out.iter().any(|o| o.eq_ignore_ascii_case(&x)) {
+            out.push(x);
+        }
+    }
+    out
 }
 
 /// Write %APPDATA%\lumbak\`name` atomically (temp file + rename), so a reader (the other
@@ -429,6 +479,13 @@ pub fn save(s: &Settings) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn state_keys_dedup() {
+        assert_eq!(dedup(vec!["A".into(), "b".into(), "a".into()], |s| s.to_string()), ["A", "b"]);
+        let s = DockState { tray_pins: vec![r"C:\x\app.exe:3".into(), "7820AE73-23E3-4229-82C1-E41CB67D5B9C".into()], ..Default::default() }.canonical();
+        assert_eq!(s.tray_pins, [r"C:\x\app.exe:3", "7820AE73-23E3-4229-82C1-E41CB67D5B9C"]);
+    }
     #[test]
     fn loads_like_settings_ts() {
         let fresh = parse(None);

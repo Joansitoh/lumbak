@@ -9,7 +9,7 @@
 //! - widgets/ ........ every event goes through `widgets.on_event`; `Settings::widgets`
 //! - popups/ ......... `Action::Menu`, `Action::Hover`, `Action::Start`
 use crate::apps::Apps;
-use crate::bar::dock::{self, Action, Dock, MenuAt};
+use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
 use crate::popups::{menu, preview, start};
@@ -190,6 +190,12 @@ impl App {
                 self.rebuild = true;
                 self.widgets.on_event(&Event::Displays); // the display widget re-reads its monitors
             }
+            Msg::Power => {
+                self.tray.power_changed(); // the battery icon: plugged in, the bolt, its level
+                self.sync_tray();
+                self.widgets.on_event(&Event::Power);
+                self.sync_widgets();
+            }
             Msg::TaskbarCreated => {
                 if self.args.shell {
                     taskbar::explorer_restarted();
@@ -296,7 +302,19 @@ impl App {
                         }
                     }
                     Some(Action::Tray(t)) => {
-                        if let Some(s) = self.tray.input(d, t) {
+                        let press = matches!(t.what, TrayWhat::Down(_));
+                        let menu = self.tray.input(d, t);
+                        // Volume / battery: their popover is a widget's (widgets/mod.rs `HOSTED`).
+                        if let Some(h) = self.tray.take_hover() {
+                            match h.and_then(|(name, r)| Some((self.widgets.hosted_slot(name)?, r))) {
+                                Some((slot, r)) => self.widgets.input(d.hwnd(), Some(slot), Some(d.anchor_at(r)), WIn::Move(-1.0, -1.0)),
+                                None => self.widgets.input(d.hwnd(), None, None, WIn::Leave),
+                            }
+                        }
+                        if press && let Some(slot) = self.tray.hovered_panel().and_then(|n| self.widgets.hosted_slot(n)) {
+                            self.widgets.input(d.hwnd(), Some(slot), None, WIn::Down(Button::Left, -1.0, -1.0)); // a click closes it
+                        }
+                        if let Some(s) = menu {
                             self.system_menu(s, at);
                         }
                     }

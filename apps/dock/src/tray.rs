@@ -13,6 +13,10 @@
 //! - Pins / panel order / chevron slot: `DockState` (state.json), written on change.
 //! - Drag: the chevron along the row; an icon from the panel onto the bar (pin), along the bar
 //!   (reorder), off it (unpin), or inside the panel (reorder), with a small ghost window.
+//! - Hover on a pinned icon: its tooltip after a moment (apps' own text, ours for network and
+//!   battery), or for Windows' volume and battery icons a widget's popover (setting
+//!   `traySystem.<icon>.hover`): the tray says which icon is hovered (`take_hover`) and app.rs
+//!   hands it to the widget registry, which owns those popovers (widgets/mod.rs `HOSTED`).
 //! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
 //! room next to these slots when merged.
 use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
@@ -21,6 +25,7 @@ use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::sysicons;
+use lumbak_core::sources::{battery, toggles};
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
@@ -117,6 +122,8 @@ fn label_px(icon: f32) -> f32 {
     (icon * 0.7).round()
 }
 const DEFAULT_TIP: &str = "Arrastra un icono a la barra para fijarlo";
+/// How long the pointer rests on a pinned icon before its tooltip shows (Windows waits about as long).
+const TIP_MS: u64 = 450;
 
 struct Item {
     key: String,
@@ -131,9 +138,11 @@ struct Item {
     /// Width over height of the icon: 1, more for a wide one (the battery).
     aspect: f32,
     /// Text drawn with the icon (the battery's percentage, setting `trayBattery`), and whether
-    /// on it (`sysicons::INSIDE_TEXT`) or after it.
+    /// on it or after it.
     label: String,
     inside: bool,
+    /// On it: the body's left and width as fractions of the icon (`sysicons::inside_text`).
+    text_box: (f32, f32),
 }
 
 /// A slot of the bar row at its layout position. `m`: its row in the Slint model (pins in pin
@@ -163,6 +172,8 @@ struct Press {
 struct Tip {
     _ui: TrayTip,
     layer: Layered,
+    /// Over a pinned icon on the bar (else over a panel cell).
+    bar: bool,
 }
 
 struct Ghost {
@@ -191,6 +202,7 @@ struct Flags {
     virt: Cell<bool>,
     close: Cell<bool>,
     click: Cell<bool>,
+    tip: Cell<bool>,
 }
 
 pub struct Tray {
@@ -224,8 +236,17 @@ pub struct Tray {
     close_t: Timer,
     click_t: Timer,
     virt_t: Timer,
-    /// The hovered panel icon's tooltip.
+    /// The hovered icon's tooltip (a panel cell's, or a pinned icon's).
     tip: Option<Tip>,
+    /// A pinned icon's tooltip waiting for `tip_t`: text, the icon's box, its dock.
+    tip_next: Option<(String, RECT, TrayCtx)>,
+    tip_t: Timer,
+    /// The pinned icon under the pointer.
+    bar_hot: Option<String>,
+    /// Which of Windows' icons with a popover is hovered (its `traySystem` name), and what
+    /// app.rs hasn't been told yet (`take_hover`).
+    panel_hover: Option<&'static str>,
+    hover_out: Option<Option<(&'static str, RECT)>>,
     /// Windows' own icons: shown or not, and their clicks (setting `traySystem`).
     sys: BTreeMap<String, SysIcon>,
     /// Icons can be dragged and the arrow slid (setting `trayMovable`).
@@ -233,9 +254,10 @@ pub struct Tray {
     /// Hover shape (setting `trayHover`).
     shape: String,
     es: bool,
-    /// The network and battery icons made here, and the state each was drawn for.
+    /// The network and battery icons made here, and the state each was drawn for (the battery:
+    /// percent, plugged, charging, `bat_mode`, `bat_color`; and its last reading, for the tooltip).
     net: Option<(sysicons::Net, core::Rgba)>,
-    bat: Option<((u8, bool, u8, u8), core::Rgba)>,
+    bat: Option<((u8, bool, bool, u8, u8), core::Rgba, sysicons::BatteryNow)>,
     /// The battery icon's percentage (setting `trayBattery`): 0 none, 1 inside, 2 beside.
     bat_mode: u8,
     /// Its level's colour (setting `trayBatteryColor`, `sysicons::battery_icon`): 0 status, 1 by level, 2 white.
@@ -285,6 +307,11 @@ impl Tray {
             click_t: Timer::default(),
             virt_t: Timer::default(),
             tip: None,
+            tip_next: None,
+            tip_t: Timer::default(),
+            bar_hot: None,
+            panel_hover: None,
+            hover_out: None,
             sys: BTreeMap::new(),
             movable: true,
             shape: String::new(),
@@ -398,11 +425,14 @@ impl Tray {
                     };
                     (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
-                let (label, inside) = match (&self.bat, self.bat_mode) {
-                    (Some(((pct, ..), _)), m @ (1 | 2)) if r.key == POWER => (if m == 1 { pct.to_string() } else { format!("{pct}%") }, m == 1),
-                    _ => (String::new(), false),
+                let (label, inside, text_box) = match (&self.bat, self.bat_mode) {
+                    (Some((_, _, b)), m @ (1 | 2)) if r.key == POWER => {
+                        let t = sysicons::inside_text(b.charging);
+                        (if m == 1 { b.pct.to_string() } else { format!("{}%", b.pct) }, m == 1, (t.0, t.2))
+                    }
+                    _ => (String::new(), false, (0.0, 0.0)),
                 };
-                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside }
+                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside, text_box }
             })
             .collect();
         self.items = items;
@@ -438,14 +468,16 @@ impl Tray {
         }
         if !has(POWER) {
             let (mode, color) = (self.bat_mode, self.bat_color);
-            self.bat = sysicons::battery().map(|(p, c)| match self.bat.take() {
-                Some((o, i)) if o == (p, c, mode, color) => (o, i),
-                _ => ((p, c, mode, color), sysicons::battery_icon(p, c, mode == 1, color)),
+            let old = self.bat.take();
+            self.bat = sysicons::battery().map(|b| {
+                let key = (b.pct, b.plugged, b.charging, mode, color);
+                match old {
+                    Some((o, i, _)) if o == key => (o, i, b),
+                    _ => (key, sysicons::battery_icon(b.pct, b.plugged, b.charging, mode == 1, color), b),
+                }
             });
-            if let Some(((pct, plugged, ..), icon)) = &self.bat {
-                let (name, on) = if self.es { ("Batería", " (cargando)") } else { ("Battery", " (charging)") };
-                let tip = format!("{name}: {pct}%{}", if *plugged { on } else { "" });
-                out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip, icon: icon.clone() });
+            if let Some((_, icon, b)) = &self.bat {
+                out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip: battery_tip(b, self.es), icon: icon.clone() });
             }
         }
         out
@@ -481,6 +513,13 @@ impl Tray {
         if self.flags.click.take() {
             self.close();
         }
+        if self.flags.tip.take()
+            && let Some((text, r, ctx)) = self.tip_next.take()
+        {
+            let k = ctx.scale;
+            let (top, bottom) = (ctx.bar.top as f32, ctx.bar.bottom as f32);
+            self.show_tip(text, (r.left + r.right) as f32 / 2.0, top, bottom, ctx.top, ctx.mon, k, 8.0, true);
+        }
         if let Some(p) = &mut self.panel {
             p.layer.render();
             if std::mem::take(&mut p.fresh) {
@@ -505,22 +544,87 @@ impl Tray {
     fn set_tip(&mut self, tip: Option<(String, usize)>) {
         self.tip = None;
         let (Some((text, i)), Some(p)) = (tip.filter(|t| !t.0.trim().is_empty()), &self.panel) else { return };
-        let (k, lk) = (p.ctx.scale, self.look);
+        let (k, lk, mon) = (p.ctx.scale, self.look, p.ctx.mon);
+        let step = lk.cell + lk.cell_gap;
+        let (c, r) = ((i % lk.cols) as f32, (i / lk.cols) as f32);
+        let cell_x = p.rect.left as f32 + (lk.pad + c * step + lk.cell / 2.0) * k;
+        let cell_y = p.rect.top as f32 + (lk.pad + r * step) * k;
+        self.show_tip(text, cell_x, cell_y, cell_y, false, mon, k, 4.0, false);
+    }
+
+    /// A tooltip centred on screen x `cx`, `gap` logical px above `top` (below `bottom` with
+    /// `below`), inside monitor `mon`, as big as its text needs.
+    #[allow(clippy::too_many_arguments)]
+    fn show_tip(&mut self, text: String, cx: f32, top: f32, bottom: f32, below: bool, mon: RECT, k: f32, gap: f32, bar: bool) {
         let (ui, win) = platform::create(|| TrayTip::new().unwrap());
         ui.set_text(text.into());
         ui.show().unwrap();
         let (w, h) = (ui.get_need_w().max(40.0), ui.get_need_h());
         let (pw, ph) = (w * k, h * k);
-        let step = lk.cell + lk.cell_gap;
-        let (c, r) = ((i % lk.cols) as f32, (i / lk.cols) as f32);
-        let cell_x = p.rect.left as f32 + (lk.pad + c * step + lk.cell / 2.0) * k;
-        let cell_y = p.rect.top as f32 + (lk.pad + r * step) * k;
-        let x = (cell_x - pw / 2.0).clamp(p.ctx.mon.left as f32, (p.ctx.mon.right as f32 - pw).max(p.ctx.mon.left as f32)) as i32;
-        let y = (cell_y - ph - 4.0 * k).max(p.ctx.mon.top as f32) as i32;
+        let x = (cx - pw / 2.0).clamp(mon.left as f32, (mon.right as f32 - pw).max(mon.left as f32)) as i32;
+        let y = if below { (bottom + gap * k).min(mon.bottom as f32 - ph) } else { (top - ph - gap * k).max(mon.top as f32) } as i32;
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y }, SIZE { cx: pw.round() as i32, cy: ph.round() as i32 }, k);
         layer.show(true);
-        self.tip = Some(Tip { _ui: ui, layer });
+        self.tip = Some(Tip { _ui: ui, layer, bar });
+    }
+
+    /// The pointer came onto pinned icon `id` (None: onto none of them, or off the row): its
+    /// tooltip after a moment, or its popover (through app.rs, `take_hover`).
+    fn hover_icon(&mut self, id: Option<String>, ctx: &TrayCtx) {
+        if id == self.bar_hot {
+            return;
+        }
+        self.tip_t.stop();
+        self.tip_next = None;
+        if self.tip.as_ref().is_some_and(|t| t.bar) {
+            self.tip = None;
+        }
+        let panel = id.as_deref().and_then(|i| self.panel_of(i));
+        let rect = id.as_deref().and_then(|i| self.rect_of(i, ctx));
+        if self.panel_hover.is_some() || panel.is_some() {
+            self.hover_out = Some(panel.zip(rect));
+        }
+        self.panel_hover = panel;
+        if panel.is_none()
+            && let (Some(i), Some(r)) = (id.as_deref(), rect)
+            && self.wants_tip(i)
+            && let Some(text) = self.items.iter().find(|it| it.id == i).map(|it| it.tip.clone()).filter(|t| !t.trim().is_empty())
+        {
+            self.tip_next = Some((text, r, *ctx));
+            let f = self.flags.clone();
+            self.tip_t.start(TimerMode::SingleShot, Duration::from_millis(TIP_MS), move || f.tip.set(true));
+        }
+        self.bar_hot = id;
+    }
+
+    /// Which of Windows' icons shows a popover on hover: volume and battery, unless set otherwise.
+    fn panel_of(&self, id: &str) -> Option<&'static str> {
+        let n = System::of(id)?.name();
+        let on = self.sys.get(n).is_none_or(|c| c.hover == "panel");
+        (on && crate::widgets::HOSTED.iter().any(|(h, _)| *h == n)).then_some(n)
+    }
+
+    /// Shows its tooltip: apps' icons always (as Windows does), Windows' own unless set to nothing
+    /// ("panel" on an icon without one, the network's, is its tooltip).
+    fn wants_tip(&self, id: &str) -> bool {
+        System::of(id).is_none_or(|s| self.sys.get(s.name()).is_none_or(|c| c.hover != "none"))
+    }
+
+    /// The hovered icon with a popover changed since the last call: Some((its name, its box on
+    /// screen)), or None when the pointer left it. app.rs hands it to the widget registry.
+    pub fn take_hover(&mut self) -> Option<Option<(&'static str, RECT)>> {
+        self.hover_out.take()
+    }
+
+    /// The icon with a popover under the pointer now (a press there closes the popover).
+    pub fn hovered_panel(&self) -> Option<&'static str> {
+        self.panel_hover
+    }
+
+    /// Windows says the power status changed (plugged in or out, the charge): redraw the battery now.
+    pub fn power_changed(&mut self) {
+        self.on_changed();
     }
 
     /* ---------------- the bar row ---------------- */
@@ -586,6 +690,8 @@ impl Tray {
                             label: it.label.as_str().into(),
                             inside: it.inside,
                             label_w: self.label_w(it),
+                            text_l: it.text_box.0,
+                            text_w: it.text_box.1,
                         }
                     }
                     None => TraySlot {
@@ -601,6 +707,8 @@ impl Tray {
                         label: Default::default(),
                         inside: false,
                         label_w: 0.0,
+                        text_l: 0.0,
+                        text_w: 0.0,
                     },
                 }
             })
@@ -634,14 +742,21 @@ impl Tray {
                 d.ui.set_tray_hot(m.map_or(-1, |m| m as i32));
                 self.close_t.stop(); // back on the bar
                 self.move_press(ev.screen);
+                // Not while a button is held (a press, a drag): nothing pops up meanwhile.
+                if self.press.is_none() {
+                    let id = m.filter(|&m| m < np).and_then(|m| self.pinned.get(m)).map(|&i| self.items[i].id.clone());
+                    self.hover_icon(id, &d.tray_ctx());
+                }
             }
             TrayWhat::Out => {
                 d.ui.set_tray_hot(-1);
+                self.hover_icon(None, &d.tray_ctx());
                 if self.panel.is_some() {
                     self.close_later();
                 }
             }
             TrayWhat::Down(Button::Left) => {
+                self.forget_tip();
                 self.dismiss_menu();
                 self.qs_open = quick_settings_open();
                 if let Some(m) = m {
@@ -650,7 +765,10 @@ impl Tray {
                     d.set_tray_grab(true);
                 }
             }
-            TrayWhat::Down(_) => self.dismiss_menu(),
+            TrayWhat::Down(_) => {
+                self.forget_tip();
+                self.dismiss_menu();
+            }
             TrayWhat::Up(Button::Left) => {
                 d.set_tray_grab(false);
                 self.release(ev.screen);
@@ -669,6 +787,16 @@ impl Tray {
             }
         }
         None
+    }
+
+    /// A press hides the hovered icon's tooltip (and the pending one) until the pointer moves to
+    /// another icon, as Windows does.
+    fn forget_tip(&mut self) {
+        self.tip_t.stop();
+        self.tip_next = None;
+        if self.tip.as_ref().is_some_and(|t| t.bar) {
+            self.tip = None;
+        }
     }
 
     /// Input on the panel's window.
@@ -912,6 +1040,25 @@ impl Tray {
             "mixer" => open("ms-settings:apps-volume"),
             "outputs" => open("ms-controlcenter:volume"),
             "custom" if !c.command.trim().is_empty() => open(c.command.trim()),
+            "battery" => open("ms-settings:batterysaver"),
+            "mode" => {
+                // The next power mode (efficiency → balanced → performance → ...), like Windows' slider.
+                std::thread::spawn(|| {
+                    if let Some(m) = battery::power_mode() {
+                        let all = battery::PowerMode::ALL;
+                        let i = all.iter().position(|&x| x == m).unwrap_or(0);
+                        battery::set_power_mode(all[(i + 1) % all.len()]);
+                    }
+                });
+            }
+            "wifi" => {
+                std::thread::spawn(|| {
+                    unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT radios
+                    if let Some(on) = toggles::toggles_state().get(toggles::Toggle::Wifi) {
+                        _ = toggles::toggle_set(toggles::Toggle::Wifi, !on);
+                    }
+                });
+            }
             k @ ("mute" | "micmute") => {
                 let target = if k == "mute" { volume::Target::Output } else { volume::Target::Mic };
                 std::thread::spawn(move || {
@@ -1050,7 +1197,14 @@ impl Tray {
             .iter()
             .filter_map(|id| self.items.iter().find(|i| i.id == *id))
             // In a cell there is no room beside the icon: only a percentage on it shows (the tip has it).
-            .map(|i| PanelIcon { img: i.img.clone(), aspect: i.aspect, ghost: dragged == Some(i.id.as_str()), label: if i.inside { i.label.as_str().into() } else { Default::default() } })
+            .map(|i| PanelIcon {
+                img: i.img.clone(),
+                aspect: i.aspect,
+                ghost: dragged == Some(i.id.as_str()),
+                label: if i.inside { i.label.as_str().into() } else { Default::default() },
+                text_l: i.text_box.0,
+                text_w: i.text_box.1,
+            })
             .collect();
         p.model.set_vec(rows);
     }
@@ -1170,6 +1324,24 @@ fn wheel(id: &str, d: i32) {
     }
 }
 
+/// The battery icon's tooltip: "Battery: 87% (charging)", "..., 3 h 20 min left".
+fn battery_tip(b: &sysicons::BatteryNow, es: bool) -> String {
+    let state = match (b.charging, b.plugged, b.left) {
+        (true, ..) => (if es { " (cargando)" } else { " (charging)" }).to_string(),
+        (false, true, _) => (if es { " (enchufado)" } else { " (plugged in)" }).to_string(),
+        (false, false, Some(s)) if es => format!(", quedan {}", hours(s)),
+        (false, false, Some(s)) => format!(", {} left", hours(s)),
+        _ => String::new(),
+    };
+    format!("{}: {}%{state}", if es { "Batería" } else { "Battery" }, b.pct)
+}
+
+/// "3 h 20 min", "45 min".
+fn hours(s: u32) -> String {
+    let (h, m) = (s / 3600, s % 3600 / 60);
+    if h > 0 { format!("{h} h {m} min") } else { format!("{m} min") }
+}
+
 fn ghost(img: Image, k: f32, at: POINT) -> Ghost {
     let (ui, win) = platform::create(|| TrayGhost::new().unwrap());
     ui.set_img(img);
@@ -1263,6 +1435,16 @@ mod tests {
         assert_eq!(System::of("7820ae73-23e3-4229-82c1-e41cb67d5b9c"), Some(System::Volume));
         assert_eq!(System::of("7820AE75-23E3-4229-82C1-E41CB67D5B9C"), Some(System::Power));
         assert_eq!(System::of(r"C:\app.exe:1"), None);
+    }
+
+    #[test]
+    fn battery_tips() {
+        let b = |charging, plugged, left| sysicons::BatteryNow { pct: 87, plugged, charging, left };
+        assert_eq!(battery_tip(&b(true, true, None), false), "Battery: 87% (charging)");
+        assert_eq!(battery_tip(&b(false, true, None), true), "Batería: 87% (enchufado)");
+        assert_eq!(battery_tip(&b(false, false, Some(12_000)), false), "Battery: 87%, 3 h 20 min left");
+        assert_eq!(battery_tip(&b(false, false, None), false), "Battery: 87%");
+        assert_eq!(hours(45 * 60), "45 min");
     }
 
     #[test]

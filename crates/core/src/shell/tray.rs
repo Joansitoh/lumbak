@@ -117,7 +117,7 @@ impl Icon {
             Some(g) => format!("{g:?}"),
             None => {
                 let exe = crate::shell::apps::exe_path(HWND(self.hwnd as _)).unwrap_or_default();
-                format!("{exe}:{}", self.uid)
+                format!("{}:{}", crate::shell::apps::canonical_app(&exe), self.uid)
             }
         }
     }

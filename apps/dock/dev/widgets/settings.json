@@ -18,6 +18,7 @@
     {"id":"sound-dev","type":"sound","place":"bubble","opts":{}},
     {"id":"display-dev","type":"display","place":"bubble","opts":{}},
     {"id":"toggles-dev","type":"toggles","place":"bubble","opts":{}},
-    {"id":"agenda-dev","type":"agenda","place":"bubble","opts":{}}
+    {"id":"agenda-dev","type":"agenda","place":"bubble","opts":{}},
+    {"id":"battery-dev","type":"battery","place":"bubble","opts":{}}
   ]
 }

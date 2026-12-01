@@ -50,11 +50,27 @@ pub fn net() -> Net {
     }
 }
 
-/// (percent, plugged in), None on a PC without a battery.
-pub fn battery() -> Option<(u8, bool)> {
+/// The tray's battery icon and tooltip; None on a PC without a battery.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct BatteryNow {
+    pub pct: u8,
+    pub plugged: bool,
+    /// Plugged in and charging (plugged in and full is not).
+    pub charging: bool,
+    /// Seconds left on battery, when Windows knows.
+    pub left: Option<u32>,
+}
+
+pub fn battery() -> Option<BatteryNow> {
     let mut b = SYSTEM_POWER_STATUS::default();
     let ok = unsafe { GetSystemPowerStatus(&mut b) }.is_ok() && b.BatteryFlag != 128 && b.BatteryFlag != 255 && b.BatteryLifePercent <= 100;
-    ok.then_some((b.BatteryLifePercent, b.ACLineStatus == 1))
+    let plugged = b.ACLineStatus == 1;
+    ok.then_some(BatteryNow {
+        pct: b.BatteryLifePercent,
+        plugged,
+        charging: plugged && b.BatteryFlag & 8 != 0,
+        left: (!plugged && b.BatteryLifeTime != u32::MAX).then_some(b.BatteryLifeTime),
+    })
 }
 
 const N: usize = 32;
@@ -114,18 +130,22 @@ fn level_color(pct: u8, plugged: bool, color: u8) -> [u8; 3] {
 }
 
 /// The battery. `inside`: a solid body (the level bright, the rest dim) for the dock to write the
-/// percentage on in dark text (tray.slint), [`INSIDE_TEXT`] gives where; else an outline with the
+/// percentage on in dark text (tray.slint), [`inside_text`] gives where; else an outline with the
 /// level in it. The percentage itself is text the dock draws, not pixels: legible at any size.
-/// `color` as [`level_color`].
-pub fn battery_icon(pct: u8, plugged: bool, inside: bool, color: u8) -> Rgba {
+/// `charging`: a lightning bolt after it, as Windows draws it. `color` as [`level_color`].
+pub fn battery_icon(pct: u8, plugged: bool, charging: bool, inside: bool, color: u8) -> Rgba {
     let fill = level_color(pct, plugged, color);
     if inside {
-        // 30 wide: no transparent column for the dock to trim, so INSIDE_TEXT stays true.
+        // 30 wide (39 with the bolt): no transparent column for the dock to trim, so
+        // `inside_text` stays true.
         let lvl = 0.5 + 26.0 * pct.max(6) as f32 / 100.0;
         return crop(
-            paint(30, move |x, y| {
+            paint(if charging { 39 } else { 30 }, move |x, y| {
                 if rrect(x, y, (0.5, 7.0, 26.5, 25.0), 4.0) {
                     return Some(if x <= lvl { (fill, 1.0) } else { (WHITE, 0.4) });
+                }
+                if charging && bolt(x - 31.0, y - 9.0) {
+                    return Some((fill, 1.0));
                 }
                 (x >= 27.5 && x <= 29.5 && y >= 12.5 && y <= 19.5).then_some((WHITE, if pct >= 99 { 0.95 } else { 0.4 }))
             }),
@@ -134,12 +154,39 @@ pub fn battery_icon(pct: u8, plugged: bool, inside: bool, color: u8) -> Rgba {
         );
     }
     let bw = 18.0 * pct.max(4) as f32 / 100.0;
-    crop(paint(N, move |x, y| battery_shape(x, y, bw, fill)), 5, 27)
+    crop(
+        paint(if charging { N + 8 } else { N }, move |x, y| {
+            if charging && bolt(x - 31.0, y - 9.0) {
+                return Some((fill, 1.0));
+            }
+            battery_shape(x, y, bw, fill)
+        }),
+        5,
+        27,
+    )
+}
+
+/// A lightning bolt in an 8 x 14 box (local px from its top left).
+fn bolt(x: f32, y: f32) -> bool {
+    const P: [(f32, f32); 7] = [(4.8, 0.0), (0.5, 8.0), (3.8, 8.0), (3.0, 14.0), (7.5, 5.6), (4.3, 5.6), (5.6, 0.0)];
+    let mut inside = false;
+    let mut j = P.len() - 1;
+    for i in 0..P.len() {
+        let ((xi, yi), (xj, yj)) = (P[i], P[j]);
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
 }
 
 /// Where the inside battery's body is, as fractions of its icon (left, top, width, height): the
-/// box the dock centres the percentage in.
-pub const INSIDE_TEXT: (f32, f32, f32, f32) = (0.5 / 30.0, 2.0 / 22.0, 26.0 / 30.0, 18.0 / 22.0);
+/// box the dock centres the percentage in. Wider with the bolt (`charging`).
+pub fn inside_text(charging: bool) -> (f32, f32, f32, f32) {
+    let w = if charging { 39.0 } else { 30.0 };
+    (0.5 / w, 2.0 / 22.0, 26.0 / w, 18.0 / 22.0)
+}
 
 /// Rows `t..b` of `i`: the battery is 14 rows in a 32 tall canvas, so it shows tiny at the tray's icon height.
 fn crop(i: Rgba, t: usize, b: usize) -> Rgba {
@@ -187,12 +234,24 @@ mod tests {
 
     #[test]
     fn battery_sizes() {
-        let (o, i) = (battery_icon(80, false, false, 0), battery_icon(80, false, true, 0));
+        let (o, i) = (battery_icon(80, false, false, false, 0), battery_icon(80, false, false, true, 0));
         assert_eq!((o.w, o.h), (32, 22));
         assert_eq!((i.w, i.h), (30, 22));
         // The inside body has no transparent column at either side (the dock trims those).
         let lit = |x: usize| (0..22).any(|y| i.px[(y * 30 + x) * 4 + 3] > 12);
         assert!(lit(0) && lit(29));
+        // Charging: the bolt after it, the body where it was.
+        let (oc, ic) = (battery_icon(80, true, true, false, 0), battery_icon(80, true, true, true, 0));
+        assert_eq!((oc.w, ic.w), (40, 39));
+        let lit_c = |x: usize| (0..22).any(|y| ic.px[(y * 39 + x) * 4 + 3] > 12);
+        assert!(lit_c(0) && lit_c(34));
+        assert!((inside_text(true).0 * 39.0 - inside_text(false).0 * 30.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn bolt_shape() {
+        assert!(bolt(4.0, 4.0) && bolt(4.2, 10.0));
+        assert!(!bolt(0.5, 1.0) && !bolt(7.5, 13.0));
     }
 
     #[test]
@@ -209,7 +268,7 @@ mod tests {
     #[ignore]
     fn ascii() {
         for inside in [false, true] {
-            let i = battery_icon(87, false, inside, 0);
+            let i = battery_icon(87, true, true, inside, 0);
             for y in 0..i.h as usize {
                 println!("{}", (0..i.w as usize).map(|x| if i.px[(y * i.w as usize + x) * 4 + 3] > 100 { '#' } else { '.' }).collect::<String>());
             }

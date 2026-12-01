@@ -72,7 +72,9 @@ export type Settings = {
 };
 
 /** "click": flyout | settings | mute | micmute | mixer | outputs | none | custom (runs `command`). */
-export type SysIcon = { show: boolean; click: string; command: string };
+/** One of Windows' tray icons (crates/core/src/settings.rs `SysIcon`). `hover`: its panel (volume /
+ *  battery: a widget's popover), its tooltip or nothing; `pop`: that widget's options. */
+export type SysIcon = { show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; pop?: any };
 
 /** The clock next to the tray is a regular clock widget, embedded there. */
 const trayClock = (): WidgetInstance => ({ ...newWidget("clock"), id: "clock-tray", place: "tray" });

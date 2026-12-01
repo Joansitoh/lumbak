@@ -20,6 +20,13 @@
 //! the popover for a grace period (one-shot timers, no polling, no mouse hook: hover popovers
 //! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
+//!
+//! Hosted widgets: some of Windows' tray icons show a widget's popover on hover ([`HOSTED`]: the
+//! volume icon the sound widget's, the battery the battery widget's), with options from the
+//! settings' `traySystem`. They're registry entries with no card (no row in `wdata`, not in the
+//! layout), numbered after the cards; the tray reports the hovered icon through app.rs as an
+//! `input` on their slot ([`Registry::hosted_slot`]), so opening, closing and the popover's input
+//! work as for a card's.
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, Measure, WData, WidgetPop};
 use lumbak_core::bus::Event;
@@ -43,6 +50,7 @@ pub mod util;
 mod weather;
 mod toggles;
 mod agenda;
+mod battery;
 // new-widget: mods end
 
 pub trait Widget {
@@ -228,8 +236,12 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "weather", en: "Weather", es: "Tiempo", icon: "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z", new: weather::new },
     WidgetType { kind: "toggles", en: "Quick toggles", es: "Interruptores", icon: "M7 7.5h10a4.5 4.5 0 0 1 0 9H7a4.5 4.5 0 0 1 0-9z M16.5 12h.01", new: toggles::new },
     WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new },
+    WidgetType { kind: "battery", en: "Battery", es: "Batería", icon: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", new: battery::new },
     // new-widget: TYPES end
 ];
+
+/// Windows' tray icons whose hover panel is a widget's popover: (`traySystem` name, widget type).
+pub const HOSTED: &[(&str, &str)] = &[("volume", "sound"), ("power", "battery")];
 
 /// The type named `kind` (None: the dock has no such type).
 pub fn widget_type(kind: &str) -> Option<&'static WidgetType> {
@@ -290,6 +302,8 @@ struct Flags {
 #[derive(Default)]
 pub struct Registry {
     list: Vec<Entry>,
+    /// The tray icons' popovers ([`HOSTED`]); slot `list.len() + j` is `hosted[j]`.
+    hosted: Vec<Entry>,
     data: Rc<VecModel<WData>>,
     lay: Vec<WLay>,
     lay_new: bool,
@@ -341,6 +355,7 @@ impl Registry {
         }
         kept.sort_by_key(|(i, _)| *i);
         self.list = kept.into_iter().map(|(_, e)| e).chain(add).collect();
+        self.sync_hosted(s);
         let rows: Vec<WData> = self.list.iter().map(|e| WData { kind: e.kind.clone(), ..e.w.view() }).collect();
         if self.list.iter().map(|e| &e.id).eq(before.iter()) {
             for (i, r) in rows.into_iter().enumerate() {
@@ -350,6 +365,48 @@ impl Registry {
             self.data.set_vec(rows);
         }
         self.relay();
+    }
+
+    /// The tray icons' popovers the settings ask for (shown icons with `hover: "panel"`), kept
+    /// alive across changes like the cards. Nothing shows their card: they start unseen and read
+    /// what they need when their icon is hovered (`input`).
+    fn sync_hosted(&mut self, s: &Settings) {
+        let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.hosted).into_iter().map(Some).collect();
+        for &(name, kind) in HOSTED {
+            let c = s.tray_system.get(name).cloned().unwrap_or_default();
+            if !c.show || c.hover != "panel" {
+                continue;
+            }
+            let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.pop };
+            let prev = old.iter_mut().find(|e| e.as_ref().is_some_and(|e| e.id == inst.id)).and_then(Option::take);
+            let fresh = prev.is_none();
+            let Some(mut w) = prev.map(|e| e.w).or_else(|| create(&inst)) else { continue };
+            w.configure(&inst, s);
+            if fresh {
+                w.seen(false);
+            }
+            self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, warned: false, w });
+        }
+    }
+
+    /// The slot of tray icon `name`'s popover (None: it has none, or it's off).
+    pub fn hosted_slot(&self, name: &str) -> Option<usize> {
+        self.hosted.iter().position(|e| e.id.strip_prefix("tray:") == Some(name)).map(|j| self.list.len() + j)
+    }
+
+    /// Cards, then hosted popovers.
+    fn count(&self) -> usize {
+        self.list.len() + self.hosted.len()
+    }
+
+    fn ent(&self, i: usize) -> &Entry {
+        let n = self.list.len();
+        if i < n { &self.list[i] } else { &self.hosted[i - n] }
+    }
+
+    fn ent_mut(&mut self, i: usize) -> &mut Entry {
+        let n = self.list.len();
+        if i < n { &mut self.list[i] } else { &mut self.hosted[i - n] }
     }
 
     /// Give a dock the shared content model.
@@ -375,19 +432,22 @@ impl Registry {
         }
     }
 
-    /// Widget `i` changed: its row, the layout if its width changed, its open popover.
+    /// Widget `i` changed: its row, the layout if its width changed, its open popover. (A hosted
+    /// one has no row: only its popover.)
     fn refresh(&mut self, i: usize) {
-        let e = &self.list[i];
-        let v = WData { kind: e.kind.clone(), ..e.w.view() };
-        let wide = self.lay.get(i).is_some_and(|l| l.w != v.w);
-        self.data.set_row_data(i, v);
-        if wide {
-            self.relay();
+        if i < self.list.len() {
+            let e = &self.list[i];
+            let v = WData { kind: e.kind.clone(), ..e.w.view() };
+            let wide = self.lay.get(i).is_some_and(|l| l.w != v.w);
+            self.data.set_row_data(i, v);
+            if wide {
+                self.relay();
+            }
         }
         if self.pop.as_ref().is_some_and(|p| p.slot == i) {
-            match self.list[i].w.pop() {
+            match self.ent(i).w.pop() {
                 Some(pv) => {
-                    let kind = self.list[i].kind.clone();
+                    let kind = self.ent(i).kind.clone();
                     self.pop.as_mut().unwrap().set(pv, kind);
                 }
                 None => self.close(),
@@ -396,21 +456,21 @@ impl Registry {
     }
 
     pub fn on_event(&mut self, ev: &Event) {
-        for i in 0..self.list.len() {
-            if self.list[i].w.on_event(ev) {
+        for i in 0..self.count() {
+            if self.ent_mut(i).w.on_event(ev) {
                 self.refresh(i);
             }
         }
     }
 
     pub fn next_wake(&self) -> Option<Instant> {
-        self.list.iter().filter_map(|e| e.w.next_wake()).min()
+        self.list.iter().chain(&self.hosted).filter_map(|e| e.w.next_wake()).min()
     }
 
     /// Wake the widgets that are due (all that have a wake with `all`: the clock jumped).
     pub fn wake_due(&mut self, now: Instant, all: bool) {
-        for i in 0..self.list.len() {
-            let e = &mut self.list[i];
+        for i in 0..self.count() {
+            let e = self.ent_mut(i);
             if !e.w.next_wake().is_some_and(|t| all || t <= now) {
                 continue;
             }
@@ -444,8 +504,8 @@ impl Registry {
         let target = slot.map(|s| (dock, s));
         if target != self.hover {
             if let Some((_, old)) = self.hover.take()
-                && old < self.list.len()
-                && self.list[old].w.input(WIn::Leave)
+                && old < self.count()
+                && self.ent_mut(old).w.input(WIn::Leave)
             {
                 self.refresh(old);
             }
@@ -466,7 +526,7 @@ impl Registry {
                 _ => self.close_later(),
             }
         }
-        let Some(s) = slot.filter(|&s| s < self.list.len()) else { return };
+        let Some(s) = slot.filter(|&s| s < self.count()) else { return };
         if let WIn::Down(..) = ev {
             // A right click (the widget's menu) hides the popover until the pointer
             // leaves; so does a left click (it opens something: Windows' calendar, a player...).
@@ -474,7 +534,10 @@ impl Registry {
             self.pending = None;
             self.close();
         }
-        if !matches!(ev, WIn::Leave) && self.list[s].w.input(ev) {
+        // A hosted widget has no card to click: it only hears that its icon is hovered (a Move,
+        // once, when the pointer comes) and left (the Leave above).
+        let card = s < self.list.len() || matches!(ev, WIn::Move(..));
+        if card && !matches!(ev, WIn::Leave) && self.ent_mut(s).w.input(ev) {
             self.refresh(s);
         }
     }
@@ -521,7 +584,7 @@ impl Registry {
             }
             _ => return self.pop_actions(),
         };
-        if self.list[slot].w.pop_input(ev) {
+        if self.ent_mut(slot).w.pop_input(ev) {
             self.refresh(slot);
         }
         self.pop_actions(); // what `forward` made Slint fire
@@ -533,7 +596,7 @@ impl Registry {
         let Some(slot) = self.pop.as_ref().map(|p| p.slot) else { return };
         for (id, v) in acts {
             // An action may close it (its `pop()` gave None): the rest go nowhere.
-            if self.pop.as_ref().is_some_and(|p| p.slot == slot) && self.list[slot].w.pop_action(&id, v) {
+            if self.pop.as_ref().is_some_and(|p| p.slot == slot) && self.ent_mut(slot).w.pop_action(&id, v) {
                 self.refresh(slot);
             }
         }
@@ -572,7 +635,7 @@ impl Registry {
     }
 
     fn open(&mut self, slot: usize, a: Anchor) {
-        let Some(pv) = self.list[slot].w.pop().filter(|_| self.list[slot].pop) else { return };
+        let Some(pv) = self.ent(slot).w.pop().filter(|_| self.ent(slot).pop) else { return };
         let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
         ui.show().unwrap();
         ui.set_accent(self.accent);
@@ -580,7 +643,7 @@ impl Registry {
         let q = self.acts.clone();
         ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
         let mut p = Pop { slot, ui, layer: Layered::new(win), a, fresh: true };
-        p.set(pv, self.list[slot].kind.clone());
+        p.set(pv, self.ent(slot).kind.clone());
         p.layer.show(true);
         self.pop = Some(p);
     }
