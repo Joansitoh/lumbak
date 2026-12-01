@@ -2,10 +2,11 @@
 // over when it is (or how long is left, with a progress line), and the day's agenda in the
 // popover. Rust (widgets/agenda.rs) picks, formats and measures everything; this only draws.
 // The popover's Join buttons send `action("join", row)`.
-//   card: s = [title, when]
-//         n = [icon px, title px, when px, text x, text w, state (0 free, 1 next, 2 starting:
-//              highlighted, 3 on now, 4 a problem: setup / error), progress 0..1 (-1: none),
-//              padding, a click joins (0/1)]
+//   card: s = [first, second]: by layout, 0 the title over when, 1 the title then " · when" on one
+//              line, 2 one text ("in 12 min", "Free"; second empty)
+//         n = [icon px (0: none), title px, when px, text x, text w, state (0 free, 1 next,
+//              2 starting: highlighted, 3 on now, 4 a problem: setup / error), progress 0..1
+//              (-1: none), padding, a click joins (0/1), layout, first text's width]
 //   pop:  s = ["Join", then per row: 4 texts]
 //         n = [width, rows, then per row: kind (0 day header, 1 meeting, 2 note, 3 error),
 //              state (meeting: 0 upcoming, 1 now, 2 past, 3 free / declined), has a link (0/1),
@@ -31,6 +32,10 @@ export component AgendaView inherits Rectangle {
     property <length> lt: tf * 1.25;
     property <length> ld: df * 1.25;
     property <length> ty: (root.height - lt - ld) / 2;
+    property <int> layout: d.n[9];
+    property <length> aw: d.n[10] * 1px;
+    // Where the progress line goes: under the two lines, or under the one.
+    property <length> line-y: min(root.height - 9px, layout == 0 ? ty + lt + ld + 1px : (root.height + lt) / 2 + 1px);
     // Starting (or just started): an accent pill; else the usual hover pill.
     Rectangle {
         x: 0;
@@ -41,8 +46,8 @@ export component AgendaView inherits Rectangle {
         background: state == 2 ? accent.with-alpha(0.3) : hot ? fg.with-alpha(0.12) : fg.with-alpha(0);
         animate background { duration: 150ms; }
     }
-    Path {
-        x: d.n[7] * 1px;
+    if root.isz > 0: Path {
+        x: root.d.n[7] * 1px;
         y: (root.height - root.isz) / 2;
         width: root.isz;
         height: root.isz;
@@ -57,33 +62,59 @@ export component AgendaView inherits Rectangle {
         commands: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4";
     }
     // On now: a dot in the calendar.
-    if state == 3: Rectangle {
-        x: d.n[7] * 1px + root.isz * 0.5 - 2px;
+    if state == 3 && root.isz > 0: Rectangle {
+        x: root.d.n[7] * 1px + root.isz * 0.5 - 2px;
         y: (root.height - root.isz) / 2 + root.isz * 0.62 - 2px;
         width: 4px;
         height: 4px;
         border-radius: 2px;
         background: root.accent;
     }
-    Text {
+    // Two lines.
+    if layout == 0: Text {
         x: root.tx;
         y: root.ty;
         width: root.tw;
         height: root.lt;
-        text: d.s[0];
+        text: root.d.s[0];
         font-size: root.tf;
         font-weight: 600;
         color: root.fg;
         overflow: elide;
         vertical-alignment: center;
     }
-    Text {
+    if layout == 0: Text {
         x: root.tx;
         y: root.ty + root.lt;
         width: root.tw;
         height: root.ld;
-        text: d.s[1];
+        text: root.d.s[1];
         font-size: root.df;
+        color: root.fg;
+        opacity: root.state == 2 ? 1 : 0.75;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    // One line: the title, then " · when" dimmer; or a single text.
+    if layout != 0: Text {
+        x: root.tx;
+        y: 0px;
+        width: root.aw;
+        height: root.height;
+        text: root.d.s[0];
+        font-size: root.tf;
+        font-weight: 600;
+        color: root.fg;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    if layout == 1: Text {
+        x: root.tx + root.aw;
+        y: 0px;
+        width: max(0px, root.tw - root.aw);
+        height: root.height;
+        text: root.d.s[1];
+        font-size: root.tf;
         color: root.fg;
         opacity: root.state == 2 ? 1 : 0.75;
         overflow: elide;
@@ -91,11 +122,11 @@ export component AgendaView inherits Rectangle {
     }
     if progress >= 0: Rectangle {
         x: root.tx;
-        y: root.ty + root.lt + root.ld + 1px;
+        y: root.line-y;
         width: root.tw;
         height: 2px;
         border-radius: 1px;
-        background: root.fg.with-alpha(0.18);
+        background: root.fg.with-alpha(0.22);
         Rectangle {
             x: 0;
             y: 0;

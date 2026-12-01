@@ -79,6 +79,16 @@ struct Opts {
     /// Free / declined meetings count as the next one too.
     show_free: bool,
     click_join: bool,
+    /// The card: 0 title over when, 1 both on one line, 2 just when (or "Free").
+    layout: u8,
+    show_icon: bool,
+    /// px; 0: the tray's icon size. Text px; 0: from the bar.
+    icon_size: f32,
+    text_size: f32,
+    /// The line under a meeting on now, filling up.
+    progress: bool,
+    /// Drop leading tags in brackets: "(ACME) Review" → "Review".
+    clean: bool,
     tomorrow: bool,
     location: bool,
     past: bool,
@@ -106,6 +116,12 @@ impl Opts {
             max_title: o.num("maxTitle") as usize,
             show_free: o.flag("showFree"),
             click_join: o.flag("clickJoin"),
+            layout: o.pick("layout").min(2) as u8,
+            show_icon: o.flag("showIcon"),
+            icon_size: o.num("iconSize"),
+            text_size: o.num("textSize"),
+            progress: o.flag("progress"),
+            clean: o.flag("cleanTitles"),
             tomorrow: h.flag("tomorrow"),
             location: h.flag("location"),
             past: h.flag("past"),
@@ -178,7 +194,8 @@ impl AgendaW {
         if !self.o.titles {
             return self.tr("Reunión", "Meeting").to_string();
         }
-        let t = if m.title.is_empty() { self.tr("(Sin título)", "(No title)") } else { m.title.as_str() };
+        let t = if self.o.clean { strip_tags(&m.title) } else { m.title.trim() };
+        let t = if t.is_empty() { self.tr("(Sin título)", "(No title)") } else { t };
         elide(t, self.o.max_title)
     }
 
@@ -268,10 +285,30 @@ impl AgendaW {
             (State::Idle, self.tr("Libre", "Free").into(), sub, -1.0, None)
         };
         self.now_join = join.filter(|m| !m.join.is_empty()).map(|m| m.join.clone());
-        let tw = text_w(&title, self.tf, 600).max(text_w(&sub, self.df, 400));
-        let w = if title.is_empty() { 0.0 } else { PAD + self.icon + GAP + tw + PAD };
-        let n = [self.icon, self.tf, self.df, PAD + self.icon + GAP, tw, state as i32 as f32, progress, PAD, self.now_join.is_some() as u8 as f32];
-        self.view = data(w, &[&title, &sub], &n);
+        // The texts as the layout puts them: (first, second, first's width, both's width).
+        let (a, b, aw, tw) = match self.o.layout {
+            1 => {
+                let b = if sub.is_empty() { String::new() } else { format!(" · {sub}") };
+                let aw = text_w(&title, self.tf, 600);
+                let tw = aw + if b.is_empty() { 0.0 } else { text_w(&b, self.tf, 400) };
+                (title.clone(), b, aw, tw)
+            }
+            2 => {
+                let one = if matches!(state, State::Now | State::Soon | State::Next) && !sub.is_empty() { sub.clone() } else { title.clone() };
+                let tw = text_w(&one, self.tf, 600);
+                (one, String::new(), tw, tw)
+            }
+            _ => {
+                let aw = text_w(&title, self.tf, 600);
+                (title.clone(), sub.clone(), aw, aw.max(text_w(&sub, self.df, 400)))
+            }
+        };
+        let icon = if self.o.show_icon { self.icon } else { 0.0 };
+        let tx = PAD + if icon > 0.0 { icon + GAP } else { 0.0 };
+        let w = if title.is_empty() { 0.0 } else { tx + tw + PAD };
+        let progress = if self.o.progress { progress } else { -1.0 };
+        let n = [icon, self.tf, self.df, tx, tw, state as i32 as f32, progress, PAD, self.now_join.is_some() as u8 as f32, self.o.layout as f32, aw];
+        self.view = data(w, &[&a, &b], &n);
         self.build_pop(now, today, tomorrow, after);
     }
 
@@ -330,6 +367,41 @@ impl AgendaW {
 }
 
 /// `s` cut to `max` characters with an ellipsis.
+/// The calendar glyph: its own size (12 to 28 px), else the tray's (`trayIconSize`, else its
+/// style's: 18 px, Windows 7's 16), so it matches the icons beside it.
+fn icon_size(own: f32, s: &Settings) -> f32 {
+    let z = if own >= 12.0 {
+        own
+    } else if s.tray_icon_size > 0.0 {
+        s.tray_icon_size
+    } else if s.tray_style == "win7" {
+        16.0
+    } else {
+        18.0
+    };
+    z.clamp(12.0, 28.0)
+}
+
+/// Leading tags in brackets off a title ("(ACME) Review", "[EXT] - Sync" → "Review", "Sync"), with
+/// the separators after them. A title that's only tags stays as it is.
+fn strip_tags(s: &str) -> &str {
+    let mut t = s.trim();
+    loop {
+        let close = match t.chars().next() {
+            Some('(') => ')',
+            Some('[') => ']',
+            _ => break,
+        };
+        let Some(end) = t.find(close).filter(|&e| e <= 24) else { break };
+        let rest = t[end + 1..].trim_start_matches([' ', '-', ':', '|', '–', '·']);
+        if rest.is_empty() {
+            break;
+        }
+        t = rest;
+    }
+    t
+}
+
 fn elide(s: &str, max: usize) -> String {
     if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>().trim_end()) }
 }
@@ -365,9 +437,14 @@ impl Widget for AgendaW {
         self.es = is_es(&s.lang);
         self.loc = crate::lang::locale(self.es).encode_utf16().chain([0]).collect();
         let i = scale(s);
-        self.icon = (i * 0.5).round();
-        self.tf = (text_px(i) - 1.0).max(11.0);
-        self.df = (i * 0.32).clamp(10.0, 12.0);
+        self.icon = icon_size(self.o.icon_size, s);
+        if self.o.text_size >= 9.0 {
+            self.tf = self.o.text_size;
+            self.df = (self.tf * 0.82).round().max(10.0);
+        } else {
+            self.tf = (text_px(i) - 1.0).max(11.0);
+            self.df = (i * 0.32).clamp(10.0, 12.0);
+        }
         if refetch {
             self.agenda = None;
             self.asked = None;
@@ -466,5 +543,15 @@ mod tests {
         assert_eq!(Opts::parse(&serde_json::json!({"alert": true, "soon": 20})).soon, 20);
         assert_eq!(elide("Daily standup", 40), "Daily standup");
         assert_eq!(elide("Planificación trimestral", 10), "Planifica…");
+        assert!(o.show_icon && o.progress && o.clean && o.layout == 0 && o.icon_size == 0.0);
+    }
+
+    #[test]
+    fn tags() {
+        assert_eq!(strip_tags("(ACME) Weekly review"), "Weekly review");
+        assert_eq!(strip_tags("[EXT] - [Ventas] Sync"), "Sync");
+        assert_eq!(strip_tags("(Solo etiqueta)"), "(Solo etiqueta)");
+        assert_eq!(strip_tags("Daily (equipo)"), "Daily (equipo)");
+        assert_eq!(strip_tags("(una etiqueta demasiado larga para serlo) Algo"), "(una etiqueta demasiado larga para serlo) Algo");
     }
 }

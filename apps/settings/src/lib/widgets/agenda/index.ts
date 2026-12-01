@@ -32,6 +32,16 @@ export type AgendaOpts = {
   clickJoin: boolean;
   /** Free and declined meetings count as the next one too. */
   showFree: boolean;
+  /** The card: the title over when, both on one line, or just when ("in 12 min", "Free"). */
+  layout: "stacked" | "inline" | "time";
+  showIcon: boolean;
+  /** Calendar glyph px; 0: the tray's icon size. Text px; 0: from the bar. */
+  iconSize: number;
+  textSize: number;
+  /** The line under a meeting on now, filling up. */
+  progress: boolean;
+  /** Drop leading tags in brackets: "(ACME) Review" shows "Review". */
+  cleanTitles: boolean;
   hover: { tomorrow: boolean; location: boolean; past: boolean };
 };
 

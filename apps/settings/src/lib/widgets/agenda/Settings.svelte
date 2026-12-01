@@ -178,6 +178,23 @@
   {/snippet}
 </Group>
 
+<Group title={t("agenda.look")}>
+  <Row label={t("agenda.layout")} hint={opts.layout === "time" ? t("agenda.layout.hint") : undefined}>
+    <Segmented bind:value={opts.layout} options={(["stacked", "inline", "time"] as const).map((v) => ({ value: v, label: t(`agenda.layout.${v}`) }))} />
+  </Row>
+  <Row label={t("agenda.showIcon")}><Switch bind:checked={opts.showIcon} /></Row>
+  {#if opts.showIcon}
+    <Row label={t("agenda.iconSize")} hint={t("agenda.iconSizeHint")}>
+      <Slider bind:value={opts.iconSize} min={0} max={28} step={2} format={(v) => (v < 12 ? t("agenda.auto") : `${v} px`)} />
+    </Row>
+  {/if}
+  <Row label={t("agenda.textSize")} hint={t("agenda.textSizeHint")}>
+    <Slider bind:value={opts.textSize} min={0} max={18} step={1} format={(v) => (v < 9 ? t("agenda.auto") : `${v} px`)} />
+  </Row>
+  <Row label={t("agenda.progress")} hint={t("agenda.progressHint")}><Switch bind:checked={opts.progress} /></Row>
+  <Row label={t("agenda.cleanTitles")} hint={t("agenda.cleanTitlesHint")} disabled={!opts.titles}><Switch bind:checked={opts.cleanTitles} /></Row>
+</Group>
+
 <style>
   .note {
     margin: 0;

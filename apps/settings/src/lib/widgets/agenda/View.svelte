@@ -6,13 +6,19 @@
   import type { AgendaOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<AgendaOpts> = $props();
-  // agenda.rs: icon = round(tile × 0.5), title = text_px(tile) − 1, the line under it 0.32 × tile.
+  let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<AgendaOpts> = $props();
+  // agenda.rs: the icon its own size or the tray's; the title text_px(tile) − 1 (or its own size),
+  // the line under it 0.32 × tile (0.82 of an own size).
   const tile = $derived(iconSize + 10);
-  const tf = $derived(Math.max(11, Math.min(15, tile * 0.4) - 1));
-  const df = $derived(Math.max(10, Math.min(12, tile * 0.32)));
+  const isz = $derived(Math.min(28, opts.iconSize >= 12 ? opts.iconSize : trayIcon));
+  const tf = $derived(opts.textSize >= 9 ? opts.textSize : Math.max(11, Math.min(15, tile * 0.4) - 1));
+  const df = $derived(opts.textSize >= 9 ? Math.max(10, Math.round(opts.textSize * 0.82)) : Math.max(10, Math.min(12, tile * 0.32)));
   const none = $derived(!opts.sources.length);
-  const title = $derived(none ? t("agenda.name") : opts.titles ? t("agenda.sample.title").slice(0, opts.maxTitle) : t("agenda.sample.meeting"));
+  // A sample title with a tag, as calendars often have them (agenda.rs `strip_tags`).
+  const raw = $derived(`(ACME) ${t("agenda.sample.title")}`);
+  const title = $derived(
+    none ? t("agenda.name") : opts.titles ? (opts.cleanTitles ? t("agenda.sample.title") : raw).slice(0, opts.maxTitle) : t("agenda.sample.meeting"),
+  );
   const sub = $derived(none ? t("agenda.pick") : t("agenda.sample.in"));
   const sample = [
     { a: "09:30", b: "09:45", title: "Daily standup", where: "Microsoft Teams", join: true, past: true },
@@ -23,11 +29,17 @@
 
 <Pop {iconSize} width={300} only={hoverPreview}>
   <span class="card" class:alert={!none && opts.soon >= 12}>
-    <svg viewBox="0 0 24 24" style:width="{Math.round(tile * 0.5)}px"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4" /></svg>
-    <span class="txt">
-      <b style:font-size="{tf}px">{title}</b>
-      <small style:font-size="{df}px">{sub}</small>
-    </span>
+    {#if opts.showIcon}<svg viewBox="0 0 24 24" style:width="{isz}px"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4" /></svg>{/if}
+    {#if opts.layout === "time" && !none}
+      <span class="txt"><b style:font-size="{tf}px">{sub}</b></span>
+    {:else if opts.layout === "inline"}
+      <span class="txt line" style:font-size="{tf}px"><b>{title}</b><small>{` · ${sub}`}</small></span>
+    {:else}
+      <span class="txt">
+        <b style:font-size="{tf}px">{title}</b>
+        <small style:font-size="{df}px">{sub}</small>
+      </span>
+    {/if}
   </span>
   {#snippet pop()}
     <div class="head">{t("agenda.today")}</div>
@@ -71,6 +83,13 @@
   }
   .txt b {
     font-weight: 600;
+  }
+  .txt.line {
+    flex-direction: row;
+  }
+  .txt.line small {
+    font-size: inherit;
+    white-space: pre;
   }
   .txt small {
     opacity: 0.75;
