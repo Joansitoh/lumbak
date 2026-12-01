@@ -1,7 +1,8 @@
 //! Meetings for the dock's agenda widget, from the calendars the user picks (like the AI widget's
 //! providers; several at once are merged):
-//! - `outlook`: classic Outlook on this PC, read through its object model while it runs. No
-//!   sign-in: whatever account Outlook has (Exchange / Microsoft 365, so Teams meetings too).
+//! - `outlook`: Outlook on this PC, no sign-in: whatever account it has (Exchange / Microsoft 365,
+//!   so Teams meetings too). The classic one through its object model while it runs, else the
+//!   new one's offline copy of the mailbox (its WebView2 IndexedDB, read with sources::idb).
 //! - `ics`: calendar links (iCalendar): Outlook on the web's "Publish calendar", Google's "Secret
 //!   address in iCal format", iCloud, Proton... Kept in Credential Manager (`agenda_ics`, separated
 //!   by spaces or lines): such a link is a password to the calendar. Recurrences are expanded here.
@@ -851,10 +852,17 @@ mod com {
 /// Outlook's own Teams link on an appointment (the Teams add-in writes it there).
 const TEAMS_URL_PROP: &str = "http://schemas.microsoft.com/mapi/string/{00020329-0000-0000-C000-000000000046}/SkypeTeamsMeetingUrl";
 
-/// The running Outlook's calendar. Never starts Outlook (that would pop up its profile, its
-/// sign-in...): closed, it's the `outlook_closed` error until it runs again (`outlook_new` when
-/// only the new Outlook is open: it has no object model for other apps).
+/// Outlook on this PC: the classic one while it runs, else the new one's offline copy.
 fn outlook(from: i64, to: i64) -> Result<Vec<Meeting>, String> {
+    match classic_outlook(from, to) {
+        Err(e) if e == "outlook_closed" || e == "outlook_missing" => new_outlook(from, to).unwrap_or(Err(e)),
+        r => r,
+    }
+}
+
+/// The running classic Outlook's calendar. Never starts Outlook (that would pop up its profile,
+/// its sign-in...): closed, it's the `outlook_closed` error until it runs again.
+fn classic_outlook(from: i64, to: i64) -> Result<Vec<Meeting>, String> {
     use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CLSIDFromProgID, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IDispatch};
     use windows::Win32::System::Ole::GetActiveObject;
     use windows::Win32::System::Variant::VARIANT;
@@ -872,7 +880,7 @@ fn outlook(from: i64, to: i64) -> Result<Vec<Meeting>, String> {
             // a single-instance server, so while its main window (class rctrl_renwnd32, there
             // even when hidden) exists, asking COM for one hands back the running Outlook.
             if unsafe { FindWindowW(w!("rctrl_renwnd32"), PCWSTR::null()) }.is_err() {
-                return Err(if new_outlook_running() { "outlook_new" } else { "outlook_closed" }.into());
+                return Err("outlook_closed".into());
             }
             unsafe { CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER) }.map_err(|_| "outlook_closed".to_string())?
         }
@@ -901,8 +909,96 @@ fn outlook(from: i64, to: i64) -> Result<Vec<Meeting>, String> {
     Ok(out)
 }
 
-/// The new Outlook (olk.exe, a web app) has a window open: classic Outlook's calendar can't be
-/// read then, and saying "Outlook is closed" would be wrong.
+/* ---------------- the new Outlook ---------------- */
+
+/// The new Outlook (olk.exe) is a web app in WebView2 with no object model, but it keeps an
+/// offline copy of the mailbox in its IndexedDB (on by default: Settings › General › Offline):
+/// one `owa-offline-data-<mailbox>` database per account, whose `events` store holds every
+/// occurrence (recurrences already expanded) from some weeks back to some weeks ahead, kept up
+/// to date while it runs. Read with sources::idb, only again when its files change.
+const OLK_DB: &str = r"Microsoft\Olk\EBWebView\Default\IndexedDB\https_outlook.office.com_0.indexeddb.leveldb";
+/// A copy this old with the new Outlook closed is left alone (it may be one that's not used any
+/// more, after going back to the classic one).
+const OLK_STALE: Duration = Duration::from_secs(24 * 3600);
+
+/// The files' names, sizes and times: the copy only changed if this did.
+type OlkStamp = Vec<(std::ffi::OsString, u64, SystemTime)>;
+static OLK_CACHE: Mutex<Option<(OlkStamp, Vec<Meeting>)>> = Mutex::new(None);
+
+/// None: no new Outlook to read (never used here, or an old copy and it's closed).
+fn new_outlook(from: i64, to: i64) -> Option<Result<Vec<Meeting>, String>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(OLK_DB);
+    let stamp = || -> std::io::Result<OlkStamp> {
+        let mut v = Vec::new();
+        for e in std::fs::read_dir(&dir)? {
+            let e = e?;
+            let m = e.metadata()?;
+            v.push((e.file_name(), m.len(), m.modified()?));
+        }
+        v.sort();
+        Ok(v)
+    };
+    let st = stamp().ok()?;
+    let newest = st.iter().map(|f| f.2).max()?;
+    if newest.elapsed().is_ok_and(|age| age > OLK_STALE) && !new_outlook_running() {
+        return None;
+    }
+    let mut cache = OLK_CACHE.lock().unwrap();
+    let hit = cache.as_ref().filter(|(s, _)| *s == st).map(|(_, m)| m.clone());
+    let all = match hit {
+        Some(m) => m,
+        None => {
+            // A compaction can delete a file between listing and reading it: once more.
+            let read = || crate::sources::idb::read_store(&dir, "owa-offline-data-", "events");
+            match read().or_else(|_| read()) {
+                Ok(Some(recs)) => {
+                    let m: Vec<Meeting> = recs.iter().filter_map(olk_item).collect();
+                    *cache = Some((stamp().unwrap_or(st), m.clone()));
+                    m
+                }
+                // Offline turned off: no copy of the calendar to read.
+                Ok(None) => return Some(Err("outlook_new".into())),
+                Err(e) => return Some(Err(e.to_string())),
+            }
+        }
+    };
+    Some(Ok(all.into_iter().filter(|m| m.end > from && m.start < to).collect()))
+}
+
+/// One record of the new Outlook's `events` store (its fields are Exchange's, as OWA keeps them).
+fn olk_item(e: &Value) -> Option<Meeting> {
+    if e["IsCancelled"].as_bool() == Some(true) || e["CalendarItemType"].as_str() == Some("RecurringMaster") {
+        return None;
+    }
+    // UTC ("2026-12-01T08:00:00.000Z"); an all-day event runs from local midnight to midnight.
+    let (start, end) = (utc_time(e["Start"].as_str()?)?, utc_time(e["End"].as_str()?)?);
+    let location = e["Location"].as_str().unwrap_or("").trim().to_string();
+    let join = e["OnlineMeetingJoinUrl"]
+        .as_str()
+        .filter(|u| !u.is_empty())
+        .map(str::to_string)
+        .or_else(|| join_link(&location))
+        .unwrap_or_default();
+    let free = e["FreeBusyType"].as_str() == Some("Free") || e["ResponseType"].as_str() == Some("Decline");
+    Some(Meeting {
+        title: e["Subject"].as_str().unwrap_or("").trim().to_string(),
+        start,
+        end,
+        all_day: e["IsAllDayEvent"].as_bool().unwrap_or(false),
+        location,
+        join,
+        free,
+        source: "outlook",
+    })
+}
+
+/// "2026-12-01T08:00:00…" (UTC) as unix seconds.
+fn utc_time(s: &str) -> Option<i64> {
+    let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+    Some(days_from_civil(n(0, 4)?, n(5, 7)?, n(8, 10)?) * 86_400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19).unwrap_or(0))
+}
+
+/// The new Outlook (olk.exe) has a window open: its offline copy is current.
 fn new_outlook_running() -> bool {
     use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsWindowVisible};
@@ -1109,8 +1205,7 @@ fn graph(from: i64, to: i64, client: &str, tenant: &str) -> Result<Vec<Meeting>,
 fn graph_time(v: &Value, all_day: bool, zones: &mut Zones) -> Option<i64> {
     let s = v["dateTime"].as_str()?;
     let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
-    let day = days_from_civil(n(0, 4)?, n(5, 7)?, n(8, 10)?);
-    Some(if all_day { zones.utc(None, day, 0) } else { day * 86_400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19).unwrap_or(0) })
+    if all_day { Some(zones.utc(None, days_from_civil(n(0, 4)?, n(5, 7)?, n(8, 10)?), 0)) } else { utc_time(s) }
 }
 
 #[cfg(test)]
@@ -1130,6 +1225,25 @@ mod tests {
         assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
         assert_eq!(weekday(days_from_civil(2026, 11, 30)), 0); // a Monday
         assert_eq!(iso(at(2026, 12, 1, 8, 5)), "2026-12-01T08:05:00Z");
+    }
+
+    #[test]
+    fn new_outlook_events() {
+        let e = json!({
+            "Subject": " Daily ", "Start": "2026-12-01T08:00:00.000Z", "End": "2026-12-01T08:15:00.000Z",
+            "IsAllDayEvent": false, "IsCancelled": false, "CalendarItemType": "Occurrence",
+            "FreeBusyType": "Tentative", "ResponseType": "NoResponseReceived", "Location": "Reunión de Microsoft Teams",
+            "OnlineMeetingJoinUrl": "https://teams.microsoft.com/l/meetup-join/x"
+        });
+        let m = olk_item(&e).unwrap();
+        assert_eq!((m.title.as_str(), m.start, m.end - m.start, m.free), ("Daily", at(2026, 12, 1, 8, 0), 15 * 60, false));
+        assert_eq!(m.join, "https://teams.microsoft.com/l/meetup-join/x");
+        let mut c = e.clone();
+        c["IsCancelled"] = json!(true);
+        assert!(olk_item(&c).is_none());
+        let mut f = e.clone();
+        f["ResponseType"] = json!("Decline");
+        assert!(olk_item(&f).unwrap().free);
     }
 
     #[test]

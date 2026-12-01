@@ -101,7 +101,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
 | **Display** | Brightness of every screen; contrast, speakers, input, refresh rate and HDR where the monitor supports them |
 | **Quick toggles** | Mute the microphone or the speakers, keep the PC awake, dark mode, Wi-Fi, Bluetooth, hide the desktop icons; each one always on the bar, only while it's on, or not at all; the hover panel shows the ones you pick |
-| **Meetings** | The next meeting with a countdown, today's and tomorrow's agenda, one-click Join (Teams, Meet, Zoom); from classic Outlook, a calendar link (Microsoft 365, Google, iCloud) or Microsoft 365 |
+| **Meetings** | The next meeting with a countdown, today's and tomorrow's agenda, one-click Join (Teams, Meet, Zoom); from Outlook on this PC (classic or new, no sign-in), a calendar link (Microsoft 365, Google, iCloud) or Microsoft 365 |
 
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.
 Every widget has its own options and hover panel.

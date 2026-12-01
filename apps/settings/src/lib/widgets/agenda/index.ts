@@ -8,7 +8,7 @@ import options from "./options.json";
 
 /** Where meetings come from (lumbak_core::sources::agenda; several are merged). */
 export type AgendaSource =
-  | "outlook" // classic Outlook on this PC, while it runs (no sign-in; Teams meetings included)
+  | "outlook" // Outlook on this PC, no sign-in: classic while it runs, else the new one's offline copy
   | "ics" // calendar links (iCal): Outlook on the web "Publish", Google "Secret address"... (secret "agenda_ics")
   | "graph"; // Microsoft 365 through Graph, device-code sign-in with an app's client id (secret "agenda_graph")
 export const AGENDA_SOURCES: AgendaSource[] = ["outlook", "ics", "graph"];

@@ -28,9 +28,10 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            reenviado a Explorer, HSHELL_FLASH), autostart, startdata (lo que lista el Inicio propio), dock (el dock
                            en marcha visto desde Ajustes: cerrarlo / pararlo)
   src/media/               now_playing (sesión de medios), levels (niveles de audio, las ondas), volume (mezclador)
-  src/sources/             agenda (Outlook clásico por COM, enlaces iCal con sus recurrencias, Microsoft Graph),
-                           ai, display (brillo, DDC/CI, HDR, Hz por monitor), system, toggles (interruptores
-                           rápidos), wallpaper, weather
+  src/sources/             agenda (Outlook clásico por COM, la copia sin conexión del Outlook nuevo, enlaces iCal
+                           con sus recurrencias, Microsoft Graph), ai, display (brillo, DDC/CI, HDR, Hz por
+                           monitor), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
+                           system, toggles (interruptores rápidos), wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
