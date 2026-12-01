@@ -522,13 +522,13 @@ mod tests {
         assert!(matches!(&m[10],Item::Row(r) if r.danger && r.cmd == Some(Cmd::Close(vec![1, 2]))));
 
         let w = |id: &str, kind: &str, place, group: Option<&str>| WidgetInstance { id: id.into(), kind: kind.into(), place, group: group.map(Into::into), opts: Default::default() };
-        let s = Settings { widgets: vec![w("a", "clock", Place::Bubble, Some("g")), w("b", "sound", Place::Bubble, Some("g")), w("c", "media", Place::Tray, None)], ..Default::default() };
+        let s = Settings { widgets: vec![w("a", "clock", Place::Bubble, Some("g")), w("b", "weather", Place::Bubble, Some("g")), w("c", "media", Place::Tray, None)], ..Default::default() };
         assert_eq!(
             labels(&widget_items(false, &s, "a")),
             ["Clock", "-", "Configure widget…", "(choices)", "-", "Move right in the group", "Take out of the group", "Join with Now playing", "-", "Add widget…", "-", "Remove widget"]
         );
         // Alone in the tray: it can join the card of the other two.
-        assert!(labels(&widget_items(false, &s, "c")).contains(&"Join with Clock + Sound"));
+        assert!(labels(&widget_items(false, &s, "c")).contains(&"Join with Clock + Weather"));
         assert!(widget_items(false, &s, "nope").is_empty());
         // Group edits (index.ts joinCard / leaveCard), applied in place.
         let ids = |s: &Settings| s.widgets.iter().map(|w| format!("{}{}", w.id, w.group.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(" ");
