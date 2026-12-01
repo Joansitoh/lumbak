@@ -237,7 +237,7 @@ function takeOutWidgets(s: Settings, saved: Record<string, any>) {
   const tray: Record<string, SysIcon> = { ...s.traySystem };
   for (const k of Object.keys(TRAY_ICONS) as TrayIconName[]) {
     const type = TRAY_ICONS[k];
-    const { pop, ...icon } = { show: true, click: "flyout", command: "", hover: "panel" as SysIcon["hover"], ...tray[k] } as SysIcon & { pop?: any };
+    const { pop, ...icon } = { show: true, click: "flyout", command: "", hover: "panel" as SysIcon["hover"], ...(tray[k] as Partial<SysIcon> | undefined) } as SysIcon & { pop?: any };
     const old = icon.opts ?? pop ?? {};
     const w = s.widgets.find((x) => x.type === type);
     if (w) {
