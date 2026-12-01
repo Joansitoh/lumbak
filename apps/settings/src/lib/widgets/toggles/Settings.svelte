@@ -2,7 +2,7 @@
   // Which switches go on the bar (always, only while on, or not at all) and in what order. The
   // hover panel's switches are in PopSettings (the "Panel" tab).
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Switch } from "$lib/components";
+  import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { SettingsProps } from "../types";
   import type { TogglesOpts } from "./index";
   import { TOGGLES, TOGGLE_ICONS, type ToggleId } from "./icons";
@@ -62,6 +62,12 @@
     </div>
   {/each}
   <p class="note foot" class:warn={!opts.items.length}>{foot}</p>
+</Group>
+
+<Group title={t("toggles.look")}>
+  <Row label={t("toggles.iconSize")} hint={t("toggles.iconSizeHint")}>
+    <Slider bind:value={opts.iconSize} min={0} max={28} step={2} format={(v) => (v < 12 ? t("toggles.auto") : `${v} px`)} />
+  </Row>
 </Group>
 
 <Group title={t("toggles.behaviour")}>

@@ -9,7 +9,7 @@
 //! arrive as `Event::Sound`; the rest is read again on hover, after each change and every
 //! `REFRESH` while a dock shows the widget.
 use super::schema::Schema;
-use super::{Inbox, PopView, WIn, Widget, data, scale};
+use super::{Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
 use crate::platform::Button;
 use crate::ui::WData;
@@ -26,7 +26,8 @@ static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../
 
 /// Changes made elsewhere (Settings, Windows' own panel) show up within this.
 const REFRESH: Duration = Duration::from_secs(20);
-/// Bar button: the icon plus this on each side; buttons this far apart.
+/// Bar button: the icon plus this on each side; buttons this far apart. Their height is the
+/// tray's (32 px, more for a larger icon: toggles.slint).
 const BTN_PAD: f32 = 6.0;
 const BTN_GAP: f32 = 2.0;
 /// Popover tiles (fewer columns when there are fewer tiles).
@@ -191,6 +192,21 @@ fn status(t: Toggle, on: Option<bool>, es: bool) -> &'static str {
     }
 }
 
+/// The bar's icon size: the option (12 to 28 px), else the tray's (`trayIconSize`, else its
+/// style's: 18 px, Windows 7's 16), so the buttons match the tray's icons beside them.
+fn icon_size(own: f32, s: &Settings) -> f32 {
+    let z = if own >= 12.0 {
+        own
+    } else if s.tray_icon_size > 0.0 {
+        s.tray_icon_size
+    } else if s.tray_style == "win7" {
+        16.0
+    } else {
+        18.0
+    };
+    z.clamp(12.0, 28.0)
+}
+
 /// Toggle ids from an options list, known ones only, each once.
 fn parse_ids(ids: &[&str]) -> Vec<Toggle> {
     let mut out = Vec::new();
@@ -275,7 +291,7 @@ impl Widget for Toggles {
         }
         self.screen = screen;
         self.es = is_es(&s.lang);
-        self.sz = (scale(s) * 0.5).round();
+        self.sz = icon_size(o.num("iconSize"), s);
         self.build();
     }
 
@@ -389,5 +405,18 @@ mod tests {
         assert_eq!(parse_ids(&["dark", "nope", "mic", "dark"]), [Toggle::Dark, Toggle::Mic]);
         assert_eq!((look(Toggle::Mic, Some(true)), look(Toggle::Dark, Some(true)), look(Toggle::Wifi, None)), (2, 1, 3));
         assert!(icon(Toggle::Mic, true).ends_with("l15 15") && !icon(Toggle::Mic, false).contains("l15 15"));
+    }
+
+    #[test]
+    fn icon_sizes() {
+        let mut s = Settings { tray_style: "modern".into(), tray_icon_size: 0.0, ..Settings::default() };
+        assert_eq!(icon_size(0.0, &s), 18.0); // auto: the tray's
+        s.tray_icon_size = 24.0;
+        assert_eq!(icon_size(0.0, &s), 24.0);
+        assert_eq!(icon_size(14.0, &s), 14.0); // its own
+        assert_eq!(icon_size(40.0, &s), 28.0);
+        s.tray_icon_size = 0.0;
+        s.tray_style = "win7".into();
+        assert_eq!(icon_size(0.0, &s), 16.0);
     }
 }

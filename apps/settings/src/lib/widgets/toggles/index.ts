@@ -15,6 +15,8 @@ export type TogglesOpts = {
   onlyActive: ToggleId[];
   /** Switches in the hover panel (always in the standard order, `TOGGLES`). */
   panel: ToggleId[];
+  /** The bar's icons, px; 0: the tray's icon size (its buttons match the tray's). */
+  iconSize: number;
   /** Keep awake holds the screen on too. */
   screen: boolean;
 };

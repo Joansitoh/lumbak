@@ -24,7 +24,7 @@ export component TogglesView inherits Rectangle {
         property <int> look: d.n[4 + i];
         x: i * (bw + gap);
         width: bw;
-        height: min(root.height - 12px, bw + 4px);
+        height: min(root.height - 4px, max(32px, root.sz + 14px)); // the tray's buttons: 32 px
         y: (root.height - self.height) / 2;
         border-radius: 8px;
         background: look == 2 ? #ff5a5a40 : look == 1 ? accent.with-alpha(0.32) : hot && hov == i ? fg.with-alpha(0.12) : fg.with-alpha(0);

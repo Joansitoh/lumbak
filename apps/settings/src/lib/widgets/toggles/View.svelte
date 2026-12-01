@@ -7,10 +7,15 @@
   import type { TogglesOpts } from "./index";
   import { TOGGLE_ICONS, type ToggleId } from "./icons";
   import Pop from "../shared/Pop.svelte";
+  import { cfg } from "$lib/pages/state.svelte";
 
   let { opts, iconSize, hoverPreview = false }: ViewProps<TogglesOpts> = $props();
-  // toggles.rs: icon = round(tile × 0.5), the button 6 px wider each side, 2 px apart.
-  const sz = $derived(Math.round((iconSize + 10) * 0.5));
+  // toggles.rs `icon_size`: its own size, else the tray's (18 px, Windows 7's 16); the button
+  // 6 px wider each side and at least 32 px tall like the tray's, 2 px apart. (`iconSize`, the
+  // dock's, only scales the panel preview.)
+  const sz = $derived(
+    Math.min(28, opts.iconSize >= 12 ? opts.iconSize : cfg.trayIconSize > 0 ? Math.max(12, cfg.trayIconSize) : cfg.trayStyle === "win7" ? 16 : 18),
+  );
   // toggles.rs: up to 3 columns of 104 px tiles, 8 px apart; the popover pads 12 px a side.
   const cols = $derived(Math.max(1, Math.min(3, opts.panel.length)));
   const status = (id: ToggleId) =>
@@ -53,7 +58,7 @@
     display: grid;
     place-items: center;
     width: calc(var(--sz) + 12px);
-    height: calc(var(--sz) + 16px);
+    height: max(32px, calc(var(--sz) + 14px));
     border-radius: 8px;
   }
   .b.only {
