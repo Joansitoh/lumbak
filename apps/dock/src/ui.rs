@@ -3,6 +3,7 @@
 slint::slint! {
     #[edition = "1.19"]
     export { DockUi, Tile, Bubble } from "../ui/bar/dock.slint";
+    export { AItem, ArrState } from "../ui/bar/arrange.slint";
     export { TrayPanel, TrayGhost, TrayTip, TraySlot, PanelIcon } from "../ui/tray.slint";
     export { WData, WPos } from "../ui/widgets/card.slint";
     export { WidgetPop, Measure } from "../ui/widgets/mod.slint";

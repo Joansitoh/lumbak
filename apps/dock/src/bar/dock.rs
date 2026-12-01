@@ -2,6 +2,8 @@
 //! DockPreview mirrors), the appbar strip it reserves, the pointer and the magnifier animation.
 //! It only reports what the user did ([`Action`]); app.rs decides what that means.
 mod input; // on_msg and the hit tests
+mod arrange; // arranging the bar on the bar: grips, drags, drops
+pub use arrange::Arranged;
 
 pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
 pub use super::monitors::{Monitor, monitors};
@@ -79,6 +81,8 @@ pub enum Action {
     Tray(TrayIn),
     /// The pointer over widget card `.0` (registry slot; None: over none of them any more).
     Widget(Option<usize>, WIn),
+    /// Arranging the bar: done, or a drop to save (arrange.rs).
+    Arrange(Arranged),
 }
 
 /// What a right click landed on (widgets report their own through `Widget`).
@@ -225,6 +229,8 @@ pub struct Dock {
     wpos: Rc<VecModel<WPos>>,
     wseps: Rc<VecModel<WPos>>,
     whov: Option<usize>,
+    /// Arranging the bar (arrange.rs): the pointer only arranges meanwhile.
+    arr: Option<arrange::Arr>,
 }
 
 impl Dock {
@@ -303,6 +309,7 @@ impl Dock {
             wpos: Rc::new(VecModel::default()),
             wseps: Rc::new(VecModel::default()),
             whov: None,
+            arr: None,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.ui.set_wpos(d.wpos.clone().into());
@@ -319,6 +326,7 @@ impl Dock {
 
     /// Apply the settings: size, edge, magnification, look; place the window and reserve the strip.
     pub fn configure(&mut self, s: &Settings) {
+        self.arr_cancel(); // a drag in progress ends: what came is laid out
         let k = self.mon.scale;
         let r = self.mon.rect;
         self.icon = s.icon_size;
@@ -411,6 +419,9 @@ impl Dock {
 
     /// The widgets changed place, card or width (`widgets::Registry::take_layout`).
     pub fn set_widgets(&mut self, wl: &[WLay]) {
+        if self.arr_widgets(wl) {
+            return; // under an arranging preview (arrange.rs)
+        }
         if self.wl != wl {
             self.wl = wl.to_vec();
             self.whov = None;
@@ -734,7 +745,8 @@ impl Dock {
         // (and in the row's chain the growth of the apps before the pointer would slide it).
         let s = self.start_split() as usize;
         let n = self.centers.len();
-        let max = 1.0 + (self.max_scale - 1.0) * amp;
+        // No magnifier while arranging: nothing moves under a drag.
+        let max = if self.arr.is_some() { 1.0 } else { 1.0 + (self.max_scale - 1.0) * amp };
         let moving = self.mag.step(&self.centers[s..], x, self.tile, max, dt) | self.smag.step(&self.centers[..s], x, self.tile, 1.0, dt) | self.ts.step(dt);
         let m = self.placed[self.main];
         let k = self.mon.scale;
@@ -821,6 +833,7 @@ impl Dock {
         }
         let moving = moving || self.slide.is_some();
         self.moving = moving;
+        self.arr_sync(); // the grips follow the bubbles' glide
         if !moving && self.pointer.is_none() {
             self.sizes.clear();
         }

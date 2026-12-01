@@ -1,6 +1,11 @@
 <script lang="ts">
   // Widget wrapper for Settings' previews: the compact view, or with `only` just its hover popover,
-  // open and static (the "On hover" tab). The dock draws the real popovers natively.
+  // open and static (the "Panel" tab). The dock draws the real popovers natively.
+  //
+  // `width` is the panel's CONTENT width: the same number as the Rust widget's `PopView.w` (its
+  // POP_W). The frame (10 / 12 px of padding and a 1 px border, as the dock's) goes around it, so
+  // never add the frame to it. `bare`: the content pads itself out to the frame's edge (a backdrop
+  // that fills the whole panel), so the box is that width plus the frame's 24 px of side padding.
   import type { Snippet } from "svelte";
 
   let {
@@ -15,7 +20,7 @@
 
 {#if only}
   {#if pop}
-    <div class="pop" class:bare style:--i="{iconSize}px" style:width="{width}px"><div class="in">{@render pop()}</div></div>
+    <div class="pop" class:bare style:--i="{iconSize}px" style:width="{bare ? width + 24 : width}px"><div class="in">{@render pop()}</div></div>
   {/if}
 {:else}
   <div class="w" style:--i="{iconSize}px">{@render children()}</div>
@@ -30,6 +35,8 @@
     color: var(--fg, #fff);
   }
   .pop {
+    /* `width` is the content's: the padding and border go outside it. */
+    box-sizing: content-box;
     padding: 10px 12px;
     border-radius: 14px;
     background: rgb(24 26 34 / 0.97);

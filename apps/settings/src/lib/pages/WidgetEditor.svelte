@@ -4,7 +4,7 @@
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
-  import { Button, Group, Row, Segmented, Select, Switch } from "$lib/components";
+  import { Button, Group, Note, Row, Segmented, Select, Switch } from "$lib/components";
   import { cardKey, cardOf, joinCard, leaveCard, widgetDef, widgetError } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
@@ -18,6 +18,8 @@
   // Its type didn't load or its options didn't migrate: the error and "remove" instead of its tabs.
   const err = $derived(widgetError(w));
   const PREVIEW_ICON = 34;
+  // Every part of its panel switched off: the dock shows none, and the Panel tab says so.
+  const popEmpty = $derived(!!def?.popEmpty?.(w.opts));
   /** "widget": the card and where it goes; "hover": its popover. */
   let tab = $state<"widget" | "hover">("widget");
 
@@ -109,7 +111,10 @@
             <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
           </div>
         {:else}
-          {#if w.opts.pop !== false}
+          {#if w.opts.pop !== false && popEmpty}
+            <!-- In the preview's place (and sticky like it), so it shows as the last part goes. -->
+            <div class="sticky"><Note at="free" warn>{t("app.widgets.pop.empty")}</Note></div>
+          {:else if w.opts.pop !== false}
             <!-- The popover as the dock shows it on hover, open; sticky like the card's preview. -->
             <div class="sticky">
               <div class="stage tall" inert>

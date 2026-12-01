@@ -1,7 +1,9 @@
 <script lang="ts">
-  // The panel's options (widgets/weather.rs `parse` reads them from opts.hover).
+  // The panel's options (widgets/weather.rs `parse` reads them from opts.hover): what applies to
+  // all of it (city line, units, icon style, update line), then its blocks top to bottom (now, the
+  // next hours). A block's own options show only while it's on.
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
+  import { Group, Note, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { SettingsProps } from "../types";
   import type { WeatherOpts } from "./index";
 
@@ -9,7 +11,8 @@
   const h = $derived(opts.hover);
 </script>
 
-<Group title={t("weather.pop.title")}>
+<Group title={t("weather.pop.general")}>
+  <Row label={t("weather.cityOpt")}><Switch bind:checked={opts.hover.city} /></Row>
   <Row label={t("weather.pop.units")}>
     <Segmented
       bind:value={opts.hover.units}
@@ -19,7 +22,15 @@
       ]}
     />
   </Row>
-  <Row label={t("weather.cityOpt")}><Switch bind:checked={opts.hover.city} /></Row>
+  <Row label={t("weather.iconStyle")}>
+    <Segmented
+      bind:value={opts.hover.iconStyle}
+      options={[
+        { value: "color", label: t("weather.color") },
+        { value: "mono", label: t("weather.mono") },
+      ]}
+    />
+  </Row>
   <Row label={t("weather.pop.updated")}><Switch bind:checked={opts.hover.updated} /></Row>
   {#snippet more()}
     <Row label={t("weather.decimals")}>
@@ -34,7 +45,7 @@
   {/snippet}
 </Group>
 
-<Group title={t("weather.pop.current")}>
+<Group title={t("weather.pop.now")}>
   <Row label={t("weather.pop.current")} hint={t("weather.pop.currentHint")}><Switch bind:checked={opts.hover.current} /></Row>
   {#if h.current}
     <Row label={t("weather.iconOpt")}><Switch bind:checked={opts.hover.icon} /></Row>
@@ -44,19 +55,7 @@
   {/if}
 </Group>
 
-<Group title={t("weather.iconStyle")}>
-  <Row label={t("weather.iconStyle")}>
-    <Segmented
-      bind:value={opts.hover.iconStyle}
-      options={[
-        { value: "color", label: t("weather.color") },
-        { value: "mono", label: t("weather.mono") },
-      ]}
-    />
-  </Row>
-</Group>
-
-<Group title={t("weather.pop.hourly")}>
+<Group title={t("weather.pop.next")}>
   <Row label={t("weather.pop.hourly")}><Switch bind:checked={opts.hover.hourly} /></Row>
   {#if h.hourly}
     <Row label={t("weather.pop.hours")}>
@@ -66,13 +65,4 @@
   {/if}
 </Group>
 
-<p class="note">{t("weather.pop.hint")}</p>
-
-<style>
-  .note {
-    margin: 0;
-    padding: 0 4px;
-    font-size: 11.5px;
-    opacity: 0.55;
-  }
-</style>
+<Note at="free">{t("weather.pop.hint")}</Note>

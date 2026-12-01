@@ -82,4 +82,7 @@ export const clock: WidgetDef<ClockOpts> = {
   View,
   Settings,
   PopSettings,
+  // clock.rs `pop` returns None when nothing is enabled.
+  popEmpty: ({ hover: h }) =>
+    h.dateLine === "none" && !h.time && !h.calendar && !h.zones.length && !h.weekNumber && !h.dayOfYear && !h.progress,
 };

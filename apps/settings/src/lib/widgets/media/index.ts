@@ -47,9 +47,9 @@ export type Viz = {
   color: VizColor;
   custom: string;
   bands: number;
-  gain: number; // 0.5–2
+  gain: number; // 0.5–2.5
   smooth: number; // 0–1
-  fps: number; // 10–120, how often it fetches levels and redraws
+  fps: number; // 10–60 (the levels backend pushes 60 at most), how often it fetches levels and redraws
   width: number; // px (beside / replace)
   height: number; // % of the widget height
   opacity: number; // %

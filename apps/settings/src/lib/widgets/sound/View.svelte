@@ -9,7 +9,8 @@
   import type { SoundOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import Range from "../shared/Range.svelte";
-  import { onEvent, poll } from "../shared/util";
+  import PopSlider from "../shared/PopSlider.svelte";
+  import { onEvent, poll, textPx } from "../shared/util";
 
   type Sound = {
     volume: number;
@@ -122,11 +123,6 @@
     {#if muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
   </svg>
 {/snippet}
-<!-- PopSlider: a 4 px track, the accent up to the 14 px knob's centre. -->
-{#snippet track(value: number, muted: boolean)}
-  <div class="track" class:muted style:--p={value}></div>
-{/snippet}
-
 <!-- Matches widgets/sound.rs: 260 px content; a 20 px header, then blocks 14 px apart: a slider is
      an 18 px label row over a 16 px track, the outputs a 16 px caption over a rounded container of
      26 px rows, the mic a 22 px switch row; the apps under a rule (12 px below) and a 16 px
@@ -145,7 +141,7 @@
               <span class="name">{t("sound.volume")}</span>
               {#if h.value}<b>{Math.round(v.volume * 100)}</b>{/if}
             </div>
-            {#if h.slider}{@render track(v.volume, v.muted)}{/if}
+            {#if h.slider}<PopSlider value={v.volume} muted={v.muted} />{/if}
           </div>
         {/if}
         {#if hasList}
@@ -184,7 +180,7 @@
               <span class="name">{a.name ? a.label || a.name : t("sound.system")}</span>
               {#if h.appValue}<b>{Math.round(a.volume * 100)}</b>{/if}
             </div>
-            {@render track(a.volume, a.muted)}
+            <PopSlider value={a.volume} muted={a.muted} />
           </div>
         {/each}
       </div>
@@ -193,7 +189,7 @@
 {/snippet}
 
 <Pop only={hoverPreview} {iconSize} width={260} pop={empty ? undefined : panel}>
-  <div class="sound">
+  <div class="sound" style:font-size="{textPx(iconSize)}px">
     {#if opts.showSlider}
       <button class:inert={opts.click === "none"} aria-label={t(c?.muted ? "sound.unmute" : "sound.mute")}>{@render glyph()}</button>
       <div class="bar" style:width="{opts.sliderWidth}px">
@@ -232,7 +228,6 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: clamp(11px, calc(var(--i) * 0.36), 14px);
     transition: background 0.15s;
   }
   .sound button:hover {
@@ -383,31 +378,6 @@
     margin-left: 2px;
   }
   .muted .lbl b {
-    opacity: 0.4;
-  }
-  .track {
-    position: relative;
-    height: 14px;
-    margin: 1px 0;
-  }
-  .track::before {
-    content: "";
-    position: absolute;
-    inset: 5px 0;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--accent, #4f9dff) calc(7px + (100% - 14px) * var(--p)), rgb(255 255 255 / 0.1) 0);
-  }
-  .track::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: calc((100% - 14px) * var(--p));
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #fff;
-  }
-  .track.muted {
     opacity: 0.4;
   }
   .block {

@@ -42,7 +42,8 @@ export type Settings = {
   trayHover: "soft" | "square" | "circle" | "none";
   /** Tray icons can be dragged (pin, reorder) and the arrow slid. */
   trayMovable: boolean;
-  /** Windows' own icons (volume, network, power, hardware): shown or hidden, and what a click does. */
+  /** Windows' own icons (volume, network, power, hardware) and lumbak's status icons (mic, awake):
+   *  shown or hidden, and what a click does. */
   traySystem: Record<string, SysIcon>;
   /** The battery icon's percentage: not shown, inside the battery or beside it. */
   trayBattery: "none" | "inside" | "beside";
@@ -71,9 +72,10 @@ export type Settings = {
   schema: number;
 };
 
-/** One of Windows' tray icons (crates/core/src/settings.rs `SysIcon`). `click`: flyout | settings |
- *  mute | micmute | mixer | outputs (volume) | networks | wifi | wifisettings (network) | battery |
- *  mode (power) | none | custom (runs `command`). `hover`: its panel (a widget's popover: sound,
+/** One of Windows' tray icons, or one of lumbak's status icons (mic, awake: shown only while on,
+ *  their click fixed) (crates/core/src/settings.rs `SysIcon`). `click`: flyout | settings | mute |
+ *  micmute | mixer | outputs (volume) | networks | wifi | wifisettings (network) | battery | mode |
+ *  awake (power) | none | custom (runs `command`). `hover`: its panel (a widget's popover: sound,
  *  network, battery), its tooltip or nothing; `pop`: that widget's options. */
 export type SysIcon = { show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; pop?: any };
 
@@ -135,6 +137,7 @@ export const DEFAULTS: Settings = {
 export function parseSettings(saved: Settings | null): Settings {
   if (!saved) return { ...DEFAULTS, glass: { ...DEFAULTS.glass }, widgets: [trayClock()] };
   const s = { ...DEFAULTS, ...saved };
+  if (Array.isArray(s.widgets)) dropRetired(s);
   if (Array.isArray(s.widgets))
     s.widgets = s.widgets.map((w) => {
       const def = widgetDef(w.type);
@@ -148,6 +151,21 @@ export function parseSettings(saved: Settings | null): Settings {
       }
     });
   return s;
+}
+
+/** Widget types lumbak no longer has, dropped on load (unlike unknown ones, which are kept and shown
+ *  with an error: they may come from a newer lumbak). "toggles": its switches moved to the bar's
+ *  menu (dark mode, desktop icons, keep awake) and to the tray's status icons. */
+const RETIRED = ["toggles"];
+
+/** Drop retired widgets, and their bubbles from the saved order: their own card, and their group's
+ *  when nobody is left in it (core::settings::parse does the same). */
+function dropRetired(s: Settings) {
+  const gone = s.widgets.filter((w) => RETIRED.includes(w.type));
+  if (!gone.length) return;
+  s.widgets = s.widgets.filter((w) => !RETIRED.includes(w.type));
+  const keys = new Set(gone.flatMap((w) => [`w:${w.id}`, ...(w.group && !s.widgets.some((x) => x.group === w.group) ? [`g:${w.group}`] : [])]));
+  if (Array.isArray(s.bubbleOrder)) s.bubbleOrder = s.bubbleOrder.filter((k) => !keys.has(k));
 }
 
 /** What settings.json holds (last read or written): unchanged settings aren't written again. */

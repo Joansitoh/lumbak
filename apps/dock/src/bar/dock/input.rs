@@ -89,6 +89,10 @@ impl Dock {
 
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
     pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
+        // Arranging the bar: the pointer only arranges (arrange.rs).
+        if self.arr.is_some() {
+            return self.arrange_msg(m);
+        }
         let k = self.mon.scale;
         let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
         match m {

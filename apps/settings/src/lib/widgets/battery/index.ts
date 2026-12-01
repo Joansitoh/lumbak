@@ -21,6 +21,9 @@ export type BatteryHover = {
   link: boolean;
 };
 
+/** The panel's parts, in its order (`topMax` is how many rows `top` has). */
+export const BATTERY_PARTS = ["status", "bar", "time", "power", "saver", "uptime", "mode", "top", "link"] as const satisfies readonly (keyof BatteryHover)[];
+
 /** The instance's options (`opts`): keep it in step with options.json. Rust reads them in apps/dock/src/widgets/battery.rs. */
 export type BatteryOpts = {
   /** Beside the glyph: the percentage, the time left (to full while charging), or nothing. */
@@ -60,4 +63,6 @@ export const battery: WidgetDef<BatteryOpts> = {
   View,
   Settings,
   PopSettings,
+  // battery.rs `pop`: no section on, no panel (a PC without a battery has none either).
+  popEmpty: (o) => BATTERY_PARTS.every((k) => !o.hover[k]),
 };

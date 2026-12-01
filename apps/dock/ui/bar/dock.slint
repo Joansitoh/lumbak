@@ -8,6 +8,7 @@ import { TrayRow, TraySlot } from "../tray.slint";
 import { Tile, TileView } from "../apps/apps.slint";
 import { WData, WPos } from "../widgets/card.slint";
 import { WidgetView } from "../widgets/mod.slint";
+import { ArrangeLayer, ArrState, AItem } from "arrange.slint";
 export { Tile }
 
 // A glass bubble at rest (x, w, window coords) plus how far it has grown to hold magnified icons.
@@ -73,6 +74,11 @@ export component DockUi inherits Window {
         mv == 0 ? row-dx : (mv < 0 ? ldx : rdx)
     }
     in property <int> whot: -1;
+    // Arranging the bar (bar/dock/arrange.rs, arrange.slint): its state, the bubbles' and the
+    // widgets' outlines and grips.
+    in property <ArrState> arr;
+    in property <[AItem]> arr-bubbles;
+    in property <[AItem]> arr-widgets;
     in property <length> icon-size: 48px;
     // The tile the label names: the last hovered one, kept while the label fades out (or while
     // the pointer crosses between two tiles), so it never falls back to another tile's name.
@@ -297,6 +303,26 @@ export component DockUi inherits Window {
         icon: bar-h - 14px; // widgets::scale
         top: top;
         hot: i == whot;
+        button: hover-button;
+        // Arranging: the dragged widget stays dimmed where it is (or will land).
+        opacity: arr.on && i == arr.held ? 0.35 : 1;
+        animate opacity { duration: 120ms; }
+    }
+    // Arranging the bar: on top of everything.
+    ArrangeLayer {
+        width: root.width;
+        height: root.height;
+        st: arr;
+        bubbles: arr-bubbles;
+        widgets: arr-widgets;
+        wdata: wdata;
+        bar-y: bar-y;
+        bar-h: bar-h;
+        top: top;
+        radius: radius;
+        fg: fg;
+        accent: accent;
+        tint: tint;
         button: hover-button;
     }
 }

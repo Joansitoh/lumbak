@@ -20,6 +20,9 @@ export type NetworkHover = {
   link: boolean;
 };
 
+/** The panel's parts, in its order. */
+export const NETWORK_PARTS = ["status", "ip", "speed", "wifi", "networks", "link"] as const satisfies readonly (keyof NetworkHover)[];
+
 /** The instance's options (`opts`): keep it in step with options.json. Rust reads them in apps/dock/src/widgets/network.rs. */
 export type NetworkOpts = {
   /** Beside the icon: the network's name, the download speed, or nothing. */
@@ -42,4 +45,6 @@ export const network: WidgetDef<NetworkOpts> = {
   View,
   Settings,
   PopSettings,
+  // network.rs `pop`: no section on, no panel.
+  popEmpty: (o) => NETWORK_PARTS.every((k) => !o.hover[k]),
 };

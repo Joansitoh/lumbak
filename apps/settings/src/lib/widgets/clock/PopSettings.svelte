@@ -1,5 +1,7 @@
 <script lang="ts">
   // The panel's options, `opts.hover` (widgets/clock.rs `pop`). None of them touches the widget.
+  // A part's own options show only while it's on; with every part off there's no panel
+  // (`popEmpty`, which the editor tells).
   import { untrack } from "svelte";
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Segmented, Select, Slider, Switch, TextField, ColorPicker, Button } from "$lib/components";
@@ -20,7 +22,23 @@
   });
 </script>
 
-<Group title={t("clock.pop.dateTime")}>
+{#snippet timeMore()}
+  <Row label={t("clock.hours")}>
+    <Segmented
+      bind:value={h.hours}
+      options={[
+        { value: "auto", label: t("clock.auto") },
+        { value: "12", label: t("clock.h12") },
+        { value: "24", label: t("clock.h24") },
+      ]}
+    />
+  </Row>
+  <Row label={t("clock.seconds")} hint={t("clock.pop.secondsHint")}>
+    <Switch bind:checked={h.seconds} />
+  </Row>
+{/snippet}
+
+<Group title={t("clock.pop.dateTime")} more={hasTime ? timeMore : undefined}>
   <Row label={t("clock.pop.dateLine")}>
     <Select
       bind:value={h.dateLine}
@@ -33,41 +51,24 @@
     />
   </Row>
   <Row label={t("clock.pop.time")}><Switch bind:checked={h.time} /></Row>
-  {#snippet more()}
-    <Row label={t("clock.hours")} disabled={!hasTime}>
-      <Segmented
-        bind:value={h.hours}
-        options={[
-          { value: "auto", label: t("clock.auto") },
-          { value: "12", label: t("clock.h12") },
-          { value: "24", label: t("clock.h24") },
-        ]}
-      />
-    </Row>
-    <Row label={t("clock.seconds")} hint={t("clock.pop.secondsHint")} disabled={!hasTime}>
-      <Switch bind:checked={h.seconds} />
-    </Row>
-  {/snippet}
 </Group>
 
-<Group title={t("clock.pop.calendar")}>
-  <Row label={t("clock.pop.showCalendar")}><Switch bind:checked={h.calendar} /></Row>
-  <Row label={t("clock.pop.title")} disabled={!h.calendar}><Switch bind:checked={h.title} /></Row>
-  {#snippet more()}
-    <Row label={t("clock.pop.weekNumbers")} disabled={!h.calendar}><Switch bind:checked={h.weekNumbers} /></Row>
-    <Row label={t("clock.pop.firstDay")} disabled={!h.calendar}>
-      <Select
-        bind:value={h.firstDay}
-        options={[
-          { value: "auto", label: t("clock.auto") },
-          { value: "mon", label: t("clock.pop.mon") },
-          { value: "sun", label: t("clock.pop.sun") },
-          { value: "sat", label: t("clock.pop.sat") },
-        ]}
-      />
-    </Row>
-    <Row label={t("clock.pop.today")} disabled={!h.calendar}><Switch bind:checked={h.highlightToday} /></Row>
-    <Row label={t("clock.pop.todayColor")} disabled={!h.calendar || !h.highlightToday}>
+{#snippet calMore()}
+  <Row label={t("clock.pop.weekNumbers")}><Switch bind:checked={h.weekNumbers} /></Row>
+  <Row label={t("clock.pop.firstDay")}>
+    <Select
+      bind:value={h.firstDay}
+      options={[
+        { value: "auto", label: t("clock.auto") },
+        { value: "mon", label: t("clock.pop.mon") },
+        { value: "sun", label: t("clock.pop.sun") },
+        { value: "sat", label: t("clock.pop.sat") },
+      ]}
+    />
+  </Row>
+  <Row label={t("clock.pop.today")}><Switch bind:checked={h.highlightToday} /></Row>
+  {#if h.highlightToday}
+    <Row label={t("clock.pop.todayColor")}>
       <Segmented
         bind:value={() => (h.todayColor ? "custom" : "accent"), (v) => (h.todayColor = v === "custom" ? tc : "")}
         options={[
@@ -77,8 +78,15 @@
       />
       {#if h.todayColor}<ColorPicker bind:value={tc} />{/if}
     </Row>
-    <Row label={t("clock.pop.weekends")} disabled={!h.calendar}><Switch bind:checked={h.dimWeekends} /></Row>
-  {/snippet}
+  {/if}
+  <Row label={t("clock.pop.weekends")}><Switch bind:checked={h.dimWeekends} /></Row>
+{/snippet}
+
+<Group title={t("clock.pop.calendar")} more={h.calendar ? calMore : undefined}>
+  <Row label={t("clock.pop.showCalendar")}><Switch bind:checked={h.calendar} /></Row>
+  {#if h.calendar}
+    <Row label={t("clock.pop.title")}><Switch bind:checked={h.title} /></Row>
+  {/if}
 </Group>
 
 <Group title={t("clock.pop.zones")}>

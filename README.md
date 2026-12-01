@@ -84,6 +84,8 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 - Every notification area icon. Drag the ones you want onto the bar; the rest stay in a panel.
 - Clicks reach the app as usual, tooltips show on hover, and the mouse wheel over the volume icon changes the volume.
 - Windows' own icons are yours to set up: on hover, the volume icon shows the Sound panel, the network icon the Network panel (the Wi-Fi and its signal, the address, live speeds, Wi-Fi buttons) and the battery its own (charge, time left, power mode, what drains it), or just a tooltip (the network's names the Wi-Fi and its signal); a click can mute, open Windows' Wi-Fi list, switch Wi-Fi, change the power mode or run anything. The battery shows a bolt while it charges.
+- Status icons that only show while they matter: a muted microphone (click to unmute) and **Keep awake** (a cup; click to turn it off).
+- Right-click the bar for **Dark mode**, **Show desktop icons** and **Keep awake** (the PC and the screen stay on until you turn it off; the battery icon's click can do it too).
 - Two styles: **lumbak** or **Windows 7**.
 
 <!-- SHOT tray.png (800×600): "Windows 7" design, hidden-icons panel open, a few icons pinned, clock
@@ -103,7 +105,6 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | **Weather** | Current conditions and the next hours |
 | **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
 | **Display** | Brightness of every screen; contrast, speakers, input, refresh rate and HDR where the monitor supports them |
-| **Quick toggles** | Mute the microphone or the speakers, keep the PC awake, dark mode, Wi-Fi, Bluetooth, hide the desktop icons; each one always on the bar, only while it's on, or not at all; the hover panel shows the ones you pick |
 | **Meetings** | The next meeting with a countdown, today's and tomorrow's agenda, one-click Join (Teams, Meet, Zoom); from Outlook on this PC (classic or new, no sign-in), a calendar link (Microsoft 365, Google, iCloud) or Microsoft 365 |
 
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.

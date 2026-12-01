@@ -6,13 +6,14 @@
   import type { ViewProps } from "../types";
   import type { NetworkOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import { textPx } from "../shared/util";
 
   let { opts, iconSize, hoverPreview = false }: ViewProps<NetworkOpts> = $props();
 
   // network.rs: the glyph 0.55 of the widget scale (the preview's icon size), the text at
   // text_px (0.4 of it, 11 to 15 px).
   const gs = $derived(Math.round(Math.min(26, Math.max(14, iconSize * 0.55))));
-  const fs = $derived(Math.min(15, Math.max(11, iconSize * 0.4)));
+  const fs = $derived(textPx(iconSize));
   const num = (v: string) => (lang() === "es" ? v.replace(".", ",") : v);
   const text = $derived(opts.text === "name" ? "Home-WiFi" : opts.text === "speed" ? `↓ ${num("2.4")} MB/s` : "");
   const h = $derived(opts.hover);
@@ -34,10 +35,12 @@
   </svg>
 {/snippet}
 
-<Pop {iconSize} width={252 + 24} only={hoverPreview}>
+<!-- The panel's content width: network.rs POP_W. -->
+<Pop {iconSize} width={252} only={hoverPreview}>
   <span class="card">
     {@render glyph(gs)}
-    {#if text}<span class="txt" style:font-size="{fs}px">{text}</span>{/if}
+    <!-- The speed keeps the width of its widest reading, as network.rs reserves it. -->
+    {#if text}<span class="txt" style:font-size="{fs}px">{#if opts.text === "speed"}<span class="ghost" aria-hidden="true">↓ 88,8 MB/s</span>{/if}<span>{text}</span></span>{/if}
   </span>
   {#snippet pop()}
     <div class="pop">
@@ -72,8 +75,15 @@
     padding: 0 2px;
   }
   .txt {
+    display: inline-grid;
     font-weight: 500;
     white-space: nowrap;
+  }
+  .txt > span {
+    grid-area: 1 / 1;
+  }
+  .ghost {
+    visibility: hidden;
   }
   .g {
     flex: none;

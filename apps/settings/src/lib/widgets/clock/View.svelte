@@ -4,7 +4,7 @@
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { ClockOpts } from "./index";
-  import { locale, poll } from "../shared/util";
+  import { locale, poll, textPx } from "../shared/util";
   import Pop from "../shared/Pop.svelte";
 
   let { opts, iconSize, hoverPreview = false }: ViewProps<ClockOpts> = $props();
@@ -98,7 +98,7 @@
     return l.join(" · ");
   });
   const frac = $derived((now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400);
-  // Box width, like the native one: widest section, at least 150, plus the frame (26).
+  // Content width, like the native one (PopView.w): the widest section, at least 150.
   const popW = $derived.by(() => {
     const e = (s: string, px: number, f: number) => s.length * px * f;
     let w = 150;
@@ -108,7 +108,7 @@
     for (const z of zones) w = Math.max(w, e(z.label, 12, 0.55) + 16 + e(z.time, 13, 0.58));
     if (info) w = Math.max(w, e(info, 11, 0.55));
     if (hv.progress) w = Math.max(w, 120);
-    return Math.round(w * k) + 26;
+    return Math.round(w * k);
   });
 
   const dateFmt = $derived.by((): Intl.DateTimeFormatOptions => {
@@ -158,6 +158,7 @@
   class="clock {opts.layout} {opts.align}"
   class:nohl={!opts.highlight}
   style:--k={opts.scale}
+  style:--tp="{textPx(iconSize)}px"
   style:--w={wt}
   aria-label={t("clock.open")}
 >
@@ -251,7 +252,7 @@
     gap: 6px;
   }
   .time {
-    font-size: calc(clamp(11px, calc(var(--i) * 0.4), 15px) * var(--k));
+    font-size: calc(var(--tp) * var(--k));
     font-weight: var(--w);
   }
   .date {

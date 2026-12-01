@@ -9,6 +9,8 @@
 //   <Select bind:value options={[{ value, label }]} />
 //   <TextField bind:value placeholder? type?="text|password|search" oninput?={(v) => …} />
 //   <Button variant?="default|accent|danger|ghost" onclick …any <button> attribute>label</Button>
+//   <Note at?="top|bottom|free" warn?>text</Note>
+//   <MoveButtons first? last? onup ondown upLabel downLabel />
 export { default as Group } from "./Group.svelte";
 export { default as Row } from "./Row.svelte";
 export { default as Switch } from "./Switch.svelte";
@@ -18,3 +20,5 @@ export { default as Select } from "./Select.svelte";
 export { default as ColorPicker } from "./ColorPicker.svelte";
 export { default as TextField } from "./TextField.svelte";
 export { default as Button } from "./Button.svelte";
+export { default as Note } from "./Note.svelte";
+export { default as MoveButtons } from "./MoveButtons.svelte";

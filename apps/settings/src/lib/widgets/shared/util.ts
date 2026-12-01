@@ -21,6 +21,14 @@ register("widget", {
   },
 });
 
+/** The text size of a card's main line (a percentage, a clock's time), as widgets/mod.rs
+ *  `text_px`: 0.4 of the icon size, 11 to 15 px. */
+export const textPx = (icon: number) => Math.min(15, Math.max(11, icon * 0.4));
+
+/** Options for a Segmented / Select over an enum: each value's label is t("<ns>.<key>.<value>"). */
+export const enumOpts = <K extends string>(ns: string, key: string, values: readonly K[]) =>
+  values.map((v) => ({ value: v, label: t(`${ns}.${key}.${v}`) }));
+
 /** Meter color by used %: accent < 60, amber < 85, red ≥ 85. */
 export const pctColor = (p: number) => (p >= 85 ? "#ff5a5f" : p >= 60 ? "#f5b301" : "var(--accent, #4f9dff)");
 

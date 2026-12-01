@@ -2,7 +2,7 @@
   "showValue": { "type": "bool", "default": true },
   "showMic": { "type": "bool", "default": false },
   "showSlider": { "type": "bool", "default": false },
-  "sliderWidth": { "type": "number", "default": 80, "min": 40, "max": 200, "int": true, "step": 5, "unit": "px" },
+  "sliderWidth": { "type": "number", "default": 80, "min": 40, "max": 200, "int": true, "step": 10, "unit": "px" },
   "showDevice": { "type": "bool", "default": false },
   "icon": { "type": "enum", "default": "waves", "values": ["waves", "plain", "filled"] },
   "click": { "type": "enum", "default": "mute", "values": ["mute", "settings", "none"] },

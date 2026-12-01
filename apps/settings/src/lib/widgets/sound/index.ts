@@ -64,4 +64,6 @@ export const sound: WidgetDef<SoundOpts> = {
   View,
   Settings,
   PopSettings,
+  // sound.rs `pop` (`geo` gives no height): no part on, no panel.
+  popEmpty: ({ hover: h }) => !(h.head || h.mute || h.slider || h.value || h.devices || h.mic || h.apps),
 };

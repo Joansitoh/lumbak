@@ -17,7 +17,6 @@ const LOADERS: Record<string, () => Promise<Record<string, unknown>>> = {
   system: () => import("./system"),
   sound: () => import("./sound"),
   display: () => import("./display"),
-  toggles: () => import("./toggles"),
   agenda: () => import("./agenda"),
   battery: () => import("./battery"),
   network: () => import("./network"),

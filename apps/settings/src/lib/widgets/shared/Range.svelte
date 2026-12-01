@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The slider widgets use inside their popovers: a thick pill that fills with the accent.
+  // The slider ON THE BAR (the sound card's volume slider): a 6 px track that fills with the accent
+  // and a 12 px knob. Panels use PopSlider.svelte, the dock's PopSlider.
   let {
     value,
     label,

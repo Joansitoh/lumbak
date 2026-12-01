@@ -1,6 +1,6 @@
 <script lang="ts">
   // The panel's options, all in `opts.hover` (widgets/ai.rs `pop_view` reads them). Nothing
-  // here touches the widget.
+  // here touches the widget. Dependent rows show right under their switch, only while it's on.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { AiSource, SettingsProps } from "../types";
@@ -29,7 +29,7 @@
 </Group>
 
 <Group title={t("ai.pop.meters")}>
-  <Row label={t("ai.pop.meters")} hint={t("ai.pop.metersHint")}>
+  <Row label={t("ai.meters")} hint={t("ai.pop.metersHint")}>
     <Segmented
       bind:value={h.meters}
       options={[
@@ -50,29 +50,35 @@
     />
   </Row>
   <Row label={t("ai.pop.bars")}><Switch bind:checked={h.bars} /></Row>
-  <Row label={t("ai.pop.mark")} hint={t("ai.pop.markHint")} disabled={!h.bars}><Switch bind:checked={h.mark} /></Row>
+  {#if h.bars}
+    <Row label={t("ai.pop.mark")} hint={t("ai.pop.markHint")}><Switch bind:checked={h.mark} /></Row>
+    {#if h.mark}
+      <Row label={t("ai.pop.legend")}><Switch bind:checked={h.legend} /></Row>
+    {/if}
+  {/if}
   <Row label={t("ai.pop.pace")} hint={t("ai.pop.paceHint")}><Switch bind:checked={h.pace} /></Row>
   <Row label={t("ai.showPct")}><Switch bind:checked={h.showPct} /></Row>
   {#snippet more()}
     <Row label={t("ai.pop.errors")} hint={t("ai.pop.errorsHint")}><Switch bind:checked={h.errors} /></Row>
     <Row label={t("ai.showLogo")}><Switch bind:checked={h.showLogo} /></Row>
     <Row label={t("ai.showNames")}><Switch bind:checked={h.showNames} /></Row>
-    <Row label={t("ai.pop.legend")} disabled={!h.mark || !h.bars}><Switch bind:checked={h.legend} /></Row>
     <Row label={t("ai.pop.updated")} hint={t("ai.pop.updatedHint")}><Switch bind:checked={h.updated} /></Row>
   {/snippet}
 </Group>
 
 <Group title={t("ai.reset")}>
-  <Row label={t("ai.pop.reset")}><Switch bind:checked={h.showReset} /></Row>
-  <Row label={t("ai.resetStyle")} disabled={!h.showReset}>
-    <Segmented
-      bind:value={h.resetStyle}
-      options={[
-        { value: "relative", label: t("ai.relative") },
-        { value: "absolute", label: t("ai.absolute") },
-      ]}
-    />
-  </Row>
+  <Row label={t("ai.showReset")}><Switch bind:checked={h.showReset} /></Row>
+  {#if h.showReset}
+    <Row label={t("ai.resetStyle")}>
+      <Segmented
+        bind:value={h.resetStyle}
+        options={[
+          { value: "relative", label: t("ai.relative") },
+          { value: "absolute", label: t("ai.absolute") },
+        ]}
+      />
+    </Row>
+  {/if}
 </Group>
 
 <Group title={t("ai.colors")}>
@@ -86,14 +92,14 @@
       ]}
     />
   </Row>
-  {#snippet more()}
-    <Row label={t("ai.warnAt")} disabled={h.color !== "threshold"}>
+  {#if h.color === "threshold"}
+    <Row label={t("ai.warnAt")}>
       <Slider bind:value={h.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
     </Row>
-    <Row label={t("ai.critAt")} disabled={h.color !== "threshold"}>
+    <Row label={t("ai.critAt")}>
       <Slider bind:value={h.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
     </Row>
-  {/snippet}
+  {/if}
 </Group>
 
 <Group title={t("ai.pop.layout")}>

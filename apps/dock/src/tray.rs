@@ -17,6 +17,9 @@
 //!   battery), or for Windows' volume, network and battery icons a widget's popover (setting
 //!   `traySystem.<icon>.hover`): the tray says which icon is hovered (`take_hover`) and app.rs
 //!   hands it to the widget registry, which owns those popovers (widgets/mod.rs `HOSTED`).
+//! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
+//!   Windows does with its own: the microphone muted (`Event::Sound`, through app.rs) and keep awake
+//!   (awake.rs). On the bar the first time they show; a click turns the state off.
 //! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
 //! room next to these slots when merged.
 use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
@@ -31,7 +34,7 @@ use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
@@ -267,6 +270,8 @@ pub struct Tray {
     bat_color: u8,
     /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
     qs_open: bool,
+    /// The default microphone is muted (`Event::Sound`): its status icon shows meanwhile.
+    mic_muted: bool,
 }
 
 impl Tray {
@@ -325,6 +330,7 @@ impl Tray {
             bat_mode: 0,
             bat_color: 0,
             qs_open: false,
+            mic_muted: false,
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -356,6 +362,10 @@ impl Tray {
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
         self.sys = s.tray_system.clone();
+        // The muted-microphone icon follows Windows' sound notifications (`Event::Sound`, no polling).
+        if self.live && self.shown(MIC) {
+            volume::watch();
+        }
         let mode = match s.tray_battery.as_str() {
             "inside" => 1,
             "beside" => 2,
@@ -440,8 +450,20 @@ impl Tray {
             })
             .collect();
         self.items = items;
+        self.pin_status();
         self.build_row();
         self.refresh_panel();
+    }
+
+    /// lumbak's status icons go on the bar the first time they show, where Windows keeps its own
+    /// status icons; moved to the hidden icons they stay there (`order` has them then: `drop_icon`).
+    fn pin_status(&mut self) {
+        let fresh: Vec<String> =
+            self.items.iter().filter(|i| System::of(&i.id).is_some_and(System::status) && !self.pins.contains(&i.id) && !self.order.contains(&i.id)).map(|i| i.id.clone()).collect();
+        if !fresh.is_empty() {
+            self.pins = fresh.into_iter().chain(std::mem::take(&mut self.pins)).collect();
+            self.save();
+        }
     }
 
     /// Whether the user keeps this one of Windows' icons in the tray.
@@ -481,7 +503,28 @@ impl Tray {
                 out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip: battery_tip(b, self.es), icon: icon.clone() });
             }
         }
+        // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
+        let status = |id: &str, icon: &core::Rgba, tip: &str| core::RawItem { key: id.into(), id: id.into(), tip: tip.into(), icon: icon.clone() };
+        if self.mic_muted {
+            out.push(status(MIC, &*MIC_ICON, if self.es { "Micrófono silenciado · clic para activarlo" } else { "Microphone muted · click to unmute" }));
+        }
+        if crate::awake::on() {
+            out.push(status(AWAKE, &*AWAKE_ICON, if self.es { "No suspender: activado · clic para desactivarlo" } else { "Keep awake: on · click to turn it off" }));
+        }
         out
+    }
+
+    /// `Event::Sound`: whether the default microphone is muted now.
+    pub fn mic_changed(&mut self, muted: bool) {
+        if muted != self.mic_muted {
+            self.mic_muted = muted;
+            self.on_changed();
+        }
+    }
+
+    /// Keep awake was turned on or off (app.rs, after the bar's menu): its icon comes or goes.
+    pub fn awake_changed(&mut self) {
+        self.on_changed();
     }
 
     /// Read the network's details again (name, signal, Internet: they block, so on a worker) when
@@ -958,6 +1001,10 @@ impl Tray {
             self.pins = rest;
         } else {
             self.pins = rest;
+            // A status icon taken off the bar stays in the hidden icons (`pin_status` skips those in `order`).
+            if System::of(&id).is_some_and(System::status) && !self.order.contains(&id) {
+                self.order.push(id.clone());
+            }
             // Dropped inside the panel: that is where it lands in the panel's order.
             if let Some(pn) = self.panel.as_ref().filter(|pn| inside(&pn.rect, p)) {
                 let cell = |j: usize| self.cell_box(pn, j);
@@ -1050,7 +1097,16 @@ impl Tray {
     }
 
     /// A left click on one of Windows' icons: what the user set for it (Windows' panel by default).
-    fn system_click(&self, s: System) {
+    /// lumbak's status icons always turn their state off.
+    fn system_click(&mut self, s: System) {
+        match s {
+            System::Mic => return set_mic_muted(false),
+            System::Awake => {
+                crate::awake::set(false);
+                return self.on_changed();
+            }
+            _ => {}
+        }
         let c = self.sys.get(s.name()).cloned().unwrap_or_default();
         let open = |u: &str| lumbak_core::shell::apps::launch(u.into());
         match c.click.as_str() {
@@ -1069,6 +1125,10 @@ impl Tray {
                         battery::set_power_mode(all[(i + 1) % all.len()]);
                     }
                 });
+            }
+            "awake" => {
+                crate::awake::toggle();
+                self.on_changed(); // its cup comes or goes
             }
             "wifi" => {
                 std::thread::spawn(|| {
@@ -1275,10 +1335,23 @@ const NETWORK: &str = "7820AE74-23E3-4229-82C1-E41CB67D5B9C";
 const POWER: &str = "7820AE75-23E3-4229-82C1-E41CB67D5B9C";
 /// "Safely remove hardware".
 const HARDWARE: &str = "7820AE78-23E3-4229-82C1-E41CB67D5B9C";
+/// lumbak's status icons (made here, not GUIDs: no app can register these ids).
+const MIC: &str = "lumbak.mic";
+const AWAKE: &str = "lumbak.awake";
+static MIC_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::mic_muted_icon);
+static AWAKE_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::awake_icon);
 
-/// The name Windows' icons go by in the settings (`traySystem`).
+/// The name Windows' icons and lumbak's status icons go by in the settings (`traySystem`).
 fn sys_name(id: &str) -> Option<&'static str> {
-    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware")].into_iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|(_, n)| n)
+    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake")]
+        .into_iter()
+        .find(|(g, _)| id.eq_ignore_ascii_case(g))
+        .map(|(_, n)| n)
+}
+
+/// Mute or unmute the default microphone, off the UI thread (COM); `Event::Sound` then tells the tray.
+fn set_mic_muted(on: bool) {
+    std::thread::spawn(move || volume::sound_set(volume::Target::Mic, None, None, Some(on)));
 }
 
 /// Setting `trayHover` as the .slint files take it.
@@ -1294,17 +1367,26 @@ pub fn shape(s: &str) -> i32 {
 /// Explorer's own icons (their GUIDs are the same on every Windows). Windows 11's taskbar handles
 /// their clicks itself (a right click forwarded to Explorer's icon does nothing), so lumbak does
 /// what Windows 11 does: its flyouts by URI (no synthesized keystrokes) and its menus.
+/// Plus lumbak's status icons, made here and shown only while their state is on, as Windows shows
+/// its own (the microphone muted, keep awake): a click turns the state off; their menu is lumbak's too.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum System {
     Volume,
     Network,
     Power,
+    Mic,
+    Awake,
 }
 
 impl System {
     fn of(id: &str) -> Option<System> {
-        const IDS: [(&str, System); 3] = [(VOLUME, System::Volume), (NETWORK, System::Network), (POWER, System::Power)];
+        const IDS: [(&str, System); 5] = [(VOLUME, System::Volume), (NETWORK, System::Network), (POWER, System::Power), (MIC, System::Mic), (AWAKE, System::Awake)];
         IDS.iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|&(_, s)| s)
+    }
+
+    /// One of lumbak's status icons.
+    fn status(self) -> bool {
+        matches!(self, System::Mic | System::Awake)
     }
 
     /// Left click. `ms-controlcenter:` (ShellHost.exe) opens Quick Settings, as Windows 11's
@@ -1319,15 +1401,17 @@ impl System {
             System::Volume => "volume",
             System::Network => "network",
             System::Power => "power",
+            System::Mic => "mic",
+            System::Awake => "awake",
         }
     }
 
     /// Its page in Windows' Settings.
     fn settings(self) -> &'static str {
         match self {
-            System::Volume => "ms-settings:sound",
+            System::Volume | System::Mic => "ms-settings:sound",
             System::Network => "ms-settings:network",
-            System::Power => "ms-settings:powersleep",
+            System::Power | System::Awake => "ms-settings:powersleep",
         }
     }
 }
@@ -1501,6 +1585,8 @@ mod tests {
         assert_eq!(System::of("7820ae73-23e3-4229-82c1-e41cb67d5b9c"), Some(System::Volume));
         assert_eq!(System::of("7820AE75-23E3-4229-82C1-E41CB67D5B9C"), Some(System::Power));
         assert_eq!(System::of(r"C:\app.exe:1"), None);
+        assert!(System::of(MIC).is_some_and(System::status) && !System::Volume.status());
+        assert_eq!((sys_name(AWAKE), sys_name(HARDWARE)), (Some("awake"), Some("hardware")));
     }
 
     #[test]

@@ -341,12 +341,18 @@ impl Menu {
             Msg::Deactivate => close = true,
             _ => {}
         }
-        if let Some(Cmd::Set(e)) = &pick {
-            o.mark(e);
-        }
+        // Quick settings and switch rows show the change and keep the menu up.
+        let stays = match &pick {
+            Some(Cmd::Set(e)) => {
+                o.mark(e);
+                !e.closes()
+            }
+            Some(Cmd::Switch(w, on)) => o.flip(*w, *on),
+            _ => false,
+        };
         o.sync();
         let dock = o.at.dock.clone();
-        if close || pick.as_ref().is_some_and(|c| !matches!(c, Cmd::Set(e) if !e.closes())) {
+        if close || (pick.is_some() && !stays) {
             // Closed before the command runs: what it opens (Start, a window) isn't covered or
             // disturbed by our window going away.
             self.close();
@@ -457,6 +463,22 @@ impl Open {
         }
     }
 
+    /// Switch `w` was picked to turn it `on`: its row's check moves and its next pick turns it back.
+    /// False: no switch row has it (a plain row, as in a status icon's menu: the menu closes).
+    fn flip(&mut self, w: Switch, on: bool) -> bool {
+        let k = self.at.scale;
+        let Some(i) = self.items.iter().position(|it| matches!(it, Item::Row(r) if r.check.is_some() && r.cmd == Some(Cmd::Switch(w, on)))) else { return false };
+        if let Item::Row(r) = &mut self.items[i] {
+            (r.check, r.cmd) = (Some(on), Some(Cmd::Switch(w, !on)));
+        }
+        if let Some(row) = rows(&self.items[i..=i], self.root[2], k).row_data(0) {
+            let old = self.ui.get_rows().row_data(i).unwrap_or_default();
+            // Same row instance, new data: Slint animates the knob.
+            self.ui.get_rows().set_row_data(i, MenuRow { y: old.y, ..row });
+        }
+        true
+    }
+
     fn close_sub(&mut self) {
         self.sub_focus = None;
         if self.sub.take().is_some() {
@@ -531,6 +553,11 @@ mod tests {
         // Our Start menu: "Open Start" opens it, plus a way to Windows' one.
         let classic = start_items(false, &Settings { start_menu: "classic".into(), ..Default::default() });
         assert!(matches!(&classic[..2], [Item::Row(a), Item::Row(b)] if a.cmd == Some(Cmd::Classic) && b.cmd == Some(Cmd::Start)));
+        // The bar's switches: those it could read, each set to turn its state around.
+        let m = dock_items(false, &Settings::default(), Quick { dark: Some(true), icons: None, awake: false });
+        let l = labels(&m);
+        assert!(l.contains(&"Dark mode") && l.contains(&"Keep awake") && !l.contains(&"Show desktop icons"));
+        assert!(m.iter().any(|i| matches!(i, Item::Row(r) if r.check == Some(true) && r.cmd == Some(Cmd::Switch(Switch::Dark, false)))));
     }
 
     #[test]

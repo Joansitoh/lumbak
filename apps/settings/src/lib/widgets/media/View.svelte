@@ -15,13 +15,22 @@
   let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<MediaOpts> = $props();
 
   let m = $state<MediaNow | null>(null);
-  // Settings' hover tab with nothing playing: a sample track so the layout can still be seen.
-  const SAMPLE: MediaNow = { title: "Song title", artist: "Artist", album: "Album", app: "Spotify", playing: true, cover: null, position: 83, duration: 215 };
+  // Settings' Panel tab with nothing playing: an invented track so the layout can still be seen.
+  const SAMPLE = $derived<MediaNow>({
+    title: t("media.sample.title"),
+    artist: t("media.sample.artist"),
+    album: t("media.sample.album"),
+    app: t("media.sample.app"),
+    playing: true,
+    cover: null,
+    position: 83,
+    duration: 215,
+  });
   // Catalog preview: a made-up track with a drawn cover, as if it were playing.
   const DEMO_COVER = `data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#7a5cff"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><circle cx="32" cy="32" r="14" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><circle cx="32" cy="32" r="3.5" fill="#fff" fill-opacity=".85"/></svg>',
   )}`;
-  const DEMO: MediaNow = { ...SAMPLE, title: "Neon Lanterns", artist: "The Placeholders", album: "Demo Tape", cover: DEMO_COVER };
+  const DEMO = $derived<MediaNow>({ ...SAMPLE, title: "Neon Lanterns", artist: "The Placeholders", album: "Demo Tape", cover: DEMO_COVER });
   // No cover (browsers): the source app's icon on a soft tile, as the dock does.
   let srcIcon = $state<{ id: string; src: string } | null>(null);
   $effect(() => {
@@ -175,7 +184,8 @@
   {/if}
 {/snippet}
 
-<Pop {iconSize} width={hv.width + 24} bare only={hoverPreview}>
+<!-- The panel's content width: hover.width (media/mod.rs PopView.w); `bare` adds the frame's sides. -->
+<Pop {iconSize} width={hv.width} bare only={hoverPreview}>
   <div class="media" class:idle={!m} class:clickable={opts.click !== "none"}>
     {#if place === "behind"}
       <span class="behind" style:opacity={v.opacity / 100} bind:clientWidth={behindW} bind:clientHeight={behindH}>

@@ -248,6 +248,24 @@ static TASKBAR_CREATED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 /// Set when the app owns the taskbar (not --dev-overlay): logoff/shutdown gives it back.
 pub static SHELL: AtomicBool = AtomicBool::new(false);
 
+/// The pointer's shape over lumbak's windows, from `set_cursor` (0: the class's arrow).
+static CURSOR: AtomicIsize = AtomicIsize::new(0);
+
+/// Show cursor `id` (an IDC_*) over lumbak's windows from now on; None: the arrow again. Arranging
+/// the bar shows what a press would do (bar/dock/arrange.rs).
+pub fn set_cursor(id: Option<PCWSTR>) {
+    let c = match id {
+        Some(id) => unsafe { LoadCursorW(None, id) }.ok(),
+        None => None,
+    };
+    let was = CURSOR.swap(c.map_or(0, |c| c.0 as isize), Ordering::Relaxed);
+    if (c.is_some() || was != 0)
+        && let Some(shown) = c.or_else(|| unsafe { LoadCursorW(None, IDC_ARROW) }.ok())
+    {
+        unsafe { _ = SetCursor(Some(shown)) };
+    }
+}
+
 unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let xy = || ((lp.0 & 0xffff) as i16 as i32, ((lp.0 >> 16) & 0xffff) as i16 as i32);
     match msg {
@@ -285,6 +303,11 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             push(h, Msg::Wheel((wp.0 >> 16) as i16 as i32, p.x, p.y));
         }
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // `set_cursor`'s shape over the content (else DefWindowProc: the class's arrow).
+        WM_SETCURSOR if lp.0 & 0xffff == HTCLIENT as isize && CURSOR.load(Ordering::Relaxed) != 0 => {
+            unsafe { _ = SetCursor(Some(HCURSOR(CURSOR.load(Ordering::Relaxed) as _))) };
+            return LRESULT(1);
+        }
         // Only reach a window that took the focus (menu, Start).
         WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
         WM_KEYUP => push(h, Msg::KeyUp(wp.0 as u32)),

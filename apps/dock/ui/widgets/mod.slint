@@ -7,7 +7,6 @@ import { SystemView, SystemPop } from "system.slint";
 import { WeatherView, WeatherPop } from "weather.slint";
 import { AiView, AiPop } from "ai.slint";
 import { DisplayView, DisplayPop } from "display.slint";
-import { TogglesView, TogglesPop } from "toggles.slint";
 import { AgendaView, AgendaPop } from "agenda.slint";
 import { BatteryView, BatteryPop } from "battery.slint";
 import { NetworkView, NetworkPop } from "network.slint";
@@ -30,7 +29,6 @@ export component WidgetView inherits Rectangle {
     if d.kind == "weather": WeatherView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "ai": AiView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "display": DisplayView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
-    if d.kind == "toggles": TogglesView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "agenda": AgendaView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "battery": BatteryView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "network": NetworkView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
@@ -60,7 +58,6 @@ export component WidgetPop inherits Window {
         if d.kind == "weather": WeatherPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "ai": AiPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "display": DisplayPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "toggles": TogglesPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "agenda": AgendaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "battery": BatteryPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "network": NetworkPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }

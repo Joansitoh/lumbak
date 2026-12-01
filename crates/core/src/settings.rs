@@ -91,13 +91,16 @@ pub struct WidgetInstance {
     pub opts: Value,
 }
 
-/// Widget types the dock knows; instances of others are dropped on load.
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "toggles", "agenda", "battery", "network"];
+/// Widget types the dock knows; instances of others are dropped on load (so are those of retired
+/// types: "toggles", whose switches moved to the bar's menu and the tray's status icons).
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network"];
 
-/// One of Windows' own tray icons. `click`: "flyout" (Windows' Quick Settings) | "settings" (its
-/// page in Windows' Settings) | "mute" / "micmute" / "mixer" / "outputs" (volume) | "networks"
-/// (Windows' Wi-Fi list) / "wifi" (Wi-Fi on / off) / "wifisettings" (network) | "battery" / "mode"
-/// (power: its settings page / the next power mode) | "none" | "custom" (runs `command`: a path,
+/// One of Windows' own tray icons, or one of lumbak's status icons ("mic": the microphone is muted,
+/// "awake": keep awake is on; shown only meanwhile, their click fixed: only `show` and `hover`
+/// apply). `click`: "flyout" (Windows' Quick Settings) | "settings" (its page in Windows' Settings)
+/// | "mute" / "micmute" / "mixer" / "outputs" (volume) | "networks" (Windows' Wi-Fi list) / "wifi"
+/// (Wi-Fi on / off) / "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings
+/// page / the next power mode / keep awake on or off) | "none" | "custom" (runs `command`: a path,
 /// URL or URI).
 /// `hover`: "panel" (a widget's popover: volume the sound widget's, network the network widget's,
 /// power the battery widget's) | "tip" | "none". `pop`: that widget's options
@@ -169,7 +172,8 @@ pub struct Settings {
     pub tray_hover: String,
     /// Icons can be dragged (pin, reorder) and the arrow slid.
     pub tray_movable: bool,
-    /// Windows' own icons by name (volume, network, power, hardware): shown or hidden, and their click.
+    /// Windows' own icons by name (volume, network, power, hardware) and lumbak's status icons (mic,
+    /// awake): shown or hidden, and their click.
     pub tray_system: BTreeMap<String, SysIcon>,
     /// The battery icon's percentage: "none" | "inside" (digits in the battery) | "beside" (next to it).
     pub tray_battery: String,
@@ -270,8 +274,16 @@ pub fn parse(text: Option<&str>) -> Settings {
         return Settings { widgets: vec![tray_clock()], ..Default::default() };
     };
     // Bad or unknown widgets are dropped one by one, not the whole list.
+    let mut dropped = Vec::new();
     if let Some(Value::Array(ws)) = saved.get_mut("widgets") {
-        ws.retain(|w| serde_json::from_value::<WidgetInstance>(w.clone()).is_ok_and(|w| WIDGET_TYPES.contains(&w.kind.as_str())));
+        ws.retain(|w| match serde_json::from_value::<WidgetInstance>(w.clone()) {
+            Ok(w) if WIDGET_TYPES.contains(&w.kind.as_str()) => true,
+            Ok(w) => {
+                dropped.push(w);
+                false
+            }
+            Err(_) => false,
+        });
     }
     let Ok(Value::Object(mut base)) = serde_json::to_value(Settings::default()) else { unreachable!() };
     for (k, v) in &saved {
@@ -285,6 +297,7 @@ pub fn parse(text: Option<&str>) -> Settings {
         }
     }
     let mut s: Settings = serde_json::from_value(Value::Object(base)).unwrap_or_default();
+    forget_cards(&mut s, &dropped);
     // Before schema 1 the tray clock was fixed: it's now a widget the user can change or remove.
     if !(saved.get("schema").and_then(Value::as_f64).unwrap_or(0.0) >= 1.0) {
         s.widgets.push(tray_clock());
@@ -295,6 +308,15 @@ pub fn parse(text: Option<&str>) -> Settings {
         s.glass = Glass::preset(&s.style);
     }
     s
+}
+
+/// The bubbles of dropped widgets leave the saved order: their own card ("w:<id>"), and their
+/// group's ("g:<group>") when no widget is left in it.
+fn forget_cards(s: &mut Settings, dropped: &[WidgetInstance]) {
+    for w in dropped {
+        let group = w.group.as_deref().filter(|g| !g.is_empty() && !s.widgets.iter().any(|x| x.group.as_deref() == Some(*g)));
+        s.bubble_order.retain(|k| *k != format!("w:{}", w.id) && group.is_none_or(|g| *k != format!("g:{g}")));
+    }
 }
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -516,6 +538,14 @@ mod tests {
         assert_eq!(s.glass.tint, "#000000");
         assert_eq!(s.glass.tint_alpha, 0.04); // missing glass fields: defaults
         assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        // A retired type (the quick toggles widget) goes, and its bubbles with it; a group someone
+        // else is still in stays.
+        let r = parse(Some(
+            r#"{"schema":1,"bubbleOrder":["main","w:t1","g:g1","g:g2"],
+                "widgets":[{"id":"t1","type":"toggles","place":"bubble"},{"id":"t2","type":"toggles","place":"bubble","group":"g1"},
+                           {"id":"t3","type":"toggles","place":"bubble","group":"g2"},{"id":"c","type":"clock","place":"bubble","group":"g2"}]}"#,
+        ));
+        assert_eq!((r.widgets.len(), r.bubble_order.join(" ")), (1, "main g:g2".into()));
         // Round trip keeps settings.ts' JSON names.
         let j = serde_json::to_value(&s).unwrap();
         assert!(j.get("iconSize").is_some() && j.get("magnifyScale").is_some() && j["widgets"][0]["type"] == "clock");

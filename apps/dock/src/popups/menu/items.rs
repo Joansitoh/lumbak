@@ -6,6 +6,7 @@ use crate::tray::System;
 use crate::widgets::{card_key, widget_type};
 use lumbak_core::shell::apps as core;
 use lumbak_core::settings::{self as cfg, Glass, Place, Position, Settings, WidgetInstance};
+use lumbak_core::sources::toggles::{self, Toggle};
 use slint::Image;
 use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 
@@ -42,7 +43,40 @@ pub enum Cmd {
     Settings(&'static str, Option<String>),
     /// Change settings.json in place; the menu stays open (unless `Edit::closes`).
     Set(Edit),
+    /// Turn a switch of Windows or of the session on (true) or off: not a setting, nothing is
+    /// written to settings.json. Picked on a switch row the menu stays open with its check moving
+    /// (`Open::flip`); on a plain row (a status icon's menu) it closes.
+    Switch(Switch, bool),
+    /// Start / end arranging the bar on the bar (bar/arrange.rs); app.rs does it.
+    Arrange,
     Quit,
+}
+
+/// Switches that aren't lumbak settings: the bar menu's, and the tray status icons' menus.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Switch {
+    /// Windows' dark mode (apps and Windows both).
+    Dark,
+    /// The desktop's icons shown (its "View > Show desktop icons").
+    Icons,
+    /// Keep awake (awake.rs).
+    Awake,
+    /// The default microphone muted (its status icon's menu).
+    Mic,
+}
+
+/// Their states when the menu opens (None: unknown, the row is left out). Cheap reads.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Quick {
+    pub dark: Option<bool>,
+    pub icons: Option<bool>,
+    pub awake: bool,
+}
+
+impl Quick {
+    pub fn now() -> Quick {
+        Quick { dark: toggles::dark(), icons: toggles::desktop_hidden().map(|h| !h), awake: crate::awake::on() }
+    }
 }
 
 /// A quick settings change from a menu.
@@ -174,6 +208,23 @@ impl Cmd {
                     eprintln!("settings.json: {err}");
                 }
             }
+            // app.rs tells the tray, whose cup shows meanwhile.
+            Cmd::Switch(Switch::Awake, on) => crate::awake::set(on),
+            // Windows' own: they block (a broadcast to every window, audio COM), so on a worker.
+            Cmd::Switch(w, on) => {
+                let (t, v) = match w {
+                    Switch::Dark => (Toggle::Dark, on),
+                    Switch::Icons => (Toggle::Desktop, !on), // Desktop: hidden
+                    Switch::Mic => (Toggle::Mic, on),
+                    Switch::Awake => return false, // the arm above
+                };
+                std::thread::spawn(move || {
+                    if let Err(e) = toggles::toggle_set(t, v) {
+                        eprintln!("{} → {v}: {e}", t.id());
+                    }
+                });
+            }
+            Cmd::Arrange => {}
             Cmd::Quit => unsafe { PostQuitMessage(0) },
         }
         false
@@ -238,8 +289,14 @@ pub mod icon {
     pub const GAUGE: &str = "M4 18a8 8 0 1 1 16 0M12 18l4-6";
     pub const FOLDER: &str = "M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z";
     pub const RUN: &str = "M5 6l6 6-6 6M13 18h6";
+    pub const MOON: &str = "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z";
+    pub const DESKTOP: &str = "M3.5 4.5h17v11.5h-17z M9 20h6 M12 16v4 M7 8h2 M7 11h2 M11 8h2";
+    pub const CUP: &str = "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5";
+    pub const MIC: &str = "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6";
     pub const WINDOWS: &str = "M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z";
-    pub const WIDGETS: &str = "M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 9V5A1.5 1.5 0 0 1 5 3.5z M13.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4A1.5 1.5 0 0 1 5 13.5z M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
+    /// Six dots: the grip the bar shows while it's being arranged.
+    pub const GRIP: &str = "M8.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0";
+    pub const WIDGETS: &str ="M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 9V5A1.5 1.5 0 0 1 5 3.5z M13.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4A1.5 1.5 0 0 1 5 13.5z M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
 }
 
 /// An app tile's menu. `wins`: (hwnd, title).
@@ -328,7 +385,8 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
     m
 }
 
-/// The menu of one of Explorer's tray icons, as Windows 11's (the URIs its own icons open).
+/// The menu of one of Explorer's tray icons, as Windows 11's (the URIs its own icons open), or of
+/// one of lumbak's status icons.
 pub fn system_items(es: bool, s: System) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
@@ -343,6 +401,15 @@ pub fn system_items(es: bool, s: System) -> Vec<Item> {
             row(t("Network and Internet settings", "Configuración de red e Internet"), icon::SETTINGS, launch("ms-settings:network")),
         ],
         System::Power => vec![row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep"))],
+        // lumbak's status icons: what a click does, then where the thing lives in Windows.
+        System::Mic => vec![
+            row(t("Unmute the microphone", "Activar el micrófono"), icon::MIC, Cmd::Switch(Switch::Mic, false)),
+            row(t("Sound settings", "Configuración de sonido"), icon::SETTINGS, launch("ms-settings:sound")),
+        ],
+        System::Awake => vec![
+            row(t("Turn off Keep awake", "Desactivar No suspender"), icon::CUP, Cmd::Switch(Switch::Awake, false)),
+            row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep")),
+        ],
     };
     // lumbak's own options for the icon (Tray.svelte scrolls to its row): shown or not, what a
     // click does, the battery's percentage.
@@ -374,8 +441,8 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     m
 }
 
-/// The bar's own menu (its background).
-pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
+/// The bar's own menu (its background). `q`: the states of its Windows / session switches.
+pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
     let t = tr(es);
     let look = || Cmd::Settings("look", None);
     let dock = || Cmd::Settings("dock", None);
@@ -389,11 +456,13 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
     ];
     // Dock.svelte's three shapes.
     let shapes = [(true, false, false, t("Centred", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
-    vec![
+    let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
         row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
         row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
+        // Grips on the bar to drag things around; the same item ends it.
+        row(if crate::bar::arrange::active() { t("Done arranging", "Terminar de organizar") } else { t("Arrange the bar", "Organizar la barra") }, icon::GRIP, Cmd::Arrange),
         Item::Sep,
         Item::Choices(vec![
             (t("Bottom", "Abajo").into(), s.position == Position::Bottom, Cmd::Set(Edit::Position(Position::Bottom))),
@@ -411,8 +480,16 @@ pub fn dock_items(es: bool, s: &Settings) -> Vec<Item> {
         }),
         switch(t("Magnification", "Efecto lupa"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
         Item::Sep,
-        danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit),
-    ]
+    ];
+    // Windows' and the session's own switches (`Cmd::Switch`, not settings); one it can't read is left out.
+    let switches = [
+        (q.dark, t("Dark mode", "Modo oscuro"), icon::MOON, Switch::Dark),
+        (q.icons, t("Show desktop icons", "Mostrar iconos del escritorio"), icon::DESKTOP, Switch::Icons),
+        (Some(q.awake), t("Keep awake", "No suspender"), icon::CUP, Switch::Awake),
+    ];
+    m.extend(switches.into_iter().filter_map(|(on, label, ic, w)| on.map(|on| switch(label, ic, on, Cmd::Switch(w, !on)))));
+    m.extend([Item::Sep, danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit)]);
+    m
 }
 
 /// Widget instance `id`'s menu. Empty: no such widget.

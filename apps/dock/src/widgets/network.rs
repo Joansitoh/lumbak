@@ -286,7 +286,13 @@ impl NetW {
             (Text::Speed, _) => self.down.map(|d| format!("↓ {}", rate(d, self.es))).unwrap_or_default(),
         };
         let gs = self.sz.round();
-        let tw = if text.is_empty() { 0.0 } else { TEXT_GAP + text_w(&text, self.fs, 500) };
+        // The speed is as wide as its widest reading from the start (before the first sample too),
+        // so the card doesn't jump as the numbers change.
+        let tw = match (self.o.text, n.kind) {
+            (Text::Speed, Net::Off) | (Text::None, _) => 0.0,
+            (Text::Speed, _) => TEXT_GAP + text_w(&text, self.fs, 500).max(text_w("↓ 88,8 MB/s", self.fs, 500)),
+            (Text::Name, _) => TEXT_GAP + text_w(&text, self.fs, 500),
+        };
         let bars = n.bars.map_or(-1.0, f32::from);
         self.view = data(2.0 + gs + tw + 2.0, &[&text], &[gs, kind_n(n.kind) as f32, bars, self.fs, TEXT_GAP]);
         self.shown = (text, kind_n(n.kind), n.bars);

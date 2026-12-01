@@ -35,7 +35,7 @@
   const where = (p: GeoPlace) => [p.admin, p.country].filter(Boolean).join(", ");
 </script>
 
-<Group>
+<Group title={t("weather.place")}>
   <Row label={t("weather.city")} hint={opts.place ? `${opts.place.name}, ${where(opts.place)}` : undefined}>
     <TextField type="search" placeholder={t("weather.search")} bind:value={query} oninput={search} />
   </Row>

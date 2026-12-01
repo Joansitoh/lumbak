@@ -557,7 +557,7 @@ impl Ai {
             y += 31.0;
         }
         if list.is_empty() {
-            let msg = if o.sources.is_empty() { t("No providers: add one in settings", "Sin proveedores: añade uno en ajustes") } else { t("All providers are hidden", "Todos los proveedores están ocultos") };
+            let msg = if o.sources.is_empty() { t("No providers: add one in the Widget tab", "Sin proveedores: añade uno en la pestaña Widget") } else { t("All providers are hidden", "Todos los proveedores están ocultos") };
             it.put(3, 0.0, 15.0, msg, "", 0.0, 0.0);
             y = 15.0;
         }

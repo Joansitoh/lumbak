@@ -257,10 +257,11 @@
   });
   const gstyle = $derived(hv.style === "graph");
   const cols = $derived(Math.max(1, Math.min(hv.columns || (gstyle ? 2 : 3), tiles.length || 1)));
+  // The content width, as system.rs (PopView.w).
   const popWidth = $derived.by(() => {
-    if (!tiles.length) return gstyle ? 320 : 230;
+    if (!tiles.length) return gstyle ? 294 : 204;
     const tw = gstyle ? (cols === 1 ? 190 : 144) : cols === 1 ? 150 : cols === 2 ? 99 : 280 / 3;
-    return Math.round(tw * cols + 6 * (cols - 1)) + 26;
+    return Math.round(tw * cols + 6 * (cols - 1));
   });
 </script>
 

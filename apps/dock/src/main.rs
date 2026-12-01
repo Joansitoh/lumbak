@@ -20,6 +20,7 @@
 
 mod app; // the loop: docks, events, frames
 mod apps; // app icons: the list, its tiles
+mod awake; // keep awake: the session's request to stay on
 mod keyhook; // the Win key alone opens lumbak's Start menu
 mod lang; // UI language of the dock's own strings
 mod bar; // the dock window per monitor, magnifier, glass

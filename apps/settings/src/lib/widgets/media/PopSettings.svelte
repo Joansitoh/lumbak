@@ -1,18 +1,18 @@
 <script lang="ts">
   // The panel's options (widgets/media.rs `pop_view` reads them). Nothing here touches the widget.
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Switch, Segmented, Slider, Select, ColorPicker } from "$lib/components";
+  import { Group, Row, Switch, Segmented, Slider, Select } from "$lib/components";
   import type { SettingsProps } from "../types";
   import type { MediaOpts } from "./index";
+  import VizGroup from "./VizGroup.svelte";
 
   let { opts }: SettingsProps<MediaOpts> = $props();
   const h = $derived(opts.hover);
-  const v = $derived(opts.hover.viz);
   const pct = (x: number) => `${Math.round(x)}%`;
   const px = (x: number) => `${x} px`;
 </script>
 
-<Group>
+<Group title={t("media.pop.grp.main")}>
   <Row label={t("media.pop.layout")} hint={t("media.pop.layout.hint")}>
     <Segmented
       bind:value={opts.hover.layout}
@@ -73,72 +73,29 @@
   {/if}
 </Group>
 
-{#snippet vizMore()}
-  <Row label={t("media.viz.bands")}><Slider bind:value={opts.hover.viz.bands} min={6} max={64} step={1} /></Row>
-  <Row label={t("media.viz.gain")} hint={t("media.viz.gain.hint")}>
-    <Slider bind:value={opts.hover.viz.gain} min={0.5} max={2.5} step={0.05} format={(x) => pct(x * 100)} />
+{#snippet vizPlaceRow()}
+  <Row label={t("media.pop.viz.place")}>
+    <Select
+      bind:value={opts.hover.viz.place}
+      options={[
+        { value: "middle", label: t("media.pop.viz.middle") },
+        { value: "bottom", label: t("media.pop.viz.bottom") },
+        { value: "behind", label: t("media.pop.viz.behind") },
+      ]}
+    />
   </Row>
-  <Row label={t("media.viz.smooth")} hint={t("media.viz.smooth.hint")}>
-    <Slider bind:value={opts.hover.viz.smooth} min={0} max={1} step={0.05} format={(x) => pct(x * 100)} />
-  </Row>
-  <Row label={t("media.viz.fps")} hint={v.fps > 60 ? t("media.viz.fps.warn") : t("media.viz.fps.hint")}>
-    <Slider bind:value={opts.hover.viz.fps} min={10} max={120} step={5} warnFrom={60} format={(x) => `${x} fps`} />
-  </Row>
+{/snippet}
+{#snippet vizSize()}
   <Row label={t("media.pop.viz.height")}>
     <Slider bind:value={opts.hover.viz.height} min={12} max={120} step={2} format={px} />
   </Row>
-  <Row label={t("media.viz.opacity")}>
-    <Slider bind:value={opts.hover.viz.opacity} min={10} max={100} step={5} format={pct} />
-  </Row>
 {/snippet}
 
-<Group title={t("media.pop.grp.viz")} more={v.on ? vizMore : undefined}>
-  <Row label={t("media.pop.viz.on")} hint={t("media.pop.viz.hint")}><Switch bind:checked={opts.hover.viz.on} /></Row>
-  {#if v.on}
-    <Row label={t("media.pop.viz.place")}>
-      <Select
-        bind:value={opts.hover.viz.place}
-        options={[
-          { value: "middle", label: t("media.pop.viz.middle") },
-          { value: "bottom", label: t("media.pop.viz.bottom") },
-          { value: "behind", label: t("media.pop.viz.behind") },
-        ]}
-      />
-    </Row>
-    <Row label={t("media.viz.style")}>
-      <Select
-        bind:value={opts.hover.viz.style}
-        options={[
-          { value: "wave", label: t("media.viz.wave") },
-          { value: "bars", label: t("media.viz.bars") },
-          { value: "classic", label: t("media.viz.classic") },
-          { value: "line", label: t("media.viz.line") },
-          { value: "dots", label: t("media.viz.dots") },
-        ]}
-      />
-    </Row>
-    <Row label={t("media.viz.color")}>
-      <div class="color">
-        <Select
-          bind:value={opts.hover.viz.color}
-          options={[
-            { value: "accent", label: t("media.viz.accent") },
-            { value: "cover", label: t("media.viz.cover") },
-            { value: "text", label: t("media.viz.text") },
-            { value: "rainbow", label: t("media.viz.rainbow") },
-            { value: "custom", label: t("media.viz.custom") },
-          ]}
-        />
-        {#if v.color === "custom"}<ColorPicker bind:value={opts.hover.viz.custom} />{/if}
-      </div>
-    </Row>
-  {/if}
-</Group>
-
-<style>
-  .color {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-</style>
+<VizGroup
+  viz={opts.hover.viz}
+  title={t("media.pop.grp.viz")}
+  label={t("media.pop.viz.on")}
+  hint={t("media.pop.viz.hint")}
+  place={vizPlaceRow}
+  size={vizSize}
+/>

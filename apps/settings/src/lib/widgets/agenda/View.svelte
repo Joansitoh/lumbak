@@ -5,14 +5,15 @@
   import type { ViewProps } from "../types";
   import type { AgendaOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import { textPx } from "../shared/util";
 
   let { opts, iconSize, trayIcon = 18, hoverPreview = false, demo = false }: ViewProps<AgendaOpts> = $props();
-  // agenda.rs: the icon its own size or the tray's; the title text_px(tile) − 1 (or its own size),
-  // the line under it 0.32 × tile (0.82 of an own size).
-  const tile = $derived(iconSize + 10);
-  const isz = $derived(Math.min(28, opts.iconSize >= 12 ? opts.iconSize : trayIcon));
-  const tf = $derived(opts.textSize >= 9 ? opts.textSize : Math.max(11, Math.min(15, tile * 0.4) - 1));
-  const df = $derived(opts.textSize >= 9 ? Math.max(10, Math.round(opts.textSize * 0.82)) : Math.max(10, Math.min(12, tile * 0.32)));
+  // agenda.rs: the icon its own size or the tray's; the title text_px − 1 (or its own size), the
+  // line under it 0.32 of the widget scale (0.82 of an own size). The preview's iconSize is that
+  // scale (widgets/mod.rs `scale`).
+  const isz = $derived(Math.min(28, Math.max(12, opts.iconSize >= 12 ? opts.iconSize : trayIcon)));
+  const tf = $derived(opts.textSize >= 9 ? opts.textSize : Math.max(11, textPx(iconSize) - 1));
+  const df = $derived(opts.textSize >= 9 ? Math.max(10, Math.round(opts.textSize * 0.82)) : Math.max(10, Math.min(12, iconSize * 0.32)));
   // No calendar picked: "pick one" (the catalog preview always shows the sample meeting).
   const none = $derived(!demo && !opts.sources.length);
   // A sample title with a tag, as calendars often have them (agenda.rs `strip_tags`).
@@ -21,11 +22,12 @@
     none ? t("agenda.name") : opts.titles ? (opts.cleanTitles ? t("agenda.sample.title") : raw).slice(0, opts.maxTitle) : t("agenda.sample.meeting"),
   );
   const sub = $derived(none ? t("agenda.pick") : t("agenda.sample.in"));
-  const sample = [
-    { a: "09:30", b: "09:45", title: "Daily standup", where: "Microsoft Teams", join: true, past: true },
-    { a: "11:00", b: "12:00", title: "Sprint review", where: "Sala Madrid", join: false, past: false },
-    { a: "16:00", b: "16:30", title: "1:1", where: "", join: true, past: false },
-  ];
+  // Invented meetings for the panel.
+  const sample = $derived([
+    { a: "09:30", b: "09:45", title: t("agenda.sample.title"), where: t("agenda.sample.online"), join: true, past: true },
+    { a: "11:00", b: "12:00", title: t("agenda.sample.review"), where: t("agenda.sample.room"), join: false, past: false },
+    { a: "16:00", b: "16:30", title: t("agenda.sample.oneOnOne"), where: "", join: true, past: false },
+  ]);
 </script>
 
 <Pop {iconSize} width={300} only={hoverPreview}>

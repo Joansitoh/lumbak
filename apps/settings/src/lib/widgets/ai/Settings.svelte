@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  // The providers (with their admin keys) and the widget on the bar; the panel's options are in
+  // PopSettings. Dependent rows show right under their switch, only while it makes them mean
+  // something.
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Switch, Segmented, Select, Slider, TextField } from "$lib/components";
+  import { Group, MoveButtons, Row, Switch, Segmented, Select, Slider } from "$lib/components";
   import type { AiSource, SettingsProps } from "../types";
   import type { AiOpts } from "./index";
   import { logoSvg } from "./logos";
+  import SecretField from "../shared/SecretField.svelte";
 
   let { opts }: SettingsProps<AiOpts> = $props();
 
@@ -20,28 +23,6 @@
       group: t(ADMIN.includes(s) ? "ai.grp.api" : "ai.grp.plans"),
     })),
   );
-
-  // Admin keys: write-only. We only ever learn whether one is saved.
-  let saved = $state<Record<string, boolean>>({});
-  let draft = $state<Record<string, string>>({});
-  async function check(key: string) {
-    try {
-      saved[key] = await invoke<boolean>("secret_has", { key });
-    } catch {
-      saved[key] = false;
-    }
-  }
-  $effect(() => {
-    for (const s of opts.sources) if (ADMIN.includes(s) && !(s in saved)) check(s);
-  });
-  async function setKey(key: string, value: string | null) {
-    try {
-      await invoke("secret_set", { key, value });
-    } finally {
-      draft[key] = "";
-      check(key);
-    }
-  }
 
   // Which providers the widget shows (the panel has its own list).
   const shownHere = (src: AiSource) => !opts.hide.includes(src);
@@ -67,13 +48,15 @@
         <Switch bind:checked={() => shownHere(src), (v) => setShown(src, v)} />
         <small>{t("ai.inCard")}</small>
       </span>
-      <span class="moves">
-        <button class="icon" title={t("ai.up")} aria-label={t("ai.up")} disabled={i === 0} onclick={() => move(i, -1)}>
-          <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
-        </button>
-        <button class="icon" title={t("ai.down")} aria-label={t("ai.down")} disabled={i === opts.sources.length - 1} onclick={() => move(i, 1)}>
-          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
-        </button>
+      <span class="end">
+        <MoveButtons
+          first={i === 0}
+          last={i === opts.sources.length - 1}
+          onup={() => move(i, -1)}
+          ondown={() => move(i, 1)}
+          upLabel={t("ai.up")}
+          downLabel={t("ai.down")}
+        />
         <button class="icon" title={t("ai.remove")} aria-label={t("ai.remove")} onclick={() => opts.sources.splice(i, 1)}>
           <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
@@ -81,17 +64,13 @@
     </div>
     {#if ADMIN.includes(src)}
       <Row label={t("ai.adminKey")} hint={t("ai.keyHint")}>
-        {#if saved[src]}
-          <div class="ctl">
-            <span class="ok">{t("ai.keySaved")}</span>
-            <button class="text" onclick={() => setKey(src, null)}>{t("ai.removeKey")}</button>
-          </div>
-        {:else}
-          <div class="ctl">
-            <TextField type="password" placeholder={t("ai.keyPlaceholder")} bind:value={() => draft[src] ?? "", (v) => (draft[src] = v)} />
-            <button class="text" disabled={!draft[src]?.trim()} onclick={() => setKey(src, draft[src].trim())}>{t("ai.save")}</button>
-          </div>
-        {/if}
+        <SecretField
+          key={src}
+          placeholder={t("ai.keyPlaceholder")}
+          savedLabel={t("ai.keySaved")}
+          removeLabel={t("ai.removeKey")}
+          saveLabel={t("ai.save")}
+        />
       </Row>
     {/if}
   {/each}
@@ -140,15 +119,17 @@
 
 <Group title={t("ai.reset")}>
   <Row label={t("ai.showReset")}><Switch bind:checked={opts.showReset} /></Row>
-  <Row label={t("ai.resetStyle")} disabled={!opts.showReset}>
-    <Segmented
-      bind:value={opts.resetStyle}
-      options={[
-        { value: "relative", label: t("ai.relative") },
-        { value: "absolute", label: t("ai.absolute") },
-      ]}
-    />
-  </Row>
+  {#if opts.showReset}
+    <Row label={t("ai.resetStyle")}>
+      <Segmented
+        bind:value={opts.resetStyle}
+        options={[
+          { value: "relative", label: t("ai.relative") },
+          { value: "absolute", label: t("ai.absolute") },
+        ]}
+      />
+    </Row>
+  {/if}
 </Group>
 
 <Group title={t("ai.colors")}>
@@ -162,14 +143,14 @@
       ]}
     />
   </Row>
-  {#snippet more()}
-    <Row label={t("ai.warnAt")} disabled={opts.color !== "threshold"}>
+  {#if opts.color === "threshold"}
+    <Row label={t("ai.warnAt")}>
       <Slider bind:value={opts.warnAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
     </Row>
-    <Row label={t("ai.critAt")} disabled={opts.color !== "threshold"}>
+    <Row label={t("ai.critAt")}>
       <Slider bind:value={opts.critAt} min={0} max={100} step={5} format={(v) => `${v}%`} />
     </Row>
-  {/snippet}
+  {/if}
 </Group>
 
 <style>
@@ -198,46 +179,10 @@
     color: var(--text-3);
     font-size: 12px;
   }
-  .moves {
+  .end {
     display: flex;
     gap: 4px;
     margin-left: auto;
-  }
-  button.icon {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    padding: 0;
-    border-color: transparent;
-    background: none;
-    color: var(--text-2);
-  }
-  button.icon:hover:not(:disabled) {
-    background: rgb(255 255 255 / 0.08);
-    color: var(--text);
-  }
-  button.icon svg {
-    width: 15px;
-    height: 15px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .ctl {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1 1 260px;
-    min-width: 0;
-    justify-content: flex-end;
-  }
-  /* The dropdown takes the room left by the buttons (and wraps to its own line before getting tiny). */
-  .ctl :global(select) {
-    flex: 1 1 160px;
-    min-width: 0;
-    max-width: 300px;
   }
   button {
     flex: none;
@@ -252,15 +197,30 @@
     font-size: 12.5px;
     cursor: pointer;
   }
-  button:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
   button.text {
     color: var(--accent, #4f9dff);
   }
-  .ok {
-    color: #5fd28a;
-    font-size: 12.5px;
+  /* Remove: drawn like MoveButtons' arrows beside it. */
+  button.icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-2);
+  }
+  button.icon:hover {
+    background: rgb(255 255 255 / 0.08);
+    color: var(--text);
+  }
+  button.icon svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 </style>

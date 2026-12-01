@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The widget's options only (the panel's are in PopSettings).
+  // The widget's options only (the panel's are in PopSettings). Dependent rows show right under
+  // their switch, only while it's on.
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
+  import { Group, Row, Segmented, Select, Slider, Switch } from "$lib/components";
   import type { SettingsProps } from "../types";
   import type { SoundOpts } from "./index";
 
@@ -21,19 +22,19 @@
   </Row>
   <!-- In the card's order: speaker, slider, percentage, device name, then the mic button. -->
   <Row label={t("sound.showSlider")}><Switch bind:checked={opts.showSlider} /></Row>
+  {#if opts.showSlider}
+    <Row label={t("sound.sliderWidth")}>
+      <Slider bind:value={opts.sliderWidth} min={40} max={200} step={10} format={(v) => `${v} px`} />
+    </Row>
+  {/if}
   <Row label={t("sound.showValue")}><Switch bind:checked={opts.showValue} /></Row>
   <Row label={t("sound.showDevice")}><Switch bind:checked={opts.showDevice} /></Row>
   <Row label={t("sound.showMic")} hint={t("sound.showMicHint")}><Switch bind:checked={opts.showMic} /></Row>
-  {#snippet more()}
-    <Row label={t("sound.sliderWidth")} disabled={!opts.showSlider}>
-      <Slider bind:value={opts.sliderWidth} min={40} max={200} step={10} format={(v) => `${v} px`} disabled={!opts.showSlider} />
-    </Row>
-  {/snippet}
 </Group>
 
 <Group title={t("sound.actions")}>
   <Row label={t("sound.click")}>
-    <Segmented
+    <Select
       bind:value={opts.click}
       options={[
         { value: "mute", label: t("sound.clickMute") },
@@ -43,9 +44,9 @@
     />
   </Row>
   <Row label={t("sound.wheel")} hint={t("sound.wheelHint")}><Switch bind:checked={opts.wheel} /></Row>
-  {#snippet more()}
-    <Row label={t("sound.wheelStep")} disabled={!opts.wheel}>
-      <Slider bind:value={opts.wheelStep} min={1} max={20} step={1} format={(v) => `${v}%`} disabled={!opts.wheel} />
+  {#if opts.wheel}
+    <Row label={t("sound.wheelStep")}>
+      <Slider bind:value={opts.wheelStep} min={1} max={20} step={1} format={(v) => `${v}%`} />
     </Row>
-  {/snippet}
+  {/if}
 </Group>

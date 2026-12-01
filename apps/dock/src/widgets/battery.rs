@@ -361,7 +361,13 @@ impl BatteryW {
         };
         let (gw, gh) = (self.sz.round(), (self.sz * 0.5).round());
         let gap = 5.0;
-        let tw = if text.is_empty() { 0.0 } else { gap + text_w(&text, self.fs, 500) };
+        // The time left is as wide as "88 h 88 min" from the start, so the card doesn't jump as it
+        // counts down (or falls back to the percentage).
+        let tw = match self.o.text {
+            Text::None => 0.0,
+            Text::Time => gap + text_w(&text, self.fs, 500).max(text_w("88 h 88 min", self.fs, 500)),
+            Text::Pct => gap + text_w(&text, self.fs, 500),
+        };
         let level = self.b.pct as f32 / 100.0;
         self.view = data(2.0 + gw + tw + 2.0, &[&text], &[gw, gh, level, look(&self.b, &self.o) as f32, self.b.plugged as u8 as f32, self.fs, gap]);
     }

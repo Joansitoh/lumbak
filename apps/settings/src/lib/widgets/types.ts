@@ -26,7 +26,7 @@ export type ViewProps<O = any> = {
    *  the page: a widget mustn't import `$lib/pages/state.svelte` (state → settings → this
    *  registry → the widget: a cycle, and Settings fails to load). */
   trayIcon?: number;
-  /** Settings' "On hover" tab: render only the hover popover, open and static (pass it to
+  /** Settings' "Panel" tab: render only the hover popover, open and static (pass it to
    *  `Pop` as `only`), so its options can be seen while they're changed. */
   hoverPreview?: boolean;
   /** Catalog preview ("Add widget"): never read live data (no commands, no events), show sample
@@ -55,9 +55,12 @@ export type WidgetDef<O = any> = {
   migrate?: (opts: any) => O;
   View: Component<ViewProps<O>>;
   Settings: Component<SettingsProps<O>>;
-  /** Options of its hover popover (Settings' "On hover" tab), if it has any. Every widget also
+  /** Options of its hover popover (Settings' "Panel" tab), if it has any. Every widget also
    *  gets `opts.pop` (false: no popover), handled by the dock for all types. */
   PopSettings?: Component<SettingsProps<O>>;
+  /** True when these options leave the panel with nothing to show, so the dock shows none (mirror
+   *  the Rust widget's `pop` returning None). The Panel tab then says so instead of a preview. */
+  popEmpty?: (opts: O) => boolean;
 };
 
 /** Where an AI provider's numbers come from. */

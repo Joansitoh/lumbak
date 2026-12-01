@@ -5,17 +5,19 @@
   import { Group, Row, Segmented, Select } from "$lib/components";
   import type { SettingsProps } from "../types";
   import type { NetworkOpts } from "./index";
+  import { enumOpts } from "../shared/util";
 
   let { opts }: SettingsProps<NetworkOpts> = $props();
-
-  const opt = <K extends string>(k: string, vals: readonly K[]) => vals.map((v) => ({ value: v, label: t(`network.${k}.${v}`) }));
 </script>
 
 <Group title={t("network.card")}>
   <Row label={t("network.text")}>
-    <Segmented bind:value={opts.text} options={opt("text", ["name", "speed", "none"] as const)} />
+    <Segmented bind:value={opts.text} options={enumOpts("network", "text", ["name", "speed", "none"] as const)} />
   </Row>
+</Group>
+
+<Group title={t("network.actions")}>
   <Row label={t("network.click")}>
-    <Select bind:value={opts.click} options={opt("click", ["flyout", "networks", "settings", "none"] as const)} />
+    <Select bind:value={opts.click} options={enumOpts("network", "click", ["flyout", "networks", "settings", "none"] as const)} />
   </Row>
 </Group>

@@ -4,10 +4,12 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onDestroy } from "svelte";
   import { t } from "$lib/i18n.svelte";
-  import { Button, Group, Row, Segmented, Slider, Switch, TextField } from "$lib/components";
+  import { Button, Group, Note, Row, Segmented, Slider, Switch, TextField } from "$lib/components";
   import type { SettingsProps } from "../types";
   import { AGENDA_SOURCES, type AgendaOpts, type AgendaSource } from "./index";
   import { errorText } from "./i18n";
+  import SecretField from "../shared/SecretField.svelte";
+  import { enumOpts } from "../shared/util";
 
   let { opts }: SettingsProps<AgendaOpts> = $props();
 
@@ -18,7 +20,8 @@
   }
   const NAMES: Record<string, string> = { outlook: "Outlook", ics: "iCal", graph: "Microsoft 365" };
 
-  // Secrets are write-only: we only ever learn whether one is saved.
+  // The Microsoft 365 sign-in is a secret too: write-only, we only ever learn whether one is
+  // saved. (The calendar link's is a SecretField.)
   let saved = $state<Record<string, boolean>>({});
   async function check(key: string) {
     try {
@@ -28,19 +31,8 @@
     }
   }
   $effect(() => {
-    check("agenda_ics");
     check("agenda_graph");
   });
-
-  let icsDraft = $state("");
-  async function setIcs(value: string | null) {
-    try {
-      await invoke("secret_set", { key: "agenda_ics", value });
-    } finally {
-      icsDraft = "";
-      check("agenda_ics");
-    }
-  }
 
   // Microsoft 365: device-code sign-in. The backend waits for it and saves the sign-in; we watch
   // for the saved secret.
@@ -110,22 +102,20 @@
 </script>
 
 <Group title={t("agenda.calendars")}>
-  <p class="note">{t("agenda.calendarsHint")}</p>
+  <Note>{t("agenda.calendarsHint")}</Note>
   {#each AGENDA_SOURCES as s (s)}
     <Row label={t(`agenda.src.${s}`)} hint={t(`agenda.src.${s}.hint`)}>
       <Switch bind:checked={() => on(s), (v) => setOn(s, v)} />
     </Row>
     {#if s === "ics" && on("ics")}
       <Row label={t("agenda.icsLink")} hint={t("agenda.icsLinkHint")}>
-        <div class="ctl">
-          {#if saved.agenda_ics}
-            <span class="ok">{t("agenda.saved")}</span>
-            <button class="text" onclick={() => setIcs(null)}>{t("agenda.remove")}</button>
-          {:else}
-            <TextField type="password" placeholder={t("agenda.icsPlaceholder")} bind:value={icsDraft} />
-            <button class="text" disabled={!icsDraft.trim()} onclick={() => setIcs(icsDraft.trim())}>{t("agenda.save")}</button>
-          {/if}
-        </div>
+        <SecretField
+          key="agenda_ics"
+          placeholder={t("agenda.icsPlaceholder")}
+          savedLabel={t("agenda.saved")}
+          removeLabel={t("agenda.remove")}
+          saveLabel={t("agenda.save")}
+        />
       </Row>
     {/if}
     {#if s === "graph" && on("graph")}
@@ -151,7 +141,7 @@
     {/if}
   {/each}
   {#if on("outlook") && on("graph")}
-    <p class="note warn">⚠ {t("agenda.sameAccount")}</p>
+    <Note at="bottom" warn>{t("agenda.sameAccount")}</Note>
   {/if}
   <Row label={t("agenda.test")} hint={testHint} warn={!!result?.errors.length}>
     <Button onclick={test} disabled={testing || !opts.sources.length}>{testing ? t("agenda.testing") : t("agenda.test")}</Button>
@@ -166,54 +156,53 @@
     <Slider bind:value={opts.soon} min={0} max={60} step={5} format={mins} />
   </Row>
   <Row label={t("agenda.idle")}>
-    <Segmented bind:value={opts.idle} options={(["free", "next", "hide"] as const).map((v) => ({ value: v, label: t(`agenda.idle.${v}`) }))} />
+    <Segmented bind:value={opts.idle} options={enumOpts("agenda", "idle", ["free", "next", "hide"] as const)} />
   </Row>
   <Row label={t("agenda.titles")} hint={t("agenda.titlesHint")}><Switch bind:checked={opts.titles} /></Row>
-  <Row label={t("agenda.clickJoin")} hint={t("agenda.clickJoinHint")}><Switch bind:checked={opts.clickJoin} /></Row>
-  {#snippet more()}
-    <Row label={t("agenda.maxTitle")} disabled={!opts.titles}>
+  {#if opts.titles}
+    <Row label={t("agenda.cleanTitles")} hint={t("agenda.cleanTitlesHint")}><Switch bind:checked={opts.cleanTitles} /></Row>
+    <Row label={t("agenda.maxTitle")}>
       <Slider bind:value={opts.maxTitle} min={8} max={60} step={1} />
     </Row>
+  {/if}
+  {#snippet more()}
     <Row label={t("agenda.showFree")}><Switch bind:checked={opts.showFree} /></Row>
   {/snippet}
 </Group>
 
 <Group title={t("agenda.look")}>
   <Row label={t("agenda.layout")} hint={opts.layout === "time" ? t("agenda.layout.hint") : undefined}>
-    <Segmented bind:value={opts.layout} options={(["stacked", "inline", "time"] as const).map((v) => ({ value: v, label: t(`agenda.layout.${v}`) }))} />
+    <Segmented bind:value={opts.layout} options={enumOpts("agenda", "layout", ["stacked", "inline", "time"] as const)} />
   </Row>
   <Row label={t("agenda.showIcon")}><Switch bind:checked={opts.showIcon} /></Row>
+  <!-- Sizes: under 12 / 9 px means automatic (agenda.rs), so the switch writes 0 and the slider
+       starts where an own size starts. -->
   {#if opts.showIcon}
-    <Row label={t("agenda.iconSize")} hint={t("agenda.iconSizeHint")}>
-      <Slider bind:value={opts.iconSize} min={0} max={28} step={2} format={(v) => (v < 12 ? t("agenda.auto") : `${v} px`)} />
+    <Row label={t("agenda.iconAuto")} hint={t("agenda.iconAutoHint")}>
+      <Switch bind:checked={() => opts.iconSize < 12, (a) => (opts.iconSize = a ? 0 : 18)} />
+    </Row>
+    {#if opts.iconSize >= 12}
+      <Row label={t("agenda.iconSize")}>
+        <Slider bind:value={opts.iconSize} min={12} max={28} step={2} format={(v) => `${v} px`} />
+      </Row>
+    {/if}
+  {/if}
+  <Row label={t("agenda.textAuto")} hint={t("agenda.textAutoHint")}>
+    <Switch bind:checked={() => opts.textSize < 9, (a) => (opts.textSize = a ? 0 : 13)} />
+  </Row>
+  {#if opts.textSize >= 9}
+    <Row label={t("agenda.textSize")}>
+      <Slider bind:value={opts.textSize} min={9} max={18} step={1} format={(v) => `${v} px`} />
     </Row>
   {/if}
-  <Row label={t("agenda.textSize")} hint={t("agenda.textSizeHint")}>
-    <Slider bind:value={opts.textSize} min={0} max={18} step={1} format={(v) => (v < 9 ? t("agenda.auto") : `${v} px`)} />
-  </Row>
   <Row label={t("agenda.progress")} hint={t("agenda.progressHint")}><Switch bind:checked={opts.progress} /></Row>
-  <Row label={t("agenda.cleanTitles")} hint={t("agenda.cleanTitlesHint")} disabled={!opts.titles}><Switch bind:checked={opts.cleanTitles} /></Row>
+</Group>
+
+<Group title={t("agenda.actions")}>
+  <Row label={t("agenda.clickJoin")} hint={t("agenda.clickJoinHint")}><Switch bind:checked={opts.clickJoin} /></Row>
 </Group>
 
 <style>
-  .note {
-    margin: 0;
-    padding: 12px 16px;
-    font-size: 12px;
-    color: var(--text-2);
-    border-bottom: 1px solid var(--line);
-  }
-  .note.warn {
-    border-bottom: 0;
-    border-top: 1px solid var(--line);
-    color: #f0b44c;
-  }
-  .ctl {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    justify-content: flex-end;
-  }
   .code {
     display: flex;
     flex-wrap: wrap;
@@ -244,9 +233,5 @@
   button.text:disabled {
     opacity: 0.35;
     cursor: default;
-  }
-  .ok {
-    color: #5fd28a;
-    font-size: 12.5px;
   }
 </style>

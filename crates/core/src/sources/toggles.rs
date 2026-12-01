@@ -1,8 +1,10 @@
-//! Quick toggles for the dock's toggles widget: the microphone and speaker mutes, keep awake, dark
-//! mode, the Wi-Fi and Bluetooth radios and the desktop icons. Only switches Windows has a stable
-//! way to flip (no undocumented state: night light and Do not disturb are left out on purpose).
+//! Quick switches the dock flips: the microphone and speaker mutes, keep awake, dark mode, the
+//! Wi-Fi and Bluetooth radios and the desktop icons (the bar's menu, the tray's icons and clicks,
+//! the network widget's Wi-Fi button). Only switches Windows has a stable way to flip (no
+//! undocumented state: night light and Do not disturb are left out on purpose).
 //! Reads and writes block (COM audio, WinRT radios, a broadcast): call them from a worker thread,
-//! except [`keep_awake`], which belongs on a thread that lives as long as it should hold.
+//! except [`dark`] and [`desktop_hidden`] (cheap reads, fine on the UI thread) and [`keep_awake`],
+//! which belongs on a thread that lives as long as it should hold.
 use crate::media::volume::{self, Target};
 use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -32,7 +34,7 @@ pub enum Toggle {
 impl Toggle {
     pub const ALL: [Toggle; 7] = [Toggle::Mic, Toggle::Mute, Toggle::Awake, Toggle::Dark, Toggle::Wifi, Toggle::Bluetooth, Toggle::Desktop];
 
-    /// Its name in the widget's options (`items`, `onlyActive`).
+    /// Its short name ([`Toggle::from_id`] reads it back), for logs.
     pub fn id(self) -> &'static str {
         match self {
             Toggle::Mic => "mic",
@@ -185,8 +187,9 @@ fn set_reg_dword(key: &str, name: &str, v: u32) -> Result<(), String> {
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &key, &name, REG_DWORD.0, Some((&raw const v).cast()), 4).ok().map_err(|e| e.message()) }
 }
 
-/// Dark when apps are (AppsUseLightTheme 0), as Settings' "Choose your mode" shows it.
-fn dark() -> Option<bool> {
+/// Dark when apps are (AppsUseLightTheme 0), as Settings' "Choose your mode" shows it. A registry
+/// read: fine on the UI thread.
+pub fn dark() -> Option<bool> {
     reg_dword(PERSONALIZE, "AppsUseLightTheme").map(|v| v == 0)
 }
 
@@ -223,7 +226,8 @@ fn desktop_view() -> Option<windows::Win32::Foundation::HWND> {
     }
 }
 
-fn desktop_hidden() -> Option<bool> {
+/// The desktop's icons are hidden (None: no desktop window). Two window lookups: fine on the UI thread.
+pub fn desktop_hidden() -> Option<bool> {
     let view = desktop_view()?;
     let list = unsafe { FindWindowExW(Some(view), None, w!("SysListView32"), None) }.ok()?;
     Some(!unsafe { IsWindowVisible(list) }.as_bool())

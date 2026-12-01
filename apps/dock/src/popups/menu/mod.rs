@@ -11,7 +11,9 @@
 //! The dock's quick toggles (position, style, shape, magnification, the Start separator, a
 //! widget's place) are `Cmd::Set`: written to settings.json right away (`settings::update`), and
 //! the menu stays open with the switch / choice moving. A widget's group edits (order, join /
-//! leave, removal) are `Cmd::Set` too, but close the menu (its rows no longer fit).
+//! leave, removal) are `Cmd::Set` too, but close the menu (its rows no longer fit). The bar's
+//! Windows / session switches (dark mode, desktop icons, keep awake) aren't settings: `Cmd::Switch`,
+//! with the menu staying open the same way.
 mod items;
 mod window;
 

@@ -88,7 +88,8 @@
   );
 </script>
 
-<Pop {iconSize} width={280} only={hoverPreview}>
+<!-- The panel's content width: weather.rs `build_pop` (280 px of box minus border and padding). -->
+<Pop {iconSize} width={254} only={hoverPreview}>
   {#if opts.icon || opts.temp || lines.length}
     <div class="wx" class:idle={!w}>
       {#if opts.icon}

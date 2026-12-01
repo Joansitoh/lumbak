@@ -32,12 +32,13 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            con sus recurrencias, Microsoft Graph), ai, battery (carga, tiempos, potencia, modo
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
                            monitor), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
-                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), system, toggles (interruptores rápidos), wallpaper, weather
+                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), system, toggles (interruptores de Windows: silencios, modo oscuro, iconos del escritorio, radios, no suspender), wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
   src/ui.rs                slint! { export … from "../ui/**/*.slint" }
   src/lang.rs              idioma de los textos propios del dock (is_es, tr, locale)
+  src/awake.rs             «No suspender»: estado de la sesión (menú de la barra, clic en la batería, su icono de estado)
   src/keyhook.rs           la tecla Windows sola abre el Inicio propio (hook LL de teclado)
   src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;
                            resample (iconos 1:1)
@@ -47,7 +48,8 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek), start (el Inicio propio: classic, grid, full)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen, la
-                           red y la batería abre el popover de un widget alojado: widgets/mod.rs `HOSTED`)
+                           red y la batería abre el popover de un widget alojado: widgets/mod.rs `HOSTED`; iconos
+                           de estado propios: micrófono silenciado, no suspender)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
   dev/widgets/             fixture de settings.json con un widget de cada tipo (npm run dock:widgets)
   src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), opts.rs (lectores de
@@ -76,7 +78,7 @@ Ajustes solo compila con `target/release/lumbak-dock.exe` ya hecho (Tauri lo emp
 - **Monitores**: `dock::monitors()` (rect, escala por `GetDpiForMonitor`, Hz y key `"main"`/`"dock:x:y"`). `WM_DISPLAYCHANGE`/`WM_DPICHANGED` reconstruyen todos los docks.
 - **Modo shell** (por defecto) frente a **`--dev-overlay`**. En modo shell: `taskbar::hide()`, appbar por dock (`taskbar::reserve`, solo cuando cambian el borde o el grosor), `explorer_restarted()` y re-registro de appbars en `TaskbarCreated`, `ABN_FULLSCREENAPP` → `apps::wake()`, y restauración en la salida normal, en el panic hook, en `WM_ENDSESSION` y en `WM_CLOSE` (`taskkill` sin /F sale limpio). `--restore-taskbar` restaura y sale. Con `--dev-overlay` **no se toca nada de eso**, y tampoco se debe arrancar el tray.
 - **Pantalla completa**: `apps::watch_fullscreen(hwnd)` → `Event::Fullscreen{dock, full}` → `Dock::set_hidden`. No hay poll de respaldo: F11 de un navegador llega por `ABN_FULLSCREENAPP`. Con `--dev-overlay` (sin appbar) se detecta al siguiente evento de ventana.
-- **Ajustes**: `lumbak_core::settings::get()` → `Arc<Settings>`, leído desde `%APPDATA%\lumbak\settings.json`. `settings::watch()` (`FindFirstChangeNotificationW` en el directorio, sin polling) compara los bytes, reparsea y emite `Event::Settings(Arc<Settings>)`; `App` llama a `Dock::configure` y a `widgets.sync`. El parseo (`settings::parse`; `settings::load()` lee el archivo sin caché) pone los valores sobre los defaults **clave a clave** (un valor erróneo conserva su default), widgets erróneos o de tipo desconocido descartados uno a uno, migración de schema<1 (reloj del tray) y glass ausente → preset del estilo. `settings.json` lo escriben Ajustes (`settings::save`: tmp + rename) y los interruptores rápidos del menú del dock (`settings::update`: guarda, actualiza `get()` y emite `Event::Settings` sin esperar al watcher). Ajustes guarda con debounce (120 ms) y relee el archivo al recuperar el foco; `settings.ts` solo pone al día las opciones de cada widget (`migrate`). Lo que es del dock (pins, layout(s), trayPins, trayOrder, chevronAt) va en `state.json` (`DockState`, `load_state`/`save_state`).
+- **Ajustes**: `lumbak_core::settings::get()` → `Arc<Settings>`, leído desde `%APPDATA%\lumbak\settings.json`. `settings::watch()` (`FindFirstChangeNotificationW` en el directorio, sin polling) compara los bytes, reparsea y emite `Event::Settings(Arc<Settings>)`; `App` llama a `Dock::configure` y a `widgets.sync`. El parseo (`settings::parse`; `settings::load()` lee el archivo sin caché) pone los valores sobre los defaults **clave a clave** (un valor erróneo conserva su default), widgets erróneos o de tipo desconocido (o retirado: `toggles`) descartados uno a uno, con sus burbujas en `bubbleOrder`, migración de schema<1 (reloj del tray) y glass ausente → preset del estilo. `settings.json` lo escriben Ajustes (`settings::save`: tmp + rename) y los interruptores rápidos del menú del dock (`settings::update`: guarda, actualiza `get()` y emite `Event::Settings` sin esperar al watcher). Ajustes guarda con debounce (120 ms) y relee el archivo al recuperar el foco; `settings.ts` solo pone al día las opciones de cada widget (`migrate`). Lo que es del dock (pins, layout(s), trayPins, trayOrder, chevronAt) va en `state.json` (`DockState`, `load_state`/`save_state`).
 
 ### Flags de native
 `--dev-overlay`, `--restore-taskbar`, `--autostart`, `--logon` (lo lanza la tarea "al iniciar sesión": sale si Iniciar con Windows está apagado), `--config-dir <ruta>` (settings.json y state.json en esa carpeta en lugar de `%APPDATA%\lumbak`), `--lift <px>` (separa el dock del borde), `--sweep-after <s> --sweep-secs <s>` (hover sintético en el dock primario, para medir), `--quit-after <s>`.

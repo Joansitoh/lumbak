@@ -130,4 +130,6 @@ export const system: WidgetDef<SystemOpts> = {
   View,
   Settings,
   PopSettings,
+  // system.rs `pop`: no blocks and no lines at the bottom, no panel.
+  popEmpty: ({ hover: h }) => !h.metrics.length && !h.footer.length,
 };

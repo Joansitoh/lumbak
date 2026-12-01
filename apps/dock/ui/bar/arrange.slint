@@ -1,0 +1,215 @@
+// Arranging the bar (apps/dock/src/bar/dock/arrange.rs): what's drawn over it meanwhile. Every
+// bubble and widget that can move gets a quiet outline and a grip (six dots: at a bubble's left,
+// in its padding; on a widget's inner margin, above its content on a bottom bar, below it on a
+// top one). The one being dragged keeps its place lit and follows the pointer as a ghost; a widget
+// headed elsewhere lights the card / part of the bar it would join, and a line shows where it
+// would land. Done (an accent pill off the bar) ends it.
+import { WData } from "../widgets/card.slint";
+import { WidgetView } from "../widgets/mod.slint";
+
+// One thing that can move.
+export struct AItem {
+    x: length,
+    w: length,
+    // 0 a bubble, 1 a widget, 2 nothing to draw (a widget alone in its card: the card's grip moves it).
+    kind: int,
+    // 0 at rest, 1 under the pointer, 2 being dragged (where it is, or where it will land).
+    look: int,
+}
+
+export struct ArrState {
+    on: bool,
+    anim: bool, // Windows' animation effects: off, nothing fades or slides in
+    held: int, // the dragged widget's slot (its view dims in dock.slint), -1 none
+    ghost-on: bool,
+    ghost-x: length,
+    ghost-w: length,
+    ghost-kind: int, // 0 a bubble, 1 a widget
+    ghost-slot: int, // the widget it carries (drawn in the ghost), -1 none
+    ghost-cx: length, // that widget's content box inside the ghost
+    ghost-cw: length,
+    caret-on: bool,
+    caret-x: length,
+    target-on: bool,
+    target-x: length,
+    target-w: length,
+    done-x: length,
+    done-y: length,
+    done-w: length,
+    done-hot: bool,
+    done-label: string,
+    done-fg: color, // readable on the accent
+}
+
+// Six dots: 2 columns × 3 rows (`vertical`) or 3 × 2.
+component Grip inherits Rectangle {
+    in property <bool> vertical;
+    in property <color> color;
+    width: vertical ? 6px : 10px;
+    height: vertical ? 10px : 6px;
+    for i in 6: Rectangle {
+        x: (vertical ? mod(i, 2) : mod(i, 3)) * 4px;
+        y: (vertical ? floor(i / 2) : floor(i / 3)) * 4px;
+        width: 2px;
+        height: 2px;
+        border-radius: 1px;
+        background: root.color;
+    }
+}
+
+export component ArrangeLayer inherits Rectangle {
+    in property <ArrState> st;
+    in property <[AItem]> bubbles; // positions follow the bubbles' glide (dock.rs): drawn as given
+    in property <[AItem]> widgets; // registry order; positions glide like the cards (dock.slint, 220 ms)
+    in property <[WData]> wdata;
+    in property <length> bar-y;
+    in property <length> bar-h;
+    in property <bool> top;
+    in property <length> radius;
+    in property <color> fg;
+    in property <color> accent;
+    in property <color> tint;
+    in property <bool> button;
+    property <duration> fade: st.anim ? 160ms : 0ms;
+    // The grips slide in this far from the bar's outer edge.
+    property <length> rise: st.on ? 0px : (top ? -3px : 3px);
+    animate rise {
+        duration: fade;
+        easing: ease-out;
+    }
+    property <length> corner: min(radius, bar-h / 2);
+    opacity: st.on ? 1 : 0;
+    animate opacity {
+        duration: fade;
+        easing: ease-out;
+    }
+    visible: self.opacity > 0;
+
+    // Bubbles: an outline over the glass, the grip in the left padding.
+    for b in bubbles: Rectangle {
+        x: b.x;
+        y: bar-y;
+        width: b.w;
+        height: bar-h;
+        border-radius: corner;
+        border-width: b.look == 2 ? 1.5px : 1px;
+        border-color: b.look == 2 ? accent : fg.with-alpha(b.look == 1 ? 0.5 : 0.26);
+        background: b.look == 2 ? accent.with-alpha(0.14) : fg.with-alpha(b.look == 1 ? 0.08 : 0.03);
+        animate background, border-color { duration: 120ms; }
+        Grip {
+            vertical: true;
+            x: 4px;
+            y: (parent.height - self.height) / 2 + root.rise;
+            color: b.look == 2 ? accent : fg.with-alpha(b.look == 1 ? 0.95 : 0.6);
+        }
+    }
+    // Widgets: a rounded outline inside the bar, the grip on its inner margin.
+    for w in widgets: Rectangle {
+        property <length> ax: w.x;
+        animate ax {
+            duration: 220ms;
+            easing: ease-out;
+        }
+        x: ax + 1px;
+        y: bar-y + 2px;
+        width: max(0px, w.w - 2px);
+        height: bar-h - 4px;
+        visible: w.kind == 1 && w.w > 0;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.45 : 0.2);
+        background: w.look == 2 ? accent.with-alpha(0.12) : fg.with-alpha(w.look == 1 ? 0.07 : 0);
+        animate background, border-color { duration: 120ms; }
+        Grip {
+            vertical: false;
+            x: (parent.width - self.width) / 2;
+            y: (top ? parent.height - self.height - 1px : 1px) + root.rise;
+            color: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.95 : 0.6);
+        }
+    }
+    // The card / part of the bar a widget would join.
+    Rectangle {
+        x: st.target-x;
+        y: bar-y;
+        width: st.target-w;
+        height: bar-h;
+        border-radius: corner;
+        border-width: 2px;
+        border-color: accent;
+        background: accent.with-alpha(0.18);
+        opacity: st.target-on ? 1 : 0;
+        animate opacity { duration: 120ms; }
+        visible: self.opacity > 0;
+    }
+    // Where it would land.
+    if st.caret-on: Rectangle {
+        x: st.caret-x - 1.5px;
+        y: bar-y + 5px;
+        width: 3px;
+        height: bar-h - 10px;
+        border-radius: 1.5px;
+        background: accent;
+    }
+    // What's being dragged, lifted off the bar.
+    if st.ghost-on: Rectangle {
+        x: st.ghost-x;
+        y: bar-y + (top ? 4px : -4px);
+        width: st.ghost-w;
+        height: bar-h;
+        border-radius: st.ghost-kind == 0 ? corner : 10px;
+        background: tint.with-alpha(0.9);
+        border-width: 1.5px;
+        border-color: accent;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: top ? 2px : 4px;
+        drop-shadow-color: #00000066;
+        if st.ghost-slot >= 0: WidgetView {
+            x: st.ghost-cx;
+            y: 0px;
+            width: st.ghost-cw;
+            height: parent.height;
+            d: root.wdata[st.ghost-slot];
+            fg: root.fg;
+            accent: root.accent;
+            icon: root.bar-h - 14px; // widgets::scale
+            top: root.top;
+            hot: false;
+            button: root.button;
+        }
+        if st.ghost-kind == 0: Grip {
+            vertical: true;
+            x: 4px;
+            y: (parent.height - self.height) / 2;
+            color: root.accent;
+        }
+        if st.ghost-kind == 1: Grip {
+            vertical: false;
+            x: (parent.width - self.width) / 2;
+            y: root.top ? parent.height - self.height - 3px : 3px;
+            color: root.accent;
+        }
+    }
+    // Done.
+    Rectangle {
+        x: st.done-x;
+        y: st.done-y + root.rise;
+        width: st.done-w;
+        height: 28px;
+        border-radius: 14px;
+        background: st.done-hot ? accent.brighter(0.15) : accent;
+        animate background { duration: 120ms; }
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: #00000059;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: st.done-label;
+            color: st.done-fg;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

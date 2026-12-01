@@ -1,17 +1,17 @@
 <script lang="ts">
   // Settings preview only (the dock draws the real one: apps/dock/src/widgets/display.rs): a sun
-  // and the brightness; the hover preview shows two sample monitors with the controls the options
+  // and the brightness; the hover preview shows an invented monitor with the controls the options
   // turn on, laid out like the dock's popover. Nothing here touches the real monitors.
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { DisplayOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
-  import Range from "../shared/Range.svelte";
+  import PopSlider from "../shared/PopSlider.svelte";
+  import { textPx } from "../shared/util";
 
   let { opts, iconSize, hoverPreview = false }: ViewProps<DisplayOpts> = $props();
 
   type Sample = {
-    name: string;
     brightness: number;
     contrast: number | null;
     volume: number | null;
@@ -27,7 +27,6 @@
   };
   const mons = $state<Sample[]>([
     {
-      name: "DELL U2720Q",
       brightness: 0.7,
       contrast: 0.75,
       volume: 0.3,
@@ -49,8 +48,9 @@
   };
 </script>
 
-<Pop only={hoverPreview} {iconSize} width={286}>
-  <div class="display">
+<!-- The panel's content width: display.rs POP_W. -->
+<Pop only={hoverPreview} {iconSize} width={260}>
+  <div class="display" style:font-size="{textPx(iconSize)}px">
     <button class:nohl={!opts.highlight} aria-label={t("display.brightness")}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="3.75" />
@@ -66,7 +66,7 @@
         <section onwheel={h.wheel ? wheel(m, opts.wheelStep) : undefined}>
           <div class="head">
             <i class="dot"></i>
-            <span>{m.name || t("display.builtin")}</span>
+            <span>{t("display.sample")}</span>
             {#if h.power && m.power}
               <button class="power" title={t("display.power")} aria-label={t("display.power")}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8M7 6.4a7.5 7.5 0 1 0 10 0" /></svg>
@@ -79,7 +79,7 @@
               <span>{t("display.brightness")}</span>
               <b>{Math.round(m.brightness * 100)}</b>
             </div>
-            <Range label={t("display.brightness")} value={m.brightness} onchange={(v) => (m.brightness = v)} />
+            <PopSlider value={m.brightness} />
           </div>
           {#if h.contrast && m.contrast !== null}
             <div class="slider">
@@ -88,7 +88,7 @@
                 <span>{t("display.contrast")}</span>
                 <b>{Math.round(m.contrast * 100)}</b>
               </div>
-              <Range label={t("display.contrast")} value={m.contrast} onchange={(v) => (m.contrast = v)} />
+              <PopSlider value={m.contrast} />
             </div>
           {/if}
           {#if h.volume && m.volume !== null}
@@ -103,7 +103,7 @@
                 <span>{t("display.volume")}</span>
                 <b>{Math.round(m.volume * 100)}</b>
               </div>
-              <Range label={t("display.volume")} value={m.volume} muted={m.muted} onchange={(v) => ((m.volume = v), (m.muted = false))} />
+              <PopSlider value={m.volume} muted={m.muted} />
             </div>
           {/if}
           {#if h.input && m.inputs.length}
@@ -154,7 +154,6 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: clamp(11px, calc(var(--i) * 0.36), 14px);
     transition: background 0.15s;
   }
   .display button:not(.nohl):hover {
@@ -266,9 +265,6 @@
     font-size: 12.5px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-  }
-  .slider :global(input) {
-    height: 16px;
   }
   .slider .fill {
     fill: currentColor;

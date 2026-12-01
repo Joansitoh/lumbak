@@ -23,7 +23,7 @@
       "feels": { "type": "bool", "default": true },
       "hiLo": { "type": "bool", "default": true },
       "hourly": { "type": "bool", "default": true },
-      "hours": { "type": "number", "default": 6, "min": 1, "max": 12, "int": true },
+      "hours": { "type": "number", "default": 6, "min": 1, "max": 12, "int": true, "step": 1 },
       "hourIcons": { "type": "bool", "default": true }
     }
   }

@@ -2,40 +2,46 @@
   // Settings preview only (the dock draws the real one: apps/dock/src/widgets/battery.rs). The
   // card at 87 %, charging (plugged in: the bolt); the panel with sample numbers, laid out as
   // battery.slint does.
-  import { t } from "$lib/i18n.svelte";
+  import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BatteryOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import { textPx } from "../shared/util";
 
   let { opts, iconSize, hoverPreview = false }: ViewProps<BatteryOpts> = $props();
 
   // battery.rs: the glyph 0.62 of the widget scale (the preview's icon size), half as tall; the
   // text at text_px (0.4 of it, 11 to 15 px).
   const gw = $derived(Math.round(Math.min(34, Math.max(16, iconSize * 0.62))));
-  const fs = $derived(Math.min(15, Math.max(11, iconSize * 0.4)));
+  const fs = $derived(textPx(iconSize));
+  const num = (v: string) => (lang() === "es" ? v.replace(".", ",") : v);
   const text = $derived(opts.text === "pct" ? "87%" : opts.text === "time" ? "1 h 5 min" : "");
   const green = $derived(opts.colors === "status");
   const h = $derived(opts.hover);
   const rows = $derived(
     [
       h.time && [t("battery.pv.time"), "1 h 5 min"],
-      h.power && [t("battery.pv.power"), "18,6 W"],
+      h.power && [t("battery.pv.power"), `${num("18.6")} W`],
       h.saver && [t("battery.pv.saver"), t("battery.pv.off")],
       h.uptime && [t("battery.pv.uptime"), "3 h 12 min"],
     ].filter((r): r is string[] => !!r),
   );
-  // Sample programs (name, %, bar, icon hue): as many rows as the dock lays out, `topMax`.
+  // Invented programs (name, %, bar, icon hue): as many rows as the dock lays out, `topMax`.
   const apps = $derived(
-    [
-      ["Web Browser", 12, 1, 210],
-      ["Code Editor", 6, 0.5, 265],
-      ["Windows Explorer", 3, 0.25, 45],
-      ["Music Player", 1, 0.08, 140],
-      ["Cloud Sync", 1, 0.06, 195],
-      ["Chat", 1, 0.05, 330],
-      ["Mail", 1, 0.04, 20],
-      ["Service Host", 1, 0.04, 0],
-    ].slice(0, h.topMax) as [string, number, number, number][],
+    (
+      [
+        [1, 12, 1, 210],
+        [2, 6, 0.5, 265],
+        [3, 3, 0.25, 45],
+        [4, 1, 0.08, 140],
+        [5, 1, 0.06, 195],
+        [6, 1, 0.05, 330],
+        [7, 1, 0.04, 20],
+        [8, 1, 0.04, 0],
+      ] as const
+    )
+      .slice(0, h.topMax)
+      .map(([n, c, f, hue]) => [t(`battery.pv.app${n}`), c, f, hue] as [string, number, number, number]),
   );
 </script>
 
@@ -47,10 +53,12 @@
   </span>
 {/snippet}
 
-<Pop {iconSize} width={252 + 24} only={hoverPreview}>
+<!-- The panel's content width: battery.rs POP_W. -->
+<Pop {iconSize} width={252} only={hoverPreview}>
   <span class="card">
     {@render glyph(gw, Math.round(gw / 2), green ? "#6fe07f" : "currentColor")}
-    {#if text}<span class="txt" style:font-size="{fs}px">{text}</span>{/if}
+    <!-- The time left keeps the width of "88 h 88 min", as battery.rs reserves it. -->
+    {#if text}<span class="txt" style:font-size="{fs}px">{#if opts.text === "time"}<span class="ghost" aria-hidden="true">88 h 88 min</span>{/if}<span>{text}</span></span>{/if}
   </span>
   {#snippet pop()}
     <div class="pop">
@@ -97,8 +105,15 @@
     padding: 0 2px;
   }
   .txt {
+    display: inline-grid;
     font-weight: 500;
     white-space: nowrap;
+  }
+  .txt > span {
+    grid-area: 1 / 1;
+  }
+  .ghost {
+    visibility: hidden;
   }
   .g {
     position: relative;

@@ -301,7 +301,7 @@ impl WeatherW {
         // 280 px of box minus border and padding.
         let width = 254.0;
         let Some(p) = &self.opts.place else {
-            let msg = if es { "Elige una ciudad en los ajustes del widget" } else { "Choose a city in the widget's settings" };
+            let msg = if es { "Elige una ciudad en la configuración del widget" } else { "Choose a city in the widget's settings" };
             return (data(0.0, &["", msg], &[0.0]), width, 16.0);
         };
         let place = if !h.city { String::new() } else if p.admin.is_empty() { p.name.clone() } else { format!("{}, {}", p.name, p.admin) };

@@ -5,9 +5,11 @@
 //! Where each feature plugs in (each keeps to its own module):
 //! - apps/ ........... `Event::Windows` / `Foreground`, `Action::Click`
 //! - bar/magnify.rs, bar/glass.rs ... `Dock::step`, `Event::Wallpaper`, `glass::colors`
-//! - tray.rs ......... `Event::Tray`
+//! - tray.rs ......... `Event::Tray`, `Event::Sound` (the muted-microphone icon)
+//! - awake.rs ........ the bar menu's `Cmd::Switch`, the tray's clicks
 //! - widgets/ ........ every event goes through `widgets.on_event`; `Settings::widgets`
 //! - popups/ ......... `Action::Menu`, `Action::Hover`, `Action::Start`
+//! - bar/arrange.rs .. arranging the bar: `Cmd::Arrange`, `Action::Arrange`, `arrange_poll`
 use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
@@ -52,6 +54,8 @@ pub struct App {
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
     rebuild: bool,
+    /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
+    arranging: bool,
 }
 
 impl App {
@@ -76,6 +80,7 @@ impl App {
             last: Instant::now(),
             animating: false,
             rebuild: false,
+            arranging: false,
         };
         app.tray.set_style(&app.settings);
         app.rebuild_docks();
@@ -85,6 +90,7 @@ impl App {
 
     /// One dock per monitor (the primary's only with `monitors: "primary"`), from scratch (startup, monitors plugged / unplugged / rescaled).
     fn rebuild_docks(&mut self) {
+        self.arrange(false); // the docks it was on are going
         self.docks.clear(); // drops their appbars and fullscreen watches
         self.tray.close(); // its panel hangs off a dock
         self.widgets.close(); // so does a widget's popover
@@ -160,9 +166,17 @@ impl App {
                     d.set_tiles(&self.apps);
                 }
                 self.sync_widgets();
+                if self.arranging {
+                    self.arrange(true); // widgets may have come or gone: their ids again
+                }
             }
             Event::Tray => {
                 self.tray.on_changed();
+                self.sync_tray();
+            }
+            // The muted-microphone status icon.
+            Event::Sound(n) => {
+                self.tray.mic_changed(n.mic_muted == Some(true));
                 self.sync_tray();
             }
             Event::Taskband => {
@@ -237,12 +251,18 @@ impl App {
                 }
                 match picked {
                     Some((menu::Cmd::Classic, dock)) => self.open_start(&dock),
+                    Some((menu::Cmd::Arrange, _)) => self.arrange(!self.arranging),
                     Some((cmd, dock)) => {
+                        let awake = matches!(cmd, menu::Cmd::Switch(menu::Switch::Awake, _));
                         if cmd.run(&mut self.apps, &dock) {
                             self.refresh_tiles();
                         }
                         if pin {
                             self.start_menu.reload_pins(&mut self.apps);
+                        }
+                        if awake {
+                            self.tray.awake_changed(); // its cup comes or goes
+                            self.sync_tray();
                         }
                     }
                     None => {}
@@ -292,7 +312,7 @@ impl App {
                                 menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins, &self.settings)
                             }),
                             MenuAt::Start => menu::start_items(es, &self.settings),
-                            MenuAt::Bar => menu::dock_items(es, &self.settings),
+                            MenuAt::Bar => menu::dock_items(es, &self.settings, menu::Quick::now()),
                         };
                         self.preview.hide();
                         self.menu.show(items, at, &self.settings);                    }
@@ -328,11 +348,50 @@ impl App {
                             self.menu.show(items, at, &self.settings);
                         }
                     }
+                    // Arranging the bar: done, or a drop to save (the docks lay it out from `Event::Settings`).
+                    Some(Action::Arrange(dock::Arranged::Done)) => self.arrange(false),
+                    Some(Action::Arrange(dock::Arranged::Save(c))) => crate::bar::arrange::save(&c),
                     None => {}
                 }
                 self.sync_tray();
                 self.sync_widgets();
             }
+        }
+    }
+
+    /// Start (again: the widgets changed) or end arranging the bar, on every dock. Meanwhile
+    /// nothing pops up: popovers, panels and previews close.
+    fn arrange(&mut self, on: bool) {
+        if !on && !self.arranging {
+            return;
+        }
+        if on && !self.arranging {
+            self.close_popups();
+            self.widgets.close();
+            self.tray.close();
+        }
+        self.arranging = on;
+        crate::bar::arrange::set_active(on);
+        let es = crate::lang::is_es(&self.settings.lang);
+        let ids: Vec<String> = (0..self.widgets.layout().len()).map(|i| self.widgets.id(i).unwrap_or_default().to_string()).collect();
+        for d in &mut self.docks {
+            if on {
+                self.widgets.input(d.hwnd(), None, None, WIn::Leave);
+                self.tray.input(d, dock::TrayIn { what: TrayWhat::Out, x: 0.0, screen: Default::default() });
+            }
+            d.set_arranging(on.then(|| ids.clone()), es);
+        }
+    }
+
+    /// Arranging: Esc or a press outside lumbak ends it (bar/arrange.rs' hooks flag them).
+    fn arrange_poll(&mut self) {
+        if !self.arranging {
+            return;
+        }
+        crate::bar::arrange::set_keys(!self.menu.is_open()); // with a menu up, Esc is the menu's
+        let outside = crate::bar::arrange::take_click().is_some_and(|h| !self.docks.iter().any(|d| d.hwnd() == h) && !self.menu.owns(h));
+        if crate::bar::arrange::take_escape() || outside {
+            self.arrange(false);
         }
     }
 
@@ -504,6 +563,7 @@ pub fn run(mut app: App) {
         if crate::keyhook::take() && app.settings.start_menu != "windows" {
             app.start_key();
         }
+        app.arrange_poll(); // Esc / a press outside while arranging the bar
         if app.apps.take_icons() {
             app.refresh_tiles(); // icons the worker finished
         }

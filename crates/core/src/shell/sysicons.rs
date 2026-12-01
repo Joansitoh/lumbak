@@ -1,6 +1,7 @@
 //! Network and battery tray icons. Windows 11 draws those two itself (inside its own taskbar), so
 //! with lumbak as the shell nothing registers them with `Shell_TrayWnd`: the dock makes them from
-//! here, state + a small white glyph, like the volume icon Explorer does register.
+//! here, state + a small white glyph, like the volume icon Explorer does register. Also lumbak's
+//! own status icons, shown only while their state is on: the microphone muted, keep awake.
 use crate::shell::tray::Rgba;
 use std::sync::Arc;
 use windows::Win32::NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
@@ -275,6 +276,46 @@ pub fn net_icon(n: Net, bars: Option<u8>) -> Rgba {
     }
 }
 
+/// Distance from (x, y) to the segment a-b: strokes with round caps.
+fn seg(x: f32, y: f32, (ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
+    let (dx, dy) = (bx - ax, by - ay);
+    let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    (x - ax - t * dx).hypot(y - ay - t * dy)
+}
+
+/// The muted microphone: the white mic (capsule, cradle, stand) crossed by a red slash with a gap
+/// cut around it, as Windows marks its muted states (the red is the battery's when low).
+pub fn mic_muted_icon() -> Rgba {
+    const RED: [u8; 3] = [255, 90, 90];
+    paint(N, |x, y| {
+        let d = seg(x, y, (6.0, 5.0), (26.0, 27.0));
+        if d <= 1.4 {
+            return Some((RED, 1.0));
+        }
+        if d <= 3.0 {
+            return None; // the gap
+        }
+        // Radii a hair under half the width: `rrect` clamps between them, which must not cross.
+        let capsule = rrect(x, y, (11.0, 3.5, 21.0, 19.5), 4.9) && !rrect(x, y, (13.2, 5.7, 18.8, 17.3), 2.7);
+        let cradle = y >= 13.0 && ((x - 16.0).hypot(y - 13.0) - 9.0).abs() <= 1.1;
+        let stand = seg(x, y, (16.0, 22.0), (16.0, 27.0)) <= 1.1 || seg(x, y, (11.5, 27.5), (20.5, 27.5)) <= 1.1;
+        (capsule || cradle || stand).then_some((WHITE, 0.95))
+    })
+}
+
+/// Keep awake: a steaming cup on its saucer, as PowerToys Awake shows it.
+pub fn awake_icon() -> Rgba {
+    paint(N, |x, y| {
+        // The body: square at the rim, round at the bottom.
+        let (l, t, r, b, rad) = (5.5, 12.0, 21.5, 26.0, 5.0);
+        let body = x >= l && x <= r && y >= t && y <= b && (y <= b - rad || (x - x.clamp(l + rad, r - rad)).hypot(y - (b - rad)) <= rad);
+        let handle = x >= r - 0.5 && ((x - 21.5).hypot(y - 17.0) - 3.6).abs() <= 1.1;
+        let saucer = seg(x, y, (3.5, 28.5), (24.5, 28.5)) <= 1.0;
+        let steam = (3.0..=9.5).contains(&y) && [10.5, 16.0].iter().any(|c| (x - (c + 1.2 * (y - 3.0).sin())).abs() <= 1.0);
+        (body || handle || saucer || steam).then_some((WHITE, 0.95))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,6 +342,19 @@ mod tests {
     fn bolt_shape() {
         assert!(bolt(4.0, 4.0) && bolt(4.2, 10.0));
         assert!(!bolt(0.5, 1.0) && !bolt(7.5, 13.0));
+    }
+
+    #[test]
+    fn status_icons() {
+        let (m, a) = (mic_muted_icon(), awake_icon());
+        assert_eq!((m.w, m.h, a.w, a.h), (32, 32, 32, 32));
+        let at = |i: &Rgba, x: usize, y: usize| -> [u8; 4] {
+            let p = (y * 32 + x) * 4;
+            [i.px[p], i.px[p + 1], i.px[p + 2], i.px[p + 3]]
+        };
+        let mid = at(&m, 16, 16);
+        assert_eq!([mid[0], mid[1], mid[2]], [255, 90, 90]); // the slash crosses the middle
+        assert!(at(&a, 12, 20)[3] > 200 && at(&a, 1, 1)[3] == 0); // the cup's body, not the corner
     }
 
     #[test]

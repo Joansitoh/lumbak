@@ -1,9 +1,10 @@
 <script lang="ts" module>
   import { t } from "$lib/i18n.svelte";
 
-  /** A Windows icon the Tray page lists: its `traySystem` key, glyph, clicks (in menu order), and
-   *  the widget type whose popover is its hover panel (none: tooltip only). */
-  export type TrayIconDef = { k: string; d: string; clicks: string[]; host?: string };
+  /** An icon the Tray page lists: its `traySystem` key, glyph, clicks (in menu order), and the
+   *  widget type whose popover is its hover panel (none: tooltip only). `fixed`: one of lumbak's
+   *  status icons, whose click always does this (an `app.tray.click.*` key): nothing to choose. */
+  export type TrayIconDef = { k: string; d: string; clicks: string[]; host?: string; fixed?: string };
 
   /** A click's label; "settings" names the icon's own page in Windows' Settings. */
   export const clickLabel = (k: string, c: string) => t(c === "settings" ? `app.tray.click.settings.${k}` : `app.tray.click.${c}`);
@@ -14,10 +15,11 @@
   // editor: "Icon & click" (shown or not, the battery's look, what a left click does) and "On
   // hover" (its panel, its tooltip or nothing). The panels are the sound, network and battery
   // widgets' popovers (apps/dock/src/widgets/mod.rs `HOSTED`): their preview and their own Panel
-  // options, kept in `traySystem.<icon>.pop`.
+  // options, kept in `traySystem.<icon>.pop`. lumbak's status icons (`fixed`) only choose whether
+  // they show and their hover: their click is always the same.
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
-  import { Button, Group, Row, Segmented, Select, Switch, TextField } from "$lib/components";
+  import { Button, Group, Note, Row, Segmented, Select, Switch, TextField } from "$lib/components";
   import { widgetDef } from "$lib/widgets";
   import type { SysIcon } from "$lib/settings";
   import Icon from "./Icon.svelte";
@@ -90,7 +92,13 @@
               </Row>
             </Group>
           {/if}
-          {#if sys.show}
+          {#if sys.show && ic.fixed}
+            <Group title={t("app.tray.onClick")}>
+              <Row label={t("app.tray.sys.click")} hint={t("app.tray.sys.click.hint")}>
+                <span class="fixed">{t(`app.tray.click.${ic.fixed}`)}</span>
+              </Row>
+            </Group>
+          {:else if sys.show}
             <Group title={t("app.tray.onClick")}>
               <Row label={t("app.tray.sys.click")} hint={t("app.tray.sys.click.hint")}>
                 <Select bind:value={sys.click} options={ic.clicks.map((c) => ({ value: c, label: clickLabel(ic.k, c) }))} />
@@ -103,7 +111,10 @@
             </Group>
           {/if}
         {:else}
-          {#if sys.show && hover === "panel" && def}
+          {#if sys.show && hover === "panel" && def?.popEmpty?.(sys.pop)}
+            <!-- In the preview's place, as in the widget editor. -->
+            <div class="sticky"><Note at="free" warn>{t("app.widgets.pop.empty")}</Note></div>
+          {:else if sys.show && hover === "panel" && def}
             <!-- The panel as the dock shows it over the icon, open; sticky like a widget's. -->
             <div class="sticky">
               <div class="stage" inert>
@@ -114,7 +125,7 @@
             </div>
           {/if}
           <Group>
-            <Row label={t("app.tray.hov")} hint={t(def ? `app.tray.hov.hint.${ic.k}` : "app.tray.hov.hint.tip")}>
+            <Row label={t("app.tray.hov")} hint={t(def ? `app.tray.hov.hint.${ic.k}` : ic.fixed ? "app.tray.hov.hint.status" : "app.tray.hov.hint.tip")}>
               <Segmented bind:value={() => hover, (v) => (sys.hover = v as SysIcon["hover"])} options={hovers} />
             </Row>
           </Group>
@@ -232,6 +243,10 @@
       radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%),
       radial-gradient(circle at 85% 100%, rgb(138 92 255 / 0.35), transparent 60%),
       #17181d;
+  }
+  .fixed {
+    color: var(--text-2);
+    font-size: 13px;
   }
   .none {
     margin: 18px 4px 0;

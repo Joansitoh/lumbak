@@ -116,6 +116,8 @@
   <Row label={t("app.dock.menuProperties")}>
     <Switch bind:checked={cfg.menuProperties} />
   </Row>
+  <!-- The bar's own menu has Windows' switches (apps/dock/src/popups/menu/items.rs `dock_items`). -->
+  <p class="foot">{t("app.dock.menu.bar")}</p>
 </Group>
 
 <Group title={t("app.dock.monitors")}>
@@ -132,3 +134,13 @@
     <Switch bind:checked={cfg.perMonitor} disabled={cfg.monitors === "primary"} />
   </Row>
 </Group>
+
+<style>
+  .foot {
+    margin: 0;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--text-2);
+    border-top: 1px solid var(--line);
+  }
+</style>
