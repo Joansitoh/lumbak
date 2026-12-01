@@ -1,21 +1,25 @@
 // The battery widget (src/lib/widgets/battery/View.svelte) and the tray battery's panel. Rust
 // (widgets/battery.rs) reads the battery and lays the panel out; this only draws. The panel's
 // power mode buttons send `action("mode", 0..2)`, its link `action("settings", 0)`.
-// look: 0 plain, 1 charging / full (green), 2 low (amber), 3 critical (red).
+// look: 0 plain, 1 charging / full (green), 2 low or energy saver (amber), 3 critical (red).
+// bolt: plugged in (charging or full: Windows draws the same bolt).
 //   card: s = [text beside the glyph ("": none)]
-//         n = [glyph w, glyph h, level 0..1, look, charging 0/1, text px, gap]
+//         n = [glyph w, glyph h, level 0..1, look, bolt 0/1, text px, gap]
 //   pop:  s = [percentage, status, mode title, mode 0, mode 1, mode 2, programs title,
-//              programs placeholder, link, then per row: label, value; then per program: name, value]
-//         n = [status y, bar y, level 0..1, look, charging 0/1, rows y, rows, mode y, mode (0..2),
-//              programs y, programs, link y, then per program: its bar 0..1]   (a y of -1: not shown)
+//              "nothing much", link, then per row: label, value; then per program: name, value]
+//         n = [0 status y, 1 bar y, 2 level 0..1, 3 look, 4 bolt 0/1, 5 rows y, 6 rows, 7 mode y,
+//              8 mode (0..2), 9 programs y, 10 programs, 11 link y, 12 program rows (always laid
+//              out), 13 measuring (no sample yet) 0/1, 14 icon cell (atlas px), then per program:
+//              its bar 0..1, has an icon 0/1]   (a y of -1: not shown)
+//         img = the programs' icons, one cell each, stacked vertically.
 import { WData } from "card.slint";
 
-// A battery: outlined body with the level in it, the cap, a bolt while charging.
+// A battery: outlined body with the level in it, the cap, a bolt while plugged in.
 component Glyph inherits Rectangle {
     in property <float> level;
     in property <color> ink;
     in property <color> fill;
-    in property <bool> charging;
+    in property <bool> bolt;
     property <length> cap: max(2px, root.height * 0.16);
     property <length> line: max(1px, round(root.height * 0.1 / 1px) * 1px);
     body := Rectangle {
@@ -43,7 +47,7 @@ component Glyph inherits Rectangle {
         border-radius: root.cap / 2;
         background: root.ink;
     }
-    if root.charging: Path {
+    if root.bolt: Path {
         height: root.height * 0.86;
         width: self.height * 8 / 14;
         x: (body.width - self.width) / 2;
@@ -75,7 +79,7 @@ export component BatteryView inherits Rectangle {
         level: root.d.n[2];
         ink: root.fg.with-alpha(0.9);
         fill: root.lc;
-        charging: root.d.n[4] > 0.5;
+        bolt: root.d.n[4] > 0.5;
     }
     if root.d.s[0] != "": Text {
         x: g.x + g.width + root.d.n[6] * 1px;
@@ -98,6 +102,9 @@ export component BatteryPop inherits Rectangle {
     property <int> rows: d.n[6];
     property <int> mode: d.n[8];
     property <int> apps: d.n[10];
+    property <int> slots: d.n[12];
+    property <bool> measuring: d.n[13] > 0.5;
+    property <float> ipx: d.n[14];
     // Where the programs' strings start in `s`.
     property <int> apps-s: 9 + root.rows * 2;
     property <length> bw: (root.width - 12px) / 3; // a power mode button
@@ -115,7 +122,7 @@ export component BatteryPop inherits Rectangle {
             level: root.d.n[2];
             ink: #ffffffe6;
             fill: root.lc;
-            charging: root.d.n[4] > 0.5;
+            bolt: root.d.n[4] > 0.5;
         }
         Text {
             x: 50px;
@@ -226,11 +233,12 @@ export component BatteryPop inherits Rectangle {
         }
     }
 
-    // What uses the most.
+    // What uses the most CPU. Every row is there from the start (the panel keeps its height):
+    // placeholders until the first sample, blank under a short list.
     if root.d.n[9] >= 0: Rectangle {
         y: root.d.n[9] * 1px;
         width: root.width;
-        height: 20px + max(1, root.apps) * 22px;
+        height: 20px + root.slots * 22px;
         Text {
             x: 0px;
             y: 0px;
@@ -240,22 +248,33 @@ export component BatteryPop inherits Rectangle {
             font-size: 12px;
             color: #ffffffb8;
         }
-        if root.apps == 0: Text {
-            x: 0px;
-            y: 20px;
-            height: 22px;
-            vertical-alignment: center;
-            text: root.d.s[7];
-            font-size: 12px;
-            color: #ffffff80;
-        }
-        for i in root.apps: Rectangle {
+        for i in root.slots: Rectangle {
             y: 20px + i * 22px;
             width: root.width;
             height: 22px;
-            Text {
+            if i < root.apps && root.d.n[16 + i * 2] > 0.5: Image {
                 x: 0px;
-                width: root.width - 100px;
+                y: 3px;
+                width: 16px;
+                height: 16px;
+                source: root.d.img;
+                source-clip-x: 0;
+                source-clip-y: Math.round(i * root.ipx);
+                source-clip-width: Math.round(root.ipx);
+                source-clip-height: Math.round(root.ipx);
+            }
+            // No icon (a protected process), or a placeholder: a dim square in its place.
+            if (i < root.apps && root.d.n[16 + i * 2] <= 0.5) || (i >= root.apps && root.measuring): Rectangle {
+                x: 2px;
+                y: 5px;
+                width: 12px;
+                height: 12px;
+                border-radius: 3px;
+                background: #ffffff1f;
+            }
+            if i < root.apps: Text {
+                x: 24px;
+                width: root.width - 124px;
                 height: 22px;
                 vertical-alignment: center;
                 text: root.d.s[root.apps-s + i * 2];
@@ -263,7 +282,25 @@ export component BatteryPop inherits Rectangle {
                 color: #ffffff;
                 overflow: elide;
             }
-            Rectangle {
+            if i >= root.apps && root.measuring: Rectangle {
+                x: 24px;
+                y: 8px;
+                width: (root.width - 124px) * max(0.3, 0.72 - i * 0.07);
+                height: 6px;
+                border-radius: 3px;
+                background: #ffffff14;
+            }
+            if i == 0 && root.apps == 0 && !root.measuring: Text {
+                x: 24px;
+                width: root.width - 24px;
+                height: 22px;
+                vertical-alignment: center;
+                text: root.d.s[7];
+                font-size: 12px;
+                color: #ffffff80;
+                overflow: elide;
+            }
+            if i < root.apps || root.measuring: Rectangle {
                 x: root.width - 92px;
                 y: 9px;
                 width: 50px;
@@ -272,13 +309,13 @@ export component BatteryPop inherits Rectangle {
                 background: #ffffff1f;
                 Rectangle {
                     x: 0px;
-                    width: parent.width * root.d.n[12 + i];
+                    width: i < root.apps ? parent.width * root.d.n[15 + i * 2] : 0px;
                     height: parent.height;
                     border-radius: 2px;
                     background: root.accent;
                 }
             }
-            Text {
+            if i < root.apps: Text {
                 x: root.width - 38px;
                 width: 38px;
                 height: 22px;

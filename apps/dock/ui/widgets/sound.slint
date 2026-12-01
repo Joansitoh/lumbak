@@ -16,8 +16,9 @@
 //              output list y (its caption), master block y, apps rule y, number column w, active device,
 //              master block (0/1), mute button (0/1), slider (0/1), number (0/1),
 //              mic row (0/1), mic row y, mic muted (0/1), app mute buttons (0/1), app numbers (0/1),
-//              first app block y, rule over the apps (0/1),
-//              then per app: volume, muted]
+//              first app block y, rule over the apps (0/1), icon cell (physical px),
+//              then per app: volume, muted, has an icon (0/1)]
+//         img = the apps' icons, one cell each in the apps' order, stacked vertically
 import { WData } from "card.slint";
 
 export component Speaker inherits Rectangle {
@@ -243,9 +244,9 @@ export component PopSlider inherits Rectangle {
     }
 }
 
-// The popover, drawn like display.slint's: a header (green dot, the output device in bold; with
-// several outputs a list to pick from instead), a slider block is an 18 px label row (icon,
-// label, bold value) over a 16 px track, a switch row for the mic, a rule and the apps' blocks.
+// The popover, drawn like display.slint's: a header (green dot, the output device in bold), a
+// slider block is an 18 px label row (icon, label, bold value) over a 16 px track, the outputs to
+// pick from, a switch row for the mic, a rule and the apps' blocks (the app's icon in the label row).
 // Geometry is Rust's (widgets/sound.rs `geo`); the TouchAreas live here.
 export component SoundPop inherits Rectangle {
     in property <WData> d;
@@ -272,6 +273,7 @@ export component SoundPop inherits Rectangle {
     property <bool> app-mute: d.n[19] > 0.5;
     property <bool> app-num: d.n[20] > 0.5;
     property <length> apps0: d.n[21] * 1px;
+    property <int> ipx: d.n[23];
     // The app whose slider is being dragged (-1: none).
     property <int> app-drag: -1;
     // Slider value for a pointer at `x` on a hit area as wide as the slider (the knob's centre
@@ -457,7 +459,8 @@ export component SoundPop inherits Rectangle {
         vertical-alignment: center;
     }
     for i in napps: Rectangle {
-        property <bool> off: d.n[24 + 2 * i] > 0.5;
+        property <bool> off: d.n[25 + 3 * i] > 0.5;
+        property <bool> has-icon: d.n[26 + 3 * i] > 0.5;
         x: 0;
         y: apps0 + i * 48px;
         width: root.width;
@@ -471,13 +474,47 @@ export component SoundPop inherits Rectangle {
             background: app-mute && amute-ta.has-hover ? #ffffff1c : transparent;
             animate background { duration: 120ms; }
         }
-        Speaker {
+        // Its exe's icon (a muted app's dimmed, with a red badge); the speaker for the system
+        // sounds and for apps without one.
+        if !has-icon: Speaker {
             x: 2px;
             y: 2px;
             size: 14px;
             c: off ? #ff6b70 : #ffffffb3;
             waves: off ? 0 : 1;
             cross: off;
+        }
+        if has-icon: Image {
+            x: 2px;
+            y: 1px;
+            width: 16px;
+            height: 16px;
+            source: d.img;
+            source-clip-x: 0;
+            source-clip-y: i * root.ipx;
+            source-clip-width: root.ipx;
+            source-clip-height: root.ipx;
+            opacity: off ? 0.4 : 1;
+        }
+        if has-icon && off: Rectangle {
+            x: 11px;
+            y: 9px;
+            width: 9px;
+            height: 9px;
+            border-radius: 4.5px;
+            background: #ff6b70;
+            Path {
+                x: 0;
+                y: 0;
+                width: 9px;
+                height: 9px;
+                viewbox-width: 9;
+                viewbox-height: 9;
+                stroke: #ffffff;
+                stroke-width: 1.3px;
+                stroke-line-cap: round;
+                commands: "M3 3l3 3m0-3l-3 3";
+            }
         }
         Text {
             x: 24px;
@@ -495,7 +532,7 @@ export component SoundPop inherits Rectangle {
             y: 0;
             width: 28px;
             height: 18px;
-            text: Math.round(d.n[23 + 2 * i] * 100);
+            text: Math.round(d.n[24 + 3 * i] * 100);
             font-size: 12.5px;
             font-weight: 700;
             color: #ffffff;
@@ -507,7 +544,7 @@ export component SoundPop inherits Rectangle {
             x: 0;
             y: 23px;
             width: root.width;
-            value: d.n[23 + 2 * i];
+            value: d.n[24 + 3 * i];
             muted: off;
             accent: root.accent;
         }

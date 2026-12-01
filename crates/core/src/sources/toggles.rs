@@ -100,6 +100,11 @@ pub fn toggles_state() -> States {
     States { mic: sound.as_ref().and_then(|s| s.mic_muted), mute: sound.as_ref().map(|s| s.muted), dark: dark(), wifi, bluetooth, desktop: desktop_hidden() }
 }
 
+/// The Wi-Fi radio alone (no audio): on, off, or None without one. Blocks (WinRT): a worker thread.
+pub fn wifi_radio() -> Option<bool> {
+    radios().0
+}
+
 /// Turn `t` on or off. Blocks: a worker thread (Awake: see [`keep_awake`], not this).
 pub fn toggle_set(t: Toggle, on: bool) -> Result<(), String> {
     match t {

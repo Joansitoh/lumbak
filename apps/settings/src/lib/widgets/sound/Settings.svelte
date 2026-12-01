@@ -19,10 +19,11 @@
       ]}
     />
   </Row>
-  <Row label={t("sound.showValue")}><Switch bind:checked={opts.showValue} /></Row>
+  <!-- In the card's order: speaker, slider, percentage, device name, then the mic button. -->
   <Row label={t("sound.showSlider")}><Switch bind:checked={opts.showSlider} /></Row>
+  <Row label={t("sound.showValue")}><Switch bind:checked={opts.showValue} /></Row>
   <Row label={t("sound.showDevice")}><Switch bind:checked={opts.showDevice} /></Row>
-  <Row label={t("sound.showMic")}><Switch bind:checked={opts.showMic} /></Row>
+  <Row label={t("sound.showMic")} hint={t("sound.showMicHint")}><Switch bind:checked={opts.showMic} /></Row>
   {#snippet more()}
     <Row label={t("sound.sliderWidth")} disabled={!opts.showSlider}>
       <Slider bind:value={opts.sliderWidth} min={40} max={200} step={10} format={(v) => `${v} px`} disabled={!opts.showSlider} />

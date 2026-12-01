@@ -11,9 +11,10 @@
   import Bar from "../shared/Bar.svelte";
   import Spark from "../shared/Spark.svelte";
   import Num from "../shared/Num.svelte";
-  import { nextId, onEvent, whileVisible } from "../shared/util";
+  import { untrack } from "svelte";
+  import { nextId, onEvent, poll, whileVisible } from "../shared/util";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<SystemOpts> = $props();
+  let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<SystemOpts> = $props();
   const hv = $derived(opts.hover);
 
   let s = $state<SystemStats | null>(null);
@@ -58,9 +59,26 @@
   }
   const pv = $derived(hoverPreview ? sample(s) : s);
   type Sample = SystemStats & { seq: number };
+  // Catalog preview: made-up numbers that drift a little every 2 s, nothing read from this PC.
+  $effect(() => {
+    if (!demo) return;
+    let i = 0;
+    const next = () =>
+      untrack(() => {
+        const wave = (mid: number, amp: number) => Math.max(0, mid + amp * Math.sin(i / 3) + (amp / 2) * Math.sin(i / 1.3));
+        const x: SystemStats = { ...sample(null), cpu: wave(24, 9), gpu: wave(38, 8), disk: wave(6, 4), netDown: wave(1.1, 0.6) * 1024 ** 2, netUp: wave(160, 70) * 1024 };
+        s = x;
+        netPeak = Math.max(netPeak * 0.97, (x.netDown ?? 0) + (x.netUp ?? 0), 256 * 1024);
+        record(x);
+        i++;
+      });
+    untrack(() => (history = {}));
+    for (let k = 0; k < SLOTS; k++) next(); // a full graph from the start
+    return poll(next, 2000);
+  });
   // While visible: Rust's history so far (replayed as if it had been live here), then each new sample.
   $effect(() =>
-    whileVisible(() => {
+    demo ? undefined : whileVisible(() => {
       const id = nextId();
       let last = -1, early: Sample[] | null = [];
       const take = (x: Sample) => {

@@ -3,14 +3,14 @@
   import { invoke } from "@tauri-apps/api/core";
   import { fade } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
-  import type { ViewProps, Weather } from "../types";
+  import type { GeoPlace, ViewProps, Weather } from "../types";
   import type { WeatherOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import Num from "../shared/Num.svelte";
   import { locale, poll } from "../shared/util";
   import { icon, kind } from "./icons";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<WeatherOpts> = $props();
+  let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<WeatherOpts> = $props();
 
   let w = $state<Weather | null>(null);
   let failed = $state<string | null>(null);
@@ -20,6 +20,11 @@
     const p = opts.place;
     w = null;
     failed = null;
+    // Catalog preview: the sample city and forecast, nothing fetched.
+    if (demo) {
+      w = sample;
+      return;
+    }
     if (!p) return;
     const { lat, lon } = p;
     let alive = true;
@@ -53,9 +58,11 @@
     low: 14.8,
     hourly: Array.from({ length: 12 }, (_, i) => [now0 + (i + 1) * 3600_000, 21 - i * 0.6 + (i % 3), [1, 2, 3, 61, 0, 2, 1, 3, 61, 0, 2, 1][i]] as [number, number, number]),
   };
-  const sampled = $derived(hoverPreview && (!opts.place || (!w && !!failed)));
+  const SAMPLE_PLACE: GeoPlace = { name: "Madrid", admin: "Madrid", country: "ES", lat: 0, lon: 0 };
+  const place = $derived(demo ? SAMPLE_PLACE : opts.place);
+  const sampled = $derived(hoverPreview && (!place || (!w && !!failed)));
   const pw = $derived(w ?? (sampled ? sample : null));
-  const pplace = $derived(opts.place ?? (sampled ? { name: "Madrid", admin: "Madrid", country: "ES", lat: 0, lon: 0 } : null));
+  const pplace = $derived(place ?? (sampled ? SAMPLE_PLACE : null));
   const deg = (v: number) => fmt(v, opts.units === "f", opts.decimals);
   const hv = $derived(opts.hover);
   const pdeg = (v: number, dec = hv.decimals) => fmt(v, hv.units === "f", dec);
@@ -67,7 +74,7 @@
   const pmono = $derived(hv.iconStyle === "mono");
   const lines = $derived.by(() => {
     const l: { s: string; dim?: boolean }[] = [];
-    if (opts.city && opts.place) l.push({ s: opts.place.name });
+    if (opts.city && place) l.push({ s: place.name });
     if (w) {
       if (opts.text) l.push({ s: t(`weather.k.${kind(w.code)}`) });
       if (opts.feels) l.push({ s: t("weather.feels", { t: deg(w.feels) }) });

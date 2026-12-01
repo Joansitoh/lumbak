@@ -2,7 +2,9 @@
 //! Volume and mutes are pushed ("sound") by one COM thread on Windows' notifications; devices and
 //! per-app sessions are only read on request, while the popover is up.
 use serde::Serialize;
+use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
@@ -11,10 +13,12 @@ use windows::Win32::Media::Audio::Endpoints::{
     IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
 };
 use windows::Win32::Media::Audio::*;
+use windows::Win32::Storage::EnhancedStorage::PKEY_FileDescription;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, Result, implement};
 
 #[derive(Serialize, Clone, PartialEq)]
@@ -37,8 +41,11 @@ pub struct Device {
 
 #[derive(Serialize, Clone, PartialEq)]
 pub struct App {
-    /// Exe name without ".exe"; "" = Windows' system sounds.
+    /// Exe name without ".exe" (what `sound_set` matches); "" = Windows' system sounds.
     pub name: String,
+    /// What the mixer shows: the exe's description ("Contoso Player"), else its name capitalized.
+    /// "" for the system sounds: each UI names them in its own language.
+    pub label: String,
     /// Exe path, for its icon.
     pub path: String,
     pub volume: f32,
@@ -70,6 +77,38 @@ fn exe(pid: u32) -> Option<String> {
 
 fn stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+static LABELS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// An exe's name for people: its file description ("msedgewebview2" is "Microsoft Edge WebView2"),
+/// else its file name capitalized. Cached: the popover asks on every hover. Needs COM (the callers
+/// have it from `enumerator`).
+fn label(path: &str) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+    if let Some(l) = LABELS.lock().unwrap().get_or_insert_with(HashMap::new).get(path) {
+        return l.clone();
+    }
+    let l = description(path).unwrap_or_else(|| {
+        let s = stem(path);
+        let mut c = s.chars();
+        c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+    });
+    LABELS.lock().unwrap().get_or_insert_with(HashMap::new).insert(path.to_owned(), l.clone());
+    l
+}
+
+/// The exe's System.FileDescription (its version info's FileDescription).
+fn description(path: &str) -> Option<String> {
+    unsafe {
+        let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+        let p = item.GetString(&PKEY_FileDescription).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+    }
 }
 
 /// Every live audio session of the default output, with the exe it belongs to ("" = system).
@@ -136,10 +175,11 @@ fn state(details: bool) -> Option<Sound> {
                 let name = stem(&path);
                 if apps.iter().all(|a| a.name != name) {
                     let volume = v.GetMasterVolume().unwrap_or(1.);
-                    apps.push(App { name, path, volume, muted: v.GetMute().is_ok_and(|m| m.as_bool()) });
+                    apps.push(App { label: label(&path), name, path, volume, muted: v.GetMute().is_ok_and(|m| m.as_bool()) });
                 }
             }
-            apps.sort_by_key(|a| a.name.to_lowercase());
+            // By what they show; the system sounds ("") first.
+            apps.sort_by_key(|a| a.label.to_lowercase());
             s.apps = apps;
             s.devices = devices().unwrap_or_default();
         }
@@ -307,6 +347,7 @@ mod tests {
         assert!((0. ..=1.).contains(&s.volume));
         assert_eq!(s.devices.iter().filter(|d| d.active).count(), 1);
         assert!(s.devices.iter().all(|d| !d.name.is_empty()));
-        println!("{} devices, apps: {:?}", s.devices.len(), s.apps.iter().map(|a| &a.name).collect::<Vec<_>>());
+        assert!(s.apps.iter().all(|a| a.name.is_empty() == a.label.is_empty()));
+        println!("{} devices, apps: {:?}", s.devices.len(), s.apps.iter().map(|a| &a.label).collect::<Vec<_>>());
     }
 }

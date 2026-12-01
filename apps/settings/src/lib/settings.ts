@@ -71,9 +71,10 @@ export type Settings = {
   schema: number;
 };
 
-/** "click": flyout | settings | mute | micmute | mixer | outputs | none | custom (runs `command`). */
-/** One of Windows' tray icons (crates/core/src/settings.rs `SysIcon`). `hover`: its panel (volume /
- *  battery: a widget's popover), its tooltip or nothing; `pop`: that widget's options. */
+/** One of Windows' tray icons (crates/core/src/settings.rs `SysIcon`). `click`: flyout | settings |
+ *  mute | micmute | mixer | outputs (volume) | networks | wifi | wifisettings (network) | battery |
+ *  mode (power) | none | custom (runs `command`). `hover`: its panel (a widget's popover: sound,
+ *  network, battery), its tooltip or nothing; `pop`: that widget's options. */
 export type SysIcon = { show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; pop?: any };
 
 /** The clock next to the tray is a regular clock widget, embedded there. */

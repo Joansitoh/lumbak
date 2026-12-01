@@ -6,16 +6,35 @@ use std::sync::Arc;
 use windows::Win32::NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Net {
+    #[default]
     Off,
     Wifi,
     Wired,
 }
 
+/// The adapter the PC is online through (see [`link`]).
+#[derive(Clone, PartialEq, Debug)]
+pub struct Link {
+    pub kind: Net,
+    /// Windows' name for the adapter ("Wi-Fi", "Ethernet 2").
+    pub name: String,
+    /// Its first IPv4 address ("192.168.1.34").
+    pub ipv4: Option<String>,
+    /// Its interface LUID: its byte counters (`sources::network::octets`).
+    pub luid: u64,
+}
+
 /// The connection the PC has: an adapter that is up and has a gateway (virtual switches and VPN
-/// stubs have none). ponytail: no Wi-Fi signal strength (needs wlanapi); always the full glyph.
+/// stubs have none), Wi-Fi before cable. The Wi-Fi's name and signal are `sources::network`'s
+/// (they block; this doesn't).
 pub fn net() -> Net {
+    link().map_or(Net::Off, |l| l.kind)
+}
+
+/// [`net`]'s adapter, with its name, address and LUID; None when offline.
+pub fn link() -> Option<Link> {
     let mut size = 16 * 1024u32;
     let mut buf = vec![0u8; size as usize];
     let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
@@ -26,28 +45,43 @@ pub fn net() -> Net {
         r = unsafe { GetAdaptersAddresses(0, flags, None, Some(buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH), &mut size) };
     }
     if r != 0 {
-        return Net::Off;
+        return None;
     }
-    let (mut wifi, mut wired) = (false, false);
+    let (mut wifi, mut wired): (Option<Link>, Option<Link>) = (None, None);
     let mut p = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
     while !p.is_null() {
         let a = unsafe { &*p };
-        if a.OperStatus.0 == 1 && !a.FirstGatewayAddress.is_null() {
-            match a.IfType {
-                71 => wifi = true,
-                6 => wired = true,
-                _ => {}
+        let kind = match a.IfType {
+            71 => Net::Wifi,
+            6 => Net::Wired,
+            _ => Net::Off,
+        };
+        if kind != Net::Off && a.OperStatus.0 == 1 && !a.FirstGatewayAddress.is_null() {
+            let slot = if kind == Net::Wifi { &mut wifi } else { &mut wired };
+            if slot.is_none() {
+                let name = unsafe { a.FriendlyName.to_string() }.unwrap_or_default();
+                *slot = Some(Link { kind, name, ipv4: ipv4(a), luid: unsafe { a.Luid.Value } });
             }
         }
         p = a.Next;
     }
-    if wifi {
-        Net::Wifi
-    } else if wired {
-        Net::Wired
-    } else {
-        Net::Off
+    wifi.or(wired)
+}
+
+/// The adapter's first IPv4 address. Read from the sockaddr's bytes: the family (2, AF_INET),
+/// the port, then the four bytes of the address.
+fn ipv4(a: &IP_ADAPTER_ADDRESSES_LH) -> Option<String> {
+    let mut u = a.FirstUnicastAddress;
+    while !u.is_null() {
+        let ua = unsafe { &*u };
+        let sa = ua.Address.lpSockaddr as *const u8;
+        if !sa.is_null() && ua.Address.iSockaddrLength >= 8 && unsafe { (sa as *const u16).read_unaligned() } == 2 {
+            let b = unsafe { std::slice::from_raw_parts(sa.add(4), 4) };
+            return Some(format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]));
+        }
+        u = ua.Next;
     }
+    None
 }
 
 /// The tray's battery icon and tooltip; None on a PC without a battery.
@@ -57,6 +91,8 @@ pub struct BatteryNow {
     pub plugged: bool,
     /// Plugged in and charging (plugged in and full is not).
     pub charging: bool,
+    /// Energy saver is on.
+    pub saver: bool,
     /// Seconds left on battery, when Windows knows.
     pub left: Option<u32>,
 }
@@ -69,6 +105,7 @@ pub fn battery() -> Option<BatteryNow> {
         pct: b.BatteryLifePercent,
         plugged,
         charging: plugged && b.BatteryFlag & 8 != 0,
+        saver: b.SystemStatusFlag == 1,
         left: (!plugged && b.BatteryLifeTime != u32::MAX).then_some(b.BatteryLifeTime),
     })
 }
@@ -113,9 +150,10 @@ fn rrect(x: f32, y: f32, (l, t, r, b): (f32, f32, f32, f32), rad: f32) -> bool {
     x >= l && x <= r && y >= t && y <= b && (x - cx).hypot(y - cy) <= rad
 }
 
-/// The level's colour. `color`: 0 status (green charging, red at 20 % or less, else white),
-/// 1 by level (green, amber under 50 %, red at 20 % or less), 2 always white.
-fn level_color(pct: u8, plugged: bool, color: u8) -> [u8; 3] {
+/// The level's colour. `color`: 0 status (green plugged in, red at 20 % or less, amber with
+/// energy saver on as Windows' own glyph turns, else white), 1 by level (green, amber under 50 %,
+/// red at 20 % or less), 2 always white.
+fn level_color(pct: u8, plugged: bool, saver: bool, color: u8) -> [u8; 3] {
     const GREEN: [u8; 3] = [111, 224, 127];
     const AMBER: [u8; 3] = [255, 196, 64];
     const RED: [u8; 3] = [255, 90, 90];
@@ -125,6 +163,7 @@ fn level_color(pct: u8, plugged: bool, color: u8) -> [u8; 3] {
         1 if pct > 20 => AMBER,
         _ if plugged => GREEN,
         _ if pct <= 20 => RED,
+        _ if saver => AMBER,
         _ => WHITE,
     }
 }
@@ -132,19 +171,20 @@ fn level_color(pct: u8, plugged: bool, color: u8) -> [u8; 3] {
 /// The battery. `inside`: a solid body (the level bright, the rest dim) for the dock to write the
 /// percentage on in dark text (tray.slint), [`inside_text`] gives where; else an outline with the
 /// level in it. The percentage itself is text the dock draws, not pixels: legible at any size.
-/// `charging`: a lightning bolt after it, as Windows draws it. `color` as [`level_color`].
-pub fn battery_icon(pct: u8, plugged: bool, charging: bool, inside: bool, color: u8) -> Rgba {
-    let fill = level_color(pct, plugged, color);
+/// `plugged`: a lightning bolt after it, as Windows draws it whenever it's on AC (charging or
+/// full). `saver` and `color` as [`level_color`].
+pub fn battery_icon(pct: u8, plugged: bool, saver: bool, inside: bool, color: u8) -> Rgba {
+    let fill = level_color(pct, plugged, saver, color);
     if inside {
         // 30 wide (39 with the bolt): no transparent column for the dock to trim, so
         // `inside_text` stays true.
         let lvl = 0.5 + 26.0 * pct.max(6) as f32 / 100.0;
         return crop(
-            paint(if charging { 39 } else { 30 }, move |x, y| {
+            paint(if plugged { 39 } else { 30 }, move |x, y| {
                 if rrect(x, y, (0.5, 7.0, 26.5, 25.0), 4.0) {
                     return Some(if x <= lvl { (fill, 1.0) } else { (WHITE, 0.4) });
                 }
-                if charging && bolt(x - 31.0, y - 9.0) {
+                if plugged && bolt(x - 31.0, y - 9.0) {
                     return Some((fill, 1.0));
                 }
                 (x >= 27.5 && x <= 29.5 && y >= 12.5 && y <= 19.5).then_some((WHITE, if pct >= 99 { 0.95 } else { 0.4 }))
@@ -155,8 +195,8 @@ pub fn battery_icon(pct: u8, plugged: bool, charging: bool, inside: bool, color:
     }
     let bw = 18.0 * pct.max(4) as f32 / 100.0;
     crop(
-        paint(if charging { N + 8 } else { N }, move |x, y| {
-            if charging && bolt(x - 31.0, y - 9.0) {
+        paint(if plugged { N + 8 } else { N }, move |x, y| {
+            if plugged && bolt(x - 31.0, y - 9.0) {
                 return Some((fill, 1.0));
             }
             battery_shape(x, y, bw, fill)
@@ -182,9 +222,9 @@ fn bolt(x: f32, y: f32) -> bool {
 }
 
 /// Where the inside battery's body is, as fractions of its icon (left, top, width, height): the
-/// box the dock centres the percentage in. Wider with the bolt (`charging`).
-pub fn inside_text(charging: bool) -> (f32, f32, f32, f32) {
-    let w = if charging { 39.0 } else { 30.0 };
+/// box the dock centres the percentage in. Wider with the bolt (`plugged`).
+pub fn inside_text(plugged: bool) -> (f32, f32, f32, f32) {
+    let w = if plugged { 39.0 } else { 30.0 };
     (0.5 / w, 2.0 / 22.0, 26.0 / w, 18.0 / 22.0)
 }
 
@@ -203,7 +243,10 @@ fn battery_shape(x: f32, y: f32, bw: f32, fill: [u8; 3]) -> Option<([u8; 3], f32
     (x >= 5.0 && x <= 5.0 + bw && y >= 12.0 && y <= 20.0).then_some((fill, 1.0))
 }
 
-pub fn net_icon(n: Net) -> Rgba {
+/// The network glyph: a screen for a cable, else the Wi-Fi arcs (crossed out when offline).
+/// `bars`: the Wi-Fi's signal, 0 to 4 (None: unknown, drawn full); the arcs past it are dim, as
+/// Windows draws them.
+pub fn net_icon(n: Net, bars: Option<u8>) -> Rgba {
     match n {
         Net::Wired => paint(N, |x, y| {
             let screen = rrect(x, y, (4.5, 6.5, 27.5, 21.5), 2.0) && !rrect(x, y, (6.5, 8.5, 25.5, 19.5), 0.5);
@@ -212,17 +255,21 @@ pub fn net_icon(n: Net) -> Rgba {
         }),
         _ => {
             let off = n == Net::Off;
+            // Arcs lit, inner first: 1 or no bar the dot alone, 4 bars all three.
+            let lit = if off { 0 } else { bars.map_or(3, |b| b.saturating_sub(1).min(3)) as usize };
             paint(N, move |x, y| {
                 // Arcs round (16, 26): three bands 6 apart, a quarter turn up; the dot at the centre.
                 let (dx, dy) = (x - 16.0, 26.0 - y);
                 let r = dx.hypot(dy);
                 let up = dy > 0.0 && dx.abs() <= dy * 1.05;
-                let band = [8.0, 14.0, 20.0].iter().any(|c| (r - c).abs() <= 1.5);
-                let dot = r <= 2.4;
                 if off && (x - y - 3.0).abs() < 1.3 && x > 5.0 && x < 27.0 {
                     return Some((WHITE, 0.95)); // the slash
                 }
-                ((up && band) || dot).then_some((WHITE, if off { 0.4 } else { 0.95 }))
+                if r <= 2.4 {
+                    return Some((WHITE, if off { 0.4 } else { 0.95 })); // the dot
+                }
+                let band = [8.0, 14.0, 20.0].iter().position(|c| (r - c).abs() <= 1.5)?;
+                up.then_some((WHITE, if band < lit { 0.95 } else { 0.4 }))
             })
         }
     }
@@ -240,8 +287,10 @@ mod tests {
         // The inside body has no transparent column at either side (the dock trims those).
         let lit = |x: usize| (0..22).any(|y| i.px[(y * 30 + x) * 4 + 3] > 12);
         assert!(lit(0) && lit(29));
-        // Charging: the bolt after it, the body where it was.
-        let (oc, ic) = (battery_icon(80, true, true, false, 0), battery_icon(80, true, true, true, 0));
+        // Plugged in: the bolt after it, the body where it was.
+        let (oc, ic) = (battery_icon(80, true, false, false, 0), battery_icon(80, true, false, true, 0));
+        // Full and not charging still shows it.
+        assert_eq!(battery_icon(100, true, false, false, 2).w, 40);
         assert_eq!((oc.w, ic.w), (40, 39));
         let lit_c = |x: usize| (0..22).any(|y| ic.px[(y * 39 + x) * 4 + 3] > 12);
         assert!(lit_c(0) && lit_c(34));
@@ -256,19 +305,22 @@ mod tests {
 
     #[test]
     fn colors() {
-        assert_eq!(level_color(80, false, 0), WHITE);
-        assert_eq!(level_color(15, false, 0), [255, 90, 90]);
-        assert_eq!(level_color(15, true, 0), [111, 224, 127]);
-        assert_eq!(level_color(35, false, 1), [255, 196, 64]);
-        assert_eq!(level_color(60, false, 1), [111, 224, 127]);
-        assert_eq!(level_color(10, true, 2), WHITE);
+        assert_eq!(level_color(80, false, false, 0), WHITE);
+        assert_eq!(level_color(15, false, false, 0), [255, 90, 90]);
+        assert_eq!(level_color(15, true, false, 0), [111, 224, 127]);
+        assert_eq!(level_color(80, false, true, 0), [255, 196, 64]);
+        assert_eq!(level_color(15, false, true, 0), [255, 90, 90]);
+        assert_eq!(level_color(80, true, true, 0), [111, 224, 127]);
+        assert_eq!(level_color(35, false, false, 1), [255, 196, 64]);
+        assert_eq!(level_color(60, false, true, 1), [111, 224, 127]);
+        assert_eq!(level_color(10, true, false, 2), WHITE);
     }
 
     #[test]
     #[ignore]
     fn ascii() {
         for inside in [false, true] {
-            let i = battery_icon(87, true, true, inside, 0);
+            let i = battery_icon(87, true, false, inside, 0);
             for y in 0..i.h as usize {
                 println!("{}", (0..i.w as usize).map(|x| if i.px[(y * i.w as usize + x) * 4 + 3] > 100 { '#' } else { '.' }).collect::<String>());
             }

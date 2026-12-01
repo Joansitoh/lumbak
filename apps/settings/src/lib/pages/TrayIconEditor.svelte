@@ -1,18 +1,22 @@
 <script lang="ts" module>
-  /** A Windows icon the Tray page lists: its `traySystem` key, glyph, clicks, and the widget
-   *  type whose popover is its hover panel (none: tooltip only). */
+  import { t } from "$lib/i18n.svelte";
+
+  /** A Windows icon the Tray page lists: its `traySystem` key, glyph, clicks (in menu order), and
+   *  the widget type whose popover is its hover panel (none: tooltip only). */
   export type TrayIconDef = { k: string; d: string; clicks: string[]; host?: string };
+
+  /** A click's label; "settings" names the icon's own page in Windows' Settings. */
+  export const clickLabel = (k: string, c: string) => t(c === "settings" ? `app.tray.click.settings.${k}` : `app.tray.click.${c}`);
 </script>
 
 <script lang="ts">
   // One of Windows' tray icons (volume, network, battery), as a view of its own like a widget's
-  // editor: "Icon & click" (shown or not, the battery's look, what a click does) and "On hover"
-  // (its panel, its tooltip or nothing). The volume and battery panels are the sound and battery
+  // editor: "Icon & click" (shown or not, the battery's look, what a left click does) and "On
+  // hover" (its panel, its tooltip or nothing). The panels are the sound, network and battery
   // widgets' popovers (apps/dock/src/widgets/mod.rs `HOSTED`): their preview and their own Panel
   // options, kept in `traySystem.<icon>.pop`.
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
-  import { t } from "$lib/i18n.svelte";
   import { Button, Group, Row, Segmented, Select, Switch, TextField } from "$lib/components";
   import { widgetDef } from "$lib/widgets";
   import type { SysIcon } from "$lib/settings";
@@ -69,25 +73,27 @@
             <Row label={t("app.tray.show")} hint={t("app.tray.show.hint")}>
               <Switch bind:checked={sys.show} />
             </Row>
-            {#if ic.k === "power" && sys.show}
+          </Group>
+          {#if sys.show && ic.k === "power"}
+            <Group title={t("app.tray.look")}>
               <Row label={t("app.tray.battery")} hint={t("app.tray.battery.hint")}>
                 <Segmented
                   bind:value={cfg.trayBattery}
                   options={(["none", "inside", "beside"] as const).map((v) => ({ value: v, label: t(`app.tray.battery.${v}`) }))}
                 />
               </Row>
-              <Row label={t("app.tray.batteryColor")}>
+              <Row label={t("app.tray.batteryColor")} hint={t("app.tray.batteryColor.hint")}>
                 <Segmented
                   bind:value={cfg.trayBatteryColor}
                   options={(["auto", "level", "mono"] as const).map((v) => ({ value: v, label: t(`app.tray.batteryColor.${v}`) }))}
                 />
               </Row>
-            {/if}
-          </Group>
+            </Group>
+          {/if}
           {#if sys.show}
             <Group title={t("app.tray.onClick")}>
-              <Row label={t("app.tray.sys.click")}>
-                <Select bind:value={sys.click} options={ic.clicks.map((c) => ({ value: c, label: t(`app.tray.click.${c}`) }))} />
+              <Row label={t("app.tray.sys.click")} hint={t("app.tray.sys.click.hint")}>
+                <Select bind:value={sys.click} options={ic.clicks.map((c) => ({ value: c, label: clickLabel(ic.k, c) }))} />
               </Row>
               {#if sys.click === "custom"}
                 <Row label={t("app.tray.sys.command")}>

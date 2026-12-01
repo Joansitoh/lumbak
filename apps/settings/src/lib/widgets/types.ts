@@ -29,6 +29,9 @@ export type ViewProps<O = any> = {
   /** Settings' "On hover" tab: render only the hover popover, open and static (pass it to
    *  `Pop` as `only`), so its options can be seen while they're changed. */
   hoverPreview?: boolean;
+  /** Catalog preview ("Add widget"): never read live data (no commands, no events), show sample
+   *  data instead, even where real data would be there. With `hoverPreview`, its popover's. */
+  demo?: boolean;
 };
 
 export type SettingsProps<O = any> = {

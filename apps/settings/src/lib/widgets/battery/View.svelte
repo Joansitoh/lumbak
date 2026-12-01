@@ -1,6 +1,7 @@
 <script lang="ts">
   // Settings preview only (the dock draws the real one: apps/dock/src/widgets/battery.rs). The
-  // card at 87 %, charging; the panel with sample numbers, laid out as battery.slint does.
+  // card at 87 %, charging (plugged in: the bolt); the panel with sample numbers, laid out as
+  // battery.slint does.
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BatteryOpts } from "./index";
@@ -23,17 +24,18 @@
       h.uptime && [t("battery.pv.uptime"), "3 h 12 min"],
     ].filter((r): r is string[] => !!r),
   );
+  // Sample programs (name, %, bar, icon hue): as many rows as the dock lays out, `topMax`.
   const apps = $derived(
     [
-      ["Msedge", 12, 1],
-      ["Ms-Teams", 6, 0.5],
-      ["Code", 3, 0.25],
-      ["Explorer", 1, 0.08],
-      ["Spotify", 1, 0.06],
-      ["Onedrive", 1, 0.05],
-      ["Slack", 1, 0.04],
-      ["Svchost", 1, 0.04],
-    ].slice(0, h.appsMax) as [string, number, number][],
+      ["Web Browser", 12, 1, 210],
+      ["Code Editor", 6, 0.5, 265],
+      ["Windows Explorer", 3, 0.25, 45],
+      ["Music Player", 1, 0.08, 140],
+      ["Cloud Sync", 1, 0.06, 195],
+      ["Chat", 1, 0.05, 330],
+      ["Mail", 1, 0.04, 20],
+      ["Service Host", 1, 0.04, 0],
+    ].slice(0, h.topMax) as [string, number, number, number][],
   );
 </script>
 
@@ -71,11 +73,14 @@
           <div class="btns"><span>{t("battery.pv.eff")}</span><span class="on">{t("battery.pv.bal")}</span><span>{t("battery.pv.perf")}</span></div>
         </div>
       {/if}
-      {#if h.apps}
+      {#if h.top}
         <div class="apps">
-          <span class="dim">{t("battery.pv.apps")}</span>
-          {#each apps as [n, c, f] (n)}
-            <div class="app"><span>{n}</span><em><i style:width="{f * 100}%"></i></em><b>{c} %</b></div>
+          <span class="dim">{t("battery.pv.top")}</span>
+          {#each apps as [n, c, f, hue] (n)}
+            <div class="app">
+              <u style:background={hue ? `hsl(${hue} 70% 58%)` : "rgb(255 255 255 / 0.12)"}></u>
+              <span>{n}</span><em><i style:width="{f * 100}%"></i></em><b>{c} %</b>
+            </div>
           {/each}
         </div>
       {/if}
@@ -201,6 +206,14 @@
   }
   .apps {
     display: grid;
+  }
+  /* The program's icon (a protected one, without: the dim square the dock draws). */
+  .app u {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 0 2px 0 1px;
+    border-radius: 4px;
   }
   .app span {
     flex: 1;

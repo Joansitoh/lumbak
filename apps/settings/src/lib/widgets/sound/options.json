@@ -11,6 +11,7 @@
   "hover": {
     "type": "object",
     "fields": {
+      "head": { "type": "bool", "default": true },
       "mute": { "type": "bool", "default": true },
       "slider": { "type": "bool", "default": true },
       "value": { "type": "bool", "default": true },

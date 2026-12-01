@@ -14,8 +14,8 @@
       "saver": { "type": "bool", "default": false },
       "uptime": { "type": "bool", "default": true },
       "mode": { "type": "bool", "default": true },
-      "apps": { "type": "bool", "default": true },
-      "appsMax": { "type": "number", "default": 5, "min": 1, "max": 8, "int": true, "step": 1 },
+      "top": { "type": "bool", "default": false },
+      "topMax": { "type": "number", "default": 5, "min": 1, "max": 8, "int": true, "step": 1 },
       "link": { "type": "bool", "default": true }
     }
   }

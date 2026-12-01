@@ -1,6 +1,7 @@
 <script lang="ts">
   // AI plan usage per provider (rings / bars / compact / minimal); hover for every meter.
   import { invoke } from "@tauri-apps/api/core";
+  import { untrack } from "svelte";
   import { t, lang } from "$lib/i18n.svelte";
   import type { AiMeter, AiProvider, AiSource, ViewProps } from "../types";
   import type { AiOpts } from "./index";
@@ -11,7 +12,7 @@
   import { poll, untilText } from "../shared/util";
   import Logo from "./Logo.svelte";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<AiOpts> = $props();
+  let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<AiOpts> = $props();
 
   const NAMES: Record<AiSource, string> = {
     claude_cli: "Claude",
@@ -32,6 +33,12 @@
     // Hidden in both the card and the popover: not worth asking for.
     const sources = opts.sources.filter((s) => !(opts.hide.includes(s) && opts.hover.hide.includes(s)));
     data = null;
+    // Catalog preview: every provider with sample meters, nothing asked for ("updated 2 min ago").
+    if (demo) {
+      data = untrack(() => sources.map((s) => ({ source: s, name: NAMES[s], meters: sample(s), error: null })));
+      fetched = 0;
+      return;
+    }
     let alive = true;
     const stop = poll(async () => {
       try {

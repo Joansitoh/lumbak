@@ -6,14 +6,15 @@
   import type { AgendaOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
 
-  let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<AgendaOpts> = $props();
+  let { opts, iconSize, trayIcon = 18, hoverPreview = false, demo = false }: ViewProps<AgendaOpts> = $props();
   // agenda.rs: the icon its own size or the tray's; the title text_px(tile) − 1 (or its own size),
   // the line under it 0.32 × tile (0.82 of an own size).
   const tile = $derived(iconSize + 10);
   const isz = $derived(Math.min(28, opts.iconSize >= 12 ? opts.iconSize : trayIcon));
   const tf = $derived(opts.textSize >= 9 ? opts.textSize : Math.max(11, Math.min(15, tile * 0.4) - 1));
   const df = $derived(opts.textSize >= 9 ? Math.max(10, Math.round(opts.textSize * 0.82)) : Math.max(10, Math.min(12, tile * 0.32)));
-  const none = $derived(!opts.sources.length);
+  // No calendar picked: "pick one" (the catalog preview always shows the sample meeting).
+  const none = $derived(!demo && !opts.sources.length);
   // A sample title with a tag, as calendars often have them (agenda.rs `strip_tags`).
   const raw = $derived(`(ACME) ${t("agenda.sample.title")}`);
   const title = $derived(

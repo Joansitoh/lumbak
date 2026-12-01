@@ -92,14 +92,15 @@ pub struct WidgetInstance {
 }
 
 /// Widget types the dock knows; instances of others are dropped on load.
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "toggles", "agenda", "battery"];
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "toggles", "agenda", "battery", "network"];
 
-/// One of Windows' own tray icons. `click`: "flyout" (Windows' panel) | "settings" | "mute" /
-/// "micmute" / "mixer" / "outputs" (volume) | "wifi" (network: Wi-Fi on / off) | "battery" /
-/// "mode" (power: its settings page / the next power mode) | "none" | "custom" (runs `command`:
-/// a path, URL or URI).
-/// `hover`: "panel" (a widget's popover: volume the sound widget's, power the battery widget's;
-/// the others have none and show their tooltip) | "tip" | "none". `pop`: that widget's options
+/// One of Windows' own tray icons. `click`: "flyout" (Windows' Quick Settings) | "settings" (its
+/// page in Windows' Settings) | "mute" / "micmute" / "mixer" / "outputs" (volume) | "networks"
+/// (Windows' Wi-Fi list) / "wifi" (Wi-Fi on / off) / "wifisettings" (network) | "battery" / "mode"
+/// (power: its settings page / the next power mode) | "none" | "custom" (runs `command`: a path,
+/// URL or URI).
+/// `hover`: "panel" (a widget's popover: volume the sound widget's, network the network widget's,
+/// power the battery widget's) | "tip" | "none". `pop`: that widget's options
 /// (its `hover` object is what the panel shows; the dock reads them with the type's schema).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]

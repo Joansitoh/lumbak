@@ -14,7 +14,7 @@
 //! - Drag: the chevron along the row; an icon from the panel onto the bar (pin), along the bar
 //!   (reorder), off it (unpin), or inside the panel (reorder), with a small ghost window.
 //! - Hover on a pinned icon: its tooltip after a moment (apps' own text, ours for network and
-//!   battery), or for Windows' volume and battery icons a widget's popover (setting
+//!   battery), or for Windows' volume, network and battery icons a widget's popover (setting
 //!   `traySystem.<icon>.hover`): the tray says which icon is hovered (`take_hover`) and app.rs
 //!   hands it to the widget registry, which owns those popovers (widgets/mod.rs `HOSTED`).
 //! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
@@ -25,13 +25,13 @@ use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::sysicons;
-use lumbak_core::sources::{battery, toggles};
+use lumbak_core::sources::{battery, network, toggles};
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
@@ -254,9 +254,12 @@ pub struct Tray {
     /// Hover shape (setting `trayHover`).
     shape: String,
     es: bool,
+    /// When the network's details (name, signal, Internet) were last asked for (`read_net`).
+    net_read: Option<Instant>,
     /// The network and battery icons made here, and the state each was drawn for (the battery:
-    /// percent, plugged, charging, `bat_mode`, `bat_color`; and its last reading, for the tooltip).
-    net: Option<(sysicons::Net, core::Rgba)>,
+    /// percent, plugged, energy saver, `bat_mode`, `bat_color`; and its last reading, for the tooltip).
+    /// (The network: its kind and Wi-Fi signal bars.)
+    net: Option<((sysicons::Net, Option<u8>), core::Rgba)>,
     bat: Option<((u8, bool, bool, u8, u8), core::Rgba, sysicons::BatteryNow)>,
     /// The battery icon's percentage (setting `trayBattery`): 0 none, 1 inside, 2 beside.
     bat_mode: u8,
@@ -317,6 +320,7 @@ impl Tray {
             shape: String::new(),
             es: false,
             net: None,
+            net_read: None,
             bat: None,
             bat_mode: 0,
             bat_color: 0,
@@ -427,7 +431,7 @@ impl Tray {
                 });
                 let (label, inside, text_box) = match (&self.bat, self.bat_mode) {
                     (Some((_, _, b)), m @ (1 | 2)) if r.key == POWER => {
-                        let t = sysicons::inside_text(b.charging);
+                        let t = sysicons::inside_text(b.plugged);
                         (if m == 1 { b.pct.to_string() } else { format!("{}%", b.pct) }, m == 1, (t.0, t.2))
                     }
                     _ => (String::new(), false, (0.0, 0.0)),
@@ -450,30 +454,27 @@ impl Tray {
         let has = |id: &str| raw.iter().any(|r| r.id.eq_ignore_ascii_case(id));
         let mut out = Vec::new();
         if !has(NETWORK) {
+            // The kind now (cheap); the details from the last worker reading, if it's of that kind.
             let n = sysicons::net();
-            if self.net.as_ref().is_none_or(|(o, _)| *o != n) {
-                self.net = Some((n, sysicons::net_icon(n)));
+            let d = NET_NOW.lock().unwrap().clone().filter(|d| d.kind == n);
+            self.read_net(if d.is_none() { NET_RETRY } else { NET_EVERY });
+            let key = (n, d.as_ref().and_then(|d| d.bars));
+            if self.net.as_ref().is_none_or(|(o, _)| *o != key) {
+                self.net = Some((key, sysicons::net_icon(key.0, key.1)));
             }
-            let tip = match (n, self.es) {
-                (sysicons::Net::Off, true) => "Red: sin conexión",
-                (sysicons::Net::Off, false) => "Network: not connected",
-                (sysicons::Net::Wifi, true) => "Red: Wi-Fi conectado",
-                (sysicons::Net::Wifi, false) => "Network: connected over Wi-Fi",
-                (sysicons::Net::Wired, true) => "Red: cable conectado",
-                (sysicons::Net::Wired, false) => "Network: connected over Ethernet",
-            };
             if let Some((_, icon)) = &self.net {
-                out.push(core::RawItem { key: NETWORK.into(), id: NETWORK.into(), tip: tip.into(), icon: icon.clone() });
+                out.push(core::RawItem { key: NETWORK.into(), id: NETWORK.into(), tip: net_tip(n, d.as_ref(), self.es), icon: icon.clone() });
             }
         }
         if !has(POWER) {
             let (mode, color) = (self.bat_mode, self.bat_color);
             let old = self.bat.take();
             self.bat = sysicons::battery().map(|b| {
-                let key = (b.pct, b.plugged, b.charging, mode, color);
+                // What the picture depends on (charging or full: the same bolt; the tooltip says which).
+                let key = (b.pct, b.plugged, b.saver, mode, color);
                 match old {
                     Some((o, i, _)) if o == key => (o, i, b),
-                    _ => (key, sysicons::battery_icon(b.pct, b.plugged, b.charging, mode == 1, color), b),
+                    _ => (key, sysicons::battery_icon(b.pct, b.plugged, b.saver, mode == 1, color), b),
                 }
             });
             if let Some((_, icon, b)) = &self.bat {
@@ -481,6 +482,23 @@ impl Tray {
             }
         }
         out
+    }
+
+    /// Read the network's details again (name, signal, Internet: they block, so on a worker) when
+    /// the last reading is `max_age` old; `frame` redraws when they come (`NET_NEW`).
+    fn read_net(&mut self, max_age: Duration) {
+        if self.net_read.is_some_and(|t| t.elapsed() < max_age) || NET_BUSY.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.net_read = Some(Instant::now());
+        std::thread::spawn(|| {
+            unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT
+            let d = network::now();
+            *NET_NOW.lock().unwrap() = Some(d);
+            NET_BUSY.store(false, Ordering::Release);
+            NET_NEW.store(true, Ordering::Release);
+            _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+        });
     }
 
     /// The foreground changed: an app's menu may have closed.
@@ -504,7 +522,8 @@ impl Tray {
                 self.close();
             }
         }
-        if self.flags.virt.take() {
+        let net = NET_NEW.swap(false, Ordering::Acquire);
+        if self.flags.virt.take() || net {
             self.on_changed();
         }
         if self.flags.close.take() {
@@ -598,7 +617,7 @@ impl Tray {
         self.bar_hot = id;
     }
 
-    /// Which of Windows' icons shows a popover on hover: volume and battery, unless set otherwise.
+    /// Which of Windows' icons shows a popover on hover: volume, network and battery, unless set otherwise.
     fn panel_of(&self, id: &str) -> Option<&'static str> {
         let n = System::of(id)?.name();
         let on = self.sys.get(n).is_none_or(|c| c.hover == "panel");
@@ -606,7 +625,7 @@ impl Tray {
     }
 
     /// Shows its tooltip: apps' icons always (as Windows does), Windows' own unless set to nothing
-    /// ("panel" on an icon without one, the network's, is its tooltip).
+    /// ("panel" on an icon whose panel is missing is its tooltip).
     fn wants_tip(&self, id: &str) -> bool {
         System::of(id).is_none_or(|s| self.sys.get(s.name()).is_none_or(|c| c.hover != "none"))
     }
@@ -1054,11 +1073,15 @@ impl Tray {
             "wifi" => {
                 std::thread::spawn(|| {
                     unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT radios
-                    if let Some(on) = toggles::toggles_state().get(toggles::Toggle::Wifi) {
+                    if let Some(on) = toggles::wifi_radio() {
                         _ = toggles::toggle_set(toggles::Toggle::Wifi, !on);
                     }
                 });
             }
+            "wifisettings" => open("ms-settings:network-wifi"),
+            // Windows' Wi-Fi list (Windows 11: Quick Settings on its Wi-Fi page); a second click
+            // closes it, as for the panel below.
+            "networks" if !self.qs_open => open(crate::widgets::network::NETWORKS),
             k @ ("mute" | "micmute") => {
                 let target = if k == "mute" { volume::Target::Output } else { volume::Target::Mic };
                 std::thread::spawn(move || {
@@ -1324,16 +1347,59 @@ fn wheel(id: &str, d: i32) {
     }
 }
 
-/// The battery icon's tooltip: "Battery: 87% (charging)", "..., 3 h 20 min left".
+/// How often the network icon's details are read again, and sooner when the connection changed
+/// under the last reading (or there is none yet).
+const NET_EVERY: Duration = Duration::from_secs(10);
+const NET_RETRY: Duration = Duration::from_secs(2);
+/// The network's details, read on a worker (`Tray::read_net`): the last reading, a newer one
+/// waiting for `frame`, a read under way.
+static NET_NOW: Mutex<Option<network::NetNow>> = Mutex::new(None);
+static NET_NEW: AtomicBool = AtomicBool::new(false);
+static NET_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// The network icon's tooltip: "Home-WiFi\nWi-Fi, excellent signal", "Ethernet\nConnected by
+/// cable", with "No Internet access" under either when it's so; "Not connected". `d`: the last
+/// details, used when they're of the connection the PC has now (else the kind alone).
+fn net_tip(kind: sysicons::Net, d: Option<&network::NetNow>, es: bool) -> String {
+    use crate::widgets::network::signal;
+    use sysicons::Net;
+    let d = d.filter(|d| d.kind == kind);
+    let line = match (kind, d.and_then(|d| d.bars), es) {
+        (Net::Off, ..) => return (if es { "Sin conexión" } else { "Not connected" }).into(),
+        (Net::Wifi, Some(b), true) => format!("Wi-Fi, señal {}", signal(b, true)),
+        (Net::Wifi, Some(b), false) => format!("Wi-Fi, {} signal", signal(b, false)),
+        (Net::Wifi, None, true) => "Conectado por Wi-Fi".to_string(),
+        (Net::Wifi, None, false) => "Connected over Wi-Fi".to_string(),
+        (Net::Wired, _, true) => "Conectado por cable".to_string(),
+        (Net::Wired, _, false) => "Connected by cable".to_string(),
+    };
+    let mut s = match d.map(|d| d.name.as_str()).filter(|n| !n.is_empty()) {
+        Some(name) => format!("{name}\n{line}"),
+        None => line,
+    };
+    if d.and_then(|d| d.internet) == Some(false) {
+        s.push_str(if es { "\nSin acceso a Internet" } else { "\nNo Internet access" });
+    }
+    s
+}
+
+/// The battery icon's tooltip: "Battery: 87% (charging)", "..., 3 h 20 min left", and energy
+/// saver when it's on (it turns the icon amber). Same words as the battery panel's status line.
 fn battery_tip(b: &sysicons::BatteryNow, es: bool) -> String {
     let state = match (b.charging, b.plugged, b.left) {
         (true, ..) => (if es { " (cargando)" } else { " (charging)" }).to_string(),
-        (false, true, _) => (if es { " (enchufado)" } else { " (plugged in)" }).to_string(),
+        (false, true, _) if b.pct >= 99 => (if es { " (cargada)" } else { " (fully charged)" }).to_string(),
+        (false, true, _) => (if es { " (enchufada, sin cargar)" } else { " (plugged in, not charging)" }).to_string(),
         (false, false, Some(s)) if es => format!(", quedan {}", hours(s)),
         (false, false, Some(s)) => format!(", {} left", hours(s)),
         _ => String::new(),
     };
-    format!("{}: {}%{state}", if es { "Batería" } else { "Battery" }, b.pct)
+    let saver = match (b.saver, es) {
+        (false, _) => "",
+        (true, true) => " · ahorro de energía",
+        (true, false) => " · energy saver",
+    };
+    format!("{}: {}%{state}{saver}", if es { "Batería" } else { "Battery" }, b.pct)
 }
 
 /// "3 h 20 min", "45 min".
@@ -1438,10 +1504,25 @@ mod tests {
     }
 
     #[test]
+    fn net_tips() {
+        use sysicons::Net;
+        let wifi = network::NetNow { kind: Net::Wifi, name: "Home-WiFi".into(), bars: Some(4), internet: Some(true), ..Default::default() };
+        assert_eq!(net_tip(Net::Wifi, Some(&wifi), false), "Home-WiFi\nWi-Fi, excellent signal");
+        assert_eq!(net_tip(Net::Wifi, Some(&wifi), true), "Home-WiFi\nWi-Fi, señal excelente");
+        // Details of another connection: the kind alone.
+        assert_eq!(net_tip(Net::Wired, Some(&wifi), false), "Connected by cable");
+        let lost = network::NetNow { kind: Net::Wired, name: "Ethernet".into(), internet: Some(false), ..Default::default() };
+        assert_eq!(net_tip(Net::Wired, Some(&lost), true), "Ethernet\nConectado por cable\nSin acceso a Internet");
+        assert_eq!(net_tip(Net::Off, None, true), "Sin conexión");
+    }
+
+    #[test]
     fn battery_tips() {
-        let b = |charging, plugged, left| sysicons::BatteryNow { pct: 87, plugged, charging, left };
+        let b = |charging, plugged, left| sysicons::BatteryNow { pct: 87, plugged, charging, saver: false, left };
         assert_eq!(battery_tip(&b(true, true, None), false), "Battery: 87% (charging)");
-        assert_eq!(battery_tip(&b(false, true, None), true), "Batería: 87% (enchufado)");
+        assert_eq!(battery_tip(&b(false, true, None), true), "Batería: 87% (enchufada, sin cargar)");
+        assert_eq!(battery_tip(&sysicons::BatteryNow { pct: 100, ..b(false, true, None) }, true), "Batería: 100% (cargada)");
+        assert_eq!(battery_tip(&sysicons::BatteryNow { saver: true, ..b(false, false, None) }, false), "Battery: 87% · energy saver");
         assert_eq!(battery_tip(&b(false, false, Some(12_000)), false), "Battery: 87%, 3 h 20 min left");
         assert_eq!(battery_tip(&b(false, false, None), false), "Battery: 87%");
         assert_eq!(hours(45 * 60), "45 min");

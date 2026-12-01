@@ -18,6 +18,7 @@
     smooth = 0.5,
     fps = 30,
     preview = false,
+    demo = false,
   }: {
     width: number;
     height: number;
@@ -34,6 +35,8 @@
     fps?: number;
     /** Settings preview: updates at 10 Hz at most. */
     preview?: boolean;
+    /** Catalog preview: a made-up spectrum, no audio capture. */
+    demo?: boolean;
   } = $props();
 
   let canvas: HTMLCanvasElement;
@@ -146,6 +149,16 @@
     if (!on) return;
     const [b, f] = [nb, ask];
     return whileVisible(() => {
+      if (demo) {
+        const t0 = performance.now();
+        const timer = setInterval(() => {
+          const s = (performance.now() - t0) / 1000;
+          target = Array.from({ length: b }, (_, i) => (0.2 + 0.6 * Math.abs(Math.sin(s * 2.3 + i * 0.7) * Math.cos(s * 1.1 + i * 0.29))) * (1 - i / (b * 1.8)));
+          lastData = performance.now();
+          wake();
+        }, 1000 / f);
+        return () => clearInterval(timer);
+      }
       const id = nextId();
       const off = onEvent<Record<number, number[]>>("media-levels", (p) => {
         if (!p[b]) return;

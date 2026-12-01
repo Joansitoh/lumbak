@@ -7,28 +7,29 @@
   import type { SysIcon } from "$lib/settings";
   import Card from "./Card.svelte";
   import Icon from "./Icon.svelte";
-  import TrayIconEditor, { type TrayIconDef } from "./TrayIconEditor.svelte";
+  import TrayIconEditor, { clickLabel, type TrayIconDef } from "./TrayIconEditor.svelte";
   import { cfg, focus } from "./state.svelte";
 
   const STYLES = ["modern", "win7"] as const;
   const px = (v: number) => (v === 0 ? t("app.tray.iconSize.auto") : `${v} px`);
   const cols = (v: number) => (v === 0 ? t("app.tray.cols.auto") : String(v));
 
-  // Windows' own icons, the clicks each one can take and the widget whose popover is its hover
-  // panel (apps/dock/src/widgets/mod.rs `HOSTED`; the others show their tooltip).
+  // Windows' own icons, the clicks each one can take (the default, Windows' panel, first; nothing
+  // and a command last; apps/dock/src/tray.rs `system_click` does them) and the widget whose
+  // popover is its hover panel (apps/dock/src/widgets/mod.rs `HOSTED`; without one, its tooltip).
   const ICONS: TrayIconDef[] = [
-    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "mute", "micmute", "mixer", "outputs", "settings", "none", "custom"], host: "sound" },
-    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: ["flyout", "wifi", "settings", "none", "custom"] },
-    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "battery", "mode", "settings", "none", "custom"], host: "battery" },
+    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "outputs", "mute", "micmute", "mixer", "settings", "none", "custom"], host: "sound" },
+    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: ["flyout", "networks", "wifi", "settings", "wifisettings", "none", "custom"], host: "network" },
+    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "mode", "settings", "battery", "none", "custom"], host: "battery" },
     { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] },
   ];
   const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "", hover: "panel" };
   const set = (k: string, patch: Partial<SysIcon>) => (cfg.traySystem = { ...cfg.traySystem, [k]: { ...get(k), ...patch } });
-  /** "Panel · Windows panel": what hovering and clicking it do. */
+  /** "Hover: Panel · Click: Quick settings": what the pointer resting on it and a click do. */
   function summary(ic: TrayIconDef) {
     const s = get(ic.k);
     const h = !ic.host && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
-    return `${t(`app.tray.hov.${h}`)} · ${t(`app.tray.click.${s.click}`)}`;
+    return t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: clickLabel(ic.k, s.click) });
   }
 
   /** The icon whose editor is open. */

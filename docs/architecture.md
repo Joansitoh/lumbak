@@ -32,7 +32,7 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            con sus recurrencias, Microsoft Graph), ai, battery (carga, tiempos, potencia, modo
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
                            monitor), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
-                           system, toggles (interruptores rápidos), wallpaper, weather
+                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), system, toggles (interruptores rápidos), wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
@@ -46,8 +46,8 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/apps/                lista de apps (pins + ventanas agrupadas) y tiles (modelo, fades, arrastrar)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek), start (el Inicio propio: classic, grid, full)
-  src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen y
-                           la batería abre el popover de un widget alojado: widgets/mod.rs `HOSTED`)
+  src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen, la
+                           red y la batería abre el popover de un widget alojado: widgets/mod.rs `HOSTED`)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
   dev/widgets/             fixture de settings.json con un widget de cada tipo (npm run dock:widgets)
   src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), opts.rs (lectores de

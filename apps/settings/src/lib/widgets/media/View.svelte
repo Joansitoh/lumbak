@@ -12,11 +12,16 @@
   import Waves from "./Waves.svelte";
   import { onEvent, poll } from "../shared/util";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<MediaOpts> = $props();
+  let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<MediaOpts> = $props();
 
   let m = $state<MediaNow | null>(null);
   // Settings' hover tab with nothing playing: a sample track so the layout can still be seen.
   const SAMPLE: MediaNow = { title: "Song title", artist: "Artist", album: "Album", app: "Spotify", playing: true, cover: null, position: 83, duration: 215 };
+  // Catalog preview: a made-up track with a drawn cover, as if it were playing.
+  const DEMO_COVER = `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#7a5cff"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><circle cx="32" cy="32" r="14" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><circle cx="32" cy="32" r="3.5" fill="#fff" fill-opacity=".85"/></svg>',
+  )}`;
+  const DEMO: MediaNow = { ...SAMPLE, title: "Neon Lanterns", artist: "The Placeholders", album: "Demo Tape", cover: DEMO_COVER };
   // No cover (browsers): the source app's icon on a soft tile, as the dock does.
   let srcIcon = $state<{ id: string; src: string } | null>(null);
   $effect(() => {
@@ -30,6 +35,10 @@
   const refresh = () => invoke<MediaNow | null>("media_now").then((v) => set(v ?? null), () => set(null));
   // Rust pushes "media" on every change (media.rs watch): one ask to start, then only events.
   $effect(() => {
+    if (demo) {
+      set(DEMO);
+      return;
+    }
     refresh();
     return onEvent<MediaNow | null>("media", set);
   });
@@ -79,7 +88,11 @@
     const src = m?.cover;
     if (!src || (v.color !== "cover" && !(hv.viz.on && hv.viz.color === "cover"))) return;
     const img = new Image();
-    img.onload = () => (coverTint = vivid(img));
+    img.onload = () => {
+      try {
+        coverTint = vivid(img);
+      } catch {} // a canvas that can't be read (e.g. an SVG cover): the accent then
+    };
     img.src = src;
   });
   function vivid(img: HTMLImageElement): string {
@@ -150,6 +163,7 @@
     smooth={c.smooth}
     fps={c.fps}
     preview={!hoverPreview}
+    {demo}
   />
 {/snippet}
 

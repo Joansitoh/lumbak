@@ -83,7 +83,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 
 - Every notification area icon. Drag the ones you want onto the bar; the rest stay in a panel.
 - Clicks reach the app as usual, tooltips show on hover, and the mouse wheel over the volume icon changes the volume.
-- Windows' own icons are yours to set up: on hover, the volume icon shows the Sound panel and the battery its own (charge, time left, power mode, what drains it), or just a tooltip; a click can mute, switch Wi-Fi, change the power mode or run anything. The battery shows a bolt while it charges.
+- Windows' own icons are yours to set up: on hover, the volume icon shows the Sound panel, the network icon the Network panel (the Wi-Fi and its signal, the address, live speeds, Wi-Fi buttons) and the battery its own (charge, time left, power mode, what drains it), or just a tooltip (the network's names the Wi-Fi and its signal); a click can mute, open Windows' Wi-Fi list, switch Wi-Fi, change the power mode or run anything. The battery shows a bolt while it charges.
 - Two styles: **lumbak** or **Windows 7**.
 
 <!-- SHOT tray.png (800×600): "Windows 7" design, hidden-icons panel open, a few icons pinned, clock
@@ -99,6 +99,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | **Sound** | Volume, microphone, output device and per-app mixer |
 | **System** | CPU, GPU, temperatures, memory, disk, network, battery |
 | **Battery** | Charge with a bolt while charging, time left or to full, power draw, energy saver, uptime, the programs using the most and Windows' power mode, one click away |
+| **Network** | The connection with its Wi-Fi signal, its name or the download speed; on hover the address, live speeds and buttons for Wi-Fi on / off and Windows' Wi-Fi list |
 | **Weather** | Current conditions and the next hours |
 | **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
 | **Display** | Brightness of every screen; contrast, speakers, input, refresh rate and HDR where the monitor supports them |

@@ -10,15 +10,17 @@ import options from "./options.json";
 
 /** Options of the hover popover (`opts.hover`); nothing here changes the card. */
 export type SoundHover = {
-  /** The master row: round mute button, volume slider, number (the row is gone if all three are off). */
+  /** The header: green dot and the output device in use. */
+  head: boolean;
+  /** The master block: clicking its speaker mutes, its slider, its number (the block is gone if all three are off). */
   mute: boolean;
   slider: boolean;
   value: boolean;
-  /** Output device picker. */
+  /** The outputs to pick from (only with more than one). */
   devices: boolean;
-  /** Microphone mute row. */
+  /** Microphone switch row. */
   mic: boolean;
-  /** Per-app mixer: all of it, its mute buttons, its numbers, and how many apps (0 = all). */
+  /** Per-app mixer: all of it, clicking an app's icon mutes it, its numbers, and how many apps (0 = all). */
   apps: boolean;
   appMute: boolean;
   appValue: boolean;

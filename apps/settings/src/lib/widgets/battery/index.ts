@@ -15,8 +15,9 @@ export type BatteryHover = {
   saver: boolean;
   uptime: boolean;
   mode: boolean;
-  apps: boolean;
-  appsMax: number;
+  /** The programs using the most CPU now, with their icons, in `topMax` rows. */
+  top: boolean;
+  topMax: number;
   link: boolean;
 };
 
@@ -26,7 +27,8 @@ export type BatteryOpts = {
   text: "pct" | "time" | "none";
   /** A click on the card: Windows' quick settings, its battery page, the next power mode, nothing. */
   click: "flyout" | "settings" | "mode" | "none";
-  /** "status": green while charging, amber / red when low; "mono": the dock's text colour. */
+  /** "status": green while charging or full, amber when low or with energy saver on, red when
+   *  critical; "mono": the dock's text colour. */
   colors: "status" | "mono";
   /** Low and critical levels, %. */
   warn: number;
@@ -34,7 +36,18 @@ export type BatteryOpts = {
   hover: BatteryHover;
 };
 
-const { defaults, migrate } = fromSchema<BatteryOpts>(asSchema(options));
+const base = fromSchema<BatteryOpts>(asSchema(options));
+
+/** The programs' list was `hover.apps` / `appsMax`, on by default, and every save stored that
+ *  default: it can't be told from a choice. It's `top` now, off for everyone until turned on
+ *  (it samples the CPU while the panel is open); the old keys go. */
+function migrate(o: unknown): BatteryOpts {
+  const out = base.migrate(o);
+  const hover = out.hover as Record<string, unknown>;
+  delete hover.apps;
+  delete hover.appsMax;
+  return out;
+}
 
 export const battery: WidgetDef<BatteryOpts> = {
   type: "battery",
@@ -42,7 +55,7 @@ export const battery: WidgetDef<BatteryOpts> = {
   descKey: "battery.desc",
   category: "system",
   icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z"/><path d="M21 10.5v3"/><path d="M11.5 8.5 9 12.5h3l-1 3.5 3-4.5h-3z"/></svg>`,
-  defaults,
+  defaults: base.defaults,
   migrate, // fills in what an older version left out
   View,
   Settings,

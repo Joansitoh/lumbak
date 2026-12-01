@@ -22,11 +22,11 @@
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
 //! Hosted widgets: some of Windows' tray icons show a widget's popover on hover ([`HOSTED`]: the
-//! volume icon the sound widget's, the battery the battery widget's), with options from the
-//! settings' `traySystem`. They're registry entries with no card (no row in `wdata`, not in the
-//! layout), numbered after the cards; the tray reports the hovered icon through app.rs as an
-//! `input` on their slot ([`Registry::hosted_slot`]), so opening, closing and the popover's input
-//! work as for a card's.
+//! volume icon the sound widget's, the network icon the network widget's, the battery the battery
+//! widget's), with options from the settings' `traySystem`. They're registry entries with no card
+//! (no row in `wdata`, not in the layout), numbered after the cards; the tray reports the hovered
+//! icon through app.rs as an `input` on their slot ([`Registry::hosted_slot`]), so opening,
+//! closing and the popover's input work as for a card's.
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, Measure, WData, WidgetPop};
 use lumbak_core::bus::Event;
@@ -51,6 +51,8 @@ mod weather;
 mod toggles;
 mod agenda;
 mod battery;
+/// Public for the tray, whose network tooltip words the signal as the panel does.
+pub mod network;
 // new-widget: mods end
 
 pub trait Widget {
@@ -237,11 +239,12 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "toggles", en: "Quick toggles", es: "Interruptores", icon: "M7 7.5h10a4.5 4.5 0 0 1 0 9H7a4.5 4.5 0 0 1 0-9z M16.5 12h.01", new: toggles::new },
     WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new },
     WidgetType { kind: "battery", en: "Battery", es: "Batería", icon: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", new: battery::new },
+    WidgetType { kind: "network", en: "Network", es: "Red", icon: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", new: network::new },
     // new-widget: TYPES end
 ];
 
 /// Windows' tray icons whose hover panel is a widget's popover: (`traySystem` name, widget type).
-pub const HOSTED: &[(&str, &str)] = &[("volume", "sound"), ("power", "battery")];
+pub const HOSTED: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery")];
 
 /// The type named `kind` (None: the dock has no such type).
 pub fn widget_type(kind: &str) -> Option<&'static WidgetType> {

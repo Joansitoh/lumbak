@@ -1,22 +1,23 @@
 //! The battery widget (src/lib/widgets/battery/): the battery on the bar (its level, a bolt while
-//! it charges, the percentage or the time left beside it) and, on hover, a panel with what the
-//! user picked: charge and state, time left / to full, power, energy saver, uptime, Windows' power
-//! mode (clickable) and the programs using the most CPU now. The tray's battery icon shows this
-//! same panel (widgets/mod.rs `HOSTED`, options from `traySystem.power.pop`). Its view is
-//! ui/widgets/battery.slint.
+//! it's plugged in, charging or full, as Windows draws it; the percentage or the time left beside
+//! it) and, on hover, a panel with what the user picked: charge and state, time left / to full,
+//! power, energy saver, uptime, Windows' power mode (clickable) and the programs using the most
+//! CPU now, with their icons. The tray's battery icon shows this same panel (widgets/mod.rs
+//! `HOSTED`, options from `traySystem.power.pop`). Its view is ui/widgets/battery.slint.
 //! Readings come from lumbak_core::sources::battery on one worker thread per widget (answers
 //! through an `Inbox`): every `REFRESH` while a dock shows the card, every `LIVE` while the
-//! pointer is on it or its panel (with the programs), at once on `Event::Power`. Nothing runs
-//! while it's neither seen nor hovered.
+//! pointer is on it or its panel (with the programs, if shown), at once on `Event::Power`.
+//! Nothing runs while it's neither seen nor hovered.
 use super::schema::Schema;
-use super::util::capitalize;
 use super::{Inbox, PopView, WIn, Widget, data, scale, text_px, text_w};
 use crate::lang::is_es;
-use crate::platform::Button;
+use crate::platform::{Button, resample};
 use crate::ui::WData;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::battery::{self, App, Battery, PowerMode};
+use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -30,6 +31,12 @@ const REFRESH: Duration = Duration::from_secs(30);
 const LIVE: Duration = Duration::from_secs(2);
 /// The programs need two samples: the second comes this soon after the first.
 const PRIME: Duration = Duration::from_millis(1000);
+/// The programs are dropped (and their counters closed) this long after the pointer left both the
+/// card and the panel, not at once: on its way from one to the other it leaves the first before it
+/// enters the second, and closing there started the list over, empty, every time.
+const LINGER: Duration = Duration::from_secs(2);
+/// How many programs the worker reads (the panel shows `topMax` of them).
+const TOP: usize = 8;
 
 /// Panel layout, logical px.
 const POP_W: f32 = 252.0;
@@ -41,6 +48,8 @@ const TITLE_H: f32 = 20.0;
 const APP_H: f32 = 22.0;
 const LINK_H: f32 = 24.0;
 const GAP: f32 = 10.0;
+/// A program's icon, logical px.
+const ICON: f32 = 16.0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -55,11 +64,15 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         fs: 12.0,
         b: Battery::default(),
         apps: None,
+        has: Vec::new(),
+        icons: Image::default(),
+        icon_px: 0,
         tx,
         inbox,
         seen: true,
         hovered: false,
         in_pop: false,
+        drop_at: None,
         next: Instant::now() + REFRESH,
         view: data(0.0, &[], &[]),
     }))
@@ -74,11 +87,24 @@ enum Cmd {
 /// What the worker read. `apps`: None when not asked for, or on the first sample.
 struct Reading {
     b: Battery,
-    apps: Option<Vec<App>>,
+    apps: Option<(Vec<App>, Icons)>,
+}
+
+/// The programs' icons: one `px`-square cell per program, in order, stacked vertically
+/// (BatteryPop clips each out of `d.img`), and which programs have one.
+struct Icons {
+    px: u32,
+    has: Vec<bool>,
+    atlas: Option<SharedPixelBuffer<Rgba8Pixel>>,
 }
 
 /// Ends when the widget (the Sender) is dropped.
 fn worker(rx: Receiver<Cmd>, inbox: Inbox<Reading>) {
+    // Icons drawn 1:1 (platform/resample.rs) at the system DPI, like the sound widget's.
+    let k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
+    let px = (ICON * k).round() as u32;
+    // Each exe's icon, resampled to `px` once (None: it has none).
+    let mut cache: HashMap<String, Option<Vec<u8>>> = HashMap::new();
     while let Ok(first) = rx.recv() {
         let mut want_apps = None;
         for c in std::iter::once(first).chain(rx.try_iter()) {
@@ -91,7 +117,10 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<Reading>) {
             }
         }
         let apps = match want_apps {
-            Some(true) => battery::top_apps(8),
+            Some(true) => battery::top_apps(TOP).map(|v| {
+                let i = icons(&v, px, &mut cache);
+                (v, i)
+            }),
             _ => {
                 battery::stop_apps();
                 None
@@ -100,6 +129,34 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<Reading>) {
         inbox.put(Reading { b: battery::battery(), apps });
     }
     battery::stop_apps();
+}
+
+/// The atlas of `list`'s icons. An exe not seen before is read here (`source_icon` sets up the
+/// shell's COM on this thread, which has none of its own), then kept.
+fn icons(list: &[App], px: u32, cache: &mut HashMap<String, Option<Vec<u8>>>) -> Icons {
+    for p in list.iter().filter_map(|a| a.path.as_ref()) {
+        if !cache.contains_key(p) {
+            let cell = lumbak_core::shell::apps::source_icon(p).map(|i| {
+                let (w, h, rgba) = &*i;
+                resample::resize(rgba, *w, *h, px, px).as_bytes().to_vec()
+            });
+            cache.insert(p.clone(), cell);
+        }
+    }
+    let cells: Vec<Option<&Vec<u8>>> = list.iter().map(|a| a.path.as_ref().and_then(|p| cache.get(p)).and_then(|c| c.as_ref())).collect();
+    let has: Vec<bool> = cells.iter().map(Option::is_some).collect();
+    let atlas = has.contains(&true).then(|| {
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(px, px * list.len() as u32);
+        let n = (px * px * 4) as usize;
+        let bytes = buf.make_mut_bytes();
+        for (i, c) in cells.iter().enumerate() {
+            if let Some(c) = c {
+                bytes[i * n..][..n].copy_from_slice(c);
+            }
+        }
+        buf
+    });
+    Icons { px, has, atlas }
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -129,8 +186,9 @@ struct Hover {
     saver: bool,
     uptime: bool,
     mode: bool,
-    apps: bool,
-    apps_max: usize,
+    /// The programs using the most CPU, and how many rows they get.
+    top: bool,
+    top_max: usize,
     link: bool,
 }
 
@@ -161,8 +219,8 @@ fn parse(opts: &serde_json::Value) -> Opts {
             saver: h.flag("saver"),
             uptime: h.flag("uptime"),
             mode: h.flag("mode"),
-            apps: h.flag("apps"),
-            apps_max: (h.num("appsMax") as usize).clamp(1, 8),
+            top: h.flag("top"),
+            top_max: (h.num("topMax") as usize).clamp(1, TOP),
             link: h.flag("link"),
         },
     }
@@ -175,8 +233,13 @@ struct BatteryW {
     sz: f32,
     fs: f32,
     b: Battery,
-    /// The programs using the most CPU (None: not read yet / not asked for).
+    /// The programs using the most CPU (None: not read yet / not asked for). A sample stays until
+    /// the next one is in: the panel never empties between them.
     apps: Option<Vec<App>>,
+    /// Which of them have an icon, the icons' atlas (`Icons`) and its cell size, physical px.
+    has: Vec<bool>,
+    icons: Image,
+    icon_px: u32,
     tx: Sender<Cmd>,
     inbox: Inbox<Reading>,
     /// A dock shows the card (a tray panel's widget never is).
@@ -184,6 +247,8 @@ struct BatteryW {
     /// The pointer is on the card (or the tray icon), or on the panel.
     hovered: bool,
     in_pop: bool,
+    /// When to drop the programs, the pointer gone from both (`LINGER`).
+    drop_at: Option<Instant>,
     /// When to read again.
     next: Instant,
     view: WData,
@@ -207,7 +272,8 @@ fn watts(mw: i32, es: bool) -> String {
     if es { s.replace('.', ",") } else { s }
 }
 
-/// 0 plain, 1 charging / full (green), 2 low (amber), 3 critical (red); `mono`: always plain.
+/// 0 plain, 1 charging / full (green), 2 low or energy saver on (amber, as Windows' own glyph
+/// turns with it), 3 critical (red); `mono`: always plain.
 fn look(b: &Battery, o: &Opts) -> u8 {
     if o.mono {
         0
@@ -215,7 +281,7 @@ fn look(b: &Battery, o: &Opts) -> u8 {
         1
     } else if b.pct <= o.crit {
         3
-    } else if b.pct <= o.warn {
+    } else if b.pct <= o.warn || b.saver {
         2
     } else {
         0
@@ -245,12 +311,38 @@ impl BatteryW {
     }
 
     fn want_apps(&self) -> bool {
-        self.active() && self.o.hover.apps
+        self.active() && self.o.hover.top
     }
 
     fn fetch(&mut self) {
-        _ = self.tx.send(Cmd::Fetch(self.want_apps()));
+        // While lingering the counters stay open too (closing them is `drop_apps`').
+        let keep = self.o.hover.top && self.drop_at.is_some();
+        _ = self.tx.send(Cmd::Fetch(self.want_apps() || keep));
         self.next = Instant::now() + if self.active() { LIVE } else { REFRESH };
+    }
+
+    /// The pointer came onto the card or the panel (its flag already set; `was`: active before):
+    /// read now, unless it was already on the other.
+    fn entered(&mut self, was: bool) {
+        self.drop_at = None;
+        if !was {
+            self.fetch();
+        }
+    }
+
+    /// The pointer left the card or the panel: on neither now, the programs go after `LINGER`.
+    fn left(&mut self) {
+        if !self.active() {
+            self.drop_at = Some(Instant::now() + LINGER);
+        }
+    }
+
+    /// Forget the programs and close their counters: the next hover starts from placeholders.
+    fn drop_apps(&mut self) {
+        self.apps = None;
+        self.has.clear();
+        self.icons = Image::default();
+        _ = self.tx.send(Cmd::Fetch(false));
     }
 
     /// The card: glyph + its text (nothing on a PC without a battery).
@@ -271,7 +363,7 @@ impl BatteryW {
         let gap = 5.0;
         let tw = if text.is_empty() { 0.0 } else { gap + text_w(&text, self.fs, 500) };
         let level = self.b.pct as f32 / 100.0;
-        self.view = data(2.0 + gw + tw + 2.0, &[&text], &[gw, gh, level, look(&self.b, &self.o) as f32, self.b.charging as u8 as f32, self.fs, gap]);
+        self.view = data(2.0 + gw + tw + 2.0, &[&text], &[gw, gh, level, look(&self.b, &self.o) as f32, self.b.plugged as u8 as f32, self.fs, gap]);
     }
 
     fn click(&mut self) -> bool {
@@ -314,7 +406,7 @@ impl BatteryW {
             }
         }
         if h.power && b.rate != 0 {
-            let label = if b.rate > 0 { if es { "Carga" } else { "Charging at" } } else if es { "Consumo" } else { "Drawing" };
+            let label = if b.rate > 0 { if es { "Cargando a" } else { "Charging at" } } else if es { "Consumo" } else { "Drawing" };
             v.push((label.into(), watts(b.rate, es)));
         }
         if h.saver {
@@ -324,10 +416,10 @@ impl BatteryW {
                 (false, true) => "Desactivado",
                 (false, false) => "Off",
             };
-            v.push(((if es { "Ahorro de batería" } else { "Energy saver" }).into(), on.into()));
+            v.push(((if es { "Ahorro de energía" } else { "Energy saver" }).into(), on.into()));
         }
         if h.uptime {
-            v.push(((if es { "Encendido" } else { "Up for" }).into(), uptime(b.uptime)));
+            v.push(((if es { "Tiempo encendido" } else { "Up for" }).into(), uptime(b.uptime)));
         }
         v
     }
@@ -355,15 +447,26 @@ impl Widget for BatteryW {
 
     fn next_wake(&self) -> Option<Instant> {
         let timed = (self.seen || self.active()).then_some(self.next);
-        [self.inbox.due(), timed].into_iter().flatten().min()
+        [self.inbox.due(), timed, self.drop_at].into_iter().flatten().min()
     }
 
     fn on_wake(&mut self) -> bool {
         let mut changed = false;
+        if self.drop_at.is_some_and(|t| Instant::now() >= t) {
+            self.drop_at = None;
+            if !self.active() {
+                self.drop_apps();
+            }
+        }
         if let Some(r) = self.inbox.take() {
             let primed = self.want_apps() && r.apps.is_none();
-            if r.apps.is_some() || !self.want_apps() {
-                self.apps = r.apps;
+            // A sample replaces the last one only once it's in (nothing empty between them), and
+            // only while shown (not one read before the pointer left).
+            if let Some((apps, icons)) = r.apps.filter(|_| self.want_apps()) {
+                self.apps = Some(apps);
+                self.has = icons.has;
+                self.icon_px = icons.px;
+                self.icons = icons.atlas.map(Image::from_rgba8).unwrap_or_default();
             }
             changed = r.b != self.b || self.active();
             self.b = r.b;
@@ -382,16 +485,14 @@ impl Widget for BatteryW {
     fn input(&mut self, ev: WIn) -> bool {
         match ev {
             WIn::Move(..) if !self.hovered => {
+                let was = self.active();
                 self.hovered = true;
-                self.fetch();
+                self.entered(was);
                 false
             }
             WIn::Leave => {
                 self.hovered = false;
-                if !self.active() {
-                    self.apps = None;
-                    _ = self.tx.send(Cmd::Fetch(false)); // closes the programs' counters
-                }
+                self.left();
                 false
             }
             WIn::Up(Button::Left, ..) => self.click(),
@@ -414,13 +515,16 @@ impl Widget for BatteryW {
             at
         };
         let rows = self.rows();
+        // Every program row is laid out from the start, filled or not: the panel keeps its height
+        // while the samples come and go.
+        let slots = h.top_max;
         let apps: &[App] = self.apps.as_deref().unwrap_or(&[]);
-        let apps = &apps[..apps.len().min(h.apps_max)];
+        let apps = &apps[..apps.len().min(slots)];
         let status_y = sec(h.status, HEAD_H);
         let bar_y = sec(h.bar, BAR_H);
         let rows_y = sec(!rows.is_empty(), rows.len() as f32 * ROW_H);
         let mode_y = sec(h.mode && b.mode.is_some(), MODE_H);
-        let apps_y = sec(h.apps, TITLE_H + apps.len().max(1) as f32 * APP_H);
+        let apps_y = sec(h.top, TITLE_H + slots as f32 * APP_H);
         let link_y = sec(h.link, LINK_H);
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
@@ -428,12 +532,6 @@ impl Widget for BatteryW {
         }
         let mode = b.mode.and_then(|m| PowerMode::ALL.iter().position(|&x| x == m)).unwrap_or(1);
         let names = mode_names(es);
-        let placeholder = match (&self.apps, es) {
-            (None, true) => "Midiendo…",
-            (None, false) => "Measuring…",
-            (Some(_), true) => "Nada destacable ahora mismo",
-            (Some(_), false) => "Nothing much right now",
-        };
         let pct = format!("{} %", b.pct);
         let st = status(b, es);
         let mut s: Vec<String> = vec![
@@ -443,8 +541,8 @@ impl Widget for BatteryW {
             names[0].into(),
             names[1].into(),
             names[2].into(),
-            (if es { "Lo que más gasta ahora (CPU)" } else { "Using the most now (CPU)" }).into(),
-            placeholder.into(),
+            (if es { "Programas que más CPU usan" } else { "Programs using the most CPU" }).into(),
+            (if es { "Nada destacable ahora mismo" } else { "Nothing much right now" }).into(),
             (if es { "Configuración de batería" } else { "Battery settings" }).into(),
         ];
         for (l, v) in &rows {
@@ -453,7 +551,7 @@ impl Widget for BatteryW {
         }
         let top = apps.first().map_or(1.0, |a| a.cpu.max(10.0));
         for a in apps {
-            s.push(capitalize(&a.name));
+            s.push(a.name.clone());
             s.push(if a.cpu < 1.0 { "<1 %".into() } else { format!("{} %", a.cpu.round()) });
         }
         let mut n = vec![
@@ -461,7 +559,7 @@ impl Widget for BatteryW {
             bar_y,
             b.pct as f32 / 100.0,
             look(b, &self.o) as f32,
-            b.charging as u8 as f32,
+            b.plugged as u8 as f32,
             rows_y,
             rows.len() as f32,
             mode_y,
@@ -469,27 +567,31 @@ impl Widget for BatteryW {
             apps_y,
             apps.len() as f32,
             link_y,
+            slots as f32,
+            self.apps.is_none() as u8 as f32,
+            self.icon_px as f32,
         ];
-        n.extend(apps.iter().map(|a| (a.cpu / top).clamp(0.04, 1.0)));
+        for (i, a) in apps.iter().enumerate() {
+            n.push((a.cpu / top).clamp(0.04, 1.0));
+            n.push(self.has.get(i).copied().unwrap_or(false) as u8 as f32);
+        }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(POP_W, &refs, &n), w: POP_W, h: height })
+        let mut d = data(POP_W, &refs, &n);
+        d.img = self.icons.clone();
+        Some(PopView { d, w: POP_W, h: height })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
         match ev {
             WIn::Move(..) if !self.in_pop => {
+                let was = self.active();
                 self.in_pop = true;
-                if !self.hovered {
-                    self.fetch();
-                }
+                self.entered(was);
                 false
             }
             WIn::Leave => {
                 self.in_pop = false;
-                if !self.active() {
-                    self.apps = None;
-                    _ = self.tx.send(Cmd::Fetch(false));
-                }
+                self.left();
                 false
             }
             _ => false,
@@ -532,6 +634,8 @@ mod tests {
         assert_eq!(look(&bat(10, false, false), &o), 3);
         assert_eq!(look(&bat(10, true, true), &o), 1);
         assert_eq!(look(&bat(100, true, false), &o), 1);
+        assert_eq!(look(&Battery { saver: true, ..bat(80, false, false) }, &o), 2);
+        assert_eq!(look(&Battery { saver: true, ..bat(10, false, false) }, &o), 3);
         assert_eq!(look(&bat(10, false, false), &Opts { mono: true, ..o }), 0);
     }
 
@@ -549,7 +653,8 @@ mod tests {
     fn schema_defaults() {
         let o = parse(&serde_json::Value::Null);
         assert!(o.text == Text::Pct && o.click == Click::Flyout && !o.mono);
-        assert!(o.hover.status && o.hover.apps && o.hover.mode && !o.hover.saver);
-        assert_eq!((o.warn, o.crit, o.hover.apps_max), (30, 15, 5));
+        // The programs are off unless asked for (they sample the CPU while the panel is open).
+        assert!(o.hover.status && !o.hover.top && o.hover.mode && !o.hover.saver);
+        assert_eq!((o.warn, o.crit, o.hover.top_max), (30, 15, 5));
     }
 }

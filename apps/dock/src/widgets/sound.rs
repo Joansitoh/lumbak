@@ -5,20 +5,23 @@
 //! never polled). Devices and apps have no events: they are read (on the worker) when the pointer
 //! enters the card and again on every pushed change while the popover can be up.
 //! Every COM call (reads, writes, output switch) runs on one worker thread per widget; its answers
-//! come back through an `Inbox`. The card's pointer input is hit-tested here (`input`). The
+//! come back through an `Inbox`, with the apps' icons (their exe's, `shell::apps::source_icon`)
+//! resampled into one atlas there. The card's pointer input is hit-tested here (`input`). The
 //! popover's geometry, hover and hit areas live only in sound.slint (`SoundPop`), whose TouchAreas
 //! send `action(id, v)`s (`pop_action`: ids documented there); `pop_input` only tracks whether the
 //! pointer is on the popover and takes its wheel.
 use super::schema::Schema;
-use super::util::capitalize;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
-use crate::platform::Button;
+use crate::platform::{Button, resample};
 use crate::ui::WData;
 use lumbak_core::bus::Event;
+use lumbak_core::media::volume::{self, App, Sound};
 use lumbak_core::settings::{Settings, WidgetInstance};
-use lumbak_core::media::volume::{self, Sound};
+use lumbak_core::shell::apps;
 use serde_json::Value;
+use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -54,6 +57,9 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         devname: String::new(),
         devw: 0.0,
         view: None,
+        icons: Image::default(),
+        icon_px: 0,
+        has_icon: Vec::new(),
     }))
 }
 
@@ -93,10 +99,34 @@ fn coalesce(cmds: Vec<Cmd>) -> Vec<Cmd> {
     out
 }
 
-fn worker(rx: Receiver<Cmd>, inbox: Inbox<(bool, Sound)>) {
-    let fetch = |details| {
+/// The apps' icons: one `px`-square cell per app of `Sound::apps`, in its order, stacked
+/// vertically (SoundPop clips each out of `d.img`), and which apps have one.
+struct Icons {
+    px: u32,
+    has: Vec<bool>,
+    atlas: Option<SharedPixelBuffer<Rgba8Pixel>>,
+}
+
+/// A worker's reading (`details`: with devices and apps, and then the apps' icons too).
+struct Got {
+    details: bool,
+    s: Sound,
+    icons: Option<Icons>,
+}
+
+/// Size of an app's icon in the popover, logical px.
+const ICON: f32 = 16.0;
+
+fn worker(rx: Receiver<Cmd>, inbox: Inbox<Got>) {
+    // Drawn 1:1 (platform/resample.rs) at the system DPI, like the media widget's atlas.
+    let k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
+    let px = (ICON * k).round() as u32;
+    // Each exe's icon, resampled to `px` once (None: it has none).
+    let mut cache: HashMap<String, Option<Vec<u8>>> = HashMap::new();
+    let mut fetch = |details: bool| {
         if let Some(s) = volume::sound_state(details) {
-            inbox.put((details, s));
+            let icons = details.then(|| icons(&s.apps, px, &mut cache));
+            inbox.put(Got { details, s, icons });
         }
     };
     // Ends when the widget (the Sender) is dropped.
@@ -114,6 +144,35 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<(bool, Sound)>) {
             }
         }
     }
+}
+
+/// The atlas of the icons of `list`'s apps. Exes not seen before are read on a thread of their
+/// own: the shell wants an STA, this worker's COM is volume.rs's MTA.
+fn icons(list: &[App], px: u32, cache: &mut HashMap<String, Option<Vec<u8>>>) -> Icons {
+    let new: Vec<String> = list.iter().filter(|a| !a.path.is_empty() && !cache.contains_key(&a.path)).map(|a| a.path.clone()).collect();
+    if !new.is_empty() {
+        let got = std::thread::spawn(move || new.into_iter().map(|p| (apps::source_icon(&p), p)).collect::<Vec<_>>()).join().unwrap_or_default();
+        for (icon, path) in got {
+            let cell = icon.map(|i| {
+                let (w, h, rgba) = &*i;
+                resample::resize(rgba, *w, *h, px, px).as_bytes().to_vec()
+            });
+            cache.insert(path, cell);
+        }
+    }
+    let has: Vec<bool> = list.iter().map(|a| matches!(cache.get(&a.path), Some(Some(_)))).collect();
+    let atlas = has.contains(&true).then(|| {
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(px, px * list.len() as u32);
+        let cell = (px * px * 4) as usize;
+        let bytes = buf.make_mut_bytes();
+        for (i, a) in list.iter().enumerate() {
+            if let Some(Some(c)) = cache.get(&a.path) {
+                bytes[i * cell..][..cell].copy_from_slice(c);
+            }
+        }
+        buf
+    });
+    Icons { px, has, atlas }
 }
 
 /// Options (src/lib/widgets/sound/options.json): card ones at the top level, popover ones in `hover`.
@@ -142,10 +201,14 @@ enum Click {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Hover {
-    /// The round mute button, the slider and the number of the master row; the row exists if any is on.
+    /// The header: the output in use.
+    head: bool,
+    /// The master block: the speaker mutes on click, the slider, the number; the block is there
+    /// if any is on.
     mute: bool,
     slider: bool,
     value: bool,
+    /// The list of outputs to pick from (with more than one).
     devices: bool,
     mic: bool,
     apps: bool,
@@ -181,6 +244,7 @@ fn parse(opts: &Value) -> Opts {
         wheel: o.flag("wheel"),
         step: o.num("wheelStep") / 100.0,
         hover: Hover {
+            head: h.flag("head"),
             mute: h.flag("mute"),
             slider: h.flag("slider"),
             value: h.flag("value"),
@@ -197,11 +261,12 @@ fn parse(opts: &Value) -> Opts {
 }
 
 // Popover layout (px, content box), the same blocks as the display widget's popover: a 20 px
-// header (dot, output device; only when there is no list to pick from), then blocks 14 px apart: a
-// slider is an 18 px label row (icon, label, value) and a 16 px track; the outputs are a 16 px
-// caption over a rounded container with a 26 px row per device; the mic is a 22 px switch row; the
-// apps come under a rule and a 16 px caption, one slider block each, 10 px apart. The y's and the
-// height go to sound.slint, which draws and hit-tests everything inside them.
+// header (dot, output device), then blocks 14 px apart: a slider is an 18 px label row (icon,
+// label, value) and a 16 px track; the outputs are a 16 px caption over a rounded container with
+// a 26 px row per device; the mic is a 22 px switch row; the apps come under a rule and a 16 px
+// caption, one slider block each (the app's icon in the label row), 10 px apart. The y's and the
+// height go to sound.slint, which draws and hit-tests everything inside them. Settings' preview
+// (src/lib/widgets/sound/View.svelte) copies these numbers.
 const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
 const GAP: f32 = 14.0;
@@ -290,6 +355,10 @@ struct SoundW {
     devname: String,
     devw: f32,
     view: Option<WData>,
+    /// The popover's app icons (`Icons::atlas` as an image), their cell size, which apps have one.
+    icons: Image,
+    icon_px: u32,
+    has_icon: Vec<bool>,
 }
 
 impl Widget for SoundW {
@@ -345,7 +414,12 @@ impl Widget for SoundW {
     }
 
     fn on_wake(&mut self) -> bool {
-        let Some((details, n)) = self.inbox.take() else { return false };
+        let Some(Got { details, s: n, icons }) = self.inbox.take() else { return false };
+        if let Some(i) = icons {
+            // In the order of the apps that come with them.
+            self.icons = i.atlas.map(Image::from_rgba8).unwrap_or_default();
+            (self.icon_px, self.has_icon) = (i.px, i.has);
+        }
         let busy = Instant::now() < self.busy;
         match &mut self.s {
             Some(s) if !details => {
@@ -413,20 +487,20 @@ impl Widget for SoundW {
         let s = self.s.as_ref()?;
         let o = &self.o.hover;
         let cur = s.devices.iter().position(|d| d.active);
-        // Several outputs: a list to pick from; else the header just names the one in use.
+        // The header names the output in use; with several, the list picks one.
         let has_list = o.devices && s.devices.len() > 1 && cur.is_some();
-        let has_head = cur.is_some() && !has_list;
+        let has_head = o.head && cur.is_some();
         let has_mic = o.mic && s.mic_muted.is_some();
         let napps = self.napps();
         let g = geo(o, has_head, has_list, has_mic, s.devices.len(), napps);
         if g.h <= 0.0 {
             return None;
         }
-        let names: Vec<String> = s.apps.iter().take(napps).map(|a| if a.name.is_empty() { self.system.to_owned() } else { capitalize(&a.name) }).collect();
+        let names: Vec<&str> = s.apps.iter().take(napps).map(|a| if a.name.is_empty() { self.system } else { a.label.as_str() }).collect();
         let mic_muted = s.mic_muted == Some(true);
         let mut st: Vec<&str> = vec![cur.map_or("", |i| &s.devices[i].name)];
         st.extend(s.devices.iter().map(|d| d.name.as_str()));
-        st.extend(names.iter().map(String::as_str));
+        st.extend(names);
         st.push(if self.es { "Micrófono" } else { "Microphone" });
         st.push(if self.es { "Aplicaciones" } else { "Apps" });
         st.push(if self.es { "Volumen" } else { "Volume" });
@@ -456,11 +530,14 @@ impl Widget for SoundW {
             b(o.app_value),
             g.apps0,
             b(g.rule),
+            self.icon_px as f32,
         ];
-        for a in s.apps.iter().take(napps) {
-            n.extend([a.volume, b(a.muted)]);
+        for (i, a) in s.apps.iter().take(napps).enumerate() {
+            n.extend([a.volume, b(a.muted), b(self.has_icon.get(i).copied().unwrap_or(false))]);
         }
-        Some(PopView { d: data(0.0, &st, &n), w: POP_W, h: g.h })
+        let mut d = data(0.0, &st, &n);
+        d.img = self.icons.clone();
+        Some(PopView { d, w: POP_W, h: g.h })
     }
 
     /// Where the pointer is and the wheel; clicks and drags come as `pop_action`s (a slider drag
@@ -687,7 +764,7 @@ mod tests {
         let d = parse(&Value::Null);
         assert!(d.show_value && !d.show_mic && !d.show_slider && !d.show_device && d.wheel);
         assert_eq!((d.click, d.icon, d.step), (Click::Mute, 0, 0.02));
-        assert!(d.hover.mute && d.hover.slider && d.hover.value && d.hover.devices && d.hover.apps && !d.hover.mic);
+        assert!(d.hover.head && d.hover.mute && d.hover.slider && d.hover.value && d.hover.devices && d.hover.apps && !d.hover.mic);
         assert_eq!(parse(&json!({ "hover": 3, "showValue": "x" })), d);
         // Old flat options keep working; wrong types fall back key by key.
         let o = parse(&json!({ "showValue": false, "showMic": true, "sliderWidth": 999, "icon": "filled", "click": "none", "wheelStep": "big",
@@ -705,7 +782,7 @@ mod tests {
         assert_eq!((o.num("sliderWidth"), o.num("wheelStep")), (80.0, 2.0));
         assert_eq!((o.str("icon"), o.pick("icon"), o.str("click"), o.pick("click")), ("waves", 0, "mute", 0));
         let h = o.obj("hover");
-        assert!(h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue") && h.flag("wheel"));
+        assert!(h.flag("head") && h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue") && h.flag("wheel"));
         assert!(!h.flag("mic"));
         assert_eq!((h.num("appsMax"), h.num("wheelStep")), (0.0, 2.0));
     }
@@ -743,6 +820,5 @@ mod tests {
         assert_eq!(geo(&bare, false, false, false, 0, 0).h, 0.0);
         let g = geo(&bare, false, false, false, 0, 2);
         assert_eq!((g.rule, g.apps0, g.h), (false, 22.0, 22.0 + 2.0 * 48.0 - 10.0));
-        assert_eq!(capitalize("chrome"), "Chrome");
     }
 }

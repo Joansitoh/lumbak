@@ -1,0 +1,278 @@
+// The network widget (src/lib/widgets/network/View.svelte) and the tray network icon's panel.
+// Rust (widgets/network.rs) reads the connection and lays the panel out; this only draws. The
+// panel's buttons send `action("wifi", 0)` (Wi-Fi on / off) and `action("networks", 0)` (Windows'
+// Wi-Fi list), its link `action("settings", 0)`.
+// kind: 0 not connected, 1 Wi-Fi, 2 cable. bars: the Wi-Fi's signal 0..4 (-1: unknown, drawn full).
+//   card: s = [text beside the glyph ("": none)]
+//         n = [glyph size, kind, bars, text px, gap]
+//   pop:  s = [title, status line, Wi-Fi button, networks button, link, then per row: label, value]
+//         n = [head y, kind, bars, rows y, rows, buttons y, Wi-Fi button (-1: none, 0 off, 1 on),
+//              networks button 0/1, link y]   (a y of -1: not shown)
+import { WData } from "card.slint";
+
+// The Wi-Fi arcs (those past the signal dim; all dim and crossed out offline) or a cable's
+// screen, on a 24 x 24 grid like the Settings icon.
+component NetGlyph inherits Rectangle {
+    in property <int> kind;
+    in property <int> bars;
+    in property <color> ink;
+    property <length> sw: max(1px, root.width * 1.8 / 24);
+    // Arc k (0 inner .. 2 outer) is lit from k + 2 bars; an unknown signal lights them all.
+    property <int> lit: root.kind != 1 ? 0 : root.bars < 0 ? 3 : max(0, min(3, root.bars - 1));
+    property <float> dim: 0.35;
+    if root.kind != 2: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: root.sw;
+        stroke-line-cap: round;
+        opacity: root.lit >= 1 ? 1 : root.dim;
+        commands: "M8.7 16a5 5 0 0 1 6.6 0";
+    }
+    if root.kind != 2: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: root.sw;
+        stroke-line-cap: round;
+        opacity: root.lit >= 2 ? 1 : root.dim;
+        commands: "M5.5 12.5a9.5 9.5 0 0 1 13 0";
+    }
+    if root.kind != 2: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: root.sw;
+        stroke-line-cap: round;
+        opacity: root.lit >= 3 ? 1 : root.dim;
+        commands: "M2.5 9a14 14 0 0 1 19 0";
+    }
+    if root.kind != 2: Rectangle {
+        width: root.sw * 1.7;
+        height: self.width;
+        x: root.width * 0.5 - self.width / 2;
+        y: root.height * 0.8 - self.height / 2;
+        border-radius: self.width / 2;
+        background: root.ink;
+        opacity: root.kind == 1 ? 1 : root.dim;
+    }
+    if root.kind == 0: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: root.sw;
+        stroke-line-cap: round;
+        commands: "M4 4l16 16";
+    }
+    if root.kind == 2: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: root.sw;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M4 5.5h16v10H4z M8.5 19.5h7 M12 15.5v4";
+    }
+}
+
+export component NetworkView inherits Rectangle {
+    in property <WData> d;
+    in property <color> fg; // dock text colour
+    in property <color> accent;
+    in property <length> icon; // the dock's icon size
+    in property <bool> top; // dock on the top edge
+    in property <bool> hot; // the pointer is over the card
+    in property <bool> button; // hoverStyle "button"
+    g := NetGlyph {
+        x: 2px;
+        width: root.d.n[0] * 1px;
+        height: self.width;
+        y: (root.height - self.height) / 2;
+        kind: root.d.n[1];
+        bars: root.d.n[2];
+        ink: root.fg;
+    }
+    if root.d.s[0] != "": Text {
+        x: g.x + g.width + root.d.n[4] * 1px;
+        y: 0px;
+        height: root.height;
+        vertical-alignment: center;
+        text: root.d.s[0];
+        font-size: root.d.n[3] * 1px;
+        font-weight: 500;
+        color: root.fg;
+    }
+}
+
+export component NetworkPop inherits Rectangle {
+    in property <WData> d;
+    in property <color> accent;
+    callback action(string, float);
+    property <int> rows: d.n[4];
+    property <int> wifi: d.n[6];
+    property <bool> list: d.n[7] > 0.5;
+    // The buttons share the row: half each, or the whole row for one.
+    property <length> bw: root.wifi >= 0 && root.list ? (root.width - 8px) / 2 : root.width;
+
+    // The connection: glyph, name, then its signal and state.
+    if root.d.n[0] >= 0: Rectangle {
+        y: root.d.n[0] * 1px;
+        width: root.width;
+        height: 40px;
+        NetGlyph {
+            x: 0px;
+            y: 5px;
+            width: 30px;
+            height: 30px;
+            kind: root.d.n[1];
+            bars: root.d.n[2];
+            ink: #ffffff;
+        }
+        Text {
+            x: 42px;
+            y: 0px;
+            width: root.width - 42px;
+            height: 22px;
+            vertical-alignment: center;
+            text: root.d.s[0];
+            font-size: 15px;
+            font-weight: 600;
+            color: #ffffff;
+            overflow: elide;
+        }
+        Text {
+            x: 42px;
+            y: 22px;
+            width: root.width - 42px;
+            height: 18px;
+            vertical-alignment: center;
+            text: root.d.s[1];
+            font-size: 12px;
+            color: #ffffffb8;
+            overflow: elide;
+        }
+    }
+
+    // Label / value rows (address, speeds).
+    for i in root.rows: Rectangle {
+        y: root.d.n[3] * 1px + i * 22px;
+        width: root.width;
+        height: 22px;
+        Text {
+            x: 0px;
+            width: root.width * 0.5;
+            height: 22px;
+            vertical-alignment: center;
+            text: root.d.s[5 + i * 2];
+            font-size: 12px;
+            color: #ffffffb8;
+            overflow: elide;
+        }
+        Text {
+            x: root.width * 0.4;
+            width: root.width * 0.6;
+            height: 22px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            text: root.d.s[6 + i * 2];
+            font-size: 12px;
+            font-weight: 600;
+            color: #ffffff;
+            overflow: elide;
+        }
+    }
+
+    // Wi-Fi on / off (the accent while on) and Windows' Wi-Fi list.
+    if root.d.n[5] >= 0: Rectangle {
+        y: root.d.n[5] * 1px;
+        width: root.width;
+        height: 32px;
+        if root.wifi >= 0: Rectangle {
+            x: 0px;
+            width: root.bw;
+            height: 32px;
+            border-radius: 8px;
+            background: root.wifi == 1 ? (wta.has-hover ? root.accent.brighter(0.15) : root.accent) : wta.has-hover ? #ffffff26 : #ffffff14;
+            animate background { duration: 150ms; }
+            Text {
+                x: 6px;
+                width: parent.width - 12px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: root.d.s[2];
+                font-size: 12px;
+                font-weight: root.wifi == 1 ? 600 : 400;
+                color: #ffffff;
+                overflow: elide;
+            }
+            wta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.action("wifi", 0);
+                }
+            }
+        }
+        if root.list: Rectangle {
+            x: root.wifi >= 0 ? root.bw + 8px : 0px;
+            width: root.bw;
+            height: 32px;
+            border-radius: 8px;
+            background: nta.has-hover ? #ffffff26 : #ffffff14;
+            animate background { duration: 150ms; }
+            Text {
+                x: 6px;
+                width: parent.width - 12px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: root.d.s[3] + "  ›";
+                font-size: 12px;
+                color: #ffffff;
+                overflow: elide;
+            }
+            nta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.action("networks", 0);
+                }
+            }
+        }
+    }
+
+    // Windows' network settings.
+    if root.d.n[8] >= 0: Rectangle {
+        y: root.d.n[8] * 1px;
+        width: root.width;
+        height: 24px;
+        Text {
+            x: 0px;
+            height: 24px;
+            vertical-alignment: center;
+            text: root.d.s[4] + "  ›";
+            font-size: 12px;
+            color: sta.has-hover ? #ffffff : root.accent;
+        }
+        sta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.action("settings", 0);
+            }
+        }
+    }
+}
