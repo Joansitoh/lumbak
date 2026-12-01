@@ -84,7 +84,13 @@
     <!-- Windows' own Start (and the menus not built yet): a centred Windows 11-like panel. -->
     <div class="smenu sys"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
   {/if}
-  <div class="bar" class:full={!centred} class:spread={centred && s.spread}>
+  <div
+    class="bar"
+    class:full={!centred}
+    class:spread={centred && s.spread}
+    class:at-left={centred && s.spread && s.align === "left"}
+    class:at-right={centred && s.spread && s.align === "right"}
+  >
     {#if splitStart}<div class="bubble">{@render start()}</div>{/if}
     <div class="bubble main">
       {#if !splitStart}{@render start()}{/if}
@@ -334,6 +340,17 @@
   }
   .spread > .main {
     grid-column: 2;
+  }
+  /* Spread with the main bar at an edge (align, set by arranging the bar): right next to the
+     bubbles there, the free space on its other side (apps/dock/src/bar/layout.rs `place`). */
+  .bar.spread.at-left,
+  .bar.spread.at-right {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .spread.at-left > .main + .bubble,
+  .spread.at-right > .main {
+    margin-left: auto;
   }
   .tile {
     position: relative;

@@ -5,7 +5,8 @@
 // One slot of the bar row. `size` is the glyph's size; `mono`: tint it with the foreground
 // (the chevron is a white mask, `img` points up and `alt` down), app icons keep their colours.
 // `active`: the chevron while its panel is open. `label`: text with the icon (the battery's
-// percentage), on it when `inside`, else after it in `label-w` of the slot.
+// percentage, the volume, the network's name), on it when `inside`, else after it in `label-w`
+// of the slot.
 import { AeroButton } from "aero.slint";
 
 // Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs
@@ -42,6 +43,50 @@ export struct TraySlot {
     text-w: float,
 }
 
+// A tray icon's picture and its text, centred in its box (as wide as its slot): the bar row's
+// slots draw it, and so does a tray icon taken out onto the bar (widgets/sysicon.slint), so both
+// look the same.
+export component TrayGlyph {
+    in property <image> img;
+    in property <length> size;
+    in property <float> aspect;
+    in property <bool> mono;
+    in property <color> fg: #ffffff;
+    in property <string> label;
+    in property <bool> inside;
+    in property <length> label-w;
+    in property <float> text-l;
+    in property <float> text-w;
+    pic := Image {
+        source: root.img;
+        width: root.size * root.aspect;
+        height: root.size;
+        x: (root.width - self.width - root.label-w) / 2;
+        y: (root.height - root.size) / 2;
+        image-rendering: smooth;
+        colorize: root.mono ? root.fg : transparent;
+    }
+    if root.inside: InsideLabel {
+        icon: root.size;
+        x: pic.x + pic.width * root.text-l;
+        y: pic.y + pic.height * BatteryText.top;
+        width: pic.width * root.text-w;
+        height: pic.height * BatteryText.tall;
+        text: root.label;
+    }
+    // tray.rs `label_px` / `LABEL_GAP`: it measures this text to size the slot.
+    if !root.inside && root.label != "": Text {
+        x: pic.x + pic.width + 3px;
+        y: 0;
+        height: root.height;
+        text: root.label;
+        font-size: round(root.size * 0.7 / 1px) * 1px;
+        font-weight: 600;
+        color: root.fg;
+        vertical-alignment: center;
+    }
+}
+
 export component TrayRow inherits Rectangle {
     in property <[TraySlot]> slots;
     // Slot under the pointer (-1: none).
@@ -66,33 +111,19 @@ export component TrayRow inherits Rectangle {
             rest: s.active ? 1 : 0;
             hot: i == hot;
         }
-        img := Image {
-            source: (s.mono && s.active != top) ? s.alt : s.img;
-            width: s.size * s.aspect;
-            height: s.size;
-            x: (parent.width - self.width - s.label-w) / 2;
-            y: (parent.height - s.size) / 2;
-            image-rendering: smooth;
-            colorize: s.mono ? fg : transparent;
-        }
-        if s.inside: InsideLabel {
-            icon: s.size;
-            x: img.x + img.width * s.text-l;
-            y: img.y + img.height * BatteryText.top;
-            width: img.width * s.text-w;
-            height: img.height * BatteryText.tall;
-            text: s.label;
-        }
-        // tray.rs `label_px` / `LABEL_GAP`: it measures this text to size the slot.
-        if !s.inside && s.label != "": Text {
-            x: img.x + img.width + 3px;
-            y: 0;
+        TrayGlyph {
+            width: parent.width;
             height: parent.height;
-            text: s.label;
-            font-size: round(s.size * 0.7 / 1px) * 1px;
-            font-weight: 600;
-            color: fg;
-            vertical-alignment: center;
+            img: (s.mono && s.active != root.top) ? s.alt : s.img;
+            size: s.size;
+            aspect: s.aspect;
+            mono: s.mono;
+            fg: root.fg;
+            label: s.label;
+            inside: s.inside;
+            label-w: s.label-w;
+            text-l: s.text-l;
+            text-w: s.text-w;
         }
     }
 }

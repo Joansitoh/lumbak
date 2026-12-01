@@ -81,9 +81,11 @@ pub fn bubble_order(saved: &[String], present: &[&str]) -> Vec<usize> {
 
 /// x and width of each bubble (`items`: segment and its pill width, `Main` among them).
 /// Pill: all together, centred. Full: edge to edge, the main bar takes what the others leave.
-/// Spread: side bubbles at the screen edges, the main bar at the exact centre unless a neighbour
-/// is in the way (then right next to it).
-pub fn place(win_w: f32, shape: Shape, items: &[(Seg, f32)]) -> Vec<Placed> {
+/// Spread: side bubbles at the screen edges (those before the main bar at the left one), the main
+/// bar at the exact centre unless a neighbour is in the way (then right next to it); `side` -1 / 1
+/// (`align` "left" / "right"): right after the bubbles at the left edge / before those at the
+/// right one, the free space on its other side.
+pub fn place(win_w: f32, shape: Shape, side: i32, items: &[(Seg, f32)]) -> Vec<Placed> {
     let mut w: Vec<f32> = items.iter().map(|i| i.1).collect();
     let mi = items.iter().position(|i| i.0 == Seg::Main).unwrap_or(0);
     let gaps = BUBBLE_GAP * items.len().saturating_sub(1) as f32;
@@ -112,8 +114,12 @@ pub fn place(win_w: f32, shape: Shape, items: &[(Seg, f32)]) -> Vec<Placed> {
                 x[i] = at;
                 at -= BUBBLE_GAP;
             }
-            let hi = at - w[mi];
-            x[mi] = ((win_w - w[mi]) / 2.0).max(lo).min(hi.max(lo));
+            let hi = (at - w[mi]).max(lo);
+            x[mi] = match side {
+                s if s < 0 => lo,
+                s if s > 0 => hi,
+                _ => ((win_w - w[mi]) / 2.0).max(lo).min(hi),
+            };
         }
     }
     items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
@@ -128,18 +134,28 @@ mod tests {
         let at = |p: &[Placed], s| p.iter().find(|p| p.seg == s).map(|p| (p.x, p.w)).unwrap();
         let items = [(Seg::Start, 60.0), (Seg::Main, 300.0), (Seg::Tray, 100.0)];
         // Pill: together, centred.
-        let p = place(1000.0, Shape::Pill, &items);
+        let p = place(1000.0, Shape::Pill, 0, &items);
         assert_eq!(at(&p, Seg::Start).0, (1000.0 - 460.0 - 16.0) / 2.0);
         assert_eq!(at(&p, Seg::Tray).0 + 100.0, 1000.0 - at(&p, Seg::Start).0);
+        // The pill ignores `side`.
+        assert_eq!(place(1000.0, Shape::Pill, -1, &items), p);
         // Full: edge to edge, the main bar takes the rest.
-        let p = place(1000.0, Shape::Full, &items);
+        let p = place(1000.0, Shape::Full, 0, &items);
         assert_eq!((at(&p, Seg::Main).1, at(&p, Seg::Tray).0 + 100.0), (980.0 - 160.0 - 16.0, 990.0));
         // Spread: sides at the edges, main at the exact centre while it fits...
-        let p = place(1000.0, Shape::Spread, &items);
+        let p = place(1000.0, Shape::Spread, 0, &items);
         assert_eq!((at(&p, Seg::Start).0, at(&p, Seg::Main).0, at(&p, Seg::Tray).0), (10.0, 350.0, 890.0));
         // ...and next to the neighbour when it doesn't.
-        let p = place(1000.0, Shape::Spread, &[(Seg::Start, 400.0), (Seg::Main, 300.0)]);
+        let p = place(1000.0, Shape::Spread, 0, &[(Seg::Start, 400.0), (Seg::Main, 300.0)]);
         assert_eq!(at(&p, Seg::Main).0, 10.0 + 400.0 + BUBBLE_GAP);
+        // Main at an edge (`align`): next to the bubbles there, the others stay where they were.
+        let p = place(1000.0, Shape::Spread, -1, &items);
+        assert_eq!((at(&p, Seg::Start).0, at(&p, Seg::Main).0, at(&p, Seg::Tray).0), (10.0, 10.0 + 60.0 + BUBBLE_GAP, 890.0));
+        let p = place(1000.0, Shape::Spread, 1, &items);
+        assert_eq!((at(&p, Seg::Start).0, at(&p, Seg::Main).0, at(&p, Seg::Tray).0), (10.0, 890.0 - BUBBLE_GAP - 300.0, 890.0));
+        // Alone at its edge.
+        let p = place(1000.0, Shape::Spread, -1, &[(Seg::Main, 300.0), (Seg::Tray, 100.0)]);
+        assert_eq!(at(&p, Seg::Main).0, 10.0);
         // Order: saved first, new Start on the left, each new widget card right after the bar.
         let saved: Vec<String> = ["tray", "main", "w:clock", "gone", "g:a"].map(String::from).into();
         let order = |saved: &[String], present: &[&'static str]| bubble_order(saved, present).into_iter().map(|i| present[i]).collect::<Vec<_>>();

@@ -6,7 +6,7 @@ import PopSettings from "./PopSettings.svelte";
 import { asSchema, fromSchema } from "../shared/schema";
 import options from "./options.json";
 
-/** The panel's parts (also the tray battery icon's panel: `traySystem.power.pop.hover`). */
+/** The panel's parts (`traySystem.power.opts.hover`). */
 export type BatteryHover = {
   status: boolean;
   bar: boolean;
@@ -24,16 +24,16 @@ export type BatteryHover = {
 /** The panel's parts, in its order (`topMax` is how many rows `top` has). */
 export const BATTERY_PARTS = ["status", "bar", "time", "power", "saver", "uptime", "mode", "top", "link"] as const satisfies readonly (keyof BatteryHover)[];
 
-/** The instance's options (`opts`): keep it in step with options.json. Rust reads them in apps/dock/src/widgets/battery.rs. */
+/** The tray battery icon's options (`traySystem.power.opts`, wherever the icon is): keep it in step
+ *  with options.json. Rust reads them in apps/dock/src/widgets/battery.rs (`look`, the panel) and
+ *  draws the icon in crates/core/src/shell/sysicons.rs. */
 export type BatteryOpts = {
-  /** Beside the glyph: the percentage, the time left (to full while charging), or nothing. */
-  text: "pct" | "time" | "none";
-  /** A click on the card: Windows' quick settings, its battery page, the next power mode, nothing. */
-  click: "flyout" | "settings" | "mode" | "none";
-  /** "status": green while charging or full, amber when low or with energy saver on, red when
-   *  critical; "mono": the dock's text colour. */
-  colors: "status" | "mono";
-  /** Low and critical levels, %. */
+  /** With the icon: nothing, the percentage on it or beside it, or the time left beside it (the
+   *  percentage while plugged in). */
+  text: "none" | "inside" | "beside" | "time";
+  /** "auto": green plugged in, red at `crit` % or less, amber with energy saver on, else white;
+   *  "level": green, amber at `warn` % or less, red at `crit` % or less; "mono": always white. */
+  colors: "auto" | "level" | "mono";
   warn: number;
   crit: number;
   hover: BatteryHover;
@@ -43,12 +43,14 @@ const base = fromSchema<BatteryOpts>(asSchema(options));
 
 /** The programs' list was `hover.apps` / `appsMax`, on by default, and every save stored that
  *  default: it can't be told from a choice. It's `top` now, off for everyone until turned on
- *  (it samples the CPU while the panel is open); the old keys go. */
+ *  (it samples the CPU while the panel is open); the old keys go. So does the old widget's click
+ *  (the icon's is `traySystem.power.click`; core::settings mapped it). */
 function migrate(o: unknown): BatteryOpts {
   const out = base.migrate(o);
   const hover = out.hover as Record<string, unknown>;
   delete hover.apps;
   delete hover.appsMax;
+  delete (out as Record<string, unknown>).click;
   return out;
 }
 
@@ -65,4 +67,5 @@ export const battery: WidgetDef<BatteryOpts> = {
   PopSettings,
   // battery.rs `pop`: no section on, no panel (a PC without a battery has none either).
   popEmpty: (o) => BATTERY_PARTS.every((k) => !o.hover[k]),
+  sysIcon: "power",
 };

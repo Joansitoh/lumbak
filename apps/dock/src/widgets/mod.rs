@@ -21,16 +21,22 @@
 //! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
-//! Hosted widgets: some of Windows' tray icons show a widget's popover on hover ([`HOSTED`]: the
-//! volume icon the sound widget's, the network icon the network widget's, the battery the battery
-//! widget's), with options from the settings' `traySystem`. They're registry entries with no card
-//! (no row in `wdata`, not in the layout), numbered after the cards; the tray reports the hovered
-//! icon through app.rs as an `input` on their slot ([`Registry::hosted_slot`]), so opening,
-//! closing and the popover's input work as for a card's.
+//! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network and battery types
+//! aren't widgets of their own but the volume, network and battery icons. Their options are the
+//! icon's (`traySystem.<icon>.opts`, read with the type's schema: [`icon_look`] for its look, the
+//! type for its panel), and the type draws the icon's hover panel:
+//! - In the tray: a registry entry with no card (no row in `wdata`, not in the layout), numbered
+//!   after the cards; the tray reports the hovered icon through app.rs as an `input` on its slot
+//!   ([`Registry::hosted_slot`]), so opening, closing and the popover's input work as for a card's.
+//! - Taken out onto the bar: an instance in `Settings::widgets` (where it is: place, card, order),
+//!   a card like any other, but drawn as the tray draws the icon: the tray hands over its picture
+//!   and text (`set_glyphs`, ui/widgets/sysicon.slint). Its clicks, wheel and menu are the tray's
+//!   (app.rs, [`Registry::sys`]); the widget only hears the pointer come and go, for its panel.
 use crate::platform::{self, Button, Layered, Msg};
-use crate::ui::{DockUi, Measure, WData, WidgetPop};
+use crate::ui::{DockUi, Measure, TraySlot, WData, WidgetPop};
 use lumbak_core::bus::Event;
-use lumbak_core::settings::{Place, Settings, WidgetInstance};
+use lumbak_core::settings::{self as cfg, Place, Settings, WidgetInstance};
+use lumbak_core::shell::sysicons::Tint;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -232,7 +238,7 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "clock", en: "Clock", es: "Reloj", icon: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2", new: clock::new },
     WidgetType { kind: "media", en: "Now playing", es: "Reproduciendo", icon: "M9 18V5.5l11-2V16 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", new: media::new },
     WidgetType { kind: "display", en: "Display", es: "Pantalla", icon: "M12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5z M12 3v1.5 M12 19.5V21 M3 12h1.5 M19.5 12H21 M5.64 5.64l1.06 1.06 M17.3 17.3l1.06 1.06 M5.64 18.36l1.06-1.06 M17.3 6.7l1.06-1.06", new: display::new },
-    WidgetType { kind: "sound", en: "Sound", es: "Sonido", icon: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", new: sound::new },
+    WidgetType { kind: "sound", en: "Volume", es: "Volumen", icon: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", new: sound::new },
     WidgetType { kind: "system", en: "System", es: "Sistema", icon: "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z M9.5 9.5h5v5h-5z M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5", new: system::new },
     WidgetType { kind: "weather", en: "Weather", es: "Tiempo", icon: "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z", new: weather::new },
     WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new },
@@ -241,8 +247,43 @@ pub const TYPES: &[WidgetType] = &[
     // new-widget: TYPES end
 ];
 
-/// Windows' tray icons whose hover panel is a widget's popover: (`traySystem` name, widget type).
-pub const HOSTED: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery")];
+/// Windows' tray icons whose hover panel is a widget type's popover, and which can be taken out
+/// onto the bar as an instance of it: (`traySystem` name, widget type).
+pub const HOSTED: &[(&str, &str)] = cfg::TRAY_ICONS;
+
+/// What goes with one of those icons, on it or beside it, wherever it is (its options' `text`).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum IconText {
+    #[default]
+    None,
+    /// The battery's percentage, on it.
+    Inside,
+    /// The battery's percentage, the volume or the connection's name, beside it.
+    Beside,
+    /// The battery's time left beside it (its percentage while plugged in).
+    Time,
+}
+
+/// How one of those icons looks and takes the wheel, in the tray and taken out alike: its options
+/// (`traySystem.<icon>.opts`) as its type's schema reads them. tray.rs draws it.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct IconLook {
+    pub text: IconText,
+    /// The battery's colours.
+    pub tint: Tint,
+    /// The volume's wheel: its step per notch, 0..1 (None: the wheel does nothing).
+    pub wheel: Option<f32>,
+}
+
+/// Tray icon `name`'s look from its options (nothing special for an icon without a widget type).
+pub fn icon_look(name: &str, opts: &serde_json::Value) -> IconLook {
+    match name {
+        "volume" => sound::look(opts),
+        "network" => network::look(opts),
+        "power" => battery::look(opts),
+        _ => IconLook::default(),
+    }
+}
 
 /// The type named `kind` (None: the dock has no such type).
 pub fn widget_type(kind: &str) -> Option<&'static WidgetType> {
@@ -275,8 +316,12 @@ struct Entry {
     card: String,
     /// Index in the settings' list (`WLay::rank`).
     rank: usize,
-    /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab).
+    /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab; a tray icon's
+    /// `hover` is "panel").
     pop: bool,
+    /// One of Windows' tray icons (its `traySystem` name): taken out onto the bar (a card), or its
+    /// panel in the tray (`hosted`).
+    sys: Option<&'static str>,
     /// Its `next_wake` was still due after `on_wake` (warned once).
     warned: bool,
     w: Box<dyn Widget>,
@@ -305,6 +350,10 @@ pub struct Registry {
     list: Vec<Entry>,
     /// The tray icons' popovers ([`HOSTED`]); slot `list.len() + j` is `hosted[j]`.
     hosted: Vec<Entry>,
+    /// The tray's pictures of its icons taken out onto the bar, by name (`set_glyphs`).
+    glyphs: Vec<(&'static str, TraySlot)>,
+    /// Setting `trayHover` (tray.rs `shape`): their cards mark the hovered icon as the tray does.
+    shape: f32,
     data: Rc<VecModel<WData>>,
     lay: Vec<WLay>,
     lay_new: bool,
@@ -331,6 +380,7 @@ impl Registry {
     pub fn sync(&mut self, s: &Settings) {
         self.close(); // slots may move
         self.accent = util::accent(s);
+        self.shape = crate::tray::shape(&s.tray_hover) as f32;
         // Kept widgets stay where they were in `list` (and in the model), new ones go last;
         // the settings' order travels as `rank`.
         let before: Vec<String> = self.list.iter().map(|e| e.id.clone()).collect();
@@ -338,6 +388,20 @@ impl Registry {
         let mut add: Vec<Entry> = Vec::new();
         let mut kept: Vec<(usize, Entry)> = Vec::new();
         for (rank, inst) in s.widgets.iter().enumerate() {
+            // A tray icon taken out: the icon's options; hidden, it has no card.
+            let sys = cfg::icon_of(&inst.kind);
+            let icon = sys.map(|n| s.tray_system.get(n).cloned().unwrap_or_default());
+            if icon.as_ref().is_some_and(|c| !c.show) {
+                continue;
+            }
+            let mine;
+            let inst = match &icon {
+                Some(c) => {
+                    mine = WidgetInstance { opts: c.opts.clone(), ..inst.clone() };
+                    &mine
+                }
+                None => inst,
+            };
             let at = old.iter().position(|e| e.as_ref().is_some_and(|e| e.id == inst.id));
             let prev = at.and_then(|i| old[i].take());
             let fresh = prev.is_none();
@@ -345,10 +409,15 @@ impl Registry {
             let Some(mut w) = prev.map(|e| e.w).or_else(|| create(inst)) else { continue };
             w.configure(inst, s);
             if fresh {
-                w.seen(self.seen != Some(false)); // a new one learns where things stand
+                // A new one learns where things stand. A tray icon's widget is never seen: its card
+                // is the tray's picture, it only reads for its panel.
+                w.seen(sys.is_none() && self.seen != Some(false));
             }
-            let pop = inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false);
-            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, warned, w };
+            let pop = match &icon {
+                Some(c) => c.hover == "panel",
+                None => inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false),
+            };
+            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, sys, warned, w };
             match at {
                 Some(i) => kept.push((i, e)),
                 None => add.push(e),
@@ -357,7 +426,7 @@ impl Registry {
         kept.sort_by_key(|(i, _)| *i);
         self.list = kept.into_iter().map(|(_, e)| e).chain(add).collect();
         self.sync_hosted(s);
-        let rows: Vec<WData> = self.list.iter().map(|e| WData { kind: e.kind.clone(), ..e.w.view() }).collect();
+        let rows: Vec<WData> = self.list.iter().map(|e| self.row(e)).collect();
         if self.list.iter().map(|e| &e.id).eq(before.iter()) {
             for (i, r) in rows.into_iter().enumerate() {
                 self.data.set_row_data(i, r); // same elements: moved ones glide
@@ -368,17 +437,17 @@ impl Registry {
         self.relay();
     }
 
-    /// The tray icons' popovers the settings ask for (shown icons with `hover: "panel"`), kept
-    /// alive across changes like the cards. Nothing shows their card: they start unseen and read
-    /// what they need when their icon is hovered (`input`).
+    /// The tray icons' popovers the settings ask for (shown icons in the tray with `hover: "panel"`;
+    /// one taken out has its card's), kept alive across changes like the cards. Nothing shows their
+    /// card: they start unseen and read what they need when their icon is hovered (`input`).
     fn sync_hosted(&mut self, s: &Settings) {
         let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.hosted).into_iter().map(Some).collect();
         for &(name, kind) in HOSTED {
             let c = s.tray_system.get(name).cloned().unwrap_or_default();
-            if !c.show || c.hover != "panel" {
+            if !c.show || c.hover != "panel" || s.taken_out(name).is_some() {
                 continue;
             }
-            let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.pop };
+            let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.opts };
             let prev = old.iter_mut().find(|e| e.as_ref().is_some_and(|e| e.id == inst.id)).and_then(Option::take);
             let fresh = prev.is_none();
             let Some(mut w) = prev.map(|e| e.w).or_else(|| create(&inst)) else { continue };
@@ -386,8 +455,51 @@ impl Registry {
             if fresh {
                 w.seen(false);
             }
-            self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, warned: false, w });
+            self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, sys: Some(name), warned: false, w });
         }
+    }
+
+    /// Card `e`'s row: its view, or for a tray icon taken out, the icon as the tray draws it.
+    fn row(&self, e: &Entry) -> WData {
+        match e.sys {
+            Some(n) => self.glyph(n, &e.kind),
+            None => WData { kind: e.kind.clone(), ..e.w.view() },
+        }
+    }
+
+    /// Tray icon `name`'s card (ui/widgets/sysicon.slint): its picture and text as the tray has them
+    /// (`set_glyphs`), in a slot as wide as the tray's. Nothing to show (w 0) until the tray has
+    /// it, or without a tray (--dev-overlay).
+    fn glyph(&self, name: &str, kind: &SharedString) -> WData {
+        let mut d = match self.glyphs.iter().find(|(n, _)| *n == name) {
+            Some((_, g)) => {
+                let mut d = data(g.w, &[g.label.as_str()], &[g.size, g.aspect, g.inside as u8 as f32, g.label_w, g.text_l, g.text_w, self.shape]);
+                d.img = g.img.clone();
+                d
+            }
+            None => data(0.0, &[], &[]),
+        };
+        d.kind = kind.clone();
+        d
+    }
+
+    /// The tray's pictures of its icons taken out onto the bar (tray.rs `take_glyphs`): their cards
+    /// redraw, and the docks lay them out again if a width changed.
+    pub fn set_glyphs(&mut self, g: Vec<(&'static str, TraySlot)>) {
+        self.glyphs = g;
+        for i in 0..self.list.len() {
+            if self.list[i].sys.is_some() {
+                let r = self.row(&self.list[i]);
+                self.data.set_row_data(i, r);
+            }
+        }
+        self.relay();
+    }
+
+    /// The tray icon card `slot` is, if it's one taken out onto the bar (its clicks, wheel and menu
+    /// are the tray's).
+    pub fn sys(&self, slot: usize) -> Option<&'static str> {
+        self.list.get(slot).and_then(|e| e.sys)
     }
 
     /// The slot of tray icon `name`'s popover (None: it has none, or it's off).
@@ -434,9 +546,9 @@ impl Registry {
     }
 
     /// Widget `i` changed: its row, the layout if its width changed, its open popover. (A hosted
-    /// one has no row: only its popover.)
+    /// one has no row, a tray icon taken out shows the tray's picture: only its popover.)
     fn refresh(&mut self, i: usize) {
-        if i < self.list.len() {
+        if i < self.list.len() && self.list[i].sys.is_none() {
             let e = &self.list[i];
             let v = WData { kind: e.kind.clone(), ..e.w.view() };
             let wide = self.lay.get(i).is_some_and(|l| l.w != v.w);
@@ -491,7 +603,8 @@ impl Registry {
     pub fn set_seen(&mut self, on: bool) {
         if self.seen != Some(on) {
             self.seen = Some(on);
-            for e in &mut self.list {
+            // A tray icon's widget is never seen (`sync`).
+            for e in self.list.iter_mut().filter(|e| e.sys.is_none()) {
                 e.w.seen(on);
             }
             if !on {
@@ -535,9 +648,9 @@ impl Registry {
             self.pending = None;
             self.close();
         }
-        // A hosted widget has no card to click: it only hears that its icon is hovered (a Move,
-        // once, when the pointer comes) and left (the Leave above).
-        let card = s < self.list.len() || matches!(ev, WIn::Move(..));
+        // A hosted widget has no card to click, a tray icon taken out has the tray's clicks: they only
+        // hear that the icon is hovered (a Move) and left (the Leave above).
+        let card = (s < self.list.len() && self.list[s].sys.is_none()) || matches!(ev, WIn::Move(..));
         if card && !matches!(ev, WIn::Leave) && self.ent_mut(s).w.input(ev) {
             self.refresh(s);
         }

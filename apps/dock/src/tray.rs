@@ -20,14 +20,22 @@
 //! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
 //!   Windows does with its own: the microphone muted (`Event::Sound`, through app.rs) and keep awake
 //!   (awake.rs). On the bar the first time they show; a click turns the state off.
+//! - Text with an icon (its options, `widgets::icon_look`): the battery's percentage on it or
+//!   beside it, or its time left; the volume beside it (`Event::Sound`); the connection's name.
+//! - Taken out of the tray (volume, network, battery: core's `TRAY_ICONS`, a widget instance holds
+//!   where it is): such an icon is made here like the others but kept apart (`out`): not in the
+//!   row nor the panel. Its picture and text go to its card (`take_glyphs`, through app.rs to
+//!   widgets/mod.rs), so it looks exactly as it would here; its tooltip, clicks and wheel are still
+//!   these (`out_hover`, `out_click`, `out_wheel`).
 //! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
 //! room next to these slots when merged.
 use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
+use crate::widgets::{HOSTED, IconLook, IconText, icon_look, text_w};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
-use lumbak_core::shell::sysicons;
+use lumbak_core::shell::sysicons::{self, Tint};
 use lumbak_core::sources::{battery, network, toggles};
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
@@ -118,7 +126,7 @@ const CHEV_ICON: f32 = 14.0;
 const PANEL_GAP: f32 = 6.0;
 const DRAG_PX: f32 = 6.0;
 const GHOST: f32 = 30.0;
-/// Between an icon and its text beside it (the battery's percentage).
+/// Between an icon and its text beside it (the battery's percentage, the volume, the network's name).
 const LABEL_GAP: f32 = 3.0;
 /// The text beside an icon of `icon` px: as tall as tray.slint draws it.
 fn label_px(icon: f32) -> f32 {
@@ -140,13 +148,17 @@ struct Item {
     px: Arc<Vec<u8>>,
     /// Width over height of the icon: 1, more for a wide one (the battery).
     aspect: f32,
-    /// Text drawn with the icon (the battery's percentage, setting `trayBattery`), and whether
-    /// on it or after it.
+    /// Text drawn with the icon (`label_of`), and whether on it or after it.
     label: String,
     inside: bool,
+    /// After it: the room it takes, gap included (0: none, or on it).
+    label_w: f32,
     /// On it: the body's left and width as fractions of the icon (`sysicons::inside_text`).
     text_box: (f32, f32),
 }
+
+/// An icon's text, whether it goes on it, and its box there (`Item`).
+type Label = (String, bool, (f32, f32));
 
 /// A slot of the bar row at its layout position. `m`: its row in the Slint model (pins in pin
 /// order, then the chevron), which stays put when the chevron moves so the slots glide.
@@ -260,14 +272,25 @@ pub struct Tray {
     /// When the network's details (name, signal, Internet) were last asked for (`read_net`).
     net_read: Option<Instant>,
     /// The network and battery icons made here, and the state each was drawn for (the battery:
-    /// percent, plugged, energy saver, `bat_mode`, `bat_color`; and its last reading, for the tooltip).
-    /// (The network: its kind and Wi-Fi signal bars.)
+    /// percent, plugged, energy saver, the percentage on it, its colours; and its last reading, for
+    /// the tooltip and its text). (The network: its kind and Wi-Fi signal bars.)
     net: Option<((sysicons::Net, Option<u8>), core::Rgba)>,
-    bat: Option<((u8, bool, bool, u8, u8), core::Rgba, sysicons::BatteryNow)>,
-    /// The battery icon's percentage (setting `trayBattery`): 0 none, 1 inside, 2 beside.
-    bat_mode: u8,
-    /// Its level's colour (setting `trayBatteryColor`, `sysicons::battery_icon`): 0 status, 1 by level, 2 white.
-    bat_color: u8,
+    bat: Option<((u8, bool, bool, bool, Tint), core::Rgba, sysicons::BatteryNow)>,
+    /// The volume, network and battery icons' look: what goes with them, the battery's colours,
+    /// the volume's wheel (their options, `widgets::icon_look`).
+    vol_look: IconLook,
+    net_look: IconLook,
+    bat_look: IconLook,
+    /// The default output's volume (%), from `Event::Sound`: the text beside the volume icon.
+    vol: Option<u8>,
+    /// Those of them taken out onto the bar (their `traySystem` names), and their items: made like
+    /// the others, in neither the row nor the panel.
+    outs: Vec<&'static str>,
+    out: Vec<Item>,
+    /// `out` changed since app.rs took their pictures (`take_glyphs`).
+    glyphs_new: bool,
+    /// The icon taken out under the pointer (`out_hover`).
+    out_hot: Option<&'static str>,
     /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
     qs_open: bool,
     /// The default microphone is muted (`Event::Sound`): its status icon shows meanwhile.
@@ -327,8 +350,14 @@ impl Tray {
             net: None,
             net_read: None,
             bat: None,
-            bat_mode: 0,
-            bat_color: 0,
+            vol_look: IconLook::default(),
+            net_look: IconLook::default(),
+            bat_look: IconLook::default(),
+            vol: None,
+            outs: Vec::new(),
+            out: Vec::new(),
+            glyphs_new: false,
+            out_hot: None,
             qs_open: false,
             mic_muted: false,
         };
@@ -362,23 +391,17 @@ impl Tray {
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
         self.sys = s.tray_system.clone();
-        // The muted-microphone icon follows Windows' sound notifications (`Event::Sound`, no polling).
-        if self.live && self.shown(MIC) {
+        let look = |n: &str| icon_look(n, &s.tray_system.get(n).map(|c| c.opts.clone()).unwrap_or_default());
+        let looks = (look("volume"), look("network"), look("power"));
+        let outs: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| s.taken_out(n).is_some()).collect();
+        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs;
+        (self.vol_look, self.net_look, self.bat_look) = looks;
+        self.outs = outs;
+        // The muted-microphone icon and the volume beside its icon follow Windows' sound
+        // notifications (`Event::Sound`, no polling).
+        if self.live && (self.shown(MIC) || self.vol_look.text != IconText::None) {
             volume::watch();
         }
-        let mode = match s.tray_battery.as_str() {
-            "inside" => 1,
-            "beside" => 2,
-            _ => 0,
-        };
-        let color = match s.tray_battery_color.as_str() {
-            "level" => 1,
-            "mono" => 2,
-            _ => 0,
-        };
-        let hide_changed = hide_changed || mode != self.bat_mode || color != self.bat_color;
-        self.bat_mode = mode;
-        self.bat_color = color;
         let look = Look::from(s);
         if look == self.look && !hide_changed {
             return;
@@ -386,6 +409,7 @@ impl Tray {
         self.look = look;
         self.close();
         self.items.clear(); // icons are resampled at the new sizes
+        self.out.clear();
         self.on_changed();
         self.build_row();
     }
@@ -399,6 +423,7 @@ impl Tray {
         self.chev = [chevron(false, k), chevron(true, k)];
         self.close();
         self.items.clear(); // icons are resampled for the new scale
+        self.out.clear();
         self.on_changed();
         self.build_row();
     }
@@ -417,17 +442,25 @@ impl Tray {
         let made = self.made(&raw);
         raw.extend(made);
         raw.retain(|r| self.shown(&r.id));
-        let same = raw.len() == self.items.len() && raw.iter().zip(&self.items).all(|(r, i)| r.key == i.key && r.id == i.id && Arc::ptr_eq(&r.icon.px, &i.px));
+        // Those taken out onto the bar last (a stable sort): they become `out`.
+        raw.sort_by_key(|r| self.is_out(&r.id));
+        let n_out = raw.iter().filter(|r| self.is_out(&r.id)).count();
+        let labels: Vec<Label> = raw.iter().map(|r| self.label_of(&r.id)).collect();
+        let same = n_out == self.out.len()
+            && raw.len() == self.items.len() + self.out.len()
+            && raw.iter().zip(&labels).zip(self.items.iter().chain(&self.out)).all(|((r, l), i)| r.key == i.key && r.id == i.id && Arc::ptr_eq(&r.icon.px, &i.px) && l.0 == i.label && l.1 == i.inside);
         if same {
-            for (r, i) in raw.into_iter().zip(&mut self.items) {
+            for (r, i) in raw.into_iter().zip(self.items.iter_mut().chain(self.out.iter_mut())) {
                 i.tip = r.tip; // a tooltip changed: nothing to redraw
             }
             return;
         }
-        let items: Vec<Item> = raw
+        let em = label_px(self.look.pin_icon);
+        let mut items: Vec<Item> = raw
             .into_iter()
-            .map(|r| {
-                let old = self.items.iter().find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
+            .zip(labels)
+            .map(|(r, (label, inside, text_box))| {
+                let old = self.items.iter().chain(&self.out).find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
                 // Drawn 1:1 at the sizes they are shown at (resample.rs), for `scale`.
                 let k = self.scale;
                 let (cpx, cw, ch) = centred(&r.icon);
@@ -439,17 +472,14 @@ impl Tray {
                     };
                     (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
-                let (label, inside, text_box) = match (&self.bat, self.bat_mode) {
-                    (Some((_, _, b)), m @ (1 | 2)) if r.key == POWER => {
-                        let t = sysicons::inside_text(b.plugged);
-                        (if m == 1 { b.pct.to_string() } else { format!("{}%", b.pct) }, m == 1, (t.0, t.2))
-                    }
-                    _ => (String::new(), false, (0.0, 0.0)),
-                };
-                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside, text_box }
+                // Measured as tray.slint draws it (`TrayGlyph`).
+                let label_w = if label.is_empty() || inside { 0.0 } else { LABEL_GAP + text_w(&label, em, 600) };
+                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside, label_w, text_box }
             })
             .collect();
+        self.out = items.split_off(items.len() - n_out);
         self.items = items;
+        self.glyphs_new = true;
         self.pin_status();
         self.build_row();
         self.refresh_panel();
@@ -466,9 +496,96 @@ impl Tray {
         }
     }
 
-    /// Whether the user keeps this one of Windows' icons in the tray.
+    /// Whether the user shows this one of Windows' icons (in the tray, or taken out).
     fn shown(&self, id: &str) -> bool {
         sys_name(id).is_none_or(|n| self.sys.get(n).is_none_or(|c| c.show))
+    }
+
+    /// One of Windows' icons taken out onto the bar: its card shows it, not the tray.
+    fn is_out(&self, id: &str) -> bool {
+        sys_name(id).is_some_and(|n| self.outs.contains(&n))
+    }
+
+    /// The text with icon `id`, as its options say: the battery's percentage on it or beside it, or
+    /// its time left (its percentage while plugged in); the volume beside it; the connection's name
+    /// ("Wi-Fi" / "Ethernet" until its details are read).
+    fn label_of(&self, id: &str) -> Label {
+        let none = (String::new(), false, (0.0, 0.0));
+        match System::of(id) {
+            Some(System::Power) => {
+                let Some((_, _, b)) = &self.bat else { return none };
+                let pct = || format!("{}%", b.pct);
+                match self.bat_look.text {
+                    IconText::Inside => {
+                        let t = sysicons::inside_text(b.plugged);
+                        (b.pct.to_string(), true, (t.0, t.2))
+                    }
+                    IconText::Beside => (pct(), false, (0.0, 0.0)),
+                    IconText::Time => (b.left.filter(|_| !b.plugged).map_or_else(pct, hours), false, (0.0, 0.0)),
+                    IconText::None => none,
+                }
+            }
+            Some(System::Volume) if self.vol_look.text != IconText::None => self.vol.map_or(none, |v| (format!("{v}%"), false, (0.0, 0.0))),
+            Some(System::Network) if self.net_look.text != IconText::None => {
+                use sysicons::Net;
+                let name = match self.net.as_ref().map_or(Net::Off, |((k, _), _)| *k) {
+                    Net::Off => (if self.es { "Sin conexión" } else { "Not connected" }).to_string(),
+                    k => NET_NOW.lock().unwrap().as_ref().filter(|d| d.kind == k && !d.name.is_empty()).map_or_else(|| (if k == Net::Wifi { "Wi-Fi" } else { "Ethernet" }).to_string(), |d| d.name.clone()),
+                };
+                (name, false, (0.0, 0.0))
+            }
+            _ => none,
+        }
+    }
+
+    /// The pictures of the icons taken out onto the bar, once, if they changed since the last call:
+    /// app.rs hands them to their cards (widgets/mod.rs `set_glyphs`). Each is its slot as the row
+    /// would draw it: the same picture, size and text, as wide.
+    pub fn take_glyphs(&mut self) -> Option<Vec<(&'static str, TraySlot)>> {
+        if !std::mem::take(&mut self.glyphs_new) {
+            return None;
+        }
+        Some(self.out.iter().filter_map(|it| Some((sys_name(&it.id)?, self.slot(it, self.slot_w(it))))).collect())
+    }
+
+    /// The pointer came onto an icon taken out onto the bar (its name, its card's box on screen,
+    /// its dock), or left it (None): its tooltip after a moment, as on the row, if it's set to
+    /// show one (its panel is the card's, widgets/mod.rs).
+    pub fn out_hover(&mut self, on: Option<(&'static str, RECT, TrayCtx)>) {
+        if on.map(|o| o.0) == self.out_hot {
+            return;
+        }
+        self.out_hot = on.map(|o| o.0);
+        self.forget_tip();
+        let Some((n, r, ctx)) = on else { return };
+        let tip = self.out.iter().find(|i| sys_name(&i.id) == Some(n)).map(|i| i.tip.clone()).filter(|t| !t.trim().is_empty());
+        if let (true, Some(text)) = (self.sys.get(n).is_some_and(|c| c.hover == "tip"), tip) {
+            self.tip_next = Some((text, r, ctx));
+            let f = self.flags.clone();
+            self.tip_t.start(TimerMode::SingleShot, Duration::from_millis(TIP_MS), move || f.tip.set(true));
+        }
+    }
+
+    /// A press on an icon taken out: as on the row (its tooltip goes; a click there closes
+    /// Windows' Quick Settings if it was open).
+    pub fn out_press(&mut self) {
+        self.forget_tip();
+        self.dismiss_menu();
+        self.qs_open = quick_settings_open();
+    }
+
+    /// A left click on an icon taken out: what the user set for it, as on the row.
+    pub fn out_click(&mut self, name: &str) {
+        if let Some(s) = System::named(name) {
+            self.system_click(s);
+        }
+    }
+
+    /// The wheel over an icon taken out, as on the row.
+    pub fn out_wheel(&self, name: &str, d: i32) {
+        if let Some(s) = System::named(name) {
+            self.wheel_sys(s, d);
+        }
     }
 
     /// Network and battery, which Explorer doesn't register on Windows 11; redrawn when their state changes.
@@ -489,14 +606,14 @@ impl Tray {
             }
         }
         if !has(POWER) {
-            let (mode, color) = (self.bat_mode, self.bat_color);
+            let (inside, tint) = (self.bat_look.text == IconText::Inside, self.bat_look.tint);
             let old = self.bat.take();
             self.bat = sysicons::battery().map(|b| {
                 // What the picture depends on (charging or full: the same bolt; the tooltip says which).
-                let key = (b.pct, b.plugged, b.saver, mode, color);
+                let key = (b.pct, b.plugged, b.saver, inside, tint);
                 match old {
                     Some((o, i, _)) if o == key => (o, i, b),
-                    _ => (key, sysicons::battery_icon(b.pct, b.plugged, b.saver, mode == 1, color), b),
+                    _ => (key, sysicons::battery_icon(b.pct, b.plugged, b.saver, inside, tint), b),
                 }
             });
             if let Some((_, icon, b)) = &self.bat {
@@ -514,9 +631,14 @@ impl Tray {
         out
     }
 
-    /// `Event::Sound`: whether the default microphone is muted now.
-    pub fn mic_changed(&mut self, muted: bool) {
-        if muted != self.mic_muted {
+    /// `Event::Sound`: whether the default microphone is muted now (its status icon), and the
+    /// volume (beside its icon, if asked).
+    pub fn sound_changed(&mut self, n: &volume::Sound) {
+        let muted = n.mic_muted == Some(true);
+        let vol = Some((n.volume * 100.0).round().clamp(0.0, 100.0) as u8);
+        let label = self.vol_look.text != IconText::None && vol != self.vol;
+        self.vol = vol;
+        if muted != self.mic_muted || label {
             self.mic_muted = muted;
             self.on_changed();
         }
@@ -704,12 +826,7 @@ impl Tray {
         let mut x = 0.0;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
-            let w = if m == np {
-                self.look.chev_w
-            } else {
-                let it = &self.items[self.pinned[m]];
-                self.look.pin_w + (it.aspect - 1.0) * self.look.pin_icon + self.label_w(it)
-            };
+            let w = if m == np { self.look.chev_w } else { self.slot_w(&self.items[self.pinned[m]]) };
             self.row.push(Slot { m, x, w });
             x += w + self.look.slot_gap;
         }
@@ -717,14 +834,29 @@ impl Tray {
         self.sync_slots();
     }
 
-    /// Room the text after an icon takes on the bar (logical px; 0: none or on the icon). Estimated
-    /// from Segoe UI's semibold advances (digits 0.56 em, "%" 0.84 em): Rust lays the row out.
-    fn label_w(&self, it: &Item) -> f32 {
-        if it.label.is_empty() || it.inside {
-            return 0.0;
+    /// An icon's slot on the bar: its button, wider for a wide icon, plus its text after it.
+    fn slot_w(&self, it: &Item) -> f32 {
+        self.look.pin_w + (it.aspect - 1.0) * self.look.pin_icon + it.label_w
+    }
+
+    /// Icon `it` as a slot of the row, `w` wide (its x is the caller's).
+    fn slot(&self, it: &Item, w: f32) -> TraySlot {
+        TraySlot {
+            img: it.pin.clone(),
+            alt: Image::default(),
+            x: 0.0,
+            w,
+            size: self.look.pin_icon,
+            aspect: it.aspect,
+            mono: false,
+            ghost: false,
+            active: false,
+            label: it.label.as_str().into(),
+            inside: it.inside,
+            label_w: it.label_w,
+            text_l: it.text_box.0,
+            text_w: it.text_box.1,
         }
-        let em = label_px(self.look.pin_icon);
-        LABEL_GAP + it.label.chars().map(|c| if c.is_ascii_digit() { 0.56 } else { 0.84 }).sum::<f32>() * em
     }
 
     fn sync_slots(&self) {
@@ -739,22 +871,7 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot {
-                            img: it.pin.clone(),
-                            alt: Image::default(),
-                            x: s.x,
-                            w: s.w,
-                            size: self.look.pin_icon,
-                            aspect: it.aspect,
-                            mono: false,
-                            ghost: dragged == Some(it.id.as_str()),
-                            active: false,
-                            label: it.label.as_str().into(),
-                            inside: it.inside,
-                            label_w: self.label_w(it),
-                            text_l: it.text_box.0,
-                            text_w: it.text_box.1,
-                        }
+                        TraySlot { x: s.x, ghost: dragged == Some(it.id.as_str()), ..self.slot(it, s.w) }
                     }
                     None => TraySlot {
                         img: self.chev[0].clone(),
@@ -844,7 +961,7 @@ impl Tray {
             TrayWhat::Up(_) => {}
             TrayWhat::Wheel(d) => {
                 if let Some(&i) = m.and_then(|m| self.pinned.get(m)) {
-                    wheel(&self.items[i].id, d);
+                    self.wheel(&self.items[i].id, d);
                 }
             }
         }
@@ -914,8 +1031,8 @@ impl Tray {
                 }
             }
             Msg::Wheel(d, x, y) => {
-                if let Some(id) = cell(x, y, p.list.len()).map(|i| &p.list[i]) {
-                    wheel(id, d);
+                if let Some(id) = cell(x, y, p.list.len()).map(|i| p.list[i].clone()) {
+                    self.wheel(&id, d);
                 }
             }
             _ => {}
@@ -1395,6 +1512,11 @@ impl System {
         "ms-controlcenter:"
     }
 
+    /// By its name in the settings.
+    pub fn named(n: &str) -> Option<System> {
+        [System::Volume, System::Network, System::Power, System::Mic, System::Awake].into_iter().find(|s| s.name() == n)
+    }
+
     /// The name in the settings (`traySystem`, Settings' Tray page).
     pub fn name(self) -> &'static str {
         match self {
@@ -1416,16 +1538,21 @@ impl System {
     }
 }
 
-/// Per wheel notch, like the sound widget's default.
-const VOLUME_STEP: f32 = 0.04;
+impl Tray {
+    /// Icons never get the wheel (Explorer does it for the taskbar): over the volume one (in the
+    /// tray or taken out), move the default output's volume by its step (its options' `wheel`,
+    /// `wheelStep`). Off the UI thread (COM).
+    fn wheel(&self, id: &str, d: i32) {
+        if let Some(s) = System::of(id) {
+            self.wheel_sys(s, d);
+        }
+    }
 
-/// Icons never get the wheel (Explorer does it for the taskbar): over the volume one, move the
-/// default output volume. Off the UI thread (COM).
-fn wheel(id: &str, d: i32) {
-    if d != 0 && System::of(id) == Some(System::Volume) {
+    fn wheel_sys(&self, s: System, d: i32) {
+        let Some(step) = self.vol_look.wheel.filter(|_| d != 0 && s == System::Volume) else { return };
         std::thread::spawn(move || {
-            if let Some(s) = volume::sound_state(false) {
-                volume::sound_set(volume::Target::Output, None, Some(s.volume + VOLUME_STEP * d.signum() as f32), None);
+            if let Some(v) = volume::sound_state(false) {
+                volume::sound_set(volume::Target::Output, None, Some(v.volume + step * d.signum() as f32), None);
             }
         });
     }

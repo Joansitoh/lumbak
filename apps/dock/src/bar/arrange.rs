@@ -2,17 +2,18 @@
 //! hit-test the drags (bar/dock/arrange.rs); this file holds what a drop changes in the settings
 //! ([`Change`], the same edits as Settings' Widgets page and the widget menu's group items:
 //! src/lib/widgets/index.ts `joinCard` / `moveBubble`), and the app-wide mode: whether it's on (the
-//! bar's menu names its item after it), Esc and a click outside lumbak ending it.
+//! bar's menu names its item after it), Esc and a click outside lumbak ending it, Ctrl previewing.
 //!
-//! Esc and outside clicks: the docks never take the focus, so while arranging a low-level keyboard
-//! hook takes Esc (it doesn't reach the app in front meanwhile) and a low-level mouse hook notes
-//! every press; both only flag and wake the loop, app.rs decides. Installed only while arranging.
+//! Esc, Ctrl and outside clicks: the docks never take the focus, so while arranging a low-level
+//! keyboard hook takes Esc (it doesn't reach the app in front meanwhile) and notes whether Ctrl is
+//! held (passed on: other apps still get it), and a low-level mouse hook notes every press; they
+//! only flag and wake the loop, app.rs decides. Installed only while arranging.
 use crate::widgets::card_key;
 use lumbak_core::settings::{self as cfg, Place, Settings};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_RCONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_UP, MSLLHOOKSTRUCT, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowsHookExW, SystemParametersInfoW,
     UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WindowFromPoint,
@@ -36,7 +37,7 @@ pub enum Dest {
     Card(String),
     /// Inside the bar, after the apps.
     Dock,
-    /// Next to the tray.
+    /// Next to the tray (one of Windows' tray icons taken out onto the bar: back in the tray).
     Tray,
     /// A bubble of its own; the whole bubble order with it ("w:<id>") in its new place.
     Own(Vec<String>),
@@ -48,6 +49,9 @@ pub enum Change {
     /// The bubbles in this order (every key the bar shows, as `moveBubble` saves it).
     Order(Vec<String>),
     Widget { id: String, to: Dest, at: Pos },
+    /// A spread-out bar's main bar to its left edge, the centre or its right edge ("left" |
+    /// "center" | "right": `align`, Windows' taskbar alignment); the other bubbles stay put.
+    Align(String),
 }
 
 /// A fresh group name (index.ts `joinCard`: "g" + the time; any unused name does).
@@ -67,11 +71,18 @@ impl Change {
     pub fn apply(&self, s: &mut Settings) {
         match self {
             Change::Order(o) => s.bubble_order = o.clone(),
+            Change::Align(a) => s.align = a.clone(),
             Change::Widget { id, to, at } => {
                 let Some(wi) = s.widgets.iter().position(|w| w.id == *id) else { return };
                 match to {
                     Dest::Here => {}
                     Dest::Dock | Dest::Tray => {
+                        // One of Windows' tray icons taken out onto the bar, dropped by the tray: back in it.
+                        if *to == Dest::Tray
+                            && let Some(n) = cfg::icon_of(&s.widgets[wi].kind)
+                        {
+                            return cfg::put_back(s, n);
+                        }
                         let w = &mut s.widgets[wi];
                         (w.place, w.group) = (if *to == Dest::Dock { Place::Dock } else { Place::Tray }, None);
                     }
@@ -146,6 +157,8 @@ static ESC: AtomicBool = AtomicBool::new(false);
 static CLICKED: AtomicBool = AtomicBool::new(false);
 static CLICK_X: AtomicI32 = AtomicI32::new(0);
 static CLICK_Y: AtomicI32 = AtomicI32::new(0);
+/// The Ctrl keys held: 1 the left one, 2 the right one.
+static CTRL: AtomicU32 = AtomicU32::new(0);
 static KHOOK: AtomicIsize = AtomicIsize::new(0);
 static MHOOK: AtomicIsize = AtomicIsize::new(0);
 
@@ -156,12 +169,28 @@ pub fn active() -> bool {
 
 unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
+    let up = k.flags.0 & LLKHF_UP.0 != 0;
     if code >= 0 && k.vkCode == VK_ESCAPE.0 as u32 && KEYS.load(Ordering::Relaxed) {
-        if k.flags.0 & LLKHF_UP.0 == 0 {
+        if !up {
             ESC.store(true, Ordering::Release);
             _ = slint::invoke_from_event_loop(|| {}); // wake the loop
         }
         return LRESULT(1);
+    }
+    // Ctrl held previews the bar: noted (the loop woken when it starts or stops), never taken.
+    let bit = if k.vkCode == VK_RCONTROL.0 as u32 {
+        2
+    } else if k.vkCode == VK_LCONTROL.0 as u32 || k.vkCode == VK_CONTROL.0 as u32 {
+        1
+    } else {
+        0
+    };
+    if code >= 0 && bit != 0 && ACTIVE.load(Ordering::Relaxed) {
+        let was = if up { CTRL.fetch_and(!bit, Ordering::AcqRel) } else { CTRL.fetch_or(bit, Ordering::AcqRel) };
+        let now = if up { was & !bit } else { was | bit };
+        if (was != 0) != (now != 0) {
+            _ = slint::invoke_from_event_loop(|| {});
+        }
     }
     unsafe { CallNextHookEx(None, code, wp, lp) }
 }
@@ -198,6 +227,7 @@ pub fn set_active(on: bool) {
     KEYS.store(on, Ordering::Relaxed);
     ESC.store(false, Ordering::Relaxed);
     CLICKED.store(false, Ordering::Relaxed);
+    CTRL.store(0, Ordering::Relaxed);
     let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
     hook(&KHOOK, on, || unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0) });
     hook(&MHOOK, on, || unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), Some(inst.into()), 0) });
@@ -211,6 +241,11 @@ pub fn set_keys(on: bool) {
 /// Esc was pressed since the last call.
 pub fn take_escape() -> bool {
     ESC.swap(false, Ordering::Acquire)
+}
+
+/// Ctrl is held (arranging: the bar previews meanwhile, like holding the Preview pill).
+pub fn ctrl() -> bool {
+    CTRL.load(Ordering::Acquire) != 0
 }
 
 /// The window under the last press anywhere since the last call (app.rs: not lumbak's ends it).
@@ -241,6 +276,13 @@ mod tests {
         let mut s = base.clone();
         Change::Order(vec!["w:c".into(), "main".into(), "g:g".into()]).apply(&mut s);
         assert_eq!(s.bubble_order.join(" "), "w:c main g:g");
+        // A spread-out bar's main bar to an edge: only the alignment changes (the order keeps
+        // which bubbles sit at which edge).
+        let mut s = base.clone();
+        Change::Align("left".into()).apply(&mut s);
+        assert_eq!(s, Settings { align: "left".into(), ..base.clone() });
+        Change::Align("center".into()).apply(&mut s);
+        assert_eq!(s, base);
         // Within its card: only the list order changes.
         let mut s = base.clone();
         Change::Widget { id: "b".into(), to: Dest::Here, at: Pos::Before("a".into()) }.apply(&mut s);
@@ -270,6 +312,17 @@ mod tests {
         // A widget that's gone changes nothing.
         let mut s = base.clone();
         Change::Widget { id: "x".into(), to: Dest::Dock, at: Pos::End }.apply(&mut s);
+        assert_eq!(s, base);
+        // A tray icon taken out (a battery "widget"): moved like a widget; dropped by the tray, it's
+        // back in the tray, its bubble gone.
+        let mut s = base.clone();
+        s.widgets.push(WidgetInstance { id: "bat".into(), kind: "battery".into(), place: Place::Bubble, group: None, opts: Default::default() });
+        s.bubble_order.insert(3, "w:bat".into());
+        let out = s.clone();
+        Change::Widget { id: "bat".into(), to: Dest::Card("w:c".into()), at: Pos::After("c".into()) }.apply(&mut s);
+        assert!(s.widgets.iter().any(|w| w.id == "bat" && w.place == Place::Bubble && w.group.is_some()));
+        let mut s = out.clone();
+        Change::Widget { id: "bat".into(), to: Dest::Tray, at: Pos::End }.apply(&mut s);
         assert_eq!(s, base);
     }
 }

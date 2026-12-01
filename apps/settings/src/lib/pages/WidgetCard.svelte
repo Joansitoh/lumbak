@@ -1,11 +1,13 @@
 <script lang="ts">
-  // A widget in the list: drag handle, name, live preview; clicking it opens its editor.
+  // A widget in the list: drag handle, name, live preview; clicking it opens its editor. One of
+  // Windows' tray icons taken out onto the bar shows as the dock draws it, with the icon's options.
   import { t } from "$lib/i18n.svelte";
+  import { iconOf } from "$lib/settings";
   import { widgetDef, widgetError } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
-  import { trayIcon } from "./state.svelte";
+  import { cfg, trayIcon } from "./state.svelte";
   import WidgetSafe from "./WidgetSafe.svelte";
 
   let {
@@ -29,6 +31,13 @@
   // Its type didn't load, or its options didn't migrate: listed all the same, with the error (the
   // editor shows it and can remove it), never left out.
   const err = $derived(widgetError(w));
+  // A tray icon's options are its `traySystem` entry's (brought up to date as the dock reads them).
+  const sys = $derived(iconOf(w.type));
+  const opts = $derived.by(() => {
+    if (!sys || !def) return w.opts;
+    const o = cfg.traySystem[sys]?.opts ?? {};
+    return def.migrate ? def.migrate(o) : { ...def.defaults(), ...o };
+  });
   const PREVIEW_ICON = 26;
   const WARN = `<svg viewBox="0 0 24 24" fill="none" stroke="#e5534b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>`;
 </script>
@@ -54,7 +63,9 @@
       <span class="icon">{@html def && !err ? def.icon : WARN}</span>
       <span class="text">
         <b>{def ? t(def.nameKey) : w.type}</b>
-        <small class:bad={err} title={err}>{err || !def ? t("app.widgets.failed") : t(def.descKey)}</small>
+        <small class:bad={err} title={err}>
+          {err || !def ? t("app.widgets.failed") : !sys ? t(def.descKey) : cfg.traySystem[sys]?.show === false ? t("app.tray.hidden") : t("app.widgets.trayIcon")}
+        </small>
       </span>
     </button>
 
@@ -63,7 +74,7 @@
       <div class="preview" style:--i="{PREVIEW_ICON}px">
         <Fit>
           <WidgetSafe compact name={def.type} icon={def.icon}>
-            <def.View opts={w.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} trayIcon={trayIcon()} />
+            <def.View {opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 12} trayIcon={trayIcon()} />
           </WidgetSafe>
         </Fit>
       </div>

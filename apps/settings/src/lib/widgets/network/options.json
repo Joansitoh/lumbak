@@ -1,6 +1,5 @@
 {
-  "text": { "type": "enum", "default": "name", "values": ["name", "speed", "none"] },
-  "click": { "type": "enum", "default": "flyout", "values": ["flyout", "networks", "settings", "none"] },
+  "text": { "type": "enum", "default": "none", "values": ["none", "name"] },
   "hover": {
     "type": "object",
     "fields": {

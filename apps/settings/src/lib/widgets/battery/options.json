@@ -1,9 +1,8 @@
 {
-  "text": { "type": "enum", "default": "pct", "values": ["pct", "time", "none"] },
-  "click": { "type": "enum", "default": "flyout", "values": ["flyout", "settings", "mode", "none"] },
-  "colors": { "type": "enum", "default": "status", "values": ["status", "mono"] },
-  "warn": { "type": "number", "default": 30, "min": 10, "max": 60, "int": true, "step": 5, "unit": "%" },
-  "crit": { "type": "number", "default": 15, "min": 5, "max": 40, "int": true, "step": 5, "unit": "%" },
+  "text": { "type": "enum", "default": "none", "values": ["none", "inside", "beside", "time"] },
+  "colors": { "type": "enum", "default": "auto", "values": ["auto", "level", "mono"] },
+  "warn": { "type": "number", "default": 50, "min": 10, "max": 60, "int": true, "step": 5, "unit": "%" },
+  "crit": { "type": "number", "default": 20, "min": 5, "max": 40, "int": true, "step": 5, "unit": "%" },
   "hover": {
     "type": "object",
     "fields": {

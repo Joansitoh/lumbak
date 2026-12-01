@@ -55,6 +55,9 @@ const WPAD: f32 = 4.0;
 const TRAY_WGAP: f32 = 2.0;
 const TRAY_WPAD: f32 = 6.0;
 const WSEP: f32 = GAP + 13.0 + GAP;
+/// Arranging the bar: room at a widget's left for its grip (arrange.slint draws it there, where a
+/// bubble's sits in its padding: its content starts as far in as a bubble's).
+const GRIP_ROOM: f32 = PAD - WPAD;
 
 /// Space between the last app tile and the tray row.
 const TRAY_GAP: f32 = 10.0;
@@ -231,6 +234,19 @@ pub struct Dock {
     whov: Option<usize>,
     /// Arranging the bar (arrange.rs): the pointer only arranges meanwhile.
     arr: Option<arrange::Arr>,
+    /// Room at the left of each widget for its grip while arranging (`GRIP_ROOM`; 0: none).
+    grip_room: f32,
+    /// Spread: the main bar centred (0) or next to the bubbles at its left / right edge (-1 / 1), from `align`.
+    main_at: i32,
+}
+
+/// Spread: where `align` puts the main bar (`place`'s `side`).
+fn main_side(align: &str) -> i32 {
+    match align {
+        "left" => -1,
+        "right" => 1,
+        _ => 0,
+    }
 }
 
 impl Dock {
@@ -310,6 +326,8 @@ impl Dock {
             wseps: Rc::new(VecModel::default()),
             whov: None,
             arr: None,
+            grip_room: 0.0,
+            main_at: 0,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.ui.set_wpos(d.wpos.clone().into());
@@ -361,6 +379,7 @@ impl Dock {
         let bubbles = s.floating && !s.full_width;
         self.shape = if !bubbles { Shape::Full } else if s.spread { Shape::Spread } else { Shape::Pill };
         self.left = !bubbles && s.align == "left";
+        self.main_at = main_side(&s.align);
         self.saved_order = s.bubble_order.clone();
         self.split = (s.split_start && bubbles, s.split_tray && bubbles);
         self.glass = s.glass.clone();
@@ -470,15 +489,19 @@ impl Dock {
         let in_row = n - start_split as usize;
         // Content of the main row: Start (unless split), separator, apps.
         let tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - PAD).max(0.0) };
-        // Widget boxes; an empty widget (width 0) takes no room and gets no separator.
         let wl = std::mem::take(&mut self.wl);
-        let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD } else { 0.0 };
         // Attached or full width: bubble widgets join the bar like dock widgets (no room for bubbles).
         let merge = self.shape == Shape::Full;
         // In the settings' order (`rank`), not the registry's: sorted once, filtered per place.
         let mut ranked: Vec<(usize, &WLay)> = wl.iter().enumerate().filter(|(_, l)| l.w > 0.0).collect();
         ranked.sort_by_key(|(_, l)| l.rank);
         let shown = |p: Place| ranked.iter().copied().filter(move |(_, l)| (if merge && l.place == Place::Bubble { Place::Dock } else { l.place }) == p);
+        // Arranging: room for the grip at a widget's left (inside its box, so a press there picks it
+        // up), but not for one alone in its card: the card's grip moves it (arrange.rs `lone`).
+        let lone = |l: &WLay| !merge && l.place == Place::Bubble && shown(Place::Bubble).filter(|(_, x)| x.card == l.card).count() == 1;
+        let room = |l: &WLay| if self.grip_room > 0.0 && !lone(l) { self.grip_room } else { 0.0 };
+        // Widget boxes; an empty widget (width 0) takes no room and gets no separator.
+        let bw = |l: &WLay| if l.w > 0.0 { room(l) + l.w + 2.0 * WPAD } else { 0.0 };
         let dock_w: f32 = shown(Place::Dock).map(|(_, l)| WSEP + bw(l)).sum();
         // The tray row: its slots, then the tray widgets (the clock).
         // TRAY_WPAD only once, after the last widget (the room before the bubble's edge).
@@ -535,7 +558,7 @@ impl Dock {
         }
         let names: Vec<&str> = keys.iter().map(|k| k.0).collect();
         let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &names).into_iter().map(|i| (keys[i].1, keys[i].2)).collect();
-        let mut to = place(self.win_w, self.shape, &items);
+        let mut to = place(self.win_w, self.shape, self.main_at, &items);
         if !self.floating {
             to = vec![Placed { seg: Seg::Main, x: 0.0, w: self.win_w }]; // the only bubble, edge to edge
         }
@@ -656,7 +679,7 @@ impl Dock {
                 at += bw(l);
             }
         }
-        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
+        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + room(l) + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
         if !self.wpos.iter().eq(wpos.iter().cloned()) {
             self.wpos.set_vec(wpos);
         }

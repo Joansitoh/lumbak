@@ -5,7 +5,8 @@
 //! Where each feature plugs in (each keeps to its own module):
 //! - apps/ ........... `Event::Windows` / `Foreground`, `Action::Click`
 //! - bar/magnify.rs, bar/glass.rs ... `Dock::step`, `Event::Wallpaper`, `glass::colors`
-//! - tray.rs ......... `Event::Tray`, `Event::Sound` (the muted-microphone icon)
+//! - tray.rs ......... `Event::Tray`, `Event::Sound` (the muted-microphone icon, the volume beside
+//!   its icon); its icons taken out onto the bar are widget cards it draws (`sync_tray`)
 //! - awake.rs ........ the bar menu's `Cmd::Switch`, the tray's clicks
 //! - widgets/ ........ every event goes through `widgets.on_event`; `Settings::widgets`
 //! - popups/ ......... `Action::Menu`, `Action::Hover`, `Action::Start`
@@ -161,6 +162,10 @@ impl App {
                 self.apps.set_icon_px(icon_px(&self.settings, scale));
                 self.widgets.sync(&self.settings);
                 self.tray.set_style(&self.settings);
+                // Icons taken out or back: their cards get the tray's pictures before the layout.
+                if let Some(g) = self.tray.take_glyphs() {
+                    self.widgets.set_glyphs(g);
+                }
                 for d in &mut self.docks {
                     d.configure(&self.settings);
                     d.set_tiles(&self.apps);
@@ -174,9 +179,9 @@ impl App {
                 self.tray.on_changed();
                 self.sync_tray();
             }
-            // The muted-microphone status icon.
+            // The muted-microphone status icon, the volume beside its icon.
             Event::Sound(n) => {
-                self.tray.mic_changed(n.mic_muted == Some(true));
+                self.tray.sound_changed(&n);
                 self.sync_tray();
             }
             Event::Taskband => {
@@ -235,7 +240,7 @@ impl App {
                 // The hidden-icons panel.
                 if let Some(s) = self.tray.panel_msg(m) {
                     if let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) {
-                        self.system_menu(s, at);
+                        self.system_menu(s, at, false);
                     }
                 }
                 self.sync_tray();
@@ -335,17 +340,34 @@ impl App {
                             self.widgets.input(d.hwnd(), Some(slot), None, WIn::Down(Button::Left, -1.0, -1.0)); // a click closes it
                         }
                         if let Some(s) = menu {
-                            self.system_menu(s, at);
+                            self.system_menu(s, at, false);
                         }
                     }
                     Some(Action::Widget(slot, ev)) => {
                         let a = slot.and_then(|s| d.widget_anchor(s));
                         self.widgets.input(d.hwnd(), slot, a, ev);
-                        // A right click: the widget's menu.
-                        if let (WIn::Up(Button::Right, ..), Some(id)) = (ev, slot.and_then(|s| self.widgets.id(s))) {
-                            let items = menu::widget_items(crate::lang::is_es(&self.settings.lang), &self.settings, id);
-                            self.preview.hide();
-                            self.menu.show(items, at, &self.settings);
+                        // A tray icon taken out onto the bar: its tooltip, clicks, wheel and menu are
+                        // the tray's, as on the row (its panel is the card's, above).
+                        let sys = slot.and_then(|s| self.widgets.sys(s));
+                        self.tray.out_hover(sys.zip(a).map(|(n, a)| (n, a.card, d.tray_ctx())));
+                        match (ev, sys) {
+                            (WIn::Down(Button::Left, ..), Some(_)) => self.tray.out_press(),
+                            (WIn::Up(Button::Left, ..), Some(n)) => self.tray.out_click(n),
+                            (WIn::Wheel(z, ..), Some(n)) => self.tray.out_wheel(n, z),
+                            (WIn::Up(Button::Right, ..), Some(n)) => {
+                                if let Some(s) = tray::System::named(n) {
+                                    self.system_menu(s, at, true);
+                                }
+                            }
+                            // A right click: the widget's menu.
+                            (WIn::Up(Button::Right, ..), None) => {
+                                if let Some(id) = slot.and_then(|s| self.widgets.id(s)) {
+                                    let items = menu::widget_items(crate::lang::is_es(&self.settings.lang), &self.settings, id);
+                                    self.preview.hide();
+                                    self.menu.show(items, at, &self.settings);
+                                }
+                            }
+                            _ => {}
                         }
                     }
                     // Arranging the bar: done, or a drop to save (the docks lay it out from `Event::Settings`).
@@ -369,6 +391,7 @@ impl App {
             self.close_popups();
             self.widgets.close();
             self.tray.close();
+            self.tray.out_hover(None);
         }
         self.arranging = on;
         crate::bar::arrange::set_active(on);
@@ -383,10 +406,15 @@ impl App {
         }
     }
 
-    /// Arranging: Esc or a press outside lumbak ends it (bar/arrange.rs' hooks flag them).
+    /// Arranging: Esc or a press outside lumbak ends it, Ctrl held previews (bar/arrange.rs' hooks
+    /// flag them).
     fn arrange_poll(&mut self) {
         if !self.arranging {
             return;
+        }
+        let ctrl = crate::bar::arrange::ctrl();
+        for d in &mut self.docks {
+            d.arrange_ctrl(ctrl);
         }
         crate::bar::arrange::set_keys(!self.menu.is_open()); // with a menu up, Esc is the menu's
         let outside = crate::bar::arrange::take_click().is_some_and(|h| !self.docks.iter().any(|d| d.hwnd() == h) && !self.menu.owns(h));
@@ -395,12 +423,17 @@ impl App {
         }
     }
 
-    /// The tray row's width changed: every dock makes room for it.
+    /// The tray row's width changed: every dock makes room for it. Its icons taken out onto the
+    /// bar changed: their cards redraw (and the docks lay them out again if a width changed).
     fn sync_tray(&mut self) {
         if let Some(w) = self.tray.take_width() {
             for d in &mut self.docks {
                 d.set_tray_width(w);
             }
+        }
+        if let Some(g) = self.tray.take_glyphs() {
+            self.widgets.set_glyphs(g);
+            self.sync_widgets();
         }
     }
 
@@ -455,10 +488,10 @@ impl App {
         self.docks.iter().find(inside).or(self.docks.first())
     }
 
-    /// The menu of one of Explorer's tray icons (tray.rs `System`).
-    fn system_menu(&mut self, s: crate::tray::System, at: menu::At) {
+    /// The menu of one of Explorer's tray icons (tray.rs `System`); `out`: it's taken out onto the bar.
+    fn system_menu(&mut self, s: crate::tray::System, at: menu::At, out: bool) {
         self.preview.hide();
-        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s), at, &self.settings);
+        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out), at, &self.settings);
     }
 
     /// The context menu, the previews and the peek, and our Start menu.
@@ -563,7 +596,7 @@ pub fn run(mut app: App) {
         if crate::keyhook::take() && app.settings.start_menu != "windows" {
             app.start_key();
         }
-        app.arrange_poll(); // Esc / a press outside while arranging the bar
+        app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
         if app.apps.take_icons() {
             app.refresh_tiles(); // icons the worker finished
         }

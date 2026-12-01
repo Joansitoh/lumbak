@@ -1,19 +1,28 @@
 //! Arranging the bar on the bar itself: a dock's side of it (the mode, the changes it saves and the
 //! hooks that end it are bar/arrange.rs'; app.rs starts and ends it on every dock).
 //!
-//! Every bubble and widget that can move gets a grip (ui/bar/arrange.slint). Drag a bubble to
-//! reorder the bubbles; a widget to reorder it within its card / the bar / the tray, onto another
-//! card or part of the bar (they share it), or into a gap between bubbles (a bubble of its own). A
-//! widget alone in its card moves with its card, and can join others the same way. Meanwhile the
+//! Every bubble and widget that can move gets a grip at its left (ui/bar/arrange.slint): in a
+//! bubble's padding, in room the layout makes at a widget's left meanwhile (dock.rs `GRIP_ROOM`).
+//! Drag a bubble to reorder the bubbles; a widget to reorder it within its card / the bar / the
+//! tray, onto another card or part of the bar (they share it), or into a gap between bubbles (a
+//! bubble of its own). A widget alone in its card moves with its card, and can join others the same
+//! way. Windows' tray icons taken out onto the bar (volume, network, battery) are widgets here;
+//! dropped onto the tray they go back in it (bar/arrange.rs `Dest::Tray`). The icons in the tray
+//! have no grip: "Sacar de la bandeja" in their menu takes one out. On a spread-out bar the main bar goes to whichever of its three places (left edge, centre,
+//! right edge: `align`) is nearest to where it's held; the other bubbles stay put. Meanwhile the
 //! pointer only arranges: no popovers, clicks, magnifier or previews.
 //!
 //! The drop is decided on a snapshot of the layout taken when the drag starts, so nothing under
-//! the pointer moves while it decides. Reorders (bubbles, or a widget among its neighbours) show
-//! live: the bar is laid out as if dropped (`wl` / `saved_order` stand in for the saved ones, kept
-//! in `Arr::real`), the neighbours glide aside. A widget headed elsewhere lights its target instead
-//! and a line shows where it lands. A drop saves one `Change` (`settings::update`, like the widget
-//! menu's group edits); the preview it showed is exactly what the saved settings lay out, so
-//! nothing jumps when they come back as `Event::Settings`.
+//! the pointer moves while it decides. Reorders (bubbles, a widget among its neighbours, the main
+//! bar's place) show live: the bar is laid out as if dropped (`wl` / `saved_order` / `main_at`
+//! stand in for the saved ones, kept in `Arr::real`), the neighbours glide aside, and what's held
+//! follows the pointer as a ghost while its place shows dimmed. A widget headed elsewhere lights
+//! its target instead and a line shows where it lands. A drop saves one `Change`
+//! (`settings::update`, like the widget menu's group edits); the preview it showed is exactly what
+//! the saved settings lay out, so nothing jumps when they come back as `Event::Settings`.
+//!
+//! Preview (the pill beside Done, held; or Ctrl, held) shows the bar as it will be: no grips nor
+//! room for them, no outlines; a drag in progress ends, none starts.
 use super::*;
 use crate::bar::arrange::{Change, Dest, Pos};
 use crate::platform::{Msg, set_cursor};
@@ -25,9 +34,10 @@ use windows::Win32::UI::WindowsAndMessaging::{IDC_HAND, IDC_SIZEALL};
 
 /// Px the pointer travels before a press becomes a drag (tiles.rs: the same).
 const DRAG_AFTER: f32 = 6.0;
-/// The Done pill: height (arrange.slint) and how far off the bar.
+/// The pills (Done, Preview): height (arrange.slint), how far off the bar, between them.
 const DONE_H: f32 = 28.0;
 const DONE_GAP: f32 = 8.0;
+const PILL_GAP: f32 = 8.0;
 /// Dragged this far off the bar, the drop changes nothing (a way to let go).
 const AWAY: f32 = 70.0;
 
@@ -45,6 +55,12 @@ enum Grab {
     Bubble(String),
     /// A widget (registry slot) sharing its card, or in the bar, or by the tray.
     Widget(usize),
+}
+
+impl Grab {
+    fn is_main(&self) -> bool {
+        matches!(self, Grab::Bubble(k) if k == "main")
+    }
 }
 
 /// Where a widget can go.
@@ -65,6 +81,8 @@ enum Land {
     Gap(usize),
     /// Into a target, before its j-th widget (the dragged one left out).
     Into(Target, usize),
+    /// A spread-out bar's main bar: at the left edge, the centre or the right edge (-1, 0, 1).
+    Side(i32),
 }
 
 /// The layout when the drag started.
@@ -79,6 +97,9 @@ struct Snap {
     wbox: Vec<(f32, f32)>,
     /// Attached / full width: one bar, no bubbles to make or reorder.
     full: bool,
+    /// Spread out, and where its main bar is (`Dock::main_at`).
+    spread: bool,
+    side: i32,
 }
 
 struct Drag {
@@ -95,6 +116,14 @@ struct Drag {
     snap: Snap,
 }
 
+/// The layout as saved while a live preview stands in for it.
+#[derive(Clone)]
+struct Real {
+    wl: Vec<WLay>,
+    order: Vec<String>,
+    side: i32,
+}
+
 pub(super) struct Arr {
     /// Widget ids, registry order (`wl`'s).
     ids: Vec<String>,
@@ -105,13 +134,25 @@ pub(super) struct Arr {
     hot: Option<Grab>,
     done_hot: bool,
     done_down: bool,
-    /// The layout as saved (widgets, bubble order) while a live preview stands in for it.
-    real: Option<(Vec<WLay>, Vec<String>)>,
+    /// The Preview pill under the pointer / held down; Ctrl held (bar/arrange.rs).
+    prev_hot: bool,
+    prev_down: bool,
+    ctrl: bool,
+    real: Option<Real>,
     label: SharedString,
     done_w: f32,
     done_fg: Color,
+    prev_label: SharedString,
+    prev_w: f32,
     bubs: Rc<VecModel<AItem>>,
     wids: Rc<VecModel<AItem>>,
+}
+
+impl Arr {
+    /// Previewing: the bar as it will be.
+    fn peek(&self) -> bool {
+        self.prev_down || self.ctrl
+    }
 }
 
 /// Which target widget `l` is in.
@@ -158,18 +199,19 @@ fn gap_x(b: &[(String, f32, f32)], j: usize, px: f32) -> f32 {
 
 impl Dock {
     /// Start arranging (`Some`: the widgets' ids, registry order; again: new ids) or end it.
-    /// `es`: the Done pill's language.
+    /// `es`: the pills' language.
     pub fn set_arranging(&mut self, ids: Option<Vec<String>>, es: bool) {
         let Some(ids) = ids else {
             let Some(mut a) = self.arr.take() else { return };
             a.drag = None;
-            if let Some((wl, order)) = a.real.take() {
-                (self.wl, self.saved_order) = (wl, order);
-                self.relayout();
+            if let Some(r) = a.real.take() {
+                self.put_back(r);
             }
+            self.grip_room = 0.0;
+            self.relayout();
             set_cursor(None);
             // Fades out as it is.
-            self.ui.set_arr(ArrState { on: false, held: -1, ghost_on: false, caret_on: false, target_on: false, done_hot: false, ..self.ui.get_arr() });
+            self.ui.set_arr(ArrState { on: false, held: -1, ghost_on: false, caret_on: false, target_on: false, done_hot: false, prev_hot: false, ..self.ui.get_arr() });
             self.moving = true;
             return;
         };
@@ -183,17 +225,81 @@ impl Dock {
         (self.pointer, self.hovered, self.whov, self.tray_in, self.no_label, self.sd_hot) = (None, None, None, false, false, false);
         self.ui.set_whot(-1);
         self.ui.set_sd_hot(false);
+        let pill_w = |s: &SharedString| (crate::widgets::text_w(s, 13.0, 600) + 36.0).ceil();
         let label: SharedString = if es { "Listo" } else { "Done" }.into();
-        let done_w = (crate::widgets::text_w(&label, 13.0, 600) + 36.0).ceil();
+        let prev_label: SharedString = if es { "Vista previa" } else { "Preview" }.into();
+        let (done_w, prev_w) = (pill_w(&label), pill_w(&prev_label));
         let c = self.ui.get_accent();
         let light = 0.299 * c.red() as f32 + 0.587 * c.green() as f32 + 0.114 * c.blue() as f32 > 170.0;
         let done_fg = if light { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) };
         let (bubs, wids) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         self.ui.set_arr_bubbles(bubs.clone().into());
         self.ui.set_arr_widgets(wids.clone().into());
-        self.arr = Some(Arr { ids, anim: crate::bar::arrange::animations(), press: None, drag: None, hot: None, done_hot: false, done_down: false, real: None, label, done_w, done_fg, bubs, wids });
+        self.arr = Some(Arr {
+            ids,
+            anim: crate::bar::arrange::animations(),
+            press: None,
+            drag: None,
+            hot: None,
+            done_hot: false,
+            done_down: false,
+            prev_hot: false,
+            prev_down: false,
+            ctrl: false,
+            real: None,
+            label,
+            done_w,
+            done_fg,
+            prev_label,
+            prev_w,
+            bubs,
+            wids,
+        });
+        self.set_room(true); // the widgets make room for their grips
         self.moving = true;
         self.arr_sync();
+    }
+
+    /// Ctrl held or not (bar/arrange.rs' hook, every dock): held, it previews like the pill.
+    pub fn arrange_ctrl(&mut self, on: bool) {
+        let Some(mut a) = self.arr.take() else { return };
+        let changed = a.ctrl != on;
+        if changed {
+            a.ctrl = on;
+            self.arr_peek(&mut a);
+        }
+        self.arr = Some(a);
+        if changed {
+            self.arr_sync();
+        }
+    }
+
+    /// The saved layout back in place of a preview.
+    fn put_back(&mut self, r: Real) {
+        (self.wl, self.saved_order, self.main_at) = (r.wl, r.order, r.side);
+    }
+
+    /// Room for the widgets' grips in the layout (dock.rs `GRIP_ROOM`), or none (previewing, done).
+    fn set_room(&mut self, on: bool) {
+        let r = if on { GRIP_ROOM } else { 0.0 };
+        if r != self.grip_room {
+            self.grip_room = r;
+            self.relayout();
+        }
+    }
+
+    /// Previewing or not, from the pill and Ctrl: on, a drag ends (what it showed goes back) and
+    /// the grips' room goes; off, it comes back.
+    fn arr_peek(&mut self, a: &mut Arr) {
+        let on = a.peek();
+        if on && (a.drag.is_some() || a.press.is_some() || a.hot.is_some()) {
+            if a.drag.take().is_some() {
+                self.arr_show(a, None);
+            }
+            (a.press, a.hot) = (None, None);
+            set_cursor(if a.done_hot || a.prev_hot { Some(IDC_HAND) } else { None });
+        }
+        self.set_room(!on);
     }
 
     /// The settings changed under a drag (Settings saved something): it ends, nothing dropped.
@@ -201,8 +307,8 @@ impl Dock {
     pub(super) fn arr_cancel(&mut self) {
         let Some(a) = &mut self.arr else { return };
         (a.drag, a.press) = (None, None);
-        if let Some((wl, order)) = a.real.take() {
-            (self.wl, self.saved_order) = (wl, order);
+        if let Some(r) = a.real.take() {
+            self.put_back(r);
         }
     }
 
@@ -212,7 +318,7 @@ impl Dock {
         let Some(mut a) = self.arr.take() else { return false };
         let stood_in = a.real.is_some();
         if let Some(r) = &mut a.real {
-            r.0 = wl.to_vec();
+            r.wl = wl.to_vec();
         }
         if stood_in {
             let c = a.drag.as_ref().and_then(|d| self.arr_change(&a, d));
@@ -261,18 +367,23 @@ impl Dock {
                     return None; // pressed, not yet a drag: keep what's lit
                 }
                 let done = self.arr_on_done(a, px, py);
-                let hot = if done { None } else { self.arr_grab_at(px, py) };
-                if done != a.done_hot || hot.is_some() != a.hot.is_some() {
-                    set_cursor(if done { Some(IDC_HAND) } else if hot.is_some() { Some(IDC_SIZEALL) } else { None });
+                let prev = !done && self.arr_on_prev(a, px, py);
+                // Previewing: nothing to pick up.
+                let hot = if done || prev || a.peek() { None } else { self.arr_grab_at(px, py) };
+                if done != a.done_hot || prev != a.prev_hot || hot.is_some() != a.hot.is_some() {
+                    set_cursor(if done || prev { Some(IDC_HAND) } else if hot.is_some() { Some(IDC_SIZEALL) } else { None });
                 }
-                (a.done_hot, a.hot) = (done, hot);
+                (a.done_hot, a.prev_hot, a.hot) = (done, prev, hot);
             }
             // With the button down the window keeps the pointer (platform: SetCapture).
             Msg::Leave if a.drag.is_none() => {
-                if a.hot.is_some() || a.done_hot {
+                if a.hot.is_some() || a.done_hot || a.prev_hot {
                     set_cursor(None);
                 }
-                (a.hot, a.done_hot, a.done_down, a.press) = (None, false, false, None);
+                (a.hot, a.done_hot, a.prev_hot, a.done_down, a.press) = (None, false, false, false, None);
+                if std::mem::take(&mut a.prev_down) {
+                    self.arr_peek(a);
+                }
             }
             Msg::Down(b, x, y) => {
                 let (px, py) = at(x, y);
@@ -288,6 +399,15 @@ impl Dock {
                     a.done_down = true;
                     return None;
                 }
+                // Preview: while it's held.
+                if self.arr_on_prev(a, px, py) {
+                    a.prev_down = true;
+                    self.arr_peek(a);
+                    return None;
+                }
+                if a.peek() {
+                    return None; // previewing with Ctrl: nothing to pick up
+                }
                 match self.arr_grab_at(px, py) {
                     Some(g) => a.press = Some((g, px, py)),
                     None => return Some(Action::Arrange(Arranged::Done)),
@@ -296,6 +416,10 @@ impl Dock {
             Msg::Up(Button::Left, x, y) => {
                 let (px, py) = at(x, y);
                 a.press = None;
+                if std::mem::take(&mut a.prev_down) {
+                    self.arr_peek(a);
+                    return None;
+                }
                 if let Some(d) = a.drag.take() {
                     self.moving = true;
                     let c = self.arr_change(a, &d);
@@ -341,7 +465,7 @@ impl Dock {
         alone.then(|| l.card.clone())
     }
 
-    /// What a press at logical (x, y) would pick up.
+    /// What a press at logical (x, y) would pick up (a widget's grip is inside its box).
     fn arr_grab_at(&self, px: f32, py: f32) -> Option<Grab> {
         if py < self.bar_y || py >= self.bar_y + self.bar_h {
             return None;
@@ -358,8 +482,11 @@ impl Dock {
         self.target.iter().find(|p| px >= p.x && px < p.x + p.w).and_then(|p| self.seg_key(p.seg)).map(Grab::Bubble)
     }
 
-    fn done_x(&self, a: &Arr) -> f32 {
-        ((self.group.0 + self.group.1 - a.done_w) / 2.0).round()
+    /// The pills' left ends: Done, then Preview (Windows puts the main button first), as a pair
+    /// centred under the bubbles.
+    fn pills_x(&self, a: &Arr) -> (f32, f32) {
+        let x = ((self.group.0 + self.group.1 - a.done_w - PILL_GAP - a.prev_w) / 2.0).round();
+        (x, x + a.done_w + PILL_GAP)
     }
 
     fn done_y(&self) -> f32 {
@@ -367,8 +494,13 @@ impl Dock {
     }
 
     fn arr_on_done(&self, a: &Arr, px: f32, py: f32) -> bool {
-        let (x, y) = (self.done_x(a), self.done_y());
+        let (x, y) = (self.pills_x(a).0, self.done_y());
         px >= x && px < x + a.done_w && py >= y && py < y + DONE_H
+    }
+
+    fn arr_on_prev(&self, a: &Arr, px: f32, py: f32) -> bool {
+        let (x, y) = (self.pills_x(a).1, self.done_y());
+        px >= x && px < x + a.prev_w && py >= y && py < y + DONE_H
     }
 
     /// The layout as it is now, for a drag.
@@ -397,7 +529,7 @@ impl Dock {
         if full {
             zones.push((Target::Row, self.bar_x, self.bar_w, 0.0));
         }
-        Snap { bubbles, zones, wl: self.wl.clone(), wbox: self.wbox.iter().map(|b| (b.0, b.1)).collect(), full }
+        Snap { bubbles, zones, wl: self.wl.clone(), wbox: self.wbox.iter().map(|b| (b.0, b.1)).collect(), full, spread: self.shape == Shape::Spread, side: self.main_at }
     }
 
     /// A press on `g` at `x0` became a drag.
@@ -426,6 +558,15 @@ impl Dock {
         let s = &d.snap;
         if py < self.bar_y - AWAY || py > self.bar_y + self.bar_h + AWAY {
             return None;
+        }
+        // A spread-out bar's main bar: the place (`place` with each `side`) nearest to where its
+        // middle is held. The order stays, so the other bubbles keep their edges.
+        if s.spread && d.grab.is_main() {
+            let items: Vec<(Seg, f32)> = s.bubbles.iter().enumerate().map(|(n, b)| (if b.0 == "main" { Seg::Main } else { Seg::Card(n) }, b.2)).collect();
+            let held = d.bx + d.bw / 2.0 + px - d.x0;
+            let off = |side: i32| place(self.win_w, Shape::Spread, side, &items).into_iter().find(|p| p.seg == Seg::Main).map_or(f32::MAX, |m| (m.x + m.w / 2.0 - held).abs());
+            let side = [0, -1, 1].into_iter().map(|v| (v, off(v))).min_by(|p, q| p.1.total_cmp(&q.1)).map_or(s.side, |v| v.0);
+            return (side != s.side).then_some(Land::Side(side));
         }
         let own = d.carry.map(|i| home(&s.wl[i], s.full));
         let index = |t: &Target| peers(s, t, d.carry).iter().filter(|&&i| s.wbox[i].0 + s.wbox[i].1 / 2.0 < px).count();
@@ -467,6 +608,14 @@ impl Dock {
         let id = |i: usize| a.ids.get(i).cloned();
         let keys = |skip: &str| -> Vec<String> { s.bubbles.iter().map(|b| b.0.clone()).filter(|b| b != skip).collect() };
         match (d.to.as_ref()?, &d.grab) {
+            (Land::Side(v), _) => Some(Change::Align(
+                match *v {
+                    -1 => "left",
+                    1 => "right",
+                    _ => "center",
+                }
+                .into(),
+            )),
             (Land::Gap(j), Grab::Bubble(key)) => {
                 let mut o = keys(key.as_str());
                 o.insert((*j).min(o.len()), key.clone());
@@ -503,17 +652,18 @@ impl Dock {
 
     /// Lay the bar out as if `c` were dropped when it's a reorder (live), else as saved.
     fn arr_show(&mut self, a: &mut Arr, c: Option<&Change>) {
-        match c.filter(|c| matches!(c, Change::Order(_) | Change::Widget { to: Dest::Here, .. })) {
+        match c.filter(|c| matches!(c, Change::Order(_) | Change::Align(_) | Change::Widget { to: Dest::Here, .. })) {
             Some(c) => {
-                let (wl, _) = a.real.get_or_insert_with(|| (self.wl.clone(), self.saved_order.clone())).clone();
+                let real = a.real.get_or_insert_with(|| Real { wl: self.wl.clone(), order: self.saved_order.clone(), side: self.main_at }).clone();
                 let mut s = (*cfg::get()).clone();
                 c.apply(&mut s);
-                self.wl = preview(&wl, &a.ids, &s);
+                self.wl = preview(&real.wl, &a.ids, &s);
+                self.main_at = main_side(&s.align);
                 self.saved_order = s.bubble_order;
             }
             None => {
-                let Some((wl, order)) = a.real.take() else { return };
-                (self.wl, self.saved_order) = (wl, order);
+                let Some(r) = a.real.take() else { return };
+                self.put_back(r);
             }
         }
         self.relayout();
@@ -560,17 +710,27 @@ impl Dock {
                 model.set_vec(rows);
             }
         }
+        let (done_x, prev_x) = self.pills_x(a);
+        // A solid surface matching the glass (its text colour tells dark from light): the Preview
+        // pill's fill, the veil over a dragged bubble's place.
+        let surface = if self.ui.get_fg().red() > 128 { Color::from_rgb_u8(0x2b, 0x2d, 0x33) } else { Color::from_rgb_u8(0xf7, 0xf8, 0xfa) };
         let mut st = ArrState {
             on: true,
             anim: a.anim,
+            peek: a.peek(),
             held: -1,
             ghost_slot: -1,
-            done_x: self.done_x(a),
+            done_x,
             done_y: self.done_y(),
             done_w: a.done_w,
             done_hot: a.done_hot,
             done_label: a.label.clone(),
             done_fg: a.done_fg,
+            prev_x,
+            prev_w: a.prev_w,
+            prev_hot: a.prev_hot,
+            prev_label: a.prev_label.clone(),
+            surface,
             ..Default::default()
         };
         if let Some(d) = drag {
@@ -578,9 +738,12 @@ impl Dock {
             st.held = d.carry.map_or(-1, |i| i as i32);
             (st.ghost_on, st.ghost_x, st.ghost_w) = (true, d.bx + d.x - d.x0, d.bw);
             st.ghost_kind = matches!(d.grab, Grab::Widget(_)) as i32;
+            // The main bar's ghost carries its app icons (their x relative to where it is now).
+            (st.ghost_main, st.ghost_ox) = (d.grab.is_main(), self.bar_x);
             if let Some(i) = d.carry {
                 st.ghost_slot = i as i32;
-                st.ghost_cx = if st.ghost_kind == 1 { WPAD } else { PAD + WPAD };
+                // Its content inside the ghost: past the grip's room (a widget) or the card's padding.
+                st.ghost_cx = if st.ghost_kind == 1 { self.grip_room + WPAD } else { PAD + WPAD };
                 st.ghost_cw = s.wl[i].w;
             }
             match &d.to {

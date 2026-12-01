@@ -6,7 +6,7 @@ import PopSettings from "./PopSettings.svelte";
 import { asSchema, fromSchema } from "../shared/schema";
 import options from "./options.json";
 
-/** The panel's parts (also the tray network icon's panel: `traySystem.network.pop.hover`). */
+/** The panel's parts (`traySystem.network.opts.hover`). */
 export type NetworkHover = {
   /** The connection's name (the Wi-Fi's), its signal and whether it reaches the Internet. */
   status: boolean;
@@ -23,16 +23,23 @@ export type NetworkHover = {
 /** The panel's parts, in its order. */
 export const NETWORK_PARTS = ["status", "ip", "speed", "wifi", "networks", "link"] as const satisfies readonly (keyof NetworkHover)[];
 
-/** The instance's options (`opts`): keep it in step with options.json. Rust reads them in apps/dock/src/widgets/network.rs. */
+/** The tray network icon's options (`traySystem.network.opts`, wherever the icon is): keep it in
+ *  step with options.json. Rust reads them in apps/dock/src/widgets/network.rs (`look`, the panel). */
 export type NetworkOpts = {
-  /** Beside the icon: the network's name, the download speed, or nothing. */
-  text: "name" | "speed" | "none";
-  /** A click on the card: Windows' quick settings, its Wi-Fi list, its network settings, nothing. */
-  click: "flyout" | "networks" | "settings" | "none";
+  /** Beside the icon: nothing, or the connection's name. */
+  text: "none" | "name";
   hover: NetworkHover;
 };
 
-const { defaults, migrate } = fromSchema<NetworkOpts>(asSchema(options));
+const base = fromSchema<NetworkOpts>(asSchema(options));
+const { defaults } = base;
+
+/** The old widget's click goes (the icon's is `traySystem.network.click`; core::settings mapped it). */
+function migrate(o: unknown): NetworkOpts {
+  const out = base.migrate(o) as Record<string, unknown>;
+  delete out.click;
+  return out as NetworkOpts;
+}
 
 export const network: WidgetDef<NetworkOpts> = {
   type: "network",
@@ -47,4 +54,5 @@ export const network: WidgetDef<NetworkOpts> = {
   PopSettings,
   // network.rs `pop`: no section on, no panel.
   popEmpty: (o) => NETWORK_PARTS.every((k) => !o.hover[k]),
+  sysIcon: "network",
 };

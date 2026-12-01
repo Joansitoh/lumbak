@@ -1,21 +1,17 @@
 <script lang="ts">
-  // Settings preview only (the dock draws the real one: apps/dock/src/widgets/network.rs). Always
-  // invented sample data, so the gallery's `demo` needs nothing more: "Home-WiFi" at full signal,
-  // the panel laid out as network.slint does.
+  // Settings preview only (the dock draws the real one). Always invented sample data, so the
+  // gallery's `demo` needs nothing more: the icon as the tray draws it, in the tray or taken out
+  // (shared/TrayGlyph), "Home-WiFi" at full signal; the panel laid out as network.slint does
+  // (apps/dock/src/widgets/network.rs).
   import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { NetworkOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
-  import { textPx } from "../shared/util";
+  import TrayGlyph from "../shared/TrayGlyph.svelte";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<NetworkOpts> = $props();
+  let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<NetworkOpts> = $props();
 
-  // network.rs: the glyph 0.55 of the widget scale (the preview's icon size), the text at
-  // text_px (0.4 of it, 11 to 15 px).
-  const gs = $derived(Math.round(Math.min(26, Math.max(14, iconSize * 0.55))));
-  const fs = $derived(textPx(iconSize));
   const num = (v: string) => (lang() === "es" ? v.replace(".", ",") : v);
-  const text = $derived(opts.text === "name" ? "Home-WiFi" : opts.text === "speed" ? `↓ ${num("2.4")} MB/s` : "");
   const h = $derived(opts.hover);
   const rows = $derived(
     [
@@ -37,11 +33,7 @@
 
 <!-- The panel's content width: network.rs POP_W. -->
 <Pop {iconSize} width={252} only={hoverPreview}>
-  <span class="card">
-    {@render glyph(gs)}
-    <!-- The speed keeps the width of its widest reading, as network.rs reserves it. -->
-    {#if text}<span class="txt" style:font-size="{fs}px">{#if opts.text === "speed"}<span class="ghost" aria-hidden="true">↓ 88,8 MB/s</span>{/if}<span>{text}</span></span>{/if}
-  </span>
+  <TrayGlyph kind="network" size={trayIcon} {opts} />
   {#snippet pop()}
     <div class="pop">
       {#if h.status}
@@ -68,23 +60,6 @@
 </Pop>
 
 <style>
-  .card {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0 2px;
-  }
-  .txt {
-    display: inline-grid;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-  .txt > span {
-    grid-area: 1 / 1;
-  }
-  .ghost {
-    visibility: hidden;
-  }
   .g {
     flex: none;
   }

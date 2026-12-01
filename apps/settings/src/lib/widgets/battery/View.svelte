@@ -1,22 +1,18 @@
 <script lang="ts">
-  // Settings preview only (the dock draws the real one: apps/dock/src/widgets/battery.rs). The
-  // card at 87 %, charging (plugged in: the bolt); the panel with sample numbers, laid out as
-  // battery.slint does.
+  // Settings preview only (the dock draws the real one). The icon as the tray draws it, in the
+  // tray or taken out (shared/TrayGlyph, sample data); the panel with sample numbers (87 %,
+  // charging), laid out as battery.slint does (apps/dock/src/widgets/battery.rs).
   import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BatteryOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
-  import { textPx } from "../shared/util";
+  import TrayGlyph from "../shared/TrayGlyph.svelte";
 
-  let { opts, iconSize, hoverPreview = false }: ViewProps<BatteryOpts> = $props();
+  let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<BatteryOpts> = $props();
 
-  // battery.rs: the glyph 0.62 of the widget scale (the preview's icon size), half as tall; the
-  // text at text_px (0.4 of it, 11 to 15 px).
-  const gw = $derived(Math.round(Math.min(34, Math.max(16, iconSize * 0.62))));
-  const fs = $derived(textPx(iconSize));
   const num = (v: string) => (lang() === "es" ? v.replace(".", ",") : v);
-  const text = $derived(opts.text === "pct" ? "87%" : opts.text === "time" ? "1 h 5 min" : "");
-  const green = $derived(opts.colors === "status");
+  // Plugged in and charging: green, as the icon's status and level colours both have it.
+  const green = $derived(opts.colors !== "mono");
   const h = $derived(opts.hover);
   const rows = $derived(
     [
@@ -55,11 +51,7 @@
 
 <!-- The panel's content width: battery.rs POP_W. -->
 <Pop {iconSize} width={252} only={hoverPreview}>
-  <span class="card">
-    {@render glyph(gw, Math.round(gw / 2), green ? "#6fe07f" : "currentColor")}
-    <!-- The time left keeps the width of "88 h 88 min", as battery.rs reserves it. -->
-    {#if text}<span class="txt" style:font-size="{fs}px">{#if opts.text === "time"}<span class="ghost" aria-hidden="true">88 h 88 min</span>{/if}<span>{text}</span></span>{/if}
-  </span>
+  <TrayGlyph kind="power" size={trayIcon} {opts} />
   {#snippet pop()}
     <div class="pop">
       {#if h.status}
@@ -98,23 +90,6 @@
 </Pop>
 
 <style>
-  .card {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0 2px;
-  }
-  .txt {
-    display: inline-grid;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-  .txt > span {
-    grid-area: 1 / 1;
-  }
-  .ghost {
-    visibility: hidden;
-  }
   .g {
     position: relative;
     display: inline-block;

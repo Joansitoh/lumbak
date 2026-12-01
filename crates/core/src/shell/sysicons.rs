@@ -151,31 +151,51 @@ fn rrect(x: f32, y: f32, (l, t, r, b): (f32, f32, f32, f32), rad: f32) -> bool {
     x >= l && x <= r && y >= t && y <= b && (x - cx).hypot(y - cy) <= rad
 }
 
-/// The level's colour. `color`: 0 status (green plugged in, red at 20 % or less, amber with
-/// energy saver on as Windows' own glyph turns, else white), 1 by level (green, amber under 50 %,
-/// red at 20 % or less), 2 always white.
-fn level_color(pct: u8, plugged: bool, saver: bool, color: u8) -> [u8; 3] {
+/// How the battery's level is coloured: the battery icon's options `colors`, `warn`, `crit`
+/// (src/lib/widgets/battery/options.json; their defaults here).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Tint {
+    /// 0 status: green on AC, red at `crit` % or less, amber with energy saver on (as Windows' own
+    /// glyph turns), else white. 1 by level: green, amber at `warn` % or less, red at `crit` % or
+    /// less (green on AC). 2 always white.
+    pub mode: u8,
+    pub warn: u8,
+    pub crit: u8,
+}
+
+impl Default for Tint {
+    fn default() -> Self {
+        Tint { mode: 0, warn: 50, crit: 20 }
+    }
+}
+
+/// The level's colour as a look: 0 white, 1 green, 2 amber, 3 red (the battery panel's, battery.slint).
+pub fn level(pct: u8, plugged: bool, saver: bool, t: Tint) -> u8 {
+    match t.mode {
+        2 => 0,
+        1 if plugged || pct > t.warn => 1,
+        1 if pct > t.crit => 2,
+        _ if plugged => 1,
+        _ if pct <= t.crit => 3,
+        _ if saver => 2,
+        _ => 0,
+    }
+}
+
+fn level_color(pct: u8, plugged: bool, saver: bool, t: Tint) -> [u8; 3] {
     const GREEN: [u8; 3] = [111, 224, 127];
     const AMBER: [u8; 3] = [255, 196, 64];
     const RED: [u8; 3] = [255, 90, 90];
-    match color {
-        2 => WHITE,
-        1 if plugged || pct >= 50 => GREEN,
-        1 if pct > 20 => AMBER,
-        _ if plugged => GREEN,
-        _ if pct <= 20 => RED,
-        _ if saver => AMBER,
-        _ => WHITE,
-    }
+    [WHITE, GREEN, AMBER, RED][level(pct, plugged, saver, t) as usize]
 }
 
 /// The battery. `inside`: a solid body (the level bright, the rest dim) for the dock to write the
 /// percentage on in dark text (tray.slint), [`inside_text`] gives where; else an outline with the
 /// level in it. The percentage itself is text the dock draws, not pixels: legible at any size.
 /// `plugged`: a lightning bolt after it, as Windows draws it whenever it's on AC (charging or
-/// full). `saver` and `color` as [`level_color`].
-pub fn battery_icon(pct: u8, plugged: bool, saver: bool, inside: bool, color: u8) -> Rgba {
-    let fill = level_color(pct, plugged, saver, color);
+/// full). `saver` and `tint` as [`level`].
+pub fn battery_icon(pct: u8, plugged: bool, saver: bool, inside: bool, tint: Tint) -> Rgba {
+    let fill = level_color(pct, plugged, saver, tint);
     if inside {
         // 30 wide (39 with the bolt): no transparent column for the dock to trim, so
         // `inside_text` stays true.
@@ -322,16 +342,17 @@ mod tests {
 
     #[test]
     fn battery_sizes() {
-        let (o, i) = (battery_icon(80, false, false, false, 0), battery_icon(80, false, false, true, 0));
+        let t = Tint::default();
+        let (o, i) = (battery_icon(80, false, false, false, t), battery_icon(80, false, false, true, t));
         assert_eq!((o.w, o.h), (32, 22));
         assert_eq!((i.w, i.h), (30, 22));
         // The inside body has no transparent column at either side (the dock trims those).
         let lit = |x: usize| (0..22).any(|y| i.px[(y * 30 + x) * 4 + 3] > 12);
         assert!(lit(0) && lit(29));
         // Plugged in: the bolt after it, the body where it was.
-        let (oc, ic) = (battery_icon(80, true, false, false, 0), battery_icon(80, true, false, true, 0));
+        let (oc, ic) = (battery_icon(80, true, false, false, t), battery_icon(80, true, false, true, t));
         // Full and not charging still shows it.
-        assert_eq!(battery_icon(100, true, false, false, 2).w, 40);
+        assert_eq!(battery_icon(100, true, false, false, Tint { mode: 2, ..t }).w, 40);
         assert_eq!((oc.w, ic.w), (40, 39));
         let lit_c = |x: usize| (0..22).any(|y| ic.px[(y * 39 + x) * 4 + 3] > 12);
         assert!(lit_c(0) && lit_c(34));
@@ -359,22 +380,29 @@ mod tests {
 
     #[test]
     fn colors() {
-        assert_eq!(level_color(80, false, false, 0), WHITE);
-        assert_eq!(level_color(15, false, false, 0), [255, 90, 90]);
-        assert_eq!(level_color(15, true, false, 0), [111, 224, 127]);
-        assert_eq!(level_color(80, false, true, 0), [255, 196, 64]);
-        assert_eq!(level_color(15, false, true, 0), [255, 90, 90]);
-        assert_eq!(level_color(80, true, true, 0), [111, 224, 127]);
-        assert_eq!(level_color(35, false, false, 1), [255, 196, 64]);
-        assert_eq!(level_color(60, false, true, 1), [111, 224, 127]);
-        assert_eq!(level_color(10, true, false, 2), WHITE);
+        // The defaults: as the tray's battery always looked.
+        let st = Tint::default();
+        let lv = Tint { mode: 1, ..st };
+        assert_eq!(level_color(80, false, false, st), WHITE);
+        assert_eq!(level_color(15, false, false, st), [255, 90, 90]);
+        assert_eq!(level_color(15, true, false, st), [111, 224, 127]);
+        assert_eq!(level_color(80, false, true, st), [255, 196, 64]);
+        assert_eq!(level_color(15, false, true, st), [255, 90, 90]);
+        assert_eq!(level_color(80, true, true, st), [111, 224, 127]);
+        assert_eq!(level_color(35, false, false, lv), [255, 196, 64]);
+        assert_eq!(level_color(60, false, true, lv), [111, 224, 127]);
+        assert_eq!(level_color(10, true, false, Tint { mode: 2, ..st }), WHITE);
+        // The user's thresholds.
+        let mine = Tint { mode: 1, warn: 30, crit: 10 };
+        assert_eq!((level(35, false, false, mine), level(30, false, false, mine), level(10, false, false, mine)), (1, 2, 3));
+        assert_eq!((level(12, false, false, Tint { crit: 10, ..st }), level(10, false, false, Tint { crit: 10, ..st })), (0, 3));
     }
 
     #[test]
     #[ignore]
     fn ascii() {
         for inside in [false, true] {
-            let i = battery_icon(87, true, false, inside, 0);
+            let i = battery_icon(87, true, false, inside, Tint::default());
             for y in 0..i.h as usize {
                 println!("{}", (0..i.w as usize).map(|x| if i.px[(y * i.w as usize + x) * 4 + 3] > 100 { '#' } else { '.' }).collect::<String>());
             }

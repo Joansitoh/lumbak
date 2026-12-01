@@ -1,17 +1,21 @@
 <script lang="ts">
   // The user's widgets, grouped the way the dock shows them: a map of the bubbles (drag to
   // reorder), then bubbles (one box per card, in dock order), inside the dock, and in the tray.
+  // Windows' tray icons taken out onto the bar are listed (and moved) with them; their editor is
+  // the Tray page's (TrayIconEditor), the one home of their options.
   import { flushSync, tick } from "svelte";
   import { flip } from "svelte/animate";
   import { fade, fly, slide } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import { Button } from "$lib/components";
   import { bubbleKeys, cardKey, joinCard, leaveCard, moveBubble, newWidget, widgetDef } from "$lib/widgets";
+  import { iconOf, putBack } from "$lib/settings";
   import type { Place, WidgetInstance } from "$lib/widgets/types";
   import DockMap from "./DockMap.svelte";
   import Gallery from "./Gallery.svelte";
   import Icon from "./Icon.svelte";
   import Search, { fold } from "./Search.svelte";
+  import TrayIconEditor, { TRAY_ICON_DEFS } from "./TrayIconEditor.svelte";
   import WidgetCard from "./WidgetCard.svelte";
   import WidgetEditor from "./WidgetEditor.svelte";
   import { cfg, focus, ms } from "./state.svelte";
@@ -21,6 +25,8 @@
   /** The widget whose editor is showing (a view of its own, like "Add widget"). */
   let edit = $state<string | null>(null);
   const editing = $derived(cfg.widgets.find((w) => w.id === edit));
+  // A tray icon taken out: its editor is the Tray page's (put back in the tray, it leaves this list).
+  const editingIcon = $derived(editing && TRAY_ICON_DEFS.find((ic) => ic.k === iconOf(editing.type)));
   let gallery = $state(false);
   let dragId = $state<string | null>(null);
   let dragDy = $state(0); // the dragged row follows the pointer by this much
@@ -116,10 +122,14 @@
   // passes the neighbour's. Measured with offsetTop (layout, not the flip transforms).
   // Listens on window, not the handle: a swap re-inserts the card's DOM node, which drops pointer
   // capture, so the handle stopped getting moves and the pointerup (drag stuck "selected").
-  /** Drop `id` on `target` (see `drop`): join that card, move to the dock / tray, or stand alone. */
+  /** Drop `id` on `target` (see `drop`): join that card, move to the dock / tray, or stand alone.
+   *  A tray icon taken out, dropped by the tray, goes back in it (as on the dock: bar/arrange.rs). */
   function dropOn(id: string, target: string) {
     const w = cfg.widgets[indexOf(id)];
-    if (target.startsWith("card:")) {
+    const icon = iconOf(w.type);
+    if (target === "place:tray" && icon) {
+      putBack(cfg, icon);
+    } else if (target.startsWith("card:")) {
       const mate = inCard(target.slice(5))[0];
       if (mate) joinCard(cfg, w, mate);
     } else if (target === "own") {
@@ -194,6 +204,10 @@
 
 {#if gallery}
   <Gallery onadd={add} onclose={() => (gallery = false)} />
+{:else if editingIcon}
+  {#key editingIcon.k}
+    <TrayIconEditor ic={editingIcon} onback={back} />
+  {/key}
 {:else if editing}
   {#key editing.id}
     <WidgetEditor

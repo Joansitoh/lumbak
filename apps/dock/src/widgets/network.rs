@@ -1,19 +1,17 @@
-//! The network widget (src/lib/widgets/network/): the connection on the bar (the Wi-Fi arcs with
-//! its signal, a cable's screen, or the arcs crossed out offline) with its name or the download
-//! speed beside it and, on hover, a panel with what the user picked: the connection and its
-//! signal, the IPv4 address, the live speeds, buttons for Wi-Fi on / off and Windows' Wi-Fi list,
-//! and a link to Windows' network settings. The tray's network icon shows this same panel
-//! (widgets/mod.rs `HOSTED`, options from `traySystem.network.pop`). Its view is
-//! ui/widgets/network.slint.
-//! Readings (lumbak_core::sources::network, the Wi-Fi radio) run on one worker thread per widget
-//! and answer through an `Inbox`: every `REFRESH` while a dock shows the card (`SPEED` with the
-//! speed on it), every `LIVE` while the pointer is on it or its panel. Nothing runs while it's
-//! neither seen nor hovered.
+//! The network type (src/lib/widgets/network/): not a widget of its own but the tray's network
+//! icon (widgets/mod.rs `HOSTED`; its options are `traySystem.network.opts`). The icon itself, in
+//! the tray or taken out onto the bar, is the tray's drawing (sysicons.rs `net_icon`, with the
+//! connection's name beside it if asked: [`look`]). This draws its hover panel, with what the user
+//! picked: the connection and its signal, the IPv4 address, the live speeds, buttons for Wi-Fi on /
+//! off and Windows' Wi-Fi list, and a link to Windows' network settings. Its view is
+//! ui/widgets/network.slint (`NetworkPop`).
+//! Readings (lumbak_core::sources::network, the Wi-Fi radio) run on one worker thread per icon and
+//! answer through an `Inbox`: every `LIVE` while the pointer is on the icon or its panel. Nothing
+//! runs otherwise (the registry never makes it `seen`: the tray draws the icon).
 use super::schema::Schema;
 use super::util::capitalize;
-use super::{Inbox, PopView, WIn, Widget, data, scale, text_px, text_w};
+use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
-use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::shell::sysicons::Net;
@@ -27,10 +25,8 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/network/options.json")));
 
-/// Read again this often while a dock shows the card...
+/// Read again this often while seen (never, as the tray's icon: kept for a card of its own)...
 const REFRESH: Duration = Duration::from_secs(15);
-/// ...this often with the speed on it...
-const SPEED: Duration = Duration::from_secs(2);
 /// ...and this often while the pointer is on it or its panel.
 const LIVE: Duration = Duration::from_secs(1);
 /// Readings further apart than this give no speed (an average over minutes isn't "now").
@@ -47,8 +43,6 @@ const ROW_H: f32 = 22.0;
 const BTN_H: f32 = 32.0;
 const LINK_H: f32 = 24.0;
 const GAP: f32 = 10.0;
-/// Card: between the glyph and its text.
-const TEXT_GAP: f32 = 5.0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -59,8 +53,6 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(NetW {
         o: Opts::default(),
         es: false,
-        sz: 20.0,
-        fs: 12.0,
         n: None,
         wifi: None,
         down: None,
@@ -71,8 +63,6 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         hovered: false,
         in_pop: false,
         next: Instant::now() + REFRESH,
-        shown: (String::new(), 0, None),
-        view: data(0.0, &[], &[]),
     }))
 }
 
@@ -114,23 +104,6 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<Reading>) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
-enum Text {
-    #[default]
-    Name,
-    Speed,
-    None,
-}
-
-#[derive(Clone, Copy, PartialEq, Default)]
-enum Click {
-    #[default]
-    Flyout,
-    Networks,
-    Settings,
-    None,
-}
-
 /// The panel's parts (options' `hover`).
 #[derive(Clone, Copy, Default)]
 struct Hover {
@@ -144,17 +117,20 @@ struct Hover {
 
 #[derive(Clone, Copy, Default)]
 struct Opts {
-    text: Text,
-    click: Click,
     hover: Hover,
+}
+
+/// The network icon's look (tray.rs draws it, in the tray and taken out): option `text` (none,
+/// name: the connection's name beside it).
+pub(super) fn look(opts: &serde_json::Value) -> IconLook {
+    let name = OPTS.read(opts).str("text") == "name";
+    IconLook { text: if name { IconText::Beside } else { IconText::None }, ..IconLook::default() }
 }
 
 fn parse(opts: &serde_json::Value) -> Opts {
     let o = OPTS.read(opts);
     let h = o.obj("hover");
     Opts {
-        text: [Text::Name, Text::Speed, Text::None][o.pick("text").min(2)],
-        click: [Click::Flyout, Click::Networks, Click::Settings, Click::None][o.pick("click").min(3)],
         hover: Hover { status: h.flag("status"), ip: h.flag("ip"), speed: h.flag("speed"), wifi: h.flag("wifi"), networks: h.flag("networks"), link: h.flag("link") },
     }
 }
@@ -162,9 +138,6 @@ fn parse(opts: &serde_json::Value) -> Opts {
 struct NetW {
     o: Opts,
     es: bool,
-    /// The card's glyph size and text size.
-    sz: f32,
-    fs: f32,
     /// The last reading (None: none yet).
     n: Option<NetNow>,
     /// The Wi-Fi radio (None: this PC has none).
@@ -173,16 +146,13 @@ struct NetW {
     up: Option<f64>,
     tx: Sender<Cmd>,
     inbox: Inbox<Reading>,
-    /// A dock shows the card (a tray panel's widget never is).
+    /// A dock shows a card of it (as the tray's icon, never: the tray draws it).
     seen: bool,
     /// The pointer is on the card (or the tray icon), or on the panel.
     hovered: bool,
     in_pop: bool,
     /// When to read again.
     next: Instant,
-    /// What the card shows (text, kind, bars): a reading that changes none of it redraws nothing.
-    shown: (String, u8, Option<u8>),
-    view: WData,
 }
 
 /// The Wi-Fi's signal in a word (lower case), from 0 to 4 bars. The tray's tooltip says it too.
@@ -262,49 +232,7 @@ impl NetW {
 
     fn fetch(&mut self) {
         _ = self.tx.send(Cmd::Fetch);
-        let every = if self.active() {
-            LIVE
-        } else if self.o.text == Text::Speed {
-            SPEED
-        } else {
-            REFRESH
-        };
-        self.next = Instant::now() + every;
-    }
-
-    /// The card: glyph + its text.
-    fn build(&mut self) {
-        let Some(n) = &self.n else {
-            self.view = data(0.0, &[], &[]);
-            return;
-        };
-        let text = match (self.o.text, n.kind) {
-            (Text::None, _) => String::new(),
-            (Text::Name, Net::Off) => (if self.es { "Sin conexión" } else { "Not connected" }).into(),
-            (Text::Name, _) => head(n, self.wifi, self.es).0,
-            (Text::Speed, Net::Off) => String::new(),
-            (Text::Speed, _) => self.down.map(|d| format!("↓ {}", rate(d, self.es))).unwrap_or_default(),
-        };
-        let gs = self.sz.round();
-        // The speed is as wide as its widest reading from the start (before the first sample too),
-        // so the card doesn't jump as the numbers change.
-        let tw = match (self.o.text, n.kind) {
-            (Text::Speed, Net::Off) | (Text::None, _) => 0.0,
-            (Text::Speed, _) => TEXT_GAP + text_w(&text, self.fs, 500).max(text_w("↓ 88,8 MB/s", self.fs, 500)),
-            (Text::Name, _) => TEXT_GAP + text_w(&text, self.fs, 500),
-        };
-        let bars = n.bars.map_or(-1.0, f32::from);
-        self.view = data(2.0 + gs + tw + 2.0, &[&text], &[gs, kind_n(n.kind) as f32, bars, self.fs, TEXT_GAP]);
-        self.shown = (text, kind_n(n.kind), n.bars);
-    }
-
-    fn click(&self) {
-        match self.o.click {
-            Click::Flyout => launch("ms-controlcenter:"),
-            Click::Networks => launch(NETWORKS),
-            Click::Settings => launch(SETTINGS),
-            Click::None => {}
-        }
+        self.next = Instant::now() + if self.active() { LIVE } else { REFRESH };
     }
 
     /// The panel's rows (label, value), in order (offline: none).
@@ -336,13 +264,11 @@ impl Widget for NetW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
-        self.sz = (scale(s) * 0.55).clamp(14.0, 26.0);
-        self.fs = text_px(scale(s));
-        self.build();
     }
 
+    /// No card of its own: the tray draws the icon.
     fn view(&self) -> WData {
-        self.view.clone()
+        data(0.0, &[], &[])
     }
 
     fn next_wake(&self) -> Option<Instant> {
@@ -353,13 +279,11 @@ impl Widget for NetW {
     fn on_wake(&mut self) -> bool {
         let mut changed = false;
         if let Some(r) = self.inbox.take() {
-            let before = self.shown.clone();
             self.n = Some(r.n);
             self.wifi = r.wifi;
             self.down = r.down;
             self.up = r.up;
-            self.build();
-            changed = self.active() || self.shown != before;
+            changed = self.active();
         }
         if (self.seen || self.active()) && Instant::now() >= self.next {
             self.fetch();
@@ -379,10 +303,7 @@ impl Widget for NetW {
                 self.left();
                 false
             }
-            WIn::Up(Button::Left, ..) => {
-                self.click();
-                false
-            }
+            // Clicks are the tray icon's (tray.rs `system_click`).
             _ => false,
         }
     }
@@ -511,7 +432,9 @@ mod tests {
     #[test]
     fn schema_defaults() {
         let o = parse(&serde_json::Value::Null);
-        assert!(o.text == Text::Name && o.click == Click::Flyout);
         assert!(o.hover.status && o.hover.ip && o.hover.speed && o.hover.wifi && o.hover.networks && o.hover.link);
+        // As the tray's icon always looked: nothing beside it.
+        assert_eq!(look(&serde_json::Value::Null).text, IconText::None);
+        assert_eq!(look(&serde_json::json!({ "text": "name" })).text, IconText::Beside);
     }
 }

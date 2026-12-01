@@ -61,6 +61,12 @@ export type WidgetDef<O = any> = {
   /** True when these options leave the panel with nothing to show, so the dock shows none (mirror
    *  the Rust widget's `pop` returning None). The Panel tab then says so instead of a preview. */
   popEmpty?: (opts: O) => boolean;
+  /** Not a widget of its own but one of Windows' tray icons ($lib/settings `TRAY_ICONS`): its
+   *  instance is that icon taken out of the tray onto the bar (only where it is: place, card,
+   *  order), its options are the icon's (`traySystem.<icon>.opts`), edited on the Tray page. The
+   *  gallery doesn't offer it. `Settings` is the icon's look (wherever it is), `View` draws the icon
+   *  as the tray does (shared/TrayGlyph) and its panel. */
+  sysIcon?: "volume" | "network" | "power";
 };
 
 /** Where an AI provider's numbers come from. */

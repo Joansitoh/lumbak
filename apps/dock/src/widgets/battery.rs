@@ -1,20 +1,22 @@
-//! The battery widget (src/lib/widgets/battery/): the battery on the bar (its level, a bolt while
-//! it's plugged in, charging or full, as Windows draws it; the percentage or the time left beside
-//! it) and, on hover, a panel with what the user picked: charge and state, time left / to full,
-//! power, energy saver, uptime, Windows' power mode (clickable) and the programs using the most
-//! CPU now, with their icons. The tray's battery icon shows this same panel (widgets/mod.rs
-//! `HOSTED`, options from `traySystem.power.pop`). Its view is ui/widgets/battery.slint.
-//! Readings come from lumbak_core::sources::battery on one worker thread per widget (answers
-//! through an `Inbox`): every `REFRESH` while a dock shows the card, every `LIVE` while the
-//! pointer is on it or its panel (with the programs, if shown), at once on `Event::Power`.
-//! Nothing runs while it's neither seen nor hovered.
-use super::schema::Schema;
-use super::{Inbox, PopView, WIn, Widget, data, scale, text_px, text_w};
+//! The battery type (src/lib/widgets/battery/): not a widget of its own but the tray's battery
+//! icon (widgets/mod.rs `HOSTED`; its options are `traySystem.power.opts`). The icon itself, in the
+//! tray or taken out onto the bar, is the tray's drawing (sysicons.rs `battery_icon`, with [`look`]:
+//! the percentage on it or beside it, or the time left, and its colours). This draws its hover
+//! panel, with what the user picked: charge and state, time left / to full, power, energy saver,
+//! uptime, Windows' power mode (clickable) and the programs using the most CPU now, with their
+//! icons. Its view is ui/widgets/battery.slint (`BatteryPop`).
+//! Readings come from lumbak_core::sources::battery on one worker thread per icon (answers
+//! through an `Inbox`): every `LIVE` while the pointer is on the icon or its panel (with the
+//! programs, if shown), at once on `Event::Power` meanwhile. Nothing runs otherwise (the registry
+//! never makes it `seen`: the tray draws the icon).
+use super::schema::{self, Schema};
+use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
-use crate::platform::{Button, resample};
+use crate::platform::resample;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::shell::sysicons::{self, Tint};
 use lumbak_core::sources::battery::{self, App, Battery, PowerMode};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::collections::HashMap;
@@ -25,7 +27,7 @@ use std::time::{Duration, Instant};
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/battery/options.json")));
 
-/// Read again this often while a dock shows the card (Windows moves the percentage by one at a time).
+/// Read again this often while seen (never, as the tray's icon: kept for a card of its own).
 const REFRESH: Duration = Duration::from_secs(30);
 /// ...and this often while the pointer is on it or its panel.
 const LIVE: Duration = Duration::from_secs(2);
@@ -60,8 +62,6 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(BatteryW {
         o: Opts::default(),
         es: false,
-        sz: 24.0,
-        fs: 12.0,
         b: Battery::default(),
         apps: None,
         has: Vec::new(),
@@ -74,7 +74,6 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         in_pop: false,
         drop_at: None,
         next: Instant::now() + REFRESH,
-        view: data(0.0, &[], &[]),
     }))
 }
 
@@ -159,23 +158,6 @@ fn icons(list: &[App], px: u32, cache: &mut HashMap<String, Option<Vec<u8>>>) ->
     Icons { px, has, atlas }
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
-enum Text {
-    #[default]
-    Pct,
-    Time,
-    None,
-}
-
-#[derive(Clone, Copy, PartialEq, Default)]
-enum Click {
-    #[default]
-    Flyout,
-    Settings,
-    Mode,
-    None,
-}
-
 /// The panel's parts (options' `hover`).
 #[derive(Clone, Copy, Default)]
 struct Hover {
@@ -194,23 +176,28 @@ struct Hover {
 
 #[derive(Clone, Copy, Default)]
 struct Opts {
-    text: Text,
-    click: Click,
-    warn: u8,
-    crit: u8,
-    mono: bool,
+    /// The icon's colours: the panel's battery and level bar take them too.
+    tint: Tint,
     hover: Hover,
+}
+
+/// The icon's colours (options `colors`: auto, level, mono; `warn`, `crit`).
+fn tint(o: &schema::Opts) -> Tint {
+    Tint { mode: o.pick("colors").min(2) as u8, warn: o.num("warn").clamp(0.0, 100.0) as u8, crit: o.num("crit").clamp(0.0, 100.0) as u8 }
+}
+
+/// The battery icon's look (tray.rs draws it, in the tray and taken out): options `text` (none,
+/// inside, beside, time) and its colours.
+pub(super) fn look(opts: &serde_json::Value) -> IconLook {
+    let o = OPTS.read(opts);
+    IconLook { text: [IconText::None, IconText::Inside, IconText::Beside, IconText::Time][o.pick("text").min(3)], tint: tint(&o), wheel: None }
 }
 
 fn parse(opts: &serde_json::Value) -> Opts {
     let o = OPTS.read(opts);
     let h = o.obj("hover");
     Opts {
-        text: [Text::Pct, Text::Time, Text::None][o.pick("text").min(2)],
-        click: [Click::Flyout, Click::Settings, Click::Mode, Click::None][o.pick("click").min(3)],
-        warn: o.num("warn").clamp(0.0, 100.0) as u8,
-        crit: o.num("crit").clamp(0.0, 100.0) as u8,
-        mono: o.str("colors") == "mono",
+        tint: tint(&o),
         hover: Hover {
             status: h.flag("status"),
             bar: h.flag("bar"),
@@ -229,9 +216,6 @@ fn parse(opts: &serde_json::Value) -> Opts {
 struct BatteryW {
     o: Opts,
     es: bool,
-    /// The card's glyph width and text size.
-    sz: f32,
-    fs: f32,
     b: Battery,
     /// The programs using the most CPU (None: not read yet / not asked for). A sample stays until
     /// the next one is in: the panel never empties between them.
@@ -242,7 +226,7 @@ struct BatteryW {
     icon_px: u32,
     tx: Sender<Cmd>,
     inbox: Inbox<Reading>,
-    /// A dock shows the card (a tray panel's widget never is).
+    /// A dock shows a card of it (as the tray's icon, never: the tray draws it).
     seen: bool,
     /// The pointer is on the card (or the tray icon), or on the panel.
     hovered: bool,
@@ -251,7 +235,6 @@ struct BatteryW {
     drop_at: Option<Instant>,
     /// When to read again.
     next: Instant,
-    view: WData,
 }
 
 /// "3 h 20 min", "45 min".
@@ -272,20 +255,9 @@ fn watts(mw: i32, es: bool) -> String {
     if es { s.replace('.', ",") } else { s }
 }
 
-/// 0 plain, 1 charging / full (green), 2 low or energy saver on (amber, as Windows' own glyph
-/// turns with it), 3 critical (red); `mono`: always plain.
-fn look(b: &Battery, o: &Opts) -> u8 {
-    if o.mono {
-        0
-    } else if b.charging || (b.plugged && b.pct >= 99) {
-        1
-    } else if b.pct <= o.crit {
-        3
-    } else if b.pct <= o.warn || b.saver {
-        2
-    } else {
-        0
-    }
+/// The panel's colour, the icon's (sysicons.rs `level`): 0 plain, 1 green, 2 amber, 3 red.
+fn colour(b: &Battery, o: &Opts) -> u8 {
+    sysicons::level(b.pct, b.plugged, b.saver, o.tint)
 }
 
 /// The line under the percentage.
@@ -345,51 +317,7 @@ impl BatteryW {
         _ = self.tx.send(Cmd::Fetch(false));
     }
 
-    /// The card: glyph + its text (nothing on a PC without a battery).
-    fn build(&mut self) {
-        if !self.b.present {
-            self.view = data(0.0, &[], &[]);
-            return;
-        }
-        let text = match self.o.text {
-            Text::Pct => format!("{}%", self.b.pct),
-            Text::Time => match (self.b.charging, self.b.to_full, self.b.left) {
-                (true, Some(s), _) | (false, _, Some(s)) => dur(s),
-                _ => format!("{}%", self.b.pct),
-            },
-            Text::None => String::new(),
-        };
-        let (gw, gh) = (self.sz.round(), (self.sz * 0.5).round());
-        let gap = 5.0;
-        // The time left is as wide as "88 h 88 min" from the start, so the card doesn't jump as it
-        // counts down (or falls back to the percentage).
-        let tw = match self.o.text {
-            Text::None => 0.0,
-            Text::Time => gap + text_w(&text, self.fs, 500).max(text_w("88 h 88 min", self.fs, 500)),
-            Text::Pct => gap + text_w(&text, self.fs, 500),
-        };
-        let level = self.b.pct as f32 / 100.0;
-        self.view = data(2.0 + gw + tw + 2.0, &[&text], &[gw, gh, level, look(&self.b, &self.o) as f32, self.b.plugged as u8 as f32, self.fs, gap]);
-    }
-
-    fn click(&mut self) -> bool {
-        match self.o.click {
-            Click::Flyout => lumbak_core::shell::apps::launch("ms-controlcenter:".into()),
-            Click::Settings => lumbak_core::shell::apps::launch("ms-settings:batterysaver".into()),
-            Click::Mode => return self.next_mode(),
-            Click::None => {}
-        }
-        false
-    }
-
-    /// The next power mode, shown at once (the worker sets it and reads back).
-    fn next_mode(&mut self) -> bool {
-        let Some(m) = self.b.mode else { return false };
-        let all = PowerMode::ALL;
-        let i = all.iter().position(|&x| x == m).unwrap_or(0);
-        self.set_mode(all[(i + 1) % all.len()])
-    }
-
+    /// A power mode picked in the panel, shown at once (the worker sets it and reads back).
     fn set_mode(&mut self, m: PowerMode) -> bool {
         if self.b.mode.is_none() || self.b.mode == Some(m) {
             return false;
@@ -435,13 +363,11 @@ impl Widget for BatteryW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
-        self.sz = (scale(s) * 0.62).clamp(16.0, 34.0);
-        self.fs = text_px(scale(s));
-        self.build();
     }
 
+    /// No card of its own: the tray draws the icon.
     fn view(&self) -> WData {
-        self.view.clone()
+        data(0.0, &[], &[])
     }
 
     fn on_event(&mut self, ev: &Event) -> bool {
@@ -476,7 +402,6 @@ impl Widget for BatteryW {
             }
             changed = r.b != self.b || self.active();
             self.b = r.b;
-            self.build();
             if primed {
                 // The first sample of the programs: the second one soon, not in `LIVE`.
                 self.next = self.next.min(Instant::now() + PRIME);
@@ -501,7 +426,7 @@ impl Widget for BatteryW {
                 self.left();
                 false
             }
-            WIn::Up(Button::Left, ..) => self.click(),
+            // Clicks are the tray icon's (tray.rs `system_click`).
             _ => false,
         }
     }
@@ -564,7 +489,7 @@ impl Widget for BatteryW {
             status_y,
             bar_y,
             b.pct as f32 / 100.0,
-            look(b, &self.o) as f32,
+            colour(b, &self.o) as f32,
             b.plugged as u8 as f32,
             rows_y,
             rows.len() as f32,
@@ -634,15 +559,20 @@ mod tests {
 
     #[test]
     fn looks() {
-        let o = Opts { warn: 30, crit: 15, ..Default::default() };
-        assert_eq!(look(&bat(80, false, false), &o), 0);
-        assert_eq!(look(&bat(25, false, false), &o), 2);
-        assert_eq!(look(&bat(10, false, false), &o), 3);
-        assert_eq!(look(&bat(10, true, true), &o), 1);
-        assert_eq!(look(&bat(100, true, false), &o), 1);
-        assert_eq!(look(&Battery { saver: true, ..bat(80, false, false) }, &o), 2);
-        assert_eq!(look(&Battery { saver: true, ..bat(10, false, false) }, &o), 3);
-        assert_eq!(look(&bat(10, false, false), &Opts { mono: true, ..o }), 0);
+        // The panel's colours are the icon's (sysicons.rs `level`, with the user's thresholds).
+        let o = parse(&serde_json::json!({ "colors": "level", "warn": 30, "crit": 15 }));
+        assert_eq!(colour(&bat(80, false, false), &o), 1);
+        assert_eq!(colour(&bat(25, false, false), &o), 2);
+        assert_eq!(colour(&bat(10, false, false), &o), 3);
+        assert_eq!(colour(&bat(10, true, true), &o), 1);
+        let st = parse(&serde_json::json!({ "crit": 15 }));
+        assert_eq!(colour(&bat(80, false, false), &st), 0);
+        assert_eq!(colour(&Battery { saver: true, ..bat(80, false, false) }, &st), 2);
+        assert_eq!(colour(&Battery { saver: true, ..bat(10, false, false) }, &st), 3);
+        assert_eq!(colour(&bat(10, false, false), &parse(&serde_json::json!({ "colors": "mono" }))), 0);
+        // What goes with the icon.
+        let l = |t: &str| look(&serde_json::json!({ "text": t })).text;
+        assert_eq!((l("inside"), l("beside"), l("time"), l("pct")), (IconText::Inside, IconText::Beside, IconText::Time, IconText::None));
     }
 
     #[test]
@@ -658,9 +588,10 @@ mod tests {
     #[test]
     fn schema_defaults() {
         let o = parse(&serde_json::Value::Null);
-        assert!(o.text == Text::Pct && o.click == Click::Flyout && !o.mono);
+        // As the tray's battery always looked: nothing with it, status colours.
+        assert_eq!((o.tint, look(&serde_json::Value::Null).text), (Tint::default(), IconText::None));
         // The programs are off unless asked for (they sample the CPU while the panel is open).
         assert!(o.hover.status && !o.hover.top && o.hover.mode && !o.hover.saver);
-        assert_eq!((o.warn, o.crit, o.hover.top_max), (30, 15, 5));
+        assert_eq!(o.hover.top_max, 5);
     }
 }

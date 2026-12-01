@@ -8,7 +8,7 @@ import options from "./options.json";
 
 // Keep these types in step with options.json (Rust reads it in apps/dock/src/widgets/sound.rs).
 
-/** Options of the hover popover (`opts.hover`); nothing here changes the card. */
+/** Options of the hover popover (`opts.hover`); nothing here changes the icon. */
 export type SoundHover = {
   /** The header: green dot and the output device in use. */
   head: boolean;
@@ -30,28 +30,28 @@ export type SoundHover = {
   wheelStep: number;
 };
 
-/** Card options at the top level, popover options in `hover`. */
+/** The tray volume icon's options (`traySystem.volume.opts`, wherever the icon is): its own at the
+ *  top level, the popover's in `hover`. */
 export type SoundOpts = {
-  /** The hover popover (off by default; the dock reads it for every widget type). */
-  pop: boolean;
-  showValue: boolean;
-  /** Microphone mute button next to the volume. */
-  showMic: boolean;
-  /** A volume slider in the card, and its width in px. */
-  showSlider: boolean;
-  sliderWidth: number;
-  /** Name of the output device in the card. */
-  showDevice: boolean;
-  icon: "waves" | "plain" | "filled";
-  /** What clicking the speaker does: mute, open the Windows volume mixer, nothing. */
-  click: "mute" | "settings" | "none";
-  /** Scrolling over the card changes the volume, by this many % per notch. */
+  /** Beside the icon: nothing, or the volume. */
+  text: "none" | "value";
+  /** Scrolling over the icon changes the volume, by this many % per notch. */
   wheel: boolean;
   wheelStep: number;
   hover: SoundHover;
 };
 
-const { defaults, migrate } = fromSchema<SoundOpts>(asSchema(options));
+const base = fromSchema<SoundOpts>(asSchema(options));
+const { defaults } = base;
+
+/** The old widget's card options go (core::settings mapped what the icon keeps: the percentage as
+ *  `text`, the click and the panel switch into `traySystem.volume`). */
+const OLD = ["pop", "showValue", "showMic", "showSlider", "sliderWidth", "showDevice", "icon", "click"];
+function migrate(o: unknown): SoundOpts {
+  const out = base.migrate(o) as Record<string, unknown>;
+  for (const k of OLD) delete out[k];
+  return out as SoundOpts;
+}
 
 export const sound: WidgetDef<SoundOpts> = {
   type: "sound",
@@ -66,4 +66,5 @@ export const sound: WidgetDef<SoundOpts> = {
   PopSettings,
   // sound.rs `pop` (`geo` gives no height): no part on, no panel.
   popEmpty: ({ hover: h }) => !(h.head || h.mute || h.slider || h.value || h.devices || h.mic || h.apps),
+  sysIcon: "volume",
 };

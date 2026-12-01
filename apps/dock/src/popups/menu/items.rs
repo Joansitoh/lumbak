@@ -96,6 +96,9 @@ pub enum Edit {
     Leave(String),
     /// Swap with the neighbour in its group: right (true) or left.
     Move(String, bool),
+    /// One of Windows' tray icons (its `traySystem` name) out of the tray onto the bar, or back.
+    TakeOut(&'static str),
+    PutBack(&'static str),
 }
 
 /// A fresh group name (index.ts `joinCard`: `g` + the time; any unused name does).
@@ -152,12 +155,15 @@ impl Edit {
                     s.widgets.swap(group[a], j);
                 }
             }
+            Edit::TakeOut(n) => cfg::take_out(s, n),
+            Edit::PutBack(n) => cfg::put_back(s, n),
         }
     }
 
-    /// Group edits change the menu's own rows: it closes instead of staying up.
+    /// Group edits change the menu's own rows: it closes instead of staying up. So does moving an
+    /// icon out of the tray or back (it goes from under the menu).
     pub(super) fn closes(&self) -> bool {
-        matches!(self, Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..))
+        matches!(self, Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..) | Edit::TakeOut(_) | Edit::PutBack(_))
     }
 
     /// Whether this item reads as on (checked switch, picked choice, ticked style) in `s`.
@@ -170,7 +176,7 @@ impl Edit {
             Edit::Magnify => s.magnify,
             Edit::StartSeparator => s.start_separator,
             Edit::Place(id, p) => s.widgets.iter().any(|w| w.id == *id && w.place == *p),
-            Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..) => false,
+            Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..) | Edit::TakeOut(_) | Edit::PutBack(_) => false,
         }
     }
 }
@@ -294,6 +300,9 @@ pub mod icon {
     pub const CUP: &str = "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5";
     pub const MIC: &str = "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6";
     pub const WINDOWS: &str = "M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z";
+    /// A tray icon out of the tray onto the bar (an arrow up out of a tray), and back in.
+    pub const TRAY_OUT: &str = "M4 13.5v5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-5 M12 15V4 M8 8l4-4 4 4";
+    pub const TRAY_IN: &str = "M4 13.5v5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-5 M12 4v11 M8 11l4 4 4-4";
     /// Six dots: the grip the bar shows while it's being arranged.
     pub const GRIP: &str = "M8.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0";
     pub const WIDGETS: &str ="M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 9V5A1.5 1.5 0 0 1 5 3.5z M13.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4A1.5 1.5 0 0 1 5 13.5z M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
@@ -386,8 +395,8 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
 }
 
 /// The menu of one of Explorer's tray icons, as Windows 11's (the URIs its own icons open), or of
-/// one of lumbak's status icons.
-pub fn system_items(es: bool, s: System) -> Vec<Item> {
+/// one of lumbak's status icons. `out`: the icon is taken out onto the bar (its card's menu).
+pub fn system_items(es: bool, s: System, out: bool) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
     let mut m = match s {
@@ -411,9 +420,17 @@ pub fn system_items(es: bool, s: System) -> Vec<Item> {
             row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep")),
         ],
     };
-    // lumbak's own options for the icon (Tray.svelte scrolls to its row): shown or not, what a
-    // click does, the battery's percentage.
-    m.extend([Item::Sep, row(t("Customize this icon…", "Personalizar este icono…"), icon::SLIDERS, Cmd::Settings("tray", Some(s.name().into())))]);
+    // lumbak's own: volume, network and battery can leave the tray for a place of their own on the
+    // bar (arranged like a widget) and come back; then its options (Tray.svelte opens its editor).
+    m.push(Item::Sep);
+    if cfg::kind_of(s.name()).is_some() {
+        m.push(if out {
+            row(t("Put back in the tray", "Devolver a la bandeja"), icon::TRAY_IN, Cmd::Set(Edit::PutBack(s.name())))
+        } else {
+            row(t("Take out of the tray", "Sacar de la bandeja"), icon::TRAY_OUT, Cmd::Set(Edit::TakeOut(s.name())))
+        });
+    }
+    m.push(row(t("Customize this icon…", "Personalizar este icono…"), icon::SLIDERS, Cmd::Settings("tray", Some(s.name().into()))));
     m
 }
 

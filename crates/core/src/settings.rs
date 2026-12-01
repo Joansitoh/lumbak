@@ -6,7 +6,7 @@
 //! written only by the dock.
 use crate::bus::{Event, emit};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Once, OnceLock, RwLock};
@@ -92,19 +92,39 @@ pub struct WidgetInstance {
 }
 
 /// Widget types the dock knows; instances of others are dropped on load (so are those of retired
-/// types: "toggles", whose switches moved to the bar's menu and the tray's status icons).
+/// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
+/// "network" and "battery" aren't widgets of their own: they are the tray's icons taken out onto
+/// the bar ([`TRAY_ICONS`]).
 pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network"];
+
+/// Windows' tray icons that can be taken out of the tray onto the bar: (`traySystem` name, widget
+/// type). Taken out, the icon is an instance of that type in `widgets` (one at most), which holds
+/// only where it is (place, card, order: it's placed, grouped and arranged like any widget); the
+/// type draws its hover panel. Its options stay in `traySystem.<name>` wherever it is, and it
+/// looks the same in both places.
+pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery")];
+
+/// The tray icon a widget type is (None: a widget of its own).
+pub fn icon_of(kind: &str) -> Option<&'static str> {
+    TRAY_ICONS.iter().find(|(_, k)| *k == kind).map(|&(n, _)| n)
+}
+
+/// The widget type of tray icon `name` (None: it can't leave the tray).
+pub fn kind_of(name: &str) -> Option<&'static str> {
+    TRAY_ICONS.iter().find(|(n, _)| *n == name).map(|&(_, k)| k)
+}
 
 /// One of Windows' own tray icons, or one of lumbak's status icons ("mic": the microphone is muted,
 /// "awake": keep awake is on; shown only meanwhile, their click fixed: only `show` and `hover`
-/// apply). `click`: "flyout" (Windows' Quick Settings) | "settings" (its page in Windows' Settings)
-/// | "mute" / "micmute" / "mixer" / "outputs" (volume) | "networks" (Windows' Wi-Fi list) / "wifi"
-/// (Wi-Fi on / off) / "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings
-/// page / the next power mode / keep awake on or off) | "none" | "custom" (runs `command`: a path,
-/// URL or URI).
-/// `hover`: "panel" (a widget's popover: volume the sound widget's, network the network widget's,
-/// power the battery widget's) | "tip" | "none". `pop`: that widget's options
-/// (its `hover` object is what the panel shows; the dock reads them with the type's schema).
+/// apply). `show`: shown at all (in the tray, or on the bar if taken out). `click`: "flyout"
+/// (Windows' Quick Settings) | "settings" (its page in Windows' Settings) | "mute" / "micmute" /
+/// "mixer" / "outputs" (volume) | "networks" (Windows' Wi-Fi list) / "wifi" (Wi-Fi on / off) /
+/// "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings page / the next
+/// power mode / keep awake on or off) | "none" | "custom" (runs `command`: a path, URL or URI).
+/// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
+/// `opts`: the [`TRAY_ICONS`] ones' options, read with their widget type's schema
+/// (src/lib/widgets/<type>/options.json): its look, wherever it is (what goes with the icon, the
+/// battery's colours, the volume's wheel) and its panel (`hover`). Was `pop` (only the panel).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SysIcon {
@@ -112,13 +132,13 @@ pub struct SysIcon {
     pub click: String,
     pub command: String,
     pub hover: String,
-    #[serde(skip_serializing_if = "Value::is_null")]
-    pub pop: Value,
+    #[serde(alias = "pop", skip_serializing_if = "Value::is_null")]
+    pub opts: Value,
 }
 
 impl Default for SysIcon {
     fn default() -> Self {
-        SysIcon { show: true, click: "flyout".into(), command: String::new(), hover: "panel".into(), pop: Value::Null }
+        SysIcon { show: true, click: "flyout".into(), command: String::new(), hover: "panel".into(), opts: Value::Null }
     }
 }
 
@@ -135,10 +155,13 @@ pub struct Settings {
     pub magnify_scale: f32,
     pub position: Position,
     pub full_width: bool,
-    /// Single-bar shapes (full width / attached): "center" | "left" (Start and apps from the left
-    /// edge, the tray stays at the right, like the Windows 10 taskbar). The pill ignores it.
+    /// Where the main bar sits (Windows' taskbar alignment): "center" | "left" | "right". Single-bar
+    /// shapes (full width / attached): "left" puts Start and apps at the left edge, the tray stays
+    /// at the right, like the Windows 10 taskbar ("right" is centred). Spread: next to the bubbles
+    /// at that edge instead of centred (arranging the bar moves it there). The pill ignores it.
     pub align: String,
-    /// Full-width strip, bubbles pushed to the edges, the main bar centred on screen.
+    /// Full-width strip, bubbles pushed to the edges (those before "main" in `bubble_order` at the
+    /// left one), the main bar centred on screen unless `align` says otherwise.
     pub spread: bool,
     /// Each dock lists only the windows on its own monitor.
     pub per_monitor: bool,
@@ -173,13 +196,9 @@ pub struct Settings {
     /// Icons can be dragged (pin, reorder) and the arrow slid.
     pub tray_movable: bool,
     /// Windows' own icons by name (volume, network, power, hardware) and lumbak's status icons (mic,
-    /// awake): shown or hidden, and their click.
+    /// awake): shown or hidden, their click, hover and options (the battery's look among them:
+    /// before schema 2, `trayBattery` / `trayBatteryColor`).
     pub tray_system: BTreeMap<String, SysIcon>,
-    /// The battery icon's percentage: "none" | "inside" (digits in the battery) | "beside" (next to it).
-    pub tray_battery: String,
-    /// The battery's level colour: "auto" (green charging, red when low, else white) | "level"
-    /// (green / amber / red by charge) | "mono" (always white).
-    pub tray_battery_color: String,
     /// The Start button in its own bubble.
     pub split_start: bool,
     /// Line between Start and the apps (when not split).
@@ -239,8 +258,6 @@ impl Default for Settings {
             tray_hover: "soft".into(),
             tray_movable: true,
             tray_system: BTreeMap::new(),
-            tray_battery: "none".into(),
-            tray_battery_color: "auto".into(),
             split_start: false,
             start_separator: true,
             split_tray: false,
@@ -255,8 +272,59 @@ impl Default for Settings {
             bubble_order: Vec::new(),
             radius: 22.0,
             accent: "#4f9dff".into(),
-            schema: 1,
+            schema: SCHEMA,
         }
+    }
+}
+
+/// The settings' format now (settings.ts `DEFAULTS.schema`); `parse` migrates older files.
+/// 1: the tray clock is a widget. 2: the sound, network and battery widgets are the tray's icons
+/// taken out onto the bar (`take_out_widgets`).
+pub const SCHEMA: u32 = 2;
+
+impl Settings {
+    /// Tray icon `name` ([`TRAY_ICONS`]) taken out onto the bar: its widget instance (None: it's in
+    /// the tray, or can't leave it).
+    pub fn taken_out(&self, name: &str) -> Option<&WidgetInstance> {
+        let kind = kind_of(name)?;
+        self.widgets.iter().find(|w| w.kind == kind)
+    }
+}
+
+/// Take tray icon `name` out of the tray onto the bar (the icon's menu, Settings): a bubble of its
+/// own beside the tray (before the tray's own bubble when the saved order has one, else right after
+/// the main bar, where the dock puts a new bubble anyway). Nothing if it's out already or can't
+/// leave the tray. Its options stay where they are (`traySystem`).
+pub fn take_out(s: &mut Settings, name: &str) {
+    let Some(kind) = kind_of(name) else { return };
+    if s.taken_out(name).is_some() {
+        return;
+    }
+    let id = new_id(s, kind);
+    let at = s.bubble_order.iter().position(|k| k == "tray").or_else(|| s.bubble_order.iter().position(|k| k == "main").map(|i| i + 1));
+    if let Some(i) = at {
+        s.bubble_order.insert(i, format!("w:{id}"));
+    }
+    s.widgets.push(WidgetInstance { id, kind: kind.into(), place: Place::Bubble, group: None, opts: json!({}) });
+}
+
+/// Put tray icon `name` back in the tray: its widget instance goes, with its bubble.
+pub fn put_back(s: &mut Settings, name: &str) {
+    let Some(kind) = kind_of(name) else { return };
+    let gone: Vec<WidgetInstance> = s.widgets.iter().filter(|w| w.kind == kind).cloned().collect();
+    s.widgets.retain(|w| w.kind != kind);
+    forget_cards(s, &gone);
+}
+
+/// An id no widget has (src/lib/widgets/index.ts `newWidget`: the type and the time).
+fn new_id(s: &Settings, kind: &str) -> String {
+    let mut n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    loop {
+        let id = format!("{kind}-{n:x}");
+        if !s.widgets.iter().any(|w| w.id == id) {
+            return id;
+        }
+        n += 1;
     }
 }
 
@@ -298,16 +366,147 @@ pub fn parse(text: Option<&str>) -> Settings {
     }
     let mut s: Settings = serde_json::from_value(Value::Object(base)).unwrap_or_default();
     forget_cards(&mut s, &dropped);
+    let schema = saved.get("schema").and_then(Value::as_f64).unwrap_or(0.0);
     // Before schema 1 the tray clock was fixed: it's now a widget the user can change or remove.
-    if !(saved.get("schema").and_then(Value::as_f64).unwrap_or(0.0) >= 1.0) {
+    if !(schema >= 1.0) {
         s.widgets.push(tray_clock());
-        s.schema = 1;
     }
+    if !(schema >= 2.0) {
+        take_out_widgets(&mut s, &saved);
+    }
+    one_per_icon(&mut s);
+    s.schema = s.schema.max(SCHEMA);
     // Older settings had only a style name: start its glass from that preset.
     if saved.get("glass").is_none_or(Value::is_null) {
         s.glass = Glass::preset(&s.style);
     }
     s
+}
+
+/// Schema 2. Before it the sound, network and battery widgets were apart from the tray's volume,
+/// network and battery icons (which showed those widgets' panels with options of their own in
+/// `traySystem.<icon>.pop`, the battery's look in `trayBattery` / `trayBatteryColor`): two
+/// batteries on one bar. Now such a widget IS the tray icon taken out onto the bar ([`TRAY_ICONS`]):
+/// - The first widget of each type stays where it is (place, card, order) as the icon taken out,
+///   shown. What it looked like, its panel (on or off, and its parts) and its click become the
+///   icon's: the user put it on the bar on purpose. Its own `opts` empty (they're the icon's now).
+///   Any other of the same type goes, with its bubble (`one_per_icon`).
+/// - With none, the icon stays in the tray and keeps its panel (`pop.hover`); the rest of `pop` was
+///   only that widget's defaults (Settings filled them in), not the icon's look, and goes. The
+///   battery's look comes from `trayBattery` / `trayBatteryColor`.
+fn take_out_widgets(s: &mut Settings, saved: &Map<String, Value>) {
+    for &(name, kind) in TRAY_ICONS {
+        let icon = s.tray_system.entry(name.to_string()).or_default();
+        let old = std::mem::take(&mut icon.opts);
+        icon.opts = match s.widgets.iter_mut().find(|w| w.kind == kind) {
+            Some(w) => {
+                let o = std::mem::replace(&mut w.opts, json!({}));
+                icon.show = true;
+                icon.click = widget_click(kind, o.get("click").and_then(Value::as_str)).into();
+                // Every widget's panel is on unless `pop` says otherwise (widgets/mod.rs `Entry::pop`).
+                let panel = o.get("pop").and_then(Value::as_bool) != Some(false);
+                icon.hover = (if panel { "panel" } else { "none" }).into();
+                widget_opts(kind, &o)
+            }
+            None => tray_opts(name, &old, saved),
+        };
+    }
+}
+
+/// A widget's click as its tray icon's (`SysIcon::click`); the widget's default when it saved none.
+fn widget_click(kind: &str, click: Option<&str>) -> &'static str {
+    match (kind, click) {
+        // The sound widget's "settings" opened the volume mixer.
+        ("sound", Some("settings")) => "mixer",
+        ("sound", Some("none")) => "none",
+        ("sound", _) => "mute",
+        // The battery's opened Windows' battery page; the network's, its network page.
+        ("battery", Some("settings")) => "battery",
+        ("battery", Some("mode")) => "mode",
+        ("network", Some("networks")) => "networks",
+        ("network", Some("settings")) => "settings",
+        (_, Some("none")) => "none",
+        _ => "flyout",
+    }
+}
+
+/// A sound / network / battery widget's options as its tray icon's (src/lib/widgets/<type>/options.json
+/// now). The widget's defaults apply to what it didn't save. Dropped, as nothing on the icon does it:
+/// the sound card's mic button, slider, device name and speaker style, the network's live speed
+/// beside it (it shows the name instead).
+fn widget_opts(kind: &str, o: &Value) -> Value {
+    let text = |k: &str| o.get(k).and_then(Value::as_str);
+    let mut m = Map::new();
+    let keep = |m: &mut Map<String, Value>, k: &str| {
+        if let Some(v) = o.get(k) {
+            m.insert(k.into(), v.clone());
+        }
+    };
+    keep(&mut m, "hover");
+    match kind {
+        "sound" => {
+            let value = o.get("showValue").and_then(Value::as_bool).unwrap_or(true);
+            let t = if value { "value" } else { "none" };
+            m.insert("text".into(), json!(t));
+            keep(&mut m, "wheel");
+            keep(&mut m, "wheelStep");
+        }
+        "network" => {
+            let t = if text("text") == Some("none") { "none" } else { "name" };
+            m.insert("text".into(), json!(t));
+        }
+        "battery" => {
+            let t = match text("text") {
+                Some("time") => "time",
+                Some("none") => "none",
+                _ => "beside",
+            };
+            m.insert("text".into(), json!(t));
+            let c = if text("colors") == Some("mono") { "mono" } else { "auto" };
+            m.insert("colors".into(), json!(c));
+            keep(&mut m, "warn");
+            keep(&mut m, "crit");
+        }
+        _ => {}
+    }
+    Value::Object(m)
+}
+
+/// A tray icon's own options before schema 2: its panel, and the battery's look from the old keys.
+fn tray_opts(name: &str, old: &Value, saved: &Map<String, Value>) -> Value {
+    let mut m = Map::new();
+    if let Some(h) = old.get("hover") {
+        m.insert("hover".into(), h.clone());
+    }
+    if name == "power" {
+        let key = |k: &str| saved.get(k).and_then(Value::as_str);
+        if let Some(t @ ("inside" | "beside")) = key("trayBattery") {
+            m.insert("text".into(), json!(t));
+        }
+        if let Some(c @ ("level" | "mono")) = key("trayBatteryColor") {
+            m.insert("colors".into(), json!(c));
+        }
+    }
+    Value::Object(m)
+}
+
+/// One widget per tray icon at most (it is the icon on the bar): the first stays, the rest go with
+/// their bubbles. Settings' gallery doesn't offer them; a file from elsewhere might have more.
+fn one_per_icon(s: &mut Settings) {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut gone = Vec::new();
+    s.widgets.retain(|w| match icon_of(&w.kind) {
+        Some(n) if seen.contains(&n) => {
+            gone.push(w.clone());
+            false
+        }
+        Some(n) => {
+            seen.push(n);
+            true
+        }
+        None => true,
+    });
+    forget_cards(s, &gone);
 }
 
 /// The bubbles of dropped widgets leave the saved order: their own card ("w:<id>"), and their
@@ -526,7 +725,7 @@ mod tests {
         }
         // Pre-schema file: gets the tray clock; no glass: the style's preset.
         let old = parse(Some(r#"{"style":"midnight","iconSize":48}"#));
-        assert_eq!((old.icon_size, old.schema, old.widgets.len()), (48.0, 1, 1));
+        assert_eq!((old.icon_size, old.schema, old.widgets.len()), (48.0, SCHEMA, 1));
         assert_eq!(old.glass, Glass::preset("midnight"));
         // A bad value keeps its default, the rest still loads; unknown widget types are dropped.
         let s = parse(Some(
@@ -550,5 +749,84 @@ mod tests {
         let j = serde_json::to_value(&s).unwrap();
         assert!(j.get("iconSize").is_some() && j.get("magnifyScale").is_some() && j["widgets"][0]["type"] == "clock");
         assert_eq!(parse(Some(&j.to_string())), s);
+    }
+
+    /// Schema 2: the sound / network / battery widgets become the tray's icons taken out onto the bar.
+    #[test]
+    fn widgets_become_tray_icons() {
+        let s = parse(Some(
+            r#"{"schema":1,"trayBattery":"inside","trayBatteryColor":"level","bubbleOrder":["main","g:g1","w:s2","w:n1"],
+                "traySystem":{"power":{"show":false,"click":"flyout","command":"","hover":"tip","pop":{"text":"pct","hover":{"top":true}}},
+                              "network":{"show":true,"click":"networks","command":"","hover":"panel","pop":{"text":"name","click":"flyout","hover":{"ip":false}}}},
+                "widgets":[{"id":"c","type":"clock","place":"bubble","group":"g1","opts":{}},
+                           {"id":"b","type":"battery","place":"bubble","group":"g1","opts":{"text":"time","colors":"mono","click":"mode","warn":40,"hover":{"mode":false}}},
+                           {"id":"s1","type":"sound","place":"tray","opts":{"showValue":false,"showSlider":true,"click":"settings","pop":false,"wheelStep":5}},
+                           {"id":"s2","type":"sound","place":"bubble","opts":{}}]}"#,
+        ));
+        assert_eq!(s.schema, SCHEMA);
+        // The battery widget is the battery icon now: where it was (in the clock's card), shown,
+        // with its look, panel and click; its own options empty.
+        let b = s.taken_out("power").unwrap();
+        assert_eq!((b.id.as_str(), b.place, b.group.as_deref(), &b.opts), ("b", Place::Bubble, Some("g1"), &json!({})));
+        let p = &s.tray_system["power"];
+        assert!(p.show && p.click == "mode" && p.hover == "panel");
+        assert_eq!(p.opts, json!({ "text": "time", "colors": "mono", "warn": 40, "hover": { "mode": false } }));
+        // The first sound widget (its panel off: nothing on hover; its "settings" click was the
+        // mixer); the second goes with its bubble.
+        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["c", "b", "s1"]);
+        assert_eq!(s.bubble_order.join(" "), "main g:g1 w:n1");
+        let v = &s.tray_system["volume"];
+        assert!(v.hover == "none" && v.click == "mixer");
+        assert_eq!(v.opts, json!({ "text": "none", "wheelStep": 5 }));
+        // No network widget: the icon stays in the tray, keeps its panel and click; the old
+        // widget defaults in `pop` (its name beside it, a click) aren't the icon's look.
+        assert!(s.taken_out("network").is_none());
+        let n = &s.tray_system["network"];
+        assert_eq!((n.click.as_str(), &n.opts), ("networks", &json!({ "hover": { "ip": false } })));
+        // Saved again it stays as it is (schema 2: no second migration).
+        let again = parse(Some(&serde_json::to_string(&s).unwrap()));
+        assert_eq!(again, s);
+    }
+
+    #[test]
+    fn tray_battery_look_moves_into_its_options() {
+        // No battery widget: the tray's percentage and colours become the icon's options (`pop`'s
+        // widget defaults don't count); the old keys are gone.
+        let s = parse(Some(r#"{"schema":1,"trayBattery":"beside","trayBatteryColor":"level","traySystem":{"power":{"show":true,"click":"battery","command":"","hover":"panel","pop":{"text":"pct","colors":"status","hover":{"top":true}}}}}"#));
+        let p = &s.tray_system["power"];
+        assert_eq!((p.click.as_str(), &p.opts), ("battery", &json!({ "hover": { "top": true }, "text": "beside", "colors": "level" })));
+        let j = serde_json::to_value(&s).unwrap();
+        assert!(j.get("trayBattery").is_none() && j["traySystem"]["power"].get("pop").is_none() && j["traySystem"]["power"]["opts"]["text"] == "beside");
+        // Defaults (nothing inside, status colours) write nothing.
+        assert_eq!(parse(Some(r#"{"schema":1}"#)).tray_system["power"].opts, json!({}));
+        // Schema 2 already: the old keys mean nothing.
+        assert_eq!(parse(Some(r#"{"schema":2,"trayBattery":"inside"}"#)).tray_system.get("power"), None);
+    }
+
+    #[test]
+    fn take_out_and_put_back() {
+        let mut s = Settings { bubble_order: vec!["start".into(), "main".into(), "w:x".into()], ..Default::default() };
+        take_out(&mut s, "network");
+        let id = s.taken_out("network").map(|w| w.id.clone()).unwrap();
+        assert!(id.starts_with("network-") && s.widgets[0].kind == "network" && s.widgets[0].place == Place::Bubble);
+        // Its own bubble, right after the main bar (before a split tray's when there is one).
+        assert_eq!(s.bubble_order, ["start".to_string(), "main".into(), format!("w:{id}"), "w:x".into()]);
+        take_out(&mut s, "network"); // out already: nothing
+        take_out(&mut s, "hardware"); // can't leave the tray
+        assert_eq!(s.widgets.len(), 1);
+        let mut t = Settings { bubble_order: vec!["main".into(), "tray".into()], ..Default::default() };
+        take_out(&mut t, "power");
+        assert_eq!(t.bubble_order[1], format!("w:{}", t.widgets[0].id));
+        // An empty order stays empty: the dock puts a new bubble after the main bar itself.
+        let mut u = Settings::default();
+        take_out(&mut u, "volume");
+        assert!(u.bubble_order.is_empty() && u.widgets[0].kind == "sound");
+        // Back in the tray: the widget and its bubble go.
+        put_back(&mut s, "network");
+        assert!(s.widgets.is_empty() && s.taken_out("network").is_none());
+        assert_eq!(s.bubble_order.join(" "), "start main w:x");
+        // Only one per icon, whatever a file says.
+        let two = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"network","place":"dock"},{"id":"b","type":"network","place":"bubble"}],"bubbleOrder":["main","w:b"]}"#));
+        assert_eq!((two.widgets.len(), two.widgets[0].id.as_str(), two.bubble_order.join(" ")), (1, "a", "main".into()));
     }
 }

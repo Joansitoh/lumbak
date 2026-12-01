@@ -1,10 +1,9 @@
-// The battery widget (src/lib/widgets/battery/View.svelte) and the tray battery's panel. Rust
-// (widgets/battery.rs) reads the battery and lays the panel out; this only draws. The panel's
-// power mode buttons send `action("mode", 0..2)`, its link `action("settings", 0)`.
-// look: 0 plain, 1 charging / full (green), 2 low or energy saver (amber), 3 critical (red).
+// The battery icon's panel (src/lib/widgets/battery/View.svelte). The icon itself, on the bar, is
+// the tray's (sysicon.slint). Rust (widgets/battery.rs) reads the battery and lays the panel out;
+// this only draws. The panel's power mode buttons send `action("mode", 0..2)`, its link
+// `action("settings", 0)`.
+// look: the icon's colour (sysicons.rs `level`): 0 plain, 1 green, 2 amber, 3 red.
 // bolt: plugged in (charging or full: Windows draws the same bolt).
-//   card: s = [text beside the glyph ("": none)]
-//         n = [glyph w, glyph h, level 0..1, look, bolt 0/1, text px, gap]
 //   pop:  s = [percentage, status, mode title, mode 0, mode 1, mode 2, programs title,
 //              "nothing much", link, then per row: label, value; then per program: name, value]
 //         n = [0 status y, 1 bar y, 2 level 0..1, 3 look, 4 bolt 0/1, 5 rows y, 6 rows, 7 mode y,
@@ -58,38 +57,6 @@ component Glyph inherits Rectangle {
         fill: #ffffff;
         stroke: #000000a6;
         stroke-width: 1px;
-    }
-}
-
-export component BatteryView inherits Rectangle {
-    in property <WData> d;
-    in property <color> fg; // dock text colour
-    in property <color> accent;
-    in property <length> icon; // the dock's icon size
-    in property <bool> top; // dock on the top edge
-    in property <bool> hot; // the pointer is over the card
-    in property <bool> button; // hoverStyle "button"
-    property <int> look: d.n[3];
-    property <color> lc: look == 1 ? #6fe07f : look == 2 ? #ffc440 : look == 3 ? #ff5a5a : fg;
-    g := Glyph {
-        x: 2px;
-        width: root.d.n[0] * 1px;
-        height: root.d.n[1] * 1px;
-        y: (root.height - self.height) / 2;
-        level: root.d.n[2];
-        ink: root.fg.with-alpha(0.9);
-        fill: root.lc;
-        bolt: root.d.n[4] > 0.5;
-    }
-    if root.d.s[0] != "": Text {
-        x: g.x + g.width + root.d.n[6] * 1px;
-        y: 0px;
-        height: root.height;
-        vertical-alignment: center;
-        text: root.d.s[0];
-        font-size: root.d.n[5] * 1px;
-        font-weight: 500;
-        color: root.fg;
     }
 }
 

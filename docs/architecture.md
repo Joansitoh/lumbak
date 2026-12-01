@@ -48,8 +48,10 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek), start (el Inicio propio: classic, grid, full)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen, la
-                           red y la batería abre el popover de un widget alojado: widgets/mod.rs `HOSTED`; iconos
-                           de estado propios: micrófono silenciado, no suspender)
+                           red y la batería abre el popover de su tipo de widget: widgets/mod.rs `HOSTED`; esos tres
+                           se pueden sacar de la bandeja a la barra: son entonces una instancia de su tipo, que la
+                           bandeja dibuja igual (`take_glyphs`), opciones en `traySystem`; iconos de estado propios:
+                           micrófono silenciado, no suspender)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
   dev/widgets/             fixture de settings.json con un widget de cada tipo (npm run dock:widgets)
   src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), opts.rs (lectores de

@@ -1,16 +1,17 @@
 <script lang="ts">
-  // Settings preview of the speaker and optional mic button; the hover preview is the dock's panel
+  // Settings preview of the volume icon as the tray draws it, in the tray or taken out
+  // (shared/TrayGlyph, sample data); the hover preview is the dock's panel
   // (apps/dock/ui/widgets/sound.slint `SoundPop`, laid out by widgets/sound.rs `geo`): same parts,
-  // sizes and gaps. Display only: nothing here changes the sound. `demo` (the catalog): sample
-  // data only, never this PC's.
+  // sizes and gaps. Display only: nothing here changes the sound. `demo`: sample data only, never
+  // this PC's.
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { SoundOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
-  import Range from "../shared/Range.svelte";
   import PopSlider from "../shared/PopSlider.svelte";
-  import { onEvent, poll, textPx } from "../shared/util";
+  import TrayGlyph from "../shared/TrayGlyph.svelte";
+  import { onEvent, poll } from "../shared/util";
 
   type Sound = {
     volume: number;
@@ -21,7 +22,7 @@
     apps: { name: string; label: string; path: string; volume: number; muted: boolean }[];
   };
 
-  let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<SoundOpts> = $props();
+  let { opts, iconSize, trayIcon = 18, hoverPreview = false, demo = false }: ViewProps<SoundOpts> = $props();
 
   let s = $state<Sound | null>(null);
 
@@ -34,11 +35,9 @@
   $effect(() => {
     if (!demo) return onEvent<Sound>("sound", (next) => (s = s ? { ...next, devices: s.devices, apps: s.apps } : next));
   });
+  // Only the panel shows this PC's sound (the icon's preview is a sample).
   $effect(() => {
-    if (demo) return;
-    // The device name on the card needs the details too.
-    if (opts.showDevice || hoverPreview) return poll(() => load(true), 1000, true);
-    load(false);
+    if (!demo && hoverPreview) return poll(() => load(true), 1000, true);
   });
 
   // Invented devices / apps / mic, for the catalog and wherever this PC has none to show.
@@ -57,13 +56,6 @@
       { name: "call", label: t("sound.sample.call"), path: "", volume: 0.8, muted: true },
     ],
   });
-
-  // The card: this PC's sound (the sample in the catalog).
-  const c = $derived(demo ? sample : s);
-  const device = $derived(c?.devices.find((d) => d.active));
-  const pct = $derived(Math.round((c?.volume ?? 0) * 100));
-  // Speaker waves by level (none in the plain style); a cross when muted.
-  const waves = $derived(!c || c.muted || !pct || opts.icon === "plain" ? 0 : pct < 50 ? 1 : 2);
 
   // The panel: this PC's sound, with samples where it has nothing to show the options on (a
   // second output for the picker, a mic, apps).
@@ -99,18 +91,6 @@
   });
 </script>
 
-{#snippet glyph()}
-  <svg viewBox="0 0 24 24" aria-hidden="true" class:filled={opts.icon === "filled"}>
-    <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-    {#if waves > 0}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
-    {#if waves > 1}<path d="M18 6.5a8 8 0 0 1 0 11" />{/if}
-    {#if c?.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{/if}
-  </svg>
-{/snippet}
-{#snippet texts()}
-  {#if opts.showValue}<span class="num">{c ? `${pct}%` : "—"}</span>{/if}
-  {#if opts.showDevice && device}<span class="dev">{device.name}</span>{/if}
-{/snippet}
 {#snippet micGlyph(off: boolean)}
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
@@ -189,83 +169,10 @@
 {/snippet}
 
 <Pop only={hoverPreview} {iconSize} width={260} pop={empty ? undefined : panel}>
-  <div class="sound" style:font-size="{textPx(iconSize)}px">
-    {#if opts.showSlider}
-      <button class:inert={opts.click === "none"} aria-label={t(c?.muted ? "sound.unmute" : "sound.mute")}>{@render glyph()}</button>
-      <div class="bar" style:width="{opts.sliderWidth}px">
-        <Range label={t("sound.volume")} value={c?.volume ?? 0} muted={c?.muted} />
-      </div>
-      {#if opts.showValue || (opts.showDevice && device)}
-        <button class:inert={opts.click === "none"} aria-label={t(c?.muted ? "sound.unmute" : "sound.mute")}>{@render texts()}</button>
-      {/if}
-    {:else}
-      <button class:inert={opts.click === "none"} aria-label={t(c?.muted ? "sound.unmute" : "sound.mute")}>
-        {@render glyph()}{@render texts()}
-      </button>
-    {/if}
-    {#if opts.showMic && c && c.mic_muted !== null}
-      {@const label = t(c.mic_muted ? "sound.micOff" : "sound.micOn")}
-      <button class:off={c.mic_muted} aria-label={label} title={label}>{@render micGlyph(c.mic_muted)}</button>
-    {/if}
-  </div>
+  <TrayGlyph kind="volume" size={trayIcon} {opts} />
 </Pop>
 
 <style>
-  .sound {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: 100%;
-  }
-  .sound button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: calc(100% - 12px);
-    padding: 0 8px;
-    border: 0;
-    border-radius: 10px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    transition: background 0.15s;
-  }
-  .sound button:hover {
-    background: color-mix(in srgb, currentColor 12%, transparent);
-  }
-  .sound button.off {
-    color: #ff6b70;
-  }
-  .sound svg {
-    width: calc(var(--i) * 0.5);
-    height: calc(var(--i) * 0.5);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .sound .num {
-    min-width: 4ch;
-    font-variant-numeric: tabular-nums;
-  }
-  .sound .dev {
-    max-width: 110px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sound svg.filled path:first-child {
-    fill: currentColor;
-  }
-  .sound button.inert:hover {
-    background: none;
-  }
-  .bar {
-    box-sizing: content-box;
-    flex: none;
-    padding: 0 6px;
-  }
 
   /* ----- the panel (geometry: see the comment over the snippet) ----- */
   .panel {

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The hover panel's parts (`opts.hover`). Also the tray network icon's panel (Tray page), which
-  // keeps its own copy of these options. widgets/network.rs reads them. With all of them off
+  // The tray network icon's hover panel (`traySystem.network.opts.hover`), wherever the icon is.
+  // widgets/network.rs reads them. With all of them off
   // there's no panel (`popEmpty`, which the editor tells).
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch } from "$lib/components";

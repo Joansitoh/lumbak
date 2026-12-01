@@ -1,27 +1,46 @@
 <script lang="ts" module>
   import { t } from "$lib/i18n.svelte";
+  import { TRAY_ICONS } from "$lib/settings";
 
   /** An icon the Tray page lists: its `traySystem` key, glyph, clicks (in menu order), and the
-   *  widget type whose popover is its hover panel (none: tooltip only). `fixed`: one of lumbak's
-   *  status icons, whose click always does this (an `app.tray.click.*` key): nothing to choose. */
+   *  widget type whose popover is its hover panel and which takes it out onto the bar (none:
+   *  tooltip only, it stays in the tray). `fixed`: one of lumbak's status icons, whose click always
+   *  does this (an `app.tray.click.*` key): nothing to choose. */
   export type TrayIconDef = { k: string; d: string; clicks: string[]; host?: string; fixed?: string };
 
   /** A click's label; "settings" names the icon's own page in Windows' Settings. */
   export const clickLabel = (k: string, c: string) => t(c === "settings" ? `app.tray.click.settings.${k}` : `app.tray.click.${c}`);
+
+  // Windows' own icons, the clicks each one can take (the default, Windows' panel, first; nothing
+  // and a command last; apps/dock/src/tray.rs `system_click` does them) and the widget type that
+  // draws its panel and takes it out onto the bar ($lib/settings `TRAY_ICONS`; without one, its
+  // tooltip). Then lumbak's status icons, shown only while their state is on, whose click always
+  // turns it off.
+  export const TRAY_ICON_DEFS: TrayIconDef[] = [
+    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "outputs", "mute", "micmute", "mixer", "settings", "none", "custom"], host: TRAY_ICONS.volume },
+    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: ["flyout", "networks", "wifi", "settings", "wifisettings", "none", "custom"], host: TRAY_ICONS.network },
+    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "mode", "awake", "settings", "battery", "none", "custom"], host: TRAY_ICONS.power },
+    { k: "mic", d: "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6 M4.5 4.5l15 15", clicks: [], fixed: "unmute" },
+    { k: "awake", d: "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5", clicks: [], fixed: "awakeoff" },
+    { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] },
+  ];
 </script>
 
 <script lang="ts">
-  // One of Windows' tray icons (volume, network, battery), as a view of its own like a widget's
-  // editor: "Icon & click" (shown or not, the battery's look, what a left click does) and "On
-  // hover" (its panel, its tooltip or nothing). The panels are the sound, network and battery
-  // widgets' popovers (apps/dock/src/widgets/mod.rs `HOSTED`): their preview and their own Panel
-  // options, kept in `traySystem.<icon>.pop`. lumbak's status icons (`fixed`) only choose whether
-  // they show and their hover: their click is always the same.
+  // One of Windows' tray icons (volume, network, battery) or lumbak's status icons, as a view of
+  // its own like a widget's editor, and the ONE place for all of its options: "Icon & click"
+  // (shown or not; for volume, network and battery whether it's in the tray or taken out onto the
+  // bar, a preview and its look, the same in both places; what a left click does) and "On hover"
+  // (its panel, its tooltip or nothing). The look and the panel are its widget type's
+  // (`Settings` / `PopSettings` and its preview, apps/dock/src/widgets/mod.rs `HOSTED`), kept in
+  // `traySystem.<icon>.opts`. Opened from the Tray page, and from the Widgets page for one taken
+  // out. lumbak's status icons (`fixed`) only choose whether they show and their hover: their
+  // click is always the same.
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { Button, Group, Note, Row, Segmented, Select, Switch, TextField } from "$lib/components";
   import { widgetDef } from "$lib/widgets";
-  import type { SysIcon } from "$lib/settings";
+  import { putBack, takeOut, takenOut, type SysIcon, type TrayIconName } from "$lib/settings";
   import Icon from "./Icon.svelte";
   import WidgetSafe from "./WidgetSafe.svelte";
   import { cfg, ms, trayIcon } from "./state.svelte";
@@ -33,9 +52,12 @@
   if (!cfg.traySystem[ic.k]) cfg.traySystem = { ...cfg.traySystem, [ic.k]: { show: true, click: "flyout", command: "", hover: "panel" } };
   const sys = $derived(cfg.traySystem[ic.k] as SysIcon);
   const def = $derived(ic.host ? widgetDef(ic.host) : undefined);
-  // Its panel's options, brought up to date (the dock fills in missing ones the same way).
+  // Its options, brought up to date (the dock fills in missing ones the same way).
   // svelte-ignore state_referenced_locally
-  if (def && sys) sys.pop = def.migrate ? def.migrate(sys.pop ?? {}) : { ...def.defaults(), ...(sys.pop ?? {}) };
+  if (def && sys) sys.opts = def.migrate ? def.migrate(sys.opts ?? {}) : { ...def.defaults(), ...(sys.opts ?? {}) };
+  // In the tray, or taken out onto the bar (a widget instance holds where).
+  const where = $derived(takenOut(cfg, ic.k) ? "bar" : "tray");
+  const place = (v: string) => (v === "bar" ? takeOut(cfg, ic.k as TrayIconName) : putBack(cfg, ic.k as TrayIconName));
 
   let tab = $state<"icon" | "hover">("icon");
   const PREVIEW_ICON = 34;
@@ -71,26 +93,30 @@
     {#key tab}
       <div class="pane" in:fade={{ duration: ms(140) }}>
         {#if tab === "icon"}
+          {#if sys.show && def}
+            <!-- The icon as the dock draws it, in the tray and on the bar alike (sample data). -->
+            <div class="sticky">
+              <div class="stage icon-stage" inert>
+                <WidgetSafe compact name={def.type} icon={def.icon}>
+                  <def.View opts={sys.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} trayIcon={trayIcon()} demo />
+                </WidgetSafe>
+              </div>
+            </div>
+          {/if}
           <Group>
             <Row label={t("app.tray.show")} hint={t("app.tray.show.hint")}>
               <Switch bind:checked={sys.show} />
             </Row>
+            {#if sys.show && def}
+              <Row label={t("app.tray.where")} hint={t("app.tray.where.hint")}>
+                <Segmented bind:value={() => where, place} options={(["tray", "bar"] as const).map((v) => ({ value: v, label: t(`app.tray.where.${v}`) }))} />
+              </Row>
+            {/if}
           </Group>
-          {#if sys.show && ic.k === "power"}
-            <Group title={t("app.tray.look")}>
-              <Row label={t("app.tray.battery")} hint={t("app.tray.battery.hint")}>
-                <Segmented
-                  bind:value={cfg.trayBattery}
-                  options={(["none", "inside", "beside"] as const).map((v) => ({ value: v, label: t(`app.tray.battery.${v}`) }))}
-                />
-              </Row>
-              <Row label={t("app.tray.batteryColor")} hint={t("app.tray.batteryColor.hint")}>
-                <Segmented
-                  bind:value={cfg.trayBatteryColor}
-                  options={(["auto", "level", "mono"] as const).map((v) => ({ value: v, label: t(`app.tray.batteryColor.${v}`) }))}
-                />
-              </Row>
-            </Group>
+          {#if sys.show && def}
+            <WidgetSafe name={def.type}>
+              <def.Settings opts={sys.opts} />
+            </WidgetSafe>
           {/if}
           {#if sys.show && ic.fixed}
             <Group title={t("app.tray.onClick")}>
@@ -111,7 +137,7 @@
             </Group>
           {/if}
         {:else}
-          {#if sys.show && hover === "panel" && def?.popEmpty?.(sys.pop)}
+          {#if sys.show && hover === "panel" && def?.popEmpty?.(sys.opts)}
             <!-- In the preview's place, as in the widget editor. -->
             <div class="sticky"><Note at="free" warn>{t("app.widgets.pop.empty")}</Note></div>
           {:else if sys.show && hover === "panel" && def}
@@ -119,7 +145,7 @@
             <div class="sticky">
               <div class="stage" inert>
                 <WidgetSafe compact name={def.type} icon={def.icon}>
-                  <def.View opts={sys.pop} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} trayIcon={trayIcon()} hoverPreview />
+                  <def.View opts={sys.opts} iconSize={PREVIEW_ICON} barHeight={PREVIEW_ICON + 14} trayIcon={trayIcon()} hoverPreview demo />
                 </WidgetSafe>
               </div>
             </div>
@@ -133,7 +159,7 @@
             <p class="none">{t("app.tray.hiddenHint")}</p>
           {:else if hover === "panel" && def?.PopSettings}
             <WidgetSafe name={def.type}>
-              <def.PopSettings opts={sys.pop} />
+              <def.PopSettings opts={sys.opts} />
             </WidgetSafe>
           {/if}
         {/if}
@@ -243,6 +269,11 @@
       radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%),
       radial-gradient(circle at 85% 100%, rgb(138 92 255 / 0.35), transparent 60%),
       #17181d;
+  }
+  /* The icon alone: a strip of bar, as tall as the dock's. */
+  .icon-stage {
+    min-height: 64px;
+    padding: 8px 32px;
   }
   .fixed {
     color: var(--text-2);

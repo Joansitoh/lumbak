@@ -1,38 +1,29 @@
 <script lang="ts">
   // The notification area: how its row and its hidden-icons panel look, and Windows' own icons
-  // (each opens its editor: TrayIconEditor).
+  // (each opens its editor: TrayIconEditor; volume, network and battery say whether they're in
+  // the tray or taken out onto the bar).
   import { tick } from "svelte";
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
-  import type { SysIcon } from "$lib/settings";
+  import { takenOut, type SysIcon } from "$lib/settings";
   import Card from "./Card.svelte";
   import Icon from "./Icon.svelte";
-  import TrayIconEditor, { clickLabel, type TrayIconDef } from "./TrayIconEditor.svelte";
+  import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, type TrayIconDef } from "./TrayIconEditor.svelte";
   import { cfg, focus } from "./state.svelte";
 
   const STYLES = ["modern", "win7"] as const;
   const px = (v: number) => (v === 0 ? t("app.tray.iconSize.auto") : `${v} px`);
   const cols = (v: number) => (v === 0 ? t("app.tray.cols.auto") : String(v));
 
-  // Windows' own icons, the clicks each one can take (the default, Windows' panel, first; nothing
-  // and a command last; apps/dock/src/tray.rs `system_click` does them) and the widget whose
-  // popover is its hover panel (apps/dock/src/widgets/mod.rs `HOSTED`; without one, its tooltip).
-  // Then lumbak's status icons, shown only while their state is on, whose click always turns it off.
-  const ICONS: TrayIconDef[] = [
-    { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "outputs", "mute", "micmute", "mixer", "settings", "none", "custom"], host: "sound" },
-    { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: ["flyout", "networks", "wifi", "settings", "wifisettings", "none", "custom"], host: "network" },
-    { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "mode", "awake", "settings", "battery", "none", "custom"], host: "battery" },
-    { k: "mic", d: "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6 M4.5 4.5l15 15", clicks: [], fixed: "unmute" },
-    { k: "awake", d: "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5", clicks: [], fixed: "awakeoff" },
-    { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] },
-  ];
   const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "", hover: "panel" };
   const set = (k: string, patch: Partial<SysIcon>) => (cfg.traySystem = { ...cfg.traySystem, [k]: { ...get(k), ...patch } });
-  /** "Hover: Panel · Click: Quick settings": what the pointer resting on it and a click do. */
+  /** "On the bar · Hover: Panel · Click: Quick settings": where it is (volume, network, battery),
+   *  what the pointer resting on it and a click do. */
   function summary(ic: TrayIconDef) {
     const s = get(ic.k);
     const h = !ic.host && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
-    return t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: ic.fixed ? t(`app.tray.click.${ic.fixed}`) : clickLabel(ic.k, s.click) });
+    const what = t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: ic.fixed ? t(`app.tray.click.${ic.fixed}`) : clickLabel(ic.k, s.click) });
+    return ic.host ? `${t(takenOut(cfg, ic.k) ? "app.tray.where.bar" : "app.tray.where.tray")} · ${what}` : what;
   }
   /** Has an editor: a click or a hover to choose (the hardware icon has neither). */
   const editable = (ic: TrayIconDef) => ic.clicks.length > 0 || !!ic.fixed;

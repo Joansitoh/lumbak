@@ -1,10 +1,8 @@
-// The network widget (src/lib/widgets/network/View.svelte) and the tray network icon's panel.
-// Rust (widgets/network.rs) reads the connection and lays the panel out; this only draws. The
-// panel's buttons send `action("wifi", 0)` (Wi-Fi on / off) and `action("networks", 0)` (Windows'
-// Wi-Fi list), its link `action("settings", 0)`.
+// The network icon's panel (src/lib/widgets/network/View.svelte). The icon itself, on the bar,
+// is the tray's (sysicon.slint). Rust (widgets/network.rs) reads the connection and lays the panel
+// out; this only draws. The panel's buttons send `action("wifi", 0)` (Wi-Fi on / off) and
+// `action("networks", 0)` (Windows' Wi-Fi list), its link `action("settings", 0)`.
 // kind: 0 not connected, 1 Wi-Fi, 2 cable. bars: the Wi-Fi's signal 0..4 (-1: unknown, drawn full).
-//   card: s = [text beside the glyph ("": none)]
-//         n = [glyph size, kind, bars, text px, gap]
 //   pop:  s = [title, status line, Wi-Fi button, networks button, link, then per row: label, value]
 //         n = [head y, kind, bars, rows y, rows, buttons y, Wi-Fi button (-1: none, 0 off, 1 on),
 //              networks button 0/1, link y]   (a y of -1: not shown)
@@ -87,35 +85,6 @@ component NetGlyph inherits Rectangle {
         stroke-line-cap: round;
         stroke-line-join: round;
         commands: "M4 5.5h16v10H4z M8.5 19.5h7 M12 15.5v4";
-    }
-}
-
-export component NetworkView inherits Rectangle {
-    in property <WData> d;
-    in property <color> fg; // dock text colour
-    in property <color> accent;
-    in property <length> icon; // the dock's icon size
-    in property <bool> top; // dock on the top edge
-    in property <bool> hot; // the pointer is over the card
-    in property <bool> button; // hoverStyle "button"
-    g := NetGlyph {
-        x: 2px;
-        width: root.d.n[0] * 1px;
-        height: self.width;
-        y: (root.height - self.height) / 2;
-        kind: root.d.n[1];
-        bars: root.d.n[2];
-        ink: root.fg;
-    }
-    if root.d.s[0] != "": Text {
-        x: g.x + g.width + root.d.n[4] * 1px;
-        y: 0px;
-        height: root.height;
-        vertical-alignment: center;
-        text: root.d.s[0];
-        font-size: root.d.n[3] * 1px;
-        font-weight: 500;
-        color: root.fg;
     }
 }
 

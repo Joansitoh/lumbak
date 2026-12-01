@@ -3,13 +3,15 @@
   // shows the widget live on sample data (`demo`: nothing of the user's is read), grouped by
   // category under "All", filtered by the chips and the search. A card opens its detail (a modal
   // dialog): the widget and its panel bigger, the whole description, and where to put it, so it
-  // lands placed. Nothing here is per widget: a new type in the registry just shows up.
+  // lands placed. Nothing here is per widget: a new type in the registry just shows up. Except
+  // Windows' tray icons (volume, network, battery: `sysIcon`): not widgets to add, they're taken out
+  // of the tray from their menu or the Tray page.
   import { tick } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
   import { Button, Segmented, Select } from "$lib/components";
-  import { WIDGET_TYPES, cardKey, cardOf, errorText, loadErrors, widgetDef } from "$lib/widgets";
+  import { WIDGET_TYPES as ALL_TYPES, cardKey, cardOf, errorText, loadErrors, widgetDef } from "$lib/widgets";
   import type { Place, WidgetDef, WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
   import Icon from "./Icon.svelte";
@@ -19,6 +21,7 @@
 
   let { onadd, onclose }: { onadd: (type: string, place: Place, mate?: WidgetInstance) => void; onclose: () => void } = $props();
 
+  const WIDGET_TYPES = ALL_TYPES.filter((d) => !d.sysIcon);
   const CARD_ICON = 32; // previews in the grid
   const BIG_ICON = 34; // in the detail, as big as the widget editor's
   // Categories come from the widgets: the known ones first, then any new one in registry order.

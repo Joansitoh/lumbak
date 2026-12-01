@@ -1,19 +1,20 @@
-//! The sound widget (src/lib/widgets/sound/): speaker (click: mute / open the mixer / nothing, wheel:
-//! volume, optional % / slider / device name), optional mic button, and a popover with the master
-//! slider, the output devices, the mic and the per-app mixer, every part of it switchable.
+//! The sound type (src/lib/widgets/sound/): not a widget of its own but the tray's volume icon
+//! (widgets/mod.rs `HOSTED`; its options are `traySystem.volume.opts`). The icon itself, in the tray
+//! or taken out onto the bar, is Windows' own (tray.rs, with the volume beside it if asked; its
+//! clicks and wheel are the tray's: [`look`]). This draws its hover panel: the master slider, the
+//! output devices, the mic and the per-app mixer, every part of it switchable.
 //! Volume / mutes arrive as `Event::Sound` (lumbak_core::media::volume pushes them on Windows' notifications,
 //! never polled). Devices and apps have no events: they are read (on the worker) when the pointer
-//! enters the card and again on every pushed change while the popover can be up.
-//! Every COM call (reads, writes, output switch) runs on one worker thread per widget; its answers
+//! comes onto the icon and again on every pushed change while the popover can be up.
+//! Every COM call (reads, writes, output switch) runs on one worker thread per icon; its answers
 //! come back through an `Inbox`, with the apps' icons (their exe's, `shell::apps::source_icon`)
-//! resampled into one atlas there. The card's pointer input is hit-tested here (`input`). The
-//! popover's geometry, hover and hit areas live only in sound.slint (`SoundPop`), whose TouchAreas
-//! send `action(id, v)`s (`pop_action`: ids documented there); `pop_input` only tracks whether the
-//! pointer is on the popover and takes its wheel.
+//! resampled into one atlas there. The popover's geometry, hover and hit areas live only in
+//! sound.slint (`SoundPop`), whose TouchAreas send `action(id, v)`s (`pop_action`: ids documented
+//! there); `pop_input` only tracks whether the pointer is on the popover and takes its wheel.
 use super::schema::Schema;
-use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
-use crate::platform::{Button, resample};
+use crate::platform::resample;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
 use lumbak_core::media::volume::{self, App, Sound};
@@ -39,24 +40,12 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         o: parse(&Value::Null),
         es: false,
         system: "System sounds",
-        sz: 12.0,
-        fs: 12.0,
-        numw: 0.0,
         tx,
         inbox,
         s: None,
         busy: Instant::now(),
         hovered: false,
         over: false,
-        hov: 0,
-        cdrag: false,
-        b1: 0.0,
-        b2: 0.0,
-        sx: 0.0,
-        sw: 0.0,
-        devname: String::new(),
-        devw: 0.0,
-        view: None,
         icons: Image::default(),
         icon_px: 0,
         has_icon: Vec::new(),
@@ -175,28 +164,11 @@ fn icons(list: &[App], px: u32, cache: &mut HashMap<String, Option<Vec<u8>>>) ->
     Icons { px, has, atlas }
 }
 
-/// Options (src/lib/widgets/sound/options.json): card ones at the top level, popover ones in `hover`.
-/// A missing key or a wrong type keeps its default.
+/// The panel's options (src/lib/widgets/sound/options.json, `hover`; the icon's own, at the top
+/// level, are [`look`]'s). A missing key or a wrong type keeps its default.
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {
-    show_value: bool,
-    show_mic: bool,
-    show_slider: bool,
-    slider_w: f32,
-    show_device: bool,
-    /// 0 waves, 1 plain (no waves), 2 filled.
-    icon: u8,
-    click: Click,
-    wheel: bool,
-    step: f32,
     hover: Hover,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Click {
-    Mute,
-    Settings,
-    None,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -226,23 +198,18 @@ impl Hover {
     }
 }
 
+/// The volume icon's look and wheel (tray.rs, in the tray and taken out): option `text` (none,
+/// value: the volume beside it), `wheel` and its `wheelStep` (%).
+pub(super) fn look(opts: &Value) -> IconLook {
+    let o = OPTS.read(opts);
+    let text = if o.str("text") == "value" { IconText::Beside } else { IconText::None };
+    IconLook { text, wheel: o.flag("wheel").then(|| o.num("wheelStep") / 100.0), ..IconLook::default() }
+}
+
 fn parse(opts: &Value) -> Opts {
     let o = OPTS.read(opts);
     let h = o.obj("hover");
     Opts {
-        show_value: o.flag("showValue"),
-        show_mic: o.flag("showMic"),
-        show_slider: o.flag("showSlider"),
-        slider_w: o.num("sliderWidth"),
-        show_device: o.flag("showDevice"),
-        icon: o.pick("icon") as u8,
-        click: match o.str("click") {
-            "settings" => Click::Settings,
-            "none" => Click::None,
-            _ => Click::Mute,
-        },
-        wheel: o.flag("wheel"),
-        step: o.num("wheelStep") / 100.0,
         hover: Hover {
             head: h.flag("head"),
             mute: h.flag("mute"),
@@ -279,7 +246,6 @@ const APP_PITCH: f32 = LBL + 4.0 + TRACK_H + 10.0;
 /// A device's row in the output list, and the container's padding.
 const DEV_ROW: f32 = 26.0;
 const DEV_PAD: f32 = 3.0;
-const DEV_MAX: f32 = 110.0;
 
 struct Geo {
     master_y: f32,
@@ -320,41 +286,19 @@ fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, ndev: usize, na
     Geo { master_y, list_y, mic_y, rule_y, apps0, rule, h }
 }
 
-/// Slider value for a pointer at `x` on a track spanning x0..x1 (the knob's centre travels 7 px in;
-/// SoundPop's `slider-v` is the same for the popover's sliders; the card's slider has a 12 px knob).
-fn slider_value(x: f32, x0: f32, x1: f32) -> f32 {
-    ((x - x0 - 6.0) / (x1 - x0 - 12.0).max(1.0)).clamp(0.0, 1.0)
-}
-
 struct SoundW {
     o: Opts,
     es: bool,
     system: &'static str,
-    /// Speaker glyph, font and number-column sizes (from `icon_size`).
-    sz: f32,
-    fs: f32,
-    numw: f32,
     tx: Sender<Cmd>,
     inbox: Inbox<Got>,
     s: Option<Sound>,
     /// Just changed something here: older pushes must not move the sliders back.
     busy: Instant,
+    /// The pointer is on the icon.
     hovered: bool,
     /// The pointer is on the popover.
     over: bool,
-    /// Card: hovered part (1 speaker, 2 mic, 3 slider). (The popover's hover is Slint's.)
-    hov: u32,
-    /// Dragging the card's slider.
-    cdrag: bool,
-    b1: f32,
-    b2: f32,
-    /// The card slider's x and width (0 = none).
-    sx: f32,
-    sw: f32,
-    /// The device name the card shows (when asked) and its width.
-    devname: String,
-    devw: f32,
-    view: Option<WData>,
     /// The popover's app icons (`Icons::atlas` as an image), their cell size, which apps have one.
     icons: Image,
     icon_px: u32,
@@ -366,18 +310,11 @@ impl Widget for SoundW {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
         self.system = if self.es { "Sonidos del sistema" } else { "System sounds" };
-        self.sz = super::scale(s) * 0.5;
-        self.fs = super::text_px(super::scale(s));
-        self.numw = text_w("0000", self.fs, 400); // min-width: 4ch
-        self.devname.clear();
-        if self.o.show_device {
-            _ = self.tx.send(Cmd::Fetch(true)); // the device name needs the details
-        }
-        self.build();
     }
 
+    /// No card of its own: the tray draws the icon.
     fn view(&self) -> WData {
-        self.view.clone().unwrap_or_else(|| data(0.0, &[], &[]))
+        data(0.0, &[], &[])
     }
 
     fn on_event(&mut self, ev: &Event) -> bool {
@@ -398,13 +335,10 @@ impl Widget for SoundW {
                 true
             }
         };
-        if self.hovered || self.over || self.o.show_device {
+        if self.hovered || self.over {
             // ponytail: devices / apps have no events in core: re-read on each pushed change while
             // the popover can be up (a change of only the per-app volumes elsewhere shows up on the next hover).
             _ = self.tx.send(Cmd::Fetch(true));
-        }
-        if changed {
-            self.build();
         }
         changed
     }
@@ -436,49 +370,22 @@ impl Widget for SoundW {
             }
             None => self.s = Some(n),
         }
-        self.build();
         true
     }
 
+    /// The pointer on the icon: read the devices and apps for the panel. Its clicks and wheel are
+    /// the tray icon's (tray.rs).
     fn input(&mut self, ev: WIn) -> bool {
         match ev {
-            WIn::Move(x, _) => {
-                if !self.hovered {
-                    self.hovered = true;
-                    _ = self.tx.send(Cmd::Fetch(true));
-                }
-                let moved = self.cdrag && self.card_drag(x);
-                let h = self.card_hit(x);
-                self.set_hov(h) || moved
+            WIn::Move(..) if !self.hovered => {
+                self.hovered = true;
+                _ = self.tx.send(Cmd::Fetch(true));
+                false
             }
             WIn::Leave => {
                 self.hovered = false;
-                self.cdrag = false;
-                self.set_hov(0)
+                false
             }
-            WIn::Down(Button::Left, x, _) if self.card_hit(x) == 3 => {
-                self.cdrag = true;
-                self.card_drag(x)
-            }
-            WIn::Up(Button::Left, x, _) => {
-                if std::mem::take(&mut self.cdrag) {
-                    return false;
-                }
-                match self.card_hit(x) {
-                    1 => match self.o.click {
-                        Click::Mute => self.mute(),
-                        Click::Settings => {
-                            // The Windows volume mixer.
-                            lumbak_core::shell::apps::launch("ms-settings:apps-volume".into());
-                            false
-                        }
-                        Click::None => false,
-                    },
-                    2 => self.mic(),
-                    _ => false,
-                }
-            }
-            WIn::Wheel(d, ..) if d != 0 && self.o.wheel => self.step(self.o.step, d),
             _ => false,
         }
     }
@@ -588,93 +495,6 @@ impl SoundW {
         }
     }
 
-    /// Re-measure and rebuild the card's view.
-    fn build(&mut self) {
-        let (text, waves, mic) = match &self.s {
-            Some(s) => {
-                let pct = (s.volume * 100.0).round() as i32;
-                let waves = if self.o.icon == 1 || s.muted || pct == 0 { 0 } else if pct < 50 { 1 } else { 2 };
-                (format!("{pct}%"), waves, if self.o.show_mic { s.mic_muted.map_or(0, |m| 1 + m as u8) } else { 0 })
-            }
-            None => ("—".to_owned(), 0, 0),
-        };
-        let name = match &self.s {
-            Some(s) if self.o.show_device => s.devices.iter().find(|d| d.active).map(|d| d.name.clone()).unwrap_or_default(),
-            _ => String::new(),
-        };
-        if name != self.devname {
-            self.devw = if name.is_empty() { 0.0 } else { text_w(&name, self.fs, 400).min(DEV_MAX) };
-            self.devname = name;
-        }
-        // `.sound button`: padding 8, gap 6 between the parts (number min-width 4ch).
-        let mut x = 8.0 + self.sz;
-        let (mut sx, mut vx, mut dx) = (-1.0, -1.0, -1.0);
-        self.sw = 0.0;
-        if self.o.show_slider {
-            x += 6.0;
-            (sx, self.sw) = (x, self.o.slider_w);
-            x += self.sw;
-        }
-        self.sx = sx;
-        if self.o.show_value {
-            x += 6.0;
-            vx = x;
-            x += self.numw;
-        }
-        if self.devw > 0.0 {
-            x += 6.0;
-            dx = x;
-            x += self.devw;
-        }
-        self.b1 = x + 8.0;
-        self.b2 = if mic > 0 { 16.0 + self.sz } else { 0.0 };
-        let w = self.b1 + if mic > 0 { 2.0 + self.b2 } else { 0.0 };
-        let (muted, vol) = self.s.as_ref().map_or((false, 0.0), |s| (s.muted, s.volume));
-        let n = [
-            waves as f32,
-            muted as u8 as f32,
-            self.b1,
-            mic as f32,
-            self.b2,
-            self.sz,
-            self.fs,
-            self.hov as f32,
-            self.o.icon as f32,
-            sx,
-            self.sw,
-            vx,
-            dx,
-            self.devw,
-            vol,
-        ];
-        self.view = Some(data(w, &[&text, &self.devname], &n));
-    }
-
-    fn card_hit(&self, x: f32) -> u32 {
-        if self.sw > 0.0 && (self.sx..self.sx + self.sw).contains(&x) {
-            3
-        } else if x < self.b1 {
-            if self.o.click == Click::None { 0 } else { 1 }
-        } else if self.b2 > 0.0 && x >= self.b1 + 2.0 && x < self.b1 + 2.0 + self.b2 {
-            2
-        } else {
-            0
-        }
-    }
-
-    fn card_drag(&mut self, x: f32) -> bool {
-        self.volume(slider_value(x, self.sx, self.sx + self.sw))
-    }
-
-    fn set_hov(&mut self, h: u32) -> bool {
-        let c = h != self.hov;
-        if c {
-            self.hov = h;
-            self.build();
-        }
-        c
-    }
-
     fn pop_numw(&self) -> f32 {
         // 3 digits at 12.5 px / 700, the percentage's widest content;
         text_w("100", 12.5, 700)
@@ -700,7 +520,6 @@ impl SoundW {
         s.muted = !s.muted;
         _ = self.tx.send(Cmd::Set { mic: false, app: None, volume: None, muted: Some(s.muted) });
         self.settle();
-        self.build();
         true
     }
 
@@ -709,7 +528,6 @@ impl SoundW {
         *m = !*m;
         _ = self.tx.send(Cmd::Set { mic: true, app: None, volume: None, muted: Some(*m) });
         self.settle();
-        self.build();
         true
     }
 
@@ -720,7 +538,6 @@ impl SoundW {
         s.muted = false;
         _ = self.tx.send(Cmd::Set { mic: false, app: None, volume: Some(s.volume), muted: Some(false) });
         self.settle();
-        self.build();
         true
     }
 
@@ -760,27 +577,26 @@ mod tests {
 
     #[test]
     fn opts() {
-        // Defaults reproduce the old look.
         let d = parse(&Value::Null);
-        assert!(d.show_value && !d.show_mic && !d.show_slider && !d.show_device && d.wheel);
-        assert_eq!((d.click, d.icon, d.step), (Click::Mute, 0, 0.02));
         assert!(d.hover.head && d.hover.mute && d.hover.slider && d.hover.value && d.hover.devices && d.hover.apps && !d.hover.mic);
-        assert_eq!(parse(&json!({ "hover": 3, "showValue": "x" })), d);
-        // Old flat options keep working; wrong types fall back key by key.
-        let o = parse(&json!({ "showValue": false, "showMic": true, "sliderWidth": 999, "icon": "filled", "click": "none", "wheelStep": "big",
-            "hover": { "mic": true, "appsMax": 2, "wheelStep": 5, "slider": 1, "devices": false } }));
-        assert!(!o.show_value && o.show_mic);
-        assert_eq!((o.slider_w, o.icon, o.click, o.step), (200.0, 2, Click::None, 0.02));
+        assert_eq!(parse(&json!({ "hover": 3 })), d);
+        // Wrong types fall back key by key.
+        let o = parse(&json!({ "hover": { "mic": true, "appsMax": 2, "wheelStep": 5, "slider": 1, "devices": false } }));
         assert!(o.hover.mic && !o.hover.devices && o.hover.slider);
         assert_eq!((o.hover.apps_max, o.hover.step), (2, 0.05));
+        // The icon: nothing beside it and the wheel on (2 % a notch, as Windows' own) unless asked.
+        let l = look(&Value::Null);
+        assert_eq!((l.text, l.wheel), (IconText::None, Some(0.02)));
+        let l = look(&json!({ "text": "value", "wheel": false, "wheelStep": 5 }));
+        assert_eq!((l.text, l.wheel), (IconText::Beside, None));
+        assert_eq!(look(&json!({ "wheelStep": 5 })).wheel, Some(0.05));
     }
 
     #[test]
     fn schema_defaults() {
         let o = OPTS.read(&json!({}));
-        assert!(o.flag("showValue") && o.flag("wheel") && !o.flag("showMic") && !o.flag("showSlider") && !o.flag("showDevice"));
-        assert_eq!((o.num("sliderWidth"), o.num("wheelStep")), (80.0, 2.0));
-        assert_eq!((o.str("icon"), o.pick("icon"), o.str("click"), o.pick("click")), ("waves", 0, "mute", 0));
+        assert!(o.flag("wheel") && o.str("text") == "none");
+        assert_eq!(o.num("wheelStep"), 2.0);
         let h = o.obj("hover");
         assert!(h.flag("head") && h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue") && h.flag("wheel"));
         assert!(!h.flag("mic"));
@@ -802,9 +618,6 @@ mod tests {
         assert_eq!(out.len(), 4);
         assert!(matches!(&out[0], Cmd::Set { volume: Some(v), muted: Some(false), .. } if *v == 0.5));
         assert!(matches!(&out[1], Cmd::Fetch(true)));
-        // Slider: thumb centre 6 px in from each end of the track.
-        assert_eq!((slider_value(0.0, 40.0, 240.0), slider_value(46.0, 40.0, 240.0), slider_value(500.0, 40.0, 240.0)), (0.0, 0.0, 1.0));
-        assert!((slider_value(140.0, 40.0, 240.0) - 0.5).abs() < 1e-6);
         // Panel height: the master block (label row + track) alone, then + header, + output list, + 4 apps.
         let h = parse(&Value::Null).hover;
         assert_eq!(geo(&h, false, false, false, 0, 0).h, 38.0);

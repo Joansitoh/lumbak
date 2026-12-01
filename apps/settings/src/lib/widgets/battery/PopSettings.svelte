@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The hover panel's parts (`opts.hover`), in the panel's order. Also the tray battery icon's
-  // panel (Tray page), which keeps its own copy of these options. widgets/battery.rs reads them.
+  // The tray battery icon's hover panel (`traySystem.power.opts.hover`), in the panel's order,
+  // wherever the icon is. widgets/battery.rs reads them.
   // With all of them off there's no panel (`popEmpty`, which the editor tells).
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Slider, Switch } from "$lib/components";

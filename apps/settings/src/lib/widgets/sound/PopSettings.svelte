@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The panel's options only (`opts.hover`; widgets/sound.rs reads them), in the panel's order:
+  // The tray volume icon's panel (`traySystem.volume.opts.hover`, wherever the icon is;
+  // widgets/sound.rs reads them), in the panel's order:
   // the device in use, the volume (speaker, number, slider), the outputs, the mic, then the apps.
   // Each part can be hidden (with all of them off there's no panel: `popEmpty`); the "click to …"
   // switches only decide whether that part reacts. Dependent rows show only while their switch is on.
