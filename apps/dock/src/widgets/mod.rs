@@ -21,8 +21,9 @@
 //! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
-//! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network and battery types
-//! aren't widgets of their own but the volume, network and battery icons. Their options are the
+//! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network, battery, bluetooth and
+//! notifications types aren't widgets of their own but the volume, network, battery, Bluetooth and
+//! notifications icons (the last one without a panel: [`has_panel`]). Their options are the
 //! icon's (`traySystem.<icon>.opts`, read with the type's schema: [`icon_look`] for its look, the
 //! type for its panel), and the type draws the icon's hover panel:
 //! - In the tray: a registry entry with no card (no row in `wdata`, not in the layout), numbered
@@ -58,6 +59,10 @@ mod agenda;
 mod battery;
 /// Public for the tray, whose network tooltip words the signal as the panel does.
 pub mod network;
+/// Public for the tray: the Bluetooth tooltip says the state as the panel does.
+pub mod bluetooth;
+/// Public for the tray: the bell's look (`notifications::look`).
+pub mod notifications;
 // new-widget: mods end
 
 pub trait Widget {
@@ -244,12 +249,21 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new },
     WidgetType { kind: "battery", en: "Battery", es: "Batería", icon: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", new: battery::new },
     WidgetType { kind: "network", en: "Network", es: "Red", icon: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", new: network::new },
+    WidgetType { kind: "bluetooth", en: "Bluetooth", es: "Bluetooth", icon: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", new: bluetooth::new },
+    WidgetType { kind: "notifications", en: "Notifications", es: "Notificaciones", icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", new: notifications::new },
     // new-widget: TYPES end
 ];
 
 /// Windows' tray icons whose hover panel is a widget type's popover, and which can be taken out
-/// onto the bar as an instance of it: (`traySystem` name, widget type).
+/// onto the bar as an instance of it: (`traySystem` name, widget type). The notifications bell's
+/// type has no panel ([`has_panel`]).
 pub const HOSTED: &[(&str, &str)] = cfg::TRAY_ICONS;
+
+/// Tray icon `name` has a hover panel (its type's popover). One without it (the bell, Windows'
+/// icons without a type) shows its tooltip for `hover: "panel"`, the default.
+pub fn has_panel(name: &str) -> bool {
+    name != "notifications" && HOSTED.iter().any(|(n, _)| *n == name)
+}
 
 /// What goes with one of those icons, on it or beside it, wherever it is (its options' `text`).
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -444,7 +458,7 @@ impl Registry {
         let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.hosted).into_iter().map(Some).collect();
         for &(name, kind) in HOSTED {
             let c = s.tray_system.get(name).cloned().unwrap_or_default();
-            if !c.show || c.hover != "panel" || s.taken_out(name).is_some() {
+            if !c.show || c.hover != "panel" || !has_panel(name) || s.taken_out(name).is_some() {
                 continue;
             }
             let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.opts };

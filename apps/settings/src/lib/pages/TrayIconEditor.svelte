@@ -4,12 +4,20 @@
 
   /** An icon the Tray page lists: its `traySystem` key, glyph, clicks (in menu order), and the
    *  widget type whose popover is its hover panel and which takes it out onto the bar (none:
-   *  tooltip only, it stays in the tray). `fixed`: one of lumbak's status icons, whose click always
-   *  does this (an `app.tray.click.*` key): nothing to choose. */
-  export type TrayIconDef = { k: string; d: string; clicks: string[]; host?: string; fixed?: string };
+   *  tooltip only, it stays in the tray). `nopanel`: its type takes it out onto the bar but has no
+   *  panel (the bell: tooltip only). `fixed`: one of lumbak's status icons, whose click always does
+   *  this (an `app.tray.click.*` key): nothing to choose. */
+  export type TrayIconDef = { k: string; d: string; clicks: string[]; host?: string; nopanel?: boolean; fixed?: string };
 
-  /** A click's label; "settings" names the icon's own page in Windows' Settings. */
-  export const clickLabel = (k: string, c: string) => t(c === "settings" ? `app.tray.click.settings.${k}` : `app.tray.click.${c}`);
+  /** It shows a panel on hover (apps/dock/src/widgets/mod.rs `has_panel`). */
+  export const hasPanel = (ic: TrayIconDef) => !!ic.host && !ic.nopanel;
+
+  /** Clicks whose label names the icon's own thing: "settings" its page in Windows' Settings, and
+   *  "flyout" for Bluetooth (Quick settings on its page) and the bell (the notification center). */
+  const OWN = (k: string, c: string) => c === "settings" || (c === "flyout" && (k === "bluetooth" || k === "notifications"));
+
+  /** A click's label. */
+  export const clickLabel = (k: string, c: string) => t(OWN(k, c) ? `app.tray.click.${c}.${k}` : `app.tray.click.${c}`);
 
   // Windows' own icons, the clicks each one can take (the default, Windows' panel, first; nothing
   // and a command last; apps/dock/src/tray.rs `system_click` does them) and the widget type that
@@ -20,6 +28,8 @@
     { k: "volume", d: "M4 9.5h3l4.5-4v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a8 8 0 0 1 0 11", clicks: ["flyout", "outputs", "mute", "micmute", "mixer", "settings", "none", "custom"], host: TRAY_ICONS.volume },
     { k: "network", d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", clicks: ["flyout", "networks", "wifi", "settings", "wifisettings", "none", "custom"], host: TRAY_ICONS.network },
     { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "mode", "awake", "settings", "battery", "none", "custom"], host: TRAY_ICONS.power },
+    { k: "bluetooth", d: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", clicks: ["flyout", "add", "settings", "bluetooth", "none", "custom"], host: TRAY_ICONS.bluetooth },
+    { k: "notifications", d: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", clicks: ["flyout", "settings", "none", "custom"], host: TRAY_ICONS.notifications, nopanel: true },
     { k: "mic", d: "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6 M4.5 4.5l15 15", clicks: [], fixed: "unmute" },
     { k: "awake", d: "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5", clicks: [], fixed: "awakeoff" },
     { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] },
@@ -27,11 +37,11 @@
 </script>
 
 <script lang="ts">
-  // One of Windows' tray icons (volume, network, battery) or lumbak's status icons, as a view of
-  // its own like a widget's editor, and the ONE place for all of its options: "Icon & click"
-  // (shown or not; for volume, network and battery whether it's in the tray or taken out onto the
-  // bar, a preview and its look, the same in both places; what a left click does) and "On hover"
-  // (its panel, its tooltip or nothing). The look and the panel are its widget type's
+  // One of Windows' tray icons (volume, network, battery, Bluetooth, the notifications bell) or
+  // lumbak's status icons, as a view of its own like a widget's editor, and the ONE place for all of
+  // its options: "Icon & click" (shown or not; for those with a widget type whether it's in the
+  // tray or taken out onto the bar, a preview and its look, the same in both places; what a left
+  // click does) and "On hover" (its panel, its tooltip or nothing; the bell has no panel). The look and the panel are its widget type's
   // (`Settings` / `PopSettings` and its preview, apps/dock/src/widgets/mod.rs `HOSTED`), kept in
   // `traySystem.<icon>.opts`. Opened from the Tray page, and from the Widgets page for one taken
   // out. lumbak's status icons (`fixed`) only choose whether they show and their hover: their
@@ -62,8 +72,9 @@
   let tab = $state<"icon" | "hover">("icon");
   const PREVIEW_ICON = 34;
   // Without a panel, "panel" is its tooltip (the dock does the same).
-  const hover = $derived(!def && (sys?.hover ?? "panel") === "panel" ? "tip" : (sys?.hover ?? "panel"));
-  const hovers = $derived((def ? ["panel", "tip", "none"] : ["tip", "none"]).map((v) => ({ value: v, label: t(`app.tray.hov.${v}`) })));
+  const panel = $derived(!!def && hasPanel(ic));
+  const hover = $derived(!panel && (sys?.hover ?? "panel") === "panel" ? "tip" : (sys?.hover ?? "panel"));
+  const hovers = $derived((panel ? ["panel", "tip", "none"] : ["tip", "none"]).map((v) => ({ value: v, label: t(`app.tray.hov.${v}`) })));
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && !document.querySelector("[role=listbox]") && onback()} />

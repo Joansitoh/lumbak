@@ -1,7 +1,8 @@
 //! Network and battery tray icons. Windows 11 draws those two itself (inside its own taskbar), so
 //! with lumbak as the shell nothing registers them with `Shell_TrayWnd`: the dock makes them from
-//! here, state + a small white glyph, like the volume icon Explorer does register. Also lumbak's
-//! own status icons, shown only while their state is on: the microphone muted, keep awake.
+//! here, state + a small white glyph, like the volume icon Explorer does register. So are Windows
+//! 11's Bluetooth state and its notifications bell (next to its clock). Also lumbak's own status
+//! icons, shown only while their state is on: the microphone muted, keep awake.
 use crate::shell::tray::Rgba;
 use std::sync::Arc;
 use windows::Win32::NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
@@ -336,9 +337,98 @@ pub fn awake_icon() -> Rgba {
     })
 }
 
+/// The Bluetooth icon's state.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bt {
+    /// The radio is off: the rune dim and crossed out (as the network's when offline).
+    Off,
+    On,
+    /// Some device is connected: a dot at each side of the rune.
+    Connected,
+}
+
+/// Windows' Bluetooth rune (the B of two runes: the stem, an arrow up and one down, the arms
+/// crossing it), white, in the state `b`.
+pub fn bluetooth_icon(b: Bt) -> Rgba {
+    const RUNE: [((f32, f32), (f32, f32)); 5] =
+        [((9.5, 10.5), (22.5, 22.0)), ((22.5, 22.0), (16.0, 28.0)), ((16.0, 28.0), (16.0, 4.0)), ((16.0, 4.0), (22.5, 10.0)), ((22.5, 10.0), (9.5, 21.5))];
+    paint(N, move |x, y| {
+        if b == Bt::Off && (x - y).abs() < 1.3 && x > 5.0 && x < 27.0 {
+            return Some((WHITE, 0.95)); // the slash
+        }
+        if RUNE.iter().any(|&(a, c)| seg(x, y, a, c) <= 1.25) {
+            return Some((WHITE, if b == Bt::Off { 0.4 } else { 0.95 }));
+        }
+        (b == Bt::Connected && [5.5, 26.5].iter().any(|&cx| (x - cx).hypot(y - 16.0) <= 1.9)).then_some((WHITE, 0.95))
+    })
+}
+
+/// The notifications bell's state.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bell {
+    /// Nothing waits in the notification center: the outline.
+    Empty,
+    /// Notifications wait: the bell filled (the dock may write their number on it: [`bell_text`]).
+    Full,
+    /// Do not disturb: a smaller outline with a "z" over it, as Windows 11 draws it.
+    Dnd,
+}
+
+/// Inside the bell's body (dome, then flaring down to its rim), `k` px in from its edge.
+fn bell_body(x: f32, y: f32, k: f32) -> bool {
+    if y < 5.0 + k || y > 22.0 {
+        return false;
+    }
+    let hw = if y <= 12.5 { (56.25 - (y - 12.5).powi(2)).max(0.0).sqrt() } else { 7.5 + (y - 12.5) / 3.0 };
+    (x - 16.0).abs() <= hw - k
+}
+
+/// The bell on the 32 px grid: its body (outlined, or filled), rim, knob and clapper.
+fn bell_shape(x: f32, y: f32, filled: bool) -> bool {
+    let body = bell_body(x, y, 0.0) && (filled || !bell_body(x, y, 2.0));
+    let rim = rrect(x, y, (4.5, 21.0, 27.5, 23.5), 1.2);
+    let knob = (x - 16.0).hypot(y - 4.2) <= 1.6;
+    let clapper = y >= 24.5 && (x - 16.0).hypot(y - 24.5) <= 3.0;
+    body || rim || knob || clapper
+}
+
+/// Windows 11's notifications bell (white) in the state `b`.
+pub fn bell_icon(b: Bell) -> Rgba {
+    paint(N, move |x, y| {
+        let on = match b {
+            Bell::Empty => bell_shape(x, y, false),
+            Bell::Full => bell_shape(x, y, true),
+            Bell::Dnd => {
+                // The bell at 78 %, down and left; the "z" in the corner it leaves.
+                let z = [((21.0, 3.5), (27.5, 3.5)), ((27.5, 3.5), (21.0, 10.0)), ((21.0, 10.0), (27.5, 10.0))].iter().any(|&(a, c)| seg(x, y, a, c) <= 1.0);
+                z || bell_shape(16.0 + (x - 13.0) / 0.78, 15.0 + (y - 18.5) / 0.78, false)
+            }
+        };
+        on.then_some((WHITE, 0.95))
+    })
+}
+
+/// Where the number goes on the filled bell, as fractions of its icon (left, width): its body.
+/// (The dock centres it vertically, as the battery's percentage: tray.slint `BatteryText`.)
+pub fn bell_text() -> (f32, f32) {
+    (7.0 / 32.0, 18.0 / 32.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bluetooth_and_bell() {
+        let at = |i: &Rgba, x: usize, y: usize| i.px[(y * 32 + x) * 4 + 3];
+        let (on, off, conn) = (bluetooth_icon(Bt::On), bluetooth_icon(Bt::Off), bluetooth_icon(Bt::Connected));
+        assert!(at(&on, 16, 6) > 200 && at(&off, 16, 6) < 120); // the stem: dim when off
+        assert!(at(&conn, 5, 16) > 200 && at(&on, 5, 16) == 0); // the dots
+        let (e, f, d) = (bell_icon(Bell::Empty), bell_icon(Bell::Full), bell_icon(Bell::Dnd));
+        assert!(at(&e, 16, 15) == 0 && at(&f, 16, 15) > 200); // the body: hollow / filled
+        assert!(at(&e, 16, 22) > 200 && at(&e, 16, 26) > 200); // rim, clapper
+        assert!(at(&d, 24, 3) > 200 && at(&e, 24, 3) == 0); // the "z"
+    }
 
     #[test]
     fn battery_sizes() {

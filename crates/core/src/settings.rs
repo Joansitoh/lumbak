@@ -93,16 +93,21 @@ pub struct WidgetInstance {
 
 /// Widget types the dock knows; instances of others are dropped on load (so are those of retired
 /// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
-/// "network" and "battery" aren't widgets of their own: they are the tray's icons taken out onto
-/// the bar ([`TRAY_ICONS`]).
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network"];
+/// "network", "battery", "bluetooth" and "notifications" aren't widgets of their own: they are the
+/// tray's icons taken out onto the bar ([`TRAY_ICONS`]).
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications"];
 
 /// Windows' tray icons that can be taken out of the tray onto the bar: (`traySystem` name, widget
 /// type). Taken out, the icon is an instance of that type in `widgets` (one at most), which holds
 /// only where it is (place, card, order: it's placed, grouped and arranged like any widget); the
 /// type draws its hover panel. Its options stay in `traySystem.<name>` wherever it is, and it
-/// looks the same in both places.
-pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery")];
+/// looks the same in both places. Bluetooth and the notifications bell are lumbak's own drawings
+/// (Windows 11 draws its own inside its taskbar); the bell's type has no panel (its hover is its
+/// tooltip). New entries need no migration: a missing `traySystem.<name>` is `SysIcon::default()`.
+pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery"), ("bluetooth", "bluetooth"), ("notifications", "notifications")];
+
+/// The tray icons that were widgets of their own before schema 2 (`take_out_widgets`).
+const SCHEMA2_ICONS: [&str; 3] = ["volume", "network", "power"];
 
 /// The tray icon a widget type is (None: a widget of its own).
 pub fn icon_of(kind: &str) -> Option<&'static str> {
@@ -120,7 +125,9 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
 /// (Windows' Quick Settings) | "settings" (its page in Windows' Settings) | "mute" / "micmute" /
 /// "mixer" / "outputs" (volume) | "networks" (Windows' Wi-Fi list) / "wifi" (Wi-Fi on / off) /
 /// "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings page / the next
-/// power mode / keep awake on or off) | "none" | "custom" (runs `command`: a path, URL or URI).
+/// power mode / keep awake on or off) | "add" (Windows' "Add a device") / "bluetooth" (Bluetooth on
+/// / off) (bluetooth, whose "flyout" is Quick Settings on its Bluetooth page) | (notifications:
+/// "flyout" is the notification center) | "none" | "custom" (runs `command`: a path, URL or URI).
 /// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
 /// `opts`: the [`TRAY_ICONS`] ones' options, read with their widget type's schema
 /// (src/lib/widgets/<type>/options.json): its look, wherever it is (what goes with the icon, the
@@ -195,8 +202,8 @@ pub struct Settings {
     pub tray_hover: String,
     /// Icons can be dragged (pin, reorder) and the arrow slid.
     pub tray_movable: bool,
-    /// Windows' own icons by name (volume, network, power, hardware) and lumbak's status icons (mic,
-    /// awake): shown or hidden, their click, hover and options (the battery's look among them:
+    /// Windows' own icons by name (volume, network, power, hardware), lumbak's own drawings of
+    /// Windows 11's (bluetooth, notifications) and lumbak's status icons (mic, awake): shown or hidden, their click, hover and options (the battery's look among them:
     /// before schema 2, `trayBattery` / `trayBatteryColor`).
     pub tray_system: BTreeMap<String, SysIcon>,
     /// The Start button in its own bubble.
@@ -395,7 +402,7 @@ pub fn parse(text: Option<&str>) -> Settings {
 ///   only that widget's defaults (Settings filled them in), not the icon's look, and goes. The
 ///   battery's look comes from `trayBattery` / `trayBatteryColor`.
 fn take_out_widgets(s: &mut Settings, saved: &Map<String, Value>) {
-    for &(name, kind) in TRAY_ICONS {
+    for &(name, kind) in TRAY_ICONS.iter().filter(|(n, _)| SCHEMA2_ICONS.contains(n)) {
         let icon = s.tray_system.entry(name.to_string()).or_default();
         let old = std::mem::take(&mut icon.opts);
         icon.opts = match s.widgets.iter_mut().find(|w| w.kind == kind) {

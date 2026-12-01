@@ -1,0 +1,12 @@
+{
+  "hover": {
+    "type": "object",
+    "fields": {
+      "status": { "type": "bool", "default": true },
+      "devices": { "type": "bool", "default": true },
+      "paired": { "type": "bool", "default": false },
+      "battery": { "type": "bool", "default": true },
+      "link": { "type": "bool", "default": true }
+    }
+  }
+}

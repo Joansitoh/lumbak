@@ -1,0 +1,4 @@
+{
+  "count": { "type": "bool", "default": true },
+  "always": { "type": "bool", "default": true }
+}

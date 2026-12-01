@@ -20,9 +20,14 @@
 //! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
 //!   Windows does with its own: the microphone muted (`Event::Sound`, through app.rs) and keep awake
 //!   (awake.rs). On the bar the first time they show; a click turns the state off.
+//! - Bluetooth and the notifications bell: Windows 11 draws them inside its own taskbar, so they are
+//!   made here too, from core's watchers (sources::bluetooth / sources::notifications `watch`: no
+//!   polling, their threads wake on Windows' events and hand the state over through `BT_NOW` /
+//!   `NOTE_NOW`). Bluetooth starts in the hidden icons, as Windows' does; the bell goes on the bar
+//!   the first time it shows, at the end (Windows 11 puts it after the clock).
 //! - Text with an icon (its options, `widgets::icon_look`): the battery's percentage on it or
 //!   beside it, or its time left; the volume beside it (`Event::Sound`); the connection's name.
-//! - Taken out of the tray (volume, network, battery: core's `TRAY_ICONS`, a widget instance holds
+//! - Taken out of the tray (volume, network, battery, Bluetooth, the bell: core's `TRAY_ICONS`, a widget instance holds
 //!   where it is): such an icon is made here like the others but kept apart (`out`): not in the
 //!   row nor the panel. Its picture and text go to its card (`take_glyphs`, through app.rs to
 //!   widgets/mod.rs), so it looks exactly as it would here; its tooltip, clicks and wheel are still
@@ -32,11 +37,12 @@
 use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
-use crate::widgets::{HOSTED, IconLook, IconText, icon_look, text_w};
+use crate::widgets::notifications::BellLook;
+use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, text_w};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::sysicons::{self, Tint};
-use lumbak_core::sources::{battery, network, toggles};
+use lumbak_core::sources::{battery, bluetooth, network, notifications, toggles};
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
@@ -295,6 +301,14 @@ pub struct Tray {
     qs_open: bool,
     /// The default microphone is muted (`Event::Sound`): its status icon shows meanwhile.
     mic_muted: bool,
+    /// The Bluetooth icon and the bell made here, and the state each was drawn for.
+    bt: Option<(sysicons::Bt, core::Rgba)>,
+    bell: Option<(sysicons::Bell, core::Rgba)>,
+    /// The bell's look (its options: the number on it, shown with nothing to tell).
+    bell_look: BellLook,
+    /// Windows' notification center was in front when the button went down (it closes itself on
+    /// that press: the click mustn't open it again).
+    nc_open: bool,
 }
 
 impl Tray {
@@ -360,6 +374,10 @@ impl Tray {
             out_hot: None,
             qs_open: false,
             mic_muted: false,
+            bt: None,
+            bell: None,
+            bell_look: BellLook::default(),
+            nc_open: false,
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -394,9 +412,23 @@ impl Tray {
         let look = |n: &str| icon_look(n, &s.tray_system.get(n).map(|c| c.opts.clone()).unwrap_or_default());
         let looks = (look("volume"), look("network"), look("power"));
         let outs: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| s.taken_out(n).is_some()).collect();
-        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs;
+        let bell_look = crate::widgets::notifications::look(&s.tray_system.get("notifications").map(|c| c.opts.clone()).unwrap_or_default());
+        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look;
         (self.vol_look, self.net_look, self.bat_look) = looks;
+        self.bell_look = bell_look;
         self.outs = outs;
+        // Bluetooth's state and the notifications follow Windows' events on core's threads, started
+        // the first time their icon is shown (the bell's stops reading while it's hidden).
+        if self.live && self.sys_shown("bluetooth") {
+            bluetooth::watch(bt_changed);
+        }
+        if self.live {
+            let bell = self.sys_shown("notifications");
+            notifications::set_wanted(bell);
+            if bell {
+                notifications::watch(note_changed);
+            }
+        }
         // The muted-microphone icon and the volume beside its icon follow Windows' sound
         // notifications (`Event::Sound`, no polling).
         if self.live && (self.shown(MIC) || self.vol_look.text != IconText::None) {
@@ -487,18 +519,26 @@ impl Tray {
 
     /// lumbak's status icons go on the bar the first time they show, where Windows keeps its own
     /// status icons; moved to the hidden icons they stay there (`order` has them then: `drop_icon`).
+    /// The notifications bell likewise, at the end (where Windows 11 has it, after the clock).
     fn pin_status(&mut self) {
-        let fresh: Vec<String> =
-            self.items.iter().filter(|i| System::of(&i.id).is_some_and(System::status) && !self.pins.contains(&i.id) && !self.order.contains(&i.id)).map(|i| i.id.clone()).collect();
-        if !fresh.is_empty() {
-            self.pins = fresh.into_iter().chain(std::mem::take(&mut self.pins)).collect();
+        let fresh = |end: bool| -> Vec<String> {
+            self.items.iter().filter(|i| System::of(&i.id).and_then(System::auto_pin) == Some(end) && !self.pins.contains(&i.id) && !self.order.contains(&i.id)).map(|i| i.id.clone()).collect()
+        };
+        let (front, back) = (fresh(false), fresh(true));
+        if !front.is_empty() || !back.is_empty() {
+            self.pins = front.into_iter().chain(std::mem::take(&mut self.pins)).chain(back).collect();
             self.save();
         }
     }
 
     /// Whether the user shows this one of Windows' icons (in the tray, or taken out).
     fn shown(&self, id: &str) -> bool {
-        sys_name(id).is_none_or(|n| self.sys.get(n).is_none_or(|c| c.show))
+        sys_name(id).is_none_or(|n| self.sys_shown(n))
+    }
+
+    /// The same by its `traySystem` name.
+    fn sys_shown(&self, name: &str) -> bool {
+        self.sys.get(name).is_none_or(|c| c.show)
     }
 
     /// One of Windows' icons taken out onto the bar: its card shows it, not the tray.
@@ -526,6 +566,14 @@ impl Tray {
                 }
             }
             Some(System::Volume) if self.vol_look.text != IconText::None => self.vol.map_or(none, |v| (format!("{v}%"), false, (0.0, 0.0))),
+            // The number of notifications on the filled bell (not with Do not disturb: its own bell).
+            Some(System::Notifications) if self.bell_look.count => {
+                let n = NOTE_NOW.lock().unwrap().unwrap_or_default();
+                match n.count.filter(|&c| c > 0 && !n.dnd) {
+                    Some(c) => (if c > 9 { "9+".to_string() } else { c.to_string() }, true, sysicons::bell_text()),
+                    None => none,
+                }
+            }
             Some(System::Network) if self.net_look.text != IconText::None => {
                 use sysicons::Net;
                 let name = match self.net.as_ref().map_or(Net::Off, |((k, _), _)| *k) {
@@ -559,7 +607,9 @@ impl Tray {
         self.forget_tip();
         let Some((n, r, ctx)) = on else { return };
         let tip = self.out.iter().find(|i| sys_name(&i.id) == Some(n)).map(|i| i.tip.clone()).filter(|t| !t.trim().is_empty());
-        if let (true, Some(text)) = (self.sys.get(n).is_some_and(|c| c.hover == "tip"), tip) {
+        // Its tooltip: set to it, or "panel" on one without a panel (the bell).
+        let wants = self.sys.get(n).map_or("panel", |c| c.hover.as_str());
+        if let (true, Some(text)) = (wants == "tip" || (wants == "panel" && !has_panel(n)), tip) {
             self.tip_next = Some((text, r, ctx));
             let f = self.flags.clone();
             self.tip_t.start(TimerMode::SingleShot, Duration::from_millis(TIP_MS), move || f.tip.set(true));
@@ -572,6 +622,7 @@ impl Tray {
         self.forget_tip();
         self.dismiss_menu();
         self.qs_open = quick_settings_open();
+        self.nc_open = notification_center_open();
     }
 
     /// A left click on an icon taken out: what the user set for it, as on the row.
@@ -588,7 +639,8 @@ impl Tray {
         }
     }
 
-    /// Network and battery, which Explorer doesn't register on Windows 11; redrawn when their state changes.
+    /// Network and battery, which Explorer doesn't register on Windows 11, and Bluetooth and the bell,
+    /// which Windows 11 draws inside its own taskbar; redrawn when their state changes.
     fn made(&mut self, raw: &[core::RawItem]) -> Vec<core::RawItem> {
         let has = |id: &str| raw.iter().any(|r| r.id.eq_ignore_ascii_case(id));
         let mut out = Vec::new();
@@ -618,6 +670,44 @@ impl Tray {
             });
             if let Some((_, icon, b)) = &self.bat {
                 out.push(core::RawItem { key: POWER.into(), id: POWER.into(), tip: battery_tip(b, self.es), icon: icon.clone() });
+            }
+        }
+        // Bluetooth, while the PC has a radio (`bt_changed`: none before the first reading).
+        let bt = *BT_NOW.lock().unwrap();
+        if let Some(b) = bt
+            && let Some(on) = b.radio
+        {
+            use sysicons::Bt;
+            let st = match (on, b.connected) {
+                (false, _) => Bt::Off,
+                (true, 0) => Bt::On,
+                _ => Bt::Connected,
+            };
+            if self.bt.as_ref().is_none_or(|(o, _)| *o != st) {
+                self.bt = Some((st, sysicons::bluetooth_icon(st)));
+            }
+            if let Some((_, icon)) = &self.bt {
+                let tip = format!("Bluetooth: {}", crate::widgets::bluetooth::status(on, b.connected, self.es));
+                out.push(core::RawItem { key: BLUETOOTH.into(), id: BLUETOOTH.into(), tip, icon: icon.clone() });
+            }
+        }
+        // The bell: always (unless set otherwise), and whenever something waits or Do not disturb is on.
+        let n = NOTE_NOW.lock().unwrap().unwrap_or_default();
+        let waiting = n.count.is_some_and(|c| c > 0);
+        if self.bell_look.always || waiting || n.dnd {
+            use sysicons::Bell;
+            let st = if n.dnd {
+                Bell::Dnd
+            } else if waiting {
+                Bell::Full
+            } else {
+                Bell::Empty
+            };
+            if self.bell.as_ref().is_none_or(|(o, _)| *o != st) {
+                self.bell = Some((st, sysicons::bell_icon(st)));
+            }
+            if let Some((_, icon)) = &self.bell {
+                out.push(core::RawItem { key: NOTIFY.into(), id: NOTIFY.into(), tip: bell_tip(n, self.es), icon: icon.clone() });
             }
         }
         // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
@@ -687,8 +777,9 @@ impl Tray {
                 self.close();
             }
         }
-        let net = NET_NEW.swap(false, Ordering::Acquire);
-        if self.flags.virt.take() || net {
+        // `|`, not `||`: every flag is taken.
+        let new = NET_NEW.swap(false, Ordering::Acquire) | BT_NEW.swap(false, Ordering::Acquire) | NOTE_NEW.swap(false, Ordering::Acquire);
+        if self.flags.virt.take() || new {
             self.on_changed();
         }
         if self.flags.close.take() {
@@ -782,11 +873,12 @@ impl Tray {
         self.bar_hot = id;
     }
 
-    /// Which of Windows' icons shows a popover on hover: volume, network and battery, unless set otherwise.
+    /// Which of Windows' icons shows a popover on hover: volume, network, battery and Bluetooth,
+    /// unless set otherwise.
     fn panel_of(&self, id: &str) -> Option<&'static str> {
         let n = System::of(id)?.name();
         let on = self.sys.get(n).is_none_or(|c| c.hover == "panel");
-        (on && crate::widgets::HOSTED.iter().any(|(h, _)| *h == n)).then_some(n)
+        (on && has_panel(n)).then_some(n)
     }
 
     /// Shows its tooltip: apps' icons always (as Windows does), Windows' own unless set to nothing
@@ -938,6 +1030,7 @@ impl Tray {
                 self.forget_tip();
                 self.dismiss_menu();
                 self.qs_open = quick_settings_open();
+                self.nc_open = notification_center_open();
                 if let Some(m) = m {
                     let id = self.pinned.get(m).map(|&i| self.items[i].id.clone()).unwrap_or_default();
                     self.press = Some(Press { id, src: Src::Bar, ctx: d.tray_ctx(), start: ev.screen, moved: false });
@@ -1010,6 +1103,7 @@ impl Tray {
             }
             Msg::Down(Button::Left, x, y) => {
                 self.qs_open = quick_settings_open();
+                self.nc_open = notification_center_open();
                 let id = cell(x, y, p.list.len()).map(|i| p.list[i].clone());
                 let ctx = p.ctx;
                 self.dismiss_menu();
@@ -1118,8 +1212,9 @@ impl Tray {
             self.pins = rest;
         } else {
             self.pins = rest;
-            // A status icon taken off the bar stays in the hidden icons (`pin_status` skips those in `order`).
-            if System::of(&id).is_some_and(System::status) && !self.order.contains(&id) {
+            // A status icon (or the bell) taken off the bar stays in the hidden icons (`pin_status`
+            // skips those in `order`).
+            if System::of(&id).and_then(System::auto_pin).is_some() && !self.order.contains(&id) {
                 self.order.push(id.clone());
             }
             // Dropped inside the panel: that is where it lands in the panel's order.
@@ -1259,6 +1354,22 @@ impl Tray {
             // Windows' Wi-Fi list (Windows 11: Quick Settings on its Wi-Fi page); a second click
             // closes it, as for the panel below.
             "networks" if !self.qs_open => open(crate::widgets::network::NETWORKS),
+            "bluetooth" => {
+                std::thread::spawn(|| {
+                    unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT radios
+                    if let Some(on) = toggles::bluetooth_radio() {
+                        _ = toggles::toggle_set(toggles::Toggle::Bluetooth, !on);
+                    }
+                });
+            }
+            // Windows' "Add a device" (what Settings' Bluetooth & devices > Add device opens).
+            "add" => open("ms-settings-connectabledevices:devicediscovery"),
+            // The notification center; a second click closes it (the press already did: nothing to open).
+            _ if s == System::Notifications => {
+                if !self.nc_open {
+                    open(s.flyout());
+                }
+            }
             k @ ("mute" | "micmute") => {
                 let target = if k == "mute" { volume::Target::Output } else { volume::Target::Mic };
                 std::thread::spawn(move || {
@@ -1455,12 +1566,69 @@ const HARDWARE: &str = "7820AE78-23E3-4229-82C1-E41CB67D5B9C";
 /// lumbak's status icons (made here, not GUIDs: no app can register these ids).
 const MIC: &str = "lumbak.mic";
 const AWAKE: &str = "lumbak.awake";
+/// lumbak's drawings of Windows 11's Bluetooth icon and notifications bell (same: not GUIDs).
+const BLUETOOTH: &str = "lumbak.bluetooth";
+const NOTIFY: &str = "lumbak.notifications";
 static MIC_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::mic_muted_icon);
 static AWAKE_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::awake_icon);
 
+/// Bluetooth's state and the notifications, from core's watcher threads (`bt_changed`,
+/// `note_changed`): the last one, and a newer one waiting for `frame`.
+static BT_NOW: Mutex<Option<bluetooth::BtNow>> = Mutex::new(None);
+static BT_NEW: AtomicBool = AtomicBool::new(false);
+static NOTE_NOW: Mutex<Option<notifications::NotifyNow>> = Mutex::new(None);
+static NOTE_NEW: AtomicBool = AtomicBool::new(false);
+
+fn bt_changed(n: bluetooth::BtNow) {
+    *BT_NOW.lock().unwrap() = Some(n);
+    BT_NEW.store(true, Ordering::Release);
+    _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+}
+
+fn note_changed(n: notifications::NotifyNow) {
+    *NOTE_NOW.lock().unwrap() = Some(n);
+    NOTE_NEW.store(true, Ordering::Release);
+    _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+}
+
+/// The bell's tooltip: "3 notificaciones", "No hay notificaciones", "No molestar activado · 2
+/// notificaciones"; "Centro de notificaciones" when Windows doesn't let lumbak count them.
+fn bell_tip(n: notifications::NotifyNow, es: bool) -> String {
+    let count = match (n.count, es) {
+        (None, true) => "Centro de notificaciones".to_string(),
+        (None, false) => "Notification center".to_string(),
+        (Some(0), true) => "No hay notificaciones".to_string(),
+        (Some(0), false) => "No notifications".to_string(),
+        (Some(1), true) => "1 notificación".to_string(),
+        (Some(1), false) => "1 notification".to_string(),
+        (Some(c), true) => format!("{c} notificaciones"),
+        (Some(c), false) => format!("{c} notifications"),
+    };
+    let dnd = if es { "No molestar activado" } else { "Do not disturb is on" };
+    match (n.dnd, n.count) {
+        (true, Some(c)) if c > 0 => format!("{dnd} · {count}"),
+        (true, _) => dnd.to_string(),
+        (false, _) => count,
+    }
+}
+
+/// Windows 11's notification center is in front (ShellExperienceHost's core window has the focus
+/// while it's open; a click elsewhere closes it).
+fn notification_center_open() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
+    let h = unsafe { GetForegroundWindow() };
+    if h.is_invalid() {
+        return false;
+    }
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
+    String::from_utf16_lossy(&buf[..n.min(buf.len())]) == "Windows.UI.Core.CoreWindow"
+        && lumbak_core::shell::apps::exe_path(h).is_some_and(|p| p.to_ascii_lowercase().ends_with("\\shellexperiencehost.exe"))
+}
+
 /// The name Windows' icons and lumbak's status icons go by in the settings (`traySystem`).
 fn sys_name(id: &str) -> Option<&'static str> {
-    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake")]
+    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake"), (BLUETOOTH, "bluetooth"), (NOTIFY, "notifications")]
         .into_iter()
         .find(|(g, _)| id.eq_ignore_ascii_case(g))
         .map(|(_, n)| n)
@@ -1493,11 +1661,25 @@ pub enum System {
     Power,
     Mic,
     Awake,
+    /// lumbak's drawing of Windows 11's Bluetooth state (in its Quick Settings).
+    Bluetooth,
+    /// lumbak's drawing of Windows 11's notifications bell (after its clock).
+    Notifications,
 }
 
 impl System {
+    const ALL: [System; 7] = [System::Volume, System::Network, System::Power, System::Mic, System::Awake, System::Bluetooth, System::Notifications];
+
     fn of(id: &str) -> Option<System> {
-        const IDS: [(&str, System); 5] = [(VOLUME, System::Volume), (NETWORK, System::Network), (POWER, System::Power), (MIC, System::Mic), (AWAKE, System::Awake)];
+        const IDS: [(&str, System); 7] = [
+            (VOLUME, System::Volume),
+            (NETWORK, System::Network),
+            (POWER, System::Power),
+            (MIC, System::Mic),
+            (AWAKE, System::Awake),
+            (BLUETOOTH, System::Bluetooth),
+            (NOTIFY, System::Notifications),
+        ];
         IDS.iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|&(_, s)| s)
     }
 
@@ -1506,15 +1688,31 @@ impl System {
         matches!(self, System::Mic | System::Awake)
     }
 
+    /// Goes on the bar by itself the first time it shows (`pin_status`): Some(false) at the start
+    /// of the pins (the status icons), Some(true) at the end (the bell, as Windows 11 places it).
+    fn auto_pin(self) -> Option<bool> {
+        match self {
+            s if s.status() => Some(false),
+            System::Notifications => Some(true),
+            _ => None,
+        }
+    }
+
     /// Left click. `ms-controlcenter:` (ShellHost.exe) opens Quick Settings, as Windows 11's
     /// own three icons do (its "volume" page, the sound output list, is the "outputs" click).
+    /// Bluetooth: Quick Settings on its Bluetooth page (ShellExperienceHost's `ms-actioncenter:`
+    /// takes `controlcenter/<page>`). The bell: the notification center (Win + N).
     fn flyout(self) -> &'static str {
-        "ms-controlcenter:"
+        match self {
+            System::Bluetooth => "ms-actioncenter:controlcenter/bluetooth",
+            System::Notifications => "ms-actioncenter:",
+            _ => "ms-controlcenter:",
+        }
     }
 
     /// By its name in the settings.
     pub fn named(n: &str) -> Option<System> {
-        [System::Volume, System::Network, System::Power, System::Mic, System::Awake].into_iter().find(|s| s.name() == n)
+        System::ALL.into_iter().find(|s| s.name() == n)
     }
 
     /// The name in the settings (`traySystem`, Settings' Tray page).
@@ -1525,6 +1723,8 @@ impl System {
             System::Power => "power",
             System::Mic => "mic",
             System::Awake => "awake",
+            System::Bluetooth => "bluetooth",
+            System::Notifications => "notifications",
         }
     }
 
@@ -1534,6 +1734,8 @@ impl System {
             System::Volume | System::Mic => "ms-settings:sound",
             System::Network => "ms-settings:network",
             System::Power | System::Awake => "ms-settings:powersleep",
+            System::Bluetooth => "ms-settings:bluetooth",
+            System::Notifications => "ms-settings:notifications",
         }
     }
 }
@@ -1714,6 +1916,23 @@ mod tests {
         assert_eq!(System::of(r"C:\app.exe:1"), None);
         assert!(System::of(MIC).is_some_and(System::status) && !System::Volume.status());
         assert_eq!((sys_name(AWAKE), sys_name(HARDWARE)), (Some("awake"), Some("hardware")));
+        // Every icon's settings name round-trips; the bell pins itself at the end, Bluetooth doesn't.
+        for s in System::ALL {
+            assert_eq!(System::named(s.name()), Some(s));
+        }
+        assert_eq!((System::of(NOTIFY).and_then(System::auto_pin), System::Bluetooth.auto_pin(), System::Mic.auto_pin()), (Some(true), None, Some(false)));
+        assert_eq!(sys_name(BLUETOOTH), Some("bluetooth"));
+    }
+
+    #[test]
+    fn bell_tips() {
+        use notifications::NotifyNow;
+        assert_eq!(bell_tip(NotifyNow { count: Some(3), dnd: false }, true), "3 notificaciones");
+        assert_eq!(bell_tip(NotifyNow { count: Some(1), dnd: false }, false), "1 notification");
+        assert_eq!(bell_tip(NotifyNow { count: Some(0), dnd: false }, true), "No hay notificaciones");
+        assert_eq!(bell_tip(NotifyNow { count: Some(2), dnd: true }, true), "No molestar activado · 2 notificaciones");
+        assert_eq!(bell_tip(NotifyNow { count: None, dnd: true }, false), "Do not disturb is on");
+        assert_eq!(bell_tip(NotifyNow { count: None, dnd: false }, true), "Centro de notificaciones");
     }
 
     #[test]

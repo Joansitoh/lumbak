@@ -4,7 +4,7 @@
   // category under "All", filtered by the chips and the search. A card opens its detail (a modal
   // dialog): the widget and its panel bigger, the whole description, and where to put it, so it
   // lands placed. Nothing here is per widget: a new type in the registry just shows up. Except
-  // Windows' tray icons (volume, network, battery: `sysIcon`): not widgets to add, they're taken out
+  // Windows' tray icons (volume, network, battery, Bluetooth, notifications: `sysIcon`): not widgets to add, they're taken out
   // of the tray from their menu or the Tray page.
   import { tick } from "svelte";
   import { fade, fly } from "svelte/transition";

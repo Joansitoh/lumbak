@@ -1,7 +1,8 @@
 //! Quick switches the dock flips: the microphone and speaker mutes, keep awake, dark mode, the
 //! Wi-Fi and Bluetooth radios and the desktop icons (the bar's menu, the tray's icons and clicks,
 //! the network widget's Wi-Fi button). Only switches Windows has a stable way to flip (no
-//! undocumented state: night light and Do not disturb are left out on purpose).
+//! undocumented state: night light and Do not disturb are left out on purpose; sources::notifications
+//! only reads Do not disturb).
 //! Reads and writes block (COM audio, WinRT radios, a broadcast): call them from a worker thread,
 //! except [`dark`] and [`desktop_hidden`] (cheap reads, fine on the UI thread) and [`keep_awake`],
 //! which belongs on a thread that lives as long as it should hold.
@@ -107,6 +108,12 @@ pub fn wifi_radio() -> Option<bool> {
     radios().0
 }
 
+/// The Bluetooth radio alone: on, off, or None without one (the tray's Bluetooth icon hides then).
+/// Blocks (WinRT): a worker thread.
+pub fn bluetooth_radio() -> Option<bool> {
+    radios().1
+}
+
 /// Turn `t` on or off. Blocks: a worker thread (Awake: see [`keep_awake`], not this).
 pub fn toggle_set(t: Toggle, on: bool) -> Result<(), String> {
     match t {
@@ -137,7 +144,7 @@ pub fn keep_awake(on: bool, screen: bool) {
 
 /* ---------------- radios ---------------- */
 
-fn radio_list() -> Vec<Radio> {
+pub(crate) fn radio_list() -> Vec<Radio> {
     let Ok(list) = Radio::GetRadiosAsync().and_then(|a| a.join()) else { return Vec::new() };
     (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok()).collect()
 }

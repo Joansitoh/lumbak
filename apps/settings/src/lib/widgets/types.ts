@@ -66,7 +66,7 @@ export type WidgetDef<O = any> = {
    *  order), its options are the icon's (`traySystem.<icon>.opts`), edited on the Tray page. The
    *  gallery doesn't offer it. `Settings` is the icon's look (wherever it is), `View` draws the icon
    *  as the tray does (shared/TrayGlyph) and its panel. */
-  sysIcon?: "volume" | "network" | "power";
+  sysIcon?: "volume" | "network" | "power" | "bluetooth" | "notifications";
 };
 
 /** Where an AI provider's numbers come from. */

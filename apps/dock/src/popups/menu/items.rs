@@ -419,9 +419,19 @@ pub fn system_items(es: bool, s: System, out: bool) -> Vec<Item> {
             row(t("Turn off Keep awake", "Desactivar No suspender"), icon::CUP, Cmd::Switch(Switch::Awake, false)),
             row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep")),
         ],
+        // Windows' own Bluetooth icon's first and last rows.
+        System::Bluetooth => vec![
+            row(t("Add a Bluetooth device", "Agregar un dispositivo Bluetooth"), icon::PLUS, launch("ms-settings-connectabledevices:devicediscovery")),
+            row(t("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos"), icon::SETTINGS, launch("ms-settings:bluetooth")),
+        ],
+        System::Notifications => vec![
+            row(t("Open notification center", "Abrir el centro de notificaciones"), icon::OPEN, launch("ms-actioncenter:")),
+            row(t("Notification settings", "Configuración de notificaciones"), icon::SETTINGS, launch("ms-settings:notifications")),
+        ],
     };
-    // lumbak's own: volume, network and battery can leave the tray for a place of their own on the
-    // bar (arranged like a widget) and come back; then its options (Tray.svelte opens its editor).
+    // lumbak's own: volume, network, battery, Bluetooth and the bell can leave the tray for a place
+    // of their own on the bar (arranged like a widget) and come back; then its options (Tray.svelte
+    // opens its editor).
     m.push(Item::Sep);
     if cfg::kind_of(s.name()).is_some() {
         m.push(if out {

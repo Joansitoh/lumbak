@@ -19,6 +19,8 @@
     {"id":"display-dev","type":"display","place":"bubble","opts":{}},
     {"id":"agenda-dev","type":"agenda","place":"bubble","opts":{}},
     {"id":"battery-dev","type":"battery","place":"bubble","opts":{}},
-    {"id":"network-dev","type":"network","place":"bubble","opts":{}}
+    {"id":"network-dev","type":"network","place":"bubble","opts":{}},
+    {"id":"bluetooth-dev","type":"bluetooth","place":"bubble","opts":{}},
+    {"id":"notifications-dev","type":"notifications","place":"bubble","opts":{}}
   ]
 }

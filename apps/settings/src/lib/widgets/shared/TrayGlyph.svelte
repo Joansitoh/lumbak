@@ -4,17 +4,18 @@
 </script>
 
 <script lang="ts">
-  // One of Windows' tray icons (volume, network, battery) as the dock draws it, in the tray and
+  // One of Windows' tray icons (volume, network, battery, Bluetooth, the notifications bell) as the dock draws it, in the tray and
   // taken out onto the bar alike: its slot of the tray row (apps/dock/ui/tray.slint `TrayGlyph`),
   // the picture at the tray's icon size and its text on it or beside it. The battery and the
-  // network are lumbak's own drawings (crates/core/src/shell/sysicons.rs: the same shapes on the
-  // same 32 px grid, cropped and trimmed as tray.rs does); the volume is Windows' own icon, drawn
-  // here alike. Settings' previews only, always with invented sample data: the battery at 64 % on
-  // battery with 2 h 35 min left, the volume at 45 %, the "Home-WiFi" network at full signal.
+  // network (and Bluetooth, the bell) are lumbak's own drawings (crates/core/src/shell/sysicons.rs:
+  // the same shapes on the same 32 px grid, cropped and trimmed as tray.rs does); the volume is
+  // Windows' own icon, drawn here alike. Settings' previews only, always with invented sample data:
+  // the battery at 64 % on battery with 2 h 35 min left, the volume at 45 %, the "Home-WiFi" network
+  // at full signal, Bluetooth on with a device connected, 3 notifications waiting.
   import { t } from "$lib/i18n.svelte";
   import "./util"; // its "widget.*" strings (the time left)
 
-  let { kind, size = 18, opts }: { kind: "volume" | "network" | "power"; size?: number; opts: Record<string, any> } = $props();
+  let { kind, size = 18, opts }: { kind: "volume" | "network" | "power" | "bluetooth" | "notifications"; size?: number; opts: Record<string, any> } = $props();
 
   const id = `tg${next++}`;
   const PCT = 64;
@@ -28,6 +29,8 @@
   });
   const text: string = $derived(opts?.text ?? "none");
   const inside = $derived(kind === "power" && text === "inside");
+  // The number on the filled bell (tray.rs `label_of`; its box: sysicons.rs `bell_text`).
+  const bell = $derived(kind === "notifications" && opts?.count !== false ? "3" : "");
   // tray.rs `label_of`.
   const label = $derived(
     text === "none" || inside
@@ -68,6 +71,19 @@
         <path fill="#fff" fill-opacity="0.95" fill-rule="evenodd" d="M5.5 9h18.5a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5.5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z M6 11h17.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 11z" />
         <rect x="27.5" y="13.5" width="2" height="5" fill="#fff" fill-opacity="0.95" />
         <rect x="5" y="12" width={bw} height="8" fill={fill} />
+      {:else if kind === "bluetooth"}
+        <!-- sysicons.rs `bluetooth_icon`, connected: the rune and a dot at each side. -->
+        <polyline points="9.5,10.5 22.5,22 16,28 16,4 22.5,10 9.5,21.5" fill="none" stroke="#fff" stroke-opacity="0.95" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="5.5" cy="16" r="1.9" fill="#fff" fill-opacity="0.95" />
+        <circle cx="26.5" cy="16" r="1.9" fill="#fff" fill-opacity="0.95" />
+      {:else if kind === "notifications"}
+        <!-- sysicons.rs `bell_icon`, notifications waiting: the bell filled. -->
+        <g fill="#fff" fill-opacity="0.95">
+          <path d="M8.5 12.5A7.5 7.5 0 0 1 23.5 12.5L26.2 22H5.8z" />
+          <rect x="4.5" y="21" width="23" height="2.5" rx="1.2" />
+          <circle cx="16" cy="4.2" r="1.6" />
+          <path d="M13 24.5A3 3 0 0 0 19 24.5z" />
+        </g>
       {:else if kind === "network"}
         <g fill="none" stroke="#fff" stroke-opacity="0.95" stroke-width="3">
           {#each [8, 14, 20] as r (r)}<path d={arc(r)} />{/each}
@@ -82,6 +98,7 @@
     </svg>
     <!-- The percentage on the solid battery (tray.slint `InsideLabel`): its body, dark and bold. -->
     {#if inside}<b class="in" style:font-size="{Math.round(size * 0.56)}px" style:left="{(0.5 / 30) * 100}%" style:width="{(26 / 30) * 100}%">{PCT}</b>{/if}
+    {#if bell}<b class="in" style:font-size="{Math.round(size * 0.56)}px" style:left="{(7 / 32) * 100}%" style:width="{(18 / 32) * 100}%">{bell}</b>{/if}
   </span>
   {#if label}<span class="txt" style:font-size="{Math.round(size * 0.7)}px">{label}</span>{/if}
 </span>

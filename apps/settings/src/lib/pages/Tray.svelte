@@ -8,7 +8,7 @@
   import { takenOut, type SysIcon } from "$lib/settings";
   import Card from "./Card.svelte";
   import Icon from "./Icon.svelte";
-  import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, type TrayIconDef } from "./TrayIconEditor.svelte";
+  import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, hasPanel, type TrayIconDef } from "./TrayIconEditor.svelte";
   import { cfg, focus } from "./state.svelte";
 
   const STYLES = ["modern", "win7"] as const;
@@ -17,11 +17,11 @@
 
   const get = (k: string): SysIcon => cfg.traySystem[k] ?? { show: true, click: "flyout", command: "", hover: "panel" };
   const set = (k: string, patch: Partial<SysIcon>) => (cfg.traySystem = { ...cfg.traySystem, [k]: { ...get(k), ...patch } });
-  /** "On the bar · Hover: Panel · Click: Quick settings": where it is (volume, network, battery),
-   *  what the pointer resting on it and a click do. */
+  /** "On the bar · Hover: Panel · Click: Quick settings": where it is (those that can leave the
+   *  tray), what the pointer resting on it and a click do. */
   function summary(ic: TrayIconDef) {
     const s = get(ic.k);
-    const h = !ic.host && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
+    const h = !hasPanel(ic) && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
     const what = t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: ic.fixed ? t(`app.tray.click.${ic.fixed}`) : clickLabel(ic.k, s.click) });
     return ic.host ? `${t(takenOut(cfg, ic.k) ? "app.tray.where.bar" : "app.tray.where.tray")} · ${what}` : what;
   }

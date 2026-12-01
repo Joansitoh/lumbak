@@ -10,7 +10,9 @@ import { DisplayView, DisplayPop } from "display.slint";
 import { AgendaView, AgendaPop } from "agenda.slint";
 import { BatteryPop } from "battery.slint";
 import { NetworkPop } from "network.slint";
-// Windows' tray icons (sound, network, battery: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
+import { BluetoothPop } from "bluetooth.slint";
+import { NotificationsPop } from "notifications.slint";
+// Windows' tray icons (sound, network, battery, bluetooth, notifications: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
 import { SysIconView } from "sysicon.slint";
 // new-widget: imports end
 
@@ -34,6 +36,8 @@ export component WidgetView inherits Rectangle {
     if d.kind == "agenda": AgendaView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "battery": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "network": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "bluetooth": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "notifications": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     // new-widget: views end
 }
 
@@ -63,6 +67,8 @@ export component WidgetPop inherits Window {
         if d.kind == "agenda": AgendaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "battery": BatteryPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "network": NetworkPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "bluetooth": BluetoothPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "notifications": NotificationsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         // new-widget: pops end
     }
 }

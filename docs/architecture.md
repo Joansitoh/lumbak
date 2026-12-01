@@ -31,8 +31,10 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
   src/sources/             agenda (Outlook clásico por COM, la copia sin conexión del Outlook nuevo, enlaces iCal
                            con sus recurrencias, Microsoft Graph), ai, battery (carga, tiempos, potencia, modo
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
-                           monitor), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
-                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), system, toggles (interruptores de Windows: silencios, modo oscuro, iconos del escritorio, radios, no suspender), wallpaper, weather
+                           monitor), bluetooth (la radio, los dispositivos conectados y su batería; `watch` sigue sus
+                           eventos), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
+                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), notifications
+                           (cuántas notificaciones hay en el centro de notificaciones y No molestar), system, toggles (interruptores de Windows: silencios, modo oscuro, iconos del escritorio, radios, no suspender), wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
@@ -48,10 +50,12 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek), start (el Inicio propio: classic, grid, full)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen, la
-                           red y la batería abre el popover de su tipo de widget: widgets/mod.rs `HOSTED`; esos tres
-                           se pueden sacar de la bandeja a la barra: son entonces una instancia de su tipo, que la
-                           bandeja dibuja igual (`take_glyphs`), opciones en `traySystem`; iconos de estado propios:
-                           micrófono silenciado, no suspender)
+                           red, la batería y el Bluetooth abre el popover de su tipo de widget: widgets/mod.rs
+                           `HOSTED`; esos y la campana de notificaciones (sin panel) se pueden sacar de la bandeja a
+                           la barra: son entonces una instancia de su tipo, que la bandeja dibuja igual
+                           (`take_glyphs`), opciones en `traySystem`; dibujos propios de lo que Windows 11 pinta en su
+                           barra: red, batería, Bluetooth, la campana; iconos de estado propios: micrófono
+                           silenciado, no suspender)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
   dev/widgets/             fixture de settings.json con un widget de cada tipo (npm run dock:widgets)
   src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), opts.rs (lectores de

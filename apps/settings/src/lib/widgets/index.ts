@@ -20,6 +20,8 @@ const LOADERS: Record<string, () => Promise<Record<string, unknown>>> = {
   agenda: () => import("./agenda"),
   battery: () => import("./battery"),
   network: () => import("./network"),
+  bluetooth: () => import("./bluetooth"),
+  notifications: () => import("./notifications"),
 };
 
 /** The types that loaded (filled by `loadWidgets`). */

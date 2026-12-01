@@ -74,8 +74,9 @@ export type Settings = {
 /** One of Windows' tray icons, or one of lumbak's status icons (mic, awake: shown only while on,
  *  their click fixed) (crates/core/src/settings.rs `SysIcon`). `show`: shown at all (in the tray,
  *  or on the bar if taken out). `click`: flyout | settings | mute | micmute | mixer | outputs
- *  (volume) | networks | wifi | wifisettings (network) | battery | mode | awake (power) | none |
- *  custom (runs `command`). `hover`: its panel (its widget type's popover, `TRAY_ICONS`), its
+ *  (volume) | networks | wifi | wifisettings (network) | battery | mode | awake (power) | add |
+ *  bluetooth (bluetooth, whose flyout is Quick settings on its Bluetooth page) | none | custom (runs
+ *  `command`); the notifications bell's flyout is the notification center. `hover`: its panel (its widget type's popover, `TRAY_ICONS`), its
  *  tooltip or nothing. `opts`: the `TRAY_ICONS` ones' options, as their widget type's (its look
  *  wherever it is, and its panel's in `hover`); was `pop`, before schema 2 only the panel's. */
 export type SysIcon = { show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; opts?: any };
@@ -83,8 +84,9 @@ export type SysIcon = { show: boolean; click: string; command: string; hover?: "
 /** Windows' tray icons that can be taken out of the tray onto the bar, and the widget type that
  *  places them there and draws their panel (crates/core/src/settings.rs `TRAY_ICONS`). Taken out,
  *  the icon is an instance of that type in `widgets` (one at most), which holds only where it is;
- *  its options stay in `traySystem` and it looks the same in both places. */
-export const TRAY_ICONS = { volume: "sound", network: "network", power: "battery" } as const;
+ *  its options stay in `traySystem` and it looks the same in both places. Bluetooth and the
+ *  notifications bell are lumbak's drawings of Windows 11's own (the bell's type has no panel). */
+export const TRAY_ICONS = { volume: "sound", network: "network", power: "battery", bluetooth: "bluetooth", notifications: "notifications" } as const;
 export type TrayIconName = keyof typeof TRAY_ICONS;
 
 /** The tray icon a widget type is (undefined: a widget of its own). */
@@ -235,7 +237,8 @@ function onePerIcon(s: Settings) {
 function takeOutWidgets(s: Settings, saved: Record<string, any>) {
   s.widgets = s.widgets.map((w) => ({ ...w }));
   const tray: Record<string, SysIcon> = { ...s.traySystem };
-  for (const k of Object.keys(TRAY_ICONS) as TrayIconName[]) {
+  // Only those that were widgets before schema 2 (core::settings `SCHEMA2_ICONS`).
+  for (const k of ["volume", "network", "power"] as const) {
     const type = TRAY_ICONS[k];
     const { pop, ...icon } = { show: true, click: "flyout", command: "", hover: "panel" as SysIcon["hover"], ...(tray[k] as Partial<SysIcon> | undefined) } as SysIcon & { pop?: any };
     const old = icon.opts ?? pop ?? {};
