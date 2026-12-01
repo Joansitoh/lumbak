@@ -368,7 +368,8 @@ pub fn bluetooth_icon(b: Bt) -> Rgba {
 pub enum Bell {
     /// Nothing waits in the notification center: the outline.
     Empty,
-    /// Notifications wait: the bell filled (the dock may write their number on it: [`bell_text`]).
+    /// Notifications wait and their number isn't shown: the bell filled. (With their number, the
+    /// outline: the dock puts the number in a badge over its corner, tray.slint `TrayGlyph`.)
     Full,
     /// Do not disturb: a smaller outline with a "z" over it, as Windows 11 draws it.
     Dnd,
@@ -406,12 +407,6 @@ pub fn bell_icon(b: Bell) -> Rgba {
         };
         on.then_some((WHITE, 0.95))
     })
-}
-
-/// Where the number goes on the filled bell, as fractions of its icon (left, width): its body.
-/// (The dock centres it vertically, as the battery's percentage: tray.slint `BatteryText`.)
-pub fn bell_text() -> (f32, f32) {
-    (7.0 / 32.0, 18.0 / 32.0)
 }
 
 #[cfg(test)]

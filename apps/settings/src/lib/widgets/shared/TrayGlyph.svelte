@@ -29,7 +29,8 @@
   });
   const text: string = $derived(opts?.text ?? "none");
   const inside = $derived(kind === "power" && text === "inside");
-  // The number on the filled bell (tray.rs `label_of`; its box: sysicons.rs `bell_text`).
+  // The number in a badge over the outlined bell (tray.rs `label_of`, tray.slint `TrayGlyph`);
+  // without it, the bell filled.
   const bell = $derived(kind === "notifications" && opts?.count !== false ? "3" : "");
   // tray.rs `label_of`.
   const label = $derived(
@@ -77,9 +78,14 @@
         <circle cx="5.5" cy="16" r="1.9" fill="#fff" fill-opacity="0.95" />
         <circle cx="26.5" cy="16" r="1.9" fill="#fff" fill-opacity="0.95" />
       {:else if kind === "notifications"}
-        <!-- sysicons.rs `bell_icon`, notifications waiting: the bell filled. -->
+        <!-- sysicons.rs `bell_icon`, notifications waiting: the outline with their number in a
+             badge, else the bell filled. -->
         <g fill="#fff" fill-opacity="0.95">
-          <path d="M8.5 12.5A7.5 7.5 0 0 1 23.5 12.5L26.2 22H5.8z" />
+          {#if bell}
+            <path fill="none" stroke="#fff" stroke-opacity="0.95" stroke-width="2" d="M9.5 12.5A6.5 6.5 0 0 1 22.5 12.5L25 21H7z" />
+          {:else}
+            <path d="M8.5 12.5A7.5 7.5 0 0 1 23.5 12.5L26.2 22H5.8z" />
+          {/if}
           <rect x="4.5" y="21" width="23" height="2.5" rx="1.2" />
           <circle cx="16" cy="4.2" r="1.6" />
           <path d="M13 24.5A3 3 0 0 0 19 24.5z" />
@@ -98,7 +104,7 @@
     </svg>
     <!-- The percentage on the solid battery (tray.slint `InsideLabel`): its body, dark and bold. -->
     {#if inside}<b class="in" style:font-size="{Math.round(size * 0.56)}px" style:left="{(0.5 / 30) * 100}%" style:width="{(26 / 30) * 100}%">{PCT}</b>{/if}
-    {#if bell}<b class="in" style:font-size="{Math.round(size * 0.56)}px" style:left="{(7 / 32) * 100}%" style:width="{(18 / 32) * 100}%">{bell}</b>{/if}
+    {#if bell}<b class="badge" style:font-size="{Math.round(size * 0.52)}px" style:height="{Math.round(size * 0.66)}px" style:min-width="{Math.round(size * 0.66)}px">{bell}</b>{/if}
   </span>
   {#if label}<span class="txt" style:font-size="{Math.round(size * 0.7)}px">{label}</span>{/if}
 </span>
@@ -133,5 +139,21 @@
   }
   .txt {
     font-weight: 600;
+  }
+  /* tray.slint `TrayGlyph`'s badge: over the top right corner, red, white digits, a dark rim. */
+  .badge {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: #d13438;
+    border: 1px solid rgb(0 0 0 / 0.35);
+    color: #fff;
+    font-weight: 700;
+    line-height: 1;
   }
 </style>

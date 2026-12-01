@@ -66,13 +66,34 @@ export component TrayGlyph {
         image-rendering: smooth;
         colorize: root.mono ? root.fg : transparent;
     }
-    if root.inside: InsideLabel {
+    if root.inside && root.text-w > 0: InsideLabel {
         icon: root.size;
         x: pic.x + pic.width * root.text-l;
         y: pic.y + pic.height * BatteryText.top;
         width: pic.width * root.text-w;
         height: pic.height * BatteryText.tall;
         text: root.label;
+    }
+    // On it with no box (`text-w` 0): a badge over its top right corner, the bell's number of
+    // notifications (tray.rs `label_of`). Red with white digits and a dark rim, readable over the
+    // white glyph on any glass.
+    if root.inside && root.text-w <= 0 && root.label != "": Rectangle {
+        height: round(root.size * 0.66 / 1px) * 1px;
+        width: max(self.height, badge-t.preferred-width + 6px);
+        x: pic.x + pic.width - self.width + 4px;
+        y: pic.y - 3px;
+        border-radius: self.height / 2;
+        background: #d13438;
+        border-width: 1px;
+        border-color: #00000059;
+        badge-t := Text {
+            text: root.label;
+            font-size: round(root.size * 0.52 / 1px) * 1px;
+            font-weight: 700;
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
     // tray.rs `label_px` / `LABEL_GAP`: it measures this text to size the slot.
     if !root.inside && root.label != "": Text {

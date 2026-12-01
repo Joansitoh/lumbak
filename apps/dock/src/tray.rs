@@ -566,11 +566,12 @@ impl Tray {
                 }
             }
             Some(System::Volume) if self.vol_look.text != IconText::None => self.vol.map_or(none, |v| (format!("{v}%"), false, (0.0, 0.0))),
-            // The number of notifications on the filled bell (not with Do not disturb: its own bell).
+            // The number of notifications in a badge over the bell's corner ("on it" with no box:
+            // tray.slint `TrayGlyph`); not with Do not disturb, its own bell.
             Some(System::Notifications) if self.bell_look.count => {
                 let n = NOTE_NOW.lock().unwrap().unwrap_or_default();
                 match n.count.filter(|&c| c > 0 && !n.dnd) {
-                    Some(c) => (if c > 9 { "9+".to_string() } else { c.to_string() }, true, sysicons::bell_text()),
+                    Some(c) => (if c > 9 { "9+".to_string() } else { c.to_string() }, true, (0.0, 0.0)),
                     None => none,
                 }
             }
@@ -698,9 +699,10 @@ impl Tray {
             use sysicons::Bell;
             let st = if n.dnd {
                 Bell::Dnd
-            } else if waiting {
+            } else if waiting && !self.bell_look.count {
                 Bell::Full
             } else {
+                // Nothing waits, or their number shows in a badge over the outline.
                 Bell::Empty
             };
             if self.bell.as_ref().is_none_or(|(o, _)| *o != st) {
