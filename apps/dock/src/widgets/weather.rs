@@ -239,7 +239,7 @@ impl Widget for WeatherW {
         false
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         self.pop.as_ref().map(|(d, w, h)| PopView { d: d.clone(), w: *w, h: *h })
     }
 }

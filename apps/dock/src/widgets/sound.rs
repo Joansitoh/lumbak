@@ -11,6 +11,9 @@
 //! resampled into one atlas there. The popover's geometry, hover and hit areas live only in
 //! sound.slint (`SoundPop`), whose TouchAreas send `action(id, v)`s (`pop_action`: ids documented
 //! there); `pop_input` only tracks whether the pointer is on the popover and takes its wheel.
+//! Many apps go on in more columns (option `appsRows`), and a panel too tall for one column puts the
+//! apps beside the rest (widgets/cols.rs).
+use super::cols::{At, Grid, Room, Sec};
 use super::schema::Schema;
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
@@ -188,6 +191,8 @@ struct Hover {
     app_value: bool,
     /// 0 = all.
     apps_max: usize,
+    /// Apps to a column: more go on in another one beside it.
+    apps_rows: usize,
     wheel: bool,
     step: f32,
 }
@@ -221,6 +226,7 @@ fn parse(opts: &Value) -> Opts {
             app_mute: h.flag("appMute"),
             app_value: h.flag("appValue"),
             apps_max: h.num("appsMax") as usize,
+            apps_rows: h.num("appsRows") as usize,
             wheel: h.flag("wheel"),
             step: h.num("wheelStep") / 100.0,
         },
@@ -231,9 +237,11 @@ fn parse(opts: &Value) -> Opts {
 // header (dot, output device), then blocks 14 px apart: a slider is an 18 px label row (icon,
 // label, value) and a 16 px track; the outputs are a 16 px caption over a rounded container with
 // a 26 px row per device; the mic is a 22 px switch row; the apps come under a rule and a 16 px
-// caption, one slider block each (the app's icon in the label row), 10 px apart. The y's and the
-// height go to sound.slint, which draws and hit-tests everything inside them. Settings' preview
-// (src/lib/widgets/sound/View.svelte) copies these numbers.
+// caption, one slider block each (the app's icon in the label row), 10 px apart, `appsRows` to a
+// column (cols.rs `Grid`). Those are the panel's sections, in two columns when stacked they'd be
+// too tall (cols.rs `flow`; the apps' rule only under a block in the same column). Their places
+// and the size go to sound.slint, which draws and hit-tests everything inside them. Settings'
+// preview (src/lib/widgets/sound/View.svelte) copies these numbers.
 const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
 const GAP: f32 = 14.0;
@@ -247,43 +255,41 @@ const APP_PITCH: f32 = LBL + 4.0 + TRACK_H + 10.0;
 const DEV_ROW: f32 = 26.0;
 const DEV_PAD: f32 = 3.0;
 
+/// What the open popover keeps (cols.rs `Room`): the apps' columns, the sections' split.
+const K_APPS: usize = 0;
+const K_FLOW: usize = 1;
+
+/// The panel's sections where cols.rs put them (`y` −1: not shown; each as wide as its column).
 struct Geo {
-    master_y: f32,
+    head: At,
+    master: At,
     /// The outputs' caption (the container is 22 px under it).
-    list_y: f32,
-    mic_y: f32,
-    /// The rule above the apps (when something is above it) and the first app block.
-    rule_y: f32,
-    apps0: f32,
+    list: At,
+    mic: At,
+    /// The apps' caption: the first block 22 px under it, the rule 14 px over it (`rule`: when a
+    /// block is above it in its column).
+    apps: At,
     rule: bool,
+    grid: Grid,
+    /// An apps column's width.
+    col_w: f32,
+    w: f32,
     h: f32,
 }
 
-fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, ndev: usize, napps: usize) -> Geo {
-    let mut y = if has_head { HEAD + GAP } else { 0.0 };
-    let master_y = y;
-    if o.master() {
-        y += LBL + if o.slider { 4.0 + TRACK_H } else { 0.0 } + GAP;
-    }
-    let list_y = y;
-    if has_list {
-        y += 22.0 + ndev as f32 * DEV_ROW + 2.0 * DEV_PAD + GAP;
-    }
-    let mic_y = y;
-    if has_mic {
-        y += SW_ROW + GAP;
-    }
-    // Every block above added its gap: the content ends one gap earlier.
-    let mut h = if y > 0.0 { y - GAP } else { 0.0 };
-    let rule = napps > 0 && h > 0.0;
-    let rule_y = h + 12.0;
-    let mut apps0 = 0.0;
-    if napps > 0 {
-        let cap_y = if rule { rule_y + 14.0 } else { 0.0 };
-        apps0 = cap_y + CAPTION + 6.0;
-        h = apps0 + APP_PITCH * napps as f32 - 10.0;
-    }
-    Geo { master_y, list_y, mic_y, rule_y, apps0, rule, h }
+fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, ndev: usize, napps: usize, room: &Room) -> Geo {
+    let grid = room.grid(K_APPS, napps, o.apps_rows);
+    let secs = [
+        Sec::new(has_head, POP_W, HEAD, GAP),
+        Sec::new(o.master(), POP_W, LBL + if o.slider { 4.0 + TRACK_H } else { 0.0 }, GAP),
+        Sec::new(has_list, POP_W, 22.0 + ndev as f32 * DEV_ROW + 2.0 * DEV_PAD, GAP),
+        Sec::new(has_mic, POP_W, SW_ROW, GAP),
+        // The rule 12 px under the block above, the caption 14 px under the rule.
+        Sec::new(napps > 0, grid.width(POP_W), CAPTION + 6.0 + APP_PITCH * grid.rows as f32 - 10.0, 26.0),
+    ];
+    let f = room.flow(K_FLOW, &secs);
+    let apps = f.at[4];
+    Geo { head: f.at[0], master: f.at[1], list: f.at[2], mic: f.at[3], apps, rule: napps > 0 && !apps.top, grid, col_w: grid.col_w(apps.w), w: f.w, h: f.h }
 }
 
 struct SoundW {
@@ -390,7 +396,7 @@ impl Widget for SoundW {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, room: &Room) -> Option<PopView> {
         let s = self.s.as_ref()?;
         let o = &self.o.hover;
         let cur = s.devices.iter().position(|d| d.active);
@@ -399,7 +405,7 @@ impl Widget for SoundW {
         let has_head = o.head && cur.is_some();
         let has_mic = o.mic && s.mic_muted.is_some();
         let napps = self.napps();
-        let g = geo(o, has_head, has_list, has_mic, s.devices.len(), napps);
+        let g = geo(o, has_head, has_list, has_mic, s.devices.len(), napps, room);
         if g.h <= 0.0 {
             return None;
         }
@@ -421,9 +427,9 @@ impl Widget for SoundW {
             napps as f32,
             b(has_head),
             b(has_list),
-            g.list_y,
-            g.master_y,
-            g.rule_y,
+            g.list.y,
+            g.master.y,
+            g.apps.y - 14.0,
             self.pop_numw(),
             cur.unwrap_or(0) as f32,
             b(o.master()),
@@ -431,20 +437,31 @@ impl Widget for SoundW {
             b(o.slider),
             b(o.value),
             b(has_mic),
-            g.mic_y,
+            g.mic.y,
             b(mic_muted),
             b(o.app_mute),
             b(o.app_value),
-            g.apps0,
+            g.apps.y + CAPTION + 6.0,
             b(g.rule),
             self.icon_px as f32,
+            g.head.w,
+            g.master.x,
+            g.master.w,
+            g.list.x,
+            g.list.w,
+            g.mic.x,
+            g.mic.w,
+            g.apps.x,
+            g.apps.w,
+            g.grid.rows as f32,
+            g.col_w,
         ];
         for (i, a) in s.apps.iter().take(napps).enumerate() {
             n.extend([a.volume, b(a.muted), b(self.has_icon.get(i).copied().unwrap_or(false))]);
         }
         let mut d = data(0.0, &st, &n);
         d.img = self.icons.clone();
-        Some(PopView { d, w: POP_W, h: g.h })
+        Some(PopView { d, w: g.w, h: g.h })
     }
 
     /// Where the pointer is and the wheel; clicks and drags come as `pop_action`s (a slider drag
@@ -583,7 +600,7 @@ mod tests {
         // Wrong types fall back key by key.
         let o = parse(&json!({ "hover": { "mic": true, "appsMax": 2, "wheelStep": 5, "slider": 1, "devices": false } }));
         assert!(o.hover.mic && !o.hover.devices && o.hover.slider);
-        assert_eq!((o.hover.apps_max, o.hover.step), (2, 0.05));
+        assert_eq!((o.hover.apps_max, o.hover.step, o.hover.apps_rows), (2, 0.05, 4));
         // The icon: nothing beside it and the wheel on (2 % a notch, as Windows' own) unless asked.
         let l = look(&Value::Null);
         assert_eq!((l.text, l.wheel), (IconText::None, Some(0.02)));
@@ -600,7 +617,7 @@ mod tests {
         let h = o.obj("hover");
         assert!(h.flag("head") && h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue") && h.flag("wheel"));
         assert!(!h.flag("mic"));
-        assert_eq!((h.num("appsMax"), h.num("wheelStep")), (0.0, 2.0));
+        assert_eq!((h.num("appsMax"), h.num("wheelStep"), h.num("appsRows")), (0.0, 2.0, 4.0));
     }
 
     #[test]
@@ -620,18 +637,29 @@ mod tests {
         assert!(matches!(&out[1], Cmd::Fetch(true)));
         // Panel height: the master block (label row + track) alone, then + header, + output list, + 4 apps.
         let h = parse(&Value::Null).hover;
+        let geo = |o: &Hover, head: bool, list: bool, mic: bool, ndev: usize, napps: usize| geo(o, head, list, mic, ndev, napps, &Room::default());
         assert_eq!(geo(&h, false, false, false, 0, 0).h, 38.0);
         assert_eq!(geo(&h, true, false, false, 0, 0).h, 20.0 + 14.0 + 38.0);
         // Outputs: a caption, then a container with a 26 px row each and 3 px around.
         assert_eq!(geo(&h, false, true, false, 3, 0).h, 38.0 + 14.0 + 22.0 + 78.0 + 6.0);
-        // Apps: a rule 12 px under the last block, a caption, then 48 px blocks.
+        // Apps: a rule 12 px under the last block (at 84), a caption 14 px under it, then 48 px blocks.
         let g = geo(&h, true, false, false, 1, 4);
-        assert_eq!((g.rule, g.rule_y, g.apps0, g.h), (true, 84.0, 120.0, 120.0 + 4.0 * 48.0 - 10.0));
+        assert_eq!((g.rule, g.apps.y, g.h, g.w), (true, 98.0, 120.0 + 4.0 * 48.0 - 10.0, 260.0));
         // A mic row sits under the master block; without any block above, the apps start at the top.
         assert_eq!(geo(&h, false, false, true, 1, 0).h, 38.0 + 14.0 + 22.0);
-        let bare = Hover { mute: false, slider: false, value: false, ..h };
+        let bare = Hover { mute: false, slider: false, value: false, ..h.clone() };
         assert_eq!(geo(&bare, false, false, false, 0, 0).h, 0.0);
         let g = geo(&bare, false, false, false, 0, 2);
-        assert_eq!((g.rule, g.apps0, g.h), (false, 22.0, 22.0 + 2.0 * 48.0 - 10.0));
+        assert_eq!((g.rule, g.apps.y, g.h), (false, 0.0, 22.0 + 2.0 * 48.0 - 10.0));
+        // A fifth app (4 to a column by default) starts a second column: the panel widens, every
+        // section with it, and keeps its height.
+        let g = geo(&h, true, false, false, 1, 5);
+        assert_eq!((g.grid, g.col_w, g.w, g.h, g.master.w), (Grid { cols: 2, rows: 4 }, 260.0, 540.0, 120.0 + 4.0 * 48.0 - 10.0, 540.0));
+        // Too tall for one column (484 px): two, split where the taller is the shortest; the
+        // outputs end the left one, the mic starts the right one, the apps under it with their rule.
+        let g = geo(&Hover { mic: true, ..h.clone() }, true, true, true, 4, 4);
+        assert_eq!((g.list.x, g.mic.x, g.mic.y, g.apps.x, g.apps.y, g.rule), (0.0, 280.0, 0.0, 280.0, 48.0, true));
+        assert_eq!((g.w, g.h), (540.0, 252.0));
+
     }
 }

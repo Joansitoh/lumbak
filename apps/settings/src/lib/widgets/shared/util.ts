@@ -10,6 +10,9 @@ register("widget", {
     d: "{d} d {h} h",
     h: "{h} h {m} min",
     m: "{m} min",
+    // A panel's list in columns (PopRows.svelte).
+    rows: "Rows per column",
+    "rows.hint": "More go on in another column beside them",
   },
   es: {
     resetsIn: "Se renueva en {t}",
@@ -18,6 +21,8 @@ register("widget", {
     d: "{d} d {h} h",
     h: "{h} h {m} min",
     m: "{m} min",
+    rows: "Filas por columna",
+    "rows.hint": "Las demás siguen en otra columna al lado",
   },
 });
 

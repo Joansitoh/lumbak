@@ -96,6 +96,8 @@ register("agenda", {
     "sample.meeting": "Meeting",
     pick: "Pick a calendar",
     today: "Today",
+    tomorrowDay: "Tomorrow",
+    "sample.planning": "Sprint planning",
     join: "Join",
   },
   es: {
@@ -193,6 +195,8 @@ register("agenda", {
     "sample.meeting": "Reunión",
     pick: "Elige un calendario",
     today: "Hoy",
+    tomorrowDay: "Mañana",
+    "sample.planning": "Planificación del sprint",
     join: "Unirse",
   },
 });

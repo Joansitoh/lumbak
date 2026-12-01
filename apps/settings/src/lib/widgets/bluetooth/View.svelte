@@ -8,6 +8,7 @@
   import type { BluetoothOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import TrayGlyph from "../shared/TrayGlyph.svelte";
+  import { grid, gridStyle, gridWidth } from "../shared/cols";
 
   let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<BluetoothOpts> = $props();
 
@@ -22,10 +23,13 @@
       h.paired && { name: t("bluetooth.pv.dev2"), right: t("bluetooth.pv.paired"), d: KEYBOARD, on: false },
     ].filter((r): r is Row => !!r),
   );
+  // bluetooth.rs `pop`: the rows `devRows` to a column, 252 px wide; the panel as wide as they are.
+  const COL_W = 252;
+  const devGrid = $derived(grid(rows.length, h.devRows));
 </script>
 
-<!-- The panel's content width: bluetooth.rs POP_W. -->
-<Pop {iconSize} width={252} only={hoverPreview}>
+<!-- The panel's content width: its device columns' (bluetooth.rs `pop`). -->
+<Pop {iconSize} width={gridWidth(devGrid, COL_W)} only={hoverPreview}>
   <TrayGlyph kind="bluetooth" size={trayIcon} {opts} />
   {#snippet pop()}
     <div class="pop">
@@ -41,7 +45,7 @@
         </div>
       {/if}
       {#if rows.length}
-        <div class="rows">
+        <div class="rows" style={gridStyle(devGrid, COL_W)}>
           {#each rows as r (r.name)}
             <div class="row" class:off={!r.on}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={r.d} /></svg>
@@ -60,7 +64,6 @@
   .pop {
     display: grid;
     gap: 10px;
-    width: 252px;
   }
   .head {
     display: grid;

@@ -20,11 +20,13 @@ export type SoundHover = {
   devices: boolean;
   /** Microphone switch row. */
   mic: boolean;
-  /** Per-app mixer: all of it, clicking an app's icon mutes it, its numbers, and how many apps (0 = all). */
+  /** Per-app mixer: all of it, clicking an app's icon mutes it, its numbers, how many apps (0 = all)
+   *  and how many to a column (more go on in another column beside them: shared/cols.ts). */
   apps: boolean;
   appMute: boolean;
   appValue: boolean;
   appsMax: number;
+  appsRows: number;
   /** Scrolling over the popover changes the volume, by this many % per notch. */
   wheel: boolean;
   wheelStep: number;

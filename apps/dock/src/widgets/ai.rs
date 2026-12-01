@@ -283,7 +283,7 @@ impl Widget for Ai {
         changed
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         self.o.as_ref().map(|o| self.pop_view(o))
     }
 

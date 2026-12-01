@@ -45,9 +45,14 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
+
+pub use cols::Room;
 
 mod ai;
 mod clock;
+/// Hover panels that grow wide instead of tall: list columns, two-column sections, [`Room`].
+pub mod cols;
 mod display;
 mod media;
 mod schema;
@@ -90,8 +95,10 @@ pub trait Widget {
         false
     }
     /// Its popover's content and size, or None for no popover. Asked when it opens and, while
-    /// open, after every change.
-    fn pop(&self) -> Option<PopView> {
+    /// open, after every change. `room` lives as long as the popover is open: a panel with a list
+    /// in columns or sections in two (widgets/cols.rs) lays them out through it, so the open panel
+    /// never gets narrower when its content shrinks.
+    fn pop(&self, _room: &Room) -> Option<PopView> {
         None
     }
     /// The pointer on its open popover (logical px from the popover's content box). True: changed.
@@ -349,6 +356,8 @@ struct Pop {
     ui: WidgetPop,
     layer: Layered,
     a: Anchor,
+    /// What the panel keeps while open (`Widget::pop`).
+    room: Room,
     /// Not drawn yet: show it faded out first, then fade in.
     fresh: bool,
 }
@@ -572,7 +581,8 @@ impl Registry {
             }
         }
         if self.pop.as_ref().is_some_and(|p| p.slot == i) {
-            match self.ent(i).w.pop() {
+            let room = &self.pop.as_ref().unwrap().room;
+            match self.ent(i).w.pop(room) {
                 Some(pv) => {
                     let kind = self.ent(i).kind.clone();
                     self.pop.as_mut().unwrap().set(pv, kind);
@@ -763,14 +773,15 @@ impl Registry {
     }
 
     fn open(&mut self, slot: usize, a: Anchor) {
-        let Some(pv) = self.ent(slot).w.pop().filter(|_| self.ent(slot).pop) else { return };
+        let room = Room::default();
+        let Some(pv) = self.ent(slot).w.pop(&room).filter(|_| self.ent(slot).pop) else { return };
         let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
         ui.show().unwrap();
         ui.set_accent(self.accent);
         self.acts.borrow_mut().clear(); // a closed popover's leftovers
         let q = self.acts.clone();
         ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
-        let mut p = Pop { slot, ui, layer: Layered::new(win), a, fresh: true };
+        let mut p = Pop { slot, ui, layer: Layered::new(win), a, room, fresh: true };
         p.set(pv, self.ent(slot).kind.clone());
         p.layer.show(true);
         self.pop = Some(p);
@@ -794,17 +805,30 @@ impl Registry {
 }
 
 impl Pop {
-    /// New content: size from it, centred over the card (below it on a top dock), inside the monitor.
+    /// New content: size from it, centred over the card (below it on a top dock), inside the
+    /// monitor's work area both ways: a panel that grew wide (widgets/cols.rs) slides away from the
+    /// edge it would cross; one taller than the room above (below) the card stops at the far edge of
+    /// the work area, over the card, rather than off screen.
     fn set(&mut self, pv: PopView, kind: SharedString) {
         self.ui.set_d(WData { kind, ..pv.d });
         let (a, k) = (self.a, self.a.scale);
         let size = SIZE { cx: ((pv.w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((pv.h + 2.0 * POP_PAD_Y) * k).round() as i32 };
         let edge = (POP_EDGE * k).round() as i32;
-        let x = ((a.card.left + a.card.right) / 2 - size.cx / 2).clamp(a.mon.left + edge, (a.mon.right - size.cx - edge).max(a.mon.left));
+        let work = work_area(a.mon);
+        let x = ((a.card.left + a.card.right) / 2 - size.cx / 2).clamp(work.left + edge, (work.right - size.cx - edge).max(work.left + edge));
         let gap = (POP_GAP * k).round() as i32;
-        let y = if a.top { a.card.bottom + gap } else { a.card.top - gap - size.cy };
+        let y = if a.top { (a.card.bottom + gap).min(work.bottom - edge - size.cy) } else { (a.card.top - gap - size.cy).max(work.top + edge) };
         self.layer.place(POINT { x, y }, size, k);
     }
+}
+
+/// The work area of the monitor `mon` (without the bands appbars keep, ours included), or `mon`
+/// itself if Windows can't tell.
+fn work_area(mon: RECT) -> RECT {
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: `mi` is a MONITORINFO with its size set, as GetMonitorInfoW wants.
+    let ok = unsafe { GetMonitorInfoW(MonitorFromRect(&mon, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() };
+    if ok { mi.rcWork } else { mon }
 }
 
 #[cfg(test)]

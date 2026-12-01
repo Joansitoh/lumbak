@@ -5,6 +5,8 @@
   import type { ViewProps } from "../types";
   import type { AgendaOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import PopCols from "../shared/PopCols.svelte";
+  import { flow, sec } from "../shared/cols";
   import { textPx } from "../shared/util";
 
   let { opts, iconSize, trayIcon = 18, hoverPreview = false, demo = false }: ViewProps<AgendaOpts> = $props();
@@ -28,9 +30,32 @@
     { a: "11:00", b: "12:00", title: t("agenda.sample.review"), where: t("agenda.sample.room"), join: false, past: false },
     { a: "16:00", b: "16:30", title: t("agenda.sample.oneOnOne"), where: "", join: true, past: false },
   ]);
+  const later = $derived([{ a: "10:00", b: "11:00", title: t("agenda.sample.planning"), where: t("agenda.sample.room"), join: false, past: false }]);
+  type Meet = (typeof sample)[number];
+  // agenda.rs `build_pop`: each day a 26 px header and 46 px rows, 300 px wide; tomorrow beside
+  // today when one column would be too tall.
+  const today = $derived(sample.filter((m) => opts.hover.past || !m.past));
+  const secs = $derived([sec(true, 300, 26 + today.length * 46, 0), sec(opts.hover.tomorrow, 300, 26 + later.length * 46, 0)]);
+  const lay = $derived(flow(secs));
 </script>
 
-<Pop {iconSize} width={300} only={hoverPreview}>
+{#snippet day(head: string, list: Meet[])}
+  <div class="head">{head}</div>
+  {#each list as m (m.title)}
+    <div class="row" class:past={m.past}>
+      <span class="times"><b>{m.a}</b><small>{m.b}</small></span>
+      <span class="what">
+        <b>{opts.titles ? m.title : t("agenda.sample.meeting")}</b>
+        {#if opts.hover.location && m.where}<small>{m.where}</small>{/if}
+      </span>
+      {#if m.join}<span class="join">{t("agenda.join")}</span>{/if}
+    </div>
+  {/each}
+{/snippet}
+{#snippet todayPart()}{@render day(t("agenda.today"), today)}{/snippet}
+{#snippet laterPart()}{@render day(t("agenda.tomorrowDay"), later)}{/snippet}
+
+<Pop {iconSize} width={lay.w} only={hoverPreview}>
   <span class="card" class:alert={!none && opts.soon >= 12}>
     {#if opts.showIcon}<svg viewBox="0 0 24 24" style:width="{isz}px"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4" /></svg>{/if}
     {#if opts.layout === "time" && !none}
@@ -45,17 +70,7 @@
     {/if}
   </span>
   {#snippet pop()}
-    <div class="head">{t("agenda.today")}</div>
-    {#each sample.filter((m) => opts.hover.past || !m.past) as m (m.title)}
-      <div class="row" class:past={m.past}>
-        <span class="times"><b>{m.a}</b><small>{m.b}</small></span>
-        <span class="what">
-          <b>{opts.titles ? m.title : t("agenda.sample.meeting")}</b>
-          {#if opts.hover.location && m.where}<small>{m.where}</small>{/if}
-        </span>
-        {#if m.join}<span class="join">{t("agenda.join")}</span>{/if}
-      </div>
-    {/each}
+    <PopCols {lay} {secs} parts={[todayPart, laterPart]} />
   {/snippet}
 </Pop>
 
@@ -98,6 +113,8 @@
     opacity: 0.75;
   }
   .head {
+    box-sizing: border-box;
+    height: 26px;
     padding: 4px 2px 6px;
     font-size: 11px;
     font-weight: 700;

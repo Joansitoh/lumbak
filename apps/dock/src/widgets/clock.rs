@@ -286,7 +286,7 @@ impl Widget for Clock {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         let h = &self.hover;
         let k = h.scale;
         let t = now();

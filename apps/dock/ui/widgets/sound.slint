@@ -12,9 +12,14 @@
 //              master block (0/1), mute button (0/1), slider (0/1), number (0/1),
 //              mic row (0/1), mic row y, mic muted (0/1), app mute buttons (0/1), app numbers (0/1),
 //              first app block y, rule over the apps (0/1), icon cell (physical px),
+//              header w, master x, master w, output list x, output list w, mic x, mic w,
+//              apps x, apps w, apps to a column, an apps column's w,
 //              then per app: volume, muted, has an icon (0/1)]
 //         img = the apps' icons, one cell each in the apps' order, stacked vertically
+//   Each part sits at its x / y as wide as its column (widgets/cols.rs: a panel too tall for one
+//   column has two); the apps go on in another column after "apps to a column" (Cols).
 import { WData } from "card.slint";
+import { Cols } from "cols.slint";
 
 export component Speaker inherits Rectangle {
     in property <length> size: 16px;
@@ -129,8 +134,8 @@ export component PopSlider inherits Rectangle {
 
 // The popover, drawn like display.slint's: a header (green dot, the output device in bold), a
 // slider block is an 18 px label row (icon, label, bold value) over a 16 px track, the outputs to
-// pick from, a switch row for the mic, a rule and the apps' blocks (the app's icon in the label row).
-// Geometry is Rust's (widgets/sound.rs `geo`); the TouchAreas live here.
+// pick from, a switch row for the mic, a rule and the apps' blocks (the app's icon in the label row),
+// in columns. Geometry is Rust's (widgets/sound.rs `geo`); the TouchAreas live here.
 export component SoundPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
@@ -157,6 +162,17 @@ export component SoundPop inherits Rectangle {
     property <bool> app-num: d.n[20] > 0.5;
     property <length> apps0: d.n[21] * 1px;
     property <int> ipx: d.n[23];
+    property <length> head-w: d.n[24] * 1px;
+    property <length> master-x: d.n[25] * 1px;
+    property <length> master-w: d.n[26] * 1px;
+    property <length> list-x: d.n[27] * 1px;
+    property <length> list-w: d.n[28] * 1px;
+    property <length> mic-x: d.n[29] * 1px;
+    property <length> mic-w: d.n[30] * 1px;
+    property <length> apps-x: d.n[31] * 1px;
+    property <length> apps-w: d.n[32] * 1px;
+    property <int> app-rows: d.n[33];
+    property <length> app-w: d.n[34] * 1px;
     // The app whose slider is being dragged (-1: none).
     property <int> app-drag: -1;
     // Slider value for a pointer at `x` on a hit area as wide as the slider (the knob's centre
@@ -164,10 +180,13 @@ export component SoundPop inherits Rectangle {
     pure function slider-v(x: length, w: length) -> float {
         return Math.max(0, Math.min(1, (x - 7px) / Math.max(w - 14px, 1px)));
     }
-    // The app block whose slider (its label row's 18 px, then the track; blocks 48 px apart) is at
-    // `y` from the first block's top; -1: none.
-    pure function app-row(y: length) -> int {
-        return y - Math.floor(y / 48px) * 48px >= 18px && y - Math.floor(y / 48px) * 48px < 38px && Math.floor(y / 48px) < napps ? Math.floor(y / 48px) : -1;
+    // The app block whose slider (its label row's 18 px, then the track; blocks 48 px apart, in
+    // columns `app-rows` tall) is at `x`, `y` from the first block's top-left; -1: none.
+    pure function app-at(x: length, y: length) -> int {
+        let c = Cols.at(x, app-w);
+        let r = Math.floor(y / 48px);
+        let i = c * app-rows + r;
+        return c >= 0 && r < app-rows && y - r * 48px >= 18px && y - r * 48px < 38px && i < napps ? i : -1;
     }
     // (Every sized child gets an x / y: a Rectangle centres the ones that have none.)
     // Header: the output in use (when there is no list to pick from).
@@ -182,7 +201,7 @@ export component SoundPop inherits Rectangle {
     if head: Text {
         x: 16px;
         y: 0;
-        width: root.width - 16px;
+        width: head-w - 16px;
         height: 20px;
         text: d.s[0];
         font-size: 13px;
@@ -193,7 +212,7 @@ export component SoundPop inherits Rectangle {
     }
     // Master volume: label row (the speaker is the mute button), then the track.
     if master: Rectangle {
-        x: 0;
+        x: master-x;
         y: master-y;
         width: 20px;
         height: 18px;
@@ -202,7 +221,7 @@ export component SoundPop inherits Rectangle {
         animate background { duration: 120ms; }
     }
     if master: Speaker {
-        x: 2px;
+        x: master-x + 2px;
         y: master-y + 2px;
         size: 14px;
         c: muted ? #ff6b70 : #ffffffb3;
@@ -210,9 +229,9 @@ export component SoundPop inherits Rectangle {
         cross: muted;
     }
     if master: Text {
-        x: 24px;
+        x: master-x + 24px;
         y: master-y;
-        width: root.width - 24px - (has-num ? numw + 4px : 0px);
+        width: master-w - 24px - (has-num ? numw + 4px : 0px);
         height: 18px;
         text: d.s[3 + ndev + napps];
         font-size: 12px;
@@ -221,7 +240,7 @@ export component SoundPop inherits Rectangle {
         vertical-alignment: center;
     }
     if master && has-num: Text {
-        x: root.width - numw;
+        x: master-x + master-w - numw;
         y: master-y;
         width: numw;
         height: 18px;
@@ -234,15 +253,15 @@ export component SoundPop inherits Rectangle {
         vertical-alignment: center;
     }
     if master && has-slider: PopSlider {
-        x: 0;
+        x: master-x;
         y: master-y + 23px;
-        width: root.width;
+        width: master-w;
         value: vol;
         muted: root.muted;
         accent: root.accent;
     }
     mute-ta := TouchArea {
-        x: 0;
+        x: master-x;
         y: master-y;
         width: 20px;
         height: 18px;
@@ -255,9 +274,9 @@ export component SoundPop inherits Rectangle {
     // `for`, the apps' one below): every drag step refreshes `d`, and a re-created TouchArea would
     // drop the drag.
     TouchArea {
-        x: 0;
+        x: master-x;
         y: master-y + 18px;
-        width: root.width;
+        width: master-w;
         height: 22px;
         enabled: master && has-slider;
         pointer-event(e) => {
@@ -273,9 +292,9 @@ export component SoundPop inherits Rectangle {
     }
     // Microphone: a switch row (on = not muted).
     if has-mic: Rectangle {
-        x: 0;
+        x: mic-x;
         y: mic-y;
-        width: root.width;
+        width: mic-w;
         height: 22px;
         Mic {
             x: 2px;
@@ -287,7 +306,7 @@ export component SoundPop inherits Rectangle {
         Text {
             x: 24px;
             y: 0;
-            width: root.width - 24px - 36px - 8px;
+            width: mic-w - 24px - 36px - 8px;
             height: 22px;
             text: d.s[1 + ndev + napps];
             font-size: 12px;
@@ -296,7 +315,7 @@ export component SoundPop inherits Rectangle {
             vertical-alignment: center;
         }
         Rectangle {
-            x: root.width - 36px;
+            x: mic-w - 36px;
             y: 1px;
             width: 36px;
             height: 20px;
@@ -323,18 +342,19 @@ export component SoundPop inherits Rectangle {
             }
         }
     }
-    // Per-app mixer: a rule and a caption, then one block per app like the master's.
+    // Per-app mixer: a rule and a caption, then one block per app like the master's, `app-rows` to
+    // a column.
     if napps > 0 && d.n[22] > 0.5: Rectangle {
-        x: 0;
+        x: apps-x;
         y: rule-y;
-        width: root.width;
+        width: apps-w;
         height: 1px;
         background: #ffffff14;
     }
     if napps > 0: Text {
-        x: 0;
+        x: apps-x;
         y: apps0 - 22px;
-        width: root.width;
+        width: apps-w;
         height: 16px;
         text: d.s[2 + ndev + napps];
         font-size: 12px;
@@ -342,11 +362,11 @@ export component SoundPop inherits Rectangle {
         vertical-alignment: center;
     }
     for i in napps: Rectangle {
-        property <bool> off: d.n[25 + 3 * i] > 0.5;
-        property <bool> has-icon: d.n[26 + 3 * i] > 0.5;
-        x: 0;
-        y: apps0 + i * 48px;
-        width: root.width;
+        property <bool> off: d.n[36 + 3 * i] > 0.5;
+        property <bool> has-icon: d.n[37 + 3 * i] > 0.5;
+        x: apps-x + Cols.x(i, app-rows, app-w);
+        y: apps0 + Cols.row(i, app-rows) * 48px;
+        width: app-w;
         height: 38px;
         Rectangle {
             x: 0;
@@ -402,7 +422,7 @@ export component SoundPop inherits Rectangle {
         Text {
             x: 24px;
             y: 0;
-            width: root.width - 24px - (app-num ? 30px : 0px);
+            width: app-w - 24px - (app-num ? 30px : 0px);
             height: 18px;
             text: d.s[1 + ndev + i];
             font-size: 12px;
@@ -411,11 +431,11 @@ export component SoundPop inherits Rectangle {
             vertical-alignment: center;
         }
         if app-num: Text {
-            x: root.width - 28px;
+            x: app-w - 28px;
             y: 0;
             width: 28px;
             height: 18px;
-            text: Math.round(d.n[24 + 3 * i] * 100);
+            text: Math.round(d.n[35 + 3 * i] * 100);
             font-size: 12.5px;
             font-weight: 700;
             color: #ffffff;
@@ -426,8 +446,8 @@ export component SoundPop inherits Rectangle {
         PopSlider {
             x: 0;
             y: 23px;
-            width: root.width;
-            value: d.n[24 + 3 * i];
+            width: app-w;
+            value: d.n[35 + 3 * i];
             muted: off;
             accent: root.accent;
         }
@@ -442,33 +462,34 @@ export component SoundPop inherits Rectangle {
             }
         }
     }
-    // The apps' tracks: one hit area over every block (outside the `for`, see the master's). A
-    // press on a block's bottom 20 px (its track) picks the app.
+    // The apps' tracks: one hit area over every block of every column (outside the `for`, see the
+    // master's). A press on a block's bottom 20 px (its track) picks the app; the drag follows the
+    // pointer along that app's column.
     TouchArea {
-        x: 0;
+        x: apps-x;
         y: apps0;
-        width: root.width;
-        height: Math.max(0px, napps * 48px - 10px);
+        width: apps-w;
+        height: Math.max(0px, Math.min(napps, app-rows) * 48px - 10px);
         enabled: napps > 0;
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                root.app-drag = root.app-row(self.pressed-y);
+                root.app-drag = root.app-at(self.pressed-x, self.pressed-y);
                 if (root.app-drag >= 0) {
-                    root.action("app-vol:" + root.app-drag, root.slider-v(self.pressed-x, self.width));
+                    root.action("app-vol:" + root.app-drag, root.slider-v(self.pressed-x - Cols.x(root.app-drag, root.app-rows, root.app-w), root.app-w));
                 }
             }
         }
         moved => {
             if (self.pressed && root.app-drag >= 0) {
-                root.action("app-vol:" + root.app-drag, root.slider-v(self.mouse-x, self.width));
+                root.action("app-vol:" + root.app-drag, root.slider-v(self.mouse-x - Cols.x(root.app-drag, root.app-rows, root.app-w), root.app-w));
             }
         }
     }
     // Outputs: a caption over a rounded container, one row per device, the one in use filled.
     if has-list: Text {
-        x: 0;
+        x: list-x;
         y: list-y;
-        width: root.width;
+        width: list-w;
         height: 16px;
         text: d.s[4 + ndev + napps];
         font-size: 12px;
@@ -476,18 +497,19 @@ export component SoundPop inherits Rectangle {
         vertical-alignment: center;
     }
     if has-list: Rectangle {
-        x: 0;
+        x: list-x;
         y: list-y + 22px;
-        width: root.width;
+        width: list-w;
         height: ndev * 26px + 6px;
         border-radius: 9px;
         background: #0000004d;
     }
     for i in ndev: Rectangle {
         property <bool> on: i == active;
-        x: 3px;
+        x: list-x + 3px;
         y: list-y + 25px + i * 26px;
-        width: root.width - 6px;
+        width: list-w - 6px;
+
         height: 26px;
         visible: has-list;
         border-radius: 7px;

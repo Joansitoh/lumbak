@@ -9,6 +9,9 @@
 //! through an `Inbox`): every `LIVE` while the pointer is on the icon or its panel (with the
 //! programs, if shown), at once on `Event::Power` meanwhile. Nothing runs otherwise (the registry
 //! never makes it `seen`: the tray draws the icon).
+//! The programs go on in a second column after `topRows`, and a panel too tall for one column puts
+//! its sections in two (widgets/cols.rs).
+use super::cols::{Room, Sec};
 use super::schema::{self, Schema};
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
@@ -40,7 +43,7 @@ const LINGER: Duration = Duration::from_secs(2);
 /// How many programs the worker reads (the panel shows `topMax` of them).
 const TOP: usize = 8;
 
-/// Panel layout, logical px.
+/// Panel layout, logical px: one column's width (cols.rs lays the sections out in one or two).
 const POP_W: f32 = 252.0;
 const HEAD_H: f32 = 46.0;
 const BAR_H: f32 = 6.0;
@@ -52,6 +55,9 @@ const LINK_H: f32 = 24.0;
 const GAP: f32 = 10.0;
 /// A program's icon, logical px.
 const ICON: f32 = 16.0;
+/// What the open panel keeps (cols.rs `Room`): the programs' columns, the sections' split.
+const K_TOP: usize = 0;
+const K_FLOW: usize = 1;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -168,9 +174,10 @@ struct Hover {
     saver: bool,
     uptime: bool,
     mode: bool,
-    /// The programs using the most CPU, and how many rows they get.
+    /// The programs using the most CPU, how many rows they get, and how many to a column.
     top: bool,
     top_max: usize,
+    top_rows: usize,
     link: bool,
 }
 
@@ -208,6 +215,7 @@ fn parse(opts: &serde_json::Value) -> Opts {
             mode: h.flag("mode"),
             top: h.flag("top"),
             top_max: (h.num("topMax") as usize).clamp(1, TOP),
+            top_rows: h.num("topRows") as usize,
             link: h.flag("link"),
         },
     }
@@ -431,36 +439,33 @@ impl Widget for BatteryW {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, room: &Room) -> Option<PopView> {
         let (b, h, es) = (&self.b, &self.o.hover, self.es);
         if !b.present {
             return None;
         }
-        let mut y = 0.0;
-        let mut sec = |on: bool, hgt: f32| {
-            if !on {
-                return -1.0;
-            }
-            let at = y;
-            y += hgt + GAP;
-            at
-        };
         let rows = self.rows();
-        // Every program row is laid out from the start, filled or not: the panel keeps its height
-        // while the samples come and go.
+        // Every program row is laid out from the start, filled or not: the panel keeps its size
+        // while the samples come and go. `topRows` to a column.
         let slots = h.top_max;
+        let grid = room.grid(K_TOP, slots, h.top_rows);
         let apps: &[App] = self.apps.as_deref().unwrap_or(&[]);
         let apps = &apps[..apps.len().min(slots)];
-        let status_y = sec(h.status, HEAD_H);
-        let bar_y = sec(h.bar, BAR_H);
-        let rows_y = sec(!rows.is_empty(), rows.len() as f32 * ROW_H);
-        let mode_y = sec(h.mode && b.mode.is_some(), MODE_H);
-        let apps_y = sec(h.top, TITLE_H + slots as f32 * APP_H);
-        let link_y = sec(h.link, LINK_H);
-        let height = (y - GAP).max(0.0);
-        if height <= 0.0 {
+        let f = room.flow(
+            K_FLOW,
+            &[
+                Sec::new(h.status, POP_W, HEAD_H, GAP),
+                Sec::new(h.bar, POP_W, BAR_H, GAP),
+                Sec::new(!rows.is_empty(), POP_W, rows.len() as f32 * ROW_H, GAP),
+                Sec::new(h.mode && b.mode.is_some(), POP_W, MODE_H, GAP),
+                Sec::new(h.top, grid.width(POP_W), TITLE_H + grid.rows as f32 * APP_H, GAP),
+                Sec::new(h.link, POP_W, LINK_H, GAP),
+            ],
+        );
+        if f.h <= 0.0 {
             return None;
         }
+        let [status_at, bar_at, rows_at, mode_at, apps_at, link_at] = [0, 1, 2, 3, 4, 5].map(|i| f.at[i]);
         let mode = b.mode.and_then(|m| PowerMode::ALL.iter().position(|&x| x == m)).unwrap_or(1);
         let names = mode_names(es);
         let pct = format!("{} %", b.pct);
@@ -486,30 +491,44 @@ impl Widget for BatteryW {
             s.push(if a.cpu < 1.0 { "<1 %".into() } else { format!("{} %", a.cpu.round()) });
         }
         let mut n = vec![
-            status_y,
-            bar_y,
+            status_at.y,
+            bar_at.y,
             b.pct as f32 / 100.0,
             colour(b, &self.o) as f32,
             b.plugged as u8 as f32,
-            rows_y,
+            rows_at.y,
             rows.len() as f32,
-            mode_y,
+            mode_at.y,
             mode as f32,
-            apps_y,
+            apps_at.y,
             apps.len() as f32,
-            link_y,
+            link_at.y,
             slots as f32,
             self.apps.is_none() as u8 as f32,
             self.icon_px as f32,
+            status_at.x,
+            status_at.w,
+            bar_at.x,
+            bar_at.w,
+            rows_at.x,
+            rows_at.w,
+            mode_at.x,
+            mode_at.w,
+            apps_at.x,
+            apps_at.w,
+            link_at.x,
+            link_at.w,
+            grid.rows as f32,
+            grid.col_w(apps_at.w),
         ];
         for (i, a) in apps.iter().enumerate() {
             n.push((a.cpu / top).clamp(0.04, 1.0));
             n.push(self.has.get(i).copied().unwrap_or(false) as u8 as f32);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        let mut d = data(POP_W, &refs, &n);
+        let mut d = data(f.w, &refs, &n);
         d.img = self.icons.clone();
-        Some(PopView { d, w: POP_W, h: height })
+        Some(PopView { d, w: f.w, h: f.h })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
@@ -592,6 +611,35 @@ mod tests {
         assert_eq!((o.tint, look(&serde_json::Value::Null).text), (Tint::default(), IconText::None));
         // The programs are off unless asked for (they sample the CPU while the panel is open).
         assert!(o.hover.status && !o.hover.top && o.hover.mode && !o.hover.saver);
-        assert_eq!(o.hover.top_max, 5);
+        assert_eq!((o.hover.top_max, o.hover.top_rows), (5, 5));
     }
+
+    #[test]
+    fn panel_columns() {
+        // Everything on, 8 programs (5 to a column): the programs take two columns, the panel
+        // widens and every section with it; one more row and it's too tall: two columns of sections.
+        let mut w = BatteryW {
+            o: parse(&serde_json::json!({ "hover": { "saver": true, "top": true, "topMax": 8 } })),
+            es: false,
+            b: Battery { mode: Some(PowerMode::ALL[1]), rate: -9000, left: Some(3600), ..bat(60, false, false) },
+            apps: None,
+            has: Vec::new(),
+            icons: Image::default(),
+            icon_px: 0,
+            tx: channel().0,
+            inbox: Inbox::new(),
+            seen: false,
+            hovered: false,
+            in_pop: false,
+            drop_at: None,
+            next: Instant::now(),
+        };
+        let p = w.pop(&Room::default()).unwrap();
+        // 46 + 6 + 4 rows + 52 + (20 + 5 rows) + 24, 10 apart.
+        assert_eq!((p.w, p.h), (524.0, 46.0 + 6.0 + 88.0 + 52.0 + 130.0 + 24.0 + 50.0));
+        w.o.hover.top_rows = 8;
+        let p = w.pop(&Room::default()).unwrap();
+        assert_eq!((p.w, p.h), (524.0, 230.0));
+    }
+
 }

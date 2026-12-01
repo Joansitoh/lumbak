@@ -8,10 +8,15 @@
 //              "nothing much", link, then per row: label, value; then per program: name, value]
 //         n = [0 status y, 1 bar y, 2 level 0..1, 3 look, 4 bolt 0/1, 5 rows y, 6 rows, 7 mode y,
 //              8 mode (0..2), 9 programs y, 10 programs, 11 link y, 12 program rows (always laid
-//              out), 13 measuring (no sample yet) 0/1, 14 icon cell (atlas px), then per program:
-//              its bar 0..1, has an icon 0/1]   (a y of -1: not shown)
+//              out), 13 measuring (no sample yet) 0/1, 14 icon cell (atlas px), 15-26 each
+//              section's x and w (status, bar, rows, mode, programs, link), 27 programs to a
+//              column, 28 a programs column's w, then per program: its bar 0..1, has an icon 0/1]
+//              (a y of -1: not shown)
 //         img = the programs' icons, one cell each, stacked vertically.
+//   Each section sits at its x / y as wide as its column (widgets/cols.rs: a panel too tall for one
+//   column has two); the programs go on in another column after "programs to a column" (Cols).
 import { WData } from "card.slint";
+import { Cols } from "cols.slint";
 
 // A battery: outlined body with the level in it, the cap, a bolt while plugged in.
 component Glyph inherits Rectangle {
@@ -74,12 +79,28 @@ export component BatteryPop inherits Rectangle {
     property <float> ipx: d.n[14];
     // Where the programs' strings start in `s`.
     property <int> apps-s: 9 + root.rows * 2;
-    property <length> bw: (root.width - 12px) / 3; // a power mode button
+    // Each section's column (x, width).
+    property <length> status-x: d.n[15] * 1px;
+    property <length> status-w: d.n[16] * 1px;
+    property <length> bar-x: d.n[17] * 1px;
+    property <length> bar-w: d.n[18] * 1px;
+    property <length> rows-x: d.n[19] * 1px;
+    property <length> rows-w: d.n[20] * 1px;
+    property <length> mode-x: d.n[21] * 1px;
+    property <length> mode-w: d.n[22] * 1px;
+    property <length> apps-x: d.n[23] * 1px;
+    property <length> apps-w: d.n[24] * 1px;
+    property <length> link-x: d.n[25] * 1px;
+    property <length> link-w: d.n[26] * 1px;
+    property <int> prows: d.n[27];
+    property <length> pw: d.n[28] * 1px; // a programs column
+    property <length> bw: (root.mode-w - 12px) / 3; // a power mode button
 
     // Charge and state.
     if root.d.n[0] >= 0: Rectangle {
+        x: root.status-x;
         y: root.d.n[0] * 1px;
-        width: root.width;
+        width: root.status-w;
         height: 46px;
         Glyph {
             x: 0px;
@@ -104,7 +125,7 @@ export component BatteryPop inherits Rectangle {
         Text {
             x: 0px;
             y: 30px;
-            width: root.width;
+            width: root.status-w;
             text: root.d.s[1];
             font-size: 12px;
             color: #ffffffb8;
@@ -114,8 +135,9 @@ export component BatteryPop inherits Rectangle {
 
     // Level bar.
     if root.d.n[1] >= 0: Rectangle {
+        x: root.bar-x;
         y: root.d.n[1] * 1px;
-        width: root.width;
+        width: root.bar-w;
         height: 6px;
         border-radius: 3px;
         background: #ffffff1f;
@@ -130,12 +152,13 @@ export component BatteryPop inherits Rectangle {
 
     // Label / value rows.
     for i in root.rows: Rectangle {
+        x: root.rows-x;
         y: root.d.n[5] * 1px + i * 22px;
-        width: root.width;
+        width: root.rows-w;
         height: 22px;
         Text {
             x: 0px;
-            width: root.width * 0.6;
+            width: root.rows-w * 0.6;
             height: 22px;
             vertical-alignment: center;
             text: root.d.s[9 + i * 2];
@@ -144,8 +167,8 @@ export component BatteryPop inherits Rectangle {
             overflow: elide;
         }
         Text {
-            x: root.width * 0.4;
-            width: root.width * 0.6;
+            x: root.rows-w * 0.4;
+            width: root.rows-w * 0.6;
             height: 22px;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -159,8 +182,9 @@ export component BatteryPop inherits Rectangle {
 
     // Power mode.
     if root.d.n[7] >= 0: Rectangle {
+        x: root.mode-x;
         y: root.d.n[7] * 1px;
-        width: root.width;
+        width: root.mode-w;
         height: 52px;
         Text {
             x: 0px;
@@ -200,12 +224,13 @@ export component BatteryPop inherits Rectangle {
         }
     }
 
-    // What uses the most CPU. Every row is there from the start (the panel keeps its height):
-    // placeholders until the first sample, blank under a short list.
+    // What uses the most CPU, `prows` to a column. Every row is there from the start (the panel
+    // keeps its size): placeholders until the first sample, blank under a short list.
     if root.d.n[9] >= 0: Rectangle {
+        x: root.apps-x;
         y: root.d.n[9] * 1px;
-        width: root.width;
-        height: 20px + root.slots * 22px;
+        width: root.apps-w;
+        height: 20px + Math.min(root.slots, root.prows) * 22px;
         Text {
             x: 0px;
             y: 0px;
@@ -216,10 +241,11 @@ export component BatteryPop inherits Rectangle {
             color: #ffffffb8;
         }
         for i in root.slots: Rectangle {
-            y: 20px + i * 22px;
-            width: root.width;
+            x: Cols.x(i, root.prows, root.pw);
+            y: 20px + Cols.row(i, root.prows) * 22px;
+            width: root.pw;
             height: 22px;
-            if i < root.apps && root.d.n[16 + i * 2] > 0.5: Image {
+            if i < root.apps && root.d.n[30 + i * 2] > 0.5: Image {
                 x: 0px;
                 y: 3px;
                 width: 16px;
@@ -231,7 +257,7 @@ export component BatteryPop inherits Rectangle {
                 source-clip-height: Math.round(root.ipx);
             }
             // No icon (a protected process), or a placeholder: a dim square in its place.
-            if (i < root.apps && root.d.n[16 + i * 2] <= 0.5) || (i >= root.apps && root.measuring): Rectangle {
+            if (i < root.apps && root.d.n[30 + i * 2] <= 0.5) || (i >= root.apps && root.measuring): Rectangle {
                 x: 2px;
                 y: 5px;
                 width: 12px;
@@ -241,7 +267,7 @@ export component BatteryPop inherits Rectangle {
             }
             if i < root.apps: Text {
                 x: 24px;
-                width: root.width - 124px;
+                width: root.pw - 124px;
                 height: 22px;
                 vertical-alignment: center;
                 text: root.d.s[root.apps-s + i * 2];
@@ -252,14 +278,14 @@ export component BatteryPop inherits Rectangle {
             if i >= root.apps && root.measuring: Rectangle {
                 x: 24px;
                 y: 8px;
-                width: (root.width - 124px) * max(0.3, 0.72 - i * 0.07);
+                width: (root.pw - 124px) * max(0.3, 0.72 - i * 0.07);
                 height: 6px;
                 border-radius: 3px;
                 background: #ffffff14;
             }
             if i == 0 && root.apps == 0 && !root.measuring: Text {
                 x: 24px;
-                width: root.width - 24px;
+                width: root.pw - 24px;
                 height: 22px;
                 vertical-alignment: center;
                 text: root.d.s[7];
@@ -268,7 +294,7 @@ export component BatteryPop inherits Rectangle {
                 overflow: elide;
             }
             if i < root.apps || root.measuring: Rectangle {
-                x: root.width - 92px;
+                x: root.pw - 92px;
                 y: 9px;
                 width: 50px;
                 height: 4px;
@@ -276,14 +302,14 @@ export component BatteryPop inherits Rectangle {
                 background: #ffffff1f;
                 Rectangle {
                     x: 0px;
-                    width: i < root.apps ? parent.width * root.d.n[15 + i * 2] : 0px;
+                    width: i < root.apps ? parent.width * root.d.n[29 + i * 2] : 0px;
                     height: parent.height;
                     border-radius: 2px;
                     background: root.accent;
                 }
             }
             if i < root.apps: Text {
-                x: root.width - 38px;
+                x: root.pw - 38px;
                 width: 38px;
                 height: 22px;
                 horizontal-alignment: right;
@@ -298,9 +324,11 @@ export component BatteryPop inherits Rectangle {
 
     // Windows' battery settings.
     if root.d.n[11] >= 0: Rectangle {
+        x: root.link-x;
         y: root.d.n[11] * 1px;
-        width: root.width;
+        width: root.link-w;
         height: 24px;
+
         Text {
             x: 0px;
             height: 24px;

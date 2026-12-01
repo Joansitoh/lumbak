@@ -7,7 +7,9 @@
 //! Bluetooth settings. Its view is ui/widgets/bluetooth.slint (`BluetoothPop`).
 //! The devices are read on one worker thread per icon and answer through an `Inbox`: every `LIVE`
 //! while the pointer is on the icon or its panel, never otherwise. The last reading stays between
-//! openings, so the panel opens at its size and only then updates.
+//! openings, so the panel opens at its size and only then updates. Many devices go on in another
+//! column after `devRows` (widgets/cols.rs `Grid`), the state and the link as wide as the panel.
+use super::cols::Room;
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
@@ -29,8 +31,10 @@ const LIVE: Duration = Duration::from_secs(3);
 /// Windows' Bluetooth settings.
 const SETTINGS: &str = "ms-settings:bluetooth";
 
-/// Panel layout, logical px (the network panel's sizes).
+/// Panel layout, logical px (the network panel's sizes; `POP_W` is a devices column's width).
 const POP_W: f32 = 252.0;
+/// What the open panel keeps (cols.rs `Room`): the devices' columns.
+const K_DEVS: usize = 0;
 const HEAD_H: f32 = 40.0;
 const ROW_H: f32 = 28.0;
 const LINK_H: f32 = 24.0;
@@ -82,13 +86,15 @@ struct Hover {
     status: bool,
     devices: bool,
     paired: bool,
+    /// Devices to a column.
+    rows: usize,
     battery: bool,
     link: bool,
 }
 
 fn parse(opts: &serde_json::Value) -> Hover {
     let h = OPTS.read(opts).obj("hover");
-    Hover { status: h.flag("status"), devices: h.flag("devices"), paired: h.flag("paired"), battery: h.flag("battery"), link: h.flag("link") }
+    Hover { status: h.flag("status"), devices: h.flag("devices"), paired: h.flag("paired"), rows: h.num("devRows") as usize, battery: h.flag("battery"), link: h.flag("link") }
 }
 
 struct BtW {
@@ -242,12 +248,16 @@ impl Widget for BtW {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, room: &Room) -> Option<PopView> {
         if self.got && self.radio.is_none() {
             return None; // no Bluetooth (the icon is hidden then anyway)
         }
         let (h, es) = (&self.o, self.es);
         let rows = self.rows();
+        // The devices `devRows` to a column. The panel can't get too tall for one column (8 rows
+        // at most: some 310 px), so its sections never flow into two (cols.rs `flow`).
+        let grid = room.grid(K_DEVS, rows.len(), h.rows);
+        let w = grid.width(POP_W);
         let mut y = 0.0;
         let mut sec = |on: bool, hgt: f32| {
             if !on {
@@ -258,7 +268,7 @@ impl Widget for BtW {
             at
         };
         let head_y = sec(h.status, HEAD_H);
-        let rows_y = sec(!rows.is_empty(), rows.len() as f32 * ROW_H);
+        let rows_y = sec(!rows.is_empty(), grid.rows as f32 * ROW_H);
         let link_y = sec(h.link, LINK_H);
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
@@ -274,7 +284,7 @@ impl Widget for BtW {
             _ => 2.0,
         };
         let switch = if self.got { f32::from(u8::from(on)) } else { -1.0 };
-        let mut n = vec![head_y, glyph, switch, rows_y, rows.len() as f32, link_y];
+        let mut n = vec![head_y, glyph, switch, rows_y, rows.len() as f32, link_y, grid.rows as f32, grid.col_w(w)];
         for (name, right, kind, state) in rows {
             s.push(name);
             s.push(right);
@@ -282,7 +292,7 @@ impl Widget for BtW {
             n.push(state);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(POP_W, &refs, &n), w: POP_W, h: height })
+        Some(PopView { d: data(w, &refs, &n), w, h: height })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
@@ -339,5 +349,7 @@ mod tests {
         let h = parse(&serde_json::Value::Null);
         // Paired devices that aren't connected: off, as Windows' Quick Settings lists only connected ones.
         assert!(h.status && h.devices && !h.paired && h.battery && h.link);
+        assert_eq!(h.rows, 5);
+
     }
 }

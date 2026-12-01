@@ -308,7 +308,7 @@ impl Widget for NetW {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         let n = self.n.as_ref()?;
         let (h, es) = (&self.o.hover, self.es);
         let rows = self.rows();

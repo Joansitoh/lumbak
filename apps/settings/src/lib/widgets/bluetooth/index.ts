@@ -16,11 +16,13 @@ export type BluetoothHover = {
   paired: boolean;
   /** Each connected device's battery, when Windows has it (with devices or paired on). */
   battery: boolean;
+  /** Device rows to a column: more go on in another column beside them (shared/cols.ts). */
+  devRows: number;
   /** Link to Windows' Bluetooth & devices settings. */
   link: boolean;
 };
 
-/** The parts that make a panel, in its order (`battery` is a detail of the device rows). */
+/** The parts that make a panel, in its order (`battery` and `devRows` are details of the device rows). */
 export const BLUETOOTH_PARTS = ["status", "devices", "paired", "link"] as const satisfies readonly (keyof BluetoothHover)[];
 
 /** The tray Bluetooth icon's options (`traySystem.bluetooth.opts`, wherever the icon is): keep it in

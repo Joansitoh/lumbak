@@ -768,7 +768,7 @@ impl Widget for System {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         let h = &self.hover;
         if h.metrics.is_empty() && h.footer.is_empty() {
             return None;
@@ -888,7 +888,7 @@ mod tests {
         assert_eq!(names(&w.hover.footer, &FOOTER), ["uptime"]);
         assert_eq!(w.hover.style, 0);
         let w = parsed(serde_json::json!({ "cards": [] }));
-        assert!(w.hover.metrics.is_empty() && w.hover.footer.is_empty() && w.pop().is_none());
+        assert!(w.hover.metrics.is_empty() && w.hover.footer.is_empty() && w.pop(&crate::widgets::Room::default()).is_none());
 
         // The first version's switches.
         let w = parsed(serde_json::json!({ "cpu": false }));

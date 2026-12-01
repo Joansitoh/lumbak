@@ -7,6 +7,7 @@
 //! pointer enters the card, when the docks see WM_DISPLAYCHANGE (`Event::Displays`) and once a
 //! change settles. Writes go to the same worker; a burst (slider drag, wheel) merges into the
 //! latest value per control, so DDC only gets as many commands as it can take.
+use super::cols::{MAX_H, Room, Sec, flow};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
@@ -222,6 +223,7 @@ struct Item {
 struct Lay {
     items: Vec<Item>,
     s: Vec<String>,
+    w: f32,
     h: f32,
 }
 
@@ -237,8 +239,10 @@ impl Lay {
     }
 }
 
-/// The popover's items for these monitors and options.
-fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
+/// The popover's items for these monitors and options, at least `min_w` wide. The controls under
+/// the header are blocks (a slider, a picker, HDR) that flow into two columns when stacked they'd
+/// make the panel too tall (cols.rs `flow`); the header then spans both.
+fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay {
     let tr = |en: &'static str, sp: &'static str| if es { sp } else { en };
     let mut l = Lay::default();
     let mut y = 0.0;
@@ -252,6 +256,7 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
     let multi = mons.len() > 1;
     for (i, m) in mons.iter().enumerate().filter(|(i, _)| *i == tab) {
         let power = o.power && m.power_off;
+        let (head0, top) = (l.items.len(), y);
         if multi {
             let w = POP_W - if power { 28.0 } else { 0.0 };
             let rows = mons.len().div_ceil(PILLS);
@@ -276,7 +281,10 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
             }
             y += HEAD + GAP;
         }
+        let (body0, body_y) = (l.items.len(), y);
         let start = l.items.len();
+        // Each block's first item and top, to move it where cols.rs puts it.
+        let mut blocks: Vec<(usize, f32)> = Vec::new();
         let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, label: &str, muted: bool, mute: bool| {
             let si = l.text(label.to_owned());
             let it = l.add(Kind::Label, i, 0.0, *y, POP_W, LBL, icon * 1024 + si, Act::None);
@@ -289,12 +297,15 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
             *y += LBL + 4.0 + TRACK_H + GAP;
         };
         if let Some(b) = m.brightness {
+            blocks.push((l.items.len(), y));
             slider(&mut l, &mut y, b, Ctl::Brightness, 0, tr("Brightness", "Brillo"), false, false);
         }
         if let Some(c) = m.contrast.filter(|_| o.contrast) {
+            blocks.push((l.items.len(), y));
             slider(&mut l, &mut y, c, Ctl::Contrast, 1, tr("Contrast", "Contraste"), false, false);
         }
         if let Some(v) = m.volume.filter(|_| o.volume) {
+            blocks.push((l.items.len(), y));
             let muted = m.muted == Some(true);
             slider(&mut l, &mut y, v, Ctl::Volume, 2, tr("Volume", "Volumen"), muted, m.muted.is_some());
         }
@@ -321,19 +332,23 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
             *y += GAP;
         };
         if o.input && !m.inputs.is_empty() {
+            blocks.push((l.items.len(), y));
             let vals = m.inputs.iter().map(|&v| (display::input_name(v), v as u32, m.input == Some(v))).collect();
             segs(&mut l, &mut y, tr("Input", "Entrada"), None, Ctl::Input, vals);
         }
         if o.refresh && m.rates.len() > 1 {
+            blocks.push((l.items.len(), y));
             let vals = m.rates.iter().map(|&r| (r.to_string(), r, r == m.rate)).collect();
             segs(&mut l, &mut y, tr("Refresh rate", "Frecuencia"), Some("Hz"), Ctl::Rate, vals);
         }
         if o.preset && !m.presets.is_empty() {
+            blocks.push((l.items.len(), y));
             let (native, user) = (tr("Native", "Nativo"), tr("User", "Usuario"));
             let vals = m.presets.iter().map(|&v| (display::preset_name(v, native, user), v as u32, m.preset == Some(v))).collect();
             segs(&mut l, &mut y, tr("Color", "Color"), None, Ctl::Preset, vals);
         }
         if let Some(on) = m.hdr.filter(|_| o.hdr) {
+            blocks.push((l.items.len(), y));
             let si = l.text("HDR".into());
             l.add(Kind::Caption, i, 0.0, y, POP_W, SW_ROW, si, Act::None);
             // Drawn 36 × 20 at the row's end; the whole row is the click target.
@@ -341,11 +356,42 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize) -> Lay {
             y += SW_ROW + GAP;
         }
         if l.items.len() == start {
+            blocks.push((l.items.len(), y));
             let si = l.text(tr("Can't be adjusted from here", "No se puede ajustar desde aquí").into());
             l.add(Kind::Note, i, 0.0, y, POP_W, 18.0, si, Act::None);
             y += 18.0 + GAP;
         }
-        y -= GAP;
+        // Every block ends with its gap. Too tall with the header: the blocks in two columns.
+        blocks.push((l.items.len(), y));
+        let secs: Vec<Sec> = blocks.windows(2).map(|b| Sec::new(true, POP_W, b[1].1 - GAP - b[0].1, GAP)).collect();
+        let head_h = body_y - top;
+        let f = flow(&secs, MAX_H - head_h, false);
+        for (k, b) in blocks.windows(2).enumerate() {
+            let (dx, dy) = (f.at[k].x, body_y + f.at[k].y - b[0].1);
+            for it in &mut l.items[b[0].0..b[1].0] {
+                it.x += dx;
+                it.y += dy;
+            }
+        }
+        l.w = f.w.max(POP_W).max(min_w);
+        // The header spans the columns: the name, the tabs and their pills as wide, power at the end.
+        if l.w > POP_W {
+            let hw = l.w - if power { 28.0 } else { 0.0 };
+            let cw = (hw - 2.0 * PILL_PAD) / mons.len().clamp(1, PILLS) as f32;
+            let mut k = 0;
+            for it in &mut l.items[head0..body0] {
+                match it.kind {
+                    Kind::Head | Kind::Seg => it.w = hw,
+                    Kind::Chip => {
+                        (it.x, it.w) = (PILL_PAD + (k % PILLS) as f32 * cw, cw);
+                        k += 1;
+                    }
+                    Kind::Power => it.x = l.w - HEAD,
+                    _ => {}
+                }
+            }
+        }
+        y = body_y + f.h;
     }
     l.h = y.max(0.0);
     l
@@ -471,7 +517,7 @@ impl Widget for DisplayW {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &Room) -> Option<PopView> {
         if !self.loaded || self.lay.items.is_empty() {
             return None;
         }
@@ -480,7 +526,7 @@ impl Widget for DisplayW {
         for it in &self.lay.items {
             n.extend([it.kind as u8 as f32, it.x, it.y, it.w, it.h, it.value, it.flag as u8 as f32, it.si as f32]);
         }
-        Some(PopView { d: data(0.0, &s, &n), w: POP_W, h: self.lay.h })
+        Some(PopView { d: data(0.0, &s, &n), w: self.lay.w, h: self.lay.h })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
@@ -523,9 +569,11 @@ impl Widget for DisplayW {
 
 impl DisplayW {
     fn relayout(&mut self) {
-        self.lay = layout(&self.mons, &self.o.hover, self.es, self.tab);
-        // As tall as the tallest monitor's tab, so the panel (and the tabs) stay put when switching.
-        self.lay.h = (0..self.mons.len()).map(|t| layout(&self.mons, &self.o.hover, self.es, t).h).fold(self.lay.h, f32::max);
+        // As wide and tall as the largest monitor's tab, so the panel (and the tabs) stay put when
+        // switching.
+        let (w, h) = (0..self.mons.len()).map(|t| layout(&self.mons, &self.o.hover, self.es, t, 0.0)).fold((0.0f32, 0.0f32), |(w, h), l| (w.max(l.w), h.max(l.h)));
+        self.lay = layout(&self.mons, &self.o.hover, self.es, self.tab, w);
+        self.lay.h = self.lay.h.max(h);
     }
 
     /// Re-measure and rebuild the card's view: `.display button` padding 8, gap 6.
@@ -723,7 +771,7 @@ mod tests {
         };
         let bare = Monitor { internal: false, ..Default::default() };
         let h = parse(&json!({ "hover": { "power": true } })).hover;
-        let l = layout(&[full.clone(), bare.clone()], &h, true, 0);
+        let l = layout(&[full.clone(), bare.clone()], &h, true, 0, 0.0);
         let kinds: Vec<Kind> = l.items.iter().map(|i| i.kind).collect();
         use Kind::*;
         // Two monitors: the tabs (a container, a chip each, the power button), then the first one's controls.
@@ -737,12 +785,22 @@ mod tests {
         assert!(sw.flag && sw.act == Act::Toggle(Ctl::Hdr));
         assert!(l.items.iter().any(|i| i.kind == Chip && i.flag && i.act == Act::Pick(Ctl::Input, 0x0F)));
         // The bare one's tab: only the tabs and a note.
-        let l = layout(&[full.clone(), bare], &h, true, 1);
+        let l = layout(&[full.clone(), bare], &h, true, 1, 0.0);
         assert_eq!(l.items.iter().map(|i| i.kind).collect::<Vec<_>>(), [Seg, Chip, Chip, Note]);
         assert_eq!(l.h, 30.0 + 14.0 + 18.0);
         // One monitor: its header, no tabs.
-        assert_eq!(layout(&[full], &h, true, 0).items[0].kind, Head);
-        assert!(layout(&[], &h, false, 0).items.is_empty());
+        assert_eq!(layout(&[full.clone()], &h, true, 0, 0.0).items[0].kind, Head);
+        assert!(layout(&[], &h, false, 0, 0.0).items.is_empty());
+        // More pickers than fit under 440 px (colour presets too): the blocks in two columns under
+        // a header as wide as both, its power button at the end.
+        let more = Monitor { presets: vec![1, 2, 4, 5, 6, 8, 11], preset: Some(5), ..full };
+        let l = layout(&[more], &parse(&json!({ "hover": { "power": true, "preset": true } })).hover, true, 0, 0.0);
+        assert_eq!(l.w, 2.0 * POP_W + 20.0);
+        assert!(l.h < 440.0 && l.items.iter().any(|i| i.x >= POP_W + 20.0));
+        let head = l.items.iter().find(|i| i.kind == Head).unwrap();
+        assert_eq!(head.w, l.w - 28.0);
+        assert_eq!(l.items.iter().find(|i| i.kind == Power).unwrap().x, l.w - HEAD);
+
         assert!((slider_value(30.0 + 7.0 + 50.0, 30.0, 30.0 + 114.0) - 0.5).abs() < 1e-6);
     }
 }

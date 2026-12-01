@@ -5,6 +5,7 @@
 //! The calendars are lumbak_core::sources::agenda (classic Outlook, calendar links, Microsoft
 //! 365), read on a worker thread every `REFRESH` and when the pointer comes back after a while;
 //! the card itself only re-counts each minute (`next_wake` on the minute).
+use super::cols::{MAX_H, Sec, flow};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, scale, text_px, text_w};
 use crate::lang::is_es;
@@ -312,7 +313,9 @@ impl AgendaW {
         self.build_pop(now, today, tomorrow, after);
     }
 
-    /// The popover: today, tomorrow (option), each meeting with its times, location and Join.
+    /// The popover: today, tomorrow (option), each meeting with its times, location and Join. The
+    /// days (and the errors) are its sections: too tall in one column, tomorrow goes beside today
+    /// (cols.rs `flow`; built here, not in `pop`, from data that changes rarely).
     fn build_pop(&mut self, now: i64, today: i64, tomorrow: i64, after: i64) {
         let Some(a) = self.agenda.as_ref() else {
             self.pop = None;
@@ -325,12 +328,17 @@ impl AgendaW {
         let mut y = 0.0f32;
         let mut row = |texts: &mut Vec<String>, nums: &mut Vec<f32>, s: [String; 4], kind: f32, state: f32, link: &str, progress: f32, h: f32| {
             texts.extend(s);
-            nums.extend([kind, state, f32::from(u8::from(!link.is_empty())), progress, y]);
+            nums.extend([kind, state, f32::from(u8::from(!link.is_empty())), progress, y, 0.0]);
             links.push(link.to_string());
             y += h;
         };
+        // Rows so far (6 numbers each, after the first 2).
+        let count = |nums: &Vec<f32>| (nums.len() - 2) / 6;
+        // Each section's first row: the days, then the errors.
+        let mut blocks: Vec<usize> = Vec::new();
         let days: Vec<(&str, i64, i64)> = [(self.tr("Hoy", "Today"), today, tomorrow), (self.tr("Mañana", "Tomorrow"), tomorrow, after)].into_iter().take(if self.o.tomorrow { 2 } else { 1 }).collect();
         for (label, from, to) in days {
+            blocks.push(count(&nums));
             row(&mut texts, &mut nums, [label.to_string(), String::new(), String::new(), String::new()], 0.0, 0.0, "", -1.0, HEAD_H);
             let day: Vec<&Meeting> = a.meetings.iter().filter(|m| m.start < to && m.end > from && (self.o.past || m.end > now || m.all_day)).collect();
             if day.is_empty() {
@@ -350,6 +358,7 @@ impl AgendaW {
                 row(&mut texts, &mut nums, [more, String::new(), String::new(), String::new()], 2.0, 0.0, "", -1.0, NOTE_H);
             }
         }
+        blocks.push(count(&nums));
         for (src, e) in &a.errors {
             let name = match src.as_str() {
                 "outlook" => "Outlook",
@@ -359,10 +368,23 @@ impl AgendaW {
             };
             row(&mut texts, &mut nums, [format!("{name}: {}", self.error(e)), String::new(), String::new(), String::new()], 3.0, 0.0, "", -1.0, NOTE_H);
         }
+        // The sections in one column or two: each row moves with its section.
+        let rows = count(&nums);
+        blocks.push(rows);
+        let tops: Vec<f32> = blocks.iter().map(|&r| if r < rows { nums[2 + r * 6 + 4] } else { y }).collect();
+        let secs: Vec<Sec> = blocks.windows(2).enumerate().map(|(k, b)| Sec::new(b[1] > b[0], POP_W, tops[k + 1] - tops[k], 0.0)).collect();
+        let f = flow(&secs, MAX_H, false);
+        for (k, b) in blocks.windows(2).enumerate() {
+            for r in b[0]..b[1] {
+                let i = 2 + r * 6;
+                (nums[i + 4], nums[i + 5]) = (f.at[k].y + nums[i + 4] - tops[k], f.at[k].x);
+            }
+        }
         nums[1] = links.len() as f32;
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         self.links = links;
-        self.pop = Some(PopView { d: data(0.0, &refs, &nums), w: POP_W, h: y });
+        self.pop = Some(PopView { d: data(0.0, &refs, &nums), w: f.w, h: f.h });
+
     }
 }
 
@@ -508,7 +530,7 @@ impl Widget for AgendaW {
         }
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         self.pop.as_ref().map(|p| PopView { d: p.d.clone(), w: p.w, h: p.h })
     }
 

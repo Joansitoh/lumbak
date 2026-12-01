@@ -9,7 +9,9 @@
   import type { ViewProps } from "../types";
   import type { SoundOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import PopCols from "../shared/PopCols.svelte";
   import PopSlider from "../shared/PopSlider.svelte";
+  import { flow, grid, gridStyle, gridWidth, sec } from "../shared/cols";
   import TrayGlyph from "../shared/TrayGlyph.svelte";
   import { onEvent, poll } from "../shared/util";
 
@@ -77,9 +79,20 @@
   const hasList = $derived(h.devices && v.devices.length > 1 && !!vdevice);
   const hasMic = $derived(h.mic && v.mic_muted !== null);
   const apps = $derived(h.apps ? v.apps.slice(0, h.appsMax > 0 ? h.appsMax : undefined) : []);
-  // Anything over the apps (then a rule separates them); with nothing at all the dock shows no panel.
-  const above = $derived(hasHead || master || hasList || hasMic);
-  const empty = $derived(!above && !apps.length);
+  // With nothing at all the dock shows no panel.
+  const empty = $derived(!(hasHead || master || hasList || hasMic) && !apps.length);
+  // sound.rs `geo`: the apps `appsRows` to a column, the sections (260 px wide) in two columns when
+  // stacked they'd be too tall; the apps' rule only under a block in their column (26 px above them).
+  const POP_W = 260;
+  const appGrid = $derived(grid(apps.length, h.appsRows));
+  const secs = $derived([
+    sec(hasHead, POP_W, 20, 14),
+    sec(master, POP_W, 18 + (h.slider ? 20 : 0), 14),
+    sec(hasList, POP_W, 22 + v.devices.length * 26 + 6, 14),
+    sec(hasMic, POP_W, 22, 14),
+    sec(apps.length > 0, gridWidth(appGrid, POP_W), 22 + appGrid.rows * 48 - 10, 26),
+  ]);
+  const lay = $derived(flow(secs));
 
   let icons = $state<Record<string, string | null>>({});
   $effect(() => {
@@ -103,49 +116,43 @@
     {#if muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
   </svg>
 {/snippet}
-<!-- Matches widgets/sound.rs: 260 px content; a 20 px header, then blocks 14 px apart: a slider is
+<!-- Matches widgets/sound.rs: 260 px columns; a 20 px header, then blocks 14 px apart: a slider is
      an 18 px label row over a 16 px track, the outputs a 16 px caption over a rounded container of
-     26 px rows, the mic a 22 px switch row; the apps under a rule (12 px below) and a 16 px
-     caption, 38 px blocks 10 px apart. -->
-{#snippet panel()}
-  <div class="panel">
-    {#if above}
-      <div class="top">
-        {#if hasHead && vdevice}
-          <div class="head"><i class="dot"></i><span>{vdevice.name}</span></div>
-        {/if}
-        {#if master}
-          <div class="slider" class:muted={v.muted}>
-            <div class="lbl">
-              <span class="ic">{@render speaker(v.muted)}</span>
-              <span class="name">{t("sound.volume")}</span>
-              {#if h.value}<b>{Math.round(v.volume * 100)}</b>{/if}
-            </div>
-            {#if h.slider}<PopSlider value={v.volume} muted={v.muted} />{/if}
-          </div>
-        {/if}
-        {#if hasList}
-          <div class="block">
-            <span class="cap">{t("sound.output")}</span>
-            <div class="list">
-              {#each v.devices as d (d.id)}<span class:on={d.active}>{d.name}</span>{/each}
-            </div>
-          </div>
-        {/if}
-        {#if hasMic}
-          <div class="mic" class:off={v.mic_muted}>
-            {@render micGlyph(!!v.mic_muted)}
-            <span>{t("sound.mic")}</span>
-            <i class="switch"><i></i></i>
-          </div>
-        {/if}
-      </div>
-    {/if}
-
-    {#if apps.length}
-      <div class="apps" class:rule={above}>
-        <span class="cap">{t("sound.apps")}</span>
-        {#each apps as a (a.name)}
+     26 px rows, the mic a 22 px switch row; the apps under a rule (12 px below the block above) and
+     a 16 px caption, 38 px blocks 10 px apart, `appsRows` to a column. -->
+{#snippet headPart()}
+  <div class="head"><i class="dot"></i><span>{vdevice?.name}</span></div>
+{/snippet}
+{#snippet masterPart()}
+  <div class="slider" class:muted={v.muted}>
+    <div class="lbl">
+      <span class="ic">{@render speaker(v.muted)}</span>
+      <span class="name">{t("sound.volume")}</span>
+      {#if h.value}<b>{Math.round(v.volume * 100)}</b>{/if}
+    </div>
+    {#if h.slider}<PopSlider value={v.volume} muted={v.muted} />{/if}
+  </div>
+{/snippet}
+{#snippet listPart()}
+  <div class="block">
+    <span class="cap">{t("sound.output")}</span>
+    <div class="list">
+      {#each v.devices as d (d.id)}<span class:on={d.active}>{d.name}</span>{/each}
+    </div>
+  </div>
+{/snippet}
+{#snippet micPart()}
+  <div class="mic" class:off={v.mic_muted}>
+    {@render micGlyph(!!v.mic_muted)}
+    <span>{t("sound.mic")}</span>
+    <i class="switch"><i></i></i>
+  </div>
+{/snippet}
+{#snippet appsPart(first: boolean)}
+  <div class="apps" class:rule={!first}>
+    <span class="cap">{t("sound.apps")}</span>
+    <div style={gridStyle(appGrid, POP_W, 10)}>
+      {#each apps as a (a.name)}
           {@const icon = a.path ? icons[a.path] : null}
           <div class="slider app" class:muted={a.muted}>
             <div class="lbl">
@@ -162,13 +169,17 @@
             </div>
             <PopSlider value={a.volume} muted={a.muted} />
           </div>
-        {/each}
-      </div>
-    {/if}
+      {/each}
+    </div>
+  </div>
+{/snippet}
+{#snippet panel()}
+  <div class="panel">
+    <PopCols {lay} {secs} parts={[headPart, masterPart, listPart, micPart, appsPart]} />
   </div>
 {/snippet}
 
-<Pop only={hoverPreview} {iconSize} width={260} pop={empty ? undefined : panel}>
+<Pop only={hoverPreview} {iconSize} width={lay.w} pop={empty ? undefined : panel}>
   <TrayGlyph kind="volume" size={trayIcon} {opts} />
 </Pop>
 
@@ -176,7 +187,6 @@
 
   /* ----- the panel (geometry: see the comment over the snippet) ----- */
   .panel {
-    display: grid;
     line-height: normal;
   }
   .panel svg {
@@ -186,10 +196,6 @@
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .top {
-    display: grid;
-    gap: 14px;
   }
   .head {
     display: flex;
@@ -358,18 +364,21 @@
     left: 2px;
   }
   .apps {
+    position: relative;
     display: grid;
   }
-  /* The rule 12 px under the blocks above, the caption 14 px under the rule's top. */
-  .apps.rule {
-    margin-top: 12px;
-    padding-top: 13px;
-    border-top: 1px solid rgb(255 255 255 / 0.08);
+  /* Under a block in the same column: a rule 12 px under that block, the caption 14 px under it. */
+  .apps.rule::before {
+    content: "";
+    position: absolute;
+    top: -14px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: rgb(255 255 255 / 0.08);
   }
   .apps .cap {
     margin-bottom: 6px;
   }
-  .app + .app {
-    margin-top: 10px;
-  }
+
 </style>

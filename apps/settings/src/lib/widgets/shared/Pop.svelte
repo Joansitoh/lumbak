@@ -3,9 +3,12 @@
   // open and static (the "Panel" tab). The dock draws the real popovers natively.
   //
   // `width` is the panel's CONTENT width: the same number as the Rust widget's `PopView.w` (its
-  // POP_W). The frame (10 / 12 px of padding and a 1 px border, as the dock's) goes around it, so
-  // never add the frame to it. `bare`: the content pads itself out to the frame's edge (a backdrop
-  // that fills the whole panel), so the box is that width plus the frame's 24 px of side padding.
+  // POP_W, or the width its columns add up to: shared/cols.ts). The frame (10 / 12 px of padding
+  // and a 1 px border, as the dock's) goes around it, so never add the frame to it. `bare`: the
+  // content pads itself out to the frame's edge (a backdrop that fills the whole panel), so the box
+  // is that width plus the frame's 24 px of side padding.
+  // A panel wider than the room the page gives it (one that grew columns) is shown smaller, whole,
+  // never cut off nor with a scrollbar; what's inside it is never clipped either.
   import type { Snippet } from "svelte";
 
   let {
@@ -16,11 +19,18 @@
     only = false,
     bare = false,
   }: { width?: number; iconSize: number; children: Snippet; pop?: Snippet; only?: boolean; bare?: boolean } = $props();
+
+  let room = $state(0);
+  // The whole panel: content, padding, border.
+  const outer = $derived(width + 26);
+  const zoom = $derived(room > 0 && room < outer ? room / outer : null);
 </script>
 
 {#if only}
   {#if pop}
-    <div class="pop" class:bare style:--i="{iconSize}px" style:width="{bare ? width + 24 : width}px"><div class="in">{@render pop()}</div></div>
+    <div class="fit" bind:clientWidth={room}>
+      <div class="pop" class:bare style:--i="{iconSize}px" style:width="{bare ? width + 24 : width}px" style:zoom>{@render pop()}</div>
+    </div>
   {/if}
 {:else}
   <div class="w" style:--i="{iconSize}px">{@render children()}</div>
@@ -34,8 +44,17 @@
     height: 100%;
     color: var(--fg, #fff);
   }
+  /* As wide as the room it's given, not its content (`min-width: 0`: a wide panel can't push a grid
+     or flex parent wider), the panel centred in it. Nothing clips: the shadow stays whole. */
+  .fit {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+  }
   .pop {
     /* `width` is the content's: the padding and border go outside it. */
+    flex: none;
     box-sizing: content-box;
     padding: 10px 12px;
     border-radius: 14px;
@@ -54,11 +73,5 @@
   .pop.bare {
     padding: 0;
     overflow: hidden;
-  }
-  /* The dock's popover has no height cap: neither has its preview. */
-  .in {
-    overflow: hidden auto;
-    scrollbar-width: thin;
-    scrollbar-color: rgb(255 255 255 / 0.18) transparent;
   }
 </style>

@@ -6,9 +6,13 @@
 // kind: 0 other, 1 audio, 2 keyboard, 3 mouse, 4 gamepad, 5 phone, 6 computer.
 //   pop:  s = [title, status line, link, then per row: name, right-hand text (battery, "Paired")]
 //         n = [0 head y, 1 glyph, 2 switch (-1: not yet known, 0 off, 1 on), 3 rows y, 4 rows,
-//              5 link y, then per row: kind, state (1 connected, 0 paired, -1 a note)]
+//              5 link y, 6 rows to a column, 7 a column's w, then per row: kind, state
+//              (1 connected, 0 paired, -1 a note)]
 //         (a y of -1: not shown)
+//   The rows go on in another column after "rows to a column" (Cols); the state and the link are
+//   as wide as the panel.
 import { WData } from "card.slint";
+import { Cols } from "cols.slint";
 
 // Windows' Bluetooth rune on a 24 x 24 grid, like the Settings icon.
 component BtGlyph inherits Rectangle {
@@ -149,6 +153,8 @@ export component BluetoothPop inherits Rectangle {
     callback action(string, float);
     property <int> rows: d.n[4];
     property <int> sw-on: d.n[2];
+    property <int> per: d.n[6];
+    property <length> cw: d.n[7] * 1px; // a devices column
 
     // The state: glyph, "Bluetooth", its state line; the on / off switch at the right.
     if root.d.n[0] >= 0: Rectangle {
@@ -219,21 +225,22 @@ export component BluetoothPop inherits Rectangle {
 
     // Devices: kind icon, name, battery (connected) or "Paired" (dimmed); a note when there are none.
     for i in root.rows: row := Rectangle {
-        y: root.d.n[3] * 1px + i * 28px;
-        width: root.width;
+        x: Cols.x(i, root.per, root.cw);
+        y: root.d.n[3] * 1px + Cols.row(i, root.per) * 28px;
+        width: root.cw;
         height: 28px;
-        property <int> st: root.d.n[7 + i * 2];
+        property <int> st: root.d.n[9 + i * 2];
         if row.st >= 0: DevGlyph {
             x: 1px;
             y: 6px;
             width: 16px;
             height: 16px;
-            kind: root.d.n[6 + i * 2];
+            kind: root.d.n[8 + i * 2];
             ink: row.st == 1 ? #ffffff : #ffffff8c;
         }
         Text {
             x: row.st >= 0 ? 28px : 0px;
-            width: root.width * 0.72 - self.x;
+            width: root.cw * 0.72 - self.x;
             height: 28px;
             vertical-alignment: center;
             text: root.d.s[3 + i * 2];
@@ -242,8 +249,8 @@ export component BluetoothPop inherits Rectangle {
             overflow: elide;
         }
         Text {
-            x: root.width * 0.72;
-            width: root.width * 0.28;
+            x: root.cw * 0.72;
+            width: root.cw * 0.28;
             height: 28px;
             horizontal-alignment: right;
             vertical-alignment: center;

@@ -323,7 +323,7 @@ impl Widget for Media {
         changed
     }
 
-    fn pop(&self) -> Option<PopView> {
+    fn pop(&self, _room: &super::Room) -> Option<PopView> {
         Some(self.pop_view())
     }
 

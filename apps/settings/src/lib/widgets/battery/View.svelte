@@ -1,12 +1,15 @@
 <script lang="ts">
   // Settings preview only (the dock draws the real one). The icon as the tray draws it, in the
   // tray or taken out (shared/TrayGlyph, sample data); the panel with sample numbers (87 %,
-  // charging), laid out as battery.slint does (apps/dock/src/widgets/battery.rs).
+  // charging), laid out as battery.slint does (apps/dock/src/widgets/battery.rs): the programs
+  // `topRows` to a column, the sections in two columns when stacked they'd be too tall.
   import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BatteryOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
+  import PopCols from "../shared/PopCols.svelte";
   import TrayGlyph from "../shared/TrayGlyph.svelte";
+  import { flow, grid, gridStyle, gridWidth, sec } from "../shared/cols";
 
   let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<BatteryOpts> = $props();
 
@@ -39,6 +42,18 @@
       .slice(0, h.topMax)
       .map(([n, c, f, hue]) => [t(`battery.pv.app${n}`), c, f, hue] as [string, number, number, number]),
   );
+  // battery.rs `pop`: 252 px columns, sections 10 px apart.
+  const POP_W = 252;
+  const topGrid = $derived(grid(apps.length, h.topRows));
+  const secs = $derived([
+    sec(h.status, POP_W, 46, 10),
+    sec(h.bar, POP_W, 6, 10),
+    sec(rows.length > 0, POP_W, rows.length * 22, 10),
+    sec(h.mode, POP_W, 52, 10),
+    sec(h.top, gridWidth(topGrid, POP_W), 20 + topGrid.rows * 22, 10),
+    sec(h.link, POP_W, 24, 10),
+  ]);
+  const lay = $derived(flow(secs));
 </script>
 
 {#snippet glyph(w: number, ht: number, fill: string)}
@@ -49,43 +64,49 @@
   </span>
 {/snippet}
 
-<!-- The panel's content width: battery.rs POP_W. -->
-<Pop {iconSize} width={252} only={hoverPreview}>
+{#snippet statusPart()}
+  <div class="head">
+    {@render glyph(40, 20, green ? "#6fe07f" : "#fff")}
+    <b>87 %</b>
+    <small>{t("battery.pv.charging")}</small>
+  </div>
+{/snippet}
+{#snippet barPart()}
+  <div class="bar"><i style:background={green ? "#6fe07f" : "#fff"}></i></div>
+{/snippet}
+{#snippet rowsPart()}
+  <div class="rows">
+    {#each rows as [l, v] (l)}<div class="row"><span>{l}</span><b>{v}</b></div>{/each}
+  </div>
+{/snippet}
+{#snippet modePart()}
+  <div class="mode">
+    <span class="dim">{t("battery.pv.mode")}</span>
+    <div class="btns"><span>{t("battery.pv.eff")}</span><span class="on">{t("battery.pv.bal")}</span><span>{t("battery.pv.perf")}</span></div>
+  </div>
+{/snippet}
+{#snippet topPart()}
+  <div class="apps">
+    <span class="dim">{t("battery.pv.top")}</span>
+    <div style={gridStyle(topGrid, POP_W)}>
+      {#each apps as [n, c, f, hue] (n)}
+        <div class="app">
+          <u style:background={hue ? `hsl(${hue} 70% 58%)` : "rgb(255 255 255 / 0.12)"}></u>
+          <span>{n}</span><em><i style:width="{f * 100}%"></i></em><b>{c} %</b>
+        </div>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+{#snippet linkPart()}
+  <div class="link">{t("battery.pv.link")} ›</div>
+{/snippet}
+
+<!-- The panel's content width: what its columns add up to (battery.rs `pop`). -->
+<Pop {iconSize} width={lay.w} only={hoverPreview}>
   <TrayGlyph kind="power" size={trayIcon} {opts} />
   {#snippet pop()}
-    <div class="pop">
-      {#if h.status}
-        <div class="head">
-          {@render glyph(40, 20, green ? "#6fe07f" : "#fff")}
-          <b>87 %</b>
-          <small>{t("battery.pv.charging")}</small>
-        </div>
-      {/if}
-      {#if h.bar}<div class="bar"><i style:background={green ? "#6fe07f" : "#fff"}></i></div>{/if}
-      {#if rows.length}
-        <div class="rows">
-          {#each rows as [l, v] (l)}<div class="row"><span>{l}</span><b>{v}</b></div>{/each}
-        </div>
-      {/if}
-      {#if h.mode}
-        <div class="mode">
-          <span class="dim">{t("battery.pv.mode")}</span>
-          <div class="btns"><span>{t("battery.pv.eff")}</span><span class="on">{t("battery.pv.bal")}</span><span>{t("battery.pv.perf")}</span></div>
-        </div>
-      {/if}
-      {#if h.top}
-        <div class="apps">
-          <span class="dim">{t("battery.pv.top")}</span>
-          {#each apps as [n, c, f, hue] (n)}
-            <div class="app">
-              <u style:background={hue ? `hsl(${hue} 70% 58%)` : "rgb(255 255 255 / 0.12)"}></u>
-              <span>{n}</span><em><i style:width="{f * 100}%"></i></em><b>{c} %</b>
-            </div>
-          {/each}
-        </div>
-      {/if}
-      {#if h.link}<div class="link">{t("battery.pv.link")} ›</div>{/if}
-    </div>
+    <PopCols {lay} {secs} parts={[statusPart, barPart, rowsPart, modePart, topPart, linkPart]} />
   {/snippet}
 </Pop>
 
@@ -129,14 +150,11 @@
     stroke: rgb(0 0 0 / 0.65);
     stroke-width: 1px;
   }
-  .pop {
-    display: grid;
-    gap: 10px;
-    width: 252px;
-  }
+  /* 46 px, as battery.slint's: the glyph and the percentage on a 28 px line, the state under it. */
   .head {
     display: grid;
     grid-template-columns: auto 1fr;
+    grid-template-rows: 28px 18px;
     column-gap: 10px;
     align-items: center;
   }
@@ -171,14 +189,23 @@
   .dim {
     color: rgb(255 255 255 / 0.72);
   }
+  /* As battery.slint: the label elides, the value always shows whole. */
+  .row span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .row b,
   .app b {
+    flex: none;
     margin-left: auto;
     font-weight: 600;
+    white-space: nowrap;
   }
   .mode .btns {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     margin-top: 4px;
   }
@@ -187,8 +214,11 @@
     place-items: center;
     height: 30px;
     border-radius: 8px;
+    padding: 0 4px;
+    overflow: hidden;
     background: rgb(255 255 255 / 0.08);
     font-size: 11px;
+    white-space: nowrap;
   }
   .btns .on {
     background: var(--accent, #4f9dff);
@@ -196,6 +226,10 @@
   }
   .apps {
     display: grid;
+  }
+  .apps .dim {
+    height: 20px;
+    line-height: 20px;
   }
   /* The program's icon (a protected one, without: the dim square the dock draws). */
   .app u {
@@ -207,6 +241,7 @@
   }
   .app span {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -229,6 +264,9 @@
     text-align: right;
   }
   .link {
+    height: 24px;
+    line-height: 24px;
     color: var(--accent, #4f9dff);
   }
+
 </style>
