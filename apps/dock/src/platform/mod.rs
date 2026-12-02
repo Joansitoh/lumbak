@@ -575,6 +575,14 @@ impl Layered {
         }
     }
 
+    /// Takes the pointer again after [`Layered::click_through`] (a kept window shown again).
+    pub fn solid(&self) {
+        unsafe {
+            let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex & !(WS_EX_TRANSPARENT.0 as isize));
+        }
+    }
+
     /// Show it just below `above` in the z-order.
     pub fn show_under(&self, above: HWND) {
         unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };

@@ -3,7 +3,6 @@
 //! blocking I/O: call it on a worker thread.
 
 use crate::settings;
-use crate::shell::apps;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, GENERIC_READ};
@@ -26,7 +25,7 @@ pub enum Node {
 }
 
 impl Node {
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             Node::Folder { name, .. } => name,
             Node::Item(p) => &p.name,
@@ -38,9 +37,10 @@ impl Node {
 
 /// Most used programs, best first (run count, then last run), at most `n`, each once: by what it
 /// runs (a shortcut's target: "Símbolo del sistema.lnk" and cmd.exe are one) and by name.
+/// `all`: apps::all_apps(), read once by the caller.
 // ponytail: plain run count, not Windows 7's decaying score; a .lnk whose target is gone still shows.
-pub fn frequent(n: usize) -> Vec<Prog> {
-    let names = app_names();
+pub fn frequent(n: usize, all: &[(String, String)]) -> Vec<Prog> {
+    let names = app_names(all);
     let mut runs = user_assist();
     runs.sort_by(|a, b| (b.1, b.2).cmp(&(a.1, a.2)));
     let (mut out, mut seen): (Vec<Prog>, HashSet<String>) = (Vec::new(), HashSet::new());
@@ -92,11 +92,14 @@ fn rot13(s: &str) -> String {
     }).collect()
 }
 
-/// (decoded value name, run count, last run FILETIME) of the exe and shortcut UserAssist keys.
+/// The exe and shortcut UserAssist keys.
+const USER_ASSIST: [&str; 2] = ["{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}", "{F4E57C4B-2036-45F0-A9AB-443BCFE33D9F}"];
+
+/// (decoded value name, run count, last run FILETIME) of the UserAssist keys.
 fn user_assist() -> Vec<(String, u32, u64)> {
     use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, RegCloseKey, RegEnumValueW, RegOpenKeyExW};
     let mut out = Vec::new();
-    for guid in ["{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}", "{F4E57C4B-2036-45F0-A9AB-443BCFE33D9F}"] {
+    for guid in USER_ASSIST {
         let path = HSTRING::from(format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{guid}\Count"));
         let mut key = HKEY::default();
         unsafe {
@@ -191,19 +194,68 @@ fn known(id: &GUID) -> Option<String> {
 }
 
 /// Start's apps by lowercased parsing name (the part after `shell:AppsFolder\`) -> display name.
-fn app_names() -> HashMap<String, String> {
-    apps::all_apps().into_iter().filter_map(|(n, k)| Some((k.strip_prefix(APPS)?.to_lowercase(), n))).collect()
+fn app_names(all: &[(String, String)]) -> HashMap<String, String> {
+    all.iter().filter_map(|(n, k)| Some((k.strip_prefix(APPS)?.to_lowercase(), n.clone()))).collect()
 }
 
 fn stem(path: &str) -> String {
     Path::new(path).file_stem().map_or_else(|| path.into(), |s| s.to_string_lossy().into_owned())
 }
 
+/* ---------------- what changed ---------------- */
+
+/// Changes whenever Start's app list can have: a folder of either Start Menu tree gained, lost or
+/// renamed an entry, or a packaged app was (un)installed for this user. Cheap (a few ms): folder
+/// times and one registry key, no shell calls; the list itself is read only when this moves.
+// ponytail: a shortcut edited in place (same name) doesn't move it; it shows after any install.
+pub fn apps_stamp() -> u64 {
+    use std::hash::{Hash, Hasher};
+    use windows::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_Programs};
+    fn dirs<H: Hasher>(p: &Path, h: &mut H) {
+        std::fs::metadata(p).and_then(|m| m.modified()).ok().hash(h);
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                dirs(&e.path(), h);
+            }
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for id in [FOLDERID_Programs, FOLDERID_CommonPrograms] {
+        if let Some(d) = known(&id) {
+            d.hash(&mut h);
+            dirs(Path::new(&d), &mut h);
+        }
+    }
+    key_time(r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages").hash(&mut h);
+    h.finish()
+}
+
+/// Changes when a program ran (Explorer wrote its UserAssist counters): time for `frequent` again.
+pub fn used_stamp() -> u64 {
+    USER_ASSIST.iter().fold(0, |a, g| a.rotate_left(1) ^ key_time(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{g}\Count")))
+}
+
+/// An HKCU key's last write time (FILETIME as u64), 0 without the key.
+fn key_time(path: &str) -> u64 {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, RegCloseKey, RegOpenKeyExW, RegQueryInfoKeyW};
+    let mut key = HKEY::default();
+    let mut ft = FILETIME::default();
+    unsafe {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(path), None, KEY_READ, &mut key).is_err() {
+            return 0;
+        }
+        _ = RegQueryInfoKeyW(key, None, None, None, None, None, None, None, None, None, None, Some(&mut ft));
+        _ = RegCloseKey(key);
+    }
+    (ft.dwHighDateTime as u64) << 32 | ft.dwLowDateTime as u64
+}
+
 /* ---------------- all programs ---------------- */
 
 /// The user's and all users' Start Menu\Programs as one tree, folders first, A–Z, localized
-/// names; plus Store apps that have no shortcut, at the top level.
-pub fn programs_tree() -> Vec<Node> {
+/// names; plus Store apps that have no shortcut, at the top level. `all`: apps::all_apps().
+pub fn programs_tree(all: &[(String, String)]) -> Vec<Node> {
     use windows::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_Programs};
     unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let mut tree = Vec::new();
@@ -215,9 +267,9 @@ pub fn programs_tree() -> Vec<Node> {
     let mut seen = HashSet::new();
     item_names(&tree, &mut seen);
     // ponytail: "covered" = same display name as a shortcut; packaged apps (PFN!App) only.
-    for (name, key) in apps::all_apps() {
+    for (name, key) in all {
         if key.contains('!') && !seen.contains(&name.to_lowercase()) {
-            tree.push(Node::Item(Prog { name, key }));
+            tree.push(Node::Item(Prog { name: name.clone(), key: key.clone() }));
         }
     }
     sort(&mut tree);
@@ -292,10 +344,11 @@ fn item_names(nodes: &[Node], out: &mut HashSet<String>) {
 
 /* ---------------- pins ---------------- */
 
-/// Start pins in order. Names: the dock pin's, Start's app name, else the file stem.
-pub fn start_pins() -> Vec<Prog> {
+/// Start pins in order. Names: the dock pin's, Start's app name (`all`: apps::all_apps()), else
+/// the file stem.
+pub fn start_pins(all: &[(String, String)]) -> Vec<Prog> {
     let st = settings::load_state();
-    let names = if st.start_pins.iter().any(|k| k.starts_with(APPS)) { app_names() } else { HashMap::new() };
+    let names = app_names(all);
     st.start_pins
         .iter()
         .map(|key| {
@@ -337,11 +390,23 @@ pub fn hibernate() {
 
 /// The account picture as straight RGBA, `size`x`size`.
 // ponytail: stretched to a square (account pictures are square); crop if a non-square one shows up.
+/// Decoded once per file, time and size: Start asks on every open.
 pub fn user_picture(size: u32) -> Option<(u32, u32, Vec<u8>)> {
+    type Pic = (String, Option<std::time::SystemTime>, u32, Option<(u32, u32, Vec<u8>)>);
+    static LAST: std::sync::Mutex<Option<Pic>> = std::sync::Mutex::new(None);
     let path = registry_picture().or_else(picture_path).filter(|p| Path::new(p).exists()).or_else(|| {
         Some(format!(r"{}\Microsoft\User Account Pictures\user.png", std::env::var("ProgramData").ok()?))
     })?;
-    decode(&path, size.max(1))
+    let time = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let mut last = LAST.lock().unwrap();
+    if let Some((p, t, s, pic)) = last.as_ref() {
+        if *p == path && *t == time && *s == size {
+            return pic.clone();
+        }
+    }
+    let pic = decode(&path, size.max(1));
+    *last = Some((path, time, size, pic.clone()));
+    pic
 }
 
 /// The current account's picture as Settings stores it (HKLM\...\AccountPicture\Users\<SID>\Image448,

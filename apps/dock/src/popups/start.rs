@@ -634,17 +634,20 @@ fn home(pins: &[Prog], freq: &[Prog]) -> Vec<Line> {
     v
 }
 
-/// Windows 10's list: every app A–Z under its letter ("&" for the rest).
-fn lettered(apps: &[(String, String, String)]) -> Vec<Line> {
+/// Windows 10's / 11's list, as theirs: the Start Menu's top level (programs and folders mixed)
+/// A–Z under its letter ("#" for the rest); an expanded folder's programs under it, 1 deeper.
+fn lettered(tree: &[Node], open: &HashSet<String>) -> Vec<Line> {
+    let mut top: Vec<(String, &Node)> = tree.iter().map(|n| (fold(n.name()), n)).collect();
+    top.sort_by(|a, b| a.0.cmp(&b.0));
     let mut out: Vec<Line> = Vec::new();
     let mut cur = None;
-    for (name, key, folded) in apps {
+    for (folded, n) in top {
         let l = folded.chars().next().filter(char::is_ascii_alphabetic).map_or('#', |c| c.to_ascii_uppercase());
         if cur != Some(l) {
             cur = Some(l);
             out.push(Line { name: l.to_string(), key: String::new(), depth: 0, folder: None, sep: false, head: true });
         }
-        out.push(Line { name: name.clone(), key: key.clone(), depth: 0, folder: None, sep: false, head: false });
+        flat(std::slice::from_ref(n), "", 0, open, &mut out);
     }
     out
 }
@@ -718,15 +721,28 @@ pub struct Start {
     pic: Option<(u32, u32, Vec<u8>)>,
     name: String,
     closed: Option<Instant>,
+    /// The last closed window, hidden, for the next open (`park`).
+    spare: Option<(StartUi, Layered)>,
 }
 
 struct Data {
     pins: Vec<Prog>,
     freq: Vec<Prog>,
-    tree: Vec<Node>,
+    /// None: unchanged since the last open.
+    tree: Option<Vec<Node>>,
     pic: Option<(u32, u32, Vec<u8>)>,
     name: String,
 }
+
+/// The worker's last reads, for the next open: the Apps folder while `stamp`
+/// (startdata::apps_stamp) holds, the most used while `used` (startdata::used_stamp) does.
+struct Cache {
+    stamp: u64,
+    used: Option<u64>,
+    all: Vec<(String, String)>,
+    freq: Vec<Prog>,
+}
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 /// The worker's fresh list and classic data, picked up by `frame`.
 static LIST: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None);
@@ -752,7 +768,9 @@ impl Start {
 
     pub fn show(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
         self.close();
-        self.dying = None;
+        if let Some((d, _)) = self.dying.take() {
+            self.park(d);
+        }
         let kind = match s.start_menu.as_str() {
             "grid" => Kind::Grid,
             "full" => Kind::Full,
@@ -761,20 +779,37 @@ impl Start {
         };
         let pic_px = (48.0 * at.scale).round();
         std::thread::spawn(move || {
-            // Classic's own first: they're what it shows until something is typed. The user's
-            // picture and name are every layout's.
-            let d = if kind != Kind::Full {
-                Data { pins: startdata::start_pins(), freq: startdata::frequent(10), tree: startdata::programs_tree(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() }
-            } else {
-                Data { pins: Vec::new(), freq: Vec::new(), tree: Vec::new(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() }
+            // Only what changed since the last open is read again (startdata's stamps, a few ms):
+            // the Apps folder and the Start Menu trees (~250 ms together) almost never have.
+            let mut cache = CACHE.lock().unwrap();
+            let (stamp, used) = (startdata::apps_stamp(), startdata::used_stamp());
+            let (mut c, fresh) = match cache.take() {
+                Some(c) if c.stamp == stamp => (c, false),
+                _ => (Cache { stamp, used: None, all: core::all_apps(), freq: Vec::new() }, true),
             };
+            let tree = fresh.then(|| startdata::programs_tree(&c.all));
+            if c.used != Some(used) || fresh {
+                (c.freq, c.used) = (startdata::frequent(10, &c.all), Some(used));
+            }
+            let d = Data { pins: startdata::start_pins(&c.all), freq: c.freq.clone(), tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name() };
+            let list = fresh.then(|| c.all.clone());
+            *cache = Some(c);
+            drop(cache);
             *DATA.lock().unwrap() = Some(d);
-            _ = slint::invoke_from_event_loop(|| {});
-            *LIST.lock().unwrap() = Some(core::all_apps());
+            if list.is_some() {
+                *LIST.lock().unwrap() = list;
+            }
             _ = slint::invoke_from_event_loop(|| {}); // wakes the UI thread: `frame` picks it up
         });
-        let (ui, win) = platform::create(|| StartUi::new().unwrap());
-        ui.show().unwrap();
+        // The last window, kept hidden, when there is one: no new window, DIB or Slint tree.
+        let (ui, mut layer) = match self.spare.take() {
+            Some(w) => w,
+            None => {
+                let (ui, win) = platform::create(|| StartUi::new().unwrap());
+                ui.show().unwrap();
+                (ui, Layered::new(win))
+            }
+        };
         let accent = crate::widgets::util::accent(&s);
         // The full one is always dark: light text over its dark backdrop; classic too (Windows 7's
         // glass is dark, its right column white text).
@@ -858,14 +893,17 @@ impl Start {
         ui.set_label_x(g.label[0]);
         ui.set_label_y(g.label[1]);
         ui.set_label_w(g.label[2]);
-        let mut layer = Layered::new(win);
         layer.place(pos, size, k);
-        layer.show(true);
-        layer.take_focus();
-        layer.activate();
+        layer.solid(); // a kept window last faded out letting clicks through
         self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
         self.face();
         self.filter(apps);
+        // Drawn before it shows: a kept window must not flash what it showed last time.
+        let Some(o) = &mut self.open else { return };
+        o.layer.render();
+        o.layer.show(true);
+        o.layer.take_focus();
+        o.layer.activate();
     }
 
     pub fn close(&mut self) {
@@ -877,13 +915,31 @@ impl Start {
                 o.ui.set_shown(false);
                 o.layer.click_through();
                 self.dying = Some((o, Instant::now()));
+            } else {
+                self.park(o);
             }
         }
     }
 
+    /// Hide a closed window and keep it for the next open, back at its starting point. The full
+    /// one is dropped: its monitor-sized DIB is too much memory to keep for a rare open.
+    fn park(&mut self, o: Open) {
+        if o.g.kind == Kind::Full {
+            return;
+        }
+        o.layer.show(false);
+        o.layer.forward(Msg::Leave, o.scale); // no hover left over from the last pointer
+        // `leaving` off first: with both off nothing animates (start.slint).
+        o.ui.set_leaving(false);
+        o.ui.set_shown(false);
+        let Open { ui, layer, .. } = o;
+        self.spare = Some((ui, layer));
+    }
+
     /// Start pins changed (its context menu): read them again and redraw the list.
     pub fn reload_pins(&mut self, apps: &mut Apps) {
-        self.pins = startdata::start_pins();
+        let all: Vec<(String, String)> = self.apps.iter().map(|(n, k, _)| (n.clone(), k.clone())).collect();
+        self.pins = startdata::start_pins(&all);
         self.relist();
         self.rows(apps);
     }
@@ -1133,8 +1189,9 @@ impl Start {
                 }
             }
             Kind::Tiles | Kind::Grid => {
-                o.lines = if o.q.is_empty() { lettered(&self.apps) } else { Vec::new() };
-                o.sel = 0;
+                o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded) } else { Vec::new() };
+                // A folder opening keeps the selection on it (`filter` sends it to the top first).
+                o.sel = o.sel.min(o.lines.len().saturating_sub(1));
                 o.skip_heads(true);
             }
             _ => {}
@@ -1182,12 +1239,12 @@ impl Start {
         let v: Vec<StartRow> = (o.first..n.min(o.first + g.cols * (g.rows + 1)))
             .map(|i| {
                 let (x, y) = (g.list_x + (i % g.cols) as f32 * g.cell_w, g.list_y + ((i / g.cols) as f32 - pos) * g.cell_h);
-                let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, sep: false, head: false };
+                let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false };
                 if listing {
                     let l = &o.lines[i];
                     let img = if l.folder.is_some() || l.head { Image::default() } else { resample::square(&apps.icon(&l.key), px) };
                     // Programs_indent=-5: a level is the icon's 20 px less 5.
-                    return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), sep: l.sep, head: l.head, ..row(&l.name, img) };
+                    return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), open: l.folder == Some(true), sep: l.sep, head: l.head, ..row(&l.name, img) };
                 }
                 if i < head {
                     return StartRow { head: true, ..row(&header, Image::default()) };
@@ -1248,7 +1305,10 @@ impl Start {
         }
         let data = DATA.lock().unwrap().take();
         if let Some(d) = data {
-            (self.pins, self.freq, self.tree, self.pic, self.name) = (d.pins, d.freq, d.tree, d.pic, d.name);
+            (self.pins, self.freq, self.pic, self.name) = (d.pins, d.freq, d.pic, d.name);
+            if let Some(t) = d.tree {
+                self.tree = t;
+            }
             self.face();
             self.filter(apps);
         }
@@ -1267,11 +1327,12 @@ impl Start {
                 self.filter(apps);
             }
         }
-        if let Some((d, since)) = &mut self.dying {
+        let faded = self.dying.as_mut().is_some_and(|(d, since)| {
             d.layer.render();
-            if since.elapsed() >= Duration::from_millis(160) {
-                self.dying = None;
-            }
+            since.elapsed() >= Duration::from_millis(160)
+        });
+        if let Some((d, _)) = self.dying.take_if(|_| faded) {
+            self.park(d);
         }
         let Some(o) = &mut self.open else { return };
         o.layer.render();
@@ -1519,10 +1580,14 @@ mod tests {
         assert_eq!(sy + sh, T_H - 48.0);
         assert_eq!((g.tsub_hit(5.0, sy + 1.0), g.tsub_hit(5.0, sy + 85.0), g.tsub_hit(T_SUB_W + 1.0, sy + 1.0)), (Some(0), Some(2), None));
         assert!(T_LIST_Y + T_ROWS as f32 * T_ROW <= T_H && T_LIST_X + T_CELL_W <= T_X && T_X + 3.0 * T_TILE + 2.0 * T_GAP <= T_W);
-        // Letters: one heading per initial, "#" for the rest.
-        let app = |n: &str| (n.to_string(), format!("k:{n}"), fold(n));
-        let l = lettered(&[app("Alarmas"), app("Aplicaciones"), app("Calc"), app("7-Zip")]);
-        assert_eq!(l.iter().map(|x| (x.name.as_str(), x.head)).collect::<Vec<_>>(), [("A", true), ("Alarmas", false), ("Aplicaciones", false), ("C", true), ("Calc", false), ("#", true), ("7-Zip", false)]);
+        // Letters: one heading per initial, "#" for the rest; folders among the programs A–Z, an
+        // open one's programs under it.
+        let app = |n: &str| Node::Item(Prog { name: n.into(), key: format!("k:{n}") });
+        let tree = [Node::Folder { name: "Bits".into(), kids: vec![app("Verifier")] }, app("Alarmas"), app("Ápice"), app("Calc"), app("7-Zip")];
+        let l = lettered(&tree, &HashSet::new());
+        assert_eq!(l.iter().map(|x| (x.name.as_str(), x.head)).collect::<Vec<_>>(), [("#", true), ("7-Zip", false), ("A", true), ("Alarmas", false), ("Ápice", false), ("B", true), ("Bits", false), ("C", true), ("Calc", false)]);
+        let l = lettered(&tree, &HashSet::from(["\\Bits".to_string()]));
+        assert_eq!(l.iter().filter(|x| !x.head).map(|x| (x.name.as_str(), x.depth)).collect::<Vec<_>>(), [("7-Zip", 0), ("Alarmas", 0), ("Ápice", 0), ("Bits", 0), ("Verifier", 1), ("Calc", 0)]);
         // Tiles: 3 columns 104 apart, a heading per group, the used ones minus the pinned.
         let (t, h) = tile_cells(&T_GEO, &[p("a"), p("b"), p("c"), p("d")], &[p("B"), p("x")], "Pinned", "Used");
         assert_eq!(t.iter().map(|c| (c.name.as_str(), c.x, c.y)).collect::<Vec<_>>(), [("a", T_X, 50.0), ("b", T_X + 104.0, 50.0), ("c", T_X + 208.0, 50.0), ("d", T_X, 154.0), ("x", T_X, 50.0 + 2.0 * 104.0 + 4.0 + T_HEAD)]);
