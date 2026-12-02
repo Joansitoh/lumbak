@@ -127,6 +127,8 @@ enum Act {
     Fold(i32),
     /// Windows 10's links and quick actions: a URI to open.
     Launch(String),
+    /// A stacked notification's "+N": its row.
+    Unstack(i32),
 }
 
 /// What a row of the list stands for: a heading's app (every id of it) or one notification.
@@ -177,6 +179,11 @@ pub struct Notify {
     actions_open: bool,
     /// The notifications folded to their first line (by id, kept while they live).
     folded: std::collections::HashSet<u32>,
+    /// Apps whose notifications show one under the other; the rest stack under their newest
+    /// (Windows 11's). Collapsed again each time the panel opens.
+    unstacked: std::collections::HashSet<String>,
+    /// The list is to be built again on the next frame (an app unstacked).
+    refill: bool,
     closed: Option<Instant>,
     /// `notifications::changes()` when the list was last asked for.
     seen: u64,
@@ -205,6 +212,7 @@ impl Notify {
 
     fn show(&mut self, apps: &mut Apps, bar: RECT, at: &menu::At, s: &Settings) {
         self.close();
+        self.unstacked.clear();
         // A quick action may have opened Windows' Quick Settings: it goes, or the two overlap.
         crate::tray::close_quick_settings();
         self.dying = None;
@@ -270,6 +278,9 @@ impl Notify {
         let q = acts.clone();
         ui.on_launch(move |u| q.borrow_mut().push(Act::Launch(u.into())));
         let q = acts.clone();
+        ui.on_unstack(move |i| q.borrow_mut().push(Act::Unstack(i)));
+        ui.set_stack_label(t(" notifications", " notificaciones").into());
+        let q = acts.clone();
         let w = ui.as_weak();
         // The heading's row, read now: the menu closes (menu-row = -1) right after this.
         ui.on_menu_pick(move |k| q.borrow_mut().push(Act::Menu(k, w.upgrade().map_or(-1, |u| u.get_menu_row()))));
@@ -329,6 +340,10 @@ impl Notify {
         let Some(o) = self.open.as_mut() else { return };
         let mut close = matches!(m, Msg::Deactivate);
         match m {
+            // Over the calendar: its weeks, as Windows' (up: earlier).
+            Msg::Wheel(d, _, y) if y as f32 / o.scale >= o.ui.get_cal_top() => {
+                o.acts.borrow_mut().push(Act::Month(if d > 0 { -1 } else { 1 }));
+            }
             Msg::Wheel(d, ..) => {
                 let max = o.ui.get_max_scroll();
                 o.scroll = (o.scroll - d as f32 * NOTCH / 120.0).clamp(0.0, max.max(0.0));
@@ -418,6 +433,12 @@ impl Notify {
                     core::launch(u);
                     close = true;
                 }
+                Act::Unstack(i) => {
+                    if let Some(l) = o.lines.get(i as usize) {
+                        self.unstacked.insert(l.aumid.clone());
+                        self.refill = true;
+                    }
+                }
             }
         }
         if close {
@@ -497,7 +518,10 @@ impl Notify {
             };
             rows.push(NoteRow { head: true, app: group[0].app.as_str().into(), img, ..Default::default() });
             lines.push(Line { ids: group.iter().map(|n| n.id).collect(), aumid: a.to_string(), key: key.clone(), has_icon, extra: None });
-            for n in group {
+            // More than one and not unstacked: the newest shows, the others stack under it ("+N").
+            let stacked = if self.unstacked.contains(a) { 0 } else { group.len() - 1 };
+            let shown = group.len() - stacked;
+            for n in group.into_iter().take(shown) {
                 let title = n.lines.first().cloned().unwrap_or_else(|| n.app.clone());
                 let body = n.lines.iter().skip(1).cloned().collect::<Vec<_>>().join("\n");
                 let e = &n.extra;
@@ -514,7 +538,7 @@ impl Notify {
                 // Something to fold: a picture, buttons or more than a line of text.
                 let more = ratio > 0.0 || !buttons.is_empty() || body.contains('\n') || body.chars().count() > 48;
                 let folded = more && self.folded.contains(&n.id);
-                rows.push(NoteRow { title: title.into(), body: body.into(), time: clock::stamp(&o.lang, &n.when).into(), pic, ratio, buttons: ModelRc::new(VecModel::from(buttons)), more, folded, ..Default::default() });
+                rows.push(NoteRow { title: title.into(), body: body.into(), time: clock::stamp(&o.lang, &n.when).into(), pic, ratio, buttons: ModelRc::new(VecModel::from(buttons)), more, folded, stack: stacked as i32, ..Default::default() });
                 lines.push(Line { ids: vec![n.id], aumid: a.to_string(), key: key.clone(), has_icon: true, extra: Some(e.clone()) });
             }
         }
@@ -568,6 +592,9 @@ impl Notify {
             if since.elapsed() >= Duration::from_millis(280) {
                 self.dying = None;
             }
+        }
+        if std::mem::take(&mut self.refill) {
+            self.fill(apps);
         }
         let Some(o) = &mut self.open else { return };
         // The month sliding in: ease-out from `TURN_PX` away, faded, to rest.

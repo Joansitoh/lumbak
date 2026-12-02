@@ -106,8 +106,8 @@
         <Segmented
           bind:value={cfg.notifySide}
           options={[
-            { value: "right", label: t("app.notify.side.right") },
             { value: "left", label: t("app.notify.side.left") },
+            { value: "right", label: t("app.notify.side.right") },
           ]}
         />
       </Row>

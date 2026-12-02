@@ -20,6 +20,7 @@ export struct NoteRow {
     buttons: [string], // its buttons that lumbak can press (links)
     more: bool, // has more than its first lines (picture, buttons, long text): it can fold
     folded: bool, // folded: one line of text, no picture or buttons
+    stack: int, // its app's other notifications, stacked under it (Windows 11's "+N"); 0: none
     gone: bool, // dismissed: folds away until the list is read again
 }
 
@@ -196,6 +197,10 @@ export component NotifyUi inherits Window {
     callback fold(int); // a notification's chevron: its row
     callback menu-pick(int); // 0: turn the app off, 1: notification settings (row: `menu-row`)
     callback launch(string); // Windows 10's links and quick actions: a URI to open (the panel closes)
+    callback unstack(int); // a stacked notification's "+N": show all of its app's (its row)
+    in property <string> stack-label; // " notifications" after the number
+    // The calendar's top (window px, logical): the wheel over it moves its weeks (notify.rs).
+    out property <length> cal-top: calendar ? stack.y + notes-a + gap : root.height;
 
     // Windows 10's look (`attached`): "Manage notifications" on top, "Clear all notifications" and
     // the quick actions (network, focus assist, project, all settings) at the bottom.
@@ -427,6 +432,16 @@ export component NotifyUi inherits Window {
                                     c: root.c;
                                     text: b;
                                     clicked => { root.press(i, k); }
+                                }
+                            }
+                            // Its app's others, stacked: shows them all, as Windows 11's "+N".
+                            if r.stack > 0: HorizontalLayout {
+                                padding-top: 8px;
+                                alignment: start;
+                                Pill {
+                                    c: root.c;
+                                    text: "+" + r.stack + root.stack-label;
+                                    clicked => { root.unstack(i); }
                                 }
                             }
                         }
