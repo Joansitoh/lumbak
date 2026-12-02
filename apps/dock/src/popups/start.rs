@@ -687,6 +687,11 @@ struct Open {
     nsub: usize,
     /// First cell on screen (a multiple of `g.cols`); the cell Enter launches.
     top: usize,
+    /// The scroll as drawn, in rows: glides to `top`'s row (`frame`); the first cell of `rows`
+    /// (the row `pos` is in); the last glide step.
+    pos: f32,
+    first: usize,
+    tick: Instant,
     sel: usize,
     hot: Option<Hot>,
     fresh: bool,
@@ -827,9 +832,8 @@ impl Start {
         let (mut g, pos, size) = layout(kind, tile_x, bar, at.up, at.mon, k, name_w);
         g.shut_w = if kind == Kind::Classic { shut_w } else { 0.0 };
         ui.set_kind(kind as i32);
-        // The grid slides in from the dock's side.
-        // The grid comes from (and goes back to) behind the bar, the whole box away; Windows 10's just a nudge.
-        let away = if kind == Kind::Grid { g.h + g.pad_y + PAD } else { 14.0 };
+        // Grid and Windows 10 rise a little from the dock's side as they fade in (start.slint).
+        let away = if kind == Kind::Grid { 40.0 } else { 14.0 };
         ui.set_slide(if matches!(kind, Kind::Grid | Kind::Tiles) { if at.up { away } else { -away } } else { 0.0 });
         ui.set_box_x(g.pad);
         ui.set_box_y(g.pad_y);
@@ -859,7 +863,7 @@ impl Start {
         layer.show(true);
         layer.take_focus();
         layer.activate();
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
         self.face();
         self.filter(apps);
     }
@@ -1112,7 +1116,7 @@ impl Start {
         o.hits = (0..self.apps.len()).filter(|&i| self.apps[i].2.contains(&q)).collect();
         o.hits.sort_by_key(|&i| !self.apps[i].2.starts_with(&q)); // stable: A–Z within each
         o.regeo();
-        (o.top, o.sel) = (0, o.head());
+        (o.top, o.pos, o.sel) = (0, 0.0, o.head());
         self.relist();
         self.rows(apps);
     }
@@ -1171,10 +1175,13 @@ impl Start {
         // Classic's search results: under a "Programs (N)" header (Windows 7's; files aren't searched).
         let (head, header) = (o.head(), format!("{} ({})", t("Programs", "Programas"), o.hits.len()));
         let list = &self.apps;
-        let v: Vec<StartRow> = (o.top..n.min(o.top + g.cols * g.rows))
+        // From the row `pos` is in, one more than fit: while gliding the next one comes in (the
+        // list is clipped to its rows in start.slint).
+        o.first = o.pos.floor() as usize * g.cols;
+        let pos = o.pos;
+        let v: Vec<StartRow> = (o.first..n.min(o.first + g.cols * (g.rows + 1)))
             .map(|i| {
-                let c = i - o.top;
-                let (x, y) = (g.list_x + (c % g.cols) as f32 * g.cell_w, g.list_y + (c / g.cols) as f32 * g.cell_h);
+                let (x, y) = (g.list_x + (i % g.cols) as f32 * g.cell_w, g.list_y + ((i / g.cols) as f32 - pos) * g.cell_h);
                 let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, sep: false, head: false };
                 if listing {
                     let l = &o.lines[i];
@@ -1192,6 +1199,8 @@ impl Start {
             })
             .collect();
         o.ui.set_rows(ModelRc::new(VecModel::from(v)));
+        o.ui.set_list_top(g.list_y);
+        o.ui.set_list_h(g.rows as f32 * g.cell_h);
         if matches!(g.kind, Kind::Tiles | Kind::Grid) {
             let tg = if g.kind == Kind::Grid { &G_GEO } else { &T_GEO };
             let (tiles, heads) = tile_cells(tg, &self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
@@ -1210,16 +1219,33 @@ impl Start {
         o.ui.set_more_label(more.into());
         o.ui.set_all_label(if listing { t("All", "Todas") } else { t("Results", "Resultados") }.into());
         o.ui.set_more_kind(kind);
-        let (rows, top) = (n.div_ceil(g.cols), o.top / g.cols);
+        let rows = n.div_ceil(g.cols);
         let h = g.rows as f32 * g.cell_h;
         let thumb = if rows > g.rows { (h * g.rows as f32 / rows as f32).max(24.0) } else { 0.0 };
         o.ui.set_thumb_h(thumb);
-        o.ui.set_thumb_y(g.list_y + if rows > g.rows { (h - thumb) * top as f32 / (rows - g.rows) as f32 } else { 0.0 });
+        o.ui.set_thumb_y(g.list_y + if rows > g.rows { (h - thumb) * o.pos / (rows - g.rows) as f32 } else { 0.0 });
         o.sync(apps);
     }
 
     /// After Slint's timers ran: fresh data, then draw.
     pub fn frame(&mut self, apps: &mut Apps) {
+        // The scroll glides to its row: ~95 % of the way in 130 ms, at any frame rate.
+        let glide = self.open.as_mut().is_some_and(|o| {
+            let target = (o.top / o.g.cols) as f32;
+            let dt = o.tick.elapsed().as_secs_f32().min(1.0 / o.hz.max(30) as f32);
+            o.tick = Instant::now();
+            if o.pos == target {
+                return false;
+            }
+            o.pos = target + (o.pos - target) * (-dt / 0.045).exp();
+            if (o.pos - target).abs() < 0.005 {
+                o.pos = target;
+            }
+            true
+        });
+        if glide {
+            self.rows(apps);
+        }
         let data = DATA.lock().unwrap().take();
         if let Some(d) = data {
             (self.pins, self.freq, self.tree, self.pic, self.name) = (d.pins, d.freq, d.tree, d.pic, d.name);
@@ -1256,7 +1282,7 @@ impl Start {
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || o.pos != (o.top / o.g.cols) as f32 || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 
@@ -1325,7 +1351,11 @@ impl Open {
             }
         }
         match self.g.hit(x, y)? {
-            Hot::Row(r) => (self.top + r < self.total() && self.top + r >= self.head() && !self.is_head(self.top + r)).then_some(Hot::Row(self.top + r)),
+            Hot::Row(r) => {
+                // The row under the pointer where the list is drawn (it may be gliding).
+                let i = ((y - self.g.list_y) / self.g.cell_h + self.pos).floor() as usize * self.g.cols + r % self.g.cols;
+                (i < self.total() && i >= self.head() && !self.is_head(i)).then_some(Hot::Row(i))
+            }
             Hot::Clear => (!self.q.is_empty()).then_some(Hot::Clear),
             h => Some(h),
         }
@@ -1335,7 +1365,7 @@ impl Open {
         let n = |v: Option<usize>| v.map_or(-1, |v| v as i32);
         // Classic: the right column (pointer or keyboard) takes the selection off the list.
         let col = matches!(self.hot, Some(Hot::Place(_) | Hot::Power(_) | Hot::Arrow | Hot::More)) && self.g.kind == Kind::Classic;
-        let lit = self.sel.checked_sub(self.top).filter(|&r| r < self.g.cols * self.g.rows && self.sel < self.total() && !col && (!matches!(self.g.kind, Kind::Tiles | Kind::Grid) || self.picked));
+        let lit = self.sel.checked_sub(self.first).filter(|&r| r < self.g.cols * (self.g.rows + 1) && self.sel < self.total() && !col && (!matches!(self.g.kind, Kind::Tiles | Kind::Grid) || self.picked));
         self.ui.set_tile_lit(n(match self.hot {
             Some(Hot::Tile(i)) => Some(i),
             _ => None,
