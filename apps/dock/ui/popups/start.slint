@@ -26,6 +26,7 @@ export struct StartTile {
     h: length,
     label: string,
     img: image, // 32 px, 1:1
+    gone: bool, // faded out: just added (fades in next) or leaving (start.rs `keep`)
 }
 
 export struct StartPlace {
@@ -173,7 +174,7 @@ export component StartUi inherits Window {
     in property <length> sub-y;
     in property <length> sub-w;
     in property <[StartTile]> tiles; // Windows 10: the pinned tiles, and their group headings
-    in property <[StartPlace]> tile-heads;
+    in property <[StartTile]> tile-heads; // only `y`, `label` and `gone` used
     in property <int> tile-lit: -1;
     in property <string> all-label; // grid: the list's heading ("All", "Results" while typing)
 
@@ -854,6 +855,9 @@ export component StartUi inherits Window {
                     for h[k] in tile-heads: Text {
                         x: 324px; // start.rs T_X
                         y: h.y;
+                        opacity: h.gone ? 0 : 1;
+                        animate opacity { duration: 150ms; easing: ease-out; }
+                        animate y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                         width: 308px;
                         height: 28px;
                         vertical-alignment: center;
@@ -867,6 +871,9 @@ export component StartUi inherits Window {
                         y: t.y;
                         width: t.w;
                         height: t.h;
+                        opacity: t.gone ? 0 : 1;
+                        animate opacity { duration: 150ms; easing: ease-out; }
+                        animate x, y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                         background: i == tile-lit ? #ffffff29 : #ffffff1a;
                         animate background { duration: 83ms; easing: ease-out; }
                         if i == tile-lit: Rectangle {
@@ -1136,6 +1143,9 @@ export component StartUi inherits Window {
                 for h[k] in tile-heads: Text {
                     x: pane-x + 20px;
                     y: h.y;
+                    opacity: h.gone ? 0 : 1;
+                    animate opacity { duration: 150ms; easing: ease-out; }
+                    animate y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                     width: pane-w - 40px;
                     height: 28px;
                     vertical-alignment: center;
@@ -1150,6 +1160,9 @@ export component StartUi inherits Window {
                     y: t.y;
                     width: t.w;
                     height: t.h;
+                    opacity: t.gone ? 0 : 1;
+                    animate opacity { duration: 150ms; easing: ease-out; }
+                    animate x, y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                     border-radius: 8px;
                     background: i == tile-lit ? colors.hover : transparent;
                     animate background { duration: 83ms; easing: ease-out; }

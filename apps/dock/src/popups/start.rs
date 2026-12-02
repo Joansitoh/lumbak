@@ -31,7 +31,8 @@ use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
 use lumbak_core::settings::Settings;
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::startdata::{self, Node, Prog};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use std::rc::Rc;
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -124,6 +125,35 @@ const RAIL: [(&str, &str, &str, &str); 3] = [
 /// Rail row `k` from the top of the rail group (0 user ... 4 power), 48 tall each, bottom-aligned.
 fn rail_y(k: usize) -> f32 {
     T_H - 48.0 * (5 - k) as f32
+}
+
+/// Moves `model` (its rows' keys in `keys`) to `new`, keeping each key's row: one that stays
+/// changes in place (start.slint glides it to its new place), a new one is added faded out and
+/// listed in `reveal` (`Start::frame` fades it in once drawn), one no longer there fades out
+/// (`gone`) until `Open::purge` drops it. True if something started fading out. Icons are kept.
+fn keep(model: &VecModel<StartTile>, keys: &mut Vec<String>, reveal: &mut Vec<String>, new: Vec<(String, StartTile)>) -> bool {
+    let mut new: Vec<Option<(String, StartTile)>> = new.into_iter().map(Some).collect();
+    let mut fading = false;
+    for (i, k) in keys.iter().enumerate() {
+        let old = model.row_data(i).unwrap();
+        let row = match new.iter_mut().find(|n| n.as_ref().is_some_and(|n| n.0 == *k)).and_then(Option::take) {
+            Some((_, t)) => StartTile { img: old.img.clone(), gone: old.gone && reveal.contains(k), ..t },
+            None if old.gone => continue,
+            None => {
+                fading = true;
+                StartTile { gone: true, ..old.clone() }
+            }
+        };
+        if row != old {
+            model.set_row_data(i, row);
+        }
+    }
+    for (k, t) in new.into_iter().flatten() {
+        reveal.push(k.clone());
+        keys.push(k);
+        model.push(StartTile { gone: true, ..t });
+    }
+    fading
 }
 
 /// A pinned tile: where and how big (box coords), what it launches.
@@ -704,6 +734,15 @@ struct Open {
     /// picked (hovered / keys) — nothing is until then.
     tiles: Vec<Tile>,
     picked: bool,
+    /// The tiles and their headings as drawn, each row's key beside it (`keep`): rows stay while
+    /// their app does, so a pin moves, fades in or out instead of everything being redrawn.
+    tile_model: Rc<VecModel<StartTile>>,
+    tile_keys: Vec<String>,
+    head_model: Rc<VecModel<StartTile>>,
+    head_keys: Vec<String>,
+    /// Rows added faded out, to fade in after the next frame; since when rows are fading out.
+    reveal: Vec<String>,
+    purge: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -895,7 +934,10 @@ impl Start {
         ui.set_label_w(g.label[2]);
         layer.place(pos, size, k);
         layer.solid(); // a kept window last faded out letting clicks through
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
+        let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
+        ui.set_tiles(ModelRc::from(tile_model.clone()));
+        ui.set_tile_heads(ModelRc::from(head_model.clone()));
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None });
         self.face();
         self.filter(apps);
         // Drawn before it shows: a kept window must not flash what it showed last time.
@@ -1262,11 +1304,24 @@ impl Start {
             let tg = if g.kind == Kind::Grid { &G_GEO } else { &T_GEO };
             let (tiles, heads) = tile_cells(tg, &self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
             let tpx = (32.0 * o.scale).round() as u32;
-            let cells = tiles.iter().map(|c| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), img: resample::square(&apps.icon(&c.key), tpx) });
-            o.ui.set_tiles(ModelRc::new(VecModel::from(cells.collect::<Vec<_>>())));
-            let heads = heads.into_iter().map(|(y, l)| StartPlace { y, label: l.into(), icon: "".into() });
-            o.ui.set_tile_heads(ModelRc::new(VecModel::from(heads.collect::<Vec<_>>())));
-            o.tiles = tiles;
+            let cell = |c: &Tile| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), img: Image::default(), gone: false };
+            let cells = tiles.iter().map(|c| (c.key.clone(), cell(c))).collect();
+            let heads = heads.into_iter().map(|(y, l)| (l.clone(), StartTile { y, label: l.into(), ..Default::default() })).collect();
+            let fading = keep(&o.tile_model, &mut o.tile_keys, &mut o.reveal, cells) | keep(&o.head_model, &mut o.head_keys, &mut o.reveal, heads);
+            if fading && o.purge.is_none() {
+                o.purge = Some(Instant::now());
+            }
+            // Icons: asked for each tile still without one (they arrive later: `icons`).
+            for (i, k) in o.tile_keys.iter().enumerate() {
+                let r = o.tile_model.row_data(i).unwrap();
+                if r.img.size().width == 0 {
+                    let img = resample::square(&apps.icon(k), tpx);
+                    if img.size().width > 0 {
+                        o.tile_model.set_row_data(i, StartTile { img, ..r });
+                    }
+                }
+            }
+            o.retile();
         }
         if o.ui.get_query().as_str() != o.q {
             o.ui.set_query(o.q.as_str().into()); // the × / a new search: the field follows
@@ -1339,15 +1394,48 @@ impl Start {
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);
         }
+        // Drawn faded out once: now they fade in. Gone ones done fading: dropped.
+        for k in std::mem::take(&mut o.reveal) {
+            for (m, keys) in [(&o.tile_model, &o.tile_keys), (&o.head_model, &o.head_keys)] {
+                if let Some(i) = keys.iter().position(|x| *x == k) {
+                    m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() });
+                }
+            }
+        }
+        if o.purge.is_some_and(|t| t.elapsed() >= Duration::from_millis(220)) {
+            o.purge = None;
+            o.drop_gone();
+        }
     }
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.pos != (o.top / o.g.cols) as f32 || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 
 impl Open {
+    /// The hit-test tiles from the drawn rows: a fading-out one takes no clicks.
+    fn retile(&mut self) {
+        self.tiles = self.tile_keys.iter().enumerate().map(|(i, k)| {
+            let r = self.tile_model.row_data(i).unwrap();
+            Tile { x: r.x, y: r.y, w: if r.gone { 0.0 } else { r.w }, h: r.h, key: k.clone(), name: r.label.to_string() }
+        }).collect();
+    }
+
+    /// Rows that finished fading out (`keep`) leave the models.
+    fn drop_gone(&mut self) {
+        for (m, keys) in [(&self.tile_model, &mut self.tile_keys), (&self.head_model, &mut self.head_keys)] {
+            for i in (0..keys.len()).rev() {
+                if m.row_data(i).is_some_and(|r| r.gone) && !self.reveal.contains(&keys[i]) {
+                    m.remove(i);
+                    keys.remove(i);
+                }
+            }
+        }
+        self.retile();
+    }
+
     /// Nothing typed (all but the full one): the list is `lines`, not search results.
     fn listing(&self) -> bool {
         self.g.kind != Kind::Full && self.q.is_empty()
