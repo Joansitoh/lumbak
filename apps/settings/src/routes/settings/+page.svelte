@@ -12,6 +12,7 @@
   import DockPreview from "$lib/pages/DockPreview.svelte";
   import General from "$lib/pages/General.svelte";
   import Start from "$lib/pages/Start.svelte";
+  import Themes from "$lib/pages/Themes.svelte";
   import Tray from "$lib/pages/Tray.svelte";
   import Notify from "$lib/pages/Notify.svelte";
   import UpdateCard from "$lib/pages/UpdateCard.svelte";
@@ -23,6 +24,7 @@
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
   const SECTIONS = [
+    { id: "themes", Page: Themes, preview: true },
     { id: "look", Page: Appearance, preview: true },
     { id: "dock", Page: Dock, preview: true },
     { id: "start", Page: Start, preview: true },
@@ -100,6 +102,7 @@
   // title (also a result, and the group of the keys after it); "#-" = no group. A result's row (or
   // picker card) is found in the DOM by its label text, so nothing else to keep.
   const INDEX: Record<string, string> = {
+    themes: "#themes.title themes.win7 themes.win10 themes.win11 themes.code themes.studio themes.gaming themes.focus",
     look: "#look.style style.glass style.clear style.frosted style.midnight style.black style.white look.accent look.tint knob.tintAlpha knob.blur knob.sat knob.glow knob.edge #look.panels look.panelOpacity",
     dock: "#tpl.title tpl.win7 tpl.win10 tpl.win11 tpl.dock tpl.bar tpl.grid tpl.minimal #dock.layout dock.position dock.indicator dock.showDesktop dock.iconSize dock.radius #dock.bubbles dock.splitStart dock.splitTray #dock.hover dock.magnify dock.magnifyScale dock.hoverStyle dock.hoverLabel dock.previews dock.peek dock.previewDelay #dock.menu dock.menuEndTask dock.menuProperties #dock.monitors dock.showOn dock.perMonitor",
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",

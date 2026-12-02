@@ -1,7 +1,8 @@
 // Designs ("templates"): layout only for lumbak's own (never the glass or the accent); the Windows
 // natives (`native`) also set the style, to look like that Windows. Each is one fixed set of
 // settings; the active one is whichever template's `match` keys equal the current settings.
-import type { Settings } from "./settings";
+import { parseSettings, type Settings } from "./settings";
+import { newWidget } from "./widgets";
 import { STYLES } from "./glass";
 import type { ClockOpts } from "./widgets/clock";
 
@@ -77,4 +78,71 @@ export function applyTemplate(s: Settings, tp: Template): Settings {
   if (s.startIcon === "custom" && s.startImage) out.startIcon = "custom";
   out.widgets = s.widgets.map((w) => (w.type === "clock" && w.place === "tray" ? { ...w, opts: { ...w.opts, ...tp.clock } } : w));
   return out;
+}
+
+// Full templates ("Plantillas" page): every lumbak setting at once, from the defaults: a layout
+// design (`base`), then their own look, Start, notifications and widgets. Kept: language, updates,
+// the dock's pins, and the banners and sound (they rewrite Windows' per-app registry: holding the
+// preview button mustn't flip them).
+type Theme = { id: string; base: string; set: Patch; clock?: Partial<ClockOpts>; widgets?: { type: string; opts?: Record<string, unknown> }[] };
+
+export const THEMES: Theme[] = [
+  { id: "win7", base: "win7", set: { accent: "#3a8ee6" } },
+  {
+    id: "win10",
+    base: "win10",
+    set: { accent: "#0078d7", notifyPanel: "lumbak", notifyFrom: "edge", notifySide: "right", notifyCalendar: false },
+  },
+  { id: "win11", base: "win11", set: { accent: "#4cc2ff", previewDelay: 400 } },
+  {
+    id: "code",
+    base: "win10",
+    set: { style: "black", accent: "#4ec9b0", iconSize: 22, startMenu: "grid", startIcon: "grid", indicator: "line", hoverLabel: true, peek: false, previewDelay: 300, notifyPanel: "lumbak", panelOpacity: 0.92 },
+    clock: { hours: "24", seconds: true, dateStyle: "numeric", weekday: false },
+    widgets: [{ type: "system", opts: { show: ["cpu", "ram"], format: "text", spacing: "compact" } }, { type: "media", opts: { idle: "hide", maxWidth: 160, viz: { on: false } } }],
+  },
+  {
+    id: "studio",
+    base: "dock",
+    set: { style: "clear", accent: "#ff7a59", iconSize: 34, magnifyScale: 1.8, splitStart: true, splitTray: true, startMenu: "full", notifyPanel: "lumbak" },
+    widgets: [{ type: "media", opts: { format: "cover", buttons: { on: true } } }],
+  },
+  {
+    id: "gaming",
+    base: "bar",
+    set: { style: "midnight", accent: "#e2425c", iconSize: 24, radius: 0, startMenu: "full", startIcon: "grid", previews: false, peek: false },
+    clock: { show: "time", hours: "24" },
+    widgets: [{ type: "system", opts: { show: ["cpu", "gpu", "ram"], format: "rings" } }, { type: "media", opts: { idle: "hide" } }],
+  },
+  {
+    id: "focus",
+    base: "minimal",
+    set: { style: "frosted", accent: "#8b9cff", iconSize: 22, hoverLabel: false, previews: false, peek: false, notifyPanel: "lumbak", notifyCalendar: false },
+    clock: { show: "time", weekday: false },
+  },
+];
+
+/** The settings after `th`: the defaults (a fresh install's), its design, then its own keys. */
+export function applyTheme(s: Settings, th: Theme): Settings {
+  const fresh = parseSettings(null);
+  let out: Settings = { ...fresh, lang: s.lang, updates: s.updates, startImage: s.startImage, notifyBanners: s.notifyBanners, notifyCorner: s.notifyCorner, notifySound: s.notifySound };
+  const tp = TEMPLATES.find((t) => t.id === th.base);
+  if (tp) out = applyTemplate(out, tp);
+  out = { ...out, ...th.set };
+  if (th.set.style && th.set.style !== "custom") out.glass = { ...STYLES[th.set.style].glass };
+  out.widgets = [
+    ...out.widgets.map((w) => (w.type === "clock" && th.clock ? { ...w, opts: { ...w.opts, ...th.clock } } : w)),
+    // Fixed ids: the same template gives the same widgets (no new bubble each time it's previewed).
+    ...(th.widgets ?? []).map(({ type, opts }) => {
+      const w = newWidget(type);
+      return { ...w, id: `${type}-${th.id}`, opts: deep(w.opts, opts ?? {}) };
+    }),
+  ];
+  return out;
+}
+
+/** `b` over `a`, objects merged key by key (a widget's nested options keep their other defaults). */
+function deep(a: any, b: any): any {
+  if (!a || typeof a !== "object" || Array.isArray(a) || !b || typeof b !== "object" || Array.isArray(b)) return b;
+  return Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, k in b ? deep(a[k], b[k]) : a[k]]));
 }
