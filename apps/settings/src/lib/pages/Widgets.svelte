@@ -18,16 +18,16 @@
   import TrayIconEditor, { TRAY_ICON_DEFS } from "./TrayIconEditor.svelte";
   import WidgetCard from "./WidgetCard.svelte";
   import WidgetEditor from "./WidgetEditor.svelte";
-  import { cfg, focus, ms } from "./state.svelte";
+  import { cfg, closeView, focus, ms, nav, navigate, replaceView } from "./state.svelte";
 
   const SEARCH_FROM = 6; // the search box shows up from this many widgets
 
   /** The widget whose editor is showing (a view of its own, like "Add widget"). */
-  let edit = $state<string | null>(null);
+  const edit = $derived(nav.view?.startsWith("widget:") ? nav.view.slice(7) : null);
   const editing = $derived(cfg.widgets.find((w) => w.id === edit));
   // A tray icon taken out: its editor is the Tray page's (put back in the tray, it leaves this list).
   const editingIcon = $derived(editing && TRAY_ICON_DEFS.find((ic) => ic.k === iconOf(editing.type)));
-  let gallery = $state(false);
+  const gallery = $derived(nav.view === "gallery");
   let dragId = $state<string | null>(null);
   let dragDy = $state(0); // the dragged row follows the pointer by this much
   /** Where the dragged row would land if dropped now: another card ("card:<key>"), "place:dock",
@@ -65,26 +65,32 @@
   const cards = $derived(keys.filter((k) => k.startsWith("w:") || k.startsWith("g:")));
 
   function show(id: string) {
-    edit = id;
+    navigate(nav.page, `widget:${id}`);
     document.querySelector("main")?.scrollTo({ top: 0 });
   }
 
-  // Back to the list, with the row just edited in view.
-  async function back() {
+  // Back to the list (the button or back), with the row just edited in view.
+  const back = closeView;
+  let last: string | null = null;
+  $effect(() => {
     const id = edit;
-    edit = null;
-    await tick();
-    if (id) cardOf(id)?.scrollIntoView({ block: "nearest" });
-  }
+    if (id) last = id;
+    else if (last) {
+      const was = last;
+      last = null;
+      tick().then(() => cardOf(was)?.scrollIntoView({ block: "nearest" }));
+    }
+  });
 
   function add(type: string, place: Place, mate?: WidgetInstance) {
     const w = newWidget(type);
     w.place = place;
     cfg.widgets.push(w);
     if (mate) joinCard(cfg, cfg.widgets[cfg.widgets.length - 1], mate);
-    gallery = false;
     query = "";
-    show(w.id);
+    // The editor takes "Add widget"'s place in history: back goes to the list.
+    replaceView(`widget:${w.id}`);
+    document.querySelector("main")?.scrollTo({ top: 0 });
   }
 
   function remove(id: string) {
@@ -203,7 +209,7 @@
 {/snippet}
 
 {#if gallery}
-  <Gallery onadd={add} onclose={() => (gallery = false)} />
+  <Gallery onadd={add} onclose={closeView} />
 {:else if editingIcon}
   {#key editingIcon.k}
     <TrayIconEditor ic={editingIcon} onback={back} />
@@ -215,7 +221,7 @@
       onback={back}
       onremove={() => {
         remove(editing.id);
-        edit = null;
+        closeView();
       }}
     />
   {/key}
@@ -224,7 +230,7 @@
   <div in:fly|global={{ x: -24, duration: ms(220) }}>
     <div class="toolbar">
       {#if cfg.widgets.length >= SEARCH_FROM}<Search bind:value={query} placeholder={t("app.widgets.searchMine")} />{/if}
-      <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
+      <Button variant="accent" onclick={() => navigate(nav.page, "gallery")}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
     </div>
 
     <DockMap active={edit} onpick={show} />
@@ -291,7 +297,7 @@
     </div>
     <h2>{t("app.widgets.emptyTitle")}</h2>
     <p>{t("app.widgets.emptyText")}</p>
-    <Button variant="accent" onclick={() => (gallery = true)}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
+    <Button variant="accent" onclick={() => navigate(nav.page, "gallery")}><Icon name="plus" size={14} stroke={2.2} />{t("app.widgets.add")}</Button>
   </div>
 {/if}
 

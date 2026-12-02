@@ -19,7 +19,7 @@
   import Icon from "$lib/pages/Icon.svelte";
   import Widgets from "$lib/pages/Widgets.svelte";
   import { WIDGET_TYPES } from "$lib/widgets";
-  import { cfg, focus, ms } from "$lib/pages/state.svelte";
+  import { cfg, focus, ms, nav, navigate } from "$lib/pages/state.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
@@ -34,7 +34,7 @@
     { id: "general", Page: General, preview: false },
   ] as const;
 
-  let index = $state(0);
+  const index = $derived(nav.page);
   const current = $derived(SECTIONS[index]);
   let main: HTMLElement;
 
@@ -93,10 +93,13 @@
   });
 
   function go(i: number) {
-    if (i === index) return;
-    index = i;
-    main.scrollTop = 0;
+    navigate(i);
   }
+  // A new page (a click or back / forward) starts at its top.
+  $effect(() => {
+    index;
+    if (main) main.scrollTop = 0;
+  });
 
   // Global search over these existing i18n keys (searched in the current language). "#key" is a group
   // title (also a result, and the group of the keys after it); "#-" = no group. A result's row (or

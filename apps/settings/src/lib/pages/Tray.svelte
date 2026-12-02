@@ -9,7 +9,7 @@
   import Card from "./Card.svelte";
   import Icon from "./Icon.svelte";
   import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, hasPanel, type TrayIconDef } from "./TrayIconEditor.svelte";
-  import { cfg, focus, ms } from "./state.svelte";
+  import { cfg, closeView, focus, ms, nav, navigate } from "./state.svelte";
   import { slide } from "svelte/transition";
 
   const STYLES = ["modern", "win7", "win10"] as const;
@@ -24,23 +24,31 @@
     const s = get(ic.k);
     const h = !hasPanel(ic) && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
     const what = t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: ic.fixed ? t(`app.tray.click.${ic.fixed}`) : clickLabel(ic.k, s.click) });
+    // Status icons (mic muted, keep awake) only show while that state is on.
+    if (ic.fixed) return `${t(`app.tray.while.${ic.k}`)} · ${what}`;
     return ic.host ? `${t(takenOut(cfg, ic.k) ? "app.tray.where.bar" : "app.tray.where.tray")} · ${what}` : what;
   }
   /** Has an editor: a click or a hover to choose (the hardware icon has neither). */
   const editable = (ic: TrayIconDef) => ic.clicks.length > 0 || !!ic.fixed;
 
   /** The icon whose editor is open. */
-  let edit = $state<TrayIconDef | null>(null);
+  const edit = $derived(nav.view?.startsWith("tray:") ? (ICONS.find((x) => x.k === nav.view?.slice(5)) ?? null) : null);
   function open(ic: TrayIconDef) {
-    edit = ic;
+    navigate(nav.page, `tray:${ic.k}`);
     document.querySelector("main")?.scrollTo({ top: 0 });
   }
-  async function back() {
+  // Back to the list (the button or back), with the icon just edited in view.
+  const back = closeView;
+  let last: string | null = null;
+  $effect(() => {
     const k = edit?.k;
-    edit = null;
-    await tick();
-    if (k) document.querySelector(`.sys[data-k="${k}"]`)?.scrollIntoView({ block: "nearest" });
-  }
+    if (k) last = k;
+    else if (last) {
+      const was = last;
+      last = null;
+      tick().then(() => document.querySelector(`.sys[data-k="${was}"]`)?.scrollIntoView({ block: "nearest" }));
+    }
+  });
 
   // "Customize this icon…" from the icon's menu on the dock: its editor (the hardware icon, which
   // has none: its row, marked).

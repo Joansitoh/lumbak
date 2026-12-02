@@ -1,6 +1,8 @@
 // The settings being edited, shared by every section. Mutate in place; the page saves it.
 // Defaults until the settings route's load() patches in settings.json (before the page mounts).
 import { invoke } from "@tauri-apps/api/core";
+import { pushState, replaceState } from "$app/navigation";
+import { page } from "$app/state";
 import { parseSettings } from "$lib/settings";
 
 export const cfg = $state(parseSettings(null));
@@ -8,6 +10,29 @@ export const cfg = $state(parseSettings(null));
 /** Set from a dock's menu: the widget to open on the Widgets page ("Configure…"), and the
  *  Windows icon to scroll to on the Tray page ("Customize this icon…": volume, network, power). */
 export const focus = $state<{ widget: string | null; tray: string | null }>({ widget: null, tray: null });
+
+/** Back and forward as in any Windows app (the mouse's side buttons, Alt+← / Alt+→): each page,
+ *  and each view opened in one, is a history entry (SvelteKit's shallow routing). `page`: an
+ *  index into the settings route's SECTIONS; `view`: "gallery", "widget:<id>" or "tray:<key>". */
+export const nav = {
+  get page() {
+    return page.state.page ?? 0;
+  },
+  get view() {
+    return page.state.view ?? null;
+  },
+};
+export function navigate(to: number, view: string | null = null) {
+  if (to !== nav.page || view !== nav.view) pushState("", { page: to, view });
+}
+/** Swap the open view for another, in place in history. */
+export function replaceView(view: string) {
+  replaceState("", { page: nav.page, view });
+}
+/** Leave the open view: back to the entry it was opened from (forward opens it again). */
+export function closeView() {
+  if (nav.view) history.back();
+}
 
 /** The tray's icon size in px: its own, else the style's (Windows 7 16, the rest 18), as the dock
  *  draws it (apps/dock/src/tray.rs). For widget previews that follow it (`ViewProps.trayIcon`). */
