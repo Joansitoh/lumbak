@@ -11,15 +11,24 @@
   import { cfg, ms } from "./state.svelte";
 
   const PANELS = ["windows", "lumbak"] as const;
-  // The panel: Windows' own, or lumbak's in its own look or Windows 10's (`notifyStyle`).
-  const LOOKS = ["windows", "lumbak", "win10"] as const;
+  // The panel: Windows' own, or lumbak's in its own look, Windows 7's or Windows 10's (`notifyStyle`).
+  const LOOKS = ["windows", "lumbak", "win7", "win10"] as const;
   type Look = (typeof LOOKS)[number];
-  const look = $derived<Look>(cfg.notifyPanel === "windows" ? "windows" : cfg.notifyStyle === "win10" ? "win10" : "lumbak");
+  const look = $derived<Look>(cfg.notifyPanel === "windows" ? "windows" : cfg.notifyStyle === "modern" ? "lumbak" : cfg.notifyStyle);
   function setLook(v: Look) {
     cfg.notifyPanel = v === "windows" ? "windows" : "lumbak";
-    if (v !== "windows") cfg.notifyStyle = v === "win10" ? "win10" : "modern";
+    if (v !== "windows") cfg.notifyStyle = v === "lumbak" ? "modern" : v;
   }
-  const hint = { windows: "app.notify.panel.hintWindows", lumbak: "app.notify.panel.hintLumbak", win10: "app.notify.panel.hintWin10" } as const;
+  const hint = { windows: "app.notify.panel.hintWindows", lumbak: "app.notify.panel.hintLumbak", win7: "app.notify.panel.hintWin7", win10: "app.notify.panel.hintWin10" } as const;
+  // The banners: Windows' own, or lumbak's in its own look or Windows 7's balloons (`notifyBannerStyle`).
+  const BANNERS = ["windows", "lumbak", "win7"] as const;
+  type BLook = (typeof BANNERS)[number];
+  const blook = $derived<BLook>(cfg.notifyBanners === "windows" ? "windows" : cfg.notifyBannerStyle === "win7" ? "win7" : "lumbak");
+  function setBLook(v: BLook) {
+    cfg.notifyBanners = v === "windows" ? "windows" : "lumbak";
+    if (v !== "windows") cfg.notifyBannerStyle = v === "win7" ? "win7" : "modern";
+  }
+  const bhint = { windows: "app.notify.banners.hintWindows", lumbak: "app.notify.banners.hintLumbak", win7: "app.notify.banners.hintWin7" } as const;
   const CORNERS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const;
 
   // The notification sound: Windows' own sounds that suit a notification, the user's uploads.
@@ -75,9 +84,9 @@
   <div class="cards">
     {#each LOOKS as p}
       <Card on={look === p} name={t(`app.notify.panel.${p}`)} onclick={() => setLook(p)}>
-        <span class="np {p}" class:left={p !== "windows" && cfg.notifySide === "left"}>
-          <b><u></u><i></i><i></i></b>
-          {#if p === "windows" || cfg.notifyCalendar}<b class="cal"><em></em></b>{/if}
+        <span class="np {p}" class:left={(p === "lumbak" || p === "win10") && cfg.notifySide === "left"}>
+          {#if p !== "win7"}<b><u></u><i></i><i></i></b>{/if}
+          {#if p === "windows" || p === "win7" || cfg.notifyCalendar}<b class="cal"><em></em></b>{/if}
         </span>
         {#snippet tags()}
           {#if p === "windows"}<span class="tag">{t("app.start.menu.system")}</span>{/if}
@@ -86,7 +95,8 @@
     {/each}
   </div>
   <p class="lead">{t(hint[look])}</p>
-  {#if cfg.notifyPanel === "lumbak"}
+  <!-- Windows 7's flyout is the calendar, over the clock: nothing to choose. -->
+  {#if look === "lumbak" || look === "win10"}
     <div transition:slide={{ duration: ms(200) }}>
       <Row label={t("app.notify.side")}>
         <Segmented
@@ -120,8 +130,8 @@
 
 <Group title={t("app.notify.banners")}>
   <div class="cards">
-    {#each PANELS as p}
-      <Card on={cfg.notifyBanners === p} name={t(`app.notify.banners.${p}`)} onclick={() => (cfg.notifyBanners = p)}>
+    {#each BANNERS as p}
+      <Card on={blook === p} name={t(`app.notify.banners.${p}`)} onclick={() => setBLook(p)}>
         <span class="nb {p} {p === 'lumbak' ? cfg.notifyCorner : 'bottom-right'}"><b><u></u><i></i></b></span>
         {#snippet tags()}
           {#if p === "windows"}<span class="tag">{t("app.start.menu.system")}</span>{/if}
@@ -129,8 +139,9 @@
       </Card>
     {/each}
   </div>
-  <p class="lead">{t(cfg.notifyBanners === "lumbak" ? "app.notify.banners.hintLumbak" : "app.notify.banners.hintWindows")}</p>
-  {#if cfg.notifyBanners === "lumbak"}
+  <p class="lead">{t(bhint[blook])}</p>
+  <!-- Windows 7's balloons come up over the tray. -->
+  {#if blook === "lumbak"}
     <div transition:slide={{ duration: ms(200) }}>
       <Row label={t("app.notify.corner")}>
         <Select bind:value={cfg.notifyCorner} options={CORNERS.map((c) => ({ value: c, label: t(`app.notify.corner.${c}`) }))} />
@@ -247,6 +258,18 @@
     flex: none;
     border-top: 1px solid rgb(255 255 255 / 0.12);
   }
+  /* Windows 7's clock flyout: the calendar, white in a glass frame, over the clock. */
+  .np.win7 .cal {
+    width: 46px;
+    height: 30px;
+    border: 2px solid #8fb2d6;
+    outline: 1px solid #05121f;
+    border-radius: 3px;
+    background: linear-gradient(#fff 0 calc(100% - 6px), #d6e0ec 0 calc(100% - 5px), #f1f5fb 0);
+  }
+  .np.win7 em {
+    background: #3399ff;
+  }
   .np.lumbak i {
     background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
@@ -301,6 +324,30 @@
     height: 6px;
     border-radius: 2px;
     background: rgb(255 255 255 / 0.14);
+  }
+  /* Windows 7's balloon: white, its tail down to the tray. */
+  .nb.win7 b {
+    position: relative;
+    margin-bottom: 8px;
+    border: 1px solid #767676;
+    border-radius: 3px;
+    background: linear-gradient(#fff, #e4ecf7);
+  }
+  .nb.win7 b::after {
+    content: "";
+    position: absolute;
+    right: 8px;
+    bottom: -7px;
+    border: 7px solid transparent;
+    border-top-color: #e4ecf7;
+    border-bottom: 0;
+    border-right: 0;
+  }
+  .nb.win7 u {
+    background: #1e3d8f;
+  }
+  .nb.win7 i {
+    background: rgb(0 0 0 / 0.25);
   }
   .nb.lumbak i {
     background: color-mix(in srgb, var(--accent) 35%, transparent);

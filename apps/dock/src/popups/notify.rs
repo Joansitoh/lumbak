@@ -108,6 +108,8 @@ enum Act {
     Press(i32, i32),
     /// A notification's chevron: its row.
     Fold(i32),
+    /// Windows 10's links and quick actions: a URI to open.
+    Launch(String),
 }
 
 /// What a row of the list stands for: a heading's app (every id of it) or one notification.
@@ -190,14 +192,17 @@ impl Notify {
         crate::ui::panel(&ui);
         // Windows 10's Action Center: square, against the screen's edge, in from the side.
         let win10 = s.notify_style == "win10";
-        if win10 {
-            ui.global::<crate::ui::Panel>().set_radius(0.0);
+        // Windows 7's clock flyout: the calendar alone, white in a glass frame.
+        let win7 = s.notify_style == "win7";
+        if win10 || win7 {
+            ui.global::<crate::ui::Panel>().set_radius(if win7 { 4.0 } else { 0.0 });
         }
         ui.show().unwrap();
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
         let left = s.notify_side == "left";
-        ui.set_colors(menu::colors(crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
+        ui.set_colors(menu::colors(win7 || crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
+        ui.set_win7(win7);
         ui.set_up(at.up);
         ui.set_left(left);
         // Attached: no margin nor shadow room.
@@ -206,12 +211,17 @@ impl Notify {
         ui.set_from_edge(win10 || s.notify_from == "edge");
         ui.set_pad(pad);
         ui.set_heading(t("Notifications", "Notificaciones").into());
+        ui.set_manage_label(t("Manage notifications", "Administrar notificaciones").into());
+        ui.set_clear_all_label(t("Clear all notifications", "Borrar todas las notificaciones").into());
+        let labels = [t("Network", "Red"), t("Focus assist", "Asistente de concentración"), t("Project", "Proyectar"), t("All settings", "Toda la configuración")];
+        ui.set_action_labels(ModelRc::new(VecModel::from(labels.iter().map(|&a| SharedString::from(a)).collect::<Vec<_>>())));
         ui.set_clear_label(t("Clear all", "Borrar todo").into());
         ui.set_foot(t("Some buttons and quick replies are only in the Windows panel. Click to open it.", "Algunos botones y las respuestas rápidas solo están en el panel de Windows. Haz clic para abrirlo.").into());
         ui.set_mute_label(t("Turn off all notifications for ", "Desactivar todas las notificaciones de ").into());
         ui.set_settings_label(t("Go to notification settings", "Ir a la configuración de notificaciones").into());
         ui.set_dnd(notifications::dnd().unwrap_or(false));
-        ui.set_calendar(s.notify_calendar);
+        ui.set_calendar(win7 || s.notify_calendar);
+        ui.set_datetime_label(t("Change date and time settings...", "Cambiar la configuración de fecha y hora...").into());
         ui.set_collapsed(self.collapsed);
         let rows = Rc::new(VecModel::default());
         ui.set_rows(ModelRc::from(rows.clone()));
@@ -228,6 +238,8 @@ impl Notify {
         ui.on_fold(move |i| q.borrow_mut().push(Act::Fold(i)));
         let q = acts.clone();
         ui.on_toggle_dnd(move || q.borrow_mut().push(Act::Dnd));
+        let q = acts.clone();
+        ui.on_launch(move |u| q.borrow_mut().push(Act::Launch(u.into())));
         let q = acts.clone();
         let w = ui.as_weak();
         // The heading's row, read now: the menu closes (menu-row = -1) right after this.
@@ -368,6 +380,10 @@ impl Notify {
                 }
                 Act::Menu(..) => {
                     core::launch("ms-settings:notifications".into());
+                    close = true;
+                }
+                Act::Launch(u) => {
+                    core::launch(u);
                     close = true;
                 }
             }

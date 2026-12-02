@@ -186,6 +186,8 @@ struct Win {
     hovered: bool,
     scale: f32,
     hz: u32,
+    /// The app icon's size in px (Windows 7's balloon: 32).
+    icon: f32,
 }
 
 #[derive(Default)]
@@ -387,7 +389,7 @@ impl Banners {
             return;
         }
         let w = self.win.get_or_insert_with(|| open(d, s));
-        let (row, item) = banner(&n, apps, w.scale, Instant::now() + stay());
+        let (row, item) = banner(&n, apps, w.scale, w.icon, Instant::now() + stay());
         self.items.push(item);
         w.rows.push(row);
     }
@@ -436,9 +438,16 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let (ui, win) = platform::create(|| BannersUi::new().unwrap());
     crate::ui::panel(&ui);
     ui.show().unwrap();
-    let bottom = !s.notify_corner.starts_with("top");
-    let left = s.notify_corner.ends_with("left");
-    ui.set_colors(menu::colors(crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
+    // Windows 7's balloons: white, over the tray (whatever the corner).
+    let win7 = s.notify_banner_style == "win7";
+    let bar_top = s.position == lumbak_core::settings::Position::Top;
+    let bottom = if win7 { !bar_top } else { !s.notify_corner.starts_with("top") };
+    let left = !win7 && s.notify_corner.ends_with("left");
+    if win7 {
+        ui.global::<crate::ui::Panel>().set_radius(4.0);
+    }
+    ui.set_win7(win7);
+    ui.set_colors(menu::colors(win7 || crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
     ui.set_bottom(bottom);
     ui.set_left(left);
     ui.set_pad(PAD);
@@ -461,7 +470,6 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let k = d.mon.scale;
     let px = |v: f32| (v * k).round() as i32;
     let (mon, bar) = (d.mon.rect, d.tray_ctx().bar);
-    let bar_top = s.position == lumbak_core::settings::Position::Top;
     // The room between the screen's edges and the bar.
     let (top, bot) = if bar_top { (bar.bottom, mon.bottom) } else { (mon.top, bar.top) };
     let size = SIZE { cx: px(W + 2.0 * PAD), cy: px(H).min(bot - top) };
@@ -470,13 +478,13 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let mut layer = Layered::new(win);
     layer.place(POINT { x, y }, size, k);
     layer.show(true);
-    Win { _ui: ui, layer, rows, acts, hovered: false, scale: k, hz: d.mon.hz }
+    Win { _ui: ui, layer, rows, acts, hovered: false, scale: k, hz: d.mon.hz, icon: if win7 { 32.0 } else { 20.0 } }
 }
 
 /// A notification's banner (its row and its item), out of place until its next frame.
-fn banner(n: &Note, apps: &mut Apps, scale: f32, until: Instant) -> (Banner, Item) {
+fn banner(n: &Note, apps: &mut Apps, scale: f32, icon_px: f32, until: Instant) -> (Banner, Item) {
     let key = if n.aumid.is_empty() { String::new() } else { format!("shell:AppsFolder\\{}", n.aumid) };
-    let px = (20.0 * scale).round() as u32;
+    let px = (icon_px * scale).round() as u32;
     let icon = if key.is_empty() { Image::default() } else { apps.icon(&key) };
     // Not in the Apps folder (Windows Security...): the toast's own logo.
     let img = match &n.logo {

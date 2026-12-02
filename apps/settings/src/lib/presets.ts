@@ -87,7 +87,7 @@ export function applyTemplate(s: Settings, tp: Template): Settings {
 type Theme = { id: string; native?: boolean; base: string; set: Patch; clock?: Partial<ClockOpts>; widgets?: { type: string; opts?: Record<string, unknown> }[] };
 
 export const THEMES: Theme[] = [
-  { id: "win7", native: true, base: "win7", set: { accent: "#3a8ee6" } },
+  { id: "win7", native: true, base: "win7", set: { accent: "#3a8ee6", notifyPanel: "lumbak", notifyStyle: "win7", notifyBannerStyle: "win7" } },
   {
     id: "win10",
     native: true,

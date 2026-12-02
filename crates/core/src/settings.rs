@@ -233,9 +233,13 @@ pub struct Settings {
     pub notify_side: String,
     /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
     pub notify_from: String,
-    /// lumbak's panel's look: "modern" (floating cards) | "win10" (Windows 10's Action Center:
-    /// against the screen's edge, the room's whole height, square inside too).
+    /// lumbak's panel's look: "modern" (floating cards) | "win7" (Windows 7's clock flyout: the
+    /// calendar only, in its white glass-framed look; the bell opens Windows' center) | "win10"
+    /// (Windows 10's Action Center: against the screen's edge, the room's whole height, square).
     pub notify_style: String,
+    /// lumbak's banners' look: "modern" (cards in `notifyCorner`) | "win7" (Windows 7's balloons
+    /// over the tray).
+    pub notify_banner_style: String,
     /// Who shows a notification as it arrives: "windows" (its banners) | "lumbak" (lumbak's,
     /// popups/banners.rs; Windows' are turned off per app meanwhile).
     pub notify_banners: String,
@@ -302,6 +306,7 @@ impl Default for Settings {
             notify_side: "right".into(),
             notify_from: "bar".into(),
             notify_style: "modern".into(),
+            notify_banner_style: "modern".into(),
             notify_banners: "windows".into(),
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),

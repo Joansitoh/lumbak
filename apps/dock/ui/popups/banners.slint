@@ -25,6 +25,9 @@ export component BannersUi inherits Window {
     in property <bool> left; // a left corner: they come in from the left
     in property <length> pad: 14px; // transparent margin for the shadow
     in property <[Banner]> rows;
+    // Windows 7's balloon: white, the app's 32 px icon beside a blue title, a wrench and a × in
+    // its corner, a tail pointing down at the tray; it fades in and out.
+    in property <bool> win7;
 
     callback open(int); // a banner's body: its row
     callback dismiss(int); // its ×
@@ -46,11 +49,14 @@ export component BannersUi inherits Window {
         spacing: 8px;
         for b[i] in rows: Rectangle {
             property <bool> in: b.shown && !b.gone;
-            height: card.preferred-height;
+            height: card.preferred-height + (win7 ? 13px : 0px);
             card := Card {
                 c: root.c;
-                // In and out from the screen's side: a slide along x only.
-                x: in ? 0px : (left ? -1 : 1) * (w + pad + 8px);
+                // In and out from the screen's side: a slide along x only (Windows 7: a fade).
+                x: in || win7 ? 0px : (left ? -1 : 1) * (w + pad + 8px);
+                y: 0px;
+                opacity: !win7 || in ? 1 : 0;
+                animate opacity { duration: 200ms; easing: ease-out; }
                 animate x { duration: 280ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                 width: parent.width;
                 height: body.preferred-height;
@@ -63,7 +69,7 @@ export component BannersUi inherits Window {
                     padding: 14px;
                     padding-top: 10px;
                     spacing: 2px;
-                    HorizontalLayout {
+                    if !win7: HorizontalLayout {
                         height: 28px;
                         spacing: 8px;
                         Image {
@@ -82,24 +88,37 @@ export component BannersUi inherits Window {
                         }
                         Rectangle { width: 28px; }
                     }
-                    Rectangle { height: 6px; }
-                    Text {
-                        text: b.title;
-                        color: c.fg;
-                        font-size: 14px;
-                        font-weight: 600;
-                        wrap: word-wrap;
-                        overflow: elide;
-                        height: min(self.preferred-height, 40px);
-                    }
-                    Text {
-                        visible: b.body != "";
-                        height: b.body == "" ? 0px : min(self.preferred-height, 54px);
-                        text: b.body;
-                        color: c.dim;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                        overflow: elide;
+                    Rectangle { height: win7 ? 0px : 6px; }
+                    HorizontalLayout {
+                        spacing: win7 ? 10px : 0px;
+                        if win7: Image {
+                            width: 32px;
+                            height: 32px;
+                            source: b.img;
+                        }
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: b.title;
+                                color: win7 ? #1e3d8f : c.fg;
+                                font-size: win7 ? 15px : 14px;
+                                font-weight: win7 ? 400 : 600;
+                                wrap: word-wrap;
+                                overflow: elide;
+                                height: min(self.preferred-height, 40px);
+                            }
+                            Text {
+                                visible: b.body != "";
+                                height: b.body == "" ? 0px : min(self.preferred-height, 54px);
+                                text: b.body;
+                                color: win7 ? #000000 : c.dim;
+                                font-size: win7 ? 12px : 13px;
+                                wrap: word-wrap;
+                                overflow: elide;
+                            }
+                        }
+                        // Clear of the wrench and the ×.
+                        if win7: Rectangle { width: 40px; }
                     }
                     if b.ratio > 0: Rectangle {
                         height: self.width * min(b.ratio, 0.75);
@@ -132,7 +151,8 @@ export component BannersUi inherits Window {
                 Glyph {
                     x: parent.width - 2 * self.width - 12px;
                     y: 8px;
-                    d: "M5.4 12h1.2M11.4 12h1.2M17.4 12h1.2";
+                    // Windows 7's options button is a wrench.
+                    d: win7 ? "M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17v3h3l5.3-5.3a4 4 0 0 0 5.2-5.2L15 12l-3-3z" : "M5.4 12h1.2M11.4 12h1.2M17.4 12h1.2";
                     tint: c.fg;
                     on: root.menu-row == i;
                     on-color: c.hover;
@@ -145,6 +165,20 @@ export component BannersUi inherits Window {
                     tint: c.fg;
                     clicked => { root.dismiss(i); }
                 }
+            }
+            // Windows 7: the tail, down to the tray, over the balloon's bottom edge.
+            if win7: Path {
+                x: parent.width - 52px;
+                y: card.height - 1px;
+                width: 20px;
+                height: 14px;
+                viewbox-width: 20;
+                viewbox-height: 14;
+                commands: "M 0 0 L 4 14 L 20 0";
+                fill: c.bg;
+                stroke: c.border;
+                stroke-width: 1px;
+                opacity: card.opacity;
             }
         }
     }

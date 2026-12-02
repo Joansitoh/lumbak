@@ -79,6 +79,55 @@ export component Pill inherits Rectangle {
     }
 }
 
+// A text link in the accent (Windows 10's "Manage notifications", "Clear all notifications").
+component Link inherits Text {
+    in property <MenuColors> c;
+    callback clicked;
+    color: ta.has-hover ? c.fg : c.accent;
+    animate color { duration: 83ms; }
+    font-size: 12px;
+    vertical-alignment: center;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Windows 10's quick action: a flat tile, its glyph at the top left and its name at the bottom,
+// lit in the accent while on.
+component Action inherits Rectangle {
+    in property <string> d;
+    in property <string> text;
+    in property <bool> on;
+    in property <MenuColors> c;
+    callback clicked;
+    background: on ? c.accent.with-alpha(ta.has-hover ? 0.85 : 1) : c.fg.with-alpha(ta.has-hover ? 0.2 : 0.12);
+    animate background { duration: 83ms; }
+    Icon {
+        x: 10px;
+        y: 10px;
+        width: 16px;
+        height: 16px;
+        d: root.d;
+        tint: c.fg;
+    }
+    // Two lines at most, like Windows 10's ("Asistente de concentración").
+    Text {
+        x: 10px;
+        y: parent.height - 7px - self.height;
+        width: parent.width - 16px;
+        height: min(self.preferred-height, 30px);
+        text: root.text;
+        color: c.fg;
+        font-size: 11.5px;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
 export component Card inherits Rectangle {
     in property <MenuColors> c;
     in property <bool> flat; // the attached panel's: square, no border (the panel draws its edge) nor shadow
@@ -118,6 +167,10 @@ export component NotifyUi inherits Window {
     in-out property <length> menu-y;
 
     in property <bool> calendar;
+    // Windows 7's clock flyout: only the calendar, white in a glass frame, its date and time link
+    // in a footer.
+    in property <bool> win7;
+    in property <string> datetime-label;
     in-out property <bool> collapsed; // only the date line shows
     in property <string> date-line;
     in property <string> month-title;
@@ -132,19 +185,29 @@ export component NotifyUi inherits Window {
     callback press(int, int); // a notification's button: its row, the button
     callback fold(int); // a notification's chevron: its row
     callback menu-pick(int); // 0: turn the app off, 1: notification settings (row: `menu-row`)
+    callback launch(string); // Windows 10's links and quick actions: a URI to open (the panel closes)
+
+    // Windows 10's look (`attached`): "Manage notifications" on top, "Clear all notifications" and
+    // the quick actions (network, focus assist, project, all settings) at the bottom.
+    in property <string> manage-label;
+    in property <string> clear-all-label;
+    in property <[string]> action-labels; // network, focus assist, project, all settings
+    property <length> tile-h: 64px;
+    property <length> foot-h: attached ? 32px + tile-h + 8px : 0px;
 
     out property <length> max-scroll: max(0px, list.preferred-height - view.height);
 
     property <MenuColors> c: colors;
     property <length> w: root.width - 2 * pad;
-    property <length> gap: attached ? 1px : 12px; // attached: a line between the cards
+    property <length> gap: win7 ? 0px : attached ? 1px : 12px; // attached: a line between the cards
     // Calendar card: date line 44, line, month row 40, weekday heads 28, 6 weeks of 40, padding.
     property <length> cell: (w - 24px) / 7;
     property <length> cal-full: 44px + 1px + 8px + 40px + 28px + 6 * 40px + 12px;
-    property <length> cal-h: !calendar ? 0px : (collapsed ? 44px : cal-full);
+    property <length> foot7: win7 ? 41px : 0px; // Windows 7's footer
+    property <length> cal-h: !calendar ? 0px : (collapsed && !win7 ? 44px : cal-full) + foot7;
     property <length> room: root.height - 2 * pad - (calendar ? cal-full + gap : 0px);
     property <length> list-h: rows.length == 0 ? 64px : list.preferred-height;
-    property <length> notes-h: attached ? room : min(room, 48px + list-h + 8px);
+    property <length> notes-h: win7 ? 0px : attached ? room : min(room, 48px + list-h + 8px);
     // Where the cards come from: the bar (a short way up / down) or the screen's side (all the way).
     property <length> away-x: !from-edge ? 0px : (left ? -1 : 1) * (w + pad + 16px);
     property <length> away-y: from-edge ? 0px : (up ? 24px : -24px);
@@ -172,11 +235,12 @@ export component NotifyUi inherits Window {
         Card {
             c: root.c;
             flat: root.attached;
+            visible: !root.win7;
             y: 0px;
             width: parent.width;
             height: notes-a;
             clip: true;
-            Text {
+            if !attached: Text {
                 x: 16px;
                 y: 0px;
                 height: 48px;
@@ -191,11 +255,11 @@ export component NotifyUi inherits Window {
                 y: 10px;
                 c: root.c;
                 text: root.clear-label;
-                visible: rows.length > 0;
+                visible: rows.length > 0 && !attached;
                 clicked => { root.dismiss(-1); }
             }
             // Do not disturb: a bell with "z"s, lit while on.
-            Glyph {
+            if !attached: Glyph {
                 x: rows.length > 0 ? clear.x - self.width - 6px : parent.width - self.width - 12px;
                 y: 10px;
                 d: "M6 16.5V11a6 6 0 0 1 9-5.2M18 11v5.5l1.5 1.5h-15M10 20.5a2 2 0 0 0 4 0M16 3h4l-4 4h4";
@@ -224,7 +288,7 @@ export component NotifyUi inherits Window {
                 x: 0px;
                 y: 48px;
                 width: parent.width;
-                height: parent.height - 48px - 4px;
+                height: parent.height - 48px - 4px - foot-h;
                 clip: true;
                 list := VerticalLayout {
                     y: -root.scroll;
@@ -397,6 +461,69 @@ export component NotifyUi inherits Window {
                     background: c.dim.with-alpha(0.35);
                 }
             }
+            // Windows 10: its links in the accent, and the quick actions.
+            if attached: Link {
+                x: parent.width - self.width - 16px;
+                y: 0px;
+                height: 48px;
+                text: root.manage-label;
+                c: root.c;
+                clicked => { root.launch("ms-settings:notifications"); }
+            }
+            if attached && rows.length > 0: Link {
+                x: parent.width - self.width - 16px;
+                y: parent.height - foot-h;
+                height: 32px;
+                text: root.clear-all-label;
+                c: root.c;
+                clicked => { root.dismiss(-1); }
+            }
+            if attached: HorizontalLayout {
+                x: 8px;
+                y: parent.height - tile-h - 8px;
+                width: parent.width - 16px;
+                height: tile-h;
+                spacing: 2px;
+                Action {
+                    c: root.c;
+                    d: "M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0M12 19h.01";
+                    text: root.action-labels[0];
+                    clicked => { root.launch("ms-availablenetworks:"); }
+                }
+                Action {
+                    c: root.c;
+                    d: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
+                    text: root.action-labels[1];
+                    on: root.dnd;
+                    clicked => { root.toggle-dnd(); }
+                }
+                Action {
+                    c: root.c;
+                    d: "M3 5h12v9H3zM9 14v3M6 17h6M18 9h3v9h-8v-2";
+                    text: root.action-labels[2];
+                    clicked => { root.launch("ms-settings-displays-topology:projection"); }
+                }
+                Action {
+                    c: root.c;
+                    d: "M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1";
+                    text: root.action-labels[3];
+                    clicked => { root.launch("ms-settings:"); }
+                }
+            }
+        }
+
+        // Windows 7: the glass frame around the calendar (as its tray panel's, tray.slint).
+        if win7 && calendar: Rectangle {
+            x: -6px;
+            y: notes-a + gap - 6px;
+            width: parent.width + 12px;
+            height: cal-a + 12px;
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: #05121f;
+            background: @linear-gradient(180deg, #a9c3e0f2 0%, #6f9bc6f2 50%, #8fb2d6f2 100%);
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000059;
         }
 
         // The calendar.
@@ -416,7 +543,28 @@ export component NotifyUi inherits Window {
                 font-size: 13px;
                 vertical-alignment: center;
             }
-            Glyph {
+            if win7: Rectangle {
+                y: parent.height - foot7;
+                height: foot7;
+                background: #f1f5fb;
+                Rectangle {
+                    y: 0px;
+                    height: 1px;
+                    background: #d6e0ec;
+                }
+                Text {
+                    text: root.datetime-label;
+                    color: dta.has-hover ? #3399ff : #0366cc;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    dta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.launch("ms-settings:dateandtime"); }
+                    }
+                }
+            }
+            if !win7: Glyph {
                 x: parent.width - 40px;
                 y: 8px;
                 d: root.collapsed ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";

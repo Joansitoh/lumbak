@@ -417,7 +417,8 @@ impl Tray {
         self.es = crate::lang::is_es(&s.lang);
         self.link = if self.es { "Personalizar..." } else { "Customize..." };
         self.movable = s.tray_movable;
-        self.own_panel = s.notify_panel == "lumbak";
+        // Windows 7's style is its clock flyout only: the bell opens Windows' center.
+        self.own_panel = s.notify_panel == "lumbak" && s.notify_style != "win7";
         self.shape = s.tray_hover.clone();
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
