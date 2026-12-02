@@ -127,7 +127,8 @@ export component DockUi inherits Window {
         border-radius: radius;
         clip: true;
         background: tint;
-        border-width: 1px;
+        // Attached bar: only the edge facing the screen (a line drawn below, over the glass).
+        border-width: sd-flush ? 0 : 1px;
         border-color: rim;
         // The part of the window-sized glass behind this bubble, 1:1 with the pixels: a growing
         // bubble only reveals more. Sized to the bubble (not the window) so a frame's dirty region
@@ -154,6 +155,11 @@ export component DockUi inherits Window {
             height: 25%;
             y: parent.height - self.height;
             background: @linear-gradient(180deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
+        }
+        if sd-flush: Rectangle {
+            y: top ? parent.height - 1px : 0;
+            height: 1px;
+            background: rim;
         }
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.

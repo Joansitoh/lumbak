@@ -293,8 +293,18 @@
   .stage.attached.top {
     padding: 0 0 10px;
   }
+  /* Attached: only the edge facing the screen, like the dock. */
   .attached .bubble {
     border-radius: 0;
+    box-shadow:
+      inset 0 1px 0 var(--glow),
+      inset 0 1px 0 var(--edge),
+      0 4px 14px rgb(0 0 0 / 0.25);
+  }
+  .attached.top .bubble {
+    box-shadow:
+      inset 0 -1px 0 var(--edge),
+      0 4px 14px rgb(0 0 0 / 0.25);
   }
   .bar {
     position: relative;
