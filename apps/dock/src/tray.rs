@@ -299,6 +299,8 @@ pub struct Tray {
     out_hot: Option<&'static str>,
     /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
     qs_open: bool,
+    /// The bell opens lumbak's notifications panel (`notifyPanel`).
+    own_panel: bool,
     /// The default microphone is muted (`Event::Sound`): its status icon shows meanwhile.
     mic_muted: bool,
     /// The Bluetooth icon and the bell made here, and the state each was drawn for.
@@ -373,6 +375,7 @@ impl Tray {
             glyphs_new: false,
             out_hot: None,
             qs_open: false,
+            own_panel: false,
             mic_muted: false,
             bt: None,
             bell: None,
@@ -405,6 +408,7 @@ impl Tray {
         self.es = crate::lang::is_es(&s.lang);
         self.link = if self.es { "Personalizar..." } else { "Customize..." };
         self.movable = s.tray_movable;
+        self.own_panel = s.notify_panel == "lumbak";
         self.shape = s.tray_hover.clone();
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
@@ -837,6 +841,7 @@ impl Tray {
     #[allow(clippy::too_many_arguments)]
     fn show_tip(&mut self, text: String, cx: f32, top: f32, bottom: f32, below: bool, mon: RECT, k: f32, gap: f32, bar: bool) {
         let (ui, win) = platform::create(|| TrayTip::new().unwrap());
+        crate::ui::panel(&ui);
         ui.set_text(text.into());
         ui.show().unwrap();
         let (w, h) = (ui.get_need_w().max(40.0), ui.get_need_h());
@@ -1372,6 +1377,7 @@ impl Tray {
             "add" => open("ms-settings-connectabledevices:devicediscovery"),
             // The notification center; a second click closes it. The press doesn't (the bar never
             // takes the focus, so it keeps it): Escape, which it takes as Windows' own close.
+            _ if s == System::Notifications && self.own_panel => crate::popups::notify::request(),
             _ if s == System::Notifications => {
                 if notification_center_open() {
                     unsafe {
@@ -1444,6 +1450,7 @@ impl Tray {
         let Some(s) = self.row.iter().find(|s| s.m == self.pinned.len()) else { return };
         let right = ctx.left + ((s.x + s.w) * ctx.scale).round() as i32;
         let (ui, win) = platform::create(|| TrayPanel::new().unwrap());
+        crate::ui::panel(&ui);
         ui.show().unwrap();
         let model = Rc::new(VecModel::default());
         ui.set_icons(model.clone().into());

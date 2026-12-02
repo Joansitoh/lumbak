@@ -400,9 +400,10 @@ pub fn bell_icon(b: Bell) -> Rgba {
             Bell::Empty => bell_shape(x, y, false),
             Bell::Full => bell_shape(x, y, true),
             Bell::Dnd => {
-                // The bell at 78 %, down and left; the "z" in the corner it leaves.
-                let z = [((21.0, 3.5), (27.5, 3.5)), ((27.5, 3.5), (21.0, 10.0)), ((21.0, 10.0), (27.5, 10.0))].iter().any(|&(a, c)| seg(x, y, a, c) <= 1.0);
-                z || bell_shape(16.0 + (x - 13.0) / 0.78, 15.0 + (y - 18.5) / 0.78, false)
+                // The bell at 92 % (as big as the others' glyphs), a little down and left; the "z"
+                // in the corner it leaves.
+                let z = [((23.0, 3.0), (29.0, 3.0)), ((29.0, 3.0), (23.0, 9.0)), ((23.0, 9.0), (29.0, 9.0))].iter().any(|&(a, c)| seg(x, y, a, c) <= 1.0);
+                z || bell_shape(16.0 + (x - 14.5) / 0.92, 15.0 + (y - 16.6) / 0.92, false)
             }
         };
         on.then_some((WHITE, 0.95))

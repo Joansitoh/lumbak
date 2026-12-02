@@ -1,0 +1,542 @@
+// lumbak's notifications panel (popups/notify.rs): Windows 11's notification center and calendar
+// as two cards, in the context menu's look (menu.slint). The window spans the room from the bar to
+// the far edge of the monitor; the cards sit against the bar (`up`: the bar is at the bottom) and
+// the rest is transparent (clicks there pass through, and that closes it). Slint does the layout
+// and the input here: Rust fills the rows, drives the scroll and the month's slide, and hears the
+// callbacks.
+import { Icon, MenuColors } from "menu.slint";
+import { Panel } from "../panel.slint";
+
+// One row of the list: an app's heading (`head`) or one of its notifications.
+export struct NoteRow {
+    head: bool,
+    app: string,
+    img: image, // heading: the app's icon, 20 px (1:1)
+    title: string,
+    body: string,
+    time: string,
+    pic: image, // its picture, the card's width (1:1)
+    ratio: float, // the picture's height / width (0: none)
+    buttons: [string], // its buttons that lumbak can press (links)
+    more: bool, // has more than its first lines (picture, buttons, long text): it can fold
+    folded: bool, // folded: one line of text, no picture or buttons
+    gone: bool, // dismissed: folds away until the list is read again
+}
+
+// One day of the calendar's six weeks.
+export struct DayCell {
+    day: int,
+    inside: bool, // in the month the title names (else dimmed)
+    now: bool, // today
+}
+
+component Glyph inherits Rectangle {
+    in property <string> d;
+    in property <color> tint;
+    in property <bool> show: true; // hidden (but there) unless this or the pointer is on it
+    in property <bool> on; // a switch that is on (Do not disturb)
+    in property <color> on-color;
+    out property <bool> hot: ta.has-hover;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    opacity: show || on || ta.has-hover ? 1 : 0;
+    animate opacity { duration: 120ms; }
+    border-radius: 6px;
+    background: on ? on-color : (ta.has-hover ? tint.with-alpha(0.12) : transparent);
+    animate background { duration: 120ms; }
+    Icon {
+        x: (parent.width - 16px) / 2;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        d: root.d;
+        tint: root.tint;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <MenuColors> c;
+    callback clicked;
+    height: 28px;
+    width: label.preferred-width + 20px;
+    border-radius: 6px;
+    background: ta.has-hover ? c.hover : c.line;
+    animate background { duration: 120ms; }
+    label := Text {
+        text: root.text;
+        color: c.fg;
+        font-size: 12px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <MenuColors> c;
+    border-radius: min(12px, Panel.radius);
+    background: c.bg;
+    border-width: 1px;
+    border-color: c.border;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #0000004d;
+}
+
+export component NotifyUi inherits Window {
+    background: transparent;
+    default-font-family: "Segoe UI";
+    in property <MenuColors> colors;
+    in property <bool> up: true; // the bar is at the bottom: the cards sit at the bottom
+    in property <bool> left; // on the screen's left side
+    in property <bool> from-edge; // comes in from the screen's side (else from the bar)
+    in property <bool> shown; // false on the first frame, then true: comes in; false again: goes out
+    in property <bool> live; // came in: sizes animate from now on (before, they take their size at once)
+    in property <length> pad: 14px; // transparent margin for the shadow
+
+    in property <string> heading;
+    in property <string> clear-label;
+    in property <string> empty; // shown when `rows` is empty
+    in property <bool> empty-link; // `empty` is clickable (no access: opens Windows' settings)
+    in property <string> foot; // under the list: what only Windows' panel does (clickable: opens it)
+    in property <[NoteRow]> rows;
+    in property <bool> dnd; // Do not disturb is on
+    in property <length> scroll; // the list's offset (Rust: wheel, clamped to `max-scroll`)
+    in property <string> mute-label; // "Turn off all notifications for " + the app
+    in property <string> settings-label;
+    in-out property <int> menu-row: -1; // the heading whose "…" menu is open
+    in-out property <length> menu-y;
+
+    in property <bool> calendar;
+    in-out property <bool> collapsed; // only the date line shows
+    in property <string> date-line;
+    in property <string> month-title;
+    in property <[string]> heads;
+    in property <[DayCell]> cells; // 70: ten weeks, the six shown plus two before and two after (they slide in)
+    in property <length> shift; // the weeks sliding by one row (Rust's tween): their offset
+
+    callback dismiss(int); // row index (a heading: its whole app), -1: everything
+    callback open(int); // row index, -1: the `empty` link, -2: the `foot` link
+    callback month(int); // two weeks back / on: -1 / +1
+    callback toggle-dnd();
+    callback press(int, int); // a notification's button: its row, the button
+    callback fold(int); // a notification's chevron: its row
+    callback menu-pick(int); // 0: turn the app off, 1: notification settings (row: `menu-row`)
+
+    out property <length> max-scroll: max(0px, list.preferred-height - view.height);
+
+    property <MenuColors> c: colors;
+    property <length> w: root.width - 2 * pad;
+    property <length> gap: 12px;
+    // Calendar card: date line 44, line, month row 40, weekday heads 28, 6 weeks of 40, padding.
+    property <length> cell: (w - 24px) / 7;
+    property <length> cal-full: 44px + 1px + 8px + 40px + 28px + 6 * 40px + 12px;
+    property <length> cal-h: !calendar ? 0px : (collapsed ? 44px : cal-full);
+    property <length> room: root.height - 2 * pad - (calendar ? cal-full + gap : 0px);
+    property <length> list-h: rows.length == 0 ? 64px : list.preferred-height;
+    property <length> notes-h: min(room, 48px + list-h + 8px);
+    // Where the cards come from: the bar (a short way up / down) or the screen's side (all the way).
+    property <length> away-x: !from-edge ? 0px : (left ? -1 : 1) * (w + pad + 16px);
+    property <length> away-y: from-edge ? 0px : (up ? 24px : -24px);
+    // The cards' heights as drawn: they follow their targets with an animation once `live`, and
+    // everything else is placed from these, so the cards and the gap between them move together.
+    property <length> notes-a: notes-h;
+    animate notes-a { duration: live ? 160ms : 0ms; easing: ease-out; }
+    property <length> cal-a: cal-h;
+    animate cal-a { duration: live ? 160ms : 0ms; easing: ease-out; }
+    property <length> off-x: shown ? 0px : away-x;
+    animate off-x { duration: 260ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+    property <length> off-y: shown ? 0px : away-y;
+    animate off-y { duration: 260ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+
+    stack := Rectangle {
+        x: pad + off-x;
+        y: (up ? root.height - pad - self.height : pad) + off-y;
+        width: w;
+        height: notes-a + (calendar ? gap + cal-a : 0px);
+        opacity: shown ? 1 : 0;
+        animate opacity { duration: 200ms; easing: ease-out; }
+
+        // The notifications.
+        Card {
+            c: root.c;
+            y: 0px;
+            width: parent.width;
+            height: notes-a;
+            clip: true;
+            Text {
+                x: 16px;
+                y: 0px;
+                height: 48px;
+                text: root.heading;
+                color: c.fg;
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            clear := Pill {
+                x: parent.width - self.width - 12px;
+                y: 10px;
+                c: root.c;
+                text: root.clear-label;
+                visible: rows.length > 0;
+                clicked => { root.dismiss(-1); }
+            }
+            // Do not disturb: a bell with "z"s, lit while on.
+            Glyph {
+                x: rows.length > 0 ? clear.x - self.width - 6px : parent.width - self.width - 12px;
+                y: 10px;
+                d: "M6 16.5V11a6 6 0 0 1 9-5.2M18 11v5.5l1.5 1.5h-15M10 20.5a2 2 0 0 0 4 0M16 3h4l-4 4h4";
+                tint: c.fg;
+                on: root.dnd;
+                on-color: c.hover;
+                clicked => { root.toggle-dnd(); }
+            }
+            if rows.length == 0: Text {
+                x: 16px;
+                y: 48px;
+                width: parent.width - 32px;
+                height: 48px;
+                text: root.empty;
+                color: empty-link && eta.has-hover ? c.accent : c.dim;
+                font-size: 12px;
+                wrap: word-wrap;
+                horizontal-alignment: root.empty-link ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
+                eta := TouchArea {
+                    enabled: root.empty-link;
+                    mouse-cursor: root.empty-link ? pointer : default;
+                    clicked => { root.open(-1); }
+                }
+            }
+            view := Rectangle {
+                x: 0px;
+                y: 48px;
+                width: parent.width;
+                height: parent.height - 48px - 4px;
+                clip: true;
+                list := VerticalLayout {
+                    y: -root.scroll;
+                    animate y { duration: 180ms; easing: ease-out; }
+                    width: parent.width;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-bottom: 4px;
+                    spacing: 4px;
+                    for r[i] in rows: row := Rectangle {
+                        height: r.gone ? 0px : (r.head ? 32px : body.preferred-height);
+                        opacity: r.gone ? 0 : 1;
+                        animate height, opacity { duration: root.live ? 180ms : 0ms; easing: ease-out; }
+                        clip: true;
+                        // A notification's card (behind its text); a heading has none.
+                        Rectangle {
+                            visible: !r.head;
+                            border-radius: 8px;
+                            background: ta.has-hover || close.hot ? c.hover : c.line;
+                            animate background { duration: 120ms; }
+                        }
+                        ta := TouchArea {
+                            mouse-cursor: r.head ? default : pointer;
+                            clicked => {
+                                if !r.head {
+                                    root.open(i);
+                                }
+                            }
+                        }
+                        if r.head: Image {
+                            x: 8px;
+                            y: 6px;
+                            width: 20px;
+                            height: 20px;
+                            source: r.img;
+                        }
+                        if r.head: Text {
+                            x: 36px;
+                            width: parent.width - 36px - 68px;
+                            text: r.app;
+                            color: c.fg;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        body := VerticalLayout {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            visible: !r.head;
+                            padding: 10px;
+                            padding-left: 12px;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: r.title;
+                                    color: c.fg;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                // Folds / unfolds it (Windows' chevron by the time).
+                                if r.more: Rectangle {
+                                    width: 20px;
+                                    height: 18px;
+                                    border-radius: 4px;
+                                    background: chev.has-hover ? c.fg.with-alpha(0.12) : transparent;
+                                    animate background { duration: 120ms; }
+                                    Icon {
+                                        x: 3px;
+                                        y: 2px;
+                                        width: 14px;
+                                        height: 14px;
+                                        d: r.folded ? "M6 9l6 6 6-6" : "M6 15l6-6 6 6";
+                                        tint: c.dim;
+                                    }
+                                    chev := TouchArea {
+                                        clicked => { root.fold(i); }
+                                    }
+                                }
+                                Text {
+                                    text: r.time;
+                                    color: c.dim;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 0;
+                                    // The close button takes its place under the pointer.
+                                    opacity: ta.has-hover || close.hot ? 0 : 1;
+                                    animate opacity { duration: 120ms; }
+                                }
+                            }
+                            Text {
+                                visible: r.body != "";
+                                height: r.body == "" ? 0px : min(self.preferred-height, r.folded ? 16px : 50px);
+                                text: r.body;
+                                color: c.dim;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                                overflow: elide;
+                            }
+                            if r.ratio > 0 && !r.folded: Rectangle {
+                                height: self.width * r.ratio;
+                                border-radius: 6px;
+                                clip: true;
+                                Image {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    source: r.pic;
+                                }
+                            }
+                            if r.buttons.length > 0 && !r.folded: HorizontalLayout {
+                                padding-top: 6px;
+                                spacing: 6px;
+                                alignment: start;
+                                for b[k] in r.buttons: Pill {
+                                    c: root.c;
+                                    text: b;
+                                    clicked => { root.press(i, k); }
+                                }
+                            }
+                        }
+                        // A heading's "…": its app's menu (turn it off, notification settings).
+                        dots := Glyph {
+                            x: parent.width - 64px;
+                            y: 2px;
+                            visible: r.head;
+                            show: ta.has-hover || close.hot || root.menu-row == i;
+                            d: "M6 12h.01M12 12h.01M18 12h.01";
+                            tint: c.fg;
+                            clicked => {
+                                root.menu-row = root.menu-row == i ? -1 : i;
+                                root.menu-y = row.absolute-position.y + 32px;
+                            }
+                        }
+                        // Close: the notification, or a heading's whole app.
+                        close := Glyph {
+                            x: parent.width - 32px;
+                            y: 2px;
+                            show: ta.has-hover || dots.hot;
+                            d: "M6 6l12 12M18 6L6 18";
+                            tint: c.fg;
+                            clicked => { root.dismiss(i); }
+                        }
+                    }
+                    // What only Windows' own panel does.
+                    if rows.length > 0 && root.foot != "": Text {
+                        text: root.foot;
+                        color: fta.has-hover ? c.accent : c.dim;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                        animate color { duration: 120ms; }
+                        fta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open(-2); }
+                        }
+                    }
+                }
+                // A thin scroll thumb while the list overflows.
+                if root.max-scroll > 0: Rectangle {
+                    x: parent.width - 6px;
+                    width: 3px;
+                    height: max(24px, parent.height * parent.height / list.preferred-height);
+                    y: (parent.height - self.height) * root.scroll / root.max-scroll;
+                    animate y { duration: 180ms; easing: ease-out; }
+                    border-radius: 1.5px;
+                    background: c.dim.with-alpha(0.35);
+                }
+            }
+        }
+
+        // The calendar.
+        if calendar: Card {
+            c: root.c;
+            y: notes-a + gap;
+            width: parent.width;
+            height: cal-a;
+            clip: true;
+            Text {
+                x: 16px;
+                y: 0px;
+                height: 44px;
+                text: root.date-line;
+                color: c.fg;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            Glyph {
+                x: parent.width - 40px;
+                y: 8px;
+                d: root.collapsed ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
+                tint: c.fg;
+                clicked => { root.collapsed = !root.collapsed; }
+            }
+            Rectangle {
+                y: 44px;
+                height: 1px;
+                background: c.line;
+            }
+            Text {
+                x: 16px;
+                y: 53px;
+                height: 40px;
+                text: root.month-title;
+                color: c.fg;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Glyph {
+                x: parent.width - 76px;
+                y: 59px;
+                d: "M6 15l6-6 6 6";
+                tint: c.fg;
+                clicked => { root.month(-1); }
+            }
+            Glyph {
+                x: parent.width - 42px;
+                y: 59px;
+                d: "M6 9l6 6 6-6";
+                tint: c.fg;
+                clicked => { root.month(1); }
+            }
+            for h[j] in heads: Text {
+                x: 12px + j * cell;
+                y: 93px;
+                width: cell;
+                height: 28px;
+                text: h;
+                color: c.dim;
+                font-size: 12px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                x: 12px;
+                y: 121px;
+                width: cell * 7;
+                height: 6 * 40px;
+                clip: true;
+                Rectangle {
+                    y: root.shift;
+                    for d[k] in root.cells: Rectangle {
+                        x: mod(k, 7) * cell;
+                        y: (floor(k / 7) - 2) * 40px;
+                        width: cell;
+                        height: 40px;
+                        Rectangle {
+                            x: (parent.width - 34px) / 2;
+                            y: 3px;
+                            width: 34px;
+                            height: 34px;
+                            border-radius: 17px;
+                            background: d.now ? c.accent : (cta.has-hover ? c.line : transparent);
+                            animate background { duration: 120ms; }
+                        }
+                        Text {
+                            text: d.day;
+                            color: d.now ? #ffffff : (d.inside ? c.fg : c.dim.with-alpha(0.35));
+                            animate color { duration: 200ms; }
+                            font-size: 13px;
+                            font-weight: d.now ? 600 : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        cta := TouchArea { }
+                    }
+                }
+            }
+        }
+    }
+
+    // A heading's "…" menu, over everything; a click anywhere else closes it.
+    if menu-row >= 0: TouchArea {
+        clicked => { root.menu-row = -1; }
+    }
+    if menu-row >= 0: Card {
+        c: root.c;
+        x: pad + 8px;
+        y: min(root.menu-y, root.height - pad - self.height);
+        width: w - 16px;
+        height: 4px + 2 * 36px + 4px;
+        for label[k] in [root.mute-label + rows[root.menu-row].app, root.settings-label]: Rectangle {
+            x: 4px;
+            y: 4px + k * 36px;
+            width: parent.width - 8px;
+            height: 36px;
+            border-radius: 6px;
+            background: mta.has-hover ? c.hover : transparent;
+            animate background { duration: 120ms; }
+            Icon {
+                x: 10px;
+                y: 10px;
+                width: 16px;
+                height: 16px;
+                d: k == 0 ? "M5.6 5.6l12.8 12.8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" : "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
+                tint: c.fg;
+            }
+            Text {
+                x: 36px;
+                width: parent.width - 44px;
+                text: label;
+                color: c.fg;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            mta := TouchArea {
+                clicked => {
+                    root.menu-pick(k);
+                    root.menu-row = -1;
+                }
+            }
+        }
+    }
+}

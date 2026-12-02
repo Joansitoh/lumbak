@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{menu, preview, start};
+use crate::popups::{menu, notify, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -51,6 +51,8 @@ pub struct App {
     preview: preview::Preview,
     /// Our own Start menu (`startMenu` other than "windows").
     start_menu: start::Start,
+    /// Our own notifications panel (`notifyPanel: "lumbak"`).
+    notify: notify::Notify,
     last: Instant,
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
@@ -62,6 +64,7 @@ pub struct App {
 impl App {
     pub fn new(args: Args) -> Self {
         let s = settings::get();
+        crate::ui::set_panel_look(&s);
         settings::watch();
         apps::watch_start();
         wallpaper::watch();
@@ -78,6 +81,7 @@ impl App {
             menu: Default::default(),
             preview: Default::default(),
             start_menu: Default::default(),
+            notify: Default::default(),
             last: Instant::now(),
             animating: false,
             rebuild: false,
@@ -153,8 +157,12 @@ impl App {
                 self.preview.hide();
                 self.rebuild |= self.settings.monitors != s.monitors; // docks come and go: from scratch
                 self.settings = s;
+                crate::ui::set_panel_look(&self.settings);
                 if self.settings.start_menu == "windows" {
                     self.start_menu.close();
+                }
+                if self.settings.notify_panel != "lumbak" {
+                    self.notify.close();
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");
                 self.apps.set_settings(&self.settings);
@@ -279,6 +287,7 @@ impl App {
                     self.start_app_menu(&key, &name);
                 }
             }
+            _ if self.notify.owns(h) => self.notify.msg(m),
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ => {
                 // A press anywhere else on lumbak closes them (the dock never takes the
@@ -453,6 +462,13 @@ impl App {
         }
         self.preview.sync(&self.apps);
         self.start_menu.icons(&mut self.apps); // its rows' icons arrive this way too
+        self.notify.icons(&mut self.apps); // and its headings'
+    }
+
+    /// The clock or the bell asked for our notifications panel: toggle it on the pointer's dock.
+    fn toggle_notify(&mut self) {
+        let Some((at, bar)) = self.dock_at_cursor().map(|d| (at_for(d, &self.settings), d.tray_ctx().bar)) else { return };
+        self.notify.toggle(&mut self.apps, bar, &at, &self.settings);
     }
 
     /// Our Start menu over dock `key`'s Start tile (from the tile's context menu).
@@ -499,6 +515,7 @@ impl App {
         self.menu.close();
         self.preview.hide();
         self.start_menu.close();
+        self.notify.close();
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
@@ -534,7 +551,8 @@ impl App {
         self.menu.frame();
         self.preview.frame(&self.apps, &self.settings, &self.docks);
         self.start_menu.frame(&mut self.apps);
-        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0));
+        self.notify.frame(&mut self.apps);
+        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0));
         if self.tray.animating() {
             hz = hz.max(fastest);
         }
@@ -595,6 +613,9 @@ pub fn run(mut app: App) {
         platform::drain(|e| app.on_event(e));
         if crate::keyhook::take() && app.settings.start_menu != "windows" {
             app.start_key();
+        }
+        if notify::take_request() {
+            app.toggle_notify();
         }
         app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
         if app.apps.take_icons() {

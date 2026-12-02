@@ -1,5 +1,6 @@
 // Widgets: the views by kind (one line per type), the popover window and the text measurer.
 import { WData } from "card.slint";
+import { Panel } from "../panel.slint";
 import { ClockView, ClockPop } from "clock.slint";
 import { MediaView, MediaPop } from "media.slint";
 import { SoundPop } from "sound.slint";
@@ -53,8 +54,8 @@ export component WidgetPop inherits Window {
     Rectangle {
         opacity: shown ? 1 : 0;
         animate opacity { duration: 160ms; }
-        border-radius: 14px;
-        background: #181a22f7;
+        border-radius: Panel.radius;
+        background: Panel.bg;
         border-width: 1px;
         border-color: #ffffff1a;
         if d.kind == "clock": ClockPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }

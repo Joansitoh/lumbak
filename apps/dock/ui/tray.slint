@@ -7,6 +7,7 @@
 // `active`: the chevron while its panel is open. `label`: text with the icon (the battery's
 // percentage, the volume, the network's name), on it when `inside`, else after it in `label-w`
 // of the slot.
+import { Panel } from "panel.slint";
 import { AeroButton } from "aero.slint";
 
 // Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs
@@ -187,8 +188,8 @@ export component TrayPanel inherits Window {
         x: root.width - self.width;
         y: root.height - self.height;
         opacity: t;
-        border-radius: 16px;
-        background: #181a22f7;
+        border-radius: Panel.radius;
+        background: Panel.bg;
         border-width: 1px;
         border-color: #ffffff1c;
         for ic[i] in icons: Rectangle {
@@ -312,8 +313,8 @@ export component TrayTip inherits Window {
     out property <length> need-w: txt.preferred-width + 24px;
     out property <length> need-h: txt.preferred-height + 18px;
     Rectangle {
-        border-radius: 8px;
-        background: #181a22f7;
+        border-radius: min(8px, Panel.radius);
+        background: Panel.bg;
         border-width: 1px;
         border-color: #ffffff1c;
         txt := Text {

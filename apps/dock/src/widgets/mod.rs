@@ -50,7 +50,8 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, M
 pub use cols::Room;
 
 mod ai;
-mod clock;
+/// Public for lumbak's notifications panel: its calendar and times (`clock::month`, `stamp`).
+pub mod clock;
 /// Hover panels that grow wide instead of tall: list columns, two-column sections, [`Room`].
 pub mod cols;
 mod display;
@@ -776,6 +777,7 @@ impl Registry {
         let room = Room::default();
         let Some(pv) = self.ent(slot).w.pop(&room).filter(|_| self.ent(slot).pop) else { return };
         let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
+        crate::ui::panel(&ui);
         ui.show().unwrap();
         ui.set_accent(self.accent);
         self.acts.borrow_mut().clear(); // a closed popover's leftovers

@@ -10,6 +10,8 @@ pub mod display;
 pub mod idb;
 pub mod network;
 pub mod notifications;
+/// A toast's picture and links, from Windows' notification database (lumbak's panel).
+pub mod toast;
 pub mod system;
 pub mod toggles;
 pub mod wallpaper;

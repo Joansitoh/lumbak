@@ -223,6 +223,17 @@ pub struct Settings {
     /// What the Start button opens: "windows" (Windows' Start) | "classic" | "grid" | "full"
     /// (lumbak's own menus).
     pub start_menu: String,
+    /// What a click on the clock or the notifications bell opens: "windows" (Windows' calendar and
+    /// notification center) | "lumbak" (lumbak's own panel, popups/notify.rs).
+    pub notify_panel: String,
+    /// lumbak's panel shows the month under the notifications.
+    pub notify_calendar: bool,
+    /// lumbak's panel: the screen side it sits on, "right" | "left".
+    pub notify_side: String,
+    /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
+    pub notify_from: String,
+    /// How opaque menus and panels are (0.8–1: there's no blur behind them).
+    pub panel_opacity: f32,
     /// "auto" (follows Windows) | "en" | "es".
     pub lang: String,
     /// Updates offered in Settings: "all" (nightlies too) | "stable" (official releases only).
@@ -273,6 +284,11 @@ impl Default for Settings {
             start_image: String::new(),
             start_color: "auto".into(),
             start_menu: "windows".into(),
+            notify_panel: "windows".into(),
+            notify_calendar: true,
+            notify_side: "right".into(),
+            notify_from: "bar".into(),
+            panel_opacity: 1.0,
             lang: "auto".into(),
             updates: "all".into(),
             widgets: Vec::new(),

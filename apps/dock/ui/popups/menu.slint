@@ -1,6 +1,7 @@
 // The context menu's window. Rust (popups/menu/window.rs) lays everything
 // out in logical px and does the hit tests; this only draws.
 import { StartGlyph } from "../apps/start.slint";
+import { Panel } from "../panel.slint";
 
 export struct MenuChoice {
     label: string,
@@ -54,7 +55,7 @@ component Box inherits Rectangle {
     in property <MenuColors> c;
     in property <int> lit: -1; // highlighted row
     in property <int> choice: -1; // highlighted choice of the focused row
-    border-radius: 12px;
+    border-radius: min(12px, Panel.radius);
     background: c.bg;
     border-width: 1px;
     border-color: c.border;

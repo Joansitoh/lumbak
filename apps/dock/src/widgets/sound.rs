@@ -251,9 +251,8 @@ const SW_ROW: f32 = 22.0;
 const CAPTION: f32 = 16.0;
 /// An app's block (label row, track) and the 10 px under it.
 const APP_PITCH: f32 = LBL + 4.0 + TRACK_H + 10.0;
-/// A device's row in the output list, and the container's padding.
-const DEV_ROW: f32 = 26.0;
-const DEV_PAD: f32 = 3.0;
+/// The output picker's field (its list drops down over the panel: sound.slint).
+const PICKER_H: f32 = 32.0;
 
 /// What the open popover keeps (cols.rs `Room`): the apps' columns, the sections' split.
 const K_APPS: usize = 0;
@@ -277,12 +276,12 @@ struct Geo {
     h: f32,
 }
 
-fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, ndev: usize, napps: usize, room: &Room) -> Geo {
+fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, napps: usize, room: &Room) -> Geo {
     let grid = room.grid(K_APPS, napps, o.apps_rows);
     let secs = [
         Sec::new(has_head, POP_W, HEAD, GAP),
         Sec::new(o.master(), POP_W, LBL + if o.slider { 4.0 + TRACK_H } else { 0.0 }, GAP),
-        Sec::new(has_list, POP_W, 22.0 + ndev as f32 * DEV_ROW + 2.0 * DEV_PAD, GAP),
+        Sec::new(has_list, POP_W, 22.0 + PICKER_H, GAP),
         Sec::new(has_mic, POP_W, SW_ROW, GAP),
         // The rule 12 px under the block above, the caption 14 px under the rule.
         Sec::new(napps > 0, grid.width(POP_W), CAPTION + 6.0 + APP_PITCH * grid.rows as f32 - 10.0, 26.0),
@@ -405,7 +404,7 @@ impl Widget for SoundW {
         let has_head = o.head && cur.is_some();
         let has_mic = o.mic && s.mic_muted.is_some();
         let napps = self.napps();
-        let g = geo(o, has_head, has_list, has_mic, s.devices.len(), napps, room);
+        let g = geo(o, has_head, has_list, has_mic, napps, room);
         if g.h <= 0.0 {
             return None;
         }
@@ -638,11 +637,11 @@ mod tests {
         assert!(matches!(&out[1], Cmd::Fetch(true)));
         // Panel height: the master block (label row + track) alone, then + header, + output list, + 4 apps.
         let h = parse(&Value::Null).hover;
-        let geo = |o: &Hover, head: bool, list: bool, mic: bool, ndev: usize, napps: usize| geo(o, head, list, mic, ndev, napps, &Room::default());
+        let geo = |o: &Hover, head: bool, list: bool, mic: bool, _ndev: usize, napps: usize| geo(o, head, list, mic, napps, &Room::default());
         assert_eq!(geo(&h, false, false, false, 0, 0).h, 38.0);
         assert_eq!(geo(&h, true, false, false, 0, 0).h, 20.0 + 14.0 + 38.0);
-        // Outputs: a caption, then a container with a 26 px row each and 3 px around.
-        assert_eq!(geo(&h, false, true, false, 3, 0).h, 38.0 + 14.0 + 22.0 + 78.0 + 6.0);
+        // Outputs: a caption, then the picker's field (its list drops down over the panel).
+        assert_eq!(geo(&h, false, true, false, 3, 0).h, 38.0 + 14.0 + 22.0 + 32.0);
         // Apps: a rule 12 px under the last block (at 84), a caption 14 px under it, then 48 px blocks.
         let g = geo(&h, true, false, false, 1, 4);
         assert_eq!((g.rule, g.apps.y, g.h, g.w), (true, 98.0, 120.0 + 4.0 * 48.0 - 10.0, 260.0));
@@ -656,11 +655,11 @@ mod tests {
         // section with it, and keeps its height.
         let g = geo(&h, true, false, false, 1, 5);
         assert_eq!((g.grid, g.col_w, g.w, g.h, g.master.w), (Grid { cols: 2, rows: 4 }, 260.0, 540.0, 120.0 + 4.0 * 48.0 - 10.0, 540.0));
-        // Too tall for one column (484 px): two, split where the taller is the shortest; the
-        // outputs end the left one, the mic starts the right one, the apps under it with their rule.
+        // Everything on (the outputs are one field now): still one column, the mic under the
+        // outputs, the apps under it with their rule.
         let g = geo(&Hover { mic: true, ..h.clone() }, true, true, true, 4, 4);
-        assert_eq!((g.list.x, g.mic.x, g.mic.y, g.apps.x, g.apps.y, g.rule), (0.0, 280.0, 0.0, 280.0, 48.0, true));
-        assert_eq!((g.w, g.h), (540.0, 252.0));
+        assert_eq!((g.list.x, g.mic.x, g.mic.y, g.apps.x, g.apps.y, g.rule), (0.0, 0.0, 154.0, 0.0, 202.0, true));
+        assert_eq!(g.w, 260.0);
 
     }
 }

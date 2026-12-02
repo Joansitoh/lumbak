@@ -132,10 +132,12 @@ pub fn colors(light: bool, accent: Color) -> MenuColors {
         let c = |v: u8| ((v as f32 * p + base * base_a * (1.0 - p)) / al).round() as u8;
         Color::from_argb_u8((al * 255.0).round() as u8, c(accent.red()), c(accent.green()), c(accent.blue()))
     };
+    // Settings' "menus and panels" opacity (ui.rs `panel_alpha`).
+    let bg_a = (crate::ui::panel_alpha() * 255.0).round() as u8;
     if light {
-        MenuColors { bg: Color::from_argb_u8(250, 250, 250, 252), border: a(26, 0), fg: Color::from_rgb_u8(0x1b, 0x1c, 0x20), dim: a(128, 0), hover: mix(0.18, 0.03, 0.0), line: a(20, 0), accent }
+        MenuColors { bg: Color::from_argb_u8(bg_a, 250, 250, 252), border: a(26, 0), fg: Color::from_rgb_u8(0x1b, 0x1c, 0x20), dim: a(128, 0), hover: mix(0.18, 0.03, 0.0), line: a(20, 0), accent }
     } else {
-        MenuColors { bg: Color::from_argb_u8(247, 30, 31, 38), border: a(26, 255), fg: Color::from_rgb_u8(0xf2, 0xf3, 0xf5), dim: a(128, 255), hover: mix(0.22, 0.04, 255.0), line: a(20, 255), accent }
+        MenuColors { bg: Color::from_argb_u8(bg_a, 30, 31, 38), border: a(26, 255), fg: Color::from_rgb_u8(0xf2, 0xf3, 0xf5), dim: a(128, 255), hover: mix(0.22, 0.04, 255.0), line: a(20, 255), accent }
     }
 }
 
@@ -189,6 +191,7 @@ impl Menu {
         let mut p = POINT::default();
         unsafe { _ = GetCursorPos(&mut p) };
         let (ui, win) = platform::create(|| MenuUi::new().unwrap());
+        crate::ui::panel(&ui);
         ui.show().unwrap();
         let accent = crate::widgets::util::accent(&s);
         ui.set_colors(colors(crate::bar::glass::is_light(&s.glass), accent));

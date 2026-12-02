@@ -79,6 +79,13 @@
   {/snippet}
 </Group>
 
+<!-- Not the bar's glass: its own group (changing it keeps the style). -->
+<Group title={t("app.look.panels")}>
+  <Row label={t("app.look.panelOpacity")} hint={t("app.look.panelOpacity.hint")}>
+    <Slider bind:value={cfg.panelOpacity} min={0.8} max={1} step={0.01} format={fmt("%")} />
+  </Row>
+</Group>
+
 <style>
   .lead {
     margin: 0;

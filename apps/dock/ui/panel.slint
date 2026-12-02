@@ -1,0 +1,8 @@
+// The look every menu and panel shares (menus, lumbak's notifications panel, the widgets' and the
+// tray's panels, their tooltips). Rust sets it on each window as it's made (ui.rs `panel`), from
+// the settings: `panelOpacity` and the bar's corner radius.
+export global Panel {
+    in property <color> bg: #181a22; // the dark card
+    in property <float> alpha: 1; // its opacity (menus apply it to their own colors)
+    in property <length> radius: 14px;
+}

@@ -58,6 +58,16 @@ export type Settings = {
   startColor: string;
   /** What the Start button opens: Windows' Start or one of lumbak's own menus. */
   startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10"; // win8: not implemented yet
+  /** What a click on the clock or the notifications bell opens: Windows' panel or lumbak's own. */
+  notifyPanel: "windows" | "lumbak";
+  /** lumbak's panel shows the month under the notifications. */
+  notifyCalendar: boolean;
+  /** lumbak's panel: the screen side it sits on. */
+  notifySide: "right" | "left";
+  /** lumbak's panel comes in from the bar or from the screen's side. */
+  notifyFrom: "bar" | "edge";
+  /** How opaque menus and panels are (0.8–1: there's no blur behind them). */
+  panelOpacity: number;
   /** "auto" follows Windows. */
   lang: "auto" | "en" | "es";
   /** Updates offered: preview builds too, or stable releases only. */
@@ -155,6 +165,11 @@ export const DEFAULTS: Settings = {
   startImage: "",
   startColor: "auto",
   startMenu: "windows",
+  notifyPanel: "windows",
+  notifyCalendar: true,
+  notifySide: "right",
+  notifyFrom: "bar",
+  panelOpacity: 1,
   lang: "auto",
   updates: "all",
   widgets: [],

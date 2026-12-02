@@ -9,8 +9,9 @@
 //! - Do not disturb: the shell's own state, `WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED` (the active
 //!   quiet-hours profile: 0 off, else on), read with `NtQueryWnfStateData` and followed with
 //!   `RtlSubscribeWnfStateChangeNotification`, both looked up in ntdll at run time (undocumented:
-//!   if they're missing, Do not disturb reads as off). Only read: Windows has no stable way to turn
-//!   it on or off from outside (sources::toggles).
+//!   if they're missing, Do not disturb reads as off). [`set_dnd`] switches it through the shell's
+//!   quiet-hours settings object (`IQuietHoursSettings`, undocumented COM; tested on Windows 11: it
+//!   really holds the banners back, unlike writing the WNF state, which only fakes the reading).
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -33,11 +34,163 @@ pub struct NotifyNow {
 /// How many notifications wait in the notification center. Blocks (WinRT): a worker thread with
 /// COM. Never asks for access (that prompt is for packaged apps): None if it isn't allowed.
 pub fn count() -> Option<u32> {
-    let l = UserNotificationListener::Current().ok()?;
-    if l.GetAccessStatus().ok()? != UserNotificationListenerAccessStatus::Allowed {
-        return None;
+    listener()?.GetNotificationsAsync(NotificationKinds::Toast).ok()?.join().ok()?.Size().ok()
+}
+
+/// One notification of the notification center (lumbak's panel, popups/notify.rs).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub id: u32,
+    /// The app's name as Windows shows it, and its AppUserModelID (`shell:AppsFolder\<it>` opens
+    /// the app and is the key of its icon).
+    pub app: String,
+    pub aumid: String,
+    /// The toast's text lines: the first is its title.
+    pub lines: Vec<String>,
+    /// When it arrived, local time.
+    pub when: windows::Win32::Foundation::SYSTEMTIME,
+    /// The app's own logo (RGBA, `LOGO` px square), for apps the Apps folder doesn't list (Windows
+    /// Security's toasts...). Read once per app (cached).
+    pub logo: Option<std::sync::Arc<(u32, u32, Vec<u8>)>>,
+    /// Its picture and links (sources::toast).
+    pub extra: std::sync::Arc<super::toast::Extra>,
+}
+
+/// The size [`Note::logo`] is decoded at (physical px).
+pub const LOGO: u32 = 40;
+
+/// An app's logo from its notification's `AppDisplayInfo`, decoded with WIC.
+fn logo(info: &windows::ApplicationModel::AppInfo) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Storage::Streams::DataReader;
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
+        WICDecodeMetadataCacheOnDemand,
+    };
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+    let r = info.DisplayInfo().ok()?.GetLogo(windows::Foundation::Size { Width: LOGO as f32, Height: LOGO as f32 }).ok()?;
+    let st = r.OpenReadAsync().ok()?.join().ok()?;
+    let n = st.Size().ok()? as u32;
+    let rd = DataReader::CreateDataReader(&st).ok()?;
+    rd.LoadAsync(n).ok()?.join().ok()?;
+    let mut bytes = vec![0u8; n as usize];
+    rd.ReadBytes(&mut bytes).ok()?;
+    unsafe {
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let s = f.CreateStream().ok()?;
+        s.InitializeFromMemory(&bytes).ok()?;
+        let dec = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).ok()?;
+        let conv = f.CreateFormatConverter().ok()?;
+        conv.Initialize(&dec.GetFrame(0).ok()?, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
+        let scaled = f.CreateBitmapScaler().ok()?;
+        scaled.Initialize(&conv, LOGO, LOGO, WICBitmapInterpolationModeFant).ok()?;
+        let mut px = vec![0u8; (LOGO * LOGO * 4) as usize];
+        scaled.CopyPixels(std::ptr::null(), LOGO * 4, &mut px).ok()?;
+        // BGRA, as in toast::decode: the scaler swaps red and blue of RGBA.
+        px.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+        Some((LOGO, LOGO, px))
     }
-    l.GetNotificationsAsync(NotificationKinds::Toast).ok()?.join().ok()?.Size().ok()
+}
+
+fn listener() -> Option<UserNotificationListener> {
+    let l = UserNotificationListener::Current().ok()?;
+    (l.GetAccessStatus().ok()? == UserNotificationListenerAccessStatus::Allowed).then_some(l)
+}
+
+/// The notification center's toasts, newest first (None: Windows doesn't let lumbak read them).
+/// Blocks (WinRT): a worker thread with COM.
+pub fn list() -> Option<Vec<Note>> {
+    use windows::UI::Notifications::KnownNotificationBindings;
+    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let v = listener()?.GetNotificationsAsync(NotificationKinds::Toast).ok()?.join().ok()?;
+    let generic = KnownNotificationBindings::ToastGeneric().ok()?;
+    type Logo = Option<std::sync::Arc<(u32, u32, Vec<u8>)>>;
+    static LOGOS: std::sync::Mutex<Vec<(String, Logo)>> = std::sync::Mutex::new(Vec::new());
+    let mut out = Vec::new();
+    for i in 0..v.Size().unwrap_or(0) {
+        let Ok(n) = v.GetAt(i) else { continue };
+        let info = n.AppInfo().ok();
+        let app = info.as_ref().and_then(|a| a.DisplayInfo().ok()?.DisplayName().ok()).map(|s| s.to_string()).unwrap_or_default();
+        let aumid = info.as_ref().and_then(|a| a.AppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default();
+        let cached = LOGOS.lock().unwrap().iter().find(|l| l.0 == aumid).map(|l| l.1.clone());
+        let logo = cached.unwrap_or_else(|| {
+            let l = info.as_ref().and_then(logo).map(std::sync::Arc::new);
+            LOGOS.lock().unwrap().push((aumid.clone(), l.clone()));
+            l
+        });
+        let lines = (|| {
+            let els = n.Notification().ok()?.Visual().ok()?.GetBinding(&generic).ok()?.GetTextElements().ok()?;
+            Some((0..els.Size().unwrap_or(0)).filter_map(|j| els.GetAt(j).ok()?.Text().ok()).map(|t| t.to_string()).filter(|t| !t.trim().is_empty()).collect::<Vec<_>>())
+        })()
+        .unwrap_or_default();
+        let t = n.CreationTime().map(|d| d.UniversalTime).unwrap_or(0) as u64;
+        let ft = FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 };
+        let (mut utc, mut when) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+        unsafe {
+            _ = FileTimeToSystemTime(&ft, &mut utc);
+            _ = SystemTimeToTzSpecificLocalTime(None, &utc, &mut when);
+        }
+        out.push((t, Note { id: n.Id().unwrap_or(0), app, aumid, lines, when, logo, extra: Default::default() }));
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    let extras = super::toast::extras(&out.iter().map(|(_, n)| (n.id, n.aumid.clone())).collect::<Vec<_>>());
+    for (_, n) in &mut out {
+        if let Some(e) = extras.get(&n.id) {
+            n.extra = e.clone();
+        }
+    }
+    Some(out.into_iter().map(|n| n.1).collect())
+}
+
+/// Removes one notification from the notification center (`None`: all of them). Blocks: a worker
+/// thread with COM.
+pub fn remove(id: Option<u32>) {
+    let Some(l) = listener() else { return };
+    match id {
+        Some(id) => _ = l.RemoveNotification(id),
+        // ClearNotifications answers Ok but removes nothing for an unpackaged app (tested on
+        // Windows 11): one by one instead.
+        None => {
+            if let Ok(v) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|op| op.join()) {
+                for i in 0..v.Size().unwrap_or(0) {
+                    if let Ok(id) = v.GetAt(i).and_then(|n| n.Id()) {
+                        _ = l.RemoveNotification(id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Do not disturb on or off: the quiet-hours profile Windows 11's own button picks (priority
+/// only) or none. Blocks a moment (COM): a worker thread. [`dnd`] reads the result.
+pub fn set_dnd(on: bool) {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, CoCreateInstance};
+    use windows::core::{GUID, IUnknown, Interface};
+    const CLSID: GUID = GUID::from_u128(0xf53321fa_34f8_4b7f_b9a3_361877cb94cf);
+    const IID: GUID = GUID::from_u128(0x6bff4732_81ec_4ffb_ae67_b6c1bc29631f);
+    // IQuietHoursSettings: IUnknown (0-2), get_UserSelectedProfile (3), put_UserSelectedProfile (4).
+    type Put = unsafe extern "system" fn(*mut c_void, PCWSTR) -> windows::core::HRESULT;
+    let profile = if on { w!("Microsoft.QuietHoursProfile.PriorityOnly") } else { w!("Microsoft.QuietHoursProfile.Unrestricted") };
+    unsafe {
+        let Ok(u) = CoCreateInstance::<_, IUnknown>(&CLSID, None, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER) else { return };
+        let mut p = std::ptr::null_mut();
+        if u.query(&IID, &mut p).is_err() || p.is_null() {
+            return;
+        }
+        let q = IUnknown::from_raw(p); // released on drop
+        let put: Put = std::mem::transmute(*(*(q.as_raw() as *const *const usize)).add(4));
+        _ = put(q.as_raw(), profile);
+    }
+}
+
+/// Stops (`on` false) or restores every notification of app `aumid`, as Windows' "Turn off all
+/// notifications for …" does (its per-app switch in Settings > Notifications).
+pub fn set_app_enabled(aumid: &str, on: bool) {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_DWORD, RegSetKeyValueW};
+    let key = HSTRING::from(format!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{aumid}"));
+    let v: u32 = on as u32;
+    unsafe { _ = RegSetKeyValueW(HKEY_CURRENT_USER, &key, w!("Enabled"), REG_DWORD.0, Some((&raw const v).cast()), 4) };
 }
 
 /// The quiet-hours profile's state name (WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED).

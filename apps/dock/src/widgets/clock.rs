@@ -158,6 +158,8 @@ pub struct Clock {
     scale: f32,
     highlight: bool,
     click: bool,
+    /// The click opens lumbak's notifications panel, not Windows' (`notifyPanel`).
+    own_panel: bool,
     zone: Option<(Zone, String)>,
     hover: Hover,
     /// Null-terminated locale name.
@@ -193,6 +195,7 @@ impl Default for Clock {
             scale: 1.0,
             highlight: true,
             click: true,
+            own_panel: false,
             zone: None,
             hover: Hover::parse(&OPTS.read(&Value::Null).obj("hover")),
             loc: Vec::new(),
@@ -242,6 +245,7 @@ impl Widget for Clock {
         self.scale = o.num("scale");
         self.highlight = o.flag("highlight");
         self.click = o.flag("click");
+        self.own_panel = s.notify_panel == "lumbak";
         self.zone = zone(o.str("tz2"), Some(o.str("tz2Label")));
         self.hover = Hover::parse(&o.obj("hover"));
         self.loc = locale(&s.lang);
@@ -265,6 +269,7 @@ impl Widget for Clock {
 
     fn input(&mut self, ev: WIn) -> bool {
         match ev {
+            WIn::Up(Button::Left, ..) if self.click && self.own_panel => crate::popups::notify::request(),
             WIn::Up(Button::Left, ..) if self.click => {
                 lumbak_core::shell::apps::calendar();
             }
@@ -513,6 +518,39 @@ fn date_text(loc: PCWSTR, t: &SYSTEMTIME, style: DateStyle, weekday: bool, year:
     let wd = if long || !es { wd } else { wd.chars().take(3).collect() };
     let sep = if matches!(style, DateStyle::Short | DateStyle::Long) { ", " } else { " " };
     format!("{wd}{sep}{rest}")
+}
+
+/// A month for lumbak's notifications panel (popups/notify.rs), as the popover's calendar words
+/// it: its title, the weekday initials from the locale's first day and the blank cells before the 1st.
+pub struct Month {
+    pub title: String,
+    pub heads: [String; 7],
+    pub lead: u32,
+}
+
+pub fn month(lang: &str, y: u16, m: u16) -> Month {
+    let loc = locale(lang);
+    let loc = PCWSTR(loc.as_ptr());
+    let first = locale_info(loc, LOCALE_IFIRSTDAYOFWEEK).parse::<u32>().unwrap_or(0) % 7;
+    let t = SYSTEMTIME { wYear: y, wMonth: m, wDay: 1, ..Default::default() };
+    let heads = std::array::from_fn(|i| locale_info(loc, LOCALE_SSHORTESTDAYNAME1 + (first + i as u32) % 7).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default());
+    Month { title: first_upper(&date_fmt(loc, &t, DATE_YEARMONTH, None)), heads, lead: (dow_mon0(y, m, 1) + 7 - first) % 7 }
+}
+
+/// Today: its long date line ("Martes, 1 de diciembre", as Windows' calendar heads it), year and month.
+pub fn today(lang: &str) -> (String, u16, u16) {
+    let loc = locale(lang);
+    let t = now();
+    (first_upper(&date_text(PCWSTR(loc.as_ptr()), &t, DateStyle::Long, true, false)), t.wYear, t.wMonth)
+}
+
+/// When a notification came: its time today, else its day and month too.
+pub fn stamp(lang: &str, t: &SYSTEMTIME) -> String {
+    let loc = locale(lang);
+    let loc = PCWSTR(loc.as_ptr());
+    let time = time_fmt(loc, t, &time_picture(loc, None, false));
+    let n = now();
+    if (n.wYear, n.wMonth, n.wDay) == (t.wYear, t.wMonth, t.wDay) { time } else { format!("{} {time}", date_text(loc, t, DateStyle::DayMonth, false, false)) }
 }
 
 /// Weekday of a date, Monday = 0.
