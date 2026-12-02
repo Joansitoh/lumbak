@@ -66,6 +66,12 @@ export type Settings = {
   notifySide: "right" | "left";
   /** lumbak's panel comes in from the bar or from the screen's side. */
   notifyFrom: "bar" | "edge";
+  /** Who shows a notification as it arrives: Windows' banners or lumbak's (Windows' go off meanwhile). */
+  notifyBanners: "windows" | "lumbak";
+  /** The screen corner lumbak's banners come up in. */
+  notifyCorner: "bottom-right" | "bottom-left" | "top-right" | "top-left";
+  /** The notification sound while lumbak runs: "" Windows' choice, "none", or a .wav file. */
+  notifySound: string;
   /** How opaque menus and panels are (0.8–1: there's no blur behind them). */
   panelOpacity: number;
   /** "auto" follows Windows. */
@@ -169,6 +175,9 @@ export const DEFAULTS: Settings = {
   notifyCalendar: true,
   notifySide: "right",
   notifyFrom: "bar",
+  notifyBanners: "windows",
+  notifyCorner: "bottom-right",
+  notifySound: "",
   panelOpacity: 1,
   lang: "auto",
   updates: "all",

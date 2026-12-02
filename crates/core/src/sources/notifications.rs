@@ -193,6 +193,151 @@ pub fn set_app_enabled(aumid: &str, on: bool) {
     unsafe { _ = RegSetKeyValueW(HKEY_CURRENT_USER, &key, w!("Enabled"), REG_DWORD.0, Some((&raw const v).cast()), 4) };
 }
 
+/// Windows' own banners for every app that has notification settings (and `more`) off, as each
+/// app's "Show notification banners" switch does: its notifications still reach the notification
+/// center, lumbak shows them (popups/banners.rs). Returns the apps it changed (the ones that showed
+/// banners), for [`show_banners`]. An app that never notified has no settings yet: its first
+/// banner is Windows' (the caller hides it on arrival).
+pub fn hide_banners(more: &[&str]) -> Vec<String> {
+    use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, REG_DWORD, RRF_RT_REG_DWORD, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetKeyValueW};
+    let mut apps: Vec<String> = more.iter().map(|s| s.to_string()).collect();
+    // An AUMID with backslashes (a path's: PowerShell's...) is nested keys: an app is a key with
+    // values, or one with no subkeys.
+    fn walk(k: HKEY, path: &str, depth: u32, out: &mut Vec<String>) {
+        let mut buf = [0u16; 512];
+        let (mut subs, mut values) = (0u32, 0u32);
+        unsafe {
+            _ = RegQueryInfoKeyW(k, None, None, None, Some(&mut subs), None, None, Some(&mut values), None, None, None, None);
+            if !path.is_empty() && (values > 0 || subs == 0) {
+                out.push(path.to_string());
+            }
+            if depth == 0 {
+                return;
+            }
+            for i in 0..subs {
+                let mut n = buf.len() as u32;
+                if RegEnumKeyExW(k, i, Some(windows::core::PWSTR(buf.as_mut_ptr())), &mut n, None, None, None, None).is_err() {
+                    break;
+                }
+                let name = String::from_utf16_lossy(&buf[..n as usize]);
+                let mut sub = HKEY::default();
+                if RegOpenKeyExW(k, &HSTRING::from(&name), None, KEY_READ, &mut sub).is_ok() {
+                    walk(sub, &if path.is_empty() { name } else { format!(r"{path}\{name}") }, depth - 1, out);
+                    _ = RegCloseKey(sub);
+                }
+            }
+        }
+    }
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings"), None, KEY_READ, &mut k).is_ok() {
+            walk(k, "", 6, &mut apps);
+            _ = RegCloseKey(k);
+        }
+    }
+    let mut changed = Vec::new();
+    for a in apps {
+        if a.is_empty() || changed.contains(&a) {
+            continue;
+        }
+        let key = HSTRING::from(format!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{a}"));
+        let (mut v, mut n) = (1u32, 4u32);
+        unsafe {
+            let got = RegGetValueW(HKEY_CURRENT_USER, &key, w!("ShowBanner"), RRF_RT_REG_DWORD, None, Some((&raw mut v).cast()), Some(&mut n));
+            if got.is_ok() && v == 0 {
+                continue; // the user's own choice: left alone (and never given back)
+            }
+            let off = 0u32;
+            if RegSetKeyValueW(HKEY_CURRENT_USER, &key, w!("ShowBanner"), REG_DWORD.0, Some((&raw const off).cast()), 4).is_ok() {
+                changed.push(a);
+            }
+        }
+    }
+    changed
+}
+
+/// Gives back the banners [`hide_banners`] turned off (Windows' default: shown). A key left with
+/// nothing in it was made by `hide_banners` (an app that never notified): it goes too.
+pub fn show_banners(apps: &[String]) {
+    use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_READ, RegCloseKey, RegDeleteKeyValueW, RegDeleteKeyW, RegOpenKeyExW, RegQueryInfoKeyW};
+    for a in apps {
+        let key = HSTRING::from(format!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{a}"));
+        unsafe {
+            _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &key, w!("ShowBanner"));
+            let mut k = HKEY::default();
+            if RegOpenKeyExW(HKEY_CURRENT_USER, &key, None, KEY_READ, &mut k).is_ok() {
+                let (mut subs, mut values) = (0u32, 0u32);
+                let got = RegQueryInfoKeyW(k, None, None, None, Some(&mut subs), None, None, Some(&mut values), None, None, None, None).is_ok();
+                _ = RegCloseKey(k);
+                if got && subs == 0 && values == 0 {
+                    _ = RegDeleteKeyW(HKEY_CURRENT_USER, &key);
+                }
+            }
+        }
+    }
+}
+
+/// The sound Windows plays for a notification (Control Panel > Sound > Sounds, "Notification"):
+/// its file, empty for none. None: unset (Windows' default scheme).
+pub fn sound() -> Option<String> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RRF_NOEXPAND, RegGetValueW};
+    let mut buf = [0u16; 1024];
+    let mut n = (buf.len() * 2) as u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, SOUND, None, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, None, Some(buf.as_mut_ptr().cast()), Some(&mut n)) }.ok().ok()?;
+    let len = (n as usize / 2).saturating_sub(1);
+    Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+/// Sets it (`None`: back to unset). Windows reads it as each notification plays.
+pub fn set_sound(file: Option<&str>) {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_EXPAND_SZ, RegDeleteKeyValueW, RegSetKeyValueW};
+    unsafe {
+        match file {
+            Some(f) => {
+                let v: Vec<u16> = f.encode_utf16().chain([0]).collect();
+                _ = RegSetKeyValueW(HKEY_CURRENT_USER, SOUND, None, REG_EXPAND_SZ.0, Some(v.as_ptr().cast()), (v.len() * 2) as u32);
+            }
+            None => _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, SOUND, None),
+        }
+    }
+}
+
+const SOUND: PCWSTR = w!(r"AppEvents\Schemes\Apps\.Default\Notification.Default\.Current");
+
+/// Plays a sound file once (a preview), over whatever plays.
+pub fn play(file: &str) {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
+    unsafe { _ = PlaySoundW(&HSTRING::from(file), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT) };
+}
+
+/// The state Windows' notification platform publishes a toast through (WNF; seen on Windows 11:
+/// it changes once per toast posted, banner shown or not, and at nothing else).
+const TOAST_POSTED: u64 = 0x0D83_063E_A3BD_0035;
+
+/// `cb` on every toast any app posts, from a thread of ntdll's (it must only flag and wake).
+/// Subscribes once; no thread of lumbak's waits meanwhile. False if this Windows can't.
+pub fn on_toast(cb: fn()) -> bool {
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(true, Ordering::AcqRel) {
+        return true;
+    }
+    unsafe extern "system" fn hear(_name: u64, _stamp: u32, _type_id: *const c_void, ctx: *mut c_void, _buf: *const c_void, _len: u32) -> i32 {
+        let cb: fn() = unsafe { std::mem::transmute(ctx) };
+        cb();
+        0
+    }
+    let (Some(q), Some(sub)) = (ntdll(s!("NtQueryWnfStateData")), ntdll(s!("RtlSubscribeWnfStateChangeNotification"))) else { return false };
+    unsafe {
+        let q: QueryWnf = std::mem::transmute(q);
+        let sub: SubscribeWnf = std::mem::transmute(sub);
+        // From the current stamp: the toasts already posted don't call back.
+        let (mut stamp, mut size) = (0u32, 0u32);
+        _ = q(&TOAST_POSTED, std::ptr::null(), std::ptr::null(), &mut stamp, std::ptr::null_mut(), &mut size);
+        let mut h = std::ptr::null_mut();
+        sub(&mut h, TOAST_POSTED, stamp, hear, cb as *mut c_void, std::ptr::null(), 0, 0) >= 0
+    }
+}
+
 /// The quiet-hours profile's state name (WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED).
 const QUIET_HOURS: u64 = 0x0D83_063E_A3BF_1C75;
 

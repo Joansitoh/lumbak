@@ -1,13 +1,65 @@
 <script lang="ts">
   // What a click on the clock or the notifications bell opens: Windows' panel or lumbak's own
-  // (the dock's popups/notify.rs). Cards like the Start menu's (Start.svelte).
+  // (the dock's popups/notify.rs); and who shows a notification as it arrives: Windows' banners or
+  // lumbak's (popups/banners.rs). Cards like the Start menu's (Start.svelte).
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Switch } from "$lib/components";
+  import { Group, Row, Segmented, Select, Switch } from "$lib/components";
+  import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { slide } from "svelte/transition";
   import Card from "./Card.svelte";
   import { cfg, ms } from "./state.svelte";
 
   const PANELS = ["windows", "lumbak"] as const;
+  const CORNERS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const;
+
+  // The notification sound: Windows' own sounds that suit a notification, the user's uploads.
+  const WIN_SOUNDS = [
+    ["messaging", "Windows Notify Messaging"],
+    ["email", "Windows Notify Email"],
+    ["calendar", "Windows Notify Calendar"],
+    ["nudge", "Windows Message Nudge"],
+    ["proximity", "Windows Proximity Notification"],
+    ["background", "Windows Background"],
+    ["chimes", "chimes"],
+    ["chord", "chord"],
+    ["ding", "ding"],
+    ["tada", "tada"],
+  ] as const;
+  const UPLOAD = "upload";
+  let mine = $state<string[]>([]);
+  let bad = $state(false);
+  let soundPicker: HTMLInputElement;
+  invoke<string[]>("sound_list").then((l) => (mine = l)).catch(() => {});
+  const name = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.wav$/i, "");
+  const soundOptions = $derived([
+    { value: "", label: t("app.notify.sound.windows") },
+    ...WIN_SOUNDS.map(([k, f]) => ({ value: `%WINDIR%\\Media\\${f}.wav`, label: t(`app.notify.sound.${k}`) })),
+    { value: "none", label: t("app.notify.sound.none") },
+    // An upload kept elsewhere (a moved profile...) still shows.
+    ...[...new Set([...mine, ...(cfg.notifySound.includes(":") && !mine.includes(cfg.notifySound) ? [cfg.notifySound] : [])])].map((p) => ({ value: p, label: name(p) })),
+    { value: UPLOAD, label: t("app.notify.sound.upload") },
+  ].map((o, i, all) => ({ ...o, group: i === all.findIndex((x) => x.value.includes(":") || x.value === UPLOAD) ? t("app.notify.sound.mine") : undefined })));
+  // Picking "Upload…" opens the file picker; the setting keeps its value until a file comes.
+  function pickSound(v: string) {
+    if (v === UPLOAD) return soundPicker.click();
+    cfg.notifySound = v;
+    bad = false;
+    play();
+  }
+  async function upload() {
+    const f = soundPicker.files?.[0];
+    soundPicker.value = "";
+    if (!f) return;
+    try {
+      const path = await invoke<string>("sound_add", { name: f.name, data: Array.from(new Uint8Array(await f.arrayBuffer())) });
+      mine = await invoke<string[]>("sound_list");
+      pickSound(path);
+    } catch {
+      bad = true;
+    }
+  }
+  const play = () => cfg.notifySound !== "none" && invoke("sound_play", { file: cfg.notifySound }).catch(() => {});
 </script>
 
 <Group title={t("app.notify.panel")}>
@@ -52,7 +104,61 @@
   {/if}
 </Group>
 
+<Group title={t("app.notify.banners")}>
+  <div class="cards">
+    {#each PANELS as p}
+      <Card on={cfg.notifyBanners === p} name={t(`app.notify.banners.${p}`)} onclick={() => (cfg.notifyBanners = p)}>
+        <span class="nb {p} {p === 'lumbak' ? cfg.notifyCorner : 'bottom-right'}"><b><u></u><i></i></b></span>
+        {#snippet tags()}
+          {#if p === "windows"}<span class="tag">{t("app.start.menu.system")}</span>{/if}
+        {/snippet}
+      </Card>
+    {/each}
+  </div>
+  <p class="lead">{t(cfg.notifyBanners === "lumbak" ? "app.notify.banners.hintLumbak" : "app.notify.banners.hintWindows")}</p>
+  {#if cfg.notifyBanners === "lumbak"}
+    <div transition:slide={{ duration: ms(200) }}>
+      <Row label={t("app.notify.corner")}>
+        <Select bind:value={cfg.notifyCorner} options={CORNERS.map((c) => ({ value: c, label: t(`app.notify.corner.${c}`) }))} />
+      </Row>
+    </div>
+  {/if}
+  <Row label={t("app.notify.sound")} hint={bad ? t("app.notify.sound.bad") : t("app.notify.sound.hint")} warn={bad}>
+    <span class="sound">
+      <button class="play" title={t("app.notify.sound.play")} aria-label={t("app.notify.sound.play")} disabled={cfg.notifySound === "none"} onclick={play}>
+        <Icon name="play" size={14} />
+      </button>
+      <Select bind:value={() => cfg.notifySound, pickSound} options={soundOptions} />
+    </span>
+  </Row>
+  <input bind:this={soundPicker} type="file" accept=".wav,audio/wav" hidden onchange={upload} />
+</Group>
+
 <style>
+  .sound {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .play {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.06);
+    color: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease-out, opacity 0.15s ease-out;
+  }
+  .play:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.12);
+  }
+  .play:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
   .lead {
     margin: 0;
     padding: 0 16px 12px;
@@ -105,6 +211,61 @@
     background: rgb(255 255 255 / 0.14);
   }
   .np.lumbak i {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  /* One banner in a corner of the wallpaper (lumbak's follows the chosen corner). */
+  .nb {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    padding: 6px;
+  }
+  .nb.bottom-right {
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+  .nb.bottom-left {
+    align-items: flex-end;
+    justify-content: flex-start;
+  }
+  .nb.top-right {
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+  .nb.top-left {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .nb b {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-sizing: border-box;
+    width: 46px;
+    padding: 4px;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 4px;
+    background: rgb(30 31 38 / 0.85);
+  }
+  .nb.windows b {
+    border-color: rgb(255 255 255 / 0.12);
+    background: rgb(44 44 44 / 0.92);
+    border-radius: 3px;
+  }
+  .nb u {
+    display: block;
+    width: 50%;
+    height: 3px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.6);
+  }
+  .nb i {
+    display: block;
+    height: 6px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.14);
+  }
+  .nb.lumbak i {
     background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
   .np .cal {

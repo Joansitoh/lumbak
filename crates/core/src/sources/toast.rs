@@ -40,14 +40,21 @@ pub fn extras(ids: &[(u32, String)]) -> HashMap<u32, Arc<Extra>> {
     let cache = cache.get_or_insert_with(HashMap::new);
     cache.retain(|id, _| ids.iter().any(|(i, _)| i == id)); // gone toasts
     let new: Vec<&(u32, String)> = ids.iter().filter(|(id, _)| !cache.contains_key(id)).collect();
+    let mut out = HashMap::new();
     if !new.is_empty() {
         let xml = payloads(&new.iter().map(|(id, _)| *id).collect::<Vec<_>>());
         for (id, aumid) in new {
-            let e = xml.get(id).and_then(|x| parse(x, aumid)).unwrap_or_default();
-            cache.insert(*id, Arc::new(e));
+            let e = Arc::new(xml.get(id).and_then(|x| parse(x, aumid)).unwrap_or_default());
+            // Not written to the database yet (read the moment it arrived): asked again next time.
+            if xml.contains_key(id) {
+                cache.insert(*id, e);
+            } else {
+                out.insert(*id, e);
+            }
         }
     }
-    cache.clone()
+    out.extend(cache.iter().map(|(k, v)| (*k, v.clone())));
+    out
 }
 
 /// Opens a toast's link as Windows does (`Launcher.LaunchUriAsync`). Blocks: a worker thread with COM.

@@ -4,7 +4,7 @@
 //! Flags:
 //!   --dev-overlay        don't touch the shell: no taskbar hiding, no appbar strip, no tray,
 //!                        nothing restored on exit (run it next to the installed lumbak)
-//!   --restore-taskbar    give the taskbar back (after a crash / kill) and exit
+//!   --restore-taskbar    give the taskbar (and Windows' notification banners) back (after a crash / kill) and exit
 //!   --autostart          started by Windows: wait for Explorer first
 //!   --logon              ...by the "at log on" task (crates/core/src/shell/autostart.rs): only
 //!                        with Start with Windows still on
@@ -49,6 +49,7 @@ fn main() {
     }
     if has("--restore-taskbar") {
         taskbar::restore();
+        popups::banners::give_back(); // Windows' notification banners too
         lumbak_core::shell::tray::rebroadcast(); // apps that registered with a dead tray window re-register with Explorer's
         return;
     }
@@ -77,6 +78,7 @@ fn main() {
         std::panic::set_hook(Box::new(move |info| {
             lumbak_core::shell::tray::stop();
             taskbar::restore();
+            popups::banners::give_back();
             default_hook(info);
         }));
         if has("--autostart") {
@@ -104,5 +106,6 @@ fn main() {
     if shell {
         lumbak_core::shell::tray::stop();
         taskbar::restore();
+        popups::banners::give_back();
     }
 }

@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{menu, notify, preview, start};
+use crate::popups::{banners, menu, notify, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -53,6 +53,8 @@ pub struct App {
     start_menu: start::Start,
     /// Our own notifications panel (`notifyPanel: "lumbak"`).
     notify: notify::Notify,
+    /// Our own notification banners (`notifyBanners: "lumbak"`, shell mode only: Windows' go off).
+    banners: banners::Banners,
     last: Instant,
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
@@ -82,12 +84,18 @@ impl App {
             preview: Default::default(),
             start_menu: Default::default(),
             notify: Default::default(),
+            banners: Default::default(),
             last: Instant::now(),
             animating: false,
             rebuild: false,
             arranging: false,
         };
         app.tray.set_style(&app.settings);
+        if app.args.shell {
+            banners::give_back(); // after a crash or a kill: Windows' come back unless taken again now
+            app.banners.set(&app.settings);
+            banners::set_sound(&app.settings);
+        }
         app.rebuild_docks();
         crate::keyhook::set(app.settings.start_menu != "windows");
         app
@@ -163,6 +171,10 @@ impl App {
                 }
                 if self.settings.notify_panel != "lumbak" {
                     self.notify.close();
+                }
+                if self.args.shell {
+                    self.banners.set(&self.settings);
+                    banners::set_sound(&self.settings);
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");
                 self.apps.set_settings(&self.settings);
@@ -288,6 +300,7 @@ impl App {
                 }
             }
             _ if self.notify.owns(h) => self.notify.msg(m),
+            _ if self.banners.owns(h) => self.banners.msg(m),
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ => {
                 // A press anywhere else on lumbak closes them (the dock never takes the
@@ -463,6 +476,7 @@ impl App {
         self.preview.sync(&self.apps);
         self.start_menu.icons(&mut self.apps); // its rows' icons arrive this way too
         self.notify.icons(&mut self.apps); // and its headings'
+        self.banners.icons(&mut self.apps); // and the banner's
     }
 
     /// The clock or the bell asked for our notifications panel: toggle it on the pointer's dock.
@@ -552,6 +566,8 @@ impl App {
         self.preview.frame(&self.apps, &self.settings, &self.docks);
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps);
+        self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
+        hz = hz.max(self.banners.animating().unwrap_or(0));
         hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0));
         if self.tray.animating() {
             hz = hz.max(fastest);
@@ -572,6 +588,7 @@ impl App {
             }
         };
         until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
+        until(self.banners.next_wake().map(|w| w.saturating_duration_since(now)));
         // Pending test deadlines.
         for d in [sweep_after, sweep_after.map(|s| s + sweep_secs), quit_after].into_iter().flatten() {
             if d > t {

@@ -243,6 +243,10 @@ impl Notify {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     pub fn owns(&self, h: HWND) -> bool {
         self.open.as_ref().is_some_and(|o| o.layer.hwnd == h)
     }

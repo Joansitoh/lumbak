@@ -150,3 +150,53 @@ pub async fn update_install(app: AppHandle, url: String) -> Result<(), String> {
     app.exit(0);
     Ok(())
 }
+
+/* ---------------- notification sound ---------------- */
+
+/// Where uploaded notification sounds are kept (Windows plays them from there while lumbak runs).
+fn sounds_dir() -> std::path::PathBuf {
+    lumbak_core::settings::dir().join("sounds")
+}
+
+/// Keeps an uploaded sound (a .wav: all Windows' sound scheme plays) and returns its path. At most
+/// 4 MB: a notification's sound is a moment long.
+#[tauri::command]
+pub fn sound_add(name: String, data: Vec<u8>) -> Result<String, String> {
+    if data.len() > 4 << 20 {
+        return Err("too big".into());
+    }
+    if data.len() < 12 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
+        return Err("not a wav".into());
+    }
+    // Its own name, letters, digits, spaces, - and _ only.
+    let stem = std::path::Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let stem: String = stem.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(60).collect();
+    let stem = if stem.trim().is_empty() { "sound".to_string() } else { stem.trim().to_string() };
+    let dir = sounds_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{stem}.wav"));
+    std::fs::write(&path, data).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// The uploaded sounds, by path.
+#[tauri::command]
+pub fn sound_list() -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(sounds_dir())
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"))).map(|p| p.to_string_lossy().to_string()).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// Plays a sound once (the setting's preview): a file (%WINDIR% allowed), or "" for Windows' own
+/// choice (what was set before lumbak changed it).
+#[tauri::command]
+pub fn sound_play(file: String) {
+    use lumbak_core::sources::notifications;
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+    let st = lumbak_core::settings::load_state();
+    let windows = if st.sound_taken { st.sound_was } else { notifications::sound() };
+    let f = if file.is_empty() { windows.unwrap_or_else(|| r"%WINDIR%\Media\Windows Notify System Generic.wav".into()) } else { file };
+    notifications::play(&f.replace("%WINDIR%", &windir).replace("%SystemRoot%", &windir));
+}

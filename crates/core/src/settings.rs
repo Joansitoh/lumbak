@@ -232,6 +232,15 @@ pub struct Settings {
     pub notify_side: String,
     /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
     pub notify_from: String,
+    /// Who shows a notification as it arrives: "windows" (its banners) | "lumbak" (lumbak's,
+    /// popups/banners.rs; Windows' are turned off per app meanwhile).
+    pub notify_banners: String,
+    /// The screen corner lumbak's banners come up in: "bottom-right" | "bottom-left" | "top-right"
+    /// | "top-left".
+    pub notify_corner: String,
+    /// The notification sound (Windows' own, set while lumbak runs): "" Windows' choice (left
+    /// alone), "none", or a .wav file (environment variables allowed).
+    pub notify_sound: String,
     /// How opaque menus and panels are (0.8–1: there's no blur behind them).
     pub panel_opacity: f32,
     /// "auto" (follows Windows) | "en" | "es".
@@ -288,6 +297,9 @@ impl Default for Settings {
             notify_calendar: true,
             notify_side: "right".into(),
             notify_from: "bar".into(),
+            notify_banners: "windows".into(),
+            notify_corner: "bottom-right".into(),
+            notify_sound: String::new(),
             panel_opacity: 1.0,
             lang: "auto".into(),
             updates: "all".into(),
@@ -635,11 +647,17 @@ pub struct DockState {
     pub chevron_at: i32,
     /// lumbak's Start menu pins, by app key (shell::startdata).
     pub start_pins: Vec<String>,
+    /// Apps whose Windows banners lumbak turned off (`notifyBanners: "lumbak"`): given back when
+    /// it stops (notifications::show_banners).
+    pub banners_off: Vec<String>,
+    /// lumbak set the notification sound (`notifySound`); what it was before (None: unset).
+    pub sound_taken: bool,
+    pub sound_was: Option<String>,
 }
 
 impl Default for DockState {
     fn default() -> Self {
-        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new() }
+        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None }
     }
 }
 

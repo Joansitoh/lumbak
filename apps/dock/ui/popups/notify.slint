@@ -30,7 +30,7 @@ export struct DayCell {
     now: bool, // today
 }
 
-component Glyph inherits Rectangle {
+export component Glyph inherits Rectangle {
     in property <string> d;
     in property <color> tint;
     in property <bool> show: true; // hidden (but there) unless this or the pointer is on it
@@ -58,7 +58,7 @@ component Glyph inherits Rectangle {
     }
 }
 
-component Pill inherits Rectangle {
+export component Pill inherits Rectangle {
     in property <string> text;
     in property <MenuColors> c;
     callback clicked;
@@ -79,7 +79,7 @@ component Pill inherits Rectangle {
     }
 }
 
-component Card inherits Rectangle {
+export component Card inherits Rectangle {
     in property <MenuColors> c;
     border-radius: min(12px, Panel.radius);
     background: c.bg;
@@ -350,7 +350,7 @@ export component NotifyUi inherits Window {
                             y: 2px;
                             visible: r.head;
                             show: ta.has-hover || close.hot || root.menu-row == i;
-                            d: "M6 12h.01M12 12h.01M18 12h.01";
+                            d: "M5.4 12h1.2M11.4 12h1.2M17.4 12h1.2";
                             tint: c.fg;
                             clicked => {
                                 root.menu-row = root.menu-row == i ? -1 : i;

@@ -11,6 +11,7 @@ slint::slint! {
     export { PreviewUi, PreviewCard, PeekUi } from "../ui/popups/preview.slint";
     export { StartUi, StartRow, StartPlace, StartTile } from "../ui/popups/start.slint";
     export { NotifyUi, NoteRow, DayCell } from "../ui/popups/notify.slint";
+    export { BannersUi, Banner } from "../ui/popups/banners.slint";
     export { Panel } from "../ui/panel.slint";
 }
 
