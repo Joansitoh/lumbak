@@ -6,3 +6,10 @@ export global Panel {
     in property <float> alpha: 1; // its opacity (menus apply it to their own colors)
     in property <length> radius: 14px;
 }
+
+// The bar's hover marks: flat and the bar's whole height (Windows 10's taskbar), else lumbak's
+// soft pills. Rust sets it on the dock's window (bar/dock.rs, `indicator` "line" or the tray's
+// "win10" style).
+export global Bar {
+    in property <bool> flat;
+}

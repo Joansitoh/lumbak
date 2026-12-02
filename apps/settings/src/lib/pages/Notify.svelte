@@ -88,15 +88,23 @@
           ]}
         />
       </Row>
-      <Row label={t("app.notify.from")}>
-        <Segmented
-          bind:value={cfg.notifyFrom}
-          options={[
-            { value: "bar", label: t("app.notify.from.bar") },
-            { value: "edge", label: t("app.notify.from.edge") },
-          ]}
-        />
+      <Row label={t("app.notify.attached")} hint={t("app.notify.attached.hint")}>
+        <Switch bind:checked={cfg.notifyAttached} />
       </Row>
+      <!-- Attached, it always comes in from the side. -->
+      {#if !cfg.notifyAttached}
+        <div transition:slide={{ duration: ms(200) }}>
+          <Row label={t("app.notify.from")}>
+            <Segmented
+              bind:value={cfg.notifyFrom}
+              options={[
+                { value: "bar", label: t("app.notify.from.bar") },
+                { value: "edge", label: t("app.notify.from.edge") },
+              ]}
+            />
+          </Row>
+        </div>
+      {/if}
       <Row label={t("app.notify.calendar")}>
         <Switch bind:checked={cfg.notifyCalendar} />
       </Row>

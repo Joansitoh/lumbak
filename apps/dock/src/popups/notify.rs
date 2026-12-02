@@ -195,8 +195,11 @@ impl Notify {
         ui.set_colors(menu::colors(crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
         ui.set_up(at.up);
         ui.set_left(left);
-        ui.set_from_edge(s.notify_from == "edge");
-        ui.set_pad(PAD);
+        // Attached (Windows 10's Action Center): no margin nor shadow room, in from the screen's side.
+        let (margin, pad) = if s.notify_attached { (0.0, 0.0) } else { (MARGIN, PAD) };
+        ui.set_attached(s.notify_attached);
+        ui.set_from_edge(s.notify_attached || s.notify_from == "edge");
+        ui.set_pad(pad);
         ui.set_heading(t("Notifications", "Notificaciones").into());
         ui.set_clear_label(t("Clear all", "Borrar todo").into());
         ui.set_foot(t("Some buttons and quick replies are only in the Windows panel. Click to open it.", "Algunos botones y las respuestas rápidas solo están en el panel de Windows. Haz clic para abrirlo.").into());
@@ -227,9 +230,9 @@ impl Notify {
         // Against the bar, at the monitor's right (left) edge; as tall as the room up to the far edge.
         let k = at.scale;
         let px = |v: f32| (v * k).round() as i32;
-        let (top, bottom) = if at.up { (at.mon.top + px(MARGIN - PAD), bar.top - px(MARGIN - PAD)) } else { (bar.bottom + px(MARGIN - PAD), at.mon.bottom - px(MARGIN - PAD)) };
-        let size = SIZE { cx: px(W + 2.0 * PAD), cy: bottom - top };
-        let x = if left { at.mon.left + px(MARGIN - PAD) } else { at.mon.right - px(MARGIN - PAD) - size.cx };
+        let (top, bottom) = if at.up { (at.mon.top + px(margin - pad), bar.top - px(margin - pad)) } else { (bar.bottom + px(margin - pad), at.mon.bottom - px(margin - pad)) };
+        let size = SIZE { cx: px(W + 2.0 * pad), cy: bottom - top };
+        let x = if left { at.mon.left + px(margin - pad) } else { at.mon.right - px(margin - pad) - size.cx };
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y: top }, size, k);
         layer.show(true);

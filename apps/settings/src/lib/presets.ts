@@ -32,7 +32,7 @@ export const TEMPLATES: Template[] = [
     id: "win10",
     native: true,
     match: { align: "left", floating: false, indicator: "line", startMenu: "win10" },
-    set: { ...flat, ...modern, showDesktop: true, align: "left", startIcon: "win10", startMenu: "win10", indicator: "line", hoverLabel: false, previews: true, previewDelay: 400, style: "black", glass: { ...STYLES.black.glass } },
+    set: { ...flat, ...modern, trayStyle: "win10", showDesktop: true, align: "left", startIcon: "win10", startMenu: "win10", indicator: "line", hoverLabel: false, previews: true, previewDelay: 400, style: "black", glass: { ...STYLES.black.glass } },
     clock: { show: "both", dateStyle: "numeric", weekday: false, layout: "stack", align: "right", weight: "normal", scale: 1 },
   },
   {
@@ -92,7 +92,7 @@ export const THEMES: Theme[] = [
     id: "win10",
     native: true,
     base: "win10",
-    set: { accent: "#0078d7", notifyPanel: "lumbak", notifyFrom: "edge", notifySide: "right", notifyCalendar: false },
+    set: { accent: "#0078d7", notifyPanel: "lumbak", notifyAttached: true, notifySide: "right", notifyCalendar: false },
   },
   { id: "win11", native: true, base: "win11", set: { accent: "#4cc2ff", previewDelay: 400 } },
   {

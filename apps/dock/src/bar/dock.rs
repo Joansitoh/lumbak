@@ -368,6 +368,7 @@ impl Dock {
         self.ui.set_ind_button(s.indicator == "button");
         self.ui.set_ind_line(s.indicator == "line");
         self.ui.set_tray_shape(crate::tray::shape(&s.tray_hover));
+        self.ui.global::<crate::ui::Bar>().set_flat(s.indicator == "line" || s.tray_style == "win10");
         self.sd_w = if s.show_desktop { SD_W } else { 0.0 };
         self.ui.set_sd_w(self.sd_w);
         self.top = s.position == Position::Top;

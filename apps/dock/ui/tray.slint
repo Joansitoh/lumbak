@@ -7,7 +7,7 @@
 // `active`: the chevron while its panel is open. `label`: text with the icon (the battery's
 // percentage, the volume, the network's name), on it when `inside`, else after it in `label-w`
 // of the slot.
-import { Panel } from "panel.slint";
+import { Panel, Bar } from "panel.slint";
 import { AeroButton } from "aero.slint";
 
 // Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs
@@ -120,15 +120,23 @@ export component TrayRow inherits Rectangle {
     in property <bool> button;
     // Hover shape (setting trayHover): 0 soft, 1 square, 2 circle, 3 none.
     in property <int> shape;
+    // Bar.flat (Windows 10): the hover is a flat box the bar's height (`bar-y` from this row's top).
+    in property <length> bar-y;
+    in property <length> bar-h: 32px;
     height: 32px;
     for s[i] in slots: Rectangle {
         x: s.x;
         width: s.w;
         height: 32px;
-        border-radius: shape == 1 ? 0px : shape == 2 ? min(self.width, self.height) / 2 : 8px;
         opacity: s.ghost ? 0.3 : 1;
-        background: !button && shape != 3 && (i == hot || s.active) ? fg.with-alpha(0.12) : transparent;
         animate x { duration: 180ms; easing: ease-out; }
+        Rectangle {
+            y: Bar.flat ? root.bar-y : 0px;
+            height: Bar.flat ? root.bar-h : parent.height;
+            border-radius: Bar.flat || shape == 1 ? 0px : shape == 2 ? min(self.width, self.height) / 2 : 8px;
+            background: !button && (Bar.flat || shape != 3) && (i == hot || s.active) ? fg.with-alpha(0.12) : transparent;
+            animate background { duration: 83ms; }
+        }
         if button: AeroButton {
             rest: s.active ? 1 : 0;
             hot: i == hot;
@@ -174,6 +182,9 @@ export component TrayPanel inherits Window {
     property <length> step: win7 ? cell : cell + 4px;
     // Windows 7's look: a white panel in a glass window frame, "Customize..." in its footer.
     in property <bool> win7;
+    // Windows 10's look: square, on the bar, cells side by side and flat, no hint line; it rises
+    // a few px as it fades in.
+    in property <bool> win10;
     in property <string> link: "Customize...";
     // Opening / closing, as the Tauri panel's `transition:scale` (0.92 -> 1, fade, 140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
@@ -182,24 +193,24 @@ export component TrayPanel inherits Window {
     property <float> t: open ? 1 : 0;
     animate t { duration: 140ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
     if !win7: Rectangle {
-        property <float> s: 0.92 + 0.08 * t;
+        property <float> s: win10 ? 1 : 0.92 + 0.08 * t;
         width: root.width * s;
         height: root.height * s;
         x: root.width - self.width;
-        y: root.height - self.height;
+        y: root.height - self.height + (win10 ? (1 - t) * 8px : 0px);
         opacity: t;
-        border-radius: Panel.radius;
+        border-radius: win10 ? 0px : Panel.radius;
         background: Panel.bg;
         border-width: 1px;
-        border-color: #ffffff1c;
+        border-color: win10 ? #ffffff14 : #ffffff1c;
         for ic[i] in icons: Rectangle {
             x: pad + Math.mod(i, cols) * step;
             y: pad + Math.floor(i / cols) * step;
             width: cell;
             height: cell;
-            border-radius: shape == 1 ? 0px : shape == 2 ? cell / 2 : 10px;
+            border-radius: win10 || shape == 1 ? 0px : shape == 2 ? cell / 2 : 10px;
             opacity: ic.ghost ? 0.3 : 1;
-            background: i == hot && shape != 3 ? #ffffff1f : transparent;
+            background: i == hot && (win10 || shape != 3) ? #ffffff1f : transparent;
             pimg := Image {
                 source: ic.img;
                 width: min(glyph * ic.aspect, cell - 2px);
@@ -217,7 +228,7 @@ export component TrayPanel inherits Window {
                 text: ic.label;
             }
         }
-        Text {
+        if !win10: Text {
             x: 12px;
             y: parent.height - 24px;
             width: parent.width - 24px;

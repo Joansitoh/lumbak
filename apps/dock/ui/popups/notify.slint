@@ -42,7 +42,7 @@ export component Glyph inherits Rectangle {
     height: 28px;
     opacity: show || on || ta.has-hover ? 1 : 0;
     animate opacity { duration: 120ms; }
-    border-radius: 6px;
+    border-radius: min(6px, Panel.radius);
     background: on ? on-color : (ta.has-hover ? tint.with-alpha(0.12) : transparent);
     animate background { duration: 120ms; }
     Icon {
@@ -64,7 +64,7 @@ export component Pill inherits Rectangle {
     callback clicked;
     height: 28px;
     width: label.preferred-width + 20px;
-    border-radius: 6px;
+    border-radius: min(6px, Panel.radius);
     background: ta.has-hover ? c.hover : c.line;
     animate background { duration: 120ms; }
     label := Text {
@@ -81,11 +81,12 @@ export component Pill inherits Rectangle {
 
 export component Card inherits Rectangle {
     in property <MenuColors> c;
-    border-radius: min(12px, Panel.radius);
+    in property <bool> flat; // the attached panel's: square, no border (the panel draws its edge) nor shadow
+    border-radius: flat ? 0px : min(12px, Panel.radius);
     background: c.bg;
-    border-width: 1px;
+    border-width: flat ? 0px : 1px;
     border-color: c.border;
-    drop-shadow-blur: 12px;
+    drop-shadow-blur: flat ? 0px : 12px;
     drop-shadow-offset-y: 4px;
     drop-shadow-color: #0000004d;
 }
@@ -100,6 +101,8 @@ export component NotifyUi inherits Window {
     in property <bool> shown; // false on the first frame, then true: comes in; false again: goes out
     in property <bool> live; // came in: sizes animate from now on (before, they take their size at once)
     in property <length> pad: 14px; // transparent margin for the shadow
+    // Against the screen's edge, the room's whole height, square (Windows 10's Action Center).
+    in property <bool> attached;
 
     in property <string> heading;
     in property <string> clear-label;
@@ -134,14 +137,14 @@ export component NotifyUi inherits Window {
 
     property <MenuColors> c: colors;
     property <length> w: root.width - 2 * pad;
-    property <length> gap: 12px;
+    property <length> gap: attached ? 1px : 12px; // attached: a line between the cards
     // Calendar card: date line 44, line, month row 40, weekday heads 28, 6 weeks of 40, padding.
     property <length> cell: (w - 24px) / 7;
     property <length> cal-full: 44px + 1px + 8px + 40px + 28px + 6 * 40px + 12px;
     property <length> cal-h: !calendar ? 0px : (collapsed ? 44px : cal-full);
     property <length> room: root.height - 2 * pad - (calendar ? cal-full + gap : 0px);
     property <length> list-h: rows.length == 0 ? 64px : list.preferred-height;
-    property <length> notes-h: min(room, 48px + list-h + 8px);
+    property <length> notes-h: attached ? room : min(room, 48px + list-h + 8px);
     // Where the cards come from: the bar (a short way up / down) or the screen's side (all the way).
     property <length> away-x: !from-edge ? 0px : (left ? -1 : 1) * (w + pad + 16px);
     property <length> away-y: from-edge ? 0px : (up ? 24px : -24px);
@@ -161,12 +164,14 @@ export component NotifyUi inherits Window {
         y: (up ? root.height - pad - self.height : pad) + off-y;
         width: w;
         height: notes-a + (calendar ? gap + cal-a : 0px);
+        background: attached ? c.border : transparent; // shows in the gap between the cards
         opacity: shown ? 1 : 0;
         animate opacity { duration: 200ms; easing: ease-out; }
 
         // The notifications.
         Card {
             c: root.c;
+            flat: root.attached;
             y: 0px;
             width: parent.width;
             height: notes-a;
@@ -237,7 +242,7 @@ export component NotifyUi inherits Window {
                         // A notification's card (behind its text); a heading has none.
                         Rectangle {
                             visible: !r.head;
-                            border-radius: 8px;
+                            border-radius: min(8px, Panel.radius);
                             background: ta.has-hover || close.hot ? c.hover : c.line;
                             animate background { duration: 120ms; }
                         }
@@ -288,7 +293,7 @@ export component NotifyUi inherits Window {
                                 if r.more: Rectangle {
                                     width: 20px;
                                     height: 18px;
-                                    border-radius: 4px;
+                                    border-radius: min(4px, Panel.radius);
                                     background: chev.has-hover ? c.fg.with-alpha(0.12) : transparent;
                                     animate background { duration: 120ms; }
                                     Icon {
@@ -325,7 +330,7 @@ export component NotifyUi inherits Window {
                             }
                             if r.ratio > 0 && !r.folded: Rectangle {
                                 height: self.width * r.ratio;
-                                border-radius: 6px;
+                                border-radius: min(6px, Panel.radius);
                                 clip: true;
                                 Image {
                                     width: parent.width;
@@ -397,6 +402,7 @@ export component NotifyUi inherits Window {
         // The calendar.
         if calendar: Card {
             c: root.c;
+            flat: root.attached;
             y: notes-a + gap;
             width: parent.width;
             height: cal-a;
@@ -494,6 +500,12 @@ export component NotifyUi inherits Window {
                 }
             }
         }
+        // Attached: its one edge, on the screen's side away from the edge it's against.
+        if attached: Rectangle {
+            x: left ? parent.width - 1px : 0px;
+            width: 1px;
+            background: c.border;
+        }
     }
 
     // A heading's "…" menu, over everything; a click anywhere else closes it.
@@ -511,7 +523,7 @@ export component NotifyUi inherits Window {
             y: 4px + k * 36px;
             width: parent.width - 8px;
             height: 36px;
-            border-radius: 6px;
+            border-radius: min(6px, Panel.radius);
             background: mta.has-hover ? c.hover : transparent;
             animate background { duration: 120ms; }
             Icon {

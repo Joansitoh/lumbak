@@ -42,7 +42,7 @@
 </script>
 
 {#snippet tray()}
-  <span class="tray" class:w7={s.trayStyle === "win7"}>
+  <span class="tray" class:w7={s.trayStyle === "win7"} class:w10={s.trayStyle === "win10"}>
     <span class="ticons">
       <span class="chev">
         <svg viewBox="0 0 10 6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
@@ -428,10 +428,12 @@
     height: 9px;
     border-radius: 2px;
   }
-  .w7 .ticons {
+  .w7 .ticons,
+  .w10 .ticons {
     gap: 4px;
   }
-  .w7 .ticons > i {
+  .w7 .ticons > i,
+  .w10 .ticons > i {
     width: 7px;
     height: 7px;
     border-radius: 1px;
@@ -481,6 +483,21 @@
     width: 6px;
     height: 6px;
     border-radius: 1px;
+  }
+  /* Windows 10's: square and flat, on the bar. */
+  .w10 .tpanel {
+    bottom: 14px;
+    padding: 0;
+    border-radius: 0;
+    background: #2b2b2bf2;
+    border-color: #ffffff14;
+  }
+  .w10 .tpanel b {
+    gap: 0;
+  }
+  .w10 .tpanel i {
+    margin: 3px;
+    border-radius: 0;
   }
   .w7 .tpanel u {
     display: block;

@@ -106,8 +106,8 @@
     look: "#look.style style.glass style.clear style.frosted style.midnight style.black style.white look.accent look.tint knob.tintAlpha knob.blur knob.sat knob.glow knob.edge #look.panels look.panelOpacity",
     dock: "#tpl.title tpl.win7 tpl.win10 tpl.win11 tpl.dock tpl.bar tpl.grid tpl.minimal #dock.layout dock.position dock.indicator dock.showDesktop dock.iconSize dock.radius #dock.bubbles dock.splitStart dock.splitTray #dock.hover dock.magnify dock.magnifyScale dock.hoverStyle dock.hoverLabel dock.previews dock.peek dock.previewDelay #dock.menu dock.menuEndTask dock.menuProperties #dock.monitors dock.showOn dock.perMonitor",
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",
-    tray: "#tray.style tray.style.modern tray.style.win7",
-    notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.side notify.from notify.calendar",
+    tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win10",
+    notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.side notify.attached notify.from notify.calendar",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.sec.dock widgets.sec.tray",
     general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.reset general.quit",
   };

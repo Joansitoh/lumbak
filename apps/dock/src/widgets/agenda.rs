@@ -396,7 +396,7 @@ fn icon_size(own: f32, s: &Settings) -> f32 {
         own
     } else if s.tray_icon_size > 0.0 {
         s.tray_icon_size
-    } else if s.tray_style == "win7" {
+    } else if s.tray_style == "win7" || s.tray_style == "win10" {
         16.0
     } else {
         18.0

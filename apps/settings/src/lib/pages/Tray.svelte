@@ -9,9 +9,10 @@
   import Card from "./Card.svelte";
   import Icon from "./Icon.svelte";
   import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, hasPanel, type TrayIconDef } from "./TrayIconEditor.svelte";
-  import { cfg, focus } from "./state.svelte";
+  import { cfg, focus, ms } from "./state.svelte";
+  import { slide } from "svelte/transition";
 
-  const STYLES = ["modern", "win7"] as const;
+  const STYLES = ["modern", "win7", "win10"] as const;
   const px = (v: number) => (v === 0 ? t("app.tray.iconSize.auto") : `${v} px`);
   const cols = (v: number) => (v === 0 ? t("app.tray.cols.auto") : String(v));
 
@@ -79,12 +80,17 @@
     <Row label={t("app.tray.cols")}>
       <Slider bind:value={cfg.trayCols} min={0} max={8} format={cols} />
     </Row>
-    <Row label={t("app.tray.hover")}>
-      <Segmented
-        bind:value={cfg.trayHover}
-        options={(["soft", "square", "circle", "none"] as const).map((v) => ({ value: v, label: t(`app.tray.hover.${v}`) }))}
-      />
-    </Row>
+    <!-- Windows 7's buttons and Windows 10's flat boxes have their own hover. -->
+    {#if cfg.trayStyle !== "win10" && cfg.indicator !== "line" && cfg.hoverStyle !== "button"}
+      <div transition:slide={{ duration: ms(200) }}>
+        <Row label={t("app.tray.hover")}>
+          <Segmented
+            bind:value={cfg.trayHover}
+            options={(["soft", "square", "circle", "none"] as const).map((v) => ({ value: v, label: t(`app.tray.hover.${v}`) }))}
+          />
+        </Row>
+      </div>
+    {/if}
     <Row label={t("app.tray.movable")} hint={t("app.tray.movable.hint")}>
       <Switch bind:checked={cfg.trayMovable} />
     </Row>
@@ -155,6 +161,22 @@
   .win7 i {
     border-radius: 1px;
     background: #4a7fc0;
+  }
+  /* Windows 10's: square, flat, on the bar. */
+  .win10 b {
+    bottom: 9px;
+    gap: 0;
+    padding: 0;
+    border-radius: 0;
+    background: #2b2b2bf2;
+    border: 1px solid #ffffff14;
+  }
+  .win10 i {
+    margin: 3px;
+    border-radius: 0;
+  }
+  .win10 em {
+    background: #101010;
   }
   .note {
     margin: 0;

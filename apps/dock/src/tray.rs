@@ -76,18 +76,27 @@ struct Look {
     /// Below the grid: lumbak's tip line, Windows 7's "Customize..." footer and frame.
     foot: f32,
     win7: bool,
+    /// Windows 10's: flat cells, the panel square and sitting on the bar (tray.slint `win10`).
+    win10: bool,
 }
 
 impl Look {
     // lumbak's own sizes.
-    const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false };
+    const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false, win10: false };
     // Windows 7's, measured on its screenshots: 16 px icons every 24 px, the chevron's button 20
     // wide; the panel: a 6 px glass frame, 3 columns of 32 px cells 8 px in, a 42 px footer.
     // ponytail: 3 columns always; Windows 7 widens the grid past some count (unmeasured).
-    const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true };
+    const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true, win10: false };
+    // Windows 10's at 100 %: 16 px icons every 24 px; the overflow panel 40 px cells, side by side,
+    // no padding nor footer (its tooltips are windows of their own, as everywhere).
+    const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 40.0, cell_gap: 0.0, pad: 0.0, foot: 0.0, win7: false, win10: true };
 
     fn of(style: &str) -> Look {
-        if style == "win7" { Look::WIN7 } else { Look::MODERN }
+        match style {
+            "win7" => Look::WIN7,
+            "win10" => Look::WIN10,
+            _ => Look::MODERN,
+        }
     }
 
     /// The style's sizes, then the user's own icon size and columns over them.
@@ -98,7 +107,7 @@ impl Look {
             l.pin_icon = z;
             l.panel_icon = z;
             l.pin_w = l.pin_w.max(z + 8.0);
-            l.cell = l.cell.max(z + if l.win7 { 4.0 } else { 14.0 });
+            l.cell = l.cell.max(z + if l.win7 { 4.0 } else if l.win10 { 24.0 } else { 14.0 });
         }
         if s.tray_cols > 0 {
             l.cols = (s.tray_cols as usize).clamp(1, 8);
@@ -1458,6 +1467,7 @@ impl Tray {
         ui.set_icons(model.clone().into());
         ui.set_tip(DEFAULT_TIP.into());
         ui.set_win7(self.look.win7);
+        ui.set_win10(self.look.win10);
         ui.set_link(self.link.into());
         ui.set_cols(self.look.cols as i32);
         ui.set_glyph(self.look.panel_icon);
@@ -1550,7 +1560,8 @@ impl Tray {
         let size = SIZE { cx: (w * k).round() as i32, cy: (h * k).round() as i32 };
         let edge = (8.0 * k) as i32; // the panel's right edge overhangs the chevron by 8 px
         let x = (p.right + edge - size.cx).clamp(ctx.mon.left + edge, (ctx.mon.right - size.cx - edge).max(ctx.mon.left));
-        let gap = (PANEL_GAP * k).round() as i32;
+        // Windows 10's sits on the bar.
+        let gap = if self.look.win10 { 0 } else { (PANEL_GAP * k).round() as i32 };
         let y = if ctx.top { ctx.bar.bottom + gap } else { ctx.bar.top - size.cy - gap };
         p.layer.place(POINT { x, y }, size, k);
         p.rect = RECT { left: x, top: y, right: x + size.cx, bottom: y + size.cy };

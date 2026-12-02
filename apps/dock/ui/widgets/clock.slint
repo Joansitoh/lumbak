@@ -13,6 +13,7 @@
 //              zones shown, day progress 0..1, title shown (0/1)]
 import { WData } from "card.slint";
 import { AeroButton } from "../aero.slint";
+import { Bar } from "../panel.slint";
 
 export component ClockView inherits Rectangle {
     in property <WData> d;
@@ -42,11 +43,12 @@ export component ClockView inherits Rectangle {
     property <length> main-y: (root.height - (two ? lt + ld : lt)) / 2;
     property <length> sec-y: (root.height - lt - ld) / 2;
     property <length> sec-x: pad + main-w + 12px;
-    // The pill, inset from the bar's edges so the hover doesn't touch them.
+    // The pill, inset from the bar's edges so the hover doesn't touch them (Windows 10: flat, the
+    // bar's whole height).
     if !button: Rectangle {
-        y: 6px;
-        height: root.height - 12px;
-        border-radius: 10px;
+        y: Bar.flat ? 0px : 6px;
+        height: root.height - (Bar.flat ? 0px : 12px);
+        border-radius: Bar.flat ? 0px : 10px;
         background: hot && d.n[8] > 0 ? fg.with-alpha(0.12) : fg.with-alpha(0);
         animate background { duration: 150ms; }
     }

@@ -34,8 +34,9 @@ export type Settings = {
   showDesktop: boolean; // a "show desktop" strip at the screen's right end
   menuEndTask: boolean; // app menu: "End task"
   menuProperties: boolean; // app menu: "Properties"
-  /** Notification area: lumbak's look, or Windows 7's (its sizes and white panel). */
-  trayStyle: "modern" | "win7";
+  /** Notification area: lumbak's look, Windows 7's (its sizes and white panel) or Windows 10's
+   *  (flat, the panel on the bar). */
+  trayStyle: "modern" | "win7" | "win10";
   /** Tray icons' size in px (bar and menu), 0: the style's own. */
   trayIconSize: number;
   /** Columns of the hidden-icons menu, 0: the style's own. */
@@ -66,6 +67,8 @@ export type Settings = {
   notifySide: "right" | "left";
   /** lumbak's panel comes in from the bar or from the screen's side. */
   notifyFrom: "bar" | "edge";
+  /** lumbak's panel against the screen's edge, its whole height, square (Windows 10's Action Center). */
+  notifyAttached: boolean;
   /** Who shows a notification as it arrives: Windows' banners or lumbak's (Windows' go off meanwhile). */
   notifyBanners: "windows" | "lumbak";
   /** The screen corner lumbak's banners come up in. */
@@ -175,6 +178,7 @@ export const DEFAULTS: Settings = {
   notifyCalendar: true,
   notifySide: "right",
   notifyFrom: "bar",
+  notifyAttached: false,
   notifyBanners: "windows",
   notifyCorner: "bottom-right",
   notifySound: "",

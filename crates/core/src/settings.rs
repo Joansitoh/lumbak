@@ -192,7 +192,8 @@ pub struct Settings {
     /// App tile menu: "End task" / "Properties" rows.
     pub menu_end_task: bool,
     pub menu_properties: bool,
-    /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel).
+    /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel) | "win10"
+    /// (Windows 10's: flat, its overflow panel on the bar).
     pub tray_style: String,
     /// Tray icons' size in px (bar and menu), 0: the style's own.
     pub tray_icon_size: f32,
@@ -232,6 +233,9 @@ pub struct Settings {
     pub notify_side: String,
     /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
     pub notify_from: String,
+    /// lumbak's panel against the screen's edge, the room's whole height, square (Windows 10's
+    /// Action Center); else a floating card.
+    pub notify_attached: bool,
     /// Who shows a notification as it arrives: "windows" (its banners) | "lumbak" (lumbak's,
     /// popups/banners.rs; Windows' are turned off per app meanwhile).
     pub notify_banners: String,
@@ -297,6 +301,7 @@ impl Default for Settings {
             notify_calendar: true,
             notify_side: "right".into(),
             notify_from: "bar".into(),
+            notify_attached: false,
             notify_banners: "windows".into(),
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),
