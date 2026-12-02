@@ -227,7 +227,9 @@ export component NotifyUi inherits Window {
     property <length> cal-full: 44px + 1px + 8px + 40px + 28px + 6 * 40px + 12px;
     property <length> foot7: win7 ? 41px : 0px; // Windows 7's footer
     property <length> cal-h: !calendar ? 0px : (collapsed && !win7 ? 44px : cal-full) + foot7;
-    property <length> room: root.height - 2 * pad - (calendar ? cal-full + gap : 0px);
+    // What the notifications may take: the window but the calendar as it is (folded, it gives them
+    // the room it frees).
+    property <length> room: root.height - 2 * pad - (calendar ? cal-h + gap : 0px);
     property <length> list-h: rows.length == 0 ? 64px : list.preferred-height;
     property <length> notes-h: win7 ? 0px : attached ? room : min(room, 48px + list-h + 8px);
     // Where the cards come from: the bar (a short way up / down) or the screen's side (all the way).

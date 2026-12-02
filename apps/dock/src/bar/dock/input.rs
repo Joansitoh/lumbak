@@ -36,13 +36,11 @@ impl Dock {
         }
     }
 
-    /// Logical y is beyond the bar's hover zone with nothing rising out of it (no magnifier) and
-    /// no drag holding the pointer.
+    /// Logical y is off the bar with nothing rising out of it (no magnifier) and no drag holding
+    /// the pointer. Right at its edge, like Windows' taskbar: a margin past it kept a tile hovered
+    /// with the pointer already above the bar.
     pub(super) fn off_bar(&self, y: f32) -> bool {
-        self.max_scale <= 1.0
-            && self.ts.drag.is_none()
-            && !self.tray_grab
-            && if self.top { y >= self.bar_y + self.bar_h + EDGE_GAP } else { y < self.bar_y - EDGE_GAP }
+        self.max_scale <= 1.0 && self.ts.drag.is_none() && !self.tray_grab && if self.top { y >= self.bar_y + self.bar_h } else { y < self.bar_y }
     }
 
     /// Is logical (x, y) on the tray row (or is a drag from it in progress)?

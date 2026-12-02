@@ -113,9 +113,10 @@ export component DockUi inherits Window {
     Rectangle {
         x: hit-x - 40px;
         width: hit-w + 80px;
-        // Without the magnifier nothing rises out of the bar: the label above stays outside.
-        y: top ? 0 : (hover && magnify ? 0 : bar-y - 10px);
-        height: top ? (hover && magnify ? root.height : bar-y + bar-h + 10px) : root.height - self.y;
+        // Without the magnifier nothing rises out of the bar: the hover ends at its edge (input.rs
+        // `off_bar`) and the label above stays outside; with it, 10 px of approach.
+        y: top ? 0 : (hover && magnify ? 0 : bar-y - (magnify ? 10px : 0px));
+        height: top ? (hover && magnify ? root.height : bar-y + bar-h + (magnify ? 10px : 0px)) : root.height - self.y;
         background: #00000001;
     }
     // Glass bubbles.
