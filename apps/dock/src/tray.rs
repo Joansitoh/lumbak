@@ -87,9 +87,9 @@ impl Look {
     // wide; the panel: a 6 px glass frame, 3 columns of 32 px cells 8 px in, a 42 px footer.
     // ponytail: 3 columns always; Windows 7 widens the grid past some count (unmeasured).
     const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true, win10: false };
-    // Windows 10's at 100 %: 16 px icons every 24 px; the overflow panel 40 px cells, side by side,
-    // no padding nor footer (its tooltips are windows of their own, as everywhere).
-    const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 40.0, cell_gap: 0.0, pad: 0.0, foot: 0.0, win7: false, win10: true };
+    // Windows 10's at 100 %: 16 px icons every 24 px; the overflow panel 32 px cells side by side,
+    // 4 px in from its edge, no footer (its tooltips are windows of their own, as everywhere).
+    const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 32.0, cell_gap: 0.0, pad: 4.0, foot: 4.0, win7: false, win10: true };
 
     fn of(style: &str) -> Look {
         match style {
@@ -107,7 +107,7 @@ impl Look {
             l.pin_icon = z;
             l.panel_icon = z;
             l.pin_w = l.pin_w.max(z + 8.0);
-            l.cell = l.cell.max(z + if l.win7 { 4.0 } else if l.win10 { 24.0 } else { 14.0 });
+            l.cell = l.cell.max(z + if l.win7 { 4.0 } else if l.win10 { 16.0 } else { 14.0 });
         }
         if s.tray_cols > 0 {
             l.cols = (s.tray_cols as usize).clamp(1, 8);
@@ -1412,12 +1412,7 @@ impl Tray {
             _ if self.qs_open => {
                 // A second click closes Windows' panel instead of opening it again (usually the press
                 // already closed it; if not, Escape does).
-                if quick_settings_open() {
-                    unsafe {
-                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-                    }
-                }
+                close_quick_settings();
             }
             _ => open(s.flyout()),
         }
@@ -1589,6 +1584,17 @@ fn quick_settings_open() -> bool {
         let mut cloaked = 0u32;
         _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as _, 4);
         IsWindowVisible(h).as_bool() && cloaked == 0
+    }
+}
+
+/// Close Windows' Quick Settings if it's on screen (Escape: it has the focus while open). For
+/// lumbak's own panels opening over it (notify.rs).
+pub fn close_quick_settings() {
+    if quick_settings_open() {
+        unsafe {
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
     }
 }
 

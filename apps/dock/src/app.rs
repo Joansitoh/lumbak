@@ -615,6 +615,10 @@ fn icon_px(s: &Settings, scale: f32) -> i32 {
 pub fn run(mut app: App) {
     let sleeper = Sleeper::new();
     loop {
+        // Slint's clock to now before the input: after a still moment it's still the last frame's,
+        // and an animation that input starts (a wheel notch scrolling a list, a click expanding)
+        // would start that far back and be over by the next frame: a jump instead of a glide.
+        slint::platform::update_timers_and_animations();
         let mut msg = MSG::default();
         while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
             if msg.message == WM_QUIT {

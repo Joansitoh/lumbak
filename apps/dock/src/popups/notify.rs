@@ -205,6 +205,8 @@ impl Notify {
 
     fn show(&mut self, apps: &mut Apps, bar: RECT, at: &menu::At, s: &Settings) {
         self.close();
+        // A quick action may have opened Windows' Quick Settings: it goes, or the two overlap.
+        crate::tray::close_quick_settings();
         self.dying = None;
         fetch(None);
         let (ui, win) = platform::create(|| NotifyUi::new().unwrap());
@@ -331,6 +333,7 @@ impl Notify {
                 let max = o.ui.get_max_scroll();
                 o.scroll = (o.scroll - d as f32 * NOTCH / 120.0).clamp(0.0, max.max(0.0));
                 o.ui.set_scroll(o.scroll);
+                o.layer.render(); // starts it: from then on `animating` keeps the frames coming
             }
             // Escape closes the "…" menu first.
             Msg::Key(k) if k == VK_ESCAPE.0 as u32 => {
