@@ -392,7 +392,7 @@ fn picture_path() -> Option<String> {
 /// Any image WIC reads, scaled to `size`x`size` RGBA.
 fn decode(path: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
     use windows::Win32::Graphics::Imaging::{
-        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICImagingFactory, WICBitmapDitherTypeNone,
+        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICImagingFactory, WICBitmapDitherTypeNone,
         WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
     };
     unsafe {
@@ -400,11 +400,13 @@ fn decode(path: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
         let dec = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).ok()?;
         let conv = f.CreateFormatConverter().ok()?;
-        conv.Initialize(&dec.GetFrame(0).ok()?, &GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
+        conv.Initialize(&dec.GetFrame(0).ok()?, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
         let scaled = f.CreateBitmapScaler().ok()?;
         scaled.Initialize(&conv, size, size, WICBitmapInterpolationModeFant).ok()?;
         let mut px = vec![0u8; (size * size * 4) as usize];
         scaled.CopyPixels(std::ptr::null(), size * 4, &mut px).ok()?;
+        // WIC's scaler swaps red and blue on 32bppRGBA: decode as BGRA, swap here (as notifications.rs).
+        px.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
         Some((size, size, px))
     }
 }
