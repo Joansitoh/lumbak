@@ -64,11 +64,6 @@ pub const LOGO: u32 = 40;
 /// An app's logo from its notification's `AppDisplayInfo`, decoded with WIC.
 fn logo(info: &windows::ApplicationModel::AppInfo) -> Option<(u32, u32, Vec<u8>)> {
     use windows::Storage::Streams::DataReader;
-    use windows::Win32::Graphics::Imaging::{
-        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
-        WICDecodeMetadataCacheOnDemand,
-    };
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
     let r = info.DisplayInfo().ok()?.GetLogo(windows::Foundation::Size { Width: LOGO as f32, Height: LOGO as f32 }).ok()?;
     let st = r.OpenReadAsync().ok()?.join().ok()?;
     let n = st.Size().ok()? as u32;
@@ -76,10 +71,42 @@ fn logo(info: &windows::ApplicationModel::AppInfo) -> Option<(u32, u32, Vec<u8>)
     rd.LoadAsync(n).ok()?.join().ok()?;
     let mut bytes = vec![0u8; n as usize];
     rd.ReadBytes(&mut bytes).ok()?;
+    decode_logo(&bytes)
+}
+
+/// The logo of an app its `AppDisplayInfo` has none for: the picture its AppUserModelID's
+/// registration names (HKCU\Software\Classes\AppUserModelId\<aumid>, `IconUri`). Windows writes
+/// one for each tray icon whose balloons it turns into notifications (`NotifyIconGeneratedAumid_…`,
+/// the app's own icon) and apps without a package register their own there.
+fn registered_logo(aumid: &str) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+    if aumid.is_empty() {
+        return None;
+    }
+    let key = HSTRING::from(format!(r"Software\Classes\AppUserModelId\{aumid}"));
+    let mut buf = [0u16; 1024];
+    let mut n = (buf.len() * 2) as u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, w!("IconUri"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut n)) }.ok().ok()?;
+    let len = (n as usize / 2).saturating_sub(1);
+    let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+    // A file on this PC only (not a web address), and no bigger than a logo can be.
+    if !path.is_absolute() || std::fs::metadata(&path).ok()?.len() > 4 << 20 {
+        return None;
+    }
+    decode_logo(&std::fs::read(&path).ok()?)
+}
+
+/// A logo picture's bytes (PNG, ICO...), RGBA at `LOGO` px square.
+fn decode_logo(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
+        WICDecodeMetadataCacheOnDemand,
+    };
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
         let s = f.CreateStream().ok()?;
-        s.InitializeFromMemory(&bytes).ok()?;
+        s.InitializeFromMemory(bytes).ok()?;
         let dec = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).ok()?;
         let conv = f.CreateFormatConverter().ok()?;
         conv.Initialize(&dec.GetFrame(0).ok()?, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
@@ -116,7 +143,7 @@ pub fn list() -> Option<Vec<Note>> {
         let aumid = info.as_ref().and_then(|a| a.AppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default();
         let cached = LOGOS.lock().unwrap().iter().find(|l| l.0 == aumid).map(|l| l.1.clone());
         let logo = cached.unwrap_or_else(|| {
-            let l = info.as_ref().and_then(logo).map(std::sync::Arc::new);
+            let l = info.as_ref().and_then(logo).or_else(|| registered_logo(&aumid)).map(std::sync::Arc::new);
             LOGOS.lock().unwrap().push((aumid.clone(), l.clone()));
             l
         });

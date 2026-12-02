@@ -164,9 +164,19 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             if nid.flags & NIF_MESSAGE != 0 {
                 i.callback = nid.callback;
             }
-            if nid.flags & NIF_ICON != 0 && handle(nid.hicon) != i.hicon {
+            if nid.flags & NIF_ICON != 0 {
+                // Read every time, not only for a new handle: an app that destroys its icon and
+                // makes the next one can get the same handle back (the old picture stayed). The
+                // same pixels keep the old ones: nothing to redraw.
                 i.hicon = handle(nid.hicon);
-                i.rgba = icon_rgba(HICON(i.hicon as _));
+                match icon_rgba(HICON(i.hicon as _)) {
+                    Some(new) if i.rgba.as_ref().is_some_and(|o| o.w == new.w && o.h == new.h && o.px == new.px) => {}
+                    Some(new) => i.rgba = Some(new),
+                    // Unreadable (gone by the time we read it, or none): the last picture stays
+                    // rather than the icon vanishing from the dock; `visible` tries again while
+                    // it has none.
+                    None => {}
+                }
             }
             if nid.flags & NIF_TIP != 0 {
                 let n = nid.tip.iter().position(|&c| c == 0).unwrap_or(nid.tip.len());
@@ -373,6 +383,10 @@ pub(crate) fn icon_rgba(icon: HICON) -> Option<Rgba> {
 /// Live, visible icons: drops the ones whose app died without NIM_DELETE.
 fn visible(icons: &mut Vec<Icon>) -> impl Iterator<Item = &mut Icon> {
     icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as _))).as_bool() });
+    // One whose picture couldn't be read when it came: read again (cheap, and only for those).
+    for i in icons.iter_mut().filter(|i| i.rgba.is_none() && i.hicon != 0) {
+        i.rgba = icon_rgba(HICON(i.hicon as _));
+    }
     icons.iter_mut().filter(|i| !i.hidden && i.rgba.is_some())
 }
 

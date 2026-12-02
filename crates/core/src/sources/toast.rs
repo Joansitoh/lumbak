@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex, OnceLock};
-use windows::Data::Xml::Dom::{XmlDocument, XmlElement};
+use windows::Data::Xml::Dom::{XmlDocument, XmlElement, XmlNodeList};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::core::{HSTRING, Interface, s, w};
 
@@ -161,11 +161,7 @@ fn payloads(ids: &[u32]) -> HashMap<u32, String> {
 fn parse(xml: &str, aumid: &str) -> Option<Extra> {
     let doc = XmlDocument::new().ok()?;
     doc.LoadXml(&HSTRING::from(xml)).ok()?;
-    let attr = |e: &XmlElement, n: &str| e.GetAttribute(&HSTRING::from(n)).map(|v| v.to_string()).unwrap_or_default();
-    let els = |tag: &str| -> Vec<XmlElement> {
-        let Ok(l) = doc.GetElementsByTagName(&HSTRING::from(tag)) else { return Vec::new() };
-        (0..l.Length().unwrap_or(0)).filter_map(|i| l.Item(i).ok()?.cast::<XmlElement>().ok()).collect()
-    };
+    let els = |tag: &str| elements(doc.GetElementsByTagName(&HSTRING::from(tag)));
     let mut e = Extra::default();
     if let Some(t) = els("toast").first() {
         let l = attr(t, "launch");
@@ -173,10 +169,7 @@ fn parse(xml: &str, aumid: &str) -> Option<Extra> {
             e.launch = Some(l);
         }
     }
-    // The hero picture, else the first inline one (not the app logo override).
-    let imgs = els("image");
-    let pic = imgs.iter().find(|i| attr(i, "placement") == "hero").or_else(|| imgs.iter().find(|i| attr(i, "placement").is_empty()));
-    e.pic = pic.and_then(|i| local(&attr(i, "src"), aumid)).and_then(|p| decode(&p)).map(Arc::new);
+    e.pic = pic_src(&doc).and_then(|s| local(&s, aumid)).and_then(|p| decode(&p)).map(Arc::new);
     // Buttons, not its context menu's items.
     for a in els("action") {
         let (label, link) = (attr(&a, "content"), attr(&a, "arguments"));
@@ -185,6 +178,27 @@ fn parse(xml: &str, aumid: &str) -> Option<Extra> {
         }
     }
     Some(e)
+}
+
+fn attr(e: &XmlElement, n: &str) -> String {
+    e.GetAttribute(&HSTRING::from(n)).map(|v| v.to_string()).unwrap_or_default()
+}
+
+/// A `GetElementsByTagName`'s elements.
+fn elements(l: windows::core::Result<XmlNodeList>) -> Vec<XmlElement> {
+    let Ok(l) = l else { return Vec::new() };
+    (0..l.Length().unwrap_or(0)).filter_map(|i| l.Item(i).ok()?.cast::<XmlElement>().ok()).collect()
+}
+
+/// The source of the toast's picture: its hero, else its first inline one (not the app logo
+/// override). Only a `ToastGeneric` binding has them: in the older templates
+/// (`ToastImageAndText02`..., which Windows uses for tray icons' balloons) the image is the
+/// toast's logo, drawn small at its side, never the card-wide picture.
+fn pic_src(doc: &XmlDocument) -> Option<String> {
+    let bindings = elements(doc.GetElementsByTagName(&HSTRING::from("binding")));
+    let imgs: Vec<XmlElement> = bindings.iter().filter(|b| attr(b, "template") == "ToastGeneric").flat_map(|b| elements(b.GetElementsByTagName(&HSTRING::from("image")))).collect();
+    let pic = imgs.iter().find(|i| attr(i, "placement") == "hero").or_else(|| imgs.iter().find(|i| attr(i, "placement").is_empty()))?;
+    Some(attr(pic, "src")).filter(|s| !s.is_empty())
 }
 
 /// A picture's file on this PC: `file:` URLs and plain paths, an app's `ms-appdata:` folders.
@@ -291,6 +305,22 @@ mod tests {
         assert_eq!(e.buttons, vec![("Mark".to_string(), "ms-screensketch:edit?x".to_string())]);
         assert!(e.pic.is_none()); // the logo override isn't the picture (and the file is missing)
         assert!(parse("<not xml", "").is_none());
+    }
+
+    #[test]
+    fn picture() {
+        let src = |x: &str| {
+            let doc = XmlDocument::new().unwrap();
+            doc.LoadXml(&HSTRING::from(x)).unwrap();
+            pic_src(&doc)
+        };
+        // A tray icon's balloon, as Windows turns it into a toast: its image is the logo.
+        let balloon = r#"<toast><visual><binding template="ToastImageAndText02"><image id="1" src="file:///C:/t/b.png"/><text id="1">VPN</text><text id="2">Connected</text></binding></visual></toast>"#;
+        assert_eq!(src(balloon), None);
+        let generic = |imgs: &str| format!(r#"<toast><visual><binding template="ToastGeneric">{imgs}<text>T</text></binding></visual></toast>"#);
+        assert_eq!(src(generic(r#"<image placement="appLogoOverride" src="l.png"/><image src="i.png"/><image placement="hero" src="h.png"/>"#).as_str()).as_deref(), Some("h.png"));
+        assert_eq!(src(generic(r#"<image placement="appLogoOverride" src="l.png"/><image src="i.png"/>"#).as_str()).as_deref(), Some("i.png"));
+        assert_eq!(src(generic(r#"<image placement="appLogoOverride" src="l.png"/>"#).as_str()), None);
     }
 }
 
