@@ -189,6 +189,12 @@ pub fn sound_list() -> Vec<String> {
     v
 }
 
+/// A notification from lumbak, to see the banners (Settings' "Send a test notification").
+#[tauri::command]
+pub fn notify_test(title: String, body: String) -> Result<(), String> {
+    lumbak_core::sources::notifications::test(&title, &body).map_err(|e| e.to_string())
+}
+
 /// Plays a sound once (the setting's preview): a file (%WINDIR% allowed), or "" for Windows' own
 /// choice (what was set before lumbak changed it).
 #[tauri::command]

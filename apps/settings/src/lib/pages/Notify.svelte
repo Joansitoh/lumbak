@@ -3,7 +3,7 @@
   // (the dock's popups/notify.rs); and who shows a notification as it arrives: Windows' banners or
   // lumbak's (popups/banners.rs). Cards like the Start menu's (Start.svelte).
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Select, Switch } from "$lib/components";
+  import { Button, Group, Row, Segmented, Select, Switch } from "$lib/components";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
   import { slide } from "svelte/transition";
@@ -13,7 +13,7 @@
 
   const PANELS = ["windows", "lumbak"] as const;
   // The panel: Windows' own, or lumbak's in its own look, Windows 7's or Windows 10's (`notifyStyle`).
-  const LOOKS = ["windows", "lumbak", "win7", "win10"] as const;
+  const LOOKS = ["windows", "win7", "win10", "lumbak"] as const; // Windows' own first, its older looks, then lumbak's
   type Look = (typeof LOOKS)[number];
   const look = $derived<Look>(cfg.notifyPanel === "windows" ? "windows" : cfg.notifyStyle === "modern" ? "lumbak" : cfg.notifyStyle);
   function setLook(v: Look) {
@@ -22,7 +22,7 @@
   }
   const hint = { windows: "app.notify.panel.hintWindows", lumbak: "app.notify.panel.hintLumbak", win7: "app.notify.panel.hintWin7", win10: "app.notify.panel.hintWin10" } as const;
   // The banners: Windows' own, or lumbak's in its own look or Windows 7's balloons (`notifyBannerStyle`).
-  const BANNERS = ["windows", "lumbak", "win7"] as const;
+  const BANNERS = ["windows", "win7", "lumbak"] as const;
   type BLook = (typeof BANNERS)[number];
   const blook = $derived<BLook>(cfg.notifyBanners === "windows" ? "windows" : cfg.notifyBannerStyle === "win7" ? "win7" : "lumbak");
   function setBLook(v: BLook) {
@@ -81,6 +81,13 @@
       bad = true;
     }
   }
+  // A notification from lumbak: whoever shows banners shows it (Windows', lumbak's, its balloons).
+  let testBad = $state(false);
+  const sendTest = () =>
+    invoke("notify_test", { title: t("app.notify.test.title"), body: t("app.notify.test.body") }).then(
+      () => (testBad = false),
+      () => (testBad = true),
+    );
   const play = () => cfg.notifySound !== "none" && invoke("sound_play", { file: cfg.notifySound }).catch(() => {});
 </script>
 
@@ -160,6 +167,9 @@
       </Row>
     </div>
   {/if}
+  <Row label={t("app.notify.test")} hint={testBad ? t("app.notify.test.bad") : undefined} warn={testBad}>
+    <Button onclick={sendTest}>{t("app.notify.test.send")}</Button>
+  </Row>
   <Row label={t("app.notify.sound")} hint={bad ? t("app.notify.sound.bad") : t("app.notify.sound.hint")} warn={bad}>
     <span class="sound">
       <button class="play" title={t("app.notify.sound.play")} aria-label={t("app.notify.sound.play")} disabled={cfg.notifySound === "none"} onclick={play}>

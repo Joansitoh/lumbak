@@ -118,6 +118,7 @@ pub fn run() {
             adapter::sound_add,
             adapter::sound_list,
             adapter::sound_play,
+            adapter::notify_test,
             backup::config_export,
             backup::config_import,
             backup::profiles_list,

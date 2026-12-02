@@ -307,6 +307,17 @@ pub fn set_sound(file: Option<&str>) {
 const SOUND: PCWSTR = w!(r"AppEvents\Schemes\Apps\.Default\Notification.Default\.Current");
 
 /// Plays a sound file once (a preview), over whatever plays.
+/// Post a notification from lumbak (its Start shortcut's AppUserModelID, set by the installer), so
+/// whoever shows banners (Windows or lumbak) shows it: Settings' "Send a test notification".
+pub fn test(title: &str, body: &str) -> windows::core::Result<()> {
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let xml = XmlDocument::new()?;
+    xml.LoadXml(&HSTRING::from(format!(r#"<toast><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#, esc(title), esc(body))))?;
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from("xyz.lumbak.app"))?.Show(&ToastNotification::CreateToastNotification(&xml)?)
+}
+
 pub fn play(file: &str) {
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
     unsafe { _ = PlaySoundW(&HSTRING::from(file), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT) };

@@ -167,7 +167,9 @@
     line-height: 1.3;
     color: var(--text-2);
   }
+  /* At the card's bottom whatever its text's length (cards in a row are as tall as the tallest). */
   .foot {
+    margin-top: auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
