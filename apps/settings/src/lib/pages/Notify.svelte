@@ -11,6 +11,15 @@
   import { cfg, ms } from "./state.svelte";
 
   const PANELS = ["windows", "lumbak"] as const;
+  // The panel: Windows' own, or lumbak's in its own look or Windows 10's (`notifyStyle`).
+  const LOOKS = ["windows", "lumbak", "win10"] as const;
+  type Look = (typeof LOOKS)[number];
+  const look = $derived<Look>(cfg.notifyPanel === "windows" ? "windows" : cfg.notifyStyle === "win10" ? "win10" : "lumbak");
+  function setLook(v: Look) {
+    cfg.notifyPanel = v === "windows" ? "windows" : "lumbak";
+    if (v !== "windows") cfg.notifyStyle = v === "win10" ? "win10" : "modern";
+  }
+  const hint = { windows: "app.notify.panel.hintWindows", lumbak: "app.notify.panel.hintLumbak", win10: "app.notify.panel.hintWin10" } as const;
   const CORNERS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const;
 
   // The notification sound: Windows' own sounds that suit a notification, the user's uploads.
@@ -64,9 +73,9 @@
 
 <Group title={t("app.notify.panel")}>
   <div class="cards">
-    {#each PANELS as p}
-      <Card on={cfg.notifyPanel === p} name={t(`app.notify.panel.${p}`)} onclick={() => (cfg.notifyPanel = p)}>
-        <span class="np {p}" class:left={p === "lumbak" && cfg.notifySide === "left"}>
+    {#each LOOKS as p}
+      <Card on={look === p} name={t(`app.notify.panel.${p}`)} onclick={() => setLook(p)}>
+        <span class="np {p}" class:left={p !== "windows" && cfg.notifySide === "left"}>
           <b><u></u><i></i><i></i></b>
           {#if p === "windows" || cfg.notifyCalendar}<b class="cal"><em></em></b>{/if}
         </span>
@@ -76,7 +85,7 @@
       </Card>
     {/each}
   </div>
-  <p class="lead">{t(cfg.notifyPanel === "lumbak" ? "app.notify.panel.hintLumbak" : "app.notify.panel.hintWindows")}</p>
+  <p class="lead">{t(hint[look])}</p>
   {#if cfg.notifyPanel === "lumbak"}
     <div transition:slide={{ duration: ms(200) }}>
       <Row label={t("app.notify.side")}>
@@ -88,11 +97,8 @@
           ]}
         />
       </Row>
-      <Row label={t("app.notify.attached")} hint={t("app.notify.attached.hint")}>
-        <Switch bind:checked={cfg.notifyAttached} />
-      </Row>
-      <!-- Attached, it always comes in from the side. -->
-      {#if !cfg.notifyAttached}
+      <!-- Windows 10's always comes in from the side. -->
+      {#if look !== "win10"}
         <div transition:slide={{ duration: ms(200) }}>
           <Row label={t("app.notify.from")}>
             <Segmented
@@ -217,6 +223,29 @@
     height: 6px;
     border-radius: 2px;
     background: rgb(255 255 255 / 0.14);
+  }
+  /* Windows 10's Action Center: against the edge, the wallpaper's whole height, square. */
+  .np.win10 {
+    padding: 0;
+    gap: 0;
+  }
+  .np.win10 b {
+    flex: 1;
+    width: 44px;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    background: rgb(31 31 31 / 0.95);
+  }
+  .np.win10.left b {
+    border-width: 0 1px 0 0;
+  }
+  .np.win10 i,
+  .np.win10 u {
+    border-radius: 0;
+  }
+  .np.win10 .cal {
+    flex: none;
+    border-top: 1px solid rgb(255 255 255 / 0.12);
   }
   .np.lumbak i {
     background: color-mix(in srgb, var(--accent) 35%, transparent);

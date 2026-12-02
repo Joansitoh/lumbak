@@ -188,6 +188,11 @@ impl Notify {
         fetch(None);
         let (ui, win) = platform::create(|| NotifyUi::new().unwrap());
         crate::ui::panel(&ui);
+        // Windows 10's Action Center: square, against the screen's edge, in from the side.
+        let win10 = s.notify_style == "win10";
+        if win10 {
+            ui.global::<crate::ui::Panel>().set_radius(0.0);
+        }
         ui.show().unwrap();
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
@@ -195,10 +200,10 @@ impl Notify {
         ui.set_colors(menu::colors(crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
         ui.set_up(at.up);
         ui.set_left(left);
-        // Attached (Windows 10's Action Center): no margin nor shadow room, in from the screen's side.
-        let (margin, pad) = if s.notify_attached { (0.0, 0.0) } else { (MARGIN, PAD) };
-        ui.set_attached(s.notify_attached);
-        ui.set_from_edge(s.notify_attached || s.notify_from == "edge");
+        // Attached: no margin nor shadow room.
+        let (margin, pad) = if win10 { (0.0, 0.0) } else { (MARGIN, PAD) };
+        ui.set_attached(win10);
+        ui.set_from_edge(win10 || s.notify_from == "edge");
         ui.set_pad(pad);
         ui.set_heading(t("Notifications", "Notificaciones").into());
         ui.set_clear_label(t("Clear all", "Borrar todo").into());

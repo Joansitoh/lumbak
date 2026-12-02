@@ -92,7 +92,7 @@ export const THEMES: Theme[] = [
     id: "win10",
     native: true,
     base: "win10",
-    set: { accent: "#0078d7", notifyPanel: "lumbak", notifyAttached: true, notifySide: "right", notifyCalendar: false },
+    set: { accent: "#0078d7", notifyPanel: "lumbak", notifyStyle: "win10", notifySide: "right", notifyCalendar: false },
   },
   { id: "win11", native: true, base: "win11", set: { accent: "#4cc2ff", previewDelay: 400 } },
   {

@@ -233,9 +233,9 @@ pub struct Settings {
     pub notify_side: String,
     /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
     pub notify_from: String,
-    /// lumbak's panel against the screen's edge, the room's whole height, square (Windows 10's
-    /// Action Center); else a floating card.
-    pub notify_attached: bool,
+    /// lumbak's panel's look: "modern" (floating cards) | "win10" (Windows 10's Action Center:
+    /// against the screen's edge, the room's whole height, square inside too).
+    pub notify_style: String,
     /// Who shows a notification as it arrives: "windows" (its banners) | "lumbak" (lumbak's,
     /// popups/banners.rs; Windows' are turned off per app meanwhile).
     pub notify_banners: String,
@@ -301,7 +301,7 @@ impl Default for Settings {
             notify_calendar: true,
             notify_side: "right".into(),
             notify_from: "bar".into(),
-            notify_attached: false,
+            notify_style: "modern".into(),
             notify_banners: "windows".into(),
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),
@@ -406,6 +406,10 @@ pub fn parse(text: Option<&str>) -> Settings {
     }
     let mut s: Settings = serde_json::from_value(Value::Object(base)).unwrap_or_default();
     forget_cards(&mut s, &dropped);
+    // 0.3.134 had a switch for the Windows 10 panel; it's a style now.
+    if saved.get("notifyAttached") == Some(&Value::Bool(true)) {
+        s.notify_style = "win10".into();
+    }
     let schema = saved.get("schema").and_then(Value::as_f64).unwrap_or(0.0);
     // Before schema 1 the tray clock was fixed: it's now a widget the user can change or remove.
     if !(schema >= 1.0) {

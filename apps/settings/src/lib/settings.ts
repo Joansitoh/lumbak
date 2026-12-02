@@ -67,8 +67,9 @@ export type Settings = {
   notifySide: "right" | "left";
   /** lumbak's panel comes in from the bar or from the screen's side. */
   notifyFrom: "bar" | "edge";
-  /** lumbak's panel against the screen's edge, its whole height, square (Windows 10's Action Center). */
-  notifyAttached: boolean;
+  /** lumbak's panel's look: floating cards, or Windows 10's Action Center (against the screen's
+   *  edge, its whole height, square). */
+  notifyStyle: "modern" | "win10";
   /** Who shows a notification as it arrives: Windows' banners or lumbak's (Windows' go off meanwhile). */
   notifyBanners: "windows" | "lumbak";
   /** The screen corner lumbak's banners come up in. */
@@ -178,7 +179,7 @@ export const DEFAULTS: Settings = {
   notifyCalendar: true,
   notifySide: "right",
   notifyFrom: "bar",
-  notifyAttached: false,
+  notifyStyle: "modern",
   notifyBanners: "windows",
   notifyCorner: "bottom-right",
   notifySound: "",
