@@ -1212,13 +1212,15 @@ impl Tray {
         let k = pr.ctx.scale;
         let mut rest: Vec<String> = self.pins.iter().filter(|x| **x != id).cloned().collect();
         if inside(&pr.ctx.bar, p) {
-            // Pinned icons whose middle is left of the pointer, the dragged one aside.
-            let at = self
+            // Before the first shown icon whose middle is right of the pointer, the dragged one aside
+            // (by id: the pins also hold icons not shown now, so a count of shown ones is no index).
+            let next = self
                 .row
                 .iter()
-                .filter(|s| self.pinned.get(s.m).is_some_and(|&i| self.items[i].id != id) && (pr.ctx.left as f32 + (s.x + s.w / 2.0) * k) < p.x as f32)
-                .count();
-            rest.insert(at.min(rest.len()), id);
+                .filter_map(|s| self.pinned.get(s.m).map(|&i| (s, &self.items[i].id)))
+                .find(|(s, x)| **x != id && (pr.ctx.left as f32 + (s.x + s.w / 2.0) * k) >= p.x as f32)
+                .and_then(|(_, x)| rest.iter().position(|r| r == x));
+            rest.insert(next.unwrap_or(rest.len()), id);
             self.pins = rest;
         } else {
             self.pins = rest;

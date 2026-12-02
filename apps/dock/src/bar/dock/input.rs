@@ -121,6 +121,13 @@ impl Dock {
                     let to = ((px - row_x - PAD - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
                     return (to != from).then_some(Action::Reorder(from - 1, to - 1));
                 }
+                // The tray row before tiles and widgets: an icon dragged from it keeps the pointer
+                // over them, and leaving the row reaches it (else its last slot stays lit). Coming
+                // from a widget card, the card hears its leave first.
+                if self.tray_grab || self.tray_in || (self.whov.is_none() && self.tray_hit(px, py)) {
+                    self.tray_in = self.tray_hit(px, py);
+                    return Some(self.tray_action(if self.tray_in { TrayWhat::Move } else { TrayWhat::Out }, px, x, y));
+                }
                 let t = self.tile_at(px);
                 if t != self.hovered {
                     self.hovered = t;
@@ -135,11 +142,6 @@ impl Dock {
                         self.ui.set_whot(w.map_or(-1, |w| w as i32));
                     }
                     return Some(self.widget_action(w, px, py, WIn::Move));
-                }
-                let (lx, ly) = (at(x, y).x, at(x, y).y);
-                if self.tray_hit(lx, ly) || self.tray_in {
-                    self.tray_in = self.tray_hit(lx, ly);
-                    return Some(self.tray_action(if self.tray_in { TrayWhat::Move } else { TrayWhat::Out }, lx, x, y));
                 }
             }
             Msg::Leave => {
