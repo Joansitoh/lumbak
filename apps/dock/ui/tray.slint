@@ -173,13 +173,13 @@ export component TrayPanel inherits Window {
     in property <int> hot: -1;
     in property <string> tip;
     // Grid (tray.rs `Look`): columns, cell size, offset from the panel's edge. Cells are 4 px
-    // apart in lumbak's look, side by side in Windows 7's.
+    // apart in lumbak's look, side by side in Windows 7's and 10's.
     in property <int> cols: 4;
     in property <length> cell: 38px;
     in property <length> pad: 8px;
     in property <length> glyph: 20px; // the icons' size
     in property <int> shape; // 0 soft, 1 square, 2 circle, 3 none
-    property <length> step: win7 ? cell : cell + 4px;
+    property <length> step: win7 || win10 ? cell : cell + 4px; // tray.rs `Look::cell_gap`
     // Windows 7's look: a white panel in a glass window frame, "Customize..." in its footer.
     in property <bool> win7;
     // Windows 10's look: square, on the bar, cells side by side and flat, no hint line; it rises
