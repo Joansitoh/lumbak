@@ -104,6 +104,10 @@ fn worker(f: impl FnOnce() + Send + 'static) {
 /// Read the list on a worker thread, after removing `gone` (None: nothing; Some(empty): all).
 fn fetch(gone: Option<Vec<u32>>) {
     worker(move || {
+        // One at a time: "Clear all" removes them one by one and each removal starts a read; one
+        // that read before the removals and stored after them brought them all back.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap();
         match gone {
             Some(ids) if ids.is_empty() => notifications::remove(None),
             Some(ids) => ids.into_iter().for_each(|id| notifications::remove(Some(id))),

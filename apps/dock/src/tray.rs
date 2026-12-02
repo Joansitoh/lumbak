@@ -142,7 +142,7 @@ const PANEL_GAP: f32 = 6.0;
 const DRAG_PX: f32 = 6.0;
 const GHOST: f32 = 30.0;
 /// Between an icon and its text beside it (the battery's percentage, the volume, the network's name).
-const LABEL_GAP: f32 = 3.0;
+const LABEL_GAP: f32 = 6.0;
 /// The text beside an icon of `icon` px: as tall as tray.slint draws it.
 fn label_px(icon: f32) -> f32 {
     (icon * 0.7).round()

@@ -6,7 +6,7 @@
   "dateStyle": { "type": "enum", "default": "short", "values": ["short", "long", "numeric", "dayMonth", "dayMonthNum", "day"] },
   "weekday": { "type": "bool", "default": true },
   "layout": { "type": "enum", "default": "stack", "values": ["stack", "stackUp", "inline"] },
-  "align": { "type": "enum", "default": "right", "values": ["right", "left", "center"] },
+  "align": { "type": "enum", "default": "right", "values": ["left", "center", "right"] },
   "weight": { "type": "enum", "default": "medium", "values": ["normal", "medium", "bold"] },
   "scale": { "type": "number", "default": 1, "min": 0.8, "max": 1.5, "step": 0.05 },
   "highlight": { "type": "bool", "default": true },

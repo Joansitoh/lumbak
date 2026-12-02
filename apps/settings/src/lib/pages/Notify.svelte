@@ -33,7 +33,7 @@
   // rest behind "Expand".
   const ACTIONS = ["network", "focus", "settings", "project", "connect", "bluetooth", "vpn", "location", "airplane", "hotspot", "snip"] as const;
   const bhint = { windows: "app.notify.banners.hintWindows", lumbak: "app.notify.banners.hintLumbak", win7: "app.notify.banners.hintWin7" } as const;
-  const CORNERS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const;
+  const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
 
   // The notification sound: Windows' own sounds that suit a notification, the user's uploads.
   const WIN_SOUNDS = [
