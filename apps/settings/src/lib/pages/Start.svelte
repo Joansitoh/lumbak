@@ -55,6 +55,12 @@
   <p class="sub">{t("app.start.menu.lumbak")}</p>
   {@render menus(OWN)}
   <p class="lead">{t(cfg.startMenu === "windows" ? "app.start.menu.hintWindows" : cfg.startMenu === "classic" ? "app.start.menu.hintClassic" : "app.start.menu.hint")}</p>
+  <!-- Only the menus that have a most used list (the full one is all apps). -->
+  {#if ["classic", "win10", "grid"].includes(cfg.startMenu)}
+    <Row label={t("app.start.frequent")}>
+      <Switch bind:checked={cfg.startFrequent} />
+    </Row>
+  {/if}
 </Group>
 
 <Group title={t("app.start.button")}>

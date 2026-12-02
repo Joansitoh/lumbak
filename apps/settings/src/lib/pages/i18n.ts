@@ -150,6 +150,8 @@ register("app", {
     "tray.hiddenHint": "It's hidden: show it in the Icon & click tab.",
     "tray.edit": "Customize",
     "tray.summary": "Hover: {hover} · Click: {click}",
+    "tray.while.mic": "Only while the microphone is muted",
+    "tray.while.awake": "Only while it's on",
     "tray.sys.volume": "Volume",
     "tray.sys.network": "Network",
     "tray.sys.power": "Battery",
@@ -292,6 +294,7 @@ register("app", {
     "dock.perMonitor.hint": "Pinned apps show on all",
 
     "start.menu": "Menu",
+    "start.frequent": "Show most used apps",
     "start.menu.hint": "The Start button and the Windows key open this menu on the mouse's screen. Windows shortcuts (Win+E, Win+R…) keep working.",
     "start.menu.hintWindows": "Opens the Windows Start.",
     "start.menu.system": "System's own",
@@ -582,6 +585,8 @@ register("app", {
     "tray.hiddenHint": "Está oculto: muéstralo en la pestaña Icono y clic.",
     "tray.edit": "Personalizar",
     "tray.summary": "Al pasar: {hover} · Clic: {click}",
+    "tray.while.mic": "Solo con el micrófono silenciado",
+    "tray.while.awake": "Solo mientras está activado",
     "tray.sys.volume": "Volumen",
     "tray.sys.network": "Red",
     "tray.sys.power": "Batería",
@@ -724,6 +729,7 @@ register("app", {
     "dock.perMonitor.hint": "Las apps fijadas salen en todas",
 
     "start.menu": "Menú",
+    "start.frequent": "Mostrar las aplicaciones más usadas",
     "start.menu.hint": "El botón Inicio y la tecla Windows abren este menú en la pantalla del ratón. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.",
     "start.menu.hintWindows": "Abre el Inicio de Windows.",
     "start.menu.system": "Del sistema",

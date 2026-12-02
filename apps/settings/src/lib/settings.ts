@@ -51,6 +51,7 @@ export type Settings = {
   traySystem: Record<string, SysIcon>;
   splitStart: boolean; // the Start button in its own bubble
   startSeparator: boolean; // line between Start and the apps (when not split)
+  startFrequent: boolean; // lumbak's Start menus show the most used apps
   splitTray: boolean; // tray icons + clock in their own bubble
   startIcon: StartIcon;
   /** data: URL of the user's own Start image (startIcon "custom"). */
@@ -175,6 +176,7 @@ export const DEFAULTS: Settings = {
   traySystem: {},
   splitStart: false,
   startSeparator: true,
+  startFrequent: true,
   splitTray: false,
   startIcon: "grid",
   startImage: "",

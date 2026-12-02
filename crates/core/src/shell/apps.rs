@@ -258,6 +258,7 @@ pub fn properties(path: String) {
 }
 
 pub fn launch(app: String) {
+    super::startdata::count_launch(&app); // programs only: Start's "Most used"
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(app), None, None, SW_SHOWNORMAL);
     }

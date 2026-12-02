@@ -817,6 +817,10 @@ impl Start {
             _ => Kind::Classic,
         };
         let pic_px = (48.0 * at.scale).round();
+        let frequent = s.start_frequent;
+        if !frequent {
+            self.freq.clear(); // not even until the worker's data arrives
+        }
         std::thread::spawn(move || {
             // Only what changed since the last open is read again (startdata's stamps, a few ms):
             // the Apps folder and the Start Menu trees (~250 ms together) almost never have.
@@ -827,10 +831,11 @@ impl Start {
                 _ => (Cache { stamp, used: None, all: core::all_apps(), freq: Vec::new() }, true),
             };
             let tree = fresh.then(|| startdata::programs_tree(&c.all));
-            if c.used != Some(used) || fresh {
+            if frequent && (c.used != Some(used) || fresh) {
                 (c.freq, c.used) = (startdata::frequent(10, &c.all), Some(used));
             }
-            let d = Data { pins: startdata::start_pins(&c.all), freq: c.freq.clone(), tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name() };
+            let freq = if frequent { c.freq.clone() } else { Vec::new() };
+            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name() };
             let list = fresh.then(|| c.all.clone());
             *cache = Some(c);
             drop(cache);
@@ -986,14 +991,27 @@ impl Start {
         self.rows(apps);
     }
 
-    /// The context menu this window asked for is gone: after a pick, close; else take the focus back.
+    /// The context menu this window asked for is gone: after a pick, close. Dismissed by a click
+    /// outside Start, Start goes too (as Windows'); by Esc or a click on Start, it takes the focus
+    /// back. Without the focus it would never hear the next click elsewhere (`Msg::Deactivate`)
+    /// and stay open: if Windows doesn't give it back, close.
     pub fn menu_done(&mut self, picked: bool) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+        use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow};
         let Some(o) = self.open.as_mut().filter(|o| o.ctx) else { return };
         o.ctx = false;
-        if picked {
+        let mut p = POINT::default();
+        unsafe { _ = GetCursorPos(&mut p) };
+        let g = o.g;
+        let (x, y) = ((p.x - o.layer.pos.x) as f32 / o.scale - g.pad, (p.y - o.layer.pos.y) as f32 / o.scale - g.pad_y);
+        let on_start = x >= 0.0 && x < g.w && y >= 0.0 && y < g.h;
+        let esc = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } != 0;
+        if picked || !(on_start || esc) {
+            return self.close();
+        }
+        o.layer.take_focus();
+        if unsafe { GetForegroundWindow() } != o.layer.hwnd {
             self.close();
-        } else {
-            o.layer.take_focus();
         }
     }
 

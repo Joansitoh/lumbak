@@ -35,26 +35,62 @@ impl Node {
 
 /* ---------------- most used ---------------- */
 
-/// Most used programs, best first (run count, then last run), at most `n`, each once: by what it
-/// runs (a shortcut's target: "Símbolo del sistema.lnk" and cmd.exe are one) and by name.
-/// `all`: apps::all_apps(), read once by the caller.
+/// Most used programs, best first (run count, then last run), at most `n`: Explorer's counts
+/// (UserAssist: what Windows' Start, taskbar and Explorer started) plus lumbak's own
+/// (`count_launch`), summed per program, which is what it runs (a shortcut's target: "Símbolo del
+/// sistema.lnk" and cmd.exe are one); then each name once. `all`: apps::all_apps().
 // ponytail: plain run count, not Windows 7's decaying score; a .lnk whose target is gone still shows.
 pub fn frequent(n: usize, all: &[(String, String)]) -> Vec<Prog> {
     let names = app_names(all);
     let mut runs = user_assist();
-    runs.sort_by(|a, b| (b.1, b.2).cmp(&(a.1, a.2)));
-    let (mut out, mut seen): (Vec<Prog>, HashSet<String>) = (Vec::new(), HashSet::new());
-    for (raw, count, _) in runs {
-        if out.len() >= n {
-            break;
-        }
+    runs.extend(own_launches().into_iter().map(|(k, (c, t))| (k.strip_prefix(APPS).map_or(k.clone(), str::to_string), c, t)));
+    let mut by: HashMap<String, (Prog, u32, u64)> = HashMap::new();
+    for (raw, count, time) in runs {
         let Some(p) = (count > 0).then(|| to_prog(&raw, &names)).flatten() else { continue };
-        // Non-short-circuit `&`: both go in; either one seen before drops it.
-        if seen.insert(target(&p.key)) & seen.insert(format!("name:{}", p.name.to_lowercase())) {
-            out.push(p);
-        }
+        let e = by.entry(target(&p.key)).or_insert((p, 0, 0));
+        (e.1, e.2) = (e.1 + count, e.2.max(time));
     }
-    out
+    let mut v: Vec<(Prog, u32, u64)> = by.into_values().collect();
+    v.sort_by(|a, b| (b.1, b.2).cmp(&(a.1, a.2)));
+    let mut seen = HashSet::new();
+    v.into_iter().filter(|(p, ..)| seen.insert(p.name.to_lowercase())).take(n).map(|(p, ..)| p).collect()
+}
+
+/* ---------------- lumbak's own launches ---------------- */
+
+/// Programs lumbak started (its Start, its dock, its menus): Explorer counts only what Explorer
+/// starts. launches.json: key -> (runs, last run FILETIME).
+fn launches_path() -> std::path::PathBuf {
+    settings::dir().join("launches.json")
+}
+
+fn own_launches() -> HashMap<String, (u32, u64)> {
+    std::fs::read(launches_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// One more run of `key` if it is a program (an .exe, a shortcut, an Apps-folder entry), not a
+/// folder, a URL or a search. Written on its own thread: launching never waits for the disk.
+pub fn count_launch(key: &str) {
+    let k = key.to_lowercase();
+    if !(k.starts_with(&APPS.to_lowercase()) || k.ends_with(".exe") || k.ends_with(".lnk")) {
+        return;
+    }
+    let key = key.to_string();
+    std::thread::spawn(move || {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap(); // two quick launches: both counted
+        let mut m = own_launches();
+        let e = m.entry(key).or_insert((0, 0));
+        (e.0, e.1) = (e.0 + 1, filetime(std::time::SystemTime::now()));
+        if let Ok(s) = serde_json::to_string(&m) {
+            _ = std::fs::write(launches_path(), s);
+        }
+    });
+}
+
+/// 100 ns ticks since 1601, as UserAssist's last-run times.
+fn filetime(t: std::time::SystemTime) -> u64 {
+    t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64 / 100 + 116_444_736_000_000_000)
 }
 
 /// What `key` runs, lowercased, to spot one program under two keys: a shortcut's target (when it
@@ -230,9 +266,11 @@ pub fn apps_stamp() -> u64 {
     h.finish()
 }
 
-/// Changes when a program ran (Explorer wrote its UserAssist counters): time for `frequent` again.
+/// Changes when a program ran (Explorer wrote its UserAssist counters, lumbak its launches.json):
+/// time for `frequent` again.
 pub fn used_stamp() -> u64 {
-    USER_ASSIST.iter().fold(0, |a, g| a.rotate_left(1) ^ key_time(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{g}\Count")))
+    let own = std::fs::metadata(launches_path()).and_then(|m| m.modified()).map_or(0, filetime);
+    USER_ASSIST.iter().fold(own, |a, g| a.rotate_left(1) ^ key_time(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{g}\Count")))
 }
 
 /// An HKCU key's last write time (FILETIME as u64), 0 without the key.

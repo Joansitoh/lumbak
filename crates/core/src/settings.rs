@@ -211,6 +211,8 @@ pub struct Settings {
     pub split_start: bool,
     /// Line between Start and the apps (when not split).
     pub start_separator: bool,
+    /// lumbak's Start menus show the most used apps (startdata::frequent).
+    pub start_frequent: bool,
     /// Tray icons + clock in their own bubble.
     pub split_tray: bool,
     /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
@@ -297,6 +299,7 @@ impl Default for Settings {
             tray_system: BTreeMap::new(),
             split_start: false,
             start_separator: true,
+            start_frequent: true,
             split_tray: false,
             floating: true,
             start_icon: "grid".into(),
