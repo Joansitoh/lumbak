@@ -61,7 +61,8 @@
     {#if startOpen && s.startMenu === "classic"}
       <span class="smenu classic"><span class="l">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><u></u>{/each}<s></s></span><span class="r"><em></em>{#each Array(5) as _}<u></u>{/each}<s></s></span></span>
     {:else if startOpen && s.startMenu === "grid"}
-      <span class="smenu grid"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span>
+      <!-- Windows 11's two columns: the search, the A-Z list | the pinned apps on their panel. -->
+      <span class="smenu grid"><u></u><span class="gl">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><b></b>{/each}</span><span class="gr">{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span></span>
     {/if}
   </span>
 {/snippet}
@@ -168,17 +169,43 @@
     top: calc(100% + 10px);
   }
   .smenu.grid {
-    grid-template-columns: repeat(4, 14px);
-    gap: 7px;
-    padding: 9px;
+    grid-template-columns: 40px auto;
+    gap: 6px;
+    padding: 8px;
   }
   .smenu.grid u {
-    grid-column: 1 / -1;
+    grid-column: 2;
     height: 7px;
+    border-radius: 4px;
   }
-  .smenu.grid i {
-    width: 14px;
-    height: 14px;
+  .grid .gl {
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: 6px 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 5px 4px;
+  }
+  .grid .gl i {
+    width: 6px;
+    height: 6px;
+  }
+  .grid .gl b {
+    height: 3px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.3);
+  }
+  .grid .gr {
+    display: grid;
+    grid-template-columns: repeat(4, 12px);
+    gap: 6px;
+    padding: 6px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.08);
+  }
+  .grid .gr i {
+    width: 12px;
+    height: 12px;
   }
   /* Windows 7: white list with icons and lines | dark glass column, the picture on top. */
   .smenu.classic {

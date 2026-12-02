@@ -4,7 +4,9 @@
 //!   the search line under it. On the glass to its right: the user's picture over the top edge
 //!   (a hovered place's icon instead), places, shut down and its submenu. The keyboard walks both
 //!   columns (Right / Left between them).
-//! - "grid": a centred panel, search over a grid of every app A–Z, the user and power below.
+//! - "grid": a centred panel in Windows 11's two-column look: the user, the search and power on
+//!   top; every app A–Z under its letter on the left (the search's results there while typing);
+//!   on the right a panel of pinned apps (then the most used) and a row of folders under them.
 //! - "full": the whole monitor but the dock, darkened; search, a big grid, user and power top right.
 //! - "win10" (`Kind::Tiles`): Windows 10's: an icon rail (user, documents, pictures, settings, power),
 //!   the A–Z list under letter headings, and groups of medium tiles (pins, most used) on the right.
@@ -124,45 +126,102 @@ fn rail_y(k: usize) -> f32 {
     T_H - 48.0 * (5 - k) as f32
 }
 
-/// A pinned tile: where (box coords) and what it launches.
+/// A pinned tile: where and how big (box coords), what it launches.
 #[derive(Clone, Debug, PartialEq)]
 struct Tile {
     x: f32,
     y: f32,
+    w: f32,
+    h: f32,
     key: String,
     name: String,
 }
 
-/// Tiles in groups of 3 columns: the pins, then the most used ones that aren't pinned; each group
-/// under a heading (y, label). Whatever doesn't fit the box's height is left out.
-// ponytail: no scrolling, resizing, folders or small / wide / large sizes: medium tiles only.
-fn tile_cells(pins: &[Prog], freq: &[Prog], pinned: &str, used: &str) -> (Vec<Tile>, Vec<(f32, String)>) {
+/// Where a layout's tiles go: the first one's corner, columns, a cell's size, the gap between
+/// cells, a group heading's height (the tiles start that far under it), the lowest a tile may reach.
+struct TileGeo {
+    x: f32,
+    y: f32,
+    cols: usize,
+    w: f32,
+    h: f32,
+    gap: f32,
+    head: f32,
+    bottom: f32,
+}
+
+const T_GEO: TileGeo = TileGeo { x: T_X, y: T_Y, cols: T_COLS, w: T_TILE, h: T_TILE, gap: T_GAP, head: T_HEAD, bottom: T_H - 8.0 };
+
+/// Tiles in groups: the pins, then the most used ones that aren't pinned; each group under a
+/// heading (y, label). Whatever doesn't fit is left out.
+// ponytail: no scrolling, resizing, folders or small / wide / large sizes: one size of tile.
+fn tile_cells(tg: &TileGeo, pins: &[Prog], freq: &[Prog], pinned: &str, used: &str) -> (Vec<Tile>, Vec<(f32, String)>) {
     let rest: Vec<&Prog> = freq.iter().filter(|f| !pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).take(6).collect();
     let groups = [(pinned, pins.iter().collect::<Vec<_>>()), (used, rest)];
-    let (mut tiles, mut heads, mut y) = (Vec::new(), Vec::new(), T_Y);
+    let (mut tiles, mut heads, mut y) = (Vec::new(), Vec::new(), tg.y);
     for (label, g) in groups.iter().filter(|(_, g)| !g.is_empty()) {
         heads.push((y, label.to_string()));
-        let top = y + T_HEAD;
+        let top = y + tg.head;
         let mut n = 0;
         for (i, p) in g.iter().enumerate() {
-            let ty = top + (i / T_COLS) as f32 * (T_TILE + T_GAP);
-            if ty + T_TILE > T_H - 8.0 {
+            let ty = top + (i / tg.cols) as f32 * (tg.h + tg.gap);
+            if ty + tg.h > tg.bottom {
                 break;
             }
-            tiles.push(Tile { x: T_X + (i % T_COLS) as f32 * (T_TILE + T_GAP), y: ty, key: p.key.clone(), name: p.name.clone() });
+            tiles.push(Tile { x: tg.x + (i % tg.cols) as f32 * (tg.w + tg.gap), y: ty, w: tg.w, h: tg.h, key: p.key.clone(), name: p.name.clone() });
             n = i + 1;
         }
-        y = top + n.div_ceil(T_COLS) as f32 * (T_TILE + T_GAP) + 4.0;
-        if y + T_HEAD + T_TILE > T_H {
+        y = top + n.div_ceil(tg.cols) as f32 * (tg.h + tg.gap) + 4.0;
+        if y + tg.head + tg.h > tg.bottom {
             break;
         }
     }
     (tiles, heads)
 }
 
-/// Grid layout: 6 × 6 cells of 100 × 88, then a 56 px strip (user, power).
-const GRID_W: f32 = 640.0;
-const GRID_H: f32 = 68.0 + 6.0 * 88.0 + 8.0 + 56.0;
+/* Grid (Windows 11's two columns). A 60 px strip on top (the user over the left column, the
+search over the right one, power at its end); under it the A–Z list on the left and the panel on
+the right: "Pinned", 5 columns of icon-over-name cells, a row of folders at its bottom. */
+const G_W: f32 = 760.0;
+const G_H: f32 = 640.0;
+/// The left column's width; the panel starts there.
+const G_LEFT: f32 = 228.0;
+const G_TOP: f32 = 60.0;
+/// The right panel: x, y, width, height.
+const G_PANEL: [f32; 4] = [G_LEFT, G_TOP, G_W - G_LEFT - 12.0, G_H - G_TOP - 12.0];
+/// The list: rows 36 tall under the column's "All" heading.
+const G_LIST_Y: f32 = G_TOP + 32.0;
+const G_ROW: f32 = 36.0;
+/// The power button (36 square) at the strip's right end; its flyout under it, right-aligned.
+const G_POWER: [f32; 2] = [G_W - 12.0 - 36.0, 12.0];
+const G_SUB_W: f32 = 180.0;
+const G_SUB_ROW: f32 = 36.0;
+/// The folders' row at the panel's bottom: buttons 36 square, 44 apart, centred.
+const G_PLACE: f32 = 44.0;
+const G_PLACES_Y: f32 = G_PANEL[1] + G_PANEL[3] - 8.0 - 36.0;
+fn g_places_x() -> f32 {
+    G_PANEL[0] + (G_PANEL[2] - (G_PLACES.len() as f32 * G_PLACE - 8.0)) / 2.0
+}
+/// Pinned cells: 5 columns of 96 × 84 inside the panel's 20 px margins, over the folders' row.
+const G_GEO: TileGeo = TileGeo { x: G_PANEL[0] + 20.0, y: G_PANEL[1] + 10.0, cols: 5, w: 96.0, h: 84.0, gap: 0.0, head: 36.0, bottom: G_PLACES_Y - 12.0 };
+/// The folders by power (Windows 11's choice of them): (en, es, glyph, what `core::launch` opens).
+const G_PLACES: [(&str, &str, &str, &str); 7] = [
+    ("Settings", "Configuración", icon::SETTINGS, "ms-settings:"),
+    ("File Explorer", "Explorador de archivos", icon::FOLDER, "shell:MyComputerFolder"),
+    ("Documents", "Documentos", "M7.5 3H14l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3z M14 3v5h5", "shell:Personal"),
+    ("Downloads", "Descargas", "M12 4v11M7 10l5 5 5-5M5 20h14", "shell:Downloads"),
+    ("Music", "Música", "M9 17V5l10-2v12 M4 17a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M14 15a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", "shell:My Music"),
+    ("Pictures", "Imágenes", "M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4z M4 16l5-5 4 4 2-2 5 5 M14.5 8.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0", "shell:My Pictures"),
+    ("Videos", "Vídeos", "M4.5 6h10A1.5 1.5 0 0 1 16 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6z M16 10.5l5-3v9l-5-3", "shell:My Video"),
+];
+
+/// The layout's launchers (Windows 10's rail, the grid's folders) and power flyout.
+fn launchers(kind: Kind) -> &'static [(&'static str, &'static str, &'static str, &'static str)] {
+    if kind == Kind::Grid { &G_PLACES } else { &RAIL }
+}
+fn flyout(kind: Kind) -> &'static [(&'static str, &'static str, &'static str, &'static str)] {
+    if kind == Kind::Grid { &POWER } else { &TSUB }
+}
 
 /// Classic's right column: (en, es, glyph shown in the picture's frame while hovered, what
 /// `core::launch` opens). The first one is the user, named at runtime.
@@ -271,21 +330,22 @@ impl Geo {
         kind: Kind::Grid,
         pad: PAD,
         pad_y: PAD,
-        w: GRID_W,
-        h: GRID_H,
-        search: [16.0, 16.0, GRID_W - 32.0],
-        list_x: 20.0,
-        list_y: 68.0,
-        cols: 6,
-        rows: 6,
-        cell_w: 100.0,
-        cell_h: 88.0,
-        icon: 32.0,
-        power_x: GRID_W - 16.0 - POWER_W,
-        power_y: GRID_H - 44.0,
+        w: G_W,
+        h: G_H,
+        search: [G_LEFT, 12.0, G_POWER[0] - 12.0 - G_LEFT],
+        list_x: 8.0,
+        list_y: G_LIST_Y,
+        cols: 1,
+        rows: ((G_H - 12.0 - G_LIST_Y) / G_ROW) as usize,
+        cell_w: G_LEFT - 16.0,
+        cell_h: G_ROW,
+        icon: 24.0,
+        power_x: G_POWER[0],
+        power_y: G_POWER[1],
         shut_w: 0.0,
-        user: [20.0, GRID_H - 43.0, GRID_W - 16.0 - POWER_W - 150.0 - 58.0],
-        label: [GRID_W - 16.0 - POWER_W - 148.0, GRID_H - 37.0, 140.0],
+        // The avatar centred in the strip; the name up to the search.
+        user: [16.0, (G_TOP - 30.0) / 2.0, G_LEFT - 16.0 - 38.0 - 12.0],
+        label: [0.0; 3],
     };
 
     /// Windows 10's: the rail at the left, the list, the tiles. No search line (typing searches).
@@ -351,6 +411,9 @@ impl Geo {
         if self.kind == Kind::Tiles {
             return self.rail_hit(x, y);
         }
+        if self.kind == Kind::Grid {
+            return self.grid_hit(x, y);
+        }
         // The user (avatar and name): their profile.
         if x >= self.user[0] && x < self.user[0] + 38.0 + self.user[2].min(120.0) && y >= self.user[1] && y < self.user[1] + 30.0 {
             return Some(Hot::User);
@@ -379,15 +442,35 @@ impl Geo {
         }
     }
 
-    /// Windows 10's power flyout with `n` rows: x, y, height. Over the power button, at the rail's edge.
-    fn tsub(&self) -> [f32; 3] {
-        let h = TSUB.len() as f32 * T_SUB_ROW;
-        [0.0, T_H - 48.0 - h, h]
+    /// The grid, past its list: the user (avatar and name), power (opens its flyout), a folder.
+    fn grid_hit(&self, x: f32, y: f32) -> Option<Hot> {
+        let inside = |x0: f32, y0: f32, w: f32, h: f32| x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
+        if inside(self.user[0] - 4.0, self.user[1] - 2.0, 46.0 + self.user[2], 34.0) {
+            return Some(Hot::User);
+        }
+        if inside(self.power_x, self.power_y, 36.0, 36.0) {
+            return Some(Hot::Arrow);
+        }
+        let k = ((x - g_places_x()) / G_PLACE).floor();
+        (y >= G_PLACES_Y && y < G_PLACES_Y + 36.0 && k >= 0.0 && (k as usize) < G_PLACES.len() && x - g_places_x() - k * G_PLACE < 36.0).then(|| Hot::Rail(k as usize))
     }
 
+    /// The power flyout (Windows 10's over its button at the rail's edge, the grid's under its
+    /// button, right-aligned): x, y, width, height; and its row height.
+    fn tsub(&self) -> ([f32; 4], f32) {
+        if self.kind == Kind::Grid {
+            let h = POWER.len() as f32 * G_SUB_ROW + 8.0;
+            return ([self.power_x + 36.0 - G_SUB_W, self.power_y + 40.0, G_SUB_W, h], G_SUB_ROW);
+        }
+        let h = TSUB.len() as f32 * T_SUB_ROW;
+        ([0.0, T_H - 48.0 - h, T_SUB_W, h], T_SUB_ROW)
+    }
+
+    /// Its row under box point (x, y) (the grid's has 4 px of margin top and bottom).
     fn tsub_hit(&self, x: f32, y: f32) -> Option<usize> {
-        let [sx, sy, h] = self.tsub();
-        (x >= sx && x < sx + T_SUB_W && y >= sy && y < sy + h).then(|| ((y - sy) / T_SUB_ROW) as usize)
+        let ([sx, sy, w, h], row) = self.tsub();
+        let m = if self.kind == Kind::Grid { 4.0 } else { 0.0 };
+        (x >= sx && x < sx + w && y >= sy + m && y < sy + h - m).then(|| ((y - sy - m) / row) as usize)
     }
 
     /// Classic, past its list: "All Programs" / "Back" / "See more results", the search line's ×,
@@ -675,7 +758,7 @@ impl Start {
         std::thread::spawn(move || {
             // Classic's own first: they're what it shows until something is typed. The user's
             // picture and name are every layout's.
-            let d = if matches!(kind, Kind::Classic | Kind::Tiles) {
+            let d = if kind != Kind::Full {
                 Data { pins: startdata::start_pins(), freq: startdata::frequent(10), tree: startdata::programs_tree(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() }
             } else {
                 Data { pins: Vec::new(), freq: Vec::new(), tree: Vec::new(), pic: startdata::user_picture(pic_px as _), name: startdata::display_name() }
@@ -722,13 +805,21 @@ impl Start {
             ui.set_sub_w(SUB_W);
             ui.set_sub_h(h);
         }
-        if kind == Kind::Tiles {
-            let sub = TSUB.iter().enumerate().map(|(k, p)| StartPlace { y: k as f32 * T_SUB_ROW, label: t(p.0, p.1).into(), icon: p.2.into() });
+        if kind == Kind::Grid {
+            ui.set_pane_x(G_PANEL[0]);
+            ui.set_pane_y(G_PANEL[1]);
+            ui.set_pane_w(G_PANEL[2]);
+            ui.set_pane_h(G_PANEL[3]);
+            ui.set_places_x(g_places_x());
+        }
+        if matches!(kind, Kind::Tiles | Kind::Grid) {
+            let ([x, y, w, h], row) = if kind == Kind::Grid { Geo::GRID } else { Geo::TILES }.tsub();
+            let top = if kind == Kind::Grid { 4.0 } else { 0.0 };
+            let sub = flyout(kind).iter().enumerate().map(|(k, p)| StartPlace { y: top + k as f32 * row, label: t(p.0, p.1).into(), icon: p.2.into() });
             ui.set_sub(ModelRc::new(VecModel::from(sub.collect::<Vec<_>>())));
-            let [x, y, h] = Geo::TILES.tsub();
             ui.set_sub_x(x);
             ui.set_sub_y(y);
-            ui.set_sub_w(T_SUB_W);
+            ui.set_sub_w(w);
             ui.set_sub_h(h);
         }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
@@ -750,7 +841,11 @@ impl Start {
         ui.set_cell_w(g.cell_w);
         ui.set_cell_h(g.cell_h);
         ui.set_icon_size(g.icon);
-        ui.set_thumb_x(if kind == Kind::Tiles { T_X - 10.0 } else { g.list_x + g.cols as f32 * g.cell_w + 4.0 });
+        ui.set_thumb_x(match kind {
+            Kind::Tiles => T_X - 10.0,
+            Kind::Grid => g.list_x + g.cell_w + 2.0,
+            _ => g.list_x + g.cols as f32 * g.cell_w + 4.0,
+        });
         ui.set_power_x(g.power_x);
         ui.set_power_y(g.power_y);
         ui.set_user_x(g.user[0]);
@@ -764,7 +859,7 @@ impl Start {
         layer.show(true);
         layer.take_focus();
         layer.activate();
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Tiles { TSUB.len() } else { nsub }, top: 0, sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false });
         self.face();
         self.filter(apps);
     }
@@ -774,6 +869,7 @@ impl Start {
             self.closed = Some(Instant::now());
             // Grid and full fade out first (the window lets clicks through meanwhile).
             if o.g.kind != Kind::Classic && !o.fresh {
+                o.ui.set_leaving(true);
                 o.ui.set_shown(false);
                 o.layer.click_through();
                 self.dying = Some((o, Instant::now()));
@@ -861,9 +957,9 @@ impl Start {
                 }
             }
             Msg::Wheel(d, ..) => {
-                // Classic: 3 rows a notch; the grids: 1.
+                // The lists: 3 rows a notch; the full one's grid: 1.
                 // ponytail: no remainder kept, so touchpad deltas under a notch / 3 don't scroll.
-                let step = if matches!(g.kind, Kind::Classic | Kind::Tiles) { 3 } else { 1 };
+                let step = if g.kind == Kind::Full { 1 } else { 3 };
                 let max = o.total().div_ceil(g.cols).saturating_sub(g.rows) as i32;
                 o.top = ((o.top / g.cols) as i32 - d * step / 120).clamp(0, max) as usize * g.cols;
                 moved = true;
@@ -972,8 +1068,8 @@ impl Start {
             Some(Hot::User) => (Some("ms-settings:yourinfo".to_string()), None),
             Some(Hot::Power(k)) => (None, Some(POWER[k].3)),
             Some(Hot::Tile(i)) => (o.tiles.get(i).map(|t| t.key.clone()), None),
-            Some(Hot::Rail(k)) => (Some(RAIL[k].3.to_string()), None),
-            Some(Hot::Sub(k)) if g.kind == Kind::Tiles => (None, Some(TSUB[k].3)),
+            Some(Hot::Rail(k)) => (Some(launchers(g.kind)[k].3.to_string()), None),
+            Some(Hot::Sub(k)) if g.kind != Kind::Classic => (None, Some(flyout(g.kind)[k].3)),
             Some(Hot::Sub(k)) => (None, Some(SUB[k].2)),
             _ => (None, None),
         };
@@ -1022,7 +1118,7 @@ impl Start {
     }
 
     /// Classic's list while not searching: home, or All Programs with its expanded folders.
-    /// Windows 10's: every app under its letter.
+    /// Windows 10's and the grid's: every app under its letter.
     fn relist(&mut self) {
         let Some(o) = &mut self.open else { return };
         match o.g.kind {
@@ -1032,7 +1128,7 @@ impl Start {
                     flat(&self.tree, "", 0, &o.expanded, &mut o.lines);
                 }
             }
-            Kind::Tiles => {
+            Kind::Tiles | Kind::Grid => {
                 o.lines = if o.q.is_empty() { lettered(&self.apps) } else { Vec::new() };
                 o.sel = 0;
                 o.skip_heads(true);
@@ -1049,8 +1145,10 @@ impl Start {
         o.ui.set_pic(pic.map_or_else(Image::default, |(w, h, p)| Image::from_rgba8(resample::resize(p, *w, *h, px, px))));
         let name = if self.name.is_empty() { core::user_name() } else { self.name.clone() };
         o.ui.set_initial(name.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default().into());
-        if o.g.kind == Kind::Tiles {
-            let rail = RAIL.iter().enumerate().map(|(k, p)| StartPlace { y: rail_y(k + 1), label: if o.es { p.1 } else { p.0 }.into(), icon: p.2.into() });
+        if matches!(o.g.kind, Kind::Tiles | Kind::Grid) {
+            // The grid's sit in a row (start.slint places them by index); the rail's at their y.
+            let y = |k: usize| if o.g.kind == Kind::Tiles { rail_y(k + 1) } else { G_PLACES_Y };
+            let rail = launchers(o.g.kind).iter().enumerate().map(|(k, p)| StartPlace { y: y(k), label: if o.es { p.1 } else { p.0 }.into(), icon: p.2.into() });
             o.ui.set_places(ModelRc::new(VecModel::from(rail.collect::<Vec<_>>())));
             return;
         }
@@ -1094,10 +1192,11 @@ impl Start {
             })
             .collect();
         o.ui.set_rows(ModelRc::new(VecModel::from(v)));
-        if g.kind == Kind::Tiles {
-            let (tiles, heads) = tile_cells(&self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
+        if matches!(g.kind, Kind::Tiles | Kind::Grid) {
+            let tg = if g.kind == Kind::Grid { &G_GEO } else { &T_GEO };
+            let (tiles, heads) = tile_cells(tg, &self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
             let tpx = (32.0 * o.scale).round() as u32;
-            let cells = tiles.iter().map(|c| StartTile { x: c.x, y: c.y, w: T_TILE, h: T_TILE, label: c.name.as_str().into(), img: resample::square(&apps.icon(&c.key), tpx) });
+            let cells = tiles.iter().map(|c| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), img: resample::square(&apps.icon(&c.key), tpx) });
             o.ui.set_tiles(ModelRc::new(VecModel::from(cells.collect::<Vec<_>>())));
             let heads = heads.into_iter().map(|(y, l)| StartPlace { y, label: l.into(), icon: "".into() });
             o.ui.set_tile_heads(ModelRc::new(VecModel::from(heads.collect::<Vec<_>>())));
@@ -1109,6 +1208,7 @@ impl Start {
         // Classic's bottom row: ▸ "All Programs", ◂ "Back", or (typing) 🔍 "See more results".
         let (more, kind) = if g.kind != Kind::Classic { ("", 0) } else if !listing { (t("See more results", "Ver más resultados"), 2) } else if o.tree { (t("Back", "Atrás"), 1) } else { (t("All Programs", "Todos los programas"), 0) };
         o.ui.set_more_label(more.into());
+        o.ui.set_all_label(if listing { t("All", "Todas") } else { t("Results", "Resultados") }.into());
         o.ui.set_more_kind(kind);
         let (rows, top) = (n.div_ceil(g.cols), o.top / g.cols);
         let h = g.rows as f32 * g.cell_h;
@@ -1137,7 +1237,7 @@ impl Start {
                 .collect();
             // Classic's list doesn't show these until something is typed (and that re-filters):
             // don't send it back to the top meanwhile.
-            if !self.open.as_ref().is_some_and(|o| o.listing() && o.g.kind != Kind::Tiles) {
+            if !self.open.as_ref().is_some_and(|o| o.listing() && o.g.kind == Kind::Classic) {
                 self.filter(apps);
             }
         }
@@ -1161,9 +1261,9 @@ impl Start {
 }
 
 impl Open {
-    /// Classic, nothing typed: the list is `lines`, not search results.
+    /// Nothing typed (all but the full one): the list is `lines`, not search results.
     fn listing(&self) -> bool {
-        matches!(self.g.kind, Kind::Classic | Kind::Tiles) && self.q.is_empty()
+        self.g.kind != Kind::Full && self.q.is_empty()
     }
 
     /// Windows 10's letter headings aren't stops: from `sel`, on in that direction (back at an end).
@@ -1214,12 +1314,13 @@ impl Open {
     /// What's under window point (x, y) (physical px), list cells as absolute indexes.
     fn hot_at(&self, x: i32, y: i32) -> Option<Hot> {
         let (x, y) = (x as f32 / self.scale - self.g.pad, y as f32 / self.scale - self.g.pad_y);
-        let sub = if self.g.kind == Kind::Tiles { self.g.tsub_hit(x, y) } else { self.g.sub_hit(x, y, self.nsub) };
+        let sub = if matches!(self.g.kind, Kind::Tiles | Kind::Grid) { self.g.tsub_hit(x, y) } else { self.g.sub_hit(x, y, self.nsub) };
         if let Some(k) = sub.filter(|_| self.sub) {
             return Some(Hot::Sub(k));
         }
-        if self.g.kind == Kind::Tiles && self.q.is_empty() {
-            if let Some(i) = self.tiles.iter().position(|t| x >= t.x && x < t.x + T_TILE && y >= t.y && y < t.y + T_TILE) {
+        // Windows 10's tiles hide while typing; the grid's pins stay.
+        if self.g.kind == Kind::Grid || (self.g.kind == Kind::Tiles && self.q.is_empty()) {
+            if let Some(i) = self.tiles.iter().position(|t| x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) {
                 return Some(Hot::Tile(i));
             }
         }
@@ -1234,7 +1335,7 @@ impl Open {
         let n = |v: Option<usize>| v.map_or(-1, |v| v as i32);
         // Classic: the right column (pointer or keyboard) takes the selection off the list.
         let col = matches!(self.hot, Some(Hot::Place(_) | Hot::Power(_) | Hot::Arrow | Hot::More)) && self.g.kind == Kind::Classic;
-        let lit = self.sel.checked_sub(self.top).filter(|&r| r < self.g.cols * self.g.rows && self.sel < self.total() && !col && (self.g.kind != Kind::Tiles || self.picked));
+        let lit = self.sel.checked_sub(self.top).filter(|&r| r < self.g.cols * self.g.rows && self.sel < self.total() && !col && (!matches!(self.g.kind, Kind::Tiles | Kind::Grid) || self.picked));
         self.ui.set_tile_lit(n(match self.hot {
             Some(Hot::Tile(i)) => Some(i),
             _ => None,
@@ -1327,14 +1428,21 @@ mod tests {
         assert_eq!(column(Some(Hot::Arrow), VK_UP), Some(Some(Hot::Place(last))));
         assert_eq!(column(Some(Hot::Place(2)), VK_LEFT), Some(None));
         assert_eq!(column(Some(Hot::Place(2)), VK_RIGHT), Some(Some(Hot::Place(2))));
-        // Grid: cells in 2D, the strip (user, power) below them, inside the box.
+        // Grid: the list on the left, the user over it, power at the strip's end, the folders in a
+        // row at the panel's bottom; the flyout under power, inside the box.
         let g = Geo::GRID;
-        assert_eq!(g.hit(g.list_x + g.cell_w * 2.5, g.list_y + g.cell_h * 1.5), Some(Hot::Row(g.cols + 2)));
-        assert_eq!(g.hit(g.list_x - 1.0, g.list_y + 1.0), None);
-        assert_eq!(g.hit(g.power_x + 34.0 * 4.0 + 5.0, g.power_y + 5.0), Some(Hot::Power(4)));
-        assert_eq!(g.hit(330.0, g.list_y + 1.0), Some(Hot::Row(3))); // no classic places here
-        assert!(g.power_y >= g.list_y + g.rows as f32 * g.cell_h + 8.0 && g.power_y + 32.0 <= g.h);
-        assert!(g.list_x + g.cols as f32 * g.cell_w + 8.0 <= g.w && g.user[0] + 38.0 + g.user[2] <= g.label[0]);
+        assert_eq!(g.hit(g.list_x + 5.0, g.list_y + g.cell_h * 2.5), Some(Hot::Row(2)));
+        assert_eq!(g.hit(G_LEFT + 40.0, g.list_y + 1.0), None); // the panel isn't the list
+        assert_eq!(g.hit(g.user[0] + 5.0, g.user[1] + 5.0), Some(Hot::User));
+        assert_eq!(g.hit(g.power_x + 5.0, g.power_y + 5.0), Some(Hot::Arrow));
+        assert_eq!(g.hit(g_places_x() + G_PLACE * 6.0 + 5.0, G_PLACES_Y + 5.0), Some(Hot::Rail(6)));
+        assert_eq!(g.hit(g_places_x() + G_PLACE + 38.0, G_PLACES_Y + 5.0), None); // between two
+        assert!(g.list_y + g.rows as f32 * g.cell_h <= g.h && g.list_x + g.cell_w <= G_LEFT && g.user[0] + 38.0 + g.user[2] <= g.search[0]);
+        assert!(g_places_x() >= G_PANEL[0] && G_PLACES_Y + 36.0 <= G_PANEL[1] + G_PANEL[3] && G_PANEL[0] + G_PANEL[2] <= G_W);
+        assert!(G_GEO.x + 5.0 * G_GEO.w <= G_PANEL[0] + G_PANEL[2] && g.search[0] + g.search[2] < g.power_x);
+        let ([fx, fy, fw, fh], _) = g.tsub();
+        assert!(fx >= 0.0 && fx + fw <= G_W && fy + fh <= G_H && fy >= g.power_y + 36.0);
+        assert_eq!((g.tsub_hit(fx + 5.0, fy + 5.0), g.tsub_hit(fx + 5.0, fy + fh - 5.0), g.tsub_hit(fx + 5.0, fy + 1.0)), (Some(0), Some(POWER.len() - 1), None));
         // Full: as many columns as fit, centred; the user beside the power row.
         let f = Geo::full(1920.0, 1000.0, 80.0);
         assert_eq!((f.cols, f.rows, f.list_x), (15, 7, 60.0));
@@ -1354,11 +1462,11 @@ mod tests {
         assert_eq!(at(Kind::Classic, true, bar), (-6, 740 - 6 - 579 + 14, 440, 579)); // tile at the left edge: box 8 px in, above the bar
         assert_eq!(layout(Kind::Classic, 300, bar, true, mon, 1.0, 80.0).1.x, 300 - 14); // box's left edge on the tile's
         assert_eq!(layout(Kind::Classic, 990, bar, true, mon, 1.0, 80.0).1.x, 1000 - 440 + 14 - 8); // clamped at the right
-        assert_eq!(at(Kind::Grid, true, bar), ((1000 - 668) / 2, 740 - 6 - 688 + 14, 668, 688)); // centred
+        assert_eq!(at(Kind::Grid, true, bar), ((1000 - 788) / 2, 740 - 6 - 668 + 14, 788, 668)); // centred
         assert_eq!(at(Kind::Full, true, bar), (0, 0, 1000, 740)); // all but the dock
         let top = RECT { left: 0, top: 10, right: 1000, bottom: 60 };
         assert_eq!(at(Kind::Full, false, top), (0, 60, 1000, 740));
-        assert_eq!(at(Kind::Grid, false, top), ((1000 - 668) / 2, 60 + 6 - 14, 668, 688));
+        assert_eq!(at(Kind::Grid, false, top), ((1000 - 788) / 2, 60 + 6 - 14, 788, 668));
         // Under a top bar, the classic picture's top clears the bar.
         let (_, y, _, _) = at(Kind::Classic, false, top);
         assert!(y as f32 + Geo::CLASSIC.pad_y + FRAME[1] >= 60.0 + 4.0);
@@ -1377,7 +1485,7 @@ mod tests {
         // The list is right of the rail, under the search strip; the flyout over the power button.
         assert_eq!(g.hit(T_LIST_X + 5.0, T_LIST_Y + 1.0), Some(Hot::Row(0)));
         assert_eq!(g.hit(T_LIST_X + 5.0, 10.0), None);
-        let [_, sy, sh] = g.tsub();
+        let ([_, sy, _, sh], _) = g.tsub();
         assert_eq!(sy + sh, T_H - 48.0);
         assert_eq!((g.tsub_hit(5.0, sy + 1.0), g.tsub_hit(5.0, sy + 85.0), g.tsub_hit(T_SUB_W + 1.0, sy + 1.0)), (Some(0), Some(2), None));
         assert!(T_LIST_Y + T_ROWS as f32 * T_ROW <= T_H && T_LIST_X + T_CELL_W <= T_X && T_X + 3.0 * T_TILE + 2.0 * T_GAP <= T_W);
@@ -1386,10 +1494,10 @@ mod tests {
         let l = lettered(&[app("Alarmas"), app("Aplicaciones"), app("Calc"), app("7-Zip")]);
         assert_eq!(l.iter().map(|x| (x.name.as_str(), x.head)).collect::<Vec<_>>(), [("A", true), ("Alarmas", false), ("Aplicaciones", false), ("C", true), ("Calc", false), ("#", true), ("7-Zip", false)]);
         // Tiles: 3 columns 104 apart, a heading per group, the used ones minus the pinned.
-        let (t, h) = tile_cells(&[p("a"), p("b"), p("c"), p("d")], &[p("B"), p("x")], "Pinned", "Used");
+        let (t, h) = tile_cells(&T_GEO, &[p("a"), p("b"), p("c"), p("d")], &[p("B"), p("x")], "Pinned", "Used");
         assert_eq!(t.iter().map(|c| (c.name.as_str(), c.x, c.y)).collect::<Vec<_>>(), [("a", T_X, 50.0), ("b", T_X + 104.0, 50.0), ("c", T_X + 208.0, 50.0), ("d", T_X, 154.0), ("x", T_X, 50.0 + 2.0 * 104.0 + 4.0 + T_HEAD)]);
         assert_eq!(h.iter().map(|(y, l)| (*y, l.as_str())).collect::<Vec<_>>(), [(14.0, "Pinned"), (50.0 + 2.0 * 104.0 + 4.0, "Used")]);
-        assert!(tile_cells(&[], &[], "a", "b").0.is_empty());
+        assert!(tile_cells(&T_GEO, &[], &[], "a", "b").0.is_empty());
         assert!(t.iter().all(|c| c.y + T_TILE <= T_H));
     }
 
