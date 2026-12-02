@@ -212,6 +212,15 @@ npm run new-widget -- <type> "Name" "Nombre"   # scaffold a new widget (see CONT
 
 Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). Releases are built from this repository by
+[GitHub Actions](.github/workflows/build.yml) and signed there, never on a personal machine.
+
+- **Author, reviewer and approver:** [Joansitoh](https://github.com/Joansitoh).
+- **Privacy:** see [What goes online?](#what-goes-online). lumbak has no accounts and no telemetry.
+
 ## License
 
 [MIT](LICENSE) © Joansitoh and lumbak contributors. You can use, change and share lumbak,
