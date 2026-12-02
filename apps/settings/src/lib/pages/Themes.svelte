@@ -44,6 +44,14 @@
     done = null;
     base = snap();
   }
+  // What a template brings, at a glance (the same words as the Designs' cards).
+  const tags = (s: Settings) =>
+    [
+      s.magnify && "app.tpl.tag.magnify",
+      !s.floating && "app.tpl.tag.attached",
+      s.floating && !s.fullWidth && (s.splitStart || s.splitTray) && "app.tpl.tag.bubbles",
+      s.widgets.some((w) => w.place !== "tray") && "app.themes.tag.widgets",
+    ].filter((k): k is string => !!k);
   const key = (e: KeyboardEvent, th: Th) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), e.type === "keydown" ? peek(th) : unpeek());
 </script>
 
@@ -51,12 +59,18 @@
 
 <Group title={t("app.themes.title")}>
   <p class="lead">{t("app.themes.hint")}</p>
+  {#each [true, false] as native}
+  <p class="sub">{t(native ? "app.tpl.natives" : "app.themes.uses")}</p>
   <div class="cards">
-    {#each THEMES as th (th.id)}
+    {#each THEMES.filter((th) => !!th.native === native) as th (th.id)}
+      {@const s = applyTheme(base, th)}
       <div class="theme" class:peek={peeking?.id === th.id}>
-        <div class="pv"><DockPreview s={applyTheme(base, th)} mini /></div>
+        <div class="pv"><DockPreview {s} mini /></div>
         <div class="txt">
           <span class="name">{t(`app.themes.${th.id}`)}</span>
+          <span class="tags">
+            {#each tags(s) as k}<span class="tag">{t(k)}</span>{/each}
+          </span>
           <span class="desc">{t(`app.themes.${th.id}.hint`)}</span>
         </div>
         <div class="foot">
@@ -76,6 +90,7 @@
       </div>
     {/each}
   </div>
+  {/each}
   {#if done}
     <Row label={t("app.tpl.applied", { name: t(`app.themes.${done.id}`) })}>
       <Button onclick={undo}>{t("app.tpl.undo")}</Button>
@@ -132,6 +147,20 @@
   .name {
     font-size: 12.5px;
     font-weight: 600;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 2px 0;
+  }
+  .tag {
+    padding: 1px 7px;
+    border-radius: 99px;
+    background: rgb(255 255 255 / 0.08);
+    color: var(--text-2);
+    font-size: 10.5px;
+    line-height: 14px;
   }
   .desc {
     font-size: 11.5px;

@@ -3,9 +3,10 @@
 //! - How many: `UserNotificationListener`, which works without package identity while the user
 //!   lets desktop apps read notifications (Settings > Privacy & security > Notifications, on by
 //!   default); otherwise None and the bell shows no number. Its `NotificationChanged` event needs
-//!   package identity (it fails with "element not found"), so [`watch`] re-counts when Windows'
-//!   notification database (%LOCALAPPDATA%\Microsoft\Windows\Notifications) is written: a
-//!   notification arrived or was dismissed.
+//!   package identity (it fails with "element not found"), so [`watch`] re-counts when the WNF
+//!   state of the notification center's count changes ([`subscribe`] tells the dock the same way):
+//!   asleep in the kernel meanwhile. A Windows without those states falls back to watching (and
+//!   polling) the notification database (%LOCALAPPDATA%\Microsoft\Windows\Notifications).
 //! - Do not disturb: the shell's own state, `WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED` (the active
 //!   quiet-hours profile: 0 off, else on), read with `NtQueryWnfStateData` and followed with
 //!   `RtlSubscribeWnfStateChangeNotification`, both looked up in ntdll at run time (undocumented:
@@ -13,7 +14,8 @@
 //!   quiet-hours settings object (`IQuietHoursSettings`, undocumented COM; tested on Windows 11: it
 //!   really holds the banners back, unlike writing the WNF state, which only fakes the reading).
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
 use windows::UI::Notifications::NotificationKinds;
@@ -21,7 +23,7 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FindCloseChangeNotification, FindFirstChangeNotificationW};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
+use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject};
 use windows::core::{HSTRING, PCWSTR, s, w};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -310,31 +312,57 @@ pub fn play(file: &str) {
     unsafe { _ = PlaySoundW(&HSTRING::from(file), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT) };
 }
 
-/// The state Windows' notification platform publishes a toast through (WNF; seen on Windows 11:
-/// it changes once per toast posted, banner shown or not, and at nothing else).
+/// The states Windows' notification platform publishes through (WNF; seen on Windows 11): one
+/// changes once per toast posted, banner shown or not; the other holds the notification center's
+/// count (a u32) and changes as one arrives or goes.
 const TOAST_POSTED: u64 = 0x0D83_063E_A3BD_0035;
+const COUNT: u64 = 0x0D83_063E_A3BC_1035;
 
-/// `cb` on every toast any app posts, from a thread of ntdll's (it must only flag and wake).
-/// Subscribes once; no thread of lumbak's waits meanwhile. False if this Windows can't.
-pub fn on_toast(cb: fn()) -> bool {
-    static ON: AtomicBool = AtomicBool::new(false);
-    if ON.swap(true, Ordering::AcqRel) {
-        return true;
+/// Bumped on every change of the notifications (see [`subscribe`]).
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+static CHANGED_CB: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+/// How many times the notifications changed since lumbak started: a reader keeps the last value it
+/// acted on and reads the list again when this moved.
+pub fn changes() -> u64 {
+    CHANGES.load(Ordering::Acquire)
+}
+
+/// `cb` whenever a notification arrives or goes (from one of ntdll's threads: it must only flag
+/// and wake). Subscribes once: no thread of lumbak's waits meanwhile. False if this Windows can't
+/// tell (then [`changes`] never moves).
+pub fn subscribe(cb: fn()) -> bool {
+    static ON: Mutex<Option<bool>> = Mutex::new(None);
+    let mut on = ON.lock().unwrap();
+    if let Some(ok) = *on {
+        return ok;
     }
-    unsafe extern "system" fn hear(_name: u64, _stamp: u32, _type_id: *const c_void, ctx: *mut c_void, _buf: *const c_void, _len: u32) -> i32 {
-        let cb: fn() = unsafe { std::mem::transmute(ctx) };
-        cb();
+    unsafe extern "system" fn hear(_name: u64, _stamp: u32, _type_id: *const c_void, _ctx: *mut c_void, _buf: *const c_void, _len: u32) -> i32 {
+        CHANGES.fetch_add(1, Ordering::AcqRel);
+        let cb = CHANGED_CB.load(Ordering::Acquire);
+        if !cb.is_null() {
+            let cb: fn() = unsafe { std::mem::transmute(cb) };
+            cb();
+        }
         0
     }
+    CHANGED_CB.store(cb as *mut c_void, Ordering::Release);
+    let ok = wnf_subscribe(TOAST_POSTED, hear, std::ptr::null_mut()) && wnf_subscribe(COUNT, hear, std::ptr::null_mut());
+    *on = Some(ok);
+    ok
+}
+
+/// Subscribes `cb(ctx)` to WNF state `name` from its current stamp (what was published before
+/// doesn't call back). The subscription lives as long as lumbak.
+fn wnf_subscribe(name: u64, cb: WnfCallback, ctx: *mut c_void) -> bool {
     let (Some(q), Some(sub)) = (ntdll(s!("NtQueryWnfStateData")), ntdll(s!("RtlSubscribeWnfStateChangeNotification"))) else { return false };
     unsafe {
         let q: QueryWnf = std::mem::transmute(q);
         let sub: SubscribeWnf = std::mem::transmute(sub);
-        // From the current stamp: the toasts already posted don't call back.
         let (mut stamp, mut size) = (0u32, 0u32);
-        _ = q(&TOAST_POSTED, std::ptr::null(), std::ptr::null(), &mut stamp, std::ptr::null_mut(), &mut size);
+        _ = q(&name, std::ptr::null(), std::ptr::null(), &mut stamp, std::ptr::null_mut(), &mut size);
         let mut h = std::ptr::null_mut();
-        sub(&mut h, TOAST_POSTED, stamp, hear, cb as *mut c_void, std::ptr::null(), 0, 0) >= 0
+        sub(&mut h, name, stamp, cb, ctx, std::ptr::null(), 0, 0) >= 0
     }
 }
 
@@ -402,6 +430,28 @@ pub fn watch(on: fn(NotifyNow)) {
     }
     std::thread::spawn(move || unsafe {
         _ = CoInitializeEx(None, COINIT_MULTITHREADED); // WinRT: the listener
+        // Windows' own states: asleep until the count or Do not disturb changes, nothing polled.
+        if let Ok(ev) = CreateEventW(None, false, false, PCWSTR::null())
+            && wnf_subscribe(QUIET_HOURS, on_quiet_hours, ev.0)
+            && wnf_subscribe(COUNT, on_quiet_hours, ev.0)
+        {
+            WAKE.store(ev.0, Ordering::Release);
+            let mut last: Option<NotifyNow> = None;
+            loop {
+                if WANT.load(Ordering::Acquire) {
+                    let n = now();
+                    if last != Some(n) {
+                        on(n);
+                        last = Some(n);
+                    }
+                } else {
+                    last = None; // shown again: tell the state at once
+                }
+                WaitForSingleObject(ev, INFINITE);
+                std::thread::sleep(Duration::from_millis(50)); // a post publishes more than once: one read
+            }
+        }
+        // Else the database's files, watched and polled.
         let dir = std::env::var_os("LOCALAPPDATA").map(|d| HSTRING::from(std::path::Path::new(&d).join(r"Microsoft\Windows\Notifications").as_os_str()));
         let open = || dir.as_ref().and_then(|d| FindFirstChangeNotificationW(d, false, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE).ok());
         // Signalled by Do not disturb's WNF callback, and by `set_wanted` (the bell shown again).

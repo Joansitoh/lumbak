@@ -2,8 +2,9 @@
 //! notifications bell opens instead of Windows' notification center and calendar. Two cards in the
 //! context menu's look, against the bar at the monitor's right or left edge (`notifySide`), coming
 //! in from the bar or from that edge (`notifyFrom`):
-//! - the notification center's toasts (core's `notifications::list`, read on a worker thread at
-//!   each open and every `POLL` while open), grouped by app, newest first. A click opens the app
+//! - the notification center's toasts (core's `notifications::list`, read on a worker thread
+//!   whenever they change, open or not: Windows' WNF states say so, nothing polls), grouped by
+//!   app, newest first. It comes in at once with that list (read again as it opens, in case). A click opens the app
 //!   (`shell:AppsFolder\<AUMID>`) and removes the notification, as Windows does; × removes one, or
 //!   an app's whole group from its heading; "Borrar todo" all of them. A heading's "…" turns the
 //!   app's notifications off or opens Windows' notification settings. The bell button switches Do
@@ -43,7 +44,8 @@ const W: f32 = 360.0;
 const MARGIN: f32 = 12.0;
 /// Transparent room around the cards, for their shadow (notify.slint `pad`).
 const PAD: f32 = 14.0;
-/// While open, the list is read again this often (no event tells an unpackaged app).
+/// While open, the list is read again this often, only on a Windows without the WNF states that
+/// tell lumbak of every change (core's `subscribe`).
 const POLL: Duration = Duration::from_secs(2);
 /// How long the panel waits for its first read before coming in anyway.
 const READY_WAIT: Duration = Duration::from_millis(300);
@@ -57,6 +59,12 @@ const TURN: Duration = Duration::from_millis(150);
 static WANT: AtomicBool = AtomicBool::new(false);
 /// The worker's last read: None when Windows doesn't let lumbak read them.
 static LIST: Mutex<Option<Option<Vec<Note>>>> = Mutex::new(None);
+
+/// Hear every change of the notifications (core's WNF subscription): wakes the loop, which reads
+/// them again (`Notify::frame`, banners.rs). Once, at start. False: this Windows can't tell.
+pub fn listen() -> bool {
+    notifications::subscribe(|| _ = slint::invoke_from_event_loop(|| {}))
+}
 
 /// Open or close the panel (from the clock's or the bell's click): app.rs picks it up.
 pub fn request() {
@@ -149,6 +157,13 @@ pub struct Notify {
     /// The notifications folded to their first line (by id, kept while they live).
     folded: std::collections::HashSet<u32>,
     closed: Option<Instant>,
+    /// `notifications::changes()` when the list was last asked for.
+    seen: u64,
+    /// Asked for since start (`asked`), and a read came (`primed`): an open shows `notes` at once.
+    asked: bool,
+    primed: bool,
+    /// Windows tells lumbak of every change (else the open panel polls).
+    events: bool,
 }
 
 impl Notify {
@@ -220,7 +235,9 @@ impl Notify {
         layer.show(true);
         layer.take_focus();
         let poll = Timer::default();
-        poll.start(TimerMode::Repeated, POLL, || fetch(None));
+        if !self.events {
+            poll.start(TimerMode::Repeated, POLL, || fetch(None));
+        }
         // The current month's weeks, as Windows opens them.
         let (_, y, m) = clock::today(&s.lang);
         let start = days(y, m, 1) - clock::month(&s.lang, y, m).lead as i64;
@@ -241,6 +258,11 @@ impl Notify {
                 self.dying = Some((o, Instant::now()));
             }
         }
+    }
+
+    /// Windows tells lumbak of every change of the notifications (`listen`).
+    pub fn set_events(&mut self, on: bool) {
+        self.events = on;
     }
 
     pub fn is_open(&self) -> bool {
@@ -463,8 +485,16 @@ impl Notify {
         }
     }
 
-    pub fn frame(&mut self, apps: &mut Apps) {
+    /// Each frame. `on`: lumbak's panel is the one in use (its list is kept current meanwhile).
+    pub fn frame(&mut self, apps: &mut Apps, on: bool) {
+        // The list changed (or was never read): read it again, open or not.
+        let n = notifications::changes();
+        if on && (!self.asked || n != self.seen) {
+            (self.asked, self.seen) = (true, n);
+            fetch(None);
+        }
         if let Some(list) = LIST.lock().unwrap().take() {
+            self.primed = true;
             self.denied = list.is_none();
             let list = list.unwrap_or_default();
             let first = self.open.as_ref().is_some_and(|o| !o.got);
@@ -500,7 +530,8 @@ impl Notify {
             o.ui.set_scroll(max);
         }
         o.layer.render();
-        if o.fresh && (o.got || o.since.elapsed() >= READY_WAIT) {
+        // In at once with the list kept current; else once the first read is there.
+        if o.fresh && (o.got || self.primed || o.since.elapsed() >= READY_WAIT) {
             o.fresh = false;
             o.ui.set_shown(true);
             o.shown_at = Some(Instant::now());

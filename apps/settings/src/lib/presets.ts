@@ -84,16 +84,17 @@ export function applyTemplate(s: Settings, tp: Template): Settings {
 // design (`base`), then their own look, Start, notifications and widgets. Kept: language, updates,
 // the dock's pins, and the banners and sound (they rewrite Windows' per-app registry: holding the
 // preview button mustn't flip them).
-type Theme = { id: string; base: string; set: Patch; clock?: Partial<ClockOpts>; widgets?: { type: string; opts?: Record<string, unknown> }[] };
+type Theme = { id: string; native?: boolean; base: string; set: Patch; clock?: Partial<ClockOpts>; widgets?: { type: string; opts?: Record<string, unknown> }[] };
 
 export const THEMES: Theme[] = [
-  { id: "win7", base: "win7", set: { accent: "#3a8ee6" } },
+  { id: "win7", native: true, base: "win7", set: { accent: "#3a8ee6" } },
   {
     id: "win10",
+    native: true,
     base: "win10",
     set: { accent: "#0078d7", notifyPanel: "lumbak", notifyFrom: "edge", notifySide: "right", notifyCalendar: false },
   },
-  { id: "win11", base: "win11", set: { accent: "#4cc2ff", previewDelay: 400 } },
+  { id: "win11", native: true, base: "win11", set: { accent: "#4cc2ff", previewDelay: 400 } },
   {
     id: "code",
     base: "win10",

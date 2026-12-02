@@ -91,6 +91,7 @@ impl App {
             arranging: false,
         };
         app.tray.set_style(&app.settings);
+        app.notify.set_events(notify::listen());
         if app.args.shell {
             banners::give_back(); // after a crash or a kill: Windows' come back unless taken again now
             app.banners.set(&app.settings);
@@ -565,7 +566,7 @@ impl App {
         self.menu.frame();
         self.preview.frame(&self.apps, &self.settings, &self.docks);
         self.start_menu.frame(&mut self.apps);
-        self.notify.frame(&mut self.apps);
+        self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
         self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
         hz = hz.max(self.banners.animating().unwrap_or(0));
         hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0));

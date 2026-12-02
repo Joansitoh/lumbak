@@ -7,9 +7,9 @@
 //!   to Windows and whenever lumbak stops ([`give_back`]: on exit, after a crash or a kill through
 //!   `--restore-taskbar`, which the installer runs); the next start takes them again. An app that
 //!   never notified has no switch yet: its first banner is Windows', then it's turned off.
-//! - Arrivals cost nothing while none come: core's `on_toast` is a kernel subscription (WNF) that
-//!   calls back once per toast posted; only then the list is read on a worker thread and the new
-//!   ids get a banner. Nothing polls.
+//! - Arrivals cost nothing while none come: core's `subscribe` (notify.rs `listen`) is a kernel
+//!   subscription (WNF) that wakes the loop as a notification comes or goes; only then the list is
+//!   read on a worker thread and the new ids get a banner. Nothing polls.
 //! - One banner at a time, as Windows; the others wait their turn (`QUEUE` at most). Each stays
 //!   Windows' time (Ease of Access "Dismiss notifications after"), longer while the pointer is on it. None while Do not disturb is on, a fullscreen app or
 //!   a presentation runs (Windows holds its own back then too), or lumbak's panel is open.
@@ -53,15 +53,8 @@ const RETRY: Duration = Duration::from_millis(400);
 /// A banner going out is removed after its animation.
 const OUT: Duration = Duration::from_millis(300);
 
-/// A toast was posted (core's callback, from one of ntdll's threads).
-static POSTED: AtomicBool = AtomicBool::new(false);
 /// The worker's last read (None inside: Windows doesn't let lumbak read them).
 static READ: Mutex<Option<Option<Vec<Note>>>> = Mutex::new(None);
-
-fn posted() {
-    POSTED.store(true, Ordering::Release);
-    _ = slint::invoke_from_event_loop(|| {}); // wake the loop
-}
 
 fn read() {
     std::thread::spawn(|| {
@@ -205,6 +198,8 @@ pub struct Banners {
     retry: Option<Instant>,
     /// A post found nothing new yet.
     waiting: bool,
+    /// `notifications::changes()` when the list was last read.
+    seen: u64,
     win: Option<Win>,
     /// The banner showing, and one going out.
     items: Vec<Item>,
@@ -222,7 +217,7 @@ impl Banners {
         if want {
             // Banners off once the first read shows lumbak may read the list (else Windows' stay).
             self.known = None;
-            notifications::on_toast(posted);
+            self.seen = notifications::changes();
             read();
         } else {
             give_back();
@@ -293,8 +288,9 @@ impl Banners {
     /// notifications panel shows them already.
     pub fn frame(&mut self, apps: &mut Apps, s: &Settings, docks: &[Dock], panel_open: bool) {
         let now = Instant::now();
-        if self.on && (POSTED.swap(false, Ordering::AcqRel) || self.retry.is_some_and(|t| now >= t)) {
-            self.retry = None;
+        let n = notifications::changes();
+        if self.on && (n != self.seen || self.retry.is_some_and(|t| now >= t)) {
+            (self.seen, self.retry) = (n, None);
             self.waiting = true;
             read();
         }
