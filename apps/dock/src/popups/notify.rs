@@ -248,7 +248,8 @@ impl Notify {
         let k = at.scale;
         let px = |v: f32| (v * k).round() as i32;
         let (top, bottom) = if at.up { (at.mon.top + px(margin - pad), bar.top - px(margin - pad)) } else { (bar.bottom + px(margin - pad), at.mon.bottom - px(margin - pad)) };
-        let size = SIZE { cx: px(W + 2.0 * pad), cy: bottom - top };
+        // Windows 10's Action Center is 396 wide.
+        let size = SIZE { cx: px(if win10 { 396.0 } else { W } + 2.0 * pad), cy: bottom - top };
         let x = if left { at.mon.left + px(margin - pad) } else { at.mon.right - px(margin - pad) - size.cx };
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y: top }, size, k);

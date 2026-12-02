@@ -113,15 +113,15 @@ component Action inherits Rectangle {
     }
     // Two lines at most, like Windows 10's ("Asistente de concentración").
     Text {
-        x: 10px;
+        x: 8px;
         y: parent.height - 7px - self.height;
-        width: parent.width - 16px;
-        height: min(self.preferred-height, 30px);
+        width: parent.width - 12px;
+        height: 30px;
         text: root.text;
         color: c.fg;
-        font-size: 11.5px;
+        font-size: 11px;
         wrap: word-wrap;
-        overflow: elide;
+        vertical-alignment: bottom;
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
