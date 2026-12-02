@@ -743,7 +743,7 @@ impl Dock {
             if let Some(i) = d.carry {
                 st.ghost_slot = i as i32;
                 // Its content inside the ghost: past the grip's room (a widget) or the card's padding.
-                st.ghost_cx = if st.ghost_kind == 1 { self.grip_room + WPAD } else { PAD + WPAD };
+                st.ghost_cx = if st.ghost_kind == 1 { self.grip_room + WPAD } else { self.pad + WPAD };
                 st.ghost_cw = s.wl[i].w;
             }
             match &d.to {
@@ -765,7 +765,7 @@ impl Dock {
                             (None, Some(r)) => r - 3.0,
                             // No widgets there yet: after the apps / after the tray's icons.
                             (None, None) => match t {
-                                Target::Row => (0..self.tiles.row_count()).last().and_then(|n| self.tiles.row_data(n)).map_or(z.1 + PAD, |r| r.x + r.size + 12.0),
+                                Target::Row => (0..self.tiles.row_count()).last().and_then(|n| self.tiles.row_data(n)).map_or(z.1 + self.pad, |r| r.x + r.size + 12.0),
                                 _ => z.1 + z.2 - TRAY_WPAD - 3.0,
                             },
                         };

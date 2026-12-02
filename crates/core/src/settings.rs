@@ -240,6 +240,8 @@ pub struct Settings {
     /// lumbak's banners' look: "modern" (cards in `notifyCorner`) | "win7" (Windows 7's balloons
     /// over the tray).
     pub notify_banner_style: String,
+    /// Windows 10's quick actions in its panel, in order (dock popups/notify.rs `ACTIONS` ids).
+    pub notify_actions: Vec<String>,
     /// Who shows a notification as it arrives: "windows" (its banners) | "lumbak" (lumbak's,
     /// popups/banners.rs; Windows' are turned off per app meanwhile).
     pub notify_banners: String,
@@ -307,6 +309,7 @@ impl Default for Settings {
             notify_from: "bar".into(),
             notify_style: "modern".into(),
             notify_banner_style: "modern".into(),
+            notify_actions: ["network", "focus", "settings", "project", "connect", "bluetooth", "vpn", "location"].map(String::from).to_vec(),
             notify_banners: "windows".into(),
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),

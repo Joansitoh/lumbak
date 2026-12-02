@@ -28,6 +28,11 @@
     cfg.notifyBanners = v === "windows" ? "windows" : "lumbak";
     if (v !== "windows") cfg.notifyBannerStyle = v === "win7" ? "win7" : "modern";
   }
+  // Windows 10's quick actions (the dock's popups/notify.rs `ACTIONS`): a click adds one at the end
+  // or takes it out; the first four show, the rest behind "Expand".
+  const ACTIONS = ["network", "focus", "settings", "project", "connect", "bluetooth", "vpn", "location", "airplane", "hotspot", "snip"] as const;
+  const toggleAction = (a: string) =>
+    (cfg.notifyActions = cfg.notifyActions.includes(a) ? cfg.notifyActions.filter((x) => x !== a) : [...cfg.notifyActions, a]);
   const bhint = { windows: "app.notify.banners.hintWindows", lumbak: "app.notify.banners.hintLumbak", win7: "app.notify.banners.hintWin7" } as const;
   const CORNERS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const;
 
@@ -126,6 +131,20 @@
       </Row>
     </div>
   {/if}
+  {#if look === "win10"}
+    <div transition:slide={{ duration: ms(200) }}>
+      <Row label={t("app.notify.actions")} hint={t("app.notify.actions.hint")}>
+        <span class="acts">
+          {#each ACTIONS as a (a)}
+            {@const n = cfg.notifyActions.indexOf(a)}
+            <button class="act" class:on={n >= 0} onclick={() => toggleAction(a)}>
+              {#if n >= 0}<b>{n + 1}</b>{/if}{t(`app.notify.action.${a}`)}
+            </button>
+          {/each}
+        </span>
+      </Row>
+    </div>
+  {/if}
 </Group>
 
 <Group title={t("app.notify.banners")}>
@@ -183,6 +202,44 @@
   .play:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  /* Quick actions: chips, the chosen ones lit with their place. */
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: 380px;
+  }
+  .act {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 99px;
+    background: rgb(255 255 255 / 0.04);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      background 0.15s ease-out,
+      border-color 0.15s ease-out,
+      color 0.15s ease-out;
+  }
+  .act:hover {
+    background: rgb(255 255 255 / 0.09);
+  }
+  .act.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--text-1, #fff);
+  }
+  .act b {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--accent);
   }
   .lead {
     margin: 0;

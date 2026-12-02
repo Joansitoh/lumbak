@@ -118,7 +118,7 @@ impl Dock {
                     let from = self.ts.row_of(id)?;
                     let n = self.tiles.row_count();
                     let row_x = self.row_cx - self.row_w / 2.0;
-                    let to = ((px - row_x - PAD - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
+                    let to = ((px - row_x - self.pad - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
                     return (to != from).then_some(Action::Reorder(from - 1, to - 1));
                 }
                 // The tray row before tiles and widgets: an icon dragged from it keeps the pointer

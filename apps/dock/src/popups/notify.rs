@@ -24,7 +24,7 @@
 use crate::apps::Apps;
 use crate::platform::{self, Layered, Msg, resample};
 use crate::popups::menu;
-use crate::ui::{DayCell, NoteRow, NotifyUi};
+use crate::ui::{DayCell, NoteRow, NotifyUi, QuickAction};
 use crate::widgets::clock;
 use lumbak_core::settings::Settings;
 use lumbak_core::shell::apps as core;
@@ -38,6 +38,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+
+/// Windows 10's quick actions (`notifyActions`, Settings' Notify.svelte lists the same ids): id,
+/// Segoe MDL2 Assets glyph, name (en, es), the URI it opens ("": it toggles Do not disturb).
+/// ponytail: they open Windows' page for the thing; only Do not disturb toggles in place.
+pub const ACTIONS: [(&str, &str, &str, &str, &str); 11] = [
+    ("network", "\u{E701}", "Network", "Red", "ms-availablenetworks:"),
+    ("focus", "\u{E708}", "Focus assist", "Asistente de concentración", ""),
+    ("settings", "\u{E713}", "All settings", "Toda la configuración", "ms-settings:"),
+    ("project", "\u{E7F4}", "Project", "Proyectar", "ms-settings-displays-topology:projection"),
+    ("connect", "\u{E703}", "Connect", "Conectar", "ms-settings-connectabledevices:devicediscovery"),
+    ("bluetooth", "\u{E702}", "Bluetooth", "Bluetooth", "ms-settings:bluetooth"),
+    ("vpn", "\u{E705}", "VPN", "VPN", "ms-settings:network-vpn"),
+    ("location", "\u{E81D}", "Location", "Ubicación", "ms-settings:privacy-location"),
+    ("airplane", "\u{E709}", "Airplane mode", "Modo avión", "ms-settings:network-airplanemode"),
+    ("hotspot", "\u{E704}", "Mobile hotspot", "Zona con cobertura móvil", "ms-settings:network-mobilehotspot"),
+    ("snip", "\u{E7A8}", "Screen snip", "Recorte de pantalla", "ms-screenclip:"),
+];
 
 /// The cards' width (Windows 11's flyouts), and their distance from the bar and the screen edge.
 const W: f32 = 360.0;
@@ -156,6 +173,8 @@ pub struct Notify {
     denied: bool,
     /// The calendar folded to its date line (kept between opens).
     collapsed: bool,
+    /// Windows 10's quick actions all shown ("Expand"), kept between openings like Windows does.
+    actions_open: bool,
     /// The notifications folded to their first line (by id, kept while they live).
     folded: std::collections::HashSet<u32>,
     closed: Option<Instant>,
@@ -213,8 +232,16 @@ impl Notify {
         ui.set_heading(t("Notifications", "Notificaciones").into());
         ui.set_manage_label(t("Manage notifications", "Administrar notificaciones").into());
         ui.set_clear_all_label(t("Clear all notifications", "Borrar todas las notificaciones").into());
-        let labels = [t("Network", "Red"), t("Focus assist", "Asistente de concentración"), t("Project", "Proyectar"), t("All settings", "Toda la configuración")];
-        ui.set_action_labels(ModelRc::new(VecModel::from(labels.iter().map(|&a| SharedString::from(a)).collect::<Vec<_>>())));
+        ui.set_expand_label(t("Expand", "Expandir").into());
+        ui.set_collapse_label(t("Collapse", "Contraer").into());
+        let acts: Vec<QuickAction> = s
+            .notify_actions
+            .iter()
+            .filter_map(|id| ACTIONS.iter().find(|a| a.0 == id))
+            .map(|a| QuickAction { glyph: a.1.into(), label: t(a.2, a.3).into(), uri: a.4.into(), dnd: a.4.is_empty() })
+            .collect();
+        ui.set_actions(ModelRc::new(VecModel::from(acts)));
+        ui.set_actions_open(self.actions_open);
         ui.set_clear_label(t("Clear all", "Borrar todo").into());
         ui.set_foot(t("Some buttons and quick replies are only in the Windows panel. Click to open it.", "Algunos botones y las respuestas rápidas solo están en el panel de Windows. Haz clic para abrirlo.").into());
         ui.set_mute_label(t("Turn off all notifications for ", "Desactivar todas las notificaciones de ").into());
@@ -272,6 +299,7 @@ impl Notify {
         if let Some(o) = self.open.take() {
             self.closed = Some(Instant::now());
             self.collapsed = o.ui.get_collapsed();
+            self.actions_open = o.ui.get_actions_open();
             if !o.fresh {
                 o.ui.set_shown(false);
                 o.ui.set_menu_row(-1);

@@ -263,6 +263,7 @@ export component DockUi inherits Window {
         background: sd-hot ? fg.with-alpha(0.2) : transparent;
         animate background { duration: 150ms; }
         Rectangle {
+            x: 0px; // its left edge (without x it'd be centred)
             width: 1px;
             background: fg.with-alpha(0.4);
         }

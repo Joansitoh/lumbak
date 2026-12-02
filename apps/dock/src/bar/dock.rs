@@ -42,8 +42,9 @@ pub fn vpad(s: &Settings) -> f32 {
     }
 }
 
-/// The "show desktop" strip at an attached bar's right end (Windows 7: 15 px).
+/// The "show desktop" strip at an attached bar's right end: Windows 7's 15 px, Windows 10's 12.
 const SD_W: f32 = 15.0;
+const SD_W10: f32 = 12.0;
 /// Bubbles glide to a new order or width this long.
 const SLIDE: Duration = Duration::from_millis(240);
 /// A widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
@@ -215,6 +216,9 @@ pub struct Dock {
     tray_in: bool,
     /// Width of the "show desktop" strip (0: none) and the pointer on it.
     sd_w: f32,
+    /// Room inside the bar's ends (`PAD`); none on an attached bar with Windows' buttons, whose
+    /// Start and "show desktop" sit at the screen's edges.
+    pad: f32,
     /// Where the strip starts (logical x): the window's edge on an attached bar, inside the bar's end otherwise.
     sd_x: f32,
     sd_mv: i32,
@@ -314,6 +318,7 @@ impl Dock {
             no_label: false,
             tray_in: false,
             sd_w: 0.0,
+            pad: PAD,
             sd_x: 0.0,
             sd_mv: 0,
             sd_hot: false,
@@ -369,7 +374,8 @@ impl Dock {
         self.ui.set_ind_line(s.indicator == "line");
         self.ui.set_tray_shape(crate::tray::shape(&s.tray_hover));
         self.ui.global::<crate::ui::Bar>().set_flat(s.indicator == "line" || s.tray_style == "win10");
-        self.sd_w = if s.show_desktop { SD_W } else { 0.0 };
+        self.sd_w = if !s.show_desktop { 0.0 } else if s.indicator == "line" { SD_W10 } else { SD_W };
+        self.pad = if !s.floating && s.indicator != "dots" { 0.0 } else { PAD };
         self.ui.set_sd_w(self.sd_w);
         self.top = s.position == Position::Top;
         // Not floating: one bar (no splits), edge to edge (`relayout`), flush with the edge, square.
@@ -469,7 +475,7 @@ impl Dock {
         self.split.0 && self.tiles.row_count() > 0
     }
 
-    /// Where app slots start, relative to the plain `PAD + i * pitch`: the separator after an
+    /// Where app slots start, relative to the plain `self.pad + i * pitch`: the separator after an
     /// in-row Start, or one slot less when Start lives in its own bubble.
     fn lead(&self) -> f32 {
         if self.start_split() { -(self.tile + GAP) } else { self.ts.sep }
@@ -478,7 +484,7 @@ impl Dock {
     /// Left edge of row tile `i`'s slot within the row (rest position; i = 0 is an in-row Start).
     /// Opening and closing apps take part of a slot (tiles.rs `weight`).
     fn slot(&self, i: usize) -> f32 {
-        PAD + self.ts.before(i) * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
+        self.pad + self.ts.before(i) * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
     }
 
     /// Rest geometry from the tile count and the bubbles; the next `step` lays the tiles out.
@@ -489,7 +495,7 @@ impl Dock {
         let start_split = self.start_split();
         let in_row = n - start_split as usize;
         // Content of the main row: Start (unless split), separator, apps.
-        let tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - PAD).max(0.0) };
+        let tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - self.pad).max(0.0) };
         let wl = std::mem::take(&mut self.wl);
         // Attached or full width: bubble widgets join the bar like dock widgets (no room for bubbles).
         let merge = self.shape == Shape::Full;
@@ -539,19 +545,19 @@ impl Dock {
             bubble_order(&self.saved_order, &names).last().copied().unwrap_or(0)
         };
         let sd_room = if sd_wanted && sd_idx == 0 { self.sd_w } else { 0.0 };
-        self.row_w = 2.0 * PAD + tiles_w + dock_w + tray_in_row + sd_room;
+        self.row_w = 2.0 * self.pad + tiles_w + dock_w + tray_in_row + sd_room;
         self.seg_w[0] = if start_split { self.tile } else { 0.0 };
         self.seg_w[1] = if tray_split { tray_area } else { 0.0 };
         let w = self.seg_w;
         let mut keys: Vec<(&str, Seg, f32)> = vec![("main", Seg::Main, self.row_w)];
         if w[0] > 0.0 {
-            keys.push(("start", Seg::Start, w[0] + 2.0 * PAD));
+            keys.push(("start", Seg::Start, w[0] + 2.0 * self.pad));
         }
         if tray_split {
-            keys.push(("tray", Seg::Tray, w[1] + 2.0 * PAD));
+            keys.push(("tray", Seg::Tray, w[1] + 2.0 * self.pad));
         }
         for (n, c) in cards.iter().enumerate() {
-            keys.push((c.0, Seg::Card(n), c.1 + 2.0 * PAD));
+            keys.push((c.0, Seg::Card(n), c.1 + 2.0 * self.pad));
         }
         let sd_seg = sd_wanted.then(|| keys[sd_idx].1);
         if sd_wanted && sd_idx != 0 {
@@ -617,7 +623,7 @@ impl Dock {
         } else {
             self.bubbles.set_vec(bubbles.collect::<Vec<_>>());
         }
-        let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + PAD);
+        let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + self.pad);
         let ui = &self.ui;
         ui.set_start_x(content(Seg::Start));
         // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
@@ -632,9 +638,9 @@ impl Dock {
         } else if self.left {
             (m.x + m.w - self.sd_w - 5.0, 1)
         } else if let Some((g, p)) = sd_bubble {
-            (p.x + p.w - PAD - self.sd_w + 4.0, self.side(g))
+            (p.x + p.w - self.pad - self.sd_w + 4.0, self.side(g))
         } else {
-            (row_x + self.row_w - PAD - self.sd_w + 4.0, 0)
+            (row_x + self.row_w - self.pad - self.sd_w + 4.0, 0)
         };
         self.ui.set_sd_x(self.sd_x);
         self.ui.set_sd_mv(self.sd_mv);
@@ -645,7 +651,7 @@ impl Dock {
         self.tray_mv = if tray_split { self.side(Seg::Tray) } else if self.left { 1 } else { 0 };
         let mut wbox = vec![(0.0, 0.0, 0); wl.len()];
         let mut seps: Vec<WPos> = Vec::new();
-        let mut at = row_x + PAD + tiles_w;
+        let mut at = row_x + self.pad + tiles_w;
         for (i, l) in shown(Place::Dock) {
             at += WSEP;
             seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: 0 });
@@ -655,7 +661,7 @@ impl Dock {
         self.tray_x = if tray_split {
             content(Seg::Tray)
         } else if self.left {
-            m.x + m.w - PAD - tray_area - self.sd_w
+            m.x + m.w - self.pad - tray_area - self.sd_w
         } else {
             at + TRAY_GAP
         };
@@ -780,8 +786,8 @@ impl Dock {
         let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
         for i in s..n {
             let (x, size) = self.mag_at(i, s);
-            gl = gl.max(m.x + PAD + 5.0 - x);
-            gr = gr.max(x + size + PAD + 5.0 - (m.x + m.w));
+            gl = gl.max(m.x + self.pad + 5.0 - x);
+            gr = gr.max(x + size + self.pad + 5.0 - (m.x + m.w));
             last_dx = x + size - (self.row_cx + self.centers[i] + self.icon / 2.0);
         }
         // What follows the tiles in the main row (dock widgets, the in-row tray) moves with the

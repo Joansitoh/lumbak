@@ -93,23 +93,33 @@ component Link inherits Text {
     }
 }
 
+// One of Windows 10's quick actions (popups/notify.rs `ACTIONS`): its glyph in Segoe MDL2 Assets
+// (Windows 10's icon font), its name, the URI it opens, or `dnd`: it toggles Do not disturb and is
+// lit while that's on.
+export struct QuickAction {
+    glyph: string,
+    label: string,
+    uri: string,
+    dnd: bool,
+}
+
 // Windows 10's quick action: a flat tile, its glyph at the top left and its name at the bottom,
 // lit in the accent while on.
 component Action inherits Rectangle {
-    in property <string> d;
+    in property <string> glyph;
     in property <string> text;
     in property <bool> on;
     in property <MenuColors> c;
     callback clicked;
     background: on ? c.accent.with-alpha(ta.has-hover ? 0.85 : 1) : c.fg.with-alpha(ta.has-hover ? 0.2 : 0.12);
     animate background { duration: 83ms; }
-    Icon {
+    Text {
         x: 10px;
-        y: 10px;
-        width: 16px;
-        height: 16px;
-        d: root.d;
-        tint: c.fg;
+        y: 9px;
+        text: root.glyph;
+        font-family: "Segoe MDL2 Assets";
+        font-size: 16px;
+        color: c.fg;
     }
     // Two lines at most, like Windows 10's ("Asistente de concentración").
     Text {
@@ -191,9 +201,16 @@ export component NotifyUi inherits Window {
     // the quick actions (network, focus assist, project, all settings) at the bottom.
     in property <string> manage-label;
     in property <string> clear-all-label;
-    in property <[string]> action-labels; // network, focus assist, project, all settings
+    in property <[QuickAction]> actions; // the user's (`notifyActions`), in order
+    in-out property <bool> actions-open; // all of them shown ("Expand"), else the first row
+    in property <string> expand-label;
+    in property <string> collapse-label;
     property <length> tile-h: 64px;
-    property <length> foot-h: attached ? 32px + tile-h + 8px : 0px;
+    property <int> shown-actions: actions-open ? actions.length : min(4, actions.length);
+    property <int> action-rows: Math.ceil(shown-actions / 4);
+    property <length> tiles-h: action-rows == 0 ? 0px : action-rows * tile-h + (action-rows - 1) * 2px + 8px;
+    animate tiles-h { duration: 160ms; easing: ease-out; } // expanding slides the rows up
+    property <length> foot-h: attached ? 32px + tiles-h : 0px;
 
     out property <length> max-scroll: max(0px, list.preferred-height - view.height);
 
@@ -478,36 +495,32 @@ export component NotifyUi inherits Window {
                 c: root.c;
                 clicked => { root.dismiss(-1); }
             }
-            if attached: HorizontalLayout {
-                x: 8px;
-                y: parent.height - tile-h - 8px;
-                width: parent.width - 16px;
+            if attached && actions.length > 4: Link {
+                x: 16px;
+                y: parent.height - foot-h;
+                height: 32px;
+                text: root.actions-open ? root.collapse-label : root.expand-label;
+                c: root.c;
+                clicked => { root.actions-open = !root.actions-open; }
+            }
+            // Four a row, from the bottom up to the links.
+            property <length> tile-w: (self.width - 16px - 3 * 2px) / 4;
+            for a[i] in actions: Action {
+                visible: attached && i < shown-actions;
+                x: 8px + Math.mod(i, 4) * (tile-w + 2px);
+                y: parent.height - tiles-h + Math.floor(i / 4) * (tile-h + 2px);
+                width: tile-w;
                 height: tile-h;
-                spacing: 2px;
-                Action {
-                    c: root.c;
-                    d: "M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0M12 19h.01";
-                    text: root.action-labels[0];
-                    clicked => { root.launch("ms-availablenetworks:"); }
-                }
-                Action {
-                    c: root.c;
-                    d: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
-                    text: root.action-labels[1];
-                    on: root.dnd;
-                    clicked => { root.toggle-dnd(); }
-                }
-                Action {
-                    c: root.c;
-                    d: "M3 5h12v9H3zM9 14v3M6 17h6M18 9h3v9h-8v-2";
-                    text: root.action-labels[2];
-                    clicked => { root.launch("ms-settings-displays-topology:projection"); }
-                }
-                Action {
-                    c: root.c;
-                    d: "M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1";
-                    text: root.action-labels[3];
-                    clicked => { root.launch("ms-settings:"); }
+                c: root.c;
+                glyph: a.glyph;
+                text: a.label;
+                on: a.dnd && root.dnd;
+                clicked => {
+                    if (a.dnd) {
+                        root.toggle-dnd();
+                    } else {
+                        root.launch(a.uri);
+                    }
                 }
             }
         }

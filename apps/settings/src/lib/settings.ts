@@ -73,6 +73,8 @@ export type Settings = {
   notifyStyle: "modern" | "win7" | "win10";
   /** lumbak's banners' look: cards in `notifyCorner`, or Windows 7's balloons over the tray. */
   notifyBannerStyle: "modern" | "win7";
+  /** Windows 10's quick actions in its panel, in order (the dock's popups/notify.rs `ACTIONS` ids). */
+  notifyActions: string[];
   /** Who shows a notification as it arrives: Windows' banners or lumbak's (Windows' go off meanwhile). */
   notifyBanners: "windows" | "lumbak";
   /** The screen corner lumbak's banners come up in. */
@@ -184,6 +186,7 @@ export const DEFAULTS: Settings = {
   notifyFrom: "bar",
   notifyStyle: "modern",
   notifyBannerStyle: "modern",
+  notifyActions: ["network", "focus", "settings", "project", "connect", "bluetooth", "vpn", "location"],
   notifyBanners: "windows",
   notifyCorner: "bottom-right",
   notifySound: "",

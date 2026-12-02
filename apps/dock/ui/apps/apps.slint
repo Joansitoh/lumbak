@@ -89,7 +89,8 @@ export component TileView inherits Rectangle {
         y: bar-y - root.y + t.dy;
         width: w;
         height: bar-h;
-        background: (t.kind == 1 && start-open) || t.active >= 0 ? fg.with-alpha(hot ? 0.28 : 0.2) : hot ? fg.with-alpha(0.12) : transparent;
+        // An app asking for attention lights its whole button orange, like Windows 10's.
+        background: t.kind == 0 && t.flash ? #f7630c.with-alpha(hot ? 0.85 : 0.7) : (t.kind == 1 && start-open) || t.active >= 0 ? fg.with-alpha(hot ? 0.28 : 0.2) : hot ? fg.with-alpha(0.12) : transparent;
         animate background { duration: 83ms; easing: ease-out; }
         if t.dots > 0: Rectangle {
             x: 2px;
@@ -100,7 +101,7 @@ export component TileView inherits Rectangle {
         }
     }
     // Attention without a button: a warm glow behind the icon until the app is activated.
-    if t.kind == 0 && t.flash && !ind-button && !hover-button: Rectangle {
+    if t.kind == 0 && t.flash && !ind-button && !hover-button && !ind-line: Rectangle {
         x: -4px;
         y: -4px;
         width: root.width + 8px;
