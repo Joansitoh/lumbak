@@ -144,11 +144,12 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
     });
 
     match msg {
-        NIM_DELETE => {
-            if let Some(p) = pos {
+        NIM_DELETE => match pos {
+            Some(p) => {
                 icons.remove(p);
             }
-        }
+            None => return false,
+        },
         NIM_ADD | NIM_MODIFY | NIM_SETVERSION => {
             let i = match pos {
                 Some(p) => &mut icons[p],
@@ -208,12 +209,18 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         // dwData 1 = Shell_NotifyIcon. The rest (0 = SHAppBarMessage, 3 for an icon we never
         // showed…) is only Explorer's business; it gets all of them below.
+        // What the app is told for an icon message we keep (None: Explorer's answer).
+        let mut ours = None;
         if cds.dwData == 1 && cds.cbData as usize >= 8 + 24 {
             let mut data: ShellTrayData = unsafe { std::mem::zeroed() };
             let n = (cds.cbData as usize).min(size_of::<ShellTrayData>());
             unsafe { std::ptr::copy_nonoverlapping(cds.lpData as *const u8, &mut data as *mut _ as *mut u8, n) };
-            if update(data.message, &data.nid) {
+            let applied = update(data.message, &data.nid);
+            if applied {
                 crate::bus::emit(crate::bus::Event::Tray);
+            }
+            if matches!(data.message, NIM_ADD | NIM_MODIFY | NIM_DELETE | NIM_SETVERSION) {
+                ours = Some(applied);
             }
         }
         if let Some(explorer) = explorer_tray() {
@@ -221,9 +228,15 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             unsafe {
                 SendMessageTimeoutW(explorer, msg, wp, lp, SMTO_ABORTIFHUNG, 2000, Some(&mut result));
             }
-            return LRESULT(result as isize);
+            // The icons are ours: the app hears whether we took it, not Explorer's answer. Its
+            // hidden tray can refuse every icon for a whole session (seen on Windows 11: every
+            // NIM_ADD failed, even shell32's own); apps that check then add theirs again and again
+            // (FortiClient made a new window and re-added its plain icon every second, so the dock
+            // lost its "connected" picture and a click found a window already gone; GlobalProtect
+            // retried every 5 s).
+            return LRESULT(if ours == Some(true) { 1 } else { result as isize });
         }
-        return LRESULT(1);
+        return LRESULT(ours.map_or(1, isize::from));
     }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
