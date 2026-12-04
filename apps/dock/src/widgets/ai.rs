@@ -721,6 +721,12 @@ fn logo_of(source: &str) -> f32 {
 }
 
 fn label_of(m: &Meter, es: bool) -> String {
+    // A model's own weekly limit ("Weekly Fable" from the source).
+    if m.id.starts_with("seven_day_")
+        && let Some(name) = m.label.strip_prefix("Weekly ")
+    {
+        return if es { format!("Semana ({name})") } else { format!("Week ({name})") };
+    }
     let (en, sp) = match m.id.as_str() {
         "five_hour" => ("5 hours", "5 horas"),
         "seven_day" => ("Week", "Semana"),

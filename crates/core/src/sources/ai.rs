@@ -190,25 +190,47 @@ fn claude_api() -> Result<Vec<Meter>, String> {
     Ok(claude_meters(&body))
 }
 
-/// 5h and week first, then each per-model weekly limit the plan reports (`seven_day_<model>`:
-/// Fable, Opus, Sonnet…), Fable first: cards show a provider's first three meters. Keys with
-/// no utilization (null: the plan has no such limit) are skipped.
+/// 5h and week first, then each per-model weekly limit the plan reports, Fable first: cards
+/// show a provider's first three meters. Those come two ways: old `seven_day_<model>` keys
+/// (null when the plan has no such limit, skipped) and the `limits` list, where a
+/// `weekly_scoped` entry names its model (`scope.model.display_name`: how Fable comes).
 fn claude_meters(body: &serde_json::Value) -> Vec<Meter> {
-    let mut keys: Vec<String> = vec!["five_hour".into(), "seven_day".into()];
-    let mut models: Vec<&String> = body.as_object().map(|o| o.keys().filter(|k| k.starts_with("seven_day_")).collect()).unwrap_or_default();
-    models.sort_by_key(|k| (!k.contains("fable"), k.as_str()));
-    keys.extend(models.into_iter().cloned());
-    keys.iter()
-        .filter_map(|k| {
+    let mut out: Vec<Meter> = ["five_hour", "seven_day"]
+        .iter()
+        .filter_map(|&k| {
             let w = &body[k];
-            let label = match k.strip_prefix("seven_day_") {
-                Some(m) => format!("Weekly {}{}", m[..1].to_uppercase(), &m[1..]),
-                None if k == "five_hour" => "5h".into(),
-                None => "Weekly".into(),
-            };
-            Some(pct(k, &label, w["utilization"].as_f64()?, w["resets_at"].as_str().and_then(parse_time)))
+            Some(pct(k, if k == "five_hour" { "5h" } else { "Weekly" }, w["utilization"].as_f64()?, w["resets_at"].as_str().and_then(parse_time)))
         })
-        .collect()
+        .collect();
+    let mut models: Vec<Meter> = body
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, w)| {
+                    let m = k.strip_prefix("seven_day_")?;
+                    let name = format!("{}{}", m.get(..1)?.to_uppercase(), &m[1..]);
+                    Some(pct(k, &format!("Weekly {name}"), w["utilization"].as_f64()?, w["resets_at"].as_str().and_then(parse_time)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    for l in body["limits"].as_array().into_iter().flatten().filter(|l| l["kind"] == "weekly_scoped") {
+        let scope = &l["scope"];
+        let Some(name) = [&scope["model"]["display_name"], &scope["surface"]["display_name"], &scope["surface"]]
+            .into_iter()
+            .find_map(|v| v.as_str().filter(|s| !s.is_empty()))
+        else {
+            continue;
+        };
+        let id = format!("seven_day_{}", name.to_lowercase().replace(' ', "_"));
+        let Some(p) = l["percent_precise"].as_f64().or_else(|| l["percent"].as_f64()) else { continue };
+        if !models.iter().any(|m| m.id == id) {
+            models.push(pct(&id, &format!("Weekly {name}"), p, l["resets_at"].as_str().and_then(parse_time)));
+        }
+    }
+    models.sort_by(|a, b| (!a.id.contains("fable"), &a.id).cmp(&(!b.id.contains("fable"), &b.id)));
+    out.extend(models);
+    out
 }
 
 #[cfg(test)]
@@ -225,6 +247,29 @@ mod claude_meters_tests {
         });
         let ids: Vec<String> = super::claude_meters(&body).into_iter().map(|m| m.id).collect();
         assert_eq!(ids, ["five_hour", "seven_day", "seven_day_fable", "seven_day_sonnet", "seven_day_x"]);
+    }
+
+    #[test]
+    fn scoped_weekly_limits_come_from_the_limits_list() {
+        let body = serde_json::json!({
+            "five_hour": {"utilization": 14.0, "resets_at": null},
+            "seven_day": {"utilization": 54.0, "resets_at": null},
+            "seven_day_opus": null,
+            "seven_day_sonnet": {"utilization": 5.0, "resets_at": null},
+            "limits": [
+                {"kind": "session", "percent": 14, "scope": null},
+                {"kind": "weekly_all", "percent": 54, "scope": null},
+                {"kind": "weekly_scoped", "percent": 48, "percent_precise": 47.9,
+                 "resets_at": "2026-12-06T00:00:00+01:00",
+                 "scope": {"model": {"id": null, "display_name": "Fable"}, "surface": null}},
+                {"kind": "weekly_scoped", "percent": 6,
+                 "scope": {"model": {"display_name": "Sonnet"}, "surface": null}},
+            ],
+        });
+        let m = super::claude_meters(&body);
+        let ids: Vec<&str> = m.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["five_hour", "seven_day", "seven_day_fable", "seven_day_sonnet"]);
+        assert_eq!((m[2].percent, m[2].label.as_str(), m[2].resets.is_some()), (Some(47.9), "Weekly Fable", true));
     }
 }
 
