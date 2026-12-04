@@ -1,12 +1,15 @@
-// The meetings widget (src/lib/widgets/agenda/View.svelte): a calendar glyph, the meeting's title
-// over when it is (or how long is left, with a progress line), and the day's agenda in the
-// popover. Rust (widgets/agenda.rs) picks, formats and measures everything; this only draws.
+// The meetings widget (src/lib/widgets/agenda/View.svelte): a calendar on a tile, the meeting's
+// title over when it is (or how long is left, with a progress line), and the day's agenda in the
+// popover. Rust (widgets/agenda.rs) picks, formats, measures and places everything (as the media
+// card: the tile its cover's size, both lines one size, the stack centred); this only draws.
 // The popover's Join buttons send `action("join", row)`.
 //   card: s = [first, second]: by layout, 0 the title over when, 1 the title then " · when" on one
 //              line, 2 one text ("in 12 min", "Free"; second empty)
-//         n = [icon px (0: none), title px, when px, text x, text w, state (0 free, 1 next,
-//              2 starting: highlighted, 3 on now, 4 a problem: setup / error), progress 0..1
-//              (-1: none), padding, a click joins (0/1), layout, first text's width]
+//         n = [0 tile px (0: none), 1 text px, 2 (the same), 3 text x, 4 text w, 5 state (0 free,
+//              1 next, 2 starting: highlighted, 3 on now, 4 a problem: setup / error, 5 in it: a
+//              call is on), 6 progress 0..1 (-1: none), 7 tile x, 8 a click joins (0/1), 9 layout,
+//              10 first text's width, 11 first line's top, 12 line height, 13 progress line's top,
+//              14 calendar px, 15 tile's top]
 //   pop:  s = ["Join", then per row: 4 texts]
 //         n = [a column's width, rows, then per row: kind (0 day header, 1 meeting, 2 note,
 //              3 error), state (meeting: 0 upcoming, 1 now, 2 past, 3 free / declined), has a link
@@ -24,20 +27,17 @@ export component AgendaView inherits Rectangle {
     in property <bool> top; // dock on the top edge
     in property <bool> hot; // the pointer is over the card
     in property <bool> button; // hoverStyle "button"
-    property <length> isz: d.n[0] * 1px;
-    property <length> tf: d.n[1] * 1px;
-    property <length> df: d.n[2] * 1px;
+    property <length> tile: d.n[0] * 1px;
+    property <length> fs: d.n[1] * 1px;
     property <length> tx: d.n[3] * 1px;
     property <length> tw: d.n[4] * 1px;
     property <int> state: d.n[5];
     property <float> progress: d.n[6];
-    property <length> lt: tf * 1.25;
-    property <length> ld: df * 1.25;
-    property <length> ty: (root.height - lt - ld) / 2;
     property <int> layout: d.n[9];
     property <length> aw: d.n[10] * 1px;
-    // Where the progress line goes: under the two lines, or under the one.
-    property <length> line-y: min(root.height - 9px, layout == 0 ? ty + lt + ld + 1px : (root.height + lt) / 2 + 1px);
+    property <length> y0: d.n[11] * 1px;
+    property <length> lh: d.n[12] * 1px;
+    property <length> glyph: d.n[14] * 1px;
     // Starting (or just started): an accent pill; else the usual hover pill.
     Rectangle {
         x: 0;
@@ -48,38 +48,49 @@ export component AgendaView inherits Rectangle {
         background: state == 2 ? accent.with-alpha(0.3) : hot ? fg.with-alpha(0.12) : fg.with-alpha(0);
         animate background { duration: 150ms; }
     }
-    if root.isz > 0: Path {
+    // The calendar on its tile (as the media card's cover without art); in the meeting, an accent
+    // tile with a white calendar.
+    if root.tile > 0: Rectangle {
         x: root.d.n[7] * 1px;
-        y: (root.height - root.isz) / 2;
-        width: root.isz;
-        height: root.isz;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: root.state == 3 ? root.accent : root.fg;
-        stroke-width: root.isz * 1.8 / 24;
-        stroke-line-cap: round;
-        stroke-line-join: round;
-        fill: transparent;
+        y: root.d.n[15] * 1px;
+        width: root.tile;
+        height: root.tile;
+        border-radius: 7px;
+        background: root.state == 5 ? root.accent : root.fg.with-alpha(0.12);
         opacity: root.state == 4 ? 0.6 : 1;
-        commands: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4";
+        animate background { duration: 200ms; }
+        Path {
+            x: (parent.width - root.glyph) / 2;
+            y: (parent.height - root.glyph) / 2;
+            width: root.glyph;
+            height: root.glyph;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: root.state == 5 ? #ffffff : root.state == 3 ? root.accent : root.fg;
+            stroke-width: root.glyph * 1.8 / 24;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4";
+        }
+        // On now (not joined): a dot in the calendar.
+        if root.state == 3: Rectangle {
+            x: parent.width * 0.5 - 2px;
+            y: (parent.height - root.glyph) / 2 + root.glyph * 0.62 - 2px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: root.accent;
+        }
     }
-    // On now: a dot in the calendar.
-    if state == 3 && root.isz > 0: Rectangle {
-        x: root.d.n[7] * 1px + root.isz * 0.5 - 2px;
-        y: (root.height - root.isz) / 2 + root.isz * 0.62 - 2px;
-        width: 4px;
-        height: 4px;
-        border-radius: 2px;
-        background: root.accent;
-    }
-    // Two lines.
+    // Two lines: the title, then when (dimmer, as the media card's second line).
     if layout == 0: Text {
         x: root.tx;
-        y: root.ty;
+        y: root.y0;
         width: root.tw;
-        height: root.lt;
+        height: root.lh;
         text: root.d.s[0];
-        font-size: root.tf;
+        font-size: root.fs;
         font-weight: 600;
         color: root.fg;
         overflow: elide;
@@ -87,24 +98,24 @@ export component AgendaView inherits Rectangle {
     }
     if layout == 0: Text {
         x: root.tx;
-        y: root.ty + root.lt;
+        y: root.y0 + root.lh;
         width: root.tw;
-        height: root.ld;
+        height: root.lh;
         text: root.d.s[1];
-        font-size: root.df;
+        font-size: root.fs;
         color: root.fg;
-        opacity: root.state == 2 ? 1 : 0.75;
+        opacity: root.state == 2 ? 1 : 0.7;
         overflow: elide;
         vertical-alignment: center;
     }
     // One line: the title, then " · when" dimmer; or a single text.
     if layout != 0: Text {
         x: root.tx;
-        y: 0px;
+        y: root.y0;
         width: root.aw;
-        height: root.height;
+        height: root.lh;
         text: root.d.s[0];
-        font-size: root.tf;
+        font-size: root.fs;
         font-weight: 600;
         color: root.fg;
         overflow: elide;
@@ -112,29 +123,30 @@ export component AgendaView inherits Rectangle {
     }
     if layout == 1: Text {
         x: root.tx + root.aw;
-        y: 0px;
+        y: root.y0;
         width: max(0px, root.tw - root.aw);
-        height: root.height;
+        height: root.lh;
         text: root.d.s[1];
-        font-size: root.tf;
+        font-size: root.fs;
         color: root.fg;
-        opacity: root.state == 2 ? 1 : 0.75;
+        opacity: root.state == 2 ? 1 : 0.7;
         overflow: elide;
         vertical-alignment: center;
     }
+    // The progress line, 3 px under the text, as the media card's.
     if progress >= 0: Rectangle {
         x: root.tx;
-        y: root.line-y;
+        y: root.d.n[13] * 1px;
         width: root.tw;
-        height: 2px;
-        border-radius: 1px;
-        background: root.fg.with-alpha(0.22);
+        height: 3px;
+        border-radius: 1.5px;
+        background: root.fg.with-alpha(0.16);
         Rectangle {
             x: 0;
             y: 0;
             width: parent.width * root.progress;
-            height: 2px;
-            border-radius: 1px;
+            height: 3px;
+            border-radius: 1.5px;
             background: root.accent;
         }
     }

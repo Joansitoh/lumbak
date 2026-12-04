@@ -2,7 +2,7 @@
 //! with lumbak as the shell nothing registers them with `Shell_TrayWnd`: the dock makes them from
 //! here, state + a small white glyph, like the volume icon Explorer does register. So are Windows
 //! 11's Bluetooth state and its notifications bell (next to its clock). Also lumbak's own status
-//! icons, shown only while their state is on: the microphone muted, keep awake.
+//! icons, shown only while their state is on: the microphone (in use or muted), keep awake.
 use crate::shell::tray::Rgba;
 use std::sync::Arc;
 use windows::Win32::NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
@@ -307,9 +307,14 @@ fn seg(x: f32, y: f32, (ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
 /// The muted microphone: the white mic (capsule, cradle, stand) crossed by a red slash with a gap
 /// cut around it, as Windows marks its muted states (the red is the battery's when low).
 pub fn mic_muted_icon() -> Rgba {
+    mic_icon(true)
+}
+
+/// The microphone: white while an app uses it (Windows' in-use mic), crossed out in red when muted.
+pub fn mic_icon(muted: bool) -> Rgba {
     const RED: [u8; 3] = [255, 90, 90];
-    paint(N, |x, y| {
-        let d = seg(x, y, (6.0, 5.0), (26.0, 27.0));
+    paint(N, move |x, y| {
+        let d = if muted { seg(x, y, (6.0, 5.0), (26.0, 27.0)) } else { f32::MAX };
         if d <= 1.4 {
             return Some((RED, 1.0));
         }
@@ -461,6 +466,7 @@ mod tests {
         };
         let mid = at(&m, 16, 16);
         assert_eq!([mid[0], mid[1], mid[2]], [255, 90, 90]); // the slash crosses the middle
+        assert_eq!(at(&mic_icon(false), 16, 16)[3], 0); // in use, not muted: no slash (the capsule's hollow)
         assert!(at(&a, 12, 20)[3] > 200 && at(&a, 1, 1)[3] == 0); // the cup's body, not the corner
     }
 

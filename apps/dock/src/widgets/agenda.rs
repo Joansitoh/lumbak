@@ -5,12 +5,19 @@
 //! The calendars are lumbak_core::sources::agenda (classic Outlook, calendar links, Microsoft
 //! 365), read on a worker thread every `REFRESH` and when the pointer comes back after a while;
 //! the card itself only re-counts each minute (`next_wake` on the minute).
+//! In the meeting: while one is on (or about to start) and an app captures from a microphone (a
+//! call: `Event::Sound`'s `mic_apps`, Windows' own "X is using your microphone"), the card says
+//! you're in it. No meeting app is asked: Microsoft retired Teams' local API in 2026.
+//! The card is laid out as the media card's (media/mod.rs `relayout`): a tile the size of its
+//! cover, both lines one size, the progress line 3 px under them, the stack centred as one.
 use super::cols::{MAX_H, Sec, flow};
 use super::schema::Schema;
-use super::{Inbox, PopView, WIn, Widget, data, scale, text_px, text_w};
+use super::{Inbox, PopView, WIn, Widget, data, scale, text_w};
 use crate::lang::is_es;
 use crate::platform::Button;
 use crate::ui::WData;
+use lumbak_core::bus::Event;
+use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::agenda::{self, Agenda, Meeting, Tz, civil_from_days, days_from_civil};
 use std::sync::LazyLock;
@@ -47,9 +54,10 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         id: String::new(),
         es: false,
         loc: Vec::new(),
-        icon: 12.0,
+        i: 36.0,
+        icon: 30.0,
         tf: 12.0,
-        df: 11.0,
+        call: Vec::new(),
         agenda: None,
         inbox: Inbox::new(),
         asked: None,
@@ -83,7 +91,7 @@ struct Opts {
     /// The card: 0 title over when, 1 both on one line, 2 just when (or "Free").
     layout: u8,
     show_icon: bool,
-    /// px; 0: the tray's icon size. Text px; 0: from the bar.
+    /// The icon's tile, px; 0: the media card's cover size. Text px; 0: from the bar.
     icon_size: f32,
     text_size: f32,
     /// The line under a meeting on now, filling up.
@@ -136,9 +144,13 @@ struct AgendaW {
     es: bool,
     /// Null-terminated locale name (the dock's language) for the times.
     loc: Vec<u16>,
+    /// The widgets' scale (widgets::scale): the bar's tile; the card is `i + 14` tall.
+    i: f32,
+    /// The icon's tile and the text (both lines), px.
     icon: f32,
     tf: f32,
-    df: f32,
+    /// The apps capturing from a microphone now (`Event::Sound`): a call is on.
+    call: Vec<String>,
     agenda: Option<Agenda>,
     inbox: Inbox<Agenda>,
     /// A reading is out since then.
@@ -164,6 +176,8 @@ enum State {
     Soon = 2,
     Now = 3,
     Problem = 4,
+    /// On now (or about to start) and a call is on: you're in it.
+    In = 5,
 }
 
 impl AgendaW {
@@ -257,8 +271,20 @@ impl AgendaW {
         let next = list.iter().filter(counts).find(|m| m.start > now);
         let ahead = next.filter(|m| m.start - now <= self.o.ahead * 3600);
         let soon = |m: &Meeting| m.start - now <= self.o.soon * 60;
+        // In a call: the meeting on now, or one starting within the lobby's time.
+        let joined = if self.call.is_empty() { None } else { current.or(next.filter(|m| m.start - now <= JOIN_EARLY)) };
         let (state, title, sub, progress, join): (State, String, String, f32, Option<&Meeting>) = if self.o.sources.is_empty() {
             (State::Problem, self.tr("Reuniones", "Meetings").into(), self.tr("Elige un calendario", "Pick a calendar").into(), -1.0, None)
+        } else if let Some(m) = joined {
+            let inside = self.tr("En la reunión", "In the meeting");
+            let (sub, p) = if m.start <= now {
+                let left = (m.end - now + 59).div_euclid(60);
+                let p = ((now - m.start) as f32 / (m.end - m.start).max(1) as f32).clamp(0.0, 1.0);
+                (if self.es { format!("{inside} · quedan {left} min") } else { format!("{inside} · {left} min left") }, p)
+            } else {
+                (inside.to_string(), -1.0)
+            };
+            (State::In, self.title(m), sub, p, Some(m))
         } else if let Some(m) = current {
             let left = (m.end - now + 59).div_euclid(60);
             let sub = if self.es { format!("quedan {left} min") } else { format!("{left} min left") };
@@ -295,20 +321,39 @@ impl AgendaW {
                 (title.clone(), b, aw, tw)
             }
             2 => {
-                let one = if matches!(state, State::Now | State::Soon | State::Next) && !sub.is_empty() { sub.clone() } else { title.clone() };
+                let one = if matches!(state, State::Now | State::Soon | State::Next | State::In) && !sub.is_empty() { sub.clone() } else { title.clone() };
                 let tw = text_w(&one, self.tf, 600);
                 (one, String::new(), tw, tw)
             }
             _ => {
                 let aw = text_w(&title, self.tf, 600);
-                (title.clone(), sub.clone(), aw, aw.max(text_w(&sub, self.df, 400)))
+                (title.clone(), sub.clone(), aw, aw.max(text_w(&sub, self.tf, 400)))
             }
         };
         let icon = if self.o.show_icon { self.icon } else { 0.0 };
         let tx = PAD + if icon > 0.0 { icon + GAP } else { 0.0 };
         let w = if title.is_empty() { 0.0 } else { tx + tw + PAD };
         let progress = if self.o.progress { progress } else { -1.0 };
-        let n = [icon, self.tf, self.df, tx, tw, state as i32 as f32, progress, PAD, self.now_join.is_some() as u8 as f32, self.o.layout as f32, aw];
+        let h = self.i + 14.0;
+        let (y0, lh, bar_y) = stack(h, self.tf, if self.o.layout == 0 && !b.is_empty() { 2 } else { 1 }, progress >= 0.0);
+        let n = [
+            icon,
+            self.tf,
+            self.tf,
+            tx,
+            tw,
+            state as i32 as f32,
+            progress,
+            PAD,
+            self.now_join.is_some() as u8 as f32,
+            self.o.layout as f32,
+            aw,
+            y0,
+            lh,
+            bar_y,
+            (icon * 0.55).round(),
+            ((h - icon) / 2.0).round(),
+        ];
         self.view = data(w, &[&a, &b], &n);
         self.build_pop(now, today, tomorrow, after);
     }
@@ -388,20 +433,22 @@ impl AgendaW {
     }
 }
 
-/// `s` cut to `max` characters with an ellipsis.
-/// The calendar glyph: its own size (12 to 28 px), else the tray's (`trayIconSize`, else its
-/// style's: 18 px, Windows 7's 16), so it matches the icons beside it.
-fn icon_size(own: f32, s: &Settings) -> f32 {
-    let z = if own >= 12.0 {
-        own
-    } else if s.tray_icon_size > 0.0 {
-        s.tray_icon_size
-    } else if s.tray_style == "win7" || s.tray_style == "win10" {
-        16.0
-    } else {
-        18.0
-    };
-    z.clamp(12.0, 28.0)
+/// The calendar's tile: its own size (12 to 40 px), else the media card's cover (0.82 of the
+/// widgets' scale `i`), so it matches the cover and the AI widget's ring beside it.
+fn icon_size(own: f32, i: f32) -> f32 {
+    if own >= 12.0 { own.min(40.0) } else { (i * 0.82).round() }
+}
+
+/// The card's text, as the media card stacks its own: `lines` lines of `fs` px text (1.25 line
+/// height), and a 3 px progress line 3 px under them (`bar`), centred as one block in a card `h`
+/// tall, raised by the first line's top half-leading (its ink starts that far into its box, while
+/// the bar's bottom is its edge). Returns (first line's top, line height, progress line's top).
+fn stack(h: f32, fs: f32, lines: u8, bar: bool) -> (f32, f32, f32) {
+    let lh = fs * 1.25;
+    let text = lines as f32 * lh;
+    let total = text + if bar { 6.0 } else { 0.0 };
+    let y0 = h / 2.0 - total / 2.0 - (lh - fs) / 2.0;
+    (y0, lh, y0 + text + 3.0)
 }
 
 /// Leading tags in brackets off a title ("(ACME) Review", "[EXT] - Sync" → "Review", "Sync"), with
@@ -459,14 +506,12 @@ impl Widget for AgendaW {
         self.es = is_es(&s.lang);
         self.loc = crate::lang::locale(self.es).encode_utf16().chain([0]).collect();
         let i = scale(s);
-        self.icon = icon_size(self.o.icon_size, s);
-        if self.o.text_size >= 9.0 {
-            self.tf = self.o.text_size;
-            self.df = (self.tf * 0.82).round().max(10.0);
-        } else {
-            self.tf = (text_px(i) - 1.0).max(11.0);
-            self.df = (i * 0.32).clamp(10.0, 12.0);
-        }
+        self.i = i;
+        self.icon = icon_size(self.o.icon_size, i);
+        // Both lines one size, the media card's (its `fs`).
+        self.tf = if self.o.text_size >= 9.0 { self.o.text_size } else { (i * 0.34).clamp(10.0, 13.0) };
+        // Who captures from a microphone: pushed by the sound thread (`Event::Sound`).
+        volume::watch();
         if refetch {
             self.agenda = None;
             self.asked = None;
@@ -480,6 +525,16 @@ impl Widget for AgendaW {
 
     fn view(&self) -> WData {
         self.view.clone()
+    }
+
+    fn on_event(&mut self, ev: &Event) -> bool {
+        let Event::Sound(n) = ev else { return false };
+        if n.mic_apps == self.call {
+            return false;
+        }
+        self.call = n.mic_apps.clone();
+        self.build();
+        true
     }
 
     fn next_wake(&self) -> Option<Instant> {
@@ -575,5 +630,17 @@ mod tests {
         assert_eq!(strip_tags("(Solo etiqueta)"), "(Solo etiqueta)");
         assert_eq!(strip_tags("Daily (equipo)"), "Daily (equipo)");
         assert_eq!(strip_tags("(una etiqueta demasiado larga para serlo) Algo"), "(una etiqueta demasiado larga para serlo) Algo");
+    }
+
+    #[test]
+    fn card_stack() {
+        // Two 12 px lines and the progress line in a 50 px card: 15 + 15 + 3 + 3 = 36 tall,
+        // centred (top 7), raised 1.5 px by the half-leading; the line 3 px under the text.
+        let (y0, lh, bar) = stack(50.0, 12.0, 2, true);
+        assert_eq!((y0, lh, bar), (5.5, 15.0, 38.5));
+        // One line, no progress line: just centred and raised.
+        assert_eq!(stack(50.0, 12.0, 1, false).0, 16.0);
+        // The tile follows the cover (0.82 of the scale); an own size up to 40.
+        assert_eq!((icon_size(0.0, 36.0), icon_size(24.0, 36.0), icon_size(60.0, 36.0)), (30.0, 24.0, 40.0));
     }
 }

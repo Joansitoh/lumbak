@@ -522,7 +522,7 @@ impl App {
     /// The menu of one of Explorer's tray icons (tray.rs `System`); `out`: it's taken out onto the bar.
     fn system_menu(&mut self, s: crate::tray::System, at: menu::At, out: bool) {
         self.preview.hide();
-        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out), at, &self.settings);
+        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out, self.tray.mic_muted()), at, &self.settings);
     }
 
     /// The context menu, the previews and the peek, and our Start menu.

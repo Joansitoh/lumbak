@@ -1,6 +1,12 @@
 //! The sound widget: output volume, microphone mute, output device and per-app volumes (WASAPI).
 //! Volume and mutes are pushed ("sound") by one COM thread on Windows' notifications; devices and
 //! per-app sessions are only read on request, while the popover is up.
+//!
+//! "The microphone" is the one in use: the microphones apps are capturing from right now (a call,
+//! a recording: what Windows' "X is using your microphone" tells), else the default one. A call
+//! app usually takes the *communications* default (a headset), not the default the sound settings
+//! show first, so following only that one missed a call's microphone. The same thread follows the
+//! capture sessions (their start and stop, new ones), so `Sound::mic_apps` is pushed too.
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -19,14 +25,18 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
-use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, Result, implement};
+use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement};
 
 #[derive(Serialize, Clone, PartialEq)]
 pub struct Sound {
     pub volume: f32,
     pub muted: bool,
+    /// The microphone in use (see the module's notes) is muted; with several in use, all of them.
     /// None = no microphone.
     pub mic_muted: Option<bool>,
+    /// The apps capturing from a microphone right now, by their names for people ("Contoso Meet"):
+    /// in a call (or recording). Never lumbak itself.
+    pub mic_apps: Vec<String>,
     /// Only filled when asked for the details (the popover is open).
     pub devices: Vec<Device>,
     pub apps: Vec<App>,
@@ -61,6 +71,65 @@ unsafe fn enumerator() -> Result<IMMDeviceEnumerator> {
 
 unsafe fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
     unsafe { enumerator()?.GetDefaultAudioEndpoint(flow, eConsole)?.Activate(CLSCTX_ALL, None) }
+}
+
+/// The microphone in use: the ones apps capture from now, with those apps' names; else the default.
+struct MicNow {
+    vols: Vec<IAudioEndpointVolume>,
+    apps: Vec<String>,
+}
+
+/// The exe paths of the other processes capturing from microphone `d` right now (an active
+/// session; not the system sounds, not lumbak).
+unsafe fn capturing(d: &IMMDevice) -> Vec<String> {
+    unsafe {
+        let me = std::process::id();
+        let Ok(manager) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { return Vec::new() };
+        let Ok(list) = manager.GetSessionEnumerator() else { return Vec::new() };
+        let mut out = Vec::new();
+        for i in 0..list.GetCount().unwrap_or(0) {
+            let Ok(c) = list.GetSession(i).and_then(|c| c.cast::<IAudioSessionControl2>()) else { continue };
+            if c.GetState().ok() != Some(AudioSessionStateActive) || c.IsSystemSoundsSession() == S_OK {
+                continue;
+            }
+            if let Some(path) = c.GetProcessId().ok().filter(|&p| p != 0 && p != me).and_then(exe)
+                && !out.contains(&path)
+            {
+                out.push(path);
+            }
+        }
+        out
+    }
+}
+
+unsafe fn mic_now(en: &IMMDeviceEnumerator) -> MicNow {
+    unsafe {
+        let (mut vols, mut apps) = (Vec::new(), Vec::new());
+        if let Ok(list) = en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) {
+            for i in 0..list.GetCount().unwrap_or(0) {
+                let Ok(d) = list.Item(i) else { continue };
+                let users = capturing(&d);
+                if users.is_empty() {
+                    continue;
+                }
+                if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                    vols.push(v);
+                }
+                for p in users {
+                    let l = label(&p);
+                    if !apps.contains(&l) {
+                        apps.push(l);
+                    }
+                }
+            }
+        }
+        if vols.is_empty()
+            && let Ok(v) = en.GetDefaultAudioEndpoint(eCapture, eConsole).and_then(|d| d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None))
+        {
+            vols.push(v);
+        }
+        MicNow { vols, apps }
+    }
 }
 
 fn exe(pid: u32) -> Option<String> {
@@ -151,13 +220,15 @@ unsafe fn devices() -> Result<Vec<Device>> {
     }
 }
 
-/// Volume and mutes only.
-unsafe fn levels(out: &IAudioEndpointVolume, mic: Option<&IAudioEndpointVolume>) -> Option<Sound> {
+/// Volume and mutes only (and who uses the microphone).
+unsafe fn levels(out: &IAudioEndpointVolume, mic: &MicNow) -> Option<Sound> {
     unsafe {
+        let mutes: Vec<bool> = mic.vols.iter().filter_map(|m| m.GetMute().ok()).map(|m| m.as_bool()).collect();
         Some(Sound {
             volume: out.GetMasterVolumeLevelScalar().ok()?,
             muted: out.GetMute().ok()?.as_bool(),
-            mic_muted: mic.and_then(|m| m.GetMute().ok()).map(|m| m.as_bool()),
+            mic_muted: (!mutes.is_empty()).then(|| mutes.iter().all(|&m| m)),
+            mic_apps: mic.apps.clone(),
             devices: Vec::new(),
             apps: Vec::new(),
         })
@@ -167,7 +238,7 @@ unsafe fn levels(out: &IAudioEndpointVolume, mic: Option<&IAudioEndpointVolume>)
 fn state(details: bool) -> Option<Sound> {
     unsafe {
         let out = endpoint(eRender).ok()?;
-        let mut s = levels(&out, endpoint(eCapture).ok().as_ref())?;
+        let mut s = levels(&out, &mic_now(&enumerator().ok()?))?;
         if details {
             let mut apps: Vec<App> = Vec::new();
             // An app may own several sessions: one row each.
@@ -193,6 +264,46 @@ fn state(details: bool) -> Option<Sound> {
 struct OnVolume(Sender<bool>);
 impl IAudioEndpointVolumeCallback_Impl for OnVolume_Impl {
     fn OnNotify(&self, _: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
+        _ = self.0.send(false);
+        Ok(())
+    }
+}
+
+/// A microphone got a new capture session (an app opened it): re-hook, so its start and stop
+/// are followed too.
+#[implement(IAudioSessionNotification)]
+struct OnSessionNew(Sender<bool>);
+impl IAudioSessionNotification_Impl for OnSessionNew_Impl {
+    fn OnSessionCreated(&self, _: Ref<'_, IAudioSessionControl>) -> Result<()> {
+        _ = self.0.send(true);
+        Ok(())
+    }
+}
+
+/// A capture session started, stopped or went away: who uses the microphone changed.
+#[implement(IAudioSessionEvents)]
+struct OnSession(Sender<bool>);
+impl IAudioSessionEvents_Impl for OnSession_Impl {
+    fn OnDisplayNameChanged(&self, _: &PCWSTR, _: *const GUID) -> Result<()> {
+        Ok(())
+    }
+    fn OnIconPathChanged(&self, _: &PCWSTR, _: *const GUID) -> Result<()> {
+        Ok(())
+    }
+    fn OnSimpleVolumeChanged(&self, _: f32, _: BOOL, _: *const GUID) -> Result<()> {
+        Ok(())
+    }
+    fn OnChannelVolumeChanged(&self, _: u32, _: *const f32, _: u32, _: *const GUID) -> Result<()> {
+        Ok(())
+    }
+    fn OnGroupingParamChanged(&self, _: *const GUID, _: *const GUID) -> Result<()> {
+        Ok(())
+    }
+    fn OnStateChanged(&self, _: AudioSessionState) -> Result<()> {
+        _ = self.0.send(false);
+        Ok(())
+    }
+    fn OnSessionDisconnected(&self, _: AudioSessionDisconnectReason) -> Result<()> {
         _ = self.0.send(false);
         Ok(())
     }
@@ -236,17 +347,41 @@ pub fn watch() {
             let (tx, rx) = channel();
             let devices: IMMNotificationClient = OnDevice(tx.clone()).into();
             en.RegisterEndpointNotificationCallback(&devices)?;
-            let volume: IAudioEndpointVolumeCallback = OnVolume(tx).into();
+            let volume: IAudioEndpointVolumeCallback = OnVolume(tx.clone()).into();
+            let created: IAudioSessionNotification = OnSessionNew(tx.clone()).into();
+            let session: IAudioSessionEvents = OnSession(tx).into();
             let mut last = None;
             loop {
-                let hook = |flow: EDataFlow| -> Option<IAudioEndpointVolume> {
-                    let e: IAudioEndpointVolume = en.GetDefaultAudioEndpoint(flow, eConsole).ok()?.Activate(CLSCTX_ALL, None).ok()?;
-                    e.RegisterControlChangeNotify(&volume).ok()?;
-                    Some(e)
-                };
-                let (out, mic) = (hook(eRender), hook(eCapture));
+                let out: Option<IAudioEndpointVolume> = en.GetDefaultAudioEndpoint(eRender, eConsole).and_then(|d| d.Activate(CLSCTX_ALL, None)).ok();
+                // Every microphone, not only the default: any may be the one a call uses. Its mute,
+                // its sessions starting and stopping, and new sessions.
+                let mut vols: Vec<IAudioEndpointVolume> = out.iter().cloned().collect();
+                let (mut managers, mut controls) = (Vec::new(), Vec::new());
+                if let Ok(list) = en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) {
+                    for i in 0..list.GetCount().unwrap_or(0) {
+                        let Ok(d) = list.Item(i) else { continue };
+                        if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                            vols.push(v);
+                        }
+                        let Ok(m) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+                        // Windows sends new sessions only once the list was asked for (documented).
+                        if let Ok(list) = m.GetSessionEnumerator() {
+                            for k in 0..list.GetCount().unwrap_or(0) {
+                                if let Ok(c) = list.GetSession(k)
+                                    && c.RegisterAudioSessionNotification(&session).is_ok()
+                                {
+                                    controls.push(c);
+                                }
+                            }
+                        }
+                        if m.RegisterSessionNotification(&created).is_ok() {
+                            managers.push(m);
+                        }
+                    }
+                }
+                vols.retain(|v| v.RegisterControlChangeNotify(&volume).is_ok());
                 loop {
-                    if let Some(s) = out.as_ref().and_then(|o| levels(o, mic.as_ref()))
+                    if let Some(s) = out.as_ref().and_then(|o| levels(o, &mic_now(&en)))
                         && last.as_ref() != Some(&s)
                     {
                         crate::bus::emit(crate::bus::Event::Sound(s.clone()));
@@ -262,8 +397,14 @@ pub fn watch() {
                         break;
                     }
                 }
-                for e in out.iter().chain(&mic) {
+                for e in &vols {
                     _ = e.UnregisterControlChangeNotify(&volume);
+                }
+                for c in &controls {
+                    _ = c.UnregisterAudioSessionNotification(&session);
+                }
+                for m in &managers {
+                    _ = m.UnregisterSessionNotification(&created);
                 }
             }
         };
@@ -299,12 +440,19 @@ pub fn sound_set(target: Target, app: Option<String>, volume: Option<f32>, muted
                     _ = s.SetMute(m, std::ptr::null());
                 }
             }
-        } else if let Ok(e) = endpoint(if target == Target::Mic { eCapture } else { eRender }) {
-            if let Some(v) = volume {
-                _ = e.SetMasterVolumeLevelScalar(v, std::ptr::null());
-            }
-            if let Some(m) = muted {
-                _ = e.SetMute(m, std::ptr::null());
+        } else {
+            // The microphone: every one in use (a call's), else the default.
+            let es = match target {
+                Target::Mic => enumerator().map(|en| mic_now(&en).vols).unwrap_or_default(),
+                Target::Output => endpoint(eRender).into_iter().collect(),
+            };
+            for e in es {
+                if let Some(v) = volume {
+                    _ = e.SetMasterVolumeLevelScalar(v, std::ptr::null());
+                }
+                if let Some(m) = muted {
+                    _ = e.SetMute(m, std::ptr::null());
+                }
             }
         }
     }

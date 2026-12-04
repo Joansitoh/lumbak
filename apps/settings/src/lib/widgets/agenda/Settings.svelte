@@ -179,11 +179,11 @@
        starts where an own size starts. -->
   {#if opts.showIcon}
     <Row label={t("agenda.iconAuto")} hint={t("agenda.iconAutoHint")}>
-      <Switch bind:checked={() => opts.iconSize < 12, (a) => (opts.iconSize = a ? 0 : 18)} />
+      <Switch bind:checked={() => opts.iconSize < 12, (a) => (opts.iconSize = a ? 0 : 30)} />
     </Row>
     {#if opts.iconSize >= 12}
       <Row label={t("agenda.iconSize")}>
-        <Slider bind:value={opts.iconSize} min={12} max={28} step={2} format={(v) => `${v} px`} />
+        <Slider bind:value={opts.iconSize} min={12} max={40} step={2} format={(v) => `${v} px`} />
       </Row>
     {/if}
   {/if}

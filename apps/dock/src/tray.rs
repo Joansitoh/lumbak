@@ -18,8 +18,9 @@
 //!   `traySystem.<icon>.hover`): the tray says which icon is hovered (`take_hover`) and app.rs
 //!   hands it to the widget registry, which owns those popovers (widgets/mod.rs `HOSTED`).
 //! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
-//!   Windows does with its own: the microphone muted (`Event::Sound`, through app.rs) and keep awake
-//!   (awake.rs). On the bar the first time they show; a click turns the state off.
+//!   Windows does with its own: the microphone while an app uses it or it's muted (`Event::Sound`,
+//!   through app.rs: the mute button Windows 11's taskbar shows during calls; a click mutes or
+//!   unmutes it) and keep awake (awake.rs: a click turns it off). On the bar the first time they show.
 //! - Bluetooth and the notifications bell: Windows 11 draws them inside its own taskbar, so they are
 //!   made here too, from core's watchers (sources::bluetooth / sources::notifications `watch`: no
 //!   polling, their threads wake on Windows' events and hand the state over through `BT_NOW` /
@@ -310,8 +311,10 @@ pub struct Tray {
     qs_open: bool,
     /// The bell opens lumbak's notifications panel (`notifyPanel`).
     own_panel: bool,
-    /// The default microphone is muted (`Event::Sound`): its status icon shows meanwhile.
+    /// The microphone in use is muted, and the apps using one (`Event::Sound`): its status icon
+    /// shows while either is so (a call: the button Windows 11's taskbar has during calls).
     mic_muted: bool,
+    mic_apps: Vec<String>,
     /// The Bluetooth icon and the bell made here, and the state each was drawn for.
     bt: Option<(sysicons::Bt, core::Rgba)>,
     bell: Option<(sysicons::Bell, core::Rgba)>,
@@ -386,6 +389,7 @@ impl Tray {
             qs_open: false,
             own_panel: false,
             mic_muted: false,
+            mic_apps: Vec::new(),
             bt: None,
             bell: None,
             bell_look: BellLook::default(),
@@ -443,7 +447,7 @@ impl Tray {
                 notifications::watch(note_changed);
             }
         }
-        // The muted-microphone icon and the volume beside its icon follow Windows' sound
+        // The microphone's icon and the volume beside its icon follow Windows' sound
         // notifications (`Event::Sound`, no polling).
         if self.live && (self.shown(MIC) || self.vol_look.text != IconText::None) {
             volume::watch();
@@ -731,8 +735,9 @@ impl Tray {
         }
         // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
         let status = |id: &str, icon: &core::Rgba, tip: &str| core::RawItem { key: id.into(), id: id.into(), tip: tip.into(), icon: icon.clone() };
-        if self.mic_muted {
-            out.push(status(MIC, &*MIC_ICON, if self.es { "Micrófono silenciado · clic para activarlo" } else { "Microphone muted · click to unmute" }));
+        if self.mic_muted || !self.mic_apps.is_empty() {
+            let icon = if self.mic_muted { &*MIC_ICON } else { &*MIC_ON_ICON };
+            out.push(status(MIC, icon, &mic_tip(self.mic_muted, &self.mic_apps, self.es)));
         }
         if crate::awake::on() {
             out.push(status(AWAKE, &*AWAKE_ICON, if self.es { "No suspender: activado · clic para desactivarlo" } else { "Keep awake: on · click to turn it off" }));
@@ -740,17 +745,23 @@ impl Tray {
         out
     }
 
-    /// `Event::Sound`: whether the default microphone is muted now (its status icon), and the
-    /// volume (beside its icon, if asked).
+    /// `Event::Sound`: whether the microphone in use is muted now and who uses it (its status
+    /// icon), and the volume (beside its icon, if asked).
     pub fn sound_changed(&mut self, n: &volume::Sound) {
         let muted = n.mic_muted == Some(true);
         let vol = Some((n.volume * 100.0).round().clamp(0.0, 100.0) as u8);
         let label = self.vol_look.text != IconText::None && vol != self.vol;
         self.vol = vol;
-        if muted != self.mic_muted || label {
+        if muted != self.mic_muted || n.mic_apps != self.mic_apps || label {
             self.mic_muted = muted;
+            self.mic_apps = n.mic_apps.clone();
             self.on_changed();
         }
+    }
+
+    /// The microphone's icon reads muted now (its menu's first row unmutes, else mutes).
+    pub fn mic_muted(&self) -> bool {
+        self.mic_muted
     }
 
     /// Keep awake was turned on or off (app.rs, after the bar's menu): its icon comes or goes.
@@ -1331,10 +1342,10 @@ impl Tray {
     }
 
     /// A left click on one of Windows' icons: what the user set for it (Windows' panel by default).
-    /// lumbak's status icons always turn their state off.
+    /// lumbak's status icons: the microphone's mutes or unmutes it, keep awake's turns it off.
     fn system_click(&mut self, s: System) {
         match s {
-            System::Mic => return set_mic_muted(false),
+            System::Mic => return set_mic_muted(!self.mic_muted),
             System::Awake => {
                 crate::awake::set(false);
                 return self.on_changed();
@@ -1623,6 +1634,7 @@ const AWAKE: &str = "lumbak.awake";
 const BLUETOOTH: &str = "lumbak.bluetooth";
 const NOTIFY: &str = "lumbak.notifications";
 static MIC_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::mic_muted_icon);
+static MIC_ON_ICON: LazyLock<core::Rgba> = LazyLock::new(|| sysicons::mic_icon(false));
 static AWAKE_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::awake_icon);
 
 /// Bluetooth's state and the notifications, from core's watcher threads (`bt_changed`,
@@ -1687,7 +1699,21 @@ fn sys_name(id: &str) -> Option<&'static str> {
         .map(|(_, n)| n)
 }
 
-/// Mute or unmute the default microphone, off the UI thread (COM); `Event::Sound` then tells the tray.
+/// The microphone icon's tooltip: who uses it, whether it's muted, what a click does.
+fn mic_tip(muted: bool, apps: &[String], es: bool) -> String {
+    let who = apps.join(", ");
+    match (muted, apps.is_empty(), es) {
+        (true, true, true) => "Micrófono silenciado · clic para activarlo".into(),
+        (true, true, false) => "Microphone muted · click to unmute".into(),
+        (true, false, true) => format!("Micrófono silenciado ({who}) · clic para activarlo"),
+        (true, false, false) => format!("Microphone muted ({who}) · click to unmute"),
+        (false, _, true) => format!("{who} está usando el micrófono · clic para silenciarlo"),
+        (false, _, false) => format!("{who} is using your microphone · click to mute"),
+    }
+}
+
+/// Mute or unmute the microphone in use (a call's, else the default), off the UI thread (COM);
+/// `Event::Sound` then tells the tray.
 fn set_mic_muted(on: bool) {
     std::thread::spawn(move || volume::sound_set(volume::Target::Mic, None, None, Some(on)));
 }
@@ -1706,7 +1732,8 @@ pub fn shape(s: &str) -> i32 {
 /// their clicks itself (a right click forwarded to Explorer's icon does nothing), so lumbak does
 /// what Windows 11 does: its flyouts by URI (no synthesized keystrokes) and its menus.
 /// Plus lumbak's status icons, made here and shown only while their state is on, as Windows shows
-/// its own (the microphone muted, keep awake): a click turns the state off; their menu is lumbak's too.
+/// its own (the microphone in use or muted: a click mutes / unmutes it; keep awake: a click turns
+/// it off); their menu is lumbak's too.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum System {
     Volume,
@@ -1986,6 +2013,14 @@ mod tests {
         assert_eq!(bell_tip(NotifyNow { count: Some(2), dnd: true }, true), "No molestar activado · 2 notificaciones");
         assert_eq!(bell_tip(NotifyNow { count: None, dnd: true }, false), "Do not disturb is on");
         assert_eq!(bell_tip(NotifyNow { count: None, dnd: false }, true), "Centro de notificaciones");
+    }
+
+    #[test]
+    fn mic_tips() {
+        let call = ["Contoso Meet".to_string()];
+        assert_eq!(mic_tip(false, &call, true), "Contoso Meet está usando el micrófono · clic para silenciarlo");
+        assert_eq!(mic_tip(true, &call, false), "Microphone muted (Contoso Meet) · click to unmute");
+        assert_eq!(mic_tip(true, &[], true), "Micrófono silenciado · clic para activarlo");
     }
 
     #[test]

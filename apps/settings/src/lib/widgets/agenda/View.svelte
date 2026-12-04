@@ -7,15 +7,13 @@
   import Pop from "../shared/Pop.svelte";
   import PopCols from "../shared/PopCols.svelte";
   import { flow, sec } from "../shared/cols";
-  import { textPx } from "../shared/util";
 
-  let { opts, iconSize, trayIcon = 18, hoverPreview = false, demo = false }: ViewProps<AgendaOpts> = $props();
-  // agenda.rs: the icon its own size or the tray's; the title text_px − 1 (or its own size), the
-  // line under it 0.32 of the widget scale (0.82 of an own size). The preview's iconSize is that
-  // scale (widgets/mod.rs `scale`).
-  const isz = $derived(Math.min(28, Math.max(12, opts.iconSize >= 12 ? opts.iconSize : trayIcon)));
-  const tf = $derived(opts.textSize >= 9 ? opts.textSize : Math.max(11, textPx(iconSize) - 1));
-  const df = $derived(opts.textSize >= 9 ? Math.max(10, Math.round(opts.textSize * 0.82)) : Math.max(10, Math.min(12, iconSize * 0.32)));
+  let { opts, iconSize, hoverPreview = false, demo = false }: ViewProps<AgendaOpts> = $props();
+  // agenda.rs, as the media card: the calendar's tile its own size or the cover's (0.82 of the
+  // widget scale; the preview's iconSize is that scale, widgets/mod.rs `scale`), the calendar 0.55
+  // of it; both lines one size, the cover card's (0.34 of the scale) or its own.
+  const isz = $derived(opts.iconSize >= 12 ? Math.min(40, opts.iconSize) : Math.round(iconSize * 0.82));
+  const tf = $derived(opts.textSize >= 9 ? opts.textSize : Math.min(13, Math.max(10, iconSize * 0.34)));
   // No calendar picked: "pick one" (the catalog preview always shows the sample meeting).
   const none = $derived(!demo && !opts.sources.length);
   // A sample title with a tag, as calendars often have them (agenda.rs `strip_tags`).
@@ -57,7 +55,11 @@
 
 <Pop {iconSize} width={lay.w} only={hoverPreview}>
   <span class="card" class:alert={!none && opts.soon >= 12}>
-    {#if opts.showIcon}<svg viewBox="0 0 24 24" style:width="{isz}px"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4" /></svg>{/if}
+    {#if opts.showIcon}
+      <span class="tile" style:width="{isz}px" style:height="{isz}px">
+        <svg viewBox="0 0 24 24" style:width="{Math.round(isz * 0.55)}px"><path d="M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4" /></svg>
+      </span>
+    {/if}
     {#if opts.layout === "time" && !none}
       <span class="txt"><b style:font-size="{tf}px">{sub}</b></span>
     {:else if opts.layout === "inline"}
@@ -65,7 +67,7 @@
     {:else}
       <span class="txt">
         <b style:font-size="{tf}px">{title}</b>
-        <small style:font-size="{df}px">{sub}</small>
+        <small style:font-size="{tf}px">{sub}</small>
       </span>
     {/if}
   </span>
@@ -84,6 +86,13 @@
   }
   .card.alert {
     background: color-mix(in srgb, var(--accent, #4f9dff) 30%, transparent);
+  }
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 7px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
   }
   svg {
     aspect-ratio: 1;
@@ -110,7 +119,8 @@
     white-space: pre;
   }
   .txt small {
-    opacity: 0.75;
+    color: inherit;
+    opacity: 0.7;
   }
   .head {
     box-sizing: border-box;

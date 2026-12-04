@@ -396,7 +396,8 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
 
 /// The menu of one of Explorer's tray icons, as Windows 11's (the URIs its own icons open), or of
 /// one of lumbak's status icons. `out`: the icon is taken out onto the bar (its card's menu).
-pub fn system_items(es: bool, s: System, out: bool) -> Vec<Item> {
+/// `mic_muted`: the microphone's icon reads muted (its first row unmutes, else mutes).
+pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
     let mut m = match s {
@@ -412,7 +413,11 @@ pub fn system_items(es: bool, s: System, out: bool) -> Vec<Item> {
         System::Power => vec![row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep"))],
         // lumbak's status icons: what a click does, then where the thing lives in Windows.
         System::Mic => vec![
-            row(t("Unmute the microphone", "Activar el micrófono"), icon::MIC, Cmd::Switch(Switch::Mic, false)),
+            if mic_muted {
+                row(t("Unmute the microphone", "Activar el micrófono"), icon::MIC, Cmd::Switch(Switch::Mic, false))
+            } else {
+                row(t("Mute the microphone", "Silenciar el micrófono"), icon::MIC, Cmd::Switch(Switch::Mic, true))
+            },
             row(t("Sound settings", "Configuración de sonido"), icon::SETTINGS, launch("ms-settings:sound")),
         ],
         System::Awake => vec![
@@ -488,8 +493,6 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         Item::Sep,
         row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
         row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
-        // Grips on the bar to drag things around; the same item ends it.
-        row(if crate::bar::arrange::active() { t("Done arranging", "Terminar de organizar") } else { t("Arrange the bar", "Organizar la barra") }, icon::GRIP, Cmd::Arrange),
         Item::Sep,
         Item::Choices(vec![
             (t("Bottom", "Abajo").into(), s.position == Position::Bottom, Cmd::Set(Edit::Position(Position::Bottom))),
@@ -515,7 +518,10 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         (Some(q.awake), t("Keep awake", "No suspender"), icon::CUP, Switch::Awake),
     ];
     m.extend(switches.into_iter().filter_map(|(on, label, ic, w)| on.map(|on| switch(label, ic, on, Cmd::Switch(w, !on)))));
-    m.extend([Item::Sep, danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit)]);
+    // Grips on the bar to drag things around; the same item ends it. At the bottom, the handiest
+    // place (only Quit after it, last as in every menu).
+    let arrange = if crate::bar::arrange::active() { t("Done arranging", "Terminar de organizar") } else { t("Arrange the bar", "Organizar la barra") };
+    m.extend([Item::Sep, row(arrange, icon::GRIP, Cmd::Arrange), Item::Sep, danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit)]);
     m
 }
 

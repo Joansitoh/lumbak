@@ -30,7 +30,7 @@
     { k: "power", d: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", clicks: ["flyout", "mode", "awake", "settings", "battery", "none", "custom"], host: TRAY_ICONS.power },
     { k: "bluetooth", d: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", clicks: ["flyout", "add", "settings", "bluetooth", "none", "custom"], host: TRAY_ICONS.bluetooth },
     { k: "notifications", d: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", clicks: ["flyout", "settings", "none", "custom"], host: TRAY_ICONS.notifications, nopanel: true },
-    { k: "mic", d: "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6 M4.5 4.5l15 15", clicks: [], fixed: "unmute" },
+    { k: "mic", d: "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6", clicks: [], fixed: "micmute" },
     { k: "awake", d: "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5", clicks: [], fixed: "awakeoff" },
     { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", clicks: [] },
   ];

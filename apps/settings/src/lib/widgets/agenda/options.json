@@ -10,7 +10,7 @@
   "clickJoin": { "type": "bool", "default": true },
   "layout": { "type": "enum", "default": "stacked", "values": ["stacked", "inline", "time"] },
   "showIcon": { "type": "bool", "default": true },
-  "iconSize": { "type": "number", "default": 0, "min": 0, "max": 28, "step": 2, "int": true, "unit": "px" },
+  "iconSize": { "type": "number", "default": 0, "min": 0, "max": 40, "step": 2, "int": true, "unit": "px" },
   "textSize": { "type": "number", "default": 0, "min": 0, "max": 18, "step": 1, "int": true, "unit": "px" },
   "progress": { "type": "bool", "default": true },
   "cleanTitles": { "type": "bool", "default": true },

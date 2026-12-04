@@ -24,7 +24,7 @@
     const s = get(ic.k);
     const h = !hasPanel(ic) && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
     const what = t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: ic.fixed ? t(`app.tray.click.${ic.fixed}`) : clickLabel(ic.k, s.click) });
-    // Status icons (mic muted, keep awake) only show while that state is on.
+    // Status icons (the microphone in use or muted, keep awake) only show while that state is on.
     if (ic.fixed) return `${t(`app.tray.while.${ic.k}`)} · ${what}`;
     return ic.host ? `${t(takenOut(cfg, ic.k) ? "app.tray.where.bar" : "app.tray.where.tray")} · ${what}` : what;
   }
