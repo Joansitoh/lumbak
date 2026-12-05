@@ -715,6 +715,17 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
             true.into()
         }
         let mon = MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST);
+        // The shell has the focus on this monitor (our Start or a bar menu, Windows' Start or
+        // search, the taskbar): the bar shows over the fullscreen app, as Windows' taskbar does when
+        // Win is pressed in a game. The app taking the focus back hides it again.
+        let fg = GetForegroundWindow();
+        if !fg.is_invalid() && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) == mon {
+            let mut pid = 0;
+            GetWindowThreadProcessId(fg, Some(&mut pid));
+            if pid == std::process::id() || START_OPEN.load(Ordering::SeqCst) || class(fg) == "Shell_TrayWnd" {
+                return false;
+            }
+        }
         let mut q = Q { mon, top: HWND::default() };
         _ = EnumWindows(Some(each), LPARAM(&mut q as *mut _ as isize));
         let fg = q.top;
