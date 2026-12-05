@@ -1,7 +1,8 @@
 //! Network and battery tray icons. Windows 11 draws those two itself (inside its own taskbar), so
 //! with lumbak as the shell nothing registers them with `Shell_TrayWnd`: the dock makes them from
-//! here, state + a small white glyph, like the volume icon Explorer does register. So are Windows
-//! 11's Bluetooth state and its notifications bell (next to its clock). Also lumbak's own status
+//! here, state + a small white glyph. So the volume one too when Explorer doesn't register its own
+//! (it does on some PCs, not on others). So are Windows 11's Bluetooth state and its notifications
+//! bell (next to its clock). Also lumbak's own status
 //! icons, shown only while their state is on: the microphone (in use or muted), keep awake.
 use crate::shell::tray::Rgba;
 use std::sync::Arc;
@@ -326,6 +327,39 @@ pub fn mic_icon(muted: bool) -> Rgba {
         let cradle = y >= 13.0 && ((x - 16.0).hypot(y - 13.0) - 9.0).abs() <= 1.1;
         let stand = seg(x, y, (16.0, 22.0), (16.0, 27.0)) <= 1.1 || seg(x, y, (11.5, 27.5), (20.5, 27.5)) <= 1.1;
         (capsule || cradle || stand).then_some((WHITE, 0.95))
+    })
+}
+
+/// How many sound waves Windows draws by the volume (%): none at 0, one up to 33, two up to 66,
+/// three beyond. Unknown (no reading yet): three.
+pub fn volume_waves(pct: Option<u8>) -> u8 {
+    match pct {
+        None => 3,
+        Some(0) => 0,
+        Some(p) if p <= 33 => 1,
+        Some(p) if p <= 66 => 2,
+        Some(_) => 3,
+    }
+}
+
+/// The volume glyph: a speaker with `waves` (0 to 3, `volume_waves`) to its right, or an x
+/// there when muted. Made when Explorer doesn't register its own volume icon (some Windows 11
+/// builds, or its picture can't be read).
+pub fn volume_icon(waves: u8, muted: bool) -> Rgba {
+    paint(N, move |x, y| {
+        let body = (3.5..=9.0).contains(&x) && (12.0..=20.0).contains(&y);
+        let cone = (9.0..=15.5).contains(&x) && (y - 16.0).abs() <= 4.0 + (x - 9.0);
+        if body || cone {
+            return Some((WHITE, 0.95));
+        }
+        if muted {
+            let cross = seg(x, y, (20.0, 11.5), (28.0, 20.5)) <= 1.3 || seg(x, y, (28.0, 11.5), (20.0, 20.5)) <= 1.3;
+            return cross.then_some((WHITE, 0.95));
+        }
+        // Arcs round the cone's mouth (15.5, 16), facing right.
+        let (dx, dy) = (x - 15.5, y - 16.0);
+        let band = [5.0, 9.0, 13.0].iter().position(|c| (dx.hypot(dy) - c).abs() <= 1.25)?;
+        (dx > 0.0 && dy.abs() <= dx * 1.3 && band < waves as usize).then_some((WHITE, 0.95))
     })
 }
 

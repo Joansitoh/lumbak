@@ -297,8 +297,13 @@ pub struct Tray {
     vol_look: IconLook,
     net_look: IconLook,
     bat_look: IconLook,
-    /// The default output's volume (%), from `Event::Sound`: the text beside the volume icon.
+    /// The default output's volume (%) and mute, from `Event::Sound`: the text beside the volume
+    /// icon, and the volume icon made here.
     vol: Option<u8>,
+    vol_muted: bool,
+    /// The volume icon made here (Explorer gave none that shows), and the waves and mute it was
+    /// drawn for.
+    vol_icon: Option<((u8, bool), core::Rgba)>,
     /// Those of them taken out onto the bar (their `traySystem` names), and their items: made like
     /// the others, in neither the row nor the panel.
     outs: Vec<&'static str>,
@@ -382,6 +387,8 @@ impl Tray {
             net_look: IconLook::default(),
             bat_look: IconLook::default(),
             vol: None,
+            vol_muted: false,
+            vol_icon: None,
             outs: Vec::new(),
             out: Vec::new(),
             glyphs_new: false,
@@ -447,9 +454,9 @@ impl Tray {
                 notifications::watch(note_changed);
             }
         }
-        // The microphone's icon and the volume beside its icon follow Windows' sound
-        // notifications (`Event::Sound`, no polling).
-        if self.live && (self.shown(MIC) || self.vol_look.text != IconText::None) {
+        // The microphone's icon, the volume icon made here and the volume beside it follow
+        // Windows' sound notifications (`Event::Sound`, no polling).
+        if self.live && (self.shown(MIC) || self.sys_shown("volume")) {
             volume::watch();
         }
         let look = Look::from(s);
@@ -661,11 +668,23 @@ impl Tray {
         }
     }
 
-    /// Network and battery, which Explorer doesn't register on Windows 11, and Bluetooth and the bell,
-    /// which Windows 11 draws inside its own taskbar; redrawn when their state changes.
+    /// Network and battery, which Explorer doesn't register on Windows 11, the volume when it
+    /// doesn't either (it does on some PCs only, or its picture can't be read), and Bluetooth and the
+    /// bell, which Windows 11 draws inside its own taskbar; redrawn when their state changes.
     fn made(&mut self, raw: &[core::RawItem]) -> Vec<core::RawItem> {
         let has = |id: &str| raw.iter().any(|r| r.id.eq_ignore_ascii_case(id));
         let mut out = Vec::new();
+        if has(VOLUME) {
+            self.vol_icon = None;
+        } else {
+            let key = (sysicons::volume_waves(self.vol), self.vol_muted);
+            if self.vol_icon.as_ref().is_none_or(|(o, _)| *o != key) {
+                self.vol_icon = Some((key, sysicons::volume_icon(key.0, key.1)));
+            }
+            if let Some((_, icon)) = &self.vol_icon {
+                out.push(core::RawItem { key: VOLUME.into(), id: VOLUME.into(), tip: volume_tip(self.vol, self.vol_muted, self.es), icon: icon.clone() });
+            }
+        }
         if !has(NETWORK) {
             // The kind now (cheap); the details from the last worker reading, if it's of that kind.
             let n = sysicons::net();
@@ -751,8 +770,11 @@ impl Tray {
         let muted = n.mic_muted == Some(true);
         let vol = Some((n.volume * 100.0).round().clamp(0.0, 100.0) as u8);
         let label = self.vol_look.text != IconText::None && vol != self.vol;
+        // The volume icon made here: its waves, its mute and its tooltip follow.
+        let own = self.vol_icon.is_some() && (vol != self.vol || n.muted != self.vol_muted);
         self.vol = vol;
-        if muted != self.mic_muted || n.mic_apps != self.mic_apps || label {
+        self.vol_muted = n.muted;
+        if muted != self.mic_muted || n.mic_apps != self.mic_apps || label || own {
             self.mic_muted = muted;
             self.mic_apps = n.mic_apps.clone();
             self.on_changed();
@@ -1878,6 +1900,18 @@ fn net_tip(kind: sysicons::Net, d: Option<&network::NetNow>, es: bool) -> String
 
 /// The battery icon's tooltip: "Battery: 87% (charging)", "..., 3 h 20 min left", and energy
 /// saver when it's on (it turns the icon amber). Same words as the battery panel's status line.
+/// The volume icon's tooltip (when lumbak makes it): "Volumen: 45%", "Volumen: silenciado".
+fn volume_tip(pct: Option<u8>, muted: bool, es: bool) -> String {
+    match (pct, muted, es) {
+        (_, true, true) => "Volumen: silenciado".into(),
+        (_, true, false) => "Volume: muted".into(),
+        (Some(p), false, true) => format!("Volumen: {p}%"),
+        (Some(p), false, false) => format!("Volume: {p}%"),
+        (None, false, true) => "Volumen".into(),
+        (None, false, false) => "Volume".into(),
+    }
+}
+
 fn battery_tip(b: &sysicons::BatteryNow, es: bool) -> String {
     let state = match (b.charging, b.plugged, b.left) {
         (true, ..) => (if es { " (cargando)" } else { " (charging)" }).to_string(),
@@ -2045,6 +2079,13 @@ mod tests {
         assert_eq!(battery_tip(&sysicons::BatteryNow { saver: true, ..b(false, false, None) }, false), "Battery: 87% · energy saver");
         assert_eq!(battery_tip(&b(false, false, Some(12_000)), false), "Battery: 87%, 3 h 20 min left");
         assert_eq!(battery_tip(&b(false, false, None), false), "Battery: 87%");
+        assert_eq!(volume_tip(Some(45), false, true), "Volumen: 45%");
+        assert_eq!(volume_tip(Some(45), true, false), "Volume: muted");
+        assert_eq!(volume_tip(None, false, true), "Volumen");
+        let waves: Vec<u8> = [None, Some(0), Some(1), Some(33), Some(34), Some(66), Some(67), Some(100)].map(sysicons::volume_waves).into();
+        assert_eq!(waves, [3, 0, 1, 1, 2, 2, 3, 3]);
+        let icon = sysicons::volume_icon(3, false);
+        assert!((icon.w, icon.h) == (32, 32) && icon.px.chunks(4).any(|p| p[3] > 0));
         assert_eq!(hours(45 * 60), "45 min");
     }
 
