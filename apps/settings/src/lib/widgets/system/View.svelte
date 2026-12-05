@@ -1,5 +1,6 @@
 <script lang="ts">
-  // CPU, GPU, temperatures, memory, disk, network, battery (every 2 s). The card (opts) and the
+  // CPU (also per logical processor), GPU, temperatures, memory, disk (the space: one per fixed
+  // drive), network, battery (every 2 s). The card (opts) and the
   // hover popover (opts.hover) have separate options: which metrics, how they look, units, colors.
   // The samples come from one shared sampler in Rust (system.rs).
   import { invoke } from "@tauri-apps/api/core";
@@ -34,6 +35,7 @@
       put("netUp", s.netUp ?? 0);
       put("netTotal", s.netDown + (s.netUp ?? 0));
     }
+    for (const d of s.drives ?? []) put(`drive:${d.root}`, drivePct(d));
     history = next;
   }
   const peakOf = (k: string) => (k.startsWith("net") ? Math.max(256 * 1024, ...(history[k] ?? [])) : 100);
@@ -46,6 +48,7 @@
     return Array.from({ length: n }, (_, i) => (45 + 30 * Math.sin(i / 4) + 10 * Math.sin(i / 1.7)) * f);
   };
   /** Settings' hover preview only: real numbers where there are some, sample ones for what this PC lacks. */
+  const DEMO_CORES = [31, 12, 54, 8, 22, 17, 40, 9];
   function sample(x: SystemStats | null): SystemStats {
     return {
       cpu: x?.cpu ?? 23, ramUsed: x?.ramUsed ?? 9.4 * 1024 ** 3, ramTotal: x?.ramTotal ?? 16 * 1024 ** 3,
@@ -55,6 +58,8 @@
       cpuTemp: x?.cpuTemp ?? 52, netDown: x?.netDown ?? 1.2 * 1024 ** 2, netUp: x?.netUp ?? 180 * 1024,
       disk: x?.disk ?? 7, diskRead: x?.diskRead ?? null, diskWrite: x?.diskWrite ?? null,
       diskUsed: x?.diskUsed ?? 310 * 1024 ** 3, diskTotal: x?.diskTotal ?? 500 * 1024 ** 3,
+      drives: x?.drives?.length ? x.drives : [{ root: "C:", used: 310 * 1024 ** 3, total: 500 * 1024 ** 3 }, { root: "D:", used: 620 * 1024 ** 3, total: 1000 * 1024 ** 3 }],
+      cores: x?.cores?.length ? x.cores : DEMO_CORES,
     };
   }
   const pv = $derived(hoverPreview ? sample(s) : s);
@@ -66,7 +71,8 @@
     const next = () =>
       untrack(() => {
         const wave = (mid: number, amp: number) => Math.max(0, mid + amp * Math.sin(i / 3) + (amp / 2) * Math.sin(i / 1.3));
-        const x: SystemStats = { ...sample(null), cpu: wave(24, 9), gpu: wave(38, 8), disk: wave(6, 4), netDown: wave(1.1, 0.6) * 1024 ** 2, netUp: wave(160, 70) * 1024 };
+        const cores = DEMO_CORES.map((c, j) => Math.max(0, Math.min(100, c + 8 * Math.sin(i / 2 + j))));
+        const x: SystemStats = { ...sample(null), cpu: wave(24, 9), gpu: wave(38, 8), disk: wave(6, 4), netDown: wave(1.1, 0.6) * 1024 ** 2, netUp: wave(160, 70) * 1024, cores };
         s = x;
         netPeak = Math.max(netPeak * 0.97, (x.netDown ?? 0) + (x.netUp ?? 0), 256 * 1024);
         record(x);
@@ -108,6 +114,7 @@
   const ACCENT = "var(--accent, #4f9dff)";
   const gb = (b: number) => (b / 1024 ** 3).toFixed(1);
   const ratio = (a?: number | null, b?: number | null) => (a != null && b ? (a / b) * 100 : null);
+  const drivePct = (d: { used: number; total: number }) => (d.total ? (d.used / d.total) * 100 : 0);
   function uptime(sec: number) {
     const [d, h, m] = [Math.floor(sec / 86400), Math.floor((sec % 86400) / 3600), Math.floor((sec % 3600) / 60)];
     return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
@@ -120,6 +127,8 @@
     const mk = (v: number | null | undefined, kind: Kind = "use"): Raw | null => (v == null ? null : { value: v, raw: v, kind });
     switch (k) {
       case "cpu": return mk(s.cpu);
+      // Shown once Windows has two samples of each processor; coloured by the whole CPU.
+      case "cores": return s.cores?.length ? mk(s.cpu) : null;
       case "ram": return mk(ratio(s.ramUsed, s.ramTotal));
       case "gpu": return mk(s.gpu);
       case "gpuMem": return mk(ratio(s.gpuMemUsed, s.gpuMemTotal));
@@ -164,27 +173,38 @@
   const netNum = (s: SystemStats) => (opts.netDir === "up" ? (s.netUp ?? 0) : opts.netDir === "total" ? (s.netDown ?? 0) + (s.netUp ?? 0) : (s.netDown ?? 0));
   const arrow = $derived(opts.netDir === "up" ? "↑" : opts.netDir === "total" ? "↕" : "↓");
 
-  type Item = { key: MetricKey; fmt: Format; kind: Kind; value: number; num: number; color: string; hist: string };
-  const fmtOf = (k: MetricKey): Format => opts.styles[k] ?? opts.format;
+  /** "cores" draws a column per logical processor, whatever the format. */
+  type CardFmt = Format | "cores";
+  type Item = { id: string; key: MetricKey; label: string; fmt: CardFmt; kind: Kind; value: number; num: number; color: string; hist: string; bars?: number[] };
+  const fmtOf = (k: MetricKey): CardFmt => (k === "cores" ? "cores" : (opts.styles[k] ?? opts.format));
   const items = $derived.by<Item[]>(() =>
-    opts.show.flatMap((k) => {
+    opts.show.flatMap((k): Item[] => {
       const fmt = fmtOf(k);
+      // The space: one item per fixed drive ("C:", "D:"...).
+      if (k === "diskSpace" && s?.drives?.length)
+        return s.drives.map((d) => {
+          const v = drivePct(d);
+          return { id: `drive:${d.root}`, key: k, label: d.root, fmt, kind: "use" as Kind, value: v, num: v, color: color("use", v, opts), hist: `drive:${d.root}` };
+        });
+      const label = t(`system.short.${k}`);
       // Before the first numbers arrive, show empty cells so the layout doesn't jump.
-      if (!s) return [{ key: k, fmt, kind: "use" as Kind, value: 0, num: 0, color: "transparent", hist: k }];
+      if (!s) return [{ id: k, key: k, label, fmt, kind: "use" as Kind, value: 0, num: 0, color: "transparent", hist: k }];
       const m = raw(k, s);
       if (!m) return [];
       const net = k === "net";
       const hist = net ? (opts.netDir === "up" ? "netUp" : opts.netDir === "total" ? "netTotal" : "net") : k;
-      return [{ key: k, fmt, kind: m.kind, value: m.value, num: net ? netNum(s) : m.raw, color: color(m.kind, m.raw, opts), hist }];
+      return [{ id: k, key: k, label, fmt, kind: m.kind, value: m.value, num: net ? netNum(s) : m.raw, color: color(m.kind, m.raw, opts), hist, bars: k === "cores" ? s.cores : undefined }];
     }),
   );
+  // Until the first numbers: as many empty columns as Windows reports (system.rs does the same).
+  const cpuCount = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
   /** The text of an item for a (tweening) number. */
   const text = (m: Item, v: number) => (m.kind === "net" ? `${arrow}${rate(v, cardFmt)}` : m.kind === "temp" ? temp(v, cardFmt) : pctText(v, cardFmt));
   const ringText = (m: Item, v: number) => (m.kind === "net" ? rate(v, cardFmt) : dec(m.kind === "temp" ? tconv(v, cardFmt) : v, 0));
   /** Consecutive bars / text items stack in columns of up to 3 rows; rings and graphs stand alone. */
   const blocks = $derived.by(() => {
     const out: { col: boolean; items: Item[]; join: boolean }[] = [];
-    const stack = (f: Format) => f === "bars" || f === "text";
+    const stack = (f: CardFmt) => f === "bars" || f === "text";
     for (let i = 0; i < items.length; ) {
       if (stack(items[i].fmt)) {
         let j = i;
@@ -200,7 +220,7 @@
   const ring = $derived(Math.round(iconSize * 0.78));
 
   // Hover card: a grid of small tiles.
-  type Tile = { key: string; label: string; value: string; unit: string; bar: number; hist: string; color: string; note?: string; noteColor?: string };
+  type Tile = { id: string; key: string; label: string; value: string; unit: string; bar: number; hist: string; color: string; note?: string; noteColor?: string; cores?: number[] };
   const hf = $derived<Fmt>({ units: hv.units, tempUnit: hv.tempUnit, netUnit: hv.netUnit, precision: hv.precision });
   const tiles = $derived.by<Tile[]>(() => {
     const s = pv;
@@ -208,9 +228,18 @@
     const f = hf;
     const out: Tile[] = [];
     for (const k of hv.metrics) {
+      // The space: one tile per fixed drive, its used / total underneath.
+      if (k === "diskSpace" && s.drives?.length) {
+        for (const d of s.drives) {
+          const v = drivePct(d);
+          const note = hv.detUsed ? `${gb(d.used)}/${gb(d.total)} GB` : undefined;
+          out.push({ id: `drive:${d.root}`, key: k, label: hv.labels ? d.root : "", value: dec(v, hv.precision), unit: hv.units ? "%" : "", bar: v, hist: `drive:${d.root}`, color: color("use", v, hv), note });
+        }
+        continue;
+      }
       const m = raw(k, s);
       if (!m) continue;
-      const tl: Tile = { key: k, label: hv.labels ? t(`system.short.${k}`) : "", value: dec(m.raw, hv.precision), unit: hv.units ? "%" : "", bar: m.value, hist: k, color: color(m.kind, m.raw, hv) };
+      const tl: Tile = { id: k, key: k, label: hv.labels ? t(`system.short.${k}`) : "", value: dec(m.raw, hv.precision), unit: hv.units ? "%" : "", bar: m.value, hist: k, color: color(m.kind, m.raw, hv) };
       const tempNote = (c: number | null | undefined) => {
         if (c != null && hv.detTemp) [tl.note, tl.noteColor] = [temp(c, f), color("temp", c, hv)];
       };
@@ -222,6 +251,11 @@
         tl.unit = hv.units ? (f.tempUnit === "f" ? "°F" : "°C") : "";
       }
       if (k === "cpu") tempNote(s.cpuTemp);
+      // The whole CPU's number; the busiest processor beside it.
+      else if (k === "cores") {
+        const top = Math.max(...s.cores);
+        [tl.cores, tl.note, tl.noteColor] = [s.cores, t("system.coresMax", { v: pctText(top, f) }), color("use", top, hv)];
+      }
       else if (k === "gpu") tempNote(s.gpuTemp);
       else if (k === "ram") used(s.ramUsed, s.ramTotal);
       else if (k === "gpuMem") used(s.gpuMemUsed, s.gpuMemTotal);
@@ -248,7 +282,8 @@
       if (k === "gpuName") return x.gpuName ? [x.gpuName] : [];
       if (k === "uptime") return [t("system.uptime", { t: uptime(x.uptime) })];
       if (k === "ram") return [`${t("system.short.ram")} ${gb(x.ramUsed)}/${gb(x.ramTotal)} GB`];
-      if (k === "disk") return x.diskTotal && x.diskUsed != null ? [`C: ${t("system.free", { free: gb(x.diskTotal - x.diskUsed) })}`] : [];
+      // Every fixed drive's free space, each its own text.
+      if (k === "disk") return (x.drives ?? []).map((d) => `${d.root} ${t("system.free", { free: gb(d.total - d.used) })}`);
       return x.netDown == null ? [] : [`↓${rate(x.netDown, hf)}  ↑${rate(x.netUp ?? 0, hf)}`];
     });
     const out: string[][] = [];
@@ -269,31 +304,40 @@
   <div class="sys" class:idle={!s} style:--sp={sp}>
     {#each blocks as b, bi (bi)}
       <span class={b.col ? "col" : "one"} class:join={b.join}>
-        {#each b.items as m (m.key)}
-          {#if m.fmt === "rings"}
+        {#each b.items as m (m.id)}
+          {#if m.fmt === "cores"}
+            <span class="cell">
+              <span class="cores" class:many={(m.bars?.length || cpuCount) > 8} style:height="{ring}px">
+                {#each m.bars?.length ? m.bars : Array<number | null>(cpuCount).fill(null) as c, ci (ci)}
+                  <span class="core">{#if c != null}<span style:height="{Math.max(1, (ring * Math.min(100, c)) / 100)}px" style:background={m.color}></span>{/if}</span>
+                {/each}
+              </span>
+              {#if opts.labels}<span class="lbl">{m.label}</span>{/if}
+            </span>
+          {:else if m.fmt === "rings"}
             <span class="cell">
               <Ring value={m.value} color={m.color} size={ring} stroke={Math.max(2.5, ring * 0.1)}>
                 <span class="in" class:small={m.kind === "net"}><Num value={m.num} format={(v) => ringText(m, v)} /></span>
               </Ring>
-              {#if opts.labels}<span class="lbl">{t(`system.short.${m.key}`)}</span>{/if}
+              {#if opts.labels}<span class="lbl">{m.label}</span>{/if}
             </span>
           {:else if m.fmt === "bars"}
             <span class="line">
-              {#if opts.labels}<span class="lbl">{t(`system.short.${m.key}`)}</span>{/if}
+              {#if opts.labels}<span class="lbl">{m.label}</span>{/if}
               <Bar value={m.value} color={m.color} width="calc(var(--i) * 1.2)" />
               <span class="v"><Num value={m.num} format={(v) => text(m, v)} /></span>
             </span>
           {:else if m.fmt === "graph"}
             <span class="chart">
               <span class="cap">
-                {#if opts.labels}<span class="lbl">{t(`system.short.${m.key}`)}</span>{/if}
+                {#if opts.labels}<span class="lbl">{m.label}</span>{/if}
                 <Num value={m.num} format={(v) => text(m, v)} />
               </span>
               <Spark data={tail(m.hist, opts.history)} slots={opts.history} max={peakOf(m.hist)} color={m.color} width="calc(var(--i) * 1.5)" height={Math.round(iconSize * 0.5)} />
             </span>
           {:else}
             <span class="txt">
-              {#if opts.labels}<span class="lbl">{t(`system.short.${m.key}`)}</span>{" "}{/if}<Num value={m.num} format={(v) => text(m, v)} />
+              {#if opts.labels}<span class="lbl">{m.label}</span>{" "}{/if}<Num value={m.num} format={(v) => text(m, v)} />
             </span>
           {/if}
         {/each}
@@ -304,14 +348,18 @@
   {#snippet pop()}
     {#if pv}
       <div class="tiles" class:graph={gstyle} style:--cols={cols}>
-        {#each tiles as tl (tl.key)}
+        {#each tiles as tl (tl.id)}
           <div class="tl">
             <div class="tl-top">
               <span>{tl.label}</span>
               {#if tl.note}<span class="note" style:color={tl.noteColor}>{tl.note}</span>{/if}
             </div>
             <div class="tl-val">{tl.value}<small>{tl.unit}</small></div>
-            {#if gstyle}
+            {#if tl.cores && hv.style !== "number"}
+              <div class="tl-cores" class:tall={gstyle} class:many={tl.cores.length > 24}>
+                {#each tl.cores as c, ci (ci)}<span><span style:height="max(1px, {Math.min(100, c)}%)" style:background={tl.color}></span></span>{/each}
+              </div>
+            {:else if gstyle}
               <div class="area">
                 <Spark data={tail(tl.hist, hv.history)} slots={hv.history} max={peakOf(tl.hist)} color={tl.color} height={34} />
               </div>
@@ -373,6 +421,28 @@
     font-size: 0.75em;
     opacity: 0.6;
     letter-spacing: 0.04em;
+  }
+  /* Per processor: a column each, filled from the bottom (system.slint: 3 px wide 1.5 apart, 2 px
+     and 1 apart past 8). */
+  .cores {
+    display: flex;
+    align-items: stretch;
+    gap: 1.5px;
+  }
+  .cores.many {
+    gap: 1px;
+  }
+  .core {
+    display: flex;
+    align-items: flex-end;
+    width: 3px;
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  }
+  .cores.many .core {
+    width: 2px;
+  }
+  .core > span {
+    width: 100%;
   }
   .line {
     display: flex;
@@ -466,6 +536,28 @@
   .area {
     margin: 0 -8px;
     padding-right: 3px; /* room for the dot */
+  }
+  /* The hover's processors: across the tile, where the bar (6 px) or the graph (34 px) goes. */
+  .tl-cores {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+  }
+  .tl-cores.many {
+    gap: 1px;
+  }
+  .tl-cores.tall {
+    height: 34px;
+    margin-bottom: 1px;
+  }
+  .tl-cores > span {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    background: rgb(255 255 255 / 0.16);
+  }
+  .tl-cores > span > span {
+    width: 100%;
   }
   .tiles:empty,
   .foot:empty {

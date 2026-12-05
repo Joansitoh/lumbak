@@ -9,7 +9,7 @@ import options from "./options.json";
 // Keep these types in step with options.json (Rust reads it in apps/dock/src/widgets/system.rs).
 
 /** Everything the widget can show, in the default display order. */
-export const METRICS = ["cpu", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"] as const;
+export const METRICS = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"] as const;
 export type MetricKey = (typeof METRICS)[number];
 
 /** Extra lines under the hover tiles (pairs share a line: first left, second right). */
@@ -66,7 +66,7 @@ export type SystemOpts = Look & {
   /** Shown in the dock, in this order. Unavailable ones (no battery, no sensor…) are skipped. */
   show: MetricKey[];
   format: Format;
-  /** A different format for some metrics. */
+  /** A different format for some metrics ("cores" always draws its columns). */
   styles: Partial<Record<MetricKey, Format>>;
   labels: boolean;
   /** Show % and ° after the numbers. */

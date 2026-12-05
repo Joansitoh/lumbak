@@ -51,7 +51,8 @@
 </Group>
 
 <Group title={t("system.perMetric")}>
-  {#each opts.show as k (k)}
+  <!-- "cores" always draws its columns: no format to pick. -->
+  {#each opts.show.filter((k) => k !== "cores") as k (k)}
     <Row label={t(`system.metric.${k}`)}>
       <Select
         bind:value={() => styleOf(k), (v) => setStyle(k, v)}

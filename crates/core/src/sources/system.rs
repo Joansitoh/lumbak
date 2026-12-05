@@ -1,5 +1,5 @@
 //! System widget numbers: CPU, memory, battery, uptime, plus (on request) GPU, temperatures,
-//! network and disk. Rates come from Windows performance counters (PDH), so they need two
+//! network, disk (activity, and the space on every fixed drive) and each logical processor's usage. Rates come from Windows performance counters (PDH), so they need two
 //! samples: the first call of a group returns None for it.
 //! The dock widgets share one sampler (every 2 s, while any window watches) and its history.
 use serde::Serialize;
@@ -7,12 +7,12 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 use windows::Wdk::Graphics::Direct3D::*;
 use windows::Win32::Foundation::FILETIME;
-use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives};
 use windows::Win32::System::Performance::*;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::GetSystemTimes;
-use windows::core::{HSTRING, w};
+use windows::core::HSTRING;
 use crate::watch::Watchers;
 
 #[derive(Serialize, Default, Clone)]
@@ -40,8 +40,20 @@ pub struct SystemStats {
     pub disk: Option<f64>, // % active
     pub disk_read: Option<f64>,
     pub disk_write: Option<f64>,
-    pub disk_used: Option<u64>, // C:
+    pub disk_used: Option<u64>, // the Windows drive (C:)
     pub disk_total: Option<u64>,
+    /// Every fixed drive (internal disks, and external ones Windows calls fixed), by letter.
+    pub drives: Vec<Drive>,
+    // "cores": each logical processor's usage, 0–100, in Task Manager's order.
+    pub cores: Vec<f64>,
+}
+
+#[derive(Serialize, Default, Clone, PartialEq, Debug)]
+pub struct Drive {
+    /// "C:".
+    pub root: String,
+    pub used: u64,
+    pub total: u64,
 }
 
 /// Previous (idle, kernel, user) tick counts; kernel time includes idle.
@@ -84,6 +96,7 @@ const COUNTERS: &[(&str, &str)] = &[
     ("disk", r"\PhysicalDisk(_Total)\% Idle Time"),
     ("disk", r"\PhysicalDisk(_Total)\Disk Read Bytes/sec"),
     ("disk", r"\PhysicalDisk(_Total)\Disk Write Bytes/sec"),
+    ("cores", r"\Processor Information(*)\% Processor Time"),
 ];
 
 impl Pdh {
@@ -228,6 +241,38 @@ fn cpu_temp(items: &[(String, f64)]) -> Option<f64> {
         .map(|c| (c * 10.).round() / 10.)
 }
 
+/// Each logical processor from `Processor Information` instances ("group,index"; the "_Total"
+/// ones dropped), in group then index order, 0–100.
+fn cores(items: &[(String, f64)]) -> Vec<f64> {
+    let mut v: Vec<((u32, u32), f64)> = items
+        .iter()
+        .filter_map(|(n, x)| {
+            let (g, i) = n.split_once(',')?;
+            Some(((g.trim().parse().ok()?, i.trim().parse().ok()?), x.clamp(0., 100.).round()))
+        })
+        .collect();
+    v.sort_by_key(|c| c.0);
+    v.into_iter().map(|c| c.1).collect()
+}
+
+/// Space on every fixed drive (DRIVE_FIXED: not CDs, network shares or card readers).
+fn drives() -> Vec<Drive> {
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|i| mask & (1 << i) != 0)
+        .filter_map(|i| {
+            let root = format!("{}:", (b'A' + i) as char);
+            let path = HSTRING::from(format!("{root}\\"));
+            if unsafe { GetDriveTypeW(&path) } != 3 {
+                return None; // DRIVE_FIXED
+            }
+            let (mut free, mut total) = (0u64, 0u64);
+            unsafe { GetDiskFreeSpaceExW(&path, None, Some(&mut total), Some(&mut free)) }.ok()?;
+            (total > 0).then(|| Drive { root, used: total - free, total })
+        })
+        .collect()
+}
+
 fn collect(want: &[String]) -> SystemStats {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     let _ = unsafe { GlobalMemoryStatusEx(&mut m) };
@@ -282,20 +327,25 @@ fn collect(want: &[String]) -> SystemStats {
             s.disk_read = p.sum(COUNTERS[6].1);
             s.disk_write = p.sum(COUNTERS[7].1);
         }
+        if has("cores") {
+            s.cores = cores(&p.all(COUNTERS[8].1));
+        }
     }
     drop(lock);
 
     if has("disk") {
-        let (mut free, mut total) = (0u64, 0u64);
-        if unsafe { GetDiskFreeSpaceExW(w!("C:\\"), None, Some(&mut total), Some(&mut free)) }.is_ok() {
-            s.disk_used = Some(total - free);
-            s.disk_total = Some(total);
+        s.drives = drives();
+        // The Windows drive's, as before (the disk tile's note, the old single-drive readers).
+        let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        if let Some(d) = s.drives.iter().find(|d| d.root.eq_ignore_ascii_case(&sys)) {
+            s.disk_used = Some(d.used);
+            s.disk_total = Some(d.total);
         }
     }
     s
 }
 
-/// `want`: extra groups to read — "gpu", "temp", "net", "disk". Blocks (~ms): not on a UI thread.
+/// `want`: extra groups to read — "gpu", "temp", "net", "disk", "cores". Blocks (~ms): not on a UI thread.
 pub fn system_stats(want: Option<Vec<String>>) -> SystemStats {
     collect(&want.unwrap_or_default())
 }
@@ -312,7 +362,7 @@ static HISTORY: Mutex<VecDeque<Sample>> = Mutex::new(VecDeque::new());
 static WATCHERS: Watchers<()> = Watchers::new();
 
 fn sampler() {
-    let want = ["gpu", "temp", "net", "disk"].map(String::from);
+    let want = ["gpu", "temp", "net", "disk", "cores"].map(String::from);
     loop {
         let mut to: Vec<String> = WATCHERS.list().into_iter().map(|w| w.0).collect();
         if to.is_empty() {
@@ -378,9 +428,16 @@ mod tests {
         assert_eq!(cpu_temp(&[("a".into(), 330.15), ("b".into(), 320.15)]), Some(57.0));
     }
     #[test]
+    fn core_order() {
+        let it = |n: &str, v| (n.to_string(), v);
+        let items = [it("0,_Total", 50.), it("_Total", 50.), it("1,0", 10.), it("0,10", 20.4), it("0,2", 101.), it("0,0", -1.)];
+        assert_eq!(cores(&items), [0., 100., 20., 10.]);
+    }
+
+    #[test]
     #[ignore]
     fn probe() {
-        let w: Vec<String> = ["gpu", "temp", "net", "disk"].map(String::from).to_vec();
+        let w: Vec<String> = ["gpu", "temp", "net", "disk", "cores"].map(String::from).to_vec();
         collect(&w);
         std::thread::sleep(std::time::Duration::from_secs(1));
         let s = collect(&w);

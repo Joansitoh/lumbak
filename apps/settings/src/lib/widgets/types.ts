@@ -135,8 +135,12 @@ export type SystemStats = {
   disk: number | null; // % active
   diskRead: number | null; // bytes/s
   diskWrite: number | null;
-  diskUsed: number | null; // bytes, C:
+  diskUsed: number | null; // bytes, the Windows drive (C:)
   diskTotal: number | null;
+  /** Every fixed drive, by letter ("disk"). */
+  drives: { root: string; used: number; total: number }[];
+  /** Each logical processor's usage, 0–100 ("cores"; empty until Windows has two samples). */
+  cores: number[];
 };
 
 export type GeoPlace = { name: string; admin: string | null; country: string; lat: number; lon: number };

@@ -1,5 +1,6 @@
-//! The system widget (src/lib/widgets/system/): CPU, GPU, temperatures, memory, disk, network and
-//! battery as rings, bars, text or sparklines; hover shows a grid of tiles with every number.
+//! The system widget (src/lib/widgets/system/): CPU (also per logical processor), GPU,
+//! temperatures, memory, disk (the space: one item per fixed drive), network and battery as rings,
+//! bars, text or sparklines; hover shows a grid of tiles with every number.
 //! The card (opts) and the hover popover (opts.hover) are configured separately: each has its own
 //! metric list and order, units, precision, thresholds and colors.
 //! Samples come from core's shared sampler (`system_watch`, one every 2 s while anyone watches)
@@ -16,7 +17,7 @@ use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
-use lumbak_core::sources::system::{Sample, SystemStats, system_unwatch, system_watch};
+use lumbak_core::sources::system::{Drive, Sample, SystemStats, system_unwatch, system_watch};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::fmt::Write;
@@ -32,7 +33,7 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
 }
 
 /// Everything the widget can show, in the default order (index.ts METRICS).
-const METRICS: [&str; 10] = ["cpu", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"];
+const METRICS: [&str; 11] = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"];
 /// Hover bottom lines (index.ts FOOTER).
 const FOOTER: [&str; 5] = ["gpuName", "uptime", "ram", "disk", "net"];
 /// The v1 hover list (`cards`), before card and hover were separated.
@@ -41,10 +42,14 @@ const FORMATS: [&str; 4] = ["rings", "bars", "text", "graph"];
 const SLOTS: usize = 60;
 const NET_MIN: f64 = 256.0 * 1024.0;
 const NI: usize = METRICS.len();
-const NET: usize = 8;
-/// History slots after the metrics: network upload and download + upload.
+const CORES: usize = 1;
+const SPACE: usize = 8;
+const NET: usize = 9;
+/// History slots after the metrics: network upload and download + upload; then one per drive
+/// (`drive_hist`).
 const H_UP: usize = NI;
 const H_TOTAL: usize = NI + 1;
+const H_DRIVES: usize = NI + 2;
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
 enum Format {
@@ -53,6 +58,8 @@ enum Format {
     Bars,
     Text,
     Graph,
+    /// Per logical processor: a column each (the "cores" metric only; not a style to pick).
+    Cores,
 }
 impl Format {
     fn of(i: usize) -> Format {
@@ -275,7 +282,7 @@ impl Card {
         }
     }
     fn fmt_of(&self, k: usize) -> Format {
-        self.styles[k].unwrap_or(self.format)
+        if k == CORES { Format::Cores } else { self.styles[k].unwrap_or(self.format) }
     }
 }
 
@@ -328,6 +335,8 @@ struct System {
     net_peak: f64,
     /// Per metric (the value 0–100; network: bytes/s down), then network up and down + up.
     hist: [VecDeque<f32>; NI + 2],
+    /// Per drive ("C:"), its space used (%): history index `H_DRIVES + i`.
+    drive_hist: Vec<(String, VecDeque<f32>)>,
     view: Option<WData>,
 }
 
@@ -368,6 +377,27 @@ fn gb(b: u64) -> String {
     format!("{:.1}", b as f64 / 1024f64.powi(3))
 }
 
+/// A drive's space used, 0–100.
+fn drive_pct(d: &Drive) -> f64 {
+    if d.total == 0 { 0.0 } else { d.used as f64 / d.total as f64 * 100.0 }
+}
+
+/// `n` columns side by side, `w` px wide and `gap` apart, filled from the bottom of `h` by each
+/// value (0–100; at least 1 px, so an idle processor still shows): (the values' path, the whole
+/// columns' path), in px. No values yet: only the columns.
+fn columns(v: &[f64], n: usize, w: f32, gap: f32, h: f32) -> (String, String) {
+    let (mut vals, mut track) = (String::new(), String::new());
+    for i in 0..n {
+        let x = i as f32 * (w + gap);
+        _ = write!(track, "M{x:.1} 0h{w:.1}v{h:.1}h-{w:.1}Z");
+        if let Some(&p) = v.get(i) {
+            let vh = (p.clamp(0.0, 100.0) as f32 / 100.0 * h).max(1.0);
+            _ = write!(vals, "M{x:.1} {:.1}h{w:.1}v{vh:.1}h-{w:.1}Z", h - vh);
+        }
+    }
+    (vals, track)
+}
+
 /// An item of the card, ready to lay out.
 struct Item {
     k: usize,
@@ -378,11 +408,16 @@ struct Item {
     value: f64,
     color: f32,
     hist: usize,
+    /// "cores": each logical processor's usage.
+    bars: Vec<f64>,
 }
 
 /// A tile of the hover.
 struct Tile {
-    k: usize,
+    /// Its history (`tail`): the metric's, or its drive's.
+    hist: usize,
+    /// "cores": each logical processor's usage (drawn instead of the bar or the graph).
+    cores: Vec<f64>,
     label: String,
     note: Option<(String, f32)>,
     value: String,
@@ -403,6 +438,8 @@ impl System {
             "cpuTemp" => p(s.cpu_temp),
             "disk" => p(s.disk),
             "diskSpace" => p(ratio(s.disk_used, s.disk_total)),
+            // Shown once Windows has two samples of each processor; coloured by the whole CPU.
+            "cores" => (!s.cores.is_empty()).then(|| Raw { value: s.cpu, raw: s.cpu }),
             "battery" => p(s.battery),
             "net" => s.net_down.map(|d| Raw { value: (d + s.net_up.unwrap_or(0.0)) / self.net_peak * 100.0, raw: d }),
             _ => None,
@@ -412,6 +449,8 @@ impl System {
     fn short(&self, key: &str) -> &'static str {
         match key {
             "cpu" => "CPU",
+            "cores" if self.es => "NÚCLEOS",
+            "cores" => "CORES",
             "cpuTemp" => "CPU°",
             "ram" => "RAM",
             "gpu" => "GPU",
@@ -456,6 +495,16 @@ impl System {
             put(&mut self.hist[H_UP], u);
             put(&mut self.hist[H_TOTAL], d + u);
         }
+        for d in &s.drives {
+            let i = match self.drive_hist.iter().position(|(r, _)| *r == d.root) {
+                Some(i) => i,
+                None => {
+                    self.drive_hist.push((d.root.clone(), VecDeque::new()));
+                    self.drive_hist.len() - 1
+                }
+            };
+            put(&mut self.drive_hist[i].1, drive_pct(d));
+        }
         self.last = Some(s.clone());
     }
 
@@ -465,8 +514,13 @@ impl System {
 
     /// The last `n` samples of a history.
     fn tail(&self, h: usize, n: usize) -> Vec<f32> {
-        let d = &self.hist[h];
+        let d = if h < H_DRIVES { &self.hist[h] } else { match self.drive_hist.get(h - H_DRIVES) { Some(d) => &d.1, None => return Vec::new() } };
         d.iter().skip(d.len().saturating_sub(n)).copied().collect()
+    }
+
+    /// The history index of a drive's space.
+    fn drive_slot(&self, root: &str) -> usize {
+        H_DRIVES + self.drive_hist.iter().position(|(r, _)| r == root).unwrap_or(usize::MAX - H_DRIVES)
     }
 
     fn watch(&mut self) {
@@ -475,6 +529,7 @@ impl System {
             self.seq = None;
             self.net_peak = NET_MIN;
             self.hist.iter_mut().for_each(VecDeque::clear);
+            self.drive_hist.clear();
             for x in system_watch(&self.to, 0) {
                 self.take(&x);
             }
@@ -500,8 +555,22 @@ impl System {
     fn items(&self) -> Vec<Item> {
         let c = &self.card;
         let mut out = Vec::new();
+        let named = |l: &str| if c.labels { l.to_string() } else { String::new() };
         for &k in &c.show {
-            let label = if c.labels { self.short(METRICS[k]).to_string() } else { String::new() };
+            let fmt = c.fmt_of(k);
+            // The space: one item per fixed drive ("C:", "D:"...).
+            if k == SPACE
+                && let Some(s) = &self.last
+                && !s.drives.is_empty()
+            {
+                for d in &s.drives {
+                    let v = drive_pct(d);
+                    let (text, ring) = self.card_text(k, v);
+                    out.push(Item { k, fmt, label: named(&d.root), text, ring, value: v, color: c.look.color(Kind::Use, v), hist: self.drive_slot(&d.root), bars: Vec::new() });
+                }
+                continue;
+            }
+            let label = named(self.short(METRICS[k]));
             let (num, value, color, hist) = match &self.last {
                 // Before the first sample: empty cells.
                 None => (0.0, 0.0, NONE, k),
@@ -517,7 +586,8 @@ impl System {
                 }
             };
             let (text, ring) = self.card_text(k, num);
-            out.push(Item { k, fmt: c.fmt_of(k), label, text, ring, value, color, hist });
+            let bars = if k == CORES { self.last.as_ref().map_or_else(Vec::new, |s| s.cores.clone()) } else { Vec::new() };
+            out.push(Item { k, fmt, label, text, ring, value, color, hist, bars });
         }
         out
     }
@@ -582,7 +652,18 @@ impl System {
                 }
                 first = false;
                 let has = !it.label.is_empty();
-                if it.fmt == Format::Rings {
+                if it.fmt == Format::Cores {
+                    // A column per logical processor, as tall as a ring. Until the first numbers:
+                    // as many empty ones as Windows reports, so nothing moves when they arrive.
+                    let n = if it.bars.is_empty() { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { it.bars.len() };
+                    let (bw, bg) = if n <= 8 { (3.0, 1.5) } else { (2.0, 1.0) };
+                    let cols_w = n as f32 * bw + (n - 1) as f32 * bg;
+                    let w = cols_w.max(text_w(&it.label, lf, 400));
+                    let (vals, track) = columns(&it.bars, n, bw, bg, ring);
+                    ss.extend([it.label.clone(), String::new(), vals, track]);
+                    ns.extend([it.value as f32, it.color, x, w, cols_w, 0.0, Format::Cores as u8 as f32, 0.0, ring + if has { 1.0 + lf * 1.15 } else { 0.0 }]);
+                    x += w;
+                } else if it.fmt == Format::Rings {
                     let net = kind_of(it.k) == Kind::Net;
                     let inner_px = if net { (i * 0.19).clamp(7.0, 10.0) } else { (i * 0.26).clamp(9.0, 12.0) };
                     let w = ring.max(text_w(&it.label, lf, 400)).max(if net { text_w(&it.ring, inner_px, 600) } else { 0.0 });
@@ -617,10 +698,28 @@ impl System {
         let f = &h.fmt;
         let mut out = Vec::new();
         for &k in &h.metrics {
+            // The space: one tile per fixed drive, its used / total underneath.
+            if k == SPACE && !s.drives.is_empty() {
+                for d in &s.drives {
+                    let v = drive_pct(d);
+                    out.push(Tile {
+                        hist: self.drive_slot(&d.root),
+                        cores: Vec::new(),
+                        label: if h.labels { d.root.clone() } else { String::new() },
+                        note: h.det_used.then(|| (format!("{}/{} GB", gb(d.used), gb(d.total)), NONE)),
+                        value: f.num(v),
+                        unit: if f.units { "%".into() } else { String::new() },
+                        bar: v,
+                        color: h.look.color(Kind::Use, v),
+                    });
+                }
+                continue;
+            }
             let Some(m) = self.raw(k, s) else { continue };
             let kind = kind_of(k);
             let mut t = Tile {
-                k,
+                hist: k,
+                cores: Vec::new(),
                 label: if h.labels { self.short(METRICS[k]).to_string() } else { String::new() },
                 note: None,
                 value: f.num(m.raw),
@@ -639,6 +738,13 @@ impl System {
                     t.unit = if f.units { if f.fahrenheit { "°F" } else { "°C" }.into() } else { String::new() };
                 }
                 "cpu" => t.note = temp_note(s.cpu_temp),
+                // The whole CPU's number; the busiest processor beside it.
+                "cores" => {
+                    t.cores = s.cores.clone();
+                    if let Some(top) = s.cores.iter().copied().reduce(f64::max) {
+                        t.note = Some((format!("{} {}", if self.es { "máx." } else { "max" }, f.pct(top)), h.look.color(Kind::Use, top)));
+                    }
+                }
                 "gpu" => t.note = temp_note(s.gpu_temp),
                 "ram" => t.note = used(Some(s.ram_used), Some(s.ram_total)),
                 "gpuMem" => t.note = used(s.gpu_mem_used, s.gpu_mem_total),
@@ -674,15 +780,13 @@ impl System {
             .hover
             .footer
             .iter()
-            .filter_map(|&k| match FOOTER[k] {
-                "gpuName" => s.gpu_name.clone(),
-                "uptime" => Some(format!("{} {}", if es { "Encendido" } else { "Up" }, uptime(s.uptime))),
-                "ram" => Some(format!("RAM {}/{} GB", gb(s.ram_used), gb(s.ram_total))),
-                "disk" => match (s.disk_used, s.disk_total) {
-                    (Some(u), Some(t)) if t > 0 => Some(format!("C: {} GB {}", gb(t.saturating_sub(u)), if es { "libres" } else { "free" })),
-                    _ => None,
-                },
-                _ => s.net_down.map(|d| format!("↓{}  ↑{}", f.rate(d), f.rate(s.net_up.unwrap_or(0.0)))),
+            .flat_map(|&k| match FOOTER[k] {
+                "gpuName" => s.gpu_name.iter().cloned().collect(),
+                "uptime" => vec![format!("{} {}", if es { "Encendido" } else { "Up" }, uptime(s.uptime))],
+                "ram" => vec![format!("RAM {}/{} GB", gb(s.ram_used), gb(s.ram_total))],
+                // Every fixed drive's free space, each its own text.
+                "disk" => s.drives.iter().map(|d| format!("{} {} GB {}", d.root, gb(d.total.saturating_sub(d.used)), if es { "libres" } else { "free" })).collect(),
+                _ => s.net_down.map(|d| format!("↓{}  ↑{}", f.rate(d), f.rate(s.net_up.unwrap_or(0.0)))).into_iter().collect::<Vec<_>>(),
             })
             .collect();
         txt.chunks(2).map(|c| (c[0].clone(), c.get(1).cloned().unwrap_or_default())).collect()
@@ -791,10 +895,23 @@ impl Widget for System {
         let mut ns: Vec<f32> = vec![h.style as f32, cols as f32, tw, th, tiles.len() as f32, tw - 3.0, lines.len() as f32, 0.0];
         ss.extend([String::new(), String::new()]);
         for t in &tiles {
-            let (line, fill, dot) = if graph { spark(&self.tail(t.k, h.history), self.peak(t.k), tw - 3.0, 34.0, h.history) } else { (String::new(), String::new(), -1.0) };
+            // Per processor: columns across the tile where the graph (34 px) or the bar (6 px) go;
+            // numbers only: none.
+            let cores = !t.cores.is_empty() && h.style != 2;
+            let (line, fill, dot) = if cores {
+                let n = t.cores.len();
+                let gap = if n > 24 { 1.0 } else { 2.0 };
+                let bw = ((tw - 16.0 - gap * (n - 1) as f32) / n as f32).max(1.0);
+                let (vals, track) = columns(&t.cores, n, bw, gap, if graph { 34.0 } else { 6.0 });
+                (vals, track, -1.0)
+            } else if graph {
+                spark(&self.tail(t.hist, h.history), self.peak(t.hist), tw - 3.0, 34.0, h.history)
+            } else {
+                (String::new(), String::new(), -1.0)
+            };
             let (note, nc) = t.note.clone().unwrap_or_default();
             ss.extend([t.label.clone(), note, t.value.clone(), t.unit.clone(), line, fill]);
-            ns.extend([t.bar as f32, t.color, if t.note.is_some() { nc } else { NONE }, dot]);
+            ns.extend([t.bar as f32, t.color, if t.note.is_some() { nc } else { NONE }, dot, cores as u8 as f32]);
         }
         for (l, r) in &lines {
             ss.extend([l.clone(), r.clone()]);
@@ -931,6 +1048,35 @@ mod tests {
         assert_eq!(h.strings("footer"), ["gpuName", "uptime"]);
         assert_eq!((h.pick("style"), h.num64("columns"), h.num64("precision"), h.pick("detDisk"), h.num64("history")), (0, 0.0, 0.0, 0, 60.0));
         assert!(h.flag("labels") && h.flag("units") && h.flag("detTemp") && h.flag("detUsed") && h.flag("detNetUp") && h.flag("detCharging"));
+    }
+
+    #[test]
+    fn drives_and_cores() {
+        assert_eq!((METRICS[CORES], METRICS[SPACE], METRICS[NET]), ("cores", "diskSpace", "net"));
+        let mut w = parsed(serde_json::json!({ "show": ["cores", "diskSpace"], "hover": { "metrics": ["cores", "diskSpace"], "footer": ["disk"], "style": "bar" } }));
+        let gib = 1024u64.pow(3);
+        let d = |r: &str, used: u64| Drive { root: r.into(), used: used * gib, total: 100 * gib };
+        let stats = SystemStats { cpu: 30.0, cores: vec![10.0, 90.0], drives: vec![d("C:", 50), d("D:", 25)], ..Default::default() };
+        w.take(&Sample { seq: 0, stats: stats.clone() });
+        // The card: the processors' columns, then one item per drive.
+        let items = w.items();
+        assert_eq!(items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["CORES", "C:", "D:"]);
+        assert!(items[0].fmt == Format::Cores && items[0].bars == [10.0, 90.0]);
+        assert_eq!((items[1].value, items[2].value), (50.0, 25.0));
+        assert_eq!(w.tail(items[2].hist, 5), [25.0]);
+        // The hover: the same, the busiest processor beside the CPU's number; free space per drive.
+        let tiles = w.tiles(&stats);
+        assert_eq!(tiles.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(), ["CORES", "C:", "D:"]);
+        assert_eq!((tiles[0].value.as_str(), tiles[0].note.as_ref().map(|n| n.0.as_str())), ("30", Some("max 90%")));
+        assert_eq!(tiles[1].note.as_ref().map(|n| n.0.as_str()), Some("50.0/100.0 GB"));
+        assert_eq!(w.lines(&stats), [("C: 50.0 GB free".to_string(), "D: 75.0 GB free".to_string())]);
+        w.build();
+        assert!(w.pop(&crate::widgets::Room::default()).is_some());
+        // Columns: the whole ones, and each value from the bottom (at least 1 px).
+        let (v, t) = columns(&[0.0, 100.0], 2, 2.0, 1.0, 10.0);
+        assert_eq!(t, "M0.0 0h2.0v10.0h-2.0ZM3.0 0h2.0v10.0h-2.0Z");
+        assert_eq!(v, "M0.0 9.0h2.0v1.0h-2.0ZM3.0 0.0h2.0v10.0h-2.0Z");
+        assert_eq!(columns(&[], 2, 2.0, 1.0, 10.0).0, "");
     }
 
     #[test]

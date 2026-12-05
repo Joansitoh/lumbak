@@ -5,13 +5,16 @@
 //         n[8] graph spark h, n[9] graph caption px;
 //         item i at n[10 + 9i] = [value 0-100, colour, x, w, a, b, format, top, block h],
 //         s[4i] = [label ("" = none), value text, spark line, spark fill]
-//           format: 0 rings, 1 bars, 2 text, 3 graph; top: y inside the block, block h: height of the
-//           block it sits in (the item column or the item itself), centred in the bar
+//           format: 0 rings, 1 bars, 2 text, 3 graph, 4 per-processor columns; top: y inside the
+//           block, block h: height of the block it sits in (the item column or the item itself),
+//           centred in the bar
 //           a/b: rings inner font px / -; bars label w / value col w; text label w / -;
-//           graph spark w / y of the newest point (< 0: none)
+//           graph spark w / y of the newest point (< 0: none); columns: their w / -
+//           (columns: s = [label, -, values path, columns path], ring px tall)
 //   pop:  n[0] tile style (0 bar, 1 graph, 2 numbers), n[1] cols, n[2] tile w, n[3] tile h, n[4] tile count,
 //         n[5] spark w, n[6] bottom line count;
-//         tile i at n[8 + 4i] = [bar 0-100, colour, note colour, spark dot y], s[2 + 6i] = [label, note, value, unit, spark line, spark fill]
+//         tile i at n[8 + 5i] = [bar 0-100, colour, note colour, spark dot y, 1 = per-processor columns],
+//         s[2 + 6i] = [label, note, value, unit, spark line, spark fill] (columns: values path, columns path)
 //         bottom line j at s[2 + 6 * tile count + 2j] = [left text, right text] ("Loading…" is one such line)
 import { WData } from "card.slint";
 
@@ -253,6 +256,43 @@ export component SystemView inherits Rectangle {
                 vertical-alignment: center;
             }
         }
+        // Per processor: a column each (the paths are in px of their box), the label under them.
+        if fmt == 4: Rectangle {
+            property <length> cw: d.n[o + 4] * 1px;
+            Rectangle {
+                x: x0 + (iw - cw) / 2;
+                y: y0;
+                width: cw;
+                height: d.n[2] * 1px;
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: parent.width / 1px;
+                    viewbox-height: parent.height / 1px;
+                    commands: d.s[4 * i + 3];
+                    fill: fg.with-alpha(0.22);
+                }
+                if d.s[4 * i + 2] != "": Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: parent.width / 1px;
+                    viewbox-height: parent.height / 1px;
+                    commands: d.s[4 * i + 2];
+                    fill: c;
+                }
+            }
+            Text {
+                x: x0;
+                y: y0 + d.n[2] * 1px + 1px;
+                width: iw;
+                text: d.s[4 * i];
+                font-size: fs * 0.75;
+                letter-spacing: fs * 0.75 * 0.04;
+                color: fg;
+                opacity: 0.6;
+                horizontal-alignment: center;
+            }
+        }
         // Graph: caption (label left, value right) over the sparkline.
         if fmt == 3: Rectangle {
             property <length> cf: d.n[9] * 1px;
@@ -302,9 +342,10 @@ export component SystemPop inherits Rectangle {
     property <int> count: d.n[4];
     property <length> grid-h: count == 0 ? 0px : (Math.floor((count - 1) / cols) + 1) * th + Math.floor((count - 1) / cols) * 6px;
     for i in count: Rectangle {
-        property <int> o: 8 + i * 4;
+        property <int> o: 8 + i * 5;
         property <int> so: 2 + i * 6;
         property <color> c: Pal.col(d.n[o + 1], accent);
+        property <bool> per-core: d.n[o + 4] > 0.5;
         x: Math.mod(i, cols) * (tw + 6px);
         y: Math.floor(i / cols) * (th + 6px);
         width: tw;
@@ -357,7 +398,7 @@ export component SystemPop inherits Rectangle {
             color: #ffffff8c;
             vertical-alignment: center;
         }
-        if bar: BarW {
+        if bar && !per-core: BarW {
             x: 8px;
             y: th - 7px - 3px - 2px;
             width: tw - 18px;
@@ -366,7 +407,7 @@ export component SystemPop inherits Rectangle {
             tint: c;
             track: #ffffff29;
         }
-        if graph: SparkW {
+        if graph && !per-core: SparkW {
             x: 0;
             y: th - 34px - 1px;
             width: d.n[5] * 1px;
@@ -375,6 +416,29 @@ export component SystemPop inherits Rectangle {
             fill: d.s[so + 5];
             tint: c;
             dot-y: d.n[o + 3] * 1px;
+        }
+        // Per processor: a column each where the graph or the bar goes.
+        if per-core: Rectangle {
+            x: 8px;
+            y: graph ? th - 34px - 1px : th - 7px - 6px;
+            width: tw - 16px;
+            height: graph ? 34px : 6px;
+            Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: parent.width / 1px;
+                viewbox-height: parent.height / 1px;
+                commands: d.s[so + 5];
+                fill: #ffffff29;
+            }
+            if d.s[so + 4] != "": Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: parent.width / 1px;
+                viewbox-height: parent.height / 1px;
+                commands: d.s[so + 4];
+                fill: c;
+            }
         }
     }
     // Bottom lines: left text, right text (or "Loading…").
