@@ -9,6 +9,9 @@ repository = "https://github.com/Joansitoh/lumbak"
 name = "lumbak-dock"
 path = "src/main.rs"
 
+[build-dependencies]
+embed-resource = "3.0.12"
+
 [dependencies]
 lumbak-core = { path = "../../crates/core" }
 png = "0.18.1"

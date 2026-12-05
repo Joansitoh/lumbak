@@ -7,16 +7,20 @@
 //!   10-30 s in. The task starts us with the session; the Run start then finds us running and exits.
 //!   The task obeys the switch: with the value gone or turned off it removes itself and exits.
 //!
-//! The task goes through schtasks.exe (in the box, the same as the Task Scheduler UI), always off
-//! the UI thread. The NSIS uninstaller deletes both (installer/hooks.nsi).
+//! The task goes through the Task Scheduler's COM API (ITaskService), always off the UI thread. Not
+//! schtasks.exe: an unsigned exe that runs schtasks /create with an XML it dropped in %TEMP% is what
+//! malware does, and antivirus heuristics flagged lumbak.exe for it. The NSIS uninstaller deletes
+//! both (installer/hooks.nsi).
 
-use std::process::{Command, Output, Stdio};
 use std::{path::Path, thread, time::Duration};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
-use windows::core::HSTRING;
+use windows::Win32::System::TaskScheduler::{ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler};
+use windows::Win32::System::Variant::VARIANT;
+use windows::core::{BSTR, HSTRING};
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Startup apps / Task Manager's switch for each Run value: first byte odd = turned off.
@@ -68,7 +72,7 @@ pub fn autostart_get(exe: &Path) -> bool {
 }
 
 /// Debug builds refuse: the dev exe path would be registered and vanish on the next clean.
-/// `exe` is the dock (the Settings process sets it, not for itself). Runs schtasks: not on a UI thread.
+/// `exe` is the dock (the Settings process sets it, not for itself). Talks to the Task Scheduler: not on a UI thread.
 pub fn autostart_set(exe: &Path, enabled: bool) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("only in the installed app".into());
@@ -156,40 +160,65 @@ fn task_xml(exe: &Path, user: &str) -> String {
     )
 }
 
-fn schtasks(args: &[&str]) -> Option<Output> {
-    use std::os::windows::process::CommandExt;
-    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-    let sys = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
-    Command::new(sys.join(r"System32\schtasks.exe"))
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW.0)
-        .output()
-        .ok()
+/// COM on this thread for one call: the callers are worker threads (Settings' blocking pool, the
+/// dock's delayed check) and the dock's main thread before it sets up its own apartment.
+struct Com(bool);
+
+impl Com {
+    fn init() -> Self {
+        // S_OK / S_FALSE: ours to undo. RPC_E_CHANGED_MODE: the thread already has COM, use it.
+        Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
+    }
 }
 
-/// The task is there and starts this exe. Its XML comes back in the console's code page: a path
-/// with non-ASCII letters may not match, and then the task is only written again (harmless).
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+/// The root folder of the Task Scheduler, connected as the current user.
+fn root() -> windows::core::Result<ITaskFolder> {
+    unsafe {
+        let svc: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
+        let none = VARIANT::default();
+        svc.Connect(&none, &none, &none, &none)?;
+        svc.GetFolder(&BSTR::from(r"\"))
+    }
+}
+
+/// The task is there and starts this exe.
 fn task_points_at(exe: &Path) -> bool {
-    let Some(o) = schtasks(&["/query", "/tn", &task_name(), "/xml"]).filter(|o| o.status.success()) else { return false };
-    let xml = String::from_utf8_lossy(&o.stdout);
+    let _com = Com::init();
+    let xml = root().and_then(|f| unsafe { f.GetTask(&BSTR::from(task_name().as_str()))?.Xml() });
+    let Ok(xml) = xml else { return false };
+    let xml = xml.to_string();
     xml.contains(&xml_escape(&exe.display().to_string())) && xml.contains(TASK_ARGS) && xml.contains("<Priority>4</Priority>")
 }
 
-/// schtasks takes the XML from a file, UTF-16 with a BOM.
+/// Registered with the principal the XML names (this user, interactive, least privilege): what a
+/// non-admin may register.
 fn task_create(exe: &Path) {
-    let file = std::env::temp_dir().join(format!("lumbak-task-{}.xml", std::process::id()));
-    let mut bytes = vec![0xFF, 0xFE];
-    bytes.extend(task_xml(exe, &user_id()).encode_utf16().flat_map(u16::to_le_bytes));
-    if std::fs::write(&file, bytes).is_ok() {
-        _ = schtasks(&["/create", "/tn", &task_name(), "/xml", &file.display().to_string(), "/f"]);
-    }
-    _ = std::fs::remove_file(&file);
+    let _com = Com::init();
+    let none = VARIANT::default();
+    _ = root().and_then(|f| unsafe {
+        f.RegisterTask(
+            &BSTR::from(task_name().as_str()),
+            &BSTR::from(task_xml(exe, &user_id()).as_str()),
+            TASK_CREATE_OR_UPDATE.0,
+            &none,
+            &none,
+            TASK_LOGON_INTERACTIVE_TOKEN,
+            &none,
+        )
+    });
 }
 
 fn task_delete() {
-    _ = schtasks(&["/delete", "/tn", &task_name(), "/f"]);
+    let _com = Com::init();
+    _ = root().and_then(|f| unsafe { f.DeleteTask(&BSTR::from(task_name().as_str()), 0) });
 }
 
 #[cfg(test)]

@@ -3390,6 +3390,7 @@ name = "lumbak-dock"
 version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
+ "embed-resource",
  "lumbak-core",
  "png",
  "serde_json",

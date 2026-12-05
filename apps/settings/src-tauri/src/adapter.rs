@@ -126,7 +126,7 @@ pub async fn weather(lat: f64, lon: f64) -> Result<weather::Weather, String> {
 pub fn autostart_get() -> bool {
     autostart::autostart_get(&dock_exe())
 }
-/// Off the main thread: it runs schtasks (the "at log on" task).
+/// Off the main thread: it registers the "at log on" task (Task Scheduler, COM).
 #[tauri::command]
 pub async fn autostart_set(enabled: bool) -> Result<(), String> {
     spawn_blocking(move || autostart::autostart_set(&dock_exe(), enabled)).await.map_err(|e| e.to_string())?
