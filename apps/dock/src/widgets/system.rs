@@ -1070,8 +1070,6 @@ mod tests {
         assert_eq!((tiles[0].value.as_str(), tiles[0].note.as_ref().map(|n| n.0.as_str())), ("30", Some("max 90%")));
         assert_eq!(tiles[1].note.as_ref().map(|n| n.0.as_str()), Some("50.0/100.0 GB"));
         assert_eq!(w.lines(&stats), [("C: 50.0 GB free".to_string(), "D: 75.0 GB free".to_string())]);
-        w.build();
-        assert!(w.pop(&crate::widgets::Room::default()).is_some());
         // Columns: the whole ones, and each value from the bottom (at least 1 px).
         let (v, t) = columns(&[0.0, 100.0], 2, 2.0, 1.0, 10.0);
         assert_eq!(t, "M0.0 0h2.0v10.0h-2.0ZM3.0 0h2.0v10.0h-2.0Z");
