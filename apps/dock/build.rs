@@ -22,7 +22,7 @@ fn main() {
     let mut n = version.split('.').map(|p| p.parse::<u16>().unwrap_or(0)).chain(std::iter::repeat(0));
     let num = format!("{},{},{},0", n.next().unwrap(), n.next().unwrap(), n.next().unwrap());
     // RC strings: backslashes doubled.
-    let path = |p: &PathBuf| fs::canonicalize(p).unwrap_or_else(|_| p.clone()).display().to_string().trim_start_matches(r"\?\").replace('\', r"\\");
+    let path = |p: &PathBuf| fs::canonicalize(p).unwrap_or_else(|_| p.clone()).display().to_string().trim_start_matches("\\\\?\\").replace('\\', "\\\\");
 
     let rc = format!(
         r#"#pragma code_page(65001)
