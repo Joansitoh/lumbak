@@ -29,9 +29,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE,
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
-    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible, PostMessageW, SW_MINIMIZE, SW_SHOWNORMAL,
-    ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
+    IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, SW_SHOWNORMAL,
+    ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
@@ -738,7 +738,15 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
             return false;
         }
         let m = mi.rcMonitor;
-        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+        // A maximized window with a frame is never fullscreen, even when it covers the whole
+        // monitor: its invisible resize borders spill past the edges, and where the bar's strip
+        // isn't reserved (a secondary monitor whose work area Explorer didn't shrink) it fills the
+        // monitor. Hiding the bar for it hid it on every maximize. Games and F11 aren't maximized
+        // (borderless popups sized to the monitor), and one that is has no caption nor frame.
+        let style = GetWindowLongPtrW(fg, GWL_STYLE) as u32;
+        let framed = style & WS_CAPTION.0 == WS_CAPTION.0 || style & WS_THICKFRAME.0 != 0;
+        covers && !(IsZoomed(fg).as_bool() && framed)
     }
 }
 
