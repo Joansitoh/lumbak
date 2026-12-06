@@ -676,6 +676,7 @@ pub fn watch_fullscreen(dock: isize) {
             let mut dirty = WAKE.wait_while(DIRTY.lock().unwrap(), |d| !*d).unwrap();
             let changed = std::mem::take(&mut *dirty);
             drop(dirty);
+            crate::shell::taskbar::keep_work_areas();
             for (dock, hidden) in DOCKS.lock().unwrap().iter_mut() {
                 let full = unsafe { fullscreen_in_front(HWND(*dock as _)) };
                 if full != *hidden {

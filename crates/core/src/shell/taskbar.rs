@@ -2,16 +2,18 @@
 //! We only flip auto-hide and window visibility; Windows files and the registry are untouched.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf, sync::Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
     ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_SHOW, FindWindowExW, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SW_HIDE, SW_SHOW,
-    ShowWindow, WINEVENT_OUTOFCONTEXT, WM_USER,
+    EVENT_OBJECT_SHOW, FindWindowExW, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SPI_SETWORKAREA,
+    SPIF_SENDCHANGE, SW_HIDE, SW_SHOW, ShowWindow, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT, WM_USER,
 };
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::w;
@@ -137,6 +139,82 @@ pub const APPBAR_MSG: u32 = WM_USER + 1;
 /// Docks registered as AppBars (one per monitor), by HWND, with their current strip.
 static BARS: Mutex<BTreeMap<isize, (bool, i32)>> = Mutex::new(BTreeMap::new());
 
+/// Per dock: its monitor, the work-area edge its strip needs (y px), whether the strip is at the
+/// top, and when lumbak last set that monitor's work area itself and how many times in a row
+/// (`keep_work_areas`).
+struct Work {
+    monitor: RECT,
+    top: bool,
+    edge: i32,
+    forced: Option<Instant>,
+    tries: u32,
+}
+static WORK: Mutex<BTreeMap<isize, Work>> = Mutex::new(BTreeMap::new());
+
+/// Explorer doesn't always shrink a monitor's work area for an appbar: on some PCs a secondary
+/// monitor's stays the whole monitor, and windows maximize under the bar (Chromium even grows
+/// back to it when moved). There lumbak sets the work area itself, and again when something (a
+/// display change) puts it back; something that keeps putting it back wins after 5 tries in a
+/// minute, no fight. Cheap: one GetMonitorInfo per dock. Called after every reserve and on the
+/// window watcher's wakes (apps.rs).
+pub fn keep_work_areas() {
+    let mut set = Vec::new();
+    if let Ok(mut work) = WORK.lock() {
+        for w in work.values_mut() {
+            let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !unsafe { GetMonitorInfoW(MonitorFromRect(&w.monitor, MONITOR_DEFAULTTONEAREST), &mut mi) }.as_bool() || mi.rcMonitor != w.monitor {
+                continue; // the monitor changed: the dock is being rebuilt
+            }
+            let mut rc = mi.rcWork;
+            if w.top && rc.top < w.edge {
+                rc.top = w.edge;
+            } else if !w.top && rc.bottom > w.edge {
+                rc.bottom = w.edge;
+            } else {
+                continue;
+            }
+            let last = w.forced.map(|t| t.elapsed());
+            if last.is_some_and(|t| t < Duration::from_secs(2)) {
+                continue;
+            }
+            w.tries = if last.is_some_and(|t| t < Duration::from_secs(60)) { w.tries + 1 } else { 1 };
+            if w.tries > 5 {
+                continue;
+            }
+            w.forced = Some(Instant::now());
+            set.push(rc);
+        }
+    }
+    // Outside the lock: SPIF_SENDCHANGE sends WM_SETTINGCHANGE to every window, the docks too.
+    for mut rc in set {
+        unsafe { _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut rc).cast()), SPIF_SENDCHANGE) };
+    }
+}
+
+/// The dock leaves: a work area lumbak set gives the strip back (Explorer's own taskbar, shown
+/// again after this, takes its room on its own).
+fn give_back_work_area(dock: isize) {
+    let Some(w) = WORK.lock().ok().and_then(|mut m| m.remove(&dock)) else { return };
+    if w.forced.is_none() {
+        return;
+    }
+    unsafe {
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromRect(&w.monitor, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return;
+        }
+        let mut rc = mi.rcWork;
+        if w.top && rc.top == w.edge {
+            rc.top = mi.rcMonitor.top;
+        } else if !w.top && rc.bottom == w.edge {
+            rc.bottom = mi.rcMonitor.bottom;
+        } else {
+            return;
+        }
+        _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut rc).cast()), SPIF_SENDCHANGE);
+    }
+}
+
 fn dock_bar(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) -> APPBARDATA {
     APPBARDATA {
         cbSize: size_of::<APPBARDATA>() as u32,
@@ -176,6 +254,13 @@ pub fn reserve(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) {
         }
         SHAppBarMessage(ABM_SETPOS, &mut data);
     });
+    drop(bars);
+    let edge = if at_top { monitor.top + thickness } else { monitor.bottom - thickness };
+    if let Ok(mut work) = WORK.lock() {
+        let (forced, tries) = work.get(&(dock.0 as isize)).map_or((None, 0), |w| (w.forced, w.tries));
+        work.insert(dock.0 as isize, Work { monitor, top: at_top, edge, forced, tries });
+    }
+    keep_work_areas();
 }
 
 /// The strip a dock reserved: (at the top, thickness px), or None when it reserves none.
@@ -189,6 +274,7 @@ pub fn unreserve(dock: HWND) {
         let mut data = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: dock, ..Default::default() };
         crate::shell::tray::bypass(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) });
     }
+    give_back_work_area(dock.0 as isize);
 }
 
 /// Safe to call any number of times: exit, panic, `--restore-taskbar`.
@@ -197,6 +283,7 @@ pub fn restore() {
     for dock in bars.into_keys() {
         let mut data = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: HWND(dock as _), ..Default::default() };
         crate::shell::tray::bypass(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) });
+        give_back_work_area(dock);
     }
     let Ok(mut hidden) = HIDDEN.lock() else { return };
     let state = fs::read_to_string(state_file())
