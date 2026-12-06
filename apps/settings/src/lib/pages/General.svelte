@@ -2,7 +2,7 @@
   import { getVersion } from "@tauri-apps/api/app";
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
-  import { parseSettings } from "$lib/settings";
+  import { flushSettings, parseSettings } from "$lib/settings";
   import { Button, Group, Row, Segmented, Switch } from "$lib/components";
   import { cfg, checkUpdates, upd } from "./state.svelte";
   import Backup from "./Backup.svelte";
@@ -44,6 +44,30 @@
     armed = !armed;
     if (armed) timer = setTimeout(() => (armed = false), 3000);
   }
+
+  // For when lumbak misbehaves. Restart: the dock closes and starts again, Settings stays.
+  let restarting = $state(false);
+  let restartFailed = $state(false);
+  async function restart() {
+    restarting = true;
+    restartFailed = false;
+    await flushSettings();
+    await invoke("dock_restart").catch(() => (restartFailed = true));
+    restarting = false;
+  }
+  // Reinstall: this version's installer over itself, like an update (UpdateCard); it closes
+  // lumbak and starts it again, Settings exits once it's running.
+  let reinstalling = $state(false);
+  let reinstallFailed = $state(false);
+  async function reinstall() {
+    reinstalling = true;
+    reinstallFailed = false;
+    await flushSettings();
+    invoke("reinstall", { nightly: cfg.updates === "all" }).catch(() => {
+      reinstalling = false;
+      reinstallFailed = true;
+    });
+  }
 </script>
 
 <Group>
@@ -81,6 +105,27 @@
 <Backup />
 
 <Group>
+  <Row
+    label={t("app.general.restart")}
+    hint={restartFailed ? t("app.general.restartFailed") : t("app.general.restart.hint")}
+  >
+    <Button disabled={restarting} onclick={restart}>
+      {restarting ? t("app.general.restarting") : t("app.general.restartBtn")}
+    </Button>
+  </Row>
+  <Row
+    label={t("app.general.reinstall")}
+    hint={dev
+      ? t("app.general.autostart.dev")
+      : reinstallFailed
+        ? t("app.update.failed")
+        : t("app.general.reinstall.hint")}
+    disabled={dev}
+  >
+    <Button disabled={dev || reinstalling} onclick={reinstall}>
+      {reinstalling ? t("app.update.busy") : t("app.general.reinstallBtn")}
+    </Button>
+  </Row>
   <Row label={t("app.general.reset")} hint={armed ? t("app.general.resetSure") : t("app.general.reset.hint")}>
     <Button variant={armed ? "danger" : "default"} onclick={reset}>{t("app.general.resetBtn")}</Button>
   </Row>

@@ -115,6 +115,8 @@ pub fn run() {
             adapter::autostart_set,
             adapter::update_check,
             adapter::update_install,
+            adapter::dock_restart,
+            adapter::reinstall,
             adapter::sound_add,
             adapter::sound_list,
             adapter::sound_play,

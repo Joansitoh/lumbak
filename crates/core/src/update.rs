@@ -21,20 +21,39 @@ pub struct Update {
 
 /// The newest release above `current` (nightlies too with `nightly`), or None if up to date.
 pub fn check(current: &str, nightly: bool) -> Result<Option<Update>, String> {
-    let list: Value = ureq::get(RELEASES)
+    Ok(newest(&releases()?, current, nightly))
+}
+
+/// The installer to reinstall with: `current`'s own, or the newest on the channel when GitHub no
+/// longer lists it (a dev build, an old nightly).
+pub fn reinstall_url(current: &str, nightly: bool) -> Result<String, String> {
+    let list = releases()?;
+    same(&list, current)
+        .or_else(|| newest(&list, "0.0.0", nightly).map(|u| u.url))
+        .ok_or_else(|| "No lumbak release to install".into())
+}
+
+fn releases() -> Result<Value, String> {
+    ureq::get(RELEASES)
         .header("User-Agent", "lumbak")
         .header("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| format!("Couldn't reach GitHub ({e})"))?
         .body_mut()
         .read_json()
-        .map_err(|_| "Unexpected GitHub response".to_string())?;
-    Ok(newest(&list, current, nightly))
+        .map_err(|_| "Unexpected GitHub response".to_string())
+}
+
+/// `version`'s `*-setup.exe`, if GitHub lists that release.
+fn same(list: &Value, version: &str) -> Option<String> {
+    let r = list.as_array()?.iter().find(|r| r["draft"] != true && r["tag_name"].as_str().is_some_and(|t| t.trim_start_matches('v') == version))?;
+    let url = r["assets"].as_array()?.iter().filter_map(|a| a["browser_download_url"].as_str()).find(|u| u.ends_with("-setup.exe"))?;
+    Some(url.into())
 }
 
 /// Download `url`'s installer and start it: passive (a progress bar, no questions), as an update
-/// (keeps shortcuts), and `/R` starts lumbak again when done (the Settings exe with no args starts
-/// the dock). The installer closes the dock and Settings itself; the caller should exit anyway.
+/// (keeps shortcuts; the same version goes over itself, a repair), and `/R` starts lumbak again
+/// when done (the Settings exe with no args starts the dock). The installer closes the dock and Settings itself; the caller should exit anyway.
 pub fn install(url: &str) -> Result<(), String> {
     // The URL comes from the page: only run this repo's release assets.
     if !url.starts_with(DOWNLOADS) || !url.ends_with("-setup.exe") {
@@ -90,5 +109,12 @@ mod tests {
         assert_eq!(newest(&list, "0.2.65", false), None);
         let no_asset = json!([{ "tag_name": "v9.0.0", "prerelease": false, "assets": [] }]);
         assert_eq!(newest(&no_asset, "0.2.0", true), None);
+    }
+
+    #[test]
+    fn reinstalls_its_own_version() {
+        let list = json!([rel("v0.2.71", true), rel("v0.2.65", false)]);
+        assert_eq!(same(&list, "0.2.65").as_deref(), Some(format!("{DOWNLOADS}v0.2.65/lumbak_x64-setup.exe").as_str()));
+        assert_eq!(same(&list, "0.2.60"), None);
     }
 }

@@ -112,7 +112,7 @@
     tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win10",
     notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.sec.dock widgets.sec.tray",
-    general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.reset general.quit",
+    general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
   };
   type Hit = { i: number; label: string; hint: string; group: string; page: string; n: number };
   const tr = (k: string) => (t(`app.${k}`) === `app.${k}` ? "" : t(`app.${k}`));

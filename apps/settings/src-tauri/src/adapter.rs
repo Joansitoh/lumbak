@@ -151,6 +151,28 @@ pub async fn update_install(app: AppHandle, url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// "Restart lumbak": close the dock (it gives the shell back, 5 s at most) and start it again.
+/// Settings stays open.
+#[tauri::command]
+pub async fn dock_restart() -> Result<(), String> {
+    spawn_blocking(|| {
+        let exe = lumbak_core::shell::dock::stop().flatten().filter(|e| e.exists()).unwrap_or_else(dock_exe);
+        std::process::Command::new(exe).spawn().map(|_| ()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// "Reinstall lumbak": this version's installer (the channel's newest if GitHub no longer has it)
+/// run over the installed one, as an update does: settings kept, lumbak started again. Then exit.
+#[tauri::command]
+pub async fn reinstall(app: AppHandle, nightly: bool) -> Result<(), String> {
+    let current = app.package_info().version.to_string();
+    spawn_blocking(move || update::install(&update::reinstall_url(&current, nightly)?)).await.map_err(|e| e.to_string())??;
+    app.exit(0);
+    Ok(())
+}
+
 /* ---------------- notification sound ---------------- */
 
 /// Where uploaded notification sounds are kept (Windows plays them from there while lumbak runs).
