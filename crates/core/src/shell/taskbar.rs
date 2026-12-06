@@ -178,6 +178,11 @@ pub fn reserve(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) {
     });
 }
 
+/// The strip a dock reserved: (at the top, thickness px), or None when it reserves none.
+pub fn strip(dock: HWND) -> Option<(bool, i32)> {
+    BARS.lock().ok()?.get(&(dock.0 as isize)).copied()
+}
+
 /// Drop one dock's appbar (its window is going away, or Explorer restarted and it re-registers).
 pub fn unreserve(dock: HWND) {
     if BARS.lock().unwrap().remove(&(dock.0 as isize)).is_some() {

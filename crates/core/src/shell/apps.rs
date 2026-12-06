@@ -31,7 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
     IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, SW_SHOWNORMAL,
-    ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
@@ -740,13 +740,54 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
         let m = mi.rcMonitor;
         let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
         // A maximized window with a frame is never fullscreen, even when it covers the whole
-        // monitor: its invisible resize borders spill past the edges, and where the bar's strip
-        // isn't reserved (a secondary monitor whose work area Explorer didn't shrink) it fills the
-        // monitor. Hiding the bar for it hid it on every maximize. Games and F11 aren't maximized
-        // (borderless popups sized to the monitor), and one that is has no caption nor frame.
+        // monitor: games and F11 aren't maximized (borderless popups sized to the monitor), and one
+        // that is has no caption nor frame. It's one that went over the bar: pulled back off it.
         let style = GetWindowLongPtrW(fg, GWL_STYLE) as u32;
         let framed = style & WS_CAPTION.0 == WS_CAPTION.0 || style & WS_THICKFRAME.0 != 0;
-        covers && !(IsZoomed(fg).as_bool() && framed)
+        if IsZoomed(fg).as_bool() && framed {
+            fit_maximized(dock, fg, m, mi.rcWork, r);
+            return false;
+        }
+        covers
+    }
+}
+
+/// Last window `fit_maximized` moved, when and how many times in a row: an app that keeps
+/// growing back over the bar is left alone instead of fought forever.
+static FITTED: Mutex<Option<(isize, Instant, u32)>> = Mutex::new(None);
+
+/// A maximized window on a dock's monitor that reaches into the dock's strip: its edge on the
+/// dock's side is moved back to the strip. On a secondary monitor Windows maximizes to the whole
+/// monitor, over the bar, when that monitor's work area wasn't shrunk for the strip or when it
+/// adjusts the size the app asked for (given for the primary monitor) to the full monitor. Its
+/// other edges and the resize borders that spill past them stay as Windows put them.
+unsafe fn fit_maximized(dock: HWND, h: HWND, m: RECT, work: RECT, r: RECT) {
+    let Some((top, th)) = crate::shell::taskbar::strip(dock) else { return };
+    let b = (work.left - r.left).clamp(0, 32); // invisible resize border, as on the other edges
+    let mut want = r;
+    if top {
+        want.top = work.top.max(m.top + th) - b;
+        if r.top >= want.top {
+            return;
+        }
+    } else {
+        want.bottom = work.bottom.min(m.bottom - th) + b;
+        if r.bottom <= want.bottom {
+            return;
+        }
+    }
+    let mut last = FITTED.lock().unwrap();
+    let n = match *last {
+        Some((w, at, n)) if w == h.0 as isize && at.elapsed() < Duration::from_secs(2) => n + 1,
+        _ => 1,
+    };
+    *last = Some((h.0 as isize, Instant::now(), n));
+    if n > 3 {
+        return;
+    }
+    unsafe {
+        _ = SetWindowPos(h, None, want.left, want.top, want.right - want.left, want.bottom - want.top,
+            SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     }
 }
 
