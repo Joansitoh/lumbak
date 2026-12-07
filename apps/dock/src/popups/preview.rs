@@ -396,6 +396,10 @@ impl Preview {
     }
 
     fn open(&mut self, of: Target, apps: &Apps, s: &Settings, docks: &[Dock]) {
+        // Windows' Start draws above our windows: the popup would open under it.
+        if lumbak_core::shell::apps::start_open() {
+            return;
+        }
         let Some(d) = docks.iter().find(|d| d.hwnd() == of.dock && !d.hidden) else { return };
         let Some((i, t)) = apps.view(&of.key).iter().enumerate().find(|(_, t)| t.app == of.app) else { return };
         let Some(anchor) = d.tile_anchor(i, LIFT).filter(|_| !t.wins.is_empty()) else { return self.hide() };

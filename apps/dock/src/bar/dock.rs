@@ -854,7 +854,7 @@ impl Dock {
         }
         self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
         let hov = match self.hovered {
-            Some(h) if self.pointer.is_some() && self.ts.drag.is_none() && !self.no_label => h as i32,
+            Some(h) if self.pointer.is_some() && self.ts.drag.is_none() && !self.no_label && !apps::start_open() => h as i32,
             _ => -1,
         };
         self.ui.set_hov(hov);

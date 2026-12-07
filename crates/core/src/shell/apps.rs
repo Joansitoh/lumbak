@@ -213,8 +213,30 @@ fn monitor_origin(h: HWND) -> (i32, i32) {
 
 /// Bring a window to the front (restoring it if minimized).
 pub fn activate(hwnd: isize) {
+    let h = HWND(hwnd as _);
     // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
-    unsafe { SwitchToThisWindow(HWND(hwnd as _), true) };
+    unsafe { SwitchToThisWindow(h, true) };
+    // ...but it does nothing while Windows' Start / search holds the focus (the dock never takes it,
+    // so Start stays open under our click): close Start with Escape, then retry until the window has
+    // the focus (Start gives it back to the previous window a moment later).
+    if START_OPEN.load(Ordering::SeqCst) {
+        unsafe {
+            use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+        thread::spawn(move || {
+            for _ in 0..20 {
+                thread::sleep(Duration::from_millis(50));
+                unsafe {
+                    SwitchToThisWindow(HWND(hwnd as _), true);
+                    if GetForegroundWindow() == HWND(hwnd as _) {
+                        return;
+                    }
+                }
+            }
+        });
+    }
 }
 
 /// Click on the dock button of the app in front: minimize it.
@@ -515,6 +537,12 @@ fn immersive_here() -> windows::core::Result<(IUnknown, IUnknown)> {
 
 static START_OPEN: AtomicBool = AtomicBool::new(false);
 static START_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Windows' Start or search has the focus. It draws above everything of ours (its own band), so
+/// what the dock shows over the bar (the name label) would end up under it.
+pub fn start_open() -> bool {
+    START_OPEN.load(Ordering::SeqCst)
+}
 
 /// Track when Start (or its search) gains/loses the foreground, and tell the docks at once
 /// which window is in front (their poll is too slow for the active-app line and for clicks).

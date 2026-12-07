@@ -272,9 +272,14 @@ fn battery_shape(x: f32, y: f32, bw: f32, fill: [u8; 3]) -> Option<([u8; 3], f32
 pub fn net_icon(n: Net, bars: Option<u8>) -> Rgba {
     match n {
         Net::Wired => paint(N, |x, y| {
-            let screen = rrect(x, y, (4.5, 6.5, 27.5, 21.5), 2.0) && !rrect(x, y, (6.5, 8.5, 25.5, 19.5), 0.5);
-            let foot = (x >= 11.0 && x <= 21.0 && y >= 24.0 && y <= 26.0) || (x >= 14.5 && x <= 17.5 && y >= 21.0 && y <= 24.0);
-            (screen || foot).then_some((WHITE, 0.95))
+            // Windows' Ethernet glyph (Segoe Fluent E839): a monitor with its stand, and a cable
+            // plug on the right whose cable runs down to the stand's base.
+            let screen = rrect(x, y, (3.0, 4.5, 22.0, 22.5), 2.0) && !rrect(x, y, (4.8, 6.3, 20.2, 20.7), 0.6);
+            let plug = rrect(x, y, (21.0, 3.0, 29.0, 13.0), 2.6) && !rrect(x, y, (22.7, 4.7, 27.3, 11.3), 1.0);
+            let lines = seg(x, y, (25.0, 13.0), (25.0, 28.0)) <= 0.9 // cable
+                || seg(x, y, (12.5, 22.5), (12.5, 27.5)) <= 0.9 // neck
+                || seg(x, y, (8.0, 28.0), (25.0, 28.0)) <= 0.9; // base
+            (screen || plug || lines).then_some((WHITE, 0.95))
         }),
         _ => {
             let off = n == Net::Off;
@@ -452,6 +457,15 @@ pub fn bell_icon(b: Bell) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wired_icon_is_monitor_with_plug() {
+        let i = net_icon(Net::Wired, None);
+        let at = |x: usize, y: usize| i.px[(y * 32 + x) * 4 + 3];
+        assert!(at(3, 12) > 200 && at(12, 12) == 0); // screen frame, hollow inside
+        assert!(at(24, 20) > 100); // the cable
+        assert!(at(25, 3) > 100); // the plug
+    }
 
     #[test]
     fn bluetooth_and_bell() {
