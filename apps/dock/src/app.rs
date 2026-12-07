@@ -137,6 +137,7 @@ impl App {
         self.sync_widgets();
         if let Event::Foreground(_) = e {
             self.tray.foreground(); // an app's tray menu may have closed
+            self.sync_tray(); // the language indicator may have been redrawn
         }
         match e {
             // The active-app mark.

@@ -43,7 +43,7 @@ pub const PAUSED: u32 = 8;
 // HSHELL_* codes (wParam of the "SHELLHOOK" message; lParam: the window).
 const WINDOW_DESTROYED: usize = 2;
 const WINDOW_ACTIVATED: usize = 4;
-const LANGUAGE: usize = 0x19;
+const LANGUAGE: usize = 8;
 const RUDE_APP_ACTIVATED: usize = 0x8004;
 const FLASH: usize = 0x8006;
 

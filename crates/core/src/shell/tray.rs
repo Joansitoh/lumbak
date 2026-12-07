@@ -153,7 +153,11 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
         NIM_ADD | NIM_MODIFY | NIM_SETVERSION => {
             let i = match pos {
                 Some(p) => &mut icons[p],
-                None if msg == NIM_ADD => {
+                // A modify with its picture for one we never saw added counts as the add: its
+                // NIM_ADD can miss us (sent while `bypass` had our window out of the way, or while
+                // the dock was busy past Shell_NotifyIcon's timeout), and apps like qBittorrent (Qt)
+                // then only ever modify it (its tooltip, every few seconds): it never showed.
+                None if msg == NIM_ADD || (msg == NIM_MODIFY && nid.flags & NIF_ICON != 0 && nid.hicon != 0) => {
                     icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, rect: None });
                     icons.last_mut().unwrap()
                 }
