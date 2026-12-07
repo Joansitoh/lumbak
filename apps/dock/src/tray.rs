@@ -26,6 +26,10 @@
 //!   polling, their threads wake on Windows' events and hand the state over through `BT_NOW` /
 //!   `NOTE_NOW`). Bluetooth starts in the hidden icons, as Windows' does; the bell goes on the bar
 //!   the first time it shows, at the end (Windows 11 puts it after the clock).
+//! - The input language ("ESP", "ENG"): Windows 11's indicator, made here while the PC has several keyboard
+//!   layouts (`sources::keyboard`; Windows tells the shell through HSHELL_LANGUAGE -> `Event::Tray`, and
+//!   `foreground` re-reads it: each window keeps its own). Its text is GDI's (`sysicons::text_icon`);
+//!   a click moves to the next layout.
 //! - Text with an icon (its options, `widgets::icon_look`): the battery's percentage on it or
 //!   beside it, or its time left; the volume beside it (`Event::Sound`); the connection's name.
 //! - Taken out of the tray (volume, network, battery, Bluetooth, the bell: core's `TRAY_ICONS`, a widget instance holds
@@ -43,7 +47,7 @@ use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, text_w};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::sysicons::{self, Tint};
-use lumbak_core::sources::{battery, bluetooth, network, notifications, toggles};
+use lumbak_core::sources::{battery, bluetooth, keyboard, network, notifications, toggles};
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
@@ -323,6 +327,8 @@ pub struct Tray {
     /// The Bluetooth icon and the bell made here, and the state each was drawn for.
     bt: Option<(sysicons::Bt, core::Rgba)>,
     bell: Option<(sysicons::Bell, core::Rgba)>,
+    /// The language indicator made here, and the code ("ESP") it was drawn for.
+    kbd: Option<(String, core::Rgba)>,
     /// The bell's look (its options: the number on it, shown with nothing to tell).
     bell_look: BellLook,
     /// Windows' notification center was in front when the button went down (it closes itself on
@@ -399,6 +405,7 @@ impl Tray {
             mic_apps: Vec::new(),
             bt: None,
             bell: None,
+            kbd: None,
             bell_look: BellLook::default(),
             nc_open: false,
         };
@@ -499,6 +506,11 @@ impl Tray {
         // Explorer's own Bluetooth icon (Windows' "Show the Bluetooth icon in the notification
         // area"): lumbak draws Bluetooth itself (`made`), so it would show twice.
         raw.retain(|r| !r.id.eq_ignore_ascii_case(WIN_BLUETOOTH));
+        // Explorer's volume icon doesn't follow the mute (its picture stays the one it was given):
+        // once the sound watcher has spoken (`Event::Sound`), lumbak draws it from that state.
+        if self.vol.is_some() {
+            raw.retain(|r| !r.id.eq_ignore_ascii_case(VOLUME));
+        }
         let made = self.made(&raw);
         raw.extend(made);
         raw.retain(|r| self.shown(&r.id));
@@ -593,7 +605,8 @@ impl Tray {
                     IconText::None => none,
                 }
             }
-            Some(System::Volume) if self.vol_look.text != IconText::None => self.vol.map_or(none, |v| (format!("{v}%"), false, (0.0, 0.0))),
+            // Muted: its crossed speaker says it; the level would still read what it was before.
+            Some(System::Volume) if self.vol_look.text != IconText::None && !self.vol_muted => self.vol.map_or(none, |v| (format!("{v}%"), false, (0.0, 0.0))),
             // The number of notifications in a badge over the bell's corner ("on it" with no box:
             // tray.slint `TrayGlyph`); not with Do not disturb, its own bell.
             Some(System::Notifications) if self.bell_look.count => {
@@ -752,6 +765,20 @@ impl Tray {
                 out.push(core::RawItem { key: NOTIFY.into(), id: NOTIFY.into(), tip: bell_tip(n, self.es), icon: icon.clone() });
             }
         }
+        // The input language, while the PC has several layouts (as Windows' indicator).
+        match keyboard::now() {
+            Some(l) => {
+                if self.kbd.as_ref().is_none_or(|(c, _)| *c != l.code) {
+                    self.kbd = Some((l.code.clone(), sysicons::text_icon(&l.code)));
+                }
+                if let Some((_, icon)) = &self.kbd {
+                    let hint = if self.es { "Clic para cambiar de distribución" } else { "Click to switch layout" };
+                    out.push(core::RawItem { key: KEYBOARD.into(), id: KEYBOARD.into(), tip: format!("{}
+{hint}", l.name), icon: icon.clone() });
+                }
+            }
+            None => self.kbd = None,
+        }
         // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
         let status = |id: &str, icon: &core::Rgba, tip: &str| core::RawItem { key: id.into(), id: id.into(), tip: tip.into(), icon: icon.clone() };
         if self.mic_muted || !self.mic_apps.is_empty() {
@@ -769,9 +796,9 @@ impl Tray {
     pub fn sound_changed(&mut self, n: &volume::Sound) {
         let muted = n.mic_muted == Some(true);
         let vol = Some((n.volume * 100.0).round().clamp(0.0, 100.0) as u8);
-        let label = self.vol_look.text != IconText::None && vol != self.vol;
+        let label = self.vol_look.text != IconText::None && (vol != self.vol || n.muted != self.vol_muted);
         // The volume icon made here: its waves, its mute and its tooltip follow.
-        let own = self.vol_icon.is_some() && (vol != self.vol || n.muted != self.vol_muted);
+        let own = vol != self.vol || n.muted != self.vol_muted;
         self.vol = vol;
         self.vol_muted = n.muted;
         if muted != self.mic_muted || n.mic_apps != self.mic_apps || label || own {
@@ -810,6 +837,10 @@ impl Tray {
 
     /// The foreground changed: an app's menu may have closed.
     pub fn foreground(&mut self) {
+        // Each window keeps its own layout: the indicator follows the one in front.
+        if self.live && self.sys_shown("keyboard") && keyboard::now().map(|l| l.code) != self.kbd.as_ref().map(|(c, _)| c.clone()) {
+            self.on_changed();
+        }
         if self.menu.is_some_and(|t| t.elapsed() > Duration::from_millis(300)) && !core::menu_open() {
             self.menu = None;
             self.maybe_close();
@@ -1368,6 +1399,7 @@ impl Tray {
     fn system_click(&mut self, s: System) {
         match s {
             System::Mic => return set_mic_muted(!self.mic_muted),
+            System::Keyboard => return keyboard::next(),
             System::Awake => {
                 crate::awake::set(false);
                 return self.on_changed();
@@ -1655,6 +1687,8 @@ const AWAKE: &str = "lumbak.awake";
 /// lumbak's drawings of Windows 11's Bluetooth icon and notifications bell (same: not GUIDs).
 const BLUETOOTH: &str = "lumbak.bluetooth";
 const NOTIFY: &str = "lumbak.notifications";
+/// The input language indicator (Windows 11's, left of its other icons).
+const KEYBOARD: &str = "lumbak.keyboard";
 static MIC_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::mic_muted_icon);
 static MIC_ON_ICON: LazyLock<core::Rgba> = LazyLock::new(|| sysicons::mic_icon(false));
 static AWAKE_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::awake_icon);
@@ -1715,7 +1749,7 @@ fn notification_center_open() -> bool {
 
 /// The name Windows' icons and lumbak's status icons go by in the settings (`traySystem`).
 fn sys_name(id: &str) -> Option<&'static str> {
-    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake"), (BLUETOOTH, "bluetooth"), (NOTIFY, "notifications")]
+    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake"), (BLUETOOTH, "bluetooth"), (NOTIFY, "notifications"), (KEYBOARD, "keyboard")]
         .into_iter()
         .find(|(g, _)| id.eq_ignore_ascii_case(g))
         .map(|(_, n)| n)
@@ -1767,13 +1801,15 @@ pub enum System {
     Bluetooth,
     /// lumbak's drawing of Windows 11's notifications bell (after its clock).
     Notifications,
+    /// lumbak's drawing of Windows 11's input language indicator ("ESP"): a click moves to the next layout.
+    Keyboard,
 }
 
 impl System {
-    const ALL: [System; 7] = [System::Volume, System::Network, System::Power, System::Mic, System::Awake, System::Bluetooth, System::Notifications];
+    const ALL: [System; 8] = [System::Volume, System::Network, System::Power, System::Mic, System::Awake, System::Bluetooth, System::Notifications, System::Keyboard];
 
     fn of(id: &str) -> Option<System> {
-        const IDS: [(&str, System); 7] = [
+        const IDS: [(&str, System); 8] = [
             (VOLUME, System::Volume),
             (NETWORK, System::Network),
             (POWER, System::Power),
@@ -1781,6 +1817,7 @@ impl System {
             (AWAKE, System::Awake),
             (BLUETOOTH, System::Bluetooth),
             (NOTIFY, System::Notifications),
+            (KEYBOARD, System::Keyboard),
         ];
         IDS.iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|&(_, s)| s)
     }
@@ -1796,6 +1833,8 @@ impl System {
         match self {
             s if s.status() => Some(false),
             System::Notifications => Some(true),
+            // Windows 11 puts it first, before the network and volume.
+            System::Keyboard => Some(false),
             _ => None,
         }
     }
@@ -1827,6 +1866,7 @@ impl System {
             System::Awake => "awake",
             System::Bluetooth => "bluetooth",
             System::Notifications => "notifications",
+            System::Keyboard => "keyboard",
         }
     }
 
@@ -1838,6 +1878,7 @@ impl System {
             System::Power | System::Awake => "ms-settings:powersleep",
             System::Bluetooth => "ms-settings:bluetooth",
             System::Notifications => "ms-settings:notifications",
+            System::Keyboard => "ms-settings:regionlanguage",
         }
     }
 }

@@ -429,6 +429,7 @@ pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item
             row(t("Add a Bluetooth device", "Agregar un dispositivo Bluetooth"), icon::PLUS, launch("ms-settings-connectabledevices:devicediscovery")),
             row(t("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos"), icon::SETTINGS, launch("ms-settings:bluetooth")),
         ],
+        System::Keyboard => vec![row(t("Language & region settings", "Configuración de idioma y región"), icon::SETTINGS, launch("ms-settings:regionlanguage"))],
         System::Notifications => vec![
             row(t("Open notification center", "Abrir el centro de notificaciones"), icon::OPEN, launch("ms-actioncenter:")),
             row(t("Notification settings", "Configuración de notificaciones"), icon::SETTINGS, launch("ms-settings:notifications")),

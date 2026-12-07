@@ -43,6 +43,7 @@ pub const PAUSED: u32 = 8;
 // HSHELL_* codes (wParam of the "SHELLHOOK" message; lParam: the window).
 const WINDOW_DESTROYED: usize = 2;
 const WINDOW_ACTIVATED: usize = 4;
+const LANGUAGE: usize = 0x19;
 const RUDE_APP_ACTIVATED: usize = 0x8004;
 const FLASH: usize = 0x8006;
 
@@ -134,6 +135,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             FLASH if unsafe { GetForegroundWindow() }.0 as isize != win => change(win, Change::Flash(true), 0),
             WINDOW_ACTIVATED | RUDE_APP_ACTIVATED => change(win, Change::Flash(false), 0),
             WINDOW_DESTROYED => change(win, Change::Gone, 0),
+            // The keyboard layout changed: the tray's language indicator reads it again.
+            LANGUAGE => crate::bus::emit(crate::bus::Event::Tray),
             _ => {}
         }
         return LRESULT(0);

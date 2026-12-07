@@ -368,6 +368,48 @@ pub fn volume_icon(waves: u8, muted: bool) -> Rgba {
     })
 }
 
+/// The input language indicator: `text` ("ESP") in Segoe UI semibold, white, as Windows 11's
+/// taskbar writes it. As wide as the text is; drawn by GDI (grayscale smoothing: the coverage is
+/// the alpha), so it's the system's own lettering.
+pub fn text_icon(text: &str) -> Rgba {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::w;
+    const EM: i32 = 21; // px of the 32 px canvas: shown at 18 px it reads as Windows' 12 px
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        let font = CreateFontW(-EM, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
+        let old_font = SelectObject(dc, HGDIOBJ(font.0));
+        let mut size = windows::Win32::Foundation::SIZE::default();
+        _ = GetTextExtentPoint32W(dc, &wide, &mut size);
+        let width = (size.cx + 4).max(1) as usize;
+        let mut info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: width as i32, biHeight: -(N as i32), biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let mut bits = std::ptr::null_mut();
+        let mut px = vec![0u8; width * N * 4];
+        if let Ok(dib) = CreateDIBSection(Some(dc), &mut info, DIB_RGB_COLORS, &mut bits, None, 0) {
+            let old_bmp = SelectObject(dc, HGDIOBJ(dib.0));
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, windows::Win32::Foundation::COLORREF(0x00ff_ffff));
+            // Capitals centred on the canvas: the baseline sits a cap height (0.7 em) below the middle.
+            let mut tm = TEXTMETRICW::default();
+            _ = GetTextMetricsW(dc, &mut tm);
+            let cap = (EM as f32 * 0.7).round() as i32;
+            _ = TextOutW(dc, 2, (N as i32 - cap) / 2 + cap - tm.tmAscent, &wide);
+            _ = GdiFlush();
+            let src = std::slice::from_raw_parts(bits as *const u8, width * N * 4);
+            for (o, s) in px.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                o.copy_from_slice(&[255, 255, 255, s[0]]); // white on black: any channel is the coverage
+            }
+            SelectObject(dc, old_bmp);
+            _ = DeleteObject(HGDIOBJ(dib.0));
+        }
+        SelectObject(dc, old_font);
+        _ = DeleteObject(HGDIOBJ(font.0));
+        _ = DeleteDC(dc);
+        Rgba { w: width as u32, h: N as u32, px: Arc::new(px) }
+    }
+}
+
 /// Keep awake: a steaming cup on its saucer, as PowerToys Awake shows it.
 pub fn awake_icon() -> Rgba {
     paint(N, |x, y| {
@@ -457,6 +499,15 @@ pub fn bell_icon(b: Bell) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_text_is_drawn() {
+        let i = text_icon("ESP");
+        let lit = i.px.chunks_exact(4).filter(|p| p[3] > 200).count();
+        assert!(i.w > 20 && i.h == 32 && lit > 40, "{}x{} lit {lit}", i.w, i.h);
+        // Capitals only: rows above and below the canvas' middle band stay clear.
+        assert!((0..i.w as usize).all(|x| i.px[x * 4 + 3] == 0 && i.px[(31 * i.w as usize + x) * 4 + 3] == 0));
+    }
 
     #[test]
     fn wired_icon_is_monitor_with_plug() {
