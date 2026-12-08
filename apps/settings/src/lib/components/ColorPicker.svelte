@@ -1,5 +1,8 @@
 <script lang="ts">
   // Swatch + popover: saturation/value square, hue strip, hex field. `value` is "#rrggbb".
+  // The popover lives in the top layer (`popover` + showPopover): a scaled or transformed ancestor
+  // (Themes' neon swatches grow on hover) would otherwise become what `position: fixed` is measured
+  // from, and it showed up far from the swatch, at the bottom of the page.
   import { scale } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
 
@@ -65,6 +68,9 @@
       },
     };
   }
+  function toTop(node: HTMLElement) {
+    node.showPopover?.();
+  }
   function outside(node: HTMLElement) {
     const close = (e: Event) => {
       if (!node.contains(e.target as Node) && !btn?.contains(e.target as Node)) open = false;
@@ -106,6 +112,8 @@
 {#if open}
   <div
     class="pop"
+    popover="manual"
+    use:toTop
     use:outside
     style:left="{box.left}px"
     style:top={box.up ? null : `${box.top}px`}
@@ -163,6 +171,11 @@
   .pop {
     position: fixed;
     z-index: 1000;
+    /* The popover's own defaults (centred, scrolling): placed by left / top here instead. */
+    inset: auto;
+    margin: 0;
+    height: auto;
+    overflow: visible;
     display: flex;
     flex-direction: column;
     gap: 10px;
