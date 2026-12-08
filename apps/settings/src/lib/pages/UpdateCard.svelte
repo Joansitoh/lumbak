@@ -1,14 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
-  import { flushSettings } from "$lib/settings";
   import { Button } from "$lib/components";
-  import { cfg, checkUpdates, upd } from "./state.svelte";
+  import { cfg, checkUpdates, inst, installLook, runInstall, upd } from "./state.svelte";
 
   const update = $derived(upd.found);
-  let busy = $state(false);
-  let failed = $state(false);
+  const look = $derived(installLook("update"));
+  const failed = $derived(inst.who === "update" && inst.phase === "failed");
 
   // Checked when Settings opens and when the channel changes; General also has a button for it.
   // Dev builds are always "0.2.0", so they only check from that button.
@@ -17,16 +15,9 @@
     if (!import.meta.env.DEV) untrack(checkUpdates);
   });
 
-  // The installer closes lumbak and starts it again; Settings exits once it's running.
-  async function install() {
-    busy = true;
-    failed = false;
-    await flushSettings();
-    invoke("update_install", { url: update!.url }).catch(() => {
-      busy = false;
-      failed = true;
-    });
-  }
+  // Downloads (the button fills), then the installer runs with no window: it closes lumbak and
+  // Settings and starts them again on the new version.
+  const install = () => runInstall("update", "update_install", { url: update!.url });
 </script>
 
 {#if update}
@@ -36,8 +27,8 @@
       lumbak {update.version}{#if update.nightly}<em>{t("app.update.preview")}</em>{/if}
     </span>
     {#if failed}<span class="err">{t("app.update.failed")}</span>{/if}
-    <Button variant="accent" disabled={busy} onclick={install}>
-      {busy ? t("app.update.busy") : t("app.update.btn")}
+    <Button variant="accent" progress={look?.progress ?? null} disabled={!!installLook("reinstall")} onclick={install}>
+      {look ? look.label : t("app.update.btn")}
     </Button>
   </div>
 {/if}

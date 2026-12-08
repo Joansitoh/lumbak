@@ -1,9 +1,11 @@
 // The settings being edited, shared by every section. Mutate in place; the page saves it.
 // Defaults until the settings route's load() patches in settings.json (before the page mounts).
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { pushState, replaceState } from "$app/navigation";
 import { page } from "$app/state";
-import { parseSettings } from "$lib/settings";
+import { t } from "$lib/i18n.svelte";
+import { flushSettings, parseSettings } from "$lib/settings";
 
 export const cfg = $state(parseSettings(null));
 
@@ -51,6 +53,47 @@ export const upd = $state<{ found: Update | null; checking: boolean; done: boole
   done: false,
   failed: false,
 });
+
+/**
+ * An update or a reinstall under way (the sidebar's card, General's Reinstall): which button asked
+ * for it, the download's share (0..1; null while the size is unknown), then the installer running.
+ * It runs with no window and closes Settings; Settings opens again on the new version. Failed: the
+ * download or the installer stopped, this window is still here to say so.
+ */
+export const inst = $state<{ who: "update" | "reinstall" | null; phase: "idle" | "download" | "install" | "failed"; p: number | null }>({
+  who: null,
+  phase: "idle",
+  p: null,
+});
+
+/** `cmd` ("update_install" / "reinstall", adapter.rs) with its args, following "update-progress". */
+export async function runInstall(who: "update" | "reinstall", cmd: string, args: Record<string, unknown>) {
+  if (inst.phase === "download" || inst.phase === "install") return;
+  Object.assign(inst, { who, phase: "download", p: 0 });
+  await flushSettings();
+  const un = await listen<{ done: number; total: number | null; installing: boolean }>("update-progress", ({ payload: e }) => {
+    if (e.installing) Object.assign(inst, { phase: "install", p: null });
+    else inst.p = e.total ? Math.min(1, e.done / e.total) : null;
+  });
+  try {
+    await invoke(cmd, args);
+  } catch {
+    Object.assign(inst, { phase: "failed", p: null });
+  } finally {
+    un();
+  }
+}
+
+/** A button's fill (Button `progress`) and text while `who`'s install runs; null: not running. */
+export function installLook(who: "update" | "reinstall"): { progress: number | "busy"; label: string } | null {
+  if (inst.who !== who) return null;
+  if (inst.phase === "download")
+    return inst.p === null
+      ? { progress: "busy", label: t("app.update.busy") }
+      : { progress: inst.p, label: t("app.update.busyPct", { p: Math.round(inst.p * 100) }) };
+  if (inst.phase === "install") return { progress: "busy", label: t("app.update.installing") };
+  return null;
+}
 
 /** Ask GitHub Releases (crates/core/src/update.rs). A reply for a channel no longer chosen is dropped. */
 export async function checkUpdates() {

@@ -483,7 +483,9 @@ register("app", {
     "update.preview": "preview",
     "update.btn": "Update",
     "update.busy": "Downloading…",
-    "update.failed": "Couldn't download it. Try again later.",
+    "update.busyPct": "Downloading… {p} %",
+    "update.installing": "Installing…",
+    "update.failed": "Couldn't update. Try again later.",
   },
   es: {
     "nav.themes": "Plantillas",
@@ -966,6 +968,8 @@ register("app", {
     "update.preview": "nightly",
     "update.btn": "Actualizar",
     "update.busy": "Descargando…",
-    "update.failed": "No se pudo descargar. Inténtalo más tarde.",
+    "update.busyPct": "Descargando… {p} %",
+    "update.installing": "Instalando…",
+    "update.failed": "No se pudo actualizar. Inténtalo más tarde.",
   },
 });

@@ -64,15 +64,18 @@ fn front(w: &WebviewWindow) {
 }
 
 pub fn run() {
-    // Installer shortcuts, its "Run lumbak" box and /R all start this exe (Tauri's main binary)
-    // with no args: that means "start lumbak" → the dock, which opens Settings if it's running.
+    // Installer shortcuts and its "Run lumbak" box start this exe (Tauri's main binary) with no
+    // args: that means "start lumbak" → the dock, which opens Settings if it's running. After an
+    // update from Settings (`/R /ARGS --updated`, core update.rs) the dock starts and Settings
+    // opens again where the update was asked, on General, now showing the new version.
+    let updated = std::env::args().any(|a| a == "--updated");
     if !std::env::args().any(|a| a == "--settings") {
         let dock = adapter::dock_exe();
-        if dock.exists() && std::process::Command::new(dock).spawn().is_ok() {
+        if dock.exists() && std::process::Command::new(dock).spawn().is_ok() && !updated {
             return;
         }
     }
-    *GO.lock().unwrap() = parse_args(std::env::args());
+    *GO.lock().unwrap() = if updated { Some(("general".into(), None)) } else { parse_args(std::env::args()) };
     tauri::Builder::default()
         // A second `--settings`: it exits right away and we get its args.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {

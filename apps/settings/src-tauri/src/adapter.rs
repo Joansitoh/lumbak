@@ -149,12 +149,45 @@ pub async fn update_check(app: AppHandle, nightly: bool) -> Result<Option<Update
     let current = app.package_info().version.to_string();
     spawn_blocking(move || update::check(&current, nightly)).await.map_err(|e| e.to_string())?
 }
-/// Download and start the installer, then exit: it replaces this exe and starts lumbak again.
+/// How far it is, for the page's button ("update-progress"): bytes so far and the total (null: the
+/// server didn't say); `installing`: downloaded, the installer is running.
+fn progress(done: u64, total: Option<u64>, installing: bool) -> serde_json::Value {
+    serde_json::json!({ "done": done, "total": total, "installing": installing })
+}
+
+/// Download installer `url` (telling the page how far it is: "update-progress"), then run it with no
+/// window: it closes lumbak and this window, installs, and starts lumbak again with Settings open.
+/// Returns only if it couldn't (this window is still here to say so).
+async fn download_and_install(app: AppHandle, url: String) -> Result<(), String> {
+    let a = app.clone();
+    let path = spawn_blocking(move || {
+        // One event per percent (per 256 KB with no total): the page redraws the button, no more.
+        let mut last = u64::MAX;
+        update::download(&url, |done, total| {
+            let step = total.map_or(done >> 18, |t| done * 100 / t);
+            if step != last {
+                last = step;
+                _ = a.emit("update-progress", progress(done, total, false));
+            }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    _ = app.emit("update-progress", progress(0, None, true));
+    let status = spawn_blocking(move || update::run_installer(&path)?.wait().map_err(|e| e.to_string())).await.map_err(|e| e.to_string())??;
+    // Still alive: the installer didn't close this window. Done anyway (it's installed elsewhere,
+    // a dev build): it started lumbak again, go. Else it stopped before installing.
+    if status.success() {
+        app.exit(0);
+        return Ok(());
+    }
+    Err(format!("The installer stopped ({status})"))
+}
+
+/// Update to the release whose installer is `url`.
 #[tauri::command]
 pub async fn update_install(app: AppHandle, url: String) -> Result<(), String> {
-    spawn_blocking(move || update::install(&url)).await.map_err(|e| e.to_string())??;
-    app.exit(0);
-    Ok(())
+    download_and_install(app, url).await
 }
 
 /// "Restart lumbak": close the dock (it gives the shell back, 5 s at most) and start it again.
@@ -174,9 +207,8 @@ pub async fn dock_restart() -> Result<(), String> {
 #[tauri::command]
 pub async fn reinstall(app: AppHandle, nightly: bool) -> Result<(), String> {
     let current = app.package_info().version.to_string();
-    spawn_blocking(move || update::install(&update::reinstall_url(&current, nightly)?)).await.map_err(|e| e.to_string())??;
-    app.exit(0);
-    Ok(())
+    let url = spawn_blocking(move || update::reinstall_url(&current, nightly)).await.map_err(|e| e.to_string())??;
+    download_and_install(app, url).await
 }
 
 /* ---------------- notification sound ---------------- */

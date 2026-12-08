@@ -4,7 +4,7 @@
   import { t } from "$lib/i18n.svelte";
   import { flushSettings, parseSettings } from "$lib/settings";
   import { Button, Group, Row, Segmented, Switch } from "$lib/components";
-  import { cfg, checkUpdates, upd } from "./state.svelte";
+  import { cfg, checkUpdates, inst, installLook, runInstall, upd } from "./state.svelte";
   import Backup from "./Backup.svelte";
 
   // Read from the registry, not the config: the real state of the Run value (and Windows' Startup
@@ -55,19 +55,11 @@
     await invoke("dock_restart").catch(() => (restartFailed = true));
     restarting = false;
   }
-  // Reinstall: this version's installer over itself, like an update (UpdateCard); it closes
-  // lumbak and starts it again, Settings exits once it's running.
-  let reinstalling = $state(false);
-  let reinstallFailed = $state(false);
-  async function reinstall() {
-    reinstalling = true;
-    reinstallFailed = false;
-    await flushSettings();
-    invoke("reinstall", { nightly: cfg.updates === "all" }).catch(() => {
-      reinstalling = false;
-      reinstallFailed = true;
-    });
-  }
+  // Reinstall: this version's installer over itself, like an update (UpdateCard): the button
+  // fills while it downloads, then it installs with no window and lumbak and Settings come back.
+  const reinstallLook = $derived(installLook("reinstall"));
+  const reinstallFailed = $derived(inst.who === "reinstall" && inst.phase === "failed");
+  const reinstall = () => runInstall("reinstall", "reinstall", { nightly: cfg.updates === "all" });
 </script>
 
 <Group>
@@ -122,8 +114,12 @@
         : t("app.general.reinstall.hint")}
     disabled={dev}
   >
-    <Button disabled={dev || reinstalling} onclick={reinstall}>
-      {reinstalling ? t("app.update.busy") : t("app.general.reinstallBtn")}
+    <Button
+      progress={reinstallLook?.progress ?? null}
+      disabled={dev || !!installLook("update")}
+      onclick={reinstall}
+    >
+      {reinstallLook ? reinstallLook.label : t("app.general.reinstallBtn")}
     </Button>
   </Row>
   <Row label={t("app.general.reset")} hint={armed ? t("app.general.resetSure") : t("app.general.reset.hint")}>

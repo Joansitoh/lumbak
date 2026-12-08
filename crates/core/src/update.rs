@@ -5,7 +5,9 @@
 //! repo's release URLs. Sign it (tauri-plugin-updater) if that stops being enough.
 use serde::Serialize;
 use serde_json::Value;
-use std::{fs, io};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 const RELEASES: &str = "https://api.github.com/repos/Joansitoh/lumbak/releases?per_page=30";
 const DOWNLOADS: &str = "https://github.com/Joansitoh/lumbak/releases/download/";
@@ -51,21 +53,48 @@ fn same(list: &Value, version: &str) -> Option<String> {
     Some(url.into())
 }
 
-/// Download `url`'s installer and start it: passive (a progress bar, no questions), as an update
-/// (keeps shortcuts; the same version goes over itself, a repair), and `/R` starts lumbak again
-/// when done (the Settings exe with no args starts the dock). The installer closes the dock and Settings itself; the caller should exit anyway.
-pub fn install(url: &str) -> Result<(), String> {
-    // The URL comes from the page: only run this repo's release assets.
+/// Download `url`'s installer to the temp folder, telling `progress` (bytes so far, the total
+/// when the server says it) after every chunk. Written to a `.part` file first and renamed once it
+/// is all there, so a cut download is never run.
+pub fn download(url: &str, mut progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
+    // The URL comes from the page: only this repo's release assets.
     if !url.starts_with(DOWNLOADS) || !url.ends_with("-setup.exe") {
         return Err("Not a lumbak release".into());
     }
+    let fail = |e: &dyn std::fmt::Display| format!("Download failed ({e})");
     let path = std::env::temp_dir().join("lumbak-update-setup.exe");
-    let mut res = ureq::get(url).header("User-Agent", "lumbak").call().map_err(|e| format!("Download failed ({e})"))?;
-    let mut file = fs::File::create(&path).map_err(|e| e.to_string())?;
-    io::copy(&mut res.body_mut().as_reader(), &mut file).map_err(|e| format!("Download failed ({e})"))?;
+    let part = path.with_extension("part");
+    let mut res = ureq::get(url).header("User-Agent", "lumbak").call().map_err(|e| fail(&e))?;
+    let total = res.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).filter(|&t| t > 0);
+    let mut body = res.body_mut().as_reader();
+    let mut file = fs::File::create(&part).map_err(|e| fail(&e))?;
+    let (mut buf, mut done) = (vec![0u8; 64 * 1024], 0u64);
+    progress(0, total);
+    loop {
+        let n = body.read(&mut buf).map_err(|e| fail(&e))?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).map_err(|e| fail(&e))?;
+        done += n as u64;
+        progress(done, total);
+    }
     drop(file);
-    std::process::Command::new(&path).args(["/P", "/UPDATE", "/R"]).spawn().map_err(|e| e.to_string())?;
-    Ok(())
+    if total.is_some_and(|t| t != done) {
+        _ = fs::remove_file(&part);
+        return Err("Download incomplete".into());
+    }
+    fs::rename(&part, &path).map_err(|e| fail(&e))?;
+    Ok(path)
+}
+
+/// Start the downloaded installer as an update with no window at all (`/S`): it closes the dock
+/// and Settings, installs over the current version (keeps settings and shortcuts; the same version
+/// goes over itself, a repair) and starts lumbak again (`/R`) with Settings open on its General
+/// page (`--updated`, see the Settings exe). The caller waits for it: if it ends and the caller is
+/// still alive, it didn't get to install (its exit code says why).
+pub fn run_installer(path: &Path) -> Result<std::process::Child, String> {
+    std::process::Command::new(path).args(["/S", "/UPDATE", "/R", "/ARGS", "--updated"]).spawn().map_err(|e| e.to_string())
 }
 
 fn newest(list: &Value, current: &str, nightly: bool) -> Option<Update> {
