@@ -41,6 +41,10 @@ export component DockUi inherits Window {
     in property <color> tint: #20263a99; // fill until glass-image arrives
     in property <color> rim: #ffffff38; // the 1px inner edge (glass `edge`)
     in property <float> glow: 1; // top-lit rim highlight
+    // Glass `neon` (0-1, 0 off): the bubbles' edge a lit tube in `neon-color` (the accent), a glow
+    // of it around them and a little inside.
+    in property <float> neon: 0;
+    in property <color> neon-color: #00e5ff;
     in property <color> fg: #ffffff; // text / marks: dark on a light glass
     in property <image> glass-image; // blurred wallpaper behind the window (empty = tint only)
     // Pointer over the dock: the hit area covers the whole window so magnified icons take clicks.
@@ -120,6 +124,19 @@ export component DockUi inherits Window {
         height: top ? (hover && magnify ? root.height : bar-y + bar-h + (magnify ? 10px : 0px)) : root.height - self.y;
         background: #00000001;
     }
+    // Neon: each bubble's glow, drawn under it (its opaque glass covers the inside). The window
+    // has room around the bar for it: the label strip above, the floating gap below.
+    for b in bubbles: Rectangle {
+        visible: neon > 0;
+        x: b.x - b.gl;
+        y: top ? bar-y : bar-y - b.gv;
+        width: b.w + b.gl + b.gr;
+        height: bar-h + b.gv;
+        border-radius: radius;
+        background: neon-color;
+        drop-shadow-blur: 6px + 16px * neon;
+        drop-shadow-color: neon-color.with-alpha(0.35 + 0.5 * neon);
+    }
     // Glass bubbles.
     for b in bubbles: Rectangle {
         x: b.x - b.gl;
@@ -130,8 +147,9 @@ export component DockUi inherits Window {
         clip: true;
         background: tint;
         // Attached bar: only the edge facing the screen (a line drawn below, over the glass).
-        border-width: sd-flush ? 0 : 1px;
-        border-color: rim;
+        // Neon: the tube, a little thicker and paler than its glow (a lit tube's core).
+        border-width: sd-flush ? 0 : (neon > 0 ? 1.5px : 1px);
+        border-color: neon > 0 ? neon-color.brighter(0.35) : rim;
         // The part of the window-sized glass behind this bubble, 1:1 with the pixels: a growing
         // bubble only reveals more. Sized to the bubble (not the window) so a frame's dirty region
         // is the bubble, not the window's whole width.
@@ -158,10 +176,28 @@ export component DockUi inherits Window {
             y: parent.height - self.height;
             background: @linear-gradient(180deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
         }
+        // Neon: the light spilling in from the tube (all round; an attached bar's from its edge).
+        if neon > 0 && !sd-flush: Rectangle {
+            width: 100%;
+            height: 100%;
+            border-radius: radius;
+            border-width: 4px;
+            border-color: neon-color.with-alpha(0.22 * neon);
+        }
+        if neon > 0 && sd-flush && !top: Rectangle {
+            height: 14px;
+            y: 0;
+            background: @linear-gradient(180deg, neon-color.with-alpha(0.35 * neon) 0%, neon-color.with-alpha(0) 100%);
+        }
+        if neon > 0 && sd-flush && top: Rectangle {
+            height: 14px;
+            y: parent.height - self.height;
+            background: @linear-gradient(0deg, neon-color.with-alpha(0.35 * neon) 0%, neon-color.with-alpha(0) 100%);
+        }
         if sd-flush: Rectangle {
-            y: top ? parent.height - 1px : 0;
-            height: 1px;
-            background: rim;
+            y: top ? parent.height - (neon > 0 ? 2px : 1px) : 0;
+            height: neon > 0 ? 2px : 1px;
+            background: neon > 0 ? neon-color.brighter(0.35) : rim;
         }
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.

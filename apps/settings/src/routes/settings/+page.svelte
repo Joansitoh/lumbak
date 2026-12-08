@@ -105,8 +105,8 @@
   // title (also a result, and the group of the keys after it); "#-" = no group. A result's row (or
   // picker card) is found in the DOM by its label text, so nothing else to keep.
   const INDEX: Record<string, string> = {
-    themes: "#themes.title themes.win7 themes.win81 themes.win10 themes.win11 themes.code themes.studio themes.gaming themes.focus",
-    look: "#look.style style.glass style.clear style.frosted style.midnight style.black style.white look.accent look.tint knob.tintAlpha knob.blur knob.sat knob.glow knob.edge #look.panels look.panelOpacity",
+    themes: "#themes.title themes.win7 themes.win81 themes.win10 themes.win11 themes.code themes.studio themes.focus themes.forGaming themes.neon themes.synthwave themes.arena themes.stealth",
+    look: "#look.style style.glass style.clear style.frosted style.midnight style.black style.white look.accent look.tint knob.tintAlpha knob.blur knob.sat knob.glow knob.edge knob.neon #look.panels look.panelOpacity",
     dock: "#tpl.title tpl.win7 tpl.win81 tpl.win10 tpl.win11 tpl.dock tpl.bar tpl.grid tpl.minimal #dock.layout dock.position dock.indicator dock.showDesktop dock.iconSize dock.radius #dock.bubbles dock.splitStart dock.splitTray #dock.hover dock.magnify dock.magnifyScale dock.hoverStyle dock.hoverLabel dock.previews dock.peek dock.previewMedia dock.previewVolume dock.previewDelay #dock.menu dock.menuEndTask dock.menuProperties #dock.monitors dock.showOn dock.perMonitor",
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",
     tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10 #tray.osd tray.osdVolume tray.osdMic tray.osdToggles",

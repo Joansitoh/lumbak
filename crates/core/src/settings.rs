@@ -33,6 +33,9 @@ pub struct Glass {
     pub bevel: f32,
     pub glow: f32,
     pub edge: f32,
+    /// Neon, 0–1: the bubbles' edge lit in the accent, glowing out around them (the gaming
+    /// templates'). 0: off.
+    pub neon: f32,
 }
 
 impl Glass {
@@ -46,7 +49,7 @@ impl Glass {
             "white" => ("#f7f7fa", 0.62, 3.2, 1.1, 1.0),
             _ => ("#ffffff", 0.04, 1.2, 1.4, 1.0),
         };
-        Glass { tint: tint.into(), tint_alpha, blur, sat, refract: 26.0, aberration: 4.0, bevel: 18.0, glow, edge: 0.22 }
+        Glass { tint: tint.into(), tint_alpha, blur, sat, refract: 26.0, aberration: 4.0, bevel: 18.0, glow, edge: 0.22, neon: 0.0 }
     }
 }
 

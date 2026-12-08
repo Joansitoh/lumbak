@@ -24,6 +24,7 @@
     ["sat", 0, 2, 0.05, "%", false],
     ["glow", 0, 1.5, 0.05, "%", true],
     ["edge", 0, 1, 0.02, "%", true],
+    ["neon", 0, 1, 0.05, "%", true],
   ] as const;
   const fmt = (unit: string) => (v: number) =>
     unit === "%" ? `${Math.round(v * 100)}%` : `${+v.toFixed(1)}${unit ? " " + unit : ""}`;

@@ -22,6 +22,8 @@
   const RUNNING = [0, 1, 3];
 
   const g = $derived(s.glass);
+  const neon = $derived(Math.min(Math.max(g.neon ?? 0, 0), 1));
+  const na = $derived(rgb(/^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : "#4f9dff").map((c) => Math.round(c * 255)));
   const glass = $derived.by(() => {
     const [r, gr, b] = rgb(g.tint).map((c) => Math.round(c * 255));
     return [
@@ -30,6 +32,10 @@
       `--sat: ${g.sat}`,
       `--glow: rgb(255 255 255 / ${Math.min(g.glow, 1) * 0.55})`,
       `--edge: rgb(255 255 255 / ${g.edge})`,
+      // Neon (the dock's dock.slint): the edge a tube in the accent, its glow around and inside.
+      ...(neon > 0
+        ? [`--nc: rgb(${na.join(" ")})`, `--nglow: rgb(${na.join(" ")} / ${0.35 + 0.5 * neon})`, `--nin: rgb(${na.join(" ")} / ${0.3 * neon})`, `--nb: ${(6 + 16 * neon) * SCALE}px`]
+        : []),
       `--fg: ${isLight(g) ? "#1b1c20" : "#fff"}`,
     ].join(";");
   });
@@ -79,6 +85,7 @@
   class="stage"
   class:top={s.position === "top"}
   class:attached={!s.floating}
+  class:neon={neon > 0}
   style={glass}
   style:--tile="{tile}px"
   style:--r="{Math.min(s.radius * SCALE, tile / 2 + 5)}px"
@@ -369,6 +376,24 @@
     transition:
       border-radius 0.2s ease-out,
       background 0.2s ease-out;
+  }
+  .neon .bubble {
+    box-shadow:
+      inset 0 0 0 1px var(--nc),
+      inset 0 0 4px 1px var(--nin),
+      0 0 var(--nb) var(--nglow);
+  }
+  .neon.attached .bubble {
+    box-shadow:
+      inset 0 1px 0 var(--nc),
+      inset 0 5px 6px -4px var(--nin),
+      0 0 var(--nb) var(--nglow);
+  }
+  .neon.attached.top .bubble {
+    box-shadow:
+      inset 0 -1px 0 var(--nc),
+      inset 0 -5px 6px -4px var(--nin),
+      0 0 var(--nb) var(--nglow);
   }
   .full .main {
     flex: 1;

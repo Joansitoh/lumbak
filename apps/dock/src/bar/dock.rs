@@ -455,6 +455,8 @@ impl Dock {
         }
         ui.set_rim(rim);
         ui.set_glow(s.glass.glow);
+        ui.set_neon(s.glass.neon.clamp(0.0, 1.0));
+        ui.set_neon_color(crate::widgets::util::accent(s));
         ui.set_fg(if crate::bar::glass::is_light(&s.glass) { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
         ui.set_radius(if s.floating { s.radius } else { 0.0 });
         ui.set_top(self.top);

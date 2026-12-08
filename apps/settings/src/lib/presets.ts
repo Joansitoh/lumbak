@@ -102,7 +102,26 @@ export function applyTemplate(s: Settings, tp: Template): Settings {
 // design (`base`), then their own look, Start, notifications and widgets. Kept: language, updates,
 // the dock's pins, and the banners and sound (they rewrite Windows' per-app registry: holding the
 // preview button mustn't flip them).
-type Theme = { id: string; native?: boolean; base: string; set: Patch; clock?: Partial<ClockOpts>; widgets?: { type: string; opts?: Record<string, unknown> }[] };
+// `gaming`: listed under "For gaming". `colors`: the neon colours its card offers (the first is the
+// default); the one picked becomes the accent, which lights the bar's neon and the widgets set to it.
+// A widget's `group` puts it in one card with the others of that group.
+type Theme = {
+  id: string;
+  native?: boolean;
+  gaming?: boolean;
+  colors?: string[];
+  base: string;
+  set: Patch;
+  clock?: Partial<ClockOpts>;
+  widgets?: { type: string; group?: string; opts?: Record<string, unknown> }[];
+};
+
+// The gaming templates' bar: dark glass (the neon needs the dark to glow), lit by the accent.
+const neonGlass = (tint: string, tintAlpha: number, neon: number) => ({ ...STYLES.black.glass, tint, tintAlpha, glow: 0.3, edge: 0, neon });
+// Their widgets: the hardware in the accent, the peripherals' battery, the music only while it plays.
+const rigs = (format: "rings" | "bars" | "text", show = ["cpu", "gpu"]) => ({ type: "system", group: "rig", opts: { show, format, colors: "accent", spacing: "compact", hover: { colors: "accent" } } });
+const pads = (onlyLow = false) => ({ type: "peripherals", group: "rig", opts: { onlyLow } });
+const music = (style: string) => ({ type: "media", opts: { idle: "hide", maxWidth: 170, viz: { on: true, style, color: "accent" } } });
 
 export const THEMES: Theme[] = [
   { id: "win7", native: true, base: "win7", set: { accent: "#3a8ee6", notifyPanel: "lumbak", notifyStyle: "win7", notifyBannerStyle: "win7" } },
@@ -136,34 +155,72 @@ export const THEMES: Theme[] = [
     widgets: [{ type: "media", opts: { format: "cover", buttons: { on: true } } }],
   },
   {
-    id: "gaming",
-    base: "bar",
-    set: { style: "midnight", accent: "#e2425c", iconSize: 24, radius: 0, startMenu: "full", startIcon: "grid", previews: false, peek: false },
-    clock: { show: "time", hours: "24" },
-    widgets: [{ type: "system", opts: { show: ["cpu", "gpu", "ram"], format: "rings" } }, { type: "media", opts: { idle: "hide" } }],
-  },
-  {
     id: "focus",
     base: "minimal",
     set: { style: "frosted", accent: "#8b9cff", iconSize: 22, hoverLabel: false, previews: false, peek: false, notifyPanel: "lumbak", notifyCalendar: false },
     clock: { show: "time", weekday: false },
   },
+  // For gaming: neon bars, each with its own colours to pick from.
+  {
+    id: "neon",
+    gaming: true,
+    colors: ["#00e5ff", "#ff2bd6", "#39ff14", "#a259ff", "#ff6a00", "#ff1744"],
+    base: "minimal",
+    // A floating pill in black glass, its edge a neon tube; full-screen Start.
+    set: { style: "custom", glass: neonGlass("#040409", 0.9, 1), iconSize: 26, radius: 18, startIcon: "grid", startMenu: "full", previews: true, peek: false, notifyPanel: "lumbak", panelOpacity: 0.94 },
+    clock: { show: "time", hours: "24", weekday: false },
+    widgets: [rigs("rings"), pads(), music("bars")],
+  },
+  {
+    id: "synthwave",
+    gaming: true,
+    colors: ["#ff2bd6", "#b026ff", "#ff7b00", "#00e5ff", "#ff3864", "#ffd319"],
+    base: "bar",
+    // An attached bar of deep violet glass with a glowing top edge, like an 80s skyline.
+    set: { style: "custom", glass: neonGlass("#1a0636", 0.78, 0.85), iconSize: 24, startIcon: "grid", startMenu: "full", indicator: "line", previews: true, peek: false, notifyPanel: "lumbak" },
+    clock: { show: "both", hours: "24", dateStyle: "numeric", weekday: false, layout: "stack", align: "right", weight: "normal", scale: 1 },
+    widgets: [music("wave"), rigs("text", ["cpu", "gpu", "ram"]), pads()],
+  },
+  {
+    id: "arena",
+    gaming: true,
+    colors: ["#ff1744", "#ff6a00", "#ffc400", "#00e676", "#2979ff", "#d500f9"],
+    base: "dock",
+    // Esports: separate neon bubbles for Start, the apps and the tray, no magnifier, CPU, GPU and RAM bars.
+    set: { style: "custom", glass: neonGlass("#07080f", 0.86, 0.7), iconSize: 26, radius: 12, magnify: false, splitStart: true, splitTray: true, startIcon: "grid", startMenu: "full", previews: false, peek: false },
+    clock: { show: "time", hours: "24" },
+    widgets: [rigs("bars", ["cpu", "gpu", "ram"]), pads()],
+  },
+  {
+    id: "stealth",
+    gaming: true,
+    colors: ["#39ff14", "#00e5ff", "#ff1744", "#ffc400", "#a259ff", "#ffffff"],
+    base: "minimal",
+    // Almost nothing: a small black pill with a faint thread of neon; the peripherals only when one runs low.
+    set: { style: "custom", glass: neonGlass("#000000", 0.95, 0.35), iconSize: 22, radius: 12, hoverLabel: false, previews: false, peek: false, startIcon: "dots", notifyPanel: "lumbak", notifyCalendar: false },
+    clock: { show: "time", hours: "24", weekday: false },
+    widgets: [rigs("text"), pads(true)],
+  },
 ];
 
-/** The settings after `th`: the defaults (a fresh install's), its design, then its own keys. */
-export function applyTheme(s: Settings, th: Theme): Settings {
+/** The settings after `th`: the defaults (a fresh install's), its design, then its own keys;
+ *  `color`, one of its `colors` (or any), as the accent. */
+export function applyTheme(s: Settings, th: Theme, color?: string): Settings {
   const fresh = parseSettings(null);
   let out: Settings = { ...fresh, lang: s.lang, updates: s.updates, startImage: s.startImage, notifyBanners: s.notifyBanners, notifyCorner: s.notifyCorner, notifySound: s.notifySound };
   const tp = TEMPLATES.find((t) => t.id === th.base);
   if (tp) out = applyTemplate(out, tp);
   out = { ...out, ...th.set };
   if (th.set.style && th.set.style !== "custom") out.glass = { ...STYLES[th.set.style].glass };
+  if (th.set.glass) out.glass = { ...th.set.glass };
+  const accent = color ?? th.colors?.[0];
+  if (accent) out.accent = accent;
   out.widgets = [
     ...out.widgets.map((w) => (w.type === "clock" && th.clock ? { ...w, opts: { ...w.opts, ...th.clock } } : w)),
     // Fixed ids: the same template gives the same widgets (no new bubble each time it's previewed).
-    ...(th.widgets ?? []).map(({ type, opts }) => {
+    ...(th.widgets ?? []).map(({ type, group, opts }) => {
       const w = newWidget(type);
-      return { ...w, id: `${type}-${th.id}`, opts: deep(w.opts, opts ?? {}) };
+      return { ...w, id: `${type}-${th.id}`, ...(group ? { group: `${group}-${th.id}` } : {}), opts: deep(w.opts, opts ?? {}) };
     }),
   ];
   return out;

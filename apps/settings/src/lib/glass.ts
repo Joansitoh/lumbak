@@ -11,9 +11,10 @@ export type Glass = {
   bevel: number; // rim width, css px
   glow: number; // top-lit rim highlight ("inner glow"), 0–1.5
   edge: number; // 1px inner edge line, 0–1
+  neon: number; // the edge lit in the accent, glowing out around the bar, 0–1 (0: off)
 };
 
-const BASE = { refract: 26, aberration: 4, bevel: 18, glow: 1, edge: 0.22 };
+const BASE = { refract: 26, aberration: 4, bevel: 18, glow: 1, edge: 0.22, neon: 0 };
 export const STYLES = {
   glass: { name: "Liquid Glass", glass: { ...BASE, tint: "#ffffff", tintAlpha: 0.04, blur: 1.2, sat: 1.4 } },
   clear: { name: "Clear", glass: { ...BASE, tint: "#ffffff", tintAlpha: 0, blur: 0, sat: 1.15 } },
