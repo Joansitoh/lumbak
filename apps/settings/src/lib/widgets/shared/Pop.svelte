@@ -72,6 +72,14 @@
     text-align: left;
     pointer-events: none;
   }
+  /* Windows 8.1's flat look (the dock's Panel.flat, fluent.css): square, a 2 px accent frame
+     (--fl-edge), Windows 8.1's dark page, no soft shadow. */
+  :global([data-flyout="flat"]) .pop {
+    border-width: 2px;
+    border-radius: 0;
+    background: rgb(29 29 29 / 0.97);
+    box-shadow: none;
+  }
   /* `bare`: the content pads itself (a backdrop that reaches the frame's edge). */
   .pop.bare {
     padding: 0;

@@ -30,13 +30,14 @@ export type Settings = {
   /** Without the magnifier: a backdrop gliding between tiles, or the tile lit as a Windows 7 button. */
   hoverStyle: "slide" | "button";
   /** Open apps: dots under the icon, or a Windows 7 button frame. */
-  indicator: "dots" | "button" | "line";
+  indicator: "dots" | "button" | "line" | "flat";
   showDesktop: boolean; // a "show desktop" strip at the screen's right end
   menuEndTask: boolean; // app menu: "End task"
   menuProperties: boolean; // app menu: "Properties"
-  /** Notification area: lumbak's look, Windows 7's (its sizes and white panel) or Windows 10's
+  /** Notification area: lumbak's look, Windows 7's (its sizes and white panel), Windows 8.1's
+   *  ("win8": flat hover, a triangle for the arrow, the panel in the bar's colour) or Windows 10's
    *  (flat, the panel on the bar). */
-  trayStyle: "modern" | "win7" | "win10";
+  trayStyle: "modern" | "win7" | "win8" | "win10";
   /** Tray icons' size in px (bar and menu), 0: the style's own. */
   trayIconSize: number;
   /** Columns of the hidden-icons menu, 0: the style's own. */
@@ -59,7 +60,7 @@ export type Settings = {
   /** "auto" (dock text color), "accent" or a hex color; SVG icons only. */
   startColor: string;
   /** What the Start button opens: Windows' Start or one of lumbak's own menus. */
-  startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10"; // win8: not implemented yet
+  startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10";
   /** What a click on the clock or the notifications bell opens: Windows' panel or lumbak's own. */
   notifyPanel: "windows" | "lumbak";
   /** lumbak's panel shows the month under the notifications. */
@@ -69,11 +70,13 @@ export type Settings = {
   /** lumbak's panel comes in from the bar or from the screen's side. */
   notifyFrom: "bar" | "edge";
   /** lumbak's panel's look: floating cards, Windows 7's clock flyout (the calendar only; the bell
-   *  opens Windows' center) or Windows 10's Action Center (against the screen's edge, its whole
-   *  height, square). */
-  notifyStyle: "modern" | "win7" | "win10";
-  /** lumbak's banners' look: cards in `notifyCorner`, or Windows 7's balloons over the tray. */
-  notifyBannerStyle: "modern" | "win7";
+   *  opens Windows' center), Windows 8.1's (the same, flat) or Windows 10's Action Center (against
+   *  the screen's edge, its whole height, square). "win8" also gives every menu and hover panel
+   *  Windows 8.1's flat look (the dock's ui.rs `flat`). */
+  notifyStyle: "modern" | "win7" | "win8" | "win10";
+  /** lumbak's banners' look: cards in `notifyCorner`, Windows 7's balloons over the tray, or
+   *  Windows 8.1's toast (385 x 90, flat, always the screen's top right). */
+  notifyBannerStyle: "modern" | "win7" | "win8";
   /** Windows 10's quick actions in its panel, in order (the dock's popups/notify.rs `ACTIONS` ids). */
   notifyActions: string[];
   /** Who shows a notification as it arrives: Windows' banners or lumbak's (Windows' go off meanwhile). */
@@ -82,6 +85,10 @@ export type Settings = {
   notifyCorner: "bottom-right" | "bottom-left" | "top-right" | "top-left";
   /** The notification sound while lumbak runs: "" Windows' choice, "none", or a .wav file. */
   notifySound: string;
+  /** The charms bar (Windows 8.1's side bar): Win+C opens it. */
+  charms: boolean;
+  /** Which charms it shows, in Windows' order (the dock's popups/charms.rs `CHARMS` ids). */
+  charmsItems: string[];
   /** How opaque menus and panels are (0.8–1: there's no blur behind them). */
   panelOpacity: number;
   /** "auto" follows Windows. */
@@ -194,6 +201,8 @@ export const DEFAULTS: Settings = {
   notifyBanners: "windows",
   notifyCorner: "bottom-right",
   notifySound: "",
+  charms: false,
+  charmsItems: ["search", "start", "devices", "settings"],
   panelOpacity: 1,
   lang: "auto",
   updates: "all",

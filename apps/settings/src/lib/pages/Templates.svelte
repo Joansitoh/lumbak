@@ -134,6 +134,44 @@
   .win11 .bar {
     background: rgb(12 16 36 / 0.7);
   }
+  /* Windows 8.1: a flat bar tinted with its purple (translucent, no blur, a dark 1 px top line), the Start
+     button a white four-pane logo, open apps in square boxes (dark outline, light inner line), the tray a
+     thin pale strip. As the dock draws it (taskbar §2, §3, §4.1, §13). */
+  .win81 .bar {
+    align-items: stretch;
+    padding: 0 4px;
+    border-color: transparent;
+    border-top-color: rgb(0 0 0 / 0.1);
+    background: rgb(70 23 180 / 0.61);
+    backdrop-filter: none;
+  }
+  .win81 .bar i {
+    width: 9px;
+    height: auto;
+    border-radius: 0;
+    background: linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.85)) center / 5px 5px no-repeat rgb(255 255 255 / 0.18);
+    box-shadow:
+      inset 0 0 0 1px rgb(0 0 0 / 0.27),
+      inset 0 0 0 2px rgb(255 255 255 / 0.2);
+  }
+  .win81 .bar i:first-child {
+    width: 8px;
+    height: 7px;
+    align-self: center;
+    background:
+      linear-gradient(#fff, #fff) 0 0 / 3px 3px no-repeat,
+      linear-gradient(#fff, #fff) 4px 0 / 3px 3px no-repeat,
+      linear-gradient(#fff, #fff) 0 4px / 3px 3px no-repeat,
+      linear-gradient(#fff, #fff) 4px 4px / 3px 3px no-repeat;
+    box-shadow: none;
+  }
+  .win81 .bar i.tray {
+    width: 10px;
+    height: 4px;
+    align-self: center;
+    background: rgb(255 255 255 / 0.6);
+    box-shadow: none;
+  }
   .bar i.mag {
     width: 10px;
     height: 10px;

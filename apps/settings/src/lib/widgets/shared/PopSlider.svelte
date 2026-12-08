@@ -29,6 +29,20 @@
     --c: var(--fl-text3, rgb(255 255 255 / 0.545));
     --t: rgb(255 255 255 / 0.27);
   }
+  /* Windows 8.1's flat look (the dock's Panel.flat, fluent.css): square track, the knob a white
+     bar 8 x 20 with no ring and no dot. */
+  :global([data-flyout="flat"]) .track::before {
+    border-radius: 0;
+  }
+  :global([data-flyout="flat"]) i {
+    left: calc(7px + (100% - 14px) * var(--p) - 4px);
+    width: 8px;
+    border: 0;
+    border-radius: 0;
+  }
+  :global([data-flyout="flat"]) i::after {
+    display: none;
+  }
   /* The knob: a dark ring (1 px light border) with the accent dot. */
   i {
     position: absolute;

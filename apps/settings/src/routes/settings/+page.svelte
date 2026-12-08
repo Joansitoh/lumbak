@@ -105,12 +105,12 @@
   // title (also a result, and the group of the keys after it); "#-" = no group. A result's row (or
   // picker card) is found in the DOM by its label text, so nothing else to keep.
   const INDEX: Record<string, string> = {
-    themes: "#themes.title themes.win7 themes.win10 themes.win11 themes.code themes.studio themes.gaming themes.focus",
+    themes: "#themes.title themes.win7 themes.win81 themes.win10 themes.win11 themes.code themes.studio themes.gaming themes.focus",
     look: "#look.style style.glass style.clear style.frosted style.midnight style.black style.white look.accent look.tint knob.tintAlpha knob.blur knob.sat knob.glow knob.edge #look.panels look.panelOpacity",
-    dock: "#tpl.title tpl.win7 tpl.win10 tpl.win11 tpl.dock tpl.bar tpl.grid tpl.minimal #dock.layout dock.position dock.indicator dock.showDesktop dock.iconSize dock.radius #dock.bubbles dock.splitStart dock.splitTray #dock.hover dock.magnify dock.magnifyScale dock.hoverStyle dock.hoverLabel dock.previews dock.peek dock.previewDelay #dock.menu dock.menuEndTask dock.menuProperties #dock.monitors dock.showOn dock.perMonitor",
+    dock: "#tpl.title tpl.win7 tpl.win81 tpl.win10 tpl.win11 tpl.dock tpl.bar tpl.grid tpl.minimal #dock.layout dock.position dock.indicator dock.showDesktop dock.iconSize dock.radius #dock.bubbles dock.splitStart dock.splitTray #dock.hover dock.magnify dock.magnifyScale dock.hoverStyle dock.hoverLabel dock.previews dock.peek dock.previewDelay #dock.menu dock.menuEndTask dock.menuProperties #dock.monitors dock.showOn dock.perMonitor",
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",
-    tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win10",
-    notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions",
+    tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10",
+    notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions #charms.title charms.show charms.search charms.start charms.devices charms.settings",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.sec.dock widgets.sec.tray",
     general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
   };
@@ -195,7 +195,8 @@
   });
 </script>
 
-<div class="app" style:--accent={cfg.accent} style:--on-accent={onAccent}>
+<!-- data-flyout: Windows 8.1's flat look for the panels' previews (widgets/shared/fluent.css), as the dock's Panel.flat. -->
+<div class="app" style:--accent={cfg.accent} style:--on-accent={onAccent} data-flyout={cfg.notifyStyle === "win8" ? "flat" : undefined}>
   <nav>
     <div class="brand"><img class="logo" src="/logo.svg" alt="" />lumbak</div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -30,7 +30,9 @@ One click applies a **design** (shape, icons, Start and clock together). Then ch
 | Design | What you get |
 | --- | --- |
 | **Windows 7** | Left-aligned Aero style bar, taskbar buttons, classic Start menu, show desktop |
-| **Windows 10** / **Windows 11** | Flat edge bar (left or centred) with that look; opens Windows' own Start |
+| **Windows 8.1** | Flat left-aligned bar tinted with its purple, boxed taskbar buttons, the Start screen. Replaces the taskbar only: windows and the desktop keep Windows' own look |
+| **Windows 10** | Flat black edge bar on the left, its own Start menu with tiles |
+| **Windows 11** | Flat edge bar with centred icons; opens Windows' own Start |
 | **Dock** | Centred floating dock with a magnifier |
 | **Bar** / **Grid** | Full-width bar with the classic or the grid Start menu |
 | **Minimal** | A small floating dock with just the time |
@@ -42,7 +44,7 @@ One click applies a **design** (shape, icons, Start and clock together). Then ch
 - **Apps**: pinned and running apps grouped by app, drag to reorder, context menus, window
   thumbnails and **peek**. Magnifier, sliding highlight or Windows 7 glow on hover.
 
-<img src="docs/media/shots/templates.jpg" alt="The seven designs: Windows 7, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
+<img src="docs/media/shots/templates.jpg" alt="The eight designs: Windows 7, 8.1, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
 
 <img src="docs/media/shots/previews.jpg" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
 

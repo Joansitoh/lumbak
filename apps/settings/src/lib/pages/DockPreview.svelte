@@ -34,6 +34,12 @@
     ].join(";");
   });
   const tile = $derived(Math.round(s.iconSize * SCALE));
+  // Open apps framed as buttons (Windows 7 "button", 10 "line", 8.1 "flat"): the dock's `vpad` (apps/dock/src/bar/dock.rs)
+  // above and below the icon, the slot that many bar heights wide. "dots" (lumbak's own) has no frame.
+  const VPAD: Record<string, number> = { button: 7, line: 8, flat: 4 };
+  const SLOT: Record<string, number> = { button: 1.5, line: 1.2, flat: 1.55 };
+  const framed = $derived(!s.magnify && s.indicator in VPAD);
+  const ind = $derived(framed ? s.indicator : "dots");
   const startImg = $derived(startImage(s.startIcon, s.startImage));
   // Bubbles (split Start / tray, spread) only exist on the centred shape.
   const centred = $derived(s.floating && !s.fullWidth);
@@ -42,7 +48,7 @@
 </script>
 
 {#snippet tray()}
-  <span class="tray" class:w7={s.trayStyle === "win7"} class:w10={s.trayStyle === "win10"}>
+  <span class="tray" class:w7={s.trayStyle === "win7"} class:w10={s.trayStyle === "win10"} class:w8={s.trayStyle === "win8"}>
     <span class="ticons">
       <span class="chev">
         <svg viewBox="0 0 10 6"><path d="M1 5l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
@@ -55,7 +61,8 @@
 {/snippet}
 
 {#snippet start()}
-  <span class="tile start">
+  <span class="slot ind-{ind}" class:mk={framed}>
+  <span class="tile start" class:w8={s.startIcon === "win8"}>
     {#if startImg}<img src={startImg} alt="" />
     {:else}<svg viewBox="0 0 24 24" fill="currentColor" style:color={startColor(s.startColor, s.accent)}>{@html START_ICONS[s.startIcon as keyof typeof START_ICONS] ?? START_ICONS.grid}</svg>{/if}
     {#if startOpen && s.startMenu === "classic"}
@@ -64,6 +71,7 @@
       <!-- Windows 11's two columns: the search, the A-Z list | the pinned apps on their panel. -->
       <span class="smenu grid"><u></u><span class="gl">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><b></b>{/each}</span><span class="gr">{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span></span>
     {/if}
+  </span>
   </span>
 {/snippet}
 
@@ -74,8 +82,11 @@
   style={glass}
   style:--tile="{tile}px"
   style:--r="{Math.min(s.radius * SCALE, tile / 2 + 5)}px"
+  style:--vp="{framed ? VPAD[ind] * SCALE : 5}px"
+  style:--wide={SLOT[ind] ?? 1}
   style:--mag={s.magnify ? s.magnifyScale : 1}
   class:menu={startOpen}
+  class:framed
   class:mini
   aria-hidden="true"
 >
@@ -96,8 +107,10 @@
     <div class="bubble main">
       {#if !splitStart}{@render start()}{/if}
       {#each APPS as colors, i}
-        <span class="tile" style:background="linear-gradient(135deg, {colors})">
-          {#if RUNNING.includes(i)}<i class="dot"></i>{/if}
+        <span class="slot ind-{ind}" class:mk={framed} class:run={RUNNING.includes(i)} class:act={i === 0}>
+          <span class="tile" style:background="linear-gradient(135deg, {colors})">
+            {#if RUNNING.includes(i) && !framed}<i class="dot"></i>{/if}
+          </span>
         </span>
       {/each}
       {#if !splitTray}{@render tray()}{/if}
@@ -421,6 +434,71 @@
     height: 100%;
     object-fit: contain;
   }
+  /* Windows 8.1's logo: flat, white, 26 x 25 on a 32 px button, so it fills its box. */
+  .start.w8 svg {
+    width: 81%;
+    height: 78%;
+    opacity: 1;
+  }
+  /* Framed apps: the slot is the button's width and the bar's whole height (the bubble's padding
+     is the dock's vpad); the frame is drawn behind the icon, only on open apps. */
+  .slot:not(.mk) {
+    display: contents;
+  }
+  .slot.mk {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    /* The bar's whole height; its negative margins take the bubble's padding back, so the row
+       is still one tile high inside it. */
+    height: calc(var(--tile) + 2 * var(--vp));
+    margin: calc(var(--vp) * -1) 0;
+    width: calc((var(--tile) + 2 * var(--vp)) * var(--wide));
+  }
+  .framed .bubble {
+    gap: 0;
+    padding: var(--vp) 4px;
+  }
+  .framed.attached .bubble {
+    padding: var(--vp) 0;
+  }
+  .slot.run::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+  }
+  /* Windows 8.1: square, outlined, a lighter line inside, white over the bar (twice as much in front). */
+  .ind-flat.run::before {
+    inset: 0 0.5px;
+    border: 1px solid rgb(0 0 0 / 0.27);
+    background: rgb(255 255 255 / 0.18);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.36);
+  }
+  .ind-flat.act::before {
+    background: rgb(255 255 255 / 0.42);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.6);
+  }
+  /* Windows 7: a glassy rounded frame, the one in front darker underneath. */
+  .ind-button.run::before {
+    border-radius: 2px;
+    border: 1px solid rgb(0 0 0 / 0.6);
+    background: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.05));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  }
+  .ind-button.act::before {
+    background: linear-gradient(rgb(255 255 255 / 0.17), rgb(0 0 0 / 0.3));
+  }
+  /* Windows 10: a flat button lit while in front, a line along its bottom. */
+  .ind-line.run::before {
+    border-bottom: 2px solid color-mix(in srgb, var(--fg) 60%, transparent);
+  }
+  .ind-line.act::before {
+    background: color-mix(in srgb, var(--fg) 20%, transparent);
+    border-bottom-color: var(--accent);
+  }
   .dot {
     position: absolute;
     left: 50%;
@@ -456,10 +534,12 @@
     border-radius: 2px;
   }
   .w7 .ticons,
+  .w8 .ticons,
   .w10 .ticons {
     gap: 4px;
   }
   .w7 .ticons > i,
+  .w8 .ticons > i,
   .w10 .ticons > i {
     width: 7px;
     height: 7px;
@@ -523,6 +603,22 @@
     gap: 0;
   }
   .w10 .tpanel i {
+    margin: 3px;
+    border-radius: 0;
+  }
+  /* Windows 8.1's: square, a frame in the bar's colour round a darker field, on the bar. */
+  .w8 .tpanel {
+    bottom: 14px;
+    padding: 0;
+    border-radius: 0;
+    border: 3px solid var(--tint);
+    background: linear-gradient(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.3)), var(--tint);
+    background-clip: padding-box;
+  }
+  .w8 .tpanel b {
+    gap: 0;
+  }
+  .w8 .tpanel i {
     margin: 3px;
     border-radius: 0;
   }

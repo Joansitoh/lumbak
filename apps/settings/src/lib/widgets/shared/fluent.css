@@ -121,3 +121,51 @@
   background: var(--accent, #4f9dff);
   transform: translateY(-50%);
 }
+
+/* Windows 8.1's flat look (the dock's `Panel.flat`: notifyStyle "win8"; the settings page sets
+   data-flyout="flat"): square, a 2 px accent frame (Pop.svelte), outlined Metro controls, the
+   picked row in the accent, the slider's thumb a white bar (PopSlider.svelte). The 2 px frame
+   takes 1 px of the padding, so the content box stays where it was (7 px from the edge). */
+[data-flyout="flat"] .pop {
+  --fl-px: 5px;
+  --fl-py: 4px;
+  --fl-edge: var(--accent, #4f9dff);
+  --fl-line: rgb(255 255 255 / 0.18);
+  --fl-fill: transparent;
+  --fl-fill-hover: rgb(255 255 255 / 0.13);
+  --fl-fill-press: rgb(255 255 255 / 0.3);
+  --fl-stroke: rgb(255 255 255 / 0.8);
+  --fl-track: rgb(255 255 255 / 0.25);
+  --fl-knob: #fff;
+}
+[data-flyout="flat"] .fl-foot {
+  border-radius: 0;
+}
+[data-flyout="flat"] .fl-btn {
+  border-width: 2px;
+  border-radius: 0;
+}
+[data-flyout="flat"] .fl-switch {
+  border-width: 2px;
+  border-radius: 0;
+}
+[data-flyout="flat"] .fl-switch:not(.on) {
+  background: transparent;
+}
+[data-flyout="flat"] .fl-switch::after {
+  top: 2px;
+  left: 2px;
+  border-radius: 0;
+}
+[data-flyout="flat"] .fl-switch.on::after {
+  left: 22px;
+}
+[data-flyout="flat"] .fl-row {
+  border-radius: 0;
+}
+[data-flyout="flat"] .fl-row.on {
+  background: color-mix(in srgb, var(--accent, #4f9dff) 70%, transparent);
+}
+[data-flyout="flat"] .fl-row.on::before {
+  display: none;
+}

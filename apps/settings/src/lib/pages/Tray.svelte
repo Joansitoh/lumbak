@@ -12,7 +12,7 @@
   import { cfg, closeView, focus, ms, nav, navigate } from "./state.svelte";
   import { slide } from "svelte/transition";
 
-  const STYLES = ["modern", "win7", "win10"] as const;
+  const STYLES = ["modern", "win7", "win8", "win10"] as const;
   const px = (v: number) => (v === 0 ? t("app.tray.iconSize.auto") : `${v} px`);
   const cols = (v: number) => (v === 0 ? t("app.tray.cols.auto") : String(v));
 
@@ -90,8 +90,8 @@
     <Row label={t("app.tray.cols")}>
       <Slider bind:value={cfg.trayCols} min={0} max={8} format={cols} />
     </Row>
-    <!-- Windows 7's buttons and Windows 10's flat boxes have their own hover. -->
-    {#if cfg.trayStyle !== "win10" && cfg.indicator !== "line" && cfg.hoverStyle !== "button"}
+    <!-- Windows 7's buttons and the flat boxes of Windows 8.1 and 10 have their own hover. -->
+    {#if cfg.trayStyle !== "win10" && cfg.trayStyle !== "win8" && cfg.indicator !== "line" && cfg.hoverStyle !== "button"}
       <div transition:slide={{ duration: ms(200) }}>
         <Row label={t("app.tray.hover")}>
           <Segmented
@@ -187,6 +187,24 @@
   }
   .win10 em {
     background: #101010;
+  }
+  /* Windows 8.1's: square and flat; the panel in the bar's colour, a darker field in its frame. */
+  .win8 b {
+    bottom: 9px;
+    gap: 0;
+    padding: 1px;
+    border-radius: 0;
+    background: #2c476b;
+    border: 3px solid #3b5f8f;
+    outline: 1px solid #00000066;
+  }
+  .win8 i {
+    margin: 3px;
+    border-radius: 0;
+    background: #fff;
+  }
+  .win8 em {
+    background: #3b5f8f;
   }
   .note {
     margin: 0;

@@ -10,7 +10,6 @@
   type Menu = Settings["startMenu"];
   const NATIVES: Menu[] = ["classic", "win8", "win10"];
   const OWN: Menu[] = ["windows", "grid", "full"];
-  const SOON = ["win8"]; // not implemented yet
   let picker: HTMLInputElement;
 
   async function pick() {
@@ -27,7 +26,7 @@
   {#snippet menus(list: readonly Menu[])}
     <div class="cards">
       {#each list as m}
-        <Card on={cfg.startMenu === m} name={t(`app.start.menu.${m}`)} disabled={SOON.includes(m)} onclick={() => (cfg.startMenu = m)}>
+        <Card on={cfg.startMenu === m} name={t(`app.start.menu.${m}`)} onclick={() => (cfg.startMenu = m)}>
           <span class="sp {m}">
             {#if m === "classic"}
               <b><span class="l"><u></u><u></u><u></u></span><span class="r"><em></em><s></s></span></b>
@@ -43,7 +42,6 @@
           </span>
           {#snippet tags()}
             {#if m === "windows"}<span class="tag">{t("app.start.menu.system")}</span>{/if}
-            {#if SOON.includes(m)}<span class="tag">{t("app.start.menu.soon")}</span>{/if}
           {/snippet}
         </Card>
       {/each}
@@ -54,9 +52,9 @@
   {@render menus(NATIVES)}
   <p class="sub">{t("app.start.menu.lumbak")}</p>
   {@render menus(OWN)}
-  <p class="lead">{t(cfg.startMenu === "windows" ? "app.start.menu.hintWindows" : cfg.startMenu === "classic" ? "app.start.menu.hintClassic" : "app.start.menu.hint")}</p>
+  <p class="lead">{t(cfg.startMenu === "windows" ? "app.start.menu.hintWindows" : cfg.startMenu === "classic" ? "app.start.menu.hintClassic" : cfg.startMenu === "win8" ? "app.start.menu.hintWin8" : "app.start.menu.hint")}</p>
   <!-- Only the menus that have a most used list (the full one is all apps). -->
-  {#if ["classic", "win10", "grid"].includes(cfg.startMenu)}
+  {#if ["classic", "win10", "grid", "win8"].includes(cfg.startMenu)}
     <Row label={t("app.start.frequent")}>
       <Switch bind:checked={cfg.startFrequent} />
     </Row>
@@ -226,7 +224,7 @@
     padding: 6px 10px;
     border: 0;
     border-radius: 0;
-    background: #6b3fa0;
+    background: color-mix(in srgb, var(--accent) 40%, #000);
     backdrop-filter: none;
   }
   .sp.win8 strong {
@@ -239,11 +237,10 @@
     width: 12px;
     height: 12px;
     border-radius: 0;
-    background: #2d9cdb;
+    background: var(--accent);
   }
   .sp.win8 i.w {
     width: 25px;
-    background: #e0702b;
   }
   .sp.win10 b {
     flex-wrap: nowrap;

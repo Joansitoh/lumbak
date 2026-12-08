@@ -49,6 +49,7 @@
         { value: "dots", label: t("app.dock.indicator.dots") },
         { value: "button", label: t("app.dock.indicator.button"), disabled: cfg.magnify, why: t("app.dock.indicator.hint") },
         { value: "line", label: t("app.dock.indicator.line"), disabled: cfg.magnify, why: t("app.dock.indicator.hint") },
+        { value: "flat", label: t("app.dock.indicator.flat"), disabled: cfg.magnify, why: t("app.dock.indicator.hint") },
       ]}
     />
   </Row>

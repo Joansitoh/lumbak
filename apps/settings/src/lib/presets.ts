@@ -16,6 +16,11 @@ const solo = { spread: false, splitStart: false, splitTray: false } satisfies Pa
 const modern = { hoverLabel: true, hoverStyle: "slide", indicator: "dots", showDesktop: false, trayStyle: "modern" } satisfies Patch;
 const aero = { hoverLabel: false, hoverStyle: "button", indicator: "button", showDesktop: true, trayStyle: "win7", previews: true, previewDelay: 400 } satisfies Patch;
 
+// Windows 8.1's taskbar buttons: a flat box on open apps (no Aero glow), the button lit when pointed at,
+// no hover labels (it shows thumbnails instead), "show desktop" invisible (a click zone only).
+// 8.1: taskbar §4.1-4.3, §5, §12, §13.2.
+const metro = { hoverLabel: false, hoverStyle: "button", indicator: "flat", showDesktop: true, trayStyle: "win8", previews: true, previewDelay: 400 } satisfies Patch;
+
 const flat = { position: "bottom", floating: false, fullWidth: true, ...solo, magnify: false, iconSize: 24, radius: 0, startSeparator: false } satisfies Patch;
 
 export const TEMPLATES: Template[] = [
@@ -27,6 +32,19 @@ export const TEMPLATES: Template[] = [
     set: { ...flat, ...aero, iconSize: 26, align: "left", startIcon: "orb", startMenu: "classic", style: "custom", glass: { ...STYLES.frosted.glass, tint: "#4a6a8f", tintAlpha: 0.45 } },
     // Time over the date, centred, plain weight.
     clock: { show: "both", dateStyle: "numeric", weekday: false, layout: "stack", align: "center", weight: "normal", scale: 1, highlight: true },
+  },
+  {
+    id: "win81",
+    native: true,
+    // 8.1: its flat box on open apps (`indicator: "flat"`) and its own Start screen tell it from 7 (button) and 10 (line);
+    // the others are centred. Tray style and Start icon stay free to tweak without deselecting it.
+    match: { align: "left", floating: false, indicator: "flat", startMenu: "win8" },
+    // 8.1: a 40 px bar = 32 px icons (30 visible) + 4 px above and below, in 60 px boxes 2 px apart (taskbar §13.2); flat,
+    // square (radius 0), and the accent tinted at ~61% over the wallpaper with no blur, no sheen and no top glow (taskbar §2.2);
+    // the Start button is the flat white logo (taskbar §3).
+    set: { ...flat, ...metro, iconSize: 32, align: "left", startIcon: "win8", startMenu: "win8", style: "custom", glass: { ...STYLES.clear.glass, tint: "#4617b4", tintAlpha: 0.61, blur: 0, sat: 1, glow: 0, edge: 0 } },
+    // 8.1: two lines, white, centred on each other (taskbar §8.1): the time over the short numeric date, at 12 px (scale 1.1).
+    clock: { show: "both", dateStyle: "numeric", weekday: false, layout: "stack", align: "center", weight: "normal", scale: 1.1 },
   },
   {
     id: "win10",
@@ -88,6 +106,15 @@ type Theme = { id: string; native?: boolean; base: string; set: Patch; clock?: P
 
 export const THEMES: Theme[] = [
   { id: "win7", native: true, base: "win7", set: { accent: "#3a8ee6", notifyPanel: "lumbak", notifyStyle: "win7", notifyBannerStyle: "win7" } },
+  {
+    id: "win81",
+    native: true,
+    base: "win81",
+    // 8.1: accent #4617B4, the default colour of its Start screen (design §4.4, §13). Its clock flyout (calendar and analogue
+    // clock) rises from the bar over the clock, with no Action Center (flyouts §13.2). The toasts' corner (top right in 8.1)
+    // and `notifyBanners` stay the user's, as in every template (applyTheme). Menus stay opaque (`panelOpacity` default 1).
+    set: { accent: "#4617b4", notifyPanel: "lumbak", notifyStyle: "win8", notifyBannerStyle: "win8", notifySide: "right", notifyFrom: "bar" },
+  },
   {
     id: "win10",
     native: true,

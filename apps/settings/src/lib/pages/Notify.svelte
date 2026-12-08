@@ -8,31 +8,32 @@
   import Icon from "./Icon.svelte";
   import { slide } from "svelte/transition";
   import Card from "./Card.svelte";
+  import Charms from "./Charms.svelte";
   import MetricList from "$lib/widgets/system/MetricList.svelte";
   import { cfg, ms } from "./state.svelte";
 
   const PANELS = ["windows", "lumbak"] as const;
-  // The panel: Windows' own, or lumbak's in its own look, Windows 7's or Windows 10's (`notifyStyle`).
-  const LOOKS = ["windows", "win7", "win10", "lumbak"] as const; // Windows' own first, its older looks, then lumbak's
+  // The panel: Windows' own, or lumbak's in its own look, Windows 7's, 8.1's or Windows 10's (`notifyStyle`).
+  const LOOKS = ["windows", "win7", "win8", "win10", "lumbak"] as const; // Windows' own first, its older looks, then lumbak's
   type Look = (typeof LOOKS)[number];
   const look = $derived<Look>(cfg.notifyPanel === "windows" ? "windows" : cfg.notifyStyle === "modern" ? "lumbak" : cfg.notifyStyle);
   function setLook(v: Look) {
     cfg.notifyPanel = v === "windows" ? "windows" : "lumbak";
     if (v !== "windows") cfg.notifyStyle = v === "lumbak" ? "modern" : v;
   }
-  const hint = { windows: "app.notify.panel.hintWindows", lumbak: "app.notify.panel.hintLumbak", win7: "app.notify.panel.hintWin7", win10: "app.notify.panel.hintWin10" } as const;
-  // The banners: Windows' own, or lumbak's in its own look or Windows 7's balloons (`notifyBannerStyle`).
-  const BANNERS = ["windows", "win7", "lumbak"] as const;
+  const hint = { windows: "app.notify.panel.hintWindows", lumbak: "app.notify.panel.hintLumbak", win7: "app.notify.panel.hintWin7", win8: "app.notify.panel.hintWin8", win10: "app.notify.panel.hintWin10" } as const;
+  // The banners: Windows' own, or lumbak's in its own look, Windows 7's balloons or Windows 8.1's toasts (`notifyBannerStyle`).
+  const BANNERS = ["windows", "win7", "win8", "lumbak"] as const;
   type BLook = (typeof BANNERS)[number];
-  const blook = $derived<BLook>(cfg.notifyBanners === "windows" ? "windows" : cfg.notifyBannerStyle === "win7" ? "win7" : "lumbak");
+  const blook = $derived<BLook>(cfg.notifyBanners === "windows" ? "windows" : cfg.notifyBannerStyle === "modern" ? "lumbak" : cfg.notifyBannerStyle);
   function setBLook(v: BLook) {
     cfg.notifyBanners = v === "windows" ? "windows" : "lumbak";
-    if (v !== "windows") cfg.notifyBannerStyle = v === "win7" ? "win7" : "modern";
+    if (v !== "windows") cfg.notifyBannerStyle = v === "lumbak" ? "modern" : v;
   }
   // Windows 10's quick actions (the dock's popups/notify.rs `ACTIONS`): the first four show, the
   // rest behind "Expand".
   const ACTIONS = ["network", "focus", "settings", "project", "connect", "bluetooth", "vpn", "location", "airplane", "hotspot", "snip"] as const;
-  const bhint = { windows: "app.notify.banners.hintWindows", lumbak: "app.notify.banners.hintLumbak", win7: "app.notify.banners.hintWin7" } as const;
+  const bhint = { windows: "app.notify.banners.hintWindows", lumbak: "app.notify.banners.hintLumbak", win7: "app.notify.banners.hintWin7", win8: "app.notify.banners.hintWin8" } as const;
   const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
 
   // The notification sound: Windows' own sounds that suit a notification, the user's uploads.
@@ -96,8 +97,8 @@
     {#each LOOKS as p}
       <Card on={look === p} name={t(`app.notify.panel.${p}`)} onclick={() => setLook(p)}>
         <span class="np {p}" class:left={(p === "lumbak" || p === "win10") && cfg.notifySide === "left"}>
-          {#if p !== "win7"}<b><u></u><i></i><i></i></b>{/if}
-          {#if p === "windows" || p === "win7" || cfg.notifyCalendar}<b class="cal"><em></em></b>{/if}
+          {#if p !== "win7" && p !== "win8"}<b><u></u><i></i><i></i></b>{/if}
+          {#if p === "windows" || p === "win7" || p === "win8" || cfg.notifyCalendar}<b class="cal"><em></em></b>{/if}
         </span>
         {#snippet tags()}
           {#if p === "windows"}<span class="tag">{t("app.start.menu.system")}</span>{/if}
@@ -106,7 +107,7 @@
     {/each}
   </div>
   <p class="lead">{t(hint[look])}</p>
-  <!-- Windows 7's flyout is the calendar, over the clock: nothing to choose. -->
+  <!-- Windows 7's and 8.1's flyout is the calendar, over the clock: nothing to choose. -->
   {#if look === "lumbak" || look === "win10"}
     <div transition:slide={{ duration: ms(200) }}>
       <Row label={t("app.notify.side")}>
@@ -159,7 +160,7 @@
     {/each}
   </div>
   <p class="lead">{t(bhint[blook])}</p>
-  <!-- Windows 7's balloons come up over the tray. -->
+  <!-- Windows 7's balloons come up over the tray, Windows 8.1's toasts in the top right corner. -->
   {#if blook === "lumbak"}
     <div transition:slide={{ duration: ms(200) }}>
       <Row label={t("app.notify.corner")}>
@@ -180,6 +181,8 @@
   </Row>
   <input bind:this={soundPicker} type="file" accept=".wav,audio/wav" hidden onchange={upload} />
 </Group>
+
+<Charms />
 
 <style>
   .sound {
@@ -298,6 +301,22 @@
   .np.win7 em {
     background: #3399ff;
   }
+  /* Windows 8.1's clock flyout: flat, white, framed in the accent, its date line in the accent. */
+  .np.win8 .cal {
+    width: 46px;
+    height: 30px;
+    border: 2px solid var(--accent);
+    border-radius: 0;
+    background: linear-gradient(#fff 0 calc(100% - 7px), #d7d7d7 0 calc(100% - 6px), #f0f0f0 0);
+  }
+  .np.win8 em {
+    width: 6px;
+    height: 6px;
+    border-radius: 0;
+    background: transparent;
+    border: 1px solid var(--accent);
+    box-sizing: border-box;
+  }
   .np.lumbak i {
     background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
@@ -376,6 +395,38 @@
   }
   .nb.win7 i {
     background: rgb(0 0 0 / 0.25);
+  }
+  /* Windows 8.1's toast: flat, the accent as its body, a 2 px frame of the body mixed with 18 %
+     white, the app's tile at the left; always the top right. */
+  .nb.win8 {
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+  .nb.win8 b {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    width: 52px;
+    height: 16px;
+    padding: 0;
+    border: 2px solid color-mix(in srgb, var(--accent) 82%, white);
+    border-radius: 0;
+    background: var(--accent);
+  }
+  .nb.win8 b::before {
+    content: "";
+    align-self: stretch;
+    width: 11px;
+    background: rgb(0 0 0 / 0.15);
+  }
+  .nb.win8 u {
+    width: 14px;
+    height: 3px;
+    border-radius: 0;
+    background: var(--on-accent, #fff);
+  }
+  .nb.win8 i {
+    display: none;
   }
   .nb.lumbak i {
     background: color-mix(in srgb, var(--accent) 35%, transparent);
