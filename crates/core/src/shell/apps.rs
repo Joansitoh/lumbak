@@ -53,10 +53,16 @@ pub struct Snapshot {
 /// Same rules the real taskbar uses to decide a window gets a button.
 pub fn is_app_window(h: HWND) -> bool {
     unsafe {
-        if !IsWindowVisible(h).as_bool() || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+        if !IsWindowVisible(h).as_bool() {
             return false;
         }
         let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+        // An owned window (dialogs, tool palettes) has no button of its own... unless it asks for one
+        // with WS_EX_APPWINDOW: Delphi apps (MobaXterm) own their main form by a hidden TApplication
+        // window and mark the form like that, and the real taskbar lists it.
+        if ex & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+            return false;
+        }
         // Never list the dock itself (the only no-activate window we own); Settings does get an icon.
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
