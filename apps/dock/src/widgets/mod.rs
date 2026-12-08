@@ -499,6 +499,7 @@ impl Registry {
             if !c.show || !(c.hover == "panel" || on_click(name, &c)) || !has_panel(name) || s.taken_out(name).is_some() {
                 continue;
             }
+            let click = on_click(name, &c); // before `c.opts` moves into the instance
             let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.opts };
             let prev = old.iter_mut().find(|e| e.as_ref().is_some_and(|e| e.id == inst.id)).and_then(Option::take);
             let fresh = prev.is_none();
@@ -507,7 +508,6 @@ impl Registry {
             if fresh {
                 w.seen(false);
             }
-            let click = on_click(name, &c);
             self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, click, sys: Some(name), warned: false, w });
         }
     }
