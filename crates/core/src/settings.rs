@@ -269,6 +269,14 @@ pub struct Settings {
     /// The charms bar (Windows 8.1's side bar of Search, Start, Devices and Settings, dock
     /// popups/charms.rs): off by default; on, Win+C opens it. Nothing listens for Win+C while off.
     pub charms: bool,
+    /// lumbak's on-screen indicator (dock popups/osd.rs), a pill over the bar like Windows 11's
+    /// volume one. The volume keys are lumbak's (Windows' own indicator no longer shows) and show it...
+    pub osd_volume: bool,
+    /// ...the microphone muted or unmuted, from anywhere...
+    pub osd_mic: bool,
+    /// ...and Wi-Fi, Bluetooth, Keep awake, dark mode or the desktop icons turned on or off from
+    /// the bar (its tray icons' clicks, its menu).
+    pub osd_toggles: bool,
     /// Which charms it shows, in Windows' order (popups/charms.rs `CHARMS` ids); none: it never opens.
     pub charms_items: Vec<String>,
     /// How opaque menus and panels are (0.8–1: there's no blur behind them).
@@ -337,6 +345,9 @@ impl Default for Settings {
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),
             charms: false,
+            osd_volume: true,
+            osd_mic: true,
+            osd_toggles: true,
             charms_items: ["search", "start", "devices", "settings"].map(String::from).to_vec(),
             panel_opacity: 1.0,
             lang: "auto".into(),

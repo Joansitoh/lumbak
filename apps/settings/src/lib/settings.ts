@@ -89,6 +89,9 @@ export type Settings = {
   notifySound: string;
   /** The charms bar (Windows 8.1's side bar): Win+C opens it. */
   charms: boolean;
+  osdVolume: boolean; // the volume keys show lumbak's indicator over the bar (Windows' no longer shows)
+  osdMic: boolean; // ...the microphone muted or unmuted
+  osdToggles: boolean; // ...Wi-Fi, Bluetooth, Keep awake, dark mode, desktop icons turned on or off from the bar
   /** Which charms it shows, in Windows' order (the dock's popups/charms.rs `CHARMS` ids). */
   charmsItems: string[];
   /** How opaque menus and panels are (0.8–1: there's no blur behind them). */
@@ -206,6 +209,9 @@ export const DEFAULTS: Settings = {
   notifyCorner: "bottom-right",
   notifySound: "",
   charms: false,
+  osdVolume: true,
+  osdMic: true,
+  osdToggles: true,
   charmsItems: ["search", "start", "devices", "settings"],
   panelOpacity: 1,
   lang: "auto",

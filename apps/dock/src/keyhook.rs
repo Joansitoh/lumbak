@@ -11,9 +11,15 @@
 //! the combo is replaced the same way as a tap's, so Windows' Start doesn't open for a Win whose
 //! partner key it never saw. With only the charms on (no lumbak Start style) a lone Win tap passes
 //! untouched: Windows' Start works as always.
-// Safety / AV note: installed only while a lumbak Start style is selected or the charms bar is on,
-// removed otherwise. It reads vkCode and flags, keeps a few booleans, stores and logs no keys.
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+//!
+//! The volume keys (`osdVolume`, popups/osd.rs): while that option is on, Mute / Volume down / Volume
+//! up are swallowed (down, its repeats and up) and counted; the loop changes the volume itself and
+//! shows lumbak's indicator (`take_volume`). Windows never sees them, so its own indicator doesn't
+//! show on top of ours.
+// Safety / AV note: installed only while a lumbak Start style is selected, the charms bar is on or
+// lumbak takes the volume keys, removed otherwise. It reads vkCode and flags, keeps a few booleans
+// and counters, stores and logs no keys.
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LWIN, VK_RWIN};
@@ -36,8 +42,19 @@ static C_HELD: AtomicBool = AtomicBool::new(false);
 static CHARMED: AtomicBool = AtomicBool::new(false);
 /// Win+C was pressed: the loop toggles the charms bar (`take_charms`).
 static CHARMS_ASKED: AtomicBool = AtomicBool::new(false);
+/// lumbak takes the volume keys (`osdVolume`).
+static VOL_ON: AtomicBool = AtomicBool::new(false);
+/// Volume up presses minus volume down ones (repeats included) since the loop last looked.
+static VOL_STEPS: AtomicI32 = AtomicI32::new(0);
+/// Mute presses (not repeats) since then.
+static VOL_MUTES: AtomicU32 = AtomicU32::new(0);
+/// The mute key is down (its auto-repeats aren't presses).
+static MUTE_HELD: AtomicBool = AtomicBool::new(false);
 
 const VK_C: u32 = 0x43;
+const VK_VOLUME_MUTE: u32 = 0xAD;
+const VK_VOLUME_DOWN: u32 = 0xAE;
+const VK_VOLUME_UP: u32 = 0xAF;
 
 fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     let mut f = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
@@ -49,6 +66,24 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 
 unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
+    // The volume keys: ours, whole (down, repeats, up), while lumbak takes them. Injected ones too:
+    // a keyboard's own software (a volume knob) often sends them that way, and lumbak sends none.
+    if code >= 0 && (VK_VOLUME_MUTE..=VK_VOLUME_UP).contains(&k.vkCode) && VOL_ON.load(Ordering::Relaxed) {
+        if k.flags.0 & LLKHF_UP.0 != 0 {
+            if k.vkCode == VK_VOLUME_MUTE {
+                MUTE_HELD.store(false, Ordering::Relaxed);
+            }
+        } else {
+            match k.vkCode {
+                VK_VOLUME_UP => _ = VOL_STEPS.fetch_add(1, Ordering::Release),
+                VK_VOLUME_DOWN => _ = VOL_STEPS.fetch_sub(1, Ordering::Release),
+                _ if !MUTE_HELD.swap(true, Ordering::Relaxed) => _ = VOL_MUTES.fetch_add(1, Ordering::Release),
+                _ => {}
+            }
+            _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+        }
+        return LRESULT(1);
+    }
     if code >= 0 && k.flags.0 & LLKHF_INJECTED.0 == 0 {
         let up = k.flags.0 & LLKHF_UP.0 != 0;
         let win = k.vkCode == VK_LWIN.0 as u32 || k.vkCode == VK_RWIN.0 as u32;
@@ -118,9 +153,15 @@ pub fn set_charms(on: bool) {
     sync();
 }
 
-/// Install the hook while either feature needs it, remove it otherwise.
+/// lumbak takes (`on`) the volume keys, or Windows does. Idempotent; UI thread only.
+pub fn set_volume_keys(on: bool) {
+    VOL_ON.store(on, Ordering::Relaxed);
+    sync();
+}
+
+/// Install the hook while some feature needs it, remove it otherwise.
 fn sync() {
-    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) {
+    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) {
         if HOOK.load(Ordering::Relaxed) == 0 {
             let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
             if let Ok(h) = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0) } {
@@ -135,6 +176,7 @@ fn sync() {
         WIN.store(false, Ordering::Relaxed);
         C_HELD.store(false, Ordering::Relaxed);
         CHARMED.store(false, Ordering::Relaxed);
+        MUTE_HELD.store(false, Ordering::Relaxed);
     }
 }
 
@@ -146,4 +188,11 @@ pub fn take() -> bool {
 /// Win+C was pressed since the last call (only while the charms bar is on).
 pub fn take_charms() -> bool {
     CHARMS_ASKED.swap(false, Ordering::Acquire)
+}
+
+/// The volume keys pressed since the last call: (up minus down presses, mute presses); None when
+/// none was.
+pub fn take_volume() -> Option<(i32, u32)> {
+    let k = (VOL_STEPS.swap(0, Ordering::Acquire), VOL_MUTES.swap(0, Ordering::Acquire));
+    (k != (0, 0)).then_some(k)
 }

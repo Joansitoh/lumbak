@@ -1526,8 +1526,10 @@ impl Tray {
             "wifi" => {
                 std::thread::spawn(|| {
                     unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT radios
-                    if let Some(on) = toggles::wifi_radio() {
-                        _ = toggles::toggle_set(toggles::Toggle::Wifi, !on);
+                    if let Some(on) = toggles::wifi_radio()
+                        && toggles::toggle_set(toggles::Toggle::Wifi, !on).is_ok()
+                    {
+                        crate::popups::osd::post(crate::popups::osd::Note::Toggle(crate::popups::osd::Kind::Wifi, !on));
                     }
                 });
             }
@@ -1538,8 +1540,10 @@ impl Tray {
             "bluetooth" => {
                 std::thread::spawn(|| {
                     unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT radios
-                    if let Some(on) = toggles::bluetooth_radio() {
-                        _ = toggles::toggle_set(toggles::Toggle::Bluetooth, !on);
+                    if let Some(on) = toggles::bluetooth_radio()
+                        && toggles::toggle_set(toggles::Toggle::Bluetooth, !on).is_ok()
+                    {
+                        crate::popups::osd::post(crate::popups::osd::Note::Toggle(crate::popups::osd::Kind::Bluetooth, !on));
                     }
                 });
             }

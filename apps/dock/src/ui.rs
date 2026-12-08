@@ -13,6 +13,7 @@ slint::slint! {
     export { NotifyUi, NoteRow, DayCell, QuickAction } from "../ui/popups/notify.slint";
     export { BannersUi, Banner } from "../ui/popups/banners.slint";
     export { CharmsUi, CharmItem } from "../ui/popups/charms.slint";
+    export { OsdUi } from "../ui/popups/osd.slint";
     export { Panel, Bar } from "../ui/panel.slint";
 }
 

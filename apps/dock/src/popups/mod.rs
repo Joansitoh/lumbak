@@ -1,7 +1,9 @@
-//! Windows that pop over the bar: the context menus and the window previews / peek.
+//! Windows that pop over the bar: the context menus, the window previews / peek, the on-screen
+//! indicator.
 pub mod banners;
 pub mod charms;
 pub mod menu;
 pub mod notify;
+pub mod osd;
 pub mod preview;
 pub mod start;

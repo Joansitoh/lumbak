@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{banners, charms, menu, notify, preview, start};
+use crate::popups::{banners, charms, menu, notify, osd, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -57,6 +57,8 @@ pub struct App {
     banners: banners::Banners,
     /// The charms bar (`charms`, Win+C).
     charms: charms::Charms,
+    /// The on-screen indicator (volume keys, microphone, switches).
+    osd: osd::Osd,
     last: Instant,
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
@@ -88,6 +90,7 @@ impl App {
             notify: Default::default(),
             banners: Default::default(),
             charms: Default::default(),
+            osd: Default::default(),
             last: Instant::now(),
             animating: false,
             rebuild: false,
@@ -103,6 +106,7 @@ impl App {
         app.rebuild_docks();
         crate::keyhook::set(app.settings.start_menu != "windows");
         crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
+        crate::keyhook::set_volume_keys(app.settings.osd_volume);
         app
     }
 
@@ -184,6 +188,8 @@ impl App {
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");
                 crate::keyhook::set_charms(self.settings.charms && !self.settings.charms_items.is_empty());
+                crate::keyhook::set_volume_keys(self.settings.osd_volume);
+                self.osd.settings(&self.settings);
                 if !self.settings.charms {
                     self.charms.close();
                 }
@@ -213,6 +219,8 @@ impl App {
             Event::Sound(n) => {
                 self.tray.sound_changed(&n);
                 self.sync_tray();
+                let at = self.osd_place();
+                self.osd.sound(&n, at, &self.settings); // the microphone muted or unmuted
             }
             Event::Taskband => {
                 if self.apps.set_bands() {
@@ -320,6 +328,7 @@ impl App {
             }
             _ if self.banners.owns(h) => self.banners.msg(m),
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
+            _ if self.osd.owns(h) => self.osd.msg(m),
             _ => {
                 // A press anywhere else on lumbak closes them (the dock never takes the
                 // focus, so the menu wouldn't notice).
@@ -554,6 +563,13 @@ impl App {
         }
     }
 
+    /// Where the on-screen indicator shows: over the bar of the pointer's monitor.
+    fn osd_place(&self) -> Option<osd::Place> {
+        let d = self.dock_at_cursor()?;
+        let bar = (!d.hidden).then(|| d.tray_ctx().bar);
+        Some(osd::Place { mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, bar, top: self.settings.position == Position::Top })
+    }
+
     /// The dock of the pointer's monitor (else the first).
     fn dock_at_cursor(&self) -> Option<&Dock> {
         let mut p = windows::Win32::Foundation::POINT::default();
@@ -612,6 +628,8 @@ impl App {
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
         self.charms.frame();
+        self.osd.frame();
+        hz = hz.max(self.osd.animating().unwrap_or(0));
         self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
         hz = hz.max(self.banners.animating().unwrap_or(0));
         hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0)).max(self.charms.animating().unwrap_or(0));
@@ -635,6 +653,7 @@ impl App {
         };
         until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.banners.next_wake().map(|w| w.saturating_duration_since(now)));
+        until(self.osd.next_wake().map(|w| w.saturating_duration_since(now)));
         // Pending test deadlines.
         for d in [sweep_after, sweep_after.map(|s| s + sweep_secs), quit_after].into_iter().flatten() {
             if d > t {
@@ -686,6 +705,15 @@ pub fn run(mut app: App) {
         }
         if crate::keyhook::take_charms() {
             app.toggle_charms();
+        }
+        // The volume keys (lumbak's while `osdVolume` is on), and what posted the indicator.
+        if let Some((steps, mutes)) = crate::keyhook::take_volume() {
+            let at = app.osd_place();
+            app.osd.keys(steps, mutes, at, &app.settings);
+        }
+        for n in osd::take_posted() {
+            let at = app.osd_place();
+            app.osd.note(n, at, &app.settings);
         }
         app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
         if app.apps.take_icons() {

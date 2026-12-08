@@ -2,6 +2,7 @@
 //! pure functions that build each menu.
 use crate::apps::Apps;
 use crate::lang::tr;
+use crate::popups::osd;
 use crate::tray::System;
 use crate::widgets::{card_key, widget_type};
 use lumbak_core::shell::apps as core;
@@ -235,9 +236,18 @@ impl Cmd {
                     Switch::Mic => (Toggle::Mic, on),
                     Switch::Awake => return false, // the arm above
                 };
-                std::thread::spawn(move || {
-                    if let Err(e) = toggles::toggle_set(t, v) {
-                        eprintln!("{} → {v}: {e}", t.id());
+                // The on-screen indicator says it (the microphone's comes from `Event::Sound`).
+                let kind = match w {
+                    Switch::Dark => Some(osd::Kind::Dark),
+                    Switch::Icons => Some(osd::Kind::Icons),
+                    _ => None,
+                };
+                std::thread::spawn(move || match toggles::toggle_set(t, v) {
+                    Err(e) => eprintln!("{} → {v}: {e}", t.id()),
+                    Ok(()) => {
+                        if let Some(k) = kind {
+                            osd::post(osd::Note::Toggle(k, on));
+                        }
                     }
                 });
             }
