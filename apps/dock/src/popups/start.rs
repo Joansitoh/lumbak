@@ -10,6 +10,10 @@
 //! - "full": the whole monitor but the dock, darkened; search, a big grid, user and power top right.
 //! - "win10" (`Kind::Tiles`): Windows 10's: an icon rail (user, documents, pictures, settings, power),
 //!   the A–Z list under letter headings, and groups of medium tiles (pins, most used) on the right.
+//! - "win8" (`Kind::Win8`): Windows 8.1's Start screen, over the whole monitor but the dock: the
+//!   title and the user on top, groups of tiles in 4 sizes (pins, most used) that scroll sideways
+//!   (the wheel), and under the round arrow the Apps view: every app in columns, by name or most
+//!   used, typing searches it. The tiles' sizes are `DockState::start_tile_sizes`.
 //!
 //! Same life as the context menu (menu.rs): one `Layered` window made on open and dropped on close
 //! (the full one is monitor-sized: nothing of it outlives the close); it takes the focus, so it gets
@@ -33,7 +37,7 @@ use lumbak_core::shell::apps as core;
 use lumbak_core::shell::startdata::{self, Node, Prog};
 use std::rc::Rc;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
@@ -209,6 +213,100 @@ fn tile_cells(tg: &TileGeo, pins: &[Prog], freq: &[Prog], pinned: &str, used: &s
     (tiles, heads)
 }
 
+/* Windows 8.1 (`Kind::Win8`), at 100 % (docs/win81-research/startscreen): a small tile is 70, a
+medium 150 (2 × 2 smalls), a wide 310 × 150, a large 310 × 310, 10 apart: so a grid "unit" is 80.
+The first column starts at x = 120 and the first row at y = 185; groups 70 apart; rows 160 a step. */
+const W8_UNIT: f32 = 80.0;
+const W8_GAP: f32 = 10.0;
+const W8_LEFT: f32 = 120.0;
+const W8_TOP: f32 = 185.0;
+/// Between a group's last unit and the next group's first: 70 visible, less the gap a unit has.
+const W8_GROUPS: f32 = 60.0;
+/// A group's title sits this far over its tiles.
+const W8_HEAD: f32 = 40.0;
+/// How far a wheel notch (or Left / Right) scrolls, px.
+const W8_NOTCH: f32 = 240.0;
+/// The Apps view: columns of rows 48 tall, 250 wide, 20 apart, with 30 px icons (Microsoft's "tiny"
+/// list icon); the sort button under the title; the search box top right.
+const W8_APP_W: f32 = 250.0;
+const W8_APP_GAP: f32 = 20.0;
+const W8_APP_H: f32 = 48.0;
+const W8_APP_ICON: f32 = 30.0;
+const W8_SORT_Y: f32 = 124.0; // start.slint draws it there, 190 wide, 30 tall
+const W8_SORT_W: f32 = 190.0;
+const W8_SEARCH_W: f32 = 280.0;
+/// The round arrow (Start ↔ Apps) at the bottom left: 32 across.
+const W8_ARROW: f32 = 32.0;
+/// A tile's logo: on a small one, on the others (the icon's own size caps it).
+const W8_ICON_S: f32 = 32.0;
+const W8_ICON: f32 = 64.0;
+
+/// A tile size's footprint in units: (columns, rows).
+fn w8_span(size: &str) -> (usize, usize) {
+    match size {
+        "small" => (1, 1),
+        "wide" => (4, 2),
+        "large" => (4, 4),
+        _ => (2, 2),
+    }
+}
+
+/// Rows of medium tiles under the header: Microsoft's rule (215 px of margins, 160 a row, 6 at
+/// most), and at least 2 so a large tile always fits. `h`: the window's height, logical px.
+fn w8_rows(h: f32) -> usize {
+    (((h - 215.0) / 160.0).floor().max(2.0) as usize).min(6)
+}
+
+/// Where each tile of a group goes in a grid `rows` units tall: the first free spot, strip by
+/// strip. Returns each tile's (column, row) in units and how many columns the group takes.
+/// `spans`: (columns, rows) of each.
+fn w8_pack(spans: &[(usize, usize)], rows: usize) -> (Vec<(usize, usize)>, usize) {
+    let mut taken: Vec<Vec<bool>> = Vec::new();
+    let free = |taken: &Vec<Vec<bool>>, c: usize, r: usize, w: usize, h: usize| (c..c + w).all(|cc| (r..r + h).all(|rr| !taken.get(cc).is_some_and(|col| col[rr])));
+    let (mut at, mut width) = (Vec::with_capacity(spans.len()), 0usize);
+    for &(w, h) in spans {
+        let h = h.min(rows);
+        // Strips of 2 columns, down them: a small tile takes any unit, row by row (four make a
+        // medium's square); the others sit on even units.
+        let (step, dc) = if (w, h) == (1, 1) { (1, 2) } else { (2, 1) };
+        let (c, r) = (0..).step_by(2).find_map(|c0| (0..=rows - h).step_by(step).find_map(|r| (c0..c0 + dc).find(|&c| free(&taken, c, r, w, h)).map(|c| (c, r)))).unwrap();
+        while taken.len() < c + w {
+            taken.push(vec![false; rows]);
+        }
+        for col in &mut taken[c..c + w] {
+            col[r..r + h].fill(true);
+        }
+        at.push((c, r));
+        width = width.max(c + w);
+    }
+    (at, width)
+}
+
+/// The Start screen's tiles in content coordinates (the view scrolls sideways over them): the pins
+/// at their stored sizes, then the most used apps that aren't pinned (6, medium), each group in
+/// columns of `w8_rows` rows under a title. Returns the tiles, the titles (x, y, label) and where
+/// the last tile ends.
+fn w8_cells(g: &Geo, pins: &[Prog], freq: &[Prog], sizes: &BTreeMap<String, String>, pinned: &str, used: &str) -> (Vec<Tile>, Vec<(f32, f32, String)>, f32) {
+    let rows = w8_rows(g.h) * 2;
+    let rest: Vec<&Prog> = freq.iter().filter(|f| !pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).take(6).collect();
+    let groups: [(&str, Vec<(&Prog, &str)>); 2] = [
+        (pinned, pins.iter().map(|p| (p, startdata::tile_size(sizes, &p.key))).collect()),
+        (used, rest.into_iter().map(|p| (p, "medium")).collect()),
+    ];
+    let (mut x, mut tiles, mut heads) = (W8_LEFT, Vec::new(), Vec::new());
+    for (label, tl) in groups.iter().filter(|(_, tl)| !tl.is_empty()) {
+        let spans: Vec<(usize, usize)> = tl.iter().map(|(_, s)| (w8_span(s).0, w8_span(s).1.min(rows))).collect();
+        let (at, cols) = w8_pack(&spans, rows);
+        heads.push((x, W8_TOP - W8_HEAD, label.to_string()));
+        for (((p, _), &(c, r)), &(w, h)) in tl.iter().zip(&at).zip(&spans) {
+            tiles.push(Tile { x: x + c as f32 * W8_UNIT, y: W8_TOP + r as f32 * W8_UNIT, w: w as f32 * W8_UNIT - W8_GAP, h: h as f32 * W8_UNIT - W8_GAP, key: p.key.clone(), name: p.name.clone() });
+        }
+        x += cols as f32 * W8_UNIT + W8_GROUPS;
+    }
+    let right = if tiles.is_empty() { W8_LEFT } else { x - W8_GROUPS - W8_GAP };
+    (tiles, heads, right)
+}
+
 /* Grid (Windows 11's two columns). A 60 px strip on top (the user over the left column, the
 search over the right one, power at its end); under it the A–Z list on the left and the panel on
 the right: "Pinned", 5 columns of icon-over-name cells, a row of folders at its bottom. */
@@ -300,6 +398,15 @@ enum Kind {
     Grid,
     Full,
     Tiles,
+    /// Windows 8.1's Start screen (and its Apps view).
+    Win8,
+}
+
+/// Windows 8.1's two screens: the tiles, and every app (the round arrow goes between them).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum View {
+    Start,
+    Apps,
 }
 
 /// One layout's geometry. The box sits `pad` into the window, `pad_y` from its top.
@@ -459,6 +566,60 @@ impl Geo {
 }
 
 impl Geo {
+    /// Windows 8.1's, `w` × `h`: the title at x = 120, the user top right (their picture 40 square,
+    /// 46 from the edge, `name_w` of name beside it), the round arrow at the bottom left, the Apps
+    /// view's search box top right and its columns from y = 185: as many rows as fit (3 at least).
+    fn win8(w: f32, h: f32, name_w: f32) -> Geo {
+        Geo {
+            kind: Kind::Win8,
+            pad: 0.0,
+            pad_y: 0.0,
+            w,
+            h,
+            search: [w - W8_LEFT - W8_SEARCH_W, 62.0, W8_SEARCH_W],
+            list_x: W8_LEFT,
+            list_y: W8_TOP,
+            cols: 1,
+            rows: (((h - W8_TOP - 40.0) / W8_APP_H).floor().max(3.0)) as usize,
+            cell_w: W8_APP_W,
+            cell_h: W8_APP_H,
+            icon: W8_APP_ICON,
+            // The arrow: start.slint draws it at `power-x`, `power-y`.
+            power_x: W8_LEFT,
+            power_y: h - W8_ARROW - 2.0,
+            shut_w: 0.0,
+            user: [w - 86.0, 60.0, name_w],
+            label: [0.0; 3],
+        }
+    }
+
+    /// Windows 8.1's controls under box point (x, y): the arrow, the user (Start view), the sort
+    /// button (Apps view, when `sort` says it is there).
+    fn w8_ctl(&self, apps: bool, sort: bool, x: f32, y: f32) -> Option<Hot> {
+        let inside = |x0: f32, y0: f32, w: f32, h: f32| x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
+        if inside(self.power_x, self.power_y, W8_ARROW, W8_ARROW) {
+            return Some(Hot::Apps);
+        }
+        if !apps && inside(self.user[0] - 10.0 - self.user[2], self.user[1], 50.0 + self.user[2], 40.0) {
+            return Some(Hot::User);
+        }
+        (apps && sort && inside(W8_LEFT, W8_SORT_Y, W8_SORT_W, 30.0)).then_some(Hot::Sort)
+    }
+
+    /// The Apps view's app under box point (x, y) when it is scrolled `sx`: its index, column by
+    /// column (`rows` to a column). Not checked against how many apps there are.
+    fn w8_app_at(&self, sx: f32, x: f32, y: f32) -> Option<usize> {
+        let (cx, cy) = (x + sx - W8_LEFT, y - self.list_y);
+        if cx < 0.0 || cy < 0.0 {
+            return None;
+        }
+        let pitch = W8_APP_W + W8_APP_GAP;
+        let (col, row) = ((cx / pitch) as usize, (cy / self.cell_h) as usize);
+        (cx - col as f32 * pitch < W8_APP_W && row < self.rows).then(|| col * self.rows + row)
+    }
+}
+
+impl Geo {
     /// Windows 10's rail: the user, documents, pictures, settings, power (opens its flyout).
     fn rail_hit(&self, x: f32, y: f32) -> Option<Hot> {
         if !(0.0..T_RAIL).contains(&x) {
@@ -577,17 +738,23 @@ enum Hot {
     /// Windows 10: a rail launcher (`RAIL`), a pinned tile.
     Rail(usize),
     Tile(usize),
+    /// Windows 8.1: the round arrow (Start ↔ Apps), the Apps view's sort button.
+    Apps,
+    Sort,
 }
 
 /// The layout, where its window goes and its size (physical px). Classic: over the dock's bar
 /// (`bar`), its box's left edge on the Start tile's (`tile_x`); grid: there too,
-/// centred on the monitor; both inside it. Full: the whole monitor but the bar's side of it.
+/// centred on the monitor; both inside it. Full and Windows 8.1's: the whole monitor but the bar's
+/// side of it.
 fn layout(kind: Kind, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_w: f32) -> (Geo, POINT, SIZE) {
     let px = |v: f32| (v * k).round() as i32;
-    if kind == Kind::Full {
+    if matches!(kind, Kind::Full | Kind::Win8) {
         let (top, bottom) = if up { (mon.top, bar.top) } else { (bar.bottom, mon.bottom) };
         let size = SIZE { cx: mon.right - mon.left, cy: (bottom - top).max(1) };
-        return (Geo::full(size.cx as f32 / k, size.cy as f32 / k, name_w), POINT { x: mon.left, y: top }, size);
+        let (w, h) = (size.cx as f32 / k, size.cy as f32 / k);
+        let g = if kind == Kind::Win8 { Geo::win8(w, h, name_w) } else { Geo::full(w, h, name_w) };
+        return (g, POINT { x: mon.left, y: top }, size);
     }
     let g = match kind {
         Kind::Grid => Geo::GRID,
@@ -743,6 +910,14 @@ struct Open {
     /// Rows added faded out, to fade in after the next frame; since when rows are fading out.
     reveal: Vec<String>,
     purge: Option<Instant>,
+    /// Windows 8.1: the screen shown; how far it is scrolled sideways as drawn and where that is
+    /// gliding to (px, content coordinates); the furthest it can go; whether the Apps view offers
+    /// the sort button (it needs the most used list).
+    view: View,
+    sx: f32,
+    sx_to: f32,
+    max_sx: f32,
+    sortable: bool,
 }
 
 #[derive(Default)]
@@ -762,6 +937,10 @@ pub struct Start {
     closed: Option<Instant>,
     /// The last closed window, hidden, for the next open (`park`).
     spare: Option<(StartUi, Layered)>,
+    /// Windows 8.1's: the pinned tiles' sizes (state.json), the Apps view sorted by use (kept
+    /// between opens).
+    sizes: BTreeMap<String, String>,
+    by_use: bool,
 }
 
 struct Data {
@@ -771,6 +950,7 @@ struct Data {
     tree: Option<Vec<Node>>,
     pic: Option<(u32, u32, Vec<u8>)>,
     name: String,
+    sizes: BTreeMap<String, String>,
 }
 
 /// The worker's last reads, for the next open: the Apps folder while `stamp`
@@ -780,6 +960,8 @@ struct Cache {
     used: Option<u64>,
     all: Vec<(String, String)>,
     freq: Vec<Prog>,
+    /// How many most used programs `freq` holds (Windows 8.1's Apps view sorts by them: more).
+    n: usize,
 }
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
@@ -814,6 +996,7 @@ impl Start {
             "grid" => Kind::Grid,
             "full" => Kind::Full,
             "win10" => Kind::Tiles,
+            "win8" => Kind::Win8,
             _ => Kind::Classic,
         };
         let pic_px = (48.0 * at.scale).round();
@@ -821,6 +1004,8 @@ impl Start {
         if !frequent {
             self.freq.clear(); // not even until the worker's data arrives
         }
+        // Windows 8.1's Apps view sorts by use: it wants more of them than a menu's list.
+        let want = if kind == Kind::Win8 { 30 } else { 10 };
         std::thread::spawn(move || {
             // Only what changed since the last open is read again (startdata's stamps, a few ms):
             // the Apps folder and the Start Menu trees (~250 ms together) almost never have.
@@ -828,14 +1013,14 @@ impl Start {
             let (stamp, used) = (startdata::apps_stamp(), startdata::used_stamp());
             let (mut c, fresh) = match cache.take() {
                 Some(c) if c.stamp == stamp => (c, false),
-                _ => (Cache { stamp, used: None, all: core::all_apps(), freq: Vec::new() }, true),
+                _ => (Cache { stamp, used: None, all: core::all_apps(), freq: Vec::new(), n: 0 }, true),
             };
             let tree = fresh.then(|| startdata::programs_tree(&c.all));
-            if frequent && (c.used != Some(used) || fresh) {
-                (c.freq, c.used) = (startdata::frequent(10, &c.all), Some(used));
+            if frequent && (c.used != Some(used) || fresh || c.n != want) {
+                (c.freq, c.used, c.n) = (startdata::frequent(want, &c.all), Some(used), want);
             }
             let freq = if frequent { c.freq.clone() } else { Vec::new() };
-            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name() };
+            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes() };
             let list = fresh.then(|| c.all.clone());
             *cache = Some(c);
             drop(cache);
@@ -862,7 +1047,9 @@ impl Start {
         let t = crate::lang::tr(es);
         ui.set_hint(if kind == Kind::Classic { t("Search programs and files", "Buscar programas y archivos") } else { t("Type to search", "Escribe para buscar") }.into());
         let user = core::user_name();
-        let name_w = crate::widgets::text_w(&user, 14.0, 600).ceil().min(260.0);
+        // Windows 8.1 writes the name big and light (start.slint); the others 14 px semibold.
+        let (name_px, name_wt) = if kind == Kind::Win8 { (20.0, 300) } else { (14.0, 600) };
+        let name_w = crate::widgets::text_w(&user, name_px, name_wt).ceil().min(260.0);
         ui.set_user(user.into());
         // Hibernate only while it's on (powercfg /h): one quick powrprof call.
         let nsub = SUB.len() - !startdata::can_hibernate() as usize;
@@ -937,12 +1124,20 @@ impl Start {
         ui.set_label_x(g.label[0]);
         ui.set_label_y(g.label[1]);
         ui.set_label_w(g.label[2]);
+        // Windows 8.1: the Start screen first, not scrolled, nothing pressed; (a kept window shows
+        // what the last open left in these).
+        ui.set_view(0);
+        ui.set_scroll(0.0);
+        ui.set_tile_down(-1);
+        ui.set_arrow_lit(false);
+        ui.set_bar_w(0.0);
+        ui.set_more_label("".into());
         layer.place(pos, size, k);
         layer.solid(); // a kept window last faded out letting clicks through
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent });
         self.face();
         self.filter(apps);
         // Drawn before it shows: a kept window must not flash what it showed last time.
@@ -971,7 +1166,7 @@ impl Start {
     /// Hide a closed window and keep it for the next open, back at its starting point. The full
     /// one is dropped: its monitor-sized DIB is too much memory to keep for a rare open.
     fn park(&mut self, o: Open) {
-        if o.g.kind == Kind::Full {
+        if matches!(o.g.kind, Kind::Full | Kind::Win8) {
             return;
         }
         o.layer.show(false);
@@ -987,6 +1182,7 @@ impl Start {
     pub fn reload_pins(&mut self, apps: &mut Apps) {
         let all: Vec<(String, String)> = self.apps.iter().map(|(n, k, _)| (n.clone(), k.clone())).collect();
         self.pins = startdata::start_pins(&all);
+        self.sizes = startdata::tile_sizes();
         self.relist();
         self.rows(apps);
     }
@@ -1046,10 +1242,13 @@ impl Start {
                 }
                 o.picked = matches!(o.hot, Some(Hot::Row(_)));
             }
-            Msg::Leave => (o.hot, o.picked) = (None, false),
+            Msg::Leave => {
+                (o.hot, o.picked) = (None, false);
+                o.ui.set_tile_down(-1);
+            }
             // The transparent margin lets clicks through (and that deactivates us): only the box is
             // ours. The full one is all box: a press on nothing in it closes it.
-            Msg::Down(_, wx, wy) => {
+            Msg::Down(btn, wx, wy) => {
                 // Our context menu has the activation and this window never takes it on a click:
                 // take it, so the menu sees it lost it and closes.
                 if o.ctx {
@@ -1057,12 +1256,20 @@ impl Start {
                 }
                 let (x, y) = (wx as f32 / o.scale - g.pad, wy as f32 / o.scale - g.pad_y);
                 close = (!(x >= 0.0 && x < g.w && y >= 0.0 && y < g.h) && o.hot_at(wx, wy) != Some(Hot::User)) || (g.kind == Kind::Full && o.hot_at(wx, wy).is_none() && !g.in_search(x, y));
+                // Windows 8.1: a pressed tile shrinks a little until the button is let go.
+                if g.kind == Kind::Win8 && btn == Button::Left {
+                    if let Some(Hot::Tile(i)) = o.hot_at(wx, wy) {
+                        o.ui.set_tile_down(i as i32);
+                    }
+                }
             }
             Msg::Up(Button::Left, x, y) => {
+                o.ui.set_tile_down(-1);
                 go = o.hot_at(x, y);
                 o.sub &= go.is_some(); // a click on nothing closes the power submenu
             }
             Msg::Up(Button::Right, x, y) => {
+                o.ui.set_tile_down(-1);
                 if let Some(Hot::Row(i)) = o.hot_at(x, y) {
                     o.sel = i;
                     ctx = if o.listing() {
@@ -1076,6 +1283,10 @@ impl Start {
                     o.ctx = ctx.is_some();
                 }
             }
+            // Windows 8.1 scrolls sideways (up is left); `frame` glides `sx` to it.
+            Msg::Wheel(d, ..) if g.kind == Kind::Win8 => {
+                o.sx_to = (o.sx_to - d as f32 / 120.0 * W8_NOTCH).clamp(0.0, o.max_sx);
+            }
             Msg::Wheel(d, ..) => {
                 // The lists: 3 rows a notch; the full one's grid: 1.
                 // ponytail: no remainder kept, so touchpad deltas under a notch / 3 don't scroll.
@@ -1083,6 +1294,50 @@ impl Start {
                 let max = o.total().div_ceil(g.cols).saturating_sub(g.rows) as i32;
                 o.top = ((o.top / g.cols) as i32 - d * step / 120).clamp(0, max) as usize * g.cols;
                 moved = true;
+            }
+            // Windows 8.1: Left / Right scroll the tiles or walk the apps, Down / Up go between the
+            // two screens (and walk the apps), Esc steps back: the search, the Apps view, then it
+            // closes. The search field gets what it gets in the other menus.
+            Msg::Key(key) if g.kind == Kind::Win8 => {
+                let is = |v: VIRTUAL_KEY| key == v.0 as u32;
+                let held = |v: VIRTUAL_KEY| unsafe { GetKeyState(v.0 as i32) < 0 };
+                let (ctrl, shift) = (held(VK_CONTROL), held(VK_SHIFT));
+                let sideways = is(VK_LEFT) || is(VK_RIGHT);
+                let to_field = [VK_BACK, VK_DELETE, VK_HOME, VK_END, VK_SHIFT, VK_CONTROL].iter().any(|&v| is(v)) || (ctrl && (0x41..=0x5a).contains(&key)) || (sideways && (ctrl || shift || !o.q.is_empty()));
+                let in_apps = o.view == View::Apps;
+                let n = o.total();
+                if to_field {
+                    o.layer.key(key, true);
+                } else if is(VK_ESCAPE) {
+                    if !o.q.is_empty() {
+                        o.q.clear();
+                        o.ui.set_query("".into());
+                        refilter = true;
+                    } else if in_apps {
+                        o.view = View::Start;
+                        refilter = true;
+                    } else {
+                        close = true;
+                    }
+                } else if is(VK_RETURN) {
+                    if in_apps && o.sel < n {
+                        go = Some(Hot::Row(o.sel));
+                    }
+                } else if is(VK_DOWN) && !in_apps {
+                    o.view = View::Apps;
+                    refilter = true;
+                } else if is(VK_UP) && in_apps && o.sel == 0 && o.q.is_empty() {
+                    o.view = View::Start;
+                    refilter = true;
+                } else if in_apps && n > 0 && (is(VK_DOWN) || is(VK_UP) || sideways) {
+                    let by = if sideways { g.rows } else { 1 };
+                    o.sel = if is(VK_DOWN) || is(VK_RIGHT) { (o.sel + by).min(n - 1) } else { o.sel.saturating_sub(by) };
+                    o.picked = true;
+                    o.reveal_app();
+                    moved = true;
+                } else if sideways {
+                    o.sx_to = (o.sx_to + if is(VK_RIGHT) { W8_NOTCH } else { -W8_NOTCH }).clamp(0.0, o.max_sx);
+                }
             }
             Msg::Key(key) => {
                 let is = |v: VIRTUAL_KEY| key == v.0 as u32;
@@ -1178,6 +1433,22 @@ impl Start {
                 (go, refilter) = (None, true);
             }
             Some(Hot::Arrow) => (go, o.sub) = (None, !o.sub),
+            // Windows 8.1's round arrow: Start to Apps and back (back drops the search too); the
+            // sort button: by name / most used.
+            Some(Hot::Apps) => {
+                if o.view == View::Apps {
+                    o.view = View::Start;
+                    o.q.clear();
+                    o.ui.set_query("".into());
+                } else {
+                    o.view = View::Apps;
+                }
+                (go, refilter) = (None, true);
+            }
+            Some(Hot::Sort) => {
+                self.by_use = !self.by_use;
+                (go, refilter) = (None, true);
+            }
             _ => {}
         }
         let (launch, power) = match go {
@@ -1227,10 +1498,22 @@ impl Start {
     /// Re-run the search (typing, a fresh list): matches by name, the ones starting with it first,
     /// back to the top.
     fn filter(&mut self, apps: &mut Apps) {
+        let by_use = self.by_use;
         let Some(o) = &mut self.open else { return };
         let q = fold(&o.q);
         o.hits = (0..self.apps.len()).filter(|&i| self.apps[i].2.contains(&q)).collect();
         o.hits.sort_by_key(|&i| !self.apps[i].2.starts_with(&q)); // stable: A–Z within each
+        if o.g.kind == Kind::Win8 {
+            // Typing goes to the Apps view; its list is every app, by name or the most used first
+            // (then the rest A–Z), and it starts from its left edge.
+            if !o.q.is_empty() {
+                o.view = View::Apps;
+            } else if by_use && o.sortable {
+                let rank = |i: usize| self.freq.iter().position(|f| fold(&f.name) == self.apps[i].2).unwrap_or(usize::MAX);
+                o.hits.sort_by_cached_key(|&i| rank(i));
+            }
+            (o.sx, o.sx_to) = (0.0, 0.0);
+        }
         o.regeo();
         (o.top, o.pos, o.sel) = (0, 0.0, o.head());
         self.relist();
@@ -1261,7 +1544,12 @@ impl Start {
     /// The user's picture (or their initial); classic: and name in its right column.
     fn face(&self) {
         let Some(o) = &self.open else { return };
-        let px = ((if o.g.kind == Kind::Classic { 48.0 } else { 30.0 }) * o.scale).round() as u32;
+        let px = ((match o.g.kind {
+            Kind::Classic => 48.0,
+            Kind::Win8 => 40.0,
+            _ => 30.0,
+        }) * o.scale)
+            .round() as u32;
         let pic = self.pic.as_ref().filter(|(w, h, p)| *w > 0 && *h > 0 && p.len() >= (w * h * 4) as usize);
         o.ui.set_pic(pic.map_or_else(Image::default, |(w, h, p)| Image::from_rgba8(resample::resize(p, *w, *h, px, px))));
         let name = if self.name.is_empty() { core::user_name() } else { self.name.clone() };
@@ -1284,6 +1572,9 @@ impl Start {
     fn rows(&mut self, apps: &mut Apps) {
         let Some(o) = &mut self.open else { return };
         let g = o.g;
+        if g.kind == Kind::Win8 {
+            return self.win8_view(apps);
+        }
         let px = (g.icon * o.scale).round() as u32;
         let n = o.total();
         let (es, listing) = (o.es, o.listing());
@@ -1357,6 +1648,81 @@ impl Start {
         o.sync(apps);
     }
 
+    /// Windows 8.1: draw the screen shown, scrolled `sx`. The Start screen: the tiles in content
+    /// coordinates (start.slint scrolls them; `keep` glides one that moves or changes size), their
+    /// logos, the scrollbar. Apps: the columns on screen, their x already scrolled.
+    fn win8_view(&mut self, apps: &mut Apps) {
+        let Some(o) = &mut self.open else { return };
+        let (g, sc) = (o.g, o.scale);
+        let t = crate::lang::tr(o.es);
+        let n = o.total();
+        if o.ui.get_query().as_str() != o.q {
+            o.ui.set_query(o.q.as_str().into()); // the arrow / Esc: the field follows
+        }
+        let start = o.view == View::Start;
+        o.ui.set_view(o.view as i32);
+        o.ui.set_heading(if start { t("Start", "Inicio") } else { t("Apps", "Aplicaciones") }.into());
+        let right = if start {
+            let (tiles, heads, right) = w8_cells(&g, &self.pins, &self.freq, &self.sizes, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
+            let cell = |c: &Tile| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), img: Image::default(), gone: false };
+            let cells = tiles.iter().map(|c| (c.key.clone(), cell(c))).collect();
+            let heads = heads.into_iter().map(|(x, y, l)| (l.clone(), StartTile { x, y, label: l.into(), ..Default::default() })).collect();
+            let fading = keep(&o.tile_model, &mut o.tile_keys, &mut o.reveal, cells) | keep(&o.head_model, &mut o.head_keys, &mut o.reveal, heads);
+            if fading && o.purge.is_none() {
+                o.purge = Some(Instant::now());
+            }
+            // Logos: asked for each tile whose own isn't the size its tile wants (they arrive
+            // later: `icons`; a tile that was resized wants another size).
+            for (i, k) in o.tile_keys.iter().enumerate() {
+                let r = o.tile_model.row_data(i).unwrap();
+                let px = ((if r.w < 100.0 { W8_ICON_S } else { W8_ICON }) * sc).round() as u32;
+                if r.img.size().width != px {
+                    let img = resample::square(&apps.icon(k), px);
+                    if img.size().width > 0 {
+                        o.tile_model.set_row_data(i, StartTile { img, ..r });
+                    }
+                }
+            }
+            o.retile();
+            right
+        } else {
+            let pitch = W8_APP_W + W8_APP_GAP;
+            let first = ((o.sx - W8_LEFT) / pitch).floor().max(0.0) as usize * g.rows;
+            let last = n.min(first + ((g.w / pitch).ceil() as usize + 2) * g.rows);
+            o.first = first;
+            let px = (W8_APP_ICON * sc).round() as u32;
+            let list = &self.apps;
+            let v: Vec<StartRow> = (first..last)
+                .filter_map(|i| {
+                    let a = *o.hits.get(i)?;
+                    let (x, y) = (W8_LEFT + (i / g.rows) as f32 * pitch - o.sx, g.list_y + (i % g.rows) as f32 * g.cell_h);
+                    Some(StartRow { x, y, indent: 0.0, label: list[a].0.as_str().into(), img: resample::square(&apps.icon(&list[a].1), px), search: false, folder: false, open: false, sep: false, head: false })
+                })
+                .collect();
+            o.ui.set_rows(ModelRc::new(VecModel::from(v)));
+            o.ui.set_list_top(g.list_y);
+            o.ui.set_list_h(g.rows as f32 * g.cell_h);
+            W8_LEFT + n.div_ceil(g.rows) as f32 * pitch - W8_APP_GAP
+        };
+        // How far it scrolls: to the last column, with the left margin on its right too.
+        o.max_sx = (right + W8_LEFT - g.w).max(0.0);
+        (o.sx_to, o.sx) = (o.sx_to.min(o.max_sx), o.sx.min(o.max_sx));
+        o.ui.set_scroll(o.sx);
+        // The thin scrollbar along the bottom, between the margins.
+        let track = g.w - 2.0 * W8_LEFT;
+        let thumb = if o.max_sx > 0.0 && track > 0.0 { (track * g.w / (o.max_sx + g.w)).max(24.0).min(track) } else { 0.0 };
+        o.ui.set_bar_w(thumb);
+        o.ui.set_bar_x(W8_LEFT + if o.max_sx > 0.0 { (track - thumb) * o.sx / o.max_sx } else { 0.0 });
+        // The sort button's label (Apps view; with the most used list on).
+        let label = match (start, o.sortable, self.by_use) {
+            (false, true, true) => t("by most used", "por más usadas"),
+            (false, true, false) => t("by name", "por nombre"),
+            _ => "",
+        };
+        o.ui.set_more_label(label.into());
+        o.sync(apps);
+    }
+
     /// After Slint's timers ran: fresh data, then draw.
     pub fn frame(&mut self, apps: &mut Apps) {
         // The scroll glides to its row: ~95 % of the way in 130 ms, at any frame rate.
@@ -1364,8 +1730,16 @@ impl Start {
             let target = (o.top / o.g.cols) as f32;
             let dt = o.tick.elapsed().as_secs_f32().min(1.0 / o.hz.max(30) as f32);
             o.tick = Instant::now();
+            // Windows 8.1 scrolls sideways, in px: the same glide, a little slower.
+            let side = o.sx != o.sx_to;
+            if side {
+                o.sx = o.sx_to + (o.sx - o.sx_to) * (-dt / 0.06).exp();
+                if (o.sx - o.sx_to).abs() < 0.5 {
+                    o.sx = o.sx_to;
+                }
+            }
             if o.pos == target {
-                return false;
+                return side;
             }
             o.pos = target + (o.pos - target) * (-dt / 0.045).exp();
             if (o.pos - target).abs() < 0.005 {
@@ -1378,7 +1752,7 @@ impl Start {
         }
         let data = DATA.lock().unwrap().take();
         if let Some(d) = data {
-            (self.pins, self.freq, self.pic, self.name) = (d.pins, d.freq, d.pic, d.name);
+            (self.pins, self.freq, self.pic, self.name, self.sizes) = (d.pins, d.freq, d.pic, d.name, d.sizes);
             if let Some(t) = d.tree {
                 self.tree = t;
             }
@@ -1428,7 +1802,7 @@ impl Start {
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 
@@ -1456,7 +1830,7 @@ impl Open {
 
     /// Nothing typed (all but the full one): the list is `lines`, not search results.
     fn listing(&self) -> bool {
-        self.g.kind != Kind::Full && self.q.is_empty()
+        !matches!(self.g.kind, Kind::Full | Kind::Win8) && self.q.is_empty()
     }
 
     /// Windows 10's letter headings aren't stops: from `sel`, on in that direction (back at an end).
@@ -1489,6 +1863,7 @@ impl Open {
         match () {
             _ if self.listing() => self.lines.len(),
             _ if self.g.kind == Kind::Classic => self.head() + self.hits.len(),
+            _ if self.g.kind == Kind::Win8 => self.hits.len(), // every app, or the matches: no "search files" cell
             _ => self.hits.len() + !self.q.is_empty() as usize,
         }
     }
@@ -1507,6 +1882,9 @@ impl Open {
     /// What's under window point (x, y) (physical px), list cells as absolute indexes.
     fn hot_at(&self, x: i32, y: i32) -> Option<Hot> {
         let (x, y) = (x as f32 / self.scale - self.g.pad, y as f32 / self.scale - self.g.pad_y);
+        if self.g.kind == Kind::Win8 {
+            return self.w8_hot(x, y);
+        }
         let sub = if matches!(self.g.kind, Kind::Tiles | Kind::Grid) { self.g.tsub_hit(x, y) } else { self.g.sub_hit(x, y, self.nsub) };
         if let Some(k) = sub.filter(|_| self.sub) {
             return Some(Hot::Sub(k));
@@ -1526,6 +1904,33 @@ impl Open {
             Hot::Clear => (!self.q.is_empty()).then_some(Hot::Clear),
             h => Some(h),
         }
+    }
+
+    /// Windows 8.1: what's under box point (x, y): a control, an app (Apps view, scrolled `sx`),
+    /// a tile (Start screen; the tiles are in content coordinates).
+    fn w8_hot(&self, x: f32, y: f32) -> Option<Hot> {
+        let in_apps = self.view == View::Apps;
+        if let Some(h) = self.g.w8_ctl(in_apps, self.sortable, x, y) {
+            return Some(h);
+        }
+        if in_apps {
+            return self.g.w8_app_at(self.sx, x, y).filter(|&i| i < self.total()).map(Hot::Row);
+        }
+        let cx = x + self.sx;
+        self.tiles.iter().position(|t| cx >= t.x && cx < t.x + t.w && y >= t.y && y < t.y + t.h).map(Hot::Tile)
+    }
+
+    /// Windows 8.1's Apps view: scroll just enough to bring the picked app's column into view.
+    fn reveal_app(&mut self) {
+        let pitch = W8_APP_W + W8_APP_GAP;
+        let x0 = (self.sel / self.g.rows) as f32 * pitch; // from the first column's left edge
+        let shown = self.g.w - 2.0 * W8_LEFT;
+        if x0 < self.sx_to {
+            self.sx_to = x0;
+        } else if x0 + W8_APP_W > self.sx_to + shown {
+            self.sx_to = x0 + W8_APP_W - shown;
+        }
+        self.sx_to = self.sx_to.clamp(0.0, self.max_sx);
     }
 
     fn sync(&self, apps: &mut Apps) {
@@ -1571,6 +1976,14 @@ impl Open {
         };
         self.ui.set_power_lit(n(pw));
         self.ui.set_power_label(pw.map_or("", |k| if self.es { POWER[k].1 } else { POWER[k].0 }).into());
+        // Windows 8.1: the arrow and the sort button light up; the picked app (Apps view) is lit
+        // once the pointer or the keys reached it.
+        if self.g.kind == Kind::Win8 {
+            self.ui.set_arrow_lit(self.hot == Some(Hot::Apps));
+            self.ui.set_more_lit(self.hot == Some(Hot::Sort));
+            let lit = (self.view == View::Apps && self.picked && self.sel < self.total()).then(|| self.sel.checked_sub(self.first)).flatten();
+            self.ui.set_lit(n(lit));
+        }
     }
 }
 
@@ -1700,6 +2113,62 @@ mod tests {
         assert_eq!(h.iter().map(|(y, l)| (*y, l.as_str())).collect::<Vec<_>>(), [(14.0, "Pinned"), (50.0 + 2.0 * 104.0 + 4.0, "Used")]);
         assert!(tile_cells(&T_GEO, &[], &[], "a", "b").0.is_empty());
         assert!(t.iter().all(|c| c.y + T_TILE <= T_H));
+    }
+
+    #[test]
+    fn windows81_screen() {
+        let p = |n: &str| Prog { name: n.into(), key: format!("k:{n}") };
+        // Rows of medium tiles: Microsoft's rule, 6 at most, 2 at least.
+        assert_eq!((w8_rows(768.0), w8_rows(1032.0), w8_rows(2000.0), w8_rows(300.0)), (3, 5, 6, 2));
+        // Sizes in units; unknown ones are medium.
+        assert_eq!((w8_span("small"), w8_span("medium"), w8_span("wide"), w8_span("large"), w8_span("huge")), ((1, 1), (2, 2), (4, 2), (4, 4), (2, 2)));
+        // Four smalls make a medium's square; mediums go down their column, then the next one.
+        assert_eq!(w8_pack(&[(1, 1); 4], 6), (vec![(0, 0), (1, 0), (0, 1), (1, 1)], 2));
+        assert_eq!(w8_pack(&[(2, 2); 4], 6), (vec![(0, 0), (0, 2), (0, 4), (2, 0)], 4));
+        // A wide one first: the smalls under it, the medium under them.
+        assert_eq!(w8_pack(&[(4, 2), (1, 1), (1, 1), (2, 2)], 6), (vec![(0, 0), (0, 2), (1, 2), (0, 4)], 4));
+        // A large one needs 4 rows; the next one goes beside it; with 4 rows (2 mediums) it still fits.
+        assert_eq!(w8_pack(&[(4, 4), (4, 4)], 6), (vec![(0, 0), (4, 0)], 8));
+        assert_eq!(w8_pack(&[(4, 4)], 4), (vec![(0, 0)], 4));
+        assert_eq!(w8_pack(&[(4, 4), (2, 2)], 4).0, vec![(0, 0), (4, 0)]);
+        assert_eq!(w8_pack(&[], 6), (Vec::new(), 0));
+        // The screen: 1366 × 768 minus nothing here.
+        let g = Geo::win8(1366.0, 768.0, 80.0);
+        let sizes: BTreeMap<String, String> = [("k:a", "wide"), ("k:b", "small"), ("k:c", "small")].map(|(k, v)| (k.to_string(), v.to_string())).into_iter().collect();
+        let (t, h, right) = w8_cells(&g, &[p("a"), p("b"), p("c"), p("d")], &[p("B"), p("x")], &sizes, "Pinned", "Used");
+        let cells = t.iter().map(|c| (c.name.as_str(), c.x, c.y, c.w, c.h)).collect::<Vec<_>>();
+        // x = 120, first row 185; a wide 310 × 150; smalls 70 square, 80 apart; a medium 150 square;
+        // the second group 70 past the first's 310 (120 + 4 × 80 + 60 - 10 = 490 + 10).
+        assert_eq!(cells, [("a", 120.0, 185.0, 310.0, 150.0), ("b", 120.0, 345.0, 70.0, 70.0), ("c", 200.0, 345.0, 70.0, 70.0), ("d", 120.0, 505.0, 150.0, 150.0), ("x", 500.0, 185.0, 150.0, 150.0)]);
+        assert_eq!(h.iter().map(|(x, y, l)| (*x, *y, l.as_str())).collect::<Vec<_>>(), [(120.0, 145.0, "Pinned"), (500.0, 145.0, "Used")]);
+        assert_eq!(right, 650.0);
+        // Nothing pinned nor used: no tiles, no titles; the content ends at its left margin.
+        let (t, h, right) = w8_cells(&g, &[], &[], &BTreeMap::new(), "a", "b");
+        assert!(t.is_empty() && h.is_empty() && right == W8_LEFT);
+        // A tile stays on the screen's rows: under a 6-unit grid the lowest ends above the arrow.
+        assert!(cells.iter().all(|c| c.2 + c.4 <= g.h - 2.0 * W8_ARROW));
+        // Controls: the user top right (Start only), the round arrow bottom left, the sort button (Apps only).
+        assert_eq!(g.w8_ctl(false, false, g.user[0] + 5.0, 70.0), Some(Hot::User));
+        assert_eq!(g.w8_ctl(true, true, g.user[0] + 5.0, 70.0), None);
+        assert_eq!(g.w8_ctl(false, false, W8_LEFT + 5.0, g.power_y + 5.0), Some(Hot::Apps));
+        assert_eq!(g.w8_ctl(true, true, 130.0, W8_SORT_Y + 5.0), Some(Hot::Sort));
+        assert_eq!((g.w8_ctl(true, false, 130.0, W8_SORT_Y + 5.0), g.w8_ctl(false, true, 130.0, W8_SORT_Y + 5.0)), (None, None));
+        assert!(g.power_y + W8_ARROW <= g.h && g.power_y > W8_TOP + 3.0 * 160.0 - W8_GAP);
+        // Apps: columns of `rows` apps, 250 wide, 20 apart; scrolling moves them under the pointer.
+        assert_eq!(g.rows, 11);
+        assert_eq!(g.w8_app_at(0.0, 130.0, W8_TOP + 1.0), Some(0));
+        assert_eq!(g.w8_app_at(0.0, 130.0 + 245.0, W8_TOP + 1.0), None); // between two columns
+        assert_eq!(g.w8_app_at(0.0, 400.0, W8_TOP + 2.0 * W8_APP_H + 1.0), Some(11 + 2));
+        assert_eq!(g.w8_app_at(270.0, 130.0, W8_TOP + 2.0 * W8_APP_H + 1.0), Some(11 + 2));
+        assert_eq!((g.w8_app_at(0.0, 100.0, W8_TOP + 1.0), g.w8_app_at(0.0, 130.0, 100.0), g.w8_app_at(0.0, 130.0, W8_TOP + 11.0 * W8_APP_H + 1.0)), (None, None, None));
+        assert!(g.search[0] + g.search[2] <= g.w - W8_LEFT && g.user[0] + 40.0 <= g.w);
+        // Over the whole monitor but the bar, like the full one.
+        let mon = RECT { left: 0, top: 0, right: 1000, bottom: 800 };
+        let bar = RECT { left: 0, top: 740, right: 1000, bottom: 790 };
+        let (g, pos, size) = layout(Kind::Win8, 300, bar, true, mon, 1.0, 80.0);
+        assert_eq!((g.kind, pos.x, pos.y, size.cx, size.cy, g.w, g.h), (Kind::Win8, 0, 0, 1000, 740, 1000.0, 740.0));
+        let top = RECT { left: 0, top: 10, right: 1000, bottom: 60 };
+        assert_eq!(layout(Kind::Win8, 300, top, false, mon, 2.0, 80.0).1.y, 60);
     }
 
     #[test]

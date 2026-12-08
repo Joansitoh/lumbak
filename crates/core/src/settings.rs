@@ -188,15 +188,17 @@ pub struct Settings {
     /// Without the magnifier, what marks the hovered tile: "slide" (a soft backdrop gliding
     /// between tiles) | "button" (that tile lights up as a Windows 7 taskbar button).
     pub hover_style: String,
-    /// Open apps: "dots" (one per window under the icon) | "button" (a Windows 7 button frame).
+    /// Open apps: "dots" (one per window under the icon) | "button" (a Windows 7 button frame) |
+    /// "line" (Windows 10's flat button with a line under it) | "flat" (Windows 8.1's flat tinted box).
     pub indicator: String,
     /// A "show desktop" strip at the screen's right end of the bar.
     pub show_desktop: bool,
     /// App tile menu: "End task" / "Properties" rows.
     pub menu_end_task: bool,
     pub menu_properties: bool,
-    /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel) | "win10"
-    /// (Windows 10's: flat, its overflow panel on the bar).
+    /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel) | "win8"
+    /// (Windows 8.1's: flat hover, a triangle arrow, its overflow panel in the bar's colour) |
+    /// "win10" (Windows 10's: flat, its overflow panel on the bar).
     pub tray_style: String,
     /// Tray icons' size in px (bar and menu), 0: the style's own.
     pub tray_icon_size: f32,
@@ -226,8 +228,9 @@ pub struct Settings {
     pub start_image: String,
     /// "auto" (dock text color), "accent" or a hex color; SVG icons only.
     pub start_color: String,
-    /// What the Start button opens: "windows" (Windows' Start) | "classic" | "grid" | "full"
-    /// (lumbak's own menus).
+    /// What the Start button opens: "windows" (Windows' Start) | "classic" (Windows 7's) | "grid"
+    /// | "full" | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen); all but the first
+    /// are lumbak's own menus (popups/start.rs).
     pub start_menu: String,
     /// What a click on the clock or the notifications bell opens: "windows" (Windows' calendar and
     /// notification center) | "lumbak" (lumbak's own panel, popups/notify.rs).
@@ -239,11 +242,13 @@ pub struct Settings {
     /// lumbak's panel comes in "bar" (from the bar) | "edge" (from the screen's side).
     pub notify_from: String,
     /// lumbak's panel's look: "modern" (floating cards) | "win7" (Windows 7's clock flyout: the
-    /// calendar only, in its white glass-framed look; the bell opens Windows' center) | "win10"
-    /// (Windows 10's Action Center: against the screen's edge, the room's whole height, square).
+    /// calendar only, in its white glass-framed look; the bell opens Windows' center) | "win8"
+    /// (Windows 8.1's clock flyout: the calendar only, flat; menus and hover panels take 8.1's flat
+    /// look too, dock ui.rs `flat`) | "win10" (Windows 10's Action Center: against the screen's
+    /// edge, the room's whole height, square).
     pub notify_style: String,
     /// lumbak's banners' look: "modern" (cards in `notifyCorner`) | "win7" (Windows 7's balloons
-    /// over the tray).
+    /// over the tray) | "win8" (Windows 8.1's flat toast, 385 x 90, always the top right).
     pub notify_banner_style: String,
     /// Windows 10's quick actions in its panel, in order (dock popups/notify.rs `ACTIONS` ids).
     pub notify_actions: Vec<String>,
@@ -256,6 +261,11 @@ pub struct Settings {
     /// The notification sound (Windows' own, set while lumbak runs): "" Windows' choice (left
     /// alone), "none", or a .wav file (environment variables allowed).
     pub notify_sound: String,
+    /// The charms bar (Windows 8.1's side bar of Search, Start, Devices and Settings, dock
+    /// popups/charms.rs): off by default; on, Win+C opens it. Nothing listens for Win+C while off.
+    pub charms: bool,
+    /// Which charms it shows, in Windows' order (popups/charms.rs `CHARMS` ids); none: it never opens.
+    pub charms_items: Vec<String>,
     /// How opaque menus and panels are (0.8–1: there's no blur behind them).
     pub panel_opacity: f32,
     /// "auto" (follows Windows) | "en" | "es".
@@ -319,6 +329,8 @@ impl Default for Settings {
             notify_banners: "windows".into(),
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),
+            charms: false,
+            charms_items: ["search", "start", "devices", "settings"].map(String::from).to_vec(),
             panel_opacity: 1.0,
             lang: "auto".into(),
             updates: "all".into(),
@@ -670,6 +682,10 @@ pub struct DockState {
     pub chevron_at: i32,
     /// lumbak's Start menu pins, by app key (shell::startdata).
     pub start_pins: Vec<String>,
+    /// The Windows 8.1 Start screen's tile sizes, by pin key: "small" | "wide" | "large" ("medium",
+    /// the default, isn't stored). `start_pins` stays the list and its order; a file without this
+    /// field (every one from before it) loads empty: every pin medium, as ever.
+    pub start_tile_sizes: BTreeMap<String, String>,
     /// Apps whose Windows banners lumbak turned off (`notifyBanners: "lumbak"`): given back when
     /// it stops (notifications::show_banners).
     pub banners_off: Vec<String>,
@@ -680,7 +696,7 @@ pub struct DockState {
 
 impl Default for DockState {
     fn default() -> Self {
-        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None }
+        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), start_tile_sizes: BTreeMap::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None }
     }
 }
 
@@ -712,6 +728,7 @@ impl DockState {
             *v = dedup(std::mem::take(v), canonical_app);
         }
         self.start_pins = dedup(std::mem::take(&mut self.start_pins), canonical_app);
+        self.start_tile_sizes = std::mem::take(&mut self.start_tile_sizes).into_iter().map(|(k, v)| (canonical_app(&k), v)).collect();
         self.tray_pins = dedup(std::mem::take(&mut self.tray_pins), icon);
         self.tray_order = dedup(std::mem::take(&mut self.tray_order), icon);
         self
@@ -771,6 +788,18 @@ mod tests {
         assert_eq!(dedup(vec!["A".into(), "b".into(), "a".into()], |s| s.to_string()), ["A", "b"]);
         let s = DockState { tray_pins: vec![r"C:\x\app.exe:3".into(), "7820AE73-23E3-4229-82C1-E41CB67D5B9C".into()], ..Default::default() }.canonical();
         assert_eq!(s.tray_pins, [r"C:\x\app.exe:3", "7820AE73-23E3-4229-82C1-E41CB67D5B9C"]);
+    }
+    #[test]
+    fn start_tile_sizes_migrate_to_nothing() {
+        // A state.json from before the Windows 8.1 Start screen: the pins stay, no sizes.
+        let old: DockState = serde_json::from_str(r#"{"startPins":["a.exe","b.exe"],"chevronAt":2}"#).unwrap();
+        assert_eq!((old.start_pins.len(), old.start_tile_sizes.len(), old.chevron_at), (2, 0, 2));
+        // With sizes: they round-trip under their camelCase name.
+        let s: DockState = serde_json::from_str(r#"{"startPins":["a.exe"],"startTileSizes":{"a.exe":"wide"}}"#).unwrap();
+        assert_eq!(s.start_tile_sizes.get("a.exe").map(String::as_str), Some("wide"));
+        let j = serde_json::to_value(&s).unwrap();
+        assert_eq!(j["startTileSizes"]["a.exe"], "wide");
+        assert_eq!(DockState::default().start_tile_sizes.len(), 0);
     }
     #[test]
     fn loads_like_settings_ts() {

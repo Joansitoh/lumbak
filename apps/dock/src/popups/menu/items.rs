@@ -30,6 +30,13 @@ pub enum Cmd {
     Properties(String),
     /// (app, name): pin / unpin an app with no tile (Start's menu).
     PinApp(String, String),
+    /// Windows 8.1's Start screen: (app, size) the pinned tile takes ("small" | "medium" | "wide" |
+    /// "large"; state.json). Like a pin change, Start stays open and shows it.
+    TileSize(String, &'static str),
+    /// `shell::apps::power`'s action ("signout", "sleep", "restart", "shutdown") or "hibernate".
+    Power(&'static str),
+    /// Show the desktop (Win+D), as the Windows 8.1 quick menu's "Desktop".
+    Desktop,
     /// Run this program file as administrator / show it in Explorer.
     Admin(String),
     Locate(String),
@@ -203,6 +210,10 @@ impl Cmd {
                 apps.toggle_pin_app(a, n);
                 return true;
             }
+            Cmd::TileSize(a, s) => lumbak_core::shell::startdata::set_tile_size(&a, s),
+            Cmd::Power("hibernate") => lumbak_core::shell::startdata::hibernate(),
+            Cmd::Power(a) => core::power(a),
+            Cmd::Desktop => core::toggle_desktop(),
             Cmd::Admin(p) => core::launch_admin(p),
             Cmd::Locate(p) => core::show_in_folder(p),
             Cmd::Uninstall(n) => core::uninstall(n),
@@ -363,6 +374,19 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     m
 }
 
+/// "Resize ▸" for pinned tile `key` (Windows 8.1's Start screen): its four sizes, the current one
+/// ticked. `sizes`: state.json's `start_tile_sizes`.
+fn resize_row(es: bool, key: &str, sizes: &std::collections::BTreeMap<String, String>) -> Item {
+    let t = tr(es);
+    let cur = lumbak_core::shell::startdata::tile_size(sizes, key);
+    let all = [("small", t("Small", "Pequeña")), ("medium", t("Medium", "Mediana")), ("wide", t("Wide", "Ancha")), ("large", t("Large", "Grande"))];
+    Item::Row(Row {
+        sub: all.iter().map(|&(k, name)| row(name, if k == cur { icon::CHECK } else { "" }, Cmd::TileSize(key.into(), k))).collect(),
+        cmd: None,
+        ..entry(t("Resize", "Cambiar tamaño"), icon::WIDTH, Cmd::Start)
+    })
+}
+
 /// The menu of an app row in lumbak's Start menu (`key`: its app key). Programs have a file to
 /// act on; packaged apps only get what needs no path.
 pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps) -> Vec<Item> {
@@ -376,11 +400,17 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
         m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(p.clone())));
     }
     m.push(Item::Sep);
-    m.push(if cfg::load_state().start_pins.iter().any(|k| k == key) {
+    let st = cfg::load_state();
+    let pinned = st.start_pins.iter().any(|k| k == key);
+    m.push(if pinned {
         row(t("Unpin from Start", "Quitar de Inicio"), icon::UNPIN, Cmd::StartPin(key.into(), name.into(), false))
     } else {
         row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(key.into(), name.into(), true))
     });
+    // Windows 8.1's Start screen: a pinned tile has 4 sizes (the order of its own menu).
+    if pinned && cfg::get().start_menu == "win8" {
+        m.push(resize_row(es, key, &st.start_tile_sizes));
+    }
     m.push(if apps.is_pinned(&dock_key) {
         row(t("Unpin from the dock", "Quitar del dock"), icon::UNPIN, Cmd::PinApp(dock_key, name.into()))
     } else {
@@ -450,8 +480,53 @@ pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item
     m
 }
 
-/// The Start tile's menu.
+/// Windows 8.1's quick menu (Win+X, the one a right click on its Start button opens), in 8.1's
+/// own groups and order, every row opening what Windows has: System in Settings (its System
+/// panel is gone), the rest the tools themselves. No Search (typing in Start searches). The
+/// Mobility Center only on a machine with a battery (`mobile`), Hibernate only while it is on.
+pub fn win_x_items(es: bool, mobile: bool, hibernate: bool) -> Vec<Item> {
+    let t = tr(es);
+    let launch = |label: &str, what: &str| row(label, "", Cmd::Launch(what.into()));
+    let mut m = vec![launch(t("Programs and Features", "Programas y características"), "appwiz.cpl")];
+    if mobile {
+        m.push(launch(t("Mobility Center", "Centro de movilidad"), "mblctr.exe"));
+    }
+    m.extend([
+        launch(t("Power Options", "Opciones de energía"), "powercfg.cpl"),
+        launch(t("Event Viewer", "Visor de eventos"), "eventvwr.msc"),
+        launch(t("System", "Sistema"), "ms-settings:about"),
+        launch(t("Device Manager", "Administrador de dispositivos"), "devmgmt.msc"),
+        launch(t("Network Connections", "Conexiones de red"), "ncpa.cpl"),
+        launch(t("Disk Management", "Administración de discos"), "diskmgmt.msc"),
+        launch(t("Computer Management", "Administración de equipos"), "compmgmt.msc"),
+        launch(t("Command Prompt", "Símbolo del sistema"), "cmd.exe"),
+        row(t("Command Prompt (Admin)", "Símbolo del sistema (administrador)"), "", Cmd::Admin("cmd.exe".into())),
+        Item::Sep,
+        launch(t("Task Manager", "Administrador de tareas"), "taskmgr.exe"),
+        launch(t("Control Panel", "Panel de control"), "control.exe"),
+        launch(t("File Explorer", "Explorador de archivos"), "explorer.exe"),
+        launch(t("Run", "Ejecutar"), RUN),
+        Item::Sep,
+    ]);
+    let mut off = vec![
+        row(t("Sign out", "Cerrar sesión"), "", Cmd::Power("signout")),
+        row(t("Sleep", "Suspender"), "", Cmd::Power("sleep")),
+    ];
+    if hibernate {
+        off.push(row(t("Hibernate", "Hibernar"), "", Cmd::Power("hibernate")));
+    }
+    off.push(row(t("Shut down", "Apagar"), "", Cmd::Power("shutdown")));
+    off.push(row(t("Restart", "Reiniciar"), "", Cmd::Power("restart")));
+    m.push(Item::Row(Row { sub: off, cmd: None, ..entry(t("Shut down or sign out", "Apagar o cerrar sesión"), "", Cmd::Start) }));
+    m.push(row(t("Desktop", "Escritorio"), "", Cmd::Desktop));
+    m
+}
+
+/// The Start tile's menu. With Windows 8.1's Start screen, Windows 8.1's quick menu instead.
 pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
+    if s.start_menu == "win8" {
+        return win_x_items(es, lumbak_core::sources::battery::battery().present, lumbak_core::shell::startdata::can_hibernate());
+    }
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
     let mut m = vec![row(t("Open Start", "Abrir Inicio"), icon::WINDOWS, if s.start_menu != "windows" { Cmd::Classic } else { Cmd::Start })];
@@ -579,4 +654,53 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         danger(t("Remove widget", "Quitar widget"), icon::TRASH, Cmd::Set(Edit::Remove(w.id.clone()))),
     ]);
     m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(m: &[Item]) -> Vec<&str> {
+        m.iter()
+            .map(|i| match i {
+                Item::Sep => "-",
+                Item::Header { title, .. } => title,
+                Item::Choices(_) => "(choices)",
+                Item::Row(r) => &r.label,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn windows81_quick_menu_and_tile_sizes() {
+        // Windows 8.1's Win+X: its three groups in its order; Mobility Center and Hibernate only where they exist.
+        let m = win_x_items(false, true, true);
+        assert_eq!(
+            labels(&m),
+            ["Programs and Features", "Mobility Center", "Power Options", "Event Viewer", "System", "Device Manager", "Network Connections", "Disk Management", "Computer Management", "Command Prompt", "Command Prompt (Admin)", "-", "Task Manager", "Control Panel", "File Explorer", "Run", "-", "Shut down or sign out", "Desktop"]
+        );
+        let plain = win_x_items(false, false, false);
+        assert_eq!(plain.len() + 1, m.len());
+        assert!(!labels(&plain).contains(&"Mobility Center"));
+        // Command Prompt (Admin) runs elevated; the power row is a submenu of Windows 8.1's order.
+        assert!(matches!(&m[10], Item::Row(r) if r.cmd == Some(Cmd::Admin("cmd.exe".into()))));
+        let Some(Item::Row(off)) = m.iter().rev().nth(1) else { panic!("no power row") };
+        assert!(off.cmd.is_none());
+        assert_eq!(labels(&off.sub), ["Sign out", "Sleep", "Hibernate", "Shut down", "Restart"]);
+        let Some(Item::Row(off)) = plain.iter().rev().nth(1) else { panic!("no power row") };
+        assert_eq!(labels(&off.sub), ["Sign out", "Sleep", "Shut down", "Restart"]);
+        // The Start tile's menu is that one with the Windows 8.1 Start screen, the usual one otherwise.
+        let w8 = Settings { start_menu: "win8".into(), ..Default::default() };
+        assert!(!labels(&start_items(false, &w8)).contains(&"Open Start"));
+        assert!(labels(&start_items(false, &Settings::default())).contains(&"Open Start"));
+        // Resize: four sizes, the current one ticked (a size nobody stored is medium).
+        let sizes: std::collections::BTreeMap<String, String> = [("a.exe".to_string(), "wide".to_string())].into_iter().collect();
+        let Item::Row(r) = resize_row(false, "A.exe", &sizes) else { panic!("no row") };
+        assert_eq!(labels(&r.sub), ["Small", "Medium", "Wide", "Large"]);
+        let ticks: Vec<bool> = r.sub.iter().map(|i| matches!(i, Item::Row(x) if x.icon == icon::CHECK)).collect();
+        assert_eq!(ticks, [false, false, true, false]);
+        assert!(matches!(&r.sub[3], Item::Row(x) if x.cmd == Some(Cmd::TileSize("A.exe".into(), "large"))));
+        let Item::Row(r) = resize_row(false, "b.exe", &sizes) else { panic!("no row") };
+        assert!(matches!(&r.sub[1], Item::Row(x) if x.icon == icon::CHECK));
+    }
 }

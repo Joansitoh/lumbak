@@ -405,6 +405,41 @@ pub fn set_start_pin(key: &str, _name: &str, on: bool) {
     s.start_pins.retain(|k| k != key);
     if on {
         s.start_pins.push(key.into());
+    } else {
+        // An unpinned tile forgets its size: pinned again, it comes back medium.
+        s.start_tile_sizes.retain(|k, _| !k.eq_ignore_ascii_case(key));
+    }
+    _ = settings::save_state(&s);
+}
+
+/* ---------------- tile sizes (the Windows 8.1 Start screen) ---------------- */
+
+/// The sizes a tile has, as `start_tile_sizes` stores them ("medium" is the default).
+pub const TILE_SIZES: [&str; 4] = ["small", "medium", "wide", "large"];
+
+/// The size stored for pin `key` (keys compare ignoring case, like the pins): "small" | "medium" |
+/// "wide" | "large"; "medium" without one or with a value this version doesn't know.
+pub fn tile_size(sizes: &std::collections::BTreeMap<String, String>, key: &str) -> &'static str {
+    let v = sizes.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.as_str());
+    match v {
+        Some("small") => "small",
+        Some("wide") => "wide",
+        Some("large") => "large",
+        _ => "medium",
+    }
+}
+
+/// The stored sizes (state.json), for Start's worker.
+pub fn tile_sizes() -> std::collections::BTreeMap<String, String> {
+    settings::load_state().start_tile_sizes
+}
+
+/// Give pin `key` this size. "medium" stores nothing (it's what no entry means).
+pub fn set_tile_size(key: &str, size: &str) {
+    let mut s = settings::load_state();
+    s.start_tile_sizes.retain(|k, _| !k.eq_ignore_ascii_case(key));
+    if matches!(size, "small" | "wide" | "large") {
+        s.start_tile_sizes.insert(key.into(), size.into());
     }
     _ = settings::save_state(&s);
 }
@@ -542,6 +577,15 @@ mod tests {
         assert_eq!(target(r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), r"shell:appsfolder\microsoft.windowscalculator_8wekyb3d8bbwe!app");
         assert_eq!(target(r"C:\Nope\Gone.LNK"), r"c:\nope\gone.lnk");
         assert_eq!(target(r"C:\Windows\System32\CMD.exe"), r"c:\windows\system32\cmd.exe");
+    }
+
+    #[test]
+    fn tile_sizes_default_to_medium() {
+        let m: std::collections::BTreeMap<String, String> = [("A.exe", "wide"), ("b.exe", "large"), ("c.exe", "small"), ("d.exe", "huge")].map(|(k, v)| (k.to_string(), v.to_string())).into_iter().collect();
+        assert_eq!((tile_size(&m, "a.EXE"), tile_size(&m, "b.exe"), tile_size(&m, "c.exe")), ("wide", "large", "small"));
+        // Not there, or a size from another version: medium.
+        assert_eq!((tile_size(&m, "d.exe"), tile_size(&m, "none.exe"), tile_size(&Default::default(), "a.exe")), ("medium", "medium", "medium"));
+        assert!(TILE_SIZES.iter().all(|s| *s == "medium" || tile_size(&[("k".to_string(), s.to_string())].into_iter().collect(), "k") == *s));
     }
 
     #[test]
