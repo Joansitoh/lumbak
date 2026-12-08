@@ -55,24 +55,26 @@ component Box inherits Rectangle {
     in property <MenuColors> c;
     in property <int> lit: -1; // highlighted row
     in property <int> choice: -1; // highlighted choice of the focused row
-    border-radius: min(12px, Panel.radius);
+    // Panel.flat (Windows 8.1): square, a small hard shadow to the right and below.
+    border-radius: Panel.flat ? 0px : min(12px, Panel.radius);
     background: c.bg;
     border-width: 1px;
     border-color: c.border;
-    drop-shadow-blur: 12px;
-    drop-shadow-offset-y: 4px;
+    drop-shadow-blur: Panel.flat ? 4px : 12px;
+    drop-shadow-offset-x: Panel.flat ? 2px : 0px;
+    drop-shadow-offset-y: Panel.flat ? 2px : 4px;
     drop-shadow-color: #00000060;
     for r[i] in rows: Rectangle {
         property <bool> hot: i == lit;
         property <color> tint: r.danger ? #ff6b6b : c.fg;
-        x: 6px;
+        x: Panel.flat ? 3px : 6px; // (window.rs `edge`)
         y: r.y;
-        width: parent.width - 12px;
+        width: parent.width - (Panel.flat ? 6px : 12px);
         height: r.h;
         if r.kind == 1: Rectangle {
-            x: 6px;
-            y: 4px;
-            width: parent.width - 12px;
+            x: Panel.flat ? 0px : 6px;
+            y: Panel.flat ? 3px : 4px; // flat: a 7 px block, its line in the middle
+            width: parent.width - (Panel.flat ? 0px : 12px);
             height: 1px;
             background: c.line;
         }
@@ -159,29 +161,32 @@ component Box inherits Rectangle {
             }
         }
         if r.kind == 0: Rectangle {
-            border-radius: 7px;
+            // Flat (Windows 8.1): the row under the pointer a square #d1e2f2 with a #78aee5 border.
+            border-radius: Panel.flat ? 0px : 7px;
+            border-width: Panel.flat && hot ? 1px : 0px;
+            border-color: #78aee5;
             background: !hot ? transparent : r.danger ? #ff5a5f24 : c.hover;
             if r.icon != "": Icon {
-                x: 8.5px;
-                y: 7.5px;
-                width: 17px;
-                height: 17px;
+                x: Panel.flat ? 7px : 8.5px;
+                y: Panel.flat ? 3px : 7.5px;
+                width: Panel.flat ? 16px : 17px;
+                height: Panel.flat ? 16px : 17px;
                 d: r.icon;
                 tint: tint;
             }
             Text {
-                x: 36px;
+                x: Panel.flat ? 32px : 36px;
                 height: 100%;
                 width: parent.width - 46px - (r.check >= 0 ? 36px : 0px) - (r.more ? 24px : 0px);
                 vertical-alignment: center;
                 text: r.label;
                 color: tint;
-                font-size: 13px;
+                font-size: Panel.flat ? 12px : 13px;
                 overflow: elide;
             }
             if r.check >= 0: Rectangle {
                 x: parent.width - 36px;
-                y: 8.5px;
+                y: Panel.flat ? 3.5px : 8.5px;
                 width: 26px;
                 height: 15px;
                 border-radius: 7.5px;
@@ -200,7 +205,7 @@ component Box inherits Rectangle {
             }
             if r.more: Icon {
                 x: parent.width - 24px;
-                y: 9px;
+                y: Panel.flat ? 4px : 9px;
                 width: 14px;
                 height: 14px;
                 d: "M9 5l7 7-7 7";

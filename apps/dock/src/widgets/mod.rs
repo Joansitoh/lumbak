@@ -347,6 +347,9 @@ const OPEN_MS: u64 = 200;
 const CLOSE_MS: u64 = 250;
 /// Popover: space to the bar, margin to the monitor's edges, border + padding around the content.
 const POP_GAP: f32 = 18.0;
+/// The same in the flat look (ui.rs `flat`, Windows 8.1): flyouts sit nearer the bar. A guess:
+/// Windows 8.1's desktop flyouts have no measured gap.
+const POP_GAP_FLAT: f32 = 8.0;
 const POP_EDGE: f32 = 8.0;
 const POP_PAD_X: f32 = 7.0;
 const POP_PAD_Y: f32 = 6.0;
@@ -384,6 +387,8 @@ struct Pop {
     room: Room,
     /// Not drawn yet: show it faded out first, then fade in.
     fresh: bool,
+    /// Space to the bar (`POP_GAP`, or `POP_GAP_FLAT` in the flat look).
+    gap: f32,
 }
 
 #[derive(Default)]
@@ -405,6 +410,8 @@ pub struct Registry {
     lay: Vec<WLay>,
     lay_new: bool,
     accent: Color,
+    /// The flat look (ui.rs `flat`): the popovers' distance to the bar.
+    flat: bool,
     seen: Option<bool>,
     /// The card under the pointer: (dock, slot).
     hover: Option<(HWND, usize)>,
@@ -430,6 +437,7 @@ impl Registry {
     pub fn sync(&mut self, s: &Settings) {
         self.close(); // slots may move
         self.accent = util::accent(s);
+        self.flat = crate::ui::flat(s);
         self.shape = crate::tray::shape(&s.tray_hover) as f32;
         // Kept widgets stay where they were in `list` (and in the model), new ones go last;
         // the settings' order travels as `rank`.
@@ -839,7 +847,8 @@ impl Registry {
         self.acts.borrow_mut().clear(); // a closed popover's leftovers
         let q = self.acts.clone();
         ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
-        let mut p = Pop { slot, ui, layer: Layered::new(win), a, room, fresh: true };
+        let gap = if self.flat { POP_GAP_FLAT } else { POP_GAP };
+        let mut p = Pop { slot, ui, layer: Layered::new(win), a, room, fresh: true, gap };
         p.set(pv, self.ent(slot).kind.clone());
         p.layer.show(true);
         self.pop = Some(p);
@@ -874,7 +883,7 @@ impl Pop {
         let edge = (POP_EDGE * k).round() as i32;
         let work = work_area(a.mon);
         let x = ((a.card.left + a.card.right) / 2 - size.cx / 2).clamp(work.left + edge, (work.right - size.cx - edge).max(work.left + edge));
-        let gap = (POP_GAP * k).round() as i32;
+        let gap = (self.gap * k).round() as i32;
         let y = if a.top { (a.card.bottom + gap).min(work.bottom - edge - size.cy) } else { (a.card.top - gap - size.cy).max(work.top + edge) };
         self.layer.place(POINT { x, y }, size, k);
     }

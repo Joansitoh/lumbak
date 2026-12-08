@@ -61,6 +61,10 @@ const W: f32 = 360.0;
 const MARGIN: f32 = 12.0;
 /// Transparent room around the cards, for their shadow (notify.slint `pad`).
 const PAD: f32 = 14.0;
+/// Windows 8.1's clock flyout (`notifyStyle: "win8"`): flat, against the bar and the screen's edge
+/// (no margin, no shadow room); its width is a guess (the shell's, ~220 with the analog clock
+/// beside the month, isn't reliably measured), made to fit the month's seven columns.
+const W8: f32 = 300.0;
 /// While open, the list is read again this often, only on a Windows without the WNF states that
 /// tell lumbak of every change (core's `subscribe`).
 const POLL: Duration = Duration::from_secs(2);
@@ -227,6 +231,8 @@ impl Notify {
         let win10 = s.notify_style == "win10";
         // Windows 7's clock flyout: the calendar alone, white in a glass frame.
         let win7 = s.notify_style == "win7";
+        // Windows 8.1's clock flyout: the calendar alone, flat (its square corners are Panel's, ui.rs).
+        let win8 = s.notify_style == "win8";
         if win10 || win7 {
             ui.global::<crate::ui::Panel>().set_radius(if win7 { 4.0 } else { 0.0 });
         }
@@ -234,12 +240,14 @@ impl Notify {
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
         let left = s.notify_side == "left";
-        ui.set_colors(menu::colors(win7 || crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
+        let accent = crate::widgets::util::accent(s);
+        ui.set_colors(if win8 { menu::flyout_colors(accent) } else { menu::colors(win7 || crate::bar::glass::is_light(&s.glass), accent) });
         ui.set_win7(win7);
+        ui.set_win8(win8);
         ui.set_up(at.up);
         ui.set_left(left);
-        // Attached: no margin nor shadow room.
-        let (margin, pad) = if win10 { (0.0, 0.0) } else { (MARGIN, PAD) };
+        // Attached (and 8.1's flat flyout): no margin nor shadow room.
+        let (margin, pad) = if win10 || win8 { (0.0, 0.0) } else { (MARGIN, PAD) };
         ui.set_attached(win10);
         ui.set_from_edge(win10 || s.notify_from == "edge");
         ui.set_pad(pad);
@@ -261,7 +269,7 @@ impl Notify {
         ui.set_mute_label(t("Turn off all notifications for ", "Desactivar todas las notificaciones de ").into());
         ui.set_settings_label(t("Go to notification settings", "Ir a la configuración de notificaciones").into());
         ui.set_dnd(notifications::dnd().unwrap_or(false));
-        ui.set_calendar(win7 || s.notify_calendar);
+        ui.set_calendar(win7 || win8 || s.notify_calendar);
         ui.set_datetime_label(t("Change date and time settings...", "Cambiar la configuración de fecha y hora...").into());
         ui.set_collapsed(self.collapsed);
         let rows = Rc::new(VecModel::default());
@@ -293,7 +301,7 @@ impl Notify {
         let px = |v: f32| (v * k).round() as i32;
         let (top, bottom) = if at.up { (at.mon.top + px(margin - pad), bar.top - px(margin - pad)) } else { (bar.bottom + px(margin - pad), at.mon.bottom - px(margin - pad)) };
         // Windows 10's Action Center is 396 wide.
-        let size = SIZE { cx: px(if win10 { 396.0 } else { W } + 2.0 * pad), cy: bottom - top };
+        let size = SIZE { cx: px(if win10 { 396.0 } else if win8 { W8 } else { W } + 2.0 * pad), cy: bottom - top };
         let x = if left { at.mon.left + px(margin - pad) } else { at.mon.right - px(margin - pad) - size.cx };
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y: top }, size, k);

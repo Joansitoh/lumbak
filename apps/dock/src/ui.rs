@@ -12,6 +12,7 @@ slint::slint! {
     export { StartUi, StartRow, StartPlace, StartTile } from "../ui/popups/start.slint";
     export { NotifyUi, NoteRow, DayCell, QuickAction } from "../ui/popups/notify.slint";
     export { BannersUi, Banner } from "../ui/popups/banners.slint";
+    export { CharmsUi, CharmItem } from "../ui/popups/charms.slint";
     export { Panel, Bar } from "../ui/panel.slint";
 }
 
@@ -24,17 +25,32 @@ struct Look {
     radius: f32,
     /// Text on the accent: dark (Windows' dark theme on its light accent) or white on a dark accent.
     dark_on_accent: bool,
+    /// Windows 8.1's flat panels ([`flat`]) and the accent their frame takes.
+    flat: bool,
+    accent: [u8; 3],
 }
 
-static LOOK: Mutex<Look> = Mutex::new(Look { alpha: 1.0, radius: 14.0, dark_on_accent: true });
+static LOOK: Mutex<Look> = Mutex::new(Look { alpha: 1.0, radius: 14.0, dark_on_accent: true, flat: false, accent: [0x4f, 0x9d, 0xff] });
+
+/// Windows 8.1's flat look for every panel and menu: square, a 2 px accent frame, flat controls,
+/// light menus (ui/panel.slint `Panel.flat`). It follows the notifications panel's look, the one
+/// setting that already names a Windows version's look for lumbak's panels (`notifyStyle`): no
+/// setting of its own.
+pub fn flat(s: &lumbak_core::settings::Settings) -> bool {
+    s.notify_style == "win8"
+}
 
 /// The settings changed: menus and panels made from now on take the new look.
 pub fn set_panel_look(s: &lumbak_core::settings::Settings) {
     let accent = crate::widgets::util::accent(s);
+    let flat = flat(s);
     *LOOK.lock().unwrap() = Look {
         alpha: s.panel_opacity.clamp(0.8, 1.0),
-        radius: (s.radius * 0.64).clamp(0.0, 16.0),
+        // Square corners in the flat look, whatever the bar's.
+        radius: if flat { 0.0 } else { (s.radius * 0.64).clamp(0.0, 16.0) },
         dark_on_accent: dark_on(accent.red(), accent.green(), accent.blue()),
+        flat,
+        accent: [accent.red(), accent.green(), accent.blue()],
     };
 }
 
@@ -70,8 +86,12 @@ where
 {
     let k = *LOOK.lock().unwrap();
     let p = ui.global::<Panel>();
-    // Windows 11's dark flyout (#2b2b2b), at the panel opacity.
-    p.set_bg(slint::Color::from_argb_u8((k.alpha * 255.0).round() as u8, 0x2b, 0x2b, 0x2b));
+    // Windows 11's dark flyout (#2b2b2b), at the panel opacity; the flat look's is Windows 8.1's
+    // dark page (#1d1d1d, ApplicationPageBackgroundThemeBrush).
+    let g = if k.flat { 0x1d } else { 0x2b };
+    p.set_bg(slint::Color::from_argb_u8((k.alpha * 255.0).round() as u8, g, g, g));
+    p.set_flat(k.flat);
+    p.set_accent(slint::Color::from_rgb_u8(k.accent[0], k.accent[1], k.accent[2]));
     p.set_alpha(k.alpha);
     p.set_radius(k.radius);
     p.set_on_accent(if k.dark_on_accent { slint::Color::from_argb_u8(0xe4, 0, 0, 0) } else { slint::Color::from_rgb_u8(255, 255, 255) });
@@ -79,7 +99,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::dark_on;
+    use super::{dark_on, flat};
 
     #[test]
     fn text_on_accent() {
@@ -87,5 +107,15 @@ mod tests {
         assert!(dark_on(0x4f, 0x9d, 0xff)); // lumbak's default
         assert!(!dark_on(0x00, 0x78, 0xd4)); // Windows' blue
         assert!(!dark_on(0xc4, 0x2b, 0x1c)); // a deep red
+    }
+
+    #[test]
+    fn flat_follows_the_notifications_look() {
+        let mut s = lumbak_core::settings::Settings::default();
+        assert!(!flat(&s));
+        for (look, on) in [("win7", false), ("win10", false), ("modern", false), ("win8", true)] {
+            s.notify_style = look.into();
+            assert_eq!(flat(&s), on, "{look}");
+        }
     }
 }

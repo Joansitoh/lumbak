@@ -17,6 +17,55 @@ export struct Banner {
     gone: bool,
 }
 
+// Windows 8.1's toast, 385 x 90 in a 2 px frame: the app's tile at the left (the inside of the
+// frame, 88 px), then its headline in bold and up to two lines under it, 20 px apart, 10 px from
+// the tile (21 px from the edge with no tile). No buttons: 8.1's toasts have none.
+component Toast8 inherits Rectangle {
+    in property <Banner> item;
+    in property <MenuColors> c;
+    property <bool> tile: item.img.width > 0;
+    property <length> tx: tile ? 100px : 21px;
+    if tile: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: 88px;
+        height: parent.height - 4px;
+        background: #00000026;
+        Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 40px;
+            height: 40px;
+            source: item.img;
+        }
+    }
+    VerticalLayout {
+        x: tx;
+        y: 15px;
+        width: parent.width - tx - 36px;
+        height: 60px;
+        alignment: start;
+        Text {
+            height: 20px;
+            text: item.title;
+            color: c.fg;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            visible: item.body != "";
+            height: item.body == "" ? 0px : min(self.preferred-height, 40px);
+            text: item.body;
+            color: c.dim;
+            font-size: 14px;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+    }
+}
+
 export component BannersUi inherits Window {
     background: transparent;
     default-font-family: "Segoe UI";
@@ -28,6 +77,8 @@ export component BannersUi inherits Window {
     // Windows 7's balloon: white, the app's 32 px icon beside a blue title, a wrench and a × in
     // its corner, a tail pointing down at the tray; it fades in and out.
     in property <bool> win7;
+    // Windows 8.1's toast: a flat accent rectangle, 385 x 90, in the screen's top right (Toast8).
+    in property <bool> win8;
 
     callback open(int); // a banner's body: its row
     callback dismiss(int); // its ×
@@ -49,9 +100,10 @@ export component BannersUi inherits Window {
         spacing: 8px;
         for b[i] in rows: Rectangle {
             property <bool> in: b.shown && !b.gone;
-            height: card.preferred-height + (win7 ? 13px : 0px);
+            height: win8 ? 90px : card.preferred-height + (win7 ? 13px : 0px);
             card := Card {
                 c: root.c;
+                win8: root.win8;
                 // In and out from the screen's side: a slide along x only (Windows 7: a fade).
                 x: in || win7 ? 0px : (left ? -1 : 1) * (w + pad + 8px);
                 y: 0px;
@@ -59,13 +111,20 @@ export component BannersUi inherits Window {
                 animate opacity { duration: 200ms; easing: ease-out; }
                 animate x { duration: 280ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                 width: parent.width;
-                height: body.preferred-height;
+                height: win8 ? 90px : body.preferred-height;
                 clip: true;
                 ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.open(i); }
                 }
+                if win8: Toast8 {
+                    width: parent.width;
+                    height: parent.height;
+                    item: b;
+                    c: root.c;
+                }
                 body := VerticalLayout {
+                    visible: !win8;
                     padding: 14px;
                     padding-top: 10px;
                     spacing: 2px;
@@ -131,7 +190,7 @@ export component BannersUi inherits Window {
                             image-fit: cover;
                         }
                     }
-                    if b.buttons.length > 0: HorizontalLayout {
+                    if b.buttons.length > 0 && !win8: HorizontalLayout {
                         padding-top: 8px;
                         spacing: 6px;
                         // As wide as they share (Windows' buttons).
@@ -149,6 +208,7 @@ export component BannersUi inherits Window {
                     }
                 }
                 Glyph {
+                    visible: !win8;
                     x: parent.width - 2 * self.width - 12px;
                     y: 8px;
                     // Windows 7's options button is a wrench.
@@ -159,8 +219,10 @@ export component BannersUi inherits Window {
                     clicked => { root.menu-row = root.menu-row == i ? -1 : i; }
                 }
                 Glyph {
-                    x: parent.width - self.width - 8px;
-                    y: 8px;
+                    // 8.1: the × only under the pointer, its glyph 10 px from the right, 11 from the top.
+                    show: !win8 || ta.has-hover;
+                    x: win8 ? parent.width - 32px : parent.width - self.width - 8px;
+                    y: win8 ? 5px : 8px;
                     d: "M6 6l12 12M18 6L6 18";
                     tint: c.fg;
                     clicked => { root.dismiss(i); }

@@ -9,29 +9,39 @@
 // band at the bottom. Geometry stays Rust's (widgets/<type>.rs): these only draw.
 import { Panel } from "panel.slint";
 
+//
+// Windows 8.1's flat look (`Panel.flat`, ui.rs `flat`: the notifications look "Windows 8.1"):
+// the same tokens, square, a 2 px accent frame, Metro's controls (outlined, no soft fills; values
+// from the design research: ButtonBorder white, hover #21ffffff, list hover #4dffffff, the
+// selected row in the accent, the slider's thumb a white bar). Windows 8.1's desktop flyouts have
+// no measured values: these are the Store controls' (the flat look is an approximation).
 export global Fl {
     // Text: primary, secondary (labels, state lines), tertiary (hints, idle values).
     out property <color> text: #ffffff;
     out property <color> text2: #ffffffc8;
     out property <color> text3: #ffffff8b;
-    // The panel's border, the rules between sections and the footer band (over Panel.bg).
-    out property <color> edge: #ffffff17;
-    out property <color> line: #ffffff15;
+    // The panel's border (its width: `edge-w`), the rules between sections and the footer band
+    // (over Panel.bg).
+    out property <color> edge: Panel.flat ? Panel.accent : #ffffff17;
+    out property <length> edge-w: Panel.flat ? 2px : 1px;
+    out property <color> line: Panel.flat ? #ffffff2e : #ffffff15;
     out property <color> foot: #00000038;
-    // A control's (button, tile, list row) fill at rest / under the pointer / pressed, its stroke.
-    out property <color> fill: #ffffff0f;
-    out property <color> fill-hover: #ffffff17;
-    out property <color> fill-press: #ffffff0a;
-    out property <color> stroke: #ffffff12;
+    // A control's (button, tile, list row) fill at rest / under the pointer / pressed, its stroke
+    // (and the stroke's width).
+    out property <color> fill: Panel.flat ? transparent : #ffffff0f;
+    out property <color> fill-hover: Panel.flat ? #ffffff21 : #ffffff17;
+    out property <color> fill-press: Panel.flat ? #ffffff4d : #ffffff0a;
+    out property <color> stroke: Panel.flat ? #ffffffcc : #ffffff12;
+    out property <length> stroke-w: Panel.flat ? 2px : 1px;
     // A list row's hover (no fill at rest) and the selected row's.
-    out property <color> row-hover: #ffffff0f;
-    out property <color> row-on: #ffffff0f;
+    out property <color> row-hover: Panel.flat ? #ffffff4d : #ffffff0f;
+    out property <color> row-on: Panel.flat ? Panel.accent.with-alpha(0.7) : #ffffff0f;
     // A slider's empty track and its knob's ring.
-    out property <color> track: #ffffff8b;
-    out property <color> knob: #454545;
+    out property <color> track: Panel.flat ? #ffffff40 : #ffffff8b;
+    out property <color> knob: Panel.flat ? #ffffff : #454545;
     // Controls' corners; the panel's own corner (and the footer's bottom ones, inside the border).
-    out property <length> radius: 4px;
-    out property <length> corner: min(8px, Panel.radius);
+    out property <length> radius: Panel.flat ? 0px : 4px;
+    out property <length> corner: Panel.flat ? 0px : min(8px, Panel.radius);
     // WidgetPop's padding around the content box (its 1 px border included): a rule or the footer
     // reaches past it to the edge. Tight, as Windows' own flyouts: lists nearly reach the edges.
     out property <length> pad-x: 7px;
@@ -43,9 +53,9 @@ export global Fl {
 export component FlRule inherits Rectangle {
     height: 1px;
     Rectangle {
-        x: 1px - Fl.pad-x;
+        x: Fl.edge-w - Fl.pad-x;
         y: 0;
-        width: root.width + 2 * Fl.pad-x - 2px;
+        width: root.width + 2 * Fl.pad-x - 2 * Fl.edge-w;
         height: 1px;
         background: Fl.line;
     }
@@ -59,10 +69,10 @@ export component FlFooter inherits Rectangle {
     in property <string> text;
     callback clicked();
     Rectangle {
-        x: 1px - Fl.pad-x;
+        x: Fl.edge-w - Fl.pad-x;
         y: 0;
-        width: root.width + 2 * Fl.pad-x - 2px;
-        height: root.height + Fl.pad-y - 1px;
+        width: root.width + 2 * Fl.pad-x - 2 * Fl.edge-w;
+        height: root.height + Fl.pad-y - Fl.edge-w;
         background: Fl.foot;
         border-bottom-left-radius: max(0px, Fl.corner - 1px);
         border-bottom-right-radius: max(0px, Fl.corner - 1px);
@@ -114,7 +124,7 @@ export component FlButton inherits Rectangle {
     border-radius: Fl.radius;
     opacity: enabled ? 1 : 0.4;
     background: on ? (ta.pressed ? accent.darker(0.1) : ta.has-hover ? accent.brighter(0.08) : accent) : ta.pressed ? Fl.fill-press : ta.has-hover ? Fl.fill-hover : Fl.fill;
-    border-width: on ? 0px : 1px;
+    border-width: on ? 0px : Fl.stroke-w;
     border-color: Fl.stroke;
     animate background { duration: 120ms; }
     Text {
@@ -145,10 +155,10 @@ export component FlSwitch inherits Rectangle {
     callback toggled();
     width: 40px;
     height: 20px;
-    border-radius: 10px;
+    border-radius: Panel.flat ? 0px : 10px;
     opacity: state < 0 ? 0.4 : 1;
-    background: state == 1 ? (sw.has-hover ? accent.brighter(0.08) : accent) : sw.has-hover ? Fl.fill-hover : Fl.fill-press;
-    border-width: state == 1 ? 0px : 1px;
+    background: state == 1 ? (sw.has-hover ? accent.brighter(0.08) : accent) : sw.has-hover ? Fl.fill-hover : (Panel.flat ? transparent : Fl.fill-press);
+    border-width: state == 1 ? 0px : Fl.stroke-w;
     border-color: Fl.text2;
     animate background { duration: 150ms; }
     Rectangle {
@@ -159,7 +169,7 @@ export component FlSwitch inherits Rectangle {
         y: (root.height - self.k) / 2;
         width: self.k;
         height: self.k;
-        border-radius: self.k / 2;
+        border-radius: Panel.flat ? 0px : self.k / 2;
         background: root.state == 1 ? Panel.on-accent : Fl.text2;
         animate x, y, width, height { duration: 150ms; easing: ease-out; }
     }
@@ -188,7 +198,7 @@ export component FlSlider inherits Rectangle {
         y: 5px;
         width: root.width;
         height: 4px;
-        border-radius: 2px;
+        border-radius: Panel.flat ? 0px : 2px;
         background: Fl.track;
         opacity: root.muted ? 0.5 : 1;
     }
@@ -197,19 +207,20 @@ export component FlSlider inherits Rectangle {
         y: 5px;
         width: root.cx;
         height: 4px;
-        border-radius: 2px;
+        border-radius: Panel.flat ? 0px : 2px;
         background: root.muted ? Fl.text3 : root.accent;
     }
+    // Flat (Windows 8.1): a white bar, 8 x 20, no ring and no dot.
     Rectangle {
-        x: root.cx - 10px;
+        x: root.cx - (Panel.flat ? 4px : 10px);
         y: -3px;
-        width: 20px;
+        width: Panel.flat ? 8px : 20px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: Panel.flat ? 0px : 10px;
         background: Fl.knob;
-        border-width: 1px;
+        border-width: Panel.flat ? 0px : 1px;
         border-color: #ffffff14;
-        Rectangle {
+        if !Panel.flat: Rectangle {
             property <length> k: root.hot ? 12px : 10px;
             x: (parent.width - self.k) / 2;
             y: (parent.height - self.k) / 2;
@@ -232,7 +243,8 @@ export component FlListRow inherits Rectangle {
     border-radius: Fl.radius;
     background: root.on ? (root.hot ? Fl.fill-hover : Fl.row-on) : root.hot ? Fl.row-hover : transparent;
     animate background { duration: 120ms; }
-    if root.on: Rectangle {
+    // (Flat: the picked row is filled with the accent, no bar.)
+    if root.on && !Panel.flat: Rectangle {
         x: 0;
         y: (root.height - self.height) / 2;
         width: 3px;

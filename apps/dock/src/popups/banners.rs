@@ -39,6 +39,11 @@ use windows::Win32::Foundation::{HWND, POINT, SIZE};
 /// The banner's width (Windows 11's), and its distance from the bar and the screen's edges.
 const W: f32 = 364.0;
 const MARGIN: f32 = 12.0;
+/// Windows 8.1's toast (`notifyBannerStyle: "win8"`): 385 x 90, flat against the screen's top right
+/// corner (the shell's measured margin isn't known: none), no shadow room, at least 7 s on screen.
+const W8: f32 = 385.0;
+const MARGIN8: f32 = 0.0;
+const STAY8: Duration = Duration::from_secs(7);
 /// Transparent room around the stack, for the shadow (banners.slint `pad`).
 const PAD: f32 = 14.0;
 /// The window's height: room for the tallest banner (the rest of it is transparent).
@@ -147,12 +152,14 @@ fn quiet(full: bool) -> bool {
     full || notifications::dnd().unwrap_or(false) || unsafe { SHQueryUserNotificationState() }.is_ok_and(|q| [QUNS_NOT_PRESENT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&q))
 }
 
-/// How long a banner stays: Windows' own setting (seconds), 5 by default.
-fn stay() -> Duration {
+/// How long a banner stays: Windows' own setting (seconds), 5 by default; 7 s at least for
+/// Windows 8.1's toast (`win8`: the standard toast's time).
+fn stay(win8: bool) -> Duration {
     use windows::Win32::UI::WindowsAndMessaging::{SPI_GETMESSAGEDURATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
     let mut s = 5u32;
     unsafe { _ = SystemParametersInfoW(SPI_GETMESSAGEDURATION, 0, Some((&raw mut s).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
-    Duration::from_secs(s.clamp(3, 300) as u64)
+    let d = Duration::from_secs(s.clamp(3, 300) as u64);
+    if win8 { d.max(STAY8) } else { d }
 }
 
 enum Act {
@@ -389,7 +396,7 @@ impl Banners {
             return;
         }
         let w = self.win.get_or_insert_with(|| open(d, s));
-        let (row, item) = banner(&n, apps, w.scale, w.icon, Instant::now() + stay());
+        let (row, item) = banner(&n, apps, w.scale, w.icon, Instant::now() + stay(s.notify_banner_style == "win8"));
         self.items.push(item);
         w.rows.push(row);
     }
@@ -397,7 +404,8 @@ impl Banners {
     /// App icons arrived (app.rs `refresh_tiles`): a banner that had none gets its own.
     pub fn icons(&mut self, apps: &mut Apps) {
         let Some(w) = &self.win else { return };
-        let px = (20.0 * w.scale).round() as u32;
+        // (Windows 8.1's toast shows its tile's icon at 40 px; the others' late icons stay 20.)
+        let px = ((if w.icon > 32.0 { w.icon } else { 20.0 }) * w.scale).round() as u32;
         for (i, it) in self.items.iter_mut().enumerate() {
             if it.has_icon || it.key.is_empty() {
                 continue;
@@ -440,17 +448,23 @@ fn open(d: &Dock, s: &Settings) -> Win {
     ui.show().unwrap();
     // Windows 7's balloons: white, over the tray (whatever the corner).
     let win7 = s.notify_banner_style == "win7";
+    // Windows 8.1's toast: always the top right (the corner setting doesn't apply), flat.
+    let win8 = s.notify_banner_style == "win8";
     let bar_top = s.position == lumbak_core::settings::Position::Top;
-    let bottom = if win7 { !bar_top } else { !s.notify_corner.starts_with("top") };
-    let left = !win7 && s.notify_corner.ends_with("left");
+    let bottom = if win7 { !bar_top } else if win8 { false } else { !s.notify_corner.starts_with("top") };
+    let left = !win7 && !win8 && s.notify_corner.ends_with("left");
     if win7 {
         ui.global::<crate::ui::Panel>().set_radius(4.0);
     }
     ui.set_win7(win7);
-    ui.set_colors(menu::colors(win7 || crate::bar::glass::is_light(&s.glass), crate::widgets::util::accent(s)));
+    ui.set_win8(win8);
+    let accent = crate::widgets::util::accent(s);
+    ui.set_colors(if win8 { menu::toast_colors(accent) } else { menu::colors(win7 || crate::bar::glass::is_light(&s.glass), accent) });
     ui.set_bottom(bottom);
     ui.set_left(left);
-    ui.set_pad(PAD);
+    // No shadow, no margin in 8.1's: the window is the toast.
+    let (margin, pad, wide) = if win8 { (MARGIN8, 0.0, W8) } else { (MARGIN, PAD, W) };
+    ui.set_pad(pad);
     let rows = Rc::new(VecModel::default());
     ui.set_rows(ModelRc::from(rows.clone()));
     let acts: Rc<RefCell<Vec<Act>>> = Default::default();
@@ -472,13 +486,13 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let (mon, bar) = (d.mon.rect, d.tray_ctx().bar);
     // The room between the screen's edges and the bar.
     let (top, bot) = if bar_top { (bar.bottom, mon.bottom) } else { (mon.top, bar.top) };
-    let size = SIZE { cx: px(W + 2.0 * PAD), cy: px(H).min(bot - top) };
-    let x = if left { mon.left + px(MARGIN - PAD) } else { mon.right - px(MARGIN - PAD) - size.cx };
-    let y = if bottom { bot - px(MARGIN - PAD) - size.cy } else { top + px(MARGIN - PAD) };
+    let size = SIZE { cx: px(wide + 2.0 * pad), cy: px(H).min(bot - top) };
+    let x = if left { mon.left + px(margin - pad) } else { mon.right - px(margin - pad) - size.cx };
+    let y = if bottom { bot - px(margin - pad) - size.cy } else { top + px(margin - pad) };
     let mut layer = Layered::new(win);
     layer.place(POINT { x, y }, size, k);
     layer.show(true);
-    Win { _ui: ui, layer, rows, acts, hovered: false, scale: k, hz: d.mon.hz, icon: if win7 { 32.0 } else { 20.0 } }
+    Win { _ui: ui, layer, rows, acts, hovered: false, scale: k, hz: d.mon.hz, icon: if win8 { 40.0 } else if win7 { 32.0 } else { 20.0 } }
 }
 
 /// A notification's banner (its row and its item), out of place until its next frame.

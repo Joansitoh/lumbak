@@ -9,6 +9,12 @@ export global Panel {
     // Text and glyphs on an accent fill: dark on a light accent (Windows' own, dark theme), white on
     // a dark one (ui.rs `on_accent`).
     in property <color> on-accent: #000000e4;
+    // Windows 8.1's flat look (ui.rs `panel`, from `notifyStyle: "win8"`): square corners (Rust
+    // sets `radius` to 0), a 2 px frame in the accent, the flat controls of fluent.slint and the
+    // light flat menus. False: every panel as it was.
+    in property <bool> flat: false;
+    // The accent (settings `accent`): the flat panels' frame.
+    in property <color> accent: #4f9dff;
 }
 
 // The bar's hover marks: flat and the bar's whole height (Windows 10's taskbar), else lumbak's

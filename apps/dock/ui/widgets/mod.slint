@@ -62,7 +62,7 @@ export component WidgetPop inherits Window {
         animate opacity { duration: 160ms; }
         border-radius: Fl.corner;
         background: Panel.bg;
-        border-width: 1px;
+        border-width: Fl.edge-w; // 1 px; the flat look's (Windows 8.1) 2 px
         border-color: Fl.edge;
         if d.kind == "clock": ClockPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }

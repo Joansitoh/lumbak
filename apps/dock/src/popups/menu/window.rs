@@ -6,6 +6,7 @@ use crate::widgets::text_w;
 use lumbak_core::settings::{self as cfg, Settings};
 use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
@@ -22,17 +23,33 @@ const MAX_W: f32 = 320.0;
 /// Border + padding around the rows.
 const EDGE: f32 = 6.0;
 
+/// Windows 8.1's flat menus (ui.rs `flat`; set as a menu opens, read by the layout below): 22 px
+/// rows, 7 px separators, 3 px of border and padding around the rows (as measured in 8.1's Win+X
+/// menu, `docs/win81-research/flyouts` section 6; its headers and choices keep their height).
+static FLAT: AtomicBool = AtomicBool::new(false);
+const EDGE_FLAT: f32 = 3.0;
+
+fn flat() -> bool {
+    FLAT.load(Ordering::Relaxed)
+}
+
+/// Border + padding around the rows.
+fn edge() -> f32 {
+    if flat() { EDGE_FLAT } else { EDGE }
+}
+
 fn height(it: &Item) -> f32 {
+    let flat = flat();
     match it {
-        Item::Sep => 9.0,
+        Item::Sep => if flat { 7.0 } else { 9.0 },
         Item::Header { .. } => 44.0,
         Item::Choices(_) => 34.0,
-        Item::Row(_) => 32.0,
+        Item::Row(_) => if flat { 22.0 } else { 32.0 },
     }
 }
 
 fn box_h(items: &[Item]) -> f32 {
-    2.0 * EDGE + items.iter().map(height).sum::<f32>()
+    2.0 * edge() + items.iter().map(height).sum::<f32>()
 }
 
 /// Width a box needs (max-content between the CSS min and max widths).
@@ -43,7 +60,7 @@ fn box_w(items: &[Item]) -> f32 {
         Item::Choices(c) => 10.0 + c.iter().map(|c| text_w(&c.0, 12.0, 600) + 22.0).fold(0.0, f32::max) * c.len() as f32,
         Item::Row(r) => 46.0 + text_w(&r.label, 13.0, 400) + if r.check.is_some() { 36.0 } else { 0.0 } + if r.sub.is_empty() { 0.0 } else { 24.0 },
     });
-    (need.fold(0.0, f32::max) + 2.0 * EDGE).ceil().clamp(MIN_W, MAX_W)
+    (need.fold(0.0, f32::max) + 2.0 * edge()).ceil().clamp(MIN_W, MAX_W)
 }
 
 /// Where the window goes (menu.rs `menu_place`): its corner at the pointer `at`, opening upwards
@@ -58,7 +75,7 @@ fn place(at: POINT, size: SIZE, side: i32, up: bool, mon: RECT) -> (POINT, bool)
 
 /// The entry at `y` (box coords): rows and choices only.
 fn hit(items: &[Item], y: f32) -> Option<usize> {
-    let mut top = EDGE;
+    let mut top = edge();
     for (i, it) in items.iter().enumerate() {
         let h = height(it);
         if y >= top && y < top + h {
@@ -69,9 +86,9 @@ fn hit(items: &[Item], y: f32) -> Option<usize> {
     None
 }
 
-/// `n` choices in a box `w` wide: (x, width) of each inside the group (which starts `EDGE + 3` in).
+/// `n` choices in a box `w` wide: (x, width) of each inside the group (which starts `edge() + 3` in).
 fn choice_cells(n: usize, w: f32) -> impl Iterator<Item = (f32, f32)> {
-    let cell = (w - 2.0 * EDGE - 6.0 - 4.0 - 2.0 * (n as f32 - 1.0)) / n as f32;
+    let cell = (w - 2.0 * edge() - 6.0 - 4.0 - 2.0 * (n as f32 - 1.0)) / n as f32;
     (0..n).map(move |j| (2.0 + j as f32 * (cell + 2.0), cell))
 }
 
@@ -91,7 +108,7 @@ fn step(items: &[Item], from: Option<usize>, by: isize) -> Option<usize> {
 }
 
 fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
-    let mut y = EDGE;
+    let mut y = edge();
     let v: Vec<MenuRow> = items
         .iter()
         .map(|it| {
@@ -138,6 +155,47 @@ pub fn colors(light: bool, accent: Color) -> MenuColors {
         MenuColors { bg: Color::from_argb_u8(bg_a, 250, 250, 252), border: a(26, 0), fg: Color::from_rgb_u8(0x1b, 0x1c, 0x20), dim: a(128, 0), hover: mix(0.18, 0.03, 0.0), line: a(20, 0), accent }
     } else {
         MenuColors { bg: Color::from_argb_u8(bg_a, 30, 31, 38), border: a(26, 255), fg: Color::from_rgb_u8(0xf2, 0xf3, 0xf5), dim: a(128, 255), hover: mix(0.22, 0.04, 255.0), line: a(20, 255), accent }
+    }
+}
+
+/// Windows 8.1's menus (ui.rs `flat`): #f0f0f0 with a 1 px #979797 border, black text, the row
+/// under the pointer #d1e2f2 (with a #78aee5 border, menu.slint), rules #d7d7d7 (measured on its
+/// Win+X menu: `docs/win81-research/flyouts` section 6). The panel opacity applies.
+pub fn flat_colors(accent: Color) -> MenuColors {
+    let bg_a = (crate::ui::panel_alpha() * 255.0).round() as u8;
+    MenuColors {
+        bg: Color::from_argb_u8(bg_a, 0xf0, 0xf0, 0xf0),
+        border: Color::from_rgb_u8(0x97, 0x97, 0x97),
+        fg: Color::from_rgb_u8(0, 0, 0),
+        dim: Color::from_rgb_u8(0x6d, 0x6d, 0x6d), // SystemColorGrayText
+        hover: Color::from_rgb_u8(0xd1, 0xe2, 0xf2),
+        line: Color::from_rgb_u8(0xd7, 0xd7, 0xd7),
+        accent,
+    }
+}
+
+/// Windows 8.1's clock flyout (notify.slint `win8`): white, framed in the accent (its border
+/// colour), black text, the pointer's day #d1e2f2.
+pub fn flyout_colors(accent: Color) -> MenuColors {
+    MenuColors { bg: Color::from_rgb_u8(255, 255, 255), border: accent, ..flat_colors(accent) }
+}
+
+/// Windows 8.1's toast (banners.slint `win8`): the accent as its body, its 2 px frame the body
+/// with 18 % of white over it (measured in the toasts' captures), the text white (black on a light
+/// accent, as `ui::dark_on` decides it elsewhere: 8.1's own accents are all dark).
+pub fn toast_colors(accent: Color) -> MenuColors {
+    let mix = |v: u8| (v as f32 * 0.82 + 255.0 * 0.18).round() as u8;
+    let dark = crate::ui::dark_on(accent.red(), accent.green(), accent.blue());
+    let base = if dark { 0 } else { 255 };
+    let fg = if dark { Color::from_argb_u8(0xe4, 0, 0, 0) } else { Color::from_rgb_u8(255, 255, 255) };
+    MenuColors {
+        bg: accent,
+        border: Color::from_rgb_u8(mix(accent.red()), mix(accent.green()), mix(accent.blue())),
+        fg,
+        dim: Color::from_argb_u8(if dark { 0xa0 } else { 0xd9 }, base, base, base),
+        hover: Color::from_argb_u8(0x26, base, base, base),
+        line: Color::from_argb_u8(0x26, base, base, base),
+        accent: fg,
     }
 }
 
@@ -194,7 +252,10 @@ impl Menu {
         crate::ui::panel(&ui);
         ui.show().unwrap();
         let accent = crate::widgets::util::accent(&s);
-        ui.set_colors(colors(crate::bar::glass::is_light(&s.glass), accent));
+        // Windows 8.1's flat look: light flat menus, whatever the bar's glass.
+        let flat = crate::ui::flat(s);
+        FLAT.store(flat, Ordering::Relaxed);
+        ui.set_colors(if flat { flat_colors(accent) } else { colors(crate::bar::glass::is_light(&s.glass), accent) });
         let k = at.scale;
         let (w, h) = (box_w(&items), box_h(&items));
         // The window also holds the room the submenus open into (transparent until one does).
@@ -258,7 +319,7 @@ impl Menu {
                     let i = inside(o.root, x, y).then(|| hit(&o.items, y - o.root[1])).flatten();
                     o.choice = i.and_then(|i| match &o.items[i] {
                         Item::Choices(c) => {
-                            let lx = x - o.root[0] - EDGE - 3.0;
+                            let lx = x - o.root[0] - edge() - 3.0;
                             choice_cells(c.len(), o.root[2]).position(|(cx, cw)| lx >= cx && lx < cx + cw)
                         }
                         _ => None,
@@ -402,9 +463,9 @@ impl Open {
             return self.close_sub();
         }
         let h = box_h(sub);
-        let row_y = EDGE + self.items[..i].iter().map(height).sum::<f32>();
+        let row_y = edge() + self.items[..i].iter().map(height).sum::<f32>();
         let tall = self.layer.size.cy as f32 / self.at.scale - 2.0 * PAD;
-        let y = PAD + (self.root[1] - PAD + row_y - EDGE).min(tall - h).max(0.0);
+        let y = PAD + (self.root[1] - PAD + row_y - edge()).min(tall - h).max(0.0);
         let x = if self.flip { PAD } else { PAD + self.root[2] + SUB_GAP };
         self.ui.set_sub_rows(rows(sub, SUB_W, self.at.scale));
         self.ui.set_sub_x(x);
@@ -581,5 +642,17 @@ mod tests {
         assert_eq!(hit(&m, 1000.0), None);
         // Arrows move over the rows only, wrapping.
         assert_eq!((step(&m, None, 1), step(&m, Some(4), 1), step(&m, Some(2), -1), step(&m, None, -1)), (Some(2), Some(2), Some(4), Some(4)));
+    }
+
+    #[test]
+    fn win8_toast_frame_is_the_body_with_18_percent_white() {
+        // Measured on 8.1's toast (body #014e60, frame #306e7d): within a unit per channel.
+        let c = toast_colors(Color::from_rgb_u8(0x01, 0x4e, 0x60));
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+        assert!(near(c.border.red(), 0x30) && near(c.border.green(), 0x6e) && near(c.border.blue(), 0x7d));
+        assert_eq!(c.bg, Color::from_rgb_u8(0x01, 0x4e, 0x60));
+        assert_eq!(c.fg, Color::from_rgb_u8(255, 255, 255)); // white on a dark body
+        // Its menus: #f0f0f0 with a #979797 border (opacity 1).
+        assert_eq!(flat_colors(Color::from_rgb_u8(0, 0, 0)).border, Color::from_rgb_u8(0x97, 0x97, 0x97));
     }
 }

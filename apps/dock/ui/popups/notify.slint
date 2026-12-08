@@ -142,11 +142,13 @@ component Action inherits Rectangle {
 export component Card inherits Rectangle {
     in property <MenuColors> c;
     in property <bool> flat; // the attached panel's: square, no border (the panel draws its edge) nor shadow
-    border-radius: flat ? 0px : min(12px, Panel.radius);
+    // Windows 8.1's flyout and toast: square, a 2 px frame (in `c.border`), no shadow.
+    in property <bool> win8;
+    border-radius: flat || win8 ? 0px : min(12px, Panel.radius);
     background: c.bg;
-    border-width: flat ? 0px : 1px;
+    border-width: flat ? 0px : win8 ? 2px : 1px;
     border-color: c.border;
-    drop-shadow-blur: flat ? 0px : 12px;
+    drop-shadow-blur: flat || win8 ? 0px : 12px;
     drop-shadow-offset-y: 4px;
     drop-shadow-color: #0000004d;
 }
@@ -181,6 +183,12 @@ export component NotifyUi inherits Window {
     // Windows 7's clock flyout: only the calendar, white in a glass frame, its date and time link
     // in a footer.
     in property <bool> win7;
+    // Windows 8.1's clock flyout: the calendar alone too, flat: white, square, framed in the
+    // accent (2 px), its long date in the accent, today a framed square, its link in a grey band.
+    // (No analog clock: ponytail.)
+    in property <bool> win8;
+    // The calendar alone (Windows 7's and 8.1's): no notifications card, a footer link.
+    property <bool> solo: win7 || win8;
     in property <string> datetime-label;
     in-out property <bool> collapsed; // only the date line shows
     in property <string> date-line;
@@ -221,17 +229,17 @@ export component NotifyUi inherits Window {
 
     property <MenuColors> c: colors;
     property <length> w: root.width - 2 * pad;
-    property <length> gap: win7 ? 0px : attached ? 1px : 12px; // attached: a line between the cards
+    property <length> gap: solo ? 0px : attached ? 1px : 12px; // attached: a line between the cards
     // Calendar card: date line 44, line, month row 40, weekday heads 28, 6 weeks of 40, padding.
     property <length> cell: (w - 24px) / 7;
     property <length> cal-full: 44px + 1px + 8px + 40px + 28px + 6 * 40px + 12px;
-    property <length> foot7: win7 ? 41px : 0px; // Windows 7's footer
-    property <length> cal-h: !calendar ? 0px : (collapsed && !win7 ? 44px : cal-full) + foot7;
+    property <length> foot7: solo ? 41px : 0px; // Windows 7's and 8.1's footer
+    property <length> cal-h: !calendar ? 0px : (collapsed && !solo ? 44px : cal-full) + foot7;
     // What the notifications may take: the window but the calendar as it is (folded, it gives them
     // the room it frees).
     property <length> room: root.height - 2 * pad - (calendar ? cal-h + gap : 0px);
     property <length> list-h: rows.length == 0 ? 64px : list.preferred-height;
-    property <length> notes-h: win7 ? 0px : attached ? room : min(room, 48px + list-h + 8px);
+    property <length> notes-h: solo ? 0px : attached ? room : min(room, 48px + list-h + 8px);
     // Where the cards come from: the bar (a short way up / down) or the screen's side (all the way).
     property <length> away-x: !from-edge ? 0px : (left ? -1 : 1) * (w + pad + 16px);
     property <length> away-y: from-edge ? 0px : (up ? 24px : -24px);
@@ -259,7 +267,7 @@ export component NotifyUi inherits Window {
         Card {
             c: root.c;
             flat: root.attached;
-            visible: !root.win7;
+            visible: !root.solo;
             y: 0px;
             width: parent.width;
             height: notes-a;
@@ -560,6 +568,7 @@ export component NotifyUi inherits Window {
         if calendar: Card {
             c: root.c;
             flat: root.attached;
+            win8: root.win8;
             y: notes-a + gap;
             width: parent.width;
             height: cal-a;
@@ -569,18 +578,21 @@ export component NotifyUi inherits Window {
                 y: 0px;
                 height: 44px;
                 text: root.date-line;
-                color: c.fg;
-                font-size: 13px;
+                color: win8 ? c.accent : c.fg;
+                font-size: win8 ? 16px : 13px;
                 vertical-alignment: center;
             }
-            if win7: Rectangle {
-                y: parent.height - foot7;
+            // The footer; 8.1's sits inside the frame (its 2 px).
+            if solo: Rectangle {
+                x: win8 ? 2px : 0px;
+                y: parent.height - foot7 - (win8 ? 2px : 0px);
+                width: parent.width - (win8 ? 4px : 0px);
                 height: foot7;
-                background: #f1f5fb;
+                background: win8 ? #f0f0f0 : #f1f5fb;
                 Rectangle {
                     y: 0px;
                     height: 1px;
-                    background: #d6e0ec;
+                    background: win8 ? #d7d7d7 : #d6e0ec;
                 }
                 Text {
                     text: root.datetime-label;
@@ -594,7 +606,7 @@ export component NotifyUi inherits Window {
                     }
                 }
             }
-            if !win7: Glyph {
+            if !solo: Glyph {
                 x: parent.width - 40px;
                 y: 8px;
                 d: root.collapsed ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
@@ -602,7 +614,9 @@ export component NotifyUi inherits Window {
                 clicked => { root.collapsed = !root.collapsed; }
             }
             Rectangle {
+                x: win8 ? 2px : 0px;
                 y: 44px;
+                width: parent.width - (win8 ? 4px : 0px);
                 height: 1px;
                 background: c.line;
             }
@@ -660,13 +674,16 @@ export component NotifyUi inherits Window {
                             y: 3px;
                             width: 34px;
                             height: 34px;
-                            border-radius: 17px;
-                            background: d.now ? c.accent : (cta.has-hover ? c.line : transparent);
+                            border-radius: win8 ? 0px : 17px;
+                            background: d.now && !win8 ? c.accent : (cta.has-hover ? (win8 ? c.hover : c.line) : transparent);
+                            // 8.1: today is a square framed in the accent.
+                            border-width: win8 && d.now ? 2px : 0px;
+                            border-color: c.accent;
                             animate background { duration: 120ms; }
                         }
                         Text {
                             text: d.day;
-                            color: d.now ? #ffffff : (d.inside ? c.fg : c.dim.with-alpha(0.35));
+                            color: d.now && !win8 ? #ffffff : (d.inside ? c.fg : c.dim.with-alpha(0.35));
                             animate color { duration: 200ms; }
                             font-size: 13px;
                             font-weight: d.now ? 600 : 400;
