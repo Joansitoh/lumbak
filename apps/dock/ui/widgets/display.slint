@@ -10,8 +10,9 @@
 //         kinds: 1 monitor name (a screen + semibold name), 2 slider track (value 0..1, flag muted),
 //                3 caption, 4 pill (flag current), 5 switch (flag on; drawn 40 × 20 at the row's
 //                end), 6 rule, 7 note, 8 power button, 9 hover spot under a slider's icon (the
-//                speaker's mute), 10 rounded container behind the pills, 11 slider label (text
-//                index = icon (0 sun, 1 contrast, 2 speaker) * 1024 + text; value + flag muted)
+//                speaker's mute), 10 rounded container behind the pills, 11 a slider's row: its
+//                icon in the 32 px cell at the left and its number at the right (text index =
+//                icon (0 sun, 1 contrast, 2 speaker) * 1024 + its name, not drawn; value + flag muted)
 //         Too tall for one column, Rust puts the controls in two (widgets/cols.rs): every item is
 //         drawn at its own x, y, w, h, never at the panel's edges.
 import { WData } from "card.slint";
@@ -113,7 +114,6 @@ export component DisplayPop inherits Rectangle {
         property <bool> flag: d.n[b + 6] > 0.5;
         property <int> si: d.n[b + 7];
         property <int> icon: Math.floor(si / 1024);
-        property <int> ti: si - icon * 1024;
         property <bool> lit: hov == i + 1;
         x: 0;
         y: 0;
@@ -147,35 +147,24 @@ export component DisplayPop inherits Rectangle {
             vertical-alignment: center;
         }
         if k == 11 && icon == 0: Sun {
-            x: ix + 2px;
+            x: ix + 9px;
             y: iy + (ih - 14px) / 2;
             size: 14px;
             c: Fl.text2;
         }
         if k == 11 && icon == 1: Contrast {
-            x: ix + 2px;
+            x: ix + 9px;
             y: iy + (ih - 14px) / 2;
             size: 14px;
             c: Fl.text2;
         }
         if k == 11 && icon == 2: Speaker {
-            x: ix + 2px;
+            x: ix + 9px;
             y: iy + (ih - 14px) / 2;
             size: 14px;
             c: Fl.text2;
             waves: flag ? 0 : 1;
             cross: flag;
-        }
-        if k == 11: Text {
-            x: ix + 24px;
-            y: iy;
-            width: iw - 24px - numw - 4px;
-            height: ih;
-            text: d.s[ti];
-            font-size: 12px;
-            color: Fl.text2;
-            overflow: elide;
-            vertical-alignment: center;
         }
         if k == 11: Text {
             x: ix + iw - numw;
@@ -192,7 +181,7 @@ export component DisplayPop inherits Rectangle {
         }
         if k == 2: PopSlider {
             x: ix;
-            y: iy + 1px;
+            y: iy + (ih - 14px) / 2;
             width: iw;
             value: val;
             muted: flag;
@@ -206,7 +195,6 @@ export component DisplayPop inherits Rectangle {
             height: ih;
             text: d.s[si];
             font-size: 12px;
-            font-weight: 600;
             color: Fl.text;
             overflow: elide;
             vertical-alignment: center;

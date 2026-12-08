@@ -2,16 +2,15 @@
   // Settings preview of the volume icon as the tray draws it, in the tray or taken out
   // (shared/TrayGlyph, sample data); the hover preview is the dock's panel
   // (apps/dock/ui/widgets/sound.slint `SoundPop`, laid out by widgets/sound.rs `geo`): same parts,
-  // sizes and gaps, Windows 11's flyout look (shared/fluent.css). Display only: nothing here changes the sound. `demo`: sample data only, never
-  // this PC's.
+  // sizes and gaps, Windows 11's flyout look (shared/fluent.css). Display only: nothing here
+  // changes the sound. `demo`: sample data only, never this PC's.
+  import type { Snippet } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { SoundOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
-  import PopCols from "../shared/PopCols.svelte";
   import PopSlider from "../shared/PopSlider.svelte";
-  import { flow, grid, gridStyle, gridWidth, sec } from "../shared/cols";
   import TrayGlyph from "../shared/TrayGlyph.svelte";
   import { onEvent, poll } from "../shared/util";
 
@@ -79,21 +78,54 @@
   const hasList = $derived(h.devices && v.devices.length > 1 && !!vdevice);
   const hasMic = $derived(h.mic && v.mic_muted !== null);
   const apps = $derived(h.apps ? v.apps.slice(0, h.appsMax > 0 ? h.appsMax : undefined) : []);
-  // With nothing at all the dock shows no panel.
-  const empty = $derived(!(hasHead || master || hasList || hasMic) && !apps.length);
-  // sound.rs `geo`: the apps `appsRows` to a column, the sections (260 px wide) in two columns when
-  // stacked they'd be too tall; the apps' rule only under a block in their column (26 px above them).
-  // The outputs are a caption over a 32 px combo box (its list drops down in the dock).
+  // The header names the output only without the outputs' list.
+  const showHead = $derived(hasHead && !hasList);
+
+  // sound.rs `geo`: one 260 px column of sections split by rules; the mixer's viewport `appsRows`
+  // apps tall (fewer past MAX_H), the rest scroll (the preview shows the top, its scrollbar in its
+  // own 10 px lane); the footer 10 px under it.
   const POP_W = 260;
-  const appGrid = $derived(grid(apps.length, h.appsRows));
-  const secs = $derived([
-    sec(hasHead, POP_W, 20, 14),
-    sec(master, POP_W, 18 + (h.slider ? 20 : 0), 14),
-    sec(hasList, POP_W, 22 + 32, 14),
-    sec(hasMic, POP_W, 22, 14),
-    sec(apps.length > 0, gridWidth(appGrid, POP_W), 22 + appGrid.rows * 48 - 10, 26),
-  ]);
-  const lay = $derived(flow(secs));
+  const ROW = 32;
+  const CAPTION = 24;
+  const APP_H = 50;
+  const LANE = 10;
+  const MAX_H = 440;
+  const FOOT_H = 30;
+  const g = $derived.by(() => {
+    let y = 0;
+    let last = -1;
+    const rules: number[] = [];
+    const put = (on: boolean, group: number, hgt: number) => {
+      if (!on) return -1;
+      if (last === group) y += 4;
+      else if (last >= 0) {
+        y += 10;
+        rules.push(y);
+        y += 11;
+      }
+      const at = y;
+      y += hgt;
+      last = group;
+      return at;
+    };
+    const head = put(showHead, 0, 20);
+    const masterY = put(master, 0, ROW);
+    const list = put(hasList, 1, CAPTION + v.devices.length * ROW);
+    const mic = put(hasMic, 1, ROW);
+    const rest = y + (last >= 0 ? 21 : 0) + CAPTION + (h.link ? 10 + FOOT_H : 0);
+    const fit = Math.max(1, Math.floor((MAX_H - rest) / APP_H));
+    const rows = Math.min(apps.length, Math.max(1, h.appsRows), fit);
+    const mix = put(apps.length > 0, 2, CAPTION + rows * APP_H);
+    let hh = y;
+    let foot = -1;
+    if (h.link) {
+      foot = last >= 0 ? hh + 10 : 0;
+      hh = foot + FOOT_H;
+    }
+    return { head, master: masterY, list, mic, mix, foot, rules, rows, scrolls: apps.length > rows, h: hh };
+  });
+  // With nothing at all the dock shows no panel.
+  const empty = $derived(g.h <= 0);
 
   let icons = $state<Record<string, string | null>>({});
   $effect(() => {
@@ -117,71 +149,71 @@
     {#if muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
   </svg>
 {/snippet}
-<!-- Matches widgets/sound.rs: 260 px columns; a 20 px header, then blocks 14 px apart: a slider is
-     an 18 px label row over a 16 px track, the outputs a 16 px caption over a 32 px combo box (the
-     device in use), the mic a 22 px row with Windows' toggle switch; the apps under a rule (12 px below the block above) and
-     a 16 px caption, 38 px blocks 10 px apart, `appsRows` to a column. -->
-{#snippet headPart()}
-  <div class="head"><span class="hic">{@render speaker(false)}</span><span>{vdevice?.name}</span></div>
-{/snippet}
-{#snippet masterPart()}
-  <div class="slider" class:muted={v.muted}>
-    <div class="lbl">
-      <span class="ic">{@render speaker(v.muted)}</span>
-      <span class="name">{t("sound.volume")}</span>
-      {#if h.value}<b>{Math.round(v.volume * 100)}</b>{/if}
-    </div>
-    {#if h.slider}<PopSlider value={v.volume} muted={v.muted} />{/if}
+{#snippet row(value: number, muted: boolean, num: boolean, slider: boolean, hot: boolean, glyph: Snippet)}
+  <div class="row" class:muted>
+    <span class="btn" class:hot>{@render glyph()}</span>
+    {#if slider}<div class="track"><PopSlider {value} {muted} /></div>{/if}
+    {#if num}<b>{Math.round(value * 100)}</b>{/if}
   </div>
 {/snippet}
-{#snippet listPart()}
-  <div class="block">
-    <span class="cap">{t("sound.output")}</span>
-    <div class="combo">
-      <span>{vdevice?.name}</span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-    </div>
-  </div>
-{/snippet}
-{#snippet micPart()}
-  <div class="mic" class:off={v.mic_muted}>
-    {@render micGlyph(!!v.mic_muted)}
-    <span>{t("sound.mic")}</span>
-    <i class="fl-switch" class:on={!v.mic_muted}></i>
-  </div>
-{/snippet}
-{#snippet appsPart(first: boolean)}
-  <div class="apps" class:rule={!first}>
-    <span class="cap">{t("sound.apps")}</span>
-    <div style={gridStyle(appGrid, POP_W, 10)}>
-      {#each apps as a (a.name)}
-          {@const icon = a.path ? icons[a.path] : null}
-          <div class="slider app" class:muted={a.muted}>
-            <div class="lbl">
-              <span class="ic">
-                {#if icon}
-                  <img src={icon} alt="" />
-                  {#if a.muted}<i class="badge"><svg viewBox="0 0 9 9" aria-hidden="true"><path d="M3 3l3 3m0-3l-3 3" /></svg></i>{/if}
-                {:else}
-                  {@render speaker(a.muted)}
-                {/if}
-              </span>
-              <span class="name">{a.name ? a.label || a.name : t("sound.system")}</span>
-              {#if h.appValue}<b>{Math.round(a.volume * 100)}</b>{/if}
-            </div>
-            <PopSlider value={a.volume} muted={a.muted} />
-          </div>
-      {/each}
-    </div>
-  </div>
-{/snippet}
+{#snippet masterGlyph()}{@render speaker(v.muted)}{/snippet}
+<!-- Matches widgets/sound.rs `geo` (every part at its y): a 32 px row is a 32 px button (the
+     speaker, an app's icon), the track from x 38, the number in its column; an app has its name
+     (18 px) over its row; the outputs are Windows' list (32 px rows, the one in use picked). -->
 {#snippet panel()}
-  <div class="panel">
-    <PopCols {lay} {secs} parts={[headPart, masterPart, listPart, micPart, appsPart]} />
+  <div class="panel" style:height="{g.h}px">
+    {#each g.rules as y (y)}<div class="fl-rule" style:top="{y}px"></div>{/each}
+    {#if g.head >= 0}
+      <div class="head" style:top="{g.head}px"><span class="hic">{@render speaker(false)}</span><span>{vdevice?.name}</span></div>
+    {/if}
+    {#if g.master >= 0}
+      <div class="at" style:top="{g.master}px">{@render row(v.volume, v.muted, h.value, h.slider, false, masterGlyph)}</div>
+    {/if}
+    {#if g.list >= 0}
+      <div class="at" style:top="{g.list}px">
+        <span class="cap">{t("sound.outputDevice")}</span>
+        {#each v.devices as d (d.id)}<div class="fl-row dev" class:on={d.active}>{d.name}</div>{/each}
+      </div>
+    {/if}
+    {#if g.mic >= 0}
+      <div class="mic" style:top="{g.mic}px" class:off={v.mic_muted}>
+        <span class="btn">{@render micGlyph(!!v.mic_muted)}</span>
+        <span class="name">{t("sound.mic")}</span>
+        <i class="fl-switch" class:on={!v.mic_muted}></i>
+      </div>
+    {/if}
+    {#if g.mix >= 0}
+      <div class="at" style:top="{g.mix}px">
+        <span class="cap">{t("sound.mixer")}</span>
+        <div class="view" style:height="{g.rows * APP_H}px" style:padding-right="{g.scrolls ? LANE : 0}px">
+          {#each apps as a (a.name)}
+            {@const icon = a.path ? icons[a.path] : null}
+            {#snippet appGlyph()}
+              {#if icon}
+                <img src={icon} alt="" />
+                {#if a.muted}<i class="badge"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 3.5l3 3m0-3l-3 3" /></svg></i>{/if}
+              {:else}
+                {@render speaker(a.muted)}
+              {/if}
+            {/snippet}
+            <div class="app">
+              <span class="aname">{a.name ? a.label || a.name : t("sound.system")}</span>
+              {@render row(a.volume, a.muted, h.appValue, true, false, appGlyph)}
+            </div>
+          {/each}
+          {#if g.scrolls}
+            <i class="bar" style:height="{Math.max(24, (g.rows * APP_H) ** 2 / (apps.length * APP_H))}px"></i>
+          {/if}
+        </div>
+      </div>
+    {/if}
+    {#if g.foot >= 0}
+      <div class="fl-foot" style:top="{g.foot - 2}px">{t("sound.more")}</div>
+    {/if}
   </div>
 {/snippet}
 
-<Pop only={hoverPreview} {iconSize} width={lay.w} pop={empty ? undefined : panel}>
+<Pop only={hoverPreview} {iconSize} width={POP_W} pop={empty ? undefined : panel}>
   <TrayGlyph kind="volume" size={trayIcon} {opts} />
 </Pop>
 
@@ -189,6 +221,7 @@
 
   /* ----- the panel (geometry: see the comment over the snippet) ----- */
   .panel {
+    position: relative;
     line-height: normal;
   }
   .panel svg {
@@ -199,11 +232,28 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  /* The speaker 12 px at x 0, the name at x 16. */
+  .panel > * {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  .panel > .fl-rule {
+    left: -12px;
+    right: -12px;
+    margin: 0;
+  }
+  .panel > .fl-foot {
+    left: -12px;
+    right: -12px;
+    bottom: -10px;
+    height: auto;
+    margin: 0;
+  }
+  /* The speaker 14 px at x 0, the name at x 22. */
   .head {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 8px;
     height: 20px;
     font-size: 13px;
     font-weight: 600;
@@ -214,160 +264,140 @@
     color: var(--fl-text2);
   }
   .hic svg {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
   }
-  .head span,
-  .lbl .name,
-  .combo span {
+  .head span:last-child,
+  .aname,
+  .dev,
+  .cap,
+  .mic .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .slider {
-    display: grid;
-    gap: 4px;
-  }
-  /* Icon in a 20 px box at x 0 (the glyph 2 px in), the label at x 24, the number right-aligned. */
-  .lbl {
+  /* A 32 px row: the button, the track from x 38 to the number's column (8 px apart). */
+  .row {
     display: flex;
     align-items: center;
-    height: 18px;
-    font-size: 12px;
+    height: 32px;
   }
-  .ic {
+  .btn {
     position: relative;
-    display: flex;
-    align-items: center;
+    display: grid;
     flex: none;
-    width: 18px;
-    height: 18px;
-    padding-left: 2px;
-    margin-right: 4px;
-    color: var(--fl-text2);
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    color: var(--fl-text);
   }
-  .ic svg {
-    width: 14px;
-    height: 14px;
+  .btn.hot {
+    background: var(--fl-fill-hover);
   }
-  .ic img {
+  .btn svg {
     width: 16px;
     height: 16px;
   }
-  .muted .ic img {
+  .btn img {
+    width: 16px;
+    height: 16px;
+  }
+  .muted .btn img {
     opacity: 0.4;
   }
-  .badge {
-    position: absolute;
-    left: 11px;
-    top: 9px;
-    display: grid;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--fl-knob);
-  }
-  .panel .badge svg {
-    width: 9px;
-    height: 9px;
-    stroke: #fff;
-    stroke-width: 1.3;
-  }
-  .lbl .name {
+  .track {
     flex: 1;
     min-width: 0;
-    color: var(--fl-text2);
+    margin-left: 6px;
   }
-  .lbl b {
+  .row b {
     flex: none;
-    min-width: 3ch;
-    margin-left: 4px;
+    width: 2.6ch;
+    margin-left: 8px;
     font-size: 12.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
-  .app .lbl b {
-    width: 28px;
-    min-width: 0;
-    margin-left: 2px;
-  }
-  .muted .lbl b {
+  .muted b {
     opacity: 0.4;
   }
-  .block {
+  .badge {
+    position: absolute;
+    left: 17px;
+    top: 16px;
     display: grid;
-    gap: 6px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--fl-knob);
   }
-  /* Section titles: semibold white, as Windows'. */
+  .panel .badge svg {
+    width: 10px;
+    height: 10px;
+    stroke: #fff;
+    stroke-width: 1.3;
+  }
+  /* Section titles: semibold white, as Windows', in a 24 px caption (20 + 4). */
   .cap {
-    overflow: hidden;
-    height: 16px;
-    line-height: 16px;
+    display: block;
+    height: 20px;
+    margin-bottom: 4px;
+    line-height: 20px;
     font-size: 12px;
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  /* Windows' combo box: the device in use 10 px in, the chevron 24 px from the right. */
-  .combo {
-    display: flex;
-    align-items: center;
-    box-sizing: border-box;
+  .dev {
     height: 32px;
-    padding: 0 10px 0 10px;
-    border: 1px solid var(--fl-stroke);
-    border-radius: 4px;
-    background: var(--fl-fill);
+    padding-left: 12px;
+    line-height: 32px;
     font-size: 12px;
-  }
-  .combo span {
-    flex: 1;
-    min-width: 0;
-  }
-  .panel .combo svg {
-    width: 14px;
-    height: 14px;
-    margin-left: 12px;
-    color: var(--fl-text2);
-    stroke-width: 1.6;
   }
   .mic {
     display: flex;
     align-items: center;
-    height: 22px;
+    height: 32px;
     font-size: 12px;
   }
-  .mic > svg {
-    width: 14px;
-    height: 14px;
-    margin: 0 8px 0 2px;
+  .mic .btn {
     color: var(--fl-text2);
   }
-  .mic span {
+  .mic .btn svg {
+    width: 14px;
+    height: 14px;
+  }
+  .mic .name {
     flex: 1;
     min-width: 0;
-    color: var(--fl-text2);
+    margin-left: 6px;
   }
   .mic .fl-switch {
     margin-left: 8px;
   }
-  .apps {
+  .view {
     position: relative;
-    display: grid;
+    overflow: hidden;
   }
-  /* Under a block in the same column: a rule 12 px under that block, the caption 14 px under it. */
-  .apps.rule::before {
-    content: "";
+  .app {
+    height: 50px;
+  }
+  .aname {
+    display: block;
+    height: 18px;
+    padding-left: 38px;
+    line-height: 18px;
+    font-size: 12px;
+    color: var(--fl-text2);
+  }
+  /* The scrollbar: a 3 px thumb in its own lane, never over the numbers. */
+  .bar {
     position: absolute;
-    top: -14px;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: var(--fl-line);
-  }
-  .apps .cap {
-    margin-bottom: 6px;
+    top: 0;
+    right: 2px;
+    width: 3px;
+    border-radius: 1.5px;
+    background: var(--fl-text3);
   }
 
 </style>

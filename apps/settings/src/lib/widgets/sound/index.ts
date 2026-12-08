@@ -10,7 +10,7 @@ import options from "./options.json";
 
 /** Options of the hover popover (`opts.hover`); nothing here changes the icon. */
 export type SoundHover = {
-  /** The header: green dot and the output device in use. */
+  /** The header: the output device in use (only when the outputs aren't listed). */
   head: boolean;
   /** The master block: clicking its speaker mutes, its slider, its number (the block is gone if all three are off). */
   mute: boolean;
@@ -21,7 +21,7 @@ export type SoundHover = {
   /** Microphone switch row. */
   mic: boolean;
   /** Per-app mixer: all of it, clicking an app's icon mutes it, its numbers, how many apps (0 = all)
-   *  and how many to a column (more go on in another column beside them: shared/cols.ts). */
+   *  and how many in view (the rest scroll). */
   apps: boolean;
   appMute: boolean;
   appValue: boolean;
@@ -30,6 +30,8 @@ export type SoundHover = {
   /** Scrolling over the popover changes the volume, by this many % per notch. */
   wheel: boolean;
   wheelStep: number;
+  /** The footer's link to Windows' volume settings. */
+  link: boolean;
 };
 
 /** The tray volume icon's options (`traySystem.volume.opts`, wherever the icon is): its own at the
@@ -67,6 +69,6 @@ export const sound: WidgetDef<SoundOpts> = {
   Settings,
   PopSettings,
   // sound.rs `pop` (`geo` gives no height): no part on, no panel.
-  popEmpty: ({ hover: h }) => !(h.head || h.mute || h.slider || h.value || h.devices || h.mic || h.apps),
+  popEmpty: ({ hover: h }) => !(h.head || h.mute || h.slider || h.value || h.devices || h.mic || h.apps || h.link),
   sysIcon: "volume",
 };

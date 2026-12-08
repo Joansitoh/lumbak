@@ -7,9 +7,7 @@
   import type { ViewProps } from "../types";
   import type { DisplayOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
-  import PopCols from "../shared/PopCols.svelte";
   import PopSlider from "../shared/PopSlider.svelte";
-  import { MAX_H, flow, sec } from "../shared/cols";
   import { textPx } from "../shared/util";
 
   let { opts, iconSize, hoverPreview = false }: ViewProps<DisplayOpts> = $props();
@@ -49,57 +47,45 @@
   const wheel = (m: Sample, step: number) => (e: WheelEvent) => {
     m.brightness = Math.min(1, Math.max(0, m.brightness - Math.sign(e.deltaY) * (step / 100)));
   };
-  // display.rs `layout`: a 20 px header, then blocks 260 px wide and 14 px apart, in two columns
-  // when with the header they'd be taller than MAX_H (the header then spans both). A picker is a
-  // 16 px caption and a container of 24 px pills, 5 to a row (+ 18 px for its "Hz" note).
+  // display.rs `layout`: a 20 px header, the sliders (32 px rows, 2 px apart), a rule, then blocks
+  // 14 px apart: a picker is a 16 px caption and a container of 24 px pills, 5 to a row; HDR 22 px.
+  // (Everything fits one 260 px column under MAX_H now: the dock's second column doesn't come up.)
   const m = $derived(mons[0]);
   const POP_W = 260;
-  const segH = (n: number, note = false) => 22 + Math.ceil(n / 5) * 24 + 6 + (note ? 18 : 0);
-  const secs = $derived([
-    sec(true, POP_W, 38, 14),
-    sec(h.contrast && m.contrast !== null, POP_W, 38, 14),
-    sec(h.volume && m.volume !== null, POP_W, 38, 14),
-    sec(h.input && m.inputs.length > 0, POP_W, segH(m.inputs.length), 14),
-    sec(h.refresh && m.rates.length > 1, POP_W, segH(m.rates.length, true), 14),
-    sec(h.preset && m.presets.length > 0, POP_W, segH(m.presets.length), 14),
-    sec(h.hdr && m.hdr !== null, POP_W, 22, 14),
-  ]);
-  const lay = $derived(flow(secs, MAX_H - 20 - 14));
+  const rest = $derived(
+    (h.input && m.inputs.length > 0) || (h.refresh && m.rates.length > 1) || (h.preset && m.presets.length > 0) || (h.hdr && m.hdr !== null),
+  );
 </script>
 
+{#snippet sun()}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.75" /><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.64 5.64l1.06 1.06M17.3 17.3l1.06 1.06M5.64 18.36l1.06-1.06M17.3 6.7l1.06-1.06" /></svg>
+{/snippet}
+<!-- A slider's row (display.slint kinds 11 + 2): the icon in a 32 px cell, the track from x 38, the
+     number in a 28 px column 8 px after it. -->
 {#snippet brightPart()}
-  <div class="slider">
-    <div class="lbl">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.75" /><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.64 5.64l1.06 1.06M17.3 17.3l1.06 1.06M5.64 18.36l1.06-1.06M17.3 6.7l1.06-1.06" /></svg>
-      <span>{t("display.brightness")}</span>
-      <b>{Math.round(m.brightness * 100)}</b>
-    </div>
-    <PopSlider value={m.brightness} />
+  <div class="row">
+    <span class="cell">{@render sun()}</span>
+    <div class="track"><PopSlider value={m.brightness} /></div>
+    <b>{Math.round(m.brightness * 100)}</b>
   </div>
 {/snippet}
 {#snippet contrastPart()}
-  <div class="slider">
-    <div class="lbl">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path class="fill" d="M12 4a8 8 0 0 1 0 16z" /></svg>
-      <span>{t("display.contrast")}</span>
-      <b>{Math.round((m.contrast ?? 0) * 100)}</b>
-    </div>
-    <PopSlider value={m.contrast ?? 0} />
+  <div class="row">
+    <span class="cell"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path class="fill" d="M12 4a8 8 0 0 1 0 16z" /></svg></span>
+    <div class="track"><PopSlider value={m.contrast ?? 0} /></div>
+    <b>{Math.round((m.contrast ?? 0) * 100)}</b>
   </div>
 {/snippet}
 {#snippet volumePart()}
-  <div class="slider" class:muted={m.muted}>
-    <div class="lbl">
-      <button class="mute" aria-label={t("display.volume")} onclick={() => (m.muted = !m.muted)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-          {#if m.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
-        </svg>
-      </button>
-      <span>{t("display.volume")}</span>
-      <b>{Math.round((m.volume ?? 0) * 100)}</b>
-    </div>
-    <PopSlider value={m.volume ?? 0} muted={m.muted} />
+  <div class="row" class:muted={m.muted}>
+    <button class="cell mute" aria-label={t("display.volume")} onclick={() => (m.muted = !m.muted)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+        {#if m.muted}<path d="M15.5 9.5l5 5m0-5l-5 5" />{:else}<path d="M15.5 9a4.5 4.5 0 0 1 0 6" />{/if}
+      </svg>
+    </button>
+    <div class="track"><PopSlider value={m.volume ?? 0} muted={m.muted} /></div>
+    <b>{Math.round((m.volume ?? 0) * 100)}</b>
   </div>
 {/snippet}
 {#snippet inputPart()}
@@ -110,9 +96,8 @@
 {/snippet}
 {#snippet refreshPart()}
   <div class="block">
-    <span class="cap">{t("display.refresh")}</span>
+    <span class="cap">{t("display.refreshHz")}</span>
     <div class="seg">{#each m.rates as r (r)}<button class:on={r === m.rate} onclick={() => (m.rate = r)}>{r}</button>{/each}</div>
-    <span class="hz">Hz</span>
   </div>
 {/snippet}
 {#snippet presetPart()}
@@ -128,8 +113,8 @@
   </div>
 {/snippet}
 
-<!-- The panel's content width: its columns' (display.rs `layout`). -->
-<Pop only={hoverPreview} {iconSize} width={Math.max(POP_W, lay.w)}>
+<!-- The panel's content width (display.rs POP_W). -->
+<Pop only={hoverPreview} {iconSize} width={POP_W}>
   <div class="display" style:font-size="{textPx(iconSize)}px">
     <button class:nohl={!opts.highlight} aria-label={t("display.brightness")}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -152,7 +137,17 @@
             </button>
           {/if}
         </div>
-        <PopCols {lay} {secs} parts={[brightPart, contrastPart, volumePart, inputPart, refreshPart, presetPart, hdrPart]} />
+        <!-- The sample always has a brightness: the sliders are always there. -->
+        <div class="rows">
+          {@render brightPart()}
+          {#if h.contrast && m.contrast !== null}{@render contrastPart()}{/if}
+          {#if h.volume && m.volume !== null}{@render volumePart()}{/if}
+        </div>
+        {#if rest}<div class="fl-rule"></div>{/if}
+        {#if h.input && m.inputs.length > 0}{@render inputPart()}{/if}
+        {#if h.refresh && m.rates.length > 1}{@render refreshPart()}{/if}
+        {#if h.preset && m.presets.length > 0}{@render presetPart()}{/if}
+        {#if h.hdr && m.hdr !== null}{@render hdrPart()}{/if}
       </section>
     </div>
   {/snippet}
@@ -198,9 +193,9 @@
   .display .num {
     min-width: 4ch;
   }
-  /* Matches widgets/display.rs: 260 px columns, the header 14 px over the blocks (PopCols puts
-     them 14 px apart); a slider is an 18 px label row and a 16 px track, a segmented control a 16 px
-     caption and a rounded container of 24 px pills, the HDR row 22 px. */
+  /* Matches widgets/display.rs: one 260 px column, its parts 14 px apart (the rule too); the
+     sliders 32 px rows 2 px apart, a segmented control a 16 px caption and a rounded container of
+     24 px pills, the HDR row 22 px. */
   .panel {
     display: grid;
   }
@@ -215,6 +210,9 @@
   section {
     display: grid;
     gap: 14px;
+  }
+  section > .fl-rule {
+    margin: 0 -12px;
   }
 
   /* A 12 px screen at x 0, the name at x 16 (display.slint kind 1). */
@@ -260,63 +258,61 @@
     height: 12px;
     stroke-width: 2.2;
   }
-  .slider {
+  .rows {
     display: grid;
-    gap: 4px;
+    gap: 2px;
   }
-  .lbl {
+  .row {
     display: flex;
     align-items: center;
-    height: 18px;
-    font-size: 12px;
+    height: 32px;
   }
-  .lbl > svg,
-  .lbl .mute svg {
+  .cell {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    color: var(--fl-text2);
+  }
+  .cell svg {
     width: 14px;
     height: 14px;
-    margin: 0 8px 0 2px;
-    color: var(--fl-text2);
-  }
-  .lbl span {
-    flex: 1;
-    color: var(--fl-text2);
-  }
-  .lbl b {
-    font-size: 12.5px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .slider .fill {
-    fill: currentColor;
-    stroke: none;
-  }
-  .panel .mute {
-    display: grid;
-    align-items: center;
-    height: 18px;
-    border-radius: 4px;
   }
   .panel .mute:hover {
     background: var(--fl-fill-hover);
   }
-  .slider.muted b {
+  .track {
+    flex: 1;
+    min-width: 0;
+    margin-left: 6px;
+  }
+  .row b {
+    flex: none;
+    width: 28px;
+    margin-left: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .row .fill {
+    fill: currentColor;
+    stroke: none;
+  }
+  .row.muted b {
     opacity: 0.4;
   }
   .block {
     display: grid;
     gap: 6px;
   }
-  /* Section titles: semibold white, as Windows'. */
+  /* A picker's caption (display.slint kind 3: regular, white). */
   .cap {
     height: 16px;
     line-height: 16px;
     font-size: 12px;
-    font-weight: 600;
-  }
-  .hz {
-    margin-top: -2px;
-    font-size: 11px;
-    color: var(--fl-text3);
   }
   /* Windows' segmented control: a recessed track with a hairline border, 4 px pills. */
   .seg {
@@ -352,8 +348,5 @@
     justify-content: space-between;
     height: 22px;
     font-size: 12px;
-  }
-  .hdr span {
-    color: var(--fl-text2);
   }
 </style>

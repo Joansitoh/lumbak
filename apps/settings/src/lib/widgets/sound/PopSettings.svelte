@@ -1,12 +1,12 @@
 <script lang="ts">
   // The tray volume icon's panel (`traySystem.volume.opts.hover`, wherever the icon is;
   // widgets/sound.rs reads them), in the panel's order:
-  // the device in use, the volume (speaker, number, slider), the outputs, the mic, then the apps.
+  // the device in use, the volume (speaker, number, slider), the outputs, the mic, the mixer, the
+  // footer's link.
   // Each part can be hidden (with all of them off there's no panel: `popEmpty`); the "click to …"
   // switches only decide whether that part reacts. Dependent rows show only while their switch is on.
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Slider, Switch } from "$lib/components";
-  import PopRows from "../shared/PopRows.svelte";
   import type { SettingsProps } from "../types";
   import type { SoundOpts } from "./index";
 
@@ -37,6 +37,9 @@
     <Row label={t("sound.pop.appsMax")} hint={t("sound.pop.appsMaxHint")}>
       <Slider bind:value={opts.hover.appsMax} min={0} max={12} step={1} format={(v) => (v ? String(v) : t("sound.pop.all"))} />
     </Row>
-    <PopRows bind:value={opts.hover.appsRows} min={2} max={12} />
+    <Row label={t("sound.pop.rows")} hint={t("sound.pop.rowsHint")}>
+      <Slider bind:value={opts.hover.appsRows} min={2} max={12} step={1} />
+    </Row>
   {/if}
+  <Row label={t("sound.pop.link")}><Switch bind:checked={opts.hover.link} /></Row>
 </Group>

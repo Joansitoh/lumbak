@@ -10,10 +10,11 @@
 //! come back through an `Inbox`, with the apps' icons (their exe's, `shell::apps::source_icon`)
 //! resampled into one atlas there. The popover's geometry, hover and hit areas live only in
 //! sound.slint (`SoundPop`), whose TouchAreas send `action(id, v)`s (`pop_action`: ids documented
-//! there); `pop_input` only tracks whether the pointer is on the popover and takes its wheel.
-//! Many apps go on in more columns (option `appsRows`), and a panel too tall for one column puts the
-//! apps beside the rest (widgets/cols.rs).
-use super::cols::{At, Grid, Room, Sec};
+//! there); `pop_input` tracks whether the pointer is on the popover and takes its wheel: over the
+//! mixer, when it has more apps than it shows (option `appsRows`), the wheel scrolls it, one app a
+//! notch; elsewhere it's the volume's (option `wheel`).
+use super::cols::{MAX_H, Room};
+use std::cell::Cell;
 use super::schema::Schema;
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
@@ -52,6 +53,8 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         icons: Image::default(),
         icon_px: 0,
         has_icon: Vec::new(),
+        scroll: Cell::new(0.0),
+        geo: Cell::new(None),
     }))
 }
 
@@ -191,10 +194,12 @@ struct Hover {
     app_value: bool,
     /// 0 = all.
     apps_max: usize,
-    /// Apps to a column: more go on in another one beside it.
+    /// Apps the mixer shows at once: more scroll.
     apps_rows: usize,
     wheel: bool,
     step: f32,
+    /// The footer's link to Windows' volume settings.
+    link: bool,
 }
 
 impl Hover {
@@ -229,66 +234,118 @@ fn parse(opts: &Value) -> Opts {
             apps_rows: h.num("appsRows") as usize,
             wheel: h.flag("wheel"),
             step: h.num("wheelStep") / 100.0,
+            link: h.flag("link"),
         },
     }
 }
 
-// Popover layout (px, content box), the same blocks as the display widget's popover: a 20 px
-// header (speaker, output device), then blocks 14 px apart: a slider is an 18 px label row (icon,
-// label, value) and a 16 px track; the outputs are a 16 px caption over a rounded container with
-// a 26 px row per device; the mic is a 22 px switch row; the apps come under a rule and a 16 px
-// caption, one slider block each (the app's icon in the label row), 10 px apart, `appsRows` to a
-// column (cols.rs `Grid`). Those are the panel's sections, in two columns when stacked they'd be
-// too tall (cols.rs `flow`; the apps' rule only under a block in the same column). Their places
-// and the size go to sound.slint, which draws and hit-tests everything inside them. Settings'
-// preview (src/lib/widgets/sound/View.svelte) copies these numbers.
+// Popover layout (px, content box), Windows 11's volume flyout: one column of sections split by
+// rules (a rule `SEC_GAP` under the section above, the next one `SEC_GAP` under it):
+//   the master volume: a 20 px header (the output in use, only without the outputs' list), then a
+//     `ROW` row: a 32 px button (the speaker: mutes), the slider, the number at the right;
+//   the outputs: a `CAPTION` ("Dispositivo de salida") and a `ROW` per device (Windows' list, the
+//     one in use picked), and the mic's `ROW` (a switch) under them;
+//   the mixer: a `CAPTION` ("Mezclador de volumen") over a viewport of `apps_rows` apps (fewer when
+//     the panel would pass MAX_H), `APP_H` each: its name, then a row like the master's (the app's
+//     icon is the button). More apps scroll (Rust keeps the offset, the wheel moves it): the
+//     scrollbar gets a `LANE` of its own at the right, so it never covers the numbers;
+//   the footer (widgets::FOOT_H), "Más opciones de configuración del volumen".
+// Settings' preview (src/lib/widgets/sound/View.svelte) copies these numbers.
 const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
-const GAP: f32 = 14.0;
-const LBL: f32 = 18.0;
-const TRACK_H: f32 = 16.0;
-const SW_ROW: f32 = 22.0;
-const CAPTION: f32 = 16.0;
-/// An app's block (label row, track) and the 10 px under it.
-const APP_PITCH: f32 = LBL + 4.0 + TRACK_H + 10.0;
-/// The output picker's field (its list drops down over the panel: sound.slint).
-const PICKER_H: f32 = 32.0;
+const ROW: f32 = 32.0;
+const CAPTION: f32 = 24.0;
+const APP_NAME: f32 = 18.0;
+const APP_H: f32 = APP_NAME + ROW;
+/// Between two parts of a section / around the rule between sections.
+const IN_GAP: f32 = 4.0;
+const SEC_GAP: f32 = 10.0;
+/// The footer's distance from what's above it (its band's rule is the section's).
+const FOOT_GAP: f32 = 10.0;
+/// The scrollbar's lane, when the mixer scrolls.
+const LANE: f32 = 10.0;
 
-/// What the open popover keeps (cols.rs `Room`): the apps' columns, the sections' split.
-const K_APPS: usize = 0;
-const K_FLOW: usize = 1;
+/// Windows' volume settings (the footer).
+const SETTINGS: &str = "ms-settings:apps-volume";
 
-/// The panel's sections where cols.rs put them (`y` −1: not shown; each as wide as its column).
+/// The panel's places (`y` −1: not shown).
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Geo {
-    head: At,
-    master: At,
-    /// The outputs' caption (the container is 22 px under it).
-    list: At,
-    mic: At,
-    /// The apps' caption: the first block 22 px under it, the rule 14 px over it (`rule`: when a
-    /// block is above it in its column).
-    apps: At,
-    rule: bool,
-    grid: Grid,
-    /// An apps column's width.
-    col_w: f32,
-    w: f32,
+    head: f32,
+    master: f32,
+    list: f32,
+    mic: f32,
+    /// The mixer's caption (its viewport `CAPTION` under it).
+    mix: f32,
+    foot: f32,
+    /// The rules between sections (−1: none).
+    rules: [f32; 2],
+    /// Apps the viewport shows, and how far it can scroll (0: it doesn't).
+    rows: usize,
+    max_scroll: f32,
     h: f32,
 }
 
-fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, napps: usize, room: &Room) -> Geo {
-    let grid = room.grid(K_APPS, napps, o.apps_rows);
-    let secs = [
-        Sec::new(has_head, POP_W, HEAD, GAP),
-        Sec::new(o.master(), POP_W, LBL + if o.slider { 4.0 + TRACK_H } else { 0.0 }, GAP),
-        Sec::new(has_list, POP_W, 22.0 + PICKER_H, GAP),
-        Sec::new(has_mic, POP_W, SW_ROW, GAP),
-        // The rule 12 px under the block above, the caption 14 px under the rule.
-        Sec::new(napps > 0, grid.width(POP_W), CAPTION + 6.0 + APP_PITCH * grid.rows as f32 - 10.0, 26.0),
-    ];
-    let f = room.flow(K_FLOW, &secs);
-    let apps = f.at[4];
-    Geo { head: f.at[0], master: f.at[1], list: f.at[2], mic: f.at[3], apps, rule: napps > 0 && !apps.top, grid, col_w: grid.col_w(apps.w), w: f.w, h: f.h }
+impl Geo {
+    /// The mixer's viewport: y and height.
+    fn view(&self) -> (f32, f32) {
+        (self.mix + CAPTION, self.rows as f32 * APP_H)
+    }
+}
+
+/// Stacks the sections (`group`: which section a part is in; a new one starts after a rule).
+struct Stack {
+    y: f32,
+    last: Option<u8>,
+    rules: Vec<f32>,
+}
+
+impl Stack {
+    fn put(&mut self, on: bool, group: u8, h: f32) -> f32 {
+        if !on {
+            return -1.0;
+        }
+        match self.last {
+            None => {}
+            Some(g) if g == group => self.y += IN_GAP,
+            Some(_) => {
+                self.y += SEC_GAP;
+                self.rules.push(self.y);
+                self.y += 1.0 + SEC_GAP;
+            }
+        }
+        let at = self.y;
+        self.y += h;
+        self.last = Some(group);
+        at
+    }
+}
+
+fn geo(o: &Hover, has_head: bool, has_list: bool, has_mic: bool, ndev: usize, napps: usize) -> Geo {
+    let mut st = Stack { y: 0.0, last: None, rules: Vec::new() };
+    let head = st.put(has_head, 0, HEAD);
+    let master = st.put(o.master(), 0, ROW);
+    let list = st.put(has_list, 1, CAPTION + ndev as f32 * ROW);
+    let mic = st.put(has_mic, 1, ROW);
+    // The viewport as tall as `apps_rows` apps, fewer if the panel would pass MAX_H (at least one).
+    let rest = st.y + if st.last.is_some() { 2.0 * SEC_GAP + 1.0 } else { 0.0 } + CAPTION + if o.link { FOOT_GAP + super::FOOT_H } else { 0.0 };
+    let fit = ((MAX_H - rest) / APP_H).floor().max(1.0) as usize;
+    let rows = napps.min(o.apps_rows.max(1)).min(fit);
+    let mix = st.put(napps > 0, 2, CAPTION + rows as f32 * APP_H);
+    let mut h = st.y;
+    let foot = if o.link {
+        let at = if st.last.is_some() { h + FOOT_GAP } else { 0.0 };
+        h = at + super::FOOT_H;
+        at
+    } else {
+        -1.0
+    };
+    let mut rules = [-1.0; 2];
+    for (r, y) in rules.iter_mut().zip(&st.rules) {
+        *r = *y;
+    }
+    let max_scroll = napps.saturating_sub(rows) as f32 * APP_H;
+    Geo { head, master, list, mic, mix, foot, rules, rows, max_scroll, h }
 }
 
 struct SoundW {
@@ -308,6 +365,10 @@ struct SoundW {
     icons: Image,
     icon_px: u32,
     has_icon: Vec<bool>,
+    /// The mixer's scroll (px from its top) and the last layout (`pop`'s; for the wheel and the
+    /// scrollbar, which come through `&mut self`).
+    scroll: Cell<f32>,
+    geo: Cell<Option<Geo>>,
 }
 
 impl Widget for SoundW {
@@ -384,6 +445,9 @@ impl Widget for SoundW {
         match ev {
             WIn::Move(..) if !self.hovered => {
                 self.hovered = true;
+                if !self.over {
+                    self.scroll.set(0.0); // a panel opening again starts at the mixer's top
+                }
                 _ = self.tx.send(Cmd::Fetch(true));
                 false
             }
@@ -395,72 +459,66 @@ impl Widget for SoundW {
         }
     }
 
-    fn pop(&self, room: &Room) -> Option<PopView> {
+    fn pop(&self, _room: &Room) -> Option<PopView> {
         let s = self.s.as_ref()?;
         let o = &self.o.hover;
         let cur = s.devices.iter().position(|d| d.active);
-        // The header names the output in use; with several, the list picks one.
+        // With several outputs the list picks one (the one in use picked); without it, the header
+        // names the output in use.
         let has_list = o.devices && s.devices.len() > 1 && cur.is_some();
-        let has_head = o.head && cur.is_some();
+        let has_head = o.head && cur.is_some() && !has_list;
         let has_mic = o.mic && s.mic_muted.is_some();
         let napps = self.napps();
-        let g = geo(o, has_head, has_list, has_mic, napps, room);
+        let g = geo(o, has_head, has_list, has_mic, s.devices.len(), napps);
         if g.h <= 0.0 {
             return None;
         }
+        self.geo.set(Some(g));
+        let scroll = self.scroll.get().clamp(0.0, g.max_scroll);
+        self.scroll.set(scroll);
         let names: Vec<&str> = s.apps.iter().take(napps).map(|a| if a.name.is_empty() { self.system } else { a.label.as_str() }).collect();
-        let mic_muted = s.mic_muted == Some(true);
+        let es = self.es;
         let mut st: Vec<&str> = vec![cur.map_or("", |i| &s.devices[i].name)];
         st.extend(s.devices.iter().map(|d| d.name.as_str()));
         st.extend(names);
-        st.push(if self.es { "Micrófono" } else { "Microphone" });
-        st.push(if self.es { "Aplicaciones" } else { "Apps" });
-        st.push(if self.es { "Volumen" } else { "Volume" });
-        st.push(if self.es { "Salida" } else { "Output" });
+        st.push(if es { "Micrófono" } else { "Microphone" });
+        st.push(if es { "Mezclador de volumen" } else { "Volume mixer" });
+        st.push(if es { "Dispositivo de salida" } else { "Output device" });
+        st.push(if es { "Más opciones de configuración del volumen" } else { "More volume settings" });
         let b = |v: bool| v as u8 as f32;
         let mut n = vec![
             s.volume,
             b(s.muted),
             s.devices.len() as f32,
-            0.0, // unused (was: the device list is open)
             napps as f32,
-            b(has_head),
-            b(has_list),
-            g.list.y,
-            g.master.y,
-            g.apps.y - 14.0,
-            self.pop_numw(),
             cur.unwrap_or(0) as f32,
-            b(o.master()),
+            g.head,
+            g.master,
+            g.list,
+            g.mic,
+            g.mix,
+            g.foot,
+            g.rules[0],
+            g.rules[1],
             b(o.mute),
             b(o.slider),
             b(o.value),
-            b(has_mic),
-            g.mic.y,
-            b(mic_muted),
+            b(s.mic_muted == Some(true)),
             b(o.app_mute),
             b(o.app_value),
-            g.apps.y + CAPTION + 6.0,
-            b(g.rule),
             self.icon_px as f32,
-            g.head.w,
-            g.master.x,
-            g.master.w,
-            g.list.x,
-            g.list.w,
-            g.mic.x,
-            g.mic.w,
-            g.apps.x,
-            g.apps.w,
-            g.grid.rows as f32,
-            g.col_w,
+            text_w("100", 12.5, 600).ceil(),
+            g.rows as f32,
+            scroll,
+            g.max_scroll,
+            LANE,
         ];
         for (i, a) in s.apps.iter().take(napps).enumerate() {
             n.extend([a.volume, b(a.muted), b(self.has_icon.get(i).copied().unwrap_or(false))]);
         }
         let mut d = data(0.0, &st, &n);
         d.img = self.icons.clone();
-        Some(PopView { d, w: g.w, h: g.h })
+        Some(PopView { d, w: POP_W, h: g.h })
     }
 
     /// Where the pointer is and the wheel; clicks and drags come as `pop_action`s (a slider drag
@@ -475,6 +533,7 @@ impl Widget for SoundW {
                 self.over = false;
                 false
             }
+            WIn::Wheel(d, _, y) if d != 0 && self.in_mixer(y) => self.scroll_by(-(d as f32) / 120.0 * APP_H),
             WIn::Wheel(d, ..) if d != 0 && self.o.hover.wheel => self.step(self.o.hover.step, d),
             _ => false,
         }
@@ -490,6 +549,15 @@ impl Widget for SoundW {
             "dev" => self.pick(i),
             "app-mute" => self.app_mute(i),
             "master" => self.volume(v),
+            // The scrollbar's lane: `v` the pointer's place on it, 0..1.
+            "scroll" => {
+                let max = self.geo.get().map_or(0.0, |g| g.max_scroll);
+                self.scroll_by(v.clamp(0.0, 1.0) * max - self.scroll.get())
+            }
+            "settings" => {
+                apps::launch(SETTINGS.into());
+                false
+            }
             // Slint may write the index as "2" or "2.0".
             "app-vol" => arg.parse::<f32>().is_ok_and(|n| self.app_volume(n as usize, v)),
             _ => false,
@@ -498,6 +566,23 @@ impl Widget for SoundW {
 }
 
 impl SoundW {
+    /// Whether content y `y` is on the mixer's viewport while it scrolls.
+    fn in_mixer(&self, y: f32) -> bool {
+        self.geo.get().is_some_and(|g| {
+            let (top, h) = g.view();
+            g.max_scroll > 0.0 && g.mix >= 0.0 && y >= top && y < top + h
+        })
+    }
+
+    /// Scroll the mixer by `dy` px (within its range). True: it moved.
+    fn scroll_by(&mut self, dy: f32) -> bool {
+        let max = self.geo.get().map_or(0.0, |g| g.max_scroll);
+        let old = self.scroll.get();
+        let new = (old + dy).clamp(0.0, max);
+        self.scroll.set(new);
+        new != old
+    }
+
     /// Apps shown in the popover.
     fn napps(&self) -> usize {
         let o = &self.o.hover;
@@ -509,11 +594,6 @@ impl SoundW {
         } else {
             n
         }
-    }
-
-    fn pop_numw(&self) -> f32 {
-        // 3 digits at 12.5 px / 700, the percentage's widest content;
-        text_w("100", 12.5, 700)
     }
 
     fn settle(&mut self) {
@@ -617,6 +697,7 @@ mod tests {
         assert!(h.flag("head") && h.flag("mute") && h.flag("slider") && h.flag("value") && h.flag("devices") && h.flag("apps") && h.flag("appMute") && h.flag("appValue"));
         // Off out of the box: the wheel over the panel (the icon's, above, stays on).
         assert!(!h.flag("mic") && !h.flag("wheel"));
+        assert!(h.flag("link"));
         assert_eq!((h.num("appsMax"), h.num("wheelStep"), h.num("appsRows")), (0.0, 2.0, 4.0));
     }
 
@@ -635,31 +716,30 @@ mod tests {
         assert_eq!(out.len(), 4);
         assert!(matches!(&out[0], Cmd::Set { volume: Some(v), muted: Some(false), .. } if *v == 0.5));
         assert!(matches!(&out[1], Cmd::Fetch(true)));
-        // Panel height: the master block (label row + track) alone, then + header, + output list, + 4 apps.
-        let h = parse(&Value::Null).hover;
-        let geo = |o: &Hover, head: bool, list: bool, mic: bool, _ndev: usize, napps: usize| geo(o, head, list, mic, napps, &Room::default());
-        assert_eq!(geo(&h, false, false, false, 0, 0).h, 38.0);
-        assert_eq!(geo(&h, true, false, false, 0, 0).h, 20.0 + 14.0 + 38.0);
-        // Outputs: a caption, then the picker's field (its list drops down over the panel).
-        assert_eq!(geo(&h, false, true, false, 3, 0).h, 38.0 + 14.0 + 22.0 + 32.0);
-        // Apps: a rule 12 px under the last block (at 84), a caption 14 px under it, then 48 px blocks.
-        let g = geo(&h, true, false, false, 1, 4);
-        assert_eq!((g.rule, g.apps.y, g.h, g.w), (true, 98.0, 120.0 + 4.0 * 48.0 - 10.0, 260.0));
-        // A mic row sits under the master block; without any block above, the apps start at the top.
-        assert_eq!(geo(&h, false, false, true, 1, 0).h, 38.0 + 14.0 + 22.0);
+        // Panel height: the master row alone, then + header, + the outputs' list, + the mixer.
+        let h = Hover { link: false, ..parse(&Value::Null).hover };
+        assert_eq!(geo(&h, false, false, false, 0, 0).h, 32.0);
+        assert_eq!(geo(&h, true, false, false, 0, 0).h, 20.0 + 4.0 + 32.0);
+        // Outputs: a rule between the sections, a caption, a row per device.
+        let g = geo(&h, false, true, false, 3, 0);
+        assert_eq!((g.rules, g.list, g.h), ([42.0, -1.0], 53.0, 53.0 + 24.0 + 3.0 * 32.0));
+        // The mixer: 4 apps shown of 6, the rest scroll; the footer 10 px under it.
+        let g = geo(&Hover { link: true, ..h.clone() }, false, false, false, 0, 6);
+        assert_eq!((g.mix, g.rows, g.max_scroll), (53.0, 4, 100.0));
+        assert_eq!((g.foot, g.h), (53.0 + 24.0 + 200.0 + 10.0, 53.0 + 24.0 + 200.0 + 10.0 + 30.0));
+        assert_eq!(g.view(), (77.0, 200.0));
+        // Fewer apps than rows: no scrolling.
+        assert_eq!(geo(&h, false, false, false, 0, 2).max_scroll, 0.0);
+        // A mic row under the outputs, in their section.
+        let g = geo(&Hover { mic: true, ..h.clone() }, false, true, true, 2, 0);
+        assert_eq!((g.mic, g.rules), (53.0 + 24.0 + 64.0 + 4.0, [42.0, -1.0]));
+        // Nothing on: no panel; only the mixer: it starts at the top, no rule.
         let bare = Hover { mute: false, slider: false, value: false, ..h.clone() };
         assert_eq!(geo(&bare, false, false, false, 0, 0).h, 0.0);
         let g = geo(&bare, false, false, false, 0, 2);
-        assert_eq!((g.rule, g.apps.y, g.h), (false, 0.0, 22.0 + 2.0 * 48.0 - 10.0));
-        // A fifth app (4 to a column by default) starts a second column: the panel widens, every
-        // section with it, and keeps its height.
-        let g = geo(&h, true, false, false, 1, 5);
-        assert_eq!((g.grid, g.col_w, g.w, g.h, g.master.w), (Grid { cols: 2, rows: 4 }, 260.0, 540.0, 120.0 + 4.0 * 48.0 - 10.0, 540.0));
-        // Everything on (the outputs are one field now): still one column, the mic under the
-        // outputs, the apps under it with their rule.
-        let g = geo(&Hover { mic: true, ..h.clone() }, true, true, true, 4, 4);
-        assert_eq!((g.list.x, g.mic.x, g.mic.y, g.apps.x, g.apps.y, g.rule), (0.0, 0.0, 154.0, 0.0, 202.0, true));
-        assert_eq!(g.w, 260.0);
-
+        assert_eq!((g.mix, g.rules, g.h), (0.0, [-1.0, -1.0], 24.0 + 100.0));
+        // Many rows asked: the viewport stops where the panel would pass MAX_H.
+        let g = geo(&Hover { apps_rows: 12, ..h.clone() }, true, false, false, 0, 12);
+        assert!(g.h <= MAX_H && g.rows < 12 && g.max_scroll > 0.0);
     }
 }

@@ -157,19 +157,23 @@ fn parse(opts: &Value) -> Opts {
     }
 }
 
-// Popover geometry (px, content box): one monitor at a time; with several, tabs on top (a
-// segmented control like the pickers below, the power button at its end). A 20 px header (screen glyph, name, power), then blocks 14 px apart: a slider is an 18 px
-// label row (icon, label, value) and a 16 px track; a segmented control is a 16 px caption and a
-// rounded container with 24 px pills (up to 5 a row); HDR is a 22 px row with the switch at the end.
+// Popover geometry (px, content box), Windows 11's flyout: one monitor at a time; with several,
+// tabs on top (a segmented control like the pickers below, the power button at its end). A 20 px
+// header (screen glyph, name, power), then the sliders, one `ROW` each as Quick settings' (a 32 px
+// cell with the icon, the speaker's a mute button; the track; the number in a `NUM_W` column), a
+// rule, and blocks 14 px apart: a segmented control is a 16 px caption and a rounded container with
+// 24 px pills (up to 5 a row); HDR is a 22 px row with the switch at the end.
 const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
 const GAP: f32 = 14.0;
-const LBL: f32 = 18.0;
-const TRACK_H: f32 = 16.0;
 const PILL_H: f32 = 24.0;
 const PILL_PAD: f32 = 3.0;
 const PILLS: usize = 5;
 const SW_ROW: f32 = 22.0;
+/// A slider's row, the track's start in it and the number's column at its end.
+const ROW: f32 = 32.0;
+const TRACK_X: f32 = 38.0;
+const NUM_W: f32 = 28.0;
 /// The slider thumb's width / 2: its centre travels this far in from each end of the track.
 const THUMB: f32 = 7.0;
 
@@ -193,6 +197,8 @@ enum Kind {
     Caption = 3,
     Chip = 4,
     Switch = 5,
+    /// A rule as wide as the panel (between the sliders and the rest).
+    Rule = 6,
     Note = 7,
     Power = 8,
     IconBtn = 9,
@@ -285,30 +291,41 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
         let start = l.items.len();
         // Each block's first item and top, to move it where cols.rs puts it.
         let mut blocks: Vec<(usize, f32)> = Vec::new();
+        // The sliders: one block, 2 px between rows (the label stays as the row's name; the view
+        // shows the icon).
         let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, label: &str, muted: bool, mute: bool| {
             let si = l.text(label.to_owned());
-            let it = l.add(Kind::Label, i, 0.0, *y, POP_W, LBL, icon * 1024 + si, Act::None);
+            let it = l.add(Kind::Label, i, 0.0, *y, POP_W, ROW, icon * 1024 + si, Act::None);
             (it.value, it.flag) = (lv.ratio(), muted);
             if mute {
-                l.add(Kind::IconBtn, i, 0.0, *y, 20.0, LBL, 0, Act::Toggle(Ctl::Mute));
+                l.add(Kind::IconBtn, i, 0.0, *y, ROW, ROW, 0, Act::Toggle(Ctl::Mute));
             }
-            let it = l.add(Kind::Slider, i, 0.0, *y + LBL + 4.0, POP_W, TRACK_H, 0, Act::Drag(ctl));
+            let it = l.add(Kind::Slider, i, TRACK_X, *y, POP_W - TRACK_X - NUM_W - 8.0, ROW, 0, Act::Drag(ctl));
             (it.value, it.flag) = (lv.ratio(), muted);
-            *y += LBL + 4.0 + TRACK_H + GAP;
+            *y += ROW + 2.0;
         };
-        if let Some(b) = m.brightness {
+        let levels = [
+            m.brightness.map(|b| (b, Ctl::Brightness, 0, tr("Brightness", "Brillo"), false, false)),
+            m.contrast.filter(|_| o.contrast).map(|c| (c, Ctl::Contrast, 1, tr("Contrast", "Contraste"), false, false)),
+            m.volume.filter(|_| o.volume).map(|v| (v, Ctl::Volume, 2, tr("Volume", "Volumen"), m.muted == Some(true), m.muted.is_some())),
+        ];
+        let sliders = levels.iter().any(Option::is_some);
+        if sliders {
             blocks.push((l.items.len(), y));
-            slider(&mut l, &mut y, b, Ctl::Brightness, 0, tr("Brightness", "Brillo"), false, false);
+            for (lv, ctl, icon, label, muted, mute) in levels.into_iter().flatten() {
+                slider(&mut l, &mut y, lv, ctl, icon, label, muted, mute);
+            }
+            y += GAP - 2.0;
         }
-        if let Some(c) = m.contrast.filter(|_| o.contrast) {
-            blocks.push((l.items.len(), y));
-            slider(&mut l, &mut y, c, Ctl::Contrast, 1, tr("Contrast", "Contraste"), false, false);
-        }
-        if let Some(v) = m.volume.filter(|_| o.volume) {
-            blocks.push((l.items.len(), y));
-            let muted = m.muted == Some(true);
-            slider(&mut l, &mut y, v, Ctl::Volume, 2, tr("Volume", "Volumen"), muted, m.muted.is_some());
-        }
+        // The first block after the sliders starts with a rule (Windows' between sections).
+        let mut ruled = !sliders;
+        let mut rule = |l: &mut Lay, y: &mut f32| {
+            if !ruled {
+                l.add(Kind::Rule, i, 0.0, *y, POP_W, 1.0, 0, Act::None);
+                *y += 1.0 + GAP;
+                ruled = true;
+            }
+        };
         let segs = |l: &mut Lay, y: &mut f32, cap: &str, note: Option<&str>, ctl: Ctl, vals: Vec<(String, u32, bool)>| {
             let si = l.text(cap.to_owned());
             l.add(Kind::Caption, i, 0.0, *y, POP_W, 16.0, si, Act::None);
@@ -333,22 +350,26 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
         };
         if o.input && !m.inputs.is_empty() {
             blocks.push((l.items.len(), y));
+            rule(&mut l, &mut y);
             let vals = m.inputs.iter().map(|&v| (display::input_name(v), v as u32, m.input == Some(v))).collect();
             segs(&mut l, &mut y, tr("Input", "Entrada"), None, Ctl::Input, vals);
         }
         if o.refresh && m.rates.len() > 1 {
             blocks.push((l.items.len(), y));
+            rule(&mut l, &mut y);
             let vals = m.rates.iter().map(|&r| (r.to_string(), r, r == m.rate)).collect();
-            segs(&mut l, &mut y, tr("Refresh rate", "Frecuencia"), Some("Hz"), Ctl::Rate, vals);
+            segs(&mut l, &mut y, tr("Refresh rate (Hz)", "Frecuencia (Hz)"), None, Ctl::Rate, vals);
         }
         if o.preset && !m.presets.is_empty() {
             blocks.push((l.items.len(), y));
+            rule(&mut l, &mut y);
             let (native, user) = (tr("Native", "Nativo"), tr("User", "Usuario"));
             let vals = m.presets.iter().map(|&v| (display::preset_name(v, native, user), v as u32, m.preset == Some(v))).collect();
             segs(&mut l, &mut y, tr("Color", "Color"), None, Ctl::Preset, vals);
         }
         if let Some(on) = m.hdr.filter(|_| o.hdr) {
             blocks.push((l.items.len(), y));
+            rule(&mut l, &mut y);
             let si = l.text("HDR".into());
             l.add(Kind::Caption, i, 0.0, y, POP_W, SW_ROW, si, Act::None);
             // Drawn 40 × 20 (Windows' toggle switch) at the row's end; the whole row is the click target.
@@ -779,8 +800,12 @@ mod tests {
         // Tabs 2 chips + 4 inputs (two rows) + 2 rates.
         assert_eq!(l.items.iter().filter(|i| i.kind == Chip).count(), 8);
         assert!(l.s.contains(&"Pantalla 2".to_owned()) && l.s.contains(&"USB-C".to_owned()) && l.s.contains(&"60".to_owned()));
-        // Heights: tabs 30 + 14, 3 sliders of 52, input 66, rates 84, HDR 36, minus the last gap.
-        assert_eq!(l.h, 30.0 + 14.0 + 3.0 * 52.0 + 66.0 + 84.0 + 36.0 - 14.0);
+        // Heights: tabs 30 + 14, 3 slider rows (32, 2 apart) + 14, the rule 1 + 14, input 66,
+        // rates 66, HDR 36, minus the last gap.
+        assert_eq!(l.h, 30.0 + 14.0 + (3.0 * 34.0 - 2.0 + 14.0) + 15.0 + 66.0 + 66.0 + 36.0 - 14.0);
+        assert_eq!(l.items.iter().filter(|i| i.kind == Rule).count(), 1);
+        let s = l.items.iter().find(|i| i.kind == Slider).unwrap();
+        assert_eq!((s.x, s.w, s.h), (TRACK_X, POP_W - TRACK_X - NUM_W - 8.0, ROW));
         let sw = l.items.iter().find(|i| i.kind == Switch).unwrap();
         assert!(sw.flag && sw.act == Act::Toggle(Ctl::Hdr));
         assert!(l.items.iter().any(|i| i.kind == Chip && i.flag && i.act == Act::Pick(Ctl::Input, 0x0F)));
@@ -791,15 +816,15 @@ mod tests {
         // One monitor: its header, no tabs.
         assert_eq!(layout(&[full.clone()], &h, true, 0, 0.0).items[0].kind, Head);
         assert!(layout(&[], &h, false, 0, 0.0).items.is_empty());
-        // More pickers than fit under 440 px (colour presets too): the blocks in two columns under
-        // a header as wide as both, its power button at the end.
+        // Every picker (colour presets too, two rows of them): one-row sliders keep it in one
+        // column under 440 px, the power button at the header's end.
         let more = Monitor { presets: vec![1, 2, 4, 5, 6, 8, 11], preset: Some(5), ..full };
         let l = layout(&[more], &parse(&json!({ "hover": { "power": true, "preset": true } })).hover, true, 0, 0.0);
-        assert_eq!(l.w, 2.0 * POP_W + 20.0);
-        assert!(l.h < 440.0 && l.items.iter().any(|i| i.x >= POP_W + 20.0));
+        assert_eq!(l.w, POP_W);
+        assert!(l.h < 440.0);
         let head = l.items.iter().find(|i| i.kind == Head).unwrap();
-        assert_eq!(head.w, l.w - 28.0);
-        assert_eq!(l.items.iter().find(|i| i.kind == Power).unwrap().x, l.w - HEAD);
+        assert_eq!(head.w, POP_W - 28.0);
+        assert_eq!(l.items.iter().find(|i| i.kind == Power).unwrap().x, POP_W - HEAD);
 
         assert!((slider_value(30.0 + 7.0 + 50.0, 30.0, 30.0 + 114.0) - 0.5).abs() < 1e-6);
     }
