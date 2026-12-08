@@ -8,7 +8,7 @@
   import { takenOut, type SysIcon } from "$lib/settings";
   import Card from "./Card.svelte";
   import Icon from "./Icon.svelte";
-  import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, hasPanel, type TrayIconDef } from "./TrayIconEditor.svelte";
+  import TrayIconEditor, { TRAY_ICON_DEFS as ICONS, clickLabel, hoverOf, type TrayIconDef } from "./TrayIconEditor.svelte";
   import { cfg, closeView, focus, ms, nav, navigate } from "./state.svelte";
   import { slide } from "svelte/transition";
 
@@ -22,11 +22,13 @@
    *  tray), what the pointer resting on it and a click do. */
   function summary(ic: TrayIconDef) {
     const s = get(ic.k);
-    const h = !hasPanel(ic) && (s.hover ?? "panel") === "panel" ? "tip" : (s.hover ?? "panel");
+    const h = hoverOf(ic, s);
     const what = t("app.tray.summary", { hover: t(`app.tray.hov.${h}`), click: ic.fixed ? t(`app.tray.click.${ic.fixed}`) : clickLabel(ic.k, s.click) });
     // Status icons (the microphone in use or muted, keep awake) only show while that state is on.
     if (ic.fixed) return `${t(`app.tray.while.${ic.k}`)} · ${what}`;
-    return ic.host ? `${t(takenOut(cfg, ic.k) ? "app.tray.where.bar" : "app.tray.where.tray")} · ${what}` : what;
+    const at = ic.host ? `${t(takenOut(cfg, ic.k) ? "app.tray.where.bar" : "app.tray.where.tray")} · ${what}` : what;
+    // The keyboard layout only shows with several layouts installed.
+    return ic.when ? `${t(`app.tray.while.${ic.k}`)} · ${at}` : at;
   }
   /** Has an editor: a click or a hover to choose (the hardware icon has neither). */
   const editable = (ic: TrayIconDef) => ic.clicks.length > 0 || !!ic.fixed;

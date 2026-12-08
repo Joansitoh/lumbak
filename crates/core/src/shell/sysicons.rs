@@ -368,21 +368,30 @@ pub fn volume_icon(waves: u8, muted: bool) -> Rgba {
     })
 }
 
-/// The input language indicator: `text` ("ESP") in Segoe UI semibold, white, as Windows 11's
-/// taskbar writes it. As wide as the text is; drawn by GDI (grayscale smoothing: the coverage is
-/// the alpha), so it's the system's own lettering.
-pub fn text_icon(text: &str) -> Rgba {
+/// The input language indicator: `top` ("ESP") in Segoe UI semibold, white, as Windows 11's
+/// taskbar writes it; with a `bottom` ("US", "INTL": the keyboard, when the language has several),
+/// both on two smaller lines, as Windows writes them then. As wide as the wider line, each centred;
+/// drawn by GDI (grayscale smoothing: the coverage is the alpha), so it's the system's own lettering.
+pub fn text_icon(top: &str, bottom: &str) -> Rgba {
     use windows::Win32::Graphics::Gdi::*;
     use windows::core::w;
-    const EM: i32 = 21; // px of the 32 px canvas: shown at 18 px it reads as Windows' 12 px
-    let wide: Vec<u16> = text.encode_utf16().collect();
+    // px of the 32 px canvas: one line shown at 18 px reads as Windows' 12 px; two, as its 8.
+    let two = !bottom.is_empty();
+    let em: i32 = if two { 14 } else { 21 };
+    let lines: Vec<Vec<u16>> = [top, bottom].iter().filter(|t| !t.is_empty()).map(|t| t.encode_utf16().collect()).collect();
     unsafe {
         let dc = CreateCompatibleDC(None);
-        let font = CreateFontW(-EM, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
+        let font = CreateFontW(-em, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
         let old_font = SelectObject(dc, HGDIOBJ(font.0));
-        let mut size = windows::Win32::Foundation::SIZE::default();
-        _ = GetTextExtentPoint32W(dc, &wide, &mut size);
-        let width = (size.cx + 4).max(1) as usize;
+        let widths: Vec<i32> = lines
+            .iter()
+            .map(|l| {
+                let mut size = windows::Win32::Foundation::SIZE::default();
+                _ = GetTextExtentPoint32W(dc, l, &mut size);
+                size.cx
+            })
+            .collect();
+        let width = (widths.iter().copied().max().unwrap_or(0) + 4).max(1) as usize;
         let mut info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: width as i32, biHeight: -(N as i32), biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
         let mut bits = std::ptr::null_mut();
         let mut px = vec![0u8; width * N * 4];
@@ -390,11 +399,17 @@ pub fn text_icon(text: &str) -> Rgba {
             let old_bmp = SelectObject(dc, HGDIOBJ(dib.0));
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, windows::Win32::Foundation::COLORREF(0x00ff_ffff));
-            // Capitals centred on the canvas: the baseline sits a cap height (0.7 em) below the middle.
+            // Capitals centred on the canvas: a cap height is 0.7 em; two lines 4 px apart.
             let mut tm = TEXTMETRICW::default();
             _ = GetTextMetricsW(dc, &mut tm);
-            let cap = (EM as f32 * 0.7).round() as i32;
-            _ = TextOutW(dc, 2, (N as i32 - cap) / 2 + cap - tm.tmAscent, &wide);
+            let cap = (em as f32 * 0.7).round() as i32;
+            let gap = 4;
+            let block = cap * lines.len() as i32 + gap * (lines.len() as i32 - 1).max(0);
+            let mut cap_top = (N as i32 - block) / 2;
+            for (l, w) in lines.iter().zip(&widths) {
+                _ = TextOutW(dc, (width as i32 - w) / 2, cap_top + cap - tm.tmAscent, l);
+                cap_top += cap + gap;
+            }
             _ = GdiFlush();
             let src = std::slice::from_raw_parts(bits as *const u8, width * N * 4);
             for (o, s) in px.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
@@ -502,11 +517,15 @@ mod tests {
 
     #[test]
     fn language_text_is_drawn() {
-        let i = text_icon("ESP");
+        let i = text_icon("ESP", "");
         let lit = i.px.chunks_exact(4).filter(|p| p[3] > 200).count();
         assert!(i.w > 20 && i.h == 32 && lit > 40, "{}x{} lit {lit}", i.w, i.h);
         // Capitals only: rows above and below the canvas' middle band stay clear.
         assert!((0..i.w as usize).all(|x| i.px[x * 4 + 3] == 0 && i.px[(31 * i.w as usize + x) * 4 + 3] == 0));
+        // Two lines: smaller, with a clear row between them (the canvas' middle).
+        let t = text_icon("ESP", "INTL");
+        let row = |y: usize| (0..t.w as usize).filter(|&x| t.px[(y * t.w as usize + x) * 4 + 3] > 100).count();
+        assert!(t.w < i.w + 8 && row(9) > 0 && row(16) == 0 && row(23) > 0, "{} {} {} {}", t.w, row(9), row(16), row(23));
     }
 
     #[test]

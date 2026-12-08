@@ -28,11 +28,16 @@
 //!   the first time it shows, at the end (Windows 11 puts it after the clock).
 //! - The input language ("ESP", "ENG"): Windows 11's indicator, made here while the PC has several keyboard
 //!   layouts (`sources::keyboard`; Windows tells the shell through HSHELL_LANGUAGE -> `Event::Tray`, and
-//!   `foreground` re-reads it: each window keeps its own). Its text is GDI's (`sysicons::text_icon`);
-//!   a click moves to the next layout.
+//!   `foreground` re-reads it: each window keeps its own). Its text is GDI's (`sysicons::text_icon`):
+//!   the user's own for the layout, or Windows' code with the keyboard under it when a language has
+//!   several (widgets/keyboard.rs `label`). Its click is set like the others' (the next layout by
+//!   default); its panel lists the layouts (widgets/keyboard.rs).
+//! - A click that opens the icon's panel (`click`: "panel", any icon with one): hovering it then
+//!   shows its tooltip; the click asks app.rs (`take_click_panel`), the panel closes on the next
+//!   click or when the pointer leaves the icon and the panel.
 //! - Text with an icon (its options, `widgets::icon_look`): the battery's percentage on it or
 //!   beside it, or its time left; the volume beside it (`Event::Sound`); the connection's name.
-//! - Taken out of the tray (volume, network, battery, Bluetooth, the bell: core's `TRAY_ICONS`, a widget instance holds
+//! - Taken out of the tray (volume, network, battery, Bluetooth, the bell, the language: core's `TRAY_ICONS`, a widget instance holds
 //!   where it is): such an icon is made here like the others but kept apart (`out`): not in the
 //!   row nor the panel. Its picture and text go to its card (`take_glyphs`, through app.rs to
 //!   widgets/mod.rs), so it looks exactly as it would here; its tooltip, clicks and wheel are still
@@ -43,7 +48,8 @@ use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
 use crate::widgets::notifications::BellLook;
-use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, text_w};
+use crate::widgets::keyboard as kbd;
+use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, on_click, text_w};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::sysicons::{self, Tint};
@@ -282,6 +288,11 @@ pub struct Tray {
     /// app.rs hasn't been told yet (`take_hover`).
     panel_hover: Option<&'static str>,
     hover_out: Option<Option<(&'static str, RECT)>>,
+    /// An icon whose click opens its panel was clicked: its name and box on screen, for app.rs
+    /// (`take_click_panel`); and that icon, until the pointer leaves it (its panel then closes as
+    /// a hovered one does).
+    click_panel: Option<(&'static str, RECT)>,
+    click_hot: Option<&'static str>,
     /// Windows' own icons: shown or not, and their clicks (setting `traySystem`).
     sys: BTreeMap<String, SysIcon>,
     /// Icons can be dragged and the arrow slid (setting `trayMovable`).
@@ -327,7 +338,7 @@ pub struct Tray {
     /// The Bluetooth icon and the bell made here, and the state each was drawn for.
     bt: Option<(sysicons::Bt, core::Rgba)>,
     bell: Option<(sysicons::Bell, core::Rgba)>,
-    /// The language indicator made here, and the code ("ESP") it was drawn for.
+    /// The language indicator made here, and the text it was drawn for ("ESP", "ESP\nINTL").
     kbd: Option<(String, core::Rgba)>,
     /// The bell's look (its options: the number on it, shown with nothing to tell).
     bell_look: BellLook,
@@ -382,6 +393,8 @@ impl Tray {
             bar_hot: None,
             panel_hover: None,
             hover_out: None,
+            click_panel: None,
+            click_hot: None,
             sys: BTreeMap::new(),
             movable: true,
             shape: String::new(),
@@ -440,6 +453,8 @@ impl Tray {
         self.shape = s.tray_hover.clone();
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
+        // The language indicator's texts or click (its tooltip says what a click does).
+        let kbd_changed = self.sys.get("keyboard") != s.tray_system.get("keyboard");
         self.sys = s.tray_system.clone();
         let look = |n: &str| icon_look(n, &s.tray_system.get(n).map(|c| c.opts.clone()).unwrap_or_default());
         let looks = (look("volume"), look("network"), look("power"));
@@ -468,6 +483,9 @@ impl Tray {
         }
         let look = Look::from(s);
         if look == self.look && !hide_changed {
+            if kbd_changed {
+                self.on_changed(); // redrawn with its new text
+            }
             return;
         }
         self.look = look;
@@ -649,9 +667,9 @@ impl Tray {
         self.forget_tip();
         let Some((n, r, ctx)) = on else { return };
         let tip = self.out.iter().find(|i| sys_name(&i.id) == Some(n)).map(|i| i.tip.clone()).filter(|t| !t.trim().is_empty());
-        // Its tooltip: set to it, or "panel" on one without a panel (the bell).
+        // Its tooltip: set to it, or "panel" on one without a panel (the bell) or whose click opens it.
         let wants = self.sys.get(n).map_or("panel", |c| c.hover.as_str());
-        if let (true, Some(text)) = (wants == "tip" || (wants == "panel" && !has_panel(n)), tip) {
+        if let (true, Some(text)) = (wants == "tip" || (wants == "panel" && (!has_panel(n) || self.opens_on_click(n))), tip) {
             self.tip_next = Some((text, r, ctx));
             let f = self.flags.clone();
             self.tip_t.start(TimerMode::SingleShot, Duration::from_millis(TIP_MS), move || f.tip.set(true));
@@ -765,16 +783,18 @@ impl Tray {
                 out.push(core::RawItem { key: NOTIFY.into(), id: NOTIFY.into(), tip: bell_tip(n, self.es), icon: icon.clone() });
             }
         }
-        // The input language, while the PC has several layouts (as Windows' indicator).
+        // The input language, while the PC has several layouts (as Windows' indicator): the user's
+        // text for the layout, or its code with the keyboard under it when a language has several.
         match keyboard::now() {
             Some(l) => {
-                if self.kbd.as_ref().is_none_or(|(c, _)| *c != l.code) {
-                    self.kbd = Some((l.code.clone(), sysicons::text_icon(&l.code)));
+                let (top, bottom) = self.kbd_text(&l);
+                let key = format!("{top}\n{bottom}");
+                if self.kbd.as_ref().is_none_or(|(k, _)| *k != key) {
+                    self.kbd = Some((key, sysicons::text_icon(&top, &bottom)));
                 }
                 if let Some((_, icon)) = &self.kbd {
-                    let hint = if self.es { "Clic para cambiar de distribución" } else { "Click to switch layout" };
-                    out.push(core::RawItem { key: KEYBOARD.into(), id: KEYBOARD.into(), tip: format!("{}
-{hint}", l.name), icon: icon.clone() });
+                    let next = self.sys.get("keyboard").is_none_or(|c| c.click == "flyout");
+                    out.push(core::RawItem { key: KEYBOARD.into(), id: KEYBOARD.into(), tip: kbd::tip(&l, next, self.es), icon: icon.clone() });
                 }
             }
             None => self.kbd = None,
@@ -835,11 +855,23 @@ impl Tray {
         });
     }
 
+    /// The language indicator's text for layout `l` (its options' `labels`, keyboard.rs `label`).
+    fn kbd_text(&self, l: &keyboard::Layout) -> (String, String) {
+        let labels = self.sys.get("keyboard").map(|c| kbd::labels(&c.opts)).unwrap_or_default();
+        kbd::label(l, &labels)
+    }
+
     /// The foreground changed: an app's menu may have closed.
     pub fn foreground(&mut self) {
         // Each window keeps its own layout: the indicator follows the one in front.
-        if self.live && self.sys_shown("keyboard") && keyboard::now().map(|l| l.code) != self.kbd.as_ref().map(|(c, _)| c.clone()) {
-            self.on_changed();
+        if self.live && self.sys_shown("keyboard") {
+            let now = keyboard::now().map(|l| {
+                let (top, bottom) = self.kbd_text(&l);
+                format!("{top}\n{bottom}")
+            });
+            if now != self.kbd.as_ref().map(|(k, _)| k.clone()) {
+                self.on_changed();
+            }
         }
         if self.menu.is_some_and(|t| t.elapsed() > Duration::from_millis(300)) && !core::menu_open() {
             self.menu = None;
@@ -941,7 +973,9 @@ impl Tray {
         }
         let panel = id.as_deref().and_then(|i| self.panel_of(i));
         let rect = id.as_deref().and_then(|i| self.rect_of(i, ctx));
-        if self.panel_hover.is_some() || panel.is_some() {
+        // Off an icon whose panel its click opened: that panel closes as a hovered one does.
+        let clicked = self.click_hot.take().is_some();
+        if self.panel_hover.is_some() || panel.is_some() || clicked {
             self.hover_out = Some(panel.zip(rect));
         }
         self.panel_hover = panel;
@@ -957,12 +991,23 @@ impl Tray {
         self.bar_hot = id;
     }
 
-    /// Which of Windows' icons shows a popover on hover: volume, network, battery and Bluetooth,
-    /// unless set otherwise.
+    /// Which of Windows' icons shows a popover on hover: volume, network, battery, Bluetooth and
+    /// the language, unless set otherwise (or their click opens it instead).
     fn panel_of(&self, id: &str) -> Option<&'static str> {
         let n = System::of(id)?.name();
         let on = self.sys.get(n).is_none_or(|c| c.hover == "panel");
-        (on && has_panel(n)).then_some(n)
+        (on && has_panel(n) && !self.opens_on_click(n)).then_some(n)
+    }
+
+    /// Icon `name`'s click opens its panel (`click`: "panel"), hovering doesn't.
+    fn opens_on_click(&self, name: &str) -> bool {
+        self.sys.get(name).is_some_and(|c| on_click(name, c))
+    }
+
+    /// An icon whose click opens its panel was clicked since the last call: its name and box on
+    /// screen. app.rs opens its panel there, or closes it (widgets/mod.rs `toggle`).
+    pub fn take_click_panel(&mut self) -> Option<(&'static str, RECT)> {
+        self.click_panel.take()
     }
 
     /// Shows its tooltip: apps' icons always (as Windows does), Windows' own unless set to nothing
@@ -1364,6 +1409,18 @@ impl Tray {
 
     fn left_click(&mut self, id: &str, from_panel: bool, ctx: &TrayCtx) {
         if let Some(s) = System::of(id) {
+            if self.opens_on_click(s.name()) {
+                if !from_panel {
+                    // Its panel, over it (app.rs, `take_click_panel`); the next click closes it.
+                    self.forget_tip();
+                    self.click_panel = self.rect_of(id, ctx).map(|r| (s.name(), r));
+                    self.click_hot = Some(s.name());
+                    return;
+                }
+                // From the hidden icons, which close: what the icon does by default.
+                self.run_click(s, "flyout", "");
+                return self.close();
+            }
             self.system_click(s);
             if from_panel {
                 self.close();
@@ -1394,12 +1451,12 @@ impl Tray {
         }
     }
 
-    /// A left click on one of Windows' icons: what the user set for it (Windows' panel by default).
+    /// A left click on one of Windows' icons (or one taken out): what the user set for it (Windows'
+    /// panel by default).
     /// lumbak's status icons: the microphone's mutes or unmutes it, keep awake's turns it off.
     fn system_click(&mut self, s: System) {
         match s {
             System::Mic => return set_mic_muted(!self.mic_muted),
-            System::Keyboard => return keyboard::next(),
             System::Awake => {
                 crate::awake::set(false);
                 return self.on_changed();
@@ -1407,14 +1464,24 @@ impl Tray {
             _ => {}
         }
         let c = self.sys.get(s.name()).cloned().unwrap_or_default();
+        self.run_click(s, &c.click, &c.command);
+    }
+
+    /// Click `click` (a `SysIcon::click`) on Windows' icon `s`; `command` for "custom".
+    fn run_click(&mut self, s: System, click: &str, command: &str) {
         let open = |u: &str| lumbak_core::shell::apps::launch(u.into());
-        match c.click.as_str() {
+        match click {
             "none" => {}
+            // Its panel: the bar's row asked app.rs (`left_click`); taken out, its card opens it
+            // (widgets/mod.rs).
+            "panel" => {}
+            // The language: the next layout, as Alt+Shift.
+            "flyout" if s == System::Keyboard => keyboard::next(),
             "settings" => open(s.settings()),
             "mixer" => open("ms-settings:apps-volume"),
             // Quick Settings' sound outputs page; a second click closes it (`qs_open` below).
             "outputs" if !self.qs_open => open("ms-controlcenter:volume"),
-            "custom" if !c.command.trim().is_empty() => open(c.command.trim()),
+            "custom" if !command.trim().is_empty() => open(command.trim()),
             "battery" => open("ms-settings:batterysaver"),
             "mode" => {
                 // The next power mode (efficiency → balanced → performance → ...), like Windows' slider.
@@ -1801,7 +1868,8 @@ pub enum System {
     Bluetooth,
     /// lumbak's drawing of Windows 11's notifications bell (after its clock).
     Notifications,
-    /// lumbak's drawing of Windows 11's input language indicator ("ESP"): a click moves to the next layout.
+    /// lumbak's drawing of Windows 11's input language indicator ("ESP"): its click is set like the
+    /// others' ("flyout", the default, moves to the next layout); its panel lists the layouts.
     Keyboard,
 }
 

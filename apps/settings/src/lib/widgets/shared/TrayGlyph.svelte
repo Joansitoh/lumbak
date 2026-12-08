@@ -4,18 +4,20 @@
 </script>
 
 <script lang="ts">
-  // One of Windows' tray icons (volume, network, battery, Bluetooth, the notifications bell) as the dock draws it, in the tray and
+  // One of Windows' tray icons (volume, network, battery, Bluetooth, the notifications bell, the
+  // input language indicator) as the dock draws it, in the tray and
   // taken out onto the bar alike: its slot of the tray row (apps/dock/ui/tray.slint `TrayGlyph`),
   // the picture at the tray's icon size and its text on it or beside it. The battery and the
   // network (and Bluetooth, the bell) are lumbak's own drawings (crates/core/src/shell/sysicons.rs:
   // the same shapes on the same 32 px grid, cropped and trimmed as tray.rs does); the volume is
   // Windows' own icon, drawn here alike. Settings' previews only, always with invented sample data:
   // the battery at 64 % on battery with 2 h 35 min left, the volume at 45 %, the "Home-WiFi" network
-  // at full signal, Bluetooth on with a device connected, 3 notifications waiting.
+  // at full signal, Bluetooth on with a device connected, 3 notifications waiting, "ESP" (the
+  // language's text is GDI's in the dock, sysicons.rs `text_icon`: Segoe UI semibold, 21 px of 32).
   import { t } from "$lib/i18n.svelte";
   import "./util"; // its "widget.*" strings (the time left)
 
-  let { kind, size = 18, opts }: { kind: "volume" | "network" | "power" | "bluetooth" | "notifications"; size?: number; opts: Record<string, any> } = $props();
+  let { kind, size = 18, opts }: { kind: "volume" | "network" | "power" | "bluetooth" | "notifications" | "keyboard"; size?: number; opts: Record<string, any> } = $props();
 
   const id = `tg${next++}`;
   const PCT = 64;
@@ -58,6 +60,11 @@
 </script>
 
 <!-- The slot: the tray's button padding (5 px each side at 18 px) around the picture and its text. -->
+{#if kind === "keyboard"}
+  <span class="slot" style:--pad="{(Math.max(28, size + 8) - size) / 2}px">
+    <span class="kbd" style:font-size="{Math.round((size * 21) / 32)}px" style:height="{size}px">ESP</span>
+  </span>
+{:else}
 <span class="slot" style:--pad="{(Math.max(28, size + 8) - size) / 2}px">
   <span class="pic" style:width="{w}px" style:height="{size}px">
     <svg viewBox={box.join(" ")} width={w} height={size}>
@@ -108,6 +115,7 @@
   </span>
   {#if label}<span class="txt" style:font-size="{Math.round(size * 0.7)}px">{label}</span>{/if}
 </span>
+{/if}
 
 <style>
   .slot {
@@ -139,6 +147,14 @@
   }
   .txt {
     font-weight: 600;
+  }
+  .kbd {
+    display: grid;
+    place-items: center;
+    padding: 0 1px;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-weight: 600;
+    line-height: 1;
   }
   /* tray.slint `TrayGlyph`'s badge: over the top right corner, red, white digits, a dark rim. */
   .badge {

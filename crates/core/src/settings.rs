@@ -93,18 +93,19 @@ pub struct WidgetInstance {
 
 /// Widget types the dock knows; instances of others are dropped on load (so are those of retired
 /// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
-/// "network", "battery", "bluetooth" and "notifications" aren't widgets of their own: they are the
-/// tray's icons taken out onto the bar ([`TRAY_ICONS`]).
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals"];
+/// "network", "battery", "bluetooth", "notifications" and "keyboard" aren't widgets of their own:
+/// they are the tray's icons taken out onto the bar ([`TRAY_ICONS`]).
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard"];
 
 /// Windows' tray icons that can be taken out of the tray onto the bar: (`traySystem` name, widget
 /// type). Taken out, the icon is an instance of that type in `widgets` (one at most), which holds
 /// only where it is (place, card, order: it's placed, grouped and arranged like any widget); the
 /// type draws its hover panel. Its options stay in `traySystem.<name>` wherever it is, and it
-/// looks the same in both places. Bluetooth and the notifications bell are lumbak's own drawings
-/// (Windows 11 draws its own inside its taskbar); the bell's type has no panel (its hover is its
-/// tooltip). New entries need no migration: a missing `traySystem.<name>` is `SysIcon::default()`.
-pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery"), ("bluetooth", "bluetooth"), ("notifications", "notifications")];
+/// looks the same in both places. Bluetooth, the notifications bell and the input language
+/// indicator are lumbak's own drawings (Windows 11 draws its own inside its taskbar); the bell's
+/// type has no panel (its hover is its tooltip). New entries need no migration: a missing
+/// `traySystem.<name>` is `SysIcon::default()`.
+pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery"), ("bluetooth", "bluetooth"), ("notifications", "notifications"), ("keyboard", "keyboard")];
 
 /// The tray icons that were widgets of their own before schema 2 (`take_out_widgets`).
 const SCHEMA2_ICONS: [&str; 3] = ["volume", "network", "power"];
@@ -127,7 +128,9 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
 /// "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings page / the next
 /// power mode / keep awake on or off) | "add" (Windows' "Add a device") / "bluetooth" (Bluetooth on
 /// / off) (bluetooth, whose "flyout" is Quick Settings on its Bluetooth page) | (notifications:
-/// "flyout" is the notification center) | "none" | "custom" (runs `command`: a path, URL or URI).
+/// "flyout" is the notification center) | (keyboard: "flyout" moves to the next layout) | "panel"
+/// (an icon with a panel: the click opens it, hovering doesn't) | "none" | "custom" (runs
+/// `command`: a path, URL or URI).
 /// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
 /// `opts`: the [`TRAY_ICONS`] ones' options, read with their widget type's schema
 /// (src/lib/widgets/<type>/options.json): its look, wherever it is (what goes with the icon, the

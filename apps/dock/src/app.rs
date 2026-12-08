@@ -360,6 +360,10 @@ impl App {
                                 None => self.widgets.input(d.hwnd(), None, None, WIn::Leave),
                             }
                         }
+                        // An icon whose click opens its panel: open it over the icon, or close it.
+                        if let Some((slot, r)) = self.tray.take_click_panel().and_then(|(name, r)| Some((self.widgets.hosted_slot(name)?, r))) {
+                            self.widgets.toggle(d.hwnd(), slot, d.anchor_at(r));
+                        }
                         if press && let Some(slot) = self.tray.hovered_panel().and_then(|n| self.widgets.hosted_slot(n)) {
                             self.widgets.input(d.hwnd(), Some(slot), None, WIn::Down(Button::Left, -1.0, -1.0)); // a click closes it
                         }

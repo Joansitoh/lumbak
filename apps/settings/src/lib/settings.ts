@@ -102,7 +102,8 @@ export type Settings = {
  *  or on the bar if taken out). `click`: flyout | settings | mute | micmute | mixer | outputs
  *  (volume) | networks | wifi | wifisettings (network) | battery | mode | awake (power) | add |
  *  bluetooth (bluetooth, whose flyout is Quick settings on its Bluetooth page) | none | custom (runs
- *  `command`); the notifications bell's flyout is the notification center. `hover`: its panel (its widget type's popover, `TRAY_ICONS`), its
+ *  `command`) | panel (an icon with a panel: the click opens it, hovering doesn't); the notifications
+ *  bell's flyout is the notification center, the keyboard layout's moves to the next layout. `hover`: its panel (its widget type's popover, `TRAY_ICONS`), its
  *  tooltip or nothing. `opts`: the `TRAY_ICONS` ones' options, as their widget type's (its look
  *  wherever it is, and its panel's in `hover`); was `pop`, before schema 2 only the panel's. */
 export type SysIcon = { show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; opts?: any };
@@ -111,8 +112,9 @@ export type SysIcon = { show: boolean; click: string; command: string; hover?: "
  *  places them there and draws their panel (crates/core/src/settings.rs `TRAY_ICONS`). Taken out,
  *  the icon is an instance of that type in `widgets` (one at most), which holds only where it is;
  *  its options stay in `traySystem` and it looks the same in both places. Bluetooth and the
- *  notifications bell are lumbak's drawings of Windows 11's own (the bell's type has no panel). */
-export const TRAY_ICONS = { volume: "sound", network: "network", power: "battery", bluetooth: "bluetooth", notifications: "notifications" } as const;
+ *  notifications bell and the input language indicator are lumbak's drawings of Windows 11's own
+ *  (the bell's type has no panel). */
+export const TRAY_ICONS = { volume: "sound", network: "network", power: "battery", bluetooth: "bluetooth", notifications: "notifications", keyboard: "keyboard" } as const;
 export type TrayIconName = keyof typeof TRAY_ICONS;
 
 /** The tray icon a widget type is (undefined: a widget of its own). */

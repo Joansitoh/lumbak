@@ -6,7 +6,7 @@ use lumbak_core::media::{levels, now_playing, volume};
 use lumbak_core::secrets;
 use lumbak_core::update::{self, Update};
 use lumbak_core::shell::{apps, autostart};
-use lumbak_core::sources::{agenda, ai, system, weather};
+use lumbak_core::sources::{agenda, ai, keyboard, system, weather};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Emitter, Manager, Webview};
 
@@ -98,6 +98,12 @@ pub fn media_levels_unwatch(webview: Webview, id: u32) {
 #[tauri::command]
 pub async fn sound_state(details: bool) -> Option<volume::Sound> {
     volume::sound_state(details)
+}
+
+/// The installed keyboard layouts (the language indicator's editor names each one).
+#[tauri::command]
+pub async fn keyboard_layouts() -> Vec<keyboard::Layout> {
+    keyboard::list()
 }
 
 #[tauri::command]

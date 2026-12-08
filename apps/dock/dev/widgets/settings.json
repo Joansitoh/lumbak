@@ -22,6 +22,7 @@
     {"id":"network-dev","type":"network","place":"bubble","opts":{}},
     {"id":"bluetooth-dev","type":"bluetooth","place":"bubble","opts":{}},
     {"id":"notifications-dev","type":"notifications","place":"bubble","opts":{}},
-    {"id":"peripherals-dev","type":"peripherals","place":"bubble","opts":{}}
+    {"id":"peripherals-dev","type":"peripherals","place":"bubble","opts":{}},
+    {"id":"keyboard-dev","type":"keyboard","place":"bubble","opts":{}}
   ]
 }

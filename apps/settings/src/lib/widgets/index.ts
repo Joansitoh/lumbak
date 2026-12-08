@@ -23,6 +23,7 @@ const LOADERS: Record<string, () => Promise<Record<string, unknown>>> = {
   bluetooth: () => import("./bluetooth"),
   notifications: () => import("./notifications"),
   peripherals: () => import("./peripherals"),
+  keyboard: () => import("./keyboard"),
 };
 
 /** The types that loaded (filled by `loadWidgets`). */

@@ -21,9 +21,12 @@
 //! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
-//! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network, battery, bluetooth and
-//! notifications types aren't widgets of their own but the volume, network, battery, Bluetooth and
-//! notifications icons (the last one without a panel: [`has_panel`]). Their options are the
+//! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network, battery, bluetooth,
+//! notifications and keyboard types aren't widgets of their own but the volume, network, battery,
+//! Bluetooth, notifications and input language icons (the bell without a panel: [`has_panel`]).
+//! An icon set to open its panel with its click ([`on_click`]) opens it from that click instead
+//! of hovering ([`Registry::toggle`] in the tray; taken out, its card's click), and it closes the
+//! same way as a hovered one. Their options are the
 //! icon's (`traySystem.<icon>.opts`, read with the type's schema: [`icon_look`] for its look, the
 //! type for its panel), and the type draws the icon's hover panel:
 //! - In the tray: a registry entry with no card (no row in `wdata`, not in the layout), numbered
@@ -36,7 +39,7 @@
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, Measure, TraySlot, WData, WidgetPop};
 use lumbak_core::bus::Event;
-use lumbak_core::settings::{self as cfg, Place, Settings, WidgetInstance};
+use lumbak_core::settings::{self as cfg, Place, Settings, SysIcon, WidgetInstance};
 use lumbak_core::shell::sysicons::Tint;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -71,6 +74,8 @@ pub mod bluetooth;
 pub mod notifications;
 /// The battery of the Bluetooth devices that report it (mouse, keyboard, headphones...).
 mod peripherals;
+/// Public for the tray: the input language indicator's text and tooltip (`keyboard::label`).
+pub mod keyboard;
 // new-widget: mods end
 
 pub trait Widget {
@@ -268,6 +273,7 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "bluetooth", en: "Bluetooth", es: "Bluetooth", icon: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", new: bluetooth::new },
     WidgetType { kind: "notifications", en: "Notifications", es: "Notificaciones", icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", new: notifications::new },
     WidgetType { kind: "peripherals", en: "Peripheral battery", es: "Batería de periféricos", icon: "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3", new: peripherals::new },
+    WidgetType { kind: "keyboard", en: "Keyboard layout", es: "Distribución del teclado", icon: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8", new: keyboard::new },
     // new-widget: TYPES end
 ];
 
@@ -280,6 +286,11 @@ pub const HOSTED: &[(&str, &str)] = cfg::TRAY_ICONS;
 /// icons without a type) shows its tooltip for `hover: "panel"`, the default.
 pub fn has_panel(name: &str) -> bool {
     name != "notifications" && HOSTED.iter().any(|(n, _)| *n == name)
+}
+
+/// Tray icon `name`'s click opens its panel (`click`: "panel"), instead of hovering it.
+pub fn on_click(name: &str, c: &SysIcon) -> bool {
+    c.click == "panel" && has_panel(name)
 }
 
 /// What goes with one of those icons, on it or beside it, wherever it is (its options' `text`).
@@ -348,8 +359,11 @@ struct Entry {
     /// Index in the settings' list (`WLay::rank`).
     rank: usize,
     /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab; a tray icon's
-    /// `hover` is "panel").
+    /// `hover` is "panel", or its click opens it).
     pop: bool,
+    /// A tray icon whose click opens its panel (`click`: "panel"): hovering doesn't; a click
+    /// opens it, the next closes it.
+    click: bool,
     /// One of Windows' tray icons (its `traySystem` name): taken out onto the bar (a card), or its
     /// panel in the tray (`hosted`).
     sys: Option<&'static str>,
@@ -396,6 +410,9 @@ pub struct Registry {
     hover: Option<(HWND, usize)>,
     /// The card whose popover opens when `open_t` fires.
     pending: Option<(usize, Anchor)>,
+    /// A press found the popover of the card under it open (a card whose click opens its panel:
+    /// the click then leaves it closed).
+    was_open: bool,
     pop: Option<Pop>,
     /// A closed popover still fading out, and since when.
     closing: Option<(Pop, Instant)>,
@@ -447,10 +464,11 @@ impl Registry {
                 w.seen(sys.is_none() && self.seen != Some(false));
             }
             let pop = match &icon {
-                Some(c) => c.hover == "panel",
+                Some(c) => c.hover == "panel" || sys.is_some_and(|n| on_click(n, c)),
                 None => inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false),
             };
-            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, sys, warned, w };
+            let click = icon.as_ref().zip(sys).is_some_and(|(c, n)| on_click(n, c));
+            let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, click, sys, warned, w };
             match at {
                 Some(i) => kept.push((i, e)),
                 None => add.push(e),
@@ -470,14 +488,15 @@ impl Registry {
         self.relay();
     }
 
-    /// The tray icons' popovers the settings ask for (shown icons in the tray with `hover: "panel"`;
-    /// one taken out has its card's), kept alive across changes like the cards. Nothing shows their
-    /// card: they start unseen and read what they need when their icon is hovered (`input`).
+    /// The tray icons' popovers the settings ask for (shown icons in the tray with `hover: "panel"`
+    /// or `click: "panel"`; one taken out has its card's), kept alive across changes like the cards.
+    /// Nothing shows their card: they start unseen and read what they need when their icon is
+    /// hovered (`input`).
     fn sync_hosted(&mut self, s: &Settings) {
         let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.hosted).into_iter().map(Some).collect();
         for &(name, kind) in HOSTED {
             let c = s.tray_system.get(name).cloned().unwrap_or_default();
-            if !c.show || c.hover != "panel" || !has_panel(name) || s.taken_out(name).is_some() {
+            if !c.show || !(c.hover == "panel" || on_click(name, &c)) || !has_panel(name) || s.taken_out(name).is_some() {
                 continue;
             }
             let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.opts };
@@ -488,7 +507,8 @@ impl Registry {
             if fresh {
                 w.seen(false);
             }
-            self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, sys: Some(name), warned: false, w });
+            let click = on_click(name, &c);
+            self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, click, sys: Some(name), warned: false, w });
         }
     }
 
@@ -665,6 +685,8 @@ impl Registry {
                     self.close_t.stop();
                     self.pop.as_mut().unwrap().a = a;
                 }
+                // One opened by its click: nothing on hover (any other popover closes).
+                (Some(s), Some(_)) if s < self.count() && self.ent(s).click => self.close(),
                 (Some(s), Some(a)) => {
                     self.close();
                     self.pending = Some((s, a));
@@ -678,15 +700,40 @@ impl Registry {
         if let WIn::Down(..) = ev {
             // A right click (the widget's menu) hides the popover until the pointer
             // leaves; so does a left click (it opens something: Windows' calendar, a player...).
+            // On a card whose click opens its panel, a left click then opens it, unless it was open.
+            self.was_open = self.pop.as_ref().is_some_and(|p| p.slot == s);
             self.open_t.stop();
             self.pending = None;
             self.close();
+        }
+        if let (WIn::Up(Button::Left, ..), Some(a)) = (ev, a)
+            && self.ent(s).click
+            && !std::mem::take(&mut self.was_open)
+        {
+            self.open(s, a);
         }
         // A hosted widget has no card to click, a tray icon taken out has the tray's clicks: they only
         // hear that the icon is hovered (a Move) and left (the Leave above).
         let card = (s < self.list.len() && self.list[s].sys.is_none()) || matches!(ev, WIn::Move(..));
         if card && !matches!(ev, WIn::Leave) && self.ent_mut(s).w.input(ev) {
             self.refresh(s);
+        }
+    }
+
+    /// A click on tray icon `slot` (its hosted popover) whose click opens its panel: open it at `a`,
+    /// or close it if it's open. It then closes as a hovered one does, when the pointer leaves the
+    /// icon (tray.rs reports it) and the panel.
+    pub fn toggle(&mut self, dock: HWND, slot: usize, a: Anchor) {
+        if slot >= self.count() {
+            return;
+        }
+        self.open_t.stop();
+        self.pending = None;
+        self.hover = Some((dock, slot));
+        let was_open = self.pop.as_ref().is_some_and(|p| p.slot == slot);
+        self.close();
+        if !was_open {
+            self.open(slot, a);
         }
     }
 

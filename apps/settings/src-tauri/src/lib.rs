@@ -106,6 +106,7 @@ pub fn run() {
             adapter::media_levels_watch,
             adapter::media_levels_unwatch,
             adapter::sound_state,
+            adapter::keyboard_layouts,
             adapter::system_stats,
             adapter::system_watch,
             adapter::system_unwatch,

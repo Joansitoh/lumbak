@@ -14,9 +14,10 @@ import { BatteryPop } from "battery.slint";
 import { NetworkPop } from "network.slint";
 import { BluetoothPop } from "bluetooth.slint";
 import { NotificationsPop } from "notifications.slint";
-// Windows' tray icons (sound, network, battery, bluetooth, notifications: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
+// Windows' tray icons (sound, network, battery, bluetooth, notifications, keyboard: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
 import { SysIconView } from "sysicon.slint";
 import { PeripheralsView, PeripheralsPop } from "peripherals.slint";
+import { KeyboardPop } from "keyboard.slint";
 // new-widget: imports end
 
 // One card's content, drawn inside the dock (x / width: its content box; height: the bar).
@@ -42,6 +43,7 @@ export component WidgetView inherits Rectangle {
     if d.kind == "bluetooth": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "notifications": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "peripherals": PeripheralsView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "keyboard": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     // new-widget: views end
 }
 
@@ -75,6 +77,7 @@ export component WidgetPop inherits Window {
         if d.kind == "bluetooth": BluetoothPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "notifications": NotificationsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "peripherals": PeripheralsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "keyboard": KeyboardPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         // new-widget: pops end
     }
 }
