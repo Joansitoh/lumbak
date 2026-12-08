@@ -362,6 +362,12 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 
 unsafe extern "system" fn msg_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     // WM_WAKE only has to wake the loop; drain() runs right after the message pump.
+    // PBT_POWERSETTINGCHANGE: the battery's charge, plugged in or out, Energy saver
+    // (sysicons::watch_power, registered on this window in `init`).
+    if msg == WM_POWERBROADCAST && wp.0 as u32 == 0x8013 {
+        push(h, Msg::Power);
+        return LRESULT(1);
+    }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
 
@@ -378,6 +384,7 @@ pub fn init() {
         }
         let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("lumbak-msg"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst.into()), None).unwrap();
         MSG_HWND.store(h.0 as isize, Ordering::Release);
+        lumbak_core::shell::sysicons::watch_power(h);
         _ = TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     }
     slint::platform::set_platform(Box::new(Plat)).unwrap();

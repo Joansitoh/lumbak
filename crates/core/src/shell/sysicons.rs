@@ -100,6 +100,25 @@ pub struct BatteryNow {
     pub left: Option<u32>,
 }
 
+/// Have window `hwnd` told (WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE) when the battery's charge
+/// moves a percent, the PC is plugged in or out and Energy saver turns on or off. The older
+/// PBT_APMPOWERSTATUSCHANGE no longer comes for the charge: without this the tray's battery kept
+/// the percentage it read first (100 % hours after unplugging). Once per process; kept until it exits.
+pub fn watch_power(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Power::RegisterPowerSettingNotification;
+    use windows::core::GUID;
+    const SETTINGS: [GUID; 3] = [
+        GUID::from_u128(0xa7ad8041_b45a_4cae_87a3_eecbb468a9e1), // GUID_BATTERY_PERCENTAGE_REMAINING
+        GUID::from_u128(0x5d3e9a59_e9d5_4b00_a6bd_ff34ff516548), // GUID_ACDC_POWER_SOURCE
+        GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5), // GUID_POWER_SAVING_STATUS
+    ];
+    for g in &SETTINGS {
+        // Flags 0: DEVICE_NOTIFY_WINDOW_HANDLE.
+        unsafe { _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), g, Default::default()) };
+    }
+}
+
 pub fn battery() -> Option<BatteryNow> {
     let mut b = SYSTEM_POWER_STATUS::default();
     let ok = unsafe { GetSystemPowerStatus(&mut b) }.is_ok() && b.BatteryFlag != 128 && b.BatteryFlag != 255 && b.BatteryLifePercent <= 100;
