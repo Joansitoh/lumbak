@@ -242,6 +242,19 @@
   .sp.win8 i.w {
     width: 25px;
   }
+  /* Each tile in its app's colour, as the dock draws them (samples of Windows 8.1's). */
+  .sp.win8 i:nth-of-type(2) {
+    background: #b51b43;
+  }
+  .sp.win8 i:nth-of-type(3) {
+    background: #009200;
+  }
+  .sp.win8 i:nth-of-type(5) {
+    background: #d74e2a;
+  }
+  .sp.win8 i:nth-of-type(6) {
+    background: #8e3f88;
+  }
   .sp.win10 b {
     flex-wrap: nowrap;
     width: 62px;

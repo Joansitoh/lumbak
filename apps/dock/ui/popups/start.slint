@@ -2,9 +2,10 @@
 // pane of programs on the glass, the search line under it; the user's picture, places and shut
 // down on the right), 1 grid (Windows 11's two columns: the user, search and power on top, the
 // A-Z list on the left, a panel of pinned apps and a row of folders on the right), 2 full (the
-// whole monitor, darkened), 3 Windows 10, 4 Windows 8.1 (the whole monitor in the accent: tiles in
-// groups that scroll sideways, and an Apps view). Rust lays it out in logical px and does the hit
-// tests; this only draws, with the context menu's look (menu.slint).
+// whole monitor, darkened), 3 Windows 10, 4 Windows 8.1 (the whole monitor, the bar too, in the
+// accent: tiles in their icons' colours in groups that scroll sideways, and an Apps view). Rust
+// lays it out in logical px and does the hit tests; this only draws, with the context menu's look
+// (menu.slint).
 import { Icon, MenuColors } from "menu.slint";
 
 export struct StartRow {
@@ -28,6 +29,8 @@ export struct StartTile {
     label: string,
     img: image, // 32 px, 1:1
     gone: bool, // faded out: just added (fades in next) or leaving (start.rs `keep`)
+    bg: color, // Windows 8.1: the tile's colour (its icon's), when `tinted`; else the accent
+    tinted: bool,
 }
 
 export struct StartPlace {
@@ -183,7 +186,8 @@ export component StartUi inherits Window {
     // Apps view's columns (x already scrolled), `tiles` / `tile-heads` / `tile-lit` for the Start screen's
     // (content coordinates: `scroll` moves them), `search-*` / `query` / `hint` for the Apps view's search
     // box (it takes the typing on the Start screen too, unseen), `user*` / `pic` for the user, `power-x` /
-    // `power-y` for the round arrow, `more-label` / `more-lit` for the sort button.
+    // `power-y` for the round arrow, `more-label` / `more-lit` for the sort button, `shut-lit` for the
+    // power (1) and search (2) buttons, `sub*` for power's menu.
     in property <int> view; // 0 the Start screen, 1 Apps
     in property <string> heading; // "Start" / "Apps", big at the top left
     in property <length> scroll; // how far the screen is scrolled sideways
@@ -1440,9 +1444,10 @@ export component StartUi inherits Window {
             }
 
             /* ---------------- Windows 8.1 ---------------- */
-            // The Start screen (`view` 0): the title and the user on top, groups of flat accent tiles
-            // that scroll sideways. Apps (`view` 1): the title, the sort button and the search box
-            // on top, every app in columns. A round arrow at the bottom left goes between them.
+            // The Start screen (`view` 0): the title, the user, power and search on top, groups of flat
+            // tiles in their icons' colours that scroll sideways (they come in from the right). Apps
+            // (`view` 1): the title, the sort button and the search box on top, every app in columns.
+            // A round arrow at the bottom left goes between them.
             // Measures (start.rs W8_*): the first column at x = 120, the first row at y = 185.
             if kind == 4: Rectangle {
                 width: box-w;
@@ -1498,70 +1503,142 @@ export component StartUi inherits Window {
                     }
                 }
 
-                // The Start screen: group titles and tiles, in content coordinates under `scroll`.
+                // The Start screen: group titles and tiles, in content coordinates under `scroll`. On
+                // opening they glide in from the right, as Windows 8.1's tiles fly in.
                 if view == 0: Rectangle {
-                    x: -scroll;
+                    x: shown ? 0px : 160px;
+                    animate x { duration: shown ? 500ms : leaving ? 100ms : 0ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                     y: 0px;
                     width: box-w;
                     height: box-h;
-                    for h[k] in tile-heads: Text {
-                        x: h.x;
-                        y: h.y;
-                        opacity: h.gone ? 0 : 1;
-                        animate opacity { duration: 150ms; easing: ease-out; }
-                        animate x, y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
-                        width: 400px;
-                        height: 28px;
-                        vertical-alignment: center;
-                        text: h.label;
-                        color: #ffffffd9;
-                        font-size: 17px;
-                        font-weight: 300;
-                        overflow: elide;
+                    Rectangle {
+                        x: -scroll;
+                        y: 0px;
+                        width: box-w;
+                        height: box-h;
+                        for h[k] in tile-heads: Text {
+                            x: h.x;
+                            y: h.y;
+                            opacity: h.gone ? 0 : 1;
+                            animate opacity { duration: 150ms; easing: ease-out; }
+                            animate x, y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+                            width: 400px;
+                            height: 28px;
+                            vertical-alignment: center;
+                            text: h.label;
+                            color: #ffffffd9;
+                            font-size: 17px;
+                            font-weight: 300;
+                            overflow: elide;
+                        }
+                        for t[i] in tiles: Rectangle {
+                            x: t.x;
+                            y: t.y;
+                            width: t.w;
+                            height: t.h;
+                            opacity: t.gone ? 0 : 1;
+                            animate opacity { duration: 150ms; easing: ease-out; }
+                            animate x, y, width, height { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+                            // Flat, square, in its icon's colour (a grey icon's: the accent); pressed it shrinks
+                            // to 97.5 % (not Windows Phone's tilt).
+                            Rectangle {
+                                property <bool> pressed: i == tile-down;
+                                property <length> logo: t.w < 100px ? 32px : 64px;
+                                x: pressed ? parent.width * 0.0125 : 0px;
+                                y: pressed ? parent.height * 0.0125 : 0px;
+                                width: pressed ? parent.width * 0.975 : parent.width;
+                                height: pressed ? parent.height * 0.975 : parent.height;
+                                animate x, y, width, height { duration: 100ms; easing: ease-out; }
+                                background: t.tinted ? t.bg : colors.accent;
+                                if i == tile-lit: Rectangle {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    border-width: 2px;
+                                    border-color: #ffffff59;
+                                }
+                                if t.img.width > 0: Image {
+                                    x: (parent.width - parent.logo) / 2;
+                                    y: (parent.height - parent.logo) / 2 - (t.w < 100px ? 0px : 8px);
+                                    width: parent.logo;
+                                    height: parent.logo;
+                                    source: t.img;
+                                }
+                                // The name at the bottom left (a small tile has none).
+                                if t.w >= 100px: Text {
+                                    x: 12px;
+                                    y: parent.height - 32px;
+                                    width: parent.width - 24px;
+                                    height: 24px;
+                                    vertical-alignment: center;
+                                    text: t.label;
+                                    color: #ffffff;
+                                    font-size: 13px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
                     }
-                    for t[i] in tiles: Rectangle {
-                        x: t.x;
-                        y: t.y;
-                        width: t.w;
-                        height: t.h;
-                        opacity: t.gone ? 0 : 1;
-                        animate opacity { duration: 150ms; easing: ease-out; }
-                        animate x, y, width, height { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
-                        // Flat, square, in the accent; pressed it shrinks to 97.5 % (not Windows Phone's tilt).
-                        Rectangle {
-                            property <bool> pressed: i == tile-down;
-                            property <length> logo: t.w < 100px ? 32px : 64px;
-                            x: pressed ? parent.width * 0.0125 : 0px;
-                            y: pressed ? parent.height * 0.0125 : 0px;
-                            width: pressed ? parent.width * 0.975 : parent.width;
-                            height: pressed ? parent.height * 0.975 : parent.height;
-                            animate x, y, width, height { duration: 100ms; easing: ease-out; }
-                            background: colors.accent;
-                            if i == tile-lit: Rectangle {
-                                width: parent.width;
-                                height: parent.height;
-                                border-width: 2px;
-                                border-color: #ffffff59;
-                            }
-                            if t.img.width > 0: Image {
-                                x: (parent.width - parent.logo) / 2;
-                                y: (parent.height - parent.logo) / 2 - (t.w < 100px ? 0px : 8px);
-                                width: parent.logo;
-                                height: parent.logo;
-                                source: t.img;
-                            }
-                            // The name at the bottom left (a small tile has none).
-                            if t.w >= 100px: Text {
-                                x: 12px;
-                                y: parent.height - 32px;
-                                width: parent.width - 24px;
-                                height: 24px;
-                                vertical-alignment: center;
-                                text: t.label;
-                                color: #ffffff;
-                                font-size: 13px;
-                                overflow: elide;
-                            }
+                }
+
+                // Power and search (8.1 Update), right of the user's picture (start.rs W8_POWER_R /
+                // W8_FIND_R / W8_BTN).
+                if view == 0: Rectangle {
+                    x: box-w - 146px;
+                    y: user-y;
+                    width: 40px;
+                    height: 40px;
+                    background: shut-lit == 1 ? #ffffff2e : transparent;
+                    animate background { duration: 83ms; easing: ease-out; }
+                    Icon {
+                        x: 10px;
+                        y: 10px;
+                        width: 20px;
+                        height: 20px;
+                        d: "M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0";
+                        tint: #ffffff;
+                    }
+                }
+                if view == 0: Rectangle {
+                    x: box-w - 88px;
+                    y: user-y;
+                    width: 40px;
+                    height: 40px;
+                    background: shut-lit == 2 ? #ffffff2e : transparent;
+                    animate background { duration: 83ms; easing: ease-out; }
+                    Icon {
+                        x: 10px;
+                        y: 10px;
+                        width: 20px;
+                        height: 20px;
+                        d: "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M20 20l-4-4";
+                        tint: #ffffff;
+                    }
+                }
+
+                // Power's menu under it: white, black text, the hovered row grey (8.1 Update's).
+                if view == 0 && sub-open: Rectangle {
+                    x: sub-x;
+                    y: sub-y;
+                    width: sub-w;
+                    height: sub-h;
+                    background: #ffffff;
+                    border-width: 1px;
+                    border-color: #00000033;
+                    for r[k] in sub: Rectangle {
+                        x: 0px;
+                        y: r.y;
+                        width: parent.width;
+                        height: 40px;
+                        background: k == sub-lit ? #dedede : transparent;
+                        Text {
+                            x: 20px;
+                            width: parent.width - 28px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: r.label;
+                            color: #000000;
+                            font-size: 15px;
+                            overflow: elide;
                         }
                     }
                 }

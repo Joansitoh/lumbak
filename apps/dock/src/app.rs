@@ -319,6 +319,11 @@ impl App {
                 if let Some((key, name)) = self.start_menu.msg(m, &mut self.apps) {
                     self.start_app_menu(&key, &name);
                 }
+                // Windows 8.1's Start screen covers the bar: the pointer at the screen's edge
+                // brings the bar up over it (its Start button, open apps, tray).
+                if self.start_menu.take_peek() == Some(true) {
+                    self.docks.iter().for_each(|d| d.raise());
+                }
             }
             _ if self.notify.owns(h) => self.notify.msg(m),
             _ if self.charms.owns(h) => {

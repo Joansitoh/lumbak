@@ -376,6 +376,11 @@ impl Dock {
         self.layer.hwnd
     }
 
+    /// Over the other topmost windows (Windows 8.1's Start screen lets the bar up over it).
+    pub fn raise(&self) {
+        self.layer.raise();
+    }
+
     /// Apply the settings: size, edge, magnification, look; place the window and reserve the strip.
     pub fn configure(&mut self, s: &Settings) {
         self.arr_cancel(); // a drag in progress ends: what came is laid out
