@@ -34,7 +34,7 @@
       `--edge: rgb(255 255 255 / ${g.edge})`,
       // Neon (the dock's dock.slint): the edge a tube in the accent, its glow around and inside.
       ...(neon > 0
-        ? [`--nc: rgb(${na.join(" ")})`, `--nglow: rgb(${na.join(" ")} / ${0.35 + 0.5 * neon})`, `--nin: rgb(${na.join(" ")} / ${0.3 * neon})`, `--nb: ${(6 + 16 * neon) * SCALE}px`]
+        ? [`--nc: rgb(${na.join(" ")} / ${0.55 + 0.45 * neon})`, `--nglow: rgb(${na.join(" ")} / ${0.12 + 0.33 * neon})`, `--nin: rgb(${na.join(" ")} / ${0.14 * neon})`, `--nb: ${(4 + 10 * neon) * SCALE}px`]
         : []),
       `--fg: ${isLight(g) ? "#1b1c20" : "#fff"}`,
     ].join(";");

@@ -4,6 +4,7 @@ pub mod apps;
 pub mod appsearch;
 pub mod autostart;
 pub mod dock;
+pub mod dragdrop;
 pub mod startdata;
 pub mod sysicons;
 pub mod taskband;

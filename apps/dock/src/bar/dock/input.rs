@@ -6,7 +6,8 @@ use slint::LogicalPosition;
 impl Dock {
     /// App tile under logical x: the nearest one, so the gap between two tiles belongs to them
     /// (magnified tiles spread apart; a "no tile" there would flicker the label). Beyond the
-    /// row's ends, or across the wide gap to a split-off bubble, there is none.
+    /// row's ends, or across the wide gap to a split-off bubble, there is none. Scrolled apps are
+    /// only there inside their stretch.
     pub(super) fn tile_at(&self, x: f32) -> Option<usize> {
         // Not over the in-row tray (it sits within reach of the last tile).
         let tx = self.tray_x + self.tray_dx;
@@ -14,7 +15,10 @@ impl Dock {
             return None;
         }
         let reach = GAP / 2.0 + 5.0 + self.tile / 2.0;
+        let (vx, vw) = self.view;
+        let in_view = vw <= 0.0 || (x >= vx && x < vx + vw);
         (0..self.tiles.row_count())
+            .filter(|&i| i == 0 || in_view)
             .map(|i| {
                 let t = self.tiles.row_data(i).unwrap();
                 (i, (t.x - x).max(x - t.x - t.size).max(0.0))
@@ -22,6 +26,44 @@ impl Dock {
             .filter(|&(_, d)| d < reach)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
+    }
+
+    /// The app slot a drop at logical x lands in: before the app whose slot the pointer is nearest
+    /// the start of, from the rest geometry (0 = before the first app, one past the last = at the end).
+    pub(super) fn drop_slot(&self, x: f32) -> usize {
+        let row_x = self.row_cx - self.row_w / 2.0;
+        let n = self.tiles.row_count().max(1); // Start counts: row index 0
+        let at = ((x + self.scroll - row_x - self.pad - self.lead()) / (self.tile + GAP)).round().clamp(1.0, n as f32) as usize;
+        at - 1
+    }
+
+    /// The scroll arrows at logical (x, y), when the apps scroll: -1 back (the upper one), 1 on
+    /// (the lower one), 0 neither.
+    pub(super) fn arrow_at(&self, x: f32, y: f32) -> i32 {
+        let (vx, vw) = self.view;
+        let x0 = vx + vw;
+        if vw <= 0.0 || x < x0 || x >= x0 + ARROWS_W - GAP / 2.0 || y < self.bar_y || y >= self.bar_y + self.bar_h {
+            return 0;
+        }
+        if y < self.bar_y + self.bar_h / 2.0 { -1 } else { 1 }
+    }
+
+    /// The pointer is on the apps' stretch or its arrows (logical px).
+    fn on_scroller(&self, x: f32, y: f32) -> bool {
+        let (vx, vw) = self.view;
+        vw > 0.0 && x >= vx && x < vx + vw + ARROWS_W && y >= self.bar_y && y < self.bar_y + self.bar_h
+    }
+
+    /// The apps moved under a still pointer: nothing is hovered until it moves.
+    fn unhover(&mut self) -> Option<Action> {
+        self.hovered.take().map(|_| Action::Hover(None))
+    }
+
+    fn set_arrow_hot(&mut self, a: i32) {
+        if a != self.arrow_hot {
+            self.arrow_hot = a;
+            self.ui.set_arrow_hot(a);
+        }
     }
 
     /// A right click at logical (x, y): on a tile itself (not just near it, as `tile_at`
@@ -111,12 +153,14 @@ impl Dock {
                     self.sd_hot = sd;
                     self.ui.set_sd_hot(sd);
                 }
+                let a = if self.ts.drag.is_none() { self.arrow_at(px, py) } else { 0 };
+                self.set_arrow_hot(a);
                 // Dragging an app tile: its slot is the nearest one; no hover changes meanwhile.
                 if let Some(id) = self.ts.drag_to(px) {
                     let from = self.ts.row_of(id)?;
                     let n = self.tiles.row_count();
                     let row_x = self.row_cx - self.row_w / 2.0;
-                    let to = ((px - row_x - self.pad - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
+                    let to = ((px + self.scroll - row_x - self.pad - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
                     return (to != from).then_some(Action::Reorder(from - 1, to - 1));
                 }
                 // The tray row before tiles and widgets: an icon dragged from it keeps the pointer
@@ -149,6 +193,7 @@ impl Dock {
                 if std::mem::take(&mut self.sd_hot) {
                     self.ui.set_sd_hot(false);
                 }
+                self.set_arrow_hot(0);
                 if self.whov.take().is_some() {
                     self.ui.set_whot(-1);
                     return Some(Action::Widget(None, WIn::Leave));
@@ -182,6 +227,13 @@ impl Dock {
                     self.ts.release(None);
                     return Some(Action::ShowDesktop);
                 }
+                // The arrows: a stretch back or on (what shows, in whole slots).
+                let arrow = self.arrow_at(at(x, y).x, at(x, y).y);
+                if b == Button::Left && self.ts.drag.is_none() && arrow != 0 {
+                    self.ts.release(None);
+                    self.scroll_by(arrow as f32 * self.view.1);
+                    return self.unhover();
+                }
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Up(b), at(x, y).x, x, y));
                 }
@@ -212,6 +264,22 @@ impl Dock {
                     Button::Middle => {}
                 }
             }
+            // Files over the bar: the magnifier follows them, so the user sees where they'd land.
+            Msg::DragOver(x, y) => {
+                self.pointer = Some((at(x, y).x, at(x, y).y));
+                self.moving = true;
+                self.layer.raise();
+            }
+            Msg::DragLeave => {
+                self.pointer = None;
+                self.moving = true;
+            }
+            Msg::Dropped(x, y) => {
+                self.pointer = None;
+                self.moving = true;
+                let files = crate::platform::take_dropped();
+                return (!files.is_empty()).then(|| Action::Files(files, self.drop_slot(at(x, y).x)));
+            }
             Msg::Wheel(d, x, y) => {
                 self.layer.forward(m, k);
                 let (lx, ly) = (at(x, y).x, at(x, y).y);
@@ -220,6 +288,11 @@ impl Dock {
                 }
                 if self.tray_hit(lx, ly) {
                     return Some(self.tray_action(TrayWhat::Wheel(d), lx, x, y));
+                }
+                // Scrolled apps: a slot per notch (up / away: back).
+                if self.on_scroller(lx, ly) {
+                    self.scroll_by(-(d as f32 / 120.0) * (self.tile + GAP));
+                    return self.unhover();
                 }
             }
             _ => {}

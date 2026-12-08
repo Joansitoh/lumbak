@@ -129,6 +129,11 @@ fn target(key: &str) -> String {
 
 /// IShellLinkW::GetPath of a .lnk (environment variables expanded), None without one.
 fn link_target(lnk: &str) -> Option<String> {
+    link_details(lnk).map(|(t, _)| t)
+}
+
+/// A .lnk's target (as `link_target`) and whether it passes arguments.
+pub(crate) fn link_details(lnk: &str) -> Option<(String, bool)> {
     use windows::Win32::System::Com::{IPersistFile, STGM_READ};
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     use windows::core::Interface;
@@ -139,7 +144,9 @@ fn link_target(lnk: &str) -> Option<String> {
         let mut buf = [0u16; 260];
         l.GetPath(&mut buf, std::ptr::null_mut(), 0).ok()?;
         let n = buf.iter().position(|&c| c == 0)?;
-        (n > 0).then(|| String::from_utf16_lossy(&buf[..n]))
+        let mut args = [0u16; 1024];
+        let has_args = l.GetArguments(&mut args).is_ok() && args[0] != 0;
+        (n > 0).then(|| (String::from_utf16_lossy(&buf[..n]), has_args))
     }
 }
 

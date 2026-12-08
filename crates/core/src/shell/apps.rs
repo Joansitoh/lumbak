@@ -292,6 +292,27 @@ pub fn launch(app: String) {
     }
 }
 
+/// What pinning a file dragged onto the dock keeps: (app key, name), None if it isn't there. A program
+/// is its own key; a shortcut becomes the program it points to (so the pin and the program's windows
+/// are one tile) unless it passes arguments or points elsewhere, then the shortcut itself stays; a
+/// folder, a document or anything else is its own path, which the shell opens as it would from Explorer.
+pub fn pin_target(path: &str) -> Option<(String, String)> {
+    let p = std::path::Path::new(path);
+    if !p.exists() {
+        return None;
+    }
+    let name = if p.is_dir() { p.file_name() } else { p.file_stem() }.map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+    let key = if path.to_ascii_lowercase().ends_with(".lnk") {
+        match super::startdata::link_details(path) {
+            Some((t, false)) if t.to_ascii_lowercase().ends_with(".exe") && std::path::Path::new(&t).is_file() => canonical_app(&t),
+            _ => path.to_string(),
+        }
+    } else {
+        canonical_app(path)
+    };
+    Some((key, name))
+}
+
 /// "Run as administrator" (the UAC prompt comes from the shell).
 pub fn launch_admin(path: String) {
     unsafe {
@@ -853,7 +874,7 @@ unsafe fn fit_maximized(dock: HWND, h: HWND, m: RECT, work: RECT, r: RECT) {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical_app, hidden, manifest_app};
+    use super::{canonical_app, hidden, manifest_app, pin_target};
 
     #[test]
     fn packaged_apps() {
@@ -874,6 +895,23 @@ mod tests {
         // Packaged but unreadable: as it is too.
         let gone = r"C:\Program Files\WindowsApps\Gone_1.0.0.0_x64__abc\gone.exe";
         assert_eq!(canonical_app(gone), gone);
+    }
+
+    #[test]
+    fn dropped_files() {
+        let dir = std::env::temp_dir().join(format!("lumbak-pin-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Plans v1.2")).unwrap();
+        let (doc, exe) = (dir.join("Notes.final.txt"), dir.join("tool.exe"));
+        std::fs::write(&doc, "x").unwrap();
+        std::fs::write(&exe, "x").unwrap();
+        let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        // A document, a program and a folder are their own key, named like the file (a folder keeps its dots).
+        assert_eq!(pin_target(&s(&doc)), Some((s(&doc), "Notes.final".into())));
+        assert_eq!(pin_target(&s(&exe)), Some((s(&exe), "tool".into())));
+        assert_eq!(pin_target(&s(&dir.join("Plans v1.2"))), Some((s(&dir.join("Plans v1.2")), "Plans v1.2".into())));
+        // What isn't there pins nothing.
+        assert_eq!(pin_target(&s(&dir.join("gone.txt"))), None);
+        _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

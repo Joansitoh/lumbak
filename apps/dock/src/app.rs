@@ -363,6 +363,11 @@ impl App {
                         d.set_tiles(&self.apps);
                     }
                     Some(Action::Drop) => self.apps.save(),
+                    Some(Action::Files(files, at)) => {
+                        if self.apps.pin_files(&d.mon.key, &files, at) {
+                            self.refresh_tiles();
+                        }
+                    }
                     Some(Action::Menu(on)) => {
                         let es = crate::lang::is_es(&self.settings.lang);
                         let items = match on {

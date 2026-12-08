@@ -34,7 +34,7 @@ mod widgets; // one module per widget type
 use lumbak_core::shell::{autostart, taskbar};
 use std::sync::atomic::Ordering;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 
@@ -68,7 +68,7 @@ fn main() {
     }
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        _ = OleInitialize(None); // COM (apartment) plus what takes files dragged onto the bar
     }
     platform::init();
     if shell {

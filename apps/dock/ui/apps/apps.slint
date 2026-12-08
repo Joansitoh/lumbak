@@ -61,11 +61,13 @@ export component TileView inherits Rectangle {
     in property <bool> hot;
     in property <length> vpad: 12px;
     in property <length> slot-w;
+    // Where its parent starts (window x): the scrolled apps sit in a clipped stretch of the bar.
+    in property <length> ox;
     // With stacked buttons the front one is narrower (5 px each, aero.slint): the icon stays
     // centred on it, not on the whole slot.
     property <length> sh: ind-button && t.kind == 0 ? min(t.dots - 1, 2) * 2.5px : 0;
 
-    x: t.x - sh;
+    x: t.x - sh - ox;
     y: (top ? bar-y + vpad : bar-y + bar-h - vpad - t.size) + t.dy;
     width: t.size;
     height: t.size;

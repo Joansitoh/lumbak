@@ -42,7 +42,8 @@ export component DockUi inherits Window {
     in property <color> rim: #ffffff38; // the 1px inner edge (glass `edge`)
     in property <float> glow: 1; // top-lit rim highlight
     // Glass `neon` (0-1, 0 off): the bubbles' edge a lit tube in `neon-color` (the accent), a glow
-    // of it around them and a little inside.
+    // of it around them and a little inside (soft even at 1: a halo, not a floodlight;
+    // DockPreview.svelte mirrors these numbers).
     in property <float> neon: 0;
     in property <color> neon-color: #00e5ff;
     in property <color> fg: #ffffff; // text / marks: dark on a light glass
@@ -95,6 +96,15 @@ export component DockUi inherits Window {
     in property <bool> start-open;
     in property <bool> ind-line; // "line": Windows 10's flat button with a line under it
     in property <bool> ind-flat; // "flat": Windows 8.1's flat tinted box around each open app
+    // Too many apps for the bar (dock.rs `view`): they show in this stretch of it and scroll there
+    // (0 wide: they all fit), Start outside it; the arrows after it (▲ back, ▼ on), dimmed at
+    // either end, the one under the pointer (`arrow-hot` -1 / 1) lit.
+    in property <length> view-x;
+    in property <length> view-w;
+    in property <length> arrows-w;
+    in property <bool> can-back;
+    in property <bool> can-on;
+    in property <int> arrow-hot;
     // How far the icons stand inside the bar, and a tile's whole slot (its button's width).
     in property <length> vpad: 12px;
     in property <length> slot-w;
@@ -133,9 +143,10 @@ export component DockUi inherits Window {
         width: b.w + b.gl + b.gr;
         height: bar-h + b.gv;
         border-radius: radius;
-        background: neon-color;
-        drop-shadow-blur: 6px + 16px * neon;
-        drop-shadow-color: neon-color.with-alpha(0.35 + 0.5 * neon);
+        // Faint: a see-through glass (Synthwave's) lets this through, tinting the whole bar.
+        background: neon-color.with-alpha(0.25 * neon);
+        drop-shadow-blur: 4px + 10px * neon;
+        drop-shadow-color: neon-color.with-alpha(0.12 + 0.33 * neon);
     }
     // Glass bubbles.
     for b in bubbles: Rectangle {
@@ -147,9 +158,9 @@ export component DockUi inherits Window {
         clip: true;
         background: tint;
         // Attached bar: only the edge facing the screen (a line drawn below, over the glass).
-        // Neon: the tube, a little thicker and paler than its glow (a lit tube's core).
-        border-width: sd-flush ? 0 : (neon > 0 ? 1.5px : 1px);
-        border-color: neon > 0 ? neon-color.brighter(0.35) : rim;
+        // Neon: the tube, in the colour itself (stronger as neon grows).
+        border-width: sd-flush ? 0 : 1px;
+        border-color: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
         // The part of the window-sized glass behind this bubble, 1:1 with the pixels: a growing
         // bubble only reveals more. Sized to the bubble (not the window) so a frame's dirty region
         // is the bubble, not the window's whole width.
@@ -181,23 +192,23 @@ export component DockUi inherits Window {
             width: 100%;
             height: 100%;
             border-radius: radius;
-            border-width: 4px;
-            border-color: neon-color.with-alpha(0.22 * neon);
+            border-width: 3px;
+            border-color: neon-color.with-alpha(0.1 * neon);
         }
         if neon > 0 && sd-flush && !top: Rectangle {
-            height: 14px;
+            height: 10px;
             y: 0;
-            background: @linear-gradient(180deg, neon-color.with-alpha(0.35 * neon) 0%, neon-color.with-alpha(0) 100%);
+            background: @linear-gradient(180deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
         }
         if neon > 0 && sd-flush && top: Rectangle {
-            height: 14px;
+            height: 10px;
             y: parent.height - self.height;
-            background: @linear-gradient(0deg, neon-color.with-alpha(0.35 * neon) 0%, neon-color.with-alpha(0) 100%);
+            background: @linear-gradient(0deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
         }
         if sd-flush: Rectangle {
-            y: top ? parent.height - (neon > 0 ? 2px : 1px) : 0;
-            height: neon > 0 ? 2px : 1px;
-            background: neon > 0 ? neon-color.brighter(0.35) : rim;
+            y: top ? parent.height - 1px : 0;
+            height: 1px;
+            background: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
         }
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.
@@ -222,9 +233,10 @@ export component DockUi inherits Window {
         animate opacity { duration: 120ms; }
         animate x { duration: 140ms; easing: ease-out; }
     }
-    for t[i] in tiles: TileView {
-        t: t;
-        hot: i == hov;
+    // Start (row 0), then the apps: in their stretch, clipped, when they scroll.
+    if tiles.length > 0: TileView {
+        t: tiles[0];
+        hot: hov == 0;
         vpad: vpad;
         slot-w: slot-w;
         ind-button: ind-button;
@@ -240,6 +252,72 @@ export component DockUi inherits Window {
         start-icon: start-icon;
         start-image: start-image;
         start-color: start-color;
+    }
+    apps := Rectangle {
+        x: view-w > 0 ? view-x : 0px;
+        y: 0px;
+        width: view-w > 0 ? view-w : root.width;
+        height: root.height;
+        clip: view-w > 0;
+        for t[i] in tiles: TileView {
+            visible: i > 0;
+            ox: apps.x;
+            t: t;
+            hot: i == hov;
+            vpad: vpad;
+            slot-w: slot-w;
+            ind-button: ind-button;
+            ind-line: ind-line;
+            ind-flat: ind-flat;
+            start-open: start-open;
+            hover-button: hover-button && !magnify;
+            top: top;
+            bar-y: bar-y;
+            bar-h: bar-h;
+            fg: fg;
+            accent: accent;
+            start-icon: start-icon;
+            start-image: start-image;
+            start-color: start-color;
+        }
+    }
+    if view-w > 0: Rectangle {
+        x: view-x + view-w;
+        y: bar-y;
+        width: arrows-w;
+        height: bar-h;
+        Rectangle {
+            y: 3px;
+            height: parent.height / 2 - 4px;
+            border-radius: 3px;
+            background: arrow-hot == -1 && can-back ? fg.with-alpha(0.16) : transparent;
+            animate background { duration: 100ms; }
+            Path {
+                width: 10px;
+                height: 6px;
+                viewbox-width: 10;
+                viewbox-height: 6;
+                commands: "M1 5 L5 1 L9 5";
+                stroke: fg.with-alpha(can-back ? 0.85 : 0.3);
+                stroke-width: 1.5px;
+            }
+        }
+        Rectangle {
+            y: parent.height / 2 + 1px;
+            height: parent.height / 2 - 4px;
+            border-radius: 3px;
+            background: arrow-hot == 1 && can-on ? fg.with-alpha(0.16) : transparent;
+            animate background { duration: 100ms; }
+            Path {
+                width: 10px;
+                height: 6px;
+                viewbox-width: 10;
+                viewbox-height: 6;
+                commands: "M1 1 L5 5 L9 1";
+                stroke: fg.with-alpha(can-on ? 0.85 : 0.3);
+                stroke-width: 1.5px;
+            }
+        }
     }
     Rectangle {
         property <Tile> h: tiles[lab];

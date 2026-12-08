@@ -89,6 +89,10 @@ const WSEP: f32 = GAP + 13.0 + GAP;
 /// bubble's sits in its padding: its content starts as far in as a bubble's).
 const GRIP_ROOM: f32 = PAD - WPAD;
 
+/// Too many apps for the room the bar has: the arrows after their stretch (▲ back, ▼ on), this
+/// wide with the gap before them.
+const ARROWS_W: f32 = 20.0;
+
 /// Space between the last app tile and the tray row.
 const TRAY_GAP: f32 = 10.0;
 /// Height of the tray row's slots.
@@ -116,6 +120,8 @@ pub enum Action {
     Widget(Option<usize>, WIn),
     /// Arranging the bar: done, or a drop to save (arrange.rs).
     Arrange(Arranged),
+    /// Files dropped on the bar: their paths and the app slot they landed at (0 = before the first app).
+    Files(Vec<String>, usize),
 }
 
 /// What a right click landed on (widgets report their own through `Widget`).
@@ -271,6 +277,17 @@ pub struct Dock {
     grip_room: f32,
     /// Spread: the main bar centred (0) or next to the bubbles at its left / right edge (-1 / 1), from `align`.
     main_at: i32,
+    /// Too many apps for the room the bar has: they show in a stretch of whole slots (`view`: window
+    /// x, width; 0 wide while they all fit) and scroll in it, Start staying put. How far they are
+    /// scrolled (logical px, gliding to `scroll_to`) and can be.
+    scroll: f32,
+    scroll_to: f32,
+    scroll_max: f32,
+    view: (f32, f32),
+    /// The arrow under the pointer: -1 back, 1 on, 0 none.
+    arrow_hot: i32,
+    /// The app in front last brought into view (`Tiles` id): only once, the user may scroll away.
+    shown_active: Option<u32>,
 }
 
 /// Spread: where `align` puts the main bar (`place`'s `side`).
@@ -362,12 +379,19 @@ impl Dock {
             arr: None,
             grip_room: 0.0,
             main_at: 0,
+            scroll: 0.0,
+            scroll_to: 0.0,
+            scroll_max: 0.0,
+            view: (0.0, 0.0),
+            arrow_hot: 0,
+            shown_active: None,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.ui.set_wpos(d.wpos.clone().into());
         d.ui.set_wseps(d.wseps.clone().into());
         d.configure(s);
         d.set_tiles(apps);
+        d.layer.accept_files();
         d.layer.show(true);
         d
     }
@@ -504,6 +528,34 @@ impl Dock {
     pub fn set_tiles(&mut self, apps: &Apps) {
         self.ts.apply(&self.tiles, apps, &self.mon.key, &self.ui, self.icon, self.tile + GAP);
         self.relayout();
+        self.show_active();
+    }
+
+    /// Scrolled apps: bring the one that came to the front into view (once per app).
+    fn show_active(&mut self) {
+        let front = (1..self.tiles.row_count()).find(|&i| self.tiles.row_data(i).is_some_and(|t| t.active >= 0));
+        let id = front.map(|i| self.ts.id(i));
+        if id == self.shown_active {
+            return;
+        }
+        self.shown_active = id;
+        let Some(i) = front.filter(|_| self.view.1 > 0.0) else { return };
+        let at = self.slot(i) - self.slot(1); // its slot, from the first app's
+        let pitch = self.tile + GAP;
+        if at < self.scroll_to {
+            self.scroll_by(at - self.scroll_to);
+        } else if at + pitch > self.scroll_to + self.view.1 {
+            self.scroll_by(at + pitch - self.scroll_to - self.view.1);
+        }
+    }
+
+    /// Scroll the apps `d` logical px (within what there is), gliding there.
+    pub(super) fn scroll_by(&mut self, d: f32) {
+        let to = (self.scroll_to + d).clamp(0.0, self.scroll_max);
+        if to != self.scroll_to {
+            self.scroll_to = to;
+            self.moving = true;
+        }
     }
 
     /// Start is split off into its own bubble (splitStart): row 0 then lives there, not in the row.
@@ -531,7 +583,7 @@ impl Dock {
         let start_split = self.start_split();
         let in_row = n - start_split as usize;
         // Content of the main row: Start (unless split), separator, apps.
-        let tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - self.pad).max(0.0) };
+        let mut tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - self.pad).max(0.0) };
         let wl = std::mem::take(&mut self.wl);
         // Attached or full width: bubble widgets join the bar like dock widgets (no room for bubbles).
         let merge = self.shape == Shape::Full;
@@ -582,6 +634,37 @@ impl Dock {
         };
         let sd_room = if sd_wanted && sd_idx == 0 { self.sd_w } else { 0.0 };
         self.row_w = 2.0 * self.pad + tiles_w + dock_w + tray_in_row + sd_room;
+        // The room the main row has: the window less the other bubbles (and the "show desktop" strip
+        // where it sits outside the row). Past it the apps keep a stretch of whole slots and scroll
+        // in it, the arrows after it; the rest of the row (Start, widgets, tray) stays as it is.
+        let others: Vec<f32> = [start_split.then_some(self.tile), tray_split.then_some(tray_area)]
+            .into_iter()
+            .flatten()
+            .chain(cards.iter().map(|c| c.1))
+            .map(|w| w + 2.0 * self.pad)
+            .collect();
+        let avail = if self.floating {
+            let sd = if (sd_wanted && sd_idx != 0) || self.left { self.sd_w } else { 0.0 };
+            self.win_w - 2.0 * EDGE_GAP - others.iter().sum::<f32>() - BUBBLE_GAP * others.len() as f32 - sd
+        } else if self.left {
+            self.win_w - self.sd_w
+        } else {
+            self.win_w - 2.0 * self.sd_w // centred: the strip at the window's end
+        };
+        let pitch = self.tile + GAP;
+        let apps_span = if n > 1 { self.slot(n) - self.slot(1) } else { 0.0 };
+        let need = self.row_w - avail;
+        let mut vis = apps_span;
+        if need > 0.0 && apps_span > 0.0 {
+            vis = ((apps_span - need - ARROWS_W) / pitch).floor().max(1.0) * pitch;
+        }
+        self.scroll_max = (apps_span - vis).max(0.0);
+        if self.scroll_max > 0.0 {
+            tiles_w += ARROWS_W - self.scroll_max;
+            self.row_w += ARROWS_W - self.scroll_max;
+        }
+        self.scroll_to = self.scroll_to.clamp(0.0, self.scroll_max);
+        self.scroll = self.scroll.clamp(0.0, self.scroll_max);
         self.seg_w[0] = if start_split { self.tile } else { 0.0 };
         self.seg_w[1] = if tray_split { tray_area } else { 0.0 };
         let w = self.seg_w;
@@ -665,6 +748,12 @@ impl Dock {
         // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
         // bubble widgets in their card, with separators between them.
         let row_x = self.row_cx - self.row_w / 2.0;
+        self.view = if self.scroll_max > 0.0 { (row_x + self.slot(1) - GAP / 2.0, vis) } else { (0.0, 0.0) };
+        self.ui.set_view_x(self.view.0);
+        self.ui.set_view_w(self.view.1);
+        self.ui.set_arrows_w(ARROWS_W - GAP / 2.0);
+        self.ui.set_can_back(self.scroll_to > 0.0);
+        self.ui.set_can_on(self.scroll_to < self.scroll_max);
         // The "show desktop" strip is the last thing of the rightmost bubble: in the main row it
         // moves with the magnifier's push like the tray (`sd_mv` 0), in another bubble with that
         // bubble; on a left-aligned or attached bar it sits at the bar's end.
@@ -742,7 +831,10 @@ impl Dock {
         ui.set_hit_w(self.group.1 - self.group.0);
         // Rest centres relative to the row centre (what the magnifier works in); a split Start sits in its bubble.
         let start_cx = content(Seg::Start) + self.tile / 2.0;
-        self.centers = (0..n).map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile * self.ts.weight(i) / 2.0 } - self.row_cx).collect();
+        // Scrolled apps move by the scroll; Start (row 0) stays.
+        self.centers = (0..n)
+            .map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile * self.ts.weight(i) / 2.0 - if i > 0 { self.scroll } else { 0.0 } } - self.row_cx)
+            .collect();
         // Separator line: 1 px, 6 px margin and a gap before the first app.
         self.ui.set_sep_on(self.ts.sep > 0.0 && !start_split);
         self.ui.set_sep_x(row_x + self.slot(1) - GAP - 7.0);
@@ -789,8 +881,14 @@ impl Dock {
         if !self.moving && sweep.is_none() {
             return false;
         }
-        if self.slide.is_some() || self.ts.fading() {
-            self.relayout(); // the next frame of the bubbles' glide / of the slots opening or closing
+        // Scrolled apps glide to where they were sent.
+        let scrolling = self.scroll != self.scroll_to;
+        if scrolling {
+            let d = self.scroll_to - self.scroll;
+            self.scroll = if d.abs() < 0.5 { self.scroll_to } else { self.scroll + d * (1.0 - (-dt / 0.06).exp()) };
+        }
+        if self.slide.is_some() || self.ts.fading() || scrolling {
+            self.relayout(); // the next frame of the bubbles' glide / of the slots opening or closing / of the scroll
         }
         // Approach ramp: from the zone around the bubbles inwards the magnification builds up with
         // closeness instead of jumping to full size at the first touch. A dragged tile lets the others rest.
@@ -819,8 +917,9 @@ impl Dock {
         // The bubble widens to hold every tile of its row, magnified or just pushed aside by
         // one (the end tiles move out without growing). Its height never changes: magnified
         // icons rise out of it.
+        // Scrolled apps stay in their stretch (clipped there): nothing grows or pushes for them.
         let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
-        for i in s..n {
+        for i in (s..n).filter(|_| self.scroll_max == 0.0) {
             let (x, size) = self.mag_at(i, s);
             gl = gl.max(m.x + self.pad + 5.0 - x);
             gr = gr.max(x + size + self.pad + 5.0 - (m.x + m.w));
@@ -882,7 +981,7 @@ impl Dock {
             }
         }
         // The separator stays halfway between Start and the first app while they move.
-        if self.ts.sep > 0.0 && s == 0 && n > 1 {
+        if self.ts.sep > 0.0 && s == 0 && n > 1 && self.scroll_max == 0.0 {
             let sx = ((start_r + app_l) / 2.0).round();
             if sx != self.ui.get_sep_x() {
                 self.ui.set_sep_x(sx);
@@ -897,7 +996,7 @@ impl Dock {
         if hov >= 0 && hov != self.ui.get_lab() {
             self.ui.set_lab(hov);
         }
-        let moving = moving || self.slide.is_some();
+        let moving = moving || self.slide.is_some() || self.scroll != self.scroll_to;
         self.moving = moving;
         self.arr_sync(); // the grips follow the bubbles' glide
         if !moving && self.pointer.is_none() {

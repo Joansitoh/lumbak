@@ -41,8 +41,9 @@ One click applies a **design** (shape, icons, Start and clock together). Then ch
 - **Bubbles** (centred dock): give Start, the tray or widgets their own bubble, or push the bubbles
   to the screen edges.
 - Icon size, corner radius, dots or buttons for open apps, show desktop strip.
-- **Apps**: pinned and running apps grouped by app, drag to reorder, context menus, window
-  thumbnails and **peek**. Magnifier, sliding highlight or Windows 7 glow on hover.
+- **Apps**: pinned and running apps grouped by app, drag to reorder, drop a program, shortcut,
+  folder or file on the bar to pin it, context menus, window thumbnails and **peek**. Magnifier,
+  sliding highlight or Windows 7 glow on hover.
 
 <img src="docs/media/shots/templates.jpg" alt="The eight designs: Windows 7, 8.1, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
 

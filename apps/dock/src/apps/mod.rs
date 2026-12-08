@@ -414,6 +414,29 @@ impl Apps {
         m.img.clone()
     }
 
+    /// Pin what was dropped on the dock `key` (programs, shortcuts, folders, documents), the first at
+    /// app slot `at` and the rest after it. What's pinned already stays where it is. True if any was added.
+    pub fn pin_files(&mut self, key: &str, files: &[String], at: usize) -> bool {
+        let mut added = 0;
+        for f in files {
+            let Some((app, name)) = apps::pin_target(f) else { continue };
+            if self.is_pinned(&app) {
+                continue;
+            }
+            let layout = if self.per_monitor && key != "main" { self.state.layouts.entry(key.to_string()).or_default() } else { &mut self.state.layout };
+            layout.retain(|a| !same(a, &app)); // an app that is running already: it moves to the drop
+            layout.insert((at + added).min(layout.len()), app.clone());
+            self.state.pins.push(Pin { app, name });
+            added += 1;
+        }
+        if added == 0 {
+            return false;
+        }
+        self.rebuild();
+        self.save();
+        true
+    }
+
     pub fn is_pinned(&self, app: &str) -> bool {
         self.state.pins.iter().any(|p| same(&p.app, app))
     }

@@ -45,8 +45,11 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;
                            resample (iconos 1:1)
   src/bar/                 dock (un dock por monitor: geometría, appbar; dock/input.rs: puntero y
-                           hit-tests), layout (orden y posición de las burbujas), monitors, magnify, glass
-  src/apps/                lista de apps (pins + ventanas agrupadas) y tiles (modelo, fades, arrastrar)
+                           hit-tests; si las apps no caben, `view`/`scroll`: un tramo de huecos enteros con
+                           rueda y flechas), layout (orden y posición de las burbujas), monitors, magnify, glass
+  src/apps/                lista de apps (pins + ventanas agrupadas) y tiles (modelo, fades, arrastrar;
+                           `pin_files`: lo soltado sobre la barra se ancla; el destino OLE es
+                           core `shell/dragdrop.rs`, que `Layered::accept_files` registra en cada dock)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek), start (el Inicio propio: classic, grid, full)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen, la

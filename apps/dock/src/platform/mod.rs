@@ -222,6 +222,12 @@ pub enum Msg {
     /// A typed character (WM_CHAR, UTF-16 unit; control chars too: Backspace comes as `Key`).
     Char(u32),
     Deactivate,
+    /// Files are being dragged over the window (client px): see [`take_dropped`].
+    DragOver(i32, i32),
+    /// ...and left without dropping.
+    DragLeave,
+    /// ...and were dropped (client px); their paths come from [`take_dropped`].
+    Dropped(i32, i32),
 }
 
 thread_local! {
@@ -229,6 +235,13 @@ thread_local! {
     /// Where each layered window belongs: anyone moving it elsewhere is overruled.
     static HOMES: RefCell<Vec<(isize, POINT)>> = const { RefCell::new(Vec::new()) };
     static HOVERED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
+    /// The paths of the last drop (`Msg::Dropped`).
+    static DROPPED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The files of the `Msg::Dropped` being handled.
+pub fn take_dropped() -> Vec<String> {
+    DROPPED.take()
 }
 
 /// Everything the window procedures queued since the last call.
@@ -583,6 +596,30 @@ impl Layered {
         }
     }
 
+    /// Take files dragged onto this window (`Msg::DragOver` / `DragLeave` / `Dropped`): the dock's
+    /// bar pins them. Needs `OleInitialize` on this thread (main.rs).
+    pub fn accept_files(&self) {
+        use lumbak_core::shell::dragdrop::{Drag, accept};
+        let h = self.hwnd;
+        let client = move |x: i32, y: i32| {
+            let mut p = POINT { x, y };
+            unsafe { _ = ScreenToClient(h, &mut p) };
+            (p.x, p.y)
+        };
+        accept(h, move |d| match d {
+            Drag::Over(x, y) => {
+                let (x, y) = client(x, y);
+                push(h, Msg::DragOver(x, y));
+            }
+            Drag::Leave => push(h, Msg::DragLeave),
+            Drag::Drop(x, y, files) => {
+                let (x, y) = client(x, y);
+                DROPPED.set(files);
+                push(h, Msg::Dropped(x, y));
+            }
+        });
+    }
+
     /// Show it just below `above` in the z-order.
     pub fn show_under(&self, above: HWND) {
         unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
@@ -594,6 +631,7 @@ impl Drop for Layered {
         let h = self.hwnd.0 as isize;
         HOMES.with_borrow_mut(|v| v.retain(|x| x.0 != h));
         HOVERED.with_borrow_mut(|v| v.retain(|&x| x != h));
+        lumbak_core::shell::dragdrop::refuse(self.hwnd);
         unsafe {
             _ = DestroyWindow(self.hwnd);
             _ = DeleteDC(self.memdc);
