@@ -59,7 +59,7 @@ const GRACE_POP: u64 = 300;
 const PEEK_MS: u64 = 400;
 // The rows under the cards (preview.slint draws them with the same numbers): the transport row
 // (three 40 × 32 buttons 4 apart, 2 px down, centred) and the volume row (a 32 × 28 speaker, the
-// slider's track from 38 px in to 40 px before the end, where the number goes). Their span is the
+// slider's track from 38 px in to 48 px before the end, where the number goes, 8 px in). Their span is the
 // box's content, at most `ROWS_W`, centred.
 const MEDIA_H: f32 = 36.0;
 const VOL_H: f32 = 32.0;
@@ -130,7 +130,7 @@ impl Layout {
     /// The volume slider's track: x, width.
     fn track(&self) -> (f32, f32) {
         let (x, w, ..) = self.rows();
-        (x + 38.0, w - 78.0)
+        (x + 38.0, w - 86.0)
     }
     /// The volume for a pointer at `x`: the knob's centre travels 7 px in from each end.
     fn slider_value(&self, x: f32) -> f32 {

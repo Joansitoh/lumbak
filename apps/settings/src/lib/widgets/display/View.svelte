@@ -61,7 +61,7 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.75" /><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.64 5.64l1.06 1.06M17.3 17.3l1.06 1.06M5.64 18.36l1.06-1.06M17.3 6.7l1.06-1.06" /></svg>
 {/snippet}
 <!-- A slider's row (display.slint kinds 11 + 2): the icon in a 32 px cell, the track from x 38, the
-     number in a 28 px column 8 px after it. -->
+     number in a 28 px column 8 px after it, 8 px in from the end (display.rs NUM_END). -->
 {#snippet brightPart()}
   <div class="row">
     <span class="cell">{@render sun()}</span>
@@ -291,7 +291,7 @@
   .row b {
     flex: none;
     width: 28px;
-    margin-left: 8px;
+    margin: 0 8px;
     font-size: 12.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;

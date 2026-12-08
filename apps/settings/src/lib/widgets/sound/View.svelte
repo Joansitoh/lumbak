@@ -326,7 +326,7 @@
   .row b {
     flex: none;
     width: 2.6ch;
-    margin-left: 8px;
+    margin: 0 8px; /* as far in from the end as the glyph from the start (sound.slint VolRow) */
     font-size: 12.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;

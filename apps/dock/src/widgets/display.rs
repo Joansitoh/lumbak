@@ -170,10 +170,12 @@ const PILL_H: f32 = 24.0;
 const PILL_PAD: f32 = 3.0;
 const PILLS: usize = 5;
 const SW_ROW: f32 = 22.0;
-/// A slider's row, the track's start in it and the number's column at its end.
+/// A slider's row, the track's start in it and the number's column at its end, `NUM_END` in from
+/// it (as far as the icon's glyph is from the start).
 const ROW: f32 = 32.0;
 const TRACK_X: f32 = 38.0;
 const NUM_W: f32 = 28.0;
+const NUM_END: f32 = 8.0;
 /// The slider thumb's width / 2: its centre travels this far in from each end of the track.
 const THUMB: f32 = 7.0;
 
@@ -300,7 +302,7 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
             if mute {
                 l.add(Kind::IconBtn, i, 0.0, *y, ROW, ROW, 0, Act::Toggle(Ctl::Mute));
             }
-            let it = l.add(Kind::Slider, i, TRACK_X, *y, POP_W - TRACK_X - NUM_W - 8.0, ROW, 0, Act::Drag(ctl));
+            let it = l.add(Kind::Slider, i, TRACK_X, *y, POP_W - TRACK_X - NUM_W - 8.0 - NUM_END, ROW, 0, Act::Drag(ctl));
             (it.value, it.flag) = (lv.ratio(), muted);
             *y += ROW + 2.0;
         };
@@ -805,7 +807,7 @@ mod tests {
         assert_eq!(l.h, 30.0 + 14.0 + (3.0 * 34.0 - 2.0 + 14.0) + 15.0 + 66.0 + 66.0 + 36.0 - 14.0);
         assert_eq!(l.items.iter().filter(|i| i.kind == Rule).count(), 1);
         let s = l.items.iter().find(|i| i.kind == Slider).unwrap();
-        assert_eq!((s.x, s.w, s.h), (TRACK_X, POP_W - TRACK_X - NUM_W - 8.0, ROW));
+        assert_eq!((s.x, s.w, s.h), (TRACK_X, POP_W - TRACK_X - NUM_W - 8.0 - NUM_END, ROW));
         let sw = l.items.iter().find(|i| i.kind == Switch).unwrap();
         assert!(sw.flag && sw.act == Act::Toggle(Ctl::Hdr));
         assert!(l.items.iter().any(|i| i.kind == Chip && i.flag && i.act == Act::Pick(Ctl::Input, 0x0F)));

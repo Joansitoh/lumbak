@@ -182,7 +182,7 @@ export component PreviewUi inherits Window {
                 property <length> cx: 7px + (self.width - 14px) * Math.max(0, Math.min(1, root.volume));
                 x: 38px;
                 y: 9px;
-                width: parent.width - 38px - 40px;
+                width: parent.width - 38px - 48px;
                 height: 14px;
                 Rectangle {
                     x: 0;
@@ -221,8 +221,9 @@ export component PreviewUi inherits Window {
                     }
                 }
             }
+            // The number as far in from the end (8 px) as the speaker's glyph is from the start.
             Text {
-                x: parent.width - 32px;
+                x: parent.width - 40px;
                 y: 0;
                 width: 32px;
                 height: 32px;

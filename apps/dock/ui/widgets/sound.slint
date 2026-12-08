@@ -125,7 +125,7 @@ export component PopSlider inherits Rectangle {
 }
 
 // A row like Quick settings' volume: a 32 px button (its glyph inside: the speaker, an app's icon),
-// the slider, the number at the right. The slider's hit area is the panel's (outside any `if`/`for`:
+// the slider, the number at the right, as far in from the end (8 px) as the glyph is from the start. The slider's hit area is the panel's (outside any `if`/`for`:
 // a re-created TouchArea would drop the drag); this draws it and the button's hover.
 component VolRow inherits Rectangle {
     in property <float> value;
@@ -149,14 +149,14 @@ component VolRow inherits Rectangle {
     if root.slider: PopSlider {
         x: 38px;
         y: 9px;
-        width: root.width - 38px - (root.num ? root.numw + 8px : 0px);
+        width: root.width - 38px - (root.num ? root.numw + 16px : 0px);
         value: root.value;
         muted: root.muted;
         hot: root.slider-hot;
         accent: root.accent;
     }
     if root.num: Text {
-        x: root.width - root.numw;
+        x: root.width - root.numw - 8px;
         y: 0;
         width: root.numw;
         height: 32px;
@@ -214,7 +214,7 @@ export component SoundPop inherits Rectangle {
     // travels 7 px in from each end).
     property <length> track-x: 38px;
     pure function track-w(w: length, num: bool) -> length {
-        return w - 38px - (num ? numw + 8px : 0px);
+        return w - 38px - (num ? numw + 16px : 0px);
     }
     pure function slider-v(x: length, w: length) -> float {
         return Math.max(0, Math.min(1, (x - 7px) / Math.max(w - 14px, 1px)));
