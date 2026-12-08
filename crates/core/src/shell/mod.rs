@@ -1,6 +1,7 @@
 //! Windows' shell: the app windows, the taskbar (hide / restore, the appbar strip), the tray
 //! (our own `Shell_TrayWnd`), "run at startup" and the running dock (for Settings).
 pub mod apps;
+pub mod appsearch;
 pub mod autostart;
 pub mod dock;
 pub mod startdata;

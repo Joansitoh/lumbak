@@ -36,6 +36,7 @@ use crate::popups::menu::{self, icon};
 use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
 use lumbak_core::settings::Settings;
 use lumbak_core::shell::apps as core;
+use lumbak_core::shell::appsearch::{Index, Picks, fold};
 use lumbak_core::shell::startdata::{self, Node, Prog};
 use std::rc::Rc;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
@@ -856,24 +857,6 @@ fn layout(kind: Kind, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_
     (g, POINT { x, y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }, size)
 }
 
-/// Lowercase, Latin accents off: "Música" finds with "musica".
-// ponytail: Latin-1 accents only; a Unicode decomposition table if other scripts need it.
-fn fold(s: &str) -> String {
-    s.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ñ' => 'n',
-            'ç' => 'c',
-            c => c,
-        })
-        .collect()
-}
-
 /// Percent-encoded for a `search-ms:` URL.
 fn url(q: &str) -> String {
     q.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
@@ -1010,6 +993,10 @@ pub struct Start {
     dying: Option<(Open, Instant)>,
     /// (name, key, folded name), A–Z: the last list read, kept between opens.
     apps: Vec<(String, String, String)>,
+    /// `apps` as the search reads it (names, keywords, aliases), built with it.
+    index: Index,
+    /// What was picked from the search for each query (search.json), for its ranking.
+    picks: Picks,
     /// Classic's, kept between opens too: pins, frequent programs, All Programs, the user's
     /// picture (RGBA) and name.
     pins: Vec<Prog>,
@@ -1037,6 +1024,7 @@ struct Data {
     pic: Option<(u32, u32, Vec<u8>)>,
     name: String,
     sizes: BTreeMap<String, String>,
+    picks: Picks,
 }
 
 /// The worker's last reads, for the next open: the Apps folder while `stamp`
@@ -1045,14 +1033,17 @@ struct Cache {
     stamp: u64,
     used: Option<u64>,
     all: Vec<(String, String)>,
+    /// Each of `all`'s shortcut target ("" for none), for the search.
+    targets: Vec<String>,
     freq: Vec<Prog>,
     /// How many most used programs `freq` holds (Windows 8.1's Apps view sorts by them: more).
     n: usize,
 }
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
-/// The worker's fresh list and classic data, picked up by `frame`.
-static LIST: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None);
+/// The worker's fresh list (and its search index, built there: nothing for the UI thread) and
+/// classic data, picked up by `frame`.
+static LIST: Mutex<Option<(Vec<(String, String)>, Index)>> = Mutex::new(None);
 static DATA: Mutex<Option<Data>> = Mutex::new(None);
 
 impl Start {
@@ -1099,15 +1090,18 @@ impl Start {
             let (stamp, used) = (startdata::apps_stamp(), startdata::used_stamp());
             let (mut c, fresh) = match cache.take() {
                 Some(c) if c.stamp == stamp => (c, false),
-                _ => (Cache { stamp, used: None, all: core::all_apps(), freq: Vec::new(), n: 0 }, true),
+                _ => {
+                    let (all, targets): (Vec<(String, String)>, Vec<String>) = core::all_apps_targets().into_iter().map(|(n, k, t)| ((n, k), t)).unzip();
+                    (Cache { stamp, used: None, all, targets, freq: Vec::new(), n: 0 }, true)
+                }
             };
             let tree = fresh.then(|| startdata::programs_tree(&c.all));
             if frequent && (c.used != Some(used) || fresh || c.n != want) {
                 (c.freq, c.used, c.n) = (startdata::frequent(want, &c.all), Some(used), want);
             }
             let freq = if frequent { c.freq.clone() } else { Vec::new() };
-            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes() };
-            let list = fresh.then(|| c.all.clone());
+            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes(), picks: startdata::search_picks() };
+            let list = fresh.then(|| (c.all.clone(), Index::new(c.all.iter().zip(&c.targets).map(|((n, k), t)| (n.as_str(), k.as_str(), t.as_str())))));
             *cache = Some(c);
             drop(cache);
             *DATA.lock().unwrap() = Some(d);
@@ -1567,7 +1561,17 @@ impl Start {
         }
         let (launch, power) = match go {
             Some(Hot::Row(i)) if o.listing() => (Some(o.lines[i].key.clone()), None),
-            Some(Hot::Row(i)) => (Some(o.hits.get(i - o.head()).map_or_else(|| format!("search-ms:query={}", url(&o.q)), |&a| self.apps[a].1.clone())), None),
+            Some(Hot::Row(i)) => {
+                let hit = o.hits.get(i - o.head()).copied();
+                // Remembered for this query's ranking next time.
+                if let Some(a) = hit
+                    && !o.q.trim().is_empty()
+                {
+                    self.picks.record(&o.q, &self.apps[a].1);
+                    startdata::save_search_picks(self.picks.clone());
+                }
+                (Some(hit.map_or_else(|| format!("search-ms:query={}", url(&o.q)), |a| self.apps[a].1.clone())), None)
+            }
             Some(Hot::More) => (Some(format!("search-ms:query={}", url(&o.q))), None), // See more results
             Some(Hot::Place(j)) => (Some(PLACES[j].3.to_string()), None),
             Some(Hot::User) => (Some("ms-settings:yourinfo".to_string()), None),
@@ -1609,14 +1613,19 @@ impl Start {
         self.rows(apps);
     }
 
-    /// Re-run the search (typing, a fresh list): matches by name, the ones starting with it first,
-    /// back to the top.
+    /// Re-run the search (typing, a fresh list): `appsearch`'s ranking (name, program file, id,
+    /// aliases; initials, scattered letters, a typo), back to the top.
     fn filter(&mut self, apps: &mut Apps) {
         let by_use = self.by_use;
         let Some(o) = &mut self.open else { return };
-        let q = fold(&o.q);
-        o.hits = (0..self.apps.len()).filter(|&i| self.apps[i].2.contains(&q)).collect();
-        o.hits.sort_by_key(|&i| !self.apps[i].2.starts_with(&q)); // stable: A–Z within each
+        // Ties go to what was picked for this query before, then to the most used.
+        let q = fold(o.q.trim());
+        let (list, picks) = (&self.apps, &self.picks);
+        let used: Vec<String> = self.freq.iter().map(|f| fold(&f.name)).collect();
+        o.hits = self.index.search(&o.q, |i| {
+            let freq = used.iter().position(|f| *f == list[i].2).map_or(0, |p| 100 - 3 * p.min(30) as i32);
+            picks.bonus(&q, &list[i].1) + freq
+        });
         if o.g.kind == Kind::Win8 {
             // Typing goes to the Apps view; its list is every app, by name or the most used first
             // (then the rest A–Z), and it starts from its left edge.
@@ -1869,6 +1878,10 @@ impl Start {
         let data = DATA.lock().unwrap().take();
         if let Some(d) = data {
             (self.pins, self.freq, self.pic, self.name, self.sizes) = (d.pins, d.freq, d.pic, d.name, d.sizes);
+            // Read once: after that this process is the only one writing them.
+            if self.picks.0.is_empty() {
+                self.picks = d.picks;
+            }
             if let Some(t) = d.tree {
                 self.tree = t;
             }
@@ -1876,7 +1889,8 @@ impl Start {
             self.filter(apps);
         }
         let fresh = LIST.lock().unwrap().take();
-        if let Some(list) = fresh {
+        if let Some((list, index)) = fresh {
+            self.index = index;
             self.apps = list
                 .into_iter()
                 .map(|(n, k)| {

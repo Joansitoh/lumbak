@@ -88,6 +88,30 @@ pub fn count_launch(key: &str) {
     });
 }
 
+/// What was picked from Start's search for each query (`appsearch::Picks`), search.json.
+pub fn search_picks() -> crate::shell::appsearch::Picks {
+    std::fs::read(settings::dir().join("search.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Writes them on their own thread: launching never waits for the disk. Two quick saves: the
+/// later one stays, whichever thread runs first.
+pub fn save_search_picks(p: crate::shell::appsearch::Picks) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    static LAST: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+    let seq = SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        let mut last = LAST.lock().unwrap();
+        if seq < *last {
+            return;
+        }
+        *last = seq;
+        if let Ok(s) = serde_json::to_string(&p) {
+            _ = std::fs::write(settings::dir().join("search.json"), s);
+        }
+    });
+}
+
 /// 100 ns ticks since 1601, as UserAssist's last-run times.
 fn filetime(t: std::time::SystemTime) -> u64 {
     t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64 / 100 + 116_444_736_000_000_000)

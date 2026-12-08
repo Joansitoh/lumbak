@@ -347,11 +347,29 @@ pub fn show_in_folder(path: String) {
 // ponytail: Start's own list is a shell policy we can't query; `hidden` is a heuristic by parsing
 // name and title. Add to it as odd entries show up.
 pub fn all_apps() -> Vec<(String, String)> {
+    enum_apps(false).into_iter().map(|(n, k, _)| (n, k)).collect()
+}
+
+/// `all_apps` with each entry's shortcut target too ("" when it has none: Store apps), which
+/// Start's search finds an app by (its program file's name: "code" for Visual Studio Code).
+pub fn all_apps_targets() -> Vec<(String, String, String)> {
+    enum_apps(true)
+}
+
+fn enum_apps(targets: bool) -> Vec<(String, String, String)> {
+    use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
     use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING};
+    use windows::Win32::UI::Shell::{BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItem2, KF_FLAG_DEFAULT, SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING};
     let name = |it: &IShellItem, how: SIGDN| unsafe {
         let p = it.GetDisplayName(how).ok()?;
         let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s
+    };
+    // The entry's System.Link.TargetParsingPath, what Explorer's Properties shows as the target.
+    let target = |it: &IShellItem| unsafe {
+        let Ok(p) = it.cast::<IShellItem2>().and_then(|i| i.GetString(&PKEY_Link_TargetParsingPath)) else { return String::new() };
+        let s = p.to_string().unwrap_or_default();
         CoTaskMemFree(Some(p.0 as _));
         s
     };
@@ -368,7 +386,8 @@ pub fn all_apps() -> Vec<(String, String)> {
             let Some(it) = one[0].take() else { break };
             if let (Some(n), Some(p)) = (name(&it, SIGDN_NORMALDISPLAY), name(&it, SIGDN_PARENTRELATIVEPARSING)) {
                 if !hidden(&n, &p) {
-                    out.push((n, format!("shell:AppsFolder\\{p}")));
+                    let t = if targets { target(&it) } else { String::new() };
+                    out.push((n, format!("shell:AppsFolder\\{p}"), t));
                 }
             }
         }
