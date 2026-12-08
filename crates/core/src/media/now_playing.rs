@@ -180,6 +180,92 @@ pub fn media_now() -> Option<MediaNow> {
     now().ok()
 }
 
+/// One app's media session (any of them, not only the current one): what a window preview's
+/// transport buttons need.
+#[derive(Clone, PartialEq, Debug)]
+pub struct AppMedia {
+    /// The session's AppUserModelId (what [`app_control`] takes back).
+    pub source: String,
+    pub playing: bool,
+    /// The player takes these now (a first track has no "previous"...).
+    pub prev: bool,
+    pub toggle: bool,
+    pub next: bool,
+}
+
+/// Whether media session `source` (an AUMID: "Spotify.exe", "MSEdge", "Chrome",
+/// "<family>!<app>") belongs to the dock's app `app` (`shell:AppsFolder\<AUMID>` or an exe path)
+/// whose windows run from the exe `exe` (its path). Desktop players name their session after their
+/// exe ("Spotify.exe"), browsers after themselves ("MSEdge" from msedge.exe), packaged apps by
+/// their AUMID, which is their key.
+pub fn source_matches(source: &str, app: &str, exe: &str) -> bool {
+    let s = source.to_ascii_lowercase();
+    if s.is_empty() {
+        return false;
+    }
+    let app = app.to_ascii_lowercase();
+    if app.strip_prefix(r"shell:appsfolder\").is_some_and(|id| id == s) {
+        return true;
+    }
+    let file = |p: &str| -> String {
+        let f = p.rsplit(['\\', '/']).next().unwrap_or(p).to_ascii_lowercase();
+        f.strip_suffix(".exe").map(str::to_string).unwrap_or(f)
+    };
+    let e = file(exe);
+    !e.is_empty() && (file(&s) == e || s.split(['.', '!']).next() == Some(e.as_str()))
+}
+
+/// Every app's media session now. Blocks (WinRT): not on a UI thread.
+pub fn app_sessions() -> Vec<AppMedia> {
+    let read = || -> windows::core::Result<Vec<AppMedia>> {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let list = Manager::RequestAsync()?.join()?.GetSessions()?;
+        let mut out = Vec::new();
+        for i in 0..list.Size()? {
+            let Ok(s) = list.GetAt(i) else { continue };
+            let Ok(info) = s.GetPlaybackInfo() else { continue };
+            let Ok(c) = info.Controls() else { continue };
+            let on = |r: windows::core::Result<bool>| r.unwrap_or(false);
+            out.push(AppMedia {
+                source: s.SourceAppUserModelId()?.to_string(),
+                playing: info.PlaybackStatus().is_ok_and(|p| p == Status::Playing),
+                prev: on(c.IsPreviousEnabled()),
+                toggle: on(c.IsPlayPauseToggleEnabled()) || on(c.IsPlayEnabled()) || on(c.IsPauseEnabled()),
+                next: on(c.IsNextEnabled()),
+            });
+        }
+        Ok(out)
+    };
+    read().unwrap_or_default()
+}
+
+/// `action` on the session of `source` (an [`AppMedia::source`]), not the current one. Blocks.
+pub fn app_control(source: &str, action: MediaAction) -> Result<(), String> {
+    let run = || -> windows::core::Result<bool> {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let list = Manager::RequestAsync()?.join()?.GetSessions()?;
+        for i in 0..list.Size()? {
+            let s = list.GetAt(i)?;
+            if s.SourceAppUserModelId()?.to_string() != source {
+                continue;
+            }
+            return match action {
+                MediaAction::PlayPause => s.TryTogglePlayPauseAsync(),
+                MediaAction::Next => s.TrySkipNextAsync(),
+                MediaAction::Previous => s.TrySkipPreviousAsync(),
+                MediaAction::Seek(pos) => s.TryChangePlaybackPositionAsync((pos * 1e7) as i64),
+            }?
+            .join();
+        }
+        Ok(false)
+    };
+    match run() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("no such session, or command rejected".into()),
+        Err(e) => Err(e.message()),
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum MediaAction {
     PlayPause,
@@ -205,7 +291,22 @@ pub fn media_control(action: MediaAction) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::app_name;
+    use super::{app_name, source_matches};
+    #[test]
+    fn sources_to_apps() {
+        let spotify = r"C:\Users\Jane\AppData\Roaming\Spotify\Spotify.exe";
+        assert!(source_matches("Spotify.exe", spotify, spotify));
+        let edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+        assert!(source_matches("MSEdge", edge, edge));
+        assert!(!source_matches("MSEdge", spotify, spotify));
+        let chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        assert!(source_matches("Chrome", chrome, chrome));
+        // A packaged app: by its AUMID, whatever its exe.
+        let pkg = r"shell:AppsFolder\Contoso.Player_abc123!App";
+        assert!(source_matches("Contoso.Player_abc123!App", pkg, r"C:\Program Files\WindowsApps\Contoso.Player_1.0_x64__abc123\Player.exe"));
+        assert!(!source_matches("Other.App_xyz!App", pkg, ""));
+        assert!(!source_matches("", spotify, spotify));
+    }
     #[test]
     fn names() {
         assert_eq!(app_name("Spotify.exe"), "Spotify");

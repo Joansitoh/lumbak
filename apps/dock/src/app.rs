@@ -228,6 +228,9 @@ impl App {
                     }
                 }
             }
+            // A media session changed (only pushed while some media watcher runs): the open
+            // previews' transport buttons follow.
+            Event::Media(_) => self.preview.media_changed(&self.settings),
             // The rest only concern widgets (above).
             _ => {}
         }

@@ -8,18 +8,31 @@
 //! after a short grace. Hovering a card peeks (`settings.peek`): a click-through window under the
 //! popup dims that monitor and shows the window full size where it is.
 //!
+//! Under the cards, an app with a media session (Spotify, a browser playing a video) gets its
+//! previous / play-pause / next buttons (`previewMedia`), and an app with sound its volume mixer row
+//! (`previewVolume`): the speaker mutes it, the slider and the wheel set it. Both are the app's, not
+//! a window's (Windows doesn't say which window plays). They're read on a worker thread (WinRT and
+//! COM block) when the pointer comes onto the tile, so they are usually known by the time the popup
+//! opens; the last reading of each app is kept, so the popup opens at its final size, and grows or
+//! shrinks only when that changed. Read again after a button and on `Event::Media`; never polled.
+//!
 //! Event driven: the dock's hover actions, the popup's mouse messages and one-shot timers. Closed,
-//! nothing of it exists (windows, thumbnails, running timers).
+//! nothing of it exists (windows, thumbnails, running timers) but the idle worker thread.
 use crate::apps::Apps;
 use crate::bar::dock::Dock;
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{PeekUi, PreviewCard, PreviewUi};
+use crate::widgets::Inbox;
+use lumbak_core::media::now_playing::{self as np, AppMedia, MediaAction};
+use lumbak_core::media::volume;
 use lumbak_core::shell::apps as core;
 use lumbak_core::settings::{Position, Settings};
 use slint::{Color, ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
@@ -44,25 +57,54 @@ const GRACE_DOCK: u64 = 350;
 const GRACE_POP: u64 = 300;
 /// Hover on a card before the first peek.
 const PEEK_MS: u64 = 400;
+// The rows under the cards (preview.slint draws them with the same numbers): the transport row
+// (three 40 × 32 buttons 4 apart, 2 px down, centred) and the volume row (a 32 × 28 speaker, the
+// slider's track from 38 px in to 40 px before the end, where the number goes). Their span is the
+// box's content, at most `ROWS_W`, centred.
+const MEDIA_H: f32 = 36.0;
+const VOL_H: f32 = 32.0;
+const ROWS_W: f32 = 300.0;
+const BTN_W: f32 = 40.0;
+const BTN_GAP: f32 = 4.0;
+/// Volume per wheel notch over the volume row (Windows' own step).
+const WHEEL_STEP: f32 = 0.02;
+/// After the user moved an app's volume, readings taken before it don't move the slider back.
+const VOL_HOLD: Duration = Duration::from_millis(800);
+/// A player updates its session a moment after a command: read it again after this.
+const AFTER_CMD: Duration = Duration::from_millis(300);
 
 struct Layout {
     /// Thumbnail width (the card is 12 px wider).
     cw: f32,
     thumbs: Vec<f32>,
-    /// Window size.
+    tallest: f32,
+    /// Window width.
     w: f32,
-    h: f32,
+    /// The rows under the cards that show.
+    media: bool,
+    vol: bool,
 }
 
-/// Card sizes for windows of these aspects (w / h) on a monitor `mon_w` logical px wide.
-fn layout(aspects: &[f32], mon_w: f32) -> Layout {
+/// A control of the rows under the cards; its index is preview.slint's `ctl-hot`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Ctl {
+    Prev,
+    Toggle,
+    Next,
+    Mute,
+    Slider,
+}
+
+/// Card sizes for windows of these aspects (w / h) on a monitor `mon_w` logical px wide, with
+/// the transport (`media`) and volume (`vol`) rows under them.
+fn layout(aspects: &[f32], mon_w: f32, media: bool, vol: bool) -> Layout {
     let n = aspects.len().max(1) as f32;
     // Narrower cards when many windows wouldn't fit across the monitor.
     let cw = CARD_W.min((mon_w - 2.0 * PAD - 16.0) / n - 14.0).max(40.0).floor();
     // Boxes shaped like their window, so the thumbnail fills them (tall ones capped).
     let thumbs: Vec<f32> = aspects.iter().map(|a| (cw / a).max(50.0).min(cw * 1.1).round()).collect();
     let tallest = thumbs.iter().copied().fold(0.0, f32::max);
-    Layout { cw, w: 2.0 * (PAD + EDGE) + n * (cw + 2.0 * SIDE) + (n - 1.0) * GAP, h: 2.0 * (PAD + EDGE) + HEAD + tallest + FOOT, thumbs }
+    Layout { cw, w: 2.0 * (PAD + EDGE) + n * (cw + 2.0 * SIDE) + (n - 1.0) * GAP, tallest, thumbs, media, vol }
 }
 
 impl Layout {
@@ -70,7 +112,60 @@ impl Layout {
         PAD + EDGE + i as f32 * (self.cw + 2.0 * SIDE + GAP)
     }
     fn card_h(&self) -> f32 {
-        self.h - 2.0 * (PAD + EDGE)
+        HEAD + self.tallest + FOOT
+    }
+    /// Window height.
+    fn h(&self) -> f32 {
+        let rows = if self.media { MEDIA_H } else { 0.0 } + if self.vol { VOL_H } else { 0.0 };
+        2.0 * (PAD + EDGE) + self.card_h() + rows
+    }
+    /// The rows' span (x, width) and the tops of the transport and volume rows (None: not shown).
+    fn rows(&self) -> (f32, f32, Option<f32>, Option<f32>) {
+        let inner = self.w - 2.0 * (PAD + EDGE);
+        let w = inner.min(ROWS_W);
+        let top = PAD + EDGE + self.card_h();
+        let vol = top + if self.media { MEDIA_H } else { 0.0 };
+        (PAD + EDGE + (inner - w) / 2.0, w, self.media.then_some(top), self.vol.then_some(vol))
+    }
+    /// The volume slider's track: x, width.
+    fn track(&self) -> (f32, f32) {
+        let (x, w, ..) = self.rows();
+        (x + 38.0, w - 78.0)
+    }
+    /// The volume for a pointer at `x`: the knob's centre travels 7 px in from each end.
+    fn slider_value(&self, x: f32) -> f32 {
+        let (tx, tw) = self.track();
+        ((x - tx - 7.0) / (tw - 14.0).max(1.0)).clamp(0.0, 1.0)
+    }
+    /// The pointer is on the volume row.
+    fn on_vol(&self, y: f32) -> bool {
+        self.rows().3.is_some_and(|v| (v..v + VOL_H).contains(&y))
+    }
+    /// The control under logical (x, y).
+    fn ctl(&self, x: f32, y: f32) -> Option<Ctl> {
+        let (rx, rw, media, vol) = self.rows();
+        if let Some(my) = media
+            && (my + 2.0..my + 34.0).contains(&y)
+        {
+            let x0 = rx + (rw - 3.0 * BTN_W - 2.0 * BTN_GAP) / 2.0;
+            let i = ((x - x0) / (BTN_W + BTN_GAP)).floor();
+            if (0.0..3.0).contains(&i) && x - x0 - i * (BTN_W + BTN_GAP) < BTN_W {
+                return Some([Ctl::Prev, Ctl::Toggle, Ctl::Next][i as usize]);
+            }
+        }
+        if let Some(vy) = vol
+            && (vy + 2.0..vy + VOL_H - 2.0).contains(&y)
+        {
+            if (rx..rx + 32.0).contains(&x) {
+                return Some(Ctl::Mute);
+            }
+            // The knob reaches a little past the track's ends.
+            let (tx, tw) = self.track();
+            if (tx - 4.0..tx + tw + 4.0).contains(&x) {
+                return Some(Ctl::Slider);
+            }
+        }
+        None
     }
     /// (card, on its close button) under logical (x, y).
     fn hit(&self, x: f32, y: f32) -> Option<(usize, bool)> {
@@ -162,6 +257,85 @@ fn window_rect(h: isize) -> RECT {
     r
 }
 
+/// What the rows under the cards show for an app.
+#[derive(Clone, Default, PartialEq)]
+struct Live {
+    media: Option<AppMedia>,
+    /// Its volume mixer row: (the name `volume::sound_set` takes, volume, muted).
+    vol: Option<(String, f32, bool)>,
+}
+
+/// A reading to take: app `app` (its key), whose windows are `hwnds`.
+#[derive(Clone)]
+struct Ask {
+    app: String,
+    hwnds: Vec<isize>,
+    media: bool,
+    vol: bool,
+}
+
+enum Job {
+    Read(Ask),
+    /// A transport command to that session, then read that app again.
+    Media(String, MediaAction, Ask),
+    Volume { name: String, volume: Option<f32>, muted: Option<bool> },
+}
+
+struct Worker {
+    tx: Sender<Job>,
+    inbox: Inbox<(String, Live)>,
+}
+
+fn send(w: &Option<Worker>, j: Job) {
+    if let Some(w) = w {
+        _ = w.tx.send(j);
+    }
+}
+
+/// The app's media session (a playing one first) and its volume mixer row.
+fn read(a: &Ask) -> Live {
+    let mut exes: Vec<String> = a.hwnds.iter().filter_map(|&h| core::exe_path(HWND(h as _))).collect();
+    exes.dedup();
+    let media = a.media.then(|| {
+        // "": a packaged app's session matches by its AUMID alone.
+        let mine: Vec<AppMedia> = np::app_sessions().into_iter().filter(|m| exes.iter().map(String::as_str).chain([""]).any(|e| np::source_matches(&m.source, &a.app, e))).collect();
+        mine.iter().find(|m| m.playing).or(mine.first()).cloned()
+    });
+    Live { media: media.flatten(), vol: if a.vol { volume::app_level(&exes) } else { None } }
+}
+
+/// The worker thread: commands in order, a burst's volumes merged, one reading per burst.
+fn worker(rx: Receiver<Job>, inbox: Inbox<(String, Live)>) {
+    while let Ok(first) = rx.recv() {
+        let mut jobs = vec![first];
+        jobs.extend(rx.try_iter());
+        let (mut ask, mut acted) = (None, false);
+        let mut vols: Vec<(String, Option<f32>, Option<bool>)> = Vec::new();
+        for j in jobs {
+            match j {
+                Job::Read(a) => ask = Some(a),
+                Job::Media(src, action, a) => {
+                    _ = np::app_control(&src, action);
+                    (ask, acted) = (Some(a), true);
+                }
+                Job::Volume { name, volume, muted } => match vols.iter_mut().find(|v| v.0 == name) {
+                    Some(v) => (v.1, v.2) = (volume.or(v.1), muted.or(v.2)),
+                    None => vols.push((name, volume, muted)),
+                },
+            }
+        }
+        for (name, v, m) in vols {
+            volume::sound_set(volume::Target::Output, Some(name), v, m);
+        }
+        if let Some(a) = ask {
+            if acted {
+                std::thread::sleep(AFTER_CMD);
+            }
+            inbox.put((a.app.clone(), read(&a)));
+        }
+    }
+}
+
 /// The tile the pointer asked about: its dock and app.
 #[derive(Clone, PartialEq)]
 struct Target {
@@ -184,6 +358,15 @@ struct Popup {
     /// (hwnd, title), one card each.
     wins: Vec<(isize, String)>,
     lay: Layout,
+    /// The rows wanted (`previewMedia`, `previewVolume`) and what they show.
+    want: (bool, bool),
+    live: Live,
+    ctl_hot: Option<Ctl>,
+    /// The control the left button went down on; dragging the slider.
+    ctl_down: Option<Ctl>,
+    drag: bool,
+    /// When the user last moved the volume here.
+    vol_set: Option<Instant>,
     // Before the layer, like `Peek`.
     thumbs: Vec<Thumb>,
     ui: PreviewUi,
@@ -209,6 +392,10 @@ struct Flags {
 pub struct Preview {
     peek: Option<Peek>,
     pop: Option<Popup>,
+    /// Started on the first reading (never with both rows off).
+    worker: Option<Worker>,
+    /// The last reading of each app (key): a popup opens at its final size.
+    seen: HashMap<String, Live>,
     /// The tile whose previews open when `open_t` fires.
     pending: Option<Target>,
     /// The window `peek_t` will show.
@@ -251,11 +438,97 @@ impl Preview {
             return;
         }
         self.pending = Some(target);
+        let hwnds = t.wins.iter().map(|w| w.hwnd).collect();
+        self.ask(s, &t.app, hwnds);
         if self.pop.is_some() {
             self.flags.open.set(true); // once up, moving to another icon switches at once
         } else {
             after(&self.open_t, s.preview_delay.max(0.0) as u64, &self.flags, |f| &f.open);
         }
+    }
+
+    /// Read app `app`'s rows (as the settings want them) on the worker.
+    fn ask(&mut self, s: &Settings, app: &str, hwnds: Vec<isize>) {
+        if !s.previews || !(s.preview_media || s.preview_volume) {
+            return;
+        }
+        let w = self.worker.get_or_insert_with(|| {
+            let (tx, rx) = channel();
+            let inbox = Inbox::new();
+            let i = inbox.clone();
+            std::thread::spawn(move || worker(rx, i));
+            Worker { tx, inbox }
+        });
+        _ = w.tx.send(Job::Read(Ask { app: app.into(), hwnds, media: s.preview_media, vol: s.preview_volume }));
+    }
+
+    /// A media session changed: the open popup's buttons read again.
+    pub fn media_changed(&mut self, s: &Settings) {
+        if let Some(p) = &self.pop {
+            let (app, hwnds) = (p.of.app.to_string(), p.hwnds());
+            self.ask(s, &app, hwnds);
+        }
+    }
+
+    /// The pointer left the popup (or let go of the slider outside it).
+    fn left(&mut self) {
+        let Some(p) = &mut self.pop else { return };
+        self.inside = false;
+        p.down = None;
+        p.set_hot(None);
+        p.set_ctl(None, None);
+        self.stop_peek();
+        after(&self.close_t, GRACE_POP, &self.flags, |f| &f.close);
+    }
+
+    /// A click on control `c` of the rows.
+    fn act(&mut self, c: Ctl) {
+        let Some(p) = &mut self.pop else { return };
+        match c {
+            Ctl::Prev | Ctl::Toggle | Ctl::Next => {
+                let Some(m) = &mut p.live.media else { return };
+                let (ok, action) = match c {
+                    Ctl::Prev => (m.prev, MediaAction::Previous),
+                    Ctl::Toggle => (m.toggle, MediaAction::PlayPause),
+                    _ => (m.next, MediaAction::Next),
+                };
+                if !ok {
+                    return;
+                }
+                if c == Ctl::Toggle {
+                    m.playing = !m.playing; // at once; the reading after the command confirms it
+                }
+                let src = m.source.clone();
+                let ask = Ask { app: p.of.app.to_string(), hwnds: p.hwnds(), media: p.want.0, vol: p.want.1 };
+                p.show_live();
+                send(&self.worker, Job::Media(src, action, ask));
+            }
+            Ctl::Mute => {
+                let Some(v) = &mut p.live.vol else { return };
+                v.2 = !v.2;
+                let job = Job::Volume { name: v.0.clone(), volume: None, muted: Some(v.2) };
+                p.vol_set = Some(Instant::now());
+                p.show_live();
+                send(&self.worker, job);
+            }
+            Ctl::Slider => {}
+        }
+    }
+
+    /// The user set the app's volume (slider, wheel): it unmutes it, like the volume mixer.
+    fn set_volume(&mut self, v: f32) {
+        let Some(p) = &mut self.pop else { return };
+        let Some(l) = &mut p.live.vol else { return };
+        let v = v.clamp(0.0, 1.0);
+        if l.1 == v && !l.2 {
+            return;
+        }
+        let unmute = std::mem::take(&mut l.2);
+        l.1 = v;
+        let job = Job::Volume { name: l.0.clone(), volume: Some(v), muted: unmute.then_some(false) };
+        p.vol_set = Some(Instant::now());
+        p.show_live();
+        send(&self.worker, job);
     }
 
     pub fn hide(&mut self) {
@@ -280,6 +553,7 @@ impl Preview {
     pub fn msg(&mut self, m: Msg, s: &Settings) {
         let Some(p) = &mut self.pop else { return };
         let k = p.layer.scale;
+        let at = |x: i32, y: i32| (x as f32 / k, y as f32 / k);
         match m {
             Msg::Move(x, y) => {
                 self.inside = true;
@@ -287,12 +561,21 @@ impl Preview {
                 // Here from the dock: a tile it was about to switch to doesn't count any more.
                 cancel(&self.open_t, &self.flags.open);
                 self.pending = None;
-                let hot = p.lay.hit(x as f32 / k, y as f32 / k);
+                let (lx, ly) = at(x, y);
+                if p.drag {
+                    let v = p.lay.slider_value(lx);
+                    return self.set_volume(v);
+                }
+                let ctl = p.lay.ctl(lx, ly);
+                if ctl != p.ctl_hot {
+                    p.set_ctl(ctl, p.ctl_down);
+                }
+                let hot = p.lay.hit(lx, ly);
                 if hot != p.hot {
                     let moved = hot.map(|h| h.0) != p.hot.map(|h| h.0);
                     p.set_hot(hot);
                     if moved && s.peek {
-                        // Off the cards (the box's edge) keeps peeking; only leaving it ends it.
+                        // Off the cards (the box's edge, the rows) keeps peeking; only leaving it ends it.
                         cancel(&self.peek_t, &self.flags.peek);
                         if let Some((i, _)) = hot {
                             self.peek_next = p.wins[i].0;
@@ -305,16 +588,40 @@ impl Preview {
                     }
                 }
             }
-            Msg::Leave => {
-                self.inside = false;
-                p.down = None;
-                p.set_hot(None);
-                self.stop_peek();
-                after(&self.close_t, GRACE_POP, &self.flags, |f| &f.close);
+            // Dragging the slider holds the pointer (the window has the capture): not left yet.
+            Msg::Leave if p.drag => {}
+            Msg::Leave => self.left(),
+            Msg::Down(Button::Left, x, y) => {
+                let (lx, ly) = at(x, y);
+                p.down = p.lay.hit(lx, ly);
+                let c = p.lay.ctl(lx, ly);
+                p.set_ctl(c, c);
+                if c == Some(Ctl::Slider) {
+                    p.drag = true;
+                    let v = p.lay.slider_value(lx);
+                    self.set_volume(v);
+                }
             }
-            Msg::Down(Button::Left, x, y) => p.down = p.lay.hit(x as f32 / k, y as f32 / k),
             Msg::Up(Button::Left, x, y) => {
-                let up = p.lay.hit(x as f32 / k, y as f32 / k);
+                let (lx, ly) = at(x, y);
+                if std::mem::take(&mut p.drag) {
+                    p.set_ctl(p.lay.ctl(lx, ly), None);
+                    let SIZE { cx, cy } = p.layer.size;
+                    if x < 0 || y < 0 || x >= cx || y >= cy {
+                        self.left(); // let go outside
+                    }
+                    return;
+                }
+                if let Some(c) = p.ctl_down {
+                    p.down = None;
+                    let now = p.lay.ctl(lx, ly);
+                    p.set_ctl(now, None);
+                    if now == Some(c) {
+                        self.act(c);
+                    }
+                    return;
+                }
+                let up = p.lay.hit(lx, ly);
                 let Some((i, on_x)) = up.filter(|_| p.down.take() == up) else { return };
                 let h = p.wins[i].0;
                 self.stop_peek();
@@ -331,6 +638,13 @@ impl Preview {
                 } else {
                     self.hide();
                     core::activate(h);
+                }
+            }
+            Msg::Wheel(d, x, y) => {
+                let (_, ly) = at(x, y);
+                let now = p.live.vol.as_ref().map(|v| v.1).filter(|_| p.lay.on_vol(ly));
+                if let Some(v) = now {
+                    self.set_volume(v + d as f32 / 120.0 * WHEEL_STEP);
                 }
             }
             _ => {}
@@ -373,6 +687,14 @@ impl Preview {
         }
         if self.flags.peek.take() {
             self.peek_at(self.peek_next);
+        }
+        if let Some((app, live)) = self.worker.as_ref().and_then(|w| w.inbox.take()) {
+            if let Some(p) = &mut self.pop
+                && *p.of.app == *app
+            {
+                p.set_live(live.clone());
+            }
+            self.seen.insert(app, live);
         }
         if let Some(k) = &mut self.peek {
             k.layer.render();
@@ -433,7 +755,32 @@ impl Preview {
         let wins = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
         let fresh = old.is_none();
         ui.set_shown(!fresh); // switching: no fade
-        let mut p = Popup { of, wins, lay: layout(&[], 0.0), thumbs: Vec::new(), ui, layer: Layered::new(win), anchor, mon: d.mon.rect, top: s.position == Position::Top, hz: d.mon.hz, hot: None, down: None, fresh };
+        ui.set_accent(crate::widgets::util::accent(s));
+        ui.set_knob(if light { Color::from_rgb_u8(255, 255, 255) } else { Color::from_rgb_u8(0x45, 0x45, 0x45) });
+        let want = (s.preview_media, s.preview_volume);
+        let mut p = Popup {
+            of,
+            wins,
+            lay: layout(&[], 0.0, false, false),
+            want,
+            live: Live::default(),
+            ctl_hot: None,
+            ctl_down: None,
+            drag: false,
+            vol_set: None,
+            thumbs: Vec::new(),
+            ui,
+            layer: Layered::new(win),
+            anchor,
+            mon: d.mon.rect,
+            top: s.position == Position::Top,
+            hz: d.mon.hz,
+            hot: None,
+            down: None,
+            fresh,
+        };
+        // The rows as last seen (the reading asked on hover may land a moment later).
+        p.live = p.wanted(self.seen.get(&*p.of.app).cloned().unwrap_or_default());
         p.place(k);
         p.layer.render();
         p.layer.show(true);
@@ -472,6 +819,79 @@ impl Preview {
 }
 
 impl Popup {
+    fn hwnds(&self) -> Vec<isize> {
+        self.wins.iter().map(|w| w.0).collect()
+    }
+
+    /// `live` without the rows the settings turned off.
+    fn wanted(&self, mut live: Live) -> Live {
+        if !self.want.0 {
+            live.media = None;
+        }
+        if !self.want.1 {
+            live.vol = None;
+        }
+        live
+    }
+
+    /// A reading of the app arrived: the rows follow, the window grows or shrinks if they came or went.
+    fn set_live(&mut self, live: Live) {
+        let mut live = self.wanted(live);
+        // The volume the user is moving stays: this reading may be older than the move.
+        if self.drag || self.vol_set.is_some_and(|t| t.elapsed() < VOL_HOLD) {
+            if let (Some(new), Some(old)) = (&mut live.vol, &self.live.vol) {
+                (new.1, new.2) = (old.1, old.2);
+            }
+        }
+        if live == self.live {
+            return;
+        }
+        let rows = (live.media.is_some(), live.vol.is_some());
+        self.live = live;
+        if rows != (self.lay.media, self.lay.vol) {
+            self.drag = false;
+            self.set_ctl(None, None);
+            self.lay.media = rows.0;
+            self.lay.vol = rows.1;
+            self.resize();
+        }
+        self.show_live();
+    }
+
+    /// The window to the layout's size (the cards and thumbnails stay where they are in it).
+    fn resize(&mut self) {
+        let k = self.layer.scale;
+        let px = |v: f32| (v * k).round() as i32;
+        let size = SIZE { cx: px(self.lay.w), cy: px(self.lay.h()) };
+        self.layer.place(position(self.anchor, size, px(PAD), self.top, self.mon), size, k);
+    }
+
+    /// The rows' geometry and state to the UI.
+    fn show_live(&self) {
+        let (x, w, media, vol) = self.lay.rows();
+        self.ui.set_rows_x(x);
+        self.ui.set_rows_w(w);
+        self.ui.set_media_y(media.unwrap_or(-1.0));
+        self.ui.set_vol_y(vol.unwrap_or(-1.0));
+        if let Some(m) = &self.live.media {
+            self.ui.set_playing(m.playing);
+            self.ui.set_can_prev(m.prev);
+            self.ui.set_can_toggle(m.toggle);
+            self.ui.set_can_next(m.next);
+        }
+        if let Some((_, v, muted)) = &self.live.vol {
+            self.ui.set_volume(*v);
+            self.ui.set_muted(*muted);
+        }
+    }
+
+    /// The control under the pointer, and the one the button is down on.
+    fn set_ctl(&mut self, hot: Option<Ctl>, down: Option<Ctl>) {
+        (self.ctl_hot, self.ctl_down) = (hot, down);
+        self.ui.set_ctl_hot(hot.map_or(-1, |c| c as i32));
+        self.ui.set_ctl_pressed(down.is_some() && down == hot);
+    }
+
     fn set_hot(&mut self, hot: Option<(usize, bool)>) {
         self.hot = hot;
         self.ui.set_hot(hot.map_or(-1, |h| h.0 as i32));
@@ -494,10 +914,11 @@ impl Popup {
                 (r.right - r.left).max(1) as f32 / (r.bottom - r.top).max(1) as f32
             })
             .collect();
-        self.lay = layout(&aspects, (self.mon.right - self.mon.left) as f32 / k);
+        self.lay = layout(&aspects, (self.mon.right - self.mon.left) as f32 / k, self.live.media.is_some(), self.live.vol.is_some());
         let px = |v: f32| (v * k).round() as i32;
-        let size = SIZE { cx: px(self.lay.w), cy: px(self.lay.h) };
+        let size = SIZE { cx: px(self.lay.w), cy: px(self.lay.h()) };
         self.cards();
+        self.show_live();
         self.ui.set_card_w(self.lay.cw + 2.0 * SIDE);
         self.ui.set_card_h(self.lay.card_h());
         self.layer.place(position(self.anchor, size, px(PAD), self.top, self.mon), size, k);
@@ -518,11 +939,11 @@ mod tests {
 
     #[test]
     fn cards_and_position() {
-        let l = layout(&[2.0, 0.5], 1920.0);
+        let l = layout(&[2.0, 0.5], 1920.0, false, false);
         assert_eq!((l.cw, &l.thumbs[..]), (220.0, &[110.0, 242.0][..])); // the tall one capped at cw * 1.1
-        assert_eq!((l.w, l.h), (42.0 + 2.0 * 232.0 + 2.0, 42.0 + 30.0 + 242.0 + 6.0));
+        assert_eq!((l.w, l.h()), (42.0 + 2.0 * 232.0 + 2.0, 42.0 + 30.0 + 242.0 + 6.0));
         // Many windows: narrower cards that fit.
-        let many = layout(&[1.6; 12], 1280.0);
+        let many = layout(&[1.6; 12], 1280.0, false, false);
         assert!(many.w <= 1280.0 && many.cw < 220.0, "{} {}", many.w, many.cw);
         // Card and close button hits.
         assert_eq!(l.hit(l.card_x(1) + 10.0, 60.0), Some((1, false)));
@@ -538,5 +959,40 @@ mod tests {
         assert_eq!(at(500, 700, false), (350, 516)); // the box (window - pad) stands on the anchor
         assert_eq!(at(500, 60, true), (350, 44));
         assert_eq!(at(990, 700, false).0, 700);
+    }
+
+    #[test]
+    fn rows_under_the_cards() {
+        // One 16:10 window: a 232 px card, its 138 px thumbnail (137.5 rounded).
+        let l = layout(&[1.6], 1920.0, true, true);
+        assert_eq!(l.h(), 42.0 + 30.0 + 138.0 + 6.0 + MEDIA_H + VOL_H);
+        let (x, w, media, vol) = l.rows();
+        assert_eq!((x, w), (PAD + EDGE, 232.0));
+        let (my, vy) = (media.unwrap(), vol.unwrap());
+        assert_eq!(vy, my + MEDIA_H);
+        // The buttons: 40 wide, 4 apart, centred.
+        let x0 = x + (w - 128.0) / 2.0;
+        assert_eq!(l.ctl(x0 + 1.0, my + 10.0), Some(Ctl::Prev));
+        assert_eq!(l.ctl(x0 + 41.0, my + 10.0), None); // the gap
+        assert_eq!(l.ctl(x0 + 64.0, my + 10.0), Some(Ctl::Toggle));
+        assert_eq!(l.ctl(x0 + 127.0, my + 10.0), Some(Ctl::Next));
+        assert_eq!(l.ctl(x0 - 1.0, my + 10.0), None);
+        // The speaker, the slider and its values; the rows are no card.
+        assert_eq!(l.ctl(x + 10.0, vy + 10.0), Some(Ctl::Mute));
+        let (tx, tw) = l.track();
+        assert_eq!(l.ctl(tx + tw / 2.0, vy + 16.0), Some(Ctl::Slider));
+        assert_eq!(l.slider_value(tx + 7.0), 0.0);
+        assert_eq!(l.slider_value(tx + tw - 7.0), 1.0);
+        assert_eq!(l.slider_value(tx - 50.0), 0.0);
+        assert!(l.on_vol(vy + 1.0) && !l.on_vol(my + 1.0));
+        assert_eq!(l.hit(x + 10.0, my + 10.0), None);
+        // Only the volume row: it takes the transport row's place.
+        let v = layout(&[1.6], 1920.0, false, true);
+        assert_eq!((v.rows().2, v.rows().3), (None, Some(my)));
+        // Many windows: the rows' span is capped and centred.
+        let wide = layout(&[1.6; 4], 1920.0, true, false);
+        let (x, w, ..) = wide.rows();
+        assert_eq!(w, ROWS_W);
+        assert_eq!(x - (PAD + EDGE), (wide.w - 2.0 * (PAD + EDGE) - w) - (x - (PAD + EDGE)));
     }
 }

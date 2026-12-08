@@ -183,6 +183,11 @@ pub struct Settings {
     pub preview_delay: f32,
     /// Hovering a thumbnail shows that window full size.
     pub peek: bool,
+    /// The thumbnails of an app with a media session (Spotify, a browser playing) end in its
+    /// previous / play-pause / next buttons.
+    pub preview_media: bool,
+    /// ...and of an app with sound, in its volume-mixer slider.
+    pub preview_volume: bool,
     /// Hovering a tile shows its name above it.
     pub hover_label: bool,
     /// Without the magnifier, what marks the hovered tile: "slide" (a soft backdrop gliding
@@ -298,6 +303,8 @@ impl Default for Settings {
             previews: true,
             preview_delay: 500.0,
             peek: true,
+            preview_media: true,
+            preview_volume: false,
             hover_label: true,
             hover_style: "slide".into(),
             indicator: "dots".into(),

@@ -1,9 +1,38 @@
 // Window previews and the peek's backdrop. The live
 // thumbnails are DWM's, drawn by Windows on top of the empty area under each card's header;
-// preview.rs computes the layout (logical px) and does the hit tests.
+// preview.rs computes the layout (logical px) and does the hit tests. Under the cards, an app
+// playing something gets its transport buttons and an app with sound its volume slider: their
+// geometry is preview.rs's `Layout::rows` (the constants there and here go together).
+import { Speaker } from "../widgets/sound.slint";
+
 export struct PreviewCard {
     x: length, // inside the window
     title: string,
+}
+
+// A transport button: 40 × 32, a soft fill under the pointer, its glyph (24-unit box) at 16 px.
+component CtlButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> enabled;
+    in property <bool> hot;
+    in property <bool> pressed;
+    in property <color> fg;
+    in property <color> hover;
+    width: 40px;
+    height: 32px;
+    border-radius: 6px;
+    background: root.enabled && root.hot ? (root.pressed ? root.hover.transparentize(0.4) : root.hover) : transparent;
+    animate background { duration: 120ms; }
+    Path {
+        x: 12px;
+        y: 8px;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.glyph;
+        fill: root.fg.with-alpha(root.enabled ? 1 : 0.35);
+    }
 }
 
 export component PreviewUi inherits Window {
@@ -21,6 +50,25 @@ export component PreviewUi inherits Window {
     in property <int> hot: -1; // card under the pointer
     in property <bool> on-x; // ...and the pointer is on its close button
     in property <bool> shown;
+    // The rows under the cards: their span, and each row's top (negative: not shown).
+    in property <length> rows-x;
+    in property <length> rows-w;
+    in property <length> media-y: -1px;
+    in property <length> vol-y: -1px;
+    // The app's media session: playing, and which buttons it takes.
+    in property <bool> playing;
+    in property <bool> can-prev;
+    in property <bool> can-toggle;
+    in property <bool> can-next;
+    // Its volume (0..1) and mute.
+    in property <float> volume;
+    in property <bool> muted;
+    // The control under the pointer (0 previous, 1 play/pause, 2 next, 3 speaker, 4 slider; -1
+    // none) and whether the button is down on it.
+    in property <int> ctl-hot: -1;
+    in property <bool> ctl-pressed;
+    in property <color> accent;
+    in property <color> knob;
 
     Rectangle {
         opacity: shown ? 1 : 0;
@@ -83,6 +131,108 @@ export component PreviewUi inherits Window {
                     stroke-width: 1.3px;
                     stroke-line-cap: round;
                 }
+            }
+        }
+        // Previous, play / pause, next: centred in the rows' span (preview.rs `Layout::ctl`).
+        if media-y >= 0px: Rectangle {
+            x: rows-x;
+            y: media-y;
+            width: rows-w;
+            height: 36px;
+            for g[i] in [
+                "M6 5h2.2v14H6z M18.5 5.6v12.8L9.5 12z",
+                root.playing ? "M7 5h3.6v14H7z M13.4 5H17v14h-3.6z" : "M8 5.2v13.6L19 12z",
+                "M15.8 5H18v14h-2.2z M5.5 5.6v12.8l9-6.4z"
+            ]: CtlButton {
+                x: (parent.width - 3 * 40px - 2 * 4px) / 2 + i * 44px;
+                y: 2px;
+                glyph: g;
+                enabled: i == 0 ? root.can-prev : i == 1 ? root.can-toggle : root.can-next;
+                hot: root.ctl-hot == i;
+                pressed: root.ctl-pressed;
+                fg: root.fg;
+                hover: root.hover;
+            }
+        }
+        // The speaker (mutes), the slider, the number: the volume mixer's row (preview.rs `Layout::track`).
+        if vol-y >= 0px: Rectangle {
+            x: rows-x;
+            y: vol-y;
+            width: rows-w;
+            height: 32px;
+            Rectangle {
+                x: 0;
+                y: 2px;
+                width: 32px;
+                height: 28px;
+                border-radius: 6px;
+                background: root.ctl-hot == 3 ? (root.ctl-pressed ? root.hover.transparentize(0.4) : root.hover) : transparent;
+                animate background { duration: 120ms; }
+                Speaker {
+                    x: 8px;
+                    y: 6px;
+                    size: 16px;
+                    c: root.fg;
+                    waves: root.muted || root.volume < 0.01 ? 0 : root.volume < 0.5 ? 1 : 2;
+                    cross: root.muted;
+                }
+            }
+            // The track: the knob's centre travels 7 px in from each end.
+            track := Rectangle {
+                property <length> cx: 7px + (self.width - 14px) * Math.max(0, Math.min(1, root.volume));
+                x: 38px;
+                y: 9px;
+                width: parent.width - 38px - 40px;
+                height: 14px;
+                Rectangle {
+                    x: 0;
+                    y: 5px;
+                    width: track.width;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: root.fg.with-alpha(root.muted ? 0.25 : 0.45);
+                }
+                Rectangle {
+                    x: 0;
+                    y: 5px;
+                    width: track.cx;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: root.muted ? root.fg.with-alpha(0.45) : root.accent;
+                }
+                Rectangle {
+                    x: track.cx - 9px;
+                    y: -2px;
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: root.knob;
+                    border-width: 1px;
+                    border-color: root.border;
+                    Rectangle {
+                        property <length> k: root.ctl-hot == 4 ? 10px : 8px;
+                        x: (parent.width - self.k) / 2;
+                        y: (parent.height - self.k) / 2;
+                        width: self.k;
+                        height: self.k;
+                        border-radius: self.k / 2;
+                        background: root.muted ? root.fg.with-alpha(0.6) : root.accent;
+                        animate width, height { duration: 100ms; }
+                    }
+                }
+            }
+            Text {
+                x: parent.width - 32px;
+                y: 0;
+                width: 32px;
+                height: 32px;
+                text: Math.round(root.volume * 100);
+                font-size: 12px;
+                font-weight: 600;
+                color: root.fg;
+                opacity: root.muted ? 0.45 : 1;
+                horizontal-alignment: right;
+                vertical-alignment: center;
             }
         }
     }

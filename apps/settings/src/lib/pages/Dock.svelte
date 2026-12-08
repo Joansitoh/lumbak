@@ -103,6 +103,12 @@
   <Row label={t("app.dock.peek")} hint={t("app.dock.peek.hint")} disabled={!cfg.previews}>
     <Switch bind:checked={cfg.peek} disabled={!cfg.previews} />
   </Row>
+  <Row label={t("app.dock.previewMedia")} hint={t("app.dock.previewMedia.hint")} disabled={!cfg.previews}>
+    <Switch bind:checked={cfg.previewMedia} disabled={!cfg.previews} />
+  </Row>
+  <Row label={t("app.dock.previewVolume")} hint={t("app.dock.previewVolume.hint")} disabled={!cfg.previews}>
+    <Switch bind:checked={cfg.previewVolume} disabled={!cfg.previews} />
+  </Row>
   {#snippet more()}
     <Row label={t("app.dock.previewDelay")} disabled={!cfg.previews}>
       <Slider bind:value={cfg.previewDelay} min={0} max={1500} step={50} format={(v) => `${v} ms`} disabled={!cfg.previews} />

@@ -26,6 +26,8 @@ export type Settings = {
   previews: boolean; // hovering an open app shows its windows' thumbnails
   previewDelay: number; // ms of hover before they show
   peek: boolean; // hovering a thumbnail shows that window full size
+  previewMedia: boolean; // thumbnails of an app playing something end in previous / play-pause / next
+  previewVolume: boolean; // ...and of an app with sound, in its volume slider
   hoverLabel: boolean; // hovering a tile shows its name
   /** Without the magnifier: a backdrop gliding between tiles, or the tile lit as a Windows 7 button. */
   hoverStyle: "slide" | "button";
@@ -171,6 +173,8 @@ export const DEFAULTS: Settings = {
   previews: true,
   previewDelay: 500,
   peek: true,
+  previewMedia: true,
+  previewVolume: false,
   hoverLabel: true,
   hoverStyle: "slide",
   indicator: "dots",

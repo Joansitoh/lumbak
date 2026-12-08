@@ -420,6 +420,21 @@ pub fn sound_state(details: bool) -> Option<Sound> {
     state(details)
 }
 
+/// The volume mixer's row of the first of `exes` (exe paths) that has an audio session on the
+/// default output, as (its name for `sound_set`, volume, muted); None: none plays there (or has
+/// yet). A browser's sound comes from a child process of the same exe: the name finds it.
+/// Blocks (COM): not on a UI thread.
+pub fn app_level(exes: &[String]) -> Option<(String, f32, bool)> {
+    let names: Vec<String> = exes.iter().map(|p| stem(p).to_lowercase()).filter(|n| !n.is_empty()).collect();
+    unsafe {
+        let list = sessions().ok()?;
+        names.iter().find_map(|n| {
+            let (path, v) = list.iter().find(|(p, _)| !p.is_empty() && stem(p).to_lowercase() == *n)?;
+            Some((stem(path), v.GetMasterVolume().unwrap_or(1.), v.GetMute().is_ok_and(|m| m.as_bool())))
+        })
+    }
+}
+
 /// The default device `sound_set` changes.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Target {
