@@ -1,8 +1,8 @@
 //! Peripheral battery (src/lib/widgets/peripherals/): the battery of the connected Bluetooth
 //! devices that report it to Windows (mouse, keyboard, headphones, gamepad...), as Windows'
 //! Settings > Bluetooth & devices shows it. The card: each device's kind and its percentage (in
-//! red at `LOW` or less), or only while one is low (`onlyLow`); with none reporting, a dim glyph
-//! the user can still point at to learn why. The panel: one row per device (its kind, name,
+//! red at `LOW` or less), or only while one is low (`onlyLow`); with none reporting, nothing
+//! (no card, no panel: the widget takes no room). The panel: one row per device (its kind, name,
 //! battery bar and percentage) and a link to Windows' Bluetooth settings in the footer. Its view
 //! is ui/widgets/peripherals.slint.
 //! The devices are read by lumbak_core::sources::bluetooth `devices` (the Bluetooth widget's
@@ -108,7 +108,7 @@ struct PeriW {
     /// The card's glyph and text sizes.
     sz: f32,
     fs: f32,
-    /// A reading came (else the panel shows a placeholder row).
+    /// A reading came.
     got: bool,
     devices: Vec<Dev>,
     tx: Sender<()>,
@@ -146,8 +146,8 @@ fn card(devs: &[Dev], o: Opts, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 
         return (Vec::new(), Vec::new(), 0.0);
     }
     if devs.is_empty() {
-        // Nothing reports a battery (or not read yet): a dim Bluetooth glyph, to point at.
-        return (vec![[0.0, 8.0, -1.0, 0.0, 1.0]], Vec::new(), 8.0 + sz + 8.0);
+        // Nothing reports a battery (or not read yet): nothing on the bar.
+        return (Vec::new(), Vec::new(), 0.0);
     }
     let (mut items, mut texts) = (Vec::new(), Vec::new());
     let mut x = 8.0;
@@ -194,17 +194,10 @@ impl PeriW {
         self.view = data(w, &refs, &n);
     }
 
-    /// The panel's rows: (name, percentage, kind or -1 for a note, battery 0..1, low 0/1).
+    /// The panel's rows: (name, percentage, kind, battery 0..1, low 0/1).
     fn rows(&self) -> Vec<(String, String, f32, f32, f32)> {
         if !self.o.devices {
             return Vec::new();
-        }
-        if !self.got {
-            return vec![("…".into(), String::new(), -1.0, 0.0, 0.0)];
-        }
-        if self.devices.is_empty() {
-            let note = if self.es { "Ningún dispositivo conectado informa de su batería" } else { "No connected device reports its battery" };
-            return vec![(note.into(), String::new(), -1.0, 0.0, 0.0)];
         }
         self.devices
             .iter()
@@ -266,6 +259,10 @@ impl Widget for PeriW {
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
+        // No device reporting its battery: no panel either (the card isn't there).
+        if self.devices.is_empty() {
+            return None;
+        }
         let rows = self.rows();
         let mut y = 0.0;
         let mut sec = |on: bool, hgt: f32| {
@@ -334,12 +331,12 @@ mod tests {
         assert_eq!(items[0], [3.0, 8.0, 28.0, 0.0, 0.0]);
         assert_eq!(items[1], [1.0, 56.0, 76.0, 1.0, 0.0]);
         assert_eq!(w, 102.0);
-        // Only when low: none low takes no room; nothing reporting shows the dim glyph.
+        // Only when low: none low takes no room; nothing reporting takes none either.
         let only = Opts { only_low: true, ..o };
         assert_eq!(card(&devs[..1], only, 16.0, &tw).2, 0.0);
         assert_eq!(card(&devs, only, 16.0, &tw).0.len(), 2);
         let (items, _, w) = card(&[], o, 16.0, &tw);
-        assert_eq!((items[0][4], w), (1.0, 32.0));
+        assert!(items.is_empty() && w == 0.0);
         // No percentage: glyphs only.
         let (items, _, w) = card(&devs, Opts { show_value: false, ..o }, 16.0, &tw);
         assert_eq!((items[1][1], items[1][2], w), (34.0, -1.0, 58.0));
