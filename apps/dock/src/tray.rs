@@ -547,6 +547,12 @@ impl Tray {
         if self.vol.is_some() {
             raw.retain(|r| !r.id.eq_ignore_ascii_case(VOLUME));
         }
+        // Explorer's battery and network icons: its SysTray registers them with the shell's tray on
+        // some PCs (lumbak's, then), and their pictures stay the first ones it drew (seen: 67 % with
+        // the PC at 98 % and charging, hours later); with them there `made` wouldn't read the state
+        // and the text beside them froze too. lumbak draws both from what Windows says now.
+        let bat = sysicons::battery().is_some();
+        raw.retain(|r| !r.id.eq_ignore_ascii_case(NETWORK) && !(bat && r.id.eq_ignore_ascii_case(POWER)));
         let made = self.made(&raw);
         raw.extend(made);
         raw.retain(|r| self.shown(&r.id));
@@ -723,7 +729,7 @@ impl Tray {
         }
     }
 
-    /// Network and battery, which Explorer doesn't register on Windows 11, the volume when it
+    /// Network and battery (Explorer's, when it registers them, are left out: `on_changed`), the volume when it
     /// doesn't either (it does on some PCs only, or its picture can't be read), and Bluetooth and the
     /// bell, which Windows 11 draws inside its own taskbar; redrawn when their state changes.
     fn made(&mut self, raw: &[core::RawItem]) -> Vec<core::RawItem> {
@@ -740,7 +746,8 @@ impl Tray {
                 out.push(core::RawItem { key: VOLUME.into(), id: VOLUME.into(), tip: volume_tip(self.vol, self.vol_muted, self.es), icon: icon.clone() });
             }
         }
-        if !has(NETWORK) {
+        // The network: always lumbak's (Explorer's is left out, `on_changed`).
+        {
             // The kind now (cheap); the details from the last worker reading, if it's of that kind.
             let n = sysicons::net();
             let d = NET_NOW.lock().unwrap().clone().filter(|d| d.kind == n);

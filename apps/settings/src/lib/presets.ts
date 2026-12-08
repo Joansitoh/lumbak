@@ -118,8 +118,8 @@ type Theme = {
 
 // The gaming templates' bar: dark glass (the neon needs the dark to glow), lit by the accent.
 const neonGlass = (tint: string, tintAlpha: number, neon: number) => ({ ...STYLES.black.glass, tint, tintAlpha, glow: 0.3, edge: 0, neon });
-// Their widgets: the hardware in the accent, the peripherals' battery, the music only while it plays.
-const rigs = (format: "rings" | "bars" | "text", show = ["cpu", "gpu"]) => ({ type: "system", group: "rig", opts: { show, format, colors: "accent", spacing: "compact", hover: { colors: "accent" } } });
+// Their widgets: the hardware as rings in the accent, the peripherals' battery, the music only while it plays.
+const rigs = (show = ["cpu", "gpu"]) => ({ type: "system", group: "rig", opts: { show, format: "rings", colors: "accent", spacing: "compact", hover: { colors: "accent" } } });
 const pads = (onlyLow = false) => ({ type: "peripherals", group: "rig", opts: { onlyLow } });
 const music = (style: string) => ({ type: "media", opts: { idle: "hide", maxWidth: 170, viz: { on: true, style, color: "accent" } } });
 
@@ -169,7 +169,7 @@ export const THEMES: Theme[] = [
     // A floating pill in black glass, its edge a neon tube; full-screen Start.
     set: { style: "custom", glass: neonGlass("#040409", 0.9, 1), iconSize: 26, radius: 18, startIcon: "grid", startMenu: "full", previews: true, peek: false, notifyPanel: "lumbak", panelOpacity: 0.94 },
     clock: { show: "time", hours: "24", weekday: false },
-    widgets: [rigs("rings"), pads(), music("bars")],
+    widgets: [rigs(), pads(), music("bars")],
   },
   {
     id: "synthwave",
@@ -179,17 +179,17 @@ export const THEMES: Theme[] = [
     // An attached bar of deep violet glass with a glowing top edge, like an 80s skyline.
     set: { style: "custom", glass: neonGlass("#1a0636", 0.78, 0.85), iconSize: 24, startIcon: "grid", startMenu: "full", indicator: "line", previews: true, peek: false, notifyPanel: "lumbak" },
     clock: { show: "both", hours: "24", dateStyle: "numeric", weekday: false, layout: "stack", align: "right", weight: "normal", scale: 1 },
-    widgets: [music("wave"), rigs("text", ["cpu", "gpu", "ram"]), pads()],
+    widgets: [music("wave"), rigs(["cpu", "gpu", "ram"]), pads()],
   },
   {
     id: "arena",
     gaming: true,
     colors: ["#ff1744", "#ff6a00", "#ffc400", "#00e676", "#2979ff", "#d500f9"],
     base: "dock",
-    // Esports: separate neon bubbles for Start, the apps and the tray, no magnifier, CPU, GPU and RAM bars.
-    set: { style: "custom", glass: neonGlass("#07080f", 0.86, 0.7), iconSize: 26, radius: 12, magnify: false, splitStart: true, splitTray: true, startIcon: "grid", startMenu: "full", previews: false, peek: false },
+    // Esports: Start and the apps in one neon bubble, the tray in another, no magnifier, CPU, GPU and RAM rings.
+    set: { style: "custom", glass: neonGlass("#07080f", 0.86, 0.7), iconSize: 26, radius: 12, magnify: false, splitStart: false, splitTray: true, startIcon: "grid", startMenu: "full", previews: false, peek: false },
     clock: { show: "time", hours: "24" },
-    widgets: [rigs("bars", ["cpu", "gpu", "ram"]), pads()],
+    widgets: [rigs(["cpu", "gpu", "ram"]), pads()],
   },
   {
     id: "stealth",
@@ -199,7 +199,7 @@ export const THEMES: Theme[] = [
     // Almost nothing: a small black pill with a faint thread of neon; the peripherals only when one runs low.
     set: { style: "custom", glass: neonGlass("#000000", 0.95, 0.35), iconSize: 22, radius: 12, hoverLabel: false, previews: false, peek: false, startIcon: "dots", notifyPanel: "lumbak", notifyCalendar: false },
     clock: { show: "time", hours: "24", weekday: false },
-    widgets: [rigs("text"), pads(true)],
+    widgets: [rigs(), pads(true)],
   },
 ];
 

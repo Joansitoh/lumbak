@@ -23,6 +23,9 @@ import { WData } from "card.slint";
 import { Fl, FlSlider, FlSwitch, FlListRow, FlRule, FlFooter } from "../fluent.slint";
 import { Panel } from "../panel.slint";
 
+// The speaker of Windows' volume glyph. Its paths span x 4..20, y 5.5..18.5 of a 24 grid: the
+// view is cropped to them (17 of 24) so it fills its box as the other glyphs (the sun, an app's
+// icon) fill theirs, instead of drawing at half their size.
 export component Speaker inherits Rectangle {
     in property <length> size: 16px;
     in property <color> c: #ffffff;
@@ -34,8 +37,10 @@ export component Speaker inherits Rectangle {
     Path {
         width: root.size;
         height: root.size;
-        viewbox-width: 24;
-        viewbox-height: 24;
+        viewbox-x: 3.5;
+        viewbox-y: 3.5;
+        viewbox-width: 17;
+        viewbox-height: 17;
         stroke: root.c;
         stroke-width: root.size * 1.8 / 24;
         stroke-line-cap: round;
@@ -46,8 +51,10 @@ export component Speaker inherits Rectangle {
     if root.waves > 0: Path {
         width: root.size;
         height: root.size;
-        viewbox-width: 24;
-        viewbox-height: 24;
+        viewbox-x: 3.5;
+        viewbox-y: 3.5;
+        viewbox-width: 17;
+        viewbox-height: 17;
         stroke: root.c;
         stroke-width: root.size * 1.8 / 24;
         stroke-line-cap: round;
@@ -56,8 +63,10 @@ export component Speaker inherits Rectangle {
     if root.waves > 1: Path {
         width: root.size;
         height: root.size;
-        viewbox-width: 24;
-        viewbox-height: 24;
+        viewbox-x: 3.5;
+        viewbox-y: 3.5;
+        viewbox-width: 17;
+        viewbox-height: 17;
         stroke: root.c;
         stroke-width: root.size * 1.8 / 24;
         stroke-line-cap: round;
@@ -66,8 +75,10 @@ export component Speaker inherits Rectangle {
     if root.cross: Path {
         width: root.size;
         height: root.size;
-        viewbox-width: 24;
-        viewbox-height: 24;
+        viewbox-x: 3.5;
+        viewbox-y: 3.5;
+        viewbox-width: 17;
+        viewbox-height: 17;
         stroke: root.c;
         stroke-width: root.size * 1.8 / 24;
         stroke-line-cap: round;
