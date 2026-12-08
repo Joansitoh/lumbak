@@ -1903,12 +1903,19 @@ impl Start {
             o.ui.set_shown(true);
         }
         // Drawn faded out once: now they fade in. Gone ones done fading: dropped.
-        for k in std::mem::take(&mut o.reveal) {
+        let revealed = std::mem::take(&mut o.reveal);
+        for k in &revealed {
             for (m, keys) in [(&o.tile_model, &o.tile_keys), (&o.head_model, &o.head_keys)] {
-                if let Some(i) = keys.iter().position(|x| *x == k) {
+                if let Some(i) = keys.iter().position(|x| x == k) {
                     m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() });
                 }
             }
+        }
+        // And they take clicks from now on: the hit-test tiles had them as gone (0 wide), and
+        // nothing else may redraw the rows to fix that (the data came before this first frame,
+        // the icons were cached): every tile stayed dead to the pointer.
+        if !revealed.is_empty() {
+            o.retile();
         }
         if o.purge.is_some_and(|t| t.elapsed() >= Duration::from_millis(220)) {
             o.purge = None;
