@@ -491,6 +491,12 @@ pub fn calendar() {
     win_chord(Some(b'N'));
 }
 
+/// The charms bar's Search: Windows' own search (Win+S, as typed), over whatever has the focus.
+/// The Win key hook skips injected keys, so this never reaches lumbak's own Start.
+pub fn search() {
+    win_chord(Some(b'S'));
+}
+
 // IImmersiveLauncher10RS vtable slots (IUnknown is 0-2) and their signatures.
 const SHOW_START_VIEW: usize = 3;
 const DISMISS: usize = 4;

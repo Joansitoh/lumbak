@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{banners, menu, notify, preview, start};
+use crate::popups::{banners, charms, menu, notify, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -55,6 +55,8 @@ pub struct App {
     notify: notify::Notify,
     /// Our own notification banners (`notifyBanners: "lumbak"`, shell mode only: Windows' go off).
     banners: banners::Banners,
+    /// The charms bar (`charms`, Win+C).
+    charms: charms::Charms,
     last: Instant,
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
@@ -85,6 +87,7 @@ impl App {
             start_menu: Default::default(),
             notify: Default::default(),
             banners: Default::default(),
+            charms: Default::default(),
             last: Instant::now(),
             animating: false,
             rebuild: false,
@@ -99,6 +102,7 @@ impl App {
         }
         app.rebuild_docks();
         crate::keyhook::set(app.settings.start_menu != "windows");
+        crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
         app
     }
 
@@ -179,6 +183,10 @@ impl App {
                     banners::set_sound(&self.settings);
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");
+                crate::keyhook::set_charms(self.settings.charms && !self.settings.charms_items.is_empty());
+                if !self.settings.charms {
+                    self.charms.close();
+                }
                 self.apps.set_settings(&self.settings);
                 let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);
                 self.apps.set_icon_px(icon_px(&self.settings, scale));
@@ -272,7 +280,7 @@ impl App {
                 let picked = self.menu.msg(m);
                 // A menu of Start's app rows is gone: Start closes after a pick (not after a pin
                 // change, which it shows), else gets the focus back.
-                let pin = matches!(picked, Some((menu::Cmd::StartPin(..) | menu::Cmd::PinApp(..), _)));
+                let pin = matches!(picked, Some((menu::Cmd::StartPin(..) | menu::Cmd::PinApp(..) | menu::Cmd::TileSize(..), _)));
                 if !self.menu.is_open() {
                     self.start_menu.menu_done(picked.is_some() && !pin);
                 }
@@ -302,6 +310,11 @@ impl App {
                 }
             }
             _ if self.notify.owns(h) => self.notify.msg(m),
+            _ if self.charms.owns(h) => {
+                if let Some(id) = self.charms.msg(m) {
+                    self.charm(id);
+                }
+            }
             _ if self.banners.owns(h) => self.banners.msg(m),
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ => {
@@ -516,6 +529,28 @@ impl App {
         }
     }
 
+    /// Win+C (keyhook.rs): toggle the charms bar on the pointer's monitor. Our other popups go.
+    fn toggle_charms(&mut self) {
+        if !self.settings.charms {
+            return;
+        }
+        let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) else { return };
+        if !self.charms.is_open() {
+            self.close_popups();
+        }
+        self.charms.toggle(&at, &self.settings);
+    }
+
+    /// A charm was picked (its bar is closed): Start is the Win key's (ours or Windows'), the others
+    /// open a Windows page (popups/charms.rs `run`).
+    fn charm(&mut self, id: &str) {
+        match id {
+            "start" if self.settings.start_menu != "windows" => self.start_key(),
+            "start" => apps::start_menu(),
+            _ => charms::run(id),
+        }
+    }
+
     /// The dock of the pointer's monitor (else the first).
     fn dock_at_cursor(&self) -> Option<&Dock> {
         let mut p = windows::Win32::Foundation::POINT::default();
@@ -536,6 +571,7 @@ impl App {
         self.preview.hide();
         self.start_menu.close();
         self.notify.close();
+        self.charms.close();
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
@@ -572,9 +608,10 @@ impl App {
         self.preview.frame(&self.apps, &self.settings, &self.docks);
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
+        self.charms.frame();
         self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
         hz = hz.max(self.banners.animating().unwrap_or(0));
-        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0));
+        hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0)).max(self.charms.animating().unwrap_or(0));
         if self.tray.animating() {
             hz = hz.max(fastest);
         }
@@ -643,6 +680,9 @@ pub fn run(mut app: App) {
         }
         if notify::take_request() {
             app.toggle_notify();
+        }
+        if crate::keyhook::take_charms() {
+            app.toggle_charms();
         }
         app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
         if app.apps.take_icons() {
