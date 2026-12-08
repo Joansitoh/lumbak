@@ -14,10 +14,14 @@
 //              mute button (0/1), slider (0/1),
 //              number (0/1), mic muted (0/1), app mute buttons (0/1), app numbers (0/1),
 //              icon cell (physical px), number column w, apps in view, scroll, max scroll,
-//              scrollbar lane w, then per app: volume, muted, has an icon (0/1)]   (a y of -1: none)
+//              scrollbar lane w, the open list's rows in view, its scroll,
+//              then per app: volume, muted, has an icon (0/1)]   (a y of -1: none)
+//   The open list floats over the rest (drawn last, nothing moves for it); a click anywhere else
+//   in the panel closes it ("devs") without doing anything there.
 //         img = the apps' icons, one cell each in the apps' order, stacked vertically
 import { WData } from "card.slint";
 import { Fl, FlSlider, FlSwitch, FlListRow, FlRule, FlFooter } from "../fluent.slint";
+import { Panel } from "../panel.slint";
 
 export component Speaker inherits Rectangle {
     in property <length> size: 16px;
@@ -195,6 +199,9 @@ export component SoundPop inherits Rectangle {
     property <length> max-scroll: d.n[23] * 1px;
     property <length> lane: d.n[24] * 1px;
     property <bool> combo: d.n[12] > 0.5;
+    property <bool> open: d.n[7] >= 0;
+    property <int> list-rows: d.n[25];
+    property <length> dev-scroll: d.n[26] * 1px;
     property <bool> master: d.n[6] >= 0;
     property <bool> mix: d.n[9] >= 0 && napps > 0;
     property <bool> scrolls: max-scroll > 0;
@@ -224,99 +231,6 @@ export component SoundPop inherits Rectangle {
         x: 0;
         y: d.n[11] * 1px;
         width: root.width;
-    }
-
-    // The output in use, as a dropdown (several outputs): WinUI's ComboBox, 32 px, a soft fill and
-    // a hairline border, its text 12 px in, the chevron 14 px from the right (up while open).
-    if d.n[5] >= 0 && combo: Rectangle {
-        x: 0;
-        y: head-y;
-        width: root.width;
-        height: 32px;
-        border-radius: Fl.radius;
-        background: devs-ta.pressed ? Fl.fill-press : devs-ta.has-hover ? Fl.fill-hover : Fl.fill;
-        border-width: 1px;
-        border-color: Fl.stroke;
-        animate background { duration: 120ms; }
-        Speaker {
-            x: 11px;
-            y: 9px;
-            size: 14px;
-            c: Fl.text2;
-            waves: 2;
-        }
-        Text {
-            x: 33px;
-            y: 0;
-            width: parent.width - 33px - 34px;
-            height: parent.height;
-            text: d.s[0];
-            font-size: 12px;
-            color: Fl.text;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-        Path {
-            x: parent.width - 14px - 12px;
-            y: 10px;
-            width: 12px;
-            height: 12px;
-            viewbox-width: 12;
-            viewbox-height: 12;
-            stroke: Fl.text2;
-            stroke-width: 1.3px;
-            stroke-line-cap: round;
-            stroke-line-join: round;
-            fill: transparent;
-            commands: d.n[7] >= 0 ? "M2.5 7.5L6 4l3.5 3.5" : "M2.5 4.5L6 8l3.5-3.5";
-        }
-        devs-ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.action("devs", 0);
-            }
-        }
-    }
-    // Open: the outputs under it, in a box like the dropdown's (the one in use picked).
-    if d.n[7] >= 0: Rectangle {
-        x: 0;
-        y: list-y;
-        width: root.width;
-        height: ndev * 30px + 4px;
-        border-radius: Fl.radius;
-        background: Fl.fill-press;
-        border-width: 1px;
-        border-color: Fl.stroke;
-        for i in ndev: FlListRow {
-            x: 4px;
-            y: 2px + i * 30px;
-            width: parent.width - 8px;
-            height: 30px;
-            on: i == active;
-            hot: dev-ta.has-hover;
-            accent: root.accent;
-            Text {
-                x: 11px;
-                y: 0;
-                width: parent.width - 19px;
-                height: parent.height;
-                text: d.s[1 + i];
-                font-size: 12px;
-                color: Fl.text;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-            dev-ta := TouchArea {
-                x: 0;
-                y: 0;
-                width: parent.width;
-                height: parent.height;
-                mouse-cursor: pointer;
-                clicked => {
-                    root.action("dev", i);
-                }
-            }
-        }
     }
 
     // A line naming the output in use (one output, or the dropdown off).
@@ -455,8 +369,8 @@ export component SoundPop inherits Rectangle {
         height: mix ? view-h : 0px;
         clip: true;
         for i in (mix ? napps : 0): Rectangle {
-            property <bool> off: d.n[26 + 3 * i] > 0.5;
-            property <bool> has-icon: d.n[27 + 3 * i] > 0.5;
+            property <bool> off: d.n[28 + 3 * i] > 0.5;
+            property <bool> has-icon: d.n[29 + 3 * i] > 0.5;
             x: 0;
             y: i * 48px - scroll;
             width: app-w;
@@ -476,7 +390,7 @@ export component SoundPop inherits Rectangle {
                 x: 0;
                 y: 16px;
                 width: app-w;
-                value: d.n[25 + 3 * i];
+                value: d.n[27 + 3 * i];
                 muted: off;
                 num: app-num;
                 button-hot: app-mute && amute-ta.has-hover;
@@ -609,6 +523,122 @@ export component SoundPop inherits Rectangle {
         text: d.s[4 + ndev + napps];
         clicked => {
             root.action("settings", 0);
+        }
+    }
+
+    // Open: a click anywhere else in the panel closes the list (and does nothing there).
+    if open: TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        clicked => {
+            root.action("devs", 0);
+        }
+    }
+    // The output in use, as a dropdown (several outputs): WinUI's ComboBox, 32 px, a soft fill and
+    // a hairline border, its text 12 px in, the chevron 14 px from the right (up while open).
+    if d.n[5] >= 0 && combo: Rectangle {
+        x: 0;
+        y: head-y;
+        width: root.width;
+        height: 32px;
+        border-radius: Fl.radius;
+        background: devs-ta.pressed ? Fl.fill-press : devs-ta.has-hover ? Fl.fill-hover : Fl.fill;
+        border-width: 1px;
+        border-color: Fl.stroke;
+        animate background { duration: 120ms; }
+        Speaker {
+            x: 11px;
+            y: 9px;
+            size: 14px;
+            c: Fl.text2;
+            waves: 2;
+        }
+        Text {
+            x: 33px;
+            y: 0;
+            width: parent.width - 33px - 34px;
+            height: parent.height;
+            text: d.s[0];
+            font-size: 12px;
+            color: Fl.text;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Path {
+            x: parent.width - 14px - 12px;
+            y: 10px;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            stroke: Fl.text2;
+            stroke-width: 1.3px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: open ? "M2.5 7.5L6 4l3.5 3.5" : "M2.5 4.5L6 8l3.5-3.5";
+        }
+        devs-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.action("devs", 0);
+            }
+        }
+    }
+    // The outputs, floating under it over the rest, in the panel's own (opaque) colour with a
+    // hairline edge and a soft shadow: the one in use picked; more than fit scroll (the wheel).
+    if open: Rectangle {
+        x: 0;
+        y: list-y;
+        width: root.width;
+        height: list-rows * 30px + 4px;
+        border-radius: Fl.radius;
+        background: Panel.bg.with-alpha(1);
+        drop-shadow-blur: 12px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000080;
+        Rectangle {
+            border-radius: Fl.radius;
+            background: Fl.fill;
+            border-width: 1px;
+            border-color: Fl.edge;
+        }
+        // Takes the clicks between and around the rows (the panel's closes the list).
+        TouchArea { }
+        Rectangle {
+            x: 0;
+            y: 2px;
+            width: parent.width;
+            height: parent.height - 4px;
+            clip: true;
+            for i in ndev: FlListRow {
+                x: 4px;
+                y: i * 30px - dev-scroll;
+                width: parent.width - 8px;
+                height: 30px;
+                on: i == active;
+                hot: dev-ta.has-hover;
+                accent: root.accent;
+                Text {
+                    x: 11px;
+                    y: 0;
+                    width: parent.width - 19px;
+                    height: parent.height;
+                    text: d.s[1 + i];
+                    font-size: 12px;
+                    color: Fl.text;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                dev-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.action("dev", i);
+                    }
+                }
+            }
         }
     }
 }

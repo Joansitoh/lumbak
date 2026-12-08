@@ -126,6 +126,15 @@
       foot = last >= 0 ? hh + FOOT_GAP : 0;
       hh = foot + FOOT_H;
     }
+    // The dropdown's list floats over the rest when open: the panel always has room for 3 rows of
+    // it under the combo (a shorter one grows, open or closed).
+    if (combo) {
+      const need = head + COMBO + 2 + Math.min(v.devices.length, 3) * 30 + 4;
+      if (hh < need) {
+        if (foot >= 0) foot += need - hh;
+        hh = need;
+      }
+    }
     return { head, master: masterY, mic, mix, foot, rule, rows, scrolls: apps.length > rows, h: hh };
   });
   // With nothing at all the dock shows no panel.

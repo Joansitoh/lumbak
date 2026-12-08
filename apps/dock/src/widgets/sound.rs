@@ -57,6 +57,7 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         scroll: Cell::new(0.0),
         geo: Cell::new(None),
         list_open: false,
+        dev_scroll: Cell::new(0.0),
     }))
 }
 
@@ -245,8 +246,11 @@ fn parse(opts: &Value) -> Opts {
 // (`SEC_GAP` under the section above, the next one `SEC_GAP` under it):
 //   the output and the master volume: the output in use, as a dropdown (`COMBO`, WinUI's ComboBox:
 //     32 px, its text 12 px in, the chevron 14 px from the right) with several outputs, else a
-//     20 px header naming it; opened, the outputs' list under it (`DEV` a row, inside a box with
-//     2 px around them, the one in use picked); then a `ROW`: a 32 px button (the speaker: mutes),
+//     20 px header naming it; opened, the outputs' list floats under it, over the rest (`DEV` a
+//     row, inside a box with 2 px around them, the one in use picked): nothing moves or resizes
+//     when it opens, so the combo stays under the pointer (click, click: open, closed). It gets the
+//     panel's height below the combo (more outputs scroll in it), at least `LIST_MIN` rows' worth;
+//     then a `ROW`: a 32 px button (the speaker: mutes),
 //     the slider, the number at the right; and the mic's `ROW` (a switch);
 //   the mixer: a `CAPTION` ("Mezclador de volumen") over a viewport of `apps_rows` apps (fewer when
 //     the panel would pass MAX_H), `APP_H` each: its name, then a row like the master's (the app's
@@ -258,6 +262,8 @@ const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
 const COMBO: f32 = 32.0;
 const DEV: f32 = 30.0;
+/// The open list's rows the panel always has room for under the combo (a shorter panel grows).
+const LIST_MIN: usize = 3;
 const ROW: f32 = 32.0;
 const CAPTION: f32 = 22.0;
 const APP_NAME: f32 = 16.0;
@@ -287,8 +293,11 @@ enum Head {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Geo {
     head: f32,
-    /// The open dropdown's list.
+    /// The open dropdown's list (it floats over the rest: nothing else moves for it), its rows in
+    /// view and how far it scrolls.
     list: f32,
+    list_rows: usize,
+    list_max: f32,
     master: f32,
     mic: f32,
     /// The mixer's caption (its viewport `CAPTION` under it).
@@ -306,6 +315,11 @@ impl Geo {
     /// The mixer's viewport: y and height.
     fn view(&self) -> (f32, f32) {
         (self.mix + CAPTION, self.rows as f32 * APP_H)
+    }
+
+    /// Whether content y `y` is on the open list.
+    fn on_list(&self, y: f32) -> bool {
+        self.list >= 0.0 && y >= self.list && y < self.list + list_h(self.list_rows)
     }
 }
 
@@ -344,8 +358,8 @@ fn list_h(ndev: usize) -> f32 {
 
 fn geo(o: &Hover, head: Head, has_mic: bool, ndev: usize, napps: usize) -> Geo {
     let mut st = Stack { y: 0.0, last: None, rules: Vec::new() };
-    let head_y = st.put(head != Head::None, 0, if matches!(head, Head::Pick(_)) { COMBO } else { HEAD });
-    let list = st.put(head == Head::Pick(true), 0, list_h(ndev));
+    let pick = matches!(head, Head::Pick(_));
+    let head_y = st.put(head != Head::None, 0, if pick { COMBO } else { HEAD });
     let master = st.put(o.master(), 0, ROW);
     let mic = st.put(has_mic, 0, ROW);
     // The viewport as tall as `apps_rows` apps, fewer if the panel would pass MAX_H (at least one).
@@ -354,16 +368,34 @@ fn geo(o: &Hover, head: Head, has_mic: bool, ndev: usize, napps: usize) -> Geo {
     let rows = napps.min(o.apps_rows.max(1)).min(fit);
     let mix = st.put(napps > 0, 1, CAPTION + rows as f32 * APP_H);
     let mut h = st.y;
-    let foot = if o.link {
+    let mut foot = if o.link {
         let at = if st.last.is_some() { h + FOOT_GAP } else { 0.0 };
         h = at + super::FOOT_H;
         at
     } else {
         -1.0
     };
+    // The dropdown's list, 2 px under the combo, over whatever is below it down to the panel's
+    // bottom; the panel the same height open or closed (room for `LIST_MIN` rows either way).
+    let (mut list, mut list_rows, mut list_max) = (-1.0, 0, 0.0);
+    if pick {
+        let y = head_y + COMBO + 2.0;
+        let need = y + list_h(ndev.min(LIST_MIN));
+        if h < need {
+            if foot >= 0.0 {
+                foot += need - h;
+            }
+            h = need;
+        }
+        list_rows = ndev.min(((h - y - 4.0) / DEV).floor().max(1.0) as usize);
+        list_max = ndev.saturating_sub(list_rows) as f32 * DEV;
+        if head == Head::Pick(true) {
+            list = y;
+        }
+    }
     let rule = st.rules.first().copied().unwrap_or(-1.0);
     let max_scroll = napps.saturating_sub(rows) as f32 * APP_H;
-    Geo { head: head_y, list, master, mic, mix, foot, rule, rows, max_scroll, h }
+    Geo { head: head_y, list, list_rows, list_max, master, mic, mix, foot, rule, rows, max_scroll, h }
 }
 
 struct SoundW {
@@ -387,8 +419,9 @@ struct SoundW {
     /// scrollbar, which come through `&mut self`).
     scroll: Cell<f32>,
     geo: Cell<Option<Geo>>,
-    /// The outputs' dropdown is open.
+    /// The outputs' dropdown is open, and its list's scroll (px).
     list_open: bool,
+    dev_scroll: Cell<f32>,
 }
 
 impl Widget for SoundW {
@@ -504,6 +537,8 @@ impl Widget for SoundW {
         self.geo.set(Some(g));
         let scroll = self.scroll.get().clamp(0.0, g.max_scroll);
         self.scroll.set(scroll);
+        let dev_scroll = self.dev_scroll.get().clamp(0.0, g.list_max);
+        self.dev_scroll.set(dev_scroll);
         let names: Vec<&str> = s.apps.iter().take(napps).map(|a| if a.name.is_empty() { self.system } else { a.label.as_str() }).collect();
         let es = self.es;
         let mut st: Vec<&str> = vec![cur.map_or("", |i| &s.devices[i].name)];
@@ -540,6 +575,8 @@ impl Widget for SoundW {
             scroll,
             g.max_scroll,
             LANE,
+            g.list_rows as f32,
+            dev_scroll,
         ];
         for (i, a) in s.apps.iter().take(napps).enumerate() {
             n.extend([a.volume, b(a.muted), b(self.has_icon.get(i).copied().unwrap_or(false))]);
@@ -561,6 +598,8 @@ impl Widget for SoundW {
                 self.over = false;
                 false
             }
+            // While the dropdown is open the wheel is its list's (and nothing else's).
+            WIn::Wheel(d, _, y) if self.list_open => d != 0 && self.geo.get().is_some_and(|g| g.on_list(y)) && self.dev_scroll_by(-(d as f32) / 120.0 * DEV),
             WIn::Wheel(d, _, y) if d != 0 && self.in_mixer(y) => self.scroll_by(-(d as f32) / 120.0 * APP_H),
             WIn::Wheel(d, ..) if d != 0 && self.o.hover.wheel => self.step(self.o.hover.step, d),
             _ => false,
@@ -579,9 +618,14 @@ impl Widget for SoundW {
                 self.pick(i);
                 true
             }
-            // The dropdown: open / close its list.
+            // The dropdown: open / close its list (opening, the output in use in view).
             "devs" => {
                 self.list_open = !self.list_open;
+                if self.list_open {
+                    let at = self.s.as_ref().and_then(|s| s.devices.iter().position(|d| d.active)).unwrap_or(0);
+                    let rows = self.geo.get().map_or(1, |g| g.list_rows.max(1));
+                    self.dev_scroll.set(((at + 1) as f32 * DEV - rows as f32 * DEV).max(0.0));
+                }
                 true
             }
             "app-mute" => self.app_mute(i),
@@ -609,6 +653,15 @@ impl SoundW {
             let (top, h) = g.view();
             g.max_scroll > 0.0 && g.mix >= 0.0 && y >= top && y < top + h
         })
+    }
+
+    /// Scroll the open list by `dy` px (within its range). True: it moved.
+    fn dev_scroll_by(&self, dy: f32) -> bool {
+        let max = self.geo.get().map_or(0.0, |g| g.list_max);
+        let old = self.dev_scroll.get();
+        let new = (old + dy).clamp(0.0, max);
+        self.dev_scroll.set(new);
+        new != old
     }
 
     /// Scroll the mixer by `dy` px (within its range). True: it moved.
@@ -753,13 +806,20 @@ mod tests {
         assert_eq!(out.len(), 4);
         assert!(matches!(&out[0], Cmd::Set { volume: Some(v), muted: Some(false), .. } if *v == 0.5));
         assert!(matches!(&out[1], Cmd::Fetch(true)));
-        // Panel height: the master row alone, then + header, + the dropdown, + its open list.
+        // Panel height: the master row alone, then + header; with the dropdown, room under it for
+        // its open list's 3 rows (the panel grows to that, open or not).
         let h = Hover { link: false, ..parse(&Value::Null).hover };
         assert_eq!(geo(&h, Head::None, false, 0, 0).h, 32.0);
         assert_eq!(geo(&h, Head::Name, false, 0, 0).h, 20.0 + 4.0 + 32.0);
-        assert_eq!(geo(&h, Head::Pick(false), false, 3, 0).h, 32.0 + 4.0 + 32.0);
+        let closed = geo(&h, Head::Pick(false), false, 3, 0);
+        assert_eq!((closed.h, closed.list, closed.list_rows), (34.0 + 94.0, -1.0, 3));
+        // Opening it moves nothing: the list floats 2 px under the combo, over the rest.
         let g = geo(&h, Head::Pick(true), false, 3, 0);
-        assert_eq!((g.list, g.master, g.rule), (36.0, 36.0 + 94.0 + 4.0, -1.0));
+        assert_eq!((g.list, g.master, g.h), (34.0, 36.0, closed.h));
+        assert!(g.on_list(40.0) && !g.on_list(20.0));
+        // More outputs than fit: the list scrolls.
+        let g = geo(&h, Head::Pick(true), false, 5, 0);
+        assert_eq!((g.list_rows, g.list_max), (3, 60.0));
         // The mixer: 4 apps shown of 6, the rest scroll; a rule over it, the footer 6 px under it.
         let g = geo(&Hover { link: true, ..h.clone() }, Head::None, false, 0, 6);
         assert_eq!((g.rule, g.mix, g.rows, g.max_scroll), (38.0, 45.0, 4, 96.0));
@@ -781,5 +841,8 @@ mod tests {
         // With its dropdown closed, 6 outputs leave the mixer its 4 rows.
         let g = geo(&Hover { link: true, ..h.clone() }, Head::Pick(false), false, 6, 6);
         assert_eq!(g.rows, 4);
+        // ...and all 6 fit in the open list, over the mixer, with the panel the same height.
+        let o = geo(&Hover { link: true, ..h.clone() }, Head::Pick(true), false, 6, 6);
+        assert_eq!((o.list_rows, o.list_max, o.h, o.mix), (6, 0.0, g.h, g.mix));
     }
 }
