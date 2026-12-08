@@ -43,6 +43,7 @@ export struct TraySlot {
     label-w: length,
     text-l: float, // the inside battery's body: left and width, fractions of the icon
     text-w: float,
+    flat: bool, // Windows 8.1's: the hover is a flat box the bar's height (tray.rs `Look::win8`)
 }
 
 // A tray icon's picture and its text, centred in its box (as wide as its slot): the bar row's
@@ -132,10 +133,10 @@ export component TrayRow inherits Rectangle {
         opacity: s.ghost ? 0.3 : 1;
         animate x { duration: 180ms; easing: ease-out; }
         Rectangle {
-            y: Bar.flat ? root.bar-y : 0px;
-            height: Bar.flat ? root.bar-h : parent.height;
-            border-radius: Bar.flat || shape == 1 ? 0px : shape == 2 ? min(self.width, self.height) / 2 : 8px;
-            background: !button && (Bar.flat || shape != 3) && (i == hot || s.active) ? fg.with-alpha(0.12) : transparent;
+            y: Bar.flat || s.flat ? root.bar-y : 0px;
+            height: Bar.flat || s.flat ? root.bar-h : parent.height;
+            border-radius: Bar.flat || s.flat || shape == 1 ? 0px : shape == 2 ? min(self.width, self.height) / 2 : 8px;
+            background: !button && (Bar.flat || s.flat || shape != 3) && (i == hot || s.active) ? fg.with-alpha(s.flat ? 0.18 : 0.12) : transparent;
             animate background { duration: 83ms; }
         }
         if button: AeroButton {
@@ -180,12 +181,16 @@ export component TrayPanel inherits Window {
     in property <length> pad: 8px;
     in property <length> glyph: 20px; // the icons' size
     in property <int> shape; // 0 soft, 1 square, 2 circle, 3 none
-    property <length> step: win7 || win10 ? cell : cell + 4px; // tray.rs `Look::cell_gap`
+    property <length> step: win7 || win10 || win8 ? cell : cell + 4px; // tray.rs `Look::cell_gap`
     // Windows 7's look: a white panel in a glass window frame, "Customize..." in its footer.
     in property <bool> win7;
     // Windows 10's look: square, on the bar, cells side by side and flat, no hint line; it rises
     // a few px as it fades in.
     in property <bool> win10;
+    // Windows 8.1's look: the bar's colour (`tint`) in a frame, flat cells, no hint line; it only
+    // fades in, like Windows 7's.
+    in property <bool> win8;
+    in property <color> tint: #3b5f8ff2;
     in property <string> link: "Customize...";
     // Opening / closing, as the Tauri panel's `transition:scale` (0.92 -> 1, fade, 140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
@@ -193,7 +198,7 @@ export component TrayPanel inherits Window {
     in property <bool> open;
     property <float> t: open ? 1 : 0;
     animate t { duration: 140ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
-    if !win7: Rectangle {
+    if !win7 && !win8: Rectangle {
         property <float> s: win10 ? 1 : 0.92 + 0.08 * t;
         width: root.width * s;
         height: root.height * s;
@@ -238,6 +243,48 @@ export component TrayPanel inherits Window {
             color: Fl.text2;
             font-size: 11.5px;
             overflow: elide;
+        }
+    }
+    // Windows 8.1's hidden-icons window was never captured: assumed made like its other flyouts, a
+    // 1 px dark outline and a 6 px band of the bar's colour round a darker field (an 8 px frame in
+    // all), the white glyphs on it; a hovered cell is a flat white veil.
+    if win8: Rectangle {
+        opacity: t;
+        background: tint;
+        border-width: 1px;
+        border-color: #00000045;
+        Rectangle {
+            x: 7px;
+            y: 7px;
+            width: parent.width - 14px;
+            height: parent.height - 14px;
+            border-width: 1px;
+            border-color: #00000045;
+            background: #00000040;
+        }
+        for ic[i] in icons: Rectangle {
+            x: pad + Math.mod(i, cols) * step;
+            y: pad + Math.floor(i / cols) * step;
+            width: cell;
+            height: cell;
+            opacity: ic.ghost ? 0.3 : 1;
+            background: i == hot ? #ffffff2e : transparent;
+            gimg := Image {
+                source: ic.img;
+                width: min(glyph * ic.aspect, cell - 2px);
+                height: glyph;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                image-rendering: smooth;
+            }
+            if ic.label != "": InsideLabel {
+                icon: gimg.height;
+                x: gimg.x + gimg.width * ic.text-l;
+                y: gimg.y + gimg.height * BatteryText.top;
+                width: gimg.width * ic.text-w;
+                height: gimg.height * BatteryText.tall;
+                text: ic.label;
+            }
         }
     }
     // Measured on Windows 7: 1 px dark outline, a 4 px glass band (light at its edges, the

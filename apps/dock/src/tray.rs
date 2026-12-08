@@ -89,23 +89,32 @@ struct Look {
     win7: bool,
     /// Windows 10's: flat cells, the panel square and sitting on the bar (tray.slint `win10`).
     win10: bool,
+    /// Windows 8.1's: flat boxes the bar's height, a filled triangle for the arrow, the panel a
+    /// frame in the bar's colour a few px over the bar (tray.slint `win8`).
+    win8: bool,
 }
 
 impl Look {
     // lumbak's own sizes.
-    const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false, win10: false };
+    const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false, win10: false, win8: false };
     // Windows 7's, measured on its screenshots: 16 px icons every 24 px, the chevron's button 20
     // wide; the panel: a 6 px glass frame, 3 columns of 32 px cells 8 px in, a 42 px footer.
     // ponytail: 3 columns always; Windows 7 widens the grid past some count (unmeasured).
-    const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true, win10: false };
+    const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true, win10: false, win8: false };
     // Windows 10's at 100 %: 16 px icons every 24 px; the overflow panel 32 px cells side by side,
     // 4 px in from its edge, no footer (its tooltips are windows of their own, as everywhere).
-    const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 32.0, cell_gap: 0.0, pad: 4.0, foot: 4.0, win7: false, win10: true };
+    const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 32.0, cell_gap: 0.0, pad: 4.0, foot: 4.0, win7: false, win10: true, win8: false };
+    // Windows 8.1's, measured on its screenshots: 16 px icons every 24 px, the arrow 9 x 6 px with
+    // 12 px before the first icon (a 24 px slot centres it). Its hidden-icons window was never
+    // captured: assumed 4 columns of 24 px cells (the bar's step) inside an 8 px frame (as its other
+    // flyouts have) and 4 px more of padding, no footer (`foot` = `pad`).
+    const WIN8: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 24.0, cell_gap: 0.0, pad: 12.0, foot: 12.0, win7: false, win10: false, win8: true };
 
     fn of(style: &str) -> Look {
         match style {
             "win7" => Look::WIN7,
             "win10" => Look::WIN10,
+            "win8" => Look::WIN8,
             _ => Look::MODERN,
         }
     }
@@ -118,7 +127,7 @@ impl Look {
             l.pin_icon = z;
             l.panel_icon = z;
             l.pin_w = l.pin_w.max(z + 8.0);
-            l.cell = l.cell.max(z + if l.win7 { 4.0 } else if l.win10 { 16.0 } else { 14.0 });
+            l.cell = l.cell.max(z + if l.win7 { 4.0 } else if l.win10 { 16.0 } else if l.win8 { 8.0 } else { 14.0 });
         }
         if s.tray_cols > 0 {
             l.cols = (s.tray_cols as usize).clamp(1, 8);
@@ -331,6 +340,9 @@ pub struct Tray {
     qs_open: bool,
     /// The bell opens lumbak's notifications panel (`notifyPanel`).
     own_panel: bool,
+    /// The bar's colour (glass tint) at the hidden-icons panel's opacity: Windows 8.1's panel is
+    /// made of it.
+    tint: slint::Color,
     /// The microphone in use is muted, and the apps using one (`Event::Sound`): its status icon
     /// shows while either is so (a call: the button Windows 11's taskbar has during calls).
     mic_muted: bool,
@@ -414,6 +426,7 @@ impl Tray {
             out_hot: None,
             qs_open: false,
             own_panel: false,
+            tint: slint::Color::from_argb_u8(0xf2, 0x3b, 0x5f, 0x8f),
             mic_muted: false,
             mic_apps: Vec::new(),
             bt: None,
@@ -443,13 +456,15 @@ impl Tray {
         })
     }
 
-    /// Setting `trayStyle`: lumbak's look or Windows 7's (sizes here, the drawing in tray.slint).
+    /// Setting `trayStyle`: lumbak's look, Windows 7's, 10's or 8.1's (sizes here, the drawing in
+    /// tray.slint).
     pub fn set_style(&mut self, s: &Settings) {
         self.es = crate::lang::is_es(&s.lang);
         self.link = if self.es { "Personalizar..." } else { "Customize..." };
         self.movable = s.tray_movable;
         // Windows 7's style is its clock flyout only: the bell opens Windows' center.
-        self.own_panel = s.notify_panel == "lumbak" && s.notify_style != "win7";
+        // Windows 7's and 8.1's flyouts are the calendar alone: the bell opens Windows' center.
+        self.own_panel = s.notify_panel == "lumbak" && !matches!(s.notify_style.as_str(), "win7" | "win8");
         self.shape = s.tray_hover.clone();
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
@@ -481,6 +496,8 @@ impl Tray {
         if self.live && (self.shown(MIC) || self.sys_shown("volume")) {
             volume::watch();
         }
+        let c = crate::apps::hex(&s.glass.tint).unwrap_or_else(|| crate::widgets::util::accent(s));
+        self.tint = slint::Color::from_argb_u8(0xf2, c.red(), c.green(), c.blue());
         let look = Look::from(s);
         if look == self.look && !hide_changed {
             if kbd_changed {
@@ -489,6 +506,7 @@ impl Tray {
             return;
         }
         self.look = look;
+        self.chev = chevs(&self.look, self.scale);
         self.close();
         self.items.clear(); // icons are resampled at the new sizes
         self.out.clear();
@@ -502,7 +520,7 @@ impl Tray {
             return;
         }
         self.scale = k;
-        self.chev = [chevron(false, k), chevron(true, k)];
+        self.chev = chevs(&self.look, k);
         self.close();
         self.items.clear(); // icons are resampled for the new scale
         self.out.clear();
@@ -555,10 +573,16 @@ impl Tray {
                 let k = self.scale;
                 let (cpx, cw, ch) = centred(&r.icon);
                 let aspect = (cw as f32 / ch.max(1) as f32).clamp(1.0, 3.0);
+                // Windows 8.1 draws its white system icons with a dark halo (`halo`).
+                let halo_on = self.look.win8 && System::of(&r.id).is_some();
                 let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
                     let at = |size: f32| {
                         let px = (size * k).round() as u32;
-                        Image::from_rgba8(crate::platform::resample::resize(&cpx, cw, ch, (px as f32 * aspect).round() as u32, px))
+                        let mut buf = crate::platform::resample::resize(&cpx, cw, ch, (px as f32 * aspect).round() as u32, px);
+                        if halo_on {
+                            halo(&mut buf, (k.round() as usize).max(1));
+                        }
+                        Image::from_rgba8(buf)
                     };
                     (at(self.look.panel_icon), at(self.look.pin_icon))
                 });
@@ -1077,6 +1101,7 @@ impl Tray {
             label_w: it.label_w,
             text_l: it.text_box.0,
             text_w: it.text_box.1,
+            flat: self.look.win8,
         }
     }
 
@@ -1109,6 +1134,7 @@ impl Tray {
                         label_w: 0.0,
                         text_l: 0.0,
                         text_w: 0.0,
+                        flat: self.look.win8,
                     },
                 }
             })
@@ -1596,6 +1622,8 @@ impl Tray {
         ui.set_tip(DEFAULT_TIP.into());
         ui.set_win7(self.look.win7);
         ui.set_win10(self.look.win10);
+        ui.set_win8(self.look.win8);
+        ui.set_tint(self.tint);
         ui.set_link(self.link.into());
         ui.set_cols(self.look.cols as i32);
         ui.set_glyph(self.look.panel_icon);
@@ -1688,8 +1716,9 @@ impl Tray {
         let size = SIZE { cx: (w * k).round() as i32, cy: (h * k).round() as i32 };
         let edge = (8.0 * k) as i32; // the panel's right edge overhangs the chevron by 8 px
         let x = (p.right + edge - size.cx).clamp(ctx.mon.left + edge, (ctx.mon.right - size.cx - edge).max(ctx.mon.left));
-        // Windows 10's sits on the bar.
-        let gap = if self.look.win10 { 0 } else { (PANEL_GAP * k).round() as i32 };
+        // Windows 10's sits on the bar; Windows 8.1's flyouts stand ~8 px off it (measured on its
+        // jump list and clock flyout; its hidden-icons window was never captured).
+        let gap = if self.look.win10 { 0 } else if self.look.win8 { (8.0 * k).round() as i32 } else { (PANEL_GAP * k).round() as i32 };
         let y = if ctx.top { ctx.bar.bottom + gap } else { ctx.bar.top - size.cy - gap };
         p.layer.place(POINT { x, y }, size, k);
         p.rect = RECT { left: x, top: y, right: x + size.cx, bottom: y + size.cy };
@@ -2055,6 +2084,63 @@ fn ghost(img: Image, k: f32, at: POINT) -> Ghost {
     Ghost { _ui: ui, layer }
 }
 
+/// The arrow's pictures for `look`: Windows 8.1's filled triangle, else the thin chevron.
+fn chevs(look: &Look, k: f32) -> [Image; 2] {
+    if look.win8 { [triangle(false, k), triangle(true, k)] } else { [chevron(false, k), chevron(true, k)] }
+}
+
+/// Windows 8.1's "Show hidden icons" arrow: a filled triangle 9 x 6 px (measured), pointing up or
+/// down, as a white mask centred in the chevron's square (4 x 4 samples a pixel).
+fn triangle(down: bool, k: f32) -> Image {
+    let n = (CHEV_ICON * k).round() as u32;
+    let s = n as f32 / CHEV_ICON;
+    let (half_w, h) = (4.5 * s, 6.0 * s);
+    let (cx, top) = (n as f32 / 2.0, (n as f32 - h) / 2.0);
+    let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(n, n);
+    for (i, px) in buf.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % n) as f32, (i as u32 / n) as f32);
+        let mut hit = 0u32;
+        for sy in 0..4 {
+            for sx in 0..4 {
+                let (fx, fy) = (x + (sx as f32 + 0.5) / 4.0, y + (sy as f32 + 0.5) / 4.0);
+                let raw = (fy - top) / h; // 0 at the top, 1 at the bottom
+                let t = if down { 1.0 - raw } else { raw }; // 0 at the apex
+                if (0.0..=1.0).contains(&t) && (fx - cx).abs() <= half_w * t {
+                    hit += 1;
+                }
+            }
+        }
+        *px = Rgba8Pixel { r: 255, g: 255, b: 255, a: (hit * 255 / 16) as u8 };
+    }
+    Image::from_rgba8(buf)
+}
+
+/// A dark halo `r` px wide round a glyph (black at 0.35 of the glyph's coverage nearby, under it):
+/// Windows 8.1's white system icons have one so they read on a light bar (measured: a 1 px
+/// #5d523c ring on #bda678).
+fn halo(buf: &mut SharedPixelBuffer<Rgba8Pixel>, r: usize) {
+    let (w, h) = (buf.width() as usize, buf.height() as usize);
+    let alpha: Vec<u8> = buf.as_slice().iter().map(|p| p.a).collect();
+    for (i, p) in buf.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (i % w, i / w);
+        let mut near = 0u8;
+        for yy in y.saturating_sub(r)..=(y + r).min(h - 1) {
+            for xx in x.saturating_sub(r)..=(x + r).min(w - 1) {
+                near = near.max(alpha[yy * w + xx]);
+            }
+        }
+        let a = p.a as f32 / 255.0;
+        let out = a + near as f32 / 255.0 * 0.35 * (1.0 - a);
+        if out > 0.0 {
+            let share = a / out; // the glyph's part of the result; the halo is black
+            p.r = (p.r as f32 * share).round() as u8;
+            p.g = (p.g as f32 * share).round() as u8;
+            p.b = (p.b as f32 * share).round() as u8;
+            p.a = (out * 255.0).round() as u8;
+        }
+    }
+}
+
 /// The chevron (pointing up, or down) as a white mask, drawn once at the exact size it is shown
 /// at (the renderer scales images nearest-neighbour; no SVG support in this build).
 fn chevron(down: bool, k: f32) -> Image {
@@ -2196,6 +2282,33 @@ mod tests {
         let icon = sysicons::volume_icon(3, false);
         assert!((icon.w, icon.h) == (32, 32) && icon.px.chunks(4).any(|p| p[3] > 0));
         assert_eq!(hours(45 * 60), "45 min");
+    }
+
+    #[test]
+    fn windows_8_1_look() {
+        let l = Look::of("win8");
+        assert_eq!(l, Look::WIN8);
+        assert!(l.win8 && !l.win7 && !l.win10);
+        assert_eq!((l.pin_icon, l.pin_w, l.chev_w), (16.0, 24.0, 24.0)); // 16 px icons every 24 px
+        // 4 columns of 24 px cells, 12 px in: 12 + 96 + 12 wide; one row, no footer.
+        assert_eq!(l.panel(3), (120.0, 12.0 + 24.0 + 12.0));
+        assert_eq!(l.cell_at(12.0 + 25.0, 13.0, 3), Some(1));
+        assert_eq!(l.cell_at(12.0 + 73.0, 13.0, 3), None); // no fourth icon
+        // The other styles don't take it.
+        assert!(!Look::of("win10").win8 && !Look::of("modern").win8 && !Look::of("").win8);
+    }
+
+    #[test]
+    fn halo_rings_a_glyph() {
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(3, 3);
+        buf.make_mut_slice()[4] = Rgba8Pixel { r: 255, g: 255, b: 255, a: 255 }; // the middle pixel
+        halo(&mut buf, 1);
+        let px = buf.as_slice();
+        assert_eq!((px[4].r, px[4].a), (255, 255)); // the glyph is untouched
+        assert!(px.iter().enumerate().all(|(i, p)| i == 4 || (p.r == 0 && p.a == 89))); // 0.35 black all round
+        let mut empty = SharedPixelBuffer::<Rgba8Pixel>::new(2, 2);
+        halo(&mut empty, 1);
+        assert!(empty.as_slice().iter().all(|p| p.a == 0));
     }
 
     #[test]

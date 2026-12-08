@@ -2,6 +2,7 @@
 // dots, or the Start button. Geometry (x, size, lift, fade) is computed per frame in Rust.
 import { StartGlyph } from "start.slint";
 import { AeroButton } from "../aero.slint";
+import { FlatButton } from "flatbtn.slint";
 import { ProgressFill } from "progress.slint";
 
 export struct Tile {
@@ -50,6 +51,11 @@ export component TileView inherits Rectangle {
     // Windows 10 look (`indicator` "line"): a flat button the slot wide, lit when hovered / in front,
     // a 2 px line along its bottom while the app is open.
     in property <bool> ind-line;
+    // Windows 8.1 look (`indicator` "flat"): a flat tinted box the slot less 2 px wide around each open
+    // app (flatbtn.slint), lit with the icon's colour when hovered. Its Start button has no box:
+    // the white logo turns to a light tint of the accent while hovered or open (the
+    // accent itself would vanish on a bar tinted with it).
+    in property <bool> ind-flat;
     in property <bool> start-open; // the Start menu is open: its button stays lit
     in property <bool> hover-button;
     in property <bool> hot;
@@ -68,7 +74,7 @@ export component TileView inherits Rectangle {
     // The button fills the tile's slot (Windows 7: side by side) and the bar's height but its
     // top 1 px and bottom 2 px; it rides with a dragged tile. With more windows it narrows and
     // their buttons' edges stack out on its right, 4 px each (two at most).
-    if t.kind == 0 && (ind-button || hover-button): AeroButton {
+    if t.kind == 0 && !ind-flat && (ind-button || hover-button): AeroButton {
         property <length> w: max(slot-w, root.width + 12px);
         x: (root.width - w) / 2 + sh;
         y: bar-y + 1px - root.y + t.dy;
@@ -81,6 +87,21 @@ export component TileView inherits Rectangle {
         flash: t.flash;
         // Windows 7 fills the button itself; a hover-only button is hidden at rest, so the bar below.
         pstate: ind-button ? t.pstate : 0;
+        progress: t.progress;
+    }
+    // Windows 8.1: the box is the slot less the 2 px between boxes, the bar's whole height; an app
+    // that isn't open has none until hovered.
+    if t.kind == 0 && ind-flat: FlatButton {
+        property <length> w: max(slot-w - 2px, root.width + 8px);
+        x: (root.width - w) / 2;
+        y: bar-y - root.y + t.dy;
+        width: w;
+        height: bar-h;
+        rest: t.dots == 0 ? 0 : t.active >= 0 ? 2 : 1;
+        hot: root.hot;
+        glow: t.glow;
+        flash: t.flash;
+        pstate: t.pstate;
         progress: t.progress;
     }
     if (t.kind == 0 || t.kind == 1) && ind-line: Rectangle {
@@ -101,7 +122,7 @@ export component TileView inherits Rectangle {
         }
     }
     // Attention without a button: a warm glow behind the icon until the app is activated.
-    if t.kind == 0 && t.flash && !ind-button && !hover-button && !ind-line: Rectangle {
+    if t.kind == 0 && t.flash && !ind-button && !hover-button && !ind-line && !ind-flat: Rectangle {
         x: -4px;
         y: -4px;
         width: root.width + 8px;
@@ -128,8 +149,8 @@ export component TileView inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    // Progress without a Windows 7 button: a thin bar over the icon's bottom edge.
-    if t.kind == 0 && t.pstate != 0 && !ind-button: Rectangle {
+    // Progress without a Windows 7 / 8.1 button: a thin bar over the icon's bottom edge.
+    if t.kind == 0 && t.pstate != 0 && !ind-button && !ind-flat: Rectangle {
         x: root.width * 0.12;
         y: root.height - 5px;
         width: root.width * 0.76;
@@ -148,7 +169,7 @@ export component TileView inherits Rectangle {
     property <length> ov: max(19px, root.width * 0.5); // a "1" is thin: small bars still need it big enough to read
     if t.kind == 0 && t.overlay.width > 0: Image {
         x: root.width - ov * 0.95;
-        y: ind-button ? root.height - ov * 0.85 : 0px; // inside the tile: above it the bar's window clips it when not magnified
+        y: ind-button || ind-flat ? root.height - ov * 0.85 : 0px; // inside the tile: above it the bar's window clips it when not magnified
         width: ov;
         height: ov;
         source: t.overlay;
@@ -169,7 +190,7 @@ export component TileView inherits Rectangle {
         height: 100%;
         icon: start-icon;
         img: start-image;
-        tint: start-color;
+        tint: start-icon == "win8" && (hot || start-open) ? accent.mix(#ffffff, 0.45) : start-color;
     }
     // Window dots at the bar's edge: the window in front gets a long, accent-coloured one.
     // Three fixed dots instead of a repeater + layout: `t` changes every animation frame, and a
@@ -180,7 +201,7 @@ export component TileView inherits Rectangle {
     property <length> w2: (t.active == 2) ? 14px : 5px;
     animate w0, w1, w2 { duration: 200ms; }
     property <length> d0: (root.width - w0 - (t.dots > 1 ? w1 + 3px : 0) - (t.dots > 2 ? w2 + 3px : 0)) / 2;
-    if t.dots > 0 && !ind-button && !ind-line: Rectangle {
+    if t.dots > 0 && !ind-button && !ind-line && !ind-flat: Rectangle {
         x: d0;
         y: dot-y;
         width: w0;
@@ -189,7 +210,7 @@ export component TileView inherits Rectangle {
         background: (t.active == 0) ? accent : fg;
         opacity: (t.active == 0) ? 1 : 0.5;
     }
-    if t.dots > 1 && !ind-button && !ind-line: Rectangle {
+    if t.dots > 1 && !ind-button && !ind-line && !ind-flat: Rectangle {
         x: d0 + w0 + 3px;
         y: dot-y;
         width: w1;
@@ -198,7 +219,7 @@ export component TileView inherits Rectangle {
         background: (t.active == 1) ? accent : fg;
         opacity: (t.active == 1) ? 1 : 0.5;
     }
-    if t.dots > 2 && !ind-button && !ind-line: Rectangle {
+    if t.dots > 2 && !ind-button && !ind-line && !ind-flat: Rectangle {
         x: d0 + w0 + w1 + 6px;
         y: dot-y;
         width: w2;

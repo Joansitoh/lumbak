@@ -39,6 +39,18 @@ export component StartGlyph inherits Rectangle {
         fill: tint;
         commands: "M3 5.6 L10.4 4.6 L10.4 11.5 L3 11.5 Z M11.4 4.4 L21 3 L21 11.5 L11.4 11.5 Z M3 12.5 L10.4 12.5 L10.4 19.4 L3 18.4 Z M11.4 12.5 L21 12.5 L21 21 L11.4 19.6 Z";
     }
+    // Windows 8.1's logo: four panes in perspective, the right ones taller. 26 x 25 px on a 32 px
+    // button (measured on 8.1), so it fills the box instead of keeping the other glyphs' margin.
+    if icon == "win8": Path {
+        x: root.width * 0.09375;
+        y: root.height * 0.109;
+        width: root.width * 0.8125;
+        height: root.height * 0.78125;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: tint;
+        commands: "M0 3.45 L9.75 2.1 L9.75 11.55 L0 11.55 Z M10.95 1.95 L24 0 L24 11.4 L10.95 11.4 Z M0 12.6 L9.75 12.6 L9.75 22.05 L0 20.7 Z M10.95 12.6 L24 12.6 L24 24 L10.95 22.4 Z";
+    }
     if icon == "dots": Rectangle {
         for i in 9: Rectangle {
             x: o + (5 + mod(i, 3) * 7 - 2.1) * u;

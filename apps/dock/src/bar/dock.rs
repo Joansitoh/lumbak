@@ -33,18 +33,47 @@ const PAD: f32 = 14.0;
 const GAP: f32 = 4.0;
 /// How far the icons stand inside the bar, top and bottom: 7 px around Windows 7's buttons'
 /// icons (a clear margin inside the button: its icons had transparent padding), 8 for Windows 10's
-/// (24 px icons in its 40 px bar), lumbak's 12. The bar is the icon plus twice this.
+/// (24 px icons in its 40 px bar), 4 for Windows 8.1's (32 px icons in its 40 px bar), lumbak's 12.
+/// The bar is the icon plus twice this.
 pub fn vpad(s: &Settings) -> f32 {
     match s.indicator.as_str() {
         "button" => 7.0,
         "line" => 8.0,
+        "flat" => 4.0,
         _ => 12.0,
     }
 }
 
-/// The "show desktop" strip at an attached bar's right end: Windows 7's 15 px, Windows 10's 12.
+/// How wide a tile's slot is in bar heights, per `indicator`: Windows 7's buttons 1.5 (60 px in its
+/// 40 px bar), Windows 10's 1.2 (48), Windows 8.1's 1.55 (62: its 60 px box and 2 px between).
+/// 0: lumbak's own tiles, which hug the icon.
+fn slot_factor(indicator: &str) -> f32 {
+    match indicator {
+        "button" => 1.5,
+        "line" => 1.2,
+        "flat" => 1.55,
+        _ => 0.0,
+    }
+}
+
+/// The "show desktop" strip at an attached bar's right end: Windows 7's 15 px, Windows 10's 12,
+/// Windows 8.1's 12 (invisible there: only its click zone).
 const SD_W: f32 = 15.0;
 const SD_W10: f32 = 12.0;
+const SD_W81: f32 = 12.0;
+
+/// Width of the "show desktop" strip for these settings (0: none).
+fn sd_width(s: &Settings) -> f32 {
+    if !s.show_desktop {
+        0.0
+    } else if s.indicator == "flat" {
+        SD_W81
+    } else if s.indicator == "line" {
+        SD_W10
+    } else {
+        SD_W
+    }
+}
 /// Bubbles glide to a new order or width this long.
 const SLIDE: Duration = Duration::from_millis(240);
 /// A widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
@@ -356,11 +385,8 @@ impl Dock {
         // Windows 7 buttons (`indicator` "button"): 1.5 times the bar's height wide (60 in its
         // 40 px bar), side by side; lumbak's tiles: the icon + 10 px, 12 px inside the bar.
         // Windows 10's (`indicator` "line"): 1.2 times (48 in its 40 px bar), a flat button with a line under it.
-        let wide = match s.indicator.as_str() {
-            "button" => 1.5,
-            "line" => 1.2,
-            _ => 0.0,
-        };
+        // Windows 8.1's (`indicator` "flat"): 1.55 times (62 in its 40 px bar), a flat tinted box 2 px narrower.
+        let wide = slot_factor(&s.indicator);
         self.vpad = vpad(s);
         self.tile = if wide > 0.0 { ((s.icon_size + 2.0 * self.vpad) * wide).round() - GAP } else { s.icon_size + 10.0 };
         self.bar_h = s.icon_size + 2.0 * self.vpad;
@@ -369,12 +395,15 @@ impl Dock {
         self.max_scale = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
         self.ui.set_magnify(s.magnify);
         self.ui.set_hover_label(s.hover_label);
-        self.ui.set_hover_button(s.hover_style == "button");
+        // Windows 8.1's boxes (`indicator` "flat") light up as such whatever `hoverStyle` says; the
+        // Windows 7 glass button would only reach the tray and the clock, which are flat there.
+        self.ui.set_hover_button(s.hover_style == "button" && s.indicator != "flat");
         self.ui.set_ind_button(s.indicator == "button");
         self.ui.set_ind_line(s.indicator == "line");
+        self.ui.set_ind_flat(s.indicator == "flat");
         self.ui.set_tray_shape(crate::tray::shape(&s.tray_hover));
-        self.ui.global::<crate::ui::Bar>().set_flat(s.indicator == "line" || s.tray_style == "win10");
-        self.sd_w = if !s.show_desktop { 0.0 } else if s.indicator == "line" { SD_W10 } else { SD_W };
+        self.ui.global::<crate::ui::Bar>().set_flat(s.indicator == "line" || s.indicator == "flat" || s.tray_style == "win10" || s.tray_style == "win8");
+        self.sd_w = sd_width(s);
         self.pad = if !s.floating && s.indicator != "dots" { 0.0 } else { PAD };
         self.ui.set_sd_w(self.sd_w);
         self.top = s.position == Position::Top;
@@ -949,5 +978,46 @@ impl Drop for Dock {
         if self.reserved.is_some() {
             taskbar::unreserve(self.hwnd());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with(indicator: &str, icon: f32) -> Settings {
+        Settings { indicator: indicator.into(), icon_size: icon, ..Settings::default() }
+    }
+
+    /// The bar's height and a tile's slot width, as `configure` derives them.
+    fn bar_and_slot(s: &Settings) -> (f32, f32) {
+        let bar = s.icon_size + 2.0 * vpad(s);
+        (bar, (bar * slot_factor(&s.indicator)).round())
+    }
+
+    #[test]
+    fn windows_81_bar_is_40_high_with_62_slots() {
+        assert_eq!(bar_and_slot(&with("flat", 32.0)), (40.0, 62.0));
+    }
+
+    #[test]
+    fn the_other_looks_keep_their_geometry() {
+        assert_eq!(bar_and_slot(&with("button", 26.0)), (40.0, 60.0));
+        assert_eq!(bar_and_slot(&with("line", 24.0)), (40.0, 48.0));
+        // lumbak's own tiles: icon + 2 * 12, no button.
+        assert_eq!(bar_and_slot(&with("dots", 24.0)), (48.0, 0.0));
+    }
+
+    #[test]
+    fn show_desktop_strip_width() {
+        let mut s = with("flat", 32.0);
+        s.show_desktop = true;
+        assert_eq!(sd_width(&s), SD_W81);
+        s.indicator = "line".into();
+        assert_eq!(sd_width(&s), SD_W10);
+        s.indicator = "button".into();
+        assert_eq!(sd_width(&s), SD_W);
+        s.show_desktop = false;
+        assert_eq!(sd_width(&s), 0.0);
     }
 }
