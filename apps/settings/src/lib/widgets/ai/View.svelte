@@ -456,10 +456,11 @@
     --between: 8px;
     --name-gap: 6px;
   }
+  /* A rule as wide as the panel (Windows 11's flyout look: ai.slint FlRule). */
   .div {
     height: 1px;
-    margin: var(--div) 0;
-    background: rgb(255 255 255 / 0.1);
+    margin: var(--div) -12px;
+    background: var(--fl-line);
   }
   .name {
     display: flex;
@@ -479,7 +480,7 @@
     margin-left: auto;
     font-size: 11px;
     font-weight: 400;
-    color: rgb(255 255 255 / 0.55);
+    color: var(--fl-text3);
   }
   .refresh {
     display: grid;
@@ -489,12 +490,12 @@
     height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: none;
     color: rgb(255 255 255 / 0.6);
   }
   .refresh:hover {
-    background: rgb(255 255 255 / 0.14);
+    background: var(--fl-fill-hover);
     color: #fff;
   }
   .meter + .meter {
@@ -514,7 +515,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: rgb(255 255 255 / 0.85);
+    color: var(--fl-text);
   }
   .val {
     flex: none;
@@ -531,6 +532,10 @@
     height: 8px;
     margin-bottom: 7px;
   }
+  /* Its track: Fl.fill-hover, as the dock's. */
+  .mbar :global(.bar) {
+    background: var(--fl-fill-hover);
+  }
   .mark {
     position: absolute;
     top: -2px;
@@ -538,7 +543,7 @@
     height: 12px;
     margin-left: -1px;
     border-radius: 1px;
-    background: rgb(255 255 255 / 0.9);
+    background: var(--fl-text);
   }
   .reset {
     display: flex;
@@ -547,14 +552,14 @@
     min-height: 14px;
     line-height: 14px;
     font-size: 11px;
-    color: rgb(255 255 255 / 0.5);
+    color: var(--fl-text3);
   }
   .reset b {
     margin-left: auto;
     font-weight: 600;
   }
   .legend-div {
-    margin: 9px 0 0;
+    margin: 9px -12px 0;
   }
   .legend {
     display: flex;
@@ -563,20 +568,20 @@
     height: 14px;
     margin-top: 8px;
     font-size: 10.5px;
-    color: rgb(255 255 255 / 0.45);
+    color: var(--fl-text3);
   }
   .legend i {
     width: 2px;
     height: 10px;
     border-radius: 1px;
-    background: rgb(255 255 255 / 0.9);
+    background: var(--fl-text);
   }
   .error {
     display: flex;
     gap: 7px;
     font-size: 11px;
     line-height: 14px;
-    color: rgb(255 255 255 / 0.55);
+    color: var(--fl-text3);
     overflow-wrap: anywhere;
   }
   .error i {
@@ -586,8 +591,8 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: rgb(255 255 255 / 0.1);
-    color: rgb(255 255 255 / 0.7);
+    background: var(--fl-fill-hover);
+    color: var(--fl-text2);
     font-size: 10px;
     font-weight: 700;
     line-height: 1;
@@ -596,6 +601,6 @@
     height: 14px;
     line-height: 14px;
     font-size: 11px;
-    color: rgb(255 255 255 / 0.55);
+    color: var(--fl-text3);
   }
 </style>

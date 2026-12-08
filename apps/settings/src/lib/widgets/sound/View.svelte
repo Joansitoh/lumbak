@@ -2,7 +2,7 @@
   // Settings preview of the volume icon as the tray draws it, in the tray or taken out
   // (shared/TrayGlyph, sample data); the hover preview is the dock's panel
   // (apps/dock/ui/widgets/sound.slint `SoundPop`, laid out by widgets/sound.rs `geo`): same parts,
-  // sizes and gaps. Display only: nothing here changes the sound. `demo`: sample data only, never
+  // sizes and gaps, Windows 11's flyout look (shared/fluent.css). Display only: nothing here changes the sound. `demo`: sample data only, never
   // this PC's.
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "$lib/i18n.svelte";
@@ -83,12 +83,13 @@
   const empty = $derived(!(hasHead || master || hasList || hasMic) && !apps.length);
   // sound.rs `geo`: the apps `appsRows` to a column, the sections (260 px wide) in two columns when
   // stacked they'd be too tall; the apps' rule only under a block in their column (26 px above them).
+  // The outputs are a caption over a 32 px combo box (its list drops down in the dock).
   const POP_W = 260;
   const appGrid = $derived(grid(apps.length, h.appsRows));
   const secs = $derived([
     sec(hasHead, POP_W, 20, 14),
     sec(master, POP_W, 18 + (h.slider ? 20 : 0), 14),
-    sec(hasList, POP_W, 22 + v.devices.length * 26 + 6, 14),
+    sec(hasList, POP_W, 22 + 32, 14),
     sec(hasMic, POP_W, 22, 14),
     sec(apps.length > 0, gridWidth(appGrid, POP_W), 22 + appGrid.rows * 48 - 10, 26),
   ]);
@@ -117,11 +118,11 @@
   </svg>
 {/snippet}
 <!-- Matches widgets/sound.rs: 260 px columns; a 20 px header, then blocks 14 px apart: a slider is
-     an 18 px label row over a 16 px track, the outputs a 16 px caption over a rounded container of
-     26 px rows, the mic a 22 px switch row; the apps under a rule (12 px below the block above) and
+     an 18 px label row over a 16 px track, the outputs a 16 px caption over a 32 px combo box (the
+     device in use), the mic a 22 px row with Windows' toggle switch; the apps under a rule (12 px below the block above) and
      a 16 px caption, 38 px blocks 10 px apart, `appsRows` to a column. -->
 {#snippet headPart()}
-  <div class="head"><i class="dot"></i><span>{vdevice?.name}</span></div>
+  <div class="head"><span class="hic">{@render speaker(false)}</span><span>{vdevice?.name}</span></div>
 {/snippet}
 {#snippet masterPart()}
   <div class="slider" class:muted={v.muted}>
@@ -136,8 +137,9 @@
 {#snippet listPart()}
   <div class="block">
     <span class="cap">{t("sound.output")}</span>
-    <div class="list">
-      {#each v.devices as d (d.id)}<span class:on={d.active}>{d.name}</span>{/each}
+    <div class="combo">
+      <span>{vdevice?.name}</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </div>
   </div>
 {/snippet}
@@ -145,7 +147,7 @@
   <div class="mic" class:off={v.mic_muted}>
     {@render micGlyph(!!v.mic_muted)}
     <span>{t("sound.mic")}</span>
-    <i class="switch"><i></i></i>
+    <i class="fl-switch" class:on={!v.mic_muted}></i>
   </div>
 {/snippet}
 {#snippet appsPart(first: boolean)}
@@ -197,24 +199,27 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* The speaker 12 px at x 0, the name at x 16. */
   .head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     height: 20px;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
   }
-  .dot {
+  .hic {
+    display: flex;
     flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #3ddc84;
+    color: var(--fl-text2);
+  }
+  .hic svg {
+    width: 12px;
+    height: 12px;
   }
   .head span,
   .lbl .name,
-  .list span {
+  .combo span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -239,7 +244,7 @@
     height: 18px;
     padding-left: 2px;
     margin-right: 4px;
-    color: rgb(255 255 255 / 0.7);
+    color: var(--fl-text2);
   }
   .ic svg {
     width: 14px;
@@ -248,9 +253,6 @@
   .ic img {
     width: 16px;
     height: 16px;
-  }
-  .muted .ic {
-    color: #ff6b70;
   }
   .muted .ic img {
     opacity: 0.4;
@@ -263,7 +265,7 @@
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #ff6b70;
+    background: var(--fl-knob);
   }
   .panel .badge svg {
     width: 9px;
@@ -274,14 +276,14 @@
   .lbl .name {
     flex: 1;
     min-width: 0;
-    color: rgb(255 255 255 / 0.8);
+    color: var(--fl-text2);
   }
   .lbl b {
     flex: none;
     min-width: 3ch;
     margin-left: 4px;
     font-size: 12.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -297,28 +299,38 @@
     display: grid;
     gap: 6px;
   }
+  /* Section titles: semibold white, as Windows'. */
   .cap {
+    overflow: hidden;
     height: 16px;
     line-height: 16px;
     font-size: 12px;
-    color: rgb(255 255 255 / 0.8);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .list {
-    display: grid;
-    padding: 3px;
-    border-radius: 9px;
-    background: rgb(0 0 0 / 0.3);
-  }
-  .list span {
-    height: 26px;
-    line-height: 26px;
-    padding: 0 10px;
-    border-radius: 7px;
+  /* Windows' combo box: the device in use 10 px in, the chevron 24 px from the right. */
+  .combo {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 10px 0 10px;
+    border: 1px solid var(--fl-stroke);
+    border-radius: 4px;
+    background: var(--fl-fill);
     font-size: 12px;
   }
-  .list .on {
-    background: var(--accent, #4f9dff);
-    font-weight: 700;
+  .combo span {
+    flex: 1;
+    min-width: 0;
+  }
+  .panel .combo svg {
+    width: 14px;
+    height: 14px;
+    margin-left: 12px;
+    color: var(--fl-text2);
+    stroke-width: 1.6;
   }
   .mic {
     display: flex;
@@ -330,38 +342,15 @@
     width: 14px;
     height: 14px;
     margin: 0 8px 0 2px;
-    color: rgb(255 255 255 / 0.7);
-  }
-  .mic.off > svg {
-    color: #ff6b70;
+    color: var(--fl-text2);
   }
   .mic span {
     flex: 1;
     min-width: 0;
-    color: rgb(255 255 255 / 0.8);
+    color: var(--fl-text2);
   }
-  .switch {
-    position: relative;
-    flex: none;
-    width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    background: var(--accent, #4f9dff);
-  }
-  .mic.off .switch {
-    background: rgb(255 255 255 / 0.18);
-  }
-  .switch i {
-    position: absolute;
-    top: 2px;
-    left: 18px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #fff;
-  }
-  .mic.off .switch i {
-    left: 2px;
+  .mic .fl-switch {
+    margin-left: 8px;
   }
   .apps {
     position: relative;
@@ -375,7 +364,7 @@
     left: 0;
     right: 0;
     height: 1px;
-    background: rgb(255 255 255 / 0.08);
+    background: var(--fl-line);
   }
   .apps .cap {
     margin-bottom: 6px;

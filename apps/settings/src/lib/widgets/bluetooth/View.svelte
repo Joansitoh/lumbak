@@ -2,7 +2,7 @@
   // Settings preview only (the dock draws the real one). Always invented sample data, so the
   // gallery's `demo` needs nothing more: the icon as the tray draws it, in the tray or taken out
   // (shared/TrayGlyph), on with one device connected; the panel laid out as bluetooth.slint does
-  // (apps/dock/src/widgets/bluetooth.rs): headphones at 80 %, and a keyboard paired but not connected.
+  // (apps/dock/src/widgets/bluetooth.rs), with Windows 11's flyout look (shared/fluent.css): headphones at 80 %, and a keyboard paired but not connected.
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BluetoothOpts } from "./index";
@@ -41,7 +41,7 @@
           </svg>
           <b>Bluetooth</b>
           <small>{t("bluetooth.pv.status")}</small>
-          <span class="sw"><i></i></span>
+          <span class="fl-switch on sw"></span>
         </div>
       {/if}
       {#if rows.length}
@@ -55,7 +55,7 @@
           {/each}
         </div>
       {/if}
-      {#if h.link}<div class="link">{t("bluetooth.pv.link")} ›</div>{/if}
+      {#if h.link}<div class="fl-foot">{t("bluetooth.pv.link")}</div>{/if}
     </div>
   {/snippet}
 </Pop>
@@ -77,7 +77,7 @@
   }
   .head b {
     overflow: hidden;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -85,29 +85,15 @@
   .head small {
     grid-column: 2;
     overflow: hidden;
-    color: rgb(255 255 255 / 0.72);
+    color: var(--fl-text2);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* bluetooth.slint's switch, on: the accent with a dark knob at the right. */
+  /* bluetooth.slint's switch (fluent.slint FlSwitch), on. */
   .sw {
     grid-column: 3;
     grid-row: 1 / 3;
-    position: relative;
-    width: 40px;
-    height: 20px;
-    border-radius: 10px;
-    background: var(--accent, #4f9dff);
-  }
-  .sw i {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 12px;
-    height: 12px;
-    border-radius: 6px;
-    background: rgb(0 0 0 / 0.85);
   }
   .row {
     display: flex;
@@ -126,12 +112,16 @@
     font-weight: 600;
   }
   .row.off {
-    color: rgb(255 255 255 / 0.72);
+    color: var(--fl-text2);
+  }
+  .row.off svg {
+    color: var(--fl-text3);
   }
   .row.off b {
     font-weight: 400;
   }
-  .link {
-    color: var(--accent, #4f9dff);
+  /* The footer: 2 px of its band eat into the gap before it (bluetooth.rs FOOT_H). */
+  .fl-foot {
+    margin-top: -2px;
   }
 </style>

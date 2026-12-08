@@ -2,7 +2,7 @@
   // Settings preview only (the dock draws the real one). Always invented sample data, so the
   // gallery's `demo` needs nothing more: the icon as the tray draws it, in the tray or taken out
   // (shared/TrayGlyph), "Home-WiFi" at full signal; the panel laid out as network.slint does
-  // (apps/dock/src/widgets/network.rs).
+  // (apps/dock/src/widgets/network.rs), with Windows 11's flyout look (shared/fluent.css).
   import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { NetworkOpts } from "./index";
@@ -50,11 +50,11 @@
       {/if}
       {#if h.wifi || h.networks}
         <div class="btns">
-          {#if h.wifi}<span class="on">Wi-Fi</span>{/if}
-          {#if h.networks}<span>{t("network.pv.networks")} ›</span>{/if}
+          {#if h.wifi}<span class="fl-btn on">Wi-Fi</span>{/if}
+          {#if h.networks}<span class="fl-btn">{t("network.pv.networks")}&nbsp;&nbsp;›</span>{/if}
         </div>
       {/if}
-      {#if h.link}<div class="link">{t("network.pv.link")} ›</div>{/if}
+      {#if h.link}<div class="fl-foot">{t("network.pv.link")}</div>{/if}
     </div>
   {/snippet}
 </Pop>
@@ -80,13 +80,13 @@
   }
   .head b {
     overflow: hidden;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .head small {
-    color: rgb(255 255 255 / 0.72);
+    color: var(--fl-text2);
     font-size: 12px;
   }
   .row {
@@ -96,7 +96,7 @@
     gap: 8px;
   }
   .row span {
-    color: rgb(255 255 255 / 0.72);
+    color: var(--fl-text2);
   }
   .row b {
     margin-left: auto;
@@ -109,17 +109,10 @@
     gap: 8px;
   }
   .btns span {
-    display: grid;
-    place-items: center;
     height: 32px;
-    border-radius: 8px;
-    background: rgb(255 255 255 / 0.08);
   }
-  .btns .on {
-    background: var(--accent, #4f9dff);
-    font-weight: 600;
-  }
-  .link {
-    color: var(--accent, #4f9dff);
+  /* The footer: 2 px of its band eat into the gap before it (network.rs FOOT_H). */
+  .fl-foot {
+    margin-top: -2px;
   }
 </style>

@@ -364,7 +364,7 @@
                 <Spark data={tail(tl.hist, hv.history)} slots={hv.history} max={peakOf(tl.hist)} color={tl.color} height={34} />
               </div>
             {:else if hv.style === "bar"}
-              <Bar value={tl.bar} color={tl.color} width="100%" height={3} />
+              <span class="meter"><i style:width="{Math.max(0, Math.min(100, tl.bar || 0))}%" style:background={tl.color}></i></span>
             {/if}
           </div>
         {/each}
@@ -474,9 +474,25 @@
     gap: 3px;
     min-width: 0;
     padding: 6px 8px 7px;
-    border-radius: 9px;
-    background: rgb(255 255 255 / 0.05);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+    border-radius: 4px;
+    background: var(--fl-fill);
+    box-shadow: inset 0 0 0 1px var(--fl-stroke);
+  }
+  /* The panel's meter, as Windows 11's progress bar (system.slint PopMeter): a 1 px track line,
+     the value a 3 px rounded bar over it. */
+  .meter {
+    display: block;
+    position: relative;
+    height: 3px;
+    background: linear-gradient(var(--fl-track), var(--fl-track)) 0 1px / 100% 1px no-repeat;
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    border-radius: 1.5px;
+    transition:
+      width 0.7s cubic-bezier(0.2, 0.8, 0.3, 1),
+      background 0.4s;
   }
   .tl-top {
     display: flex;
@@ -489,7 +505,7 @@
     white-space: nowrap;
   }
   .tl-top > span:first-child {
-    opacity: 0.55;
+    color: var(--fl-text3);
   }
   .note {
     overflow: hidden;
@@ -510,7 +526,7 @@
     margin-left: 1px;
     font-size: 10.5px;
     font-weight: 500;
-    opacity: 0.55;
+    color: var(--fl-text3);
   }
   .chart {
     display: grid;
@@ -554,7 +570,7 @@
     display: flex;
     flex: 1;
     align-items: flex-end;
-    background: rgb(255 255 255 / 0.16);
+    background: var(--fl-fill-hover);
   }
   .tl-cores > span > span {
     width: 100%;
@@ -569,7 +585,7 @@
     gap: 10px;
     margin-top: 3px;
     font-size: 10.5px;
-    opacity: 0.5;
+    color: var(--fl-text3);
     white-space: nowrap;
   }
   .tiles + .foot {

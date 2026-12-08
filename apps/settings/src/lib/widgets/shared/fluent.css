@@ -1,0 +1,121 @@
+/* Windows 11's flyout look for the panels' previews: the same values as the dock's
+   apps/dock/ui/fluent.slint (change both together). Pop.svelte loads it; the classes are global
+   (`fl-` prefix) so every widget's View can use them inside its `pop` snippet.
+   The panel's content box is inset 12 / 10 px (+ the 1 px border): a rule or the footer reaches
+   past it to the panel's edge with negative margins. */
+.pop {
+  --fl-text: #fff;
+  --fl-text2: rgb(255 255 255 / 0.784);
+  --fl-text3: rgb(255 255 255 / 0.545);
+  --fl-edge: rgb(255 255 255 / 0.09);
+  --fl-line: rgb(255 255 255 / 0.082);
+  --fl-foot: rgb(0 0 0 / 0.22);
+  --fl-fill: rgb(255 255 255 / 0.06);
+  --fl-fill-hover: rgb(255 255 255 / 0.09);
+  --fl-fill-press: rgb(255 255 255 / 0.04);
+  --fl-stroke: rgb(255 255 255 / 0.07);
+  --fl-track: rgb(255 255 255 / 0.545);
+  --fl-knob: #454545;
+  /* Text on the accent: dark on a light accent (OKLab lightness over 0.65), white on a dark one,
+     as the dock decides it (ui.rs `dark_on`). */
+  --fl-on-accent: oklch(from var(--accent, #4f9dff) clamp(0, (0.65 - l) * 1000, 1) 0 0);
+}
+
+/* A rule between sections, as wide as the panel. */
+.fl-rule {
+  height: 1px;
+  margin: 0 -12px;
+  background: var(--fl-line);
+}
+
+/* The footer band: to the panel's bottom edge, side to side, darker, a rule on top; its link at
+   the left, centred. Last in the panel. Its height in the dock: the link section (FOOT_H, 30 px)
+   + FOOT_LEAD (2 px) + the bottom padding. */
+.fl-foot {
+  display: flex;
+  align-items: center;
+  height: 41px;
+  margin: 0 -12px -10px;
+  padding: 0 12px;
+  border-top: 1px solid var(--fl-line);
+  border-radius: 0 0 7px 7px;
+  background: var(--fl-foot);
+  color: var(--fl-text);
+}
+.fl-foot::after {
+  content: "\00a0\00a0›";
+}
+
+/* A button: a soft fill with a hairline border, 4 px corners; `.on`, the accent with dark text. */
+.fl-btn {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 1px solid var(--fl-stroke);
+  border-radius: 4px;
+  background: var(--fl-fill);
+  color: var(--fl-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fl-btn.on {
+  border-color: transparent;
+  background: var(--accent, #4f9dff);
+  color: var(--fl-on-accent);
+}
+
+/* A toggle switch, 40 x 20. */
+.fl-switch {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0; /* also on a <button> */
+  background: var(--fl-fill-press);
+  width: 40px;
+  height: 20px;
+  border: 1px solid var(--fl-text2);
+  border-radius: 10px;
+}
+.fl-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fl-text2);
+}
+.fl-switch.on {
+  border-color: transparent;
+  background: var(--accent, #4f9dff);
+}
+/* (The transparent border still takes its 1 px: the knob's centre is 30 px in, as the dock's.) */
+.fl-switch.on::after {
+  left: 23px;
+  background: var(--fl-on-accent);
+}
+
+/* A list row that can be picked; `.on`, the picked one: filled, a short accent bar at its left. */
+.fl-row {
+  position: relative;
+  border-radius: 4px;
+}
+.fl-row.on {
+  background: var(--fl-fill);
+}
+.fl-row.on::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  max-height: calc(100% - 8px);
+  border-radius: 1.5px;
+  background: var(--accent, #4f9dff);
+  transform: translateY(-50%);
+}

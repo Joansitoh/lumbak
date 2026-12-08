@@ -11,7 +11,7 @@
 //! never makes it `seen`: the tray draws the icon).
 //! The programs go on in a second column after `topRows`, and a panel too tall for one column puts
 //! its sections in two (widgets/cols.rs).
-use super::cols::{Room, Sec};
+use super::cols::{At, MAX_H, Room, Sec, flow};
 use super::schema::{self, Schema};
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
@@ -51,7 +51,6 @@ const ROW_H: f32 = 22.0;
 const MODE_H: f32 = 52.0;
 const TITLE_H: f32 = 20.0;
 const APP_H: f32 = 22.0;
-const LINK_H: f32 = 24.0;
 const GAP: f32 = 10.0;
 /// A program's icon, logical px.
 const ICON: f32 = 16.0;
@@ -451,21 +450,30 @@ impl Widget for BatteryW {
         let grid = room.grid(K_TOP, slots, h.top_rows);
         let apps: &[App] = self.apps.as_deref().unwrap_or(&[]);
         let apps = &apps[..apps.len().min(slots)];
-        let f = room.flow(
-            K_FLOW,
-            &[
-                Sec::new(h.status, POP_W, HEAD_H, GAP),
-                Sec::new(h.bar, POP_W, BAR_H, GAP),
-                Sec::new(!rows.is_empty(), POP_W, rows.len() as f32 * ROW_H, GAP),
-                Sec::new(h.mode && b.mode.is_some(), POP_W, MODE_H, GAP),
-                Sec::new(h.top, grid.width(POP_W), TITLE_H + grid.rows as f32 * APP_H, GAP),
-                Sec::new(h.link, POP_W, LINK_H, GAP),
-            ],
-        );
-        if f.h <= 0.0 {
+        // The link to Windows' settings is the footer (widgets::FOOT_H): out of the columns, last,
+        // as wide as the whole panel. The sections above it flow into two columns sooner by its
+        // height, so the whole panel stays within MAX_H (what `room.flow` does, minus the footer).
+        let foot = if h.link { GAP + super::FOOT_H } else { 0.0 };
+        let secs = [
+            Sec::new(h.status, POP_W, HEAD_H, GAP),
+            Sec::new(h.bar, POP_W, BAR_H, GAP),
+            Sec::new(!rows.is_empty(), POP_W, rows.len() as f32 * ROW_H, GAP),
+            Sec::new(h.mode && b.mode.is_some(), POP_W, MODE_H, GAP),
+            Sec::new(h.top, grid.width(POP_W), TITLE_H + grid.rows as f32 * APP_H, GAP),
+        ];
+        let f = flow(&secs, MAX_H - foot, room.keep(K_FLOW, 0) > 0);
+        room.keep(K_FLOW, f.split as usize);
+        let w = if f.h > 0.0 { f.w } else { POP_W };
+        let link_at = match (h.link, f.h > 0.0) {
+            (false, _) => At::NONE,
+            (true, true) => At { x: 0.0, y: f.h + GAP, w, top: false },
+            (true, false) => At { x: 0.0, y: 0.0, w, top: true },
+        };
+        let height = if link_at.y >= 0.0 { link_at.y + super::FOOT_H } else { f.h };
+        if height <= 0.0 {
             return None;
         }
-        let [status_at, bar_at, rows_at, mode_at, apps_at, link_at] = [0, 1, 2, 3, 4, 5].map(|i| f.at[i]);
+        let [status_at, bar_at, rows_at, mode_at, apps_at] = [0, 1, 2, 3, 4].map(|i| f.at[i]);
         let mode = b.mode.and_then(|m| PowerMode::ALL.iter().position(|&x| x == m)).unwrap_or(1);
         let names = mode_names(es);
         let pct = format!("{} %", b.pct);
@@ -526,9 +534,9 @@ impl Widget for BatteryW {
             n.push(self.has.get(i).copied().unwrap_or(false) as u8 as f32);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        let mut d = data(f.w, &refs, &n);
+        let mut d = data(w, &refs, &n);
         d.img = self.icons.clone();
-        Some(PopView { d, w: f.w, h: f.h })
+        Some(PopView { d, w, h: height })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
@@ -635,11 +643,13 @@ mod tests {
             next: Instant::now(),
         };
         let p = w.pop(&Room::default()).unwrap();
-        // 46 + 6 + 4 rows + 52 + (20 + 5 rows) + 24, 10 apart.
-        assert_eq!((p.w, p.h), (524.0, 46.0 + 6.0 + 88.0 + 52.0 + 130.0 + 24.0 + 50.0));
+        // 46 + 6 + 4 rows + 52 + (20 + 5 rows), 10 apart, then the footer (30) 10 below.
+        assert_eq!((p.w, p.h), (524.0, 46.0 + 6.0 + 88.0 + 52.0 + 130.0 + 40.0 + 10.0 + 30.0));
         w.o.hover.top_rows = 8;
         let p = w.pop(&Room::default()).unwrap();
-        assert_eq!((p.w, p.h), (524.0, 230.0));
+        // Status, bar, rows, mode on the left (222), the programs (196) on the right; the footer
+        // under both, as wide as the panel.
+        assert_eq!((p.w, p.h), (524.0, 222.0 + 10.0 + 30.0));
     }
 
 }

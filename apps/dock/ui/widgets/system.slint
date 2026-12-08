@@ -17,6 +17,7 @@
 //         s[2 + 6i] = [label, note, value, unit, spark line, spark fill] (columns: values path, columns path)
 //         bottom line j at s[2 + 6 * tile count + 2j] = [left text, right text] ("Loading…" is one such line)
 import { WData } from "card.slint";
+import { Fl } from "../fluent.slint";
 
 global Pal {
     pure public function col(c: float, accent: color) -> color {
@@ -329,6 +330,32 @@ export component SystemView inherits Rectangle {
     }
 }
 
+// The panel's meter, as Windows 11's progress bar: a 1 px track line, the value a 3 px rounded bar
+// over it (`.meter` in View.svelte).
+component PopMeter inherits Rectangle {
+    in property <float> value;
+    in property <color> tint;
+    height: 3px;
+    Rectangle {
+        x: 0;
+        y: 1px;
+        width: root.width;
+        height: 1px;
+        background: Fl.track;
+    }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width * Math.max(0, Math.min(100, root.value)) / 100;
+        height: 3px;
+        border-radius: 1.5px;
+        background: root.tint;
+        animate width { duration: 700ms; easing: cubic-bezier(0.2, 0.8, 0.3, 1); }
+        animate background { duration: 400ms; }
+    }
+}
+
+// The panel: Windows 11's flyout look (fluent.slint), a card per metric as Task Manager's.
 export component SystemPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
@@ -350,10 +377,10 @@ export component SystemPop inherits Rectangle {
         y: Math.floor(i / cols) * (th + 6px);
         width: tw;
         height: th;
-        border-radius: 9px;
-        background: #ffffff0d;
+        border-radius: Fl.radius;
+        background: Fl.fill;
         border-width: 1px;
-        border-color: #ffffff0f;
+        border-color: Fl.stroke;
         clip: true;
         lbl := Text {
             x: 8px;
@@ -363,7 +390,7 @@ export component SystemPop inherits Rectangle {
             font-size: 9.5px;
             font-weight: 600;
             letter-spacing: 0.6px;
-            color: #ffffff8c;
+            color: Fl.text3;
             vertical-alignment: center;
         }
         if d.s[so + 1] != "": Text {
@@ -373,7 +400,7 @@ export component SystemPop inherits Rectangle {
             height: 12px;
             text: d.s[so + 1];
             font-size: 9.5px;
-            color: Pal.note(d.n[o + 2], #ffffff);
+            color: Pal.note(d.n[o + 2], Fl.text);
             opacity: 0.85;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -386,7 +413,7 @@ export component SystemPop inherits Rectangle {
             text: d.s[so + 2];
             font-size: graph ? 20px : 17px;
             font-weight: 650;
-            color: #ffffff;
+            color: Fl.text;
             vertical-alignment: center;
         }
         Text {
@@ -395,17 +422,15 @@ export component SystemPop inherits Rectangle {
             height: graph ? 21px : 18px;
             text: d.s[so + 3];
             font-size: 10.5px;
-            color: #ffffff8c;
+            color: Fl.text3;
             vertical-alignment: center;
         }
-        if bar && !per-core: BarW {
+        if bar && !per-core: PopMeter {
             x: 8px;
             y: th - 7px - 3px - 2px;
             width: tw - 18px;
-            h: 3px;
             value: d.n[o];
             tint: c;
-            track: #ffffff29;
         }
         if graph && !per-core: SparkW {
             x: 0;
@@ -429,7 +454,7 @@ export component SystemPop inherits Rectangle {
                 viewbox-width: parent.width / 1px;
                 viewbox-height: parent.height / 1px;
                 commands: d.s[so + 5];
-                fill: #ffffff29;
+                fill: Fl.fill-hover;
             }
             if d.s[so + 4] != "": Path {
                 width: parent.width;
@@ -449,8 +474,7 @@ export component SystemPop inherits Rectangle {
             width: root.width - up.preferred-width - 10px;
             text: d.s[2 + 6 * count + 2 * j];
             font-size: 10.5px;
-            color: #ffffff;
-            opacity: 0.5;
+            color: Fl.text3;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -458,8 +482,7 @@ export component SystemPop inherits Rectangle {
             x: root.width - self.preferred-width;
             text: d.s[2 + 6 * count + 2 * j + 1];
             font-size: 10.5px;
-            color: #ffffff;
-            opacity: 0.5;
+            color: Fl.text3;
             vertical-alignment: center;
         }
     }

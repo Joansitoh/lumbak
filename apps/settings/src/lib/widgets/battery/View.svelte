@@ -1,15 +1,16 @@
 <script lang="ts">
   // Settings preview only (the dock draws the real one). The icon as the tray draws it, in the
   // tray or taken out (shared/TrayGlyph, sample data); the panel with sample numbers (87 %,
-  // charging), laid out as battery.slint does (apps/dock/src/widgets/battery.rs): the programs
-  // `topRows` to a column, the sections in two columns when stacked they'd be too tall.
+  // charging), laid out as battery.slint does (apps/dock/src/widgets/battery.rs), with Windows 11's
+  // flyout look (shared/fluent.css): the programs `topRows` to a column, the sections in two
+  // columns when stacked they'd be too tall, the footer under them.
   import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BatteryOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import PopCols from "../shared/PopCols.svelte";
   import TrayGlyph from "../shared/TrayGlyph.svelte";
-  import { flow, grid, gridStyle, gridWidth, sec } from "../shared/cols";
+  import { MAX_H, flow, grid, gridStyle, gridWidth, sec } from "../shared/cols";
 
   let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<BatteryOpts> = $props();
 
@@ -51,9 +52,10 @@
     sec(rows.length > 0, POP_W, rows.length * 22, 10),
     sec(h.mode, POP_W, 52, 10),
     sec(h.top, gridWidth(topGrid, POP_W), 20 + topGrid.rows * 22, 10),
-    sec(h.link, POP_W, 24, 10),
   ]);
-  const lay = $derived(flow(secs));
+  // The link to Windows' settings is the footer (FOOT_H 30, 10 below): out of the columns, under
+  // them, as wide as the panel; the sections flow into two columns sooner by its height.
+  const lay = $derived(flow(secs, MAX_H - (h.link ? 40 : 0)));
 </script>
 
 {#snippet glyph(w: number, ht: number, fill: string)}
@@ -82,7 +84,7 @@
 {#snippet modePart()}
   <div class="mode">
     <span class="dim">{t("battery.pv.mode")}</span>
-    <div class="btns"><span>{t("battery.pv.eff")}</span><span class="on">{t("battery.pv.bal")}</span><span>{t("battery.pv.perf")}</span></div>
+    <div class="btns"><span class="fl-btn">{t("battery.pv.eff")}</span><span class="fl-btn on">{t("battery.pv.bal")}</span><span class="fl-btn">{t("battery.pv.perf")}</span></div>
   </div>
 {/snippet}
 {#snippet topPart()}
@@ -91,22 +93,20 @@
     <div style={gridStyle(topGrid, POP_W)}>
       {#each apps as [n, c, f, hue] (n)}
         <div class="app">
-          <u style:background={hue ? `hsl(${hue} 70% 58%)` : "rgb(255 255 255 / 0.12)"}></u>
+          <u style:background={hue ? `hsl(${hue} 70% 58%)` : "var(--fl-fill-hover)"}></u>
           <span>{n}</span><em><i style:width="{f * 100}%"></i></em><b>{c} %</b>
         </div>
       {/each}
     </div>
   </div>
 {/snippet}
-{#snippet linkPart()}
-  <div class="link">{t("battery.pv.link")} ›</div>
-{/snippet}
 
 <!-- The panel's content width: what its columns add up to (battery.rs `pop`). -->
-<Pop {iconSize} width={lay.w} only={hoverPreview}>
+<Pop {iconSize} width={lay.h > 0 ? lay.w : POP_W} only={hoverPreview}>
   <TrayGlyph kind="power" size={trayIcon} {opts} />
   {#snippet pop()}
-    <PopCols {lay} {secs} parts={[statusPart, barPart, rowsPart, modePart, topPart, linkPart]} />
+    {#if lay.h > 0}<PopCols {lay} {secs} parts={[statusPart, barPart, rowsPart, modePart, topPart]} />{/if}
+    {#if h.link}<div class="fl-foot" class:alone={lay.h <= 0}>{t("battery.pv.link")}</div>{/if}
   {/snippet}
 </Pop>
 
@@ -164,13 +164,13 @@
   }
   .head small {
     grid-column: 1 / -1;
-    color: rgb(255 255 255 / 0.72);
+    color: var(--fl-text2);
     font-size: 12px;
   }
   .bar {
     height: 6px;
     border-radius: 3px;
-    background: rgb(255 255 255 / 0.12);
+    background: var(--fl-fill-hover);
   }
   .bar i {
     display: block;
@@ -187,7 +187,7 @@
   }
   .row span,
   .dim {
-    color: rgb(255 255 255 / 0.72);
+    color: var(--fl-text2);
   }
   /* As battery.slint: the label elides, the value always shows whole. */
   .row span {
@@ -210,19 +210,8 @@
     margin-top: 4px;
   }
   .btns span {
-    display: grid;
-    place-items: center;
     height: 30px;
-    border-radius: 8px;
-    padding: 0 4px;
-    overflow: hidden;
-    background: rgb(255 255 255 / 0.08);
     font-size: 11px;
-    white-space: nowrap;
-  }
-  .btns .on {
-    background: var(--accent, #4f9dff);
-    font-weight: 600;
   }
   .apps {
     display: grid;
@@ -250,7 +239,7 @@
     width: 50px;
     height: 4px;
     border-radius: 2px;
-    background: rgb(255 255 255 / 0.12);
+    background: var(--fl-fill-hover);
   }
   .app em i {
     display: block;
@@ -263,10 +252,11 @@
     margin-left: 0;
     text-align: right;
   }
-  .link {
-    height: 24px;
-    line-height: 24px;
-    color: var(--accent, #4f9dff);
+  /* The footer, 10 px under the columns minus the 2 px of its band that eat into that gap. */
+  .fl-foot {
+    margin-top: 8px;
   }
-
+  .fl-foot.alone {
+    margin-top: -2px;
+  }
 </style>

@@ -259,7 +259,7 @@
         {#if hv.progress && pm.duration}
           <div class="progress" style:grid-template-columns={hv.time ? `${dl}ch 1fr ${dl}ch` : "1fr"}>
             {#if hv.time}<span>{clock(ppos)}</span>{/if}
-            <button class="seek" aria-label={t("media.seek")}><Bar value={pct} color="#fff" width="auto" height={4} /></button>
+            <button class="seek" aria-label={t("media.seek")}><span class="meter"><i style:width="{Math.max(0, Math.min(100, pct || 0))}%"></i></span></button>
             {#if hv.time}<span class="end">{clock(pm.duration)}</span>{/if}
           </div>
         {/if}
@@ -391,7 +391,7 @@
     position: relative;
     box-sizing: border-box;
     padding: 18px 20px;
-    border-radius: 13px;
+    border-radius: 7px; /* the frame's 8 px corner, inside its border */
     overflow: hidden;
   }
   .card {
@@ -430,15 +430,26 @@
   }
   .seek {
     display: grid;
-    padding: 6px 0;
+    padding: 7px 0 6px; /* the bar 7 px down its 16 px row, as the dock's */
     min-width: 0;
     border: 0;
     background: none;
     color: inherit;
     cursor: pointer;
   }
-  .seek:hover :global(.bar) {
-    scale: 1 1.5;
+  /* The timeline, as Windows 11's progress bar (media.slint): a 1 px track line, the elapsed part
+     a 3 px accent bar. */
+  .meter {
+    display: block;
+    height: 3px;
+    background: linear-gradient(var(--fl-track), var(--fl-track)) 0 1px / 100% 1px no-repeat;
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    border-radius: 1.5px;
+    background: var(--accent, #4f9dff);
+    transition: width 0.7s cubic-bezier(0.2, 0.8, 0.3, 1);
   }
   /* Fixed to the cover's height: long titles are clamped instead of growing the card (the
      popover only has the dock window's room above the bar). */
@@ -486,8 +497,20 @@
     height: 16px;
     margin-top: 10px;
     font-size: 11px;
-    opacity: 0.8;
+    color: var(--fl-text2);
     font-variant-numeric: tabular-nums;
+  }
+  /* Windows 11's flyout greys (media.slint): the artist secondary, the cover box's empty fill. */
+  .mp .artist {
+    opacity: 1;
+    color: var(--fl-text2);
+  }
+  .mp .dim {
+    opacity: 1;
+    color: var(--fl-text3);
+  }
+  .mp .art {
+    background: var(--fl-fill-hover);
   }
   .progress .end {
     text-align: right;

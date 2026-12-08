@@ -69,6 +69,8 @@ pub mod network;
 pub mod bluetooth;
 /// Public for the tray: the bell's look (`notifications::look`).
 pub mod notifications;
+/// The battery of the Bluetooth devices that report it (mouse, keyboard, headphones...).
+mod peripherals;
 // new-widget: mods end
 
 pub trait Widget {
@@ -127,6 +129,12 @@ pub enum WIn {
     /// Wheel delta (120 per notch), at x, y.
     Wheel(i32, f32, f32),
 }
+
+/// A panel's footer (fluent.slint `FlFooter`, Windows 11's darker band with the link to Windows'
+/// settings): the link section's height, last in the panel, logical px. The band starts 2 px
+/// above it (the pop draws it from `y - 2px`, eating into the gap before it) and covers the bottom
+/// padding (Pop.svelte's `.fl-foot`: 2 + 30 + 10 = its 41 px plus the 1 px border).
+pub const FOOT_H: f32 = 30.0;
 
 /// A popover: its content (`d.kind` is filled in) and content size in logical px.
 pub struct PopView {
@@ -259,6 +267,7 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "network", en: "Network", es: "Red", icon: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", new: network::new },
     WidgetType { kind: "bluetooth", en: "Bluetooth", es: "Bluetooth", icon: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", new: bluetooth::new },
     WidgetType { kind: "notifications", en: "Notifications", es: "Notificaciones", icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", new: notifications::new },
+    WidgetType { kind: "peripherals", en: "Peripheral battery", es: "Batería de periféricos", icon: "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3", new: peripherals::new },
     // new-widget: TYPES end
 ];
 

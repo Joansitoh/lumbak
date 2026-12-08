@@ -20,6 +20,7 @@
 //   column has two); the apps go on in another column after "apps to a column" (Cols).
 import { WData } from "card.slint";
 import { Cols } from "cols.slint";
+import { Fl, FlSlider, FlSwitch, FlListRow } from "../fluent.slint";
 
 export component Speaker inherits Rectangle {
     in property <length> size: 16px;
@@ -102,40 +103,31 @@ component Mic inherits Rectangle {
     }
 }
 
-// The popover's slider (display.slint's popover uses it too): a thin track, the accent part, a
-// white round knob (14 px: `slider-v` / Rust's slider_value travel 7 px in from each end).
+// The popover's slider (display.slint's popover uses it too): Windows 11's (fluent.slint
+// `FlSlider`), 14 px tall, the knob's centre travelling 7 px in from each end (`slider-v` / Rust's
+// slider_value).
 export component PopSlider inherits Rectangle {
     in property <float> value;
     in property <bool> muted;
+    in property <bool> hot;
     in property <color> accent;
     height: 14px;
-    opacity: muted ? 0.4 : 1;
-    Rectangle {
-        y: 5px;
-        height: 4px;
-        border-radius: 2px;
-        background: #ffffff1a;
-        Rectangle {
-            x: 0;
-            width: 7px + (root.width - 14px) * root.value;
-            border-radius: 2px;
-            background: root.accent;
-        }
-    }
-    Rectangle {
-        x: (root.width - 14px) * root.value;
+    FlSlider {
+        x: 0;
         y: 0;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: #ffffff;
+        width: root.width;
+        value: root.value;
+        muted: root.muted;
+        hot: root.hot;
+        accent: root.accent;
     }
 }
 
-// The popover, drawn like display.slint's: a header (green dot, the output device in bold), a
-// slider block is an 18 px label row (icon, label, bold value) over a 16 px track, the outputs to
-// pick from, a switch row for the mic, a rule and the apps' blocks (the app's icon in the label row),
-// in columns. Geometry is Rust's (widgets/sound.rs `geo`); the TouchAreas live here.
+// The popover, drawn like display.slint's, with Windows 11's flyout look (fluent.slint): a header
+// (a speaker, the output device in semibold), a slider block is an 18 px label row (icon, label,
+// value) over a 16 px track, the outputs in a combo box, a toggle switch row for the mic, a rule
+// and the apps' blocks (the app's icon in the label row), in columns. Geometry is Rust's
+// (widgets/sound.rs `geo`); the TouchAreas live here.
 export component SoundPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
@@ -190,13 +182,12 @@ export component SoundPop inherits Rectangle {
     }
     // (Every sized child gets an x / y: a Rectangle centres the ones that have none.)
     // Header: the output in use (when there is no list to pick from).
-    if head: Rectangle {
+    if head: Speaker {
         x: 0;
-        y: 6px;
-        width: 8px;
-        height: 8px;
-        border-radius: 4px;
-        background: #3ddc84;
+        y: 4px;
+        size: 12px;
+        c: Fl.text2;
+        waves: 1;
     }
     if head: Text {
         x: 16px;
@@ -205,8 +196,8 @@ export component SoundPop inherits Rectangle {
         height: 20px;
         text: d.s[0];
         font-size: 13px;
-        font-weight: 700;
-        color: #ffffff;
+        font-weight: 600;
+        color: Fl.text;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -216,15 +207,15 @@ export component SoundPop inherits Rectangle {
         y: master-y;
         width: 20px;
         height: 18px;
-        border-radius: 6px;
-        background: has-mute && mute-ta.has-hover ? #ffffff1c : transparent;
+        border-radius: Fl.radius;
+        background: has-mute && mute-ta.has-hover ? Fl.fill-hover : transparent;
         animate background { duration: 120ms; }
     }
     if master: Speaker {
         x: master-x + 2px;
         y: master-y + 2px;
         size: 14px;
-        c: muted ? #ff6b70 : #ffffffb3;
+        c: Fl.text2;
         waves: muted ? 0 : 1;
         cross: muted;
     }
@@ -235,7 +226,7 @@ export component SoundPop inherits Rectangle {
         height: 18px;
         text: d.s[3 + ndev + napps];
         font-size: 12px;
-        color: #ffffffcc;
+        color: Fl.text2;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -246,8 +237,8 @@ export component SoundPop inherits Rectangle {
         height: 18px;
         text: Math.round(vol * 100);
         font-size: 12.5px;
-        font-weight: 700;
-        color: #ffffff;
+        font-weight: 600;
+        color: Fl.text;
         opacity: muted ? 0.4 : 1;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -258,6 +249,7 @@ export component SoundPop inherits Rectangle {
         width: master-w;
         value: vol;
         muted: root.muted;
+        hot: master-ta.has-hover;
         accent: root.accent;
     }
     mute-ta := TouchArea {
@@ -273,7 +265,7 @@ export component SoundPop inherits Rectangle {
     // The master track's hit area: the label row's bottom and the track. Not inside an `if` (nor a
     // `for`, the apps' one below): every drag step refreshes `d`, and a re-created TouchArea would
     // drop the drag.
-    TouchArea {
+    master-ta := TouchArea {
         x: master-x;
         y: master-y + 18px;
         width: master-w;
@@ -300,36 +292,28 @@ export component SoundPop inherits Rectangle {
             x: 2px;
             y: 4px;
             size: 14px;
-            c: mic-off ? #ff6b70 : #ffffffb3;
+            c: Fl.text2;
             slash: mic-off;
         }
         Text {
             x: 24px;
             y: 0;
-            width: mic-w - 24px - 36px - 8px;
+            width: mic-w - 24px - 40px - 8px;
             height: 22px;
             text: d.s[1 + ndev + napps];
             font-size: 12px;
-            color: #ffffffcc;
+            color: Fl.text2;
             overflow: elide;
             vertical-alignment: center;
         }
-        Rectangle {
-            x: mic-w - 36px;
+        // Windows' toggle switch (on = not muted); the whole row takes the click.
+        FlSwitch {
+            x: mic-w - 40px;
             y: 1px;
-            width: 36px;
-            height: 20px;
-            border-radius: 10px;
-            background: !mic-off ? accent : mic-ta.has-hover ? #ffffff40 : #ffffff2e;
-            animate background { duration: 150ms; }
-            Rectangle {
-                x: !mic-off ? 18px : 2px;
-                y: 2px;
-                width: 16px;
-                height: 16px;
-                border-radius: 8px;
-                background: #ffffff;
-                animate x { duration: 150ms; easing: ease-out; }
+            state: mic-off ? 0 : 1;
+            accent: root.accent;
+            toggled => {
+                root.action("mic", 0);
             }
         }
         mic-ta := TouchArea {
@@ -349,7 +333,7 @@ export component SoundPop inherits Rectangle {
         y: rule-y;
         width: apps-w;
         height: 1px;
-        background: #ffffff14;
+        background: Fl.line;
     }
     if napps > 0: Text {
         x: apps-x;
@@ -358,7 +342,9 @@ export component SoundPop inherits Rectangle {
         height: 16px;
         text: d.s[2 + ndev + napps];
         font-size: 12px;
-        color: #ffffffcc;
+        font-weight: 600;
+        color: Fl.text;
+        overflow: elide;
         vertical-alignment: center;
     }
     for i in napps: Rectangle {
@@ -373,17 +359,17 @@ export component SoundPop inherits Rectangle {
             y: 0;
             width: 20px;
             height: 18px;
-            border-radius: 6px;
-            background: app-mute && amute-ta.has-hover ? #ffffff1c : transparent;
+            border-radius: Fl.radius;
+            background: app-mute && amute-ta.has-hover ? Fl.fill-hover : transparent;
             animate background { duration: 120ms; }
         }
-        // Its exe's icon (a muted app's dimmed, with a red badge); the speaker for the system
+        // Its exe's icon (a muted app's dimmed, with a crossed badge); the speaker for the system
         // sounds and for apps without one.
         if !has-icon: Speaker {
             x: 2px;
             y: 2px;
             size: 14px;
-            c: off ? #ff6b70 : #ffffffb3;
+            c: Fl.text2;
             waves: off ? 0 : 1;
             cross: off;
         }
@@ -405,7 +391,7 @@ export component SoundPop inherits Rectangle {
             width: 9px;
             height: 9px;
             border-radius: 4.5px;
-            background: #ff6b70;
+            background: Fl.knob;
             Path {
                 x: 0;
                 y: 0;
@@ -426,7 +412,7 @@ export component SoundPop inherits Rectangle {
             height: 18px;
             text: d.s[1 + ndev + i];
             font-size: 12px;
-            color: #ffffffcc;
+            color: Fl.text2;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -437,8 +423,8 @@ export component SoundPop inherits Rectangle {
             height: 18px;
             text: Math.round(d.n[35 + 3 * i] * 100);
             font-size: 12.5px;
-            font-weight: 700;
-            color: #ffffff;
+            font-weight: 600;
+            color: Fl.text;
             opacity: off ? 0.4 : 1;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -499,19 +485,22 @@ export component SoundPop inherits Rectangle {
         height: 16px;
         text: d.s[4 + ndev + napps];
         font-size: 12px;
-        color: #ffffffcc;
+        font-weight: 600;
+        color: Fl.text;
+        overflow: elide;
         vertical-alignment: center;
     }
     if has-list: Rectangle {
         x: list-x;
         y: field-y;
         width: list-w;
+        // Windows' combo box: a soft fill, a hairline border, 4 px corners.
         height: 32px;
-        border-radius: 8px;
-        background: field-ta.has-hover || picking ? #ffffff24 : #ffffff14;
+        border-radius: Fl.radius;
+        background: field-ta.pressed ? Fl.fill-press : field-ta.has-hover || picking ? Fl.fill-hover : Fl.fill;
         border-width: 1px;
-        border-color: picking ? accent : #ffffff1a;
-        animate background, border-color { duration: 120ms; }
+        border-color: Fl.stroke;
+        animate background { duration: 120ms; }
         Text {
             x: 10px;
             y: 0;
@@ -519,7 +508,7 @@ export component SoundPop inherits Rectangle {
             height: parent.height;
             text: d.s[0];
             font-size: 12px;
-            color: #ffffff;
+            color: Fl.text;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -531,7 +520,7 @@ export component SoundPop inherits Rectangle {
             viewbox-width: 24;
             viewbox-height: 24;
             commands: picking ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
-            stroke: #ffffffcc;
+            stroke: Fl.text2;
             stroke-width: 1.6px;
             stroke-line-cap: round;
             stroke-line-join: round;
@@ -564,28 +553,27 @@ export component SoundPop inherits Rectangle {
         opacity: picking ? 1 : 0;
         animate height, opacity { duration: 140ms; easing: ease-out; }
         clip: true;
-        border-radius: 9px;
-        background: #22242c;
+        // Windows' drop-down: an opaque flyout over the panel, the one in use picked as in its lists.
+        border-radius: 8px;
+        background: #2c2c2c;
         border-width: 1px;
-        border-color: #ffffff1c;
-        for i in ndev: Rectangle {
-            property <bool> on: i == active;
+        border-color: Fl.edge;
+        for i in ndev: FlListRow {
             x: 3px;
             y: 3px + i * 26px;
             width: parent.width - 6px;
             height: 26px;
-            border-radius: 7px;
-            background: on ? accent : dev-ta.has-hover ? #ffffff1c : transparent;
-            animate background { duration: 120ms; }
+            on: i == active;
+            hot: dev-ta.has-hover;
+            accent: root.accent;
             Text {
-                x: 10px;
+                x: 12px;
                 y: 0;
-                width: parent.width - 20px;
+                width: parent.width - 22px;
                 height: parent.height;
                 text: d.s[1 + i];
                 font-size: 12px;
-                font-weight: on ? 700 : 400;
-                color: #ffffff;
+                color: Fl.text;
                 overflow: elide;
                 vertical-alignment: center;
             }

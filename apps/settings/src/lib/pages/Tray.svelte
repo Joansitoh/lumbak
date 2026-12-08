@@ -141,8 +141,8 @@
     gap: 4px;
     padding: 5px;
     border-radius: 8px;
-    background: #181a22f0;
-    border: 1px solid #ffffff22;
+    background: #2b2b2bf2; /* Windows 11's flyout, as the dock's TrayPanel */
+    border: 1px solid #ffffff17;
   }
   .tp i {
     width: 9px;

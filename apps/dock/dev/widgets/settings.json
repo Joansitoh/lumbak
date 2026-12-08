@@ -21,6 +21,7 @@
     {"id":"battery-dev","type":"battery","place":"bubble","opts":{}},
     {"id":"network-dev","type":"network","place":"bubble","opts":{}},
     {"id":"bluetooth-dev","type":"bluetooth","place":"bubble","opts":{}},
-    {"id":"notifications-dev","type":"notifications","place":"bubble","opts":{}}
+    {"id":"notifications-dev","type":"notifications","place":"bubble","opts":{}},
+    {"id":"peripherals-dev","type":"peripherals","place":"bubble","opts":{}}
   ]
 }

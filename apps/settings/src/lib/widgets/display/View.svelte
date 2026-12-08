@@ -1,7 +1,8 @@
 <script lang="ts">
   // Settings preview only (the dock draws the real one: apps/dock/src/widgets/display.rs): a sun
   // and the brightness; the hover preview shows an invented monitor with the controls the options
-  // turn on, laid out like the dock's popover. Nothing here touches the real monitors.
+  // turn on, laid out like the dock's popover, with Windows 11's flyout look (shared/fluent.css).
+  // Nothing here touches the real monitors.
   import { t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { DisplayOpts } from "./index";
@@ -123,7 +124,7 @@
 {#snippet hdrPart()}
   <div class="hdr">
     <span>HDR</span>
-    <button class="switch" class:on={m.hdr} role="switch" aria-checked={!!m.hdr} aria-label="HDR" onclick={() => (m.hdr = !m.hdr)}><i></i></button>
+    <button class="fl-switch" class:on={m.hdr} role="switch" aria-checked={!!m.hdr} aria-label="HDR" onclick={() => (m.hdr = !m.hdr)}></button>
   </div>
 {/snippet}
 
@@ -143,7 +144,7 @@
     <div class="panel" role="group" onpointerdown={(e) => e.stopPropagation()}>
       <section onwheel={h.wheel ? wheel(m, opts.wheelStep) : undefined}>
         <div class="head">
-          <i class="dot"></i>
+          <svg class="scr" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 3.5h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2z M12 17.5v3.5 M8 21h8" /></svg>
           <span>{t("display.sample")}</span>
           {#if h.power && m.power}
             <button class="power" title={t("display.power")} aria-label={t("display.power")}>
@@ -203,7 +204,8 @@
   .panel {
     display: grid;
   }
-  .panel button {
+  /* (Not the switch: fluent.css draws it. `:where` keeps this rule as weak as `.panel button`.) */
+  .panel button:where(:not(.fl-switch)) {
     border: 0;
     background: none;
     color: inherit;
@@ -215,20 +217,20 @@
     gap: 14px;
   }
 
+  /* A 12 px screen at x 0, the name at x 16 (display.slint kind 1). */
   .head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     height: 20px;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
   }
-  .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #3ddc84;
+  .scr {
+    width: 12px;
+    height: 12px;
+    color: var(--fl-text2);
+    stroke-width: 2.2;
   }
   .head span {
     flex: 1;
@@ -236,20 +238,22 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* A Windows button: a soft fill, a hairline border, 4 px corners. */
   .panel .power {
     display: grid;
     place-items: center;
+    box-sizing: border-box;
     width: 20px;
     height: 20px;
-    border-radius: 10px;
-    background: rgb(255 255 255 / 0.08);
-    opacity: 0.85;
+    border: 1px solid var(--fl-stroke);
+    border-radius: 4px;
+    background: var(--fl-fill);
+    color: var(--fl-text2);
     transition: background 0.12s;
   }
   .panel .power:hover {
-    opacity: 1;
-    color: #ff6b70;
-    background: rgb(255 107 112 / 0.2);
+    color: var(--fl-text);
+    background: var(--fl-fill-hover);
   }
   .power svg {
     width: 12px;
@@ -271,15 +275,15 @@
     width: 14px;
     height: 14px;
     margin: 0 8px 0 2px;
-    opacity: 0.7;
+    color: var(--fl-text2);
   }
   .lbl span {
     flex: 1;
-    opacity: 0.8;
+    color: var(--fl-text2);
   }
   .lbl b {
     font-size: 12.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .slider .fill {
@@ -290,13 +294,10 @@
     display: grid;
     align-items: center;
     height: 18px;
-    border-radius: 6px;
+    border-radius: 4px;
   }
   .panel .mute:hover {
-    background: rgb(255 255 255 / 0.11);
-  }
-  .slider.muted .mute {
-    color: #ff6b70;
+    background: var(--fl-fill-hover);
   }
   .slider.muted b {
     opacity: 0.4;
@@ -305,28 +306,32 @@
     display: grid;
     gap: 6px;
   }
+  /* Section titles: semibold white, as Windows'. */
   .cap {
     height: 16px;
     line-height: 16px;
     font-size: 12px;
-    opacity: 0.8;
+    font-weight: 600;
   }
   .hz {
     margin-top: -2px;
     font-size: 11px;
-    opacity: 0.4;
+    color: var(--fl-text3);
   }
+  /* Windows' segmented control: a recessed track with a hairline border, 4 px pills. */
   .seg {
     display: flex;
     flex-wrap: wrap;
-    padding: 3px;
-    border-radius: 9px;
-    background: rgb(0 0 0 / 0.3);
+    box-sizing: border-box;
+    padding: 2px;
+    border: 1px solid var(--fl-stroke);
+    border-radius: 6px;
+    background: var(--fl-fill-press);
   }
   .seg button {
     flex: 1 0 calc(20% - 0px);
     height: 24px;
-    border-radius: 7px;
+    border-radius: 4px;
     font-size: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -334,11 +339,12 @@
     transition: background 0.12s;
   }
   .seg button:hover {
-    background: rgb(255 255 255 / 0.11);
+    background: var(--fl-fill-hover);
   }
-  .seg button.on {
+  .panel .seg button.on {
     background: var(--accent, #4f9dff);
-    font-weight: 700;
+    color: var(--fl-on-accent);
+    font-weight: 600;
   }
   .hdr {
     display: flex;
@@ -348,30 +354,6 @@
     font-size: 12px;
   }
   .hdr span {
-    opacity: 0.8;
-  }
-  .panel .switch {
-    position: relative;
-    width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    background: rgb(255 255 255 / 0.18);
-    transition: background 0.15s;
-  }
-  .panel .switch.on {
-    background: var(--accent, #4f9dff);
-  }
-  .switch i {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #fff;
-    transition: left 0.15s ease-out;
-  }
-  .switch.on i {
-    left: 18px;
+    color: var(--fl-text2);
   }
 </style>

@@ -234,7 +234,7 @@ fn parse(opts: &Value) -> Opts {
 }
 
 // Popover layout (px, content box), the same blocks as the display widget's popover: a 20 px
-// header (dot, output device), then blocks 14 px apart: a slider is an 18 px label row (icon,
+// header (speaker, output device), then blocks 14 px apart: a slider is an 18 px label row (icon,
 // label, value) and a 16 px track; the outputs are a 16 px caption over a rounded container with
 // a 26 px row per device; the mic is a 22 px switch row; the apps come under a rule and a 16 px
 // caption, one slider block each (the app's icon in the label row), 10 px apart, `appsRows` to a

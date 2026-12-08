@@ -9,6 +9,7 @@
 // of the slot.
 import { Panel, Bar } from "panel.slint";
 import { AeroButton } from "aero.slint";
+import { Fl } from "fluent.slint";
 
 // Where the percentage goes on the inside battery, as fractions of its icon: sysicons.rs
 // `inside_text` (its left and width come per slot, `text-l` / `text-w`: wider with the bolt).
@@ -199,10 +200,11 @@ export component TrayPanel inherits Window {
         x: root.width - self.width;
         y: root.height - self.height + (win10 ? (1 - t) * 8px : 0px);
         opacity: t;
-        border-radius: win10 ? 0px : Panel.radius;
+        // lumbak's look: Windows 11's flyout (fluent.slint).
+        border-radius: win10 ? 0px : Fl.corner;
         background: Panel.bg;
         border-width: 1px;
-        border-color: win10 ? #ffffff14 : #ffffff1c;
+        border-color: win10 ? #ffffff14 : Fl.edge;
         for ic[i] in icons: Rectangle {
             x: pad + Math.mod(i, cols) * step;
             y: pad + Math.floor(i / cols) * step;
@@ -210,7 +212,7 @@ export component TrayPanel inherits Window {
             height: cell;
             border-radius: win10 || shape == 1 ? 0px : shape == 2 ? cell / 2 : 10px;
             opacity: ic.ghost ? 0.3 : 1;
-            background: i == hot && (win10 || shape != 3) ? #ffffff1f : transparent;
+            background: i == hot && (win10 || shape != 3) ? (win10 ? #ffffff1f : Fl.fill-hover) : transparent;
             pimg := Image {
                 source: ic.img;
                 width: min(glyph * ic.aspect, cell - 2px);
@@ -233,7 +235,7 @@ export component TrayPanel inherits Window {
             y: parent.height - 24px;
             width: parent.width - 24px;
             text: tip;
-            color: #ffffffb3;
+            color: Fl.text2;
             font-size: 11.5px;
             overflow: elide;
         }
@@ -324,15 +326,16 @@ export component TrayTip inherits Window {
     out property <length> need-w: txt.preferred-width + 24px;
     out property <length> need-h: txt.preferred-height + 18px;
     Rectangle {
-        border-radius: min(8px, Panel.radius);
+        // Windows 11's tooltip: the flyout's grey, small corners.
+        border-radius: min(Fl.radius, Panel.radius);
         background: Panel.bg;
         border-width: 1px;
-        border-color: #ffffff1c;
+        border-color: Fl.edge;
         txt := Text {
             x: 12px;
             y: 9px;
             text: text;
-            color: #ffffffd9;
+            color: Fl.text;
             font-size: 12px;
         }
     }

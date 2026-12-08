@@ -818,9 +818,11 @@ impl Media {
             Kind::Backdrop => {
                 let Some(c) = &self.cover else { return };
                 let big = resample::resize(c.tiny.as_bytes(), c.tiny.width(), c.tiny.height(), cv.w as u32, cv.h as u32);
+                // The frame's corner inside its border (fluent.slint `Fl.corner`).
+                let r = (crate::ui::panel_corner() - 1.0).max(0.0) * k;
                 for (j, p) in big.as_bytes().chunks_exact(4).enumerate() {
                     let (x, y) = ((j % cv.w) as i32, (j / cv.w) as i32);
-                    let cov = (0.5 - sd_rrect(x as f32 + 0.5, y as f32 + 0.5, w / 2.0, h / 2.0, w / 2.0, h / 2.0, 13.0 * k, 13.0 * k)).clamp(0.0, 1.0); // the frame's 14 px radius, inside its border
+                    let cov = (0.5 - sd_rrect(x as f32 + 0.5, y as f32 + 0.5, w / 2.0, h / 2.0, w / 2.0, h / 2.0, r, r)).clamp(0.0, 1.0);
                     cv.over(x, y, [p[0], p[1], p[2]], p[3] as f32 / 255.0 * cov);
                 }
             }

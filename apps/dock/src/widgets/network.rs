@@ -41,7 +41,6 @@ const POP_W: f32 = 252.0;
 const HEAD_H: f32 = 40.0;
 const ROW_H: f32 = 22.0;
 const BTN_H: f32 = 32.0;
-const LINK_H: f32 = 24.0;
 const GAP: f32 = 10.0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
@@ -327,7 +326,7 @@ impl Widget for NetW {
         let head_y = sec(h.status, HEAD_H);
         let rows_y = sec(!rows.is_empty(), rows.len() as f32 * ROW_H);
         let btn_y = sec(wifi_btn || list_btn, BTN_H);
-        let link_y = sec(h.link, LINK_H);
+        let link_y = sec(h.link, super::FOOT_H);
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
             return None;

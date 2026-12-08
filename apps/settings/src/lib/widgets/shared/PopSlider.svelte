@@ -1,14 +1,18 @@
 <script lang="ts">
-  // The slider inside a widget's panel, as the dock's PopSlider (ui/widgets/sound.slint): a 4 px
-  // track, the accent up to the centre of a 14 px white knob, in a 16 px row. Display only (the
-  // previews are static). `value` 0–1; `muted` dims it.
+  // The slider inside a widget's panel, as the dock's PopSlider (ui/widgets/sound.slint, Windows
+  // 11's FlSlider in ui/fluent.slint): a 4 px light grey track, the accent up to the knob's centre,
+  // the knob a 20 px dark ring with a 10 px accent dot, centred on a 14 px row (it overflows it by
+  // 3 px each way, as the dock's), its centre 7 px in from each end. Display only (the previews are
+  // static). `value` 0–1; `muted` greys it.
   let { value, muted = false }: { value: number; muted?: boolean } = $props();
 </script>
 
-<div class="track" class:muted style:--p={Math.max(0, Math.min(1, value || 0))}></div>
+<div class="track" class:muted style:--p={Math.max(0, Math.min(1, value || 0))}><i></i></div>
 
 <style>
   .track {
+    --c: var(--accent, #4f9dff);
+    --t: var(--fl-track, rgb(255 255 255 / 0.545));
     position: relative;
     height: 14px;
     margin: 1px 0;
@@ -18,19 +22,36 @@
     position: absolute;
     inset: 5px 0;
     border-radius: 2px;
-    background: linear-gradient(to right, var(--accent, #4f9dff) calc(7px + (100% - 14px) * var(--p)), rgb(255 255 255 / 0.1) 0);
+    background: linear-gradient(to right, var(--c) calc(7px + (100% - 14px) * var(--p)), var(--t) 0);
   }
-  .track::after {
+  /* Muted: the filled part grey, the empty track at half (the dock's). */
+  .muted {
+    --c: var(--fl-text3, rgb(255 255 255 / 0.545));
+    --t: rgb(255 255 255 / 0.27);
+  }
+  /* The knob: a dark ring (1 px light border) with the accent dot. */
+  i {
+    position: absolute;
+    top: -3px;
+    left: calc(7px + (100% - 14px) * var(--p) - 10px);
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 50%;
+    background: var(--fl-knob, #454545);
+  }
+  i::after {
     content: "";
     position: absolute;
-    top: 0;
-    left: calc((100% - 14px) * var(--p));
-    width: 14px;
-    height: 14px;
+    top: 4px;
+    left: 4px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--c);
   }
-  .muted {
-    opacity: 0.4;
+  .muted i::after {
+    background: var(--fl-text2, rgb(255 255 255 / 0.784));
   }
 </style>

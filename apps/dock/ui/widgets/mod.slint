@@ -1,6 +1,7 @@
 // Widgets: the views by kind (one line per type), the popover window and the text measurer.
 import { WData } from "card.slint";
 import { Panel } from "../panel.slint";
+import { Fl } from "../fluent.slint";
 import { ClockView, ClockPop } from "clock.slint";
 import { MediaView, MediaPop } from "media.slint";
 import { SoundPop } from "sound.slint";
@@ -15,6 +16,7 @@ import { BluetoothPop } from "bluetooth.slint";
 import { NotificationsPop } from "notifications.slint";
 // Windows' tray icons (sound, network, battery, bluetooth, notifications: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
 import { SysIconView } from "sysicon.slint";
+import { PeripheralsView, PeripheralsPop } from "peripherals.slint";
 // new-widget: imports end
 
 // One card's content, drawn inside the dock (x / width: its content box; height: the bar).
@@ -39,11 +41,13 @@ export component WidgetView inherits Rectangle {
     if d.kind == "network": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "bluetooth": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "notifications": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "peripherals": PeripheralsView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     // new-widget: views end
 }
 
-// A widget's popover (its own layered window, see widgets/mod.rs): the dark card of Pop.svelte
-// with the type's content inside (1 px border + 12 / 10 px padding around the content box).
+// A widget's popover (its own layered window, see widgets/mod.rs): Windows 11's flyout, as
+// Pop.svelte draws it (fluent.slint), with the type's content inside (1 px border + 12 / 10 px
+// padding around the content box: Fl.pad-x / pad-y).
 export component WidgetPop inherits Window {
     background: transparent;
     in property <WData> d;
@@ -54,10 +58,10 @@ export component WidgetPop inherits Window {
     Rectangle {
         opacity: shown ? 1 : 0;
         animate opacity { duration: 160ms; }
-        border-radius: Panel.radius;
+        border-radius: Fl.corner;
         background: Panel.bg;
         border-width: 1px;
-        border-color: #ffffff1a;
+        border-color: Fl.edge;
         if d.kind == "clock": ClockPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "media": MediaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "sound": SoundPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
@@ -70,6 +74,7 @@ export component WidgetPop inherits Window {
         if d.kind == "network": NetworkPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "bluetooth": BluetoothPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "notifications": NotificationsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "peripherals": PeripheralsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         // new-widget: pops end
     }
 }

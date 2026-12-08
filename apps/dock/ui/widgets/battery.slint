@@ -1,7 +1,8 @@
 // The battery icon's panel (src/lib/widgets/battery/View.svelte). The icon itself, on the bar, is
 // the tray's (sysicon.slint). Rust (widgets/battery.rs) reads the battery and lays the panel out;
-// this only draws. The panel's power mode buttons send `action("mode", 0..2)`, its link
-// `action("settings", 0)`.
+// this only draws, with Windows 11's flyout look (fluent.slint). The panel's power mode buttons
+// send `action("mode", 0..2)`, its footer's link `action("settings", 0)` (the footer is out of the
+// columns: under them, as wide as the panel).
 // look: the icon's colour (sysicons.rs `level`): 0 plain, 1 green, 2 amber, 3 red.
 // bolt: plugged in (charging or full: Windows draws the same bolt).
 //   pop:  s = [percentage, status, mode title, mode 0, mode 1, mode 2, programs title,
@@ -17,6 +18,7 @@
 //   column has two); the programs go on in another column after "programs to a column" (Cols).
 import { WData } from "card.slint";
 import { Cols } from "cols.slint";
+import { Fl, FlButton, FlFooter } from "../fluent.slint";
 
 // A battery: outlined body with the level in it, the cap, a bolt while plugged in.
 component Glyph inherits Rectangle {
@@ -108,7 +110,7 @@ export component BatteryPop inherits Rectangle {
             width: 40px;
             height: 20px;
             level: root.d.n[2];
-            ink: #ffffffe6;
+            ink: Fl.text;
             fill: root.lc;
             bolt: root.d.n[4] > 0.5;
         }
@@ -120,7 +122,7 @@ export component BatteryPop inherits Rectangle {
             text: root.d.s[0];
             font-size: 22px;
             font-weight: 600;
-            color: #ffffff;
+            color: Fl.text;
         }
         Text {
             x: 0px;
@@ -128,7 +130,7 @@ export component BatteryPop inherits Rectangle {
             width: root.status-w;
             text: root.d.s[1];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
             overflow: elide;
         }
     }
@@ -140,7 +142,7 @@ export component BatteryPop inherits Rectangle {
         width: root.bar-w;
         height: 6px;
         border-radius: 3px;
-        background: #ffffff1f;
+        background: Fl.fill-hover;
         Rectangle {
             x: 0px;
             width: parent.width * root.d.n[2];
@@ -163,7 +165,7 @@ export component BatteryPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[9 + i * 2];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
             overflow: elide;
         }
         Text {
@@ -175,7 +177,7 @@ export component BatteryPop inherits Rectangle {
             text: root.d.s[10 + i * 2];
             font-size: 12px;
             font-weight: 600;
-            color: #ffffff;
+            color: Fl.text;
             overflow: elide;
         }
     }
@@ -193,33 +195,20 @@ export component BatteryPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[2];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
         }
-        for k in 3: Rectangle {
+        // Windows' power modes as Quick settings' tiles: the one in use filled with the accent.
+        for k in 3: FlButton {
             x: k * (root.bw + 6px);
             y: 22px;
             width: root.bw;
             height: 30px;
-            border-radius: 8px;
-            background: root.mode == k ? root.accent : mta.has-hover ? #ffffff26 : #ffffff14;
-            animate background { duration: 150ms; }
-            Text {
-                width: parent.width - 8px;
-                x: 4px;
-                height: parent.height;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: root.d.s[3 + k];
-                font-size: 11px;
-                font-weight: root.mode == k ? 600 : 400;
-                color: #ffffff;
-                overflow: elide;
-            }
-            mta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    root.action("mode", k);
-                }
+            text: root.d.s[3 + k];
+            font-size: 11px;
+            on: root.mode == k;
+            accent: root.accent;
+            clicked => {
+                root.action("mode", k);
             }
         }
     }
@@ -238,7 +227,7 @@ export component BatteryPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[6];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
         }
         for i in root.slots: Rectangle {
             x: Cols.x(i, root.prows, root.pw);
@@ -263,7 +252,7 @@ export component BatteryPop inherits Rectangle {
                 width: 12px;
                 height: 12px;
                 border-radius: 3px;
-                background: #ffffff1f;
+                background: Fl.fill-hover;
             }
             if i < root.apps: Text {
                 x: 24px;
@@ -272,7 +261,7 @@ export component BatteryPop inherits Rectangle {
                 vertical-alignment: center;
                 text: root.d.s[root.apps-s + i * 2];
                 font-size: 12px;
-                color: #ffffff;
+                color: Fl.text;
                 overflow: elide;
             }
             if i >= root.apps && root.measuring: Rectangle {
@@ -281,7 +270,7 @@ export component BatteryPop inherits Rectangle {
                 width: (root.pw - 124px) * max(0.3, 0.72 - i * 0.07);
                 height: 6px;
                 border-radius: 3px;
-                background: #ffffff14;
+                background: Fl.fill;
             }
             if i == 0 && root.apps == 0 && !root.measuring: Text {
                 x: 24px;
@@ -290,7 +279,7 @@ export component BatteryPop inherits Rectangle {
                 vertical-alignment: center;
                 text: root.d.s[7];
                 font-size: 12px;
-                color: #ffffff80;
+                color: Fl.text3;
                 overflow: elide;
             }
             if i < root.apps || root.measuring: Rectangle {
@@ -299,7 +288,7 @@ export component BatteryPop inherits Rectangle {
                 width: 50px;
                 height: 4px;
                 border-radius: 2px;
-                background: #ffffff1f;
+                background: Fl.fill-hover;
                 Rectangle {
                     x: 0px;
                     width: i < root.apps ? parent.width * root.d.n[29 + i * 2] : 0px;
@@ -317,31 +306,21 @@ export component BatteryPop inherits Rectangle {
                 text: root.d.s[root.apps-s + i * 2 + 1];
                 font-size: 12px;
                 font-weight: 600;
-                color: #ffffff;
+                color: Fl.text;
             }
         }
     }
 
-    // Windows' battery settings.
-    if root.d.n[11] >= 0: Rectangle {
+    // Windows' battery settings, in the footer band (from 2 px above the link section:
+    // widgets::FOOT_H), as wide as the panel.
+    if root.d.n[11] >= 0: FlFooter {
         x: root.link-x;
-        y: root.d.n[11] * 1px;
+        y: root.d.n[11] * 1px - 2px;
         width: root.link-w;
-        height: 24px;
-
-        Text {
-            x: 0px;
-            height: 24px;
-            vertical-alignment: center;
-            text: root.d.s[8] + "  ›";
-            font-size: 12px;
-            color: lta.has-hover ? #ffffff : root.accent;
-        }
-        lta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.action("settings", 0);
-            }
+        height: root.height - self.y;
+        text: root.d.s[8];
+        clicked => {
+            root.action("settings", 0);
         }
     }
 }

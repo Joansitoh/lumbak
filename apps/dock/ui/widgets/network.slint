@@ -1,12 +1,14 @@
 // The network icon's panel (src/lib/widgets/network/View.svelte). The icon itself, on the bar,
 // is the tray's (sysicon.slint). Rust (widgets/network.rs) reads the connection and lays the panel
-// out; this only draws. The panel's buttons send `action("wifi", 0)` (Wi-Fi on / off) and
-// `action("networks", 0)` (Windows' Wi-Fi list), its link `action("settings", 0)`.
+// out; this only draws, with Windows 11's flyout look (fluent.slint). The panel's buttons send
+// `action("wifi", 0)` (Wi-Fi on / off) and `action("networks", 0)` (Windows' Wi-Fi list), its
+// footer's link `action("settings", 0)`.
 // kind: 0 not connected, 1 Wi-Fi, 2 cable. bars: the Wi-Fi's signal 0..4 (-1: unknown, drawn full).
 //   pop:  s = [title, status line, Wi-Fi button, networks button, link, then per row: label, value]
 //         n = [head y, kind, bars, rows y, rows, buttons y, Wi-Fi button (-1: none, 0 off, 1 on),
 //              networks button 0/1, link y]   (a y of -1: not shown)
 import { WData } from "card.slint";
+import { Fl, FlButton, FlFooter } from "../fluent.slint";
 
 // The Wi-Fi arcs (those past the signal dim; all dim and crossed out offline) or a cable's
 // screen, on a 24 x 24 grid like the Settings icon.
@@ -120,9 +122,9 @@ export component NetworkPop inherits Rectangle {
             height: 22px;
             vertical-alignment: center;
             text: root.d.s[0];
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 600;
-            color: #ffffff;
+            color: Fl.text;
             overflow: elide;
         }
         Text {
@@ -133,7 +135,7 @@ export component NetworkPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[1];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
             overflow: elide;
         }
     }
@@ -150,7 +152,7 @@ export component NetworkPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[5 + i * 2];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
             overflow: elide;
         }
         Text {
@@ -162,87 +164,51 @@ export component NetworkPop inherits Rectangle {
             text: root.d.s[6 + i * 2];
             font-size: 12px;
             font-weight: 600;
-            color: #ffffff;
+            color: Fl.text;
             overflow: elide;
         }
     }
 
-    // Wi-Fi on / off (the accent while on) and Windows' Wi-Fi list.
+    // Wi-Fi on / off (the accent while on, as Quick settings' tile) and Windows' Wi-Fi list.
     if root.d.n[5] >= 0: Rectangle {
         y: root.d.n[5] * 1px;
         width: root.width;
         height: 32px;
-        if root.wifi >= 0: Rectangle {
+        if root.wifi >= 0: FlButton {
             x: 0px;
+            y: 0px;
             width: root.bw;
             height: 32px;
-            border-radius: 8px;
-            background: root.wifi == 1 ? (wta.has-hover ? root.accent.brighter(0.15) : root.accent) : wta.has-hover ? #ffffff26 : #ffffff14;
-            animate background { duration: 150ms; }
-            Text {
-                x: 6px;
-                width: parent.width - 12px;
-                height: parent.height;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: root.d.s[2];
-                font-size: 12px;
-                font-weight: root.wifi == 1 ? 600 : 400;
-                color: #ffffff;
-                overflow: elide;
-            }
-            wta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    root.action("wifi", 0);
-                }
+            text: root.d.s[2];
+            on: root.wifi == 1;
+            accent: root.accent;
+            clicked => {
+                root.action("wifi", 0);
             }
         }
-        if root.list: Rectangle {
+        if root.list: FlButton {
             x: root.wifi >= 0 ? root.bw + 8px : 0px;
+            y: 0px;
             width: root.bw;
             height: 32px;
-            border-radius: 8px;
-            background: nta.has-hover ? #ffffff26 : #ffffff14;
-            animate background { duration: 150ms; }
-            Text {
-                x: 6px;
-                width: parent.width - 12px;
-                height: parent.height;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: root.d.s[3] + "  ›";
-                font-size: 12px;
-                color: #ffffff;
-                overflow: elide;
-            }
-            nta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    root.action("networks", 0);
-                }
+            text: root.d.s[3];
+            chevron: true;
+            accent: root.accent;
+            clicked => {
+                root.action("networks", 0);
             }
         }
     }
 
-    // Windows' network settings.
-    if root.d.n[8] >= 0: Rectangle {
-        y: root.d.n[8] * 1px;
+    // Windows' network settings, in the footer band (from 2 px above the link section: widgets::FOOT_H).
+    if root.d.n[8] >= 0: FlFooter {
+        x: 0px;
+        y: root.d.n[8] * 1px - 2px;
         width: root.width;
-        height: 24px;
-        Text {
-            x: 0px;
-            height: 24px;
-            vertical-alignment: center;
-            text: root.d.s[4] + "  ›";
-            font-size: 12px;
-            color: sta.has-hover ? #ffffff : root.accent;
-        }
-        sta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.action("settings", 0);
-            }
+        height: root.height - self.y;
+        text: root.d.s[4];
+        clicked => {
+            root.action("settings", 0);
         }
     }
 }

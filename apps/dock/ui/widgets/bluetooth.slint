@@ -1,7 +1,7 @@
 // The Bluetooth icon's panel (src/lib/widgets/bluetooth/View.svelte). The icon itself, on the bar,
 // is the tray's (sysicon.slint). Rust (widgets/bluetooth.rs) reads the radio and the devices and
 // lays the panel out; this only draws. Its switch sends `action("radio", 0)` (Bluetooth on / off),
-// its link `action("settings", 0)`.
+// its footer's link `action("settings", 0)`. Windows 11's flyout look (fluent.slint).
 // glyph: 0 off (dim, crossed out), 1 on, 2 a device connected (a dot at each side).
 // kind: 0 other, 1 audio, 2 keyboard, 3 mouse, 4 gamepad, 5 phone, 6 computer.
 //   pop:  s = [title, status line, link, then per row: name, right-hand text (battery, "Paired")]
@@ -13,6 +13,7 @@
 //   as wide as the panel.
 import { WData } from "card.slint";
 import { Cols } from "cols.slint";
+import { Fl, FlFooter, FlSwitch } from "../fluent.slint";
 
 // Windows' Bluetooth rune on a 24 x 24 grid, like the Settings icon.
 component BtGlyph inherits Rectangle {
@@ -167,7 +168,7 @@ export component BluetoothPop inherits Rectangle {
             width: 30px;
             height: 30px;
             st: root.d.n[1];
-            ink: #ffffff;
+            ink: Fl.text;
         }
         Text {
             x: 42px;
@@ -176,9 +177,9 @@ export component BluetoothPop inherits Rectangle {
             height: 22px;
             vertical-alignment: center;
             text: root.d.s[0];
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 600;
-            color: #ffffff;
+            color: Fl.text;
             overflow: elide;
         }
         Text {
@@ -189,36 +190,17 @@ export component BluetoothPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[1];
             font-size: 12px;
-            color: #ffffffb8;
+            color: Fl.text2;
             overflow: elide;
         }
         // A Windows 11 toggle switch: the accent while on.
-        Rectangle {
+        FlSwitch {
             x: root.width - 40px;
             y: 10px;
-            width: 40px;
-            height: 20px;
-            border-radius: 10px;
-            opacity: root.sw-on < 0 ? 0.4 : 1;
-            background: root.sw-on == 1 ? (swa.has-hover ? root.accent.brighter(0.15) : root.accent) : swa.has-hover ? #ffffff14 : transparent;
-            border-width: root.sw-on == 1 ? 0px : 1px;
-            border-color: #ffffffb8;
-            animate background { duration: 150ms; }
-            Rectangle {
-                x: root.sw-on == 1 ? parent.width - 16px : 4px;
-                y: 4px;
-                width: 12px;
-                height: 12px;
-                border-radius: 6px;
-                background: root.sw-on == 1 ? #000000d9 : #ffffffd9;
-                animate x { duration: 150ms; easing: ease-out; }
-            }
-            swa := TouchArea {
-                mouse-cursor: pointer;
-                enabled: root.sw-on >= 0;
-                clicked => {
-                    root.action("radio", 0);
-                }
+            state: root.sw-on;
+            accent: root.accent;
+            toggled => {
+                root.action("radio", 0);
             }
         }
     }
@@ -236,7 +218,7 @@ export component BluetoothPop inherits Rectangle {
             width: 16px;
             height: 16px;
             kind: root.d.n[8 + i * 2];
-            ink: row.st == 1 ? #ffffff : #ffffff8c;
+            ink: row.st == 1 ? Fl.text : Fl.text3;
         }
         Text {
             x: row.st >= 0 ? 28px : 0px;
@@ -245,7 +227,7 @@ export component BluetoothPop inherits Rectangle {
             vertical-alignment: center;
             text: root.d.s[3 + i * 2];
             font-size: 12px;
-            color: row.st == 1 ? #ffffff : #ffffffb8;
+            color: row.st == 1 ? Fl.text : Fl.text2;
             overflow: elide;
         }
         Text {
@@ -257,29 +239,20 @@ export component BluetoothPop inherits Rectangle {
             text: root.d.s[4 + i * 2];
             font-size: 12px;
             font-weight: row.st == 1 ? 600 : 400;
-            color: row.st == 1 ? #ffffff : #ffffffb8;
+            color: row.st == 1 ? Fl.text : Fl.text2;
             overflow: elide;
         }
     }
 
-    // Windows' Bluetooth settings.
-    if root.d.n[5] >= 0: Rectangle {
-        y: root.d.n[5] * 1px;
+    // Windows' Bluetooth settings, in the footer band (from 2 px above the link section: widgets::FOOT_H).
+    if root.d.n[5] >= 0: FlFooter {
+        x: 0px;
+        y: root.d.n[5] * 1px - 2px;
         width: root.width;
-        height: 24px;
-        Text {
-            x: 0px;
-            height: 24px;
-            vertical-alignment: center;
-            text: root.d.s[2] + "  ›";
-            font-size: 12px;
-            color: sta.has-hover ? #ffffff : root.accent;
-        }
-        sta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.action("settings", 0);
-            }
+        height: root.height - self.y;
+        text: root.d.s[2];
+        clicked => {
+            root.action("settings", 0);
         }
     }
 }

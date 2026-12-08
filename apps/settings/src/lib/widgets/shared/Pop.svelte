@@ -10,6 +10,8 @@
   // A panel wider than the room the page gives it (one that grew columns) is shown smaller, whole,
   // never cut off nor with a scrollbar; what's inside it is never clipped either.
   import type { Snippet } from "svelte";
+  // Windows 11's flyout look (the dock's fluent.slint): tokens and the shared `fl-` classes.
+  import "./fluent.css";
 
   let {
     width = 240,
@@ -56,11 +58,12 @@
     /* `width` is the content's: the padding and border go outside it. */
     flex: none;
     box-sizing: content-box;
+    /* Windows 11's dark flyout (the dock's WidgetPop). */
     padding: 10px 12px;
-    border-radius: 14px;
-    background: rgb(24 26 34 / 0.97);
-    border: 1px solid rgb(255 255 255 / 0.1);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+    border-radius: 8px;
+    background: rgb(43 43 43 / 0.97);
+    border: 1px solid var(--fl-edge);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
     color: #fff;
     color-scheme: dark;
     font-size: 12px;

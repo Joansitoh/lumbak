@@ -212,9 +212,10 @@
   .hours {
     display: grid;
     gap: 6px 0;
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid rgb(255 255 255 / 0.08);
+    /* Under a rule as wide as the panel (weather.slint's FlRule, 9 px above the hours). */
+    margin: 10px -12px 0;
+    padding: 8px 12px 0;
+    border-top: 1px solid var(--fl-line);
   }
   .h {
     display: flex;
@@ -237,12 +238,16 @@
     width: 20px;
     height: 20px;
   }
+  /* Windows 11's secondary / tertiary text (shared/fluent.css). */
   .dim {
-    opacity: 0.6;
+    color: var(--fl-text2);
+  }
+  .dim.upd {
+    color: var(--fl-text3);
   }
   .error {
     font-size: 11px;
-    color: #ffb4b4;
+    color: #ff99a4; /* Windows' critical text (dark theme) */
     overflow-wrap: anywhere;
   }
 </style>

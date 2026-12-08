@@ -158,7 +158,7 @@ fn parse(opts: &Value) -> Opts {
 }
 
 // Popover geometry (px, content box): one monitor at a time; with several, tabs on top (a
-// segmented control like the pickers below, the power button at its end). A 20 px header (status dot, name, power), then blocks 14 px apart: a slider is an 18 px
+// segmented control like the pickers below, the power button at its end). A 20 px header (screen glyph, name, power), then blocks 14 px apart: a slider is an 18 px
 // label row (icon, label, value) and a 16 px track; a segmented control is a 16 px caption and a
 // rounded container with 24 px pills (up to 5 a row); HDR is a 22 px row with the switch at the end.
 const POP_W: f32 = 260.0;
@@ -351,7 +351,7 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
             blocks.push((l.items.len(), y));
             let si = l.text("HDR".into());
             l.add(Kind::Caption, i, 0.0, y, POP_W, SW_ROW, si, Act::None);
-            // Drawn 36 × 20 at the row's end; the whole row is the click target.
+            // Drawn 40 × 20 (Windows' toggle switch) at the row's end; the whole row is the click target.
             l.add(Kind::Switch, i, 0.0, y, POP_W, SW_ROW, 0, Act::Toggle(Ctl::Hdr)).flag = on;
             y += SW_ROW + GAP;
         }

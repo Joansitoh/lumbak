@@ -46,7 +46,7 @@
         <b>{opts.titles ? m.title : t("agenda.sample.meeting")}</b>
         {#if opts.hover.location && m.where}<small>{m.where}</small>{/if}
       </span>
-      {#if m.join}<span class="join">{t("agenda.join")}</span>{/if}
+      {#if m.join}<span class="join fl-btn on">{t("agenda.join")}</span>{/if}
     </div>
   {/each}
 {/snippet}
@@ -128,16 +128,27 @@
     padding: 4px 2px 6px;
     font-size: 11px;
     font-weight: 700;
-    color: rgb(255 255 255 / 0.55);
+    color: var(--fl-text2);
   }
+  /* A meeting: its day's line at the left (agenda.slint), 4 px corners (Windows 11's list rows). */
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
     height: 46px;
     padding-left: 10px;
-    border-left: 3px solid rgb(255 255 255 / 0.35);
-    border-radius: 2px;
+    border-radius: 4px;
+  }
+  .row::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    bottom: 7px;
+    left: 0;
+    width: 3px;
+    border-radius: 1.5px;
+    background: var(--fl-text3);
   }
   .row.past {
     opacity: 0.5;
@@ -160,13 +171,14 @@
     white-space: nowrap;
   }
   small {
-    color: rgb(255 255 255 / 0.5);
+    color: var(--fl-text3);
     font-size: 11px;
   }
+  /* Windows' accent button (agenda.slint's FlButton: 54 x 26, 6 px from the right). */
   .join {
-    padding: 4px 12px;
-    border-radius: 13px;
-    background: var(--accent, #4f9dff);
-    font-weight: 600;
+    flex: none;
+    width: 54px;
+    height: 26px;
+    margin-right: 6px;
   }
 </style>

@@ -1,13 +1,14 @@
 // Display (src/lib/widgets/display/View.svelte): a sun and the brightness; the popover has one
 // section per monitor, laid out by Rust (widgets/display.rs) as a list of items. Rust owns the
-// state, the hit-testing and every action; this only draws.
+// state, the hit-testing and every action; this only draws, with Windows 11's flyout look
+// (fluent.slint; no TouchAreas: Rust hit-tests, `hovered item` lights what's under the pointer).
 //   card: s = [percentage text]
 //         n = [icon px, font px, hovered (0/1), number x (-1 none), brightness 0..1 (-1 unknown)]
 //   pop:  s = [texts the items point at]
 //         n = [items, hovered item + 1 (0 none), number column w,
 //              then per item: kind, x, y, w, h, value, flag, text index]
-//         kinds: 1 monitor name (green dot + bold name), 2 slider track (value 0..1, flag muted),
-//                3 caption, 4 pill (flag current), 5 switch (flag on; drawn 36 × 20 at the row's
+//         kinds: 1 monitor name (a screen + semibold name), 2 slider track (value 0..1, flag muted),
+//                3 caption, 4 pill (flag current), 5 switch (flag on; drawn 40 × 20 at the row's
 //                end), 6 rule, 7 note, 8 power button, 9 hover spot under a slider's icon (the
 //                speaker's mute), 10 rounded container behind the pills, 11 slider label (text
 //                index = icon (0 sun, 1 contrast, 2 speaker) * 1024 + text; value + flag muted)
@@ -15,6 +16,8 @@
 //         drawn at its own x, y, w, h, never at the panel's edges.
 import { WData } from "card.slint";
 import { Speaker, PopSlider } from "sound.slint";
+import { Panel } from "../panel.slint";
+import { Fl, FlRule } from "../fluent.slint";
 
 component Sun inherits Rectangle {
     in property <length> size: 16px;
@@ -116,13 +119,20 @@ export component DisplayPop inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
-        if k == 1: Rectangle {
+        // A small screen on its stand (Windows' display glyph).
+        if k == 1: Path {
             x: ix;
-            y: iy + (ih - 8px) / 2;
-            width: 8px;
-            height: 8px;
-            border-radius: 4px;
-            background: #3ddc84;
+            y: iy + (ih - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: transparent;
+            stroke: Fl.text2;
+            stroke-width: 2.2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            commands: "M4.5 3.5h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2z M12 17.5v3.5 M8 21h8";
         }
         if k == 1: Text {
             x: ix + 16px;
@@ -131,8 +141,8 @@ export component DisplayPop inherits Rectangle {
             height: ih;
             text: d.s[si];
             font-size: 13px;
-            font-weight: 700;
-            color: #ffffff;
+            font-weight: 600;
+            color: Fl.text;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -140,19 +150,19 @@ export component DisplayPop inherits Rectangle {
             x: ix + 2px;
             y: iy + (ih - 14px) / 2;
             size: 14px;
-            c: #ffffffb3;
+            c: Fl.text2;
         }
         if k == 11 && icon == 1: Contrast {
             x: ix + 2px;
             y: iy + (ih - 14px) / 2;
             size: 14px;
-            c: #ffffffb3;
+            c: Fl.text2;
         }
         if k == 11 && icon == 2: Speaker {
             x: ix + 2px;
             y: iy + (ih - 14px) / 2;
             size: 14px;
-            c: flag ? #ff6b70 : #ffffffb3;
+            c: Fl.text2;
             waves: flag ? 0 : 1;
             cross: flag;
         }
@@ -163,7 +173,7 @@ export component DisplayPop inherits Rectangle {
             height: ih;
             text: d.s[ti];
             font-size: 12px;
-            color: #ffffffcc;
+            color: Fl.text2;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -174,8 +184,8 @@ export component DisplayPop inherits Rectangle {
             height: ih;
             text: Math.round(val * 100);
             font-size: 12.5px;
-            font-weight: 700;
-            color: #ffffff;
+            font-weight: 600;
+            color: Fl.text;
             opacity: flag ? 0.4 : 1;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -186,6 +196,7 @@ export component DisplayPop inherits Rectangle {
             width: iw;
             value: val;
             muted: flag;
+            hot: lit;
             accent: root.accent;
         }
         if k == 3: Text {
@@ -195,7 +206,8 @@ export component DisplayPop inherits Rectangle {
             height: ih;
             text: d.s[si];
             font-size: 12px;
-            color: #ffffffcc;
+            font-weight: 600;
+            color: Fl.text;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -204,16 +216,19 @@ export component DisplayPop inherits Rectangle {
             y: iy;
             width: iw;
             height: ih;
-            border-radius: 9px;
-            background: #0000004d;
+            // Windows' segmented control: a recessed track with a hairline border.
+            border-radius: Fl.radius + 2px;
+            background: Fl.fill-press;
+            border-width: 1px;
+            border-color: Fl.stroke;
         }
         if k == 4: Rectangle {
             x: ix;
             y: iy;
             width: iw;
             height: ih;
-            border-radius: 7px;
-            background: flag ? accent : lit ? #ffffff1c : transparent;
+            border-radius: Fl.radius;
+            background: flag ? (lit ? accent.brighter(0.08) : accent) : lit ? Fl.fill-hover : transparent;
             animate background { duration: 120ms; }
             Text {
                 x: 2px;
@@ -222,37 +237,40 @@ export component DisplayPop inherits Rectangle {
                 height: parent.height;
                 text: d.s[si];
                 font-size: 12px;
-                font-weight: flag ? 700 : 400;
-                color: #ffffff;
+                font-weight: flag ? 600 : 400;
+                color: flag ? Panel.on-accent : Fl.text;
                 overflow: elide;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
         }
+        // Windows' toggle switch (fluent.slint `FlSwitch`'s look, drawn here: Rust takes the clicks).
         if k == 5: Rectangle {
-            x: ix + iw - 36px;
+            x: ix + iw - 40px;
             y: iy + (ih - 20px) / 2;
-            width: 36px;
+            width: 40px;
             height: 20px;
             border-radius: 10px;
-            background: flag ? accent : lit ? #ffffff40 : #ffffff2e;
+            background: flag ? (lit ? accent.brighter(0.08) : accent) : lit ? Fl.fill-hover : Fl.fill-press;
+            border-width: flag ? 0px : 1px;
+            border-color: Fl.text2;
             animate background { duration: 150ms; }
             Rectangle {
-                x: flag ? 18px : 2px;
-                y: 2px;
-                width: 16px;
-                height: 16px;
-                border-radius: 8px;
-                background: #ffffff;
-                animate x { duration: 150ms; easing: ease-out; }
+                property <length> kk: lit ? 14px : 12px;
+                x: (flag ? parent.width - 10px : 10px) - self.kk / 2;
+                y: (parent.height - self.kk) / 2;
+                width: self.kk;
+                height: self.kk;
+                border-radius: self.kk / 2;
+                background: flag ? Panel.on-accent : Fl.text2;
+                animate x, y, width, height { duration: 150ms; easing: ease-out; }
             }
         }
-        if k == 6: Rectangle {
+        // A rule as wide as the panel (past the padding), as Windows' between sections.
+        if k == 6: FlRule {
             x: 0;
             y: iy;
             width: root.width;
-            height: 1px;
-            background: #ffffff14;
         }
         if k == 7: Text {
             x: ix;
@@ -261,7 +279,7 @@ export component DisplayPop inherits Rectangle {
             height: ih;
             text: d.s[si];
             font-size: 11px;
-            color: #ffffff66;
+            color: Fl.text3;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -270,8 +288,11 @@ export component DisplayPop inherits Rectangle {
             y: iy;
             width: iw;
             height: ih;
-            border-radius: 10px;
-            background: lit ? #ff6b7033 : #ffffff14;
+            // A Windows button: a soft fill, a hairline border, 4 px corners.
+            border-radius: Fl.radius;
+            background: lit ? Fl.fill-hover : Fl.fill;
+            border-width: 1px;
+            border-color: Fl.stroke;
             animate background { duration: 120ms; }
             Path {
                 x: 4px;
@@ -280,7 +301,7 @@ export component DisplayPop inherits Rectangle {
                 height: 12px;
                 viewbox-width: 24;
                 viewbox-height: 24;
-                stroke: lit ? #ff6b70 : #ffffffb3;
+                stroke: lit ? Fl.text : Fl.text2;
                 stroke-width: 2.2px;
                 stroke-line-cap: round;
                 commands: "M12 3.5v8 M7 6.4a7.5 7.5 0 1 0 10 0";
@@ -291,8 +312,8 @@ export component DisplayPop inherits Rectangle {
             y: iy;
             width: iw;
             height: ih;
-            border-radius: 6px;
-            background: lit ? #ffffff1c : transparent;
+            border-radius: Fl.radius;
+            background: lit ? Fl.fill-hover : transparent;
         }
     }
 }

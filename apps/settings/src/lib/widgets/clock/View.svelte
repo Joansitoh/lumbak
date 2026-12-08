@@ -179,7 +179,7 @@
     {#if dateLine}<div class="dl">{dateLine}</div>{/if}
     {#if hv.time}<div class="tl">{hTime(now)}</div>{/if}
     {#if hv.calendar}
-      <div class="cal" class:wk={hv.weekNumbers}>
+      <div class="cal" class:wk={hv.weekNumbers} class:ruled={!!dateLine || hv.time}>
         {#if hv.title}<div class="ct">{cal.title}</div>{/if}
         <div class="grid">
           {#if hv.weekNumbers}<span></span>{/if}
@@ -189,14 +189,14 @@
             {@const d = c - cal.lead + 1}
             {#if d >= 1 && d <= cal.days}
               {@const tod = hv.highlightToday && d === now.getDate()}
-              <span class="day" class:tod class:we={hv.dimWeekends && !tod && cal.we.includes(c % 7)} style:background={tod ? hv.todayColor || "var(--accent, #4f9dff)" : undefined}>{d}</span>
+              <span class="day" class:tod class:acc={tod && !hv.todayColor} class:we={hv.dimWeekends && !tod && cal.we.includes(c % 7)} style:background={tod ? hv.todayColor || "var(--accent, #4f9dff)" : undefined}>{d}</span>
             {:else}<span></span>{/if}
           {/each}
         </div>
       </div>
     {/if}
     {#if zones.length}
-      <div class="zones">
+      <div class="zones" class:ruled={!!dateLine || hv.time || hv.calendar}>
         {#each zones as z}<div class="z"><span class="zl">{z.label}</span><span class="zt">{z.time}</span></div>{/each}
       </div>
     {/if}
@@ -264,12 +264,26 @@
     border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     align-items: flex-start;
   }
-  /* Popover: sections stacked 10 px apart, everything scaled by --pk. */
+  /* Popover (Windows 11's calendar flyout, shared/fluent.css): sections stacked 10 px apart,
+     everything scaled by --pk; the calendar and the zones under a rule when something is above
+     them (clock.slint's FlRule, 5 px above the section). */
   .pp {
     display: flex;
     flex-direction: column;
     gap: calc(10px * var(--pk));
     font-variant-numeric: tabular-nums;
+  }
+  .ruled {
+    position: relative;
+  }
+  .ruled::before {
+    content: "";
+    position: absolute;
+    top: calc(-5px * var(--pk));
+    right: -12px;
+    left: -12px;
+    height: 1px;
+    background: var(--fl-line);
   }
   .dl {
     font-size: calc(13px * var(--pk));
@@ -302,19 +316,26 @@
     border-radius: calc(6px * var(--pk));
   }
   .hd {
-    color: rgb(255 255 255 / 0.45);
+    color: var(--fl-text2);
   }
   .wn {
     justify-self: end;
     padding-right: calc(4px * var(--pk));
     font-size: calc(10px * var(--pk)) !important;
-    color: rgb(255 255 255 / 0.35);
+    color: var(--fl-text3);
   }
   .we {
     opacity: 0.55;
   }
+  /* Today: a circle as tall as the row, centred in its cell. */
   .tod {
+    justify-self: center;
+    width: calc(20px * var(--pk));
+    border-radius: 50% !important;
     font-weight: 600;
+  }
+  .tod.acc {
+    color: var(--fl-on-accent);
   }
   .z {
     display: flex;
@@ -325,7 +346,7 @@
   }
   .zl {
     font-size: calc(12px * var(--pk));
-    color: rgb(255 255 255 / 0.7);
+    color: var(--fl-text2);
   }
   .zt {
     font-size: calc(13px * var(--pk));
@@ -333,25 +354,26 @@
   }
   .info {
     font-size: calc(11px * var(--pk));
-    color: rgb(255 255 255 / 0.6);
+    color: var(--fl-text2);
   }
   .prog {
     display: flex;
     align-items: center;
     gap: calc(8px * var(--pk));
     font-size: calc(11px * var(--pk));
-    color: rgb(255 255 255 / 0.7);
+    color: var(--fl-text2);
   }
+  /* Windows' progress bar: a 1 px track, the accent part 3 px. */
   .bar {
+    position: relative;
     flex: 1;
-    height: calc(4px * var(--pk));
-    border-radius: calc(2px * var(--pk));
-    background: rgb(255 255 255 / 0.15);
-    overflow: hidden;
+    height: calc(3px * var(--pk));
+    background: linear-gradient(var(--fl-track), var(--fl-track)) center / 100% 1px no-repeat;
   }
   .bar > span {
     display: block;
     height: 100%;
+    border-radius: calc(1.5px * var(--pk));
     background: var(--accent, #4f9dff);
   }
   .blink {

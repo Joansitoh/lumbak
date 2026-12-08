@@ -1,6 +1,6 @@
 // The clock widget (src/lib/widgets/clock/View.svelte): time and/or date, an optional second zone after a
-// divider; a configurable popover. Rust (widgets/clock.rs) formats and measures everything; this
-// only draws.
+// divider; a configurable popover (Windows 11's calendar flyout: fluent.slint). Rust
+// (widgets/clock.rs) formats and measures everything; this only draws.
 //   card: s = [time as drawn, date, zone label, zone time]
 //         n = [show (0 time, 1 both, 2 date), main column w, second column w (0: none), time px,
 //              date px, layout (0 date below, 1 date above, 2 one line), align (0 right, 1 left,
@@ -13,7 +13,8 @@
 //              zones shown, day progress 0..1, title shown (0/1)]
 import { WData } from "card.slint";
 import { AeroButton } from "../aero.slint";
-import { Bar } from "../panel.slint";
+import { Bar, Panel } from "../panel.slint";
+import { Fl, FlRule } from "../fluent.slint";
 
 export component ClockView inherits Rectangle {
     in property <WData> d;
@@ -141,7 +142,7 @@ export component ClockPop inherits Rectangle {
         width: root.width;
         height: 18px * d.n[0];
         text: d.s[8];
-        color: #ffffff;
+        color: Fl.text;
         font-size: 13px * d.n[0];
         font-weight: 600;
         vertical-alignment: center;
@@ -151,18 +152,24 @@ export component ClockPop inherits Rectangle {
         width: root.width;
         height: 28px * d.n[0];
         text: d.s[9];
-        color: #ffffff;
+        color: Fl.text;
         font-size: 22px * d.n[0];
         font-weight: 600;
         vertical-alignment: center;
     }
-    // Calendar.
+    // Calendar, under a rule when something is above it (Windows' calendar flyout: the date, a
+    // rule, the month).
+    if d.n[3] > 0: FlRule {
+        x: 0;
+        y: d.n[3] * 1px - 5px * d.n[0];
+        width: root.width;
+    }
     if d.n[3] >= 0 && d.n[17] > 0: Text {
         y: d.n[3] * 1px;
         width: root.width;
         height: 16px * d.n[0];
         text: d.s[0];
-        color: #ffffff;
+        color: Fl.text;
         font-size: 12px * d.n[0];
         font-weight: 600;
         vertical-alignment: center;
@@ -174,7 +181,7 @@ export component ClockPop inherits Rectangle {
             width: cw;
             height: 20px * d.n[0];
             text: d.s[i + 1];
-            color: #ffffff73;
+            color: Fl.text2;
             opacity: (i == wend1 || i == wend2) ? 0.55 : 1;
             font-size: 11px * d.n[0];
             horizontal-alignment: center;
@@ -186,7 +193,7 @@ export component ClockPop inherits Rectangle {
             width: wkw - 4px * d.n[0];
             height: 20px * d.n[0];
             text: d.s[12 + r];
-            color: #ffffff59;
+            color: Fl.text3;
             font-size: 10px * d.n[0];
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -197,11 +204,22 @@ export component ClockPop inherits Rectangle {
             y: cy + (Math.floor(c / 7) + 1) * 21px * d.n[0];
             width: cw;
             height: 20px * d.n[0];
-            border-radius: 6px * d.n[0];
-            background: i + 1 == today ? today-bg : transparent;
+            // Today: a circle of the accent (or the picked colour), as Windows' calendar.
+            if i + 1 == today: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 0;
+                width: parent.height;
+                height: parent.height;
+                border-radius: self.height / 2;
+                background: today-bg;
+            }
             Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
                 text: i + 1;
-                color: #ffffff;
+                color: i + 1 == today && tc < 0 ? Panel.on-accent : Fl.text;
                 opacity: (Math.mod(c, 7) == wend1 || Math.mod(c, 7) == wend2) && i + 1 != today ? 0.55 : 1;
                 font-size: 11px * d.n[0];
                 font-weight: i + 1 == today ? 600 : 400;
@@ -210,21 +228,26 @@ export component ClockPop inherits Rectangle {
             }
         }
     }
-    // Extra zones: label left, time right.
+    // Extra zones: label left, time right; a rule above them when something is above.
+    if d.n[15] > 0 && d.n[4] > 0: FlRule {
+        x: 0;
+        y: d.n[4] * 1px - 5px * d.n[0];
+        width: root.width;
+    }
     for i in d.n[15]: Rectangle {
         y: d.n[4] * 1px + i * 21px * d.n[0];
         height: 20px * d.n[0];
         Text {
             width: root.width;
             text: d.s[18 + i * 2];
-            color: #ffffffb3;
+            color: Fl.text2;
             font-size: 12px * d.n[0];
             vertical-alignment: center;
         }
         Text {
             width: root.width;
             text: d.s[19 + i * 2];
-            color: #ffffff;
+            color: Fl.text;
             font-size: 13px * d.n[0];
             font-weight: 600;
             horizontal-alignment: right;
@@ -236,30 +259,33 @@ export component ClockPop inherits Rectangle {
         width: root.width;
         height: 14px * d.n[0];
         text: d.s[10];
-        color: #ffffff99;
+        color: Fl.text2;
         font-size: 11px * d.n[0];
         vertical-alignment: center;
     }
-    // Day progress: a bar and the percentage.
+    // Day progress: Windows' progress bar (a 1 px track, the accent part 3 px) and the percentage.
     if d.n[6] >= 0: Rectangle {
         y: d.n[6] * 1px;
         height: 14px * d.n[0];
         Rectangle {
-            y: (parent.height - 4px * d.n[0]) / 2;
+            x: 0;
+            y: (parent.height - 1px) / 2;
             width: root.width - 40px * d.n[0];
-            height: 4px * d.n[0];
-            border-radius: 2px * d.n[0];
-            background: #ffffff26;
-            Rectangle {
-                width: parent.width * d.n[16];
-                border-radius: parent.border-radius;
-                background: accent;
-            }
+            height: 1px;
+            background: Fl.track;
+        }
+        Rectangle {
+            x: 0;
+            y: (parent.height - 3px * d.n[0]) / 2;
+            width: (root.width - 40px * d.n[0]) * d.n[16];
+            height: 3px * d.n[0];
+            border-radius: 1.5px * d.n[0];
+            background: accent;
         }
         Text {
             width: root.width;
             text: d.s[11];
-            color: #ffffffb3;
+            color: Fl.text2;
             font-size: 11px * d.n[0];
             horizontal-alignment: right;
             vertical-alignment: center;

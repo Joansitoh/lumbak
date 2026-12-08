@@ -18,6 +18,7 @@
 //              line (else it wraps), 24 times on, 25 cover box on, 26 x, 27 y, 28 size, 29 radius,
 //              30 inner padding (all x / y here are inside it), 31 free]; sprites from 32
 import { WData } from "card.slint";
+import { Fl } from "../fluent.slint";
 
 component Spr inherits Image {
     in property <WData> d;
@@ -135,6 +136,8 @@ export component MediaView inherits Rectangle {
     }
 }
 
+// The panel, with Windows 11's flyout look (fluent.slint): its media controls' greys, the timeline
+// as Windows' progress bar (a 1 px track line, the elapsed part a 3 px accent bar).
 export component MediaPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
@@ -145,7 +148,7 @@ export component MediaPop inherits Rectangle {
         width: parent.width;
         height: 15px;
         text: d.s[5];
-        color: #ffffff8c;
+        color: Fl.text3;
         font-size: 11px;
         vertical-alignment: center;
     }
@@ -156,9 +159,9 @@ export component MediaPop inherits Rectangle {
             width: d.n[28] * 1px;
             height: d.n[28] * 1px;
             border-radius: d.n[29] * 1px;
-            background: #ffffff1f;
+            background: Fl.fill-hover;
         }
-        for k in Math.round(d.n[0]): Spr { d: d; base: 32 + k * 13; fg: #ffffff; accent: accent; }
+        for k in Math.round(d.n[0]): Spr { d: d; base: 32 + k * 13; fg: Fl.text; accent: accent; }
         VerticalLayout {
             x: d.n[3] * 1px;
             y: d.n[20] * 1px;
@@ -173,7 +176,7 @@ export component MediaPop inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: d.s[0];
-                    color: #ffffff;
+                    color: Fl.text;
                     font-size: 14px;
                     font-weight: 600;
                     wrap: d.n[23] == 1 ? TextWrap.no-wrap : TextWrap.word-wrap;
@@ -184,14 +187,14 @@ export component MediaPop inherits Rectangle {
             }
             if d.s[1] != "": Text {
                 text: d.s[1];
-                color: #ffffffd9;
+                color: Fl.text2;
                 font-size: 12px;
                 overflow: elide;
                 horizontal-alignment: align;
             }
             if d.s[2] != "": Text {
                 text: d.s[2];
-                color: #ffffff8c;
+                color: Fl.text3;
                 font-size: 11px;
                 overflow: elide;
                 horizontal-alignment: align;
@@ -205,7 +208,7 @@ export component MediaPop inherits Rectangle {
                 width: d.n[7] * 1px;
                 height: 16px;
                 text: d.s[3];
-                color: #ffffffcc;
+                color: Fl.text2;
                 font-size: 11px;
                 vertical-alignment: center;
             }
@@ -214,23 +217,30 @@ export component MediaPop inherits Rectangle {
                 width: d.n[7] * 1px;
                 height: 16px;
                 text: d.s[4];
-                color: #ffffffcc;
+                color: Fl.text2;
                 font-size: 11px;
                 horizontal-alignment: right;
                 vertical-alignment: center;
             }
             Rectangle {
                 x: d.n[8] * 1px;
-                y: 6px;
+                y: 7px;
                 width: d.n[9] * 1px;
-                height: 4px;
-                border-radius: 2px;
-                background: #ffffff29;
+                height: 3px;
                 Rectangle {
                     x: 0;
-                    width: parent.width * d.n[10];
-                    border-radius: 2px;
-                    background: #ffffff;
+                    y: 1px;
+                    width: parent.width;
+                    height: 1px;
+                    background: Fl.track;
+                }
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: parent.width * Math.max(0, Math.min(1, d.n[10]));
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: root.accent;
                 }
             }
         }
@@ -241,7 +251,7 @@ export component MediaPop inherits Rectangle {
             width: sz;
             height: sz;
             border-radius: sz / 2;
-            background: #ffffff24;
+            background: Fl.fill-hover;
         }
     }
 }
