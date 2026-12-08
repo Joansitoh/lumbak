@@ -1,8 +1,8 @@
 <script lang="ts">
   // The tray volume icon's panel (`traySystem.volume.opts.hover`, wherever the icon is;
   // widgets/sound.rs reads them), in the panel's order:
-  // the device in use, the volume (speaker, number, slider), the outputs, the mic, the mixer, the
-  // footer's link.
+  // the output dropdown (or the device in use), the volume (speaker, number, slider), the mic, the
+  // mixer, the footer's link.
   // Each part can be hidden (with all of them off there's no panel: `popEmpty`); the "click to …"
   // switches only decide whether that part reacts. Dependent rows show only while their switch is on.
   import { t } from "$lib/i18n.svelte";
@@ -15,11 +15,11 @@
 </script>
 
 <Group title={t("sound.pop.main")}>
+  <Row label={t("sound.pop.output")} hint={t("sound.pop.outputHint")}><Switch bind:checked={opts.hover.devices} /></Row>
   <Row label={t("sound.pop.head")} hint={t("sound.pop.headHint")}><Switch bind:checked={opts.hover.head} /></Row>
   <Row label={t("sound.pop.mute")}><Switch bind:checked={opts.hover.mute} /></Row>
   <Row label={t("sound.pop.value")}><Switch bind:checked={opts.hover.value} /></Row>
   <Row label={t("sound.pop.slider")} hint={t("sound.pop.masterHint")}><Switch bind:checked={opts.hover.slider} /></Row>
-  <Row label={t("sound.pop.output")} hint={t("sound.pop.outputHint")}><Switch bind:checked={opts.hover.devices} /></Row>
   <Row label={t("sound.pop.mic")} hint={t("sound.pop.micHint")}><Switch bind:checked={opts.hover.mic} /></Row>
   <Row label={t("sound.pop.wheel")} hint={t("sound.pop.wheelHint")}><Switch bind:checked={opts.hover.wheel} /></Row>
   {#if h.wheel}

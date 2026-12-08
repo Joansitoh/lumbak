@@ -9,8 +9,9 @@
 //! through an `Inbox`): every `LIVE` while the pointer is on the icon or its panel (with the
 //! programs, if shown), at once on `Event::Power` meanwhile. Nothing runs otherwise (the registry
 //! never makes it `seen`: the tray draws the icon).
-//! The programs go on in a second column after `topRows`, and a panel too tall for one column puts
-//! its sections in two (widgets/cols.rs).
+//! The programs show `topRows` at a time, the rest scroll (the wheel, or the scrollbar in its own
+//! lane, as the sound mixer's); a panel too tall for one column puts its sections in two
+//! (widgets/cols.rs).
 use super::cols::{At, MAX_H, Room, Sec, flow};
 use super::schema::{self, Schema};
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
@@ -22,6 +23,7 @@ use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::shell::sysicons::{self, Tint};
 use lumbak_core::sources::battery::{self, App, Battery, PowerMode};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -41,7 +43,7 @@ const PRIME: Duration = Duration::from_millis(1000);
 /// enters the second, and closing there started the list over, empty, every time.
 const LINGER: Duration = Duration::from_secs(2);
 /// How many programs the worker reads (the panel shows `topMax` of them).
-const TOP: usize = 8;
+const TOP: usize = 12;
 
 /// Panel layout, logical px: one column's width (cols.rs lays the sections out in one or two).
 const POP_W: f32 = 252.0;
@@ -52,11 +54,12 @@ const MODE_H: f32 = 52.0;
 const TITLE_H: f32 = 20.0;
 const APP_H: f32 = 22.0;
 const GAP: f32 = 10.0;
+/// The programs' scrollbar lane, at the right of their list (sound.rs's).
+const LANE: f32 = 10.0;
 /// A program's icon, logical px.
 const ICON: f32 = 16.0;
-/// What the open panel keeps (cols.rs `Room`): the programs' columns, the sections' split.
-const K_TOP: usize = 0;
-const K_FLOW: usize = 1;
+/// What the open panel keeps (cols.rs `Room`): the sections' split.
+const K_FLOW: usize = 0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
@@ -79,6 +82,8 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         in_pop: false,
         drop_at: None,
         next: Instant::now() + REFRESH,
+        scroll: Cell::new(0.0),
+        view: Cell::new(None),
     }))
 }
 
@@ -173,7 +178,7 @@ struct Hover {
     saver: bool,
     uptime: bool,
     mode: bool,
-    /// The programs using the most CPU, how many rows they get, and how many to a column.
+    /// The programs using the most CPU, how many rows they get, and how many are in view.
     top: bool,
     top_max: usize,
     top_rows: usize,
@@ -242,6 +247,20 @@ struct BatteryW {
     drop_at: Option<Instant>,
     /// When to read again.
     next: Instant,
+    /// The programs' scroll (px from their top) and where their viewport is (`pop`'s layout, for
+    /// the wheel and the scrollbar, which come through `&mut self`).
+    scroll: Cell<f32>,
+    view: Cell<Option<View>>,
+}
+
+/// The programs' viewport in the panel (content px) and how far it scrolls.
+#[derive(Clone, Copy)]
+struct View {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    max: f32,
 }
 
 /// "3 h 20 min", "45 min".
@@ -305,8 +324,18 @@ impl BatteryW {
     fn entered(&mut self, was: bool) {
         self.drop_at = None;
         if !was {
+            self.scroll.set(0.0); // a panel opens at the top of its list
             self.fetch();
         }
+    }
+
+    /// Scroll the programs by `dy` px (within their range). True: they moved.
+    fn scroll_by(&mut self, dy: f32) -> bool {
+        let max = self.view.get().map_or(0.0, |v| v.max);
+        let old = self.scroll.get();
+        let new = (old + dy).clamp(0.0, max);
+        self.scroll.set(new);
+        new != old
     }
 
     /// The pointer left the card or the panel: on neither now, the programs go after `LINGER`.
@@ -445,9 +474,12 @@ impl Widget for BatteryW {
         }
         let rows = self.rows();
         // Every program row is laid out from the start, filled or not: the panel keeps its size
-        // while the samples come and go. `topRows` to a column.
+        // while the samples come and go. `topRows` in view, the rest scroll.
         let slots = h.top_max;
-        let grid = room.grid(K_TOP, slots, h.top_rows);
+        let vis = slots.min(h.top_rows.max(1));
+        let max_scroll = (slots - vis) as f32 * APP_H;
+        let scroll = self.scroll.get().clamp(0.0, max_scroll);
+        self.scroll.set(scroll);
         let apps: &[App] = self.apps.as_deref().unwrap_or(&[]);
         let apps = &apps[..apps.len().min(slots)];
         // The link to Windows' settings is the footer (widgets::FOOT_H): out of the columns, last,
@@ -459,7 +491,7 @@ impl Widget for BatteryW {
             Sec::new(h.bar, POP_W, BAR_H, GAP),
             Sec::new(!rows.is_empty(), POP_W, rows.len() as f32 * ROW_H, GAP),
             Sec::new(h.mode && b.mode.is_some(), POP_W, MODE_H, GAP),
-            Sec::new(h.top, grid.width(POP_W), TITLE_H + grid.rows as f32 * APP_H, GAP),
+            Sec::new(h.top, POP_W, TITLE_H + vis as f32 * APP_H, GAP),
         ];
         let f = flow(&secs, MAX_H - foot, room.keep(K_FLOW, 0) > 0);
         room.keep(K_FLOW, f.split as usize);
@@ -474,6 +506,7 @@ impl Widget for BatteryW {
             return None;
         }
         let [status_at, bar_at, rows_at, mode_at, apps_at] = [0, 1, 2, 3, 4].map(|i| f.at[i]);
+        self.view.set((apps_at.y >= 0.0).then(|| View { x: apps_at.x, y: apps_at.y + TITLE_H, w: apps_at.w, h: vis as f32 * APP_H, max: max_scroll }));
         let mode = b.mode.and_then(|m| PowerMode::ALL.iter().position(|&x| x == m)).unwrap_or(1);
         let names = mode_names(es);
         let pct = format!("{} %", b.pct);
@@ -526,8 +559,10 @@ impl Widget for BatteryW {
             apps_at.w,
             link_at.x,
             link_at.w,
-            grid.rows as f32,
-            grid.col_w(apps_at.w),
+            vis as f32,
+            scroll,
+            max_scroll,
+            LANE,
         ];
         for (i, a) in apps.iter().enumerate() {
             n.push((a.cpu / top).clamp(0.04, 1.0));
@@ -552,12 +587,21 @@ impl Widget for BatteryW {
                 self.left();
                 false
             }
+            // The wheel on the programs' list scrolls it, a row a notch.
+            WIn::Wheel(d, x, y) if d != 0 && self.view.get().is_some_and(|v| v.max > 0.0 && x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h) => {
+                self.scroll_by(-(d as f32) / 120.0 * APP_H)
+            }
             _ => false,
         }
     }
 
     fn pop_action(&mut self, id: &str, v: f32) -> bool {
         match id {
+            // The scrollbar's lane: `v` the pointer's place on it, 0..1.
+            "scroll" => {
+                let max = self.view.get().map_or(0.0, |v| v.max);
+                self.scroll_by(v.clamp(0.0, 1.0) * max - self.scroll.get())
+            }
             "mode" => PowerMode::ALL.get(v.max(0.0) as usize).is_some_and(|&m| self.set_mode(m)),
             "settings" => {
                 lumbak_core::shell::apps::launch("ms-settings:batterysaver".into());
@@ -624,8 +668,8 @@ mod tests {
 
     #[test]
     fn panel_columns() {
-        // Everything on, 8 programs (5 to a column): the programs take two columns, the panel
-        // widens and every section with it; one more row and it's too tall: two columns of sections.
+        // Everything on, 8 programs (5 in view): one column; all 8 in view and it's too tall: two
+        // columns of sections.
         let mut w = BatteryW {
             o: parse(&serde_json::json!({ "hover": { "saver": true, "top": true, "topMax": 8 } })),
             es: false,
@@ -641,10 +685,15 @@ mod tests {
             in_pop: false,
             drop_at: None,
             next: Instant::now(),
+            scroll: Cell::new(0.0),
+            view: Cell::new(None),
         };
         let p = w.pop(&Room::default()).unwrap();
-        // 46 + 6 + 4 rows + 52 + (20 + 5 rows), 10 apart, then the footer (30) 10 below.
-        assert_eq!((p.w, p.h), (524.0, 46.0 + 6.0 + 88.0 + 52.0 + 130.0 + 40.0 + 10.0 + 30.0));
+        // 46 + 6 + 4 rows + 52 + (20 + 5 programs in view), 10 apart, then the footer (30) 10
+        // below; one column, the other 3 programs scroll.
+        assert_eq!((p.w, p.h), (252.0, 46.0 + 6.0 + 88.0 + 52.0 + 130.0 + 40.0 + 10.0 + 30.0));
+        assert_eq!(w.view.get().map(|v| (v.h, v.max)), Some((110.0, 66.0)));
+        assert!(w.scroll_by(1000.0) && w.scroll.get() == 66.0 && !w.scroll_by(10.0));
         w.o.hover.top_rows = 8;
         let p = w.pop(&Room::default()).unwrap();
         // Status, bar, rows, mode on the left (222), the programs (196) on the right; the footer

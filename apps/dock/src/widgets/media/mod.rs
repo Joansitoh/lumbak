@@ -952,7 +952,7 @@ impl Media {
         let mut n = vec![0.0f32; POP_SP0];
         n[1] = 1.0;
         if h.backdrop && self.cover.is_some() {
-            // The whole popover, inside the frame's 1 px border (WidgetPop pads us 13/11 px), as the
+            // The whole popover, inside the frame's 1 px border (WidgetPop pads us POP_PAD_X / POP_PAD_Y), as the
             // Settings preview does: not a box within the frame.
             let (px, py) = (super::POP_PAD_X - 1.0, super::POP_PAD_Y - 1.0);
             specs.push(Spec { kind: Kind::Backdrop, r: R { x: -px, y: -py, w: w + 2.0 * px, h: g.h + 2.0 * py }, tint: Tint::None, op: h.backdrop_op });

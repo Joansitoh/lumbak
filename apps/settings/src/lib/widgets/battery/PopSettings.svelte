@@ -4,7 +4,6 @@
   // With all of them off there's no panel (`popEmpty`, which the editor tells).
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Slider, Switch } from "$lib/components";
-  import PopRows from "../shared/PopRows.svelte";
   import type { SettingsProps } from "../types";
   import { BATTERY_PARTS, type BatteryOpts } from "./index";
 
@@ -20,9 +19,11 @@
     </Row>
     {#if k === "top" && opts.hover.top}
       <Row label={t("battery.h.topMax")}>
-        <Slider bind:value={opts.hover.topMax} min={1} max={8} step={1} />
+        <Slider bind:value={opts.hover.topMax} min={1} max={12} step={1} />
       </Row>
-      <PopRows bind:value={opts.hover.topRows} min={2} max={8} />
+      <Row label={t("battery.h.topRows")} hint={t("battery.h.topRows.hint")}>
+        <Slider bind:value={opts.hover.topRows} min={2} max={8} step={1} />
+      </Row>
     {/if}
   {/each}
 </Group>

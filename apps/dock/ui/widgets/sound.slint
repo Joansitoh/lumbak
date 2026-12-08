@@ -1,15 +1,17 @@
-// The volume icon's panel (src/lib/widgets/sound/View.svelte), Windows 11's volume flyout: the
-// master volume, the output devices, the mic and the per-app mixer, each one optional, and a footer
-// link to Windows' volume settings. The icon itself, on the bar, is the tray's (sysicon.slint). Rust
-// (widgets/sound.rs) owns the state, the layout (`geo`) and every action; the hit areas live here:
-// its TouchAreas send `action(id, v)` (Widget::pop_action):
-//   "mute" / "mic" / "settings": v = 0; "dev" / "app-mute": v = index;
+// The volume icon's panel (src/lib/widgets/sound/View.svelte), Windows' volume flyout: the output in
+// use (a dropdown with the others, WinUI's ComboBox), the master volume, the mic and the per-app
+// mixer, each one optional, and a footer link to Windows' volume settings. The icon itself, on the
+// bar, is the tray's (sysicon.slint). Rust (widgets/sound.rs) owns the state, the layout (`geo`)
+// and every action; the hit areas live here: its TouchAreas send `action(id, v)` (Widget::pop_action):
+//   "mute" / "mic" / "settings" / "devs" (open / close the dropdown): v = 0;
+//   "dev" / "app-mute": v = index;
 //   "master" / "app-vol:<i>": v = slider value 0..1 (on press and while dragging);
 //   "scroll": v = the pointer's place on the scrollbar's lane, 0..1.
 //   pop:  s = [current device, device names..., app names..., mic label, mixer caption,
 //              outputs caption, footer link]
-//         n = [volume, muted, devices, apps, active device, header y, master y, outputs y, mic y,
-//              mixer y (its caption), footer y, rule y, rule y, mute button (0/1), slider (0/1),
+//         n = [volume, muted, devices, apps, active device, header y, master y, open list y, mic y,
+//              mixer y (its caption), footer y, rule y, the header is a dropdown (0/1),
+//              mute button (0/1), slider (0/1),
 //              number (0/1), mic muted (0/1), app mute buttons (0/1), app numbers (0/1),
 //              icon cell (physical px), number column w, apps in view, scroll, max scroll,
 //              scrollbar lane w, then per app: volume, muted, has an icon (0/1)]   (a y of -1: none)
@@ -192,12 +194,14 @@ export component SoundPop inherits Rectangle {
     property <length> scroll: d.n[22] * 1px;
     property <length> max-scroll: d.n[23] * 1px;
     property <length> lane: d.n[24] * 1px;
+    property <bool> combo: d.n[12] > 0.5;
     property <bool> master: d.n[6] >= 0;
     property <bool> mix: d.n[9] >= 0 && napps > 0;
     property <bool> scrolls: max-scroll > 0;
-    // The mixer's viewport and its content's width (the scrollbar's lane apart).
-    property <length> view-y: mix-y + 24px;
-    property <length> view-h: rows * 50px;
+    // The mixer's viewport and its content's width (the scrollbar's lane apart); an app is 48 px:
+    // its 16 px name over a 32 px row (sound.rs APP_H).
+    property <length> view-y: mix-y + 22px;
+    property <length> view-h: rows * 48px;
     property <length> app-w: root.width - (scrolls ? lane : 0px);
     // The slider's x range in a row, and the value for a pointer at `x` in it (the knob's centre
     // travels 7 px in from each end).
@@ -210,31 +214,119 @@ export component SoundPop inherits Rectangle {
     }
     // The app under content point (x, y) of the viewport whose row (below its name) is there; -1: none.
     pure function app-at(y: length) -> int {
-        let i = Math.floor((y + scroll) / 50px);
-        return i >= 0 && i < napps && y + scroll - i * 50px >= 18px ? i : -1;
+        let i = Math.floor((y + scroll) / 48px);
+        return i >= 0 && i < napps && y + scroll - i * 48px >= 16px ? i : -1;
     }
     property <int> app-drag: -1;
 
-    // Rules between the sections, as wide as the panel.
+    // The rule between the sections, as wide as the panel.
     if d.n[11] >= 0: FlRule {
         x: 0;
         y: d.n[11] * 1px;
         width: root.width;
     }
-    if d.n[12] >= 0: FlRule {
+
+    // The output in use, as a dropdown (several outputs): WinUI's ComboBox, 32 px, a soft fill and
+    // a hairline border, its text 12 px in, the chevron 14 px from the right (up while open).
+    if d.n[5] >= 0 && combo: Rectangle {
         x: 0;
-        y: d.n[12] * 1px;
+        y: head-y;
         width: root.width;
+        height: 32px;
+        border-radius: Fl.radius;
+        background: devs-ta.pressed ? Fl.fill-press : devs-ta.has-hover ? Fl.fill-hover : Fl.fill;
+        border-width: 1px;
+        border-color: Fl.stroke;
+        animate background { duration: 120ms; }
+        Speaker {
+            x: 11px;
+            y: 9px;
+            size: 14px;
+            c: Fl.text2;
+            waves: 2;
+        }
+        Text {
+            x: 33px;
+            y: 0;
+            width: parent.width - 33px - 34px;
+            height: parent.height;
+            text: d.s[0];
+            font-size: 12px;
+            color: Fl.text;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Path {
+            x: parent.width - 14px - 12px;
+            y: 10px;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            stroke: Fl.text2;
+            stroke-width: 1.3px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+            commands: d.n[7] >= 0 ? "M2.5 7.5L6 4l3.5 3.5" : "M2.5 4.5L6 8l3.5-3.5";
+        }
+        devs-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.action("devs", 0);
+            }
+        }
+    }
+    // Open: the outputs under it, in a box like the dropdown's (the one in use picked).
+    if d.n[7] >= 0: Rectangle {
+        x: 0;
+        y: list-y;
+        width: root.width;
+        height: ndev * 30px + 4px;
+        border-radius: Fl.radius;
+        background: Fl.fill-press;
+        border-width: 1px;
+        border-color: Fl.stroke;
+        for i in ndev: FlListRow {
+            x: 4px;
+            y: 2px + i * 30px;
+            width: parent.width - 8px;
+            height: 30px;
+            on: i == active;
+            hot: dev-ta.has-hover;
+            accent: root.accent;
+            Text {
+                x: 11px;
+                y: 0;
+                width: parent.width - 19px;
+                height: parent.height;
+                text: d.s[1 + i];
+                font-size: 12px;
+                color: Fl.text;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            dev-ta := TouchArea {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.action("dev", i);
+                }
+            }
+        }
     }
 
-    // Header (without the outputs' list): the output in use.
-    if d.n[5] >= 0: Speaker {
+    // A line naming the output in use (one output, or the dropdown off).
+    if d.n[5] >= 0 && !combo: Speaker {
         x: 0;
         y: head-y + 3px;
         size: 14px;
         c: Fl.text2;
     }
-    if d.n[5] >= 0: Text {
+    if d.n[5] >= 0 && !combo: Text {
         x: 22px;
         y: head-y;
         width: root.width - 22px;
@@ -294,50 +386,6 @@ export component SoundPop inherits Rectangle {
         moved => {
             if (self.pressed) {
                 root.action("master", root.slider-v(self.mouse-x, self.width));
-            }
-        }
-    }
-
-    // Outputs: Windows' list, the one in use picked.
-    if d.n[7] >= 0: Text {
-        x: 0;
-        y: list-y;
-        width: root.width;
-        height: 20px;
-        text: d.s[3 + ndev + napps];
-        font-size: 12px;
-        font-weight: 600;
-        color: Fl.text;
-        overflow: elide;
-        vertical-alignment: center;
-    }
-    for i in (d.n[7] >= 0 ? ndev : 0): FlListRow {
-        x: 0;
-        y: list-y + 24px + i * 32px;
-        width: root.width;
-        height: 32px;
-        on: i == active;
-        hot: dev-ta.has-hover;
-        accent: root.accent;
-        Text {
-            x: 12px;
-            y: 0;
-            width: parent.width - 20px;
-            height: parent.height;
-            text: d.s[1 + i];
-            font-size: 12px;
-            color: Fl.text;
-            overflow: elide;
-            vertical-alignment: center;
-        }
-        dev-ta := TouchArea {
-            x: 0;
-            y: 0;
-            width: parent.width;
-            height: parent.height;
-            mouse-cursor: pointer;
-            clicked => {
-                root.action("dev", i);
             }
         }
     }
@@ -410,14 +458,14 @@ export component SoundPop inherits Rectangle {
             property <bool> off: d.n[26 + 3 * i] > 0.5;
             property <bool> has-icon: d.n[27 + 3 * i] > 0.5;
             x: 0;
-            y: i * 50px - scroll;
+            y: i * 48px - scroll;
             width: app-w;
-            height: 50px;
+            height: 48px;
             Text {
                 x: 38px;
                 y: 0;
                 width: parent.width - 38px;
-                height: 18px;
+                height: 16px;
                 text: d.s[1 + ndev + i];
                 font-size: 12px;
                 color: Fl.text2;
@@ -426,7 +474,7 @@ export component SoundPop inherits Rectangle {
             }
             VolRow {
                 x: 0;
-                y: 18px;
+                y: 16px;
                 width: app-w;
                 value: d.n[25 + 3 * i];
                 muted: off;

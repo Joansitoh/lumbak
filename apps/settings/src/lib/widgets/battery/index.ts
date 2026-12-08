@@ -15,15 +15,15 @@ export type BatteryHover = {
   saver: boolean;
   uptime: boolean;
   mode: boolean;
-  /** The programs using the most CPU now, with their icons, in `topMax` rows, `topRows` to a column
-   *  (more go on in another column beside them: shared/cols.ts). */
+  /** The programs using the most CPU now, with their icons, in `topMax` rows, `topRows` in view
+   *  (the rest scroll). */
   top: boolean;
   topMax: number;
   topRows: number;
   link: boolean;
 };
 
-/** The panel's parts, in its order (`topMax` is how many rows `top` has, `topRows` how many to a column). */
+/** The panel's parts, in its order (`topMax` is how many rows `top` has, `topRows` how many are in view). */
 export const BATTERY_PARTS = ["status", "bar", "time", "power", "saver", "uptime", "mode", "top", "link"] as const satisfies readonly (keyof BatteryHover)[];
 
 /** The tray battery icon's options (`traySystem.power.opts`, wherever the icon is): keep it in step

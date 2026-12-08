@@ -73,56 +73,60 @@
   });
   const h = $derived(opts.hover);
   const vdevice = $derived(v.devices.find((d) => d.active));
-  const hasHead = $derived(h.head && !!vdevice);
   const master = $derived(h.mute || h.slider || h.value);
-  const hasList = $derived(h.devices && v.devices.length > 1 && !!vdevice);
   const hasMic = $derived(h.mic && v.mic_muted !== null);
   const apps = $derived(h.apps ? v.apps.slice(0, h.appsMax > 0 ? h.appsMax : undefined) : []);
-  // The header names the output only without the outputs' list.
-  const showHead = $derived(hasHead && !hasList);
+  // sound.rs `pop`: with several outputs a dropdown picks one (shown closed here); else a line
+  // names the output in use.
+  const combo = $derived(h.devices && v.devices.length > 1 && !!vdevice);
+  const showHead = $derived(combo || (h.head && !!vdevice));
 
-  // sound.rs `geo`: one 260 px column of sections split by rules; the mixer's viewport `appsRows`
-  // apps tall (fewer past MAX_H), the rest scroll (the preview shows the top, its scrollbar in its
-  // own 10 px lane); the footer 10 px under it.
+  // sound.rs `geo`: one 260 px column, the output / master / mic section and the mixer split by a
+  // rule (6 px each side); the mixer's viewport `appsRows` apps tall (fewer past MAX_H), the rest
+  // scroll (the preview shows the top, its scrollbar in its own 10 px lane); the footer 6 px under.
   const POP_W = 260;
   const ROW = 32;
-  const CAPTION = 24;
-  const APP_H = 50;
+  const COMBO = 32;
+  const HEAD = 20;
+  const CAPTION = 22;
+  const APP_H = 48;
   const LANE = 10;
   const MAX_H = 440;
   const FOOT_H = 30;
+  const IN_GAP = 4;
+  const SEC_GAP = 6;
+  const FOOT_GAP = 6;
   const g = $derived.by(() => {
     let y = 0;
     let last = -1;
-    const rules: number[] = [];
+    let rule = -1;
     const put = (on: boolean, group: number, hgt: number) => {
       if (!on) return -1;
-      if (last === group) y += 4;
+      if (last === group) y += IN_GAP;
       else if (last >= 0) {
-        y += 10;
-        rules.push(y);
-        y += 11;
+        y += SEC_GAP;
+        if (rule < 0) rule = y;
+        y += 1 + SEC_GAP;
       }
       const at = y;
       y += hgt;
       last = group;
       return at;
     };
-    const head = put(showHead, 0, 20);
+    const head = put(showHead, 0, combo ? COMBO : HEAD);
     const masterY = put(master, 0, ROW);
-    const list = put(hasList, 1, CAPTION + v.devices.length * ROW);
-    const mic = put(hasMic, 1, ROW);
-    const rest = y + (last >= 0 ? 21 : 0) + CAPTION + (h.link ? 10 + FOOT_H : 0);
+    const mic = put(hasMic, 0, ROW);
+    const rest = y + (last >= 0 ? 2 * SEC_GAP + 1 : 0) + CAPTION + (h.link ? FOOT_GAP + FOOT_H : 0);
     const fit = Math.max(1, Math.floor((MAX_H - rest) / APP_H));
     const rows = Math.min(apps.length, Math.max(1, h.appsRows), fit);
-    const mix = put(apps.length > 0, 2, CAPTION + rows * APP_H);
+    const mix = put(apps.length > 0, 1, CAPTION + rows * APP_H);
     let hh = y;
     let foot = -1;
     if (h.link) {
-      foot = last >= 0 ? hh + 10 : 0;
+      foot = last >= 0 ? hh + FOOT_GAP : 0;
       hh = foot + FOOT_H;
     }
-    return { head, master: masterY, list, mic, mix, foot, rules, rows, scrolls: apps.length > rows, h: hh };
+    return { head, master: masterY, mic, mix, foot, rule, rows, scrolls: apps.length > rows, h: hh };
   });
   // With nothing at all the dock shows no panel.
   const empty = $derived(g.h <= 0);
@@ -157,23 +161,22 @@
   </div>
 {/snippet}
 {#snippet masterGlyph()}{@render speaker(v.muted)}{/snippet}
-<!-- Matches widgets/sound.rs `geo` (every part at its y): a 32 px row is a 32 px button (the
-     speaker, an app's icon), the track from x 38, the number in its column; an app has its name
-     (18 px) over its row; the outputs are Windows' list (32 px rows, the one in use picked). -->
+<!-- Matches widgets/sound.rs `geo` (every part at its y): the output in use, a 32 px dropdown
+     (WinUI's ComboBox) with several; a 32 px row is a 32 px button (the speaker, an app's icon), the
+     track from x 38, the number in its column; an app has its name (16 px) over its row. -->
 {#snippet panel()}
   <div class="panel" style:height="{g.h}px">
-    {#each g.rules as y (y)}<div class="fl-rule" style:top="{y}px"></div>{/each}
-    {#if g.head >= 0}
+    {#if g.rule >= 0}<div class="fl-rule" style:top="{g.rule}px"></div>{/if}
+    {#if g.head >= 0 && combo}
+      <div class="combo" style:top="{g.head}px">
+        <span class="hic">{@render speaker(false)}</span><span class="cname">{vdevice?.name}</span>
+        <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
+      </div>
+    {:else if g.head >= 0}
       <div class="head" style:top="{g.head}px"><span class="hic">{@render speaker(false)}</span><span>{vdevice?.name}</span></div>
     {/if}
     {#if g.master >= 0}
       <div class="at" style:top="{g.master}px">{@render row(v.volume, v.muted, h.value, h.slider, false, masterGlyph)}</div>
-    {/if}
-    {#if g.list >= 0}
-      <div class="at" style:top="{g.list}px">
-        <span class="cap">{t("sound.outputDevice")}</span>
-        {#each v.devices as d (d.id)}<div class="fl-row dev" class:on={d.active}>{d.name}</div>{/each}
-      </div>
     {/if}
     {#if g.mic >= 0}
       <div class="mic" style:top="{g.mic}px" class:off={v.mic_muted}>
@@ -238,14 +241,14 @@
     right: 0;
   }
   .panel > .fl-rule {
-    left: -12px;
-    right: -12px;
+    left: calc(-1 * var(--fl-px));
+    right: calc(-1 * var(--fl-px));
     margin: 0;
   }
   .panel > .fl-foot {
-    left: -12px;
-    right: -12px;
-    bottom: -10px;
+    left: calc(-1 * var(--fl-px));
+    right: calc(-1 * var(--fl-px));
+    bottom: calc(-1 * var(--fl-py));
     height: auto;
     margin: 0;
   }
@@ -268,8 +271,8 @@
     height: 14px;
   }
   .head span:last-child,
+  .cname,
   .aname,
-  .dev,
   .cap,
   .mic .name {
     overflow: hidden;
@@ -339,20 +342,41 @@
     stroke: #fff;
     stroke-width: 1.3;
   }
-  /* Section titles: semibold white, as Windows', in a 24 px caption (20 + 4). */
+  /* The dropdown (sound.slint): 32 px, a soft fill and a hairline border, the speaker 11 px in,
+     the name at 33, the 12 px chevron 14 px from the right. */
+  .combo {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 14px 0 10px;
+    border: 1px solid var(--fl-stroke);
+    border-radius: 4px;
+    background: var(--fl-fill);
+    font-size: 12px;
+  }
+  .combo .hic {
+    margin-right: 8px;
+  }
+  .cname {
+    flex: 1;
+    min-width: 0;
+  }
+  .panel .chev {
+    width: 12px;
+    height: 12px;
+    margin-left: 8px;
+    color: var(--fl-text2);
+    stroke-width: 1.3;
+  }
+  /* Section titles: semibold white, as Windows', in a 22 px caption (20 + 2). */
   .cap {
     display: block;
     height: 20px;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     line-height: 20px;
     font-size: 12px;
     font-weight: 600;
-  }
-  .dev {
-    height: 32px;
-    padding-left: 12px;
-    line-height: 32px;
-    font-size: 12px;
   }
   .mic {
     display: flex;
@@ -380,13 +404,13 @@
     overflow: hidden;
   }
   .app {
-    height: 50px;
+    height: 48px;
   }
   .aname {
     display: block;
-    height: 18px;
+    height: 16px;
     padding-left: 38px;
-    line-height: 18px;
+    line-height: 16px;
     font-size: 12px;
     color: var(--fl-text2);
   }

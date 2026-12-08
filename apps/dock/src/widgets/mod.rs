@@ -348,8 +348,8 @@ const CLOSE_MS: u64 = 250;
 /// Popover: space to the bar, margin to the monitor's edges, border + padding around the content.
 const POP_GAP: f32 = 18.0;
 const POP_EDGE: f32 = 8.0;
-const POP_PAD_X: f32 = 13.0;
-const POP_PAD_Y: f32 = 11.0;
+const POP_PAD_X: f32 = 7.0;
+const POP_PAD_Y: f32 = 6.0;
 
 struct Entry {
     id: String,

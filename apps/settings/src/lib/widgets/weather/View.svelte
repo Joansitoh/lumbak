@@ -213,7 +213,7 @@
     display: grid;
     gap: 6px 0;
     /* Under a rule as wide as the panel (weather.slint's FlRule, 9 px above the hours). */
-    margin: 10px -12px 0;
+    margin: 10px calc(-1 * var(--fl-px)) 0;
     padding: 8px 12px 0;
     border-top: 1px solid var(--fl-line);
   }

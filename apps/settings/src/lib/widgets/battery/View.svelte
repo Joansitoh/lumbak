@@ -2,15 +2,16 @@
   // Settings preview only (the dock draws the real one). The icon as the tray draws it, in the
   // tray or taken out (shared/TrayGlyph, sample data); the panel with sample numbers (87 %,
   // charging), laid out as battery.slint does (apps/dock/src/widgets/battery.rs), with Windows 11's
-  // flyout look (shared/fluent.css): the programs `topRows` to a column, the sections in two
-  // columns when stacked they'd be too tall, the footer under them.
+  // flyout look (shared/fluent.css): the programs `topRows` in view (the rest scroll: the preview
+  // shows the top and the scrollbar), the sections in two columns when stacked they'd be too tall,
+  // the footer under them.
   import { lang, t } from "$lib/i18n.svelte";
   import type { ViewProps } from "../types";
   import type { BatteryOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import PopCols from "../shared/PopCols.svelte";
   import TrayGlyph from "../shared/TrayGlyph.svelte";
-  import { MAX_H, flow, grid, gridStyle, gridWidth, sec } from "../shared/cols";
+  import { MAX_H, flow, sec } from "../shared/cols";
 
   let { opts, iconSize, trayIcon = 18, hoverPreview = false }: ViewProps<BatteryOpts> = $props();
 
@@ -38,20 +39,28 @@
         [6, 1, 0.05, 330],
         [7, 1, 0.04, 20],
         [8, 1, 0.04, 0],
+        [9, 1, 0.03, 290],
+        [10, 1, 0.03, 100],
+        [11, 1, 0.02, 170],
+        [12, 1, 0.02, 0],
       ] as const
     )
       .slice(0, h.topMax)
       .map(([n, c, f, hue]) => [t(`battery.pv.app${n}`), c, f, hue] as [string, number, number, number]),
   );
-  // battery.rs `pop`: 252 px columns, sections 10 px apart.
+  // battery.rs `pop`: 252 px columns, sections 10 px apart; the programs 22 px each, `topRows` in
+  // view, their scrollbar in its own 10 px lane.
   const POP_W = 252;
-  const topGrid = $derived(grid(apps.length, h.topRows));
+  const APP_H = 22;
+  const LANE = 10;
+  const vis = $derived(Math.min(apps.length, Math.max(1, h.topRows)));
+  const scrolls = $derived(apps.length > vis);
   const secs = $derived([
     sec(h.status, POP_W, 46, 10),
     sec(h.bar, POP_W, 6, 10),
     sec(rows.length > 0, POP_W, rows.length * 22, 10),
     sec(h.mode, POP_W, 52, 10),
-    sec(h.top, gridWidth(topGrid, POP_W), 20 + topGrid.rows * 22, 10),
+    sec(h.top, POP_W, 20 + vis * APP_H, 10),
   ]);
   // The link to Windows' settings is the footer (FOOT_H 30, 10 below): out of the columns, under
   // them, as wide as the panel; the sections flow into two columns sooner by its height.
@@ -90,13 +99,19 @@
 {#snippet topPart()}
   <div class="apps">
     <span class="dim">{t("battery.pv.top")}</span>
-    <div style={gridStyle(topGrid, POP_W)}>
+    <div class="view" style:height="{vis * APP_H}px" style:padding-right="{scrolls ? LANE : 0}px">
       {#each apps as [n, c, f, hue] (n)}
         <div class="app">
-          <u style:background={hue ? `hsl(${hue} 70% 58%)` : "var(--fl-fill-hover)"}></u>
+          {#if hue}
+            <u style:background="hsl({hue} 70% 58%)"></u>
+          {:else}
+            <!-- No icon of its own (protected, or Windows itself): battery.slint's AppGlyph. -->
+            <svg class="noicon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.1" y="3.1" width="11.8" height="9.8" rx="1.6" /><path d="M2 6.1h12" /></svg>
+          {/if}
           <span>{n}</span><em><i style:width="{f * 100}%"></i></em><b>{c} %</b>
         </div>
       {/each}
+      {#if scrolls}<i class="sb" style:height="{Math.max(20, (vis * APP_H) ** 2 / (apps.length * APP_H))}px"></i>{/if}
     </div>
   </div>
 {/snippet}
@@ -220,7 +235,28 @@
     height: 20px;
     line-height: 20px;
   }
-  /* The program's icon (a protected one, without: the dim square the dock draws). */
+  .view {
+    position: relative;
+    overflow: hidden;
+  }
+  /* The scrollbar: a 3 px thumb in its own lane, never over the numbers. */
+  .sb {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    width: 3px;
+    border-radius: 1.5px;
+    background: var(--fl-text3);
+  }
+  .noicon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--fl-text2);
+    stroke-width: 1.2;
+  }
+  /* The program's icon (sample: a coloured square). */
   .app u {
     flex: none;
     width: 14px;

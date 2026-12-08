@@ -212,7 +212,7 @@
     gap: 14px;
   }
   section > .fl-rule {
-    margin: 0 -12px;
+    margin: 0 calc(-1 * var(--fl-px));
   }
 
   /* A 12 px screen at x 0, the name at x 16 (display.slint kind 1). */

@@ -3,10 +3,10 @@
   // open and static (the "Panel" tab). The dock draws the real popovers natively.
   //
   // `width` is the panel's CONTENT width: the same number as the Rust widget's `PopView.w` (its
-  // POP_W, or the width its columns add up to: shared/cols.ts). The frame (10 / 12 px of padding
+  // POP_W, or the width its columns add up to: shared/cols.ts). The frame (5 / 6 px of padding
   // and a 1 px border, as the dock's) goes around it, so never add the frame to it. `bare`: the
   // content pads itself out to the frame's edge (a backdrop that fills the whole panel), so the box
-  // is that width plus the frame's 24 px of side padding.
+  // is that width plus the frame's 12 px of side padding.
   // A panel wider than the room the page gives it (one that grew columns) is shown smaller, whole,
   // never cut off nor with a scrollbar; what's inside it is never clipped either.
   import type { Snippet } from "svelte";
@@ -24,14 +24,14 @@
 
   let room = $state(0);
   // The whole panel: content, padding, border.
-  const outer = $derived(width + 26);
+  const outer = $derived(width + 14);
   const zoom = $derived(room > 0 && room < outer ? room / outer : null);
 </script>
 
 {#if only}
   {#if pop}
     <div class="fit" bind:clientWidth={room}>
-      <div class="pop" class:bare style:--i="{iconSize}px" style:width="{bare ? width + 24 : width}px" style:zoom>{@render pop()}</div>
+      <div class="pop" class:bare style:--i="{iconSize}px" style:width="{bare ? width + 12 : width}px" style:zoom>{@render pop()}</div>
     </div>
   {/if}
 {:else}
@@ -59,7 +59,7 @@
     flex: none;
     box-sizing: content-box;
     /* Windows 11's dark flyout (the dock's WidgetPop). */
-    padding: 10px 12px;
+    padding: var(--fl-py) var(--fl-px);
     border-radius: 8px;
     background: rgb(43 43 43 / 0.97);
     border: 1px solid var(--fl-edge);

@@ -48,7 +48,7 @@ export component WidgetView inherits Rectangle {
 }
 
 // A widget's popover (its own layered window, see widgets/mod.rs): Windows 11's flyout, as
-// Pop.svelte draws it (fluent.slint), with the type's content inside (1 px border + 12 / 10 px
+// Pop.svelte draws it (fluent.slint), with the type's content inside (1 px border + 6 / 5 px
 // padding around the content box: Fl.pad-x / pad-y).
 export component WidgetPop inherits Window {
     background: transparent;
@@ -64,20 +64,20 @@ export component WidgetPop inherits Window {
         background: Panel.bg;
         border-width: 1px;
         border-color: Fl.edge;
-        if d.kind == "clock": ClockPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "media": MediaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "sound": SoundPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "system": SystemPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "weather": WeatherPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "ai": AiPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "display": DisplayPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "agenda": AgendaPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "battery": BatteryPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "network": NetworkPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "bluetooth": BluetoothPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "notifications": NotificationsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "peripherals": PeripheralsPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "keyboard": KeyboardPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "clock": ClockPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "sound": SoundPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "system": SystemPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "weather": WeatherPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "ai": AiPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "display": DisplayPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "agenda": AgendaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "battery": BatteryPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "network": NetworkPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "bluetooth": BluetoothPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "notifications": NotificationsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "peripherals": PeripheralsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "keyboard": KeyboardPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         // new-widget: pops end
     }
 }

@@ -459,7 +459,7 @@
   /* A rule as wide as the panel (Windows 11's flyout look: ai.slint FlRule). */
   .div {
     height: 1px;
-    margin: var(--div) -12px;
+    margin: var(--div) calc(-1 * var(--fl-px));
     background: var(--fl-line);
   }
   .name {
@@ -559,7 +559,7 @@
     font-weight: 600;
   }
   .legend-div {
-    margin: 9px -12px 0;
+    margin: 9px calc(-1 * var(--fl-px)) 0;
   }
   .legend {
     display: flex;

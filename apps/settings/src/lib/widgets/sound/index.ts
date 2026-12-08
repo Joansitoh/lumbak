@@ -10,13 +10,13 @@ import options from "./options.json";
 
 /** Options of the hover popover (`opts.hover`); nothing here changes the icon. */
 export type SoundHover = {
-  /** The header: the output device in use (only when the outputs aren't listed). */
+  /** The header: the output device in use (when there is no output dropdown). */
   head: boolean;
   /** The master block: clicking its speaker mutes, its slider, its number (the block is gone if all three are off). */
   mute: boolean;
   slider: boolean;
   value: boolean;
-  /** The outputs to pick from (only with more than one). */
+  /** The outputs in a dropdown at the top (only with more than one). */
   devices: boolean;
   /** Microphone switch row. */
   mic: boolean;

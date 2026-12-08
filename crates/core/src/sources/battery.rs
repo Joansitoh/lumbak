@@ -284,7 +284,7 @@ fn info(name: &str, pid: Option<u32>) -> (String, Option<String>) {
     if let Some((shown, path)) = hit {
         return (shown, Some(path));
     }
-    let Some(path) = pid.filter(|&p| p != 0).and_then(exe) else { return (capitalized(name), None) };
+    let Some(path) = pid.filter(|&p| p != 0).and_then(exe).or_else(|| system_exe(name)) else { return (capitalized(name), None) };
     let shown = description(&path).unwrap_or_else(|| capitalized(name));
     INFO.lock().unwrap().get_or_insert_with(HashMap::new).insert(name.to_string(), (shown.clone(), path.clone()));
     (shown, Some(path))
@@ -306,6 +306,17 @@ fn exe(pid: u32) -> Option<String> {
         r.ok()?;
         Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
+}
+
+/// A process that can't be opened (protected, or another session's: dwm, csrss…) is most often
+/// one of Windows' own: its exe in System32, if there is one by that name.
+fn system_exe(name: &str) -> Option<String> {
+    if name.is_empty() || name.contains(['\\', '/', '.', ':']) {
+        return None;
+    }
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let p = format!(r"{root}\System32\{name}.exe");
+    std::path::Path::new(&p).is_file().then_some(p)
 }
 
 // version.dll, declared here (raw-dylib: no import library needed).

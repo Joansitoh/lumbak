@@ -32,9 +32,10 @@ export global Fl {
     // Controls' corners; the panel's own corner (and the footer's bottom ones, inside the border).
     out property <length> radius: 4px;
     out property <length> corner: min(8px, Panel.radius);
-    // WidgetPop's padding around the content box: a rule or the footer reaches past it to the edge.
-    out property <length> pad-x: 13px;
-    out property <length> pad-y: 11px;
+    // WidgetPop's padding around the content box (its 1 px border included): a rule or the footer
+    // reaches past it to the edge. Tight, as Windows' own flyouts: lists nearly reach the edges.
+    out property <length> pad-x: 7px;
+    out property <length> pad-y: 6px;
 }
 
 // A rule between two sections, as wide as the panel (past the content box's padding). Give it a y;
@@ -70,11 +71,11 @@ export component FlFooter inherits Rectangle {
             height: 1px;
             background: Fl.line;
         }
-        // The link: a soft fill under the pointer, as Windows' footer buttons.
+        // The link: a soft fill under the pointer, as Windows' footer buttons (its text 13 px in).
         Rectangle {
-            x: Fl.pad-x - 7px;
+            x: 6px;
             y: (parent.height - self.height) / 2;
-            width: min(lt.preferred-width + 14px, parent.width - 2 * Fl.pad-x + 14px);
+            width: min(lt.preferred-width + 14px, parent.width - 12px);
             height: 28px;
             border-radius: Fl.radius;
             background: lta.pressed ? Fl.fill-press : lta.has-hover ? Fl.fill-hover : transparent;

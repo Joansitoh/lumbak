@@ -385,12 +385,12 @@
     scale: 0.9;
   }
 
-  /* Hover card (native MediaPop): the frame's 10/12 px plus 8 px of its own; `bare` Pop, so the
-     backdrop fills the whole popover as it does in the dock. */
+  /* Hover card (native MediaPop): the frame's padding (--fl-py / --fl-px) plus 8 px of its own;
+     `bare` Pop, so the backdrop fills the whole popover as it does in the dock. */
   .mp {
     position: relative;
     box-sizing: border-box;
-    padding: 18px 20px;
+    padding: calc(var(--fl-py) + 8px) calc(var(--fl-px) + 8px);
     border-radius: 7px; /* the frame's 8 px corner, inside its border */
     overflow: hidden;
   }

@@ -280,8 +280,8 @@
     content: "";
     position: absolute;
     top: calc(-5px * var(--pk));
-    right: -12px;
-    left: -12px;
+    right: calc(-1 * var(--fl-px));
+    left: calc(-1 * var(--fl-px));
     height: 1px;
     background: var(--fl-line);
   }

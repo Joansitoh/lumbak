@@ -1,9 +1,11 @@
 /* Windows 11's flyout look for the panels' previews: the same values as the dock's
    apps/dock/ui/fluent.slint (change both together). Pop.svelte loads it; the classes are global
    (`fl-` prefix) so every widget's View can use them inside its `pop` snippet.
-   The panel's content box is inset 12 / 10 px (+ the 1 px border): a rule or the footer reaches
-   past it to the panel's edge with negative margins. */
+   The panel's content box is inset --fl-px / --fl-py (+ the 1 px border; the dock's Fl.pad-x /
+   pad-y): a rule or the footer reaches past it to the panel's edge with negative margins. */
 .pop {
+  --fl-px: 6px;
+  --fl-py: 5px;
   --fl-text: #fff;
   --fl-text2: rgb(255 255 255 / 0.784);
   --fl-text3: rgb(255 255 255 / 0.545);
@@ -24,19 +26,19 @@
 /* A rule between sections, as wide as the panel. */
 .fl-rule {
   height: 1px;
-  margin: 0 -12px;
+  margin: 0 calc(-1 * var(--fl-px));
   background: var(--fl-line);
 }
 
 /* The footer band: to the panel's bottom edge, side to side, darker, a rule on top; its link at
-   the left, centred. Last in the panel. Its height in the dock: the link section (FOOT_H, 30 px)
-   + FOOT_LEAD (2 px) + the bottom padding. */
+   the left (13 px in), centred. Last in the panel. Its height in the dock: the link section
+   (FOOT_H, 30 px) + 2 px + the bottom padding (its top rule is the border). */
 .fl-foot {
   display: flex;
   align-items: center;
-  height: 41px;
-  margin: 0 -12px -10px;
-  padding: 0 12px;
+  height: calc(31px + var(--fl-py));
+  margin: 0 calc(-1 * var(--fl-px)) calc(-1 * var(--fl-py));
+  padding: 0 13px;
   border-top: 1px solid var(--fl-line);
   border-radius: 0 0 7px 7px;
   background: var(--fl-foot);
