@@ -19,7 +19,7 @@ use crate::popups::{banners, charms, menu, notify, osd, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
-use lumbak_core::shell::{apps, taskbar};
+use lumbak_core::shell::{apps, flyouts, taskbar};
 use lumbak_core::sources::wallpaper;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -245,6 +245,10 @@ impl App {
     }
 
     pub fn on_msg(&mut self, h: HWND, m: Msg) {
+        // None of lumbak's windows takes the focus on a click, so Windows doesn't close its flyout.
+        if matches!(m, Msg::Down(..)) {
+            flyouts::press();
+        }
         match m {
             Msg::Displays => {
                 self.rebuild = true;

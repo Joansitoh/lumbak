@@ -10,7 +10,8 @@ type Patch = Partial<Settings>;
 /** `match`: the few shape keys that identify the template, so tweaking icon size or radius keeps it selected. */
 export type Template = { id: string; native?: boolean; match: Patch; set: Patch; clock: Partial<ClockOpts> };
 
-const solo = { spread: false, splitStart: false, splitTray: false } satisfies Patch;
+// Every template: no bubbles apart, and Start where its menu puts it.
+const solo = { spread: false, splitStart: false, splitTray: false, startPosition: "" } satisfies Patch;
 
 // How tiles react and show open apps: lumbak's own, or Windows 7's taskbar buttons.
 const modern = { hoverLabel: true, hoverStyle: "slide", indicator: "dots", showDesktop: false, trayStyle: "modern" } satisfies Patch;

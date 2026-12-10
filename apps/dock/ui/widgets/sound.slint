@@ -137,7 +137,9 @@ export component PopSlider inherits Rectangle {
 
 // A row like Quick settings' volume: a 32 px button (its glyph inside: the speaker, an app's icon),
 // the slider, the number at the right, as far in from the end (8 px) as the glyph is from the start. The slider's hit area is the panel's (outside any `if`/`for`:
-// a re-created TouchArea would drop the drag); this draws it and the button's hover.
+// a re-created TouchArea would drop the drag); this draws it and the button's hover. Made taller,
+// the slider and the number sit `top` down (under an app's name) and the button is centred on the
+// whole of it.
 component VolRow inherits Rectangle {
     in property <float> value;
     in property <bool> muted;
@@ -147,10 +149,11 @@ component VolRow inherits Rectangle {
     in property <bool> slider-hot;
     in property <length> numw;
     in property <color> accent;
+    in property <length> top: 0px;
     height: 32px;
     Rectangle {
         x: 0;
-        y: 0;
+        y: (root.height - 32px) / 2;
         width: 32px;
         height: 32px;
         border-radius: Fl.radius;
@@ -159,7 +162,7 @@ component VolRow inherits Rectangle {
     }
     if root.slider: PopSlider {
         x: 38px;
-        y: 9px;
+        y: root.top + 9px;
         width: root.width - 38px - (root.num ? root.numw + 16px : 0px);
         value: root.value;
         muted: root.muted;
@@ -168,7 +171,7 @@ component VolRow inherits Rectangle {
     }
     if root.num: Text {
         x: root.width - root.numw - 8px;
-        y: 0;
+        y: root.top;
         width: root.numw;
         height: 32px;
         text: Math.round(root.value * 100);
@@ -245,16 +248,10 @@ export component SoundPop inherits Rectangle {
     }
 
     // A line naming the output in use (one output, or the dropdown off).
-    if d.n[5] >= 0 && !combo: Speaker {
-        x: 0;
-        y: head-y + 3px;
-        size: 14px;
-        c: Fl.text2;
-    }
     if d.n[5] >= 0 && !combo: Text {
-        x: 22px;
+        x: 0;
         y: head-y;
-        width: root.width - 22px;
+        width: root.width;
         height: 20px;
         text: d.s[0];
         font-size: 13px;
@@ -399,8 +396,10 @@ export component SoundPop inherits Rectangle {
             }
             VolRow {
                 x: 0;
-                y: 16px;
+                y: 0;
                 width: app-w;
+                height: 48px;
+                top: 16px;
                 value: d.n[27 + 3 * i];
                 muted: off;
                 num: app-num;
@@ -412,7 +411,7 @@ export component SoundPop inherits Rectangle {
                 // system sounds and for apps without one.
                 if !has-icon: Speaker {
                     x: 8px;
-                    y: 8px;
+                    y: 16px;
                     size: 16px;
                     c: Fl.text2;
                     waves: off ? 0 : 1;
@@ -420,7 +419,7 @@ export component SoundPop inherits Rectangle {
                 }
                 if has-icon: Image {
                     x: 8px;
-                    y: 8px;
+                    y: 16px;
                     width: 16px;
                     height: 16px;
                     source: d.img;
@@ -432,7 +431,7 @@ export component SoundPop inherits Rectangle {
                 }
                 if has-icon && off: Rectangle {
                     x: 17px;
-                    y: 16px;
+                    y: 24px;
                     width: 10px;
                     height: 10px;
                     border-radius: 5px;
@@ -452,7 +451,7 @@ export component SoundPop inherits Rectangle {
                 }
                 amute-ta := TouchArea {
                     x: 0;
-                    y: 0;
+                    y: 8px;
                     width: 32px;
                     height: 32px;
                     enabled: app-mute;
@@ -559,17 +558,10 @@ export component SoundPop inherits Rectangle {
         border-width: 1px;
         border-color: Fl.stroke;
         animate background { duration: 120ms; }
-        Speaker {
-            x: 11px;
-            y: 9px;
-            size: 14px;
-            c: Fl.text2;
-            waves: 2;
-        }
         Text {
-            x: 33px;
+            x: 12px;
             y: 0;
-            width: parent.width - 33px - 34px;
+            width: parent.width - 12px - 34px;
             height: parent.height;
             text: d.s[0];
             font-size: 12px;

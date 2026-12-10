@@ -1,23 +1,25 @@
 //! Peripheral battery (src/lib/widgets/peripherals/): the battery of the connected Bluetooth
 //! devices that report it to Windows (mouse, keyboard, headphones, gamepad...), as Windows'
-//! Settings > Bluetooth & devices shows it. The card: each device's kind and its percentage (in
+//! Settings > Bluetooth & devices shows it, and of the devices on their own receiver that
+//! lumbak_core::sources::receiver knows how to ask. The card: each device's kind and its percentage (in
 //! red at `LOW` or less), or only while one is low (`onlyLow`); with none reporting, nothing
 //! (no card, no panel: the widget takes no room). The panel: one row per device (its kind, name,
 //! battery bar and percentage) and a link to Windows' Bluetooth settings in the footer. Its view
 //! is ui/widgets/peripherals.slint.
 //! The devices are read by lumbak_core::sources::bluetooth `devices` (the Bluetooth widget's
-//! reading) on one worker thread per widget, answering through an `Inbox`: when the widget becomes
+//! reading) and receiver `devices`, on one worker thread per widget, answering through an `Inbox`: when the widget becomes
 //! seen, when the pointer comes onto the card or the panel, and every `POLL` while seen. Windows
 //! sends no event when this battery value changes (it's a PnP device property, which no WinRT
 //! watcher filter can select), so it's polled, slowly: a device's battery moves a percent in minutes.
-//! Wireless receivers with a vendor protocol (2.4 GHz dongles) report nothing to Windows: they
-//! aren't listed, as in Windows' own settings.
+//! Wireless receivers (2.4 GHz dongles) report nothing to Windows: only the models in
+//! receiver.rs are listed.
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::bluetooth::{self, BtKind};
+use lumbak_core::sources::receiver;
 use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -76,10 +78,12 @@ fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>) {
     unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) }; // WinRT: devices
     while rx.recv().is_ok() {
         while rx.try_recv().is_ok() {}
-        let devs = bluetooth::devices(false, true)
+        let mut devs: Vec<Dev> = bluetooth::devices(false, true)
             .into_iter()
+            .chain(receiver::devices())
             .filter_map(|d| Some(Dev { battery: d.battery?, name: d.name, kind: d.kind }))
             .collect();
+        devs.sort_by_key(|d| d.name.to_lowercase());
         inbox.put(devs);
     }
 }

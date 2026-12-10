@@ -343,6 +343,11 @@ register("app", {
     "dock.perMonitor.hint": "Pinned apps show on all",
 
     "start.menu": "Menu",
+    "start.position": "Where it opens",
+    "start.position.button": "At the Start button",
+    "start.position.left": "Left",
+    "start.position.center": "Center",
+    "start.position.right": "Right",
     "start.frequent": "Show most used apps",
     "start.menu.hint": "The Start button and the Windows key open this menu on the mouse's screen. Windows shortcuts (Win+E, Win+R…) keep working.",
     "start.menu.hintWindows": "Opens the Windows Start.",
@@ -839,6 +844,11 @@ register("app", {
     "dock.perMonitor.hint": "Las apps fijadas salen en todas",
 
     "start.menu": "Menú",
+    "start.position": "Dónde se abre",
+    "start.position.button": "En el botón Inicio",
+    "start.position.left": "Izquierda",
+    "start.position.center": "Centro",
+    "start.position.right": "Derecha",
     "start.frequent": "Mostrar las aplicaciones más usadas",
     "start.menu.hint": "El botón Inicio y la tecla Windows abren este menú en la pantalla del ratón. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.",
     "start.menu.hintWindows": "Abre el Inicio de Windows.",

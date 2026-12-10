@@ -240,6 +240,10 @@ pub struct Settings {
     /// | "full" | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen); all but the first
     /// are lumbak's own menus (popups/start.rs).
     pub start_menu: String,
+    /// Where lumbak's Start menu opens: "button" (over the Start button) | "left" | "center" |
+    /// "right" of the screen; "" the menu's own place (the grid centred, the others on the button).
+    /// The full-screen ones have none.
+    pub start_position: String,
     /// What a click on the clock or the notifications bell opens: "windows" (Windows' calendar and
     /// notification center) | "lumbak" (lumbak's own panel, popups/notify.rs).
     pub notify_panel: String,
@@ -337,6 +341,7 @@ impl Default for Settings {
             start_image: String::new(),
             start_color: "auto".into(),
             start_menu: "windows".into(),
+            start_position: String::new(),
             notify_panel: "windows".into(),
             notify_calendar: true,
             notify_side: "right".into(),

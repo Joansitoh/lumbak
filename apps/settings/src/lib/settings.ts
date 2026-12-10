@@ -63,6 +63,8 @@ export type Settings = {
   startColor: string;
   /** What the Start button opens: Windows' Start or one of lumbak's own menus. */
   startMenu: "windows" | "classic" | "grid" | "full" | "win8" | "win10";
+  /** Where lumbak's Start menu opens; "": the menu's own place (the grid centred, the others on the button). */
+  startPosition: "" | "button" | "left" | "center" | "right";
   /** What a click on the clock or the notifications bell opens: Windows' panel or lumbak's own. */
   notifyPanel: "windows" | "lumbak";
   /** lumbak's panel shows the month under the notifications. */
@@ -198,6 +200,7 @@ export const DEFAULTS: Settings = {
   startImage: "",
   startColor: "auto",
   startMenu: "windows",
+  startPosition: "",
   notifyPanel: "windows",
   notifyCalendar: true,
   notifySide: "right",

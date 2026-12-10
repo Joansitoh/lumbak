@@ -53,6 +53,15 @@
   <p class="sub">{t("app.start.menu.lumbak")}</p>
   {@render menus(OWN)}
   <p class="lead">{t(cfg.startMenu === "windows" ? "app.start.menu.hintWindows" : cfg.startMenu === "classic" ? "app.start.menu.hintClassic" : cfg.startMenu === "win8" ? "app.start.menu.hintWin8" : "app.start.menu.hint")}</p>
+  <!-- Only the menus that are a box over the bar: the full screen ones and Windows' have no place to pick. -->
+  {#if ["classic", "win10", "grid"].includes(cfg.startMenu)}
+    <Row label={t("app.start.position")}>
+      <Segmented
+        bind:value={() => cfg.startPosition || (cfg.startMenu === "grid" ? "center" : "button"), (v) => (cfg.startPosition = v)}
+        options={(["button", "left", "center", "right"] as const).map((v) => ({ value: v, label: t(`app.start.position.${v}`) }))}
+      />
+    </Row>
+  {/if}
   <!-- Only the menus that have a most used list (the full one is all apps). -->
   {#if ["classic", "win10", "grid", "win8"].includes(cfg.startMenu)}
     <Row label={t("app.start.frequent")}>

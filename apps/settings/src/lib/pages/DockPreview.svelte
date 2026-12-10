@@ -51,7 +51,22 @@
   const centred = $derived(s.floating && !s.fullWidth);
   const splitStart = $derived(centred && s.splitStart);
   const splitTray = $derived(centred && s.splitTray);
+  // The menus that open where the user picks (the dock's popups/start.rs `layout`).
+  const boxed = $derived(["classic", "grid", "win10"].includes(s.startMenu));
+  const startAt = $derived(s.startPosition || (s.startMenu === "grid" ? "center" : "button"));
 </script>
+
+<!-- A boxed Start menu, on the button (inside its tile) or at a side of the screen (on the stage). -->
+{#snippet boxmenu()}
+  {#if s.startMenu === "classic"}
+    <span class="smenu classic at-{startAt}"><span class="l">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><u></u>{/each}<s></s></span><span class="r"><em></em>{#each Array(5) as _}<u></u>{/each}<s></s></span></span>
+  {:else if s.startMenu === "grid"}
+    <!-- Windows 11's two columns: the search, the A-Z list | the pinned apps on their panel. -->
+    <span class="smenu grid at-{startAt}"><u></u><span class="gl">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><b></b>{/each}</span><span class="gr">{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span></span>
+  {:else}
+    <span class="smenu sys at-{startAt}"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span>
+  {/if}
+{/snippet}
 
 {#snippet tray()}
   <span class="tray" class:w7={s.trayStyle === "win7"} class:w10={s.trayStyle === "win10"} class:w8={s.trayStyle === "win8"}>
@@ -71,12 +86,7 @@
   <span class="tile start" class:w8={s.startIcon === "win8"}>
     {#if startImg}<img src={startImg} alt="" />
     {:else}<svg viewBox="0 0 24 24" fill="currentColor" style:color={startColor(s.startColor, s.accent)}>{@html START_ICONS[s.startIcon as keyof typeof START_ICONS] ?? START_ICONS.grid}</svg>{/if}
-    {#if startOpen && s.startMenu === "classic"}
-      <span class="smenu classic"><span class="l">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><u></u>{/each}<s></s></span><span class="r"><em></em>{#each Array(5) as _}<u></u>{/each}<s></s></span></span>
-    {:else if startOpen && s.startMenu === "grid"}
-      <!-- Windows 11's two columns: the search, the A-Z list | the pinned apps on their panel. -->
-      <span class="smenu grid"><u></u><span class="gl">{#each Array(6) as _, i}<i style:background={TRAY[i % 3]}></i><b></b>{/each}</span><span class="gr">{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</span></span>
-    {/if}
+    {#if startOpen && boxed && startAt === "button"}{@render boxmenu()}{/if}
   </span>
   </span>
 {/snippet}
@@ -99,8 +109,10 @@
 >
   {#if startOpen && s.startMenu === "full"}
     <div class="smenu full"><u></u>{#each Array(18) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
-  {:else if startOpen && s.startMenu !== "classic" && s.startMenu !== "grid"}
-    <!-- Windows' own Start (and the menus not built yet): a centred Windows 11-like panel. -->
+  {:else if startOpen && boxed}
+    {#if startAt !== "button"}{@render boxmenu()}{/if}
+  {:else if startOpen}
+    <!-- Windows' own Start (and Windows 8.1's screen): a centred Windows 11-like panel. -->
     <div class="smenu sys"><u></u>{#each Array(12) as _, i}<i style:background="linear-gradient(135deg, {APPS[i % 5]})"></i>{/each}</div>
   {/if}
   <div
@@ -311,6 +323,34 @@
     height: 14px;
   }
   /* Full screen: the whole wallpaper, dimmed and blurred, apps in a grid. */
+  /* A side of the screen, whatever the button's place (a menu on the button is in its tile). */
+  .stage > .smenu:is(.at-left, .at-center, .at-right) {
+    right: auto;
+    bottom: calc(var(--tile) + 28px);
+    left: 8px;
+    translate: none;
+  }
+  .stage > .smenu.at-center {
+    left: 50%;
+    translate: -50% 0;
+  }
+  .stage > .smenu.at-right {
+    right: 8px;
+    left: auto;
+  }
+  .stage.top > .smenu:is(.at-left, .at-center, .at-right) {
+    top: calc(var(--tile) + 28px);
+    bottom: auto;
+  }
+  .tile .smenu.sys {
+    left: 0;
+    bottom: calc(100% + 10px);
+    translate: none;
+  }
+  .top .tile .smenu.sys {
+    top: calc(100% + 10px);
+    bottom: auto;
+  }
   .smenu.full {
     inset: 0;
     grid-template-columns: repeat(9, 16px);

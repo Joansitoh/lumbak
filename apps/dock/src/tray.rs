@@ -52,6 +52,7 @@ use crate::widgets::keyboard as kbd;
 use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, on_click, text_w};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
+use lumbak_core::shell::flyouts::{self, Flyout};
 use lumbak_core::shell::sysicons::{self, Tint};
 use lumbak_core::sources::{battery, bluetooth, keyboard, network, notifications, toggles};
 use std::collections::BTreeMap;
@@ -336,8 +337,6 @@ pub struct Tray {
     glyphs_new: bool,
     /// The icon taken out under the pointer (`out_hover`).
     out_hot: Option<&'static str>,
-    /// Windows' Quick Settings was open when the button went down (it closes itself on that press).
-    qs_open: bool,
     /// The bell opens lumbak's notifications panel (`notifyPanel`).
     own_panel: bool,
     /// The bar's colour (glass tint) at the hidden-icons panel's opacity: Windows 8.1's panel is
@@ -354,9 +353,6 @@ pub struct Tray {
     kbd: Option<(String, core::Rgba)>,
     /// The bell's look (its options: the number on it, shown with nothing to tell).
     bell_look: BellLook,
-    /// Windows' notification center was in front when the button went down (it closes itself on
-    /// that press: the click mustn't open it again).
-    nc_open: bool,
 }
 
 impl Tray {
@@ -424,7 +420,6 @@ impl Tray {
             out: Vec::new(),
             glyphs_new: false,
             out_hot: None,
-            qs_open: false,
             own_panel: false,
             tint: slint::Color::from_argb_u8(0xf2, 0x3b, 0x5f, 0x8f),
             mic_muted: false,
@@ -433,7 +428,6 @@ impl Tray {
             bell: None,
             kbd: None,
             bell_look: BellLook::default(),
-            nc_open: false,
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -706,13 +700,10 @@ impl Tray {
         }
     }
 
-    /// A press on an icon taken out: as on the row (its tooltip goes; a click there closes
-    /// Windows' Quick Settings if it was open).
+    /// A press on an icon taken out: as on the row (its tooltip and an app's menu go).
     pub fn out_press(&mut self) {
         self.forget_tip();
         self.dismiss_menu();
-        self.qs_open = quick_settings_open();
-        self.nc_open = notification_center_open();
     }
 
     /// A left click on an icon taken out: what the user set for it, as on the row.
@@ -1191,8 +1182,6 @@ impl Tray {
             TrayWhat::Down(Button::Left) => {
                 self.forget_tip();
                 self.dismiss_menu();
-                self.qs_open = quick_settings_open();
-                self.nc_open = notification_center_open();
                 if let Some(m) = m {
                     let id = self.pinned.get(m).map(|&i| self.items[i].id.clone()).unwrap_or_default();
                     self.press = Some(Press { id, src: Src::Bar, ctx: d.tray_ctx(), start: ev.screen, moved: false });
@@ -1264,8 +1253,6 @@ impl Tray {
                 self.close_later();
             }
             Msg::Down(Button::Left, x, y) => {
-                self.qs_open = quick_settings_open();
-                self.nc_open = notification_center_open();
                 let id = cell(x, y, p.list.len()).map(|i| p.list[i].clone());
                 let ctx = p.ctx;
                 self.dismiss_menu();
@@ -1503,6 +1490,8 @@ impl Tray {
     /// Click `click` (a `SysIcon::click`) on Windows' icon `s`; `command` for "custom".
     fn run_click(&mut self, s: System, click: &str, command: &str) {
         let open = |u: &str| lumbak_core::shell::apps::launch(u.into());
+        // This click's press closed Windows' Quick Settings (flyouts::press): don't open it again.
+        let qs_closed = flyouts::pressed() == Some(Flyout::QuickSettings);
         match click {
             "none" => {}
             // Its panel: the bar's row asked app.rs (`left_click`); taken out, its card opens it
@@ -1512,8 +1501,8 @@ impl Tray {
             "flyout" if s == System::Keyboard => keyboard::next(),
             "settings" => open(s.settings()),
             "mixer" => open("ms-settings:apps-volume"),
-            // Quick Settings' sound outputs page; a second click closes it (`qs_open` below).
-            "outputs" if !self.qs_open => open("ms-controlcenter:volume"),
+            // Quick Settings' sound outputs page; a second click closes it (see below).
+            "outputs" if !qs_closed => open("ms-controlcenter:volume"),
             "custom" if !command.trim().is_empty() => open(command.trim()),
             "battery" => open("ms-settings:batterysaver"),
             "mode" => {
@@ -1543,7 +1532,7 @@ impl Tray {
             "wifisettings" => open("ms-settings:network-wifi"),
             // Windows' Wi-Fi list (Windows 11: Quick Settings on its Wi-Fi page); a second click
             // closes it, as for the panel below.
-            "networks" if !self.qs_open => open(crate::widgets::network::NETWORKS),
+            "networks" if !qs_closed => open(crate::widgets::network::NETWORKS),
             "bluetooth" => {
                 std::thread::spawn(|| {
                     unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; // WinRT radios
@@ -1556,16 +1545,10 @@ impl Tray {
             }
             // Windows' "Add a device" (what Settings' Bluetooth & devices > Add device opens).
             "add" => open("ms-settings-connectabledevices:devicediscovery"),
-            // The notification center; a second click closes it. The press doesn't (the bar never
-            // takes the focus, so it keeps it): Escape, which it takes as Windows' own close.
+            // The notification center; a second click closes it (the press does: flyouts::press).
             _ if s == System::Notifications && self.own_panel => crate::popups::notify::request(),
             _ if s == System::Notifications => {
-                if notification_center_open() {
-                    unsafe {
-                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-                        keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-                    }
-                } else if !self.nc_open {
+                if flyouts::pressed() != Some(Flyout::Notifications) {
                     open(s.flyout());
                 }
             }
@@ -1578,11 +1561,8 @@ impl Tray {
                     }
                 });
             }
-            _ if self.qs_open => {
-                // A second click closes Windows' panel instead of opening it again (usually the press
-                // already closed it; if not, Escape does).
-                close_quick_settings();
-            }
+            // A second click: the press closed Windows' panel, don't open it again.
+            _ if qs_closed => {}
             _ => open(s.flyout()),
         }
     }
@@ -1762,7 +1742,8 @@ fn quick_settings_open() -> bool {
 /// Close Windows' Quick Settings if it's on screen (Escape: it has the focus while open). For
 /// lumbak's own panels opening over it (notify.rs).
 pub fn close_quick_settings() {
-    if quick_settings_open() {
+    // Not twice: the press of this click already did (flyouts::press), and it may still be fading.
+    if flyouts::pressed() != Some(Flyout::QuickSettings) && quick_settings_open() {
         unsafe {
             keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
             keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
@@ -1838,20 +1819,6 @@ fn bell_tip(n: notifications::NotifyNow, es: bool) -> String {
         (true, _) => dnd.to_string(),
         (false, _) => count,
     }
-}
-
-/// Windows 11's notification center is in front (ShellExperienceHost's core window has the focus
-/// while it's open; a click elsewhere closes it).
-fn notification_center_open() -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
-    let h = unsafe { GetForegroundWindow() };
-    if h.is_invalid() {
-        return false;
-    }
-    let mut buf = [0u16; 64];
-    let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
-    String::from_utf16_lossy(&buf[..n.min(buf.len())]) == "Windows.UI.Core.CoreWindow"
-        && lumbak_core::shell::apps::exe_path(h).is_some_and(|p| p.to_ascii_lowercase().ends_with("\\shellexperiencehost.exe"))
 }
 
 /// The name Windows' icons and lumbak's status icons go by in the settings (`traySystem`).

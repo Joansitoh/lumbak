@@ -178,11 +178,11 @@
     {#if g.rule >= 0}<div class="fl-rule" style:top="{g.rule}px"></div>{/if}
     {#if g.head >= 0 && combo}
       <div class="combo" style:top="{g.head}px">
-        <span class="hic">{@render speaker(false)}</span><span class="cname">{vdevice?.name}</span>
+        <span class="cname">{vdevice?.name}</span>
         <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" /></svg>
       </div>
     {:else if g.head >= 0}
-      <div class="head" style:top="{g.head}px"><span class="hic">{@render speaker(false)}</span><span>{vdevice?.name}</span></div>
+      <div class="head" style:top="{g.head}px"><span>{vdevice?.name}</span></div>
     {/if}
     {#if g.master >= 0}
       <div class="at" style:top="{g.master}px">{@render row(v.volume, v.muted, h.value, h.slider, false, masterGlyph)}</div>
@@ -261,25 +261,15 @@
     height: auto;
     margin: 0;
   }
-  /* The speaker 14 px at x 0, the name at x 22. */
+  /* The output in use, a title. */
   .head {
     display: flex;
     align-items: center;
-    gap: 8px;
     height: 20px;
     font-size: 13px;
     font-weight: 600;
   }
-  .hic {
-    display: flex;
-    flex: none;
-    color: var(--fl-text2);
-  }
-  .hic svg {
-    width: 14px;
-    height: 14px;
-  }
-  .head span:last-child,
+  .head span,
   .cname,
   .aname,
   .cap,
@@ -351,21 +341,18 @@
     stroke: #fff;
     stroke-width: 1.3;
   }
-  /* The dropdown (sound.slint): 32 px, a soft fill and a hairline border, the speaker 11 px in,
-     the name at 33, the 12 px chevron 14 px from the right. */
+  /* The dropdown (sound.slint): 32 px, a soft fill and a hairline border, the name 12 px in, the
+     12 px chevron 14 px from the right. */
   .combo {
     display: flex;
     align-items: center;
     box-sizing: border-box;
     height: 32px;
-    padding: 0 14px 0 10px;
+    padding: 0 14px 0 11px;
     border: 1px solid var(--fl-stroke);
     border-radius: 4px;
     background: var(--fl-fill);
     font-size: 12px;
-  }
-  .combo .hic {
-    margin-right: 8px;
   }
   .cname {
     flex: 1;
@@ -414,6 +401,10 @@
   }
   .app {
     height: 48px;
+  }
+  /* The icon centred on the name and the slider together (sound.slint VolRow). */
+  .app .btn {
+    top: -8px;
   }
   .aname {
     display: block;

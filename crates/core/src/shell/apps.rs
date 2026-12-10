@@ -35,6 +35,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
+use crate::shell::flyouts::{self, Flyout};
+
 pub struct Win {
     pub hwnd: isize,
     pub title: String,
@@ -222,14 +224,17 @@ pub fn activate(hwnd: isize) {
     let h = HWND(hwnd as _);
     // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
     unsafe { SwitchToThisWindow(h, true) };
-    // ...but it does nothing while Windows' Start / search holds the focus (the dock never takes it,
-    // so Start stays open under our click): close Start with Escape, then retry until the window has
-    // the focus (Start gives it back to the previous window a moment later).
-    if START_OPEN.load(Ordering::SeqCst) {
-        unsafe {
-            use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
-            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+    // ...but it does nothing while a Windows flyout holds the focus: the press on lumbak closed it
+    // (flyouts::press), and Start opened otherwise is closed here with Escape. Then retry until the
+    // window has the focus (the flyout gives it back to the previous window a moment later).
+    let closing = flyouts::pressed().is_some();
+    if closing || START_OPEN.load(Ordering::SeqCst) {
+        if !closing {
+            unsafe {
+                use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+                keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+                keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            }
         }
         thread::spawn(move || {
             for _ in 0..20 {
@@ -496,6 +501,10 @@ fn win_chord(key: Option<u8>) {
 }
 
 pub fn start_menu() {
+    // This click's press closed it (flyouts::press): a second click on the button only closes.
+    if flyouts::pressed() == Some(Flyout::Start) {
+        return;
+    }
     // Pressing on the dock already closed an open Start (mouse down); the click (mouse up)
     // must not reopen it. Same toggle feel as the real Start button.
     let just_closed = START_CLOSED_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(500));

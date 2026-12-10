@@ -5,7 +5,7 @@
 pub mod tiles;
 use crate::bar::dock::Monitor;
 use lumbak_core::shell::apps::{self, Win};
-use lumbak_core::shell::{taskband, tray::Rgba};
+use lumbak_core::shell::{flyouts, taskband, tray::Rgba};
 use lumbak_core::bus::{Event, emit};
 use lumbak_core::settings::{self, DockState, Pin, Settings, load_state, save_state};
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
@@ -343,7 +343,10 @@ impl Apps {
             apps::launch(t.app.to_string());
             return false;
         }
-        let target = match t.wins.iter().find(|w| w.hwnd == self.active && !w.minimized) {
+        // With a Windows flyout open none was in front: the click brings the app up, as on Windows'
+        // taskbar, never minimizes it.
+        let front = t.wins.iter().find(|w| w.hwnd == self.active && !w.minimized).filter(|_| flyouts::pressed().is_none());
+        let target = match front {
             // Not in front: its most recent window (the others are a hover away in the previews).
             None => t.recent,
             Some(f) if t.wins.len() == 1 => {

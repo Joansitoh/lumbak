@@ -12,6 +12,7 @@ use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::settings::{Place, Settings, WidgetInstance};
+use lumbak_core::shell::flyouts::{self, Flyout};
 use serde_json::Value;
 use std::ffi::c_void;
 use std::sync::LazyLock;
@@ -270,7 +271,8 @@ impl Widget for Clock {
     fn input(&mut self, ev: WIn) -> bool {
         match ev {
             WIn::Up(Button::Left, ..) if self.click && self.own_panel => crate::popups::notify::request(),
-            WIn::Up(Button::Left, ..) if self.click => {
+            // A second click only closes it: the press did (flyouts::press), and Win+N would reopen.
+            WIn::Up(Button::Left, ..) if self.click && flyouts::pressed() != Some(Flyout::Notifications) => {
                 lumbak_core::shell::apps::calendar();
             }
             WIn::Move(..) => return self.hot(Some(true), None),

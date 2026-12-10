@@ -100,7 +100,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | **Weather** | Current conditions and the next hours |
 | **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
 | **Display** | Brightness of every screen; contrast, speakers, input, refresh rate and HDR where the monitor supports them |
-| **Peripheral battery** | The battery of your Bluetooth mouse, keyboard, headphones or gamepad, as Windows reports it; in red when it runs low |
+| **Peripheral battery** | The battery of your Bluetooth mouse, keyboard, headphones or gamepad, as Windows reports it, and of a Royal Kludge M3 mouse on its 2.4 GHz receiver; in red when it runs low |
 | **Meetings** | The next meeting with a countdown, today's and tomorrow's agenda, one-click Join (Teams, Meet, Zoom); from Outlook on this PC (classic or new, no sign-in), a calendar link (Microsoft 365, Google, iCloud) or Microsoft 365 |
 
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.

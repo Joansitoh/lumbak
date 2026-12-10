@@ -818,11 +818,12 @@ enum Hot {
     Find,
 }
 
-/// The layout, where its window goes and its size (physical px). Classic: over the dock's bar
-/// (`bar`), its box's left edge on the Start tile's (`tile_x`); grid: there too,
-/// centred on the monitor; both inside it. Full: the whole monitor but the bar's side of it.
-/// Windows 8.1's: the whole monitor, over the bar (8.1's Start screen hides the taskbar).
-fn layout(kind: Kind, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_w: f32) -> (Geo, POINT, SIZE) {
+/// The layout, where its window goes and its size (physical px). Classic, grid and Windows 10's:
+/// over the dock's bar (`bar`), inside the monitor, where `place` says (`start_position`): its
+/// box's left edge on the Start tile's (`tile_x`), or at the left, centre or right of the screen.
+/// Full: the whole monitor but the bar's side of it. Windows 8.1's: the whole monitor, over the
+/// bar (8.1's Start screen hides the taskbar).
+fn layout(kind: Kind, place: &str, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_w: f32) -> (Geo, POINT, SIZE) {
     let px = |v: f32| (v * k).round() as i32;
     if matches!(kind, Kind::Full | Kind::Win8) {
         let (top, bottom) = match () {
@@ -841,20 +842,24 @@ fn layout(kind: Kind, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_
         _ => Geo::CLASSIC,
     };
     let size = SIZE { cx: px(g.w + 2.0 * PAD), cy: px(g.h + g.pad_y + PAD) };
-    let x = match kind {
-        Kind::Grid => (mon.left + mon.right - size.cx) / 2,
-        // Windows 10's stands on its Start button; one at the left end puts it on the screen's edge.
-        Kind::Tiles if tile_x - mon.left < px(64.0) => mon.left - px(PAD),
-        _ => tile_x - px(PAD),
-    };
     // Windows 10's sits flush on the bar (its own 8 px of margin kept off the monitor's edge).
     // Under a top bar the classic picture's overhang stays clear of it too.
     // Windows 10's sits flush on the bar and the monitor's edge; the others float 6 px off the bar, 8 px in.
     let (gap, edge) = if kind == Kind::Tiles { (0.0, 0.0) } else { (6.0, 8.0) };
-    let y = if up { bar.top - px(gap) - size.cy + px(PAD) } else { bar.bottom + px(gap + g.pad_y - 2.0 * PAD) };
     let lo = mon.left + px(edge) - px(PAD); // the box keeps `edge` px from the monitor's edge
-    let x = x.clamp(lo, (mon.right - size.cx + px(PAD) - px(edge)).max(lo));
-    (g, POINT { x, y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }, size)
+    let hi = (mon.right - size.cx + px(PAD) - px(edge)).max(lo);
+    let centre = (mon.left + mon.right - size.cx) / 2;
+    let x = match place {
+        "left" => lo,
+        "center" => centre,
+        "right" => hi,
+        "" if kind == Kind::Grid => centre,
+        // Windows 10's stands on its Start button; one at the left end puts it on the screen's edge.
+        _ if kind == Kind::Tiles && tile_x - mon.left < px(64.0) => lo,
+        _ => tile_x - px(PAD),
+    };
+    let y = if up { bar.top - px(gap) - size.cy + px(PAD) } else { bar.bottom + px(gap + g.pad_y - 2.0 * PAD) };
+    (g, POINT { x: x.clamp(lo, hi), y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }, size)
 }
 
 /// Percent-encoded for a `search-ms:` URL.
@@ -1175,7 +1180,7 @@ impl Start {
         }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
         let k = at.scale;
-        let (mut g, pos, size) = layout(kind, tile_x, bar, at.up, at.mon, k, name_w);
+        let (mut g, pos, size) = layout(kind, &s.start_position, tile_x, bar, at.up, at.mon, k, name_w);
         g.shut_w = if kind == Kind::Classic { shut_w } else { 0.0 };
         // Windows 8.1's power menu: under its button, which depends on the screen's width.
         if kind == Kind::Win8 {
@@ -2231,13 +2236,19 @@ mod tests {
         let mon = RECT { left: 0, top: 0, right: 1000, bottom: 800 };
         let bar = RECT { left: 0, top: 740, right: 1000, bottom: 790 };
         let at = |kind, up, bar| {
-            let (_, p, s) = layout(kind, 0, bar, up, mon, 1.0, 80.0);
+            let (_, p, s) = layout(kind, "", 0, bar, up, mon, 1.0, 80.0);
             (p.x, p.y, s.cx, s.cy)
         };
         // Classic: 412 + 2 × 14 wide; 535 + 30 (the picture's overhang) + 14 tall.
         assert_eq!(at(Kind::Classic, true, bar), (-6, 740 - 6 - 579 + 14, 440, 579)); // tile at the left edge: box 8 px in, above the bar
-        assert_eq!(layout(Kind::Classic, 300, bar, true, mon, 1.0, 80.0).1.x, 300 - 14); // box's left edge on the tile's
-        assert_eq!(layout(Kind::Classic, 990, bar, true, mon, 1.0, 80.0).1.x, 1000 - 440 + 14 - 8); // clamped at the right
+        let x = |kind, place, tile| layout(kind, place, tile, bar, true, mon, 1.0, 80.0).1.x;
+        assert_eq!(x(Kind::Classic, "", 300), 300 - 14); // box's left edge on the tile's
+        assert_eq!(x(Kind::Classic, "", 990), 1000 - 440 + 14 - 8); // clamped at the right
+        // The user's place wins over the button; the grid's own is the centre.
+        assert_eq!(x(Kind::Classic, "left", 300), 8 - 14);
+        assert_eq!(x(Kind::Classic, "center", 300), (1000 - 440) / 2);
+        assert_eq!(x(Kind::Classic, "right", 300), 1000 - 440 + 14 - 8);
+        assert_eq!(x(Kind::Grid, "button", 100), 100 - 14);
         assert_eq!(at(Kind::Grid, true, bar), ((1000 - 788) / 2, 740 - 6 - 668 + 14, 788, 668)); // centred
         assert_eq!(at(Kind::Full, true, bar), (0, 0, 1000, 740)); // all but the dock
         let top = RECT { left: 0, top: 10, right: 1000, bottom: 60 };
@@ -2357,11 +2368,11 @@ mod tests {
         // Over the whole monitor, the bar too (the full one stops at the bar).
         let mon = RECT { left: 0, top: 0, right: 1000, bottom: 800 };
         let bar = RECT { left: 0, top: 740, right: 1000, bottom: 790 };
-        let (g, pos, size) = layout(Kind::Win8, 300, bar, true, mon, 1.0, 80.0);
+        let (g, pos, size) = layout(Kind::Win8, "", 300, bar, true, mon, 1.0, 80.0);
         assert_eq!((g.kind, pos.x, pos.y, size.cx, size.cy, g.w, g.h), (Kind::Win8, 0, 0, 1000, 800, 1000.0, 800.0));
         let top = RECT { left: 0, top: 10, right: 1000, bottom: 60 };
-        assert_eq!((layout(Kind::Win8, 300, top, false, mon, 2.0, 80.0).1.y, layout(Kind::Full, 300, top, false, mon, 2.0, 80.0).1.y), (0, 60));
-        assert_eq!(layout(Kind::Full, 300, bar, true, mon, 1.0, 80.0).2.cy, 740);
+        assert_eq!((layout(Kind::Win8, "", 300, top, false, mon, 2.0, 80.0).1.y, layout(Kind::Full, "", 300, top, false, mon, 2.0, 80.0).1.y), (0, 60));
+        assert_eq!(layout(Kind::Full, "", 300, bar, true, mon, 1.0, 80.0).2.cy, 740);
     }
 
     #[test]

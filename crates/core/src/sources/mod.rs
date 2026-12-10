@@ -11,6 +11,8 @@ pub mod idb;
 pub mod keyboard;
 pub mod network;
 pub mod notifications;
+/// The battery of mice and keyboards on their maker's own receiver, asked to the device.
+pub mod receiver;
 /// A toast's picture and links, from Windows' notification database (lumbak's panel).
 pub mod toast;
 pub mod system;
