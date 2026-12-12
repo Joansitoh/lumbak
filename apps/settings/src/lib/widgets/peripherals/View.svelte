@@ -98,11 +98,12 @@
     gap: 10px;
     width: 252px;
   }
-  /* A row: 32 px, the glyph, the name from 28 px, the battery (22 × 12, its nub) and the
-     percentage in the last 70 px: 8 px after the body, as wide as 40 (peripherals.slint). */
+  /* A row: 32 px, the glyph, the name from 28 px, the battery (22 × 12, its nub) and, 6 px past
+     the nub, the percentage, 4 px in from the end (peripherals.slint). */
   .row {
     display: grid;
-    grid-template-columns: 16px 1fr 22px 48px;
+    grid-template-columns: 16px 1fr 22px auto;
+    padding-right: 4px;
     align-items: center;
     height: 32px;
   }
@@ -160,7 +161,7 @@
   }
   .row b {
     font-weight: 600;
-    text-align: right;
+    margin-left: 9px;
   }
   .row.low .bat i {
     background: #ff99a4;

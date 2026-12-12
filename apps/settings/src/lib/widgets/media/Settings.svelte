@@ -116,6 +116,7 @@
 
 <VizGroup viz={opts.viz} title={t("media.viz")} label={t("media.viz.on")} hint={t("media.viz.hint")} place={vizPlaceRow} size={vizSize} />
 
+{#if !(opts as { popClick?: boolean }).popClick}<!-- else its click opens its panel (Panel tab) -->
 <Group title={t("media.actions")}>
   <Row label={t("media.click")}>
     <Select
@@ -129,3 +130,4 @@
     />
   </Row>
 </Group>
+{/if}

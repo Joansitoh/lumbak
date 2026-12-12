@@ -105,7 +105,7 @@ export component PeripheralsPop inherits Rectangle {
         Text {
             x: row.kind >= 0 ? 28px : 0px;
             y: 0;
-            width: row.bat ? root.width - 106px : row.kind >= 0 ? root.width - 28px : root.width;
+            width: row.bat ? root.width - 110px : row.kind >= 0 ? root.width - 28px : root.width;
             height: 32px;
             vertical-alignment: center;
             text: root.d.s[1 + i * 2];
@@ -113,56 +113,63 @@ export component PeripheralsPop inherits Rectangle {
             color: row.kind >= 0 ? Fl.text : Fl.text2;
             overflow: elide;
         }
-        // The battery: an outlined body filled to its level, its nub at the right; on its charger,
-        // the battery widget's bolt over it.
-        if row.bat: Rectangle {
-            x: root.width - 70px;
-            y: 10px;
-            width: 22px;
-            height: 12px;
-            border-radius: 3px;
-            border-width: 1px;
-            border-color: Fl.text2;
-            Rectangle {
-                x: 2px;
-                y: 2px;
-                width: max(1px, (parent.width - 4px) * Math.max(0, Math.min(1, row.v)));
-                height: parent.height - 4px;
-                border-radius: 1.5px;
-                background: row.tone;
-            }
-            if row.charging: Path {
-                height: 10px;
-                width: self.height * 8 / 14;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                viewbox-width: 8;
-                viewbox-height: 14;
-                commands: "M4.8 0 L0.5 8 L3.8 8 L3 14 L7.5 5.6 L4.3 5.6 L5.6 0 Z";
-                fill: #ffffff;
-                stroke: #000000a6;
-                stroke-width: 1px;
-            }
-        }
-        if row.bat: Rectangle {
-            x: root.width - 47px;
-            y: 13.5px;
-            width: 2px;
-            height: 5px;
-            border-radius: 1px;
-            background: Fl.text2;
-        }
-        if row.bat: Text {
-            x: root.width - 40px;
+        // The battery (an outlined body filled to its level, its nub at the right; on its charger,
+        // the battery widget's bolt over it) and, 6 px past the nub, the percentage: the pair at
+        // the row's end, 4 px in (as far as the footer's link and the glyphs sit from the edges).
+        if row.bat: HorizontalLayout {
+            x: root.width - 104px;
             y: 0;
-            width: 40px;
+            width: 100px;
             height: 32px;
-            horizontal-alignment: right;
-            vertical-alignment: center;
-            text: root.d.s[2 + i * 2];
-            font-size: 12px;
-            font-weight: 600;
-            color: row.low ? #ff99a4 : Fl.text;
+            alignment: end;
+            spacing: 6px;
+            Rectangle {
+                width: 25px;
+                Rectangle {
+                    x: 0;
+                    y: 10px;
+                    width: 22px;
+                    height: 12px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Fl.text2;
+                    Rectangle {
+                        x: 2px;
+                        y: 2px;
+                        width: max(1px, (parent.width - 4px) * Math.max(0, Math.min(1, row.v)));
+                        height: parent.height - 4px;
+                        border-radius: 1.5px;
+                        background: row.tone;
+                    }
+                    if row.charging: Path {
+                        height: 10px;
+                        width: self.height * 8 / 14;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        viewbox-width: 8;
+                        viewbox-height: 14;
+                        commands: "M4.8 0 L0.5 8 L3.8 8 L3 14 L7.5 5.6 L4.3 5.6 L5.6 0 Z";
+                        fill: #ffffff;
+                        stroke: #000000a6;
+                        stroke-width: 1px;
+                    }
+                }
+                Rectangle {
+                    x: 23px;
+                    y: 13.5px;
+                    width: 2px;
+                    height: 5px;
+                    border-radius: 1px;
+                    background: Fl.text2;
+                }
+            }
+            Text {
+                vertical-alignment: center;
+                text: root.d.s[2 + i * 2];
+                font-size: 12px;
+                font-weight: 600;
+                color: row.low ? #ff99a4 : Fl.text;
+            }
         }
     }
 

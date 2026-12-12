@@ -241,7 +241,17 @@ impl Notify {
         let t = crate::lang::tr(es);
         let left = s.notify_side == "left";
         let accent = crate::widgets::util::accent(s);
-        ui.set_colors(if win8 { menu::flyout_colors(accent) } else { menu::colors(win7 || crate::bar::glass::is_light(&s.glass), accent) });
+        let light = win7 || crate::bar::glass::is_light(&s.glass);
+        ui.set_colors(if win8 {
+            menu::flyout_colors(accent)
+        } else {
+            let mut c = menu::colors(light, accent);
+            if !light {
+                // The hover panels' grey (ui.rs `panel`: Windows 11's #2b2b2b), not the menus' bluish one.
+                c.bg = slint::Color::from_argb_u8(c.bg.alpha(), 0x2b, 0x2b, 0x2b);
+            }
+            c
+        });
         ui.set_win7(win7);
         ui.set_win8(win8);
         ui.set_up(at.up);

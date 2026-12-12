@@ -350,6 +350,8 @@ const POP_GAP: f32 = 18.0;
 /// The same in the flat look (ui.rs `flat`, Windows 8.1): flyouts sit nearer the bar. A guess:
 /// Windows 8.1's desktop flyouts have no measured gap.
 const POP_GAP_FLAT: f32 = 8.0;
+/// Space from the work area's edge (the bar's reserved band), as Windows 11's flyouts keep from the taskbar.
+const POP_WORK_GAP: f32 = 12.0;
 const POP_EDGE: f32 = 8.0;
 const POP_PAD_X: f32 = 7.0;
 const POP_PAD_Y: f32 = 6.0;
@@ -364,7 +366,7 @@ struct Entry {
     /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab; a tray icon's
     /// `hover` is "panel", or its click opens it).
     pop: bool,
-    /// A tray icon whose click opens its panel (`click`: "panel"): hovering doesn't; a click
+    /// Its click opens its panel (a tray icon's `click`: "panel", any other widget's `popClick`): hovering doesn't; a click
     /// opens it, the next closes it.
     click: bool,
     /// One of Windows' tray icons (its `traySystem` name): taken out onto the bar (a card), or its
@@ -475,7 +477,11 @@ impl Registry {
                 Some(c) => c.hover == "panel" || sys.is_some_and(|n| on_click(n, c)),
                 None => inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false),
             };
-            let click = icon.as_ref().zip(sys).is_some_and(|(c, n)| on_click(n, c));
+            // A tray icon's click opens its panel by its `click`; any other widget's by `popClick`.
+            let click = match (&icon, sys) {
+                (Some(c), Some(n)) => on_click(n, c),
+                _ => pop && inst.opts.get("popClick").and_then(serde_json::Value::as_bool) == Some(true),
+            };
             let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, click, sys, warned, w };
             match at {
                 Some(i) => kept.push((i, e)),
@@ -722,7 +728,8 @@ impl Registry {
         }
         // A hosted widget has no card to click, a tray icon taken out has the tray's clicks: they only
         // hear that the icon is hovered (a Move) and left (the Leave above).
-        let card = (s < self.list.len() && self.list[s].sys.is_none()) || matches!(ev, WIn::Move(..));
+        // A card whose click opens its panel doesn't hear that click (its own action is replaced).
+        let card = (s < self.list.len() && self.list[s].sys.is_none() && !(self.list[s].click && matches!(ev, WIn::Down(Button::Left, ..) | WIn::Up(Button::Left, ..)))) || matches!(ev, WIn::Move(..));
         if card && !matches!(ev, WIn::Leave) && self.ent_mut(s).w.input(ev) {
             self.refresh(s);
         }
@@ -884,7 +891,14 @@ impl Pop {
         let work = work_area(a.mon);
         let x = ((a.card.left + a.card.right) / 2 - size.cx / 2).clamp(work.left + edge, (work.right - size.cx - edge).max(work.left + edge));
         let gap = (self.gap * k).round() as i32;
-        let y = if a.top { (a.card.bottom + gap).min(work.bottom - edge - size.cy) } else { (a.card.top - gap - size.cy).max(work.top + edge) };
+        // Over the bar's band too, as Windows' flyouts: the work area's edge (the band the bar
+        // reserves) `POP_WORK_GAP` away, when that's further from the card than `gap`.
+        let wgap = (self.gap.min(POP_WORK_GAP) * k).round() as i32;
+        let y = if a.top {
+            (a.card.bottom + gap).max(work.top + wgap).min(work.bottom - edge - size.cy)
+        } else {
+            (a.card.top - gap - size.cy).min(work.bottom - wgap - size.cy).max(work.top + edge)
+        };
         self.layer.place(POINT { x, y }, size, k);
     }
 }

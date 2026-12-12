@@ -15,6 +15,7 @@
 </Group>
 
 <Group title={t("display.actions")}>
+  {#if !(opts as { popClick?: boolean }).popClick}<!-- else its click opens its panel (Panel tab) -->
   <Row label={t("display.click")}>
     <Segmented
       bind:value={opts.click}
@@ -24,6 +25,7 @@
       ]}
     />
   </Row>
+  {/if}
   <Row label={t("display.wheel")} hint={t("display.wheelHint")}><Switch bind:checked={opts.wheel} /></Row>
   {#if opts.wheel}
     <Row label={t("display.wheelAll")} hint={t("display.wheelAllHint")}>

@@ -116,6 +116,8 @@
   {/if}
 </Group>
 
+{#if !(opts as { popClick?: boolean }).popClick}<!-- else its click opens its panel (Panel tab) -->
 <Group title={t("clock.actions")}>
   <Row label={t("clock.click")} hint={t("clock.clickHint")}><Switch bind:checked={opts.click} /></Row>
 </Group>
+{/if}

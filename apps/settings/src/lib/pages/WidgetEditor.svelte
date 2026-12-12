@@ -4,7 +4,7 @@
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
-  import { Button, Group, Note, Row, Segmented, Select, Switch } from "$lib/components";
+  import { Button, Group, Note, Row, Segmented, Select } from "$lib/components";
   import { cardKey, cardOf, joinCard, leaveCard, widgetDef, widgetError } from "$lib/widgets";
   import type { WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
@@ -125,8 +125,12 @@
             </div>
           {/if}
           <Group>
-            <Row label={t("app.widgets.pop.on")} hint={t("app.widgets.pop.hint")}>
-              <Switch bind:checked={() => w.opts.pop !== false, (v) => (w.opts.pop = v)} />
+            <!-- `pop` false: none; `popClick`: the card's click opens it instead of its own action. -->
+            <Row label={t("app.widgets.pop.on")} hint={w.opts.popClick && w.opts.pop !== false ? t("app.widgets.pop.clickHint") : undefined}>
+              <Segmented
+                bind:value={() => (w.opts.pop === false ? "off" : w.opts.popClick ? "click" : "hover"), (v) => ((w.opts.pop = v !== "off"), (w.opts.popClick = v === "click"))}
+                options={(["hover", "click", "off"] as const).map((v) => ({ value: v, label: t(`app.widgets.pop.${v}`) }))}
+              />
             </Row>
           </Group>
           {#if w.opts.pop !== false}
