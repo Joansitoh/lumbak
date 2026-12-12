@@ -75,25 +75,48 @@ fn logo(info: &windows::ApplicationModel::AppInfo) -> Option<(u32, u32, Vec<u8>)
 }
 
 /// The logo of an app its `AppDisplayInfo` has none for: the picture its AppUserModelID's
-/// registration names (HKCU\Software\Classes\AppUserModelId\<aumid>, `IconUri`). Windows writes
-/// one for each tray icon whose balloons it turns into notifications (`NotifyIconGeneratedAumid_…`,
-/// the app's own icon) and apps without a package register their own there.
+/// registration names (HKCR\AppUserModelId\<aumid>, `IconUri`: the user's own, HKCU, over the
+/// machine's, HKLM). Windows writes one for each tray icon whose balloons it turns into
+/// notifications (`NotifyIconGeneratedAumid_…`, the app's own icon), apps without a package
+/// register their own there, and Windows Security's is the machine's.
 fn registered_logo(aumid: &str) -> Option<(u32, u32, Vec<u8>)> {
-    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+    use windows::Win32::System::Registry::{HKEY_CLASSES_ROOT, RRF_RT_REG_SZ, RegGetValueW};
     if aumid.is_empty() {
         return None;
     }
-    let key = HSTRING::from(format!(r"Software\Classes\AppUserModelId\{aumid}"));
-    let mut buf = [0u16; 1024];
-    let mut n = (buf.len() * 2) as u32;
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, w!("IconUri"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut n)) }.ok().ok()?;
-    let len = (n as usize / 2).saturating_sub(1);
-    let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+    let key = HSTRING::from(format!(r"AppUserModelId\{aumid}"));
+    let value = |name: windows::core::PCWSTR| {
+        let mut buf = [0u16; 1024];
+        let mut n = (buf.len() * 2) as u32;
+        unsafe { RegGetValueW(HKEY_CLASSES_ROOT, &key, name, RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut n)) }.ok().ok()?;
+        Some(String::from_utf16_lossy(&buf[..(n as usize / 2).saturating_sub(1)]))
+    };
+    let path = value(w!("IconUri")).map(std::path::PathBuf::from);
     // A file on this PC only (not a web address), and no bigger than a logo can be.
-    if !path.is_absolute() || std::fs::metadata(&path).ok()?.len() > 4 << 20 {
-        return None;
+    if let Some(p) = path.filter(|p| p.is_absolute() && std::fs::metadata(p).is_ok_and(|m| m.len() <= 4 << 20)) {
+        return decode_logo(&std::fs::read(&p).ok()?);
     }
-    decode_logo(&std::fs::read(&path).ok()?)
+    // No picture (Windows' own toasts: AutoPlay, Security and Maintenance): the icon of the DLL its
+    // name comes from (`@C:\…\actioncentercpl.dll,-1`). AutoPlay's name is in twinui.dll, whose
+    // icon is a blank page; its own is autoplay.dll's.
+    let dll = if aumid == "Windows.SystemToast.AutoPlay" {
+        format!(r"{}\System32\autoplay.dll", std::env::var("SystemRoot").ok()?)
+    } else {
+        value(w!("DisplayName"))?.strip_prefix('@')?.rsplit_once(',')?.0.to_string()
+    };
+    dll_icon(&dll)
+}
+
+/// The first icon of a DLL or exe, RGBA at `LOGO` px square.
+fn dll_icon(path: &str) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::UI::Shell::SHDefExtractIconW;
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
+    let mut h = HICON::default();
+    unsafe { SHDefExtractIconW(&HSTRING::from(path), 0, 0, Some(&mut h), None, LOGO) }.ok().ok()?;
+    let rgba = crate::shell::tray::icon_rgba(h);
+    unsafe { _ = DestroyIcon(h) };
+    let r = rgba.filter(|r| r.w == LOGO && r.h == LOGO)?;
+    Some((LOGO, LOGO, r.px.to_vec()))
 }
 
 /// A logo picture's bytes (PNG, ICO...), RGBA at `LOGO` px square.
