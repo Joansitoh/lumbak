@@ -980,7 +980,8 @@ mod tests {
     fn parsed(o: Value) -> System {
         let inst = WidgetInstance { id: "a".into(), kind: "system".into(), place: lumbak_core::settings::Place::Dock, group: None, opts: o };
         let mut w = System::default();
-        w.parse(&inst, &Settings::default());
+        // English whatever this PC's language (the labels below are checked).
+        w.parse(&inst, &Settings { lang: "en".into(), ..Settings::default() });
         w
     }
     fn names(l: &[usize], all: &[&str]) -> Vec<String> {

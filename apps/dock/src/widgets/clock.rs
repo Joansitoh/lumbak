@@ -1,5 +1,5 @@
 //! The clock widget (src/lib/widgets/clock/): time and/or date, an optional second zone, click opens
-//! Windows' calendar flyout (Win+N), hover shows a configurable popover (calendar, date line,
+//! Windows' notification center and calendar, hover shows a configurable popover (calendar, date line,
 //! time, extra zones, week / day info, day progress). Card options are top-level in `opts`, the
 //! popover's are in `opts.hover`; nothing is shared. Formatting is Windows' own (GetTimeFormatEx /
 //! GetDateFormatEx with the locale `util.ts locale()` would pick), zones go through the system ICU
@@ -271,7 +271,7 @@ impl Widget for Clock {
     fn input(&mut self, ev: WIn) -> bool {
         match ev {
             WIn::Up(Button::Left, ..) if self.click && self.own_panel => crate::popups::notify::request(),
-            // A second click only closes it: the press did (flyouts::press), and Win+N would reopen.
+            // A second click only closes it: the press did (flyouts::press), and opening would reopen it.
             WIn::Up(Button::Left, ..) if self.click && flyouts::pressed() != Some(Flyout::Notifications) => {
                 lumbak_core::shell::apps::calendar();
             }

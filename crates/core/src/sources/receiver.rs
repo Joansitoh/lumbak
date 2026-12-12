@@ -1,125 +1,264 @@
-//! Battery of wireless mice and keyboards on their maker's own 2.4 GHz receiver. Windows knows
-//! nothing about it (sources::bluetooth has what Windows does), so the device is asked, with the
-//! query its maker's software sends. Only the models in `MODELS`: each speaks its own protocol and
-//! a wrong command can reconfigure a device, so nothing is guessed or probed.
-//!
-//! Royal Kludge M3 mouse (372E:1019 receiver, 372E:102A on the cable): the "getBasics" frame of
-//! RK's web driver (drive.rkgaming.com), a 64-byte feature report on its vendor collection
-//! FF00:0001; the reply's byte 6 is the percentage (bit 7: charging). Tested on the receiver; that
-//! driver sends the same on the cable. A mouse asleep or off doesn't answer: the last value stays.
-//! Everything here blocks (~0.2 s per device): call it from a worker thread.
+//! Peripherals that aren't Bluetooth (sources::bluetooth has those): USB mice, keyboards, headsets
+//! and game controllers, wired or on their 2.4 GHz receiver, one per physical device (its HID
+//! collections grouped by the USB device they hang from), named as their USB descriptor names
+//! them, with their battery and charging where it can be read. Windows itself knows no battery of
+//! these, so each is asked, read-only (only documented queries: nothing is ever set on a device,
+//! and a device is only sent its own maker's protocol, never probed):
+//! - Logitech HID++ 2.0 (Lightspeed, Unifying and Bolt receivers, G headsets, wired G devices), as
+//!   Solaar and the Linux kernel (hid-logitech-hidpp.c) do: 0x1004 unified battery, 0x1000 battery
+//!   status, 0x1001 battery voltage, 0x1F20 ADC measurement (G733, G535...: their voltage, mapped
+//!   with HeadsetControl's curve); a receiver's paired devices with 0x0005 for their name and kind.
+//! - Royal Kludge (`RK`): the "getBasics" frame of RK's web driver.
+//! - Any device: the HID battery strength (Generic Device Controls 0x06 / 0x20) or the Battery
+//!   System's state of charge (0x85 / 0x65) its report descriptor declares, read with a get report.
+//! - [`pads`]: XInput (an Xbox controller on its wireless adapter: not HID).
+//! A device that answers nothing is still listed (name and kind), without battery. A wireless one
+//! that is off or asleep doesn't answer: a headset its receiver says is off isn't listed; a
+//! receiver's mouse or keyboard keeps its last reading while its receiver is plugged in.
+//! Everything here blocks (up to ~0.25 s per query that gets no answer): call it from a worker thread.
 use crate::sources::bluetooth::{BtDevice, BtKind};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::mpsc::Sender;
 use std::thread::sleep;
-use std::time::Duration;
-use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW, CR_SUCCESS};
-use windows::Win32::Devices::HumanInterfaceDevice::{HIDP_CAPS, HIDP_STATUS_SUCCESS, HidD_FreePreparsedData, HidD_GetFeature, HidD_GetHidGuid, HidD_GetPreparsedData, HidD_SetFeature, HidP_GetCaps, PHIDP_PREPARSED_DATA};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+use std::time::{Duration, Instant};
+use windows::Win32::Devices::DeviceAndDriverInstallation::*;
+use windows::Win32::Devices::HumanInterfaceDevice::*;
+use windows::Win32::Devices::Properties::{DEVPKEY_Device_BusReportedDeviceDesc, DEVPKEY_Device_InstanceId, DEVPROPTYPE};
+use windows::Win32::Foundation::{CloseHandle, DEVPROPKEY, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile, WriteFile};
+use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows::Win32::UI::Input::XboxController::*;
 use windows::core::PCWSTR;
 
-struct Model {
-    name: &'static str,
-    kind: BtKind,
-    /// As its interface paths name it (lowercase): the receiver, the cable.
-    ids: &'static [&'static str],
+/// Royal Kludge devices (they speak RK's protocol): their USB ids (the receiver, the cable).
+/// ponytail: only the M3 has been tried; RK's other mice and keyboards answer the same frame
+/// according to its web driver: add their ids when someone has one.
+const RK: &[(u16, u16, &str, BtKind)] = &[(0x372E, 0x1019, "RK M3", BtKind::Mouse), (0x372E, 0x102A, "RK M3", BtKind::Mouse)];
+
+/// A battery reading: %, charging, an estimate from a few levels (XInput's).
+type Bat = (u8, bool, bool);
+
+/// The last reading of each listed device (by its USB instance id and slot): a mouse asleep keeps it.
+static LAST: Mutex<BTreeMap<String, Bat>> = Mutex::new(BTreeMap::new());
+
+/// One top-level HID collection of a device.
+struct Coll {
+    /// Its interface path, NUL-terminated.
+    path: Vec<u16>,
+    /// Its instance id ("HID\VID_046D&PID_0AB5&MI_03&COL02\…"): the device's order.
+    inst: String,
+    page: u16,
+    usage: u16,
+    out_len: u16,
+    feat_len: u16,
 }
 
-const MODELS: &[Model] = &[Model { name: "RK M3", kind: BtKind::Mouse, ids: &["vid_372e&pid_1019", "vid_372e&pid_102a"] }];
+/// A physical device: the USB device its collections hang from.
+struct Dev {
+    /// The USB device's instance id ("USB\VID_046D&PID_0AB5\…").
+    usb: String,
+    vid: u16,
+    pid: u16,
+    /// What its USB descriptor calls it ("G733 Gaming Headset").
+    name: String,
+    colls: Vec<Coll>,
+}
 
-/// The last percentage each present model answered. Locked while asking: one query at a time.
-static LAST: Mutex<BTreeMap<&str, u8>> = Mutex::new(BTreeMap::new());
+fn wstr(w: &[u16]) -> String {
+    String::from_utf16_lossy(&w[..w.iter().position(|&c| c == 0).unwrap_or(w.len())])
+}
 
-/// The plugged in receivers' (or cabled) devices that have answered with their battery.
-pub fn devices() -> Vec<BtDevice> {
-    let paths = hid_paths();
-    let mut last = LAST.lock().unwrap();
-    let mut out = Vec::new();
-    for m in MODELS {
-        let mine: Vec<&String> = paths.iter().filter(|p| m.ids.iter().any(|id| p.contains(id))).collect();
-        if mine.is_empty() {
-            last.remove(m.name); // unplugged
-            continue;
+/// The present HID collections' interface paths, NUL-terminated.
+fn hid_paths() -> Vec<Vec<u16>> {
+    let g = unsafe { HidD_GetHidGuid() };
+    let mut len = 0u32;
+    if unsafe { CM_Get_Device_Interface_List_SizeW(&mut len, &g, PCWSTR::null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) } != CR_SUCCESS {
+        return Vec::new();
+    }
+    let mut buf = vec![0u16; len as usize + 1];
+    if unsafe { CM_Get_Device_Interface_ListW(&g, PCWSTR::null(), &mut buf, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) } != CR_SUCCESS {
+        return Vec::new();
+    }
+    buf.split(|&c| c == 0).filter(|s| !s.is_empty()).map(|s| s.iter().copied().chain([0]).collect()).collect()
+}
+
+/// A string property of an interface (`iface`: its path) or else of device node `node`.
+fn prop_str(iface: Option<&[u16]>, node: u32, key: &DEVPROPKEY) -> Option<String> {
+    let mut buf = [0u16; 400];
+    let mut size = (buf.len() * 2) as u32;
+    let mut ty = DEVPROPTYPE::default();
+    let p = Some(buf.as_mut_ptr().cast::<u8>());
+    let r = match iface {
+        Some(path) => unsafe { CM_Get_Device_Interface_PropertyW(PCWSTR(path.as_ptr()), key, &mut ty, p, &mut size, 0) },
+        None => unsafe { CM_Get_DevNode_PropertyW(node, key, &mut ty, p, &mut size, 0) },
+    };
+    (r == CR_SUCCESS).then(|| wstr(&buf).trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn node_id(node: u32) -> String {
+    let mut buf = [0u16; 400];
+    unsafe { _ = CM_Get_Device_IDW(node, &mut buf, 0) };
+    wstr(&buf)
+}
+
+fn parent(node: u32) -> Option<u32> {
+    let mut p = 0;
+    (unsafe { CM_Get_Parent(&mut p, node, 0) } == CR_SUCCESS).then_some(p)
+}
+
+/// The USB device a HID collection belongs to (through its interface, "&MI_xx", on a composite
+/// device): its node. None for anything not on USB: Bluetooth, the virtual HID collections, a
+/// laptop's own I2C keyboard and touchpad.
+fn usb_of(inst: &str) -> Option<u32> {
+    let mut node = 0;
+    let w: Vec<u16> = inst.encode_utf16().chain([0]).collect();
+    if unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(w.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) } != CR_SUCCESS {
+        return None;
+    }
+    let mut p = parent(node)?;
+    if node_id(p).to_ascii_uppercase().contains("&MI_") {
+        p = parent(p)?;
+    }
+    node_id(p).to_ascii_uppercase().starts_with("USB\\").then_some(p)
+}
+
+/// "VID_046D&PID_0AB5" in an instance id.
+fn vid_pid(id: &str) -> Option<(u16, u16)> {
+    let u = id.to_ascii_uppercase();
+    let hex = |tag: &str| u.find(tag).and_then(|i| u.get(i + tag.len()..i + tag.len() + 4)).and_then(|h| u16::from_str_radix(h, 16).ok());
+    Some((hex("VID_")?, hex("PID_")?))
+}
+
+/// An open HID collection, closed on drop.
+struct H(HANDLE);
+impl Drop for H {
+    fn drop(&mut self) {
+        unsafe { _ = CloseHandle(self.0) };
+    }
+}
+
+/// No access asked (`access` 0) is enough for the descriptor and get / set report, also on a
+/// mouse or keyboard Windows holds.
+fn open(path: &[u16], access: u32, flags: FILE_FLAGS_AND_ATTRIBUTES) -> Option<H> {
+    unsafe { CreateFileW(PCWSTR(path.as_ptr()), access, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, flags, None) }.ok().map(H)
+}
+
+/// A collection's preparsed data, freed on drop.
+struct Pp(PHIDP_PREPARSED_DATA);
+impl Drop for Pp {
+    fn drop(&mut self) {
+        unsafe { _ = HidD_FreePreparsedData(self.0) };
+    }
+}
+
+fn preparsed(h: &H) -> Option<(Pp, HIDP_CAPS)> {
+    let mut pp = PHIDP_PREPARSED_DATA::default();
+    if !unsafe { HidD_GetPreparsedData(h.0, &mut pp) } {
+        return None;
+    }
+    let pp = Pp(pp);
+    let mut c = HIDP_CAPS::default();
+    unsafe { HidP_GetCaps(pp.0, &mut c) }.is_ok().then_some((pp, c))
+}
+
+/// The USB HID devices, their collections grouped in the device's order.
+fn usb_devices() -> Vec<Dev> {
+    let mut out: Vec<Dev> = Vec::new();
+    for path in hid_paths() {
+        let Some(inst) = prop_str(Some(&path), 0, &DEVPKEY_Device_InstanceId) else { continue };
+        let Some(node) = usb_of(&inst) else { continue };
+        let Some((_, c)) = open(&path, 0, FILE_FLAGS_AND_ATTRIBUTES(0)).and_then(|h| preparsed(&h)) else { continue };
+        let usb = node_id(node);
+        let coll = Coll { path, inst, page: c.UsagePage, usage: c.Usage, out_len: c.OutputReportByteLength, feat_len: c.FeatureReportByteLength };
+        match out.iter_mut().find(|d| d.usb == usb) {
+            Some(d) => d.colls.push(coll),
+            None => {
+                let Some((vid, pid)) = vid_pid(&usb) else { continue };
+                let name = prop_str(None, node, &DEVPKEY_Device_BusReportedDeviceDesc).unwrap_or_else(|| format!("USB {vid:04X}:{pid:04X}"));
+                out.push(Dev { usb, vid, pid, name, colls: vec![coll] });
+            }
         }
-        if let Some(b) = mine.iter().find_map(|p| ask(p)) {
-            last.insert(m.name, b);
-        }
-        if let Some(&b) = last.get(m.name) {
-            out.push(BtDevice { name: m.name.into(), connected: true, kind: m.kind, battery: Some(b) });
-        }
+    }
+    for d in &mut out {
+        d.colls.sort_by(|a, b| a.inst.cmp(&b.inst));
     }
     out
 }
 
-/// The present HID interfaces' paths, lowercase.
-fn hid_paths() -> Vec<String> {
-    let mut len = 0u32;
-    let mut buf;
-    unsafe {
-        let guid = HidD_GetHidGuid();
-        if CM_Get_Device_Interface_List_SizeW(&mut len, &guid, PCWSTR::null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS {
-            return Vec::new();
+/// What a device is from its collections' (usage page, usage), in the device's order: a headset
+/// has a telephony collection (its call buttons); a game controller, a joystick or gamepad one;
+/// otherwise its first keyboard or mouse (a mouse's receiver adds a keyboard for its macros after
+/// it, a keyboard's a mouse). None: not a peripheral to list (an RGB controller, a UPS, a hub).
+fn kind(colls: &[(u16, u16)]) -> Option<BtKind> {
+    if colls.iter().any(|&(p, _)| p == 0x0B) {
+        return Some(BtKind::Audio);
+    }
+    if colls.iter().any(|&c| matches!(c, (1, 4 | 5))) {
+        return Some(BtKind::Gamepad);
+    }
+    colls.iter().find_map(|&c| match c {
+        (1, 6) => Some(BtKind::Keyboard),
+        (1, 2) => Some(BtKind::Mouse),
+        _ => None,
+    })
+}
+
+/// The connected USB peripherals and their battery (none read: their last reading, if any).
+/// Blocks: a few queries per device.
+pub fn devices() -> Vec<BtDevice> {
+    let mut v = Vec::new();
+    let mut last = LAST.lock().unwrap();
+    let mut seen = Vec::new();
+    for d in usb_devices() {
+        let Some(kind) = kind(&d.colls.iter().map(|c| (c.page, c.usage)).collect::<Vec<_>>()) else { continue };
+        // (slot, name, kind, battery) of each device behind this USB one.
+        let mut found: Vec<(u8, String, BtKind, Option<Bat>)> = Vec::new();
+        if let Some(&(.., name, kind)) = RK.iter().find(|m| (m.0, m.1) == (d.vid, d.pid)) {
+            let b = d.colls.iter().filter(|c| (c.page, c.usage, c.feat_len) == (0xFF00, 1, 64)).find_map(|c| rk(&c.path));
+            found.push((0, name.into(), kind, b));
+        } else if let Some(c) = d.colls.iter().find(|c| d.vid == 0x046D && c.page >= 0xFF00 && c.out_len == 20) {
+            // A receiver (Unifying, Lightspeed, Bolt: product ids 0xC5xx) lists what is paired to
+            // it and on; anything else is the device itself (a wireless headset's own receiver
+            // answers for it: nothing while it's off).
+            let receiver = d.pid & 0xFF00 == 0xC500;
+            for f in hidpp(&c.path, receiver) {
+                found.push((f.slot, f.name.unwrap_or_else(|| d.name.clone()), f.kind.unwrap_or(kind), f.battery));
+            }
+        } else {
+            found.push((0, d.name.clone(), kind, d.colls.iter().find_map(hid_battery)));
         }
-        buf = vec![0u16; len as usize];
-        if CM_Get_Device_Interface_ListW(&guid, PCWSTR::null(), &mut buf, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS {
-            return Vec::new();
+        for (slot, name, kind, b) in found {
+            let key = format!("{}/{slot}", d.usb);
+            if let Some(b) = b {
+                last.insert(key.clone(), b);
+            }
+            let b = last.get(&key).copied();
+            seen.push(key);
+            v.push(BtDevice { name, connected: true, kind, battery: b.map(|b| b.0), charging: b.is_some_and(|b| b.1), approx: b.is_some_and(|b| b.2) });
         }
     }
-    buf.split(|&c| c == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf16_lossy(s).to_ascii_lowercase()).collect()
+    last.retain(|k, _| seen.contains(k)); // unplugged
+    v
 }
 
-/// The battery the interface at `path` answers, if it's the one that takes the query.
-fn ask(path: &str) -> Option<u8> {
-    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
-    // No access asked: enough for feature reports, on a device Windows holds as its mouse.
-    let h = unsafe { CreateFileW(PCWSTR(wide.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) }.ok()?;
-    let battery = if vendor(h) { exchange(h) } else { None };
-    unsafe { _ = CloseHandle(h) };
-    battery
-}
-
-/// The collection the query goes to: vendor page FF00, usage 1, 64-byte feature reports.
-fn vendor(h: HANDLE) -> bool {
-    unsafe {
-        let mut data = PHIDP_PREPARSED_DATA(0);
-        if !HidD_GetPreparsedData(h, &mut data) {
-            return false;
-        }
-        let mut caps = HIDP_CAPS::default();
-        let ok = HidP_GetCaps(data, &mut caps) == HIDP_STATUS_SUCCESS;
-        _ = HidD_FreePreparsedData(data);
-        ok && caps.UsagePage == 0xFF00 && caps.Usage == 1 && caps.FeatureReportByteLength == 64
-    }
-}
-
-/// getBasics: report 3, the checksum (of all that follows it), 0x50, no payload, sequence 2,
-/// command 0x4F 0x81.
-fn query() -> [u8; 64] {
-    let mut q = [0u8; 64];
-    q[..7].copy_from_slice(&[3, 0, 0x50, 0, 2, 0x4F, 0x81]);
-    q[1] = q[2..].iter().fold(0u8, |a, &b| a.wrapping_add(b));
-    q
-}
-
-/// The percentage in `r`, when it's the query's answer (status 0, its sequence echoed).
-fn parse(r: &[u8; 64]) -> Option<u8> {
-    let ok = r[0] == 3 && r[1] == 0x50 && r[2] == 0 && r[4] == 2 && r[5] == 1;
-    Some(r[6] & 0x7F).filter(|&p| ok && p <= 100)
-}
-
-fn exchange(h: HANDLE) -> Option<u8> {
-    let q = query();
-    if !unsafe { HidD_SetFeature(h, q.as_ptr().cast(), q.len() as u32) } {
+/// The getBasics answer of an RK device on its vendor collection: report 3, the checksum (of all
+/// that follows it), 0x50, no payload, sequence 2, command 0x4F 0x81. The reply's byte 6 is the
+/// percentage, bit 7 charging. The receiver asks the device over the air: a read too early still
+/// has what was there before.
+fn rk(path: &[u16]) -> Option<Bat> {
+    let h = open(path, 0, FILE_FLAGS_AND_ATTRIBUTES(0))?;
+    let q = rk_query();
+    if !unsafe { HidD_SetFeature(h.0, q.as_ptr().cast(), q.len() as u32) } {
         return None;
     }
-    // The receiver asks the mouse over the air: a read too early still has what was there before.
     for wait in [200, 100, 100] {
         sleep(Duration::from_millis(wait));
         let mut r = [0u8; 64];
         r[0] = 3;
-        if unsafe { HidD_GetFeature(h, r.as_mut_ptr().cast(), r.len() as u32) }
-            && let Some(b) = parse(&r)
+        if unsafe { HidD_GetFeature(h.0, r.as_mut_ptr().cast(), r.len() as u32) }
+            && let Some(b) = rk_parse(&r)
         {
             return Some(b);
         }
@@ -127,21 +266,375 @@ fn exchange(h: HANDLE) -> Option<u8> {
     None
 }
 
+fn rk_query() -> [u8; 64] {
+    let mut q = [0u8; 64];
+    q[..7].copy_from_slice(&[3, 0, 0x50, 0, 2, 0x4F, 0x81]);
+    q[1] = q[2..].iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    q
+}
+
+/// The battery in `r`, when it's the query's answer (status 0, its sequence echoed).
+fn rk_parse(r: &[u8; 64]) -> Option<Bat> {
+    let ok = r[0] == 3 && r[1] == 0x50 && r[2] == 0 && r[4] == 2 && r[5] == 1;
+    Some((r[6] & 0x7F, r[6] & 0x80 != 0, false)).filter(|b| ok && b.0 <= 100)
+}
+
+/// The battery a collection declares with the HID battery strength usage (Generic Device Controls
+/// 0x20) or the Battery System's state of charge (0x65), read with a get feature / input report.
+fn hid_battery(c: &Coll) -> Option<Bat> {
+    let h = open(&c.path, 0, FILE_FLAGS_AND_ATTRIBUTES(0))?;
+    let (pp, cp) = preparsed(&h)?;
+    for (ty, len, n) in [(HidP_Feature, cp.FeatureReportByteLength, cp.NumberFeatureValueCaps), (HidP_Input, cp.InputReportByteLength, cp.NumberInputValueCaps)] {
+        if n == 0 || len == 0 {
+            continue;
+        }
+        let mut vc = vec![HIDP_VALUE_CAPS::default(); n as usize];
+        let mut n = n;
+        if unsafe { HidP_GetValueCaps(ty, vc.as_mut_ptr(), &mut n, pp.0) }.is_err() {
+            continue;
+        }
+        for v in &vc[..n as usize] {
+            let usage = unsafe { if v.IsRange { v.Anonymous.Range.UsageMin } else { v.Anonymous.NotRange.Usage } };
+            if !matches!((v.UsagePage, usage), (0x06, 0x20) | (0x85, 0x65)) {
+                continue;
+            }
+            let mut buf = vec![0u8; len as usize];
+            buf[0] = v.ReportID;
+            let ok = unsafe { if ty == HidP_Feature { HidD_GetFeature(h.0, buf.as_mut_ptr().cast(), len as u32) } else { HidD_GetInputReport(h.0, buf.as_mut_ptr().cast(), len as u32) } };
+            let mut val = 0u32;
+            if ok && unsafe { HidP_GetUsageValue(ty, v.UsagePage, Some(v.LinkCollection), usage, &mut val, pp.0, &buf) }.is_ok() {
+                return Some((scale(val, v.LogicalMin, v.LogicalMax), false, false));
+            }
+        }
+    }
+    None
+}
+
+/// A value in its logical range as a percentage (a range that isn't one: already %).
+fn scale(val: u32, lo: i32, hi: i32) -> u8 {
+    let (lo, hi) = if hi > lo { (i64::from(lo), i64::from(hi)) } else { (0, 100) };
+    ((i64::from(val) - lo).clamp(0, hi - lo) * 100 / (hi - lo)) as u8
+}
+
+/// What one HID++ device answered.
+struct Found {
+    /// Its device index on its receiver (0xFF: the device itself).
+    slot: u8,
+    name: Option<String>,
+    kind: Option<BtKind>,
+    battery: Option<Bat>,
+}
+
+/// Our HID++ software id (the low nibble of the function byte): tells our answers from those to
+/// other software talking to the device (G HUB, Options+).
+const SW: u8 = 0x0E;
+
+/// A HID++ long-report (20 bytes) collection opened for queries.
+struct Hidpp {
+    h: H,
+    ev: H,
+}
+
+impl Hidpp {
+    fn open(path: &[u16]) -> Option<Self> {
+        let h = open(path, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_FLAG_OVERLAPPED)?;
+        let ev = H(unsafe { CreateEventW(None, true, false, None) }.ok()?);
+        Some(Hidpp { h, ev })
+    }
+
+    /// Waits for the overlapped I/O in flight (`done`: it completed at once); cancels it (and
+    /// waits for that) on timeout.
+    fn wait(&self, ov: &mut OVERLAPPED, done: bool, ms: u32) -> Option<u32> {
+        let mut n = 0;
+        if !done && unsafe { WaitForSingleObject(self.ev.0, ms) } != WAIT_OBJECT_0 {
+            unsafe {
+                _ = CancelIoEx(self.h.0, Some(ov));
+                _ = GetOverlappedResult(self.h.0, ov, &mut n, true);
+            }
+            return None;
+        }
+        unsafe { GetOverlappedResult(self.h.0, ov, &mut n, false) }.ok().map(|_| n)
+    }
+
+    /// Feature index `feat`'s function `func` on device `dev` with `params`: its answer's 16
+    /// bytes. None on an error answer or none within 250 ms.
+    fn call(&self, dev: u8, feat: u8, func: u8, params: &[u8]) -> Option<[u8; 16]> {
+        let mut req = [0u8; 20];
+        req[..4].copy_from_slice(&[0x11, dev, feat, func << 4 | SW]);
+        req[4..4 + params.len()].copy_from_slice(params);
+        let mut ov = OVERLAPPED { hEvent: self.ev.0, ..Default::default() };
+        let done = unsafe { WriteFile(self.h.0, Some(&req), None, Some(&mut ov)) }.is_ok();
+        self.wait(&mut ov, done, 250)?;
+        let end = Instant::now() + Duration::from_millis(250);
+        loop {
+            let left = end.saturating_duration_since(Instant::now()).as_millis() as u32;
+            if left == 0 {
+                return None;
+            }
+            let mut r = [0u8; 20];
+            let mut ov = OVERLAPPED { hEvent: self.ev.0, ..Default::default() };
+            let done = unsafe { ReadFile(self.h.0, Some(&mut r), None, Some(&mut ov)) }.is_ok();
+            let n = self.wait(&mut ov, done, left)?;
+            if n < 4 || r[1] != dev {
+                continue; // another device's report, or a notification
+            }
+            if r[2] == feat && r[3] == req[3] {
+                let mut out = [0u8; 16];
+                out.copy_from_slice(&r[4..20]);
+                return Some(out);
+            }
+            // HID++ 2.0's error (0xFF), or 1.0's (0x8F) from a receiver for an empty slot.
+            if (r[2] == 0xFF || r[2] == 0x8F) && r[3] == feat {
+                return None;
+            }
+        }
+    }
+
+    /// The index of feature `id` on device `dev` (ROOT's getFeature), None without it.
+    fn feature(&self, dev: u8, id: u16) -> Option<u8> {
+        self.call(dev, 0, 0, &id.to_be_bytes()).map(|r| r[0]).filter(|&i| i != 0)
+    }
+
+    /// Its battery. Err: it has one but doesn't answer for it (a wireless headset that is off: its
+    /// receiver answers with an error, as HeadsetControl reads it).
+    fn battery(&self, dev: u8) -> Result<Option<Bat>, ()> {
+        let read = |f| self.call(dev, f, 0, &[]).ok_or(());
+        if let Some(f) = self.feature(dev, 0x1004) {
+            // Unified battery, get_status (function 1): state of charge %, level flags, charging.
+            let r = self.call(dev, f, 1, &[]).ok_or(())?;
+            return Ok(Some(unified(r[0], r[1], r[2])));
+        }
+        if let Some(f) = self.feature(dev, 0x1000) {
+            // Battery status: level %, next level, status (1, 2, 4 charging; 3 full).
+            let r = read(f)?;
+            return Ok(match r[2] {
+                3 => Some((100, true, false)),
+                s => (r[0] > 0).then_some((r[0].min(100), matches!(s, 1 | 2 | 4), false)),
+            });
+        }
+        if let Some(f) = self.feature(dev, 0x1001) {
+            // Battery voltage: mV, flags (bit 7: on external power).
+            let r = read(f)?;
+            return Ok(Some((volt_pct(u16::from_be_bytes([r[0], r[1]])), r[2] & 0x80 != 0, false)));
+        }
+        if let Some(f) = self.feature(dev, 0x1F20) {
+            return adc(read(f)?).map(Some).ok_or(());
+        }
+        Ok(None)
+    }
+
+    /// Device name (0x0005: its length, then pieces of up to 16 bytes) and kind.
+    fn name_kind(&self, dev: u8) -> (Option<String>, Option<BtKind>) {
+        let Some(f) = self.feature(dev, 0x0005) else { return (None, None) };
+        let len = self.call(dev, f, 0, &[]).map_or(0, |r| r[0] as usize).min(64);
+        let mut name = Vec::new();
+        while name.len() < len {
+            let Some(r) = self.call(dev, f, 1, &[name.len() as u8]) else { break };
+            name.extend_from_slice(&r[..(len - name.len()).min(16)]);
+        }
+        let kind = self.call(dev, f, 2, &[]).and_then(|r| match r[0] {
+            0 | 2 => Some(BtKind::Keyboard),
+            3..=5 => Some(BtKind::Mouse),
+            8 => Some(BtKind::Audio),
+            10..=12 => Some(BtKind::Gamepad),
+            _ => None,
+        });
+        let name = String::from_utf8_lossy(&name).trim_matches(char::from(0)).trim().to_string();
+        ((!name.is_empty()).then_some(name), kind)
+    }
+}
+
+/// 0x1004's state of charge, level flags (8 full, 4 good, 2 low, 1 critical: a device without a
+/// percentage) and charging status (1, 2 charging; 3 complete).
+fn unified(soc: u8, level: u8, status: u8) -> Bat {
+    let charging = matches!(status, 1..=3);
+    if soc > 0 {
+        return (soc.min(100), charging, false);
+    }
+    let pct = match level {
+        l if l & 8 != 0 => 100,
+        l if l & 4 != 0 => 50,
+        l if l & 2 != 0 => 20,
+        _ => 5,
+    };
+    (pct, charging, true)
+}
+
+/// 0x1F20's measurement: mV, flags (1 discharging, 3 charging, 7 full; anything else, as 0x0F:
+/// no reading, the headset is off), as hid-logitech-hidpp.c reads it.
+fn adc(r: [u8; 16]) -> Option<Bat> {
+    let mv = u16::from_be_bytes([r[0], r[1]]);
+    match r[2] {
+        1 | 3 | 7 if mv > 0 => Some((adc_pct(mv), r[2] != 1, false)),
+        _ => None,
+    }
+}
+
+/// The voltage curve of the kernel's 0x1F20 support (HeadsetControl's G633 / G933 one): mV at
+/// 100 %, 99 %, ... 1 %.
+fn adc_pct(mv: u16) -> u8 {
+    const V: [u16; 100] = [
+        4030, 4024, 4018, 4011, 4003, 3994, 3985, 3975, 3963, 3951, 3937, 3922, 3907, 3893, 3880, 3868, 3857, 3846, 3837, 3828, 3820, 3812, 3805, 3798, 3791, 3785, 3779, 3773, 3768, 3762, 3757, 3752, 3747, 3742, 3738,
+        3733, 3729, 3724, 3720, 3716, 3712, 3708, 3704, 3700, 3696, 3692, 3688, 3685, 3681, 3677, 3674, 3670, 3667, 3663, 3660, 3657, 3653, 3650, 3646, 3643, 3640, 3637, 3633, 3630, 3627, 3624, 3620, 3617, 3614, 3611,
+        3608, 3604, 3601, 3598, 3595, 3592, 3589, 3585, 3582, 3579, 3576, 3573, 3569, 3566, 3563, 3560, 3556, 3553, 3550, 3546, 3543, 3539, 3536, 3532, 3529, 3525, 3499, 3466, 3433, 3399,
+    ];
+    V.iter().position(|&v| mv >= v).map_or(0, |i| (100 - i) as u8)
+}
+
+/// A lithium cell's charge from its voltage (mV), as Solaar estimates it (0x1001).
+/// ponytail: one curve for every cell; a device's own curve (G HUB has them) if it reads off.
+fn volt_pct(mv: u16) -> u8 {
+    const CURVE: [(u16, u8); 13] = [(4186, 100), (4067, 90), (3989, 80), (3922, 70), (3859, 60), (3811, 50), (3778, 40), (3751, 30), (3717, 20), (3671, 10), (3646, 5), (3579, 2), (3500, 0)];
+    if mv >= CURVE[0].0 {
+        return 100;
+    }
+    for w in CURVE.windows(2) {
+        let ((hv, hp), (lv, lp)) = (w[0], w[1]);
+        if mv >= lv {
+            return lp + ((mv - lv) as u32 * (hp - lp) as u32 / (hv - lv) as u32) as u8;
+        }
+    }
+    0
+}
+
+/// The HID++ 2.0 devices on a Logitech long-report collection: the device itself (index 0xFF), or
+/// a receiver's paired devices that are on (1 to 6: one off or asleep doesn't answer the ping).
+/// ponytail: a receiver's empty slots each cost a 250 ms timeout (their error comes as a short
+/// report, on another collection): ~1.5 s for a 6-slot Unifying receiver with one device, on the
+/// worker; read the receiver's pairing register first if it matters.
+fn hidpp(path: &[u16], receiver: bool) -> Vec<Found> {
+    let Some(p) = Hidpp::open(path) else { return Vec::new() };
+    if !receiver {
+        // The device's own receiver answers for it; an error for its battery: it's off.
+        return match p.battery(0xFF) {
+            Ok(battery) => vec![Found { slot: 0xFF, name: None, kind: None, battery }],
+            Err(()) => Vec::new(),
+        };
+    }
+    // ROOT's ping (getProtocolVersion): only HID++ 2.0 devices that are on answer it.
+    (1..=6)
+        .filter(|&d| p.call(d, 0, 1, &[0, 0, 0x5A]).is_some_and(|r| r[0] >= 2))
+        .map(|d| {
+            let (name, kind) = p.name_kind(d);
+            Found { slot: d, name, kind, battery: p.battery(d).ok().flatten() }
+        })
+        .collect()
+}
+
+/// XInput's controllers (an Xbox controller on its wireless adapter, or wired: not HID, so not in
+/// [`devices`]): their battery goes to a game controller already in `v` without one (the same pad,
+/// over Bluetooth), else they are a device of their own. XInput only has four levels: `approx`.
+pub fn pads(v: &mut Vec<BtDevice>) {
+    for i in 0..4 {
+        let mut caps = XINPUT_CAPABILITIES::default();
+        if unsafe { XInputGetCapabilities(i, XINPUT_FLAG(0), &mut caps) } != 0 {
+            continue;
+        }
+        let mut b = XINPUT_BATTERY_INFORMATION::default();
+        let battery = (unsafe { XInputGetBatteryInformation(i, BATTERY_DEVTYPE_GAMEPAD, &mut b) } == 0)
+            .then_some(b)
+            .filter(|b| matches!(b.BatteryType, BATTERY_TYPE_ALKALINE | BATTERY_TYPE_NIMH))
+            .map(|b| [5, 20, 50, 100][(b.BatteryLevel.0 as usize).min(3)]);
+        let pad = v.iter().any(|d| d.kind == BtKind::Gamepad);
+        match v.iter_mut().find(|d| d.kind == BtKind::Gamepad && d.battery.is_none()) {
+            Some(d) => (d.battery, d.approx) = (battery, battery.is_some()),
+            // ponytail: matched by kind only; a second pad that is also HID gets a row of its own.
+            None if battery.is_some() || !pad => {
+                v.push(BtDevice { name: "Xbox Controller".into(), connected: true, kind: BtKind::Gamepad, battery, charging: false, approx: battery.is_some() })
+            }
+            None => {}
+        }
+    }
+}
+
+/// Sends on its channel whenever a HID collection comes or goes (a peripheral or receiver plugged
+/// in or out: Windows' device notifications, no polling), until dropped.
+pub struct Watch {
+    h: HCMNOTIFICATION,
+    _tx: Box<Sender<()>>,
+}
+
+// The handle is only used to unregister.
+unsafe impl Send for Watch {}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        // Waits for a callback in flight, so the box outlives it.
+        unsafe { _ = CM_Unregister_Notification(self.h) };
+    }
+}
+
+pub fn watch(tx: Sender<()>) -> Option<Watch> {
+    unsafe extern "system" fn cb(_: HCMNOTIFICATION, ctx: *const core::ffi::c_void, _: CM_NOTIFY_ACTION, _: *const CM_NOTIFY_EVENT_DATA, _: u32) -> u32 {
+        _ = unsafe { &*ctx.cast::<Sender<()>>() }.send(());
+        0
+    }
+    let mut f = CM_NOTIFY_FILTER { cbSize: size_of::<CM_NOTIFY_FILTER>() as u32, FilterType: CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, ..Default::default() };
+    f.u.DeviceInterface.ClassGuid = unsafe { HidD_GetHidGuid() };
+    let tx = Box::new(tx);
+    let mut h = HCMNOTIFICATION::default();
+    (unsafe { CM_Register_Notification(&f, Some(std::ptr::from_ref(&*tx).cast()), Some(cb), &mut h) } == CR_SUCCESS).then(|| Watch { h, _tx: tx })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn query_and_reply() {
-        assert_eq!(query()[..8], [3, 0x22, 0x50, 0, 2, 0x4F, 0x81, 0]);
+    fn kinds() {
+        // G733: consumer controls, telephony, vendor.
+        assert_eq!(kind(&[(0x0C, 1), (0x0B, 5), (0xFF43, 0x202)]), Some(BtKind::Audio));
+        // A mouse whose receiver adds keyboards; a keyboard that adds a mouse.
+        assert_eq!(kind(&[(1, 2), (1, 6), (0x0C, 1)]), Some(BtKind::Mouse));
+        assert_eq!(kind(&[(1, 6), (0x0C, 1), (1, 2)]), Some(BtKind::Keyboard));
+        assert_eq!(kind(&[(1, 5)]), Some(BtKind::Gamepad));
+        // An RGB controller.
+        assert_eq!(kind(&[(0xFF00, 1), (0xFF00, 2)]), None);
+        assert_eq!(vid_pid("USB\\VID_046D&PID_0AB5\\6&28CF390B&0&9"), Some((0x046D, 0x0AB5)));
+    }
+
+    #[test]
+    fn batteries() {
+        assert_eq!((volt_pct(4200), volt_pct(3400), volt_pct(3811), volt_pct(3835)), (100, 0, 50, 55));
+        assert_eq!((adc_pct(4100), adc_pct(4030), adc_pct(3700), adc_pct(3300)), (100, 100, 57, 0));
+        let r = |mv: u16, f: u8| {
+            let mut r = [0u8; 16];
+            r[..3].copy_from_slice(&[(mv >> 8) as u8, mv as u8, f]);
+            r
+        };
+        assert_eq!(adc(r(3700, 1)), Some((57, false, false)));
+        assert_eq!(adc(r(3700, 3)), Some((57, true, false)));
+        assert_eq!(adc(r(0, 0x0F)), None); // off
+        assert_eq!((unified(64, 4, 0), unified(0, 2, 1)), ((64, false, false), (20, true, true)));
+        assert_eq!(scale(128, 0, 255), 50);
+        assert_eq!(scale(70, 0, 0), 70);
+        assert_eq!(rk_query()[..8], [3, 0x22, 0x50, 0, 2, 0x4F, 0x81, 0]);
         // A reply read from an RK M3: 53 %, not charging.
         let mut r = [0u8; 64];
         r[..12].copy_from_slice(&[3, 0x50, 0, 0x0B, 2, 1, 0x35, 0x21, 7, 1, 0x30, 0x75]);
-        assert_eq!(parse(&r), Some(53));
-        r[6] = 0x80 | 90; // charging
-        assert_eq!(parse(&r), Some(90));
+        assert_eq!(rk_parse(&r), Some((53, false, false)));
+        r[6] = 0x80 | 90;
+        assert_eq!(rk_parse(&r), Some((90, true, false)));
         r[5] = 0; // not an answer
-        assert_eq!(parse(&r), None);
-        assert_eq!(parse(&[0; 64]), None);
+        assert_eq!(rk_parse(&r), None);
+    }
+
+    /// What this PC has: `cargo test -p lumbak-core peripherals_here -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn peripherals_here() {
+        for d in usb_devices() {
+            println!("{} {:04X}:{:04X} {:?}", d.usb, d.vid, d.pid, d.name);
+            for c in &d.colls {
+                println!("    {:04X}/{:04X} out {} feat {} {}", c.page, c.usage, c.out_len, c.feat_len, c.inst);
+            }
+        }
+        let t = Instant::now();
+        let mut v = devices();
+        pads(&mut v);
+        println!("{:?}", t.elapsed());
+        for d in v {
+            println!("{d:?}");
+        }
     }
 }

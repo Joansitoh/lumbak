@@ -8,7 +8,7 @@ import options from "./options.json";
 
 /** The panel's parts (`opts.hover`), in its order. */
 export type PeripheralsHover = {
-  /** One row per device: its kind, name, battery bar and percentage. */
+  /** One row per connected device: its kind, name and, when it can be read, its battery bar and percentage. */
   devices: boolean;
   /** Link to Windows' Bluetooth & devices settings, in the footer. */
   link: boolean;

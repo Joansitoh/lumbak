@@ -33,7 +33,10 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
                            monitor), bluetooth (la radio, los dispositivos conectados y su batería; `watch` sigue sus
                            eventos), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
-                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), notifications
+                           network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), receiver (los
+                           periféricos USB, con cable o con receptor de 2,4 GHz, y los mandos de Xbox: su batería con
+                           HID++ de Logitech, el protocolo de RK, la batería HID estándar o XInput; `watch` sigue su
+                           conexión), notifications
                            (cuántas notificaciones hay en el centro de notificaciones y No molestar), system, toggles (interruptores de Windows: silencios, modo oscuro, iconos del escritorio, radios, no suspender), wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)

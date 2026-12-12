@@ -487,17 +487,26 @@ pub fn toggle_desktop() {
     win_chord(Some(b'D'));
 }
 
-/// Type Win (+ `key`) as injected input.
+/// Type Win (+ `key`) as injected input: one `SendInput`, so nothing the user types lands between
+/// its keys, with the keys' real scan codes (Win's is an extended key), as a keyboard sends them.
+/// Only for chords every Windows takes (a chord the shell doesn't take types its letter into the
+/// app in front: Win+N on Windows 10 did, so the clock opens its flyout by URI, `calendar`).
 fn win_chord(key: Option<u8>) {
-    let win = VK_LWIN.0 as u8;
-    unsafe {
-        keybd_event(win, 0, KEYBD_EVENT_FLAGS(0), 0);
-        if let Some(k) = key {
-            keybd_event(k, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(k, 0, KEYEVENTF_KEYUP, 0);
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, VIRTUAL_KEY};
+    let ev = |vk: VIRTUAL_KEY, up: bool| {
+        let mut f = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+        if vk == VK_LWIN {
+            f |= KEYEVENTF_EXTENDEDKEY;
         }
-        keybd_event(win, 0, KEYEVENTF_KEYUP, 0);
+        let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) } as u16;
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: f, ..Default::default() } } }
+    };
+    let mut seq = vec![ev(VK_LWIN, false)];
+    if let Some(k) = key {
+        seq.extend([ev(VIRTUAL_KEY(k as u16), false), ev(VIRTUAL_KEY(k as u16), true)]);
     }
+    seq.push(ev(VK_LWIN, true));
+    unsafe { SendInput(&seq, size_of::<INPUT>() as i32) };
 }
 
 pub fn start_menu() {
@@ -529,15 +538,12 @@ pub fn start_menu() {
     win_chord(None);
 }
 
-/// Clock click: Windows' own calendar + notifications flyout (Win+N).
-/// ponytail: Explorer opens it on the primary monitor while its taskbars are hidden; focus tricks
-/// and messages to the secondary taskbar don't change that (tested on Windows 11). Pointing Start
-/// at the dock's monitor first is an untested guess that Win+N follows it; harmless if it doesn't.
+/// Clock click: Windows' own notification center with the calendar (Windows 10: the Action
+/// Center), by its URI like the bell's. Never Win+N typed as keys: where the shell doesn't take
+/// that chord (Windows 10 has none, or Explorer is busy) the "n" went to the app in front.
+/// ponytail: Explorer opens it on the primary monitor while its taskbars are hidden.
 pub fn calendar() {
-    if let Ok((launcher, monitor)) = immersive_here() {
-        unsafe { _ = slot::<Connect>(&launcher, CONNECT_TO_MONITOR)(launcher.as_raw(), monitor.as_raw()) };
-    }
-    win_chord(Some(b'N'));
+    launch("ms-actioncenter:".into());
 }
 
 /// The charms bar's Search: Windows' own search (Win+S, as typed), over whatever has the focus.

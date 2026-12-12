@@ -43,8 +43,13 @@ pub struct BtDevice {
     pub name: String,
     pub connected: bool,
     pub kind: BtKind,
-    /// Its battery (%), when the device reports it to Windows (connected ones only).
+    /// Its battery (%), when the device reports it to Windows (connected ones only), or answers
+    /// sources::receiver.
     pub battery: Option<u8>,
+    /// On its charger (Windows doesn't say it for Bluetooth: false).
+    pub charging: bool,
+    /// `battery` is only a level (XInput's empty, low, medium, full), not the device's figure.
+    pub approx: bool,
 }
 
 const IS_CONNECTED: &str = "System.Devices.Aep.IsConnected";
@@ -125,7 +130,7 @@ pub fn devices(paired: bool, battery: bool) -> Vec<BtDevice> {
         .map(|(d, c, on)| {
             let n = |k: &str| prop(&d, k).and_then(|v| num(&v));
             let kind = kind(n(COD_MAJOR), n(COD_MINOR), n(LE_CATEGORY), n(LE_SUB));
-            BtDevice { name: d.Name().map(|s| s.to_string()).unwrap_or_default(), connected: on, kind, battery: c.filter(|_| on && battery).and_then(battery_of) }
+            BtDevice { name: d.Name().map(|s| s.to_string()).unwrap_or_default(), connected: on, kind, battery: c.filter(|_| on && battery).and_then(battery_of), charging: false, approx: false }
         })
         .collect();
     v.sort_by(|a, b| b.connected.cmp(&a.connected).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));

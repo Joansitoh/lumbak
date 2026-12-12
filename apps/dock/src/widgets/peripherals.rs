@@ -1,21 +1,22 @@
-//! Peripheral battery (src/lib/widgets/peripherals/): the battery of the connected Bluetooth
-//! devices that report it to Windows (mouse, keyboard, headphones, gamepad...), as Windows'
-//! Settings > Bluetooth & devices shows it, and of the devices on their own receiver that
-//! lumbak_core::sources::receiver knows how to ask. The card: each device's kind and its percentage (in
-//! red at `LOW` or less), or only while one is low (`onlyLow`); with none reporting, nothing
-//! (no card, no panel: the widget takes no room). The panel: one row per device (its kind, name,
-//! battery bar and percentage) and a link to Windows' Bluetooth settings in the footer. Its view
-//! is ui/widgets/peripherals.slint.
+//! Peripheral battery (src/lib/widgets/peripherals/): the connected mice, keyboards, headsets and
+//! game controllers, over Bluetooth (with the battery Windows' Settings > Bluetooth & devices shows)
+//! or on USB, wired or on their 2.4 GHz receiver (with the battery lumbak_core::sources::receiver
+//! asks them for), and their battery and charging wherever it can be read. The card: each device
+//! that reports its battery, its kind and its percentage (in red at `LOW` or less), or only while
+//! one is low (`onlyLow`); with none reporting, nothing (no card, no panel: the widget takes no
+//! room). The panel: one row per connected device (its kind, name, and when known a charging bolt,
+//! battery bar and percentage) and a link to Windows' Bluetooth & devices settings in the footer.
+//! Its view is ui/widgets/peripherals.slint.
 //! The devices are read by lumbak_core::sources::bluetooth `devices` (the Bluetooth widget's
-//! reading) and receiver `devices`, on one worker thread per widget, answering through an `Inbox`: when the widget becomes
-//! seen, when the pointer comes onto the card or the panel, and every `POLL` while seen. Windows
-//! sends no event when this battery value changes (it's a PnP device property, which no WinRT
-//! watcher filter can select), so it's polled, slowly: a device's battery moves a percent in minutes.
-//! Wireless receivers (2.4 GHz dongles) report nothing to Windows: only the models in
-//! receiver.rs are listed.
+//! reading), receiver `devices` and `pads`, on one worker thread per widget, answering through an
+//! `Inbox`: when the widget becomes seen, when the pointer comes onto the card or the panel, when a
+//! USB device is plugged in or out (receiver `watch`: Windows' device notification), and every
+//! `POLL` while seen. Windows sends no event when a battery changes (Bluetooth's is a PnP device
+//! property no WinRT watcher filter can select; a receiver's device only answers when asked), so
+//! it's polled, slowly: a battery moves a percent in minutes.
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
-use crate::lang::is_es;
+use crate::lang::{is_es, tr};
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::bluetooth::{self, BtKind};
@@ -35,7 +36,7 @@ const FRESH: Duration = Duration::from_secs(5);
 /// A battery at this % or less is low: red, and what `onlyLow` waits for.
 const LOW: u8 = 20;
 
-/// Windows' Bluetooth settings.
+/// Windows' Bluetooth & devices settings (USB devices are listed there too).
 const SETTINGS: &str = "ms-settings:bluetooth";
 
 /// Panel layout, logical px (the Bluetooth panel's width; Pop.svelte's preview the same).
@@ -56,6 +57,7 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         fs: 12.0,
         got: false,
         devices: Vec::new(),
+        _plugged: receiver::watch(tx.clone()),
         tx,
         inbox,
         seen: false,
@@ -65,23 +67,33 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     }))
 }
 
-/// One device that reports its battery.
+/// One connected device.
 #[derive(Clone, PartialEq, Debug)]
 struct Dev {
     name: String,
     kind: BtKind,
-    battery: u8,
+    /// None: it can't be read.
+    battery: Option<u8>,
+    charging: bool,
+    /// `battery` is only a level: shown as a word.
+    approx: bool,
 }
 
-/// Ends when the widget (the Sender) is dropped. A burst of requests is one reading.
+/// Ends when the widget (its Sender and its `receiver::watch`) is dropped. A burst of requests (a
+/// device's collections arriving one by one) is one reading.
 fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>) {
     unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) }; // WinRT: devices
     while rx.recv().is_ok() {
+        std::thread::sleep(Duration::from_millis(300));
         while rx.try_recv().is_ok() {}
-        let mut devs: Vec<Dev> = bluetooth::devices(false, true)
+        let mut all = bluetooth::devices(false, true);
+        all.extend(receiver::devices());
+        receiver::pads(&mut all);
+        let mut devs: Vec<Dev> = all
             .into_iter()
-            .chain(receiver::devices())
-            .filter_map(|d| Some(Dev { battery: d.battery?, name: d.name, kind: d.kind }))
+            // Without a battery only what is a peripheral (not a connected phone or PC).
+            .filter(|d| d.battery.is_some() || matches!(d.kind, BtKind::Audio | BtKind::Keyboard | BtKind::Mouse | BtKind::Gamepad))
+            .map(|d| Dev { name: d.name, kind: d.kind, battery: d.battery, charging: d.charging, approx: d.approx })
             .collect();
         devs.sort_by_key(|d| d.name.to_lowercase());
         inbox.put(devs);
@@ -115,6 +127,8 @@ struct PeriW {
     /// A reading came.
     got: bool,
     devices: Vec<Dev>,
+    /// Asks the worker for a reading when a USB device comes or goes.
+    _plugged: Option<receiver::Watch>,
     tx: Sender<()>,
     inbox: Inbox<Vec<Dev>>,
     seen: bool,
@@ -138,19 +152,32 @@ fn kind_n(k: BtKind) -> f32 {
     }
 }
 
-fn pct(b: u8) -> String {
-    format!("{b}%")
+/// Its battery as shown: the percentage, or a level's word.
+fn pct(b: u8, approx: bool, es: bool) -> String {
+    if !approx {
+        return format!("{b}%");
+    }
+    let t = tr(es);
+    match b {
+        90.. => t("Full", "Llena"),
+        40.. => t("Half", "Media"),
+        10.. => t("Low", "Baja"),
+        _ => t("Empty", "Vacía"),
+    }
+    .into()
+}
+
+fn low(d: &Dev) -> bool {
+    d.battery.is_some_and(|b| b <= LOW)
 }
 
 /// The card's items: (kind, glyph x, text x or -1, low 0/1, dim 0/1) and their texts, and the
-/// width it needs (0: nothing to show). `sz`: the glyph's size; `tw`: a text's width.
-fn card(devs: &[Dev], o: Opts, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 5]>, Vec<String>, f32) {
-    let low = devs.iter().any(|d| d.battery <= LOW);
-    if o.only_low && !low {
-        return (Vec::new(), Vec::new(), 0.0);
-    }
-    if devs.is_empty() {
-        // Nothing reports a battery (or not read yet): nothing on the bar.
+/// width it needs (0: nothing to show). Only the devices that report a battery. `sz`: the glyph's
+/// size; `tw`: a text's width.
+fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 5]>, Vec<String>, f32) {
+    let devs: Vec<&Dev> = devs.iter().filter(|d| d.battery.is_some()).collect();
+    if devs.is_empty() || (o.only_low && !devs.iter().any(|d| low(d))) {
+        // Nothing reports a battery (or not read yet), or none is low: nothing on the bar.
         return (Vec::new(), Vec::new(), 0.0);
     }
     let (mut items, mut texts) = (Vec::new(), Vec::new());
@@ -160,7 +187,7 @@ fn card(devs: &[Dev], o: Opts, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 
         x += sz;
         let mut tx = -1.0;
         if o.show_value {
-            let t = pct(d.battery);
+            let t = pct(d.battery.unwrap_or(0), d.approx, es);
             x += 4.0;
             tx = x;
             // At least two digits' room: 9% → 10% doesn't move the next device.
@@ -169,7 +196,7 @@ fn card(devs: &[Dev], o: Opts, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 
         } else {
             texts.push(String::new());
         }
-        items.push([kind_n(d.kind), gx, tx, f32::from(u8::from(d.battery <= LOW)), 0.0]);
+        items.push([kind_n(d.kind), gx, tx, f32::from(u8::from(low(d))), 0.0]);
         x += 10.0;
     }
     (items, texts, x - 10.0 + 8.0)
@@ -189,7 +216,7 @@ impl PeriW {
     }
 
     fn build(&mut self) {
-        let (items, texts, w) = card(&self.devices, self.o, self.sz, &|t| text_w(t, self.fs, 400));
+        let (items, texts, w) = card(&self.devices, self.o, self.es, self.sz, &|t| text_w(t, self.fs, 400));
         let mut n = vec![self.sz, self.fs, f32::from(u8::from(self.light)), items.len() as f32];
         for it in &items {
             n.extend_from_slice(it);
@@ -198,14 +225,18 @@ impl PeriW {
         self.view = data(w, &refs, &n);
     }
 
-    /// The panel's rows: (name, percentage, kind, battery 0..1, low 0/1).
-    fn rows(&self) -> Vec<(String, String, f32, f32, f32)> {
+    /// The panel's rows: (name, percentage, kind, battery 0..1 or -1: none, low 0/1, charging 0/1).
+    fn rows(&self) -> Vec<(String, String, [f32; 4])> {
         if !self.o.devices {
             return Vec::new();
         }
         self.devices
             .iter()
-            .map(|d| (d.name.clone(), pct(d.battery), kind_n(d.kind), f32::from(d.battery) / 100.0, f32::from(u8::from(d.battery <= LOW))))
+            .map(|d| {
+                let p = d.battery.map(|b| pct(b, d.approx, self.es)).unwrap_or_default();
+                let v = d.battery.map_or(-1.0, |b| f32::from(b) / 100.0);
+                (d.name.clone(), p, [kind_n(d.kind), v, f32::from(u8::from(low(d))), f32::from(u8::from(d.charging))])
+            })
             .collect()
     }
 }
@@ -264,7 +295,7 @@ impl Widget for PeriW {
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
         // No device reporting its battery: no panel either (the card isn't there).
-        if self.devices.is_empty() {
+        if self.devices.iter().all(|d| d.battery.is_none()) {
             return None;
         }
         let rows = self.rows();
@@ -283,13 +314,13 @@ impl Widget for PeriW {
         if height <= 0.0 {
             return None;
         }
-        let link = if self.es { "Configuración de Bluetooth y dispositivos" } else { "Bluetooth & devices settings" };
+        let link = tr(self.es)("Bluetooth & devices settings", "Configuración de Bluetooth y dispositivos");
         let mut s: Vec<String> = vec![link.into()];
         let mut n = vec![rows_y, rows.len() as f32, foot_y];
-        for (name, p, kind, v, low) in rows {
+        for (name, p, nums) in rows {
             s.push(name);
             s.push(p);
-            n.extend_from_slice(&[kind, v, low]);
+            n.extend_from_slice(&nums);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
         Some(PopView { d: data(POP_W, &refs, &n), w: POP_W, h: height })
@@ -314,8 +345,8 @@ impl Widget for PeriW {
 mod tests {
     use super::*;
 
-    fn dev(name: &str, kind: BtKind, battery: u8) -> Dev {
-        Dev { name: name.into(), kind, battery }
+    fn dev(name: &str, kind: BtKind, battery: Option<u8>) -> Dev {
+        Dev { name: name.into(), kind, battery, charging: false, approx: false }
     }
 
     #[test]
@@ -328,8 +359,9 @@ mod tests {
     fn card_layout() {
         let tw = |t: &str| t.len() as f32 * 6.0;
         let o = Opts { show_value: true, only_low: false, devices: true, link: true };
-        let devs = [dev("ACME Mouse", BtKind::Mouse, 80), dev("ACME Buds", BtKind::Audio, 15)];
-        let (items, texts, w) = card(&devs, o, 16.0, &tw);
+        // The keyboard reports no battery: not on the card.
+        let devs = [dev("ACME Mouse", BtKind::Mouse, Some(80)), dev("ACME Keys", BtKind::Keyboard, None), dev("ACME Buds", BtKind::Audio, Some(15))];
+        let (items, texts, w) = card(&devs, o, false, 16.0, &tw);
         assert_eq!(texts, ["80%", "15%"]);
         // 8 + glyph 16 + 4 + text 18, 10 apart, then the same, + 8.
         assert_eq!(items[0], [3.0, 8.0, 28.0, 0.0, 0.0]);
@@ -337,12 +369,14 @@ mod tests {
         assert_eq!(w, 102.0);
         // Only when low: none low takes no room; nothing reporting takes none either.
         let only = Opts { only_low: true, ..o };
-        assert_eq!(card(&devs[..1], only, 16.0, &tw).2, 0.0);
-        assert_eq!(card(&devs, only, 16.0, &tw).0.len(), 2);
-        let (items, _, w) = card(&[], o, 16.0, &tw);
+        assert_eq!(card(&devs[..2], only, false, 16.0, &tw).2, 0.0);
+        assert_eq!(card(&devs, only, false, 16.0, &tw).0.len(), 2);
+        let (items, _, w) = card(&devs[1..2], o, false, 16.0, &tw);
         assert!(items.is_empty() && w == 0.0);
         // No percentage: glyphs only.
-        let (items, _, w) = card(&devs, Opts { show_value: false, ..o }, 16.0, &tw);
+        let (items, _, w) = card(&devs, Opts { show_value: false, ..o }, false, 16.0, &tw);
         assert_eq!((items[1][1], items[1][2], w), (34.0, -1.0, 58.0));
+        // A level only: its word.
+        assert_eq!((pct(50, true, true), pct(5, true, false), pct(7, false, true)), ("Media".into(), "Empty".into(), "7%".into()));
     }
 }

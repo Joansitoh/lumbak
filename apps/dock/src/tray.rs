@@ -1717,25 +1717,15 @@ impl Tray {
 }
 
 /// Windows 11's Quick Settings (ShellHost's `ControlCenterWindow`, any of its pages: Wi-Fi,
-/// Bluetooth, sound outputs) is on screen. While open it has the focus, and on recent Windows 11
-/// FindWindow doesn't see it (it lives in the shell's own window band), so the foreground window
-/// is checked first.
+/// Bluetooth, sound outputs) has the focus, as it does while open. Only the foreground counts:
+/// the Escape that closes it goes to the focused window, so if that's anything else (a dialog in
+/// the user's app) it must not be sent.
 fn quick_settings_open() -> bool {
-    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetClassNameW, GetForegroundWindow, IsWindowVisible};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
     unsafe {
-        let fg = GetForegroundWindow();
-        if !fg.is_invalid() {
-            let mut buf = [0u16; 64];
-            let n = GetClassNameW(fg, &mut buf) as usize;
-            if String::from_utf16_lossy(&buf[..n.min(buf.len())]) == "ControlCenterWindow" {
-                return true;
-            }
-        }
-        let Ok(h) = FindWindowW(windows::core::w!("ControlCenterWindow"), None) else { return false };
-        let mut cloaked = 0u32;
-        _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut u32 as _, 4);
-        IsWindowVisible(h).as_bool() && cloaked == 0
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(GetForegroundWindow(), &mut buf) as usize;
+        String::from_utf16_lossy(&buf[..n.min(buf.len())]) == "ControlCenterWindow"
     }
 }
 

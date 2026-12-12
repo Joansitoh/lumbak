@@ -1,14 +1,15 @@
-// Peripheral battery (src/lib/widgets/peripherals/View.svelte): the battery of the Bluetooth devices
-// that report it to Windows. Rust (widgets/peripherals.rs) reads them and lays out card and panel;
+// Peripheral battery (src/lib/widgets/peripherals/View.svelte): the connected peripherals (Bluetooth,
+// USB, wireless receivers) and their battery. Rust (widgets/peripherals.rs) reads them and lays out card and panel;
 // this only draws, the panel with Windows 11's flyout look (fluent.slint). Its footer's link sends
-// `action("settings", 0)` (Windows' Bluetooth settings).
+// `action("settings", 0)` (Windows' Bluetooth & devices settings).
 // kind: bluetooth.slint's DevGlyph numbers: 0 other (the Bluetooth rune), 1 headphones, 2 keyboard,
 //   3 mouse, 4 gamepad, 5 phone, 6 computer.
 //   card: s = [per item: its percentage ("": none)]
 //         n = [glyph px, font px, light bar (0/1: dark text), items,
 //              then per item: kind, glyph x, text x (-1: none), low (0/1), dim (0/1)]
-//   pop:  s = [link, then per row: name, percentage]
-//         n = [rows y, rows, footer y, then per row: kind (-1: a note), battery 0..1, low (0/1)]
+//   pop:  s = [link, then per row: name, percentage ("": unknown)]
+//         n = [rows y, rows, footer y, then per row: kind (-1: a note), battery 0..1 (-1: unknown),
+//              low (0/1), charging (0/1)]
 //         (a y of -1: not shown)
 import { WData } from "card.slint";
 import { Fl, FlFooter } from "../fluent.slint";
@@ -86,9 +87,12 @@ export component PeripheralsPop inherits Rectangle {
         y: root.d.n[0] * 1px + i * 32px;
         width: root.width;
         height: 32px;
-        property <int> kind: root.d.n[3 + i * 3];
-        property <float> v: root.d.n[4 + i * 3];
-        property <bool> low: root.d.n[5 + i * 3] > 0.5;
+        property <int> kind: root.d.n[3 + i * 4];
+        property <float> v: root.d.n[4 + i * 4];
+        property <bool> low: root.d.n[5 + i * 4] > 0.5;
+        property <bool> charging: root.d.n[6 + i * 4] > 0.5;
+        // Its battery is known: the bar and percentage.
+        property <bool> bat: row.kind >= 0 && row.v >= 0;
         property <color> tone: row.low ? #ff99a4 : root.accent;
         if row.kind >= 0: PeriGlyph {
             x: 0;
@@ -101,7 +105,7 @@ export component PeripheralsPop inherits Rectangle {
         Text {
             x: row.kind >= 0 ? 28px : 0px;
             y: 0;
-            width: row.kind >= 0 ? root.width - 106px : root.width;
+            width: row.bat ? root.width - 106px : row.kind >= 0 ? root.width - 28px : root.width;
             height: 32px;
             vertical-alignment: center;
             text: root.d.s[1 + i * 2];
@@ -109,8 +113,9 @@ export component PeripheralsPop inherits Rectangle {
             color: row.kind >= 0 ? Fl.text : Fl.text2;
             overflow: elide;
         }
-        // The battery: an outlined body filled to its level, its nub at the right.
-        if row.kind >= 0: Rectangle {
+        // The battery: an outlined body filled to its level, its nub at the right; on its charger,
+        // the battery widget's bolt over it.
+        if row.bat: Rectangle {
             x: root.width - 70px;
             y: 10px;
             width: 22px;
@@ -126,8 +131,20 @@ export component PeripheralsPop inherits Rectangle {
                 border-radius: 1.5px;
                 background: row.tone;
             }
+            if row.charging: Path {
+                height: 10px;
+                width: self.height * 8 / 14;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                viewbox-width: 8;
+                viewbox-height: 14;
+                commands: "M4.8 0 L0.5 8 L3.8 8 L3 14 L7.5 5.6 L4.3 5.6 L5.6 0 Z";
+                fill: #ffffff;
+                stroke: #000000a6;
+                stroke-width: 1px;
+            }
         }
-        if row.kind >= 0: Rectangle {
+        if row.bat: Rectangle {
             x: root.width - 47px;
             y: 13.5px;
             width: 2px;
@@ -135,7 +152,7 @@ export component PeripheralsPop inherits Rectangle {
             border-radius: 1px;
             background: Fl.text2;
         }
-        if row.kind >= 0: Text {
+        if row.bat: Text {
             x: root.width - 40px;
             y: 0;
             width: 40px;
