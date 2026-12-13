@@ -15,3 +15,6 @@ vite.config.ts.timestamp-*
 
 # promo video sources: local only (licensed music and images)
 /assets/promo/
+
+# Local research notes and reference captures
+/docs/*-research/
