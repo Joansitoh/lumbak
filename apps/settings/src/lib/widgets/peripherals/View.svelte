@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings preview only (the dock draws the real one: apps/dock/src/widgets/peripherals.rs).
   // Always invented sample devices, so the gallery's `demo` needs nothing more: a mouse at 80 %, a
-  // keyboard at 55 % on its charger, earbuds at 15 % (low: red) and a gamepad whose battery can't be
+  // keyboard at 55 % on its charger (a bolt past its glyph on the card), earbuds at 15 % (low: red) and a gamepad whose battery can't be
   // read (in the panel only: the card has the devices that report one). The card and the panel laid out as
   // peripherals.slint does, the panel with Windows 11's flyout look (shared/fluent.css).
   import { t } from "$lib/i18n.svelte";
@@ -39,6 +39,9 @@
       {#if v.pct !== null}
         <span class="item">
           {@render glyph(v.d, Math.round(iconSize * 0.5))}
+          {#if v.charging}<svg class="cbolt" width={Math.round(iconSize * 0.5) * 0.375} viewBox="0 0 8 14" aria-hidden="true"
+              ><path d="M4.8 0 L0.5 8 L3.8 8 L3 14 L7.5 5.6 L4.3 5.6 L5.6 0 Z" /></svg
+            >{/if}
           {#if opts.showValue}<span class:low={v.pct <= LOW}>{v.pct}%</span>{/if}
         </span>
       {/if}
@@ -87,6 +90,11 @@
   }
   .card svg {
     flex: none;
+  }
+  /* On its charger: the bolt, 2 px past the glyph, in the text colour (peripherals.rs `BOLT`). */
+  .cbolt {
+    margin-left: -2px;
+    fill: currentColor;
   }
   /* Windows' critical text: #ff99a4 on a dark bar (light text), #c42b1c on a light one, picked
      from the text colour's lightness as the dock does (peripherals.slint `low-c`). */

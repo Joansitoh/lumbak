@@ -35,6 +35,8 @@ const POLL: Duration = Duration::from_secs(120);
 const FRESH: Duration = Duration::from_secs(5);
 /// A battery at this % or less is low: red, and what `onlyLow` waits for.
 const LOW: u8 = 20;
+/// The card's charging bolt: this × the glyph's size wide (peripherals.slint, View.svelte).
+const BOLT: f32 = 0.375;
 
 /// Windows' Bluetooth & devices settings (USB devices are listed there too).
 const SETTINGS: &str = "ms-settings:bluetooth";
@@ -171,9 +173,10 @@ fn low(d: &Dev) -> bool {
     d.battery.is_some_and(|b| b <= LOW)
 }
 
-/// The card's items: (kind, glyph x, text x or -1, low 0/1, dim 0/1) and their texts, and the
-/// width it needs (0: nothing to show). Only the devices that report a battery. `sz`: the glyph's
-/// size; `tw`: a text's width.
+/// The card's items: (kind, glyph x, text x or -1, low 0/1, charging 0/1) and their texts, and the
+/// width it needs (0: nothing to show). Only the devices that report a battery; one on its charger
+/// has the bolt 2 px past its glyph (`BOLT` × its size wide). `sz`: the glyph's size; `tw`: a
+/// text's width.
 fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 5]>, Vec<String>, f32) {
     let devs: Vec<&Dev> = devs.iter().filter(|d| d.battery.is_some()).collect();
     if devs.is_empty() || (o.only_low && !devs.iter().any(|d| low(d))) {
@@ -185,6 +188,9 @@ fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (
     for d in devs {
         let gx = x;
         x += sz;
+        if d.charging {
+            x += 2.0 + sz * BOLT;
+        }
         let mut tx = -1.0;
         if o.show_value {
             let t = pct(d.battery.unwrap_or(0), d.approx, es);
@@ -196,7 +202,7 @@ fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (
         } else {
             texts.push(String::new());
         }
-        items.push([kind_n(d.kind), gx, tx, f32::from(u8::from(low(d))), 0.0]);
+        items.push([kind_n(d.kind), gx, tx, f32::from(u8::from(low(d))), f32::from(u8::from(d.charging))]);
         x += 10.0;
     }
     (items, texts, x - 10.0 + 8.0)
@@ -376,6 +382,11 @@ mod tests {
         // No percentage: glyphs only.
         let (items, _, w) = card(&devs, Opts { show_value: false, ..o }, false, 16.0, &tw);
         assert_eq!((items[1][1], items[1][2], w), (34.0, -1.0, 58.0));
+        // On its charger: the bolt (16 × 0.375 = 6) 2 px past the glyph, before the percentage.
+        let mut charging = devs.clone();
+        charging[0].charging = true;
+        let (items, _, w) = card(&charging, o, false, 16.0, &tw);
+        assert_eq!((items[0], items[1][1], w), ([3.0, 8.0, 36.0, 0.0, 1.0], 64.0, 110.0));
         // A level only: its word.
         assert_eq!((pct(50, true, true), pct(5, true, false), pct(7, false, true)), ("Media".into(), "Empty".into(), "7%".into()));
     }
