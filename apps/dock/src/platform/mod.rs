@@ -228,6 +228,8 @@ pub enum Msg {
     DragLeave,
     /// ...and were dropped (client px); their paths come from [`take_dropped`].
     Dropped(i32, i32),
+    /// Settings' quick widget editor closed (`dock::WM_QUICK_CLOSED`, on the notify-icon window).
+    QuickClosed,
 }
 
 thread_local! {
@@ -249,7 +251,7 @@ pub fn take_msgs() -> Vec<(HWND, Msg)> {
     MSGS.take()
 }
 
-fn push(h: HWND, m: Msg) {
+pub(crate) fn push(h: HWND, m: Msg) {
     MSGS.with_borrow_mut(|q| q.push((h, m)));
 }
 

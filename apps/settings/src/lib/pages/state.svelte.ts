@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { pushState, replaceState } from "$app/navigation";
 import { page } from "$app/state";
 import { t } from "$lib/i18n.svelte";
+import { rgb } from "$lib/glass";
 import { flushSettings, parseSettings } from "$lib/settings";
 
 export const cfg = $state(parseSettings(null));
@@ -34,6 +35,12 @@ export function replaceView(view: string) {
 /** Leave the open view: back to the entry it was opened from (forward opens it again). */
 export function closeView() {
   if (nav.view) history.back();
+}
+
+/** Text on accent-coloured buttons (`--on-accent`): dark on light accents. */
+export function onAccent() {
+  const [r, g, b] = rgb(cfg.accent);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 0.62 ? "#15161a" : "#fff";
 }
 
 /** The tray's icon size in px: its own, else the style's (Windows 7 16, the rest 18), as the dock

@@ -2,11 +2,21 @@
 use std::path::PathBuf;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_APP, WM_CLOSE};
 use windows::core::{PCWSTR, w};
 
 /// Window class of the dock's hidden notify-icon window (apps/dock settings_proc.rs).
 pub const CLASS: PCWSTR = w!("lumbak-notify");
+
+/// Settings' quick widget editor closed: the dock lets the panel it held open go.
+pub const WM_QUICK_CLOSED: u32 = WM_APP + 2;
+
+/// Tell the running dock (if any) that the quick widget editor closed.
+pub fn quick_closed() {
+    if let Some(h) = find() {
+        unsafe { _ = PostMessageW(Some(h), WM_QUICK_CLOSED, WPARAM(0), LPARAM(0)) };
+    }
+}
 
 fn find() -> Option<HWND> {
     unsafe { FindWindowW(CLASS, None).ok() }

@@ -1,5 +1,6 @@
 //! lumbak's Settings process. The dock is `lumbak-dock` (apps/dock); this app only shows the
-//! Settings window: `lumbak-settings --settings [section [widget]]`. No docks, no taskbar, no tray,
+//! Settings window: `lumbak-settings --settings [section [widget]]`, or the quick editor of one
+//! widget beside its panel: `--quick <id> <x> <y> <w> <h>`. No docks, no taskbar, no tray,
 //! no hooks: it exits when the window closes. A second launch focuses the open window (and
 //! switches section) instead. It reads and writes %APPDATA%\lumbak\settings.json, which the dock
 //! follows live.
@@ -22,6 +23,24 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Option<(String, Option<
     Some((it.next()?, it.next()))
 }
 
+/// The quick widget editor the dock asks for: `--quick <id> <x> <y> <w> <h>` (screen px, where the
+/// dock wants it: beside the widget's panel).
+#[derive(Clone, Debug, PartialEq)]
+struct Quick {
+    id: String,
+    at: [i32; 4],
+}
+
+fn parse_quick(args: impl IntoIterator<Item = String>) -> Option<Quick> {
+    let mut it = args.into_iter().skip_while(|a| a != "--quick").skip(1);
+    let id = it.next()?;
+    let mut at = [0; 4];
+    for v in &mut at {
+        *v = it.next()?.parse().ok()?;
+    }
+    Some(Quick { id, at })
+}
+
 /// Settings page to open on: taken by the page once it loads. A window that's already open gets a
 /// "settings-go" event instead.
 static GO: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
@@ -29,6 +48,32 @@ static GO: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
 #[tauri::command]
 fn settings_go_take() -> Option<(String, Option<String>)> {
     GO.lock().unwrap().take()
+}
+
+/// The widget the quick editor shows (it asks once loaded; later ones come as "quick-go").
+static QUICK_ID: Mutex<String> = Mutex::new(String::new());
+
+#[tauri::command]
+fn quick_id() -> String {
+    QUICK_ID.lock().unwrap().clone()
+}
+
+/// The quick editor's "Open in Settings": the Settings window on widget `id` (made, or brought up
+/// and switched to it). The quick editor then closes (it lost the focus).
+#[tauri::command]
+fn open_settings(app: AppHandle, id: String) -> Result<(), String> {
+    let go = ("widgets".to_string(), Some(id));
+    match app.get_webview_window("settings") {
+        Some(w) => {
+            _ = app.emit_to("settings", "settings-go", go);
+            front(&w);
+        }
+        None => {
+            *GO.lock().unwrap() = Some(go);
+            front(&settings_window(&app).map_err(|e| e.to_string())?);
+        }
+    }
+    Ok(())
 }
 
 /// "Quit lumbak": close the dock the way `taskkill` does (WM_CLOSE: it gives the shell back), then
@@ -63,13 +108,54 @@ fn front(w: &WebviewWindow) {
     }
 }
 
+fn settings_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
+        .title("lumbak") // neutral: the page is in the user's language, the title bar can't know it yet
+        .inner_size(960.0, 680.0)
+        .min_inner_size(640.0, 420.0)
+        .center()
+        .theme(Some(Theme::Dark))
+        // ponytail: opaque dark page instead of Mica; transparent+Mica rendered a blank white window.
+        .background_color(tauri::window::Color(28, 29, 34, 255))
+        .build()
+}
+
+/// The quick editor of `q.id` where the dock asked, as a flyout: no frame, not on the taskbar, on
+/// top, closed by a click elsewhere (the page does it). One already open switches widget and moves.
+fn quick_window(app: &AppHandle, q: &Quick) -> tauri::Result<()> {
+    *QUICK_ID.lock().unwrap() = q.id.clone();
+    let w = match app.get_webview_window("quick") {
+        Some(w) => {
+            _ = app.emit_to("quick", "quick-go", &q.id);
+            w
+        }
+        None => WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick".into()))
+            .title("lumbak")
+            .decorations(false)
+            .skip_taskbar(true)
+            .always_on_top(true)
+            .resizable(false)
+            .visible(false)
+            .theme(Some(Theme::Dark))
+            .background_color(tauri::window::Color(28, 29, 34, 255))
+            .build()?,
+    };
+    let [x, y, cx, cy] = q.at;
+    w.set_size(tauri::PhysicalSize::new(cx.max(1) as u32, cy.max(1) as u32))?;
+    w.set_position(tauri::PhysicalPosition::new(x, y))?;
+    w.show()?;
+    front(&w);
+    Ok(())
+}
+
 pub fn run() {
     // Installer shortcuts and its "Run lumbak" box start this exe (Tauri's main binary) with no
     // args: that means "start lumbak" → the dock, which opens Settings if it's running. After an
     // update from Settings (`/R /ARGS --updated`, core update.rs) the dock starts and Settings
     // opens again where the update was asked, on General, now showing the new version.
     let updated = std::env::args().any(|a| a == "--updated");
-    if !std::env::args().any(|a| a == "--settings") {
+    let quick = parse_quick(std::env::args());
+    if quick.is_none() && !std::env::args().any(|a| a == "--settings") {
         let dock = adapter::dock_exe();
         if dock.exists() && std::process::Command::new(dock).spawn().is_ok() && !updated {
             return;
@@ -79,6 +165,10 @@ pub fn run() {
     tauri::Builder::default()
         // A second `--settings`: it exits right away and we get its args.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            if let Some(q) = parse_quick(argv.iter().cloned()) {
+                _ = quick_window(app, &q);
+                return;
+            }
             if let Some(go) = parse_args(argv) {
                 _ = app.emit_to("settings", "settings-go", go);
             }
@@ -93,9 +183,17 @@ pub fn run() {
                 levels::forget(w.label());
             }
         })
+        // The quick editor gone (closed, or lost the focus): the dock lets the panel it held go.
+        .on_window_event(|w, e| {
+            if w.label() == "quick" && matches!(e, tauri::WindowEvent::Destroyed) {
+                lumbak_core::shell::dock::quick_closed();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             quit,
             settings_go_take,
+            quick_id,
+            open_settings,
             settings_get,
             settings_save,
             adapter::app_icon,
@@ -132,18 +230,12 @@ pub fn run() {
             backup::profile_get,
             backup::profile_delete,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             lumbak_core::bus::set_sink(adapter::TauriSink(app.handle().clone()));
-            let w = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
-                .title("lumbak") // neutral: the page is in the user's language, the title bar can't know it yet
-                .inner_size(960.0, 680.0)
-                .min_inner_size(640.0, 420.0)
-                .center()
-                .theme(Some(Theme::Dark))
-                // ponytail: opaque dark page instead of Mica; transparent+Mica rendered a blank white window.
-                .background_color(tauri::window::Color(28, 29, 34, 255))
-                .build()?;
-            front(&w);
+            match &quick {
+                Some(q) => quick_window(app.handle(), q)?,
+                None => front(&settings_window(app.handle())?),
+            }
             Ok(())
         })
         // Closing the (only) window exits the process: no webview stays alive.
@@ -166,5 +258,13 @@ mod tests {
         assert_eq!(args("x --settings dock"), Some(("dock".into(), None)));
         assert_eq!(args("x --autostart --settings widgets w1"), Some(("widgets".into(), Some("w1".into()))));
         assert_eq!(args("x --settings --foo look"), Some(("look".into(), None)));
+    }
+
+    #[test]
+    fn parses_quick() {
+        let q = |a: &str| parse_quick(a.split_whitespace().map(String::from));
+        assert_eq!(q("x --quick clock-k1 100 -20 380 620"), Some(Quick { id: "clock-k1".into(), at: [100, -20, 380, 620] }));
+        assert_eq!(q("x --quick clock-k1 100 200"), None); // cut short
+        assert_eq!(q("x --settings widgets w1"), None);
     }
 }

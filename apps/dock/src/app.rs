@@ -65,6 +65,8 @@ pub struct App {
     rebuild: bool,
     /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
     arranging: bool,
+    /// Settings' quick editor is open: (widget id, the dock its panel is held open on).
+    quick: Option<(String, String)>,
 }
 
 impl App {
@@ -95,6 +97,7 @@ impl App {
             animating: false,
             rebuild: false,
             arranging: false,
+            quick: None,
         };
         app.tray.set_style(&app.settings);
         app.notify.set_events(notify::listen());
@@ -210,6 +213,10 @@ impl App {
                 if self.arranging {
                     self.arrange(true); // widgets may have come or gone: their ids again
                 }
+                // The quick editor changed it: its panel follows the card (moved, wider, back on).
+                if let Some((id, dock)) = self.quick.clone() {
+                    self.pin(&id, &dock);
+                }
             }
             Event::Tray => {
                 self.tray.on_changed();
@@ -276,6 +283,10 @@ impl App {
             // window events miss): re-check now.
             Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
             Msg::Appbar(_) => {}
+            Msg::QuickClosed => {
+                self.quick = None;
+                self.widgets.unpin();
+            }
             // Resume from sleep / clock changed: the clock re-reads the time now.
             Msg::TimeChanged => {
                 self.widgets.wake_due(Instant::now(), true);
@@ -306,6 +317,7 @@ impl App {
                 match picked {
                     Some((menu::Cmd::Classic, dock)) => self.open_start(&dock),
                     Some((menu::Cmd::Arrange, _)) => self.arrange(!self.arranging),
+                    Some((menu::Cmd::Quick(id), dock)) => self.quick_edit(id, dock),
                     Some((cmd, dock)) => {
                         let awake = matches!(cmd, menu::Cmd::Switch(menu::Switch::Awake, _));
                         if cmd.run(&mut self.apps, &dock) {
@@ -450,6 +462,26 @@ impl App {
                 self.sync_widgets();
             }
         }
+    }
+
+    /// "Configure widget…": Settings' quick editor of widget `id`, beside its panel, which dock
+    /// `dock` holds open until the editor closes (`Msg::QuickClosed`). A widget not on that bar
+    /// (or no quick editor to start): Settings' page of it instead.
+    fn quick_edit(&mut self, id: String, dock: String) {
+        match self.pin(&id, &dock) {
+            Some(r) if crate::settings_proc::open_quick(&id, r) => self.quick = Some((id, dock)),
+            _ => {
+                self.widgets.unpin();
+                crate::settings_proc::open_settings_at(Some("widgets"), Some(&id));
+            }
+        }
+    }
+
+    /// Hold widget `id`'s panel open on dock `dock`; where the quick editor goes (None: no card there).
+    fn pin(&mut self, id: &str, dock: &str) -> Option<windows::Win32::Foundation::RECT> {
+        let slot = self.widgets.slot_of(id)?;
+        let a = self.docks.iter().find(|d| d.mon.key == dock)?.widget_anchor(slot)?;
+        Some(self.widgets.pin(slot, a))
     }
 
     /// Start (again: the widgets changed) or end arranging the bar, on every dock. Meanwhile

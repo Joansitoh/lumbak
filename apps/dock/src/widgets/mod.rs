@@ -431,13 +431,19 @@ pub struct Registry {
     acts: Rc<RefCell<Vec<(SharedString, f32)>>>,
     open_t: Timer,
     close_t: Timer,
+    /// The widget (id) whose panel Settings' quick editor holds open ([`Registry::pin`]): the
+    /// pointer neither opens another nor closes it, and settings changes redraw it in place.
+    pinned: Option<String>,
 }
 
 impl Registry {
     /// Match the instances in the settings: keep existing ones (reconfigured), create new ones,
     /// drop removed ones.
     pub fn sync(&mut self, s: &Settings) {
-        self.close(); // slots may move
+        // Slots may move: close, but a pinned panel stays up (the quick editor is changing it) and
+        // finds its widget again at the end.
+        let keep = if self.pinned.is_some() { self.pop.take() } else { None };
+        self.close();
         self.accent = util::accent(s);
         self.flat = crate::ui::flat(s);
         self.shape = crate::tray::shape(&s.tray_hover) as f32;
@@ -500,6 +506,62 @@ impl Registry {
             self.data.set_vec(rows);
         }
         self.relay();
+        if let Some(mut p) = keep {
+            match self.pinned_slot().filter(|&s| self.list[s].pop) {
+                Some(s) => {
+                    p.slot = s;
+                    self.pop = Some(p);
+                    self.refresh(s); // its new content and size
+                }
+                // Its panel was turned off (or it left the bar): gone until it's back (`pin`).
+                None => {
+                    p.ui.set_shown(false);
+                    self.closing = Some((p, Instant::now()));
+                }
+            }
+        }
+    }
+
+    /// The pinned widget's slot, if it has a card.
+    fn pinned_slot(&self) -> Option<usize> {
+        let id = self.pinned.as_deref()?;
+        self.list.iter().position(|e| e.id == id)
+    }
+
+    /// The slot of widget `id`'s card.
+    pub fn slot_of(&self, id: &str) -> Option<usize> {
+        self.list.iter().position(|e| e.id == id)
+    }
+
+    /// Hold card `slot`'s panel open at `a` for Settings' quick editor (again after a settings
+    /// change: the card may have moved). The pointer then leaves it alone until [`Registry::unpin`].
+    /// Returns where the editor goes (screen px): beside the panel, else beside the card.
+    pub fn pin(&mut self, slot: usize, a: Anchor) -> RECT {
+        self.open_t.stop();
+        self.pending = None;
+        self.pinned = self.list.get(slot).map(|e| e.id.clone());
+        match &mut self.pop {
+            Some(p) if p.slot == slot => {
+                p.a = a;
+                self.refresh(slot);
+            }
+            _ => {
+                self.force_close();
+                self.open(slot, a);
+            }
+        }
+        let beside = self.pop.as_ref().map_or(a.card, |p| {
+            let (pos, size) = (p.layer.pos, p.layer.size);
+            RECT { left: pos.x, top: pos.y, right: pos.x + size.cx, bottom: pos.y + size.cy }
+        });
+        quick_rect(&a, beside)
+    }
+
+    /// The quick editor closed: the panel closes as a hovered one would.
+    pub fn unpin(&mut self) {
+        if self.pinned.take().is_some() {
+            self.force_close();
+        }
     }
 
     /// The tray icons' popovers the settings ask for (shown icons in the tray with `hover: "panel"`
@@ -631,7 +693,7 @@ impl Registry {
                     let kind = self.ent(i).kind.clone();
                     self.pop.as_mut().unwrap().set(pv, kind);
                 }
-                None => self.close(),
+                None => self.force_close(), // nothing left to show
             }
         }
     }
@@ -845,6 +907,10 @@ impl Registry {
     }
 
     fn open(&mut self, slot: usize, a: Anchor) {
+        // The quick editor holds another one open: the pointer opens nothing meanwhile.
+        if self.pinned.is_some() && self.pinned_slot() != Some(slot) {
+            return;
+        }
         let room = Room::default();
         let Some(pv) = self.ent(slot).w.pop(&room).filter(|_| self.ent(slot).pop) else { return };
         let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
@@ -861,8 +927,16 @@ impl Registry {
         self.pop = Some(p);
     }
 
-    /// Close the popover (also when the docks are rebuilt: its anchor is gone).
+    /// Close the popover (also when the docks are rebuilt: its anchor is gone), unless the quick
+    /// editor holds it open ([`Registry::pin`]).
     pub fn close(&mut self) {
+        if self.pinned.is_none() {
+            self.force_close();
+        }
+    }
+
+    /// Close the popover, pinned or not.
+    fn force_close(&mut self) {
         self.close_t.stop();
         if let Some(p) = self.pop.take() {
             p.ui.set_shown(false); // fades out, then `frame` drops it
@@ -903,6 +977,38 @@ impl Pop {
     }
 }
 
+/// Settings' quick editor (logical px; taller than the work area, it's cut to it) and its space to
+/// the panel it sits beside.
+const QUICK_W: f32 = 380.0;
+const QUICK_H: f32 = 620.0;
+const QUICK_GAP: f32 = 12.0;
+
+/// Where Settings' quick editor goes (screen px) for a card anchored at `a`: beside `by` (its
+/// open panel, else the card), right of it if there's room, else left, else over it at the right
+/// edge; level with the bar's side of it, all inside the work area.
+fn quick_rect(a: &Anchor, by: RECT) -> RECT {
+    place_quick(work_area(a.mon), a.top, a.scale, by)
+}
+
+/// [`quick_rect`] in work area `work`; `top`: the bar is at the top.
+fn place_quick(work: RECT, top: bool, k: f32, by: RECT) -> RECT {
+    let px = |v: f32| (v * k).round() as i32;
+    let (edge, gap) = (px(POP_EDGE), px(QUICK_GAP));
+    let w = px(QUICK_W).min(work.right - work.left - 2 * edge);
+    let h = px(QUICK_H).min(work.bottom - work.top - 2 * edge);
+    let x = if by.right + gap + w <= work.right - edge {
+        by.right + gap
+    } else if by.left - gap - w >= work.left + edge {
+        by.left - gap - w
+    } else {
+        work.right - edge - w
+    };
+    // Its bar-side edge level with the panel's (a card's is in the bar: the work area's edge stops it).
+    let y = if top { by.top } else { by.bottom - h };
+    let y = y.clamp(work.top + edge, work.bottom - edge - h);
+    RECT { left: x, top: y, right: x + w, bottom: y + h }
+}
+
 /// The work area of the monitor `mon` (without the bands appbars keep, ours included), or `mon`
 /// itself if Windows can't tell.
 fn work_area(mon: RECT) -> RECT {
@@ -922,6 +1028,20 @@ mod tests {
         assert_eq!(card_key(&w(Place::Bubble, Some("g1"))), "g:g1");
         assert_eq!(card_key(&w(Place::Bubble, None)), "w:a");
         assert_eq!(card_key(&w(Place::Dock, Some("g1"))), "w:a"); // only bubbles share cards
+    }
+
+    #[test]
+    fn quick_editor_beside_the_panel() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let work = r(0, 0, 1920, 1032); // a bottom bar keeps 48 px
+        // Room on the right: 12 px right of the panel, bottoms level.
+        assert_eq!(place_quick(work, false, 1.0, r(800, 700, 1100, 1020)), r(1112, 400, 1492, 1020));
+        // Near the right edge: on the left.
+        assert_eq!(place_quick(work, false, 1.0, r(1500, 700, 1900, 1020)), r(1108, 400, 1488, 1020));
+        // No panel, a card in the bar: stopped at the work area's edge.
+        assert_eq!(place_quick(work, false, 1.0, r(900, 1040, 960, 1072)), r(972, 404, 1352, 1024));
+        // Top bar: tops level. 150 %: sizes scale.
+        assert_eq!(place_quick(r(0, 72, 2880, 1728), true, 1.5, r(100, 90, 400, 400)), r(418, 90, 988, 1020));
     }
 
     #[test]

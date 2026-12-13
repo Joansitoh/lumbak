@@ -57,6 +57,8 @@ pub enum Cmd {
     Switch(Switch, bool),
     /// Start / end arranging the bar on the bar (bar/arrange.rs); app.rs does it.
     Arrange,
+    /// Settings' quick editor of this widget, beside its panel held open; app.rs does it.
+    Quick(String),
     Quit,
 }
 
@@ -251,7 +253,7 @@ impl Cmd {
                     }
                 });
             }
-            Cmd::Arrange => {}
+            Cmd::Arrange | Cmd::Quick(_) => {}
             Cmd::Quit => unsafe { PostQuitMessage(0) },
         }
         false
@@ -636,7 +638,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let mut m = vec![
         Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_type(&w.kind).map_or("", |d| d.icon), logo: false },
         Item::Sep,
-        row(t("Configure widget…", "Configurar widget…"), icon::SLIDERS, edit()),
+        row(t("Configure widget…", "Configurar widget…"), icon::SLIDERS, Cmd::Quick(w.id.clone())),
         Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { en }).into(), w.place == p, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect()),
         Item::Sep,
     ];
