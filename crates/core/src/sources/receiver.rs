@@ -41,8 +41,27 @@ const RK: &[(u16, u16, &str, BtKind)] = &[(0x372E, 0x1019, "RK M3", BtKind::Mous
 /// A battery reading: %, charging, an estimate from a few levels (XInput's).
 type Bat = (u8, bool, bool);
 
-/// The last reading of each listed device (by its USB instance id and slot): a mouse asleep keeps it.
-static LAST: Mutex<BTreeMap<String, Bat>> = Mutex::new(BTreeMap::new());
+/// The last reading of each listed device (by its USB instance id and slot) and when it came: a
+/// mouse asleep keeps it.
+static LAST: Mutex<BTreeMap<String, (Bat, Instant)>> = Mutex::new(BTreeMap::new());
+
+/// Past this, the last reading no longer bounds the next (see [`settle`]): the charger may have
+/// come and gone unseen (the widget polls only while it's seen).
+const STALE: Duration = Duration::from_secs(10 * 60);
+
+/// Reading `b` given the last one (and its age): charging never lowers the charge and using the
+/// device never raises it. A voltage-read battery (a G733) is wrong right at the switch: plugged
+/// in, its first readings are still the cell's voltage, which the charging curve puts near 0 %;
+/// unplugged, the cell reads high for minutes after the charger, which the discharge curve puts
+/// near 100 %. A reading under a changing load (a headset in use) doesn't move it the wrong way
+/// either.
+/// ponytail: a voltage sag under load is kept until the next stale gap; smooth it if it shows.
+fn settle(last: Option<(Bat, Duration)>, mut b: Bat) -> Bat {
+    if let Some((p, _)) = last.filter(|l| l.1 < STALE) {
+        b.0 = if b.1 { b.0.max(p.0) } else { b.0.min(p.0) };
+    }
+    b
+}
 
 /// One top-level HID collection of a device.
 struct Coll {
@@ -225,7 +244,7 @@ pub fn devices() -> Vec<BtDevice> {
             // answers for it: nothing while it's off).
             let receiver = d.pid & 0xFF00 == 0xC500;
             // A G733 charging: whether its last reading got past the top of the charging curve.
-            let g733 = (d.pid == 0x0AB5).then(|| last.get(&format!("{}/255", d.usb)).is_some_and(|b| b.1 && b.0 >= 84));
+            let g733 = (d.pid == 0x0AB5).then(|| last.get(&format!("{}/255", d.usb)).is_some_and(|(b, _)| b.1 && b.0 >= 84));
             for f in hidpp(&c.path, receiver, g733) {
                 found.push((f.slot, f.name.unwrap_or_else(|| d.name.clone()), f.kind.unwrap_or(kind), f.battery));
             }
@@ -234,15 +253,11 @@ pub fn devices() -> Vec<BtDevice> {
         }
         for (slot, name, kind, b) in found {
             let key = format!("{}/{slot}", d.usb);
-            if let Some(mut b) = b {
-                // Charging doesn't lower the charge: a reading under a changing load (a headset
-                // in use) doesn't either.
-                if let Some(p) = last.get(&key).filter(|p| b.1 && p.1) {
-                    b.0 = b.0.max(p.0);
-                }
-                last.insert(key.clone(), b);
+            if let Some(b) = b {
+                let b = settle(last.get(&key).map(|(p, t)| (*p, t.elapsed())), b);
+                last.insert(key.clone(), (b, Instant::now()));
             }
-            let b = last.get(&key).copied();
+            let b = last.get(&key).map(|l| l.0);
             seen.push(key);
             v.push(BtDevice { name, connected: true, kind, battery: b.map(|b| b.0), charging: b.is_some_and(|b| b.1), approx: b.is_some_and(|b| b.2) });
         }
@@ -648,6 +663,12 @@ mod tests {
         assert_eq!(adc(r(4500, 3), Some(false)), Some((86, true, false)));
         assert_eq!(adc(r(4300, 3), Some(true)), Some((94, true, false)));
         assert_eq!(adc(r(4200, 3), Some(true)), Some((100, true, false)));
+        // At 68 %: plugged in, the first reading (2 %) doesn't drop it; unplugged, the high
+        // reading (100 %) doesn't lift it; in use it only goes down; after a gap, as read.
+        let s = |p: u8, pc: bool, b: u8, bc: bool, mins: u64| settle(Some(((p, pc, false), Duration::from_secs(mins * 60))), (b, bc, false)).0;
+        assert_eq!((s(68, false, 2, true, 1), s(68, true, 100, false, 1), s(68, false, 70, false, 1)), (68, 68, 68));
+        assert_eq!((s(68, true, 75, true, 1), s(68, false, 60, false, 1), s(40, true, 95, false, 30)), (75, 60, 95));
+        assert_eq!(settle(None, (100, false, false)).0, 100);
         assert_eq!((unified(64, 4, 0), unified(0, 2, 1)), ((64, false, false), (20, true, true)));
         assert_eq!(scale(128, 0, 255), 50);
         assert_eq!(scale(70, 0, 0), 70);
