@@ -7,8 +7,9 @@
 //! - Logitech HID++ 2.0 (Lightspeed, Unifying and Bolt receivers, G headsets, wired G devices), as
 //!   Solaar and the Linux kernel (hid-logitech-hidpp.c) do: 0x1004 unified battery, 0x1000 battery
 //!   status, 0x1001 battery voltage, 0x1F20 ADC measurement (G733, G535...: their voltage, mapped
-//!   with G HUB's own curves for the G733, HeadsetControl's for the rest); a receiver's paired
-//!   devices with 0x0005 for their name and kind.
+//!   with G HUB's own curves for the G733, HeadsetControl's for the rest; where G HUB runs, its own
+//!   reading instead: sources::ghub); a receiver's paired devices with 0x0005 for their name and
+//!   kind.
 //! - Royal Kludge (`RK`): the "getBasics" frame of RK's web driver.
 //! - Any device: the HID battery strength (Generic Device Controls 0x06 / 0x20) or the Battery
 //!   System's state of charge (0x85 / 0x65) its report descriptor declares, read with a get report.
@@ -18,6 +19,7 @@
 //! receiver's mouse or keyboard keeps its last reading while its receiver is plugged in.
 //! Everything here blocks (up to ~0.25 s per query that gets no answer): call it from a worker thread.
 use crate::sources::bluetooth::{BtDevice, BtKind};
+use crate::sources::ghub;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::mpsc::Sender;
@@ -41,12 +43,13 @@ const RK: &[(u16, u16, &str, BtKind)] = &[(0x372E, 0x1019, "RK M3", BtKind::Mous
 /// A battery reading: %, charging, an estimate from a few levels (XInput's).
 type Bat = (u8, bool, bool);
 
-/// The last reading of each listed device (by its USB instance id and slot) and when it came: a
-/// mouse asleep keeps it.
+/// The last reading of each device (by its USB instance id and slot) and when it came, while that
+/// USB device is plugged in: a mouse asleep keeps it, a headset turned off too.
 static LAST: Mutex<BTreeMap<String, (Bat, Instant)>> = Mutex::new(BTreeMap::new());
 
 /// Past this, the last reading no longer bounds the next (see [`settle`]): the charger may have
-/// come and gone unseen (the widget polls only while it's seen).
+/// come and gone unseen (the widget polls only while it's seen; a headset off isn't read). Still
+/// charging after still charging is bounded whatever the gap (the charger only added).
 const STALE: Duration = Duration::from_secs(10 * 60);
 
 /// Reading `b` given the last one (and its age): charging never lowers the charge and using the
@@ -57,7 +60,7 @@ const STALE: Duration = Duration::from_secs(10 * 60);
 /// either.
 /// ponytail: a voltage sag under load is kept until the next stale gap; smooth it if it shows.
 fn settle(last: Option<(Bat, Duration)>, mut b: Bat) -> Bat {
-    if let Some((p, _)) = last.filter(|l| l.1 < STALE) {
+    if let Some((p, _)) = last.filter(|l| l.1 < STALE || (b.1 && l.0.1)) {
         b.0 = if b.1 { b.0.max(p.0) } else { b.0.min(p.0) };
     }
     b
@@ -230,14 +233,17 @@ fn kind(colls: &[(u16, u16)]) -> Option<BtKind> {
 pub fn devices() -> Vec<BtDevice> {
     let mut v = Vec::new();
     let mut last = LAST.lock().unwrap();
-    let mut seen = Vec::new();
+    let mut present = Vec::new();
+    // G HUB's readings, asked once, when a Logitech device of its own (not a receiver) is there.
+    let mut gh: Option<Vec<(u16, u8, bool)>> = None;
     for d in usb_devices() {
+        present.push(d.usb.clone());
         let Some(kind) = kind(&d.colls.iter().map(|c| (c.page, c.usage)).collect::<Vec<_>>()) else { continue };
-        // (slot, name, kind, battery) of each device behind this USB one.
-        let mut found: Vec<(u8, String, BtKind, Option<Bat>)> = Vec::new();
+        // (slot, name, kind, battery, G HUB's) of each device behind this USB one.
+        let mut found: Vec<(u8, String, BtKind, Option<Bat>, bool)> = Vec::new();
         if let Some(&(.., name, kind)) = RK.iter().find(|m| (m.0, m.1) == (d.vid, d.pid)) {
             let b = d.colls.iter().filter(|c| (c.page, c.usage, c.feat_len) == (0xFF00, 1, 64)).find_map(|c| rk(&c.path));
-            found.push((0, name.into(), kind, b));
+            found.push((0, name.into(), kind, b, false));
         } else if let Some(c) = d.colls.iter().find(|c| d.vid == 0x046D && c.page >= 0xFF00 && c.out_len == 20) {
             // A receiver (Unifying, Lightspeed, Bolt: product ids 0xC5xx) lists what is paired to
             // it and on; anything else is the device itself (a wireless headset's own receiver
@@ -246,23 +252,26 @@ pub fn devices() -> Vec<BtDevice> {
             // A G733 charging: whether its last reading got past the top of the charging curve.
             let g733 = (d.pid == 0x0AB5).then(|| last.get(&format!("{}/255", d.usb)).is_some_and(|(b, _)| b.1 && b.0 >= 84));
             for f in hidpp(&c.path, receiver, g733) {
-                found.push((f.slot, f.name.unwrap_or_else(|| d.name.clone()), f.kind.unwrap_or(kind), f.battery));
+                // On (it answered), G HUB's own reading when it runs: the number its window shows.
+                let g = if receiver { None } else { gh.get_or_insert_with(ghub::batteries).iter().find(|g| g.0 == d.pid).map(|g| (g.1, g.2, false)) };
+                found.push((f.slot, f.name.unwrap_or_else(|| d.name.clone()), f.kind.unwrap_or(kind), g.or(f.battery), g.is_some()));
             }
         } else {
-            found.push((0, d.name.clone(), kind, d.colls.iter().find_map(hid_battery)));
+            found.push((0, d.name.clone(), kind, d.colls.iter().find_map(hid_battery), false));
         }
-        for (slot, name, kind, b) in found {
+        for (slot, name, kind, b, exact) in found {
             let key = format!("{}/{slot}", d.usb);
             if let Some(b) = b {
-                let b = settle(last.get(&key).map(|(p, t)| (*p, t.elapsed())), b);
+                let b = if exact { b } else { settle(last.get(&key).map(|(p, t)| (*p, t.elapsed())), b) };
                 last.insert(key.clone(), (b, Instant::now()));
             }
             let b = last.get(&key).map(|l| l.0);
-            seen.push(key);
             v.push(BtDevice { name, connected: true, kind, battery: b.map(|b| b.0), charging: b.is_some_and(|b| b.1), approx: b.is_some_and(|b| b.2) });
         }
     }
-    last.retain(|k, _| seen.contains(k)); // unplugged
+    // A device turned off keeps its last reading while its receiver is plugged in (a headset
+    // turned off and on again on its charger doesn't start over from its first reading).
+    last.retain(|k, _| k.rsplit_once('/').is_some_and(|(usb, _)| present.iter().any(|p| p == usb)));
     v
 }
 
@@ -669,6 +678,8 @@ mod tests {
         assert_eq!((s(68, false, 2, true, 1), s(68, true, 100, false, 1), s(68, false, 70, false, 1)), (68, 68, 68));
         assert_eq!((s(68, true, 75, true, 1), s(68, false, 60, false, 1), s(40, true, 95, false, 30)), (75, 60, 95));
         assert_eq!(settle(None, (100, false, false)).0, 100);
+        // Turned off and on again on its charger, however long after: it goes on from 45 %.
+        assert_eq!(s(45, true, 2, true, 60), 45);
         assert_eq!((unified(64, 4, 0), unified(0, 2, 1)), ((64, false, false), (20, true, true)));
         assert_eq!(scale(128, 0, 255), 50);
         assert_eq!(scale(70, 0, 0), 70);

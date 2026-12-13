@@ -7,6 +7,7 @@ pub mod ai;
 pub mod battery;
 pub mod bluetooth;
 pub mod display;
+pub mod ghub;
 pub mod idb;
 pub mod keyboard;
 pub mod network;
