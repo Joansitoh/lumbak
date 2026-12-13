@@ -323,6 +323,10 @@ fn codex() -> Result<Vec<Meter>, String> {
                 .as_f64()
                 .map(|s| s * 1000.0)
                 .or_else(|| w["resets_in_seconds"].as_f64().map(|s| seen + s * 1000.0));
+            // The log is older than the window: it has renewed since, unused (the next reset is unknown).
+            if resets.is_some_and(|r| r <= now_ms()) {
+                return Some(pct(k, &label, 0.0, None));
+            }
             Some(pct(k, &label, used, resets))
         })
         .collect::<Vec<_>>();

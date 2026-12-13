@@ -5,6 +5,7 @@
   import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import type { AiSource, SettingsProps } from "../types";
   import type { AiOpts } from "./index";
+  import Emphasis from "./Emphasis.svelte";
 
   let { opts }: SettingsProps<AiOpts> = $props();
   const h = $derived(opts.hover);
@@ -40,21 +41,10 @@
       ]}
     />
   </Row>
-  <Row label={t("ai.emphasis")}>
-    <Segmented
-      bind:value={h.emphasis}
-      options={[
-        { value: "used", label: t("ai.used") },
-        { value: "remaining", label: t("ai.remaining") },
-      ]}
-    />
-  </Row>
+  <Emphasis look={h} sources={providers.filter((s) => !h.hide.includes(s))} />
   <Row label={t("ai.pop.bars")}><Switch bind:checked={h.bars} /></Row>
   {#if h.bars}
     <Row label={t("ai.pop.mark")} hint={t("ai.pop.markHint")}><Switch bind:checked={h.mark} /></Row>
-    {#if h.mark}
-      <Row label={t("ai.pop.legend")}><Switch bind:checked={h.legend} /></Row>
-    {/if}
   {/if}
   <Row label={t("ai.pop.pace")} hint={t("ai.pop.paceHint")}><Switch bind:checked={h.pace} /></Row>
   <Row label={t("ai.showPct")}><Switch bind:checked={h.showPct} /></Row>
@@ -82,7 +72,7 @@
 </Group>
 
 <Group title={t("ai.colors")}>
-  <Row label={t("ai.color")} hint={t("ai.colorHint")}>
+  <Row label={t("ai.color")} hint={t("ai.pop.colorHint")}>
     <Segmented
       bind:value={h.color}
       options={[

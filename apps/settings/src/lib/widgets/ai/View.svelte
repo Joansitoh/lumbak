@@ -4,7 +4,7 @@
   import { untrack } from "svelte";
   import { t, lang } from "$lib/i18n.svelte";
   import type { AiMeter, AiProvider, AiSource, ViewProps } from "../types";
-  import type { AiOpts } from "./index";
+  import { isLeft, type AiOpts } from "./index";
   import Pop from "../shared/Pop.svelte";
   import Ring from "../shared/Ring.svelte";
   import Bar from "../shared/Bar.svelte";
@@ -71,7 +71,7 @@
     const m = (id: string, label: string, percent: number, min: number): AiMeter => ({ id, label, percent, value: null, unit: null, resets: at(min) });
     return s === "claude_cli" || s === "claude_local"
       ? [m("five_hour", "5 hours", 42, 133), m("seven_day", "Week", 68, 3 * 1440), m("seven_day_fable", "Week (Fable)", 23, 3 * 1440)]
-      : [m("primary", "Short window", 42, 133), m("secondary", "Long window", 68, 3 * 1440)];
+      : [m("primary", "5h", 42, 133), m("secondary", "Weekly", 68, 3 * 1440)];
   };
   const hlist = $derived(
     all
@@ -79,10 +79,10 @@
       .map((p) => (hoverPreview && !p.meters.length && !p.error ? { ...p, meters: sample(p.source) } : p)),
   );
 
-  type Look = { emphasis: "used" | "remaining"; color: AiOpts["color"]; warnAt: number; critAt: number; resetStyle: AiOpts["resetStyle"] };
+  type Look = { emphasis: "used" | "remaining"; flip: AiSource[]; color: AiOpts["color"]; warnAt: number; critAt: number; resetStyle: AiOpts["resetStyle"] };
   const pcts = (p: AiProvider) => p.meters.filter((m) => m.percent != null);
-  const shownIn = (l: Look, pct: number) => (l.emphasis === "remaining" ? 100 - pct : pct);
-  const shown = (pct: number) => shownIn(opts, pct);
+  const shownIn = (l: Look, pct: number, src: AiSource) => (isLeft(l, src) ? 100 - pct : pct);
+  const shown = (pct: number, src: AiSource) => shownIn(opts, pct, src);
   const BRAND: Partial<Record<AiSource, string>> = {
     claude_cli: "#d97757",
     claude_local: "#d97757",
@@ -135,6 +135,12 @@
     return m < 1 ? t("ai.agoNow") : t("ai.ago", { t: untilText(now + (now - f), now) });
   });
   function label(m: AiMeter) {
+    // Codex: named by its window ("5h", "Weekly", "90min"), like widgets/ai.rs `label_of`.
+    if (m.id === "primary" || m.id === "secondary") {
+      if (m.label === "Weekly") return t("ai.m.seven_day");
+      if (m.label === "5h") return t("ai.m.five_hour");
+      if (m.label !== "Limit") return m.label.replace("min", " min").replace("h", " h");
+    }
     const k = `ai.m.${m.id}`;
     const s = t(k);
     return s === k ? m.label : s;
@@ -163,7 +169,7 @@
     const m = Math.max(1, Math.round(ms / 60000));
     return m >= 1440 ? `${Math.floor((m + 720) / 1440)} d` : m >= 60 ? `${Math.floor((m + 30) / 60)} h` : `${m} min`;
   };
-  /** Where a meter stands against its period (widgets/ai.rs `pace`): expected % now, state 0 / 1 high / 2 near the limit, text. */
+  /** Where a meter stands against its period (widgets/ai.rs `pace`): expected % now, state 0 / 1 high / 2 near the limit, the warning. */
   function pace(m: AiMeter) {
     const per = periodOf(m);
     if (m.percent == null || !per || !m.resets) return null;
@@ -171,16 +177,17 @@
     const left = Math.min(per, Math.max(0, m.resets - now));
     const el = per - left;
     const expected = (el / per) * 100;
-    const fine = t("ai.pace.fine");
     if (used >= 99.5) return { expected, state: 2, text: t("ai.pace.limit") };
-    if (el < per * 0.03 || used <= 0) return { expected, state: 0, text: used <= 0 ? fine : "" };
+    if (el < per * 0.03 || used <= 0) return { expected, state: 0, text: "" };
     const full = (el * (100 - used)) / used;
     if (full < left) return { expected, state: used >= hv.critAt || full < 30 * 60_000 ? 2 : 1, text: `${t("ai.pace.high")} ~${approx(full)}` };
-    return { expected, state: 0, text: fine };
+    return { expected, state: 0, text: "" };
   }
-  /** The popover's colour: the usual one, raised by the pace state. */
-  const ptint = (used: number, source: AiSource, st: number) =>
-    hv.color === "threshold" && st > 0 ? (st === 2 || used >= hv.critAt ? "#ff5a5f" : "#f5b301") : tint(hv, used, source);
+  const RED = "#ff5a5f";
+  const AMBER = "#f5b301";
+  /** The popover's colour: a meter with a period warns by its pace, not by warnAt (`Look::code_p`). */
+  const ptint = (used: number, source: AiSource, st: number | undefined) =>
+    hv.color !== "threshold" || st === undefined ? tint(hv, used, source) : used >= hv.critAt || st === 2 ? RED : st === 1 ? AMBER : ACCENT;
   const resetOf = (p: AiProvider) => {
     const any = p.meters.find((m) => m.resets)?.resets ?? null;
     return opts.meters === "main" || opts.meters === "all" ? any : (ab(p)[0]?.resets ?? any);
@@ -199,7 +206,7 @@
 {#snippet sub(p: AiProvider)}
   {@const [a] = ab(p)}
   {@const r = resetOf(p)}
-  {#if a}{#if opts.showPct}<Num value={shown(a.percent!)} format={pctText} />{/if}{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}
+  {#if a}{#if opts.showPct}<Num value={shown(a.percent!, p.source)} format={pctText} />{/if}{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}
   {#if opts.showReset && r}<span class="dim"> · {resetIn(opts, r)}</span>{/if}
 {/snippet}
 
@@ -215,9 +222,9 @@
           {#if a || !p.meters.length}
             {@const rg = rings(ms.length)}
             <span class="stack">
-              <Ring value={a ? shown(a.percent!) : 0} color={pctColor(a?.percent ?? 0, p.source)} size={rg[0].size} stroke={rg[0].stroke} dim={bad} />
-              {#if b}<Ring value={shown(b.percent!)} color={pctColor(b.percent!, p.source)} size={rg[1].size} stroke={rg[1].stroke} />{/if}
-              {#if c}<Ring value={shown(c.percent!)} color={pctColor(c.percent!, p.source)} size={rg[2].size} stroke={rg[2].stroke} />{/if}
+              <Ring value={a ? shown(a.percent!, p.source) : 0} color={pctColor(a?.percent ?? 0, p.source)} size={rg[0].size} stroke={rg[0].stroke} dim={bad} />
+              {#if b}<Ring value={shown(b.percent!, p.source)} color={pctColor(b.percent!, p.source)} size={rg[1].size} stroke={rg[1].stroke} />{/if}
+              {#if c}<Ring value={shown(c.percent!, p.source)} color={pctColor(c.percent!, p.source)} size={rg[2].size} stroke={rg[2].stroke} />{/if}
             </span>
           {/if}
           <span class="txt">{@render head(p)}<span>{@render sub(p)}</span></span>
@@ -236,8 +243,8 @@
             <span class="rows">
               {#each ms as m (m.id)}
                 <span class="brow">
-                  <Bar value={shown(m.percent!)} color={pctColor(m.percent!, p.source)} width="calc(var(--i) * 1.1)" height={3} />
-                  {#if opts.showPct}<span class="p"><Num value={shown(m.percent!)} format={pctText} /></span>{/if}
+                  <Bar value={shown(m.percent!, p.source)} color={pctColor(m.percent!, p.source)} width="calc(var(--i) * 1.1)" height={3} />
+                  {#if opts.showPct}<span class="p"><Num value={shown(m.percent!, p.source)} format={pctText} /></span>{/if}
                 </span>
               {:else}
                 <span class="p">{p.meters[0] ? amount(p.meters[0]) : "—"}</span>
@@ -250,15 +257,15 @@
             {#if opts.showLogo}{@render logo(p, "1em")}{/if}
             {#if opts.showNames}<b>{p.name}</b>{/if}
             <span class="bigc">
-              <span class="big">{#if a}{#if opts.showPct}<Num value={shown(a.percent!)} format={pctText} />{/if}{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}</span>
-              {#if a}<Bar value={shown(a.percent!)} color={pctColor(a.percent!, p.source)} width="100%" height={3} />{/if}
+              <span class="big">{#if a}{#if opts.showPct}<Num value={shown(a.percent!, p.source)} format={pctText} />{/if}{:else if p.meters[0]}{amount(p.meters[0])}{:else}—{/if}</span>
+              {#if a}<Bar value={shown(a.percent!, p.source)} color={pctColor(a.percent!, p.source)} width="100%" height={3} />{/if}
             </span>
             {#if b || (opts.showReset && r)}
               <span class="mini">
                 {#each some(b, c) as m (m.id)}
                   <span class="mrow">
-                    <Bar value={shown(m.percent!)} color={pctColor(m.percent!, p.source)} width="calc(var(--i) * 0.45)" height={3} />
-                    {#if opts.showPct}<span class="p"><Num value={shown(m.percent!)} format={pctText} /></span>{/if}
+                    <Bar value={shown(m.percent!, p.source)} color={pctColor(m.percent!, p.source)} width="calc(var(--i) * 0.45)" height={3} />
+                    {#if opts.showPct}<span class="p"><Num value={shown(m.percent!, p.source)} format={pctText} /></span>{/if}
                   </span>
                 {/each}
                 {#if opts.showReset && r}<span class="dim">{resetIn(opts, r)}</span>{/if}
@@ -295,24 +302,25 @@
         {:else if !p.error && !p.meters.length}<div class="muted">{data ? t("widget.noData") : t("widget.loading")}</div>{/if}
         {#each hmeters(p) as m (m.id)}
           {@const pa = pace(m)}
-          {@const col = m.percent == null ? "#fff" : ptint(m.percent, p.source, pa?.state ?? 0)}
+          {@const col = m.percent == null ? ACCENT : ptint(m.percent, p.source, pa?.state)}
+          {@const warn = pa && hv.pace && pa.state > 0 ? pa : null}
           <div class="meter">
             <div class="line">
               <span class="what">{label(m)}</span>
-              <span class="val" style:color={col}>
-                {#if m.percent == null}<small>{amount(m)}</small>{:else if hv.showPct}{Math.round(shownIn(hv, m.percent))}<small>%</small>{/if}
+              <span class="val" style:color={hv.color === "threshold" && m.percent != null && col !== ACCENT ? col : null}>
+                {#if m.percent == null}{amount(m)}{:else if hv.showPct}{pctText(shownIn(hv, m.percent, p.source))}<small>{t(isLeft(hv, p.source) ? "ai.leftWord" : "ai.usedWord")}</small>{/if}
               </span>
             </div>
             {#if m.percent != null && hv.bars}
               <div class="mbar">
-                <Bar value={shownIn(hv, m.percent)} color={col} width="100%" height={8} />
-                {#if pa && hv.mark}<i class="mark" style:left="{shownIn(hv, pa.expected)}%"></i>{/if}
+                <Bar value={shownIn(hv, m.percent, p.source)} color={col} width="100%" height={6} />
+                {#if pa && hv.mark}<i class="mark" style:left="{shownIn(hv, pa.expected, p.source)}%"></i>{/if}
               </div>
             {/if}
-            {#if (m.resets && hv.showReset) || (pa?.text && hv.pace)}
+            {#if (m.resets && hv.showReset) || warn}
               <div class="reset">
                 <span>{#if m.resets && hv.showReset}{t(hv.resetStyle === "absolute" ? "ai.resetsAt" : "widget.resetsIn", { t: resetIn(hv, m.resets) })}{/if}</span>
-                {#if pa?.text && hv.pace}<b style:color={col}>{pa.text}</b>{/if}
+                {#if warn}<b style:color={warn.state === 2 ? RED : AMBER}>{warn.text}</b>{/if}
               </div>
             {/if}
           </div>
@@ -320,10 +328,6 @@
       {:else}
         <div class="muted">{t(opts.sources.length ? "ai.allHidden" : "ai.none")}</div>
       {/each}
-      {#if hv.legend && hv.mark && hv.bars && hlist.some((p) => hmeters(p).some((m) => pace(m)))}
-        <div class="div legend-div"></div>
-        <div class="legend"><i></i>{t("ai.legend")}</div>
-      {/if}
     </div>
   {/snippet}
 </Pop>
@@ -445,10 +449,10 @@
     align-items: center;
     gap: 4px;
   }
-  /* Popover: fixed metrics of native AiPop (header 20 + 10, label line 24 + 2, bar 8 + 7, reset / pace 14). */
+  /* Popover: fixed metrics of native AiPop (header 20 + 10, label line 20, 4 + bar 6, 4 + reset / pace 14). */
   .hov {
     --div: 12px;
-    --between: 14px;
+    --between: 12px;
     --name-gap: 10px;
   }
   .hov.compact {
@@ -469,7 +473,7 @@
     height: 20px;
     margin-bottom: var(--name-gap);
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .name span {
     overflow: hidden;
@@ -506,8 +510,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    height: 24px;
-    margin-bottom: 2px;
+    height: 20px;
     font-size: 13px;
   }
   .what {
@@ -519,18 +522,23 @@
   }
   .val {
     flex: none;
-    font-size: 22px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--fl-text);
     font-variant-numeric: tabular-nums;
+    transition: color 0.4s;
   }
+  /* "used" / "left" after the number. */
   .val small {
-    font-size: 12px;
-    font-weight: 700;
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--fl-text3);
   }
   .mbar {
     position: relative;
-    height: 8px;
-    margin-bottom: 7px;
+    height: 6px;
+    margin-top: 4px;
   }
   /* Its track: Fl.fill-hover, as the dock's. */
   .mbar :global(.bar) {
@@ -540,7 +548,7 @@
     position: absolute;
     top: -2px;
     width: 2px;
-    height: 12px;
+    height: 10px;
     margin-left: -1px;
     border-radius: 1px;
     background: var(--fl-text);
@@ -548,8 +556,10 @@
   .reset {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     min-height: 14px;
+    margin-top: 4px;
     line-height: 14px;
     font-size: 11px;
     color: var(--fl-text3);
@@ -557,24 +567,6 @@
   .reset b {
     margin-left: auto;
     font-weight: 600;
-  }
-  .legend-div {
-    margin: 9px calc(-1 * var(--fl-px)) 0;
-  }
-  .legend {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: 14px;
-    margin-top: 8px;
-    font-size: 10.5px;
-    color: var(--fl-text3);
-  }
-  .legend i {
-    width: 2px;
-    height: 10px;
-    border-radius: 1px;
-    background: var(--fl-text);
   }
   .error {
     display: flex;

@@ -8,6 +8,7 @@
   import type { AiOpts } from "./index";
   import { logoSvg } from "./logos";
   import SecretField from "../shared/SecretField.svelte";
+  import Emphasis from "./Emphasis.svelte";
 
   let { opts }: SettingsProps<AiOpts> = $props();
 
@@ -101,15 +102,7 @@
       ]}
     />
   </Row>
-  <Row label={t("ai.emphasis")}>
-    <Segmented
-      bind:value={opts.emphasis}
-      options={[
-        { value: "used", label: t("ai.used") },
-        { value: "remaining", label: t("ai.remaining") },
-      ]}
-    />
-  </Row>
+  <Emphasis look={opts} sources={opts.sources.filter(shownHere)} />
   <Row label={t("ai.showPct")}><Switch bind:checked={opts.showPct} /></Row>
   {#snippet more()}
     <Row label={t("ai.showLogo")}><Switch bind:checked={opts.showLogo} /></Row>

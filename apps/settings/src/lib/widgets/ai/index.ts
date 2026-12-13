@@ -16,6 +16,8 @@ type Look = {
   /** Providers (of `sources`) not shown here. */
   hide: AiSource[];
   emphasis: "used" | "remaining";
+  /** Providers shown the other way round from `emphasis`. */
+  flip: AiSource[];
   showLogo: boolean;
   showNames: boolean;
   /** The percentage text (rings / bars keep their graphic). */
@@ -37,13 +39,22 @@ export type AiHover = Look & {
   errors: boolean;
   compact: boolean;
   width: number;
-  /** The pace line: when the meter runs out at the current rate. */
+  /** The pace warning: the meter runs out before its reset at the current rate. */
   pace: boolean;
   /** The mark on the bar: expected usage at this point of the period. */
   mark: boolean;
-  /** The footer that explains the mark. */
-  legend: boolean;
 };
+
+/** This provider shows what is left (widgets/ai.rs `Look::rem`). */
+export const isLeft = (l: Pick<Look, "emphasis" | "flip">, src: AiSource) => (l.emphasis === "remaining") !== l.flip.includes(src);
+
+/** Shows `src` used or left; when every provider agrees, `emphasis` says it and `flip` empties. */
+export function setLeft(l: Pick<Look, "emphasis" | "flip">, all: AiSource[], src: AiSource, left: boolean) {
+  const want = new Map(all.map((s) => [s, s === src ? left : isLeft(l, s)]));
+  const vals = [...want.values()];
+  if (vals.every((v) => v === vals[0])) l.emphasis = vals[0] ? "remaining" : "used";
+  l.flip = all.filter((s) => want.get(s) !== (l.emphasis === "remaining"));
+}
 
 export type AiOpts = Look & {
   /** One entry per provider configured, in order (duplicates allowed but pointless). */
