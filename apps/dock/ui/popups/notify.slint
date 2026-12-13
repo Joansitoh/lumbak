@@ -275,6 +275,7 @@ export component NotifyUi inherits Window {
     callback toggle-dnd();
     callback press(int, int); // a notification's button: its row, the button
     callback reply(int, string); // a notification's quick reply sent: its row, the text
+    callback typing(); // a reply box was pressed: the window makes sure it has the keyboard
     callback fold(int); // a notification's chevron: its row
     callback menu-pick(int); // 0: turn the app off, 1: notification settings (row: `menu-row`)
     callback launch(string); // Windows 10's links and quick actions: a URI to open (the panel closes)
@@ -523,6 +524,7 @@ export component NotifyUi inherits Window {
                                 hint: r.hint;
                                 send: r.send;
                                 sent(t) => { root.reply(i, t); }
+                                focused => { root.typing(); }
                             }
                             // Its app's others, stacked: shows them all, as Windows 11's "+N".
                             if r.stack > 0: HorizontalLayout {

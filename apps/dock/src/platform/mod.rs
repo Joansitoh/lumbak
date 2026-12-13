@@ -597,11 +597,23 @@ impl Layered {
     /// Make this window the active one (the context menu: keyboard, and `Msg::Deactivate` when
     /// the user goes elsewhere).
     pub fn take_focus(&self) {
+        use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
         unsafe {
             let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
             // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
             SwitchToThisWindow(self.hwnd, true);
+            // Windows may still keep the app in front (its foreground lock): sharing that app's
+            // input state for a moment lets this window take it, so the keys come here.
+            let fg = GetForegroundWindow();
+            if fg != self.hwnd && !fg.is_invalid() {
+                let (them, me) = (GetWindowThreadProcessId(fg, None), GetCurrentThreadId());
+                if them != me && AttachThreadInput(me, them, true).as_bool() {
+                    _ = SetForegroundWindow(self.hwnd);
+                    _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(self.hwnd));
+                    _ = AttachThreadInput(me, them, false);
+                }
+            }
         }
     }
 

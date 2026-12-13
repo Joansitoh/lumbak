@@ -140,6 +140,8 @@ enum Act {
     Press(i32, i32),
     /// A notification's quick reply sent: its row, the text.
     Reply(i32, String),
+    /// A reply box was pressed: the panel makes sure it has the keyboard.
+    Typing,
     /// A notification's chevron: its row.
     Fold(i32),
     /// Windows 10's links and quick actions: a URI to open.
@@ -304,6 +306,8 @@ impl Notify {
         let q = acts.clone();
         ui.on_reply(move |i, t| q.borrow_mut().push(Act::Reply(i, t.into())));
         let q = acts.clone();
+        ui.on_typing(move || q.borrow_mut().push(Act::Typing));
+        let q = acts.clone();
         ui.on_fold(move |i| q.borrow_mut().push(Act::Fold(i)));
         let q = acts.clone();
         ui.on_toggle_dnd(move || q.borrow_mut().push(Act::Dnd));
@@ -339,6 +343,7 @@ impl Notify {
         layer.place(POINT { x, y: top }, size, k);
         layer.show(true);
         layer.take_focus();
+        layer.activate();
         let poll = Timer::default();
         if !self.events {
             poll.start(TimerMode::Repeated, POLL, || fetch(None));
@@ -444,6 +449,10 @@ impl Notify {
                     press(l, l.extra.as_ref().and_then(|e| e.launch.clone()), None);
                     fetch(Some(l.ids.clone()));
                     close = true;
+                }
+                Act::Typing => {
+                    o.layer.take_focus();
+                    o.layer.activate();
                 }
                 // A quick reply: the app takes it, the notification goes (the panel stays).
                 Act::Reply(i, t) => {
