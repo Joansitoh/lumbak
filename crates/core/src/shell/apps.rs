@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
-    IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, SW_SHOWNORMAL,
+    IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, WindowFromPoint, SW_SHOWNORMAL,
     SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
@@ -813,13 +813,23 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
         let mon = MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST);
         // The shell has the focus on this monitor (our Start or a bar menu, Windows' Start or
         // search, the taskbar): the bar shows over the fullscreen app, as Windows' taskbar does when
-        // Win is pressed in a game. The app taking the focus back hides it again.
+        // Win is pressed in a game. The app taking the focus back hides it again, once the pointer
+        // is off lumbak: a press on the bar closes Windows' Start (flyouts::press), which hands the
+        // focus back to the app while the pointer is still on the bar or on one of its panels.
         let fg = GetForegroundWindow();
         if !fg.is_invalid() && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) == mon {
             let mut pid = 0;
             GetWindowThreadProcessId(fg, Some(&mut pid));
             if pid == std::process::id() || START_OPEN.load(Ordering::SeqCst) || class(fg) == "Shell_TrayWnd" {
                 return false;
+            }
+        }
+        let mut p = POINT::default();
+        if GetCursorPos(&mut p).is_ok() && MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) == mon {
+            let mut pid = 0;
+            GetWindowThreadProcessId(WindowFromPoint(p), Some(&mut pid));
+            if pid == std::process::id() {
+                return false; // re-checked when the pointer leaves (app.rs, Msg::Leave)
             }
         }
         let mut q = Q { mon, top: HWND::default() };

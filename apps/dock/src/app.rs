@@ -249,6 +249,10 @@ impl App {
         if matches!(m, Msg::Down(..)) {
             flyouts::press();
         }
+        // Over a fullscreen app the bar stays while the pointer is on lumbak: re-check once it's off.
+        if matches!(m, Msg::Leave) {
+            apps::wake();
+        }
         match m {
             Msg::Displays => {
                 self.rebuild = true;
