@@ -10,7 +10,7 @@
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
-  import { Button, Segmented, Select } from "$lib/components";
+  import { Button, Select } from "$lib/components";
   import { WIDGET_TYPES as ALL_TYPES, cardKey, cardOf, errorText, loadErrors, widgetDef } from "$lib/widgets";
   import type { Place, WidgetDef, WidgetInstance } from "$lib/widgets/types";
   import Fit from "./Fit.svelte";
@@ -253,9 +253,10 @@
       <div class="opts">
         <div class="field">
           <span class="lbl">{t("app.widgets.place")}</span>
-          <Segmented
+          <Select
             bind:value={place}
             options={[
+              { value: "beforeStart", label: t("app.widgets.beforeStart") },
               { value: "dock", label: t("app.widgets.inDock") },
               { value: "bubble", label: t("app.widgets.bubble") },
               { value: "tray", label: t("app.widgets.inTray") },
@@ -514,6 +515,7 @@
     color: var(--text-2);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   /* Add as is, without the detail: shows on hover (and keyboard focus). */
   .quick {

@@ -33,7 +33,7 @@ impl Dock {
     pub(super) fn drop_slot(&self, x: f32) -> usize {
         let row_x = self.row_cx - self.row_w / 2.0;
         let n = self.tiles.row_count().max(1); // Start counts: row index 0
-        let at = ((x + self.scroll - row_x - self.pad - self.lead()) / (self.tile + GAP)).round().clamp(1.0, n as f32) as usize;
+        let at = ((x + self.scroll - row_x - self.tile_origin() - self.lead()) / (self.tile + GAP)).round().clamp(1.0, n as f32) as usize;
         at - 1
     }
 
@@ -160,7 +160,7 @@ impl Dock {
                     let from = self.ts.row_of(id)?;
                     let n = self.tiles.row_count();
                     let row_x = self.row_cx - self.row_w / 2.0;
-                    let to = ((px + self.scroll - row_x - self.pad - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
+                    let to = ((px + self.scroll - row_x - self.tile_origin() - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
                     return (to != from).then_some(Action::Reorder(from - 1, to - 1));
                 }
                 // The tray row before tiles and widgets: an icon dragged from it keeps the pointer

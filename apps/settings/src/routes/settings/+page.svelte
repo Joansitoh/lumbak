@@ -111,7 +111,7 @@
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",
     tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10 #tray.osd tray.osdVolume tray.osdMic tray.osdToggles",
     notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions #charms.title charms.show charms.search charms.start charms.devices charms.settings",
-    widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.sec.dock widgets.sec.tray",
+    widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.beforeStart widgets.sec.dock widgets.sec.tray",
     general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
   };
   type Hit = { i: number; label: string; hint: string; group: string; page: string; n: number };

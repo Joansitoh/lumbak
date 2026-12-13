@@ -68,15 +68,17 @@ export component DockUi inherits Window {
     // where each sits in this dock (same order), the separators between them and the hovered one.
     in property <[WData]> wdata;
     in property <[WPos]> wpos;
+    in property <bool> snap-widgets;
     in property <[WPos]> wseps;
     // How far the magnifier pushed what follows the tiles in the main row (WPos.mv 0, the in-row
     // tray) and the bubbles left / right of the bar (mv -1 / 1). `dx(mv)` picks one.
     in property <length> row-dx;
+    in property <length> before-dx;
     in property <length> ldx;
     in property <length> rdx;
     in property <int> tray-mv;
     pure function dx(mv: int) -> length {
-        mv == 0 ? row-dx : (mv < 0 ? ldx : rdx)
+        mv == -2 ? before-dx : mv == 0 ? row-dx : (mv < 0 ? ldx : rdx)
     }
     in property <int> whot: -1;
     // Arranging the bar (bar/dock/arrange.rs, arrange.slint): its state, the bubbles' and the
@@ -405,12 +407,10 @@ export component DockUi inherits Window {
         }
     }
     // Widget cards and the separators between them (inside the bar, the tray row or their bubbles).
-    // Moved widgets (and the lines between them) glide to their new place; the magnifier's
-    // push (`dx`) stays instant.
+    // Rust already positions the glass each frame. Only interpolate a deliberate reorder.
+    // An empty slot has no previous x to animate from when its data arrives.
     for sx in wseps: Rectangle {
-        property <length> ax: sx.x;
-        animate ax { duration: 220ms; easing: ease-out; }
-        x: ax + root.dx(sx.mv);
+        x: sx.x + root.dx(sx.mv);
         y: bar-y + bar-h / 4;
         width: 1px;
         height: bar-h / 2;
@@ -418,7 +418,7 @@ export component DockUi inherits Window {
     }
     for d[i] in wdata: WidgetView {
         property <length> ax: wpos[i].x;
-        animate ax { duration: 220ms; easing: ease-out; }
+        animate ax { duration: arr.ghost-on && arr.anim && !root.snap-widgets ? 220ms : 0ms; easing: ease-out; }
         x: ax + root.dx(wpos[i].mv);
         y: bar-y;
         width: wpos[i].w;
@@ -442,6 +442,7 @@ export component DockUi inherits Window {
         st: arr;
         bubbles: arr-bubbles;
         widgets: arr-widgets;
+        snap-widgets: root.snap-widgets;
         wdata: wdata;
         tiles: tiles;
         bar-y: bar-y;

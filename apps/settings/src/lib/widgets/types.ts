@@ -4,8 +4,8 @@
 // system) and `Settings` edits that instance's options.
 import type { Component } from "svelte";
 
-/** Inside the bar, in its own bubble, or embedded next to the tray (where the clock goes). */
-export type Place = "dock" | "bubble" | "tray";
+/** Before Start, after the apps, in a bubble or next to the tray. */
+export type Place = "beforeStart" | "dock" | "bubble" | "tray";
 
 export type WidgetInstance<O = any> = {
   id: string;

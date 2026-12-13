@@ -572,13 +572,19 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         ("black", t("Black", "Negro")),
         ("white", t("White", "Blanco")),
     ];
-    // Dock.svelte's three shapes.
+    let (arrange, grip) = if crate::bar::arrange::active() {
+        (t("Done arranging", "Terminar de organizar"), icon::CHECK)
+    } else {
+        (t("Arrange the bar", "Organizar la barra"), icon::GRIP)
+    };
+    // Dock.svelte's four shapes.
     let shapes = [(true, false, false, t("Centred", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
     let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
         row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
         row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
+        row(arrange, grip, Cmd::Arrange),
         Item::Sep,
         Item::Choices(vec![
             (t("Bottom", "Abajo").into(), s.position == Position::Bottom, Cmd::Set(Edit::Position(Position::Bottom))),
@@ -604,10 +610,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         (Some(q.awake), t("Keep awake", "No suspender"), icon::CUP, Switch::Awake),
     ];
     m.extend(switches.into_iter().filter_map(|(on, label, ic, w)| on.map(|on| switch(label, ic, on, Cmd::Switch(w, !on)))));
-    // Grips on the bar to drag things around; the same item ends it. At the bottom, the handiest
-    // place (only Quit after it, last as in every menu).
-    let arrange = if crate::bar::arrange::active() { t("Done arranging", "Terminar de organizar") } else { t("Arrange the bar", "Organizar la barra") };
-    m.extend([Item::Sep, row(arrange, icon::GRIP, Cmd::Arrange), Item::Sep, danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit)]);
+    m.extend([Item::Sep, danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit)]);
     m
 }
 
@@ -624,7 +627,12 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let edit = || Cmd::Settings("widgets", Some(w.id.clone()));
     let card = card_of(w);
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
-    let places = [(Place::Dock, "Dock", "Dock"), (Place::Bubble, "Bubble", "Burbuja"), (Place::Tray, "Tray", "Bandeja")];
+    let places = [
+        (Place::BeforeStart, "← Start", "← Inicio"),
+        (Place::Dock, "Dock", "Dock"),
+        (Place::Bubble, "Bubble", "Burbuja"),
+        (Place::Tray, "Tray", "Bandeja"),
+    ];
     let mut m = vec![
         Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_type(&w.kind).map_or("", |d| d.icon), logo: false },
         Item::Sep,
@@ -634,10 +642,10 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     ];
     if card.len() > 1 {
         if at > 0 {
-            m.push(row(t("Move left in the group", "Mover a la izquierda"), "", Cmd::Set(Edit::Move(w.id.clone(), false))));
+            m.push(row(t("Move left in the group", "Mover a la izquierda"), "M20 12H4m7-7-7 7 7 7", Cmd::Set(Edit::Move(w.id.clone(), false))));
         }
         if at + 1 < card.len() {
-            m.push(row(t("Move right in the group", "Mover a la derecha"), "", Cmd::Set(Edit::Move(w.id.clone(), true))));
+            m.push(row(t("Move right in the group", "Mover a la derecha"), "M4 12h16m-7-7 7 7-7 7", Cmd::Set(Edit::Move(w.id.clone(), true))));
         }
         m.push(row(t("Take out of the group", "Sacar del grupo"), icon::UNPIN, Cmd::Set(Edit::Leave(w.id.clone()))));
     }
@@ -650,9 +658,23 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
             None => targets.push((k, x)),
         }
     }
-    for (_, x) in targets {
-        let names: Vec<&str> = card_of(x).into_iter().map(name).collect();
-        m.push(row(format!("{} {}", t("Join with", "Juntar con"), names.join(" + ")), icon::PLUS, Cmd::Set(Edit::Join(w.id.clone(), x.id.clone()))));
+    if !targets.is_empty() {
+        let mut sub = Vec::with_capacity(targets.len());
+        let mut counts = std::collections::HashMap::new();
+        for (_, x) in targets {
+            let members = card_of(x);
+            let label = match members.as_slice() {
+                [a, b] => format!("{} + {}", name(a), name(b)),
+                [a, _, _, ..] => format!("{} + {}", name(a), members.len() - 1),
+                _ => name(x).to_owned(),
+            };
+            let count = counts.entry(label.clone()).or_insert(0);
+            *count += 1;
+            let label = if *count > 1 { format!("{count} · {label}") } else { label };
+            let icon = if members.len() > 1 { icon::WIDGETS } else { widget_type(&x.kind).map_or("", |d| d.icon) };
+            sub.push(row(label, icon, Cmd::Set(Edit::Join(w.id.clone(), x.id.clone()))));
+        }
+        m.push(Item::Row(Row { sub, cmd: None, ..entry(t("Group with", "Agrupar con"), icon::WIDGETS, edit()) }));
     }
     // (Tauri shows two separators in a row when there is nothing between them; one is enough.)
     if !matches!(m.last(), Some(Item::Sep)) {

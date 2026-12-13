@@ -1,8 +1,8 @@
 //! Arranging the bar on the bar itself: a dock's side of it (the mode, the changes it saves and the
 //! hooks that end it are bar/arrange.rs'; app.rs starts and ends it on every dock).
 //!
-//! Every bubble and widget that can move gets a grip at its left (ui/bar/arrange.slint): in a
-//! bubble's padding, in room the layout makes at a widget's left meanwhile (dock.rs `GRIP_ROOM`).
+//! Each bubble has one grip in its padding. Drag a member by its content, or use the grip
+//! to move the entire group. Inline dock and tray widgets have their own grips.
 //! Drag a bubble to reorder the bubbles; a widget to reorder it within its card / the bar / the
 //! tray, onto another card or part of the bar (they share it), or into a gap between bubbles (a
 //! bubble of its own). A widget alone in its card moves with its card, and can join others the same
@@ -37,7 +37,42 @@ const DRAG_AFTER: f32 = 6.0;
 /// The pills (Done, Preview): height (arrange.slint), how far off the bar, between them.
 const DONE_H: f32 = 28.0;
 const DONE_GAP: f32 = 8.0;
-const PILL_GAP: f32 = 8.0;
+const PILL_GAP: f32 = 4.0;
+
+fn toolbar_left(center: f32, width: f32, screen: f32) -> f32 {
+    (center - width / 2.0).round().clamp(8.0, (screen - width - 8.0).max(8.0))
+}
+
+#[test]
+fn toolbar_stays_inside_the_monitor() {
+    assert_eq!(toolbar_left(24.0, 256.0, 800.0), 8.0);
+    assert_eq!(toolbar_left(400.0, 256.0, 800.0), 272.0);
+    assert_eq!(toolbar_left(780.0, 256.0, 800.0), 536.0);
+}
+
+#[test]
+fn start_accepts_drops_before_the_button_and_keeps_app_drops_separate() {
+    let widget = |place, rank| WLay { place, rank, card: format!("w:{rank}"), w: 40.0 };
+    let snap = Snap {
+        bubbles: vec![("main".into(), 100.0, 400.0)],
+        zones: vec![(Target::BeforeStart, 100.0, 60.0, 0.0), (Target::Row, 100.0, 400.0, 16.0)],
+        wl: vec![widget(Place::Dock, 0)],
+        wbox: vec![(400.0, 40.0)],
+        full: false, spread: false, side: 0,
+    };
+    let mut d = Drag { grab: Grab::Widget(0), carry: Some(0), x0: 420.0, bx: 400.0, bw: 40.0, x: 420.0, to: None, snap };
+    assert_eq!(Dock::land_at(&d, 120.0, 600.0), Some(Land::Into(Target::BeforeStart, 0)));
+    assert_eq!(Dock::land_at(&d, 220.0, 600.0), None);
+    assert_eq!(Dock::land_at(&d, 90.0, 600.0), Some(Land::Gap(0)));
+    d.snap.full = true;
+    d.snap.bubbles.clear();
+    d.snap.wl.push(widget(Place::BeforeStart, 1));
+    d.snap.wbox.push((110.0, 40.0));
+    assert_eq!(Dock::land_at(&d, 115.0, 600.0), Some(Land::Into(Target::BeforeStart, 0)));
+    assert_eq!(Dock::land_at(&d, 148.0, 600.0), Some(Land::Into(Target::BeforeStart, 1)));
+    d.snap.wl[0].place = Place::BeforeStart;
+    assert_eq!(Dock::land_at(&d, 220.0, 600.0), Some(Land::Into(Target::Row, 0)));
+}
 /// Dragged this far off the bar, the drop changes nothing (a way to let go).
 const AWAY: f32 = 70.0;
 
@@ -68,7 +103,9 @@ impl Grab {
 enum Target {
     /// A widget card (its key).
     Card(String),
-    /// Inside the bar after the apps (attached / full width: every widget on the bar).
+    /// Just before the Start button, including in its own bubble.
+    BeforeStart,
+    /// Inside the bar after the apps (attached / full width: includes bubble widgets).
     Row,
     /// Next to the tray.
     Tray,
@@ -158,6 +195,7 @@ impl Arr {
 /// Which target widget `l` is in.
 fn home(l: &WLay, full: bool) -> Target {
     match l.place {
+        Place::BeforeStart => Target::BeforeStart,
         Place::Tray => Target::Tray,
         Place::Bubble if !full => Target::Card(l.card.clone()),
         _ => Target::Row,
@@ -225,12 +263,12 @@ impl Dock {
         (self.pointer, self.hovered, self.whov, self.tray_in, self.no_label, self.sd_hot) = (None, None, None, false, false, false);
         self.ui.set_whot(-1);
         self.ui.set_sd_hot(false);
-        let pill_w = |s: &SharedString| (crate::widgets::text_w(s, 13.0, 600) + 36.0).ceil();
+        let pill_w = |s: &SharedString| (crate::widgets::text_w(s, 13.0, 600) + 46.0).ceil();
         let label: SharedString = if es { "Listo" } else { "Done" }.into();
-        let prev_label: SharedString = if es { "Vista previa" } else { "Preview" }.into();
+        let prev_label: SharedString = if es { "Mantén para previsualizar" } else { "Hold to preview" }.into();
         let (done_w, prev_w) = (pill_w(&label), pill_w(&prev_label));
         let c = self.ui.get_accent();
-        let light = 0.299 * c.red() as f32 + 0.587 * c.green() as f32 + 0.114 * c.blue() as f32 > 170.0;
+        let light = crate::ui::dark_on(c.red(), c.green(), c.blue());
         let done_fg = if light { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) };
         let (bubs, wids) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         self.ui.set_arr_bubbles(bubs.clone().into());
@@ -405,6 +443,12 @@ impl Dock {
                     self.arr_peek(a);
                     return None;
                 }
+                // The toolbar's padding and gutter are not a click outside to finish.
+                let (left, right) = self.pills_x(a);
+                let y = self.done_y();
+                if px >= left - 4.0 && px < right + a.prev_w + 4.0 && py >= y - 4.0 && py < y + DONE_H + 4.0 {
+                    return None;
+                }
                 if a.peek() {
                     return None; // previewing with Ctrl: nothing to pick up
                 }
@@ -420,8 +464,15 @@ impl Dock {
                     self.arr_peek(a);
                     return None;
                 }
-                if let Some(d) = a.drag.take() {
+                if let Some(mut d) = a.drag.take() {
                     self.moving = true;
+                    // The release can arrive beyond the last move, including outside the bar.
+                    let to = self.arr_land(&d, px, py);
+                    if to != d.to {
+                        d.to = to;
+                        let change = self.arr_change(a, &d);
+                        self.arr_show(a, change.as_ref());
+                    }
                     let c = self.arr_change(a, &d);
                     a.hot = self.arr_grab_at(px, py);
                     set_cursor(a.hot.as_ref().map(|_| IDC_SIZEALL));
@@ -485,7 +536,7 @@ impl Dock {
     /// The pills' left ends: Done, then Preview (Windows puts the main button first), as a pair
     /// centred under the bubbles.
     fn pills_x(&self, a: &Arr) -> (f32, f32) {
-        let x = ((self.group.0 + self.group.1 - a.done_w - PILL_GAP - a.prev_w) / 2.0).round();
+        let x = toolbar_left((self.group.0 + self.group.1) / 2.0, a.done_w + PILL_GAP + a.prev_w, self.win_w);
         (x, x + a.done_w + PILL_GAP)
     }
 
@@ -509,6 +560,19 @@ impl Dock {
         let bubbles: Vec<(String, f32, f32)> = if full { Vec::new() } else { self.target.iter().filter_map(|p| Some((self.seg_key(p.seg)?, p.x, p.w))).collect() };
         let edge = |w: f32| (w / 4.0).min(16.0);
         let mut zones = Vec::new();
+        // Start itself accepts the first drop, even with no widgets on its left. Give this
+        // zone priority over the enclosing row, keeping gaps outside the bubble available.
+        if self.tiles.row_count() > 0 {
+            let start = self.ui.get_start_x();
+            let left = if full {
+                self.bar_x
+            } else if self.start_split() {
+                start - (self.seg_w[0] - self.tile) - self.pad
+            } else {
+                start - self.before_w - self.pad
+            };
+            zones.push((Target::BeforeStart, left, start + self.tile - left, 0.0));
+        }
         let tray_end = self.wl.iter().zip(&self.wbox).filter(|(l, b)| l.place == Place::Tray && b.1 > 0.0).map(|(_, b)| b.0 + b.1).fold(self.tray_x + self.tray_w, f32::max);
         if self.tray_split {
             if let Some(b) = bubbles.iter().find(|b| b.0 == "tray") {
@@ -555,16 +619,20 @@ impl Dock {
 
     /// Where the drag would land with the pointer at (x, y) (None: nowhere / where it was).
     fn arr_land(&self, d: &Drag, px: f32, py: f32) -> Option<Land> {
-        let s = &d.snap;
         if py < self.bar_y - AWAY || py > self.bar_y + self.bar_h + AWAY {
             return None;
         }
+        Self::land_at(d, px, self.win_w)
+    }
+
+    fn land_at(d: &Drag, px: f32, win_w: f32) -> Option<Land> {
+        let s = &d.snap;
         // A spread-out bar's main bar: the place (`place` with each `side`) nearest to where its
         // middle is held. The order stays, so the other bubbles keep their edges.
         if s.spread && d.grab.is_main() {
             let items: Vec<(Seg, f32)> = s.bubbles.iter().enumerate().map(|(n, b)| (if b.0 == "main" { Seg::Main } else { Seg::Card(n) }, b.2)).collect();
             let held = d.bx + d.bw / 2.0 + px - d.x0;
-            let off = |side: i32| place(self.win_w, Shape::Spread, side, &items).into_iter().find(|p| p.seg == Seg::Main).map_or(f32::MAX, |m| (m.x + m.w / 2.0 - held).abs());
+            let off = |side: i32| place(win_w, Shape::Spread, side, &items).into_iter().find(|p| p.seg == Seg::Main).map_or(f32::MAX, |m| (m.x + m.w / 2.0 - held).abs());
             let side = [0, -1, 1].into_iter().map(|v| (v, off(v))).min_by(|p, q| p.1.total_cmp(&q.1)).map_or(s.side, |v| v.0);
             return (side != s.side).then_some(Land::Side(side));
         }
@@ -641,6 +709,7 @@ impl Dock {
                 } else {
                     match t {
                         Target::Card(k) => Dest::Card(k.clone()),
+                        Target::BeforeStart => Dest::BeforeStart,
                         Target::Row => Dest::Dock,
                         Target::Tray => Dest::Tray,
                     }
@@ -687,16 +756,18 @@ impl Dock {
                     let held = key.is_some() && drag.is_some_and(|d| Some(&d.grab) == key.as_ref());
                     let hot = key.is_some() && a.hot == key;
                     let (x, w) = self.bubbles.row_data(i).map_or((p.x, p.w), |b| (b.x - b.gl, b.w + b.gl + b.gr));
-                    AItem { x, w, kind: 0, look: state(held, hot) }
+                    AItem { x, w, kind: 0, look: state(held, hot), ..Default::default() }
                 })
                 .collect()
         };
         let wids: Vec<AItem> = (0..self.wl.len())
             .map(|i| {
                 let (x, w) = if i < self.wbox.len() { self.wx(i) } else { (0.0, 0.0) };
-                let kind = if w <= 0.0 || self.lone(i).is_some() { 2 } else { 1 };
+                let card = !full && self.wl[i].place == Place::Bubble;
+                let kind = if w <= 0.0 || self.lone(i).is_some() { 2 } else if card { 3 } else { 1 };
                 let held = drag.is_some_and(|d| d.grab == Grab::Widget(i));
-                AItem { x, w, kind, look: state(held, a.hot == Some(Grab::Widget(i))) }
+                let in_ghost = kind == 3 && drag.is_some_and(|d| matches!(&d.grab, Grab::Bubble(key) if *key == self.wl[i].card));
+                AItem { x, w, kind, in_ghost, look: state(held, a.hot == Some(Grab::Widget(i))) }
             })
             .collect();
         for (model, rows) in [(&a.bubs, bubs), (&a.wids, wids)] {
@@ -724,6 +795,7 @@ impl Dock {
             done_y: self.done_y(),
             done_w: a.done_w,
             done_hot: a.done_hot,
+            done_pressed: a.done_down && a.done_hot,
             done_label: a.label.clone(),
             done_fg: a.done_fg,
             prev_x,
@@ -740,9 +812,16 @@ impl Dock {
             st.ghost_kind = matches!(d.grab, Grab::Widget(_)) as i32;
             // The main bar's ghost carries its app icons (their x relative to where it is now).
             (st.ghost_main, st.ghost_ox) = (d.grab.is_main(), self.bar_x);
+            if let Some(b) = a.bubs.iter().find(|b| b.look == 2) {
+                st.ghost_ox = b.x;
+            }
             if let Some(i) = d.carry {
                 st.ghost_slot = i as i32;
-                // Its content inside the ghost: past the grip's room (a widget) or the card's padding.
+                // A member normally shares its card's grip. Give its lifted copy room for one.
+                if st.ghost_kind == 1 && !s.full && s.wl[i].place == Place::Bubble {
+                    st.ghost_x -= self.grip_room;
+                    st.ghost_w += self.grip_room;
+                }
                 st.ghost_cx = if st.ghost_kind == 1 { self.grip_room + WPAD } else { self.pad + WPAD };
                 st.ghost_cw = s.wl[i].w;
             }
@@ -765,6 +844,7 @@ impl Dock {
                             (None, Some(r)) => r - 3.0,
                             // No widgets there yet: after the apps / after the tray's icons.
                             (None, None) => match t {
+                                Target::BeforeStart => (z.1 + z.2 - self.tile - 3.0).max(z.1 + 2.0),
                                 Target::Row => (0..self.tiles.row_count()).last().and_then(|n| self.tiles.row_data(n)).map_or(z.1 + self.pad, |r| r.x + r.size + 12.0),
                                 _ => z.1 + z.2 - TRAY_WPAD - 3.0,
                             },

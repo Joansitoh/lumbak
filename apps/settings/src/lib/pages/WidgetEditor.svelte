@@ -87,9 +87,10 @@
 
           <Group>
             <Row label={t("app.widgets.place")} hint={w.place === "tray" ? t("app.widgets.inTray.hint") : undefined}>
-              <Segmented
+              <Select
                 bind:value={w.place}
                 options={[
+                  { value: "beforeStart", label: t("app.widgets.beforeStart") },
                   { value: "dock", label: t("app.widgets.inDock") },
                   { value: "bubble", label: t("app.widgets.bubble") },
                   { value: "tray", label: t("app.widgets.inTray") },

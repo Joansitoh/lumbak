@@ -18,6 +18,21 @@ const PAD: f32 = 14.0;
 const SUB_W: f32 = 220.0;
 /// Between the menu and its submenu.
 const SUB_GAP: f32 = 4.0;
+const PAGER_H: f32 = 28.0;
+
+// Keep the widget picker within a short, fixed-height popup, even on its last page.
+fn page_size(items: &[Item], available: f32) -> usize {
+    if !matches!(items.first(), Some(Item::Row(Row { cmd: Some(Cmd::Set(Edit::Join(..))), .. }))) {
+        return items.len();
+    }
+    let fit = ((available - 2.0 * edge() - PAGER_H) / height(&items[0])).floor() as usize;
+    items.len().min(fit.clamp(1, 8))
+}
+
+fn sub_height(items: &[Item], available: f32) -> f32 {
+    let n = page_size(items, available);
+    box_h(&items[..n]) + if n < items.len() { PAGER_H } else { 0.0 }
+}
 const MIN_W: f32 = 220.0;
 const MAX_W: f32 = 320.0;
 /// Border + padding around the rows.
@@ -70,7 +85,7 @@ fn place(at: POINT, size: SIZE, side: i32, up: bool, mon: RECT) -> (POINT, bool)
     let x = at.x.clamp(mon.left, (mon.right - size.cx).max(mon.left));
     let y = if up { at.y - size.cy } else { at.y }.clamp(mon.top, (mon.bottom - size.cy).max(mon.top));
     let flip = side > 0 && x + size.cx + side > mon.right;
-    (POINT { x: if flip { x - side } else { x }, y }, flip)
+    (POINT { x: if flip { (x - side).max(mon.left) } else { x }, y }, flip)
 }
 
 /// The entry at `y` (box coords): rows and choices only.
@@ -92,19 +107,20 @@ fn choice_cells(n: usize, w: f32) -> impl Iterator<Item = (f32, f32)> {
     (0..n).map(move |j| (2.0 + j as f32 * (cell + 2.0), cell))
 }
 
-/// Next / previous pickable row (arrow keys), wrapping.
+fn choice_at(n: usize, w: f32, x: f32) -> Option<usize> {
+    let local = x - edge() - 3.0;
+    choice_cells(n, w).position(|(cx, cw)| local >= cx && local < cx + cw)
+}
+
+/// Next / previous pickable row, wrapping without allocating on key repeat.
 fn step(items: &[Item], from: Option<usize>, by: isize) -> Option<usize> {
-    let rows: Vec<usize> = items.iter().enumerate().filter(|(_, i)| matches!(i, Item::Row(_))).map(|(n, _)| n).collect();
-    if rows.is_empty() {
-        return None;
-    }
-    let n = rows.len() as isize;
-    let next = match from.and_then(|f| rows.iter().position(|&r| r == f)) {
-        Some(a) => (a as isize + by).rem_euclid(n),
-        None if by > 0 => 0,
-        None => n - 1,
-    };
-    Some(rows[next as usize])
+    let n = items.len() as isize;
+    let start = from.map_or(if by > 0 { -1 } else { 0 }, |i| i as isize);
+    (1..=n).map(|d| (start + by * d).rem_euclid(n) as usize).find(|&i| match &items[i] {
+        Item::Row(_) => true,
+        Item::Choices(c) => !c.is_empty(),
+        _ => false,
+    })
 }
 
 fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
@@ -222,6 +238,8 @@ struct Open {
     root: [f32; 4],
     /// Submenu on screen: the row that opened it, its box.
     sub: Option<(usize, [f32; 4])>,
+    sub_start: usize,
+    sub_len: usize,
     /// Submenus open to the left.
     flip: bool,
     focus: Option<usize>,
@@ -262,7 +280,7 @@ impl Menu {
         let subs: Vec<f32> = items
             .iter()
             .filter_map(|i| match i {
-                Item::Row(r) if !r.sub.is_empty() => Some(box_h(&r.sub)),
+                Item::Row(r) if !r.sub.is_empty() => Some(sub_height(&r.sub, (at.mon.bottom - at.mon.top) as f32 / k - 2.0 * PAD)),
                 _ => None,
             })
             .collect();
@@ -281,7 +299,7 @@ impl Menu {
         layer.place(pos, SIZE { cx: px(w + side + 2.0 * PAD), cy: px(tall + 2.0 * PAD) }, k);
         layer.show(true);
         layer.take_focus();
-        self.open = Some(Open { ui, layer, items, at, root, sub: None, flip, focus: None, choice: None, sub_focus: None, pending: None, fresh: true });
+        self.open = Some(Open { ui, layer, items, at, root, sub: None, sub_start: 0, sub_len: 0, flip, focus: None, choice: None, sub_focus: None, pending: None, fresh: true });
     }
 
     pub fn close(&mut self) {
@@ -305,6 +323,11 @@ impl Menu {
         let inside = |b: [f32; 4], x: f32, y: f32| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3];
         let mut pick = None;
         let mut close = false;
+        if matches!(m, Msg::Leave | Msg::Key(_) | Msg::Down(..) | Msg::Up(..)) {
+            self.sub_t.stop();
+            self.due.set(false);
+            o.pending = None;
+        }
         match m {
             Msg::Move(x, y) => {
                 let (x, y) = (x as f32 / k, y as f32 / k);
@@ -313,18 +336,18 @@ impl Menu {
                     o.pending = None;
                     o.focus = Some(at);
                     o.choice = None;
-                    o.sub_focus = hit(sub_of(&o.items, at), y - b[1]);
+                    o.sub_focus = o.sub_hit(at, y - b[1]);
                 } else {
                     o.sub_focus = None;
                     let i = inside(o.root, x, y).then(|| hit(&o.items, y - o.root[1])).flatten();
                     o.choice = i.and_then(|i| match &o.items[i] {
-                        Item::Choices(c) => {
-                            let lx = x - o.root[0] - edge() - 3.0;
-                            choice_cells(c.len(), o.root[2]).position(|(cx, cw)| lx >= cx && lx < cx + cw)
-                        }
+                        Item::Choices(c) => choice_at(c.len(), o.root[2], x - o.root[0]),
                         _ => None,
                     });
                     if i != o.focus {
+                        self.sub_t.stop();
+                        self.due.set(false);
+                        o.pending = None;
                         o.focus = i;
                         // After a moment: the way to a submenu may cross the rows below.
                         if let Some(i) = i {
@@ -334,6 +357,14 @@ impl Menu {
                             self.sub_t.start(TimerMode::SingleShot, Duration::from_millis(ms), move || due.set(true));
                         }
                     }
+                }
+            }
+            Msg::Wheel(delta, x, y) => {
+                if let Some((at, b)) = o.sub.filter(|s| inside(s.1, x as f32 / k, y as f32 / k))
+                    && o.sub_len < sub_of(&o.items, at).len() && delta != 0
+                {
+                    o.turn_page(at, delta < 0);
+                    o.sub_focus = o.sub_hit(at, y as f32 / k - b[1]);
                 }
             }
             Msg::Leave => {
@@ -350,10 +381,14 @@ impl Menu {
                 let (x, y) = (x as f32 / k, y as f32 / k);
                 if let Some((at, b)) = o.sub.filter(|s| inside(s.1, x, y)) {
                     let sub = sub_of(&o.items, at);
-                    pick = hit(sub, y - b[1]).and_then(|i| match &sub[i] {
-                        Item::Row(r) => r.cmd.clone(),
-                        _ => None,
-                    });
+                    if sub.len() > o.sub_len && y >= b[1] + b[3] - PAGER_H - edge() {
+                        o.turn_page(at, x >= b[0] + b[2] / 2.0);
+                    } else {
+                        pick = o.sub_hit(at, y - b[1]).and_then(|i| match &sub[i] {
+                            Item::Row(r) => r.cmd.clone(),
+                            _ => None,
+                        });
+                    }
                 } else if inside(o.root, x, y)
                     && let Some(i) = hit(&o.items, y - o.root[1])
                 {
@@ -363,7 +398,7 @@ impl Menu {
                             o.open_sub(i);
                         }
                         Item::Row(r) => pick = r.cmd.clone(),
-                        Item::Choices(c) => pick = o.choice.and_then(|j| c.get(j)).map(|c| c.2.clone()),
+                        Item::Choices(c) => pick = choice_at(c.len(), o.root[2], x - o.root[0]).map(|j| c[j].2.clone()),
                         _ => {}
                     }
                 }
@@ -379,11 +414,28 @@ impl Menu {
                 });
                 if is(VK_DOWN) || is(VK_UP) {
                     let next = step(items, cur, if is(VK_DOWN) { 1 } else { -1 });
-                    if in_sub.is_some() {
+                    if let Some(at) = in_sub {
+                        if let Some(j) = next {
+                            o.reveal(at, j);
+                        }
                         o.sub_focus = next;
                     } else {
+                        o.choice = next.and_then(|i| match &items[i] {
+                            Item::Choices(c) => c.iter().position(|v| v.1).or(Some(0)),
+                            _ => None,
+                        });
                         o.focus = next;
                         o.close_sub();
+                    }
+                } else if let Some(Item::Choices(c)) = cur.and_then(|i| items.get(i))
+                    && !c.is_empty() && (is(VK_LEFT) || is(VK_RIGHT) || is(VK_RETURN) || is(VK_SPACE))
+                {
+                    let by = if is(VK_LEFT) { -1 } else if is(VK_RIGHT) { 1 } else { 0 };
+                    let start = o.choice.or_else(|| c.iter().position(|v| v.1)).unwrap_or(0);
+                    let j = (start as isize + by).rem_euclid(c.len() as isize) as usize;
+                    o.choice = Some(j);
+                    if by == 0 {
+                        pick = Some(c[j].2.clone());
                     }
                 } else if is(VK_RETURN) || is(VK_SPACE) || (is(VK_RIGHT) && row.is_some_and(|r| !r.1.sub.is_empty())) {
                     if let Some((i, r)) = row {
@@ -393,13 +445,20 @@ impl Menu {
                             let first = step(&r.sub, None, 1);
                             self.sub_t.stop();
                             o.open_sub(i);
+                            if let Some(j) = first {
+                                o.reveal(i, j);
+                            }
                             o.sub_focus = first;
                         }
                     }
                 } else if is(VK_LEFT) || is(VK_BACK) {
                     o.close_sub();
                 } else if is(VK_ESCAPE) {
-                    close = true;
+                    if o.sub.is_some() {
+                        o.close_sub();
+                    } else {
+                        close = true;
+                    }
                 }
             }
             Msg::Deactivate => close = true,
@@ -415,13 +474,13 @@ impl Menu {
             _ => false,
         };
         o.sync();
-        let dock = o.at.dock.clone();
+        let dock = pick.as_ref().map(|_| o.at.dock.clone());
         if close || (pick.is_some() && !stays) {
             // Closed before the command runs: what it opens (Start, a window) isn't covered or
             // disturbed by our window going away.
             self.close();
         }
-        pick.map(|c| (c, dock))
+        pick.zip(dock)
     }
 
     /// After Slint's timers ran: the submenu due, then draw.
@@ -462,18 +521,57 @@ impl Open {
         if sub.is_empty() {
             return self.close_sub();
         }
-        let h = box_h(sub);
+        let available = (self.at.mon.bottom - self.at.mon.top) as f32 / self.at.scale - 2.0 * PAD;
+        let h = sub_height(sub, available);
         let row_y = edge() + self.items[..i].iter().map(height).sum::<f32>();
         let tall = self.layer.size.cy as f32 / self.at.scale - 2.0 * PAD;
         let y = PAD + (self.root[1] - PAD + row_y - edge()).min(tall - h).max(0.0);
         let x = if self.flip { PAD } else { PAD + self.root[2] + SUB_GAP };
-        self.ui.set_sub_rows(rows(sub, SUB_W, self.at.scale));
+        self.sub_len = page_size(sub, available);
+        self.show_page(i, 0);
         self.ui.set_sub_x(x);
         self.ui.set_sub_y(y);
         self.ui.set_sub_w(SUB_W);
         self.ui.set_sub_h(h);
         self.sub = Some((i, [x, y, SUB_W, h]));
         self.sub_focus = None;
+    }
+
+    fn show_page(&mut self, at: usize, start: usize) {
+        let sub = sub_of(&self.items, at);
+        let end = (start + self.sub_len).min(sub.len());
+        self.sub_start = start;
+        self.ui.set_sub_rows(rows(&sub[start..end], SUB_W, self.at.scale));
+        self.ui.set_page(if sub.len() > self.sub_len {
+            format!("{}–{} / {}", start + 1, end, sub.len()).into()
+        } else {
+            Default::default()
+        });
+        self.ui.set_pager_h(PAGER_H);
+        self.ui.set_has_prev(start > 0);
+        self.ui.set_has_next(end < sub.len());
+    }
+
+    fn sub_hit(&self, at: usize, y: f32) -> Option<usize> {
+        let sub = sub_of(&self.items, at);
+        let end = (self.sub_start + self.sub_len).min(sub.len());
+        hit(&sub[self.sub_start..end], y).map(|j| self.sub_start + j)
+    }
+
+    fn reveal(&mut self, at: usize, j: usize) {
+        let start = j / self.sub_len * self.sub_len;
+        if start != self.sub_start {
+            self.show_page(at, start);
+        }
+    }
+
+    fn turn_page(&mut self, at: usize, forward: bool) {
+        let next = if forward { self.sub_start + self.sub_len } else { self.sub_start.saturating_sub(self.sub_len) };
+        if next != self.sub_start && next < sub_of(&self.items, at).len() {
+            self.show_page(at, next);
+            self.sub_focus = None;
+            self.focus = Some(at);
+        }
     }
 
     /// `e` was picked: show the settings it leads to in place (every switch, choice and style
@@ -555,7 +653,7 @@ impl Open {
         // The row whose submenu is up stays lit.
         self.ui.set_lit(n(self.focus.or(self.sub.map(|s| s.0))));
         self.ui.set_choice(n(self.choice));
-        self.ui.set_sub_lit(n(self.sub_focus.filter(|_| self.ui.get_sub_rows().row_count() > 0)));
+        self.ui.set_sub_lit(n(self.sub_focus.and_then(|i| i.checked_sub(self.sub_start))));
     }
 }
 
@@ -589,10 +687,11 @@ mod tests {
         let s = Settings { widgets: vec![w("a", "clock", Place::Bubble, Some("g")), w("b", "weather", Place::Bubble, Some("g")), w("c", "media", Place::Tray, None)], ..Default::default() };
         assert_eq!(
             labels(&widget_items(false, &s, "a")),
-            ["Clock", "-", "Configure widget…", "(choices)", "-", "Move right in the group", "Take out of the group", "Join with Now playing", "-", "Add widget…", "-", "Remove widget"]
+            ["Clock", "-", "Configure widget…", "(choices)", "-", "Move right in the group", "Take out of the group", "Group with", "-", "Add widget…", "-", "Remove widget"]
         );
         // Alone in the tray: it can join the card of the other two.
-        assert!(labels(&widget_items(false, &s, "c")).contains(&"Join with Clock + Weather"));
+        let menu = widget_items(false, &s, "c");
+        assert_eq!(labels(sub_of(&menu, 5)), ["Clock + Weather"]);
         assert!(widget_items(false, &s, "nope").is_empty());
         // Group edits (index.ts joinCard / leaveCard), applied in place.
         let ids = |s: &Settings| s.widgets.iter().map(|w| format!("{}{}", w.id, w.group.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(" ");
@@ -642,6 +741,39 @@ mod tests {
         assert_eq!(hit(&m, 1000.0), None);
         // Arrows move over the rows only, wrapping.
         assert_eq!((step(&m, None, 1), step(&m, Some(4), 1), step(&m, Some(2), -1), step(&m, None, -1)), (Some(2), Some(2), Some(4), Some(4)));
+    }
+
+    #[test]
+    fn grouping_thirty_widgets_keeps_every_destination_in_a_short_menu() {
+        let widgets = (0..30).map(|i| WidgetInstance {
+            id: i.to_string(), kind: "clock".into(), place: Place::Bubble, group: None, opts: Default::default(),
+        }).collect();
+        let mut s = Settings { widgets, ..Default::default() };
+        let menu = widget_items(true, &s, "0");
+        assert_eq!(labels(&menu).iter().filter(|&&name| name == "Agrupar con").count(), 1);
+        let targets = sub_of(&menu, 5);
+        assert_eq!(targets.len(), 29);
+        assert_eq!(page_size(targets, 720.0), 8);
+        assert!(sub_height(targets, 720.0) <= 300.0);
+        assert!(sub_height(targets, 210.0) <= 210.0);
+        assert_eq!(labels(targets).into_iter().collect::<std::collections::HashSet<_>>().len(), 29);
+        for (i, item) in targets.iter().enumerate() {
+            assert!(matches!(item, Item::Row(r) if r.cmd == Some(Cmd::Set(Edit::Join("0".into(), (i+1).to_string())))));
+        }
+        s.widgets.truncate(1);
+        assert!(!labels(&widget_items(true, &s, "0")).contains(&"Agrupar con"));
+    }
+
+    #[test]
+    fn choices_are_reachable_and_hit_only_inside_cells() {
+        let m = dock_items(false, &Settings::default(), Quick { dark: None, icons: None, awake: false });
+        let i = m.iter().position(|r| matches!(r, Item::Choices(_))).unwrap();
+        assert_eq!(step(&m, Some(i - 2), 1), Some(i));
+        assert_eq!(step(&m, Some(i + 1), -1), Some(i));
+        assert_eq!(choice_at(2, 240.0, 120.0), None);
+        assert_eq!(choice_at(2, 240.0, 60.0), Some(0));
+        assert_eq!(choice_at(2, 240.0, 180.0), Some(1));
+        assert_eq!(step(&[], None, 1), None);
     }
 
     #[test]

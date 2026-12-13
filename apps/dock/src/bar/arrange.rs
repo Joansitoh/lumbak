@@ -35,6 +35,8 @@ pub enum Dest {
     Here,
     /// Into this card ("w:<id>" / "g:<group>"): they share one bubble (`joinCard`).
     Card(String),
+    /// Just to the left of Start, including when it has its own bubble.
+    BeforeStart,
     /// Inside the bar, after the apps.
     Dock,
     /// Next to the tray (one of Windows' tray icons taken out onto the bar: back in the tray).
@@ -76,7 +78,7 @@ impl Change {
                 let Some(wi) = s.widgets.iter().position(|w| w.id == *id) else { return };
                 match to {
                     Dest::Here => {}
-                    Dest::Dock | Dest::Tray => {
+                    Dest::BeforeStart | Dest::Dock | Dest::Tray => {
                         // One of Windows' tray icons taken out onto the bar, dropped by the tray: back in it.
                         if *to == Dest::Tray
                             && let Some(n) = cfg::icon_of(&s.widgets[wi].kind)
@@ -84,7 +86,12 @@ impl Change {
                             return cfg::put_back(s, n);
                         }
                         let w = &mut s.widgets[wi];
-                        (w.place, w.group) = (if *to == Dest::Dock { Place::Dock } else { Place::Tray }, None);
+                        w.place = match to {
+                            Dest::BeforeStart => Place::BeforeStart,
+                            Dest::Tray => Place::Tray,
+                            _ => Place::Dock,
+                        };
+                        w.group = None;
                     }
                     Dest::Own(order) => {
                         let w = &mut s.widgets[wi];
@@ -263,6 +270,22 @@ mod tests {
     }
     fn ids(s: &Settings) -> String {
         s.widgets.iter().map(|w| format!("{}{}", w.id, w.group.as_deref().map_or(String::new(), |g| format!("({g})")))).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn move_widgets_before_start_and_back() {
+        let mut s = Settings {
+            widgets: vec![w("a", Place::BeforeStart, None), w("b", Place::Bubble, Some("g")), w("c", Place::Dock, None)],
+            ..Default::default()
+        };
+        Change::Widget { id: "b".into(), to: Dest::BeforeStart, at: Pos::Before("a".into()) }.apply(&mut s);
+        assert_eq!(ids(&s), "b a c");
+        assert_eq!(s.widgets[0].place, Place::BeforeStart);
+        Change::Widget { id: "b".into(), to: Dest::Here, at: Pos::After("a".into()) }.apply(&mut s);
+        assert_eq!(ids(&s), "a b c");
+        Change::Widget { id: "b".into(), to: Dest::Dock, at: Pos::After("c".into()) }.apply(&mut s);
+        assert_eq!(ids(&s), "a c b");
+        assert_eq!(s.widgets[2].place, Place::Dock);
     }
 
     #[test]

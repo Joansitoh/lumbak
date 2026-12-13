@@ -67,10 +67,12 @@ pub enum Position {
     Top,
 }
 
-/// Inside the bar, in its own bubble, or embedded next to the tray (where the clock goes).
+/// Before Start, after the apps, in a bubble, or next to the tray.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
+    #[serde(rename = "beforeStart")]
+    BeforeStart,
     Dock,
     #[default]
     Bubble,
@@ -868,6 +870,15 @@ mod tests {
         let j = serde_json::to_value(&s).unwrap();
         assert!(j.get("iconSize").is_some() && j.get("magnifyScale").is_some() && j["widgets"][0]["type"] == "clock");
         assert_eq!(parse(Some(&j.to_string())), s);
+    }
+
+    #[test]
+    fn before_start_survives_settings_round_trip() {
+        let s = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"clock","place":"beforeStart"},{"id":"b","type":"media","place":"dock"}]}"#));
+        assert_eq!(s.widgets.iter().map(|w| w.place).collect::<Vec<_>>(), [Place::BeforeStart, Place::Dock]);
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["widgets"][0]["place"], "beforeStart");
+        assert_eq!(parse(Some(&saved.to_string())), s);
     }
 
     /// Schema 2: the sound / network / battery widgets become the tray's icons taken out onto the bar.

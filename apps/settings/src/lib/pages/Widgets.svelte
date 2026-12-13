@@ -30,8 +30,8 @@
   const gallery = $derived(nav.view === "gallery");
   let dragId = $state<string | null>(null);
   let dragDy = $state(0); // the dragged row follows the pointer by this much
-  /** Where the dragged row would land if dropped now: another card ("card:<key>"), "place:dock",
-   *  "place:tray" or "own" (a bubble of its own). Null: reordering where it is. */
+  /** Drop target: another card ("card:<key>"), "place:<place>" or "own" (a bubble of its own).
+   *  Null: reordering where it is. */
   let drop = $state<string | null>(null);
   const dragged = $derived(dragId ? cfg.widgets.find((w) => w.id === dragId) : undefined);
   const homeOf = (w: WidgetInstance) => (w.place === "bubble" ? `card:${cardKey(w)}` : `place:${w.place}`);
@@ -259,6 +259,17 @@
           {/each}
           {#if canOwn}
             <p class="hint drop" class:target={drop === "own"} data-drop="own" transition:slide={{ duration: ms(160) }}>{t("app.widgets.sec.own")}</p>
+          {/if}
+        </section>
+      {/if}
+
+      {#if at("beforeStart").some(matches) || (dragged && dragged.place !== "beforeStart")}
+        <section>
+          <h2>{t("app.widgets.beforeStart")}<span>· {at("beforeStart").length}</span></h2>
+          {#if at("beforeStart").length}
+            <div class="group" class:target={drop === "place:beforeStart"} data-drop="place:beforeStart">{@render rows(at("beforeStart"))}</div>
+          {:else}
+            <p class="hint" class:target={drop === "place:beforeStart"} data-drop="place:beforeStart">{t("app.widgets.beforeStartEmpty")}</p>
           {/if}
         </section>
       {/if}

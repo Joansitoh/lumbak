@@ -1,7 +1,5 @@
-// Arranging the bar (apps/dock/src/bar/dock/arrange.rs): what's drawn over it meanwhile. Every
-// bubble and widget that can move gets a quiet outline and a grip (six dots) at its left: in a
-// bubble's padding, in the room the layout makes at a widget's left meanwhile (dock.rs
-// `GRIP_ROOM`), 4 px in from either's edge. The one being dragged keeps its place dimmed and
+// Arranging the bar (apps/dock/src/bar/dock/arrange.rs). A bubble has one grip at its left.
+// Hovering a member highlights just that widget. The dragged item keeps its place dimmed and
 // follows the pointer as a ghost (the main bar's with its app icons); a widget headed elsewhere
 // lights the card / part of the bar it would join, and a line shows where it would land. Off the
 // bar, Done (an accent pill) ends it and Preview beside it, held (or Ctrl), hides all of this: the
@@ -14,8 +12,9 @@ import { Tile } from "../apps/apps.slint";
 export struct AItem {
     x: length,
     w: length,
-    // 0 a bubble, 1 a widget, 2 nothing to draw (a widget alone in its card: the card's grip moves it).
+    // 0 bubble, 1 inline widget, 2 hidden or alone, 3 member of a floating group.
     kind: int,
+    in-ghost: bool,
     // 0 at rest, 1 under the pointer, 2 being dragged (where it is, or where it will land).
     look: int,
 }
@@ -43,6 +42,7 @@ export struct ArrState {
     done-y: length, // both pills'
     done-w: length,
     done-hot: bool,
+    done-pressed: bool,
     done-label: string,
     done-fg: color, // readable on the accent
     prev-x: length,
@@ -69,6 +69,7 @@ component Grip inherits Rectangle {
 
 export component ArrangeLayer inherits Rectangle {
     in property <ArrState> st;
+    in property <bool> snap-widgets;
     in property <[AItem]> bubbles; // positions follow the bubbles' glide (dock.rs): drawn as given
     in property <[AItem]> widgets; // registry order; positions glide like the cards (dock.slint, 220 ms)
     in property <[WData]> wdata;
@@ -115,34 +116,34 @@ export component ArrangeLayer inherits Rectangle {
             height: bar-h;
             border-radius: corner;
             border-width: b.look == 2 ? 1.5px : 1px;
-            border-color: b.look == 2 ? accent : fg.with-alpha(b.look == 1 ? 0.5 : 0.26);
-            background: b.look == 2 ? st.surface.with-alpha(0.6) : fg.with-alpha(b.look == 1 ? 0.08 : 0.03);
-            animate background, border-color { duration: 120ms; }
+            border-color: b.look == 0 ? transparent : accent;
+            background: b.look == 2 ? st.surface.with-alpha(0.72) : b.look == 1 ? accent.with-alpha(0.1) : transparent;
+            animate background, border-color { duration: root.quick; }
             Grip {
                 x: 4px;
                 y: (parent.height - self.height) / 2 + root.rise;
-                tint: b.look == 2 ? accent : fg.with-alpha(b.look == 1 ? 0.95 : 0.6);
+                tint: b.look == 0 ? fg.with-alpha(0.72) : accent;
             }
         }
-        // Widgets: a rounded outline inside the bar, the grip at its left (in the room made for it).
+        // The entire widget is draggable. Only the active one gets an outline.
         for w in widgets: Rectangle {
             property <length> ax: w.x;
             animate ax {
-                duration: 220ms;
+                duration: st.ghost-on && st.anim && !root.snap-widgets ? 220ms : 0ms;
                 easing: ease-out;
             }
-            x: ax + 1px;
-            y: bar-y + 2px;
-            width: max(0px, w.w - 2px);
-            height: bar-h - 4px;
-            visible: w.kind == 1 && w.w > 0;
-            border-radius: 8px;
+            x: ax;
+            y: bar-y + 4px;
+            width: w.w;
+            height: bar-h - 8px;
+            visible: (w.kind == 1 || w.kind == 3) && w.w > 0;
+            border-radius: min(8px, root.corner);
             border-width: 1px;
-            border-color: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.45 : 0.2);
-            background: w.look == 2 ? accent.with-alpha(0.12) : fg.with-alpha(w.look == 1 ? 0.07 : 0);
-            animate background, border-color { duration: 120ms; }
-            Grip {
-                x: 3px; // 4 px from the box, like a bubble's
+            border-color: w.look == 0 ? transparent : accent;
+            background: accent.with-alpha(w.look == 2 ? 0.16 : w.look == 1 ? 0.09 : 0);
+            animate background, border-color { duration: root.quick; }
+            if w.kind == 1: Grip {
+                x: 4px;
                 y: (parent.height - self.height) / 2 + root.rise;
                 tint: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.95 : 0.6);
             }
@@ -158,7 +159,7 @@ export component ArrangeLayer inherits Rectangle {
             border-color: accent;
             background: accent.with-alpha(0.18);
             opacity: st.target-on ? 1 : 0;
-            animate opacity { duration: 120ms; }
+            animate opacity { duration: root.quick; }
             visible: self.opacity > 0;
         }
         // Where it would land.
@@ -209,6 +210,23 @@ export component ArrangeLayer inherits Rectangle {
                 hot: false;
                 button: root.button;
             }
+            if st.ghost-kind == 0 && !st.ghost-main && st.ghost-slot < 0: Rectangle {
+                clip: true;
+                for member[i] in root.widgets: Rectangle {
+                    if member.in-ghost: WidgetView {
+                        x: member.x - st.ghost-ox + 4px; // dock.rs WPAD
+                        width: max(0px, member.w - 8px);
+                        height: root.bar-h;
+                        d: root.wdata[i];
+                        fg: root.fg;
+                        accent: root.accent;
+                        icon: root.bar-h - 14px;
+                        top: root.top;
+                        hot: false;
+                        button: root.button;
+                    }
+                }
+            }
             Grip {
                 x: 4px;
                 y: (parent.height - self.height) / 2;
@@ -216,20 +234,41 @@ export component ArrangeLayer inherits Rectangle {
             }
         }
     }
+    // A single surface keeps the controls readable against the desktop.
+    Rectangle {
+        x: st.done-x - 4px;
+        y: st.done-y + root.rise - 4px;
+        width: st.prev-x + st.prev-w - st.done-x + 8px;
+        height: 36px;
+        border-radius: 12px;
+        background: st.surface;
+        border-width: 1px;
+        border-color: fg.with-alpha(0.18);
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: top ? 2px : -2px;
+        drop-shadow-color: #00000045;
+    }
     // Done.
     Rectangle {
         x: st.done-x;
         y: st.done-y + root.rise;
         width: st.done-w;
         height: 28px;
-        border-radius: 14px;
-        background: st.done-hot ? accent.brighter(0.15) : accent;
-        animate background { duration: 120ms; }
-        drop-shadow-blur: 10px;
-        drop-shadow-offset-y: 3px;
-        drop-shadow-color: #00000059;
+        border-radius: 8px;
+        background: st.done-pressed ? accent.darker(0.12) : st.done-hot ? accent.brighter(0.08) : accent;
+        animate background { duration: root.quick; }
+        Path {
+            x: 12px; y: 6px; width: 16px; height: 16px;
+            viewbox-width: 16; viewbox-height: 16;
+            commands: "M2 8l4 4 8-8";
+            stroke: st.done-fg;
+            stroke-width: 1.8px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
         Text {
-            width: parent.width;
+            x: 20px;
+            width: parent.width - 20px;
             height: parent.height;
             text: st.done-label;
             color: st.done-fg;
@@ -245,22 +284,19 @@ export component ArrangeLayer inherits Rectangle {
         y: st.done-y + root.rise;
         width: st.prev-w;
         height: 28px;
-        border-radius: 14px;
-        background: st.surface.with-alpha(0.94);
-        border-width: 1px;
-        border-color: fg.with-alpha(0.2);
-        drop-shadow-blur: 10px;
-        drop-shadow-offset-y: 3px;
-        drop-shadow-color: #00000059;
-        Rectangle {
-            width: parent.width;
-            height: parent.height;
-            border-radius: 14px;
-            background: fg.with-alpha(st.peek ? 0.18 : st.prev-hot ? 0.09 : 0);
-            animate background { duration: 120ms; }
+        border-radius: 8px;
+        background: fg.with-alpha(st.peek ? 0.18 : st.prev-hot ? 0.10 : 0);
+        animate background { duration: root.quick; }
+        Path {
+            x: 12px; y: 6px; width: 16px; height: 16px;
+            viewbox-width: 16; viewbox-height: 16;
+            commands: "M1 8Q8 -2 15 8Q8 18 1 8Z M6 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
+            stroke: root.fg;
+            stroke-width: 1.4px;
         }
         Text {
-            width: parent.width;
+            x: 20px;
+            width: parent.width - 20px;
             height: parent.height;
             text: st.prev-label;
             color: root.fg;

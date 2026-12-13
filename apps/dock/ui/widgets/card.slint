@@ -13,7 +13,7 @@ export struct WData {
 export struct WPos {
     x: length,
     w: length,
-    // What moves it while the magnifier pushes: 0 the main row (the dock's `row-dx`), -1 / 1 a
+    // Magnifier push: -2 before Start, 0 after the apps, -1 / 1 a
     // bubble left / right of the bar (`ldx` / `rdx`).
     mv: int,
 }

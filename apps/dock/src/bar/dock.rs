@@ -85,9 +85,16 @@ const WPAD: f32 = 4.0;
 const TRAY_WGAP: f32 = 2.0;
 const TRAY_WPAD: f32 = 6.0;
 const WSEP: f32 = GAP + 13.0 + GAP;
+/// Motion channel for widgets to the left of an inline Start (WPos.mv in dock.slint).
+const BEFORE_START: i32 = -2;
 /// Arranging the bar: room at a widget's left for its grip (arrange.slint draws it there, where a
 /// bubble's sits in its padding: its content starts as far in as a bubble's).
 const GRIP_ROOM: f32 = PAD - WPAD;
+
+// Empty registry slots have a placeholder x near zero, unrelated to where they will appear.
+fn widget_appeared(wl: &[WLay], previous: &[(f32, f32, i32)]) -> bool {
+    wl.iter().enumerate().any(|(i, l)| l.w > 0.0 && previous.get(i).is_none_or(|b| b.1 <= 0.0))
+}
 
 /// Too many apps for the room the bar has: the arrows after their stretch (▲ back, ▼ on), this
 /// wide with the gap before them.
@@ -226,6 +233,10 @@ pub struct Dock {
     /// Left and right end of all the bubbles at rest (the approach ramp is measured from them).
     group: (f32, f32),
     row_w: f32,
+    /// Width reserved before the first tile in the main row. Zero when Start is split off.
+    before_w: f32,
+    /// How far the first tile pushes those widgets left while magnified.
+    before_dx: f32,
     /// Centre of the tile row (window x).
     row_cx: f32,
     /// The pointer has been fully inside: the ramp stays at 1 until it leaves.
@@ -349,6 +360,8 @@ impl Dock {
             left: false,
             group: (0.0, 0.0),
             row_w: 0.0,
+            before_w: 0.0,
+            before_dx: 0.0,
             row_cx: 0.0,
             reached: false,
             win_rect: RECT::default(),
@@ -563,16 +576,20 @@ impl Dock {
         self.split.0 && self.tiles.row_count() > 0
     }
 
-    /// Where app slots start, relative to the plain `self.pad + i * pitch`: the separator after an
+    /// Where app slots start, relative to the plain `tile_origin + i * pitch`: the separator after an
     /// in-row Start, or one slot less when Start lives in its own bubble.
     fn lead(&self) -> f32 {
         if self.start_split() { -(self.tile + GAP) } else { self.ts.sep }
     }
 
+    fn tile_origin(&self) -> f32 {
+        self.pad + self.before_w
+    }
+
     /// Left edge of row tile `i`'s slot within the row (rest position; i = 0 is an in-row Start).
     /// Opening and closing apps take part of a slot (tiles.rs `weight`).
     fn slot(&self, i: usize) -> f32 {
-        self.pad + self.ts.before(i) * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
+        self.tile_origin() + self.ts.before(i) * (self.tile + GAP) + if i > 0 { self.lead() } else { 0.0 }
     }
 
     /// Rest geometry from the tile count and the bubbles; the next `step` lays the tiles out.
@@ -582,8 +599,6 @@ impl Dock {
         let snap = |v: f32| (v * k).round() / k; // whole physical px: the glass image stays 1:1
         let start_split = self.start_split();
         let in_row = n - start_split as usize;
-        // Content of the main row: Start (unless split), separator, apps.
-        let mut tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - self.pad).max(0.0) };
         let wl = std::mem::take(&mut self.wl);
         // Attached or full width: bubble widgets join the bar like dock widgets (no room for bubbles).
         let merge = self.shape == Shape::Full;
@@ -591,19 +606,32 @@ impl Dock {
         let mut ranked: Vec<(usize, &WLay)> = wl.iter().enumerate().filter(|(_, l)| l.w > 0.0).collect();
         ranked.sort_by_key(|(_, l)| l.rank);
         let shown = |p: Place| ranked.iter().copied().filter(move |(_, l)| (if merge && l.place == Place::Bubble { Place::Dock } else { l.place }) == p);
-        // Arranging: room for the grip at a widget's left (inside its box, so a press there picks it
-        // up), but not for one alone in its card: the card's grip moves it (arrange.rs `lone`).
-        let lone = |l: &WLay| !merge && l.place == Place::Bubble && shown(Place::Bubble).filter(|(_, x)| x.card == l.card).count() == 1;
-        let room = |l: &WLay| if self.grip_room > 0.0 && !lone(l) { self.grip_room } else { 0.0 };
+        // A floating widget card has one shared grip in its padding. Its members drag by their content.
+        let room = |l: &WLay| if !merge && l.place == Place::Bubble { 0.0 } else { self.grip_room };
         // Widget boxes; an empty widget (width 0) takes no room and gets no separator.
         let bw = |l: &WLay| if l.w > 0.0 { room(l) + l.w + 2.0 * WPAD } else { 0.0 };
+        // The leading widgets belong to Start, whether it shares the apps' bubble or not.
+        let before: f32 = shown(Place::BeforeStart).map(|(_, l)| bw(l) + WSEP).sum();
+        self.before_w = if start_split { 0.0 } else { before };
+        let mut tiles_w = if in_row == 0 { 0.0 } else { (self.slot(n) - GAP - self.tile_origin()).max(0.0) };
         let dock_w: f32 = shown(Place::Dock).map(|(_, l)| WSEP + bw(l)).sum();
         // The tray row: its slots, then the tray widgets (the clock).
         // TRAY_WPAD only once, after the last widget (the room before the bubble's edge).
         // Before tray widget j: its content TRAY_WGAP after the icons' last button (the box's WPAD
         // reaches back over it); between two widgets their boxes overlap by their WPADs, so their
         // hover backgrounds sit GAP apart.
-        let tray_gap = |j: usize| if j > 0 { GAP - 2.0 * WPAD } else if self.tray_w == 0.0 { 0.0 } else { TRAY_WGAP - WPAD };
+        // While arranging each outline and grip needs its own hit area.
+        let tray_gap = |j: usize| {
+            if self.grip_room > 0.0 && (j > 0 || self.tray_w > 0.0) {
+                TRAY_WGAP
+            } else if j > 0 {
+                GAP - 2.0 * WPAD
+            } else if self.tray_w == 0.0 {
+                0.0
+            } else {
+                TRAY_WGAP - WPAD
+            }
+        };
         let tray_area = self.tray_w
             + shown(Place::Tray).enumerate().map(|(j, (_, l))| tray_gap(j) + bw(l)).sum::<f32>()
             + if shown(Place::Tray).next().is_some() { TRAY_WPAD } else { 0.0 };
@@ -633,11 +661,11 @@ impl Dock {
             bubble_order(&self.saved_order, &names).last().copied().unwrap_or(0)
         };
         let sd_room = if sd_wanted && sd_idx == 0 { self.sd_w } else { 0.0 };
-        self.row_w = 2.0 * self.pad + tiles_w + dock_w + tray_in_row + sd_room;
+        self.row_w = 2.0 * self.pad + self.before_w + tiles_w + dock_w + tray_in_row + sd_room;
         // The room the main row has: the window less the other bubbles (and the "show desktop" strip
         // where it sits outside the row). Past it the apps keep a stretch of whole slots and scroll
         // in it, the arrows after it; the rest of the row (Start, widgets, tray) stays as it is.
-        let others: Vec<f32> = [start_split.then_some(self.tile), tray_split.then_some(tray_area)]
+        let others: Vec<f32> = [start_split.then_some(before + self.tile), tray_split.then_some(tray_area)]
             .into_iter()
             .flatten()
             .chain(cards.iter().map(|c| c.1))
@@ -665,7 +693,7 @@ impl Dock {
         }
         self.scroll_to = self.scroll_to.clamp(0.0, self.scroll_max);
         self.scroll = self.scroll.clamp(0.0, self.scroll_max);
-        self.seg_w[0] = if start_split { self.tile } else { 0.0 };
+        self.seg_w[0] = if start_split { before + self.tile } else { 0.0 };
         self.seg_w[1] = if tray_split { tray_area } else { 0.0 };
         let w = self.seg_w;
         let mut keys: Vec<(&str, Seg, f32)> = vec![("main", Seg::Main, self.row_w)];
@@ -695,8 +723,13 @@ impl Dock {
         let main_of = |v: &[Placed]| v.iter().find(|p| p.seg == Seg::Main).copied();
         // While apps open or close the bar moves a little every frame: a running slide keeps
         // going to the live target, otherwise the bubbles follow it directly.
-        if self.placed.is_empty() {
-            self.slide = None; // first layout: nothing to glide from
+        // A newly visible widget has no previous position. Also avoid matching a card by its
+        // numeric slot after an insertion or removal assigned that slot to a different card.
+        let reassigned = self.cards.iter().zip(&cards).any(|(old, new)| old != new.0);
+        let snap_widgets = self.placed.is_empty() || widget_appeared(&wl, &self.wbox) || reassigned;
+        self.ui.set_snap_widgets(snap_widgets);
+        if snap_widgets {
+            self.slide = None;
         } else if !same || (self.target != to && !self.ts.fading()) {
             let old = self.placed.clone();
             let (om, nm) = (main_of(&old).unwrap_or(to[0]), main_of(&to).unwrap_or(to[0]));
@@ -744,10 +777,12 @@ impl Dock {
         }
         let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + self.pad);
         let ui = &self.ui;
-        ui.set_start_x(content(Seg::Start));
         // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
         // bubble widgets in their card, with separators between them.
         let row_x = self.row_cx - self.row_w / 2.0;
+        let before_x = if start_split { content(Seg::Start) } else { row_x + self.pad };
+        let start_x = before_x + before;
+        ui.set_start_x(start_x);
         self.view = if self.scroll_max > 0.0 { (row_x + self.slot(1) - GAP / 2.0, vis) } else { (0.0, 0.0) };
         self.ui.set_view_x(self.view.0);
         self.ui.set_view_w(self.view.1);
@@ -776,7 +811,14 @@ impl Dock {
         self.tray_mv = if tray_split { self.side(Seg::Tray) } else if self.left { 1 } else { 0 };
         let mut wbox = vec![(0.0, 0.0, 0); wl.len()];
         let mut seps: Vec<WPos> = Vec::new();
-        let mut at = row_x + self.pad + tiles_w;
+        let before_mv = if start_split { self.side(Seg::Start) } else { BEFORE_START };
+        let mut at = before_x;
+        for (i, l) in shown(Place::BeforeStart) {
+            wbox[i] = (at, bw(l), before_mv);
+            at += bw(l) + WSEP;
+            seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: before_mv });
+        }
+        let mut at = row_x + self.tile_origin() + tiles_w;
         for (i, l) in shown(Place::Dock) {
             at += WSEP;
             seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: 0 });
@@ -830,7 +872,7 @@ impl Dock {
         ui.set_hit_x(self.group.0);
         ui.set_hit_w(self.group.1 - self.group.0);
         // Rest centres relative to the row centre (what the magnifier works in); a split Start sits in its bubble.
-        let start_cx = content(Seg::Start) + self.tile / 2.0;
+        let start_cx = start_x + self.tile / 2.0;
         // Scrolled apps move by the scroll; Start (row 0) stays.
         self.centers = (0..n)
             .map(|i| if i == 0 && start_split { start_cx } else { row_x + self.slot(i) + self.tile * self.ts.weight(i) / 2.0 - if i > 0 { self.scroll } else { 0.0 } } - self.row_cx)
@@ -919,6 +961,26 @@ impl Dock {
         // icons rise out of it.
         // Scrolled apps stay in their stretch (clipped there): nothing grows or pushes for them.
         let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
+        // Keep the leading widgets clear of the enlarged Start tile. At the screen edge
+        // any excess growth goes to the right instead of pushing a widget off screen.
+        let mut before_dx = 0.0;
+        if self.before_w > 0.0 && n > 0 && self.scroll_max == 0.0 {
+            let first = self.mag_at(0, 0).0;
+            let delta = (first - (self.row_cx + self.centers[0] - self.icon / 2.0)).min(0.0);
+            let room = self.room.0 + if self.main > 0 { (self.group.0 - 4.0).max(0.0) } else { 0.0 };
+            let margin = self.row_cx - self.row_w / 2.0 - m.x;
+            before_dx = delta.max(-(room + margin).max(0.0));
+            if before_dx > delta {
+                for offset in &mut self.mag.offsets {
+                    *offset += before_dx - delta;
+                }
+            }
+            gl = (-before_dx - margin).max(0.0);
+        }
+        if self.before_dx != before_dx {
+            self.before_dx = before_dx;
+            self.ui.set_before_dx(before_dx);
+        }
         for i in (s..n).filter(|_| self.scroll_max == 0.0) {
             let (x, size) = self.mag_at(i, s);
             gl = gl.max(m.x + self.pad + 5.0 - x);
@@ -1041,6 +1103,7 @@ impl Dock {
     /// How far the magnifier moves what `mv` names (WPos.mv): the main row's tail, or a whole bubble.
     fn dx(&self, mv: i32) -> f32 {
         match mv {
+            BEFORE_START => self.before_dx,
             0 => self.row_dx,
             m if m < 0 => -self.push.0,
             _ => self.push.1,
@@ -1099,6 +1162,16 @@ mod tests {
     fn bar_and_slot(s: &Settings) -> (f32, f32) {
         let bar = s.icon_size + 2.0 * vpad(s);
         (bar, (bar * slot_factor(&s.indicator)).round())
+    }
+
+    #[test]
+    fn newly_visible_widgets_have_no_slide_origin() {
+        let mut widgets = [WLay { place: Place::Bubble, card: "w:media".into(), w: 0.0, rank: 0 }];
+        assert!(!widget_appeared(&widgets, &[]));
+        widgets[0].w = 96.0;
+        assert!(widget_appeared(&widgets, &[]));
+        assert!(widget_appeared(&widgets, &[(0.0, 0.0, 0)]));
+        assert!(!widget_appeared(&widgets, &[(0.0, 80.0, 0)]));
     }
 
     #[test]
