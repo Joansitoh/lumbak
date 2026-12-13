@@ -250,7 +250,7 @@ fn entry_target(key: &str) -> Option<String> {
     }
 }
 
-fn known(id: &GUID) -> Option<String> {
+pub(crate) fn known(id: &GUID) -> Option<String> {
     use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
     unsafe {
         let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;

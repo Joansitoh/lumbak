@@ -1,15 +1,20 @@
-//! What a toast carries beyond its text, for lumbak's notifications panel: its picture and the
-//! links of its click and its buttons. The notification listener only hands out the text, but
-//! Windows keeps each toast's whole XML in its notification database
+//! What a toast carries beyond its text, for lumbak's notifications panel and banners: its
+//! picture, what its click and its buttons do, and its quick reply box. The notification listener
+//! only hands out the text, but Windows keeps each toast's whole XML in its notification database
 //! (%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db, SQLite, keyed by the same Id),
 //! read here with Windows' own SQLite (System32\winsqlite3.dll, loaded at run time: no
 //! dependency) and parsed with Windows' XML DOM.
 //! Safe by construction: the database is opened read-only with a short busy timeout; anything
 //! missing or unexpected (no DLL, a schema change, a malformed toast, an unreadable picture) just
-//! leaves that part out, as before. Only `protocol` activations are kept (a link Windows itself
-//! would open, through [`open`], which goes through the same `Launcher` Windows uses: no files or
-//! programs run); a button the app handles itself (replies, background tasks) can't be invoked
-//! from outside and stays in Windows' panel.
+//! leaves that part out, as before.
+//! Pressing a part does what Windows does ([`run`]): a `protocol` one opens its link through the
+//! same `Launcher` Windows uses ([`open`]); a `foreground` / `background` one (the default: the
+//! app handles it, a quick reply too) hands its arguments and what was typed in the toast's box
+//! to the app's toast activator, the COM class Windows itself calls
+//! (`INotificationActivationCallback::Activate`). An app registers it in its package's manifest
+//! (`ToastActivatorCLSID`), under `HKCR\AppUserModelId\<AUMID>` (`CustomActivator`) or on its
+//! Start shortcut (`System.AppUserModel.ToastActivatorCLSID`): [`activator`]. An app with none
+//! (a UWP app, activated by Windows only) keeps those parts in Windows' panel.
 // ponytail: web pictures (http/https) and ms-appx ones are left out; local files and an app's
 // ms-appdata folders are read. Download them if apps that use them show up.
 use std::collections::HashMap;
@@ -17,7 +22,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Data::Xml::Dom::{XmlDocument, XmlElement, XmlNodeList};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
-use windows::core::{HSTRING, Interface, s, w};
+use windows::core::{GUID, HSTRING, Interface, s, w};
 
 /// The width a picture is decoded at, at most (physical px; the panel scales it down to its card).
 pub const PIC_W: u32 = 680;
@@ -27,10 +32,191 @@ pub const PIC_W: u32 = 680;
 pub struct Extra {
     /// The hero / inline picture, RGBA (width, height, pixels).
     pub pic: Option<Arc<(u32, u32, Vec<u8>)>>,
-    /// Its click's link (protocol activation only).
-    pub launch: Option<String>,
-    /// Its buttons that are links: (label, link).
-    pub buttons: Vec<(String, String)>,
+    /// What its click does (None: open the app).
+    pub launch: Option<Go>,
+    /// Its buttons that can be pressed here: (label, what it does).
+    pub buttons: Vec<(String, Go)>,
+    /// Its quick reply box, when the app can take what's typed in it.
+    pub reply: Option<Reply>,
+    /// The app's toast activator (see the module's comment): what takes a [`Go::App`].
+    pub activator: Option<GUID>,
+    /// It has buttons or a box that can't be pressed here (only in Windows' panel).
+    pub held: bool,
+}
+
+/// A press on a toast (`go`; None: its body, with nothing of its own): what Windows does, else
+/// the app opens (`key`: its Apps folder entry), as a click on a toast without a link does. A
+/// reply the app couldn't take opens the app too, to reply there. Blocks: a worker with COM.
+pub fn press(aumid: &str, key: &str, e: &Extra, go: Option<&Go>, text: Option<&str>) {
+    if !go.is_some_and(|g| run(aumid, e, g, text)) && !key.is_empty() {
+        crate::shell::apps::launch(key.to_string());
+    }
+}
+
+/// What pressing a part of a toast does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Go {
+    /// Opens a link (`protocol`).
+    Link(String),
+    /// Hands these arguments to the app (`foreground` / `background`).
+    App(String),
+}
+
+/// A toast's text box (`<input type="text">`) and the button that sends it (the one whose
+/// `hint-inputId` names it: Windows draws it beside the box).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    /// The box's id: the key of what's typed, handed to the app.
+    pub input: String,
+    /// Its placeholder ("Type a reply").
+    pub hint: String,
+    /// The send button's label, and its arguments.
+    pub send: String,
+    pub args: String,
+}
+
+/// Does what pressing `go` on a toast of app `aumid` (its extras `e`) does in Windows, with what
+/// was typed in its box (`text`, under the box's id). Blocks: a worker thread with COM. False: the
+/// app couldn't be reached.
+pub fn run(aumid: &str, e: &Extra, go: &Go, text: Option<&str>) -> bool {
+    match go {
+        Go::Link(l) => {
+            open(l);
+            true
+        }
+        Go::App(args) => {
+            let input: Vec<(&str, &str)> = e.reply.as_ref().zip(text).map(|(r, t)| (r.input.as_str(), t)).into_iter().collect();
+            e.activator.is_some_and(|c| activate(c, aumid, args, &input))
+        }
+    }
+}
+
+/// Windows' own call: the app's activator gets the arguments and the typed values. It may come
+/// to the front (a `foreground` part): it's allowed to, as the shell allows it.
+fn activate(clsid: GUID, aumid: &str, args: &str, input: &[(&str, &str)]) -> bool {
+    use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, CoAllowSetForegroundWindow, CoCreateInstance};
+    use windows::Win32::UI::Notifications::{INotificationActivationCallback, NOTIFICATION_USER_INPUT_DATA};
+    use windows::core::PCWSTR;
+    let strs: Vec<(HSTRING, HSTRING)> = input.iter().map(|(k, v)| (HSTRING::from(*k), HSTRING::from(*v))).collect();
+    let data: Vec<NOTIFICATION_USER_INPUT_DATA> = strs.iter().map(|(k, v)| NOTIFICATION_USER_INPUT_DATA { Key: PCWSTR(k.as_ptr()), Value: PCWSTR(v.as_ptr()) }).collect();
+    unsafe {
+        let Ok(cb) = CoCreateInstance::<_, INotificationActivationCallback>(&clsid, None, CLSCTX_LOCAL_SERVER) else { return false };
+        _ = CoAllowSetForegroundWindow(&cb, None);
+        cb.Activate(&HSTRING::from(aumid), &HSTRING::from(args), &data).is_ok()
+    }
+}
+
+/// App `aumid`'s toast activator (see the module's comment), looked up once per app.
+pub fn activator(aumid: &str) -> Option<GUID> {
+    static CACHE: Mutex<Option<HashMap<String, Option<GUID>>>> = Mutex::new(None);
+    if aumid.is_empty() {
+        return None;
+    }
+    if let Some(c) = CACHE.lock().unwrap().get_or_insert_with(HashMap::new).get(aumid) {
+        return *c;
+    }
+    let c = registered(aumid).or_else(|| packaged(aumid)).or_else(|| shortcut(aumid));
+    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(aumid.to_string(), c);
+    c
+}
+
+/// Reads the Start shortcuts' activators ahead (~1 s the first time), so a desktop app's first
+/// toast isn't held for it. Blocks: a worker with COM.
+pub fn warm() {
+    shortcut("");
+}
+
+/// "{xxxxxxxx-...}" or without braces.
+fn guid(s: &str) -> Option<GUID> {
+    GUID::try_from(s.trim().trim_start_matches('{').trim_end_matches('}')).ok().filter(|g| *g != GUID::zeroed())
+}
+
+/// `HKCU` / `HKLM\Software\Classes\AppUserModelId\<AUMID>`'s `CustomActivator`.
+fn registered(aumid: &str) -> Option<GUID> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let key = HSTRING::from(format!(r"Software\Classes\AppUserModelId\{aumid}"));
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| unsafe {
+        let mut buf = [0u16; 64];
+        let mut bytes = (buf.len() * 2) as u32;
+        RegGetValueW(root, &key, w!("CustomActivator"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut bytes)).ok().ok()?;
+        guid(&String::from_utf16_lossy(&buf[..(bytes as usize / 2).saturating_sub(1)]))
+    })
+}
+
+/// A packaged app's (`<family>!<app>`): its manifest's `ToastActivatorCLSID`.
+/// ponytail: the manifest's first one; a package with several apps that each have their own
+/// would need its `Application` elements told apart.
+fn packaged(aumid: &str) -> Option<GUID> {
+    use windows::Win32::Storage::Packaging::Appx::{GetPackagePathByFullName, GetPackagesByPackageFamily};
+    use windows::core::PWSTR;
+    let family = HSTRING::from(aumid.split_once('!')?.0);
+    unsafe {
+        let (mut n, mut len) = (0u32, 0u32);
+        _ = GetPackagesByPackageFamily(&family, &mut n, None, &mut len, None);
+        if n == 0 || len == 0 {
+            return None;
+        }
+        let mut names = vec![PWSTR::null(); n as usize];
+        let mut buf = vec![0u16; len as usize];
+        GetPackagesByPackageFamily(&family, &mut n, Some(names.as_mut_ptr()), &mut len, Some(PWSTR(buf.as_mut_ptr()))).ok().ok()?;
+        let full = names.first()?.to_hstring();
+        let mut plen = 0u32;
+        _ = GetPackagePathByFullName(&full, &mut plen, None);
+        let mut path = vec![0u16; plen as usize];
+        GetPackagePathByFullName(&full, &mut plen, Some(PWSTR(path.as_mut_ptr()))).ok().ok()?;
+        let dir = String::from_utf16_lossy(&path[..(plen as usize).saturating_sub(1)]);
+        let m = std::fs::read_to_string(std::path::Path::new(&dir).join("AppxManifest.xml")).ok()?;
+        let at = m.find("ToastActivatorCLSID=\"")? + "ToastActivatorCLSID=\"".len();
+        guid(m[at..].split('"').next()?)
+    }
+}
+
+/// A desktop app's Start shortcut (the user's or all users' Start Menu) with this AUMID. The
+/// shortcuts are read once, again when Start's list changed (`startdata::apps_stamp`).
+fn shortcut(aumid: &str) -> Option<GUID> {
+    static MAP: Mutex<Option<(u64, HashMap<String, GUID>)>> = Mutex::new(None);
+    let stamp = crate::shell::startdata::apps_stamp();
+    let mut m = MAP.lock().unwrap();
+    if m.as_ref().is_none_or(|(s, _)| *s != stamp) {
+        *m = Some((stamp, shortcuts()));
+    }
+    m.as_ref()?.1.get(aumid).copied()
+}
+
+/// Each Start shortcut's (AUMID, toast activator), read with the shell link object itself (the
+/// shell namespace's parsing is ~10x slower).
+fn shortcuts() -> HashMap<String, GUID> {
+    use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_ToastActivatorCLSID};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ};
+    use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+    use windows::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_Programs, ShellLink};
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) {
+                out.push(p);
+            }
+        }
+    }
+    let mut links = Vec::new();
+    for id in [FOLDERID_Programs, FOLDERID_CommonPrograms] {
+        if let Some(d) = crate::shell::startdata::known(&id) {
+            walk(std::path::Path::new(&d), &mut links);
+        }
+    }
+    links
+        .into_iter()
+        .filter_map(|l| unsafe {
+            let link: IPersistFile = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+            link.Load(&HSTRING::from(l.as_os_str()), STGM_READ).ok()?;
+            let store: IPropertyStore = link.cast().ok()?;
+            let c = guid(&store.GetValue(&PKEY_AppUserModel_ToastActivatorCLSID).ok()?.to_string())?;
+            let id = store.GetValue(&PKEY_AppUserModel_ID).ok()?.to_string();
+            (!id.is_empty()).then_some((id, c))
+        })
+        .collect()
 }
 
 /// The extras of toasts `ids` (of app `aumid` each): read once per toast, then kept while it lives.
@@ -44,7 +230,7 @@ pub fn extras(ids: &[(u32, String)]) -> HashMap<u32, Arc<Extra>> {
     if !new.is_empty() {
         let xml = payloads(&new.iter().map(|(id, _)| *id).collect::<Vec<_>>());
         for (id, aumid) in new {
-            let e = Arc::new(xml.get(id).and_then(|x| parse(x, aumid)).unwrap_or_default());
+            let e = Arc::new(xml.get(id).and_then(|x| parse(x, aumid, activator(aumid))).unwrap_or_default());
             // Not written to the database yet (read the moment it arrived): asked again next time.
             if xml.contains_key(id) {
                 cache.insert(*id, e);
@@ -158,25 +344,43 @@ fn payloads(ids: &[u32]) -> HashMap<u32, String> {
 
 /* ---------------- the toast ---------------- */
 
-fn parse(xml: &str, aumid: &str) -> Option<Extra> {
+/// `act`: the app's activator ([`activator`]).
+fn parse(xml: &str, aumid: &str, act: Option<GUID>) -> Option<Extra> {
     let doc = XmlDocument::new().ok()?;
     doc.LoadXml(&HSTRING::from(xml)).ok()?;
     let els = |tag: &str| elements(doc.GetElementsByTagName(&HSTRING::from(tag)));
-    let mut e = Extra::default();
+    let mut e = Extra { activator: act, ..Default::default() };
+    // What a part does: a link, or the app's (only with its activator); `system` ones (snooze,
+    // dismiss) and the rest are left out.
+    let go = |kind: &str, args: String| match kind {
+        "protocol" => (!args.is_empty()).then_some(Go::Link(args)),
+        "" | "foreground" | "background" => act.is_some().then_some(Go::App(args)),
+        _ => None,
+    };
     if let Some(t) = els("toast").first() {
-        let l = attr(t, "launch");
-        if attr(t, "activationType") == "protocol" && !l.is_empty() {
-            e.launch = Some(l);
-        }
+        e.launch = go(&attr(t, "activationType"), attr(t, "launch"));
     }
     e.pic = pic_src(&doc).and_then(|s| local(&s, aumid)).and_then(|p| decode(&p)).map(Arc::new);
-    // Buttons, not its context menu's items.
+    // Its text box (the first: Windows' toasts have one at most in practice).
+    let input = els("input").into_iter().find(|i| attr(i, "type") == "text").map(|i| (attr(&i, "id"), attr(&i, "placeHolderContent")));
+    // Buttons, not its context menu's items; the one that sends the box goes beside it.
     for a in els("action") {
-        let (label, link) = (attr(&a, "content"), attr(&a, "arguments"));
-        if attr(&a, "activationType") == "protocol" && attr(&a, "placement").is_empty() && !label.is_empty() && !link.is_empty() {
-            e.buttons.push((label, link));
+        let label = attr(&a, "content");
+        if !attr(&a, "placement").is_empty() || label.is_empty() {
+            continue;
+        }
+        let Some(g) = go(&attr(&a, "activationType"), attr(&a, "arguments")) else {
+            e.held = true;
+            continue;
+        };
+        match (&input, g) {
+            (Some((id, hint)), Go::App(args)) if attr(&a, "hint-inputId") == *id && e.reply.is_none() => {
+                e.reply = Some(Reply { input: id.clone(), hint: hint.clone(), send: label, args });
+            }
+            (_, g) => e.buttons.push((label, g)),
         }
     }
+    e.held |= input.is_some() && e.reply.is_none();
     Some(e)
 }
 
@@ -300,11 +504,40 @@ mod tests {
     #[test]
     fn toast_xml() {
         let x = r#"<toast launch="ms-screensketch:edit?a=1&amp;b=2" activationType="protocol"><visual><binding template="ToastGeneric"><image placement="appLogoOverride" src="file:///C%3A%5Clogo.png"/><text>T</text></binding></visual><actions><action content="Mark" arguments="ms-screensketch:edit?x" activationType="protocol"/><action content="Reply" arguments="r" activationType="background"/><action content="Ctx" arguments="ms-x:y" activationType="protocol" placement="contextMenu"/></actions></toast>"#;
-        let e = parse(x, "").unwrap();
-        assert_eq!(e.launch.as_deref(), Some("ms-screensketch:edit?a=1&b=2"));
-        assert_eq!(e.buttons, vec![("Mark".to_string(), "ms-screensketch:edit?x".to_string())]);
+        let e = parse(x, "", None).unwrap();
+        assert_eq!(e.launch, Some(Go::Link("ms-screensketch:edit?a=1&b=2".into())));
+        // Without the app's activator, its own button ("Reply") can't be pressed here.
+        assert_eq!(e.buttons, vec![("Mark".to_string(), Go::Link("ms-screensketch:edit?x".into()))]);
         assert!(e.pic.is_none()); // the logo override isn't the picture (and the file is missing)
-        assert!(parse("<not xml", "").is_none());
+        assert!(parse("<not xml", "", None).is_none());
+    }
+
+    #[test]
+    fn quick_reply() {
+        // A messaging app's toast (as WhatsApp's): a click, a box and its send button, a context menu item.
+        let x = r#"<toast launch="action=Click&amp;key=1"><visual><binding template="ToastGeneric"><text>Ann</text><text>hi</text></binding></visual><actions><input id="box" type="text" placeHolderContent="Type a reply"/><action content="Send" arguments="action=Click&amp;key=1" activationType="background" hint-inputId="box"/><action content="Like" arguments="like" activationType="background"/><action content="Mute" arguments="mute" activationType="background" placement="contextMenu"/></actions></toast>"#;
+        let act = Some(GUID::from_u128(0xbebd6a5e_1b14_4a57_a195_c772d28b6d15));
+        let e = parse(x, "Pkg_x!App", act).unwrap();
+        assert_eq!(e.launch, Some(Go::App("action=Click&key=1".into())));
+        assert_eq!(e.reply, Some(Reply { input: "box".into(), hint: "Type a reply".into(), send: "Send".into(), args: "action=Click&key=1".into() }));
+        assert_eq!(e.buttons, vec![("Like".to_string(), Go::App("like".into()))]);
+        // No activator: the app's parts stay in Windows' panel; its click opens the app.
+        assert!(!e.held);
+        let e = parse(x, "Pkg_x!App", None).unwrap();
+        assert!(e.launch.is_none() && e.reply.is_none() && e.buttons.is_empty() && e.held);
+        assert_eq!(guid("{BEBD6A5E-1B14-4A57-A195-C772D28B6D15}"), act);
+        assert_eq!(guid("nope"), None);
+    }
+
+    /// The activator of the apps that notify here: `cargo test -p lumbak-core activators_here -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn activators_here() {
+        unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        for a in ["5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "MSEdge", "com.squirrel.Discord.Discord", "Adobe.Acrobat.Notification.Manager", "Microsoft.Windows.Explorer"] {
+            let t = std::time::Instant::now();
+            println!("{a}: {:?} ({:?})", activator(a), t.elapsed());
+        }
     }
 
     #[test]

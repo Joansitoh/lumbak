@@ -13,11 +13,13 @@
 //! - One banner at a time, as Windows; the others wait their turn (`QUEUE` at most). Each stays
 //!   Windows' time (Ease of Access "Dismiss notifications after"), longer while the pointer is on it. None while Do not disturb is on, a fullscreen app or
 //!   a presentation runs (Windows holds its own back then too), or lumbak's panel is open.
-//! - A click does what the panel's does (its link, else the app) and removes the notification; ×
-//!   only closes the banner (it stays in the notification center, as in Windows).
+//! - A click, a button or a quick reply does what Windows' does (sources::toast `press`: its link,
+//!   the app's own activator, else the app opens) and removes the notification; × only closes the
+//!   banner (it stays in the notification center, as in Windows).
 //!
 //! One `Layered` window holds the stack, made with the first banner and dropped after the last
-//! goes. It never takes the focus. Its transparent rest lets the pointer through.
+//! goes. It takes the focus only when its reply box is pressed (the keys go to the box, Escape
+//! closes it; the banner stays while it has it). Its transparent rest lets the pointer through.
 // ponytail: no "…" menu on a banner (mute the app, settings): the panel's heading has it.
 use crate::apps::Apps;
 use crate::bar::dock::Dock;
@@ -168,6 +170,10 @@ enum Act {
     Press(i32, i32),
     /// The "…" menu: the item picked, the banner's row.
     Menu(i32, i32),
+    /// Its quick reply sent: its row, the text.
+    Reply(i32, String),
+    /// Its reply box was pressed: the window takes the keyboard.
+    Typing,
 }
 
 /// One banner, beside its row of the model.
@@ -211,6 +217,8 @@ pub struct Banners {
     win: Option<Win>,
     /// The banner showing, and one going out.
     items: Vec<Item>,
+    /// A reply is being typed in the banner (it has the keyboard): it stays.
+    typing: bool,
     queue: std::collections::VecDeque<Note>,
 }
 
@@ -240,18 +248,30 @@ impl Banners {
         self.win.as_ref().is_some_and(|w| w.layer.hwnd == h)
     }
 
-    /// Input on its window: the pointer on a banner keeps them all; clicks run here.
+    /// Input on its window: the pointer on a banner keeps them all; clicks run here. While a
+    /// reply is typed it has the keyboard: the keys go to its box, Escape closes it.
     pub fn msg(&mut self, m: Msg) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
         let Some(w) = self.win.as_mut() else { return };
+        let mut esc = false;
         match m {
             Msg::Move(..) => w.hovered = true,
             Msg::Leave => w.hovered = false,
+            Msg::Key(k) if k == u32::from(VK_ESCAPE.0) => esc = true,
+            Msg::Key(k) => w.layer.key(k, true),
+            Msg::KeyUp(k) => w.layer.key(k, false),
+            Msg::Char(c) => w.layer.char_unit(c),
+            Msg::Deactivate => self.typing = false,
             _ => {}
         }
         w.layer.forward(m, w.scale);
-        let acts: Vec<Act> = w.acts.borrow_mut().drain(..).collect();
+        let mut acts: Vec<Act> = w.acts.borrow_mut().drain(..).collect();
+        if esc {
+            acts.extend((0..self.items.len() as i32).map(Act::Dismiss));
+        }
         for a in acts {
-            let (i, link) = match a {
+            // The banner, and what it does: (its part, what was typed); None: it only goes.
+            let (i, go) = match a {
                 Act::Menu(k, i) => {
                     match (k, self.items.get(i as usize).map(|it| it.aumid.clone())) {
                         (0, Some(a)) if !a.is_empty() => worker(move || notifications::set_app_enabled(&a, false)),
@@ -261,20 +281,27 @@ impl Banners {
                     (i, None)
                 }
                 Act::Dismiss(i) => (i, None),
-                // Its own link (where Windows' click goes), else the app.
-                Act::Open(i) => (i, Some(self.items.get(i as usize).and_then(|it| it.extra.launch.clone()))),
-                Act::Press(i, k) => (i, Some(self.items.get(i as usize).and_then(|it| it.extra.buttons.get(k as usize).map(|b| b.1.clone())))),
+                Act::Typing => {
+                    if let Some(w) = &self.win {
+                        w.layer.take_focus();
+                        w.layer.activate();
+                    }
+                    self.typing = true;
+                    continue;
+                }
+                // Its own (where Windows' click goes), else the app.
+                Act::Open(i) => (i, Some((self.items.get(i as usize).and_then(|it| it.extra.launch.clone()), None))),
+                Act::Press(i, k) => (i, Some((self.items.get(i as usize).and_then(|it| it.extra.buttons.get(k as usize).map(|b| b.1.clone())), None))),
+                Act::Reply(i, t) => (i, Some((self.items.get(i as usize).and_then(|it| it.extra.reply.as_ref()).map(|r| toast::Go::App(r.args.clone())), Some(t)))),
             };
             let Some(it) = self.items.get(i as usize) else { continue };
-            if let Some(link) = link {
-                match link {
-                    Some(l) => worker(move || toast::open(&l)),
-                    None if !it.key.is_empty() => core::launch(it.key.clone()),
-                    None => {}
-                }
-                // Done with, as in Windows.
-                let id = it.id;
-                worker(move || notifications::remove(Some(id)));
+            if let Some((go, text)) = go {
+                let (aumid, key, e, id) = (it.aumid.clone(), it.key.clone(), it.extra.clone(), it.id);
+                worker(move || {
+                    toast::press(&aumid, &key, &e, go.as_ref(), text.as_deref());
+                    // Done with, as in Windows.
+                    notifications::remove(Some(id));
+                });
             }
             self.out(i as usize);
         }
@@ -313,8 +340,8 @@ impl Banners {
         {
             self.arrived(list, docks, panel_open);
         }
-        // Their time: kept while the pointer is on them.
-        let hovered = self.win.as_ref().is_some_and(|w| w.hovered);
+        // Their time: kept while the pointer is on them or a reply is typed.
+        let hovered = self.typing || self.win.as_ref().is_some_and(|w| w.hovered);
         for i in 0..self.items.len() {
             if hovered {
                 self.items[i].until = self.items[i].until.max(now + HOVER_KEEP);
@@ -332,6 +359,7 @@ impl Banners {
         self.next(apps, s, docks, panel_open);
         if self.items.is_empty() {
             self.win = None;
+            self.typing = false;
             return;
         }
         let Some(w) = self.win.as_mut() else { return };
@@ -475,6 +503,10 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let q = acts.clone();
     ui.on_press(move |i, k| q.borrow_mut().push(Act::Press(i, k)));
     let q = acts.clone();
+    ui.on_reply(move |i, t| q.borrow_mut().push(Act::Reply(i, t.into())));
+    let q = acts.clone();
+    ui.on_typing(move || q.borrow_mut().push(Act::Typing));
+    let q = acts.clone();
     let w = ui.as_weak();
     // The banner's row, read now: the menu closes (menu-row = -1) right after this.
     ui.on_menu_pick(move |k| q.borrow_mut().push(Act::Menu(k, w.upgrade().map_or(-1, |u| u.get_menu_row()))));
@@ -519,6 +551,7 @@ fn banner(n: &Note, apps: &mut Apps, scale: f32, icon_px: f32, until: Instant) -
     let title = n.lines.first().cloned().unwrap_or_else(|| n.app.clone());
     let body = n.lines.iter().skip(1).cloned().collect::<Vec<_>>().join("\n");
     let buttons: Vec<SharedString> = e.buttons.iter().map(|b| SharedString::from(b.0.as_str())).collect();
-    let row = Banner { app: n.app.as_str().into(), img, title: title.into(), body: body.into(), pic, ratio, buttons: ModelRc::new(VecModel::from(buttons)), shown: false, gone: false };
+    let (hint, send) = e.reply.as_ref().map(|r| (r.hint.as_str().into(), r.send.as_str().into())).unwrap_or_default();
+    let row = Banner { app: n.app.as_str().into(), img, title: title.into(), body: body.into(), pic, ratio, buttons: ModelRc::new(VecModel::from(buttons)), hint, send, shown: false, gone: false };
     (row, Item { id: n.id, key, aumid: n.aumid.clone(), has_icon: icon.size().width > 0, extra: e.clone(), until, fresh: true, gone: None })
 }

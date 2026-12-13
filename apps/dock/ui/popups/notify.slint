@@ -17,7 +17,9 @@ export struct NoteRow {
     time: string,
     pic: image, // its picture, the card's width (1:1)
     ratio: float, // the picture's height / width (0: none)
-    buttons: [string], // its buttons that lumbak can press (links)
+    buttons: [string], // its buttons that lumbak can press
+    hint: string, // its quick reply box's placeholder, and its send button ("": no box)
+    send: string,
     more: bool, // has more than its first lines (picture, buttons, long text): it can fold
     folded: bool, // folded: one line of text, no picture or buttons
     stack: int, // its app's other notifications, stacked under it (Windows 11's "+N"); 0: none
@@ -77,6 +79,76 @@ export component Pill inherits Rectangle {
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
+    }
+}
+
+// A toast's quick reply, as Windows': its text box (the app's placeholder) and the send button
+// beside it. Enter or the button sends what's typed (nothing while it's empty). A press on the box
+// says so (`focused`): a window that doesn't have the keyboard (a banner) takes it then.
+export component ReplyBox inherits HorizontalLayout {
+    in property <MenuColors> c;
+    in property <string> hint;
+    in property <string> send;
+    callback sent(string);
+    callback focused();
+    spacing: 6px;
+    Rectangle {
+        min-height: 32px;
+        horizontal-stretch: 1;
+        border-radius: min(6px, Panel.radius);
+        background: c.fg.with-alpha(0.06);
+        border-width: 1px;
+        border-color: field.has-focus ? c.accent : c.line;
+        animate border-color { duration: 120ms; }
+        // The whole box focuses its field (the field is one line tall).
+        TouchArea {
+            mouse-cursor: text;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    field.focus();
+                }
+            }
+        }
+        if field.text == "": Text {
+            x: 10px;
+            width: parent.width - 20px;
+            text: root.hint;
+            color: c.dim;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        field := TextInput {
+            x: 10px;
+            y: (parent.height - self.height) / 2;
+            width: parent.width - 20px;
+            height: self.preferred-height;
+            single-line: true;
+            color: c.fg;
+            font-size: 12px;
+            selection-background-color: c.accent;
+            selection-foreground-color: #ffffff;
+            accepted => {
+                if self.text != "" {
+                    root.sent(self.text);
+                }
+            }
+            changed has-focus => {
+                if self.has-focus {
+                    root.focused();
+                }
+            }
+        }
+    }
+    Pill {
+        height: 32px;
+        c: root.c;
+        text: root.send;
+        clicked => {
+            if field.text != "" {
+                root.sent(field.text);
+            }
+        }
     }
 }
 
@@ -202,6 +274,7 @@ export component NotifyUi inherits Window {
     callback month(int); // two weeks back / on: -1 / +1
     callback toggle-dnd();
     callback press(int, int); // a notification's button: its row, the button
+    callback reply(int, string); // a notification's quick reply sent: its row, the text
     callback fold(int); // a notification's chevron: its row
     callback menu-pick(int); // 0: turn the app off, 1: notification settings (row: `menu-row`)
     callback launch(string); // Windows 10's links and quick actions: a URI to open (the panel closes)
@@ -443,6 +516,13 @@ export component NotifyUi inherits Window {
                                     text: b;
                                     clicked => { root.press(i, k); }
                                 }
+                            }
+                            if r.send != "" && !r.folded: ReplyBox {
+                                padding-top: 6px;
+                                c: root.c;
+                                hint: r.hint;
+                                send: r.send;
+                                sent(t) => { root.reply(i, t); }
                             }
                             // Its app's others, stacked: shows them all, as Windows 11's "+N".
                             if r.stack > 0: HorizontalLayout {

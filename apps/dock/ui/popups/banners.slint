@@ -3,7 +3,7 @@
 // screen corner holds it (one at a time; while one slides out the next waits). The rest of the
 // window is transparent (clicks there pass through). Rust adds and removes the banners and their timers.
 import { Icon, MenuColors } from "menu.slint";
-import { Card, Glyph, Pill } from "notify.slint";
+import { Card, Glyph, Pill, ReplyBox } from "notify.slint";
 
 export struct Banner {
     app: string,
@@ -12,7 +12,9 @@ export struct Banner {
     body: string,
     pic: image, // its picture, the card's width (1:1)
     ratio: float, // the picture's height / width (0: none)
-    buttons: [string], // its buttons that lumbak can press (links)
+    buttons: [string], // its buttons that lumbak can press
+    hint: string, // its quick reply box's placeholder, and its send button ("": no box)
+    send: string,
     shown: bool, // false on its first frame: it comes in; false again (`gone`): it goes
     gone: bool,
 }
@@ -83,6 +85,8 @@ export component BannersUi inherits Window {
     callback open(int); // a banner's body: its row
     callback dismiss(int); // its ×
     callback press(int, int); // one of its buttons: its row, the button
+    callback reply(int, string); // its quick reply sent: its row, the text
+    callback typing(); // its reply box was pressed: the window takes the keyboard
     callback menu-pick(int); // its "…" menu: 0 turn the app off, 1 notification settings (row: `menu-row`)
     in property <string> mute-label; // "Turn off all notifications for " + the app
     in property <string> settings-label;
@@ -205,6 +209,14 @@ export component BannersUi inherits Window {
                                 clicked => { root.press(i, k); }
                             }
                         }
+                    }
+                    if b.send != "" && !win8: ReplyBox {
+                        padding-top: 8px;
+                        c: root.c;
+                        hint: b.hint;
+                        send: b.send;
+                        sent(t) => { root.reply(i, t); }
+                        focused => { root.typing(); }
                     }
                 }
                 Glyph {

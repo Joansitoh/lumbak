@@ -18,9 +18,10 @@
 //! It comes in once the first read is there (or `READY_WAIT` passed), so the cards arrive at their
 //! size. Slint does the hit tests (the pointer is forwarded), its callbacks queue `Act`s that `msg`
 //! runs; the wheel scrolls here, smoothly (Slint animates the offset).
-// ponytail: only `protocol` toasts' click and buttons work (sources::toast): replies and buttons an
-// app handles itself can't be invoked by an unpackaged app; the list's foot says so and opens
-// Windows' panel.
+// A toast's click, buttons and quick reply do what Windows' do (sources::toast `press`); an app
+// without a toast activator (a UWP app) keeps its own buttons in Windows' panel: the list's foot
+// says so then and opens it. ponytail: context menu items (an app's "Mute chat"...) and `system`
+// buttons (snooze) aren't offered.
 use crate::apps::Apps;
 use crate::platform::{self, Layered, Msg, resample};
 use crate::popups::menu;
@@ -105,6 +106,12 @@ fn worker(f: impl FnOnce() + Send + 'static) {
     });
 }
 
+/// A notification's part pressed (sources::toast `press`), on a worker: `go`, with what was typed.
+fn press(l: &Line, go: Option<toast::Go>, text: Option<String>) {
+    let (aumid, key, e) = (l.aumid.clone(), l.key.clone(), l.extra.clone().unwrap_or_default());
+    worker(move || toast::press(&aumid, &key, &e, go.as_ref(), text.as_deref()));
+}
+
 /// Read the list on a worker thread, after removing `gone` (None: nothing; Some(empty): all).
 fn fetch(gone: Option<Vec<u32>>) {
     worker(move || {
@@ -131,6 +138,8 @@ enum Act {
     Menu(i32, i32),
     /// A notification's button: its row, the button.
     Press(i32, i32),
+    /// A notification's quick reply sent: its row, the text.
+    Reply(i32, String),
     /// A notification's chevron: its row.
     Fold(i32),
     /// Windows 10's links and quick actions: a URI to open.
@@ -275,7 +284,6 @@ impl Notify {
         ui.set_actions(ModelRc::new(VecModel::from(acts)));
         ui.set_actions_open(self.actions_open);
         ui.set_clear_label(t("Clear all", "Borrar todo").into());
-        ui.set_foot(t("Some buttons and quick replies are only in the Windows panel. Click to open it.", "Algunos botones y las respuestas rápidas solo están en el panel de Windows. Haz clic para abrirlo.").into());
         ui.set_mute_label(t("Turn off all notifications for ", "Desactivar todas las notificaciones de ").into());
         ui.set_settings_label(t("Go to notification settings", "Ir a la configuración de notificaciones").into());
         ui.set_dnd(notifications::dnd().unwrap_or(false));
@@ -293,6 +301,8 @@ impl Notify {
         ui.on_month(move |d| q.borrow_mut().push(Act::Month(d)));
         let q = acts.clone();
         ui.on_press(move |i, k| q.borrow_mut().push(Act::Press(i, k)));
+        let q = acts.clone();
+        ui.on_reply(move |i, t| q.borrow_mut().push(Act::Reply(i, t.into())));
         let q = acts.clone();
         ui.on_fold(move |i| q.borrow_mut().push(Act::Fold(i)));
         let q = acts.clone();
@@ -380,6 +390,10 @@ impl Notify {
                     close = true;
                 }
             }
+            // The rest to a quick reply's box (the one pressed, if any).
+            Msg::Key(k) => o.layer.key(k, true),
+            Msg::KeyUp(k) => o.layer.key(k, false),
+            Msg::Char(c) => o.layer.char_unit(c),
             _ => o.layer.forward(m, o.scale),
         }
         let acts: Vec<Act> = o.acts.borrow_mut().drain(..).collect();
@@ -411,16 +425,21 @@ impl Notify {
                     core::launch("ms-actioncenter:".into());
                     close = true;
                 }
-                // Its own link (where Windows' click goes), else the app; it's done with, as in Windows.
+                // What Windows' click does (its link, the app's own), else the app; it's done
+                // with, as in Windows.
                 Act::Open(i) => {
                     let Some(l) = o.lines.get(i as usize) else { continue };
-                    match l.extra.as_ref().and_then(|e| e.launch.clone()) {
-                        Some(link) => worker(move || toast::open(&link)),
-                        None if !l.key.is_empty() => core::launch(l.key.clone()),
-                        None => {}
-                    }
+                    press(l, l.extra.as_ref().and_then(|e| e.launch.clone()), None);
                     fetch(Some(l.ids.clone()));
                     close = true;
+                }
+                // A quick reply: the app takes it, the notification goes (the panel stays).
+                Act::Reply(i, t) => {
+                    let Some(l) = o.lines.get(i as usize) else { continue };
+                    let ids = l.ids.clone();
+                    press(l, l.extra.as_ref().and_then(|e| e.reply.as_ref()).map(|r| toast::Go::App(r.args.clone())), Some(t));
+                    self.fold(|n| ids.contains(&n.id));
+                    fetch(Some(ids));
                 }
                 Act::Fold(i) => {
                     let Some(&id) = o.lines.get(i as usize).and_then(|l| l.ids.first()) else { continue };
@@ -436,8 +455,8 @@ impl Notify {
                 }
                 Act::Press(i, k) => {
                     let Some(l) = o.lines.get(i as usize) else { continue };
-                    if let Some((_, link)) = l.extra.as_ref().and_then(|e| e.buttons.get(k as usize).cloned()) {
-                        worker(move || toast::open(&link));
+                    if let Some((_, go)) = l.extra.as_ref().and_then(|e| e.buttons.get(k as usize).cloned()) {
+                        press(l, Some(go), None);
                         fetch(Some(l.ids.clone()));
                         close = true;
                     }
@@ -557,15 +576,19 @@ impl Notify {
                     None => (Image::default(), 0.0),
                 };
                 let buttons: Vec<SharedString> = e.buttons.iter().map(|b| SharedString::from(b.0.as_str())).collect();
-                // Something to fold: a picture, buttons or more than a line of text.
-                let more = ratio > 0.0 || !buttons.is_empty() || body.contains('\n') || body.chars().count() > 48;
+                // Something to fold: a picture, buttons, a reply box or more than a line of text.
+                let more = ratio > 0.0 || !buttons.is_empty() || e.reply.is_some() || body.contains('\n') || body.chars().count() > 48;
                 let folded = more && self.folded.contains(&n.id);
-                rows.push(NoteRow { title: title.into(), body: body.into(), time: clock::stamp(&o.lang, &n.when).into(), pic, ratio, buttons: ModelRc::new(VecModel::from(buttons)), more, folded, stack: stacked as i32, ..Default::default() });
+                let (hint, send) = e.reply.as_ref().map(|r| (r.hint.as_str().into(), r.send.as_str().into())).unwrap_or_default();
+                rows.push(NoteRow { title: title.into(), body: body.into(), time: clock::stamp(&o.lang, &n.when).into(), pic, ratio, buttons: ModelRc::new(VecModel::from(buttons)), hint, send, more, folded, stack: stacked as i32, ..Default::default() });
                 lines.push(Line { ids: vec![n.id], aumid: a.to_string(), key: key.clone(), has_icon: true, extra: Some(e.clone()) });
             }
         }
         o.rows.set_vec(rows);
         o.lines = lines;
+        // The foot only while some notification has parts that only Windows' panel can press.
+        let held = self.notes.iter().any(|n| n.extra.held);
+        o.ui.set_foot(if held { t("Some buttons are only in the Windows panel. Click to open it.", "Algunos botones solo están en el panel de Windows. Haz clic para abrirlo.") } else { "" }.into());
     }
 
     /// App icons arrived (app.rs `refresh_tiles`): the headings that had none get theirs.

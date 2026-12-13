@@ -408,6 +408,8 @@ pub struct Layered {
     pub scale: f32,
     /// The next update must cover the whole window (new DIB / size).
     full: bool,
+    /// A typed character's first half (a high surrogate: an emoji), waiting for its second.
+    hi: std::cell::Cell<u16>,
 }
 
 impl Layered {
@@ -478,6 +480,20 @@ impl Layered {
         }
     }
 
+    /// A `Msg::Char` to the focused text field: a surrogate pair (an emoji) makes one character;
+    /// control characters are left out (their keys come through [`Layered::key`]).
+    pub fn char_unit(&self, u: u32) {
+        let u = u as u16;
+        if (0xD800..0xDC00).contains(&u) {
+            self.hi.set(u);
+            return;
+        }
+        let c = if (0xDC00..0xE000).contains(&u) { char::decode_utf16([self.hi.replace(0), u]).next().and_then(Result::ok) } else { char::from_u32(u32::from(u)) };
+        if let Some(c) = c.filter(|c| !c.is_control()) {
+            self.text(c);
+        }
+    }
+
     /// The window is the active one (a text field draws its caret, takes keys).
     pub fn activate(&self) {
         self.win.dispatch_event(WindowEvent::WindowActiveChanged(true));
@@ -490,7 +506,7 @@ impl Layered {
             CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true }
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, hi: Default::default() }
     }
 
     /// Put the window at `pos` with `size` (physical px) and DPI `scale`. A new size gets a new

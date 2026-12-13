@@ -101,6 +101,13 @@ impl App {
         };
         app.tray.set_style(&app.settings);
         app.notify.set_events(notify::listen());
+        if app.settings.notify_panel == "lumbak" || app.settings.notify_banners == "lumbak" {
+            // Desktop apps' toast activators are on their Start shortcuts: read now, not with a first toast.
+            std::thread::spawn(|| {
+                unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+                lumbak_core::sources::toast::warm();
+            });
+        }
         if app.args.shell {
             banners::give_back(); // after a crash or a kill: Windows' come back unless taken again now
             app.banners.set(&app.settings);
