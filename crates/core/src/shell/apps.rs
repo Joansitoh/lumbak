@@ -122,15 +122,24 @@ pub fn app_key(h: HWND) -> Option<String> {
     aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h).map(|p| canonical_app(&p)))
 }
 
+/// File Explorer in the Apps folder: what Start and Windows' taskbar pin.
+const EXPLORER: &str = r"shell:AppsFolder\Microsoft.Windows.Explorer";
+
 /// An app key as it's made now. Packaged apps (MSIX: the new Teams, WhatsApp...) run from
 /// `...\WindowsApps\<package>\`: keyed by that path they changed with every update (the version is
 /// in it), and their windows carry their AUMID only sometimes (Teams sets it on some windows and
 /// not others), so one app split into two tiles, a pinned one and a running one. Their key is
 /// their AUMID, from the package's manifest, as Explorer groups them: `shell:AppsFolder\<family>!<app>`.
+/// File Explorer's windows carry no AUMID: keyed by explorer.exe they never met its pin (Start's and
+/// Windows' are the Apps folder's File Explorer), so it's that one's key too.
 /// Anything else comes back as it is. The manifest is read once per path.
 pub fn canonical_app(app: &str) -> String {
     const DIR: &str = r"\windowsapps\";
     let lower = app.to_ascii_lowercase();
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_ascii_lowercase();
+    if lower == format!(r"{root}\explorer.exe") || lower == format!(r"{root}\syswow64\explorer.exe") {
+        return EXPLORER.to_string();
+    }
     if app.starts_with("shell:") || !lower.contains(DIR) {
         return app.to_string();
     }
@@ -917,6 +926,11 @@ mod tests {
         // Not packaged, or already an AUMID: as they are.
         assert_eq!(canonical_app(r"C:\Program Files\App\app.exe"), r"C:\Program Files\App\app.exe");
         assert_eq!(canonical_app(r"shell:AppsFolder\MSEdge"), r"shell:AppsFolder\MSEdge");
+        // File Explorer's windows (explorer.exe, any case) and its pin are one app.
+        let root = std::env::var("SystemRoot").unwrap();
+        assert_eq!(canonical_app(&format!(r"{root}\explorer.exe")), r"shell:AppsFolder\Microsoft.Windows.Explorer");
+        assert_eq!(canonical_app(&format!(r"{}\EXPLORER.EXE", root.to_uppercase())), r"shell:AppsFolder\Microsoft.Windows.Explorer");
+        assert_eq!(canonical_app(r"C:\Games\explorer.exe"), r"C:\Games\explorer.exe"); // not Windows'
         // Packaged but unreadable: as it is too.
         let gone = r"C:\Program Files\WindowsApps\Gone_1.0.0.0_x64__abc\gone.exe";
         assert_eq!(canonical_app(gone), gone);
