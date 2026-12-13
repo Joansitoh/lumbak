@@ -94,17 +94,9 @@ fn class(h: HWND) -> String {
 }
 
 pub fn exe_path(h: HWND) -> Option<String> {
-    unsafe {
-        let mut pid = 0;
-        GetWindowThreadProcessId(h, Some(&mut pid));
-        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
-        _ = CloseHandle(p);
-        r.ok()?;
-        Some(String::from_utf16_lossy(&buf[..len as usize]))
-    }
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    process_exe(pid)
 }
 
 /// Store apps (and Win32 apps that set one) carry an AppUserModelID on the window.
@@ -118,8 +110,69 @@ fn aumid(h: HWND) -> Option<String> {
 
 /// The app a window belongs to (`Win::app`). A frontend may cache it per HWND: the property-store
 /// lookup is the expensive part of `list_windows_with`.
+///
+/// An AUMID the Apps folder doesn't know (no shortcut carries it: Steam's windows, drawn by
+/// steamwebhelper.exe) names nothing lumbak can draw or start, and never meets the app's pin: such a
+/// window goes by its process instead, or by the program that started it when it's that program's
+/// helper (its exe somewhere in that program's folder).
 pub fn app_key(h: HWND) -> Option<String> {
-    aumid(h).map(|id| format!("shell:AppsFolder\\{id}")).or_else(|| exe_path(h).map(|p| canonical_app(&p)))
+    let known = aumid(h).map(|id| format!("shell:AppsFolder\\{id}"));
+    match known {
+        Some(k) if in_apps_folder(&k) => Some(k),
+        Some(k) => helper_of(h).or_else(|| exe_path(h).map(|p| canonical_app(&p))).or(Some(k)),
+        None => exe_path(h).map(|p| canonical_app(&p)),
+    }
+}
+
+/// The Apps folder has an entry for `key` (`shell:AppsFolder\<AUMID>`).
+fn in_apps_folder(key: &str) -> bool {
+    use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName};
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(key), None).is_ok()
+    }
+}
+
+/// Window `h`'s process is a helper of the program that started it (that program's key): its exe
+/// lies in the folder of its parent's exe, or below it.
+fn helper_of(h: HWND) -> Option<String> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+    let exe = exe_path(h)?;
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    let parent = unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = None;
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            if e.th32ProcessID == pid {
+                found = Some(e.th32ParentProcessID);
+                break;
+            }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        _ = CloseHandle(snap);
+        found?
+    };
+    let parent_exe = process_exe(parent)?;
+    let dir = parent_exe.rsplit_once('\\')?.0.to_ascii_lowercase();
+    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_ascii_lowercase();
+    // Not Windows' own (explorer.exe, svchost.exe start half the programs there are).
+    (!dir.starts_with(&windows) && exe.to_ascii_lowercase().starts_with(&format!("{dir}\\"))).then(|| canonical_app(&parent_exe))
+}
+
+/// The exe of process `pid`.
+fn process_exe(pid: u32) -> Option<String> {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+        _ = CloseHandle(p);
+        r.ok()?;
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
 }
 
 /// File Explorer in the Apps folder: what Start and Windows' taskbar pin.

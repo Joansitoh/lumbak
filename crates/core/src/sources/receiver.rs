@@ -7,7 +7,8 @@
 //! - Logitech HID++ 2.0 (Lightspeed, Unifying and Bolt receivers, G headsets, wired G devices), as
 //!   Solaar and the Linux kernel (hid-logitech-hidpp.c) do: 0x1004 unified battery, 0x1000 battery
 //!   status, 0x1001 battery voltage, 0x1F20 ADC measurement (G733, G535...: their voltage, mapped
-//!   with HeadsetControl's curve); a receiver's paired devices with 0x0005 for their name and kind.
+//!   with G HUB's own curves for the G733, HeadsetControl's for the rest); a receiver's paired
+//!   devices with 0x0005 for their name and kind.
 //! - Royal Kludge (`RK`): the "getBasics" frame of RK's web driver.
 //! - Any device: the HID battery strength (Generic Device Controls 0x06 / 0x20) or the Battery
 //!   System's state of charge (0x85 / 0x65) its report descriptor declares, read with a get report.
@@ -223,7 +224,9 @@ pub fn devices() -> Vec<BtDevice> {
             // it and on; anything else is the device itself (a wireless headset's own receiver
             // answers for it: nothing while it's off).
             let receiver = d.pid & 0xFF00 == 0xC500;
-            for f in hidpp(&c.path, receiver) {
+            // A G733 charging: whether its last reading got past the top of the charging curve.
+            let g733 = (d.pid == 0x0AB5).then(|| last.get(&format!("{}/255", d.usb)).is_some_and(|b| b.1 && b.0 >= 84));
+            for f in hidpp(&c.path, receiver, g733) {
                 found.push((f.slot, f.name.unwrap_or_else(|| d.name.clone()), f.kind.unwrap_or(kind), f.battery));
             }
         } else {
@@ -231,7 +234,12 @@ pub fn devices() -> Vec<BtDevice> {
         }
         for (slot, name, kind, b) in found {
             let key = format!("{}/{slot}", d.usb);
-            if let Some(b) = b {
+            if let Some(mut b) = b {
+                // Charging doesn't lower the charge: a reading under a changing load (a headset
+                // in use) doesn't either.
+                if let Some(p) = last.get(&key).filter(|p| b.1 && p.1) {
+                    b.0 = b.0.max(p.0);
+                }
                 last.insert(key.clone(), b);
             }
             let b = last.get(&key).copied();
@@ -396,8 +404,8 @@ impl Hidpp {
     }
 
     /// Its battery. Err: it has one but doesn't answer for it (a wireless headset that is off: its
-    /// receiver answers with an error, as HeadsetControl reads it).
-    fn battery(&self, dev: u8) -> Result<Option<Bat>, ()> {
+    /// receiver answers with an error, as HeadsetControl reads it). `g733`: see [`adc`].
+    fn battery(&self, dev: u8, g733: Option<bool>) -> Result<Option<Bat>, ()> {
         let read = |f| self.call(dev, f, 0, &[]).ok_or(());
         if let Some(f) = self.feature(dev, 0x1004) {
             // Unified battery, get_status (function 1): state of charge %, level flags, charging.
@@ -418,7 +426,7 @@ impl Hidpp {
             return Ok(Some((volt_pct(u16::from_be_bytes([r[0], r[1]])), r[2] & 0x80 != 0, false)));
         }
         if let Some(f) = self.feature(dev, 0x1F20) {
-            return adc(read(f)?).map(Some).ok_or(());
+            return adc(read(f)?, g733).map(Some).ok_or(());
         }
         Ok(None)
     }
@@ -461,13 +469,51 @@ fn unified(soc: u8, level: u8, status: u8) -> Bat {
 }
 
 /// 0x1F20's measurement: mV, flags (1 discharging, 3 charging, 7 full; anything else, as 0x0F:
-/// no reading, the headset is off), as hid-logitech-hidpp.c reads it.
-fn adc(r: [u8; 16]) -> Option<Bat> {
+/// no reading, the headset is off), as hid-logitech-hidpp.c reads it. Charging, the voltage is
+/// the charger's, well above the cell's (a G733 at 21 % reads 4.13 V): it has a curve of its own.
+/// `g733`: G HUB's curves (Some: whether the charge is past the charging curve's top, where the
+/// voltage falls again as the charger tops the cell up), else HeadsetControl's discharge curve.
+/// ponytail: the G733's charge read when lumbak starts while it's topping up shows low until
+/// it's full; and other headsets have no charging curve (G HUB has theirs, one XML per pid).
+fn adc(r: [u8; 16], g733: Option<bool>) -> Option<Bat> {
     let mv = u16::from_be_bytes([r[0], r[1]]);
-    match r[2] {
-        1 | 3 | 7 if mv > 0 => Some((adc_pct(mv), r[2] != 1, false)),
-        _ => None,
+    let pct = match (r[2], g733) {
+        _ if mv == 0 => return None,
+        (7, _) => 100,
+        (1, Some(_)) => curve(mv, &G733),
+        (3, Some(false)) => curve(mv, &G733_CHARGING),
+        (3, Some(true)) => curve(mv, &G733_TOPPING),
+        (1 | 3, None) => adc_pct(mv),
+        _ => return None,
+    };
+    Some((pct, r[2] != 1, false))
+}
+
+/// The G733's curves from G HUB's power model for it (ProgramData\LGHUB\depots\…\g733_0ab5\
+/// battery_0ab5.xml), within 2 % of it: mV, % from 100 down. Discharging (its mWh left at each
+/// voltage), charging, and topping up (the charging curve's second part: the voltage falls).
+const G733: [(u16, u8); 26] = [
+    (4175, 100), (4135, 96), (4099, 92), (4066, 87), (4042, 83), (3993, 79), (3968, 75), (3951, 71), (3927, 67), (3901, 63), (3866, 59), (3839, 55), (3820, 51),
+    (3805, 47), (3791, 42), (3780, 38), (3769, 34), (3759, 30), (3747, 26), (3732, 22), (3710, 18), (3683, 14), (3674, 9), (3634, 5), (3414, 1), (3341, 0),
+];
+const G733_CHARGING: [(u16, u8); 22] = [
+    (4424, 86), (4409, 84), (4356, 80), (4328, 76), (4306, 71), (4283, 67), (4262, 63), (4241, 58), (4222, 54), (4203, 50), (4188, 46),
+    (4175, 42), (4166, 37), (4159, 33), (4153, 29), (4144, 25), (4127, 21), (4102, 17), (4073, 12), (4053, 8), (4011, 4), (3447, 0),
+];
+const G733_TOPPING: [(u16, u8); 10] = [(4235, 100), (4241, 99), (4259, 98), (4276, 96), (4297, 95), (4319, 93), (4352, 92), (4373, 90), (4394, 88), (4416, 87)];
+
+/// `mv` on curve `c` (mV, % from 100 down; the voltage rising or falling with the charge),
+/// linear between its points; past its ends, the nearer end's %.
+fn curve(mv: u16, c: &[(u16, u8)]) -> u8 {
+    let mv = i32::from(mv);
+    for w in c.windows(2) {
+        let [(hv, hp), (lv, lp)] = [w[0], w[1]].map(|(v, p)| (i32::from(v), i32::from(p)));
+        if (hv.min(lv)..=hv.max(lv)).contains(&mv) {
+            return (lp + (mv - lv) * (hp - lp) / (hv - lv)) as u8;
+        }
     }
+    let (a, z) = (c[0], c[c.len() - 1]);
+    if mv.abs_diff(a.0.into()) < mv.abs_diff(z.0.into()) { a.1 } else { z.1 }
 }
 
 /// The voltage curve of the kernel's 0x1F20 support (HeadsetControl's G633 / G933 one): mV at
@@ -484,17 +530,7 @@ fn adc_pct(mv: u16) -> u8 {
 /// A lithium cell's charge from its voltage (mV), as Solaar estimates it (0x1001).
 /// ponytail: one curve for every cell; a device's own curve (G HUB has them) if it reads off.
 fn volt_pct(mv: u16) -> u8 {
-    const CURVE: [(u16, u8); 13] = [(4186, 100), (4067, 90), (3989, 80), (3922, 70), (3859, 60), (3811, 50), (3778, 40), (3751, 30), (3717, 20), (3671, 10), (3646, 5), (3579, 2), (3500, 0)];
-    if mv >= CURVE[0].0 {
-        return 100;
-    }
-    for w in CURVE.windows(2) {
-        let ((hv, hp), (lv, lp)) = (w[0], w[1]);
-        if mv >= lv {
-            return lp + ((mv - lv) as u32 * (hp - lp) as u32 / (hv - lv) as u32) as u8;
-        }
-    }
-    0
+    curve(mv, &[(4186, 100), (4067, 90), (3989, 80), (3922, 70), (3859, 60), (3811, 50), (3778, 40), (3751, 30), (3717, 20), (3671, 10), (3646, 5), (3579, 2), (3500, 0)])
 }
 
 /// The HID++ 2.0 devices on a Logitech long-report collection: the device itself (index 0xFF), or
@@ -502,11 +538,11 @@ fn volt_pct(mv: u16) -> u8 {
 /// ponytail: a receiver's empty slots each cost a 250 ms timeout (their error comes as a short
 /// report, on another collection): ~1.5 s for a 6-slot Unifying receiver with one device, on the
 /// worker; read the receiver's pairing register first if it matters.
-fn hidpp(path: &[u16], receiver: bool) -> Vec<Found> {
+fn hidpp(path: &[u16], receiver: bool, g733: Option<bool>) -> Vec<Found> {
     let Some(p) = Hidpp::open(path) else { return Vec::new() };
     if !receiver {
         // The device's own receiver answers for it; an error for its battery: it's off.
-        return match p.battery(0xFF) {
+        return match p.battery(0xFF, g733) {
             Ok(battery) => vec![Found { slot: 0xFF, name: None, kind: None, battery }],
             Err(()) => Vec::new(),
         };
@@ -516,7 +552,7 @@ fn hidpp(path: &[u16], receiver: bool) -> Vec<Found> {
         .filter(|&d| p.call(d, 0, 1, &[0, 0, 0x5A]).is_some_and(|r| r[0] >= 2))
         .map(|d| {
             let (name, kind) = p.name_kind(d);
-            Found { slot: d, name, kind, battery: p.battery(d).ok().flatten() }
+            Found { slot: d, name, kind, battery: p.battery(d, None).ok().flatten() }
         })
         .collect()
 }
@@ -602,9 +638,16 @@ mod tests {
             r[..3].copy_from_slice(&[(mv >> 8) as u8, mv as u8, f]);
             r
         };
-        assert_eq!(adc(r(3700, 1)), Some((57, false, false)));
-        assert_eq!(adc(r(3700, 3)), Some((57, true, false)));
-        assert_eq!(adc(r(0, 0x0F)), None); // off
+        assert_eq!(adc(r(3700, 1), None), Some((57, false, false)));
+        assert_eq!(adc(r(3700, 3), None), Some((57, true, false)));
+        assert_eq!(adc(r(0, 0x0F), None), None); // off
+        assert_eq!(adc(r(4000, 7), None), Some((100, true, false))); // full
+        // A G733 just put on its charger reads 4129 mV: 21 %, not 100 %.
+        assert_eq!(adc(r(4129, 3), Some(false)), Some((21, true, false)));
+        assert_eq!(adc(r(3700, 1), Some(false)), Some((16, false, false)));
+        assert_eq!(adc(r(4500, 3), Some(false)), Some((86, true, false)));
+        assert_eq!(adc(r(4300, 3), Some(true)), Some((94, true, false)));
+        assert_eq!(adc(r(4200, 3), Some(true)), Some((100, true, false)));
         assert_eq!((unified(64, 4, 0), unified(0, 2, 1)), ((64, false, false), (20, true, true)));
         assert_eq!(scale(128, 0, 255), 50);
         assert_eq!(scale(70, 0, 0), 70);
