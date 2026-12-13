@@ -25,8 +25,11 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
   src/shell/               apps (ventanas, iconos, activar/lanzar, Inicio de Windows, energía, hooks,
                            pantalla completa), taskbar (ocultar/restaurar, appbar), tray (Shell_TrayWnd
                            propio), taskband (progreso / overlay / parpadeo de los botones: ITaskbarList3
-                           reenviado a Explorer, HSHELL_FLASH), autostart, startdata (lo que lista el Inicio propio), dock (el dock
-                           en marcha visto desde Ajustes: cerrarlo / pararlo)
+                           reenviado a Explorer, HSHELL_FLASH), autostart, startdata (lo que lista el Inicio propio),
+                           appsearch (la búsqueda del Inicio), sysicons (los iconos de red y batería que Windows 11
+                           pinta dentro de su barra), flyouts (los flyouts de Windows: Configuración rápida, centro
+                           de notificaciones…), dragdrop (destino OLE), dock (el dock en marcha visto desde Ajustes:
+                           cerrarlo / pararlo)
   src/media/               now_playing (sesión de medios), levels (niveles de audio, las ondas), volume (mezclador)
   src/sources/             agenda (Outlook clásico por COM, la copia sin conexión del Outlook nuevo, enlaces iCal
                            con sus recurrencias, Microsoft Graph), ai, battery (carga, tiempos, potencia, modo
@@ -36,15 +39,19 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), receiver (los
                            periféricos USB, con cable o con receptor de 2,4 GHz, y los mandos de Xbox: su batería con
                            HID++ de Logitech, el protocolo de RK, la batería HID estándar o XInput; `watch` sigue su
-                           conexión), notifications
-                           (cuántas notificaciones hay en el centro de notificaciones y No molestar), system, toggles (interruptores de Windows: silencios, modo oscuro, iconos del escritorio, radios, no suspender), wallpaper, weather
+                           conexión), ghub (la lectura de batería de G HUB por su API local, 127.0.0.1:9010),
+                           keyboard (distribuciones de teclado, el indicador de idioma), notifications
+                           (las del centro de notificaciones y No molestar; sus cambios llegan por WNF), toast (lo que
+                           lleva un toast además del texto: imagen, botones, respuesta rápida y su activador
+                           COM), system, toggles (interruptores de Windows: silencios, modo oscuro, iconos del escritorio, radios, no suspender), wallpaper, weather
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
   src/ui.rs                slint! { export … from "../ui/**/*.slint" }
   src/lang.rs              idioma de los textos propios del dock (is_es, tr, locale)
   src/awake.rs             «No suspender»: estado de la sesión (menú de la barra, clic en la batería, su icono de estado)
-  src/keyhook.rs           la tecla Windows sola abre el Inicio propio (hook LL de teclado)
+  src/keyhook.rs           hook LL de teclado: la tecla Windows sola abre el Inicio propio; Win+C, los charms;
+                           las teclas de volumen, el indicador propio (osd)
   src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;
                            resample (iconos 1:1)
   src/bar/                 dock (un dock por monitor: geometría, appbar; dock/input.rs: puntero y
@@ -54,26 +61,32 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
                            `pin_files`: lo soltado sobre la barra se ancla; el destino OLE es
                            core `shell/dragdrop.rs`, que `Layered::accept_files` registra en cada dock)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
-                           (previews y peek), start (el Inicio propio: classic, grid, full)
+                           (previews y peek), start (el Inicio propio: classic, grid, full, win10, win8),
+                           notify (el panel de notificaciones propio), banners (los avisos propios),
+                           osd (el indicador de volumen, micrófono e interruptores), charms (la barra de
+                           Windows 8.1)
   src/tray.rs              la bandeja (dibujo, clics, pins, panel de ocultos, tooltips; el hover del volumen, la
                            red, la batería y el Bluetooth abre el popover de su tipo de widget: widgets/mod.rs
                            `HOSTED`; esos y la campana de notificaciones (sin panel) se pueden sacar de la bandeja a
                            la barra: son entonces una instancia de su tipo, que la bandeja dibuja igual
                            (`take_glyphs`), opciones en `traySystem`; dibujos propios de lo que Windows 11 pinta en su
-                           barra: red, batería, Bluetooth, la campana; iconos de estado propios: micrófono
+                           barra: red, batería, Bluetooth, idioma del teclado, la campana; iconos de estado propios: micrófono
                            silenciado, no suspender)
   src/settings_proc.rs     lanzar Ajustes + el icono propio del dock en la bandeja
   dev/widgets/             fixture de settings.json con un widget de cada tipo (npm run dock:widgets)
-  src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), opts.rs (lectores de
-                           opts), util.rs (color, acento, hora), cols.rs (paneles que crecen a lo ancho:
+  src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), schema.rs (lee
+                           `options.json`: `Schema`, `OPTS.read`), util.rs (color, acento, hora), cols.rs (paneles que crecen a lo ancho:
                            listas en columnas, secciones en dos columnas, `Room`), un módulo por tipo
                            (media/ en tres)
-  ui/                      los .slint con las mismas carpetas (bar/, apps/, popups/, widgets/, tray.slint)
+  ui/                      los .slint con las mismas carpetas (bar/, apps/, popups/, widgets/, tray.slint);
+                           panel.slint (el aspecto común de menús y paneles), fluent.slint (el de los
+                           flyouts de Windows 11), aero.slint (el botón de Windows 7)
 apps/settings/             Ajustes (lumbak-settings.exe): Tauri + SvelteKit
-  src/lib/pages/           las páginas (Apariencia, Dock, Inicio, Bandeja, Widgets, General con
-                           copias de seguridad y actualizaciones) y sus piezas
+  src/lib/pages/           las páginas (Plantillas, Apariencia, Barra de tareas, Menú Inicio, Bandeja,
+                           Notificaciones, Widgets, General con copias de seguridad y actualizaciones) y
+                           sus piezas; `routes/quick` es el editor rápido de un widget (`--quick`)
   src/lib/components/      controles (Switch, Slider, Select, ColorPicker…)
-  src/lib/widgets/<tipo>/  opciones (index.ts: defaults + migrate), Settings, PopSettings y vista previa
+  src/lib/widgets/<tipo>/  opciones (options.json; index.ts saca de él defaults + migrate), Settings, PopSettings y vista previa
                            (View: solo dibuja, no actúa sobre el sistema)
   src-tauri/               la ventana Tauri: adapter.rs (comandos sobre lumbak-core), backup.rs
                            (exportar / importar / perfiles de configuración), lib.rs
@@ -117,14 +130,14 @@ npm run dock:widgets    # el dock con --dev-overlay y apps/dock/dev/widgets: un 
 **Archivos de un tipo** (lo que hace el generador, por si lo haces a mano):
 - Dock: `apps/dock/src/widgets/<tipo>.rs` y `apps/dock/ui/widgets/<tipo>.slint`, más su registro: `mod <tipo>;` y una línea `WidgetType { kind, en, es, icon, new }` en `widgets::TYPES` (`widgets/mod.rs`; de ahí salen `create` y el nombre e icono del menú del widget), y el `import` y la línea `if d.kind == "<tipo>"` de `WidgetView` y de `WidgetPop` en `ui/widgets/mod.slint`.
 - Core: el tipo en `WIDGET_TYPES` (`crates/core/src/settings.rs`); si no está, `parse` descarta sus instancias.
-- Ajustes: la carpeta `apps/settings/src/lib/widgets/<tipo>/` (`options.json`, `index.ts`, `Settings`, `View` e `i18n.ts`; `PopSettings` si tiene popover) y su entrada en `WIDGET_TYPES` de `src/lib/widgets/index.ts`. `category` es libre: una nueva necesita sus textos `widgets.cat.<categoría>` en `pages/i18n.ts`.
+- Ajustes: la carpeta `apps/settings/src/lib/widgets/<tipo>/` (`options.json`, `index.ts`, `Settings`, `View` e `i18n.ts`; `PopSettings` si tiene popover) y su línea en `LOADERS` de `src/lib/widgets/index.ts` (cada tipo se carga por separado; `WIDGET_TYPES` se llena con los que cargan). `category` es libre: una nueva necesita sus textos `widgets.cat.<categoría>` en `pages/i18n.ts`.
 
 **Opciones: `options.json`, una sola vez para los dos lados.** Clave → campo, en el orden del formulario:
 `bool` · `string` (`max` caracteres) · `number` (`min` y `max` obligatorios; `int` redondea; `step` y `unit` solo para la UI) · `enum` (`values`) · `list` (`of: "string"` filtra) · `object` (`fields` anidados) · `any` (JSON opaco, p. ej. un lugar geocodificado). Todos llevan `default` salvo `object`; `hidden: true` lo saca del formulario automático.
 - Ajustes: `fromSchema(asSchema(options))` (`widgets/shared/schema.ts`) da `defaults` y `migrate`, y `<AutoSettings {opts} schema ns="<tipo>" />` (`widgets/shared/AutoSettings.svelte`) dibuja el formulario: `Switch`, `TextField`, `Slider`, `Segmented` (≤ 3 valores) o `Select`, y un grupo por `object`. Textos: `<tipo>.<opción>`, `<tipo>.<opción>.hint` (opcional) y `<tipo>.<opción>.<valor>`. `list` y `any` necesitan formulario propio; `only` / `skip` permiten mezclar el automático con uno a mano.
 - Dock: `static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/<tipo>/options.json")));` y en `configure` `let o = OPTS.read(&inst.opts);` → `o.flag`, `o.str`, `o.num`, `o.pick` (índice del enum), `o.list`, `o.strings`, `o.obj`, `o.value`. Cada clave está presente y es válida.
 - Las dos normalizaciones son la misma: tipo erróneo → default, números al rango, enum fuera de `values` → default. Diferencia: Ajustes conserva las claves que no están en el esquema (`opts.pop`), el dock las ignora. El test `widget_schemas_parse` valida cada `options.json` (tipos, rangos, defaults).
-- Ejemplo real: `display` (`widgets/display.rs` + `src/lib/widgets/display/options.json`, con su formulario a mano). Los demás (reloj, tiempo…) siguen con `opts.rs` y su `index.ts` a mano; pásalos a `options.json` cuando se toquen.
+- Todos los tipos usan ya `options.json`. Ejemplo con formulario a mano: `display` (`widgets/display.rs` + `src/lib/widgets/display/`).
 - Fixture: una instancia `<tipo>-dev` en `apps/dock/dev/widgets/settings.json`.
 
 El test `widgets::tests::widget_types_agree` (`cargo test -p lumbak-dock`) comprueba que las cinco listas coinciden y dice qué archivo arreglar. Un tipo desconocido en `create` se avisa por stderr en lugar de desaparecer en silencio.
@@ -132,7 +145,7 @@ El test `widgets::tests::widget_types_agree` (`cargo test -p lumbak-dock`) compr
 No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo mínimo: la plantilla; uno completo: `widgets/clock.rs` + `ui/widgets/clock.slint` + `src/lib/widgets/clock/`.
 
 **Rust (`widgets/<tipo>.rs`)**: `pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>>` y un struct que implementa `Widget` (en `widgets/mod.rs`):
-- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` con `OPTS.read` (ver `options.json` arriba); los widgets antiguos lo hacen clave a clave con los lectores de `widgets/opts.rs` (`flag`, `st`, `num`, `one_of`, `list`). En ambos casos un valor que falta o tiene un tipo erróneo conserva su default. `widgets::scale(s)` (el tile, `icon_size + 10`) escala la vista (el `--i` del CSS: la vista previa de Ajustes usa la misma proporción con la burbuja) y el idioma sale de `crate::lang::is_es(&s.lang)` (`lang::tr(es)` para los textos).
+- `configure(&mut self, inst, s: &Settings)` (obligatorio). Llega al crear la instancia y en cada cambio de ajustes. Lee `inst.opts` con `OPTS.read` (ver `options.json` arriba): un valor que falta o tiene un tipo erróneo conserva su default. `widgets::scale(s)` (el tile, `icon_size + 10`) escala la vista (el `--i` del CSS: la vista previa de Ajustes usa la misma proporción con la burbuja) y el idioma sale de `crate::lang::is_es(&s.lang)` (`lang::tr(es)` para los textos).
 - `view(&self) -> WData` (obligatorio). Es el contenido de la card: `widgets::data(w, &[textos], &[números])`, más `img` si hace falta una imagen.
   - `w` es el **ancho del contenido en px lógicos** que necesita la card, sin el padding de 4 px por lado que añade el dock. Mídelo con `widgets::text_w(texto, px, peso)`, que mide con el mismo `Text` de Slint que dibuja, y súmale tus constantes de layout.
   - `w = 0` significa que no hay nada que mostrar: la card no ocupa sitio, ni ella ni su separador (como `.widget:empty`), y una burbuja con todos sus widgets a 0 desaparece. Si cambia `w`, los docks recolocan las burbujas.
@@ -165,4 +178,4 @@ No edites `card.slint`, `dock.rs`, `dock.slint` ni `app.rs`. Modelo mínimo: la 
 
 El dock hace el hit-test y escala por DPI; tú solo trabajas en px lógicos de tu card.
 
-**Comprobación**: `cargo check` y `cargo test -p lumbak-core -p lumbak-dock` (incluye `widget_types_agree`), con un test pequeño de tu lógica no trivial (parseo de opts, formato, layout). Para verlo: `npm run dock:widgets`, que arranca el dock con `--dev-overlay --config-dir apps/dock/dev/widgets` y lee y escribe ahí `settings.json` y `state.json`, sin tocar `%APPDATA%\lumbak` (el `.gitignore` de esa carpeta solo deja versionado el fixture). Edita ese `settings.json` con el dock abierto y verás el cambio al momento. "Configurar widget…" abre Ajustes, que sigue usando `%APPDATA%\lumbak`. Para medir: `target/release/lumbak-dock.exe --dev-overlay --lift 90 --quit-after N`.
+**Comprobación**: `cargo check` y `cargo test -p lumbak-core -p lumbak-dock` (incluye `widget_types_agree`), con un test pequeño de tu lógica no trivial (parseo de opts, formato, layout). Para verlo: `npm run dock:widgets`, que arranca el dock con `--dev-overlay --config-dir apps/dock/dev/widgets` y lee y escribe ahí `settings.json` y `state.json`, sin tocar `%APPDATA%\lumbak` (el `.gitignore` de esa carpeta solo deja versionado el fixture). Edita ese `settings.json` con el dock abierto y verás el cambio al momento. "Configurar widget…" abre el editor rápido de Ajustes, que sigue usando `%APPDATA%\lumbak`. Para medir: `target/release/lumbak-dock.exe --dev-overlay --lift 90 --quit-after N`.

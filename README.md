@@ -11,6 +11,7 @@ Windows 7 style taskbar, with its own Start menus, tray and widgets. Native, and
 
 **[Download](https://github.com/Joansitoh/lumbak/releases)** ·
 [What you can do](#what-you-can-do) ·
+[Install](#install) ·
 [FAQ](#faq) ·
 [Build from source](#build-from-source)
 
@@ -23,9 +24,13 @@ previews, with stand-in apps and sample data.</sub>
 
 ## What you can do
 
-### Shape and designs
+### Templates and designs
 
-One click applies a **design** (shape, icons, Start and clock together). Then change any piece.
+The **Templates** page sets everything at once: Windows 7, 8.1, 10 and 11 as they were (bar,
+Start, tray and notifications), ready-made setups such as *Programming*, *Studio* or *Focus*, and neon
+ones for gaming with their colour to pick. Your language, pins and updates are kept.
+
+A **design** sets only the bar (shape, icons, Start and clock together). Then change any piece.
 
 | Design | What you get |
 | --- | --- |
@@ -65,7 +70,9 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 - **Windows 7**: pinned and frequent apps, All programs, search, your folders, power options.
 - **Grid**: a centred panel with search over every app.
 - **Full screen**: a large searchable grid.
-- Or keep **Windows' own** Start. Windows 8.1 and 10 menus are coming.
+- **Windows 10**: an icon rail, the app list and tiles.
+- **Windows 8.1**: the Start screen, over the whole monitor.
+- Or keep **Windows' own** Start.
 - Choose the Start button's icon and colour, or use your own image.
 
 <table>
@@ -78,14 +85,28 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 
 ### Tray
 
-- Every notification area icon. Drag the ones you want onto the bar; the rest stay in a panel.
+- Every notification area icon, plus the ones Windows 11 draws inside its own taskbar: network,
+  battery, Bluetooth, the input language and the notifications bell. Drag the ones you want onto
+  the bar; the rest stay in a panel.
 - Clicks reach the app as usual, tooltips show on hover, and the mouse wheel over the volume icon changes the volume.
 - Windows' own icons are yours to set up: on hover, the volume icon shows the Sound panel, the network icon the Network panel (the Wi-Fi and its signal, the address, live speeds, Wi-Fi buttons) and the battery its own (charge, time left, power mode, what drains it), or just a tooltip (the network's names the Wi-Fi and its signal); a click can mute, open Windows' Wi-Fi list, switch Wi-Fi, change the power mode or run anything. The battery shows a bolt while it charges.
 - Status icons that only show while they matter: a muted microphone (click to unmute) and **Keep awake** (a cup; click to turn it off).
 - Right-click the bar for **Dark mode**, **Show desktop icons** and **Keep awake** (the PC and the screen stay on until you turn it off; the battery icon's click can do it too).
-- Two styles: **lumbak** or **Windows 7**.
+- Windows' icons can also leave the tray and sit on the bar like a widget.
+- Styles: **lumbak**, **Windows 7**, **Windows 8.1** or **Windows 10**.
 
 <img src="docs/media/shots/tray.jpg" alt="Windows 7 style tray with the hidden icons panel open" width="60%">
+
+### Notifications and more
+
+- **Notifications panel** (optional): the clock and the bell open lumbak's own, in your design's
+  look: notifications grouped by app, Do not disturb and a calendar.
+- **Banners** (optional): lumbak shows new notifications in the corner you pick. Their buttons
+  and quick reply work as in Windows (answer a WhatsApp message from the banner).
+- **Volume indicator**: the volume keys, the microphone and the bar's switches show a small
+  indicator over the bar.
+- **Charms bar**: Windows 8.1's side bar of Search, Start, Devices and Settings, on Win+C. Off
+  by default.
 
 ### Widgets
 
@@ -93,18 +114,23 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | --- | --- |
 | **Clock** | Time and date, calendar, extra time zones |
 | **Now playing** | Cover, title, playback buttons and audio waves |
-| **Sound** | Volume, microphone, output device and per-app mixer |
+| **Volume** | Volume, microphone, output device and per-app mixer |
 | **System** | CPU, GPU, temperatures, memory, disk, network, battery |
 | **Battery** | Charge with a bolt while charging, time left or to full, power draw, energy saver, uptime, the programs using the most and Windows' power mode, one click away |
 | **Network** | The connection with its Wi-Fi signal, its name or the download speed; on hover the address, live speeds and buttons for Wi-Fi on / off and Windows' Wi-Fi list |
 | **Weather** | Current conditions and the next hours |
-| **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
+| **AI usage** | Plan usage or spend, shown as used or left: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
 | **Display** | Brightness of every screen; contrast, speakers, input, refresh rate and HDR where the monitor supports them |
-| **Peripheral battery** | The battery of your Bluetooth mouse, keyboard, headphones or gamepad, as Windows reports it, and of a Royal Kludge M3 mouse on its 2.4 GHz receiver; in red when it runs low |
+| **Bluetooth** | On / off and the connected devices with their battery |
+| **Keyboard layout** | The input language ("ESP", "ENG"); a click changes it |
+| **Peripheral battery** | Your mouse, keyboard, headset or gamepad: Bluetooth ones as Windows reports them, and USB ones, wired or on their 2.4 GHz receiver (Logitech, with G HUB's own reading while it runs; Royal Kludge; any device that reports its battery; Xbox controllers). A bolt while charging, red when low |
+| **Notifications** | Windows 11's bell: how many notifications wait, and Do not disturb |
 | **Meetings** | The next meeting with a countdown, today's and tomorrow's agenda, one-click Join (Teams, Meet, Zoom); from Outlook on this PC (classic or new, no sign-in), a calendar link (Microsoft 365, Google, iCloud) or Microsoft 365 |
 
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.
-Every widget has its own options and hover panel.
+Every widget has its own options and hover panel; *Configure widget…* in its right-click menu
+opens just its options beside it. Volume, Network, Battery, Bluetooth, Keyboard layout and
+Notifications are Windows' tray icons taken out onto the bar.
 
 <img src="docs/media/shots/widgets.jpg" alt="Widgets in glass bubbles with a hover panel open" width="100%">
 
@@ -171,6 +197,11 @@ or read the code and [build it yourself](#build-from-source).
 No system files are touched. lumbak hides the taskbar while it runs and brings it back when it
 quits. Full-screen games and videos hide the bar.
 
+With lumbak's banners on, it turns off Windows' own banner for each app that notifies (the
+notifications still reach the notification center) and turns them back on when you go back to
+Windows' banners or lumbak quits. Starting with Windows adds a startup entry and a scheduled task
+for your user; the uninstaller removes both.
+
 ### My taskbar didn't come back
 
 If lumbak was killed, run:
@@ -185,7 +216,8 @@ There are no lumbak accounts and no telemetry. It connects to GitHub to check fo
 [Open-Meteo](https://open-meteo.com) for the weather widget, to your AI providers for the AI
 usage widget, using the sign-ins already on your PC or API keys kept in Windows' Credential Manager,
 and, for the meetings widget, to the calendar links you save (kept in Credential Manager too) or to
-Microsoft 365 once you sign in. Its Outlook source reads the Outlook already running on your PC.
+Microsoft 365 once you sign in. Its Outlook source reads the Outlook already running on your PC,
+and the peripheral battery asks Logitech G HUB on your own PC (`127.0.0.1`), never the Internet.
 
 ## Build from source
 
@@ -197,6 +229,7 @@ git clone https://github.com/Joansitoh/lumbak.git
 cd lumbak
 npm ci
 npm run dock        # the dock, without touching your taskbar (--dev-overlay)
+npm run dock:widgets   # the same, with one of every widget and its own settings
 npm run settings    # Settings with hot reload
 npm run installer   # target/release/bundle/nsis/lumbak_<version>_x64-setup.exe
 npm run check       # type-check + tests
@@ -207,7 +240,7 @@ npm run new-widget -- <type> "Name" "Nombre"   # scaffold a new widget (see CONT
 | --- | --- |
 | [`apps/dock`](apps/dock) | The bar, Start menus, tray and widgets: Rust + Slint, software renderer, Win32 windows |
 | [`apps/settings`](apps/settings) | Settings: [Tauri](https://tauri.app) + SvelteKit |
-| [`crates/core`](crates/core) | Shared backend: windows, taskbar, tray, media, system, weather, AI usage, settings |
+| [`crates/core`](crates/core) | Shared backend: windows, taskbar, tray, notifications, media, system, devices, weather, AI usage, settings |
 | [`installer`](installer) | The NSIS installer |
 
 [docs/architecture.md](docs/architecture.md) (in Spanish) explains how it all works.
@@ -219,7 +252,8 @@ Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) fi
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org). Releases are built from this repository by
+[SignPath Foundation](https://signpath.org), once the application is approved: until then
+releases are unsigned. Releases are built from this repository by
 [GitHub Actions](.github/workflows/build.yml) and signed there, never on a personal machine.
 
 - **Author, reviewer and approver:** [Joansitoh](https://github.com/Joansitoh).

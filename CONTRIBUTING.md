@@ -103,17 +103,20 @@ Good to know:
 apps/
   dock/          the dock (Rust + Slint) → lumbak.exe
     src/         main.rs, app.rs (the main loop), platform/ (Win32 + rendering), bar/ (the dock
-                 window, magnifier, glass), apps/ (app icons), popups/ (menus, previews),
-                 tray.rs, widgets/ (one file per widget)
+                 window, magnifier, glass), apps/ (app icons), popups/ (menus, previews, Start,
+                 notifications, banners, charms, volume indicator), tray.rs, widgets/ (one file
+                 per widget)
     ui/          the .slint files, in the same folders
   settings/      the Settings app (Tauri + SvelteKit) → lumbak-settings.exe
-    src/lib/     pages/ (General, Dock, Appearance, Widgets), components/ (Switch, Slider...),
-                 widgets/<type>/ (each widget's options, defaults and preview)
+    src/lib/     pages/ (Templates, Appearance, Taskbar, Start menu, Tray, Notifications,
+                 Widgets, General), components/ (Switch, Slider...), widgets/<type>/ (each
+                 widget's options, form and preview)
     src-tauri/   the Tauri window and the commands it calls in core
 crates/
   core/          lumbak-core, the backend both apps share (no UI): shell/ (windows, taskbar,
                  tray, run at startup), media/ (now playing, audio levels, volume),
-                 sources/ (AI usage, system stats, wallpaper, weather), update (new versions),
+                 sources/ (AI usage, system stats, batteries and devices, notifications,
+                 wallpaper, weather...), update (new versions),
                  bus, settings
 installer/       the NSIS template, hooks and sidebar image
 docs/            architecture.md, installer.md
@@ -152,16 +155,18 @@ in the way. These rules come from that:
   on a worker thread and come back with `slint::invoke_from_event_loop` or a bus `Event`.
 - **Keep changes small and focused.** Fix the cause, not the symptom. Prefer what the standard
   library, Windows or an existing dependency already provides.
-- **Keep Settings and the dock in sync.** A widget option is defined in
-  `apps/settings/src/lib/widgets/<type>/index.ts` (defaults + `migrate`) and read again in
-  `apps/dock/src/widgets/<type>.rs`. Change both, and migrate old settings instead of breaking them.
+- **Keep Settings and the dock in sync.** A widget option is declared once in
+  `apps/settings/src/lib/widgets/<type>/options.json`, which both apps read. A setting outside a
+  widget lives in `apps/settings/src/lib/settings.ts` and `crates/core/src/settings.rs`: change
+  both. Migrate old settings instead of breaking them.
 - **A broken widget never takes Settings down.** Each type loads on its own
   (`widgets/index.ts` `LOADERS`), its UI is fenced by `WidgetSafe`, and options that fail to migrate
   are kept as saved. Keep it that way: never import a widget statically from outside its folder,
   and a widget never imports `$lib/pages/…` (state → settings → registry → widget is a cycle).
   What it needs from the page comes in as a prop (`ViewProps`).
 - **Every string in English and Spanish.** In Settings they live in the `i18n.ts` files; in the
-  dock, both strings sit side by side and the `lang` setting picks one.
+  dock, both strings sit side by side and the `lang` setting picks one. Settings' UX rules (where
+  an option goes, how to name it) are in [`.claude/skills/lumbak-ux`](.claude/skills/lumbak-ux/SKILL.md).
 - **Test the logic you add** (parsing, layout, formatting) with a small unit test next to it.
 - **Match the style around you**: naming, comment tone, how errors are handled.
 
@@ -203,8 +208,8 @@ submit** and must understand it well enough to explain it and change it during r
 - **Official releases** are nightlies a maintainer has tested: on GitHub, edit the release and
   untick *Set as a pre-release*.
 - **Updates.** Settings checks GitHub Releases when it opens and shows an *Update available*
-  card in the sidebar. In *Settings → General* you choose between all updates (the default) and
-  official releases only.
+  card in the sidebar, and installs it in one click. In *Settings → General* you choose between
+  all updates (the default) and official releases only.
 - To start a new `major.minor`, change the version in
   `apps/settings/src-tauri/tauri.conf.json`. CI fills in the patch number.
 
