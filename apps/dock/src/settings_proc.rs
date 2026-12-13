@@ -39,6 +39,23 @@ pub fn open_settings_at(section: Option<&str>, widget: Option<&str>) {
     _ = Command::new(exe).arg("--settings").args(section).args(widget).spawn();
 }
 
+/// A widget's menu opened: load Settings' quick editor hidden now (a webview takes most of a second
+/// to start), so "Configure widget…" shows it at once. Unused, it's gone again after a while
+/// (Settings' lib.rs `QUICK_IDLE`). Not more than once in a few seconds.
+pub fn warm_quick() {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
+        return;
+    }
+    if let Some(exe) = settings_exe() {
+        *last = Some(Instant::now());
+        _ = Command::new(exe).arg("--quick-warm").spawn();
+    }
+}
+
 /// Settings' quick editor of widget `id` (`--quick <id> <x> <y> <w> <h>`, physical px): a small
 /// window with only its options, beside the panel the dock holds open meanwhile. False: no
 /// Settings to start.

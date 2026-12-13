@@ -2,8 +2,9 @@
   // The quick editor of one widget (`lumbak-settings --quick`, the widget's "Configure widget…"
   // on the bar): a flyout beside it whose panel the dock holds open meanwhile, with only its
   // options. Changes save live, as in Settings; "Undo changes" puts the widgets back as they were
-  // when it opened. A click elsewhere, Esc or Done close it.
-  import { onMount } from "svelte";
+  // when it opened. A click elsewhere, Esc or Done close it: hidden, kept loaded a while for the
+  // next one (lib.rs `quick_window`). The window shows once the widget is drawn (`quick_ready`).
+  import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
   import { setLang, t } from "$lib/i18n.svelte";
@@ -27,15 +28,22 @@
   /** Widget `next` (again from the bar: maybe another one). The bar's menu may have changed
    *  settings.json meanwhile: read it first. */
   async function show(next: string) {
+    if (!next) return; // warmed: nothing asked yet
     await flushSettings();
     await fetchSettings(cfg);
     id = next;
     before = JSON.stringify(cfg.widgets);
+    await tick();
+    shown = true;
+    await invoke("quick_ready");
   }
   const undo = () => (cfg.widgets = JSON.parse(before));
+  let shown = false;
   async function close() {
+    if (!shown) return;
+    shown = false;
     await flushSettings();
-    await win.destroy();
+    await invoke("quick_hide");
   }
   async function more() {
     await flushSettings();
@@ -47,8 +55,8 @@
   });
 
   onMount(() => {
-    invoke<string>("quick_id").then(show);
     const go = win.listen<string>("quick-go", (e) => show(e.payload));
+    invoke<string>("quick_id").then(show); // asked before this page was up
     // A click elsewhere closes it, as Windows' flyouts. Still unfocused a moment later: the
     // webview moving the focus inside the window can report a blur that isn't one.
     const blur = win.onFocusChanged(({ payload: on }) => {

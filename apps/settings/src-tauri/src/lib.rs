@@ -1,6 +1,7 @@
 //! lumbak's Settings process. The dock is `lumbak-dock` (apps/dock); this app only shows the
 //! Settings window: `lumbak-settings --settings [section [widget]]`, or the quick editor of one
-//! widget beside its panel: `--quick <id> <x> <y> <w> <h>`. No docks, no taskbar, no tray,
+//! widget beside its panel: `--quick <id> <x> <y> <w> <h>` (`--quick-warm`: load it hidden, for
+//! one about to be asked). No docks, no taskbar, no tray,
 //! no hooks: it exits when the window closes. A second launch focuses the open window (and
 //! switches section) instead. It reads and writes %APPDATA%\lumbak\settings.json, which the dock
 //! follows live.
@@ -12,6 +13,7 @@ use lumbak_core::media::levels;
 use lumbak_core::sources::system;
 use serde_json::Value;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow;
@@ -120,15 +122,20 @@ fn settings_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()
 }
 
-/// The quick editor of `q.id` where the dock asked, as a flyout: no frame, not on the taskbar, on
-/// top, closed by a click elsewhere (the page does it). One already open switches widget and moves.
-fn quick_window(app: &AppHandle, q: &Quick) -> tauri::Result<()> {
-    *QUICK_ID.lock().unwrap() = q.id.clone();
+/// A hidden quick editor (warmed, or closed) lives this long, then goes with its webview's memory
+/// (and the process with it, if Settings isn't open).
+const QUICK_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
+/// Bumped whenever the quick editor is asked for or hidden: an idle timer only ends the one it saw.
+static QUICK_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// The quick editor as a flyout: no frame, not on the taskbar, on top. It's made hidden and stays
+/// hidden until its page has drawn the widget (`quick_ready`): a webview takes most of a second
+/// to start, so the dock warms it (`--quick-warm`, `q` None) when a widget's menu opens, and a
+/// closed one is only hidden (`quick_hide`) for a while. With `q`: show widget `q.id` where the
+/// dock asked (the page gets "quick-go", or asks `quick_id` once loaded).
+fn quick_window(app: &AppHandle, q: Option<&Quick>) -> tauri::Result<()> {
     let w = match app.get_webview_window("quick") {
-        Some(w) => {
-            _ = app.emit_to("quick", "quick-go", &q.id);
-            w
-        }
+        Some(w) => w,
         None => WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick".into()))
             .title("lumbak")
             .decorations(false)
@@ -140,12 +147,52 @@ fn quick_window(app: &AppHandle, q: &Quick) -> tauri::Result<()> {
             .background_color(tauri::window::Color(28, 29, 34, 255))
             .build()?,
     };
+    let Some(q) = q else {
+        idle_later(app); // warmed: gone again if nobody asks
+        return Ok(());
+    };
+    QUICK_GEN.fetch_add(1, Ordering::SeqCst);
+    *QUICK_ID.lock().unwrap() = q.id.clone();
     let [x, y, cx, cy] = q.at;
     w.set_size(tauri::PhysicalSize::new(cx.max(1) as u32, cy.max(1) as u32))?;
     w.set_position(tauri::PhysicalPosition::new(x, y))?;
-    w.show()?;
-    front(&w);
+    _ = app.emit_to("quick", "quick-go", &q.id);
     Ok(())
+}
+
+/// End the quick editor once it has been hidden `QUICK_IDLE` (unless asked for again meanwhile).
+fn idle_later(app: &AppHandle) {
+    let mine = QUICK_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(QUICK_IDLE);
+        if QUICK_GEN.load(Ordering::SeqCst) == mine
+            && let Some(w) = app.get_webview_window("quick")
+            && !w.is_visible().unwrap_or(true)
+        {
+            _ = w.destroy();
+        }
+    });
+}
+
+/// The page drew the widget asked for: show it, in front.
+#[tauri::command]
+fn quick_ready(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("quick") {
+        _ = w.show();
+        front(&w);
+    }
+}
+
+/// Done, Esc or a click elsewhere: hidden (kept warm a while), and the dock lets the panel go.
+#[tauri::command]
+fn quick_hide(app: AppHandle) {
+    QUICK_ID.lock().unwrap().clear(); // a page loaded again later must not show it unasked
+    if let Some(w) = app.get_webview_window("quick") {
+        _ = w.hide();
+    }
+    lumbak_core::shell::dock::quick_closed();
+    idle_later(&app);
 }
 
 pub fn run() {
@@ -155,7 +202,8 @@ pub fn run() {
     // opens again where the update was asked, on General, now showing the new version.
     let updated = std::env::args().any(|a| a == "--updated");
     let quick = parse_quick(std::env::args());
-    if quick.is_none() && !std::env::args().any(|a| a == "--settings") {
+    let warm = std::env::args().any(|a| a == "--quick-warm");
+    if quick.is_none() && !warm && !std::env::args().any(|a| a == "--settings") {
         let dock = adapter::dock_exe();
         if dock.exists() && std::process::Command::new(dock).spawn().is_ok() && !updated {
             return;
@@ -166,14 +214,28 @@ pub fn run() {
         // A second `--settings`: it exits right away and we get its args.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
             if let Some(q) = parse_quick(argv.iter().cloned()) {
-                _ = quick_window(app, &q);
+                _ = quick_window(app, Some(&q));
                 return;
             }
-            if let Some(go) = parse_args(argv) {
-                _ = app.emit_to("settings", "settings-go", go);
+            if argv.iter().any(|a| a == "--quick-warm") {
+                _ = quick_window(app, None);
+                return;
             }
-            if let Some(w) = app.get_webview_window("settings") {
-                front(&w);
+            let go = parse_args(argv);
+            match app.get_webview_window("settings") {
+                Some(w) => {
+                    if let Some(go) = go {
+                        _ = app.emit_to("settings", "settings-go", go);
+                    }
+                    front(&w);
+                }
+                // Only the quick editor runs (open, or kept loaded): Settings opens now.
+                None => {
+                    *GO.lock().unwrap() = go;
+                    if let Ok(w) = settings_window(app) {
+                        front(&w);
+                    }
+                }
             }
         }))
         // A (re)loading page drops its old subscriptions to the shared producers.
@@ -193,6 +255,8 @@ pub fn run() {
             quit,
             settings_go_take,
             quick_id,
+            quick_ready,
+            quick_hide,
             open_settings,
             settings_get,
             settings_save,
@@ -233,7 +297,8 @@ pub fn run() {
         .setup(move |app| {
             lumbak_core::bus::set_sink(adapter::TauriSink(app.handle().clone()));
             match &quick {
-                Some(q) => quick_window(app.handle(), q)?,
+                Some(q) => quick_window(app.handle(), Some(q))?,
+                None if warm => quick_window(app.handle(), None)?,
                 None => front(&settings_window(app.handle())?),
             }
             Ok(())

@@ -445,6 +445,7 @@ impl App {
                             // A right click: the widget's menu.
                             (WIn::Up(Button::Right, ..), None) => {
                                 if let Some(id) = slot.and_then(|s| self.widgets.id(s)) {
+                                    crate::settings_proc::warm_quick(); // "Configure widget…" opens at once
                                     let items = menu::widget_items(crate::lang::is_es(&self.settings.lang), &self.settings, id);
                                     self.preview.hide();
                                     self.menu.show(items, at, &self.settings);

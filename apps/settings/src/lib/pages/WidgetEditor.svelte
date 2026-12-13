@@ -49,7 +49,7 @@
 
 {#if def && !err}
   <!-- |global: it also slides in when the page switches from the list to it. -->
-  <div class="view" in:fly|global={{ x: compact ? 0 : 24, duration: ms(220), easing: cubicOut }}>
+  <div class="view" in:fly|global={{ x: 24, duration: compact ? 0 : ms(220), easing: cubicOut }}>
     {#if !compact}
       <div class="bar">
         <Button variant="ghost" onclick={onback}>
