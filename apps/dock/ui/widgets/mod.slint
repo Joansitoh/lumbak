@@ -18,6 +18,8 @@ import { NotificationsPop } from "notifications.slint";
 import { SysIconView } from "sysicon.slint";
 import { PeripheralsView, PeripheralsPop } from "peripherals.slint";
 import { KeyboardPop } from "keyboard.slint";
+// Any card down a vertical bar (widgets/stack.rs).
+import { StackView } from "stack.slint";
 // new-widget: imports end
 
 // One card's content, drawn inside the dock (x / width: its content box; height: the bar).
@@ -45,6 +47,7 @@ export component WidgetView inherits Rectangle {
     if d.kind == "peripherals": PeripheralsView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "keyboard": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     // new-widget: views end
+    if d.kind == "stack": StackView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
 }
 
 // A widget's popover (its own layered window, see widgets/mod.rs): Windows 11's flyout, as

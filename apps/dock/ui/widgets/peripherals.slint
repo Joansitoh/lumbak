@@ -16,7 +16,7 @@ import { WData } from "card.slint";
 import { Fl, FlFooter } from "../fluent.slint";
 
 // A device's kind as a small line icon (24 x 24 grid): bluetooth.slint's DevGlyph, the same paths.
-component PeriGlyph inherits Rectangle {
+export component PeriGlyph inherits Rectangle {
     in property <int> kind;
     in property <color> ink;
     property <length> sw: max(1px, root.width * 1.8 / 24);

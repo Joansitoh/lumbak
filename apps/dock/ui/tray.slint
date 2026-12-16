@@ -61,12 +61,16 @@ export component TrayGlyph {
     in property <length> label-w;
     in property <float> text-l;
     in property <float> text-w;
+    // Down a vertical bar: its text under it (tray.rs `build_row` makes the slot that much taller).
+    in property <bool> below;
+    property <length> label-px: round(root.size * 0.7 / 1px) * 1px;
+    property <bool> under: root.below && !root.inside && root.label != "";
     pic := Image {
         source: root.img;
         width: root.size * root.aspect;
         height: root.size;
-        x: (root.width - self.width - root.label-w) / 2;
-        y: (root.height - root.size) / 2;
+        x: (root.width - self.width - (root.below ? 0px : root.label-w)) / 2;
+        y: root.under ? (root.height - root.size - root.label-px - 3px) / 2 : (root.height - root.size) / 2;
         image-rendering: smooth;
         colorize: root.mono ? root.fg : transparent;
     }
@@ -100,12 +104,23 @@ export component TrayGlyph {
         }
     }
     // tray.rs `label_px` / `LABEL_GAP`: it measures this text to size the slot.
-    if !root.inside && root.label != "": Text {
+    if root.under: Text {
+        x: 0;
+        y: pic.y + pic.height + 1px;
+        width: root.width;
+        text: root.label;
+        font-size: root.label-px;
+        font-weight: 600;
+        color: root.fg;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    if !root.below && !root.inside && root.label != "": Text {
         x: pic.x + pic.width + 6px;
         y: 0;
         height: root.height;
         text: root.label;
-        font-size: round(root.size * 0.7 / 1px) * 1px;
+        font-size: root.label-px;
         font-weight: 600;
         color: root.fg;
         vertical-alignment: center;
@@ -127,7 +142,7 @@ export component TrayRow inherits Rectangle {
     in property <length> bar-y;
     in property <length> bar-h: 32px;
     // A bar at the left or right edge: the icons stack down a column `cross` wide (the bar's
-    // width), each centred across it, `s.a` tall; their texts stay upright beside them.
+    // width), each slot centred across it, `s.a` tall, its text under its icon.
     in property <bool> vert;
     in property <length> cross;
     height: 32px;
@@ -165,6 +180,7 @@ export component TrayRow inherits Rectangle {
             label-w: s.label-w;
             text-l: s.text-l;
             text-w: s.text-w;
+            below: root.vert;
         }
     }
 }

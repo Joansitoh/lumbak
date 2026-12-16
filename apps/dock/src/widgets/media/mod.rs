@@ -43,6 +43,7 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         label: format!("native/{}", inst.id),
         o: parse(&Value::Null),
         icon: 24.0,
+        col: None,
         k: 1.0,
         es: false,
         seen: true,
@@ -161,6 +162,9 @@ struct Media {
     label: String,
     o: Opts,
     icon: f32,
+    /// Down a vertical bar: its column's width (widgets::column). The card is then its cover alone
+    /// (with the progress ring), no wider than that: no text, buttons or waves fit across the bar.
+    col: Option<f32>,
     /// Physical px per logical px the dock draws at (system DPI: ponytail, a dock on a monitor
     /// with another DPI shows the atlas resampled).
     k: f32,
@@ -200,6 +204,7 @@ impl Widget for Media {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.icon = super::scale(s);
+        self.col = super::column(s);
         self.k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
         self.es = is_es(&s.lang);
         for s in 0..2 {
@@ -567,12 +572,12 @@ impl Media {
             self.lay = l;
             return;
         }
-        let c = (i * 0.82).round();
+        let c = self.col.map_or((i * 0.82).round(), |col| (i * 0.82).round().min(col - 2.0 * PAD));
         let fs = (i * 0.34).clamp(10.0, 13.0);
         let lh = fs * 1.25;
         let v = &o.viz;
-        let bare = cover_like(o);
-        let place = self.m.as_ref().and_then(|_| vplace(o));
+        let bare = self.col.is_some() || cover_like(o);
+        let place = self.m.as_ref().filter(|_| self.col.is_none()).and_then(|_| vplace(o));
         let (viz_h, below_h) = ((i * v.height / 100.0).round().max(8.0), (i * 0.34 * v.height / 100.0).round().max(6.0));
         // The cover's corner radius: the option (% of its size), or `auto`.
         let radius = |auto: f32| o.cover_radius.map_or(auto, |p| p / 100.0 * c);
@@ -624,7 +629,7 @@ impl Media {
             }
         }
         // After the text / cover / visualizer, in every format; `x` (hence `l.w`) includes them.
-        if o.btn_on && self.m.is_some() && o.buttons.iter().any(|&b| b) {
+        if o.btn_on && self.col.is_none() && self.m.is_some() && o.buttons.iter().any(|&b| b) {
             let s = (i * 0.42).round();
             let (bw, bh) = (btns_w(s, o.buttons), s * 1.15 + 8.0);
             l.btns = Some((R { x, y: cy - bh / 2.0, w: bw, h: bh }, s));

@@ -60,6 +60,7 @@ pub mod cols;
 mod display;
 mod media;
 mod schema;
+mod stack;
 mod sound;
 mod system;
 pub mod util;
@@ -179,6 +180,15 @@ pub fn scale(s: &Settings) -> f32 {
     // The bar's height minus 14 (lumbak's tile: the icon + 10), so a lower Windows 7 bar gets
     // smaller widgets, not ones spilling out of it.
     s.icon_size + 2.0 * crate::bar::dock::vpad(s) - 14.0
+}
+
+/// Down a vertical bar a card's column of cells (stack.rs) stands this far in from the bar's sides
+/// (dock.slint's WidgetView).
+pub const COL_PAD: f32 = 4.0;
+
+/// Down a vertical bar (`position` left or right): how wide a card's column is, logical px.
+pub fn column(s: &Settings) -> Option<f32> {
+    s.position.vertical().then(|| s.icon_size + 2.0 * crate::bar::dock::vpad(s) - 2.0 * COL_PAD)
 }
 
 /// The text size of a card's main line (a clock's time, a percentage): follows the bar like the icon.
@@ -410,6 +420,9 @@ pub struct Registry {
     /// Setting `trayHover` (tray.rs `shape`): their cards mark the hovered icon as the tray does.
     shape: f32,
     data: Rc<VecModel<WData>>,
+    /// Down a vertical bar: the cards' column width (`column`) and the size they scale from
+    /// (`scale`): they draw as stacks of cells (stack.rs).
+    col: Option<(f32, f32)>,
     lay: Vec<WLay>,
     lay_new: bool,
     accent: Color,
@@ -447,6 +460,7 @@ impl Registry {
         self.close();
         self.accent = util::accent(s);
         self.flat = crate::ui::flat(s);
+        self.col = column(s).map(|c| (c, scale(s)));
         self.shape = crate::tray::shape(&s.tray_hover) as f32;
         // Kept widgets stay where they were in `list` (and in the model), new ones go last;
         // the settings' order travels as `rank`.
@@ -589,11 +603,16 @@ impl Registry {
         }
     }
 
-    /// Card `e`'s row: its view, or for a tray icon taken out, the icon as the tray draws it.
+    /// Card `e`'s row: its view, or for a tray icon taken out, the icon as the tray draws it; down
+    /// a vertical bar, that as a column of cells (stack.rs).
     fn row(&self, e: &Entry) -> WData {
-        match e.sys {
+        let d = match e.sys {
             Some(n) => self.glyph(n, &e.kind),
             None => WData { kind: e.kind.clone(), ..e.w.view() },
+        };
+        match self.col {
+            Some((col, icon)) => stack::column(d, col, icon),
+            None => d,
         }
     }
 
@@ -668,10 +687,20 @@ impl Registry {
     }
 
     fn relay(&mut self) {
-        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| d.w), rank: e.rank }).collect();
+        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| self.length(&d)), rank: e.rank }).collect();
         if lay != self.lay {
             self.lay = lay;
             self.lay_new = true;
+        }
+    }
+
+    /// How much of the bar card `d` takes along it: its width; down a vertical bar its column's
+    /// height, or the bar's thickness for a card that keeps its own view (media's cover: as wide as
+    /// it says, as high as a horizontal bar).
+    fn length(&self, d: &WData) -> f32 {
+        match self.col {
+            Some((col, _)) if d.w > 0.0 && d.kind != "stack" => col + 2.0 * COL_PAD,
+            _ => d.w,
         }
     }
 
@@ -679,9 +708,8 @@ impl Registry {
     /// one has no row, a tray icon taken out shows the tray's picture: only its popover.)
     fn refresh(&mut self, i: usize) {
         if i < self.list.len() && self.list[i].sys.is_none() {
-            let e = &self.list[i];
-            let v = WData { kind: e.kind.clone(), ..e.w.view() };
-            let wide = self.lay.get(i).is_some_and(|l| l.w != v.w);
+            let v = self.row(&self.list[i]);
+            let wide = self.lay.get(i).is_some_and(|l| l.w != self.length(&v));
             self.data.set_row_data(i, v);
             if wide {
                 self.relay();

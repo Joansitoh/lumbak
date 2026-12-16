@@ -41,7 +41,6 @@ export component DockUi inherits Window {
     in property <length> tray-x;
     in property <bool> top; // dock on the top (or left) edge: icons grow downwards (rightwards)
     in property <bool> vert; // dock on the left or right edge: the bar runs down the window
-    in property <length> wh: 48px; // a widget's height (on a vertical bar bar-h is its thickness, widened for them)
     // The window's size across the bar.
     property <length> cross: vert ? root.width : root.height;
     in property <length> radius: 22px;
@@ -273,7 +272,7 @@ export component DockUi inherits Window {
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.
     if sep-on: Rectangle {
-        property <length> len: (wh - 14px) / 2;
+        property <length> len: (bar-h - 14px) / 2;
         x: vert ? bar-y + (bar-h - len) / 2 : sep-x;
         y: vert ? sep-x : bar-y + (bar-h - len) / 2;
         width: vert ? len : 1px;
@@ -493,16 +492,19 @@ export component DockUi inherits Window {
     for d[i] in wdata: WidgetView {
         property <length> ax: wpos[i].x;
         animate ax { duration: arr.ghost-on && arr.anim && !root.snap-widgets ? 220ms : 0ms; easing: ease-out; }
-        // Down a vertical bar: as on a horizontal one (`wh` high), centred across the bar.
-        x: vert ? bar-y + (bar-h - wpos[i].w) / 2 : ax + root.dx(wpos[i].mv);
+        // Down a vertical bar `wpos[i].w` is its length down the bar: a column of cells (widgets/
+        // stack.rs) 4 px in from the bar's sides (widgets::COL_PAD), or a card that keeps its own
+        // view (media's cover) as wide as it says, centred across the bar.
+        property <length> cw: d.kind == "stack" ? bar-h - 8px : d.w;
+        x: vert ? bar-y + (bar-h - cw) / 2 : ax + root.dx(wpos[i].mv);
         y: vert ? ax + root.dx(wpos[i].mv) : bar-y;
-        width: wpos[i].w;
-        height: vert ? wh : bar-h;
+        width: vert ? cw : wpos[i].w;
+        height: vert ? wpos[i].w : bar-h;
         visible: wpos[i].w > 0;
         d: d;
         fg: fg;
         accent: accent;
-        icon: (vert ? wh : bar-h) - 14px; // widgets::scale
+        icon: bar-h - 14px; // widgets::scale
         top: top;
         hot: i == whot;
         button: hover-button;

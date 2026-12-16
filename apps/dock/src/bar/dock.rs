@@ -236,10 +236,9 @@ pub struct Dock {
     /// At the left or right edge.
     vert: bool,
     pos: Position,
-    /// The bar's thickness from its icons (icon + 2 * vpad): widgets are drawn this high. A bar at
-    /// the left or right edge is as thick as its widest widget, up to `thick_max`.
+    /// The bar's thickness from its icons (icon + 2 * vpad), at any edge: down a vertical bar the
+    /// widgets fit it as a column of cells (widgets/stack.rs) instead of widening it.
     base_h: f32,
-    thick_max: f32,
     /// Floating gap to the screen edge, and the window's size across the bar.
     gap: f32,
     win_h: f32,
@@ -286,9 +285,8 @@ pub struct Dock {
     glass: Glass,
     baked: Option<(RECT, Glass)>,
     glass_seq: Arc<AtomicU64>,
-    // The tray row at the right end of the main row; on a vertical bar its widest icon (with its text).
+    // The tray row at the right end of the main row (down a vertical bar: at its bottom).
     tray_w: f32,
-    tray_cross: f32,
     tray_x: f32,
     /// How far the magnifier pushed the in-row tray right of `tray_x`.
     tray_dx: f32,
@@ -384,7 +382,6 @@ impl Dock {
             vert: false,
             pos: Position::Bottom,
             base_h: 0.0,
-            thick_max: 0.0,
             gap: 0.0,
             win_h: 0.0,
             win_w: 0.0,
@@ -416,7 +413,6 @@ impl Dock {
             baked: None,
             glass_seq: Arc::new(AtomicU64::new(0)),
             tray_w: 0.0,
-            tray_cross: 0.0,
             tray_x: 0.0,
             tray_dx: 0.0,
             row_dx: 0.0,
@@ -486,10 +482,7 @@ impl Dock {
         // 10's vertical taskbar), so a slot is one bar thickness.
         self.tile = if wide > 0.0 { (self.base_h * if self.vert { 1.0 } else { wide }).round() - GAP } else { s.icon_size + 10.0 };
         self.bar_h = self.base_h;
-        // A vertical bar takes the width its widest widget needs (`relayout`), up to this.
-        self.thick_max = if self.vert { (self.base_h * 3.0).max(150.0) } else { self.base_h };
         self.ui.set_vert(self.vert);
-        self.ui.set_wh(self.base_h);
         self.ui.set_vpad(self.vpad);
         self.ui.set_slot_w(self.tile + GAP);
         self.max_scale = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
@@ -520,7 +513,7 @@ impl Dock {
         self.glass = s.glass.clone();
         let pad_y = (self.icon * (self.max_scale - 1.0)).ceil() + 6.0 + if self.vert { LABEL_ROOM_V } else { LABEL_ROOM };
         self.gap = gap;
-        self.win_h = self.thick_max + pad_y + gap;
+        self.win_h = self.bar_h + pad_y + gap;
         let (along, across) = if self.vert { (r.bottom - r.top, r.right - r.left) } else { (r.right - r.left, r.bottom - r.top) };
         self.win_w = along as f32 / k;
 
@@ -554,15 +547,10 @@ impl Dock {
         self.refresh_glass(false);
     }
 
-    /// The bar across its window for its thickness (`bar_h`): where it sits, how far its icons
-    /// stand inside it, and the strip it reserves (shell mode). Again whenever a vertical bar's
-    /// thickness changes.
+    /// The bar across its window (`bar_h` thick): where it sits and the strip it reserves (shell mode).
     fn fit_cross(&mut self) {
         let (k, gap) = (self.mon.scale, self.gap);
         self.bar_y = if self.top { gap } else { self.win_h - gap - self.bar_h };
-        // A bar thicker than its icons (a vertical one widened by a widget) centres them.
-        self.vpad = (self.bar_h - self.icon) / 2.0; // `vpad(s)` while it's as thick as its icons make it
-        self.ui.set_vpad(self.vpad);
         self.ui.set_bar_y(self.bar_y);
         self.ui.set_bar_h(self.bar_h);
         if self.shell {
@@ -689,17 +677,6 @@ impl Dock {
         let n = self.tiles.row_count();
         let k = self.mon.scale;
         let snap = |v: f32| (v * k).round() / k; // whole physical px: the glass image stays 1:1
-        // Down a vertical bar the widgets stack, each drawn as it is on a horizontal one (its text
-        // upright): the bar is as thick as the widest of them (or of the tray's icons) needs.
-        if self.vert {
-            let need = self.wl.iter().filter(|l| l.w > 0.0).map(|l| l.w + 2.0 * WPAD).fold(self.tray_cross, f32::max) + 8.0;
-            let t = snap(need.clamp(self.base_h, self.thick_max));
-            if t != self.bar_h {
-                self.bar_h = t;
-                self.fit_cross();
-            }
-        }
-        let (vert, base_h) = (self.vert, self.base_h);
         let start_split = self.start_split();
         let in_row = n - start_split as usize;
         let wl = std::mem::take(&mut self.wl);
@@ -711,9 +688,10 @@ impl Dock {
         let shown = |p: Place| ranked.iter().copied().filter(move |(_, l)| (if merge && l.place == Place::Bubble { Place::Dock } else { l.place }) == p);
         // A floating widget card has one shared grip in its padding. Its members drag by their content.
         let room = |l: &WLay| if !merge && l.place == Place::Bubble { 0.0 } else { self.grip_room };
-        // Widget boxes; an empty widget (width 0) takes no room and gets no separator.
-        // Down a vertical bar a widget's box is as tall as a horizontal bar is high, and as wide as the bar.
-        let bw = |l: &WLay| if l.w <= 0.0 { 0.0 } else if vert { base_h } else { room(l) + l.w + 2.0 * WPAD };
+        // Widget boxes; an empty widget (width 0) takes no room and gets no separator. Down a
+        // vertical bar `l.w` is its length down the bar (a column of cells: widgets/stack.rs), and
+        // nothing is arranged there (no grips).
+        let bw = |l: &WLay| if l.w > 0.0 { room(l) + l.w + 2.0 * WPAD } else { 0.0 };
         // The leading widgets belong to Start, whether it shares the apps' bubble or not.
         let before: f32 = shown(Place::BeforeStart).map(|(_, l)| bw(l) + WSEP).sum();
         self.before_w = if start_split { 0.0 } else { before };
@@ -724,11 +702,9 @@ impl Dock {
         // Before tray widget j: its content TRAY_WGAP after the icons' last button (the box's WPAD
         // reaches back over it); between two widgets their boxes overlap by their WPADs, so their
         // hover backgrounds sit GAP apart.
-        // While arranging each outline and grip needs its own hit area (never down a vertical bar).
+        // While arranging each outline and grip needs its own hit area.
         let tray_gap = |j: usize| {
-            if vert {
-                if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP }
-            } else if self.grip_room > 0.0 && (j > 0 || self.tray_w > 0.0) {
+            if self.grip_room > 0.0 && (j > 0 || self.tray_w > 0.0) {
                 TRAY_WGAP
             } else if j > 0 {
                 GAP - 2.0 * WPAD
@@ -959,8 +935,7 @@ impl Dock {
                 at += bw(l);
             }
         }
-        // A vertical bar's widget: its box's top (dock.slint centres the content across the bar).
-        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + if vert { 0.0 } else { room(l) + WPAD }, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
+        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + room(l) + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
         if !self.wpos.iter().eq(wpos.iter().cloned()) {
             self.wpos.set_vec(wpos);
         }
@@ -990,10 +965,10 @@ impl Dock {
         self.moving = true;
     }
 
-    /// The tray row's length along the bar changed (0: no tray), or its widest icon across a vertical bar.
-    pub fn set_tray_width(&mut self, (w, cross): (f32, f32)) {
-        if (w, cross) != (self.tray_w, self.tray_cross) {
-            (self.tray_w, self.tray_cross) = (w, cross);
+    /// The tray row's length along the bar changed (0: no tray).
+    pub fn set_tray_width(&mut self, w: f32) {
+        if w != self.tray_w {
+            self.tray_w = w;
             self.relayout();
         }
     }

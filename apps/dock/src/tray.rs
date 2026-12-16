@@ -269,13 +269,12 @@ pub struct Tray {
     pinned: Vec<usize>,
     row: Vec<Slot>,
     slots: Rc<VecModel<TraySlot>>,
-    /// The row's length along the bar, and on a vertical bar its widest slot (what the bar must
-    /// be wide enough for); what the docks were last told.
+    /// The row's length along the bar, and what the docks were last told.
     width: f32,
-    cross: f32,
-    sent: (f32, f32),
-    /// The bar is at the left or right edge: the row is a column, a slot per row.
-    vert: bool,
+    sent: f32,
+    /// A bar at the left or right edge: the row is a column, a slot per row this wide across the
+    /// bar (widgets::column, as the cards).
+    col: Option<f32>,
     /// Largest monitor scale: icons and the chevron are drawn for it (`set_scale`).
     /// ponytail: a mixed-DPI setup draws them scaled on the other monitors.
     scale: f32,
@@ -388,9 +387,8 @@ impl Tray {
             row: Vec::new(),
             slots: Rc::new(VecModel::default()),
             width: 0.0,
-            cross: 0.0,
-            sent: (0.0, 0.0),
-            vert: false,
+            sent: 0.0,
+            col: None,
             scale,
             chev: [chevron(false, scale), chevron(true, scale)],
             look: Look::MODERN,
@@ -447,17 +445,16 @@ impl Tray {
     }
 
     /// Width of the bar row (logical px; 0 when there is no tray): what the main row must make
-    /// room for, or the tray bubble's content width with `splitTray`.
-    /// With it, the widest slot across a vertical bar (0 on a horizontal one).
-    pub fn width(&self) -> (f32, f32) {
-        (self.width, self.cross)
+    /// room for, or the tray bubble's content width with `splitTray` (its length down a vertical bar).
+    pub fn width(&self) -> f32 {
+        self.width
     }
 
     /// The new width, once, if it changed since the last call: tell the docks (`set_tray_width`).
-    pub fn take_width(&mut self) -> Option<(f32, f32)> {
-        (self.width() != self.sent).then(|| {
-            self.sent = self.width();
-            self.sent
+    pub fn take_width(&mut self) -> Option<f32> {
+        (self.width != self.sent).then(|| {
+            self.sent = self.width;
+            self.width
         })
     }
 
@@ -504,8 +501,9 @@ impl Tray {
         let c = crate::apps::hex(&s.glass.tint).unwrap_or_else(|| crate::widgets::util::accent(s));
         self.tint = slint::Color::from_argb_u8(0xf2, c.red(), c.green(), c.blue());
         let look = Look::from(s);
-        if s.position.vertical() != self.vert {
-            self.vert = s.position.vertical();
+        let col = crate::widgets::column(s);
+        if col != self.col {
+            self.col = col;
             self.build_row();
         }
         if look == self.look && !hide_changed {
@@ -1082,19 +1080,25 @@ impl Tray {
         let at = if self.chevron_at < 0 { np } else { (self.chevron_at as usize).min(np) };
         self.row.clear();
         let mut x = 0.0;
-        let mut cross = 0f32;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
             let w = if m == np { self.look.chev_w } else { self.slot_w(&self.items[self.pinned[m]]) };
-            // Down a vertical bar each slot is a row as tall as an icon's button is wide (Windows
-            // 10's vertical taskbar stacks them so), its text beside the icon.
-            let a = if !self.vert { w } else if m == np { self.look.chev_w } else { self.look.pin_w };
+            // Down a vertical bar each slot is a row across the bar (Windows 10's vertical taskbar
+            // stacks them so), as tall as an icon's button is wide, its text under the icon
+            // (tray.slint `TrayGlyph.below`).
+            let (a, w) = match self.col {
+                None => (w, w),
+                Some(col) if m == np => (self.look.chev_w, col),
+                Some(col) => {
+                    let it = &self.items[self.pinned[m]];
+                    let below = if it.inside || it.label.is_empty() { 0.0 } else { (self.look.pin_icon * 0.7).round() + 3.0 };
+                    (self.look.pin_w + below, col)
+                }
+            };
             self.row.push(Slot { m, x, a, w });
             x += a + self.look.slot_gap;
-            cross = cross.max(w);
         }
         self.width = if self.live { x - self.look.slot_gap } else { 0.0 };
-        self.cross = if self.live && self.vert { cross } else { 0.0 };
         self.sync_slots();
     }
 

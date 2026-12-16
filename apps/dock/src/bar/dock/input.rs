@@ -115,15 +115,13 @@ impl Dock {
         })
     }
 
-    /// `make(x, y)` with (x, y) relative to widget `i`'s content box (as the widget draws it:
-    /// upright on a vertical bar too, centred across it).
+    /// `make(x, y)` with (x, y) relative to widget `i`'s content box, as the widget draws it: down
+    /// a vertical bar its column of cells (widgets/stack.rs), upright, `COL_PAD` in from the bar's sides.
     pub(super) fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
-        let shown = i.filter(|&i| i < self.wbox.len());
+        let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
         if self.vert {
-            let (bx, w) = shown.map_or((0.0, 0.0), |i| (self.wx(i).0, self.wl.get(i).map_or(0.0, |l| l.w)));
-            return Action::Widget(i, make(y - self.bar_y - (self.bar_h - w) / 2.0, x - bx));
+            return Action::Widget(i, make(y - self.bar_y - crate::widgets::COL_PAD, x - bx));
         }
-        let bx = shown.map_or(0.0, |i| self.wx(i).0 + WPAD);
         Action::Widget(i, make(x - bx, y - self.bar_y))
     }
 
