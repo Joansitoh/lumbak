@@ -16,6 +16,7 @@
 //! window made on the first note, kept while notes come, dropped after its fade; nothing runs
 //! while none shows.
 use crate::platform::{self, Layered, Msg};
+use lumbak_core::settings::Position;
 use crate::ui::OsdUi;
 use lumbak_core::media::volume::{self, Sound};
 use lumbak_core::settings::Settings;
@@ -83,14 +84,22 @@ pub fn take_posted() -> Vec<Note> {
 }
 
 /// Where it shows: the monitor (physical px), its scale and refresh rate, the bar's rect (None:
-/// hidden) and whether the bar is at the top.
+/// hidden) and the screen edge the bar is at.
 #[derive(Clone, Copy)]
 pub struct Place {
     pub mon: RECT,
     pub scale: f32,
     pub hz: u32,
     pub bar: Option<RECT>,
-    pub top: bool,
+    pub edge: Position,
+}
+
+impl Place {
+    /// Under a top bar; else at the bottom (over a bottom bar, or where one would be beside a
+    /// bar at the left or right edge, as Windows puts it).
+    fn top(&self) -> bool {
+        self.edge == Position::Top
+    }
 }
 
 /// The window's top-left for a box `w` × `h` (physical px, the shadow's margin `pad` around it):
@@ -98,11 +107,12 @@ pub struct Place {
 fn position(at: &Place, w: i32, h: i32, pad: i32, gap: i32, no_bar: i32) -> POINT {
     let m = at.mon;
     let x = (m.left + m.right) / 2 - w / 2 - pad;
-    let y = if at.top {
-        let edge = at.bar.map_or(m.top + no_bar, |b| b.bottom);
+    let bar = at.bar.filter(|_| !at.edge.vertical());
+    let y = if at.top() {
+        let edge = bar.map_or(m.top + no_bar, |b| b.bottom);
         edge + gap - pad
     } else {
-        let edge = at.bar.map_or(m.bottom - no_bar, |b| b.top);
+        let edge = bar.map_or(m.bottom - no_bar, |b| b.top);
         edge - gap - h - pad
     };
     POINT { x, y }
@@ -266,7 +276,7 @@ impl Osd {
             let a = asked.clone();
             ui.on_toggle_mute(move || a.set(Some(Ask::Mute)));
             ui.set_pad(PAD);
-            ui.set_top(at.top);
+            ui.set_top(at.top());
             let layer = Layered::new(win);
             self.open = Some(Open { ui, layer, note: n, at, until: Instant::now(), inside: false, asked, fresh: true });
         }
@@ -392,7 +402,7 @@ mod tests {
     #[test]
     fn over_the_bar_centred_on_the_monitor() {
         let mon = rect(0, 0, 1920, 1080);
-        let at = |bar: Option<RECT>, top: bool| Place { mon, scale: 1.0, hz: 60, bar, top };
+        let at = |bar: Option<RECT>, top: bool| Place { mon, scale: 1.0, hz: 60, bar, edge: if top { Position::Top } else { Position::Bottom } };
         // The box (192 × 46) 12 px over the bar's top; the window 16 px bigger all round.
         let p = position(&at(Some(rect(600, 1030, 1320, 1072)), false), 192, 46, 16, 12, 48);
         assert_eq!((p.x, p.y), (960 - 96 - 16, 1030 - 12 - 46 - 16));
@@ -405,6 +415,9 @@ mod tests {
         // A second monitor left of the primary.
         let p = position(&Place { mon: rect(-1920, 0, 0, 1080), ..at(None, false) }, 192, 46, 16, 12, 48);
         assert_eq!(p.x, -960 - 96 - 16);
+        // A bar at the left edge: at the bottom, as with no bar there.
+        let p = position(&Place { edge: Position::Left, ..at(Some(rect(0, 0, 60, 1080)), false) }, 192, 46, 16, 12, 48);
+        assert_eq!(p.y, 1080 - 48 - 12 - 46 - 16);
     }
 
     #[test]

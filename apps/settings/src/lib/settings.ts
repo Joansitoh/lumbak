@@ -13,7 +13,7 @@ export type Settings = {
   iconSize: number; // px
   magnify: boolean;
   magnifyScale: number; // 1.2 – 2
-  position: "bottom" | "top";
+  position: "bottom" | "top" | "left" | "right";
   fullWidth: boolean;
   /** Where the main bar sits (Windows' taskbar alignment). Full width / attached bar: "left" puts
    *  Start and apps at the left edge, the tray at the right ("right" is centred). Spread: next to the

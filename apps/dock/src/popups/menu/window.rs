@@ -227,6 +227,8 @@ pub struct At {
     pub hz: u32,
     /// A bottom dock: open above the pointer.
     pub up: bool,
+    /// The screen edge the dock is at: at the right one a menu opens left of the pointer.
+    pub edge: cfg::Position,
 }
 
 struct Open {
@@ -287,7 +289,10 @@ impl Menu {
         let side = if subs.is_empty() { 0.0 } else { SUB_W + SUB_GAP };
         let tall = subs.into_iter().fold(h, f32::max);
         let px = |v: f32| (v * k).round() as i32;
-        let (pos, flip) = place(p, SIZE { cx: px(w + 2.0 * PAD), cy: px(tall + 2.0 * PAD) }, px(side), at.up, at.mon);
+        let size = SIZE { cx: px(w + 2.0 * PAD), cy: px(tall + 2.0 * PAD) };
+        // Beside a bar at the right edge it hangs left of the pointer, off the bar.
+        let p = if at.edge == cfg::Position::Right { POINT { x: p.x - size.cx, ..p } } else { p };
+        let (pos, flip) = place(p, size, px(side), at.up, at.mon);
         // An upward menu hangs from the pointer: bottom of the (maybe taller) window.
         let root = [PAD + if flip { side } else { 0.0 }, PAD + if at.up { tall - h } else { 0.0 }, w, h];
         ui.set_rows(rows(&items, w, k));

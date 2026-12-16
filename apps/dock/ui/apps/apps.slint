@@ -38,6 +38,9 @@ export struct Tile {
 export component TileView inherits Rectangle {
     in property <Tile> t;
     in property <bool> top;
+    // A bar at the left or right edge: `t.x` runs down it, `bar-y` / `bar-h` across it (the
+    // window's x and width); the icon itself stays upright.
+    in property <bool> vert;
     in property <length> bar-y;
     in property <length> bar-h;
     in property <color> fg;
@@ -67,8 +70,11 @@ export component TileView inherits Rectangle {
     // centred on it, not on the whole slot.
     property <length> sh: ind-button && t.kind == 0 ? min(t.dots - 1, 2) * 2.5px : 0;
 
-    x: t.x - sh - ox;
-    y: (top ? bar-y + vpad : bar-y + bar-h - vpad - t.size) + t.dy;
+    property <length> across: (top ? bar-y + vpad : bar-y + bar-h - vpad - t.size) + t.dy;
+    x: vert ? across : t.x - sh - ox;
+    y: vert ? t.x - sh - ox : across;
+    // The bar's near edge, from this tile (what spans the bar's thickness starts there).
+    property <length> edge: bar-y - (vert ? root.x : root.y) + t.dy;
     width: t.size;
     height: t.size;
     opacity: t.a;
@@ -78,10 +84,10 @@ export component TileView inherits Rectangle {
     // their buttons' edges stack out on its right, 4 px each (two at most).
     if t.kind == 0 && !ind-flat && (ind-button || hover-button): AeroButton {
         property <length> w: max(slot-w, root.width + 12px);
-        x: (root.width - w) / 2 + sh;
-        y: bar-y + 1px - root.y + t.dy;
-        width: w;
-        height: bar-h - 3px;
+        x: vert ? edge + 1px : (root.width - w) / 2 + sh;
+        y: vert ? (root.height - w) / 2 + sh : edge + 1px;
+        width: vert ? bar-h - 3px : w;
+        height: vert ? w : bar-h - 3px;
         rest: !ind-button || t.dots == 0 ? 0 : t.active >= 0 ? 2 : 1;
         hot: hot && hover-button;
         glow: t.glow;
@@ -95,10 +101,10 @@ export component TileView inherits Rectangle {
     // that isn't open has none until hovered.
     if t.kind == 0 && ind-flat: FlatButton {
         property <length> w: max(slot-w - 2px, root.width + 8px);
-        x: (root.width - w) / 2;
-        y: bar-y - root.y + t.dy;
-        width: w;
-        height: bar-h;
+        x: vert ? edge : (root.width - w) / 2;
+        y: vert ? (root.height - w) / 2 : edge;
+        width: vert ? bar-h : w;
+        height: vert ? w : bar-h;
         rest: t.dots == 0 ? 0 : t.active >= 0 ? 2 : 1;
         hot: root.hot;
         glow: t.glow;
@@ -108,18 +114,19 @@ export component TileView inherits Rectangle {
     }
     if (t.kind == 0 || t.kind == 1) && ind-line: Rectangle {
         property <length> w: max(slot-w, root.width + 8px);
-        x: (root.width - w) / 2;
-        y: bar-y - root.y + t.dy;
-        width: w;
-        height: bar-h;
+        x: vert ? edge : (root.width - w) / 2;
+        y: vert ? (root.height - w) / 2 : edge;
+        width: vert ? bar-h : w;
+        height: vert ? w : bar-h;
         // An app asking for attention lights its whole button orange, like Windows 10's.
         background: t.kind == 0 && t.flash ? #f7630c.with-alpha(hot ? 0.85 : 0.7) : (t.kind == 1 && start-open) || t.active >= 0 ? fg.with-alpha(hot ? 0.28 : 0.2) : hot ? fg.with-alpha(0.12) : transparent;
         animate background { duration: 83ms; easing: ease-out; }
+        // Along the bar's edge at the screen's side.
         if t.dots > 0: Rectangle {
-            x: 2px;
-            y: top ? 0px : parent.height - 2px;
-            width: parent.width - 4px;
-            height: 2px;
+            x: vert ? (top ? 0px : parent.width - 2px) : 2px;
+            y: vert ? 2px : (top ? 0px : parent.height - 2px);
+            width: vert ? 2px : parent.width - 4px;
+            height: vert ? parent.height - 4px : 2px;
             background: t.active >= 0 ? accent : fg.with-alpha(0.6);
         }
     }
@@ -197,35 +204,36 @@ export component TileView inherits Rectangle {
     // Window dots at the bar's edge: the window in front gets a long, accent-coloured one.
     // Three fixed dots instead of a repeater + layout: `t` changes every animation frame, and a
     // `for` over `t.dots` would be re-run (and the layout redone) on each one.
-    property <length> dot-y: (top ? bar-y + 3px : bar-y + bar-h - 7px) - root.y;
+    // Down a vertical bar they run down its edge.
+    property <length> dot-y: (top ? bar-y + 3px : bar-y + bar-h - 7px) - (vert ? root.x : root.y);
     property <length> w0: (t.active == 0) ? 14px : 5px;
     property <length> w1: (t.active == 1) ? 14px : 5px;
     property <length> w2: (t.active == 2) ? 14px : 5px;
     animate w0, w1, w2 { duration: 200ms; }
     property <length> d0: (root.width - w0 - (t.dots > 1 ? w1 + 3px : 0) - (t.dots > 2 ? w2 + 3px : 0)) / 2;
     if t.dots > 0 && !ind-button && !ind-line && !ind-flat: Rectangle {
-        x: d0;
-        y: dot-y;
-        width: w0;
-        height: 4px;
+        x: vert ? dot-y : d0;
+        y: vert ? d0 : dot-y;
+        width: vert ? 4px : w0;
+        height: vert ? w0 : 4px;
         border-radius: 2px;
         background: (t.active == 0) ? accent : fg;
         opacity: (t.active == 0) ? 1 : 0.5;
     }
     if t.dots > 1 && !ind-button && !ind-line && !ind-flat: Rectangle {
-        x: d0 + w0 + 3px;
-        y: dot-y;
-        width: w1;
-        height: 4px;
+        x: vert ? dot-y : d0 + w0 + 3px;
+        y: vert ? d0 + w0 + 3px : dot-y;
+        width: vert ? 4px : w1;
+        height: vert ? w1 : 4px;
         border-radius: 2px;
         background: (t.active == 1) ? accent : fg;
         opacity: (t.active == 1) ? 1 : 0.5;
     }
     if t.dots > 2 && !ind-button && !ind-line && !ind-flat: Rectangle {
-        x: d0 + w0 + w1 + 6px;
-        y: dot-y;
-        width: w2;
-        height: 4px;
+        x: vert ? dot-y : d0 + w0 + w1 + 6px;
+        y: vert ? d0 + w0 + w1 + 6px : dot-y;
+        width: vert ? 4px : w2;
+        height: vert ? w2 : 4px;
         border-radius: 2px;
         background: (t.active == 2) ? accent : fg;
         opacity: (t.active == 2) ? 1 : 0.5;

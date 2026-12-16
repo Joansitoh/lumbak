@@ -495,6 +495,8 @@ impl App {
     /// Start (again: the widgets changed) or end arranging the bar, on every dock. Meanwhile
     /// nothing pops up: popovers, panels and previews close.
     fn arrange(&mut self, on: bool) {
+        // Arranging on the bar is for a horizontal bar: down a vertical one Settings arranges it.
+        let on = on && !self.settings.position.vertical();
         if !on && !self.arranging {
             return;
         }
@@ -625,7 +627,7 @@ impl App {
     fn osd_place(&self) -> Option<osd::Place> {
         let d = self.dock_at_cursor()?;
         let bar = (!d.hidden).then(|| d.tray_ctx().bar);
-        Some(osd::Place { mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, bar, top: self.settings.position == Position::Top })
+        Some(osd::Place { mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, bar, edge: d.edge() })
     }
 
     /// The dock of the pointer's monitor (else the first).
@@ -724,7 +726,7 @@ impl App {
 
 /// Where dock `d`'s menus and Start open.
 fn at_for(d: &Dock, s: &Settings) -> menu::At {
-    menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: s.position != Position::Top }
+    menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: s.position == Position::Bottom, edge: d.edge() }
 }
 
 /// Largest icon a dock can show, physical px: what to extract.

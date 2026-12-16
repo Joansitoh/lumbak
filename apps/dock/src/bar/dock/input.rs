@@ -115,9 +115,15 @@ impl Dock {
         })
     }
 
-    /// `make(x, y)` with (x, y) relative to widget `i`'s content box.
+    /// `make(x, y)` with (x, y) relative to widget `i`'s content box (as the widget draws it:
+    /// upright on a vertical bar too, centred across it).
     pub(super) fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
-        let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
+        let shown = i.filter(|&i| i < self.wbox.len());
+        if self.vert {
+            let (bx, w) = shown.map_or((0.0, 0.0), |i| (self.wx(i).0, self.wl.get(i).map_or(0.0, |l| l.w)));
+            return Action::Widget(i, make(y - self.bar_y - (self.bar_h - w) / 2.0, x - bx));
+        }
+        let bx = shown.map_or(0.0, |i| self.wx(i).0 + WPAD);
         Action::Widget(i, make(x - bx, y - self.bar_y))
     }
 
@@ -134,7 +140,9 @@ impl Dock {
             return self.arrange_msg(m);
         }
         let k = self.mon.scale;
-        let at = |x: i32, y: i32| LogicalPosition::new(x as f32 / k, y as f32 / k);
+        // Window px to the bar's axes: along it, across it (a vertical bar's window turned).
+        let vert = self.vert;
+        let at = |x: i32, y: i32| if vert { LogicalPosition::new(y as f32 / k, x as f32 / k) } else { LogicalPosition::new(x as f32 / k, y as f32 / k) };
         match m {
             // Without the magnifier only the bar is the dock (dock.slint's hit area): the name
             // label drawn above it takes the pointer, but as if it weren't there.

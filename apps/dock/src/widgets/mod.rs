@@ -39,7 +39,7 @@
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, Measure, TraySlot, WData, WidgetPop};
 use lumbak_core::bus::Event;
-use lumbak_core::settings::{self as cfg, Place, Settings, SysIcon, WidgetInstance};
+use lumbak_core::settings::{self as cfg, Place, Position, Settings, SysIcon, WidgetInstance};
 use lumbak_core::shell::sysicons::Tint;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -47,7 +47,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+use windows::Win32::Foundation::{HWND, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 
 pub use cols::Room;
@@ -168,7 +168,8 @@ pub struct Anchor {
     pub card: RECT,
     pub mon: RECT,
     pub scale: f32,
-    pub top: bool,
+    /// The screen edge the bar is at: the popover opens on the other side of the card.
+    pub edge: Position,
     pub hz: u32,
 }
 
@@ -962,18 +963,19 @@ impl Pop {
         let (a, k) = (self.a, self.a.scale);
         let size = SIZE { cx: ((pv.w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((pv.h + 2.0 * POP_PAD_Y) * k).round() as i32 };
         let edge = (POP_EDGE * k).round() as i32;
-        let work = work_area(a.mon);
-        let x = ((a.card.left + a.card.right) / 2 - size.cx / 2).clamp(work.left + edge, (work.right - size.cx - edge).max(work.left + edge));
         let gap = (self.gap * k).round() as i32;
+        let work = work_area(a.mon);
+        let mut at = crate::bar::beside(a.card, size, a.edge, gap, work, edge);
         // Over the bar's band too, as Windows' flyouts: the work area's edge (the band the bar
         // reserves) `POP_WORK_GAP` away, when that's further from the card than `gap`.
         let wgap = (self.gap.min(POP_WORK_GAP) * k).round() as i32;
-        let y = if a.top {
-            (a.card.bottom + gap).max(work.top + wgap).min(work.bottom - edge - size.cy)
-        } else {
-            (a.card.top - gap - size.cy).min(work.bottom - wgap - size.cy).max(work.top + edge)
-        };
-        self.layer.place(POINT { x, y }, size, k);
+        match a.edge {
+            Position::Top => at.y = at.y.max(work.top + wgap).min(work.bottom - edge - size.cy),
+            Position::Bottom => at.y = at.y.min(work.bottom - wgap - size.cy).max(work.top + edge),
+            Position::Left => at.x = at.x.max(work.left + wgap).min(work.right - edge - size.cx),
+            Position::Right => at.x = at.x.min(work.right - wgap - size.cx).max(work.left + edge),
+        }
+        self.layer.place(at, size, k);
     }
 }
 
@@ -987,7 +989,7 @@ const QUICK_GAP: f32 = 12.0;
 /// open panel, else the card), right of it if there's room, else left, else over it at the right
 /// edge; level with the bar's side of it, all inside the work area.
 fn quick_rect(a: &Anchor, by: RECT) -> RECT {
-    place_quick(work_area(a.mon), a.top, a.scale, by)
+    place_quick(work_area(a.mon), a.edge == Position::Top, a.scale, by)
 }
 
 /// [`quick_rect`] in work area `work`; `top`: the bar is at the top.

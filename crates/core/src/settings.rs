@@ -65,6 +65,21 @@ pub enum Position {
     #[default]
     Bottom,
     Top,
+    Left,
+    Right,
+}
+
+impl Position {
+    /// At the left or right edge: the bar runs down the screen.
+    pub fn vertical(self) -> bool {
+        matches!(self, Position::Left | Position::Right)
+    }
+
+    /// At the top or left edge: the bar sits at the low end of the axis across it, and what
+    /// grows out of it (magnified icons, labels, panels) goes the positive way.
+    pub fn near(self) -> bool {
+        matches!(self, Position::Top | Position::Left)
+    }
 }
 
 /// Before Start, after the apps, in a bubble, or next to the tray.

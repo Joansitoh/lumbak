@@ -34,7 +34,7 @@ use crate::apps::Apps;
 use crate::platform::{self, Button, Layered, Msg, resample};
 use crate::popups::menu::{self, icon};
 use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
-use lumbak_core::settings::Settings;
+use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::appsearch::{Index, Picks, fold};
 use lumbak_core::shell::startdata::{self, Node, Prog};
@@ -862,6 +862,51 @@ fn layout(kind: Kind, place: &str, tile_x: i32, bar: RECT, up: bool, mon: RECT, 
     (g, POINT { x: x.clamp(lo, hi), y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }, size)
 }
 
+/// `layout` for a bar at `edge`. Beside a bar at the left or right edge (`tile_y`: the Start
+/// tile's top, screen px) the menu opens next to it, its top on the Start tile's (Windows 10's
+/// vertical taskbar), or at the top, centre or bottom of the screen for `place` "left", "center"
+/// or "right"; full: the whole monitor but the bar's side of it.
+#[allow(clippy::too_many_arguments)]
+fn layout_at(kind: Kind, place: &str, tile_y: i32, bar: RECT, edge: Position, mon: RECT, k: f32, name_w: f32) -> (Geo, POINT, SIZE) {
+    if !edge.vertical() {
+        return layout(kind, place, tile_y, bar, edge == Position::Bottom, mon, k, name_w);
+    }
+    let px = |v: f32| (v * k).round() as i32;
+    if matches!(kind, Kind::Full | Kind::Win8) {
+        let (left, right) = match () {
+            _ if kind == Kind::Win8 => (mon.left, mon.right),
+            _ if edge == Position::Left => (bar.right, mon.right),
+            _ => (mon.left, bar.left),
+        };
+        let size = SIZE { cx: (right - left).max(1), cy: mon.bottom - mon.top };
+        let (w, h) = (size.cx as f32 / k, size.cy as f32 / k);
+        let g = if kind == Kind::Win8 { Geo::win8(w, h, name_w) } else { Geo::full(w, h, name_w) };
+        return (g, POINT { x: left, y: mon.top }, size);
+    }
+    let g = match kind {
+        Kind::Grid => Geo::GRID,
+        Kind::Tiles => Geo::TILES,
+        _ => Geo::CLASSIC,
+    };
+    let size = SIZE { cx: px(g.w + 2.0 * PAD), cy: px(g.h + g.pad_y + PAD) };
+    // As over a horizontal bar: Windows 10's flush on the bar and the screen's edge, the others
+    // 6 px off the bar and 8 px in. The box starts `pad_y` down the window, `PAD` in.
+    let (gap, inset) = if kind == Kind::Tiles { (0.0, 0.0) } else { (6.0, 8.0) };
+    let lo = mon.top + px(inset) - px(g.pad_y);
+    let hi = (mon.bottom - px(inset) - size.cy + px(PAD)).max(lo);
+    let centre = (mon.top + mon.bottom - size.cy) / 2;
+    let y = match place {
+        "left" => lo,
+        "center" => centre,
+        "right" => hi,
+        "" if kind == Kind::Grid => centre,
+        _ if kind == Kind::Tiles && tile_y - mon.top < px(64.0) => lo,
+        _ => tile_y - px(g.pad_y),
+    };
+    let x = if edge == Position::Left { bar.right + px(gap) - px(PAD) } else { bar.left - px(gap) - size.cx + px(PAD) };
+    (g, POINT { x, y: y.clamp(lo, hi) }, size)
+}
+
 /// Percent-encoded for a `search-ms:` URL.
 fn url(q: &str) -> String {
     q.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
@@ -984,10 +1029,10 @@ struct Open {
     sx_to: f32,
     max_sx: f32,
     sortable: bool,
-    /// Windows 8.1, over the bar: the dock's bar (screen px), whether it is at the bottom, and
+    /// Windows 8.1, over the bar: the dock's bar (screen px), the screen edge it is at, and
     /// whether it is brought up over Start now (`edge`).
     bar: RECT,
-    up: bool,
+    edge: Position,
     peek: bool,
 }
 
@@ -1180,7 +1225,7 @@ impl Start {
         }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
         let k = at.scale;
-        let (mut g, pos, size) = layout(kind, &s.start_position, tile_x, bar, at.up, at.mon, k, name_w);
+        let (mut g, pos, size) = layout_at(kind, &s.start_position, tile_x, bar, at.edge, at.mon, k, name_w);
         g.shut_w = if kind == Kind::Classic { shut_w } else { 0.0 };
         // Windows 8.1's power menu: under its button, which depends on the screen's width.
         if kind == Kind::Win8 {
@@ -1232,7 +1277,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, up: at.up, peek: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -1345,7 +1390,7 @@ impl Start {
                 }
                 o.picked = matches!(o.hot, Some(Hot::Row(_)));
                 if g.kind == Kind::Win8 {
-                    self.peeked = o.edge(y).or(self.peeked);
+                    self.peeked = o.edge(x, y).or(self.peeked);
                 }
             }
             Msg::Leave => {
@@ -2065,13 +2110,18 @@ impl Open {
         self.tiles.iter().position(|t| cx >= t.x && cx < t.x + t.w && y >= t.y && y < t.y + t.h).map(Hot::Tile)
     }
 
-    /// Windows 8.1 Update: the pointer at the bar's edge of the screen (window y `wy`, physical px)
-    /// brings the bar up over Start; leaving the bar's band (up into the screen) puts Start back
-    /// over it. Some(true) / Some(false) when that changes (app.rs raises the docks on true).
-    fn edge(&mut self, wy: i32) -> Option<bool> {
-        let at_edge = if self.up { wy as f32 >= self.g.h * self.scale - 2.0 } else { wy <= 1 };
-        let sy = self.layer.pos.y + wy;
-        let off_bar = if self.up { sy < self.bar.top } else { sy >= self.bar.bottom };
+    /// Windows 8.1 Update: the pointer at the bar's edge of the screen (window px `wx`, `wy`,
+    /// physical) brings the bar up over Start; leaving the bar's band (into the screen) puts Start
+    /// back over it. Some(true) / Some(false) when that changes (app.rs raises the docks on true).
+    fn edge(&mut self, wx: i32, wy: i32) -> Option<bool> {
+        let (w, h) = (self.g.w * self.scale, self.g.h * self.scale);
+        let (sx, sy) = (self.layer.pos.x + wx, self.layer.pos.y + wy);
+        let (at_edge, off_bar) = match self.edge {
+            Position::Bottom => (wy as f32 >= h - 2.0, sy < self.bar.top),
+            Position::Top => (wy <= 1, sy >= self.bar.bottom),
+            Position::Left => (wx <= 1, sx >= self.bar.right),
+            Position::Right => (wx as f32 >= w - 2.0, sx < self.bar.left),
+        };
         if !self.peek && at_edge {
             self.peek = true;
             return Some(true);
@@ -2253,6 +2303,17 @@ mod tests {
         assert_eq!(at(Kind::Full, true, bar), (0, 0, 1000, 740)); // all but the dock
         let top = RECT { left: 0, top: 10, right: 1000, bottom: 60 };
         assert_eq!(at(Kind::Full, false, top), (0, 60, 1000, 740));
+        // Beside a bar at the left edge: its box next to the bar, its top on the Start tile's.
+        let side = RECT { left: 10, top: 0, right: 60, bottom: 800 };
+        let (_, p, s) = layout_at(Kind::Classic, "", 100, side, Position::Left, mon, 1.0, 80.0);
+        assert_eq!((p.x + 14, p.y + Geo::CLASSIC.pad_y.round() as i32), (60 + 6, 100));
+        assert!(p.y + s.cy - 14 <= 800 - 8);
+        // ...at the right edge, left of it; full: the monitor but the bar's side.
+        let side = RECT { left: 940, top: 0, right: 990, bottom: 800 };
+        let (_, p, s) = layout_at(Kind::Classic, "", 100, side, Position::Right, mon, 1.0, 80.0);
+        assert_eq!(p.x + s.cx - 14, 940 - 6);
+        let (_, p, s) = layout_at(Kind::Full, "", 100, side, Position::Right, mon, 1.0, 80.0);
+        assert_eq!((p.x, p.y, s.cx, s.cy), (0, 0, 940, 800));
         assert_eq!(at(Kind::Grid, false, top), ((1000 - 788) / 2, 60 + 6 - 14, 788, 668));
         // Under a top bar, the classic picture's top clears the bar.
         let (_, y, _, _) = at(Kind::Classic, false, top);

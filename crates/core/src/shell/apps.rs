@@ -930,18 +930,35 @@ static FITTED: Mutex<Option<(isize, Instant, u32)>> = Mutex::new(None);
 /// adjusts the size the app asked for (given for the primary monitor) to the full monitor. Its
 /// other edges and the resize borders that spill past them stay as Windows put them.
 unsafe fn fit_maximized(dock: HWND, h: HWND, m: RECT, work: RECT, r: RECT) {
-    let Some((top, th)) = crate::shell::taskbar::strip(dock) else { return };
-    let b = (work.left - r.left).clamp(0, 32); // invisible resize border, as on the other edges
+    let Some((at, th)) = crate::shell::taskbar::strip(dock) else { return };
+    use crate::settings::Position;
+    // Invisible resize border, as on the other edges (measured on one away from the bar).
+    let b = if at == Position::Left { (r.bottom - work.bottom).clamp(0, 32) } else { (work.left - r.left).clamp(0, 32) };
     let mut want = r;
-    if top {
-        want.top = work.top.max(m.top + th) - b;
-        if r.top >= want.top {
-            return;
+    match at {
+        Position::Top => {
+            want.top = work.top.max(m.top + th) - b;
+            if r.top >= want.top {
+                return;
+            }
         }
-    } else {
-        want.bottom = work.bottom.min(m.bottom - th) + b;
-        if r.bottom <= want.bottom {
-            return;
+        Position::Bottom => {
+            want.bottom = work.bottom.min(m.bottom - th) + b;
+            if r.bottom <= want.bottom {
+                return;
+            }
+        }
+        Position::Left => {
+            want.left = work.left.max(m.left + th) - b;
+            if r.left >= want.left {
+                return;
+            }
+        }
+        Position::Right => {
+            want.right = work.right.min(m.right - th) + b;
+            if r.right <= want.right {
+                return;
+            }
         }
     }
     let mut last = FITTED.lock().unwrap();

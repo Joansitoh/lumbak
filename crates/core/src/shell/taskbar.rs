@@ -7,7 +7,7 @@ use std::{fs, path::PathBuf, sync::Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 use windows::Win32::UI::Shell::{
-    ABE_BOTTOM, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
+    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
     ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::w;
+use crate::settings::Position;
 
 /// True while we own the taskbar. Guards hide/show against the watcher thread.
 static HIDDEN: Mutex<bool> = Mutex::new(false);
@@ -137,14 +138,14 @@ unsafe extern "system" fn on_show(
 pub const APPBAR_MSG: u32 = WM_USER + 1;
 
 /// Docks registered as AppBars (one per monitor), by HWND, with their current strip.
-static BARS: Mutex<BTreeMap<isize, (bool, i32)>> = Mutex::new(BTreeMap::new());
+static BARS: Mutex<BTreeMap<isize, (Position, i32)>> = Mutex::new(BTreeMap::new());
 
-/// Per dock: its monitor, the work-area edge its strip needs (y px), whether the strip is at the
-/// top, and when lumbak last set that monitor's work area itself and how many times in a row
-/// (`keep_work_areas`).
+/// Per dock: its monitor, the work-area edge its strip needs (x px at the left or right, y px at
+/// the top or bottom), which edge of the screen the strip is at, and when lumbak last set that
+/// monitor's work area itself and how many times in a row (`keep_work_areas`).
 struct Work {
     monitor: RECT,
-    top: bool,
+    at: Position,
     edge: i32,
     forced: Option<Instant>,
     tries: u32,
@@ -166,11 +167,7 @@ pub fn keep_work_areas() {
                 continue; // the monitor changed: the dock is being rebuilt
             }
             let mut rc = mi.rcWork;
-            if w.top && rc.top < w.edge {
-                rc.top = w.edge;
-            } else if !w.top && rc.bottom > w.edge {
-                rc.bottom = w.edge;
-            } else {
+            if !shrink(&mut rc, w.at, w.edge) {
                 continue;
             }
             let last = w.forced.map(|t| t.elapsed());
@@ -204,40 +201,64 @@ fn give_back_work_area(dock: isize) {
             return;
         }
         let mut rc = mi.rcWork;
-        if w.top && rc.top == w.edge {
-            rc.top = mi.rcMonitor.top;
-        } else if !w.top && rc.bottom == w.edge {
-            rc.bottom = mi.rcMonitor.bottom;
-        } else {
-            return;
+        let m = mi.rcMonitor;
+        match w.at {
+            Position::Top if rc.top == w.edge => rc.top = m.top,
+            Position::Bottom if rc.bottom == w.edge => rc.bottom = m.bottom,
+            Position::Left if rc.left == w.edge => rc.left = m.left,
+            Position::Right if rc.right == w.edge => rc.right = m.right,
+            _ => return,
         }
         _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut rc).cast()), SPIF_SENDCHANGE);
     }
 }
 
-fn dock_bar(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) -> APPBARDATA {
+/// Work area `rc` without the strip that ends at `edge` on side `at` (true if it changed).
+fn shrink(rc: &mut RECT, at: Position, edge: i32) -> bool {
+    match at {
+        Position::Top if rc.top < edge => rc.top = edge,
+        Position::Bottom if rc.bottom > edge => rc.bottom = edge,
+        Position::Left if rc.left < edge => rc.left = edge,
+        Position::Right if rc.right > edge => rc.right = edge,
+        _ => return false,
+    }
+    true
+}
+
+/// The strip `thickness` px deep along side `at` of `r`.
+fn strip_of(r: RECT, at: Position, thickness: i32) -> RECT {
+    match at {
+        Position::Top => RECT { bottom: r.top + thickness, ..r },
+        Position::Bottom => RECT { top: r.bottom - thickness, ..r },
+        Position::Left => RECT { right: r.left + thickness, ..r },
+        Position::Right => RECT { left: r.right - thickness, ..r },
+    }
+}
+
+fn dock_bar(dock: HWND, monitor: RECT, at: Position, thickness: i32) -> APPBARDATA {
     APPBARDATA {
         cbSize: size_of::<APPBARDATA>() as u32,
         hWnd: dock,
         uCallbackMessage: APPBAR_MSG,
-        uEdge: if at_top { ABE_TOP } else { ABE_BOTTOM },
-        rc: if at_top {
-            RECT { bottom: monitor.top + thickness, ..monitor }
-        } else {
-            RECT { top: monitor.bottom - thickness, ..monitor }
+        uEdge: match at {
+            Position::Top => ABE_TOP,
+            Position::Bottom => ABE_BOTTOM,
+            Position::Left => ABE_LEFT,
+            Position::Right => ABE_RIGHT,
         },
+        rc: strip_of(monitor, at, thickness),
         ..Default::default()
     }
 }
 
-/// Register the dock as an AppBar on the top or bottom edge so maximized windows stop at it,
-/// like they do with the real taskbar. `thickness` = reserved strip height in px.
-pub fn reserve(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) {
+/// Register the dock as an AppBar on edge `at` of its monitor so maximized windows stop at it,
+/// like they do with the real taskbar. `thickness` = how deep the reserved strip is, in px.
+pub fn reserve(dock: HWND, monitor: RECT, at: Position, thickness: i32) {
     let mut bars = BARS.lock().unwrap();
-    let last = bars.insert(dock.0 as isize, (at_top, thickness));
+    let last = bars.insert(dock.0 as isize, (at, thickness));
     let first = last.is_none();
-    let changed = last != Some((at_top, thickness));
-    let mut data = dock_bar(dock, monitor, at_top, thickness);
+    let changed = last != Some((at, thickness));
+    let mut data = dock_bar(dock, monitor, at, thickness);
     crate::shell::tray::bypass(|| unsafe {
         // Explorer ignores a SETPOS that changes an appbar's size or edge: re-register it.
         if !first && changed {
@@ -247,24 +268,25 @@ pub fn reserve(dock: HWND, monitor: RECT, at_top: bool, thickness: i32) {
             SHAppBarMessage(ABM_NEW, &mut data);
         }
         SHAppBarMessage(ABM_QUERYPOS, &mut data);
-        if at_top {
-            data.rc.bottom = data.rc.top + thickness;
-        } else {
-            data.rc.top = data.rc.bottom - thickness;
-        }
+        data.rc = strip_of(data.rc, at, thickness);
         SHAppBarMessage(ABM_SETPOS, &mut data);
     });
     drop(bars);
-    let edge = if at_top { monitor.top + thickness } else { monitor.bottom - thickness };
+    let edge = match at {
+        Position::Top => monitor.top + thickness,
+        Position::Bottom => monitor.bottom - thickness,
+        Position::Left => monitor.left + thickness,
+        Position::Right => monitor.right - thickness,
+    };
     if let Ok(mut work) = WORK.lock() {
         let (forced, tries) = work.get(&(dock.0 as isize)).map_or((None, 0), |w| (w.forced, w.tries));
-        work.insert(dock.0 as isize, Work { monitor, top: at_top, edge, forced, tries });
+        work.insert(dock.0 as isize, Work { monitor, at, edge, forced, tries });
     }
     keep_work_areas();
 }
 
-/// The strip a dock reserved: (at the top, thickness px), or None when it reserves none.
-pub fn strip(dock: HWND) -> Option<(bool, i32)> {
+/// The strip a dock reserved: (its edge, thickness px), or None when it reserves none.
+pub fn strip(dock: HWND) -> Option<(Position, i32)> {
     BARS.lock().ok()?.get(&(dock.0 as isize)).copied()
 }
 

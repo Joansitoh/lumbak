@@ -478,9 +478,11 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let win7 = s.notify_banner_style == "win7";
     // Windows 8.1's toast: always the top right (the corner setting doesn't apply), flat.
     let win8 = s.notify_banner_style == "win8";
-    let bar_top = s.position == lumbak_core::settings::Position::Top;
+    use lumbak_core::settings::Position;
+    let bar_top = s.position == Position::Top;
     let bottom = if win7 { !bar_top } else if win8 { false } else { !s.notify_corner.starts_with("top") };
-    let left = !win7 && !win8 && s.notify_corner.ends_with("left");
+    // Windows 7's balloon comes out of the tray: at the left beside a bar at the left edge.
+    let left = (!win7 && !win8 && s.notify_corner.ends_with("left")) || (win7 && s.position == Position::Left);
     if win7 {
         ui.global::<crate::ui::Panel>().set_radius(4.0);
     }
@@ -517,9 +519,18 @@ fn open(d: &Dock, s: &Settings) -> Win {
     let px = |v: f32| (v * k).round() as i32;
     let (mon, bar) = (d.mon.rect, d.tray_ctx().bar);
     // The room between the screen's edges and the bar.
-    let (top, bot) = if bar_top { (bar.bottom, mon.bottom) } else { (mon.top, bar.top) };
+    let (top, bot) = match s.position {
+        Position::Top => (bar.bottom, mon.bottom),
+        Position::Bottom => (mon.top, bar.top),
+        _ => (mon.top, mon.bottom),
+    };
+    let (lft, rgt) = match s.position {
+        Position::Left => (bar.right, mon.right),
+        Position::Right => (mon.left, bar.left),
+        _ => (mon.left, mon.right),
+    };
     let size = SIZE { cx: px(wide + 2.0 * pad), cy: px(H).min(bot - top) };
-    let x = if left { mon.left + px(margin - pad) } else { mon.right - px(margin - pad) - size.cx };
+    let x = if left { lft + px(margin - pad) } else { rgt - px(margin - pad) - size.cx };
     let y = if bottom { bot - px(margin - pad) - size.cy } else { top + px(margin - pad) };
     let mut layer = Layered::new(win);
     layer.place(POINT { x, y }, size, k);

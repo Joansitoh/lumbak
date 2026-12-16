@@ -28,6 +28,9 @@ use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 pub const EDGE_GAP: f32 = 10.0;
 /// Room above the magnified icons for the hovered app's label.
 const LABEL_ROOM: f32 = 34.0;
+/// On a bar at the left or right edge the label stands beside the icon: room for one this wide
+/// (dock.slint elides a longer name) and its gap.
+const LABEL_ROOM_V: f32 = 8.0 + 200.0 + 4.0;
 /// Bar padding and space between tiles.
 const PAD: f32 = 14.0;
 const GAP: f32 = 4.0;
@@ -164,11 +167,35 @@ pub enum TrayWhat {
 pub struct TrayCtx {
     pub mon: RECT,
     pub scale: f32,
-    pub top: bool,
+    /// The screen edge the bar is at.
+    pub edge: Position,
     /// The bar at rest.
     pub bar: RECT,
-    /// Screen x of the row's left edge.
+    /// Where the row starts along the bar: screen x of its left end (screen y of its top on a
+    /// bar at the left or right edge).
     pub left: i32,
+}
+
+impl TrayCtx {
+    /// How far along the bar screen point `p` is from the row's start (logical px).
+    pub fn along(&self, p: POINT) -> f32 {
+        (if self.edge.vertical() { p.y } else { p.x } - self.left) as f32 / self.scale
+    }
+
+    /// A row slot on screen: `x`..`x + w` along the row (logical px), `TRAY_H` across, centred on the bar.
+    pub fn slot(&self, x: f32, w: f32) -> RECT {
+        let (k, l) = (self.scale, self.left as f32);
+        let (a0, a1) = ((l + x * k).round() as i32, (l + (x + w) * k).round() as i32);
+        let (b0, b1) = if self.edge.vertical() { (self.bar.left, self.bar.right) } else { (self.bar.top, self.bar.bottom) };
+        let c = (b0 + b1) as f32 / 2.0;
+        let (c0, c1) = ((c - TRAY_H / 2.0 * k).round() as i32, (c + TRAY_H / 2.0 * k).round() as i32);
+        if self.edge.vertical() { RECT { left: c0, top: a0, right: c1, bottom: a1 } } else { RECT { left: a0, top: c0, right: a1, bottom: c1 } }
+    }
+
+    /// The screen point a slot's (or the row's) far end reaches, `x` logical px along the row.
+    pub fn at(&self, x: f32) -> i32 {
+        self.left + (x * self.scale).round() as i32
+    }
 }
 
 pub struct Dock {
@@ -194,16 +221,29 @@ pub struct Dock {
     moving: bool,
     shell: bool,
     lift: f32,
-    /// What the appbar was last reserved with: (top, thickness px).
-    reserved: Option<(bool, i32)>,
+    /// What the appbar was last reserved with: (edge, thickness px).
+    reserved: Option<(Position, i32)>,
     /// Shell mode: the strip it reserves, window y from..to (logical px). It all counts as the
     /// dock, empty or not: clicks there must not fall through to the desktop.
     strip: (f32, f32),
-    // Geometry, logical px.
+    // Geometry, logical px, in the bar's own axes: x along it, y across it (on a bar at the left
+    // or right edge x is the window's y and y its x; `vert`, and `screen` turns them back).
     icon: f32,
     tile: f32,
     max_scale: f32,
+    /// The bar sits at the low end of the axis across it (the top or left edge).
     top: bool,
+    /// At the left or right edge.
+    vert: bool,
+    pos: Position,
+    /// The bar's thickness from its icons (icon + 2 * vpad): widgets are drawn this high. A bar at
+    /// the left or right edge is as thick as its widest widget, up to `thick_max`.
+    base_h: f32,
+    thick_max: f32,
+    /// Floating gap to the screen edge, and the window's size across the bar.
+    gap: f32,
+    win_h: f32,
+    /// Along the bar: the monitor's width (its height on a vertical bar).
     win_w: f32,
     bar_x: f32,
     bar_w: f32,
@@ -246,8 +286,9 @@ pub struct Dock {
     glass: Glass,
     baked: Option<(RECT, Glass)>,
     glass_seq: Arc<AtomicU64>,
-    // The tray row at the right end of the main row.
+    // The tray row at the right end of the main row; on a vertical bar its widest icon (with its text).
     tray_w: f32,
+    tray_cross: f32,
     tray_x: f32,
     /// How far the magnifier pushed the in-row tray right of `tray_x`.
     tray_dx: f32,
@@ -340,6 +381,12 @@ impl Dock {
             tile: 0.0,
             max_scale: 1.0,
             top: false,
+            vert: false,
+            pos: Position::Bottom,
+            base_h: 0.0,
+            thick_max: 0.0,
+            gap: 0.0,
+            win_h: 0.0,
             win_w: 0.0,
             bar_x: 0.0,
             bar_w: 0.0,
@@ -369,6 +416,7 @@ impl Dock {
             baked: None,
             glass_seq: Arc::new(AtomicU64::new(0)),
             tray_w: 0.0,
+            tray_cross: 0.0,
             tray_x: 0.0,
             tray_dx: 0.0,
             row_dx: 0.0,
@@ -429,9 +477,19 @@ impl Dock {
         // Windows 10's (`indicator` "line"): 1.2 times (48 in its 40 px bar), a flat button with a line under it.
         // Windows 8.1's (`indicator` "flat"): 1.55 times (62 in its 40 px bar), a flat tinted box 2 px narrower.
         let wide = slot_factor(&s.indicator);
+        self.pos = s.position;
+        self.vert = s.position.vertical();
+        self.top = s.position.near();
         self.vpad = vpad(s);
-        self.tile = if wide > 0.0 { ((s.icon_size + 2.0 * self.vpad) * wide).round() - GAP } else { s.icon_size + 10.0 };
-        self.bar_h = s.icon_size + 2.0 * self.vpad;
+        self.base_h = s.icon_size + 2.0 * self.vpad;
+        // Down a vertical bar Windows' buttons are as tall as the bar is thick across them (Windows
+        // 10's vertical taskbar), so a slot is one bar thickness.
+        self.tile = if wide > 0.0 { (self.base_h * if self.vert { 1.0 } else { wide }).round() - GAP } else { s.icon_size + 10.0 };
+        self.bar_h = self.base_h;
+        // A vertical bar takes the width its widest widget needs (`relayout`), up to this.
+        self.thick_max = if self.vert { (self.base_h * 3.0).max(150.0) } else { self.base_h };
+        self.ui.set_vert(self.vert);
+        self.ui.set_wh(self.base_h);
         self.ui.set_vpad(self.vpad);
         self.ui.set_slot_w(self.tile + GAP);
         self.max_scale = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
@@ -448,7 +506,6 @@ impl Dock {
         self.sd_w = sd_width(s);
         self.pad = if !s.floating && s.indicator != "dots" { 0.0 } else { PAD };
         self.ui.set_sd_w(self.sd_w);
-        self.top = s.position == Position::Top;
         // Not floating: one bar (no splits), edge to edge (`relayout`), flush with the edge, square.
         self.floating = s.floating;
         let gap = if s.floating { EDGE_GAP } else { 0.0 };
@@ -461,30 +518,25 @@ impl Dock {
         self.saved_order = s.bubble_order.clone();
         self.split = (s.split_start && bubbles, s.split_tray && bubbles);
         self.glass = s.glass.clone();
-        let pad_y = (self.icon * (self.max_scale - 1.0)).ceil() + 6.0 + LABEL_ROOM;
-        let win_h_l = self.bar_h + pad_y + gap;
-        self.win_w = (r.right - r.left) as f32 / k;
-        self.bar_y = if self.top { gap } else { win_h_l - gap - self.bar_h };
+        let pad_y = (self.icon * (self.max_scale - 1.0)).ceil() + 6.0 + if self.vert { LABEL_ROOM_V } else { LABEL_ROOM };
+        self.gap = gap;
+        self.win_h = self.thick_max + pad_y + gap;
+        let (along, across) = if self.vert { (r.bottom - r.top, r.right - r.left) } else { (r.right - r.left, r.bottom - r.top) };
+        self.win_w = along as f32 / k;
 
-        // The window spans the monitor's width (the bar grows and shrinks inside it, animated,
-        // without resizing the window) and reaches the screen edge.
-        let size = SIZE { cx: r.right - r.left, cy: (win_h_l * k).round() as i32 };
+        // The window spans the monitor's width (its height on a vertical bar: the bar grows and
+        // shrinks inside it, animated, without resizing the window) and reaches the screen edge.
+        let deep = ((self.win_h * k).round() as i32).min(across);
         let lift = (self.lift * k).round() as i32;
-        let pos = POINT { x: r.left, y: if self.top { r.top + lift } else { r.bottom - size.cy - lift } };
+        let (pos, size) = match self.pos {
+            Position::Bottom => (POINT { x: r.left, y: r.bottom - deep - lift }, SIZE { cx: along, cy: deep }),
+            Position::Top => (POINT { x: r.left, y: r.top + lift }, SIZE { cx: along, cy: deep }),
+            Position::Left => (POINT { x: r.left + lift, y: r.top }, SIZE { cx: deep, cy: along }),
+            Position::Right => (POINT { x: r.right - deep - lift, y: r.top }, SIZE { cx: deep, cy: along }),
+        };
         self.layer.place(pos, size, k);
         self.win_rect = RECT { left: pos.x, top: pos.y, right: pos.x + size.cx, bottom: pos.y + size.cy };
-
-        if self.shell {
-            let th = self.bar_h + 2.0 * gap;
-            self.strip = if self.top { (0.0, th) } else { (win_h_l - th, win_h_l) };
-            self.ui.set_strip_y(self.strip.0);
-            self.ui.set_strip_h(th);
-            let want = (self.top, (th * k).round() as i32);
-            if self.reserved != Some(want) {
-                taskbar::reserve(self.hwnd(), r, want.0, want.1);
-                self.reserved = Some(want);
-            }
-        }
+        self.fit_cross();
         let ui = &self.ui;
         let (tint, rim) = crate::bar::glass::colors(&s.glass);
         if ui.get_glass_image().size().width == 0 {
@@ -497,11 +549,51 @@ impl Dock {
         ui.set_fg(if crate::bar::glass::is_light(&s.glass) { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
         ui.set_radius(if s.floating { s.radius } else { 0.0 });
         ui.set_top(self.top);
-        ui.set_bar_y(self.bar_y);
-        ui.set_bar_h(self.bar_h);
         ui.set_icon_size(self.icon);
         self.relayout();
         self.refresh_glass(false);
+    }
+
+    /// The bar across its window for its thickness (`bar_h`): where it sits, how far its icons
+    /// stand inside it, and the strip it reserves (shell mode). Again whenever a vertical bar's
+    /// thickness changes.
+    fn fit_cross(&mut self) {
+        let (k, gap) = (self.mon.scale, self.gap);
+        self.bar_y = if self.top { gap } else { self.win_h - gap - self.bar_h };
+        // A bar thicker than its icons (a vertical one widened by a widget) centres them.
+        self.vpad = (self.bar_h - self.icon) / 2.0; // `vpad(s)` while it's as thick as its icons make it
+        self.ui.set_vpad(self.vpad);
+        self.ui.set_bar_y(self.bar_y);
+        self.ui.set_bar_h(self.bar_h);
+        if self.shell {
+            let th = self.bar_h + 2.0 * gap;
+            self.strip = if self.top { (0.0, th) } else { (self.win_h - th, self.win_h) };
+            self.ui.set_strip_y(self.strip.0);
+            self.ui.set_strip_h(th);
+            let want = (self.pos, (th * k).round() as i32);
+            if self.reserved != Some(want) {
+                taskbar::reserve(self.hwnd(), self.mon.rect, want.0, want.1);
+                self.reserved = Some(want);
+            }
+        }
+    }
+
+    /// Bar-axes point (logical px: `x` along the bar, `y` across it) on screen (physical px).
+    fn screen(&self, x: f32, y: f32) -> POINT {
+        let (k, p) = (self.mon.scale, self.layer.pos);
+        let (wx, wy) = if self.vert { (y, x) } else { (x, y) };
+        POINT { x: p.x + (wx * k).round() as i32, y: p.y + (wy * k).round() as i32 }
+    }
+
+    /// Bar-axes box (`x0`..`x1` along, `y0`..`y1` across) on screen.
+    fn screen_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> RECT {
+        let (a, b) = (self.screen(x0, y0), self.screen(x1, y1));
+        RECT { left: a.x, top: a.y, right: b.x, bottom: b.y }
+    }
+
+    /// The screen edge this dock's bar is at.
+    pub fn edge(&self) -> Position {
+        self.pos
     }
 
     /// Bake the glass image for this window unless it is already baked for this glass and size
@@ -531,9 +623,9 @@ impl Dock {
 
     /// Explorer restarted: its appbar list is gone, register again.
     pub fn reserve_again(&mut self) {
-        if let Some((top, px)) = self.reserved {
+        if let Some((at, px)) = self.reserved {
             taskbar::unreserve(self.hwnd());
-            taskbar::reserve(self.hwnd(), self.mon.rect, top, px);
+            taskbar::reserve(self.hwnd(), self.mon.rect, at, px);
         }
     }
 
@@ -597,6 +689,17 @@ impl Dock {
         let n = self.tiles.row_count();
         let k = self.mon.scale;
         let snap = |v: f32| (v * k).round() / k; // whole physical px: the glass image stays 1:1
+        // Down a vertical bar the widgets stack, each drawn as it is on a horizontal one (its text
+        // upright): the bar is as thick as the widest of them (or of the tray's icons) needs.
+        if self.vert {
+            let need = self.wl.iter().filter(|l| l.w > 0.0).map(|l| l.w + 2.0 * WPAD).fold(self.tray_cross, f32::max) + 8.0;
+            let t = snap(need.clamp(self.base_h, self.thick_max));
+            if t != self.bar_h {
+                self.bar_h = t;
+                self.fit_cross();
+            }
+        }
+        let (vert, base_h) = (self.vert, self.base_h);
         let start_split = self.start_split();
         let in_row = n - start_split as usize;
         let wl = std::mem::take(&mut self.wl);
@@ -609,7 +712,8 @@ impl Dock {
         // A floating widget card has one shared grip in its padding. Its members drag by their content.
         let room = |l: &WLay| if !merge && l.place == Place::Bubble { 0.0 } else { self.grip_room };
         // Widget boxes; an empty widget (width 0) takes no room and gets no separator.
-        let bw = |l: &WLay| if l.w > 0.0 { room(l) + l.w + 2.0 * WPAD } else { 0.0 };
+        // Down a vertical bar a widget's box is as tall as a horizontal bar is high, and as wide as the bar.
+        let bw = |l: &WLay| if l.w <= 0.0 { 0.0 } else if vert { base_h } else { room(l) + l.w + 2.0 * WPAD };
         // The leading widgets belong to Start, whether it shares the apps' bubble or not.
         let before: f32 = shown(Place::BeforeStart).map(|(_, l)| bw(l) + WSEP).sum();
         self.before_w = if start_split { 0.0 } else { before };
@@ -620,9 +724,11 @@ impl Dock {
         // Before tray widget j: its content TRAY_WGAP after the icons' last button (the box's WPAD
         // reaches back over it); between two widgets their boxes overlap by their WPADs, so their
         // hover backgrounds sit GAP apart.
-        // While arranging each outline and grip needs its own hit area.
+        // While arranging each outline and grip needs its own hit area (never down a vertical bar).
         let tray_gap = |j: usize| {
-            if self.grip_room > 0.0 && (j > 0 || self.tray_w > 0.0) {
+            if vert {
+                if j == 0 && self.tray_w == 0.0 { 0.0 } else { GAP }
+            } else if self.grip_room > 0.0 && (j > 0 || self.tray_w > 0.0) {
                 TRAY_WGAP
             } else if j > 0 {
                 GAP - 2.0 * WPAD
@@ -853,7 +959,8 @@ impl Dock {
                 at += bw(l);
             }
         }
-        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + room(l) + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
+        // A vertical bar's widget: its box's top (dock.slint centres the content across the bar).
+        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + if vert { 0.0 } else { room(l) + WPAD }, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
         if !self.wpos.iter().eq(wpos.iter().cloned()) {
             self.wpos.set_vec(wpos);
         }
@@ -883,10 +990,10 @@ impl Dock {
         self.moving = true;
     }
 
-    /// The tray row's width changed (0: no tray).
-    pub fn set_tray_width(&mut self, w: f32) {
-        if w != self.tray_w {
-            self.tray_w = w;
+    /// The tray row's length along the bar changed (0: no tray), or its widest icon across a vertical bar.
+    pub fn set_tray_width(&mut self, (w, cross): (f32, f32)) {
+        if (w, cross) != (self.tray_w, self.tray_cross) {
+            (self.tray_w, self.tray_cross) = (w, cross);
             self.relayout();
         }
     }
@@ -896,14 +1003,16 @@ impl Dock {
     }
 
     pub fn tray_ctx(&self) -> TrayCtx {
-        let k = self.mon.scale;
-        let p = self.layer.pos;
-        let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
         // The bubble the tray lives in: its own with splitTray (clicks there are not "outside").
         let (bx, bw) = self.placed.iter().find(|p| p.seg == Seg::Tray && self.tray_split).map_or((self.bar_x, self.bar_w), |p| (p.x, p.w));
-        let (l, t) = at(bx, self.bar_y);
-        let (r, b) = at(bx + bw, self.bar_y + self.bar_h);
-        TrayCtx { mon: self.mon.rect, scale: k, top: self.top, bar: RECT { left: l, top: t, right: r, bottom: b }, left: at(self.tray_x + self.tray_dx, 0.0).0 }
+        let start = self.screen(self.tray_x + self.tray_dx, 0.0);
+        TrayCtx {
+            mon: self.mon.rect,
+            scale: self.mon.scale,
+            edge: self.pos,
+            bar: self.screen_rect(bx, self.bar_y, bx + bw, self.bar_y + self.bar_h),
+            left: if self.vert { start.y } else { start.x },
+        }
     }
 
     /// The Start menu is open (its button stays lit in the Windows 10 look).
@@ -911,10 +1020,12 @@ impl Dock {
         self.ui.set_start_open(on);
     }
 
-    /// Screen x of the Start tile's left edge (at rest, not magnified).
+    /// Screen x of the Start tile's left edge (at rest, not magnified); its top's screen y on a
+    /// vertical bar.
     pub fn start_x(&self) -> i32 {
         let c = self.centers.first().copied().unwrap_or(0.0);
-        (self.layer.pos.x as f32 + (self.row_cx + c - self.icon / 2.0) * self.mon.scale).round() as i32
+        let p = self.screen(self.row_cx + c - self.icon / 2.0, 0.0);
+        if self.vert { p.y } else { p.x }
     }
 
     /// One animation frame. `sweep`: synthetic pointer (-1..1 across the row) for measuring.
@@ -1091,8 +1202,7 @@ impl Dock {
         let t = self.tiles.row_data(i + 1)?;
         let reach = self.vpad + t.size + lift; // apps.slint: icons stand `vpad` inside the bar
         let y = if self.top { self.bar_y + reach } else { self.bar_y + self.bar_h - reach };
-        let (k, p) = (self.mon.scale, self.layer.pos);
-        Some(POINT { x: p.x + ((t.x + t.size / 2.0) * k).round() as i32, y: p.y + (y * k).round() as i32 })
+        Some(self.screen(t.x + t.size / 2.0, y))
     }
 
     /// Which side of the main bubble bubble `s` is on (-1 / 1; 0: the main one or gone).
@@ -1126,17 +1236,12 @@ impl Dock {
     /// Where widget `i`'s card is on screen, for its popover.
     pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
         let (x, w) = Some(i).filter(|&i| i < self.wbox.len()).map(|i| self.wx(i)).filter(|b| b.1 > 0.0)?;
-        let k = self.mon.scale;
-        let p = self.layer.pos;
-        let at = |x: f32, y: f32| ((p.x as f32 + x * k).round() as i32, (p.y as f32 + y * k).round() as i32);
-        let (l, t) = at(x, self.bar_y);
-        let (r, b) = at(x + w, self.bar_y + self.bar_h);
-        Some(Anchor { card: RECT { left: l, top: t, right: r, bottom: b }, mon: self.mon.rect, scale: k, top: self.top, hz: self.mon.hz })
+        Some(self.anchor_at(self.screen_rect(x, self.bar_y, x + w, self.bar_y + self.bar_h)))
     }
 
     /// A popover anchor on this dock over `card` (screen px): a tray icon's (widgets.rs `HOSTED`).
     pub fn anchor_at(&self, card: RECT) -> Anchor {
-        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, top: self.top, hz: self.mon.hz }
+        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, edge: self.pos, hz: self.mon.hz }
     }
 
 }

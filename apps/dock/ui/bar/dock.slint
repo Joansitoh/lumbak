@@ -1,5 +1,8 @@
 // One dock (one per monitor). All lengths are logical px; Rust (dock.rs) computes the geometry
 // and the magnified tiles every animation frame, this file only draws them.
+// Rust's geometry is in the bar's own axes: "x" along the bar, "y" across it. On a bar at the
+// left or right edge (`vert`) the window is turned: along is the window's y, across its x, and
+// every element here swaps them. What has a face (icons, texts, widgets) is drawn upright.
 // On top of the bar: Start, active-app marks and labels, the tray row (at tray-x) and the widget
 // cards (ui/widgets/: WidgetView by kind, at `wpos`). The glass (glass.rs) is one image of the wallpaper behind the
 // whole window; every bubble shows the part behind itself.
@@ -36,7 +39,11 @@ export component DockUi inherits Window {
     // views here (valid while that bubble exists).
     in property <length> start-x;
     in property <length> tray-x;
-    in property <bool> top; // dock on the top edge: icons grow downwards
+    in property <bool> top; // dock on the top (or left) edge: icons grow downwards (rightwards)
+    in property <bool> vert; // dock on the left or right edge: the bar runs down the window
+    in property <length> wh: 48px; // a widget's height (on a vertical bar bar-h is its thickness, widened for them)
+    // The window's size across the bar.
+    property <length> cross: vert ? root.width : root.height;
     in property <length> radius: 22px;
     in property <color> tint: #20263a99; // fill until glass-image arrives
     in property <color> rim: #ffffff38; // the 1px inner edge (glass `edge`)
@@ -122,28 +129,32 @@ export component DockUi inherits Window {
     in property <length> strip-y;
     in property <length> strip-h: 0px;
     Rectangle {
-        y: strip-y;
-        height: strip-h;
+        x: vert ? strip-y : 0px;
+        y: vert ? 0px : strip-y;
+        width: vert ? strip-h : root.width;
+        height: vert ? root.height : strip-h;
         background: #00000001;
     }
     // Alpha-1 hit area: layered windows are click-through where alpha is 0.
+    // Without the magnifier nothing rises out of the bar: the hover ends at its edge (input.rs
+    // `off_bar`) and the label above stays outside; with it, 10 px of approach.
+    property <length> hit-c: top ? 0 : (hover && magnify ? 0 : bar-y - (magnify ? 10px : 0px));
+    property <length> hit-d: top ? (hover && magnify ? cross : bar-y + bar-h + (magnify ? 10px : 0px)) : cross - hit-c;
     Rectangle {
-        x: hit-x - 40px;
-        width: hit-w + 80px;
-        // Without the magnifier nothing rises out of the bar: the hover ends at its edge (input.rs
-        // `off_bar`) and the label above stays outside; with it, 10 px of approach.
-        y: top ? 0 : (hover && magnify ? 0 : bar-y - (magnify ? 10px : 0px));
-        height: top ? (hover && magnify ? root.height : bar-y + bar-h + (magnify ? 10px : 0px)) : root.height - self.y;
+        x: vert ? hit-c : hit-x - 40px;
+        y: vert ? hit-x - 40px : hit-c;
+        width: vert ? hit-d : hit-w + 80px;
+        height: vert ? hit-w + 80px : hit-d;
         background: #00000001;
     }
     // Neon: each bubble's glow, drawn under it (its opaque glass covers the inside). The window
     // has room around the bar for it: the label strip above, the floating gap below.
     for b in bubbles: Rectangle {
         visible: neon > 0;
-        x: b.x - b.gl;
-        y: top ? bar-y : bar-y - b.gv;
-        width: b.w + b.gl + b.gr;
-        height: bar-h + b.gv;
+        x: vert ? (top ? bar-y : bar-y - b.gv) : b.x - b.gl;
+        y: vert ? b.x - b.gl : (top ? bar-y : bar-y - b.gv);
+        width: vert ? bar-h + b.gv : b.w + b.gl + b.gr;
+        height: vert ? b.w + b.gl + b.gr : bar-h + b.gv;
         border-radius: radius;
         // Faint: a see-through glass (Synthwave's) lets this through, tinting the whole bar.
         background: neon-color.with-alpha(0.25 * neon);
@@ -152,10 +163,10 @@ export component DockUi inherits Window {
     }
     // Glass bubbles.
     for b in bubbles: Rectangle {
-        x: b.x - b.gl;
-        y: top ? bar-y : bar-y - b.gv;
-        width: b.w + b.gl + b.gr;
-        height: bar-h + b.gv;
+        x: vert ? (top ? bar-y : bar-y - b.gv) : b.x - b.gl;
+        y: vert ? b.x - b.gl : (top ? bar-y : bar-y - b.gv);
+        width: vert ? bar-h + b.gv : b.w + b.gl + b.gr;
+        height: vert ? b.w + b.gl + b.gr : bar-h + b.gv;
         border-radius: radius;
         clip: true;
         background: tint;
@@ -174,20 +185,52 @@ export component DockUi inherits Window {
             source-clip-height: round(parent.height / 1phx);
             image-fit: fill;
         }
-        Rectangle {
+        // Lit from the top; a vertical bar from its side away from the screen's edge (a horizontal
+        // one at the bottom is lit from that side too).
+        if !vert: Rectangle {
             height: 45%;
             y: 0;
             background: @linear-gradient(180deg, #ffffff.with-alpha(min(0.3, 0.12 * glow)) 0%, #ffffff00 100%);
         }
-        Rectangle {
+        if !vert: Rectangle {
             height: 16px;
             y: 0;
             background: @linear-gradient(180deg, #ffffff.with-alpha(min(0.5, 0.3 * glow)) 0%, #ffffff00 100%);
         }
-        Rectangle {
+        if !vert: Rectangle {
             height: 25%;
             y: parent.height - self.height;
             background: @linear-gradient(180deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
+        }
+        if vert && top: Rectangle {
+            width: 45%;
+            x: parent.width - self.width;
+            background: @linear-gradient(270deg, #ffffff.with-alpha(min(0.3, 0.12 * glow)) 0%, #ffffff00 100%);
+        }
+        if vert && top: Rectangle {
+            width: 16px;
+            x: parent.width - self.width;
+            background: @linear-gradient(270deg, #ffffff.with-alpha(min(0.5, 0.3 * glow)) 0%, #ffffff00 100%);
+        }
+        if vert && top: Rectangle {
+            width: 25%;
+            x: 0;
+            background: @linear-gradient(270deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
+        }
+        if vert && !top: Rectangle {
+            width: 45%;
+            x: 0;
+            background: @linear-gradient(90deg, #ffffff.with-alpha(min(0.3, 0.12 * glow)) 0%, #ffffff00 100%);
+        }
+        if vert && !top: Rectangle {
+            width: 16px;
+            x: 0;
+            background: @linear-gradient(90deg, #ffffff.with-alpha(min(0.5, 0.3 * glow)) 0%, #ffffff00 100%);
+        }
+        if vert && !top: Rectangle {
+            width: 25%;
+            x: parent.width - self.width;
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
         }
         // Neon: the light spilling in from the tube (all round; an attached bar's from its edge).
         if neon > 0 && !sd-flush: Rectangle {
@@ -197,35 +240,52 @@ export component DockUi inherits Window {
             border-width: 3px;
             border-color: neon-color.with-alpha(0.1 * neon);
         }
-        if neon > 0 && sd-flush && !top: Rectangle {
+        if neon > 0 && sd-flush && !top && !vert: Rectangle {
             height: 10px;
             y: 0;
             background: @linear-gradient(180deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
         }
-        if neon > 0 && sd-flush && top: Rectangle {
+        if neon > 0 && sd-flush && top && !vert: Rectangle {
             height: 10px;
             y: parent.height - self.height;
             background: @linear-gradient(0deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
         }
-        if sd-flush: Rectangle {
+        if neon > 0 && sd-flush && !top && vert: Rectangle {
+            width: 10px;
+            x: 0;
+            background: @linear-gradient(90deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
+        }
+        if neon > 0 && sd-flush && top && vert: Rectangle {
+            width: 10px;
+            x: parent.width - self.width;
+            background: @linear-gradient(270deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
+        }
+        if sd-flush && !vert: Rectangle {
             y: top ? parent.height - 1px : 0;
             height: 1px;
+            background: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
+        }
+        if sd-flush && vert: Rectangle {
+            x: top ? parent.width - 1px : 0;
+            width: 1px;
             background: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
         }
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.
     if sep-on: Rectangle {
-        x: sep-x;
-        y: bar-y + bar-h / 2 - (bar-h - 14px) / 4;
-        width: 1px;
-        height: (bar-h - 14px) / 2;
+        property <length> len: (wh - 14px) / 2;
+        x: vert ? bar-y + (bar-h - len) / 2 : sep-x;
+        y: vert ? sep-x : bar-y + (bar-h - len) / 2;
+        width: vert ? len : 1px;
+        height: vert ? 1px : len;
         background: fg.with-alpha(0.22);
     }
     // Without the magnifier, the hovered tile sits on a soft backdrop that glides between tiles.
     if !magnify && !hover-button && !ind-line && !ind-flat: Rectangle {
         property <Tile> h: tiles[hov >= 0 ? hov : lab];
-        x: h.x - 5px;
-        y: (top ? bar-y + vpad : bar-y + bar-h - vpad - h.size) - 5px;
+        property <length> c: (top ? bar-y + vpad : bar-y + bar-h - vpad - h.size) - 5px;
+        x: vert ? c : h.x - 5px;
+        y: vert ? h.x - 5px : c;
         width: h.size + 10px;
         height: h.size + 10px;
         border-radius: 10px;
@@ -233,7 +293,7 @@ export component DockUi inherits Window {
         opacity: hov >= 0 ? 1 : 0;
         visible: self.opacity > 0;
         animate opacity { duration: 120ms; }
-        animate x { duration: 140ms; easing: ease-out; }
+        animate x, y { duration: 140ms; easing: ease-out; }
     }
     // Start (row 0), then the apps: in their stretch, clipped, when they scroll.
     if tiles.length > 0: TileView {
@@ -247,6 +307,7 @@ export component DockUi inherits Window {
         start-open: start-open;
         hover-button: hover-button && !magnify;
         top: top;
+        vert: vert;
         bar-y: bar-y;
         bar-h: bar-h;
         fg: fg;
@@ -256,14 +317,14 @@ export component DockUi inherits Window {
         start-color: start-color;
     }
     apps := Rectangle {
-        x: view-w > 0 ? view-x : 0px;
-        y: 0px;
-        width: view-w > 0 ? view-w : root.width;
-        height: root.height;
+        x: vert || view-w <= 0 ? 0px : view-x;
+        y: vert && view-w > 0 ? view-x : 0px;
+        width: vert || view-w <= 0 ? root.width : view-w;
+        height: vert && view-w > 0 ? view-w : root.height;
         clip: view-w > 0;
         for t[i] in tiles: TileView {
             visible: i > 0;
-            ox: apps.x;
+            ox: vert ? apps.y : apps.x;
             t: t;
             hot: i == hov;
             vpad: vpad;
@@ -274,6 +335,7 @@ export component DockUi inherits Window {
             start-open: start-open;
             hover-button: hover-button && !magnify;
             top: top;
+            vert: vert;
             bar-y: bar-y;
             bar-h: bar-h;
             fg: fg;
@@ -283,14 +345,17 @@ export component DockUi inherits Window {
             start-color: start-color;
         }
     }
+    // Down a vertical bar the two arrows sit side by side across it (back on the left).
     if view-w > 0: Rectangle {
-        x: view-x + view-w;
-        y: bar-y;
-        width: arrows-w;
-        height: bar-h;
+        x: vert ? bar-y : view-x + view-w;
+        y: vert ? view-x + view-w : bar-y;
+        width: vert ? bar-h : arrows-w;
+        height: vert ? arrows-w : bar-h;
         Rectangle {
-            y: 3px;
-            height: parent.height / 2 - 4px;
+            x: vert ? 3px : 0px;
+            y: vert ? 0px : 3px;
+            width: vert ? parent.width / 2 - 4px : parent.width;
+            height: vert ? parent.height : parent.height / 2 - 4px;
             border-radius: 3px;
             background: arrow-hot == -1 && can-back ? fg.with-alpha(0.16) : transparent;
             animate background { duration: 100ms; }
@@ -305,8 +370,10 @@ export component DockUi inherits Window {
             }
         }
         Rectangle {
-            y: parent.height / 2 + 1px;
-            height: parent.height / 2 - 4px;
+            x: vert ? parent.width / 2 + 1px : 0px;
+            y: vert ? 0px : parent.height / 2 + 1px;
+            width: vert ? parent.width / 2 - 4px : parent.width;
+            height: vert ? parent.height : parent.height / 2 - 4px;
             border-radius: 3px;
             background: arrow-hot == 1 && can-on ? fg.with-alpha(0.16) : transparent;
             animate background { duration: 100ms; }
@@ -323,10 +390,12 @@ export component DockUi inherits Window {
     }
     Rectangle {
         property <Tile> h: tiles[lab];
-        width: min(label-text.preferred-width + 18px, 320px);
+        // Beside the icon on a vertical bar (dock.rs `LABEL_ROOM_V`).
+        width: min(label-text.preferred-width + 18px, vert ? 200px : 320px);
         height: 24px;
-        x: clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);
-        y: top ? bar-y + vpad + h.size + 8px : bar-y + bar-h - vpad - h.size - 8px - self.height;
+        property <length> c: top ? bar-y + vpad + h.size + 8px : bar-y + bar-h - vpad - h.size - 8px - (vert ? self.width : self.height);
+        x: vert ? c : clamp(h.x + h.size / 2 - self.width / 2, 4px, root.width - self.width - 4px);
+        y: vert ? clamp(h.x + h.size / 2 - self.height / 2, 4px, root.height - self.height - 4px) : c;
         opacity: hov >= 0 && hover-label ? 1 : 0;
         // Hidden = not visited: its text isn't re-measured on every frame of the magnifier.
         visible: self.opacity > 0;
@@ -352,8 +421,11 @@ export component DockUi inherits Window {
     // Tray row.
     TrayRow {
         visible: tray-slots.length > 0;
-        x: tray-x + root.dx(tray-mv);
-        y: tray-y;
+        // Down a vertical bar: a column of icons, the bar's width.
+        x: vert ? bar-y : tray-x + root.dx(tray-mv);
+        y: vert ? tray-x + root.dx(tray-mv) : tray-y;
+        vert: vert;
+        cross: bar-h;
         slots: tray-slots;
         hot: tray-hot;
         shape: tray-shape;
@@ -366,33 +438,35 @@ export component DockUi inherits Window {
     // Floating bar: a slim pill inside its end. Attached: Windows 10's flat strip with a line on its
     // left, or (button tiles) Windows 7's glassy rectangle.
     if sd-w > 0 && !sd-flush: Rectangle {
-        x: sd-x + root.dx(sd-mv) + (sd-w - self.width) / 2;
-        y: bar-y + bar-h * 0.22;
-        width: 6px;
-        height: bar-h * 0.56;
+        x: vert ? bar-y + bar-h * 0.22 : sd-x + root.dx(sd-mv) + (sd-w - self.width) / 2;
+        y: vert ? sd-x + root.dx(sd-mv) + (sd-w - self.height) / 2 : bar-y + bar-h * 0.22;
+        width: vert ? bar-h * 0.56 : 6px;
+        height: vert ? 6px : bar-h * 0.56;
         border-radius: 3px;
         background: fg.with-alpha(sd-hot ? 0.42 : 0.2);
         animate background { duration: 150ms; }
     }
     if sd-w > 0 && sd-flush && ind-line: Rectangle {
-        x: sd-x + root.dx(sd-mv);
-        y: bar-y;
-        width: sd-w;
-        height: bar-h;
+        x: vert ? bar-y : sd-x + root.dx(sd-mv);
+        y: vert ? sd-x + root.dx(sd-mv) : bar-y;
+        width: vert ? bar-h : sd-w;
+        height: vert ? sd-w : bar-h;
         background: sd-hot ? fg.with-alpha(0.2) : transparent;
         animate background { duration: 150ms; }
         Rectangle {
-            x: 0px; // its left edge (without x it'd be centred)
-            width: 1px;
+            x: 0px; // its left edge (without x it'd be centred); its top on a vertical bar
+            y: 0px;
+            width: vert ? parent.width : 1px;
+            height: vert ? 1px : parent.height;
             background: fg.with-alpha(0.4);
         }
     }
     // Windows 8.1's is invisible: only its click zone (Rust) at the bar's end, nothing drawn.
     if sd-w > 0 && sd-flush && !ind-line && !ind-flat: Rectangle {
-        x: sd-x + root.dx(sd-mv);
-        y: bar-y;
-        width: sd-w;
-        height: bar-h;
+        x: vert ? bar-y : sd-x + root.dx(sd-mv);
+        y: vert ? sd-x + root.dx(sd-mv) : bar-y;
+        width: vert ? bar-h : sd-w;
+        height: vert ? sd-w : bar-h;
         border-width: 1px;
         border-color: #00000080;
         background: sd-hot ? #ffffff40 : #ffffff14;
@@ -410,24 +484,25 @@ export component DockUi inherits Window {
     // Rust already positions the glass each frame. Only interpolate a deliberate reorder.
     // An empty slot has no previous x to animate from when its data arrives.
     for sx in wseps: Rectangle {
-        x: sx.x + root.dx(sx.mv);
-        y: bar-y + bar-h / 4;
-        width: 1px;
-        height: bar-h / 2;
+        x: vert ? bar-y + bar-h / 4 : sx.x + root.dx(sx.mv);
+        y: vert ? sx.x + root.dx(sx.mv) : bar-y + bar-h / 4;
+        width: vert ? bar-h / 2 : 1px;
+        height: vert ? 1px : bar-h / 2;
         background: fg.with-alpha(0.22);
     }
     for d[i] in wdata: WidgetView {
         property <length> ax: wpos[i].x;
         animate ax { duration: arr.ghost-on && arr.anim && !root.snap-widgets ? 220ms : 0ms; easing: ease-out; }
-        x: ax + root.dx(wpos[i].mv);
-        y: bar-y;
+        // Down a vertical bar: as on a horizontal one (`wh` high), centred across the bar.
+        x: vert ? bar-y + (bar-h - wpos[i].w) / 2 : ax + root.dx(wpos[i].mv);
+        y: vert ? ax + root.dx(wpos[i].mv) : bar-y;
         width: wpos[i].w;
-        height: bar-h;
+        height: vert ? wh : bar-h;
         visible: wpos[i].w > 0;
         d: d;
         fg: fg;
         accent: accent;
-        icon: bar-h - 14px; // widgets::scale
+        icon: (vert ? wh : bar-h) - 14px; // widgets::scale
         top: top;
         hot: i == whot;
         button: hover-button;

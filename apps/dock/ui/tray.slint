@@ -33,6 +33,7 @@ export struct TraySlot {
     alt: image,
     x: length,
     w: length,
+    a: length, // its length along the bar: `w`, or a vertical bar's row height (tray.rs `Slot::a`)
     size: length,
     aspect: float, // width over height
     mono: bool,
@@ -125,16 +126,24 @@ export component TrayRow inherits Rectangle {
     // Bar.flat (Windows 10): the hover is a flat box the bar's height (`bar-y` from this row's top).
     in property <length> bar-y;
     in property <length> bar-h: 32px;
+    // A bar at the left or right edge: the icons stack down a column `cross` wide (the bar's
+    // width), each centred across it, `s.a` tall; their texts stay upright beside them.
+    in property <bool> vert;
+    in property <length> cross;
     height: 32px;
     for s[i] in slots: Rectangle {
-        x: s.x;
+        x: vert ? (root.cross - s.w) / 2 : s.x;
+        y: vert ? s.x : 0px;
         width: s.w;
-        height: 32px;
+        height: vert ? s.a : 32px;
         opacity: s.ghost ? 0.3 : 1;
-        animate x { duration: 180ms; easing: ease-out; }
+        animate x, y { duration: 180ms; easing: ease-out; }
+        // Windows 10's / 8.1's flat hover spans the bar's thickness: its height, a vertical bar's width.
         Rectangle {
-            y: Bar.flat || s.flat ? root.bar-y : 0px;
-            height: Bar.flat || s.flat ? root.bar-h : parent.height;
+            x: vert && (Bar.flat || s.flat) ? -parent.x : 0px;
+            width: vert && (Bar.flat || s.flat) ? root.cross : parent.width;
+            y: !vert && (Bar.flat || s.flat) ? root.bar-y : 0px;
+            height: !vert && (Bar.flat || s.flat) ? root.bar-h : parent.height;
             border-radius: Bar.flat || s.flat || shape == 1 ? 0px : shape == 2 ? min(self.width, self.height) / 2 : 8px;
             background: !button && (Bar.flat || s.flat || shape != 3) && (i == hot || s.active) ? fg.with-alpha(s.flat ? 0.18 : 0.12) : transparent;
             animate background { duration: 83ms; }

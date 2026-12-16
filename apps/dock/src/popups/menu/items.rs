@@ -594,6 +594,8 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         Item::Choices(vec![
             (t("Bottom", "Abajo").into(), s.position == Position::Bottom, Cmd::Set(Edit::Position(Position::Bottom))),
             (t("Top", "Arriba").into(), s.position == Position::Top, Cmd::Set(Edit::Position(Position::Top))),
+            (t("Left", "Izquierda").into(), s.position == Position::Left, Cmd::Set(Edit::Position(Position::Left))),
+            (t("Right", "Derecha").into(), s.position == Position::Right, Cmd::Set(Edit::Position(Position::Right))),
         ]),
         Item::Row(Row {
             sub: styles.iter().map(|&(k, name)| row(name, if s.style == k { icon::CHECK } else { "" }, Cmd::Set(Edit::Style(k)))).collect(),
@@ -608,6 +610,10 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         switch(t("Magnification", "Efecto lupa"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
         Item::Sep,
     ];
+    // Arranging on the bar is for a horizontal bar: down a vertical one Settings arranges it.
+    if s.position.vertical() {
+        m.retain(|i| !matches!(i, Item::Row(r) if r.cmd == Some(Cmd::Arrange)));
+    }
     // Windows' and the session's own switches (`Cmd::Switch`, not settings); one it can't read is left out.
     let switches = [
         (q.dark, t("Dark mode", "Modo oscuro"), icon::MOON, Switch::Dark),

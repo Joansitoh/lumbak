@@ -8,6 +8,8 @@
   // Forma: Centrada = floating, not full width; Separada = Centrada with the bubbles at the edges;
   // Ancho completo = floating, full width; Pegada = flush, full width.
   const shape = $derived(!cfg.floating ? "attached" : cfg.fullWidth ? "full" : cfg.spread ? "spread" : "centered");
+  // At the left or right edge the bar runs down the screen: "full width" is its whole height.
+  const side = $derived(cfg.position === "left" || cfg.position === "right");
   // Button tiles and the magnifier don't mix: turning the magnifier on drops the buttons.
   $effect(() => {
     if (cfg.magnify && cfg.indicator !== "dots") cfg.indicator = "dots";
@@ -28,6 +30,8 @@
       options={[
         { value: "bottom", label: t("app.dock.bottom") },
         { value: "top", label: t("app.dock.top") },
+        { value: "left", label: t("app.dock.left") },
+        { value: "right", label: t("app.dock.right") },
       ]}
     />
   </Row>
@@ -37,7 +41,7 @@
       options={[
         { value: "centered", label: t("app.dock.centered") },
         { value: "spread", label: t("app.dock.spread") },
-        { value: "full", label: t("app.dock.full") },
+        { value: "full", label: t(side ? "app.dock.full.side" : "app.dock.full") },
         { value: "attached", label: t("app.dock.attached") },
       ]}
     />

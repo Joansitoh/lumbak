@@ -44,14 +44,14 @@
 //!   these (`out_hover`, `out_click`, `out_wheel`).
 //! Tray widgets (the clock embedded next to the tray, `Place::Tray`) are widgets.rs': they take their
 //! room next to these slots when merged.
-use crate::bar::dock::{Dock, TRAY_H, TrayCtx, TrayIn, TrayWhat};
+use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
 use crate::widgets::notifications::BellLook;
 use crate::widgets::keyboard as kbd;
 use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, on_click, text_w};
 use lumbak_core::media::volume;
-use lumbak_core::settings::{Settings, SysIcon, load_state, save_state};
+use lumbak_core::settings::{Position, Settings, SysIcon, load_state, save_state};
 use lumbak_core::shell::flyouts::{self, Flyout};
 use lumbak_core::shell::sysicons::{self, Tint};
 use lumbak_core::sources::{battery, bluetooth, keyboard, network, notifications, toggles};
@@ -200,7 +200,10 @@ type Label = (String, bool, (f32, f32));
 /// order, then the chevron), which stays put when the chevron moves so the slots glide.
 struct Slot {
     m: usize,
+    /// Where it starts along the row, how long it is along it (`w`, or a vertical bar's row
+    /// height), and how wide it is drawn (its button and text).
     x: f32,
+    a: f32,
     w: f32,
 }
 
@@ -266,8 +269,13 @@ pub struct Tray {
     pinned: Vec<usize>,
     row: Vec<Slot>,
     slots: Rc<VecModel<TraySlot>>,
+    /// The row's length along the bar, and on a vertical bar its widest slot (what the bar must
+    /// be wide enough for); what the docks were last told.
     width: f32,
-    sent: f32,
+    cross: f32,
+    sent: (f32, f32),
+    /// The bar is at the left or right edge: the row is a column, a slot per row.
+    vert: bool,
     /// Largest monitor scale: icons and the chevron are drawn for it (`set_scale`).
     /// ponytail: a mixed-DPI setup draws them scaled on the other monitors.
     scale: f32,
@@ -380,7 +388,9 @@ impl Tray {
             row: Vec::new(),
             slots: Rc::new(VecModel::default()),
             width: 0.0,
-            sent: 0.0,
+            cross: 0.0,
+            sent: (0.0, 0.0),
+            vert: false,
             scale,
             chev: [chevron(false, scale), chevron(true, scale)],
             look: Look::MODERN,
@@ -438,15 +448,16 @@ impl Tray {
 
     /// Width of the bar row (logical px; 0 when there is no tray): what the main row must make
     /// room for, or the tray bubble's content width with `splitTray`.
-    pub fn width(&self) -> f32 {
-        self.width
+    /// With it, the widest slot across a vertical bar (0 on a horizontal one).
+    pub fn width(&self) -> (f32, f32) {
+        (self.width, self.cross)
     }
 
     /// The new width, once, if it changed since the last call: tell the docks (`set_tray_width`).
-    pub fn take_width(&mut self) -> Option<f32> {
-        (self.width != self.sent).then(|| {
-            self.sent = self.width;
-            self.width
+    pub fn take_width(&mut self) -> Option<(f32, f32)> {
+        (self.width() != self.sent).then(|| {
+            self.sent = self.width();
+            self.sent
         })
     }
 
@@ -493,6 +504,10 @@ impl Tray {
         let c = crate::apps::hex(&s.glass.tint).unwrap_or_else(|| crate::widgets::util::accent(s));
         self.tint = slint::Color::from_argb_u8(0xf2, c.red(), c.green(), c.blue());
         let look = Look::from(s);
+        if s.position.vertical() != self.vert {
+            self.vert = s.position.vertical();
+            self.build_row();
+        }
         if look == self.look && !hide_changed {
             if kbd_changed {
                 self.on_changed(); // redrawn with its new text
@@ -928,9 +943,9 @@ impl Tray {
         if self.flags.tip.take()
             && let Some((text, r, ctx)) = self.tip_next.take()
         {
-            let k = ctx.scale;
-            let (top, bottom) = (ctx.bar.top as f32, ctx.bar.bottom as f32);
-            self.show_tip(text, (r.left + r.right) as f32 / 2.0, top, bottom, ctx.top, ctx.mon, k, 8.0, true);
+            // Over the icon, beside the bar (above a bottom one).
+            let at = if ctx.edge.vertical() { RECT { top: r.top, bottom: r.bottom, ..ctx.bar } } else { RECT { left: r.left, right: r.right, ..ctx.bar } };
+            self.show_tip(text, at, ctx.edge, ctx.mon, ctx.scale, 8.0, true);
         }
         if let Some(p) = &mut self.panel {
             p.layer.render();
@@ -961,23 +976,23 @@ impl Tray {
         let (c, r) = ((i % lk.cols) as f32, (i / lk.cols) as f32);
         let cell_x = p.rect.left as f32 + (lk.pad + c * step + lk.cell / 2.0) * k;
         let cell_y = p.rect.top as f32 + (lk.pad + r * step) * k;
-        self.show_tip(text, cell_x, cell_y, cell_y, false, mon, k, 4.0, false);
+        let at = RECT { left: cell_x.round() as i32, top: cell_y.round() as i32, right: cell_x.round() as i32, bottom: cell_y.round() as i32 };
+        self.show_tip(text, at, Position::Bottom, mon, k, 4.0, false);
     }
 
-    /// A tooltip centred on screen x `cx`, `gap` logical px above `top` (below `bottom` with
-    /// `below`), inside monitor `mon`, as big as its text needs.
+    /// A tooltip next to `at` (screen px), centred on it, `gap` logical px off it on the side away
+    /// from a bar at `edge` (above it for `Bottom`), inside monitor `mon`, as big as its text needs.
     #[allow(clippy::too_many_arguments)]
-    fn show_tip(&mut self, text: String, cx: f32, top: f32, bottom: f32, below: bool, mon: RECT, k: f32, gap: f32, bar: bool) {
+    fn show_tip(&mut self, text: String, at: RECT, edge: Position, mon: RECT, k: f32, gap: f32, bar: bool) {
         let (ui, win) = platform::create(|| TrayTip::new().unwrap());
         crate::ui::panel(&ui);
         ui.set_text(text.into());
         ui.show().unwrap();
         let (w, h) = (ui.get_need_w().max(40.0), ui.get_need_h());
-        let (pw, ph) = (w * k, h * k);
-        let x = (cx - pw / 2.0).clamp(mon.left as f32, (mon.right as f32 - pw).max(mon.left as f32)) as i32;
-        let y = if below { (bottom + gap * k).min(mon.bottom as f32 - ph) } else { (top - ph - gap * k).max(mon.top as f32) } as i32;
+        let size = SIZE { cx: (w * k).round() as i32, cy: (h * k).round() as i32 };
+        let pos = crate::bar::beside(at, size, edge, (gap * k).round() as i32, mon, 0);
         let mut layer = Layered::new(win);
-        layer.place(POINT { x, y }, SIZE { cx: pw.round() as i32, cy: ph.round() as i32 }, k);
+        layer.place(pos, size, k);
         layer.show(true);
         self.tip = Some(Tip { _ui: ui, layer, bar });
     }
@@ -1067,13 +1082,19 @@ impl Tray {
         let at = if self.chevron_at < 0 { np } else { (self.chevron_at as usize).min(np) };
         self.row.clear();
         let mut x = 0.0;
+        let mut cross = 0f32;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
             let w = if m == np { self.look.chev_w } else { self.slot_w(&self.items[self.pinned[m]]) };
-            self.row.push(Slot { m, x, w });
-            x += w + self.look.slot_gap;
+            // Down a vertical bar each slot is a row as tall as an icon's button is wide (Windows
+            // 10's vertical taskbar stacks them so), its text beside the icon.
+            let a = if !self.vert { w } else if m == np { self.look.chev_w } else { self.look.pin_w };
+            self.row.push(Slot { m, x, a, w });
+            x += a + self.look.slot_gap;
+            cross = cross.max(w);
         }
         self.width = if self.live { x - self.look.slot_gap } else { 0.0 };
+        self.cross = if self.live && self.vert { cross } else { 0.0 };
         self.sync_slots();
     }
 
@@ -1089,6 +1110,7 @@ impl Tray {
             alt: Image::default(),
             x: 0.0,
             w,
+            a: w,
             size: self.look.pin_icon,
             aspect: it.aspect,
             mono: false,
@@ -1115,13 +1137,14 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot { x: s.x, ghost: dragged == Some(it.id.as_str()), ..self.slot(it, s.w) }
+                        TraySlot { x: s.x, a: s.a, ghost: dragged == Some(it.id.as_str()), ..self.slot(it, s.w) }
                     }
                     None => TraySlot {
                         img: self.chev[0].clone(),
                         alt: self.chev[1].clone(),
                         x: s.x,
                         w: s.w,
+                        a: s.a,
                         size: CHEV_ICON,
                         aspect: 1.0,
                         mono: true,
@@ -1148,7 +1171,7 @@ impl Tray {
 
     fn slot_at(&self, x: f32) -> Option<&Slot> {
         let g = self.look.slot_gap / 2.0;
-        self.row.iter().find(|s| x >= s.x - g && x < s.x + s.w + g)
+        self.row.iter().find(|s| x >= s.x - g && x < s.x + s.a + g)
     }
 
     /* ---------------- input ---------------- */
@@ -1296,15 +1319,16 @@ impl Tray {
         let k = pr.ctx.scale;
         let (dx, dy) = ((p.x - pr.start.x) as f32, (p.y - pr.start.y) as f32);
         if pr.id.is_empty() {
-            if pr.moved || dx.abs() >= DRAG_PX * k {
+            let along = if pr.ctx.edge.vertical() { dy } else { dx }; // the chevron slides along the bar
+            if pr.moved || along.abs() >= DRAG_PX * k {
                 if !pr.moved {
                     pr.moved = true;
                     self.close();
                 }
                 // Slot among the other slots whose middle is right of the pointer.
-                let x = (p.x - pr.ctx.left) as f32 / k;
+                let x = pr.ctx.along(p);
                 let others: Vec<&Slot> = self.row.iter().filter(|s| s.m != self.pinned.len()).collect();
-                let at = others.iter().position(|s| x < s.x + s.w / 2.0).unwrap_or(others.len()) as i32;
+                let at = others.iter().position(|s| x < s.x + s.a / 2.0).unwrap_or(others.len()) as i32;
                 if at != self.chevron_at {
                     self.chevron_at = at;
                     self.build_row();
@@ -1348,7 +1372,6 @@ impl Tray {
     /// An icon was dragged and dropped at `p`.
     fn drop_icon(&mut self, pr: Press, p: POINT) {
         let Some((id, _)) = self.drag.take() else { return };
-        let k = pr.ctx.scale;
         let mut rest: Vec<String> = self.pins.iter().filter(|x| **x != id).cloned().collect();
         if inside(&pr.ctx.bar, p) {
             // Before the first shown icon whose middle is right of the pointer, the dragged one aside
@@ -1357,7 +1380,7 @@ impl Tray {
                 .row
                 .iter()
                 .filter_map(|s| self.pinned.get(s.m).map(|&i| (s, &self.items[i].id)))
-                .find(|(s, x)| **x != id && (pr.ctx.left as f32 + (s.x + s.w / 2.0) * k) >= p.x as f32)
+                .find(|(s, x)| **x != id && s.x + s.a / 2.0 >= pr.ctx.along(p))
                 .and_then(|(_, x)| rest.iter().position(|r| r == x));
             rest.insert(next.unwrap_or(rest.len()), id);
             self.pins = rest;
@@ -1420,9 +1443,7 @@ impl Tray {
         let i = self.items.iter().position(|it| it.id == id)?;
         let m = self.pinned.iter().position(|&p| p == i)?;
         let s = self.row.iter().find(|s| s.m == m)?;
-        let (k, l) = (ctx.scale, ctx.left as f32);
-        let cy = (ctx.bar.top + ctx.bar.bottom) as f32 / 2.0;
-        Some(r((l + s.x * k, cy - TRAY_H / 2.0 * k, l + (s.x + s.w) * k, cy + TRAY_H / 2.0 * k)))
+        Some(ctx.slot(s.x, s.a))
     }
 
     /* ---------------- clicks ---------------- */
@@ -1604,7 +1625,7 @@ impl Tray {
 
     fn open(&mut self, ctx: TrayCtx) {
         let Some(s) = self.row.iter().find(|s| s.m == self.pinned.len()) else { return };
-        let right = ctx.left + ((s.x + s.w) * ctx.scale).round() as i32;
+        let right = ctx.at(s.x + s.a); // its far end along the bar (its bottom down a vertical one)
         let (ui, win) = platform::create(|| TrayPanel::new().unwrap());
         crate::ui::panel(&ui);
         ui.show().unwrap();
@@ -1706,11 +1727,20 @@ impl Tray {
         let (w, h) = self.look.panel(p.list.len());
         let size = SIZE { cx: (w * k).round() as i32, cy: (h * k).round() as i32 };
         let edge = (8.0 * k) as i32; // the panel's right edge overhangs the chevron by 8 px
-        let x = (p.right + edge - size.cx).clamp(ctx.mon.left + edge, (ctx.mon.right - size.cx - edge).max(ctx.mon.left));
         // Windows 10's sits on the bar; Windows 8.1's flyouts stand ~8 px off it (measured on its
         // jump list and clock flyout; its hidden-icons window was never captured).
         let gap = if self.look.win10 { 0 } else if self.look.win8 { (8.0 * k).round() as i32 } else { (PANEL_GAP * k).round() as i32 };
-        let y = if ctx.top { ctx.bar.bottom + gap } else { ctx.bar.top - size.cy - gap };
+        // Beside a vertical bar its bottom overhangs the chevron's the same way.
+        let (x, y) = match ctx.edge {
+            Position::Left | Position::Right => (
+                if ctx.edge == Position::Left { ctx.bar.right + gap } else { ctx.bar.left - size.cx - gap },
+                (p.right + edge - size.cy).clamp(ctx.mon.top + edge, (ctx.mon.bottom - size.cy - edge).max(ctx.mon.top)),
+            ),
+            _ => (
+                (p.right + edge - size.cx).clamp(ctx.mon.left + edge, (ctx.mon.right - size.cx - edge).max(ctx.mon.left)),
+                if ctx.edge == Position::Top { ctx.bar.bottom + gap } else { ctx.bar.top - size.cy - gap },
+            ),
+        };
         p.layer.place(POINT { x, y }, size, k);
         p.rect = RECT { left: x, top: y, right: x + size.cx, bottom: y + size.cy };
     }

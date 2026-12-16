@@ -1,6 +1,7 @@
 <script lang="ts">
   // A small CSS sketch of the dock on a wallpaper: follows style, glass, accent, shape,
-  // position, icon size, corners, bubbles and magnification as you change them.
+  // position, icon size, corners, bubbles and magnification as you change them. At the left or
+  // right edge (`.side`) the bar runs down the stage, as the dock's does (dock.rs `vert`).
   import { isLight, rgb } from "$lib/glass";
   import { cfg } from "./state.svelte";
   import type { Settings } from "$lib/settings";
@@ -54,6 +55,7 @@
   // The menus that open where the user picks (the dock's popups/start.rs `layout`).
   const boxed = $derived(["classic", "grid", "win10"].includes(s.startMenu));
   const startAt = $derived(s.startPosition || (s.startMenu === "grid" ? "center" : "button"));
+  const side = $derived(s.position === "left" || s.position === "right");
 </script>
 
 <!-- A boxed Start menu, on the button (inside its tile) or at a side of the screen (on the stage). -->
@@ -94,6 +96,9 @@
 <div
   class="stage"
   class:top={s.position === "top"}
+  class:side
+  class:left={s.position === "left"}
+  class:right={s.position === "right"}
   class:attached={!s.floating}
   class:neon={neon > 0}
   style={glass}
@@ -692,5 +697,174 @@
     height: 7px;
     border-top: 1px solid #d6e0ec;
     background: #f1f5fb;
+  }
+
+  /* A bar at the left or right edge: the same pieces down a column, the stage taller for them.
+     Down it each app's slot is one bar thickness tall (dock.rs: Windows 10's vertical buttons). */
+  .stage.side {
+    flex-direction: row;
+    justify-content: flex-start;
+    height: 300px;
+  }
+  .stage.side.right {
+    justify-content: flex-end;
+  }
+  .stage.side.mini {
+    height: 260px;
+  }
+  .side .bar,
+  .side .bubble {
+    flex-direction: column;
+  }
+  .side .full .tray {
+    margin-left: 0;
+    margin-top: auto;
+  }
+  .side .bar.spread {
+    grid-template-columns: auto;
+    grid-template-rows: 1fr auto 1fr;
+  }
+  .side .spread > .bubble:first-child:not(.main) {
+    justify-self: auto;
+    align-self: start;
+  }
+  .side .spread > .bubble:last-child:not(.main) {
+    grid-column: auto;
+    grid-row: 3;
+    justify-self: auto;
+    align-self: end;
+  }
+  .side .spread > .main {
+    grid-column: auto;
+    grid-row: 2;
+  }
+  .side .spread.at-left > .main + .bubble,
+  .side .spread.at-right > .main {
+    margin-left: 0;
+    margin-top: auto;
+  }
+  .stage.attached.side.left {
+    padding: 0 10px 0 0;
+  }
+  .stage.attached.side.right {
+    padding: 0 0 0 10px;
+  }
+  .attached.side.left .bubble {
+    box-shadow:
+      inset -1px 0 0 var(--edge),
+      0 4px 14px rgb(0 0 0 / 0.25);
+  }
+  .attached.side.right .bubble {
+    box-shadow:
+      inset 1px 0 0 var(--glow),
+      inset 1px 0 0 var(--edge),
+      0 4px 14px rgb(0 0 0 / 0.25);
+  }
+  .neon.attached.side.left .bubble {
+    box-shadow:
+      inset -1px 0 0 var(--nc),
+      inset -5px 0 6px -4px var(--nin),
+      0 0 var(--nb) var(--nglow);
+  }
+  .neon.attached.side.right .bubble {
+    box-shadow:
+      inset 1px 0 0 var(--nc),
+      inset 5px 0 6px -4px var(--nin),
+      0 0 var(--nb) var(--nglow);
+  }
+  .side.left .tile {
+    transform-origin: 0 50%;
+  }
+  .side.right .tile {
+    transform-origin: 100% 50%;
+  }
+  .side .slot.mk {
+    width: calc(var(--tile) + 2 * var(--vp));
+    height: calc(var(--tile) + 2 * var(--vp));
+    margin: 0 calc(var(--vp) * -1);
+  }
+  .side.framed .bubble {
+    padding: 4px var(--vp);
+  }
+  .side.framed.attached .bubble {
+    padding: 0 var(--vp);
+  }
+  .side.left .ind-line.run::before {
+    border-bottom: 0;
+    border-left: 2px solid color-mix(in srgb, var(--fg) 60%, transparent);
+  }
+  .side.right .ind-line.run::before {
+    border-bottom: 0;
+    border-right: 2px solid color-mix(in srgb, var(--fg) 60%, transparent);
+  }
+  .side .ind-line.act::before {
+    border-color: var(--accent);
+  }
+  .side .dot {
+    left: auto;
+    top: 50%;
+    bottom: auto;
+    margin: -2px 0 0;
+  }
+  .side.left .dot {
+    left: -4px;
+  }
+  .side.right .dot {
+    right: -4px;
+  }
+  .side .tray {
+    flex-direction: column;
+    padding: 6px 2px;
+  }
+  .side .ticons {
+    flex-direction: column;
+  }
+  .side.left .tpanel {
+    left: 18px;
+    right: auto;
+    bottom: -8px;
+  }
+  .side.right .tpanel {
+    right: 18px;
+    bottom: -8px;
+  }
+  /* Start beside the bar: on the button (its top on the button's), or at the top, centre or
+     bottom of the screen. */
+  .side.left .tile .smenu {
+    left: calc(100% + 10px);
+    top: 0;
+    bottom: auto;
+  }
+  .side.right .tile .smenu {
+    right: calc(100% + 10px);
+    left: auto;
+    top: 0;
+    bottom: auto;
+  }
+  .stage.side > .smenu:is(.at-left, .at-center, .at-right) {
+    top: 8px;
+    bottom: auto;
+    translate: none;
+  }
+  .stage.side.left > .smenu:is(.at-left, .at-center, .at-right) {
+    left: calc(var(--tile) + 28px);
+    right: auto;
+  }
+  .stage.side.right > .smenu:is(.at-left, .at-center, .at-right) {
+    right: calc(var(--tile) + 28px);
+    left: auto;
+  }
+  .stage.side > .smenu.at-center {
+    top: 50%;
+    translate: 0 -50%;
+  }
+  .stage.side > .smenu.at-right {
+    top: auto;
+    bottom: 8px;
+  }
+  .stage.side > .smenu.sys:not(.at-button, .at-left, .at-center, .at-right) {
+    top: 50%;
+    bottom: auto;
+    translate: -50% -50%;
   }
 </style>

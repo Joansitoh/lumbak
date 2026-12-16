@@ -27,7 +27,7 @@ use crate::platform::{self, Layered, Msg, resample};
 use crate::popups::menu;
 use crate::ui::{DayCell, NoteRow, NotifyUi, QuickAction};
 use crate::widgets::clock;
-use lumbak_core::settings::Settings;
+use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
 use lumbak_core::sources::notifications::{self, Note};
 use lumbak_core::sources::toast;
@@ -319,10 +319,22 @@ impl Notify {
         // Against the bar, at the monitor's right (left) edge; as tall as the room up to the far edge.
         let k = at.scale;
         let px = |v: f32| (v * k).round() as i32;
-        let (top, bottom) = if at.up { (at.mon.top + px(margin - pad), bar.top - px(margin - pad)) } else { (bar.bottom + px(margin - pad), at.mon.bottom - px(margin - pad)) };
+        // A bar at the left or right edge: the monitor's whole height, beside the bar on its side.
+        let (top, bottom) = if at.edge.vertical() {
+            (at.mon.top + px(margin - pad), at.mon.bottom - px(margin - pad))
+        } else if at.up {
+            (at.mon.top + px(margin - pad), bar.top - px(margin - pad))
+        } else {
+            (bar.bottom + px(margin - pad), at.mon.bottom - px(margin - pad))
+        };
         // Windows 10's Action Center is 396 wide.
         let size = SIZE { cx: px(if win10 { 396.0 } else if win8 { W8 } else { W } + 2.0 * pad), cy: bottom - top };
-        let x = if left { at.mon.left + px(margin - pad) } else { at.mon.right - px(margin - pad) - size.cx };
+        let x = match at.edge {
+            Position::Left if left => bar.right + px(margin - pad),
+            Position::Right if !left => bar.left - px(margin - pad) - size.cx,
+            _ if left => at.mon.left + px(margin - pad),
+            _ => at.mon.right - px(margin - pad) - size.cx,
+        };
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y: top }, size, k);
         layer.show(true);

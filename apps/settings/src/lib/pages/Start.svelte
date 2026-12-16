@@ -10,6 +10,9 @@
   type Menu = Settings["startMenu"];
   const NATIVES: Menu[] = ["classic", "win8", "win10"];
   const OWN: Menu[] = ["windows", "grid", "full"];
+  // Beside a bar at the left or right edge the menu's places run down the screen.
+  const side = $derived(cfg.position === "left" || cfg.position === "right");
+  const SIDE = { button: "button", left: "top", center: "center", right: "bottom" } as const;
   let picker: HTMLInputElement;
 
   async function pick() {
@@ -58,7 +61,7 @@
     <Row label={t("app.start.position")}>
       <Segmented
         bind:value={() => cfg.startPosition || (cfg.startMenu === "grid" ? "center" : "button"), (v) => (cfg.startPosition = v)}
-        options={(["button", "left", "center", "right"] as const).map((v) => ({ value: v, label: t(`app.start.position.${v}`) }))}
+        options={(["button", "left", "center", "right"] as const).map((v) => ({ value: v, label: t(`app.start.position.${side ? SIDE[v] : v}`) }))}
       />
     </Row>
   {/if}

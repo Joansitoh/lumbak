@@ -180,12 +180,18 @@ impl Layout {
     }
 }
 
-/// Window position over (under, on a top dock) the anchor: centred on it, inside the monitor.
-/// `at`: centre of the icon and the edge of it the previews stand on; all physical px.
-fn position(at: POINT, size: SIZE, pad: i32, top: bool, mon: RECT) -> POINT {
-    let x = (at.x - size.cx / 2).clamp(mon.left, (mon.right - size.cx).max(mon.left));
-    let y = if top { at.y - pad } else { at.y - size.cy + pad };
-    POINT { x, y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }
+/// Window position over the anchor (under it on a top dock, beside it on one at the left or
+/// right edge): centred on it, inside the monitor. `at`: centre of the icon and the edge of it the
+/// previews stand on; all physical px.
+fn position(at: POINT, size: SIZE, pad: i32, edge: Position, mon: RECT) -> POINT {
+    let clamp_x = |x: i32| x.clamp(mon.left, (mon.right - size.cx).max(mon.left));
+    let clamp_y = |y: i32| y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top));
+    match edge {
+        Position::Bottom => POINT { x: clamp_x(at.x - size.cx / 2), y: clamp_y(at.y - size.cy + pad) },
+        Position::Top => POINT { x: clamp_x(at.x - size.cx / 2), y: clamp_y(at.y - pad) },
+        Position::Left => POINT { x: clamp_x(at.x - pad), y: clamp_y(at.y - size.cy / 2) },
+        Position::Right => POINT { x: clamp_x(at.x - size.cx + pad), y: clamp_y(at.y - size.cy / 2) },
+    }
 }
 
 /// A registered DWM thumbnail, unregistered on drop.
@@ -373,7 +379,7 @@ struct Popup {
     layer: Layered,
     anchor: POINT,
     mon: RECT,
-    top: bool,
+    edge: Position,
     hz: u32,
     hot: Option<(usize, bool)>,
     /// What the left button went down on.
@@ -773,7 +779,7 @@ impl Preview {
             layer: Layered::new(win),
             anchor,
             mon: d.mon.rect,
-            top: s.position == Position::Top,
+            edge: s.position,
             hz: d.mon.hz,
             hot: None,
             down: None,
@@ -863,7 +869,7 @@ impl Popup {
         let k = self.layer.scale;
         let px = |v: f32| (v * k).round() as i32;
         let size = SIZE { cx: px(self.lay.w), cy: px(self.lay.h()) };
-        self.layer.place(position(self.anchor, size, px(PAD), self.top, self.mon), size, k);
+        self.layer.place(position(self.anchor, size, px(PAD), self.edge, self.mon), size, k);
     }
 
     /// The rows' geometry and state to the UI.
@@ -921,7 +927,7 @@ impl Popup {
         self.show_live();
         self.ui.set_card_w(self.lay.cw + 2.0 * SIDE);
         self.ui.set_card_h(self.lay.card_h());
-        self.layer.place(position(self.anchor, size, px(PAD), self.top, self.mon), size, k);
+        self.layer.place(position(self.anchor, size, px(PAD), self.edge, self.mon), size, k);
         self.thumbs.clear();
         let hwnd = self.layer.hwnd;
         self.thumbs = (0..self.wins.len())
@@ -952,13 +958,15 @@ mod tests {
         assert_eq!(l.hit(30.0, 5.0), None); // shadow margin
         let mon = RECT { left: 0, top: 0, right: 1000, bottom: 800 };
         let size = SIZE { cx: 300, cy: 200 };
-        let at = |x, y, top| {
-            let p = position(POINT { x, y }, size, 16, top, mon);
+        let at = |x, y, edge| {
+            let p = position(POINT { x, y }, size, 16, edge, mon);
             (p.x, p.y)
         };
-        assert_eq!(at(500, 700, false), (350, 516)); // the box (window - pad) stands on the anchor
-        assert_eq!(at(500, 60, true), (350, 44));
-        assert_eq!(at(990, 700, false).0, 700);
+        assert_eq!(at(500, 700, Position::Bottom), (350, 516)); // the box (window - pad) stands on the anchor
+        assert_eq!(at(500, 60, Position::Top), (350, 44));
+        assert_eq!(at(990, 700, Position::Bottom).0, 700);
+        assert_eq!(at(60, 400, Position::Left), (44, 300)); // beside a bar at the left edge
+        assert_eq!(at(940, 400, Position::Right), (940 - 300 + 16, 300));
     }
 
     #[test]
