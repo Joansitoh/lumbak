@@ -23,6 +23,10 @@
 //!
 //! Preview (the pill beside Done, held; or Ctrl, held) shows the bar as it will be: no grips nor
 //! room for them, no outlines; a drag in progress ends, none starts.
+//!
+//! Down a vertical bar it works the same in the bar's axes (along it, across it: the dock's own
+//! layout), arrange.slint turning each piece; the pills stand upright beside the bar, one over the
+//! other.
 use super::*;
 use crate::bar::arrange::{Change, Dest, Pos};
 use crate::platform::{Msg, set_cursor};
@@ -38,6 +42,14 @@ const DRAG_AFTER: f32 = 6.0;
 const DONE_H: f32 = 28.0;
 const DONE_GAP: f32 = 8.0;
 const PILL_GAP: f32 = 4.0;
+
+/// A pill's box in the bar's axes: (along, across, length along, depth across).
+type Pill = (f32, f32, f32, f32);
+
+/// Logical (x along, y across) is on pill `p`, or within `pad` of it.
+fn on_pill(p: Pill, px: f32, py: f32, pad: f32) -> bool {
+    px >= p.0 - pad && px < p.0 + p.2 + pad && py >= p.1 - pad && py < p.1 + p.3 + pad
+}
 
 fn toolbar_left(center: f32, width: f32, screen: f32) -> f32 {
     (center - width / 2.0).round().clamp(8.0, (screen - width - 8.0).max(8.0))
@@ -265,7 +277,11 @@ impl Dock {
         self.ui.set_sd_hot(false);
         let pill_w = |s: &SharedString| (crate::widgets::text_w(s, 13.0, 600) + 46.0).ceil();
         let label: SharedString = if es { "Listo" } else { "Done" }.into();
-        let prev_label: SharedString = if es { "Mantén para previsualizar" } else { "Hold to preview" }.into();
+        let mut prev_label: SharedString = if es { "Mantén para previsualizar" } else { "Hold to preview" }.into();
+        // Beside a vertical bar the pills have the room its window keeps beside it (`LABEL_ROOM_V`).
+        if self.vert && pill_w(&prev_label) > self.win_h - self.bar_h - self.gap - DONE_GAP - 4.0 {
+            prev_label = if es { "Vista previa" } else { "Preview" }.into();
+        }
         let (done_w, prev_w) = (pill_w(&label), pill_w(&prev_label));
         let c = self.ui.get_accent();
         let light = crate::ui::dark_on(c.red(), c.green(), c.blue());
@@ -377,7 +393,9 @@ impl Dock {
 
     fn arr_input(&mut self, a: &mut Arr, m: Msg) -> Option<Action> {
         let k = self.mon.scale;
-        let at = |x: i32, y: i32| (x as f32 / k, y as f32 / k);
+        // Window px to the bar's axes (along it, across it), as `on_msg`.
+        let vert = self.vert;
+        let at = |x: i32, y: i32| if vert { (y as f32 / k, x as f32 / k) } else { (x as f32 / k, y as f32 / k) };
         match m {
             Msg::Move(x, y) => {
                 let (px, py) = at(x, y);
@@ -444,9 +462,10 @@ impl Dock {
                     return None;
                 }
                 // The toolbar's padding and gutter are not a click outside to finish.
-                let (left, right) = self.pills_x(a);
-                let y = self.done_y();
-                if px >= left - 4.0 && px < right + a.prev_w + 4.0 && py >= y - 4.0 && py < y + DONE_H + 4.0 {
+                let [d, p] = self.pills(a);
+                let (al, ac) = (d.0.min(p.0), d.1.min(p.1));
+                let all = (al, ac, (d.0 + d.2).max(p.0 + p.2) - al, (d.1 + d.3).max(p.1 + p.3) - ac);
+                if on_pill(all, px, py, 4.0) {
                     return None;
                 }
                 if a.peek() {
@@ -533,25 +552,28 @@ impl Dock {
         self.target.iter().find(|p| px >= p.x && px < p.x + p.w).and_then(|p| self.seg_key(p.seg)).map(Grab::Bubble)
     }
 
-    /// The pills' left ends: Done, then Preview (Windows puts the main button first), as a pair
-    /// centred under the bubbles.
-    fn pills_x(&self, a: &Arr) -> (f32, f32) {
-        let x = toolbar_left((self.group.0 + self.group.1) / 2.0, a.done_w + PILL_GAP + a.prev_w, self.win_w);
-        (x, x + a.done_w + PILL_GAP)
-    }
-
-    fn done_y(&self) -> f32 {
-        if self.top { self.bar_y + self.bar_h + DONE_GAP } else { self.bar_y - DONE_GAP - DONE_H }
+    /// The pills, Done then Preview (Windows puts the main button first), each as (along, across,
+    /// length, depth) in the bar's axes: off a horizontal bar side by side, the pair centred on the
+    /// bubbles; beside a vertical one upright, one over the other, as wide as the wider of them.
+    fn pills(&self, a: &Arr) -> [Pill; 2] {
+        let mid = (self.group.0 + self.group.1) / 2.0;
+        if self.vert {
+            let w = a.done_w.max(a.prev_w);
+            let y = toolbar_left(mid, 2.0 * DONE_H + PILL_GAP, self.win_w);
+            let x = if self.top { self.bar_y + self.bar_h + DONE_GAP } else { self.bar_y - DONE_GAP - w };
+            return [(y, x, DONE_H, w), (y + DONE_H + PILL_GAP, x, DONE_H, w)];
+        }
+        let x = toolbar_left(mid, a.done_w + PILL_GAP + a.prev_w, self.win_w);
+        let y = if self.top { self.bar_y + self.bar_h + DONE_GAP } else { self.bar_y - DONE_GAP - DONE_H };
+        [(x, y, a.done_w, DONE_H), (x + a.done_w + PILL_GAP, y, a.prev_w, DONE_H)]
     }
 
     fn arr_on_done(&self, a: &Arr, px: f32, py: f32) -> bool {
-        let (x, y) = (self.pills_x(a).0, self.done_y());
-        px >= x && px < x + a.done_w && py >= y && py < y + DONE_H
+        on_pill(self.pills(a)[0], px, py, 0.0)
     }
 
     fn arr_on_prev(&self, a: &Arr, px: f32, py: f32) -> bool {
-        let (x, y) = (self.pills_x(a).1, self.done_y());
-        px >= x && px < x + a.prev_w && py >= y && py < y + DONE_H
+        on_pill(self.pills(a)[1], px, py, 0.0)
     }
 
     /// The layout as it is now, for a drag.
@@ -781,7 +803,9 @@ impl Dock {
                 model.set_vec(rows);
             }
         }
-        let (done_x, prev_x) = self.pills_x(a);
+        // The pills in window px (arrange.slint draws them upright, unturned).
+        let win = |p: Pill| if self.vert { (p.1, p.0, p.3) } else { (p.0, p.1, p.2) };
+        let [(done_x, done_y, done_w), (prev_x, prev_y, prev_w)] = self.pills(a).map(win);
         // A solid surface matching the glass (its text colour tells dark from light): the Preview
         // pill's fill, the veil over a dragged bubble's place.
         let surface = if self.ui.get_fg().red() > 128 { Color::from_rgb_u8(0x2b, 0x2d, 0x33) } else { Color::from_rgb_u8(0xf7, 0xf8, 0xfa) };
@@ -792,14 +816,15 @@ impl Dock {
             held: -1,
             ghost_slot: -1,
             done_x,
-            done_y: self.done_y(),
-            done_w: a.done_w,
+            done_y,
+            done_w,
             done_hot: a.done_hot,
             done_pressed: a.done_down && a.done_hot,
             done_label: a.label.clone(),
             done_fg: a.done_fg,
             prev_x,
-            prev_w: a.prev_w,
+            prev_y,
+            prev_w,
             prev_hot: a.prev_hot,
             prev_label: a.prev_label.clone(),
             surface,

@@ -502,8 +502,6 @@ impl App {
     /// Start (again: the widgets changed) or end arranging the bar, on every dock. Meanwhile
     /// nothing pops up: popovers, panels and previews close.
     fn arrange(&mut self, on: bool) {
-        // Arranging on the bar is for a horizontal bar: down a vertical one Settings arranges it.
-        let on = on && !self.settings.position.vertical();
         if !on && !self.arranging {
             return;
         }

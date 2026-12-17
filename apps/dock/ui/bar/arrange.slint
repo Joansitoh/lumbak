@@ -3,7 +3,9 @@
 // follows the pointer as a ghost (the main bar's with its app icons); a widget headed elsewhere
 // lights the card / part of the bar it would join, and a line shows where it would land. Off the
 // bar, Done (an accent pill) ends it and Preview beside it, held (or Ctrl), hides all of this: the
-// bar as it will be.
+// bar as it will be. Down a vertical bar (`vert`) every piece is given in the bar's axes (x along it,
+// y across it, like dock.slint's) and turned here; the grips lie across it and the pills, in window
+// px, stand upright beside it.
 import { WData } from "../widgets/card.slint";
 import { WidgetView } from "../widgets/mod.slint";
 import { Tile } from "../apps/apps.slint";
@@ -46,20 +48,22 @@ export struct ArrState {
     done-label: string,
     done-fg: color, // readable on the accent
     prev-x: length,
+    prev-y: length, // Done's own y off a horizontal bar; under Done beside a vertical one
     prev-w: length,
     prev-hot: bool,
     prev-label: string,
     surface: color, // solid, matching the glass: Preview's fill, the veil over a dragged bubble's place
 }
 
-// Six dots, 2 columns × 3 rows.
+// Six dots, 2 columns × 3 rows (3 × 2 `turned`, across a vertical bar).
 component Grip inherits Rectangle {
     in property <color> tint;
-    width: 6px;
-    height: 10px;
+    in property <bool> turned;
+    width: turned ? 10px : 6px;
+    height: turned ? 6px : 10px;
     for i in 6: Rectangle {
-        x: mod(i, 2) * 4px;
-        y: floor(i / 2) * 4px;
+        x: turned ? floor(i / 2) * 4px : mod(i, 2) * 4px;
+        y: turned ? mod(i, 2) * 4px : floor(i / 2) * 4px;
         width: 2px;
         height: 2px;
         border-radius: 1px;
@@ -78,6 +82,7 @@ export component ArrangeLayer inherits Rectangle {
     in property <length> bar-h;
     in property <length> vpad; // how far the icons stand inside the bar
     in property <length> wicon; // the size widgets draw at (widgets::scale)
+    in property <bool> vert; // a vertical bar: x along it is the window's y, y across it its x
     in property <bool> top;
     in property <length> radius;
     in property <color> fg;
@@ -93,6 +98,9 @@ export component ArrangeLayer inherits Rectangle {
         easing: ease-out;
     }
     property <length> corner: min(radius, bar-h / 2);
+    // Both pills' box, in window px.
+    property <length> tb-x: min(st.done-x, st.prev-x);
+    property <length> tb-y: min(st.done-y, st.prev-y);
     opacity: st.on ? 1 : 0;
     animate opacity {
         duration: fade;
@@ -111,18 +119,19 @@ export component ArrangeLayer inherits Rectangle {
         // Bubbles: an outline over the glass, the grip in the left padding. Dragged, its place is
         // veiled (what it holds follows the pointer in the ghost), like a dragged widget's.
         for b in bubbles: Rectangle {
-            x: b.x;
-            y: bar-y;
-            width: b.w;
-            height: bar-h;
+            x: root.vert ? bar-y : b.x;
+            y: root.vert ? b.x : bar-y;
+            width: root.vert ? bar-h : b.w;
+            height: root.vert ? b.w : bar-h;
             border-radius: corner;
             border-width: b.look == 2 ? 1.5px : 1px;
             border-color: b.look == 0 ? transparent : accent;
             background: b.look == 2 ? st.surface.with-alpha(0.72) : b.look == 1 ? accent.with-alpha(0.1) : transparent;
             animate background, border-color { duration: root.quick; }
             Grip {
-                x: 4px;
-                y: (parent.height - self.height) / 2 + root.rise;
+                turned: root.vert;
+                x: root.vert ? (parent.width - self.width) / 2 + root.rise : 4px;
+                y: root.vert ? 4px : (parent.height - self.height) / 2 + root.rise;
                 tint: b.look == 0 ? fg.with-alpha(0.72) : accent;
             }
         }
@@ -133,10 +142,10 @@ export component ArrangeLayer inherits Rectangle {
                 duration: st.ghost-on && st.anim && !root.snap-widgets ? 220ms : 0ms;
                 easing: ease-out;
             }
-            x: ax;
-            y: bar-y + 4px;
-            width: w.w;
-            height: bar-h - 8px;
+            x: root.vert ? bar-y + 4px : ax;
+            y: root.vert ? ax : bar-y + 4px;
+            width: root.vert ? bar-h - 8px : w.w;
+            height: root.vert ? w.w : bar-h - 8px;
             visible: (w.kind == 1 || w.kind == 3) && w.w > 0;
             border-radius: min(8px, root.corner);
             border-width: 1px;
@@ -144,17 +153,18 @@ export component ArrangeLayer inherits Rectangle {
             background: accent.with-alpha(w.look == 2 ? 0.16 : w.look == 1 ? 0.09 : 0);
             animate background, border-color { duration: root.quick; }
             if w.kind == 1: Grip {
-                x: 4px;
-                y: (parent.height - self.height) / 2 + root.rise;
+                turned: root.vert;
+                x: root.vert ? (parent.width - self.width) / 2 + root.rise : 4px;
+                y: root.vert ? 4px : (parent.height - self.height) / 2 + root.rise;
                 tint: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.95 : 0.6);
             }
         }
         // The card / part of the bar a widget would join.
         Rectangle {
-            x: st.target-x;
-            y: bar-y;
-            width: st.target-w;
-            height: bar-h;
+            x: root.vert ? bar-y : st.target-x;
+            y: root.vert ? st.target-x : bar-y;
+            width: root.vert ? bar-h : st.target-w;
+            height: root.vert ? st.target-w : bar-h;
             border-radius: corner;
             border-width: 2px;
             border-color: accent;
@@ -165,25 +175,27 @@ export component ArrangeLayer inherits Rectangle {
         }
         // Where it would land.
         if st.caret-on: Rectangle {
-            x: st.caret-x - 1.5px;
-            y: bar-y + 5px;
-            width: 3px;
-            height: bar-h - 10px;
+            x: root.vert ? bar-y + 5px : st.caret-x - 1.5px;
+            y: root.vert ? st.caret-x - 1.5px : bar-y + 5px;
+            width: root.vert ? bar-h - 10px : 3px;
+            height: root.vert ? 3px : bar-h - 10px;
             border-radius: 1.5px;
             background: accent;
         }
         // What's being dragged, lifted off the bar.
         if st.ghost-on: Rectangle {
-            x: st.ghost-x;
-            y: bar-y + (top ? 4px : -4px);
-            width: st.ghost-w;
-            height: bar-h;
+            property <length> lift: root.top ? 4px : -4px;
+            x: root.vert ? bar-y + lift : st.ghost-x;
+            y: root.vert ? st.ghost-x : bar-y + lift;
+            width: root.vert ? bar-h : st.ghost-w;
+            height: root.vert ? st.ghost-w : bar-h;
             border-radius: st.ghost-kind == 0 ? corner : 10px;
             background: tint.with-alpha(0.9);
             border-width: 1.5px;
             border-color: accent;
             drop-shadow-blur: 14px;
-            drop-shadow-offset-y: top ? 2px : 4px;
+            drop-shadow-offset-x: root.vert ? (root.top ? 2px : -2px) : 0px;
+            drop-shadow-offset-y: root.vert ? 2px : (root.top ? 2px : 4px);
             drop-shadow-color: #00000066;
             if st.ghost-main: Rectangle {
                 width: parent.width;
@@ -191,18 +203,20 @@ export component ArrangeLayer inherits Rectangle {
                 border-radius: parent.border-radius;
                 clip: true;
                 for t in root.tiles: Image {
-                    x: t.x - st.ghost-ox;
-                    y: root.top ? root.vpad : parent.height - root.vpad - t.size;
+                    x: root.vert ? (root.top ? root.vpad : parent.width - root.vpad - t.size) : t.x - st.ghost-ox;
+                    y: root.vert ? t.x - st.ghost-ox : (root.top ? root.vpad : parent.height - root.vpad - t.size);
                     width: t.size;
                     height: t.size;
                     source: t.img;
                 }
             }
+            // Down a vertical bar a widget is a column of cells (dock.slint's `cw`), centred across it.
             if st.ghost-slot >= 0: WidgetView {
-                x: st.ghost-cx;
-                y: 0px;
-                width: st.ghost-cw;
-                height: parent.height;
+                property <length> cw: root.wdata[st.ghost-slot].kind == "stack" ? root.bar-h - 8px : root.wdata[st.ghost-slot].w;
+                x: root.vert ? (root.bar-h - cw) / 2 : st.ghost-cx;
+                y: root.vert ? st.ghost-cx : 0px;
+                width: root.vert ? cw : st.ghost-cw;
+                height: root.vert ? st.ghost-cw : parent.height;
                 d: root.wdata[st.ghost-slot];
                 fg: root.fg;
                 accent: root.accent;
@@ -215,9 +229,11 @@ export component ArrangeLayer inherits Rectangle {
                 clip: true;
                 for member[i] in root.widgets: Rectangle {
                     if member.in-ghost: WidgetView {
-                        x: member.x - st.ghost-ox + 4px; // dock.rs WPAD
-                        width: max(0px, member.w - 8px);
-                        height: root.bar-h;
+                        property <length> cw: root.wdata[i].kind == "stack" ? root.bar-h - 8px : root.wdata[i].w;
+                        x: root.vert ? (root.bar-h - cw) / 2 : member.x - st.ghost-ox + 4px; // dock.rs WPAD
+                        y: root.vert ? member.x - st.ghost-ox + 4px : 0px;
+                        width: root.vert ? cw : max(0px, member.w - 8px);
+                        height: root.vert ? max(0px, member.w - 8px) : root.bar-h;
                         d: root.wdata[i];
                         fg: root.fg;
                         accent: root.accent;
@@ -229,30 +245,32 @@ export component ArrangeLayer inherits Rectangle {
                 }
             }
             Grip {
-                x: 4px;
-                y: (parent.height - self.height) / 2;
+                turned: root.vert;
+                x: root.vert ? (parent.width - self.width) / 2 : 4px;
+                y: root.vert ? 4px : (parent.height - self.height) / 2;
                 tint: root.accent;
             }
         }
     }
     // A single surface keeps the controls readable against the desktop.
     Rectangle {
-        x: st.done-x - 4px;
-        y: st.done-y + root.rise - 4px;
-        width: st.prev-x + st.prev-w - st.done-x + 8px;
-        height: 36px;
+        x: root.tb-x - 4px + (root.vert ? root.rise : 0px);
+        y: root.tb-y - 4px + (root.vert ? 0px : root.rise);
+        width: max(st.done-x + st.done-w, st.prev-x + st.prev-w) - root.tb-x + 8px;
+        height: max(st.done-y, st.prev-y) + 28px - root.tb-y + 8px;
         border-radius: 12px;
         background: st.surface;
         border-width: 1px;
         border-color: fg.with-alpha(0.18);
         drop-shadow-blur: 8px;
-        drop-shadow-offset-y: top ? 2px : -2px;
+        drop-shadow-offset-x: root.vert ? (root.top ? 2px : -2px) : 0px;
+        drop-shadow-offset-y: root.vert ? 2px : (root.top ? 2px : -2px);
         drop-shadow-color: #00000045;
     }
     // Done.
     Rectangle {
-        x: st.done-x;
-        y: st.done-y + root.rise;
+        x: st.done-x + (root.vert ? root.rise : 0px);
+        y: st.done-y + (root.vert ? 0px : root.rise);
         width: st.done-w;
         height: 28px;
         border-radius: 8px;
@@ -281,8 +299,8 @@ export component ArrangeLayer inherits Rectangle {
     }
     // Preview: its quieter sibling, pressed while held.
     Rectangle {
-        x: st.prev-x;
-        y: st.done-y + root.rise;
+        x: st.prev-x + (root.vert ? root.rise : 0px);
+        y: st.prev-y + (root.vert ? 0px : root.rise);
         width: st.prev-w;
         height: 28px;
         border-radius: 8px;
