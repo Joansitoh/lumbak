@@ -166,7 +166,6 @@ pub struct Apps {
     ficons: HashMap<String, (String, Image)>,
     /// Hover mode: opens the folder under the pointer / closes the open ones once it rests / left.
     hover_t: Timer,
-    /// Hover mode: the folder the pointer is on or in (dock key, id), and the dock it last opened one on.
 }
 
 /// `app`'s look, if the user gave it one (keys compared as app keys are).
