@@ -43,6 +43,12 @@ pub enum Cmd {
     /// Run this program file as administrator / show it in Explorer.
     Admin(String),
     Locate(String),
+    /// Windows' "Open with" dialog for this file.
+    OpenWith(String),
+    /// This file on the clipboard, to paste as Explorer's Copy does / its path, quoted, as
+    /// Explorer's "Copy as path".
+    Copy(String),
+    CopyPath(String),
     /// Settings' Installed apps, filtered to this name.
     Uninstall(String),
     /// Windows' Start.
@@ -222,6 +228,9 @@ impl Cmd {
             Cmd::Desktop => core::toggle_desktop(),
             Cmd::Admin(p) => core::launch_admin(p),
             Cmd::Locate(p) => core::show_in_folder(p),
+            Cmd::OpenWith(p) => core::open_with(p),
+            Cmd::Copy(p) => crate::platform::clipboard_files(&[p]),
+            Cmd::CopyPath(p) => crate::platform::clipboard_set(&format!("\"{p}\"")),
             Cmd::Uninstall(n) => core::uninstall(n),
             Cmd::Start => core::start_menu(),
             Cmd::Classic => {}
@@ -319,7 +328,10 @@ pub mod icon {
     pub const SHIELD: &str = "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z";
     pub const POWER: &str = "M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0";
     pub const GAUGE: &str = "M4 18a8 8 0 1 1 16 0M12 18l4-6";
-    pub const FOLDER: &str = "M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z";
+    pub const COPY: &str = "M9.5 8h9A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 18.5v-9A1.5 1.5 0 0 1 9.5 8z M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8";
+    pub const PATH: &str = "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
+    pub const APPS: &str = "M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z";
+    pub const FOLDER: &str ="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z";
     pub const RUN: &str = "M5 6l6 6-6 6M13 18h6";
     pub const MOON: &str = "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z";
     pub const DESKTOP: &str = "M3.5 4.5h17v11.5h-17z M9 20h6 M12 16v4 M7 8h2 M7 11h2 M11 8h2";
@@ -369,6 +381,11 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("icons", Some(app.into()))));
     if n > 1 {
         m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
+    }
+    // A program (not a Store app): what Windows' own menus offer for its file.
+    if !app.starts_with("shell:") && std::path::Path::new(app).is_file() {
+        m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(app.into())));
+        m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(app.into())));
     }
     // Store apps have no exe key: use the first window's process.
     let target = if app.starts_with("shell:") {
@@ -436,6 +453,29 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
     }
     m.push(Item::Sep);
     m.push(danger(t("Uninstall", "Desinstalar"), icon::TRASH, Cmd::Uninstall(name.into())));
+    m
+}
+
+/// The menu of a file or folder among Start's search results: Windows 11's Start offers "Open file
+/// location" and "Copy full path"; these are the Explorer entries people use most, in its order.
+pub fn start_file_items(es: bool, path: &str, name: &str, img: Image) -> Vec<Item> {
+    let t = tr(es);
+    let dir = std::path::Path::new(path).is_dir();
+    let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let program = matches!(ext.as_str(), "exe" | "bat" | "cmd" | "msi" | "com");
+    let parent = std::path::Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
+    let mut m = vec![Item::Header { title: name.into(), sub: parent, img, icon: "", logo: false }, Item::Sep, row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(path.into()))];
+    if program {
+        m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(path.into())));
+    } else if !dir {
+        m.push(row(t("Open with…", "Abrir con…"), icon::APPS, Cmd::OpenWith(path.into())));
+    }
+    m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(path.into())));
+    m.push(Item::Sep);
+    m.push(row(t("Copy", "Copiar"), icon::COPY, Cmd::Copy(path.into())));
+    m.push(row(t("Copy as path", "Copiar como ruta de acceso"), icon::PATH, Cmd::CopyPath(path.into())));
+    m.push(Item::Sep);
+    m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(path.into())));
     m
 }
 
@@ -708,6 +748,14 @@ mod tests {
                 Item::Row(r) => &r.label,
             })
             .collect()
+    }
+
+    #[test]
+    fn file_menus() {
+        let m = start_file_items(true, r"C:\x\app.exe", "app.exe", Image::default());
+        assert_eq!(labels(&m), ["app.exe", "-", "Abrir", "Ejecutar como administrador", "Abrir ubicación del archivo", "-", "Copiar", "Copiar como ruta de acceso", "-", "Propiedades"]);
+        let m = start_file_items(false, r"C:\x\notes.txt", "notes.txt", Image::default());
+        assert!(labels(&m).contains(&"Open with…") && !labels(&m).contains(&"Run as administrator"));
     }
 
     #[test]

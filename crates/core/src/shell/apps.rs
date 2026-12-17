@@ -531,6 +531,13 @@ pub fn pin_target(path: &str) -> Option<(String, String)> {
 }
 
 /// "Run as administrator" (the UAC prompt comes from the shell).
+/// Windows' "Open with" dialog for a file (the shell's "openas" verb).
+pub fn open_with(path: String) {
+    unsafe {
+        ShellExecuteW(None, w!("openas"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);
+    }
+}
+
 pub fn launch_admin(path: String) {
     unsafe {
         ShellExecuteW(None, w!("runas"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);

@@ -106,7 +106,32 @@ fn clipboard_get() -> Option<String> {
     }
 }
 
-fn clipboard_set(text: &str) {
+/// Files on the clipboard (CF_HDROP), as Explorer's Copy puts them: Paste in Explorer copies them,
+/// in a chat or a mail attaches them.
+pub fn clipboard_files(paths: &[String]) {
+    use windows::Win32::UI::Shell::DROPFILES;
+    // DROPFILES, then the paths: wide, each 0-ended, one more 0 at the end.
+    let names: Vec<u16> = paths.iter().flat_map(|p| p.encode_utf16().chain(Some(0))).chain(Some(0)).collect();
+    let head = size_of::<DROPFILES>();
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return;
+        }
+        _ = EmptyClipboard();
+        if let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, head + names.len() * 2) {
+            let p = GlobalLock(mem) as *mut u8;
+            if !p.is_null() {
+                *(p as *mut DROPFILES) = DROPFILES { pFiles: head as u32, fWide: true.into(), ..Default::default() };
+                std::ptr::copy_nonoverlapping(names.as_ptr() as *const u8, p.add(head), names.len() * 2);
+                _ = GlobalUnlock(mem);
+                _ = SetClipboardData(15, Some(HANDLE(mem.0))); // CF_HDROP; the clipboard owns it now
+            }
+        }
+        _ = CloseClipboard();
+    }
+}
+
+pub fn clipboard_set(text: &str) {
     let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     unsafe {
         if OpenClipboard(None).is_err() {

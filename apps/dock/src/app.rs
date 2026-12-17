@@ -346,9 +346,11 @@ impl App {
                 }
             }
             _ if self.start_menu.owns(h) => {
-                // A right click on an app: its context menu.
-                if let Some((key, name)) = self.start_menu.msg(m, &mut self.apps) {
-                    self.start_app_menu(&key, &name);
+                // A right click on an app or a file: its context menu.
+                match self.start_menu.msg(m, &mut self.apps) {
+                    Some(start::Ctx::App(key, name)) => self.start_app_menu(&key, &name),
+                    Some(start::Ctx::File(path, name)) => self.start_file_menu(&path, &name),
+                    None => {}
                 }
                 // Windows 8.1's Start screen covers the bar: the pointer at the screen's edge
                 // brings the bar up over it (its Start button, open apps, tray).
@@ -376,8 +378,11 @@ impl App {
                 let act = d.on_msg(m);
                 // The dock raises itself when the pointer enters it, over the part of the Start menu
                 // that reaches down into its window (Windows 10's sits flush on the bar): put Start back on top.
+                // The previews (and the name label, drawn in the dock's own window: Start doesn't
+                // go over it unless it sits on the bar) still go over Start.
                 if self.start_menu.is_open() {
                     self.start_menu.raise();
+                    self.preview.raise();
                 }
                 match act {
                     // A click may move the active mark; a drag reorders live, saves on drop.
@@ -597,6 +602,14 @@ impl App {
         let Some(at) = self.dock_at_cursor().map(|d| menu::At { up: false, ..at_for(d, &self.settings) }) else { return };
         let img = self.apps.icon(key);
         let items = menu::start_app_items(crate::lang::is_es(&self.settings.lang), key, name, img, &self.apps);
+        self.menu.show(items, at, &self.settings);
+    }
+
+    /// The context menu of a file or folder among Start's search results, as the app rows'.
+    fn start_file_menu(&mut self, path: &str, name: &str) {
+        let Some(at) = self.dock_at_cursor().map(|d| menu::At { up: false, ..at_for(d, &self.settings) }) else { return };
+        let img = self.apps.icon(path);
+        let items = menu::start_file_items(crate::lang::is_es(&self.settings.lang), path, name, img);
         self.menu.show(items, at, &self.settings);
     }
 

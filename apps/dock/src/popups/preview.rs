@@ -587,6 +587,13 @@ impl Preview {
         send(&self.worker, job);
     }
 
+    /// Back on top (lumbak's Start was put over the bar: the previews still go over it).
+    pub fn raise(&self) {
+        if let Some(p) = &self.pop {
+            p.layer.raise();
+        }
+    }
+
     pub fn hide(&mut self) {
         self.unhold();
         cancel(&self.open_t, &self.flags.open);

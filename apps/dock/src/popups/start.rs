@@ -935,6 +935,12 @@ struct Line {
     head: bool,
 }
 
+/// What a right click in Start wants a menu for: an app (key, name), a file or folder (path, name).
+pub enum Ctx {
+    App(String, String),
+    File(String, String),
+}
+
 /// A cell of the search's results, as Windows' Start groups them: apps, Settings pages, files.
 #[derive(Clone, Debug, PartialEq)]
 enum Res {
@@ -1502,10 +1508,12 @@ impl Start {
         }
     }
 
-    /// Back above the dock (which raises itself on pointer entry). Not while Windows 8.1's lets the
-    /// bar up over it.
+    /// Back above the dock (which raises itself on pointer entry), for the layouts that sit on the
+    /// bar or cover it (Windows 10's, 8.1's, the full one): the dock's window would draw over their
+    /// edge. The others stand clear of the bar and stay under the dock, so the hovered app's name
+    /// shows over them as the previews do. Not while Windows 8.1's lets the bar up over it.
     pub fn raise(&self) {
-        if let Some(o) = self.open.as_ref().filter(|o| !o.peek) {
+        if let Some(o) = self.open.as_ref().filter(|o| !o.peek && matches!(o.g.kind, Kind::Tiles | Kind::Win8 | Kind::Full)) {
             o.layer.raise();
         }
     }
@@ -1525,8 +1533,8 @@ impl Start {
     }
 
     /// Input on its window. A pick closes it first, then runs: what it opens isn't disturbed by
-    /// our window going away. A right click on an app: its (key, name), for app.rs to show the menu.
-    pub fn msg(&mut self, m: Msg, apps: &mut Apps) -> Option<(String, String)> {
+    /// our window going away. A right click on an app or a file: what app.rs shows the menu of.
+    pub fn msg(&mut self, m: Msg, apps: &mut Apps) -> Option<Ctx> {
         let o = self.open.as_mut()?;
         let (mut go, mut close, mut refilter, mut relist, mut moved) = (None, false, false, false, false);
         let mut ctx = None;
@@ -1574,17 +1582,18 @@ impl Start {
                 if let Some(Hot::Row(i)) = o.hot_at(x, y) {
                     o.sel = i;
                     ctx = if o.listing() {
-                        o.lines.get(i).filter(|l| l.folder.is_none() && !l.head).map(|l| (l.key.clone(), l.name.clone()))
+                        o.lines.get(i).filter(|l| l.folder.is_none() && !l.head).map(|l| Ctx::App(l.key.clone(), l.name.clone()))
                     } else {
-                        // Apps only: the menu's entries (pin, uninstall...) are an app's.
+                        // Apps and files (a Settings page has nothing to act on).
                         match o.res.get(i) {
-                            Some(&Res::App(a)) => Some((self.apps[a].1.clone(), self.apps[a].0.clone())),
+                            Some(&Res::App(a)) => Some(Ctx::App(self.apps[a].1.clone(), self.apps[a].0.clone())),
+                            Some(&Res::File(f)) => Some(Ctx::File(o.files[f].0.clone(), o.files[f].1.clone())),
                             _ => None,
                         }
                     };
                     o.ctx = ctx.is_some();
                 } else if let Some(Hot::Tile(i)) = o.hot_at(x, y) {
-                    ctx = o.tiles.get(i).map(|t| (t.key.clone(), t.name.clone()));
+                    ctx = o.tiles.get(i).map(|t| Ctx::App(t.key.clone(), t.name.clone()));
                     o.ctx = ctx.is_some();
                 }
             }
