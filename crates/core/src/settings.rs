@@ -182,6 +182,8 @@ pub struct AppLook {
     pub image: String,
     /// The icon in one colour, its shading kept.
     pub tint: String,
+    /// How much of that colour, 0.1–1 (1: all of it; less lets its own colours through).
+    pub tint_strength: f32,
     /// A rounded square behind the icon.
     pub plate: String,
     pub outline: String,
@@ -195,14 +197,14 @@ pub struct AppLook {
 
 impl Default for AppLook {
     fn default() -> Self {
-        AppLook { name: String::new(), image: String::new(), tint: String::new(), plate: String::new(), outline: String::new(), outline_width: 3.0, glow: String::new(), glow_size: 8.0, shadow: false, scale: 1.0 }
+        AppLook { name: String::new(), image: String::new(), tint: String::new(), tint_strength: 1.0, plate: String::new(), outline: String::new(), outline_width: 3.0, glow: String::new(), glow_size: 8.0, shadow: false, scale: 1.0 }
     }
 }
 
 impl AppLook {
     /// Anything that changes the icon.
     pub fn draws(&self) -> bool {
-        let none = AppLook { name: self.name.clone(), outline_width: self.outline_width, glow_size: self.glow_size, ..AppLook::default() };
+        let none = AppLook { name: self.name.clone(), tint_strength: self.tint_strength, outline_width: self.outline_width, glow_size: self.glow_size, ..AppLook::default() };
         *self != none
     }
 }

@@ -295,11 +295,14 @@ fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
     let (iw, ih) = (((bw as f32 * k).round() as u32).max(1), ((bh as f32 * k).round() as u32).max(1));
     let mut ic = resize(bp, bw, bh, iw, ih);
     if let Some(t) = color(&look.tint, accent) {
+        let k = look.tint_strength.clamp(0.1, 1.0); // the rest: its own colours
         for p in &mut ic {
             if p[3] > 0.0 {
                 let l = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / p[3];
                 let f = 0.65 + 0.35 * l; // even, a little of its shading left
-                *p = [t[0] * f * p[3], t[1] * f * p[3], t[2] * f * p[3], p[3]];
+                for c in 0..3 {
+                    p[c] += (t[c] * f * p[3] - p[c]) * k;
+                }
             }
         }
     }
@@ -372,6 +375,9 @@ mod tests {
         let at = |x: u32, y: u32| &r.2[((y * 64 + x) * 4) as usize..][..4];
         assert_eq!(at(2, 32), &[255, 0, 0, 255]);
         assert_eq!(at(32, 32), &[0, 255, 0, 255]); // white, tinted with the accent
+        // Half strength: half its own white, half the accent.
+        let r = draw(&white(), &AppLook { tint_strength: 0.5, ..look }, 64, "#00ff00");
+        assert_eq!(&r.2[((32 * 64 + 32) * 4) as usize..][..4], &[128, 255, 128, 255]);
     }
 
     #[test]

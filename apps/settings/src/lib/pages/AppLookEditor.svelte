@@ -103,6 +103,11 @@
 
   <Group title={t("app.apps.effects")}>
     <Row label={t("app.apps.tint")} hint={t("app.apps.tint.hint")}>{@render colour("tint")}</Row>
+    {#if look.tint}
+      <Row label={t("app.apps.tintStrength")} hint={t("app.apps.tintStrength.hint")}>
+        <Slider bind:value={() => look.tintStrength, (v) => set({ tintStrength: v })} min={0.1} max={1} step={0.05} format={pct} />
+      </Row>
+    {/if}
     <Row label={t("app.apps.plate")} hint={t("app.apps.plate.hint")}>{@render colour("plate")}</Row>
     <Row label={t("app.apps.outline")}>{@render colour("outline")}</Row>
     {#if look.outline}
