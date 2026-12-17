@@ -116,6 +116,9 @@ impl App {
         }
         app.rebuild_docks();
         crate::keyhook::set(app.settings.start_menu != "windows");
+        if app.settings.start_menu != "windows" {
+            lumbak_core::shell::startdata::watch_windows_pins(); // "Pin to Start" on a desktop icon
+        }
         start::crawl(&app.settings); // lumbak's own search folders, read in the background
         crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
@@ -200,6 +203,9 @@ impl App {
                     banners::set_sound(&self.settings);
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");
+                if self.settings.start_menu != "windows" {
+                    lumbak_core::shell::startdata::watch_windows_pins();
+                }
                 start::crawl(&self.settings); // read again only if its folders or rules changed
                 crate::keyhook::set_charms(self.settings.charms && !self.settings.charms_items.is_empty());
                 crate::keyhook::set_volume_keys(self.settings.osd_volume);

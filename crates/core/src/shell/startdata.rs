@@ -478,6 +478,90 @@ pub fn set_start_pin(key: &str, _name: &str, on: bool) {
     _ = settings::save_state(&s);
 }
 
+/* ---------------- Windows' own Start pins ---------------- */
+
+/// Windows' Start pins as lumbak's keys, from Export-StartLayout's list (start2.bin, where Windows
+/// keeps them, is encrypted). None: it couldn't be read. Blocks (~1 s: PowerShell).
+fn windows_pins() -> Option<Vec<String>> {
+    use std::os::windows::process::CommandExt;
+    let out = std::env::temp_dir().join(format!("lumbak-start-{}.json", std::process::id()));
+    let cmd = format!("Export-StartLayout -Path '{}'", out.display());
+    let ok = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &cmd])
+        .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
+        .status()
+        .is_ok_and(|s| s.success());
+    let text = std::fs::read_to_string(&out).ok();
+    _ = std::fs::remove_file(&out);
+    parse_layout(&text.filter(|_| ok)?)
+}
+
+/// Export-StartLayout's `pinnedList`: a Store app by its AUMID, a program by its shortcut (Windows
+/// pins a desktop icon by the Start Menu's shortcut of the same program).
+fn parse_layout(text: &str) -> Option<Vec<String>> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let expand = |s: &str| -> String { s.split('%').enumerate().map(|(i, p)| if i % 2 == 1 { std::env::var(p).unwrap_or_else(|_| format!("%{p}%")) } else { p.to_string() }).collect() };
+    let pins = v.get("pinnedList")?.as_array()?.iter().filter_map(|p| match p.get("packagedAppId").and_then(|v| v.as_str()) {
+        Some(id) => Some(format!("{APPS}{id}")),
+        None => Some(super::apps::canonical_app(&expand(p.get("desktopAppLink")?.as_str()?))),
+    });
+    Some(pins.collect())
+}
+
+/// Pins made in Windows' own Start since lumbak last looked ("Pin to Start" on a desktop icon, in
+/// Explorer) go to the end of lumbak's Start. The first look only remembers Windows' list: what
+/// was pinned there before isn't brought over. Blocks: not on a UI thread.
+pub fn import_windows_pins() {
+    let Some(now) = windows_pins() else { return };
+    let mut s = settings::load_state();
+    if s.win_start_pins.as_ref() == Some(&now) {
+        return;
+    }
+    if let Some(seen) = &s.win_start_pins {
+        for k in now.iter().filter(|k| !seen.contains(k)) {
+            if !s.start_pins.iter().any(|p| p.eq_ignore_ascii_case(k)) {
+                s.start_pins.push(k.clone());
+            }
+        }
+    }
+    s.win_start_pins = Some(now);
+    _ = settings::save_state(&s);
+}
+
+/// Import Windows' Start pins now and each time they change, from then on (while lumbak's Start is
+/// in use; once started it stays: a change costs one PowerShell run). Windows writes them to
+/// start2.bin: its folder is watched, and only that file's change counts.
+pub fn watch_windows_pins() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::Storage::FileSystem::{FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification};
+    use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+    use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let Some(local) = known(&FOLDERID_LocalAppData) else { return };
+        let dir = format!(r"{local}\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState");
+        let stamp = || std::fs::metadata(format!(r"{dir}\start2.bin")).and_then(|m| m.modified()).ok();
+        let mut last = stamp();
+        import_windows_pins();
+        let Ok(h) = (unsafe { FindFirstChangeNotificationW(&HSTRING::from(dir.as_str()), false, FILE_NOTIFY_CHANGE_LAST_WRITE) }) else { return };
+        loop {
+            unsafe { WaitForSingleObject(h, INFINITE) };
+            std::thread::sleep(std::time::Duration::from_secs(1)); // Windows may write it more than once
+            if unsafe { FindNextChangeNotification(h) }.is_err() {
+                return;
+            }
+            let now = stamp();
+            if now != last {
+                last = now;
+                import_windows_pins();
+            }
+        }
+    });
+}
+
 /* ---------------- tile sizes (the Windows 8.1 Start screen) ---------------- */
 
 /// The sizes a tile has, as `start_tile_sizes` stores them ("medium" is the default).
@@ -630,6 +714,14 @@ pub fn display_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_layout_keys() {
+        let app = std::env::var("APPDATA").unwrap();
+        let t = r#"{"pinnedList":[{"packagedAppId":"Microsoft.Paint_8wekyb3d8bbwe!App"},{"desktopAppLink":"%APPDATA%\\X\\Nope.lnk"},{"secondaryTile":{}}]}"#;
+        assert_eq!(parse_layout(t).unwrap(), [format!("{APPS}Microsoft.Paint_8wekyb3d8bbwe!App"), format!(r"{app}\X\Nope.lnk")]);
+        assert_eq!(parse_layout("nope"), None);
+    }
 
     #[test]
     fn rot13_decodes_user_assist_names() {

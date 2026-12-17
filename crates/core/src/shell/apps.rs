@@ -500,6 +500,8 @@ pub fn launch_tile(app: String) {
 }
 
 fn open(what: &str) {
+    // A shell item without a file (the Recycle Bin, `::{GUID}`) opens through its shell: name.
+    let what = if what.starts_with("::{") { format!("shell:{what}") } else { what.to_string() };
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
     }
@@ -511,6 +513,10 @@ fn open(what: &str) {
 /// program's windows are one tile) unless it passes arguments or points elsewhere, then the shortcut itself stays; a
 /// folder, a document or anything else is its own path, which the shell opens as it would from Explorer.
 pub fn pin_target(path: &str) -> Option<(String, String)> {
+    // The Recycle Bin, This PC...: their parsing name, and the name Explorer shows.
+    if path.starts_with("::{") {
+        return Some((path.to_string(), shell_name(path)?));
+    }
     let p = std::path::Path::new(path);
     if !p.exists() {
         return None;
@@ -528,6 +534,26 @@ pub fn pin_target(path: &str) -> Option<(String, String)> {
         canonical_app(path)
     };
     Some((key, name))
+}
+
+/// The Recycle Bin's parsing name (what pinning it keeps).
+pub const RECYCLE_BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+
+/// "Empty Recycle Bin", with Windows' own confirmation.
+pub fn empty_recycle_bin() {
+    std::thread::spawn(|| unsafe { _ = windows::Win32::UI::Shell::SHEmptyRecycleBinW(None, None, 0) });
+}
+
+/// The name Explorer shows for a shell item ("Papelera de reciclaje"). None: no such item.
+fn shell_name(parsing: &str) -> Option<String> {
+    use windows::Win32::UI::Shell::{IShellItem, SIGDN_NORMALDISPLAY};
+    unsafe {
+        let it: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(parsing), None).ok()?;
+        let n = it.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let s = n.to_string().ok();
+        windows::Win32::System::Com::CoTaskMemFree(Some(n.0 as _));
+        s
+    }
 }
 
 /// "Run as administrator" (the UAC prompt comes from the shell).

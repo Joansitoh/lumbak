@@ -119,6 +119,42 @@ pub fn files(q: &str, max: usize) -> Vec<(String, String)> {
     rows(sql(q, max, "System.FileName"))
 }
 
+/// The same, folders only: among the files a folder is pushed out of the first ones by the newer
+/// files in it that match too (a project's folder by its own files).
+pub fn folders(q: &str, max: usize) -> Vec<(String, String)> {
+    rows(sql(q, max, "System.FileName").map(|s| s.replace(" ORDER BY", " AND System.ItemType = 'Directory' ORDER BY")))
+}
+
+/// The user's own folders (Desktop, Documents, Downloads...) by the name Explorer shows
+/// ("Descargas"): the index has them by their file name ("Downloads"). All of them: Start's
+/// search keeps those whose name matches.
+pub fn user_folders() -> Vec<(String, String)> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderItem,
+        SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY,
+    };
+    // The known folder's own name, as This PC shows it (a folder's desktop.ini may lack it).
+    let text = |it: &IShellItem, how| unsafe {
+        let p = it.GetDisplayName(how).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s
+    };
+    static LIST: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| {
+        [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos, FOLDERID_Profile]
+            .iter()
+            .filter_map(|id| {
+                let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED) };
+                let it: IShellItem = unsafe { SHGetKnownFolderItem(id, KF_FLAG_DEFAULT, None) }.ok()?;
+                Some((text(&it, SIGDN_FILESYSPATH)?, text(&it, SIGDN_NORMALDISPLAY)?))
+            })
+            .collect()
+    })
+    .clone()
+}
+
 /// The same, for files whose text holds `q`'s words.
 pub fn content(q: &str, max: usize) -> Vec<(String, String)> {
     rows(sql(q, max, "System.Search.Contents"))

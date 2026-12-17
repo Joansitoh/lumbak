@@ -45,6 +45,8 @@ pub enum Cmd {
     Locate(String),
     /// Windows' "Open with" dialog for this file.
     OpenWith(String),
+    /// Empty the Recycle Bin (Windows asks first).
+    EmptyBin,
     /// This file on the clipboard, to paste as Explorer's Copy does / its path, quoted, as
     /// Explorer's "Copy as path".
     Copy(String),
@@ -229,6 +231,7 @@ impl Cmd {
             Cmd::Admin(p) => core::launch_admin(p),
             Cmd::Locate(p) => core::show_in_folder(p),
             Cmd::OpenWith(p) => core::open_with(p),
+            Cmd::EmptyBin => core::empty_recycle_bin(),
             Cmd::Copy(p) => crate::platform::clipboard_files(&[p]),
             Cmd::CopyPath(p) => crate::platform::clipboard_set(&format!("\"{p}\"")),
             Cmd::Uninstall(n) => core::uninstall(n),
@@ -367,6 +370,10 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     } else {
         row(t("Open", "Abrir"), icon::OPEN, Cmd::LaunchTile(app.into()))
     });
+    // The Recycle Bin pinned: what its desktop icon's menu offers.
+    if app.eq_ignore_ascii_case(core::RECYCLE_BIN) {
+        m.push(row(t("Empty Recycle Bin", "Vaciar Papelera de reciclaje"), icon::TRASH, Cmd::EmptyBin));
+    }
     m.push(if pinned {
         row(t("Unpin from the dock", "Quitar del dock"), icon::UNPIN, Cmd::TogglePin(app.into()))
     } else {

@@ -828,11 +828,14 @@ pub struct DockState {
     /// lumbak set the notification sound (`notifySound`); what it was before (None: unset).
     pub sound_taken: bool,
     pub sound_was: Option<String>,
+    /// Windows' own Start pins when lumbak last looked (startdata::import_windows_pins): what is
+    /// new in them was pinned since. None: never looked.
+    pub win_start_pins: Option<Vec<String>>,
 }
 
 impl Default for DockState {
     fn default() -> Self {
-        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), start_tile_sizes: BTreeMap::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None }
+        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), start_tile_sizes: BTreeMap::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None, win_start_pins: None }
     }
 }
 

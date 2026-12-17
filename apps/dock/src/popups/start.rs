@@ -1231,7 +1231,15 @@ fn find_files(q: String, how: Search) {
             }
             None => {
                 // More than shown: `found` ranks them by name, then drops the apps' own shortcuts.
-                let indexed = if how.index { finder::files(&q, 30) } else { Vec::new() };
+                // Folders first (the user's own, then the index's), then files: `found` ranks them
+                // by name, earlier first among equals.
+                let mut indexed = finder::user_folders();
+                if how.index {
+                    indexed.extend(finder::folders(&q, 10));
+                    indexed.extend(finder::files(&q, 30));
+                }
+                let mut seen = HashSet::new();
+                indexed.retain(|x| seen.insert(x.0.to_lowercase()));
                 send(merge(&indexed, &crawl::names(&trees, &q, 30)));
             }
         }

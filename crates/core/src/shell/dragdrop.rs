@@ -8,7 +8,7 @@ use windows::Win32::Foundation::{HWND, POINTL};
 use windows::Win32::System::Com::{FORMATETC, IDataObject};
 use windows::Win32::System::Ole::{DROPEFFECT, DROPEFFECT_LINK, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop};
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
-use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+use windows::Win32::UI::Shell::{DragQueryFileW, HDROP, IShellItemArray, SHCreateShellItemArrayFromDataObject, SIGDN_DESKTOPABSOLUTEPARSING};
 use windows::core::{Ref, Result, implement};
 
 /// What happened to a drag over the window. Points are screen px.
@@ -37,15 +37,32 @@ fn hdrop_format() -> FORMATETC {
     FORMATETC { cfFormat: 15, ptd: std::ptr::null_mut(), dwAspect: 1, lindex: -1, tymed: 1 }
 }
 
+/// Files, or shell items that aren't files (the Recycle Bin, This PC: `::{GUID}`).
 fn has_files(data: &IDataObject) -> bool {
-    unsafe { data.QueryGetData(&hdrop_format()).is_ok() }
+    unsafe { data.QueryGetData(&hdrop_format()).is_ok() || SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(data).is_ok() }
 }
 
-/// The paths of the dragged files and folders.
+/// The parsing names of dragged shell items with no file behind them (`::{GUID}`).
+fn virtual_items(data: &IDataObject) -> Vec<String> {
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(items) = SHCreateShellItemArrayFromDataObject::<_, IShellItemArray>(data) else { return out };
+        for i in 0..items.GetCount().unwrap_or(0) {
+            if let Ok(name) = items.GetItemAt(i).and_then(|it| it.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING)) {
+                out.push(name.to_string().unwrap_or_default());
+                windows::Win32::System::Com::CoTaskMemFree(Some(name.0 as _));
+            }
+        }
+    }
+    out.retain(|n| n.starts_with("::{"));
+    out
+}
+
+/// The paths of the dragged files and folders (else the shell items without a file).
 fn paths(data: &IDataObject) -> Vec<String> {
     let mut out = Vec::new();
     unsafe {
-        let Ok(mut medium) = data.GetData(&hdrop_format()) else { return out };
+        let Ok(mut medium) = data.GetData(&hdrop_format()) else { return virtual_items(data) };
         let drop = HDROP(medium.u.hGlobal.0);
         for i in 0..DragQueryFileW(drop, u32::MAX, None) {
             let mut buf = [0u16; 1024];
