@@ -270,21 +270,52 @@ impl Dock {
                     Button::Middle => {}
                 }
             }
-            // Files over the bar: the magnifier follows them, so the user sees where they'd land.
+            // A drag over the bar: the magnifier follows it, so the user sees where files would land.
+            // Held on an app or on "show desktop" it brings that up (`Action::DragHover`).
             Msg::DragOver(x, y) => {
-                self.pointer = Some((at(x, y).x, at(x, y).y));
+                let (px, py) = (at(x, y).x, at(x, y).y);
+                self.pointer = Some((px, py));
                 self.moving = true;
                 self.layer.raise();
+                let on = !self.off_bar(py);
+                let sd = on && self.on_sd(px);
+                if sd != self.sd_hot {
+                    self.sd_hot = sd;
+                    self.ui.set_sd_hot(sd);
+                }
+                let held = if sd {
+                    Some(Held::Desktop)
+                } else {
+                    self.tile_at(px).filter(|_| on).and_then(|t| t.checked_sub(1)).map(Held::App)
+                };
+                if held != self.held {
+                    self.held = held;
+                    return Some(Action::DragHover(held));
+                }
             }
             Msg::DragLeave => {
                 self.pointer = None;
                 self.moving = true;
+                if std::mem::take(&mut self.sd_hot) {
+                    self.ui.set_sd_hot(false);
+                }
+                if self.held.take().is_some() {
+                    return Some(Action::DragHover(None));
+                }
             }
             Msg::Dropped(x, y) => {
                 self.pointer = None;
                 self.moving = true;
+                if std::mem::take(&mut self.sd_hot) {
+                    self.ui.set_sd_hot(false);
+                }
+                self.held = None;
                 let files = crate::platform::take_dropped();
-                return (!files.is_empty()).then(|| Action::Files(files, self.drop_slot(at(x, y).x)));
+                // "Show desktop" brought the desktop up to drop there: nothing lands on the bar.
+                if files.is_empty() || self.on_sd(at(x, y).x) {
+                    return Some(Action::DragHover(None));
+                }
+                return Some(Action::Files(files, self.drop_slot(at(x, y).x)));
             }
             Msg::Wheel(d, x, y) => {
                 self.layer.forward(m, k);

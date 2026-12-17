@@ -132,6 +132,18 @@ pub enum Action {
     Arrange(Arranged),
     /// Files dropped on the bar: their paths and the app slot they landed at (0 = before the first app).
     Files(Vec<String>, usize),
+    /// A drag (files, text...) moved onto an app tile or "show desktop", or off them: held there it
+    /// brings that up, as on Windows' taskbar (popups/preview.rs `drag_hover`).
+    DragHover(Option<Held>),
+}
+
+/// What a drag is held over on the bar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Held {
+    /// App tile i (Start is not an app tile).
+    App(usize),
+    /// The "show desktop" strip.
+    Desktop,
 }
 
 /// What a right click landed on (widgets report their own through `Widget`).
@@ -215,6 +227,8 @@ pub struct Dock {
     /// Logical px in the window; None = not over the dock.
     pointer: Option<(f32, f32)>,
     hovered: Option<usize>,
+    /// What a drag over the bar is on (`Action::DragHover`).
+    held: Option<Held>,
     /// Hidden for a fullscreen app.
     pub hidden: bool,
     /// Something changed since the last step (pointer moved, tiles changed) or still easing.
@@ -369,6 +383,7 @@ impl Dock {
             smag: Magnifier::new(),
             pointer: None,
             hovered: None,
+            held: None,
             hidden: false,
             moving: true,
             shell,
@@ -448,7 +463,7 @@ impl Dock {
         d.ui.set_wseps(d.wseps.clone().into());
         d.configure(s);
         d.set_tiles(apps);
-        d.layer.accept_files();
+        d.layer.accept_files(true);
         d.layer.show(true);
         d
     }

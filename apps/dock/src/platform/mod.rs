@@ -222,9 +222,9 @@ pub enum Msg {
     /// A typed character (WM_CHAR, UTF-16 unit; control chars too: Backspace comes as `Key`).
     Char(u32),
     Deactivate,
-    /// Files are being dragged over the window (client px): see [`take_dropped`].
+    /// A drag (files, text...) is over the window (client px): see [`take_dropped`].
     DragOver(i32, i32),
-    /// ...and left without dropping.
+    /// ...and left without dropping (or dropped what the window doesn't take).
     DragLeave,
     /// ...and were dropped (client px); their paths come from [`take_dropped`].
     Dropped(i32, i32),
@@ -621,9 +621,10 @@ impl Layered {
         }
     }
 
-    /// Take files dragged onto this window (`Msg::DragOver` / `DragLeave` / `Dropped`): the dock's
-    /// bar pins them. Needs `OleInitialize` on this thread (main.rs).
-    pub fn accept_files(&self) {
+    /// Hear drags over this window (`Msg::DragOver` / `DragLeave`) and, with `pin`, take dropped
+    /// files (`Dropped`: the dock's bar pins them; the previews only follow the drag). Needs
+    /// `OleInitialize` on this thread (main.rs).
+    pub fn accept_files(&self, pin: bool) {
         use lumbak_core::shell::dragdrop::{Drag, accept};
         let h = self.hwnd;
         let client = move |x: i32, y: i32| {
@@ -631,7 +632,7 @@ impl Layered {
             unsafe { _ = ScreenToClient(h, &mut p) };
             (p.x, p.y)
         };
-        accept(h, move |d| match d {
+        accept(h, pin, move |d| match d {
             Drag::Over(x, y) => {
                 let (x, y) = client(x, y);
                 push(h, Msg::DragOver(x, y));

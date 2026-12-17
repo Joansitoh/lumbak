@@ -61,7 +61,8 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
                            `pin_files`: lo soltado sobre la barra se ancla; el destino OLE es
                            core `shell/dragdrop.rs`, que `Layered::accept_files` registra en cada dock)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
-                           (previews y peek), start (el Inicio propio: classic, grid, full, win10, win8),
+                           (previews y peek; un arrastre sostenido sobre una app, una miniatura o
+                           "mostrar escritorio" trae esa ventana o el escritorio: `drag_hover`), start (el Inicio propio: classic, grid, full, win10, win8),
                            notify (el panel de notificaciones propio), banners (los avisos propios),
                            osd (el indicador de volumen, micrófono e interruptores), charms (la barra de
                            Windows 8.1)

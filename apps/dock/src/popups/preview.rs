@@ -16,10 +16,16 @@
 //! opens; the last reading of each app is kept, so the popup opens at its final size, and grows or
 //! shrinks only when that changed. Read again after a button and on `Event::Media`; never polled.
 //!
+//! A drag (a file, text from a browser) held over the bar does what it does on Windows' taskbar, so
+//! it can go on into a window that was behind: held on an app tile ([`Preview::drag_hover`]) the
+//! previews open as on hover, and an app with one window (or with previews off) brings it up; held
+//! on a card, that card's window comes up; held on "show desktop", the desktop. Nothing is dropped
+//! on the popup (it only hears the drag), and no peek covers the window just brought up.
+//!
 //! Event driven: the dock's hover actions, the popup's mouse messages and one-shot timers. Closed,
 //! nothing of it exists (windows, thumbnails, running timers) but the idle worker thread.
 use crate::apps::Apps;
-use crate::bar::dock::Dock;
+use crate::bar::dock::{Dock, Held};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{PeekUi, PreviewCard, PreviewUi};
 use crate::widgets::Inbox;
@@ -57,6 +63,9 @@ const GRACE_DOCK: u64 = 350;
 const GRACE_POP: u64 = 300;
 /// Hover on a card before the first peek.
 const PEEK_MS: u64 = 400;
+/// A drag held on an app tile or "show desktop", or on a card, before it brings that up.
+const HOLD_MS: u64 = 600;
+const HOLD_CARD_MS: u64 = 400;
 // The rows under the cards (preview.slint draws them with the same numbers): the transport row
 // (three 40 × 32 buttons 4 apart, 2 px down, centred) and the volume row (a 32 × 28 speaker, the
 // slider's track from 38 px in to 48 px before the end, where the number goes, 8 px in). Their span is the
@@ -392,6 +401,14 @@ struct Flags {
     open: Cell<bool>,
     close: Cell<bool>,
     peek: Cell<bool>,
+    hold: Cell<bool>,
+}
+
+/// What a drag held still brings up when `hold_t` fires.
+#[derive(Clone, Copy)]
+enum Hold {
+    Window(isize),
+    Desktop,
 }
 
 #[derive(Default)]
@@ -406,12 +423,15 @@ pub struct Preview {
     pending: Option<Target>,
     /// The window `peek_t` will show.
     peek_next: isize,
+    /// What `hold_t` brings up.
+    hold: Option<Hold>,
     /// The pointer is on the popup.
     inside: bool,
     flags: Rc<Flags>,
     open_t: Timer,
     close_t: Timer,
     peek_t: Timer,
+    hold_t: Timer,
 }
 
 /// (Re)start one-shot `t`: it raises its flag, which `frame` acts on.
@@ -451,6 +471,36 @@ impl Preview {
         } else {
             after(&self.open_t, s.preview_delay.max(0.0) as u64, &self.flags, |f| &f.open);
         }
+    }
+
+    /// A drag over dock `d` moved onto app tile `i`, onto "show desktop", or off them. The previews
+    /// follow it as they follow the pointer; held there (`HOLD_MS`) it brings up the app's window,
+    /// with one (or with previews off: its front-most one; with several the cards choose, `msg`),
+    /// or the desktop.
+    pub fn drag_hover(&mut self, apps: &Apps, s: &Settings, d: &Dock, on: Option<Held>) {
+        self.unhold();
+        let app = match on {
+            Some(Held::App(i)) => Some(i),
+            _ => None,
+        };
+        self.hover(apps, s, d, app);
+        self.hold = match on {
+            Some(Held::Desktop) => Some(Hold::Desktop),
+            Some(Held::App(i)) => {
+                let t = apps.view(&d.mon.key).get(i).filter(|t| !t.leaving && (t.wins.len() == 1 || (!s.previews && !t.wins.is_empty())));
+                t.map(|t| Hold::Window(if t.wins.iter().any(|w| w.hwnd == t.recent) { t.recent } else { t.wins[0].hwnd }))
+            }
+            None => None,
+        };
+        if self.hold.is_some() {
+            after(&self.hold_t, HOLD_MS, &self.flags, |f| &f.hold);
+        }
+    }
+
+    /// A drag held somewhere brings nothing up any more.
+    fn unhold(&mut self) {
+        cancel(&self.hold_t, &self.flags.hold);
+        self.hold = None;
     }
 
     /// Read app `app`'s rows (as the settings want them) on the worker.
@@ -538,6 +588,7 @@ impl Preview {
     }
 
     pub fn hide(&mut self) {
+        self.unhold();
         cancel(&self.open_t, &self.flags.open);
         cancel(&self.close_t, &self.flags.close);
         self.stop_peek();
@@ -593,6 +644,28 @@ impl Preview {
                         }
                     }
                 }
+            }
+            // A drag over the cards (see `drag_hover`): held on one, its window comes up, for the
+            // drag to go on into it. No close button to press, no peek over that window.
+            Msg::DragOver(x, y) => {
+                self.inside = true;
+                cancel(&self.close_t, &self.flags.close);
+                cancel(&self.open_t, &self.flags.open);
+                self.pending = None;
+                let (lx, ly) = at(x, y);
+                let hot = p.lay.hit(lx, ly).map(|(i, _)| (i, false));
+                if hot != p.hot {
+                    p.set_hot(hot);
+                    cancel(&self.hold_t, &self.flags.hold);
+                    self.hold = hot.map(|(i, _)| Hold::Window(p.wins[i].0));
+                    if self.hold.is_some() {
+                        after(&self.hold_t, HOLD_CARD_MS, &self.flags, |f| &f.hold);
+                    }
+                }
+            }
+            Msg::DragLeave | Msg::Dropped(..) => {
+                self.unhold();
+                self.left();
             }
             // Dragging the slider holds the pointer (the window has the capture): not left yet.
             Msg::Leave if p.drag => {}
@@ -694,6 +767,13 @@ impl Preview {
         if self.flags.peek.take() {
             self.peek_at(self.peek_next);
         }
+        if self.flags.hold.take() {
+            match self.hold.take() {
+                Some(Hold::Window(h)) => core::activate(h),
+                Some(Hold::Desktop) => core::show_desktop(),
+                None => {}
+            }
+        }
         if let Some((app, live)) = self.worker.as_ref().and_then(|w| w.inbox.take()) {
             if let Some(p) = &mut self.pop
                 && *p.of.app == *app
@@ -789,6 +869,7 @@ impl Preview {
         p.live = p.wanted(self.seen.get(&*p.of.app).cloned().unwrap_or_default());
         p.place(k);
         p.layer.render();
+        p.layer.accept_files(false); // a drag held on a card brings its window up
         p.layer.show(true);
         drop(old);
         self.pop = Some(p);

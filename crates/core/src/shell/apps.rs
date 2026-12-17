@@ -549,6 +549,12 @@ pub fn toggle_desktop() {
     win_chord(Some(b'D'));
 }
 
+/// The desktop in view, never back: Win+M (minimizes every window; a second time does nothing).
+/// A drag held on "show desktop", to drop onto the desktop.
+pub fn show_desktop() {
+    win_chord(Some(b'M'));
+}
+
 /// Type Win (+ `key`) as injected input: one `SendInput`, so nothing the user types lands between
 /// its keys, with the keys' real scan codes (Win's is an extended key), as a keyboard sends them.
 /// Only for chords every Windows takes (a chord the shell doesn't take types its letter into the

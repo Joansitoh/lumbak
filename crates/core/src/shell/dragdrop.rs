@@ -1,6 +1,8 @@
-//! Files dragged onto one of lumbak's windows (the dock): an OLE drop target that reports where the
-//! pointer is while it's over the window, when it leaves, and what was dropped. The frontend
-//! decides what that means (the dock pins it).
+//! Drags onto one of lumbak's windows (the dock, the window previews): an OLE drop target that
+//! reports where the pointer is while a drag is over the window, when it leaves, and what was
+//! dropped. Any drag counts (files, text or an image from a browser): held over an app, Windows'
+//! taskbar brings its window up whatever is dragged. Only files can be dropped, and only on a
+//! window that takes them (`pin`). The frontend decides what that means (the dock pins them).
 use std::cell::Cell;
 use windows::Win32::Foundation::{HWND, POINTL};
 use windows::Win32::System::Com::{FORMATETC, IDataObject};
@@ -11,9 +13,9 @@ use windows::core::{Ref, Result, implement};
 
 /// What happened to a drag over the window. Points are screen px.
 pub enum Drag {
-    /// Files are over the window at this point (first time, then each move).
+    /// A drag is over the window at this point (first time, then each move).
     Over(i32, i32),
-    /// They left without dropping.
+    /// It left without dropping (or dropped what isn't files).
     Leave,
     /// Dropped at this point: the files' paths.
     Drop(i32, i32, Vec<String>),
@@ -22,7 +24,11 @@ pub enum Drag {
 #[implement(IDropTarget)]
 struct Target {
     on: Box<dyn Fn(Drag)>,
-    /// What's being dragged has files (a drag of text or an image is not for us).
+    /// The window takes dropped files.
+    pin: bool,
+    /// A drag is over the window.
+    over: Cell<bool>,
+    /// What's being dragged has files (a drag of text or an image can't be dropped here).
     files: Cell<bool>,
 }
 
@@ -54,10 +60,10 @@ fn paths(data: &IDataObject) -> Vec<String> {
 }
 
 impl Target {
-    /// The drag's cursor: a link (the arrow), or "not here" for what isn't files.
+    /// The drag's cursor: a link (the arrow) for files where they can be dropped, else "not here".
     fn show(&self, effect: *mut DROPEFFECT) {
         if !effect.is_null() {
-            unsafe { *effect = if self.files.get() { DROPEFFECT_LINK } else { DROPEFFECT_NONE } };
+            unsafe { *effect = if self.pin && self.files.get() { DROPEFFECT_LINK } else { DROPEFFECT_NONE } };
         }
     }
 }
@@ -65,23 +71,23 @@ impl Target {
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, _: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         self.files.set(data.as_ref().is_some_and(has_files));
+        self.over.set(true);
         self.show(effect);
-        if self.files.get() {
-            (self.on)(Drag::Over(pt.x, pt.y));
-        }
+        (self.on)(Drag::Over(pt.x, pt.y));
         Ok(())
     }
 
     fn DragOver(&self, _: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         self.show(effect);
-        if self.files.get() {
+        if self.over.get() {
             (self.on)(Drag::Over(pt.x, pt.y));
         }
         Ok(())
     }
 
     fn DragLeave(&self) -> Result<()> {
-        if self.files.replace(false) {
+        self.files.set(false);
+        if self.over.replace(false) {
             (self.on)(Drag::Leave);
         }
         Ok(())
@@ -89,16 +95,18 @@ impl IDropTarget_Impl for Target_Impl {
 
     fn Drop(&self, data: Ref<'_, IDataObject>, _: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         self.show(effect);
-        let files = if self.files.replace(false) { data.as_ref().map(paths).unwrap_or_default() } else { Vec::new() };
-        (self.on)(if files.is_empty() { Drag::Leave } else { Drag::Drop(pt.x, pt.y, files) });
+        let files = if self.pin && self.files.replace(false) { data.as_ref().map(paths).unwrap_or_default() } else { Vec::new() };
+        if self.over.replace(false) {
+            (self.on)(if files.is_empty() { Drag::Leave } else { Drag::Drop(pt.x, pt.y, files) });
+        }
         Ok(())
     }
 }
 
-/// Make `hwnd` take dragged files; `on` runs on its thread, which needs OLE (`OleInitialize`) and
-/// a message loop. False if the window refused.
-pub fn accept(hwnd: HWND, on: impl Fn(Drag) + 'static) -> bool {
-    let target: IDropTarget = Target { on: Box::new(on), files: Cell::new(false) }.into();
+/// Make `hwnd` hear drags (and take dropped files, with `pin`); `on` runs on its thread, which
+/// needs OLE (`OleInitialize`) and a message loop. False if the window refused.
+pub fn accept(hwnd: HWND, pin: bool, on: impl Fn(Drag) + 'static) -> bool {
+    let target: IDropTarget = Target { on: Box::new(on), pin, over: Cell::new(false), files: Cell::new(false) }.into();
     unsafe { RegisterDragDrop(hwnd, &target).is_ok() }
 }
 

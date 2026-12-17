@@ -48,7 +48,9 @@ A **design** sets only the bar (shape, icons, Start and clock together). Then ch
 - Icon size, corner radius, dots or buttons for open apps, show desktop strip.
 - **Apps**: pinned and running apps grouped by app, drag to reorder, drop a program, shortcut,
   folder or file on the bar to pin it, context menus, window thumbnails and **peek**. Magnifier,
-  sliding highlight or Windows 7 glow on hover.
+  sliding highlight or Windows 7 glow on hover. As on Windows' taskbar, a file (or text) dragged
+  and held over an app brings its window up to drop it there (over a thumbnail, that window; over
+  show desktop, the desktop).
 
 <img src="docs/media/shots/templates.jpg" alt="The eight designs: Windows 7, 8.1, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
 

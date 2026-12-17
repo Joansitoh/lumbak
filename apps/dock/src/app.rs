@@ -391,6 +391,7 @@ impl App {
                     }
                     Some(Action::Drop) => self.apps.save(),
                     Some(Action::Files(files, at)) => {
+                        self.preview.drag_hover(&self.apps, &self.settings, d, None);
                         if self.apps.pin_files(&d.mon.key, &files, at) {
                             self.refresh_tiles();
                         }
@@ -410,6 +411,12 @@ impl App {
                     Some(Action::Hover(i)) => {
                         if !self.menu.is_open() && !self.start_menu.is_open() {
                             self.preview.hover(&self.apps, &self.settings, d, i);
+                        }
+                    }
+                    // A drag held on an app brings its window up, on "show desktop" the desktop.
+                    Some(Action::DragHover(on)) => {
+                        if on.is_none() || (!self.menu.is_open() && !self.start_menu.is_open()) {
+                            self.preview.drag_hover(&self.apps, &self.settings, d, on);
                         }
                     }
                     Some(Action::Tray(t)) => {
