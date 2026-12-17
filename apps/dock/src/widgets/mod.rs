@@ -161,6 +161,9 @@ pub struct WLay {
     /// own order stays put when widgets are reordered, so each keeps its Slint element and
     /// glides to its new place (dock.slint) instead of jumping.
     pub rank: usize,
+    /// Ends its bubble flush, as Windows' "show desktop" strip does (the desktop widget's pill):
+    /// when last in the tray row or a card, the bubble keeps no room after it (dock.rs `relayout`).
+    pub edge: bool,
 }
 
 /// Where a card is on screen, to anchor its popover.
@@ -690,7 +693,7 @@ impl Registry {
     }
 
     fn relay(&mut self) {
-        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| self.length(&d)), rank: e.rank }).collect();
+        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| self.length(&d)), rank: e.rank, edge: self.data.row_data(i).is_some_and(|d| d.kind == "desktop" && d.n.row_data(0) == Some(0.0)) }).collect();
         if lay != self.lay {
             self.lay = lay;
             self.lay_new = true;

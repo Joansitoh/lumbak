@@ -746,15 +746,30 @@ impl Dock {
                 TRAY_WGAP - WPAD
             }
         };
-        let tray_area = self.tray_w
-            + shown(Place::Tray).enumerate().map(|(j, (_, l))| tray_gap(j) + bw(l)).sum::<f32>()
-            + if shown(Place::Tray).next().is_some() { TRAY_WPAD } else { 0.0 };
+        // The desktop pill (`edge`) last after something else sits where Windows' strip does, near
+        // the bubble's edge: no room after its box, its own padding given back too. Not while
+        // arranging (each grip and outline keeps its room).
+        let flush = |last: Option<&WLay>, alone: bool| !alone && self.grip_room == 0.0 && last.is_some_and(|l| l.edge);
+        let tray_end = if shown(Place::Tray).next().is_none() {
+            0.0
+        } else if flush(shown(Place::Tray).last().map(|(_, l)| l), self.tray_w == 0.0 && shown(Place::Tray).count() == 1) {
+            -WPAD
+        } else {
+            TRAY_WPAD
+        };
+        let tray_area = self.tray_w + shown(Place::Tray).enumerate().map(|(j, (_, l))| tray_gap(j) + bw(l)).sum::<f32>() + tray_end;
         // Widget cards in order of first appearance, with their content widths.
         let mut cards: Vec<(&str, f32)> = Vec::new();
         for (_, l) in shown(Place::Bubble) {
             match cards.iter_mut().find(|c| c.0 == l.card) {
                 Some(c) => c.1 += WSEP + bw(l),
                 None => cards.push((&l.card, bw(l))),
+            }
+        }
+        for c in &mut cards {
+            let mine: Vec<&WLay> = shown(Place::Bubble).map(|(_, l)| l).filter(|l| l.card == c.0).collect();
+            if flush(mine.last().copied(), mine.len() == 1) {
+                c.1 -= WPAD;
             }
         }
         // The tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
@@ -1288,7 +1303,7 @@ mod tests {
 
     #[test]
     fn newly_visible_widgets_have_no_slide_origin() {
-        let mut widgets = [WLay { place: Place::Bubble, card: "w:media".into(), w: 0.0, rank: 0 }];
+        let mut widgets = [WLay { place: Place::Bubble, card: "w:media".into(), w: 0.0, rank: 0, edge: false }];
         assert!(!widget_appeared(&widgets, &[]));
         widgets[0].w = 96.0;
         assert!(widget_appeared(&widgets, &[]));

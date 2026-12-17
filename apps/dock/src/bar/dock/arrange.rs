@@ -64,7 +64,7 @@ fn toolbar_stays_inside_the_monitor() {
 
 #[test]
 fn start_accepts_drops_before_the_button_and_keeps_app_drops_separate() {
-    let widget = |place, rank| WLay { place, rank, card: format!("w:{rank}"), w: 40.0 };
+    let widget = |place, rank| WLay { place, rank, card: format!("w:{rank}"), w: 40.0, edge: false };
     let snap = Snap {
         bubbles: vec![("main".into(), 100.0, 400.0)],
         zones: vec![(Target::BeforeStart, 100.0, 60.0, 0.0), (Target::Row, 100.0, 400.0, 16.0)],
@@ -227,7 +227,7 @@ fn preview(real: &[WLay], ids: &[String], s: &Settings) -> Vec<WLay> {
     real.iter()
         .enumerate()
         .map(|(i, l)| match ids.get(i).and_then(|id| s.widgets.iter().position(|w| w.id == *id)) {
-            Some(r) => WLay { place: s.widgets[r].place, card: card_key(&s.widgets[r]), w: l.w, rank: r },
+            Some(r) => WLay { place: s.widgets[r].place, card: card_key(&s.widgets[r]), w: l.w, rank: r, edge: l.edge },
             None => l.clone(),
         })
         .collect()
