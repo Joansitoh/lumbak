@@ -18,7 +18,7 @@
   let version = $state("");
   getVersion().then((v) => (version = v), () => {});
 
-  const day = (id: string) => new Date(id + "T12:00").toLocaleDateString(lang(), { day: "numeric", month: "long", year: "numeric" });
+  const day = (id: string) => new Date(id.slice(0, 10) + "T12:00").toLocaleDateString(lang(), { day: "numeric", month: "long", year: "numeric" });
   const icon = (n: string) => (n in ICONS ? (n as keyof typeof ICONS) : "plus");
   const text = (it: { es: string[]; en: string[] }) => (lang() === "es" ? it.es : it.en);
   const keys = (e: KeyboardEvent) => e.key === "Escape" && onclose();

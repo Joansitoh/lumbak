@@ -326,6 +326,10 @@ pub fn canonical_app(app: &str) -> String {
     if lower.ends_with(".lnk") {
         return link_key(app).unwrap_or_else(|| app.to_string());
     }
+    // A shell item without a file (the Recycle Bin) as Windows' Start keeps it: its own name.
+    if let Some(item) = app.strip_prefix(r"shell:AppsFolder\").filter(|r| r.starts_with("::{")) {
+        return item.to_string();
+    }
     if app.starts_with("shell:") || !lower.contains(DIR) {
         return app.to_string();
     }
@@ -545,7 +549,7 @@ pub fn empty_recycle_bin() {
 }
 
 /// The name Explorer shows for a shell item ("Papelera de reciclaje"). None: no such item.
-fn shell_name(parsing: &str) -> Option<String> {
+pub fn shell_name(parsing: &str) -> Option<String> {
     use windows::Win32::UI::Shell::{IShellItem, SIGDN_NORMALDISPLAY};
     unsafe {
         let it: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(parsing), None).ok()?;

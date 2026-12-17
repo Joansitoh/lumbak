@@ -1,5 +1,40 @@
 [
   {
+    "id": "2026-12-17.2",
+    "items": [
+      {
+        "icon": "play",
+        "go": "dock",
+        "es": ["Controla la música sin abrir nada", "Con el ratón sobre la miniatura de una app que suena o sobre el widget de música: Espacio pausa o reanuda, y la rueda sube o baja su volumen."],
+        "en": ["Control music without opening anything", "With the pointer on the thumbnail of an app playing sound, or on the media widget: Space plays or pauses, and the wheel turns its volume up or down."]
+      },
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Anclar a Inicio funciona con el Inicio de lumbak", "Clic derecho en un icono del escritorio > Anclar a Inicio, y aparece en el Inicio de lumbak."],
+        "en": ["Pin to Start works with lumbak's Start", "Right-click an icon on the desktop > Pin to Start, and it shows in lumbak's Start."]
+      },
+      {
+        "icon": "search",
+        "go": "start",
+        "es": ["Más opciones con el clic derecho", "En los archivos y carpetas del Inicio: abrir su ubicación, copiarlo, copiar su ruta, abrir con… y propiedades. En las apps de la barra: ejecutar como administrador y abrir la ubicación del archivo. Y la búsqueda ya encuentra carpetas."],
+        "en": ["More with a right-click", "On Start's files and folders: open their location, copy them, copy their path, open with… and properties. On the bar's apps: run as administrator and open file location. And search now finds folders."]
+      },
+      {
+        "icon": "trash",
+        "go": "dock",
+        "es": ["La Papelera de reciclaje, en la barra", "Arrástrala desde el escritorio a la barra o ánclala a Inicio, y vacíala desde su clic derecho."],
+        "en": ["The Recycle Bin, on the bar", "Drag it from the desktop to the bar or pin it to Start, and empty it from its right-click menu."]
+      },
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Iconos de un color, con más control", "Elige la intensidad del color o colorea solo las partes de color (lo blanco sigue blanco). Copia el formato de un icono y pégalo en otros."],
+        "en": ["One-colour icons, with more control", "Choose the colour's strength, or colour only the coloured parts (white stays white). Copy one icon's format and paste it on others."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-17",
     "items": [
       {

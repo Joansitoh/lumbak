@@ -458,6 +458,7 @@ pub fn start_pins(all: &[(String, String)]) -> Vec<Prog> {
         .map(|key| {
             let name = st.pins.iter().find(|p| p.app == *key).map(|p| p.name.clone())
                 .or_else(|| names.get(&key.strip_prefix(APPS)?.to_lowercase()).cloned())
+                .or_else(|| key.starts_with("::{").then(|| super::apps::shell_name(key)).flatten())
                 .unwrap_or_else(|| stem(key));
             Prog { name, key: key.clone() }
         })
@@ -502,7 +503,7 @@ fn parse_layout(text: &str) -> Option<Vec<String>> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
     let expand = |s: &str| -> String { s.split('%').enumerate().map(|(i, p)| if i % 2 == 1 { std::env::var(p).unwrap_or_else(|_| format!("%{p}%")) } else { p.to_string() }).collect() };
     let pins = v.get("pinnedList")?.as_array()?.iter().filter_map(|p| match p.get("packagedAppId").and_then(|v| v.as_str()) {
-        Some(id) => Some(format!("{APPS}{id}")),
+        Some(id) => Some(super::apps::canonical_app(&format!("{APPS}{id}"))),
         None => Some(super::apps::canonical_app(&expand(p.get("desktopAppLink")?.as_str()?))),
     });
     Some(pins.collect())

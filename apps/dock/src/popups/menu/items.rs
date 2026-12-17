@@ -371,7 +371,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
         row(t("Open", "Abrir"), icon::OPEN, Cmd::LaunchTile(app.into()))
     });
     // The Recycle Bin pinned: what its desktop icon's menu offers.
-    if app.eq_ignore_ascii_case(core::RECYCLE_BIN) {
+    if core::canonical_app(app).eq_ignore_ascii_case(core::RECYCLE_BIN) {
         m.push(row(t("Empty Recycle Bin", "Vaciar Papelera de reciclaje"), icon::TRASH, Cmd::EmptyBin));
     }
     m.push(if pinned {
@@ -434,6 +434,11 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
     let path = lumbak_core::shell::startdata::app_path(key);
     let dock_key = lumbak_core::shell::apps::dock_key(key);
     let mut m = vec![Item::Header { title: name.into(), sub: String::new(), img, icon: "", logo: false }, Item::Sep, row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(key.into()))];
+    // A shell item, not an app (the Recycle Bin, This PC), however Windows' Start named it.
+    let item = core::canonical_app(key);
+    if item.eq_ignore_ascii_case(core::RECYCLE_BIN) {
+        m.push(row(t("Empty Recycle Bin", "Vaciar Papelera de reciclaje"), icon::TRASH, Cmd::EmptyBin));
+    }
     if let Some(p) = &path {
         m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(p.clone())));
         m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(p.clone())));
@@ -458,8 +463,11 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
     if let Some(p) = path {
         m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
     }
-    m.push(Item::Sep);
-    m.push(danger(t("Uninstall", "Desinstalar"), icon::TRASH, Cmd::Uninstall(name.into())));
+    // Not an app (the Recycle Bin, This PC): nothing to uninstall.
+    if !item.starts_with("::{") {
+        m.push(Item::Sep);
+        m.push(danger(t("Uninstall", "Desinstalar"), icon::TRASH, Cmd::Uninstall(name.into())));
+    }
     m
 }
 

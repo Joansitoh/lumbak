@@ -20,6 +20,12 @@ use windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow;
 
 /// Section (and widget id) to open on. A launch without `--settings` and no dock next to us (dev)
 /// opens Settings too.
+/// news.json has a release newer than `seen` (the id of the last one shown).
+fn unseen_news(seen: &str) -> bool {
+    let v: serde_json::Value = serde_json::from_str(include_str!("../../src/lib/news.json")).unwrap_or_default();
+    v[0]["id"].as_str().is_some_and(|id| id != seen)
+}
+
 fn parse_args(args: impl IntoIterator<Item = String>) -> Option<(String, Option<String>)> {
     let mut it = args.into_iter().skip_while(|a| a != "--settings").skip(1).filter(|a| !a.starts_with("--"));
     // A `lumbak:news` link (a notification from the dock: intro.rs) is page "news".
@@ -212,7 +218,9 @@ pub fn run() {
             return;
         }
     }
-    *GO.lock().unwrap() = if updated { Some(("news".into(), None)) } else { parse_args(std::env::args()) };
+    // After an update: its news if there are new ones (not seen yet), else General.
+    let page = |p: &str| Some((p.to_string(), None));
+    *GO.lock().unwrap() = if updated { page(if unseen_news(&settings::get().news_seen) { "news" } else { "general" }) } else { parse_args(std::env::args()) };
     tauri::Builder::default()
         // A second `--settings`: it exits right away and we get its args.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
