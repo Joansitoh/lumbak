@@ -89,18 +89,25 @@ fn words(q: &str) -> Vec<String> {
 /// The index's query: up to `max` items (their URL, `file:C:/Users/...`, and the name Explorer
 /// shows) whose file name (`in` "System.FileName") or text ("System.Search.Contents": what the
 /// index read of it, PDFs and Office files included) has a word starting with each of `q`'s,
-/// latest changed first; none under AppData (apps' own files), the Start Menu (the apps already
-/// listed), the Default profile, node_modules or .git, and no desktop.ini. None for an empty query.
+/// latest changed first; none under AppData (apps' own files), the Start Menu (the apps already listed) or the Default
+/// profile, and no desktop.ini (`rows` drops node_modules and .git). None for an empty query.
+/// Folders left out by SCOPE, which the index resolves in its own tree: `ItemUrl NOT LIKE '%…%'`
+/// tested every match's URL and took 3+ s for a one-letter query (~100 ms this way).
 fn sql(q: &str, max: usize, within: &str) -> Option<String> {
     let w = words(q);
     if w.is_empty() {
         return None;
     }
     let cond = w.iter().map(|w| format!("\"{w}*\"")).collect::<Vec<_>>().join(" AND ");
+    let home = std::env::var("USERPROFILE").unwrap_or_default().replace('\\', "/").replace('\'', "''");
+    let data = std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into()).replace('\\', "/");
+    let drive = data.get(..2).unwrap_or("C:");
+    let out: String = [format!("{home}/AppData"), format!("{data}/Microsoft/Windows/Start Menu"), format!("{drive}/Users/Default")]
+        .iter()
+        .map(|s| format!(" AND NOT SCOPE='file:{s}'"))
+        .collect();
     Some(format!(
-        "SELECT TOP {max} System.ItemUrl, System.ItemNameDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS({within}, '{cond}') \
-         AND System.ItemUrl NOT LIKE '%/AppData/%' AND System.ItemUrl NOT LIKE '%/Start Menu/%' \
-         AND System.ItemUrl NOT LIKE '%/Users/Default/%' AND System.ItemUrl NOT LIKE '%/node_modules/%' AND System.ItemUrl NOT LIKE '%/.git/%' \
+        "SELECT TOP {max} System.ItemUrl, System.ItemNameDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS({within}, '{cond}'){out} \
          AND System.FileName <> 'desktop.ini' ORDER BY System.DateModified DESC"
     ))
 }
@@ -124,7 +131,8 @@ fn rows(sql: Option<String>) -> Vec<(String, String)> {
         .filter_map(|mut r| {
             let name = r.pop()?;
             let path = r.pop()?.strip_prefix("file:")?.replace('/', "\\");
-            Some((path, name))
+            let junk = path.split('\\').any(|p| p.eq_ignore_ascii_case("node_modules") || p.eq_ignore_ascii_case(".git"));
+            (!junk).then_some((path, name))
         })
         .collect()
 }
