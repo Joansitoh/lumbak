@@ -30,10 +30,10 @@
     { id: "themes", Page: Themes, preview: true },
     { id: "look", Page: Appearance, preview: true },
     { id: "dock", Page: Dock, preview: true },
-    { id: "icons", Page: Icons, preview: false },
     { id: "start", Page: Start, preview: true },
     { id: "tray", Page: Tray, preview: true },
     { id: "notify", Page: Notify, preview: false },
+    { id: "icons", Page: Icons, preview: false },
     { id: "widgets", Page: Widgets, preview: false },
     { id: "debloat", Page: Debloat, preview: false },
     { id: "general", Page: General, preview: false },
@@ -44,7 +44,7 @@
   let main: HTMLElement;
 
   // "Dock" is a group of two pages; it opens by itself when one of them is shown.
-  const KIDS: string[] = ["dock", "icons", "start", "tray", "notify"];
+  const KIDS: string[] = ["dock", "start", "tray", "notify"];
   let open = $state(true);
   try {
     open = localStorage.getItem("nav.dock") !== "0";
@@ -114,7 +114,7 @@
     tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10 #tray.osd tray.osdVolume tray.osdMic tray.osdToggles",
     notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions #charms.title charms.show charms.search charms.start charms.devices charms.settings",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.beforeStart widgets.sec.dock widgets.sec.tray",
-    debloat: "debloat.saved #debloat.eco debloat.start debloat.search debloat.widgets debloat.copilot #debloat.windowsSearch debloat.bing",
+    debloat: "debloat.freed #debloat.group debloat.start debloat.search debloat.widgets debloat.copilot debloat.bing",
     general: "#- general.language general.autostart general.updates general.news general.welcome #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
   };
   type Hit = { i: number; label: string; hint: string; group: string; page: string; n: number };

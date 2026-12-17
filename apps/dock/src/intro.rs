@@ -61,17 +61,17 @@ fn savings(es: bool) {
     // Windows' Start counts only while lumbak's replaces it (its switch is hidden otherwise).
     let (on, shown) = ([o.start, o.search, o.widgets, o.copilot], [s.start_menu != "windows", true, true, true]);
     let u = debloat::usage();
-    let saved: u32 = (0..4).filter(|&i| on[i]).map(|i| u[i].saved).sum();
-    let could: u32 = (0..4).filter(|&i| shown[i] && !on[i]).map(|i| u[i].could).sum();
+    let saved: u32 = (0..4).filter(|&i| on[i]).map(|i| u[i].freed()).sum();
+    let could: u32 = (0..4).filter(|&i| shown[i] && !on[i]).map(|i| u[i].ram).sum();
     let (title, body) = if saved >= 20 {
         (
-            if es { format!("lumbak libera {saved} MB de Windows") } else { format!("lumbak frees {saved} MB of Windows") },
-            t("Windows' own Start, search and widgets rest in efficiency mode while lumbak runs.", "El Inicio, la búsqueda y los widgets de Windows descansan en modo de eficiencia mientras lumbak está abierto."),
+            if es { format!("lumbak te ha liberado {saved} MB de RAM") } else { format!("lumbak freed {saved} MB of RAM for you") },
+            t("By optimizing the parts of Windows it replaces. They still work if you open them.", "Optimizando las partes de Windows que sustituye. Siguen funcionando si las abres."),
         )
     } else if could >= 20 {
         (
-            if es { format!("Podrías liberar {could} MB de Windows") } else { format!("You could free {could} MB of Windows") },
-            t("Debloat rests Windows' own Start, search and widgets while lumbak runs.", "Debloat deja descansar el Inicio, la búsqueda y los widgets de Windows mientras lumbak está abierto."),
+            if es { format!("Podrías liberar {could} MB de RAM") } else { format!("You could free {could} MB of RAM") },
+            t("Turn on the optimizations in Debloat: the parts of Windows lumbak replaces stop taking memory.", "Activa las optimizaciones de Debloat: las partes de Windows que lumbak sustituye dejan de ocupar memoria."),
         )
     } else {
         return;

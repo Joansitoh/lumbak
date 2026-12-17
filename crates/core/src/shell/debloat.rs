@@ -154,33 +154,42 @@ fn lighten(pid: u32, on: bool) {
     }
 }
 
-/// One switch's processes now (MB of their private memory): `saved`, out of RAM because lumbak
-/// lightened them (in efficiency mode: idle priority); `could`, in RAM in those it didn't.
+/// One switch's processes now, in MB, as Task Manager shows them: `full`, their private memory
+/// (its "Commit size": what they'd take in RAM, awake); `ram`, what of it is in RAM ("Memory").
+/// `rested`: lumbak has them in efficiency mode (then `full - ram` is what it freed).
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 pub struct Use {
     pub running: bool,
-    pub saved: u32,
-    pub could: u32,
+    pub rested: bool,
+    pub full: u32,
+    pub ram: u32,
 }
 
-/// What each switch saves now (`Opts`' order: Start, search, widgets, Copilot). ~1 ms.
+impl Use {
+    /// What lumbak frees now.
+    pub fn freed(&self) -> u32 {
+        if self.rested { self.full.saturating_sub(self.ram) } else { 0 }
+    }
+}
+
+/// Each switch's processes now (`Opts`' order: Start, search, widgets, Copilot). ~1 ms.
 pub fn usage() -> [Use; 4] {
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
     use windows::Win32::System::Threading::{GetPriorityClass, PROCESS_QUERY_LIMITED_INFORMATION};
     GROUPS.map(|g| {
         let mut u = Use::default();
         for pid in pids(g) {
-            u.running = true;
             unsafe {
                 let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { continue };
                 let mut m = PROCESS_MEMORY_COUNTERS_EX2 { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32, ..Default::default() };
                 if GetProcessMemoryInfo(h, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, m.cb).is_ok() {
-                    let mb = |b: usize| (b >> 20) as u32;
-                    if GetPriorityClass(h) == IDLE_PRIORITY_CLASS.0 {
-                        u.saved += mb(m.PrivateUsage.saturating_sub(m.PrivateWorkingSetSize));
-                    } else {
-                        u.could += mb(m.PrivateWorkingSetSize);
+                    // The group's own process decides (its web views inherit its priority).
+                    if !u.running {
+                        u.rested = GetPriorityClass(h) == IDLE_PRIORITY_CLASS.0;
                     }
+                    u.running = true;
+                    u.full += (m.PrivateUsage >> 20) as u32;
+                    u.ram += (m.PrivateWorkingSetSize >> 20) as u32;
                 }
                 _ = CloseHandle(h);
             }

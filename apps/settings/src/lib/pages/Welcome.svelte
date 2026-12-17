@@ -3,13 +3,11 @@
   // General shows it again). Few steps, each with something to do or see: a design, the basics
   // as small looping demos (no wall of text), what Debloat saves now, done. Skippable at any
   // step; shown once counts (`onboarded`).
-  import { invoke } from "@tauri-apps/api/core";
-  import { onMount } from "svelte";
   import { fade, fly, scale } from "svelte/transition";
   import { backOut, cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
   import { Button } from "$lib/components";
-  import Num from "$lib/widgets/shared/Num.svelte";
+  import Savings from "./Savings.svelte";
   import Templates from "./Templates.svelte";
   import { cfg, ms } from "./state.svelte";
 
@@ -23,22 +21,6 @@
     dir = n > step ? 1 : -1;
     step = n;
   };
-
-  // Debloat's figure (the same reading as its page): freed now, or what its switches would free.
-  type Use = { running: boolean; saved: number; could: number };
-  let use = $state<Use[]>([]);
-  onMount(() => {
-    const read = () => invoke<Use[]>("debloat_usage").then((u) => (use = u), () => {});
-    read();
-    const id = setInterval(read, 2000);
-    return () => clearInterval(id);
-  });
-  const FIELDS = ["debloatStart", "debloatSearch", "debloatWidgets", "debloatCopilot"] as const;
-  const shown = (i: number) => i !== 0 || cfg.startMenu !== "windows";
-  const on = (i: number) => shown(i) && cfg[FIELDS[i]];
-  const saved = $derived(use.reduce((s, u, i) => s + (on(i) ? u.saved : 0), 0));
-  const could = $derived(use.reduce((s, u, i) => s + (shown(i) && !on(i) ? u.could : 0), 0));
-  const mb = (v: number) => `${Math.round(v)} MB`;
 
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Escape") onclose();
@@ -93,15 +75,10 @@
             </div>
           </div>
         {:else if step === 3}
-          <div class="hero">
-            <span class="big">
-              {#if saved > 0 || could === 0}<Num value={saved} format={mb} />{:else}<Num value={could} format={mb} />{/if}
-            </span>
-            <span class="what">{t(saved > 0 || could === 0 ? "app.debloat.saved" : "app.debloat.could")}</span>
-            <h1>{t("app.welcome.light.title")}</h1>
-            <p>{t("app.welcome.light.text")}</p>
-            <Button onclick={() => go("debloat")}>{t("app.welcome.light.go")}</Button>
-          </div>
+          <h1>{t("app.welcome.light.title")}</h1>
+          <p class="lead">{t("app.welcome.light.text")}</p>
+          <Savings />
+          <div><Button onclick={() => go("debloat")}>{t("app.welcome.light.go")}</Button></div>
         {:else}
           <div class="hero">
             <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M15 27l7 7 15-16" /></svg>
@@ -210,18 +187,6 @@
     overflow-y: auto;
     margin: 0 -8px;
     padding: 0 8px;
-  }
-  .big {
-    font-family: var(--display);
-    font-size: 46px;
-    font-weight: 600;
-    line-height: 1;
-    color: var(--accent);
-  }
-  .what {
-    margin-bottom: 14px;
-    font-size: 13px;
-    color: var(--text-2);
   }
 
   /* The basics: three cards, each a small looping demo of the gesture. */

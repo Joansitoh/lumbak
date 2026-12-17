@@ -1,62 +1,40 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  // Debloat: each switch on = lumbak optimizes that part of Windows while it runs (the dock: core
+  // shell/debloat.rs): in efficiency mode, out of RAM, still there if opened; all back on quitting.
+  // Beside each, what it does now, in Task Manager's own figures.
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { t } from "$lib/i18n.svelte";
   import { Group, Row, Switch } from "$lib/components";
-  import Num from "$lib/widgets/shared/Num.svelte";
+  import Savings from "./Savings.svelte";
+  import { ROWS, live, offered, wanted, watchUsage } from "./debloatUse.svelte";
   import { cfg } from "./state.svelte";
 
-  // What lumbak lightens of Windows while it runs (the dock: core shell/debloat.rs). Efficiency
-  // mode is Task Manager's: the process stays and still works, with the least CPU and its memory
-  // out of RAM (stopping them is no use: Windows starts them again). All of it back on quitting.
+  onMount(watchUsage);
 
-  // Per switch (Start, search, widgets, Copilot), MB of private memory: out of RAM thanks to
-  // lumbak (`saved`), or in RAM where it could be (`could`). Read every 2 s while this page is open.
-  type Use = { running: boolean; saved: number; could: number };
-  let use = $state<Use[]>([]);
-  onMount(() => {
-    const read = () => invoke<Use[]>("debloat_usage").then((u) => (use = u), () => {});
-    read();
-    const id = setInterval(read, 2000);
-    return () => clearInterval(id);
-  });
-
-  const ROWS = [
-    { key: "start", field: "debloatStart" },
-    { key: "search", field: "debloatSearch" },
-    { key: "widgets", field: "debloatWidgets" },
-    { key: "copilot", field: "debloatCopilot" },
-  ] as const;
-  // Windows' Start is lightened only while lumbak's replaces it.
-  const shown = (i: number) => i !== 0 || cfg.startMenu !== "windows";
-  const on = (i: number) => shown(i) && cfg[ROWS[i].field];
-  const saved = $derived(use.reduce((s, u, i) => s + (on(i) ? u.saved : 0), 0));
-  const could = $derived(use.reduce((s, u, i) => s + (shown(i) && !on(i) ? u.could : 0), 0));
-  const mb = (v: number) => `${Math.round(v)} MB`;
+  /** Its state now: optimized (before → now), on its way, taking memory, or not open. */
+  function state(i: number): { kind: "ok" | "wait" | "uses" | "closed"; text: string } | null {
+    const u = live.use[i];
+    if (!u) return null;
+    if (!u.running) return { kind: "closed", text: t("app.debloat.closed") };
+    if (wanted(i)) return u.rested ? { kind: "ok", text: `${u.full} → ${u.ram} MB` } : { kind: "wait", text: t("app.debloat.resting") };
+    return { kind: "uses", text: t("app.debloat.uses", { n: u.ram }) };
+  }
 </script>
 
-<div class="card">
-  {#if saved > 0 || could === 0}
-    <span class="big"><Num value={saved} format={mb} /></span>
-    <span class="what">{t("app.debloat.saved")}</span>
-  {:else}
-    <span class="big"><Num value={could} format={mb} /></span>
-    <span class="what">{t("app.debloat.could")}</span>
-  {/if}
-  {#if saved > 0 && could > 0}
-    <span class="more" transition:fade>{t("app.debloat.more", { n: Math.round(could) })}</span>
-  {/if}
-</div>
+<Savings />
+<p class="intro">{t("app.debloat.intro")}</p>
 
-<Group title={t("app.debloat.eco")}>
+<Group title={t("app.debloat.group")}>
   {#each ROWS as r, i (r.key)}
-    {#if shown(i)}
+    {#if offered(i)}
+      {@const st = state(i)}
       <Row label={t(`app.debloat.${r.key}`)} hint={t(`app.debloat.${r.key}.hint`)}>
-        {#if use[i]}
-          {#key `${use[i].running}${on(i)}`}
-            <span class="mb" in:fade={{ duration: 200 }}>
-              {#if !use[i].running}{t("app.debloat.idle")}{:else if on(i)}−<Num value={use[i].saved} format={mb} />{:else}<Num value={use[i].could} format={mb} />{/if}
+        {#if st}
+          {#key st.kind}
+            <span class="chip {st.kind}" in:fade={{ duration: 180 }}>
+              {#if st.kind === "ok"}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}
+              {st.text}
             </span>
           {/key}
         {/if}
@@ -64,43 +42,51 @@
       </Row>
     {/if}
   {/each}
-</Group>
-
-<Group title={t("app.debloat.windowsSearch")}>
   <Row label={t("app.debloat.bing")} hint={t("app.debloat.bing.hint")}>
-    <Switch bind:checked={() => !cfg.debloatBing, (v) => (cfg.debloatBing = !v)} />
+    <Switch bind:checked={cfg.debloatBing} />
   </Row>
 </Group>
 
 <style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-bottom: 20px;
-    padding: 16px 18px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-  }
-  .big {
-    font-size: 30px;
-    font-weight: 600;
-    line-height: 1.15;
-  }
-  .what {
-    color: var(--text-2);
+  .intro {
+    margin: 0 4px 18px;
     font-size: 13px;
-  }
-  .more {
-    margin-top: 6px;
-    font-size: 12px;
+    line-height: 1.5;
     color: var(--text-2);
   }
-  .mb {
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     margin-right: 12px;
-    color: var(--text-2);
+    padding: 3px 9px;
+    border-radius: 999px;
     font-size: 12px;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ok {
+    color: #6ee7a0;
+    background: rgb(110 231 160 / 0.12);
+  }
+  .wait {
+    color: var(--text-2);
+    background: rgb(255 255 255 / 0.06);
+  }
+  .uses {
+    color: #f5c46b;
+    background: rgb(245 196 107 / 0.12);
+  }
+  .closed {
+    color: var(--text-3);
   }
 </style>
