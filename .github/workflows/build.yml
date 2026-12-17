@@ -35,11 +35,12 @@ permissions:
   contents: read
 
 jobs:
+  # The installer. Tests run beside it (test), and the nightly goes out once both pass (publish).
   build:
     runs-on: windows-latest
-    permissions:
-      contents: write # only used by the nightly step, on pushes to main
-      actions: read # SignPath reads the uploaded artifact
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -82,11 +83,6 @@ jobs:
       - name: Build installer
         run: npm run installer
 
-      # --release reuses what the build above compiled.
-      - name: Test
-        run: |
-          cargo test --release -p lumbak-core -p lumbak-dock
-
       - uses: actions/upload-artifact@v4
         id: unsigned
         with:
@@ -94,34 +90,56 @@ jobs:
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
 
+  # The tests, on their own runner while the installer builds, in the dev profile: `--release`
+  # compiled everything again with LTO (3-6 min after the build, before the nightly could go out).
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p lumbak-core -p lumbak-dock
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, test]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      actions: read # SignPath reads the uploaded artifact
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lumbak-installer-${{ github.sha }}
+          path: dist
+
       # Code signing by the SignPath Foundation. Off until the repo variable SIGNPATH_ORGANIZATION_ID
       # exists (set it, plus the SIGNPATH_API_TOKEN secret, once the application is approved).
       # The signed installer overwrites the unsigned one, so the release step below is unchanged.
       # ponytail: signs the installer only; sign lumbak.exe before NSIS packs it if Defender still flags the inner exe.
       - name: Sign installer (SignPath)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: lumbak
           signing-policy-slug: release-signing
-          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed
 
       - name: Use signed installer
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
         shell: bash
-        run: cp signed/*-setup.exe target/release/bundle/nsis/
+        run: cp signed/*-setup.exe dist/
 
       - name: Publish nightly
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: v${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: lumbak ${{ steps.version.outputs.version }}
+          name: lumbak ${{ needs.build.outputs.version }}
           prerelease: true
-          files: target/release/bundle/nsis/*-setup.exe
+          files: dist/*-setup.exe
           generate_release_notes: true

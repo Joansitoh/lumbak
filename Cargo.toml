@@ -5,8 +5,9 @@ resolver = "3"
 members = ["crates/core", "apps/dock", "apps/settings/src-tauri"]
 
 [profile.release]
-codegen-units = 1
-lto = true
+# Thin LTO over 16 codegen units: about the same code as fat LTO in one unit, built on every core
+# (fat LTO in one unit took 5-9 min for the dock alone in CI, one thread).
+lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
