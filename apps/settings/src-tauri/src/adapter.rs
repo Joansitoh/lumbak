@@ -5,7 +5,8 @@ use lumbak_core::bus::{Event, Sink};
 use lumbak_core::media::{levels, now_playing, volume};
 use lumbak_core::secrets;
 use lumbak_core::update::{self, Update};
-use lumbak_core::shell::{apps, autostart};
+use lumbak_core::settings::AppLook;
+use lumbak_core::shell::{applook, apps, autostart};
 use lumbak_core::sources::{agenda, ai, keyboard, system, weather};
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Emitter, Manager, Webview};
@@ -34,6 +35,18 @@ impl Sink for TauriSink {
 #[tauri::command]
 pub fn app_icon(app: String) -> Option<String> {
     apps::app_icon(app)
+}
+
+/// The bar's apps (pinned, then the rest of its order): (app key, name).
+#[tauri::command]
+pub async fn bar_apps() -> Vec<(String, String)> {
+    spawn_blocking(applook::bar_apps).await.unwrap_or_default()
+}
+
+/// `app`'s icon as `look` draws it on the bar (the dock's own drawing), 64 px, a PNG data URL.
+#[tauri::command]
+pub async fn app_look(app: String, look: AppLook, accent: String) -> Option<String> {
+    spawn_blocking(move || applook::icon_url(&app, &look, 64, &accent)).await.ok().flatten()
 }
 
 #[tauri::command]

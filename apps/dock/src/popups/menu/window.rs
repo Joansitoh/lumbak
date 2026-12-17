@@ -682,11 +682,11 @@ mod tests {
     #[test]
     fn items_per_menu() {
         let m = app_items(false, "a.exe", "A", Image::default(), false, &[], &Settings::default());
-        assert_eq!(labels(&m), ["A", "-", "Open", "Pin to the dock", "Pin to Start"]);
+        assert_eq!(labels(&m), ["A", "-", "Open", "Pin to the dock", "Pin to Start", "Customize icon and name…"]);
         let wins = [(1, "one".to_string()), (2, String::new())];
         let m = app_items(false, "a.exe", "A", Image::default(), true, &wins, &Settings::default());
-        assert_eq!(labels(&m), ["A", "-", "one", "A", "-", "New window", "Unpin from the dock", "Pin to Start", "Minimize all", "-", "Close all windows"]);
-        assert!(matches!(&m[10],Item::Row(r) if r.danger && r.cmd == Some(Cmd::Close(vec![1, 2]))));
+        assert_eq!(labels(&m), ["A", "-", "one", "A", "-", "New window", "Unpin from the dock", "Pin to Start", "Customize icon and name…", "Minimize all", "-", "Close all windows"]);
+        assert!(matches!(&m[11],Item::Row(r) if r.danger && r.cmd == Some(Cmd::Close(vec![1, 2]))));
 
         let w = |id: &str, kind: &str, place, group: Option<&str>| WidgetInstance { id: id.into(), kind: kind.into(), place, group: group.map(Into::into), opts: Default::default() };
         let s = Settings { widgets: vec![w("a", "clock", Place::Bubble, Some("g")), w("b", "weather", Place::Bubble, Some("g")), w("c", "media", Place::Tray, None)], ..Default::default() };
@@ -745,7 +745,7 @@ mod tests {
         assert_eq!(hit(&m, EDGE + 44.0 + 9.0 + 1.0), Some(2));
         assert_eq!(hit(&m, 1000.0), None);
         // Arrows move over the rows only, wrapping.
-        assert_eq!((step(&m, None, 1), step(&m, Some(4), 1), step(&m, Some(2), -1), step(&m, None, -1)), (Some(2), Some(2), Some(4), Some(4)));
+        assert_eq!((step(&m, None, 1), step(&m, Some(5), 1), step(&m, Some(2), -1), step(&m, None, -1)), (Some(2), Some(2), Some(5), Some(5)));
     }
 
     #[test]

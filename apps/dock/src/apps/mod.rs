@@ -7,7 +7,8 @@ use crate::bar::dock::Monitor;
 use lumbak_core::shell::apps::{self, Win};
 use lumbak_core::shell::{flyouts, taskband, tray::Rgba};
 use lumbak_core::bus::{Event, emit};
-use lumbak_core::settings::{self, DockState, Pin, Settings, load_state, save_state};
+use lumbak_core::settings::{self, AppLook, DockState, Pin, Settings, load_state, save_state};
+use std::collections::BTreeMap;
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -127,6 +128,14 @@ pub struct Apps {
     timer: Timer,
     /// HWND → its taskbar button state (only windows that have one).
     bands: HashMap<isize, Band>,
+    /// Per app: the user's name and icon (settings `appLooks`), and the accent "accent" means there.
+    looks: BTreeMap<String, AppLook>,
+    accent: String,
+}
+
+/// `app`'s look, if the user gave it one (keys compared as app keys are).
+fn look_of<'a>(looks: &'a BTreeMap<String, AppLook>, app: &str) -> Option<&'a AppLook> {
+    looks.iter().find(|(k, _)| same(k, app)).map(|(_, l)| l)
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -153,6 +162,8 @@ impl Apps {
             keys: HashMap::new(),
             timer: Timer::default(),
             bands: HashMap::new(),
+            looks: BTreeMap::new(),
+            accent: String::new(),
         };
         a.set_settings(&settings::get());
         a
@@ -200,6 +211,17 @@ impl Apps {
             self.per_monitor = s.per_monitor;
             self.rebuild();
         }
+        if s.app_looks != self.looks || s.accent != self.accent {
+            // Icons drawn again where their look (or the accent it may use) changed; names on rebuild.
+            for (k, m) in self.meta.iter_mut() {
+                let (new, old) = (look_of(&s.app_looks, k), look_of(&self.looks, k));
+                if new != old || (s.accent != self.accent && new.is_some()) {
+                    m.asked = false;
+                }
+            }
+            (self.looks, self.accent) = (s.app_looks.clone(), s.accent.clone());
+            self.rebuild();
+        }
     }
 
     /// This dock's tiles, in order (apps only; Start is the dock's own).
@@ -244,6 +266,7 @@ impl Apps {
         let mut wake: Option<Duration> = None;
         let wins = &self.wins;
         let bands = &self.bands;
+        let (looks, accent) = (&self.looks, &self.accent);
         let st = &mut self.state;
         let pins = &st.pins;
         for v in &mut self.views {
@@ -283,13 +306,15 @@ impl Apps {
                 let m = self.meta.get_mut(&app).unwrap();
                 if !m.asked {
                     m.asked = true;
-                    request(a, px);
+                    request(a, px, look_of(looks, a), accent);
                 }
                 // EnumWindows order: front-most first.
                 let mut ws: Vec<Wn> = wins.iter().filter(|(k, w)| mine(w.mon) && same(k, a)).map(|(_, w)| w.clone()).collect();
-                let name: Rc<str> = match pins.iter().find(|p| same(&p.app, a)) {
-                    Some(p) => p.name.as_str().into(),
-                    None => ws.first().map(|w| w.title.as_str()).filter(|t| !t.is_empty()).unwrap_or_else(|| basename(a)).into(),
+                let own = look_of(looks, a).map(|l| l.name.as_str()).filter(|n| !n.is_empty());
+                let name: Rc<str> = match (own, pins.iter().find(|p| same(&p.app, a))) {
+                    (Some(n), _) => n.into(),
+                    (None, Some(p)) => p.name.as_str().into(),
+                    (None, None) => ws.first().map(|w| w.title.as_str()).filter(|t| !t.is_empty()).unwrap_or_else(|| basename(a)).into(),
                 };
                 let recent = ws.first().map_or(0, |w| w.hwnd);
                 ws.sort_by_key(|w| w.hwnd);
@@ -340,7 +365,7 @@ impl Apps {
             return false;
         }
         if t.wins.is_empty() {
-            apps::launch(t.app.to_string());
+            apps::launch_tile(t.app.to_string());
             return false;
         }
         // With a Windows flyout open none was in front: the click brings the app up, as on Windows'
@@ -412,7 +437,7 @@ impl Apps {
         let m = self.meta.get_mut(&k).unwrap();
         if !m.asked {
             m.asked = true;
-            request(app, self.icon_px);
+            request(app, self.icon_px, look_of(&self.looks, app), &self.accent);
         }
         m.img.clone()
     }
@@ -492,16 +517,17 @@ static DONE: Mutex<Vec<(String, Icon)>> = Mutex::new(Vec::new());
 static READY: AtomicBool = AtomicBool::new(false);
 
 /// Extract `app`'s icon off the UI thread; `Apps::take_icons` picks it up.
-fn request(app: &str, px: i32) {
-    static TX: OnceLock<mpsc::Sender<(String, i32)>> = OnceLock::new();
+fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
+    type Job = (String, i32, Option<AppLook>, String);
+    static TX: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
     let tx = TX.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<(String, i32)>();
+        let (tx, rx) = mpsc::channel::<Job>();
         std::thread::Builder::new()
             .name("icons".into())
             .spawn(move || {
                 unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-                for (app, px) in rx {
-                    let img = icon(&app, px);
+                for (app, px, look, accent) in rx {
+                    let img = icon(&app, px, look.as_ref(), &accent);
                     DONE.lock().unwrap().push((app, img));
                     READY.store(true, Ordering::Release);
                     _ = slint::invoke_from_event_loop(|| {}); // wakes the UI thread: app.rs `run` calls take_icons
@@ -510,11 +536,15 @@ fn request(app: &str, px: i32) {
             .unwrap();
         tx
     });
-    _ = tx.send((app.to_string(), px));
+    _ = tx.send((app.to_string(), px, look.filter(|l| l.draws()).cloned(), accent.to_string()));
 }
 
-fn icon(app: &str, px: i32) -> Icon {
-    let (w, h, px) = apps::icon_rgba(app, px)?;
+/// The app's own icon, or drawn as the user styled it.
+fn icon(app: &str, px: i32, look: Option<&AppLook>, accent: &str) -> Icon {
+    let (w, h, px) = match look {
+        Some(l) => lumbak_core::shell::applook::icon(app, l, px, accent)?,
+        None => apps::icon_rgba(app, px)?,
+    };
     Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h))
 }
 

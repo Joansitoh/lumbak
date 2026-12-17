@@ -46,11 +46,13 @@ A **design** sets only the bar (shape, icons, Start and clock together). Then ch
 - **Bubbles** (centred dock): give Start, the tray or widgets their own bubble, or push the bubbles
   to the screen edges.
 - Icon size, corner radius, dots or buttons for open apps, show desktop strip.
-- **Apps**: pinned and running apps grouped by app, drag to reorder, drop a program, shortcut,
+- **Apps**: pinned and running apps grouped by app as Windows does (each Edge or Chrome profile its
+  own, a pinned profile opening that profile), drag to reorder, drop a program, shortcut,
   folder or file on the bar to pin it, context menus, window thumbnails and **peek**. Magnifier,
   sliding highlight or Windows 7 glow on hover. As on Windows' taskbar, a file (or text) dragged
   and held over an app brings its window up to drop it there (over a thumbnail, that window; over
-  show desktop, the desktop).
+  show desktop, the desktop). Any app can take a **name and icon of your own**,
+  with an outline, a glow, a shadow, a background or one colour.
 
 <img src="docs/media/shots/templates.jpg" alt="The eight designs: Windows 7, 8.1, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
 
@@ -127,6 +129,7 @@ screen with the mouse; Win+E, Win+R and other shortcuts keep working.
 | **Keyboard layout** | The input language ("ESP", "ENG"); a click changes it |
 | **Peripheral battery** | Your mouse, keyboard, headset or gamepad: Bluetooth ones as Windows reports them, and USB ones, wired or on their 2.4 GHz receiver (Logitech, with G HUB's own reading while it runs; Royal Kludge; any device that reports its battery; Xbox controllers). A bolt while charging, red when low |
 | **Notifications** | Windows 11's bell: how many notifications wait, and Do not disturb |
+| **Show desktop** | Windows' show desktop button, as a strip or an icon, anywhere on the bar or in the tray |
 | **Meetings** | The next meeting with a countdown, today's and tomorrow's agenda, one-click Join (Teams, Meet, Zoom); from Outlook on this PC (classic or new, no sign-in), a calendar link (Microsoft 365, Google, iCloud) or Microsoft 365 |
 
 Put each one on the bar, next to the tray or, on a centred dock, in its own or a shared bubble.

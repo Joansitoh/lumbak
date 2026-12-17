@@ -1,0 +1,61 @@
+//! The "show desktop" widget (src/lib/widgets/desktop/): Windows' "show desktop" button wherever
+//! the user puts it (in the bar, its own bubble, the tray, grouped with other widgets). A click
+//! shows the desktop and a second one brings the windows back (`apps::toggle_desktop`, Win+D).
+//! Its look: the slim pill the bar's own strip draws on a floating bar, or a desktop icon. The
+//! strip at the bar's end (`showDesktop`, bar/dock.rs) stays for Windows' own place. Its view is
+//! ui/widgets/desktop.slint.
+use super::schema::Schema;
+use super::{WIn, Widget, data};
+use crate::platform::Button;
+use crate::ui::WData;
+use lumbak_core::settings::{Settings, WidgetInstance};
+use std::sync::LazyLock;
+
+/// This type's options (Settings reads the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/desktop/options.json")));
+
+/// The pill's room: 6 px wide, 2 px either side (the card adds its own padding).
+const PILL_W: f32 = 10.0;
+
+pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
+    Some(Box::new(Desktop { view: data(0.0, &[], &[]) }))
+}
+
+struct Desktop {
+    view: WData,
+}
+
+/// (width, [look: 0 pill / 1 icon, icon px]).
+fn layout(icon: bool, icon_size: f32) -> (f32, [f32; 2]) {
+    let px = (icon_size * 0.8).round();
+    (if icon { px + 4.0 } else { PILL_W }, [icon as u8 as f32, px])
+}
+
+impl Widget for Desktop {
+    fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
+        let (w, n) = layout(OPTS.read(&inst.opts).pick("look") == 1, s.icon_size);
+        self.view = data(w, &[], &n);
+    }
+
+    fn view(&self) -> WData {
+        self.view.clone()
+    }
+
+    fn input(&mut self, ev: WIn) -> bool {
+        if let WIn::Up(Button::Left, ..) = ev {
+            lumbak_core::shell::apps::toggle_desktop();
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes() {
+        assert_eq!(layout(false, 28.0), (PILL_W, [0.0, 22.0]));
+        assert_eq!(layout(true, 28.0), (26.0, [1.0, 22.0]));
+    }
+}

@@ -115,7 +115,7 @@ pub struct WidgetInstance {
 /// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
 /// "network", "battery", "bluetooth", "notifications" and "keyboard" aren't widgets of their own:
 /// they are the tray's icons taken out onto the bar ([`TRAY_ICONS`]).
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard"];
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard", "desktop"];
 
 /// Windows' tray icons that can be taken out of the tray onto the bar: (`traySystem` name, widget
 /// type). Taken out, the icon is an instance of that type in `widgets` (one at most), which holds
@@ -172,6 +172,41 @@ impl Default for SysIcon {
     }
 }
 
+/// An app's look on the bar (settings.ts `AppLook`). Empty / 0: the app's own. Colours are
+/// `#rrggbb`, or "accent"; sizes are px of a 64 px icon.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppLook {
+    pub name: String,
+    /// data: URL of the user's image (`imageToIcon`).
+    pub image: String,
+    /// The icon in one colour, its shading kept.
+    pub tint: String,
+    /// A rounded square behind the icon.
+    pub plate: String,
+    pub outline: String,
+    pub outline_width: f32,
+    pub glow: String,
+    pub glow_size: f32,
+    pub shadow: bool,
+    /// Its size in the tile, 0.5–1.
+    pub scale: f32,
+}
+
+impl Default for AppLook {
+    fn default() -> Self {
+        AppLook { name: String::new(), image: String::new(), tint: String::new(), plate: String::new(), outline: String::new(), outline_width: 3.0, glow: String::new(), glow_size: 8.0, shadow: false, scale: 1.0 }
+    }
+}
+
+impl AppLook {
+    /// Anything that changes the icon.
+    pub fn draws(&self) -> bool {
+        let none = AppLook { name: self.name.clone(), outline_width: self.outline_width, glow_size: self.glow_size, ..AppLook::default() };
+        *self != none
+    }
+}
+
 /// settings.ts `Settings`. Lengths are logical px.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -222,6 +257,9 @@ pub struct Settings {
     pub indicator: String,
     /// A "show desktop" strip at the screen's right end of the bar.
     pub show_desktop: bool,
+    /// Per app (its dock key, `apps::app_key`): the user's own name and icon, and effects drawn on
+    /// the icon (`applook`).
+    pub app_looks: BTreeMap<String, AppLook>,
     /// App tile menu: "End task" / "Properties" rows.
     pub menu_end_task: bool,
     pub menu_properties: bool,
@@ -346,6 +384,7 @@ impl Default for Settings {
             hover_style: "slide".into(),
             indicator: "dots".into(),
             show_desktop: false,
+            app_looks: BTreeMap::new(),
             menu_end_task: false,
             menu_properties: false,
             tray_style: "modern".into(),

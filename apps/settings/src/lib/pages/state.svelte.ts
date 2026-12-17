@@ -11,12 +11,13 @@ import { flushSettings, parseSettings } from "$lib/settings";
 export const cfg = $state(parseSettings(null));
 
 /** Set from a dock's menu: the widget to open on the Widgets page ("Configure…"), and the
- *  Windows icon to scroll to on the Tray page ("Customize this icon…": volume, network, power). */
-export const focus = $state<{ widget: string | null; tray: string | null }>({ widget: null, tray: null });
+ *  Windows icon to scroll to on the Tray page ("Customize this icon…": volume, network, power), and
+ *  the app whose icon and name to edit on the Dock page ("Customize icon and name…": its app key). */
+export const focus = $state<{ widget: string | null; tray: string | null; app: string | null }>({ widget: null, tray: null, app: null });
 
 /** Back and forward as in any Windows app (the mouse's side buttons, Alt+← / Alt+→): each page,
  *  and each view opened in one, is a history entry (SvelteKit's shallow routing). `page`: an
- *  index into the settings route's SECTIONS; `view`: "gallery", "widget:<id>" or "tray:<key>". */
+ *  index into the settings route's SECTIONS; `view`: "gallery", "widget:<id>", "tray:<key>" or "app:<app key>". */
 export const nav = {
   get page() {
     return page.state.page ?? 0;

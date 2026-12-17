@@ -96,6 +96,8 @@ export function applyTemplate(s: Settings, tp: Template): Settings {
   // The user's own Start image survives a design (e.g. a Windows 7 orb picture they chose).
   if (s.startIcon === "custom" && s.startImage) out.startIcon = "custom";
   out.widgets = s.widgets.map((w) => (w.type === "clock" && w.place === "tray" ? { ...w, opts: { ...w.opts, ...tp.clock } } : w));
+  // A "show desktop" widget placed by the user stays the one: no strip at the bar's end as well.
+  if (out.widgets.some((w) => w.type === "desktop")) out.showDesktop = false;
   return out;
 }
 

@@ -19,6 +19,8 @@ pub(super) const RUN: &str = "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}";
 pub enum Cmd {
     Activate(isize),
     Launch(String),
+    /// A dock tile's app, as its windows ask to be started (`launch_tile`: Edge's profile).
+    LaunchTile(String),
     /// Pin / unpin this app (state.json).
     TogglePin(String),
     /// (app, name, pin): lumbak's Start menu pins (state.json).
@@ -197,6 +199,7 @@ impl Cmd {
         match self {
             Cmd::Activate(h) => core::activate(h),
             Cmd::Launch(a) => core::launch(a),
+            Cmd::LaunchTile(a) => core::launch_tile(a),
             Cmd::TogglePin(a) => {
                 // By app, not by index: the list may have changed while the menu was open.
                 if let Some(i) = apps.view(dock).iter().position(|t| *t.app == *a) {
@@ -348,9 +351,9 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
         m.push(Item::Sep);
     }
     m.push(if n > 0 {
-        row(t("New window", "Nueva ventana"), icon::NEW_WINDOW, Cmd::Launch(app.into()))
+        row(t("New window", "Nueva ventana"), icon::NEW_WINDOW, Cmd::LaunchTile(app.into()))
     } else {
-        row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(app.into()))
+        row(t("Open", "Abrir"), icon::OPEN, Cmd::LaunchTile(app.into()))
     });
     m.push(if pinned {
         row(t("Unpin from the dock", "Quitar del dock"), icon::UNPIN, Cmd::TogglePin(app.into()))
@@ -363,6 +366,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     } else {
         row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(app.into(), name.into(), true))
     });
+    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("dock", Some(app.into()))));
     if n > 1 {
         m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
     }

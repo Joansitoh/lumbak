@@ -24,6 +24,7 @@ const LOADERS: Record<string, () => Promise<Record<string, unknown>>> = {
   notifications: () => import("./notifications"),
   peripherals: () => import("./peripherals"),
   keyboard: () => import("./keyboard"),
+  desktop: () => import("./desktop"),
 };
 
 /** The types that loaded (filled by `loadWidgets`). */

@@ -14,7 +14,9 @@ use windows::Win32::Graphics::Gdi::{
     DeleteObject, GetDIBits, GetMonitorInfoW, GetObjectW, HBITMAP, HGDIOBJ, MONITOR_DEFAULTTONEAREST,
     HMONITOR, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
-use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::Storage::EnhancedStorage::{
+    PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_AppUserModel_RelaunchDisplayNameResource, PKEY_AppUserModel_RelaunchIconResource,
+};
 use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IServiceProvider};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -99,29 +101,156 @@ pub fn exe_path(h: HWND) -> Option<String> {
     process_exe(pid)
 }
 
-/// Store apps (and Win32 apps that set one) carry an AppUserModelID on the window.
-fn aumid(h: HWND) -> Option<String> {
+/// What a window says about its app, as Windows' taskbar reads it: its AppUserModelID (Store apps
+/// and Win32 apps that set one) and, when set, how to start it again. Chromium sets those on a
+/// browser window when there are several profiles: `MSEdge.UserData.Profile1`, `msedge.exe
+/// --profile-directory="Profile 1"`, "Perfil 2 - Edge" and the profile's icon.
+struct WinApp {
+    id: String,
+    relaunch: Option<String>,
+    name: Option<String>,
+    icon: Option<String>,
+}
+
+fn window_app(h: HWND) -> Option<WinApp> {
     unsafe {
         let store: IPropertyStore = SHGetPropertyStoreForWindow(h).ok()?;
-        let s = store.GetValue(&PKEY_AppUserModel_ID).ok()?.to_string();
-        (!s.is_empty()).then_some(s)
+        let get = |k| store.GetValue(k).ok().map(|v| v.to_string()).filter(|s| !s.is_empty());
+        Some(WinApp {
+            id: get(&PKEY_AppUserModel_ID)?,
+            relaunch: get(&PKEY_AppUserModel_RelaunchCommand),
+            name: get(&PKEY_AppUserModel_RelaunchDisplayNameResource),
+            icon: get(&PKEY_AppUserModel_RelaunchIconResource),
+        })
     }
 }
 
 /// The app a window belongs to (`Win::app`). A frontend may cache it per HWND: the property-store
 /// lookup is the expensive part of `list_windows_with`.
 ///
-/// An AUMID the Apps folder doesn't know (no shortcut carries it: Steam's windows, drawn by
-/// steamwebhelper.exe) names nothing lumbak can draw or start, and never meets the app's pin: such a
-/// window goes by its process instead, or by the program that started it when it's that program's
-/// helper (its exe somewhere in that program's folder).
+/// Windows with their own AUMID are their own app, as on Windows' taskbar: each Edge or Chrome
+/// profile has one. One the Apps folder doesn't list goes by lumbak's shortcut for it (`links_dir`:
+/// a pinned profile's, or one made from the window's relaunch command), which starts that profile.
+/// Without either (Steam's windows, drawn by steamwebhelper.exe) it names nothing lumbak can draw
+/// or start: such a window goes by its process instead, or by the program that started it when
+/// it's that program's helper (its exe somewhere in that program's folder).
 pub fn app_key(h: HWND) -> Option<String> {
-    let known = aumid(h).map(|id| format!("shell:AppsFolder\\{id}"));
-    match known {
-        Some(k) if in_apps_folder(&k) => Some(k),
-        Some(k) => helper_of(h).or_else(|| exe_path(h).map(|p| canonical_app(&p))).or(Some(k)),
-        None => exe_path(h).map(|p| canonical_app(&p)),
+    let Some(w) = window_app(h) else { return exe_path(h).map(|p| canonical_app(&p)) };
+    let known = format!("shell:AppsFolder\\{}", w.id);
+    if in_apps_folder(&known) {
+        // Kept for `launch_tile`: Edge's own tile opens its profile, not the one last used.
+        if w.relaunch.is_some() && saved_link(&w.id).is_none() {
+            save_relaunch(&w);
+        }
+        return Some(known);
     }
+    saved_link(&w.id).or_else(|| save_relaunch(&w)).or_else(|| helper_of(h)).or_else(|| exe_path(h).map(|p| canonical_app(&p))).or(Some(known))
+}
+
+/// lumbak's shortcuts for apps known by an AUMID: one per AUMID, carrying it.
+fn links_dir() -> std::path::PathBuf {
+    crate::settings::dir().join("links")
+}
+
+/// A shortcut's AUMID (System.AppUserModel.ID), None without one.
+fn link_id(lnk: &std::path::Path) -> Option<String> {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, IPersistFile, STGM_READ};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk.as_os_str()), STGM_READ).ok()?;
+        let s = l.cast::<IPropertyStore>().ok()?.GetValue(&PKEY_AppUserModel_ID).ok()?.to_string();
+        (!s.is_empty()).then_some(s)
+    }
+}
+
+/// lumbak's shortcut for AUMID `id`, if it keeps one.
+// ponytail: opens every shortcut there (one per profile-like app seen, a handful) per look-up; a map if that grows.
+fn saved_link(id: &str) -> Option<String> {
+    std::fs::read_dir(links_dir())
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")))
+        .find(|p| link_id(p).is_some_and(|i| i.eq_ignore_ascii_case(id)))
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// A free path in `links_dir` for a shortcut named `name` (`name (id)` when that one is taken).
+fn new_link(name: &str, id: &str) -> Option<std::path::PathBuf> {
+    let dir = links_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    let clean = |s: &str| s.chars().map(|c| if c.is_control() || r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect::<String>().trim().to_string();
+    let p = dir.join(format!("{}.lnk", clean(name)));
+    Some(if p.exists() { dir.join(format!("{} ({}).lnk", clean(name), clean(id))) } else { p })
+}
+
+/// `"C:\x\app.exe" --a "b c"` -> (`C:\x\app.exe`, `--a "b c"`).
+fn split_command(c: &str) -> (&str, &str) {
+    let c = c.trim_start();
+    let (exe, rest) = match c.strip_prefix('"') {
+        Some(r) => r.split_once('"').unwrap_or((r, "")),
+        None => c.split_once(' ').unwrap_or((c, "")),
+    };
+    (exe, rest.trim_start())
+}
+
+/// Keeps a shortcut that starts window app `w` as it asks to be (its relaunch command, name and
+/// icon), what Windows' taskbar makes when such a window is pinned. None when it sets no command.
+fn save_relaunch(w: &WinApp) -> Option<String> {
+    use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PVCHF_DEFAULT, PropVariantChangeType};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, IPersistFile};
+    use windows::Win32::System::Variant::VT_LPWSTR;
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    let (exe, args) = split_command(w.relaunch.as_deref()?);
+    if !std::path::Path::new(exe).is_file() {
+        return None;
+    }
+    let path = new_link(w.name.as_deref().filter(|n| !n.starts_with('@')).unwrap_or(&w.id), &w.id)?;
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        l.SetPath(&HSTRING::from(exe)).ok()?;
+        l.SetArguments(&HSTRING::from(args)).ok()?;
+        if let Some(r) = &w.icon {
+            let (file, i) = r.rsplit_once(',').and_then(|(f, i)| Some((f, i.trim().parse().ok()?))).unwrap_or((r, 0));
+            _ = l.SetIconLocation(&HSTRING::from(file), i);
+        }
+        // A shortcut's store wants VT_LPWSTR; PROPVARIANT::from(&str) is a BSTR.
+        let mut id = PROPVARIANT::default();
+        PropVariantChangeType(&mut id, &PROPVARIANT::from(w.id.as_str()), PVCHF_DEFAULT, VT_LPWSTR).ok()?;
+        let store: IPropertyStore = l.cast().ok()?;
+        store.SetValue(&PKEY_AppUserModel_ID, &id).ok()?;
+        store.Commit().ok()?;
+        l.cast::<IPersistFile>().ok()?.Save(&HSTRING::from(path.as_os_str()), true).ok()?;
+    }
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// A shortcut that carries its app's AUMID (Edge's own, an Edge or Chrome profile's) is that app,
+/// keyed as its windows are (`app_key`): `shell:AppsFolder\<id>` when the Apps folder lists it,
+/// else lumbak's copy of it. The copy, made too for a listed app when the shortcut passes arguments
+/// (a profile's `--profile-directory`), is what its tile starts. None without an AUMID.
+fn link_key(lnk: &str) -> Option<String> {
+    let p = std::path::Path::new(lnk);
+    let id = link_id(p)?;
+    let known = format!("shell:AppsFolder\\{id}");
+    let listed = in_apps_folder(&known);
+    let mine = p.parent().is_some_and(|d| d.as_os_str().eq_ignore_ascii_case(links_dir().as_os_str()));
+    let copy = if mine {
+        Some(lnk.to_string())
+    } else if !listed || super::startdata::link_details(lnk).is_some_and(|(_, args)| args) {
+        // The one kept for this id already, in place: its path may be a pin.
+        let to = match saved_link(&id) {
+            Some(s) => s.into(),
+            None => new_link(&p.file_stem()?.to_string_lossy(), &id)?,
+        };
+        std::fs::copy(p, &to).ok().map(|_| to.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+    if listed { Some(known) } else { copy }
 }
 
 /// The Apps folder has an entry for `key` (`shell:AppsFolder\<AUMID>`).
@@ -185,6 +314,7 @@ const EXPLORER: &str = r"shell:AppsFolder\Microsoft.Windows.Explorer";
 /// their AUMID, from the package's manifest, as Explorer groups them: `shell:AppsFolder\<family>!<app>`.
 /// File Explorer's windows carry no AUMID: keyed by explorer.exe they never met its pin (Start's and
 /// Windows' are the Apps folder's File Explorer), so it's that one's key too.
+/// A shortcut that carries an AUMID is that app (`link_key`).
 /// Anything else comes back as it is. The manifest is read once per path.
 pub fn canonical_app(app: &str) -> String {
     const DIR: &str = r"\windowsapps\";
@@ -192,6 +322,9 @@ pub fn canonical_app(app: &str) -> String {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_ascii_lowercase();
     if lower == format!(r"{root}\explorer.exe") || lower == format!(r"{root}\syswow64\explorer.exe") {
         return EXPLORER.to_string();
+    }
+    if lower.ends_with(".lnk") {
+        return link_key(app).unwrap_or_else(|| app.to_string());
     }
     if app.starts_with("shell:") || !lower.contains(DIR) {
         return app.to_string();
@@ -354,14 +487,28 @@ pub fn properties(path: String) {
 
 pub fn launch(app: String) {
     super::startdata::count_launch(&app); // programs only: Start's "Most used"
+    open(&app);
+}
+
+/// A dock tile's app, started as its windows ask to be (the shortcut `app_key` kept of their
+/// relaunch command): Edge's tile opens its own profile, not the one last used. Start's entries
+/// start as Windows' Start does (`launch`).
+pub fn launch_tile(app: String) {
+    let own = app.strip_prefix(r"shell:AppsFolder\").and_then(saved_link);
+    super::startdata::count_launch(&app);
+    open(own.as_deref().unwrap_or(&app));
+}
+
+fn open(what: &str) {
     unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(app), None, None, SW_SHOWNORMAL);
+        ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
     }
 }
 
 /// What pinning a file dragged onto the dock keeps: (app key, name), None if it isn't there. A program
-/// is its own key; a shortcut becomes the program it points to (so the pin and the program's windows
-/// are one tile) unless it passes arguments or points elsewhere, then the shortcut itself stays; a
+/// is its own key; a shortcut that carries an AUMID is that app (`link_key`: a profile's shortcut
+/// meets that profile's windows); another becomes the program it points to (so the pin and the
+/// program's windows are one tile) unless it passes arguments or points elsewhere, then the shortcut itself stays; a
 /// folder, a document or anything else is its own path, which the shell opens as it would from Explorer.
 pub fn pin_target(path: &str) -> Option<(String, String)> {
     let p = std::path::Path::new(path);
@@ -370,9 +517,12 @@ pub fn pin_target(path: &str) -> Option<(String, String)> {
     }
     let name = if p.is_dir() { p.file_name() } else { p.file_stem() }.map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
     let key = if path.to_ascii_lowercase().ends_with(".lnk") {
-        match super::startdata::link_details(path) {
-            Some((t, false)) if t.to_ascii_lowercase().ends_with(".exe") && std::path::Path::new(&t).is_file() => canonical_app(&t),
-            _ => path.to_string(),
+        match link_key(path) {
+            Some(k) => k,
+            None => match super::startdata::link_details(path) {
+                Some((t, false)) if t.to_ascii_lowercase().ends_with(".exe") && std::path::Path::new(&t).is_file() => canonical_app(&t),
+                _ => path.to_string(),
+            },
         }
     } else {
         canonical_app(path)
@@ -984,7 +1134,7 @@ unsafe fn fit_maximized(dock: HWND, h: HWND, m: RECT, work: RECT, r: RECT) {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical_app, hidden, manifest_app, pin_target};
+    use super::{canonical_app, hidden, manifest_app, pin_target, split_command};
 
     #[test]
     fn packaged_apps() {
@@ -1027,6 +1177,14 @@ mod tests {
         // What isn't there pins nothing.
         assert_eq!(pin_target(&s(&dir.join("gone.txt"))), None);
         _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relaunch_command() {
+        // Chromium's, on a profile's window.
+        assert_eq!(split_command(r#""C:\E\msedge.exe" --profile-directory="Profile 1""#), (r"C:\E\msedge.exe", r#"--profile-directory="Profile 1""#));
+        assert_eq!(split_command(r"C:\x.exe  -a b"), (r"C:\x.exe", "-a b"));
+        assert_eq!(split_command(r#""C:\x y\a.exe""#), (r"C:\x y\a.exe", ""));
     }
 
     #[test]

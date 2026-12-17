@@ -261,6 +261,8 @@ pub fn run() {
             settings_get,
             settings_save,
             adapter::app_icon,
+            adapter::bar_apps,
+            adapter::app_look,
             adapter::ai_usage,
             adapter::agenda_test,
             adapter::agenda_graph_start,

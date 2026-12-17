@@ -77,6 +77,7 @@ pub mod notifications;
 mod peripherals;
 /// Public for the tray: the input language indicator's text and tooltip (`keyboard::label`).
 pub mod keyboard;
+mod desktop;
 // new-widget: mods end
 
 pub trait Widget {
@@ -286,6 +287,7 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "notifications", en: "Notifications", es: "Notificaciones", icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", new: notifications::new },
     WidgetType { kind: "peripherals", en: "Peripheral battery", es: "Batería de periféricos", icon: "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3", new: peripherals::new },
     WidgetType { kind: "keyboard", en: "Keyboard layout", es: "Distribución del teclado", icon: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8", new: keyboard::new },
+    WidgetType { kind: "desktop", en: "Show desktop", es: "Mostrar escritorio", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", new: desktop::new },
     // new-widget: TYPES end
 ];
 

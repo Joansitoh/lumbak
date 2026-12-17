@@ -37,6 +37,8 @@ export type Settings = {
   /** Open apps: dots under the icon, or a Windows 7 button frame. */
   indicator: "dots" | "button" | "line" | "flat";
   showDesktop: boolean; // a "show desktop" strip at the screen's right end
+  /** Per app (its dock key): a name and icon of the user's own, and effects drawn on the icon. */
+  appLooks: Record<string, AppLook>;
   menuEndTask: boolean; // app menu: "End task"
   menuProperties: boolean; // app menu: "Properties"
   /** Notification area: lumbak's look, Windows 7's (its sizes and white panel), Windows 8.1's
@@ -123,7 +125,23 @@ export type Settings = {
  *  bell's flyout is the notification center, the keyboard layout's moves to the next layout. `hover`: its panel (its widget type's popover, `TRAY_ICONS`), its
  *  tooltip or nothing. `opts`: the `TRAY_ICONS` ones' options, as their widget type's (its look
  *  wherever it is, and its panel's in `hover`); was `pop`, before schema 2 only the panel's. */
-export type SysIcon = { show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; opts?: any };
+/** An app's look on the bar (crates/core/src/settings.rs `AppLook`, drawn by shell/applook.rs).
+ *  Empty: the app's own. Colours are "#rrggbb" or "accent"; sizes are px of a 64 px icon. */
+export type AppLook = {
+  name: string;
+  image: string;
+  tint: string;
+  plate: string;
+  outline: string;
+  outlineWidth: number;
+  glow: string;
+  glowSize: number;
+  shadow: boolean;
+  scale: number;
+};
+export const LOOK_DEFAULT: AppLook = { name: "", image: "", tint: "", plate: "", outline: "", outlineWidth: 3, glow: "", glowSize: 8, shadow: false, scale: 1 };
+
+export type SysIcon ={ show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; opts?: any };
 
 /** Windows' tray icons that can be taken out of the tray onto the bar, and the widget type that
  *  places them there and draws their panel (crates/core/src/settings.rs `TRAY_ICONS`). Taken out,
@@ -195,6 +213,7 @@ export const DEFAULTS: Settings = {
   hoverStyle: "slide",
   indicator: "dots",
   showDesktop: false,
+  appLooks: {},
   menuEndTask: false,
   menuProperties: false,
   trayStyle: "modern",
