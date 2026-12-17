@@ -180,6 +180,9 @@ export type AppLook = {
   shadow: boolean;
   scale: number;
 };
+/** `appLooks`' key for the global look: every app without effects of its own takes its effects and
+ *  size (never its name or image). crates/core/src/settings.rs `ALL_APPS`, the dock's `drawn_look`. */
+export const ALL_APPS = "*";
 export const LOOK_DEFAULT: AppLook = { name: "", image: "", tint: "", tintStrength: 1, tintColorsOnly: false, plate: "", outline: "", outlineWidth: 3, glow: "", glowSize: 8, shadow: false, scale: 1 };
 
 export type FolderLook = "grid" | "stack" | "fan" | "icon";

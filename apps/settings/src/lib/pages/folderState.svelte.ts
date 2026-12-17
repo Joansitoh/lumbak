@@ -1,8 +1,8 @@
 // Folders of pinned apps (settings `folders`): what the Folders page and the dock's preview share.
 import { invoke } from "@tauri-apps/api/core";
-import { lookIcon } from "./AppLookEditor.svelte";
+import { lookIcon, shownLook } from "./AppLookEditor.svelte";
 import { cfg } from "./state.svelte";
-import type { Folder } from "$lib/settings";
+import { ALL_APPS, type Folder } from "$lib/settings";
 
 /** The folders open in the preview above the page (DockPreview, not its mini cards): a click on
  *  one, or the Folders page opening the one being edited. Demo folders' ids are `DEMO`'s. */
@@ -59,7 +59,7 @@ export function wantIcons(keys: string[]) {
   for (const k of keys) {
     if (k in appIcons) continue;
     appIcons[k] = null;
-    const look = cfg.appLooks[k];
+    const look = cfg.appLooks[k] || cfg.appLooks[ALL_APPS] ? shownLook(k) : null;
     (look ? lookIcon(k, look, cfg.accent) : invoke<string | null>("app_icon", { app: k }).catch(() => null)).then((u) => (appIcons[k] = u));
   }
 }

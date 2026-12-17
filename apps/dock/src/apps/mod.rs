@@ -168,9 +168,18 @@ pub struct Apps {
     hover_t: Timer,
 }
 
-/// `app`'s look, if the user gave it one (keys compared as app keys are).
+/// `app`'s look, if the user gave it one (keys compared as app keys are). Not "All apps"'s.
 fn look_of<'a>(looks: &'a BTreeMap<String, AppLook>, app: &str) -> Option<&'a AppLook> {
-    looks.iter().find(|(k, _)| same(k, app)).map(|(_, l)| l)
+    looks.iter().find(|(k, _)| *k != settings::ALL_APPS && same(k, app)).map(|(_, l)| l)
+}
+
+/// The look `app`'s icon is drawn with: its own when it changes the icon, else "All apps"'s
+/// (`appLooks["*"]`: effects and size, never an image), else none.
+fn drawn_look(looks: &BTreeMap<String, AppLook>, app: &str) -> Option<AppLook> {
+    match look_of(looks, app).filter(|l| l.draws()) {
+        Some(l) => Some(l.clone()),
+        None => looks.get(settings::ALL_APPS).filter(|g| g.draws()).map(|g| AppLook { name: String::new(), image: String::new(), ..g.clone() }),
+    }
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -257,7 +266,7 @@ impl Apps {
         if s.app_looks != self.looks || s.accent != self.accent {
             // Icons drawn again where their look (or the accent it may use) changed; names on rebuild.
             for (k, m) in self.meta.iter_mut() {
-                let (new, old) = (look_of(&s.app_looks, k), look_of(&self.looks, k));
+                let (new, old) = (drawn_look(&s.app_looks, k), drawn_look(&self.looks, k));
                 if new != old || (s.accent != self.accent && new.is_some()) {
                     m.asked = false;
                 }
@@ -436,7 +445,7 @@ impl Apps {
                 let m = meta.get_mut(&app).unwrap();
                 if !m.asked {
                     m.asked = true;
-                    request(a, px, look_of(looks, a), accent);
+                    request(a, px, drawn_look(looks, a).as_ref(), accent);
                 }
                 // EnumWindows order: front-most first.
                 let mut ws: Vec<Wn> = wins.iter().filter(|(k, w)| mine(w.mon) && same(k, a)).map(|(_, w)| w.clone()).collect();
@@ -475,7 +484,7 @@ impl Apps {
                     let m = self.meta.get_mut(&k).unwrap();
                     if !m.asked {
                         m.asked = true;
-                        request(x, px, look_of(looks, x), accent);
+                        request(x, px, drawn_look(looks, x).as_ref(), accent);
                     }
                     std::hash::Hash::hash(&(m.id, m.rev), &mut sig);
                     minis.push(m.img.clone());
@@ -933,7 +942,7 @@ impl Apps {
         let m = self.meta.get_mut(&k).unwrap();
         if !m.asked {
             m.asked = true;
-            request(app, self.icon_px, look_of(&self.looks, app), &self.accent);
+            request(app, self.icon_px, drawn_look(&self.looks, app).as_ref(), &self.accent);
         }
         m.img.clone()
     }
@@ -1090,5 +1099,23 @@ mod tests {
         assert!(t.flash && t.badge);
         assert_eq!((t.state, t.progress), (2, 0.5)); // the first window with progress
         assert!(Band::of(std::iter::empty()) == Band::default());
+    }
+
+    #[test]
+    fn all_apps_look_fills_in_for_apps_without_effects() {
+        use lumbak_core::settings::{ALL_APPS, AppLook};
+        let all = AppLook { glow: "accent".into(), image: "data:x".into(), name: "x".into(), ..AppLook::default() };
+        let own = AppLook { outline: "#ff0000".into(), ..AppLook::default() };
+        let named = AppLook { name: "Mail".into(), ..AppLook::default() };
+        let looks = [(ALL_APPS.to_string(), all), (r"C:\a.exe".into(), own.clone()), (r"C:\b.exe".into(), named)].into_iter().collect();
+        // Its own effects win; a name alone or nothing takes All apps' effects, never its image or name.
+        assert_eq!(super::drawn_look(&looks, r"c:\A.exe"), Some(own));
+        let b = super::drawn_look(&looks, r"C:\b.exe").unwrap();
+        assert_eq!((b.glow.as_str(), b.image.as_str(), b.name.as_str()), ("accent", "", ""));
+        assert_eq!(super::drawn_look(&looks, r"C:\c.exe"), super::drawn_look(&looks, r"C:\b.exe"));
+        assert_eq!(super::look_of(&looks, ALL_APPS).map(|l| l.name.as_str()), None);
+        // Nothing for All apps: apps without a look of their own are drawn as they are.
+        let none: std::collections::BTreeMap<String, AppLook> = [(ALL_APPS.to_string(), AppLook::default())].into_iter().collect();
+        assert_eq!(super::drawn_look(&none, r"C:\c.exe"), None);
     }
 }

@@ -172,6 +172,10 @@ impl Default for SysIcon {
     }
 }
 
+/// `app_looks`' key for "All apps": the look of every app the user hasn't given effects of its
+/// own (settings.ts `ALL_APPS`). Its name and image aren't used.
+pub const ALL_APPS: &str = "*";
+
 /// An app's look on the bar (settings.ts `AppLook`). Empty / 0: the app's own. Colours are
 /// `#rrggbb`, or "accent"; sizes are px of a 64 px icon.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

@@ -644,7 +644,12 @@ impl App {
     fn start_file_menu(&mut self, path: &str, name: &str) {
         let Some(at) = self.dock_at_cursor().map(|d| menu::At { up: false, ..at_for(d, &self.settings) }) else { return };
         let img = self.apps.icon(path);
-        let items = menu::start_file_items(crate::lang::is_es(&self.settings.lang), path, name, img);
+        // Pinned as a file dropped on the bar is (a shortcut by its program): to Start and the taskbar alike.
+        let pins = lumbak_core::shell::apps::pin_target(path).map(|(key, n)| {
+            let on_bar = self.apps.is_pinned(&key);
+            (key, n, on_bar)
+        });
+        let items = menu::start_file_items(crate::lang::is_es(&self.settings.lang), path, name, img, pins);
         self.menu.show(items, at, &self.settings);
     }
 

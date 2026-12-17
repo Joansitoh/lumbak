@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import { invoke } from "@tauri-apps/api/core";
-  import { LOOK_DEFAULT, type AppLook } from "$lib/settings";
+  import { ALL_APPS, LOOK_DEFAULT, type AppLook } from "$lib/settings";
   import { cfg } from "./state.svelte";
 
   /** `app`'s icon as the dock draws it with `look` (crates/core/src/shell/applook.rs, the same
@@ -9,18 +9,41 @@
 
   /** A look that changes nothing is no look: the App icons page lists only real changes. */
   const same = (a: AppLook, b: AppLook) => (Object.keys(LOOK_DEFAULT) as (keyof AppLook)[]).every((k) => a[k] === b[k]);
+
+  // An icon's effects and size: what "Copy format" copies and the global look gives.
+  const FORMAT = ["tint", "tintStrength", "tintColorsOnly", "plate", "outline", "outlineWidth", "glow", "glowSize", "shadow", "scale"] as const;
+  /** Changes the icon (settings.rs `AppLook::draws`): strengths and widths alone draw nothing. */
+  const draws = (l: AppLook) => (["image", "tint", "plate", "outline", "glow", "shadow", "scale"] as const).some((k) => l[k] !== LOOK_DEFAULT[k]);
+  /** The global look (`appLooks["*"]`), when it changes anything. */
+  export const globalLook = (): AppLook | null => {
+    const g = { ...LOOK_DEFAULT, ...cfg.appLooks[ALL_APPS] };
+    return draws(g) ? g : null;
+  };
+  /** `app`'s look as the bar draws it: its own when it has effects, else the global one with its name. */
+  export function shownLook(app: string): AppLook {
+    const own: AppLook = { ...LOOK_DEFAULT, ...cfg.appLooks[app] };
+    const g = app === ALL_APPS || draws(own) ? null : globalLook();
+    return g ? { ...g, name: own.name, image: "" } : own;
+  }
+  /** The app follows the global look (no effects of its own while there is one). */
+  export const followsGlobal = (app: string) => app !== ALL_APPS && !!globalLook() && !draws({ ...LOOK_DEFAULT, ...cfg.appLooks[app] });
+
   export function putLook(app: string, next: AppLook) {
+    const g = app === ALL_APPS ? null : globalLook();
+    // The global look has no name or image; an app left with the global's format keeps only its
+    // name, so it goes on following the global look when that changes.
+    if (app === ALL_APPS) next = { ...next, name: "", image: "" };
+    else if (g && !next.image && FORMAT.every((k) => next[k] === g[k])) next = { ...LOOK_DEFAULT, name: next.name };
     const { [app]: _, ...rest } = cfg.appLooks;
     // Changed in place: an app keeps its place in the list (a new one goes last).
     cfg.appLooks = same(next, LOOK_DEFAULT) ? rest : { ...cfg.appLooks, [app]: next };
   }
 
   // "Copy format" / "Paste format", as Office's: an icon's effects and size (not its name or
-  // image) onto other apps' icons. For this session.
-  const FORMAT = ["tint", "tintStrength", "tintColorsOnly", "plate", "outline", "outlineWidth", "glow", "glowSize", "shadow", "scale"] as const;
+  // image) onto other apps' icons, or onto the global look. For this session.
   export const clip = $state<{ from: string; look: Partial<AppLook> | null }>({ from: "", look: null });
   export function copyFormat(app: string) {
-    const l = { ...LOOK_DEFAULT, ...cfg.appLooks[app] };
+    const l = shownLook(app);
     clip.from = app;
     clip.look = Object.fromEntries(FORMAT.map((k) => [k, l[k]]));
   }
@@ -42,18 +65,29 @@
   import Icon from "./Icon.svelte";
   import { ms } from "./state.svelte";
 
-  let { app, name, onback }: { app: string; name: string; onback: () => void } = $props();
+  // `app`: an app's key, or ALL_APPS for the global look, drawn on `samples` (apps on the bar).
+  let { app, name, samples = [], onback }: { app: string; name: string; samples?: string[]; onback: () => void } = $props();
+  const all = $derived(app === ALL_APPS);
 
-  const look = $derived<AppLook>({ ...LOOK_DEFAULT, ...(cfg.appLooks[app] ?? {}) });
+  // Without effects of its own an app shows the global look: changing it starts from that.
+  const look = $derived<AppLook>(shownLook(app));
   const set = (patch: Partial<AppLook>) => putLook(app, { ...look, ...patch });
-  const reset = () => set({ ...LOOK_DEFAULT });
+  const reset = () => putLook(app, { ...LOOK_DEFAULT });
+  /** This app's effects and size become the global look; the app then follows it. */
+  function toGlobal() {
+    const l = $state.snapshot(look) as AppLook;
+    putLook(ALL_APPS, { ...LOOK_DEFAULT, ...Object.fromEntries(FORMAT.map((k) => [k, l[k]])) });
+    putLook(app, l);
+  }
 
-  // The preview, drawn again (debounced) as the options move.
-  let src = $state<string | null>(null);
+  // The preview, drawn again (debounced) as the options move: the app, or a few of the bar's.
+  let srcs = $state<(string | null)[]>([]);
+  const drawn = $derived(all ? samples.slice(0, 5) : [app]);
   $effect(() => {
     const l = $state.snapshot(look) as AppLook;
     const accent = cfg.accent;
-    const id = setTimeout(async () => (src = await lookIcon(app, l, accent)), 60);
+    const keys = drawn;
+    const id = setTimeout(async () => (srcs = await Promise.all(keys.map((k) => lookIcon(k, l, accent)))), 60);
     return () => clearTimeout(id);
   });
 
@@ -99,20 +133,27 @@
   <div class="sticky">
     <div class="stage">
       <span class="label">{look.name || name}</span>
-      {#if src}<img {src} alt="" />{:else}<span class="blank"></span>{/if}
+      <div class="icons">
+        {#each drawn as k, i (k)}
+          {#if srcs[i]}<img src={srcs[i]} alt="" />{:else}<span class="blank"></span>{/if}
+        {/each}
+      </div>
+      {#if all}<span class="note">{t("app.apps.global.hint")}</span>{:else if followsGlobal(app)}<span class="note">{t("app.apps.global.follows")}</span>{/if}
     </div>
   </div>
 
   <Group>
-    <Row label={t("app.apps.name")} hint={t("app.apps.name.hint")}>
-      <TextField bind:value={() => look.name, (v) => set({ name: v })} placeholder={name} />
-    </Row>
-    <Row label={t("app.apps.image")}>
-      <div class="buttons">
-        {#if look.image}<Button onclick={() => set({ image: "" })}>{t("app.apps.image.own")}</Button>{/if}
-        <Button onclick={() => picker.click()}>{t("app.apps.image.pick")}</Button>
-      </div>
-    </Row>
+    {#if !all}
+      <Row label={t("app.apps.name")} hint={t("app.apps.name.hint")}>
+        <TextField bind:value={() => look.name, (v) => set({ name: v })} placeholder={name} />
+      </Row>
+      <Row label={t("app.apps.image")}>
+        <div class="buttons">
+          {#if look.image}<Button onclick={() => set({ image: "" })}>{t("app.apps.image.own")}</Button>{/if}
+          <Button onclick={() => picker.click()}>{t("app.apps.image.pick")}</Button>
+        </div>
+      </Row>
+    {/if}
     <Row label={t("app.apps.scale")}>
       <Slider bind:value={() => look.scale, (v) => set({ scale: v })} min={0.5} max={1} step={0.05} format={pct} />
     </Row>
@@ -151,6 +192,7 @@
     {#if cfg.appLooks[app]}
       <!-- Copied, back to the list to paint it on other icons. -->
       <Button onclick={() => (copyFormat(app), onback())}>{t("app.apps.copyFormat")}</Button>
+      {#if !all && !followsGlobal(app)}<Button onclick={toGlobal}>{t("app.apps.global.use")}</Button>{/if}
       <Button variant="danger" onclick={reset}>{t("app.apps.reset")}</Button>
     {/if}
   </div>
@@ -185,10 +227,20 @@
       radial-gradient(circle at 85% 100%, rgb(138 92 255 / 0.35), transparent 60%),
       #17181d;
   }
+  .icons {
+    display: flex;
+    gap: 14px;
+  }
   .stage img,
   .blank {
     width: 64px;
     height: 64px;
+  }
+  .note {
+    max-width: 420px;
+    font-size: 12px;
+    text-align: center;
+    color: rgb(255 255 255 / 0.7);
   }
   .label {
     max-width: 260px;

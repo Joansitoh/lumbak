@@ -377,24 +377,18 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     if core::canonical_app(app).eq_ignore_ascii_case(core::RECYCLE_BIN) {
         m.push(row(t("Empty Recycle Bin", "Vaciar Papelera de reciclaje"), icon::TRASH, Cmd::EmptyBin));
     }
-    m.push(if pinned {
-        row(t("Unpin from the dock", "Quitar del dock"), icon::UNPIN, Cmd::TogglePin(app.into()))
-    } else {
-        row(t("Pin to the dock", "Fijar en el dock"), icon::PIN, Cmd::TogglePin(app.into()))
-    });
+    m.push(taskbar_pin_row(es, pinned, Cmd::TogglePin(app.into())));
     // ponytail: reads state.json per menu open (tiny); a caller-passed flag if it ever shows.
-    m.push(if cfg::load_state().start_pins.iter().any(|k| k == app) {
-        row(t("Unpin from Start", "Quitar de Inicio"), icon::UNPIN, Cmd::StartPin(app.into(), name.into(), false))
-    } else {
-        row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(app.into(), name.into(), true))
-    });
+    m.push(start_pin_row(es, app, name));
     m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("icons", Some(app.into()))));
     if n > 1 {
         m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
     }
-    // A program (not a Store app): what Windows' own menus offer for its file.
+    // A file (not a Store app): what Windows' own menus offer for it; programs run as administrator.
     if !app.starts_with("shell:") && std::path::Path::new(app).is_file() {
-        m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(app.into())));
+        if is_program(app) {
+            m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(app.into())));
+        }
         m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(app.into())));
     }
     // Store apps have no exe key: use the first window's process.
@@ -459,7 +453,7 @@ pub fn folder_items(es: bool, f: &cfg::Folder, name: &str, img: Image, open: boo
     m.push(row(t("Name and icon…", "Nombre e icono…"), icon::SLIDERS, Cmd::Settings("folders", Some(id()))));
     m.push(Item::Sep);
     m.push(row(t("Ungroup", "Desagrupar"), icon::TRAY_OUT, Cmd::Folder(F::Ungroup(id()))));
-    m.push(danger(t("Remove from the dock", "Quitar del dock"), icon::UNPIN, Cmd::Folder(F::Remove(id()))));
+    m.push(danger(t("Remove from the taskbar", "Quitar de la barra de tareas"), icon::UNPIN, Cmd::Folder(F::Remove(id()))));
     m
 }
 
@@ -497,8 +491,16 @@ fn resize_row(es: bool, key: &str, sizes: &std::collections::BTreeMap<String, St
 pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps) -> Vec<Item> {
     let t = tr(es);
     let path = lumbak_core::shell::startdata::app_path(key);
+    // A document or folder pinned to Start (from its search results): a file's rows, nothing to uninstall.
+    let doc = path.is_none() && std::path::Path::new(key).is_absolute() && std::path::Path::new(key).exists();
     let dock_key = lumbak_core::shell::apps::dock_key(key);
     let mut m = vec![Item::Header { title: name.into(), sub: String::new(), img, icon: "", logo: false }, Item::Sep, row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(key.into()))];
+    if doc {
+        if std::path::Path::new(key).is_file() {
+            m.push(row(t("Open with…", "Abrir con…"), icon::APPS, Cmd::OpenWith(key.into())));
+        }
+        m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(key.into())));
+    }
     // A shell item, not an app (the Recycle Bin, This PC), however Windows' Start named it.
     let item = core::canonical_app(key);
     if item.eq_ignore_ascii_case(core::RECYCLE_BIN) {
@@ -510,39 +512,55 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
     }
     m.push(Item::Sep);
     let st = cfg::load_state();
-    let pinned = st.start_pins.iter().any(|k| k == key);
-    m.push(if pinned {
-        row(t("Unpin from Start", "Quitar de Inicio"), icon::UNPIN, Cmd::StartPin(key.into(), name.into(), false))
-    } else {
-        row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(key.into(), name.into(), true))
-    });
+    let pinned = st.start_pins.iter().any(|k| k.eq_ignore_ascii_case(key));
+    m.push(start_pin_row(es, key, name));
     // Windows 8.1's Start screen: a pinned tile has 4 sizes (the order of its own menu).
     if pinned && cfg::get().start_menu == "win8" {
         m.push(resize_row(es, key, &st.start_tile_sizes));
     }
-    m.push(if apps.is_pinned(&dock_key) {
-        row(t("Unpin from the dock", "Quitar del dock"), icon::UNPIN, Cmd::PinApp(dock_key, name.into()))
-    } else {
-        row(t("Pin to the dock", "Fijar en el dock"), icon::PIN, Cmd::PinApp(dock_key, name.into()))
-    });
-    if let Some(p) = path {
+    m.push(taskbar_pin_row(es, apps.is_pinned(&dock_key), Cmd::PinApp(dock_key, name.into())));
+    if let Some(p) = path.or_else(|| doc.then(|| key.to_string())) {
         m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
     }
-    // Not an app (the Recycle Bin, This PC): nothing to uninstall.
-    if !item.starts_with("::{") {
+    // Not an app (the Recycle Bin, This PC, a document): nothing to uninstall.
+    if !item.starts_with("::{") && !doc {
         m.push(Item::Sep);
         m.push(danger(t("Uninstall", "Desinstalar"), icon::TRASH, Cmd::Uninstall(name.into())));
     }
     m
 }
 
-/// The menu of a file or folder among Start's search results: Windows 11's Start offers "Open file
-/// location" and "Copy full path"; these are the Explorer entries people use most, in its order.
-pub fn start_file_items(es: bool, path: &str, name: &str, img: Image) -> Vec<Item> {
+/// "Pin to taskbar" / "Unpin from taskbar", as Windows says it.
+fn taskbar_pin_row(es: bool, pinned: bool, cmd: Cmd) -> Item {
+    let t = tr(es);
+    match pinned {
+        true => row(t("Unpin from taskbar", "Desanclar de la barra de tareas"), icon::UNPIN, cmd),
+        false => row(t("Pin to taskbar", "Anclar a la barra de tareas"), icon::PIN, cmd),
+    }
+}
+
+/// "Pin to Start" / "Unpin from Start" for `key` (state.json's `start_pins`).
+fn start_pin_row(es: bool, key: &str, name: &str) -> Item {
+    let t = tr(es);
+    match cfg::load_state().start_pins.iter().any(|k| k.eq_ignore_ascii_case(key)) {
+        true => row(t("Unpin from Start", "Desanclar de Inicio"), icon::UNPIN, Cmd::StartPin(key.into(), name.into(), false)),
+        false => row(t("Pin to Start", "Anclar a Inicio"), icon::PIN, Cmd::StartPin(key.into(), name.into(), true)),
+    }
+}
+
+/// A file Windows runs as a program (and can run as administrator).
+fn is_program(path: &str) -> bool {
+    let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "exe" | "bat" | "cmd" | "msi" | "com")
+}
+
+/// The menu of a file or folder among Start's search results, in the order of Windows' own menus:
+/// open it, then where it is; pin it to Start or the taskbar; copy it or its path; its properties.
+/// `pins`: (its key as pinned, its name, whether it is on the taskbar), when it can be pinned.
+pub fn start_file_items(es: bool, path: &str, name: &str, img: Image, pins: Option<(String, String, bool)>) -> Vec<Item> {
     let t = tr(es);
     let dir = std::path::Path::new(path).is_dir();
-    let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    let program = matches!(ext.as_str(), "exe" | "bat" | "cmd" | "msi" | "com");
+    let program = is_program(path);
     let parent = std::path::Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
     let mut m = vec![Item::Header { title: name.into(), sub: parent, img, icon: "", logo: false }, Item::Sep, row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(path.into()))];
     if program {
@@ -551,6 +569,11 @@ pub fn start_file_items(es: bool, path: &str, name: &str, img: Image) -> Vec<Ite
         m.push(row(t("Open with…", "Abrir con…"), icon::APPS, Cmd::OpenWith(path.into())));
     }
     m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(path.into())));
+    if let Some((key, pin_name, on_bar)) = pins {
+        m.push(Item::Sep);
+        m.push(start_pin_row(es, &key, &pin_name));
+        m.push(taskbar_pin_row(es, on_bar, Cmd::PinApp(key, pin_name)));
+    }
     m.push(Item::Sep);
     m.push(row(t("Copy", "Copiar"), icon::COPY, Cmd::Copy(path.into())));
     m.push(row(t("Copy as path", "Copiar como ruta de acceso"), icon::PATH, Cmd::CopyPath(path.into())));
@@ -832,9 +855,15 @@ mod tests {
 
     #[test]
     fn file_menus() {
-        let m = start_file_items(true, r"C:\x\app.exe", "app.exe", Image::default());
+        let m = start_file_items(true, r"C:\x\app.exe", "app.exe", Image::default(), None);
         assert_eq!(labels(&m), ["app.exe", "-", "Abrir", "Ejecutar como administrador", "Abrir ubicación del archivo", "-", "Copiar", "Copiar como ruta de acceso", "-", "Propiedades"]);
-        let m = start_file_items(false, r"C:\x\notes.txt", "notes.txt", Image::default());
+        // Pinnable: Windows' order, the pins between where it is and copying it.
+        let m = start_file_items(true, r"C:\x\app.exe", "app.exe", Image::default(), Some((r"C:\x\app.exe".into(), "app".into(), true)));
+        assert_eq!(
+            labels(&m),
+            ["app.exe", "-", "Abrir", "Ejecutar como administrador", "Abrir ubicación del archivo", "-", "Anclar a Inicio", "Desanclar de la barra de tareas", "-", "Copiar", "Copiar como ruta de acceso", "-", "Propiedades"]
+        );
+        let m = start_file_items(false, r"C:\x\notes.txt", "notes.txt", Image::default(), None);
         assert!(labels(&m).contains(&"Open with…") && !labels(&m).contains(&"Run as administrator"));
     }
 

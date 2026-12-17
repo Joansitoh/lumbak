@@ -9,8 +9,8 @@
   import { t } from "$lib/i18n.svelte";
   import { fade, fly, scale } from "svelte/transition";
   import { backOut, cubicOut } from "svelte/easing";
-  import { LOOK_DEFAULT, type AppLook } from "$lib/settings";
-  import AppLookEditor, { clip, copyFormat, lookIcon, pasteFormat, putLook } from "./AppLookEditor.svelte";
+  import { ALL_APPS, LOOK_DEFAULT, type AppLook } from "$lib/settings";
+  import AppLookEditor, { clip, copyFormat, globalLook, lookIcon, pasteFormat, putLook, shownLook } from "./AppLookEditor.svelte";
   import Icon from "./Icon.svelte";
   import { cfg, closeView, focus, ms, nav, navigate } from "./state.svelte";
 
@@ -32,6 +32,7 @@
   const picked = $state<Record<string, string>>({});
   const file = (k: string) => k.split(/[\\/]/).pop()!.replace(/\.[^.]{1,4}$/, "");
   const nameOf = (k: string) =>
+    k === ALL_APPS ? t("app.apps.global") :
     Object.entries(picked).find(([a]) => same(a, k))?.[1] ??
     [...(lists.bar ?? []), ...(lists.running ?? []), ...(lists.all ?? [])].find(([a]) => same(a, k))?.[1] ??
     file(k);
@@ -55,12 +56,24 @@
     edit(a[0]);
   }
 
-  // The changed apps, drawn as the bar draws them.
-  const changed = $derived(Object.keys(cfg.appLooks));
+  // The changed apps, drawn as the bar draws them (one with a name only, in the global look).
+  const changed = $derived(Object.keys(cfg.appLooks).filter((k) => k !== ALL_APPS));
   const styled = $state<Record<string, string | null>>({});
   $effect(() => {
     const accent = cfg.accent;
-    for (const [k, l] of Object.entries($state.snapshot(cfg.appLooks))) lookIcon(k, l, accent).then((u) => (styled[k] = u));
+    void $state.snapshot(cfg.appLooks);
+    for (const k of changed) lookIcon(k, $state.snapshot(shownLook(k)) as AppLook, accent).then((u) => (styled[k] = u));
+  });
+
+  // The global look, drawn on a few of the bar's apps (as they are without one).
+  const samples = $derived((lists.bar ?? []).map(([k]) => k).filter((k) => !changed.some((c) => same(c, k))).slice(0, 5));
+  const global = $derived(globalLook());
+  let globalIcons = $state<(string | null)[]>([]);
+  $effect(() => {
+    const g = global ? ($state.snapshot(global) as AppLook) : null;
+    const accent = cfg.accent;
+    const keys = samples;
+    Promise.all(keys.map((k) => (g ? lookIcon(k, g, accent) : invoke<string | null>("app_icon", { app: k }).catch(() => null)))).then((u) => (globalIcons = u));
   });
 
   // The list to add from: the ones not changed yet that match the search, a page of them at most.
@@ -123,8 +136,24 @@
 <svelte:window onkeydown={keys} onclick={() => (menu = null)} onblur={() => (menu = null)} onscroll={() => (menu = null)} />
 
 {#if editing}
-  <AppLookEditor app={editing} name={nameOf(editing)} onback={closeView} />
+  <AppLookEditor app={editing} name={nameOf(editing)} {samples} onback={closeView} />
 {:else}
+  <!-- The global look: every app without a look of its own takes it. A click edits it, or while
+       painting gives it the copied format. -->
+  <Group>
+    <button class="global" class:paint={painting} onclick={() => click(ALL_APPS)} oncontextmenu={(e) => cfg.appLooks[ALL_APPS] && openMenu(e, ALL_APPS)}>
+      <span class="icons">
+        {#each globalIcons as u, i (i)}{#if u}<img src={u} alt="" />{:else}<span class="blank"></span>{/if}{/each}
+      </span>
+      <span class="what">
+        <b>{t("app.apps.global")}</b>
+        <small>{global ? t("app.apps.global.on") : t("app.apps.global.hint")}</small>
+      </span>
+      {#if ALL_APPS in painted}<span class="done" in:scale={{ start: 0.4, duration: ms(260), easing: backOut }}>✓</span>{/if}
+      <span class="go">{#if painting}<Icon name="paste" size={14} />{:else}<Icon name="chevron" size={14} stroke={2.2} />{/if}</span>
+    </button>
+  </Group>
+
   <Group title={t("app.apps.custom")}>
     {#if changed.length}
       <div class="grid">
@@ -322,8 +351,43 @@
     background: #2fbf71;
     box-shadow: 0 0 0 2px var(--surface);
   }
-  .app.paint {
+  .app.paint,
+  .global.paint {
     cursor: copy;
+  }
+  .global {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .global:hover {
+    background: rgb(255 255 255 / 0.05);
+  }
+  .global .icons {
+    display: flex;
+    flex: none;
+  }
+  .global .icons img,
+  .global .icons .blank {
+    width: 30px;
+    height: 30px;
+    margin-left: -6px;
+    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.5));
+  }
+  .global .icons > :first-child {
+    margin-left: 0;
+  }
+  .global:hover .go {
+    opacity: 1;
   }
   .done {
     display: grid;

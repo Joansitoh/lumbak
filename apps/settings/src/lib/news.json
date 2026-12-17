@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-17.4",
+    "items": [
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Un aspecto para todos los iconos", "En Iconos de apps, el aspecto global da los mismos efectos a todas las apps de la barra a la vez. Las que personalices aparte conservan el suyo."],
+        "en": ["One look for every icon", "In App icons, the global look gives every app on the bar the same effects at once. The ones you customize apart keep their own."]
+      },
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Ancla archivos y carpetas", "En los resultados de búsqueda del Inicio, clic derecho en un archivo o carpeta > Anclar a Inicio o Anclar a la barra de tareas. Sus opciones van en el orden de Windows."],
+        "en": ["Pin files and folders", "Among Start's search results, right-click a file or folder > Pin to Start or Pin to taskbar. Its options come in Windows' order."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-17.3",
     "items": [
       {
