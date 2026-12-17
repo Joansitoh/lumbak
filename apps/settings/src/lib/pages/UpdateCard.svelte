@@ -37,8 +37,9 @@
   .card {
     display: flex;
     flex-direction: column;
+    flex: none;
     gap: 3px;
-    margin-top: auto;
+    margin-top: 12px; /* under the pages, which scroll above it (+page.svelte nav) */
     padding: 12px;
     border: 1px solid var(--line);
     border-radius: 10px;

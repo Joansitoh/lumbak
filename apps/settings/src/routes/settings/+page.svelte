@@ -298,12 +298,15 @@
     height: 100%;
   }
 
+  /* The pages scroll on their own (every group open on a short window); the update card stays at
+     the bottom, never over them. */
   nav {
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 18px 10px;
-    overflow-y: auto; /* every group open on a short window */
+    overflow: hidden;
     background: rgb(0 0 0 / 0.14);
     border-right: 1px solid var(--line);
   }
@@ -321,9 +324,17 @@
   }
   .items {
     position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .items > :global(*) {
+    flex: none;
   }
   /* One highlight that slides to the active item (items are 36px + 2px gap). */
   .indicator {
