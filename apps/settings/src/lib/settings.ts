@@ -60,6 +60,19 @@ export type Settings = {
   splitStart: boolean; // the Start button in its own bubble
   startSeparator: boolean; // line between Start and the apps (when not split)
   startFrequent: boolean; // lumbak's Start menus show the most used apps
+  startRecent: boolean; // lumbak's Start menus show the apps added lately
+  /** Start's search: files and folders from Windows' index. */
+  searchIndex: boolean;
+  /** Start's search: folders lumbak reads itself, names or paths it leaves out (`*` for anything),
+   *  hidden and system files too. */
+  searchFolders: string[];
+  searchExclude: string[];
+  searchHidden: boolean;
+  /** Start's search: a query starting with `searchPrefix` looks inside files (text files up to
+   *  `searchContentMb` MB in lumbak's folders, anything Windows' index read). */
+  searchContent: boolean;
+  searchPrefix: string;
+  searchContentMb: number;
   splitTray: boolean; // tray icons + clock in their own bubble
   startIcon: StartIcon;
   /** data: URL of the user's own Start image (startIcon "custom"). */
@@ -225,6 +238,14 @@ export const DEFAULTS: Settings = {
   splitStart: false,
   startSeparator: true,
   startFrequent: true,
+  startRecent: true,
+  searchIndex: true,
+  searchFolders: [],
+  searchExclude: ["node_modules", ".git", ".svn", ".hg", "__pycache__", ".venv", ".cache", ".gradle", ".vs", ".idea", "AppData", "$RECYCLE.BIN", "System Volume Information"],
+  searchHidden: false,
+  searchContent: true,
+  searchPrefix: ">",
+  searchContentMb: 10,
   splitTray: false,
   startIcon: "grid",
   startImage: "",

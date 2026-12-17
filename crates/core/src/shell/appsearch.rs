@@ -15,6 +15,10 @@ use std::collections::HashMap;
 /// Lowercase, accents off: "Música" is found with "musica". Latin scripts (Latin-1 and Extended-A
 /// letters); other characters are only lowercased.
 pub fn fold(s: &str) -> String {
+    // Most names are ASCII: one vectorised pass (crawl.rs folds a million of them).
+    if s.is_ascii() {
+        return s.to_ascii_lowercase();
+    }
     s.chars().flat_map(char::to_lowercase).map(fold_char).collect()
 }
 
@@ -358,6 +362,13 @@ impl Index {
                 Entry { name: Field::new(n), keys: fields(keys), alias: fields(alias) }
             })
             .collect();
+        Index { entries }
+    }
+
+    /// Things that aren't apps (Settings pages): (name, other words they're found by, as good as
+    /// the name), in their list's order.
+    pub fn with_words<'a>(items: impl IntoIterator<Item = (&'a str, String)>) -> Index {
+        let entries = items.into_iter().map(|(n, w)| Entry { name: Field::new(n), keys: Vec::new(), alias: vec![Field::new(&w)] }).collect();
         Index { entries }
     }
 

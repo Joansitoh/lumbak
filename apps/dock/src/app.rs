@@ -115,6 +115,7 @@ impl App {
         }
         app.rebuild_docks();
         crate::keyhook::set(app.settings.start_menu != "windows");
+        start::crawl(&app.settings); // lumbak's own search folders, read in the background
         crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
         app
@@ -197,6 +198,7 @@ impl App {
                     banners::set_sound(&self.settings);
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");
+                start::crawl(&self.settings); // read again only if its folders or rules changed
                 crate::keyhook::set_charms(self.settings.charms && !self.settings.charms_items.is_empty());
                 crate::keyhook::set_volume_keys(self.settings.osd_volume);
                 self.osd.settings(&self.settings);

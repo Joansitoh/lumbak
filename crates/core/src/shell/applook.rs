@@ -95,6 +95,25 @@ pub fn pick_program(owner: isize, title: &str, filter: &str) -> Option<(String, 
     Some(named(std::iter::once((key, Some(name)))).remove(0))
 }
 
+/// A folder picked in Windows' folder dialog over window `owner`: its path. None if cancelled.
+pub fn pick_folder(owner: isize, title: &str) -> Option<String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
+    use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
+    use windows::core::HSTRING;
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        d.SetTitle(&HSTRING::from(title)).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        d.Show(Some(HWND(owner as _))).ok()?; // an error when cancelled
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s
+    }
+}
+
 /// A `data:image/png;base64,…` URL's pixels.
 fn decode(url: &str) -> Option<Rgba> {
     use base64::{Engine, engine::general_purpose::STANDARD};

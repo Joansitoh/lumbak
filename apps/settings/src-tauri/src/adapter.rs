@@ -63,6 +63,13 @@ pub async fn pick_program(window: tauri::WebviewWindow, title: String, filter: S
     spawn_blocking(move || applook::pick_program(owner, &title, &filter)).await.ok().flatten()
 }
 
+/// A folder picked in Windows' folder dialog over the Settings window (Start's search folders).
+#[tauri::command]
+pub async fn pick_folder(window: tauri::WebviewWindow, title: String) -> Option<String> {
+    let owner = window.hwnd().map_or(0, |h| h.0 as isize);
+    spawn_blocking(move || applook::pick_folder(owner, &title)).await.ok().flatten()
+}
+
 /// `app`'s icon as `look` draws it on the bar (the dock's own drawing), 64 px, a PNG data URL.
 #[tauri::command]
 pub async fn app_look(app: String, look: AppLook, accent: String) -> Option<String> {

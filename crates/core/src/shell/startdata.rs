@@ -113,6 +113,41 @@ pub fn save_search_picks(p: crate::shell::appsearch::Picks) {
 }
 
 /// 100 ns ticks since 1601, as UserAssist's last-run times.
+/// Apps added lately, newest first, as Windows' Start's "Recently added": the `n` that lumbak
+/// first saw in the Apps folder (`all`, (name, key)) in the last `days` days and that weren't
+/// started from lumbak since. seen.json: key -> when it was first listed (FILETIME; 0 for what was
+/// there when lumbak first looked, and nothing is new then). Any kind of app, Store or not, with
+/// no install date to read.
+pub fn recently_added(all: &[(String, String)], days: u64, n: usize) -> Vec<Prog> {
+    if all.is_empty() {
+        return Vec::new(); // a failed read: nothing is "new" next time because of it
+    }
+    let path = settings::dir().join("seen.json");
+    let mut seen: HashMap<String, u64> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let now = filetime(std::time::SystemTime::now());
+    let first = if seen.is_empty() { 0 } else { now };
+    let before = seen.len();
+    for (_, k) in all {
+        seen.entry(k.clone()).or_insert(first);
+    }
+    if seen.len() != before
+        && let Ok(s) = serde_json::to_string(&seen)
+    {
+        _ = std::fs::write(&path, s);
+    }
+    let launched = own_launches();
+    let since = now.saturating_sub(days * 864_000_000_000);
+    let mut v: Vec<(u64, Prog)> = all
+        .iter()
+        .filter_map(|(name, key)| {
+            let t = seen[key];
+            (t > since && launched.get(key).is_none_or(|l| l.1 < t)).then(|| (t, Prog { name: name.clone(), key: key.clone() }))
+        })
+        .collect();
+    v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    v.into_iter().take(n).map(|(_, p)| p).collect()
+}
+
 fn filetime(t: std::time::SystemTime) -> u64 {
     t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64 / 100 + 116_444_736_000_000_000)
 }

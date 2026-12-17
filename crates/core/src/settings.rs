@@ -285,6 +285,20 @@ pub struct Settings {
     pub start_separator: bool,
     /// lumbak's Start menus show the most used apps (startdata::frequent).
     pub start_frequent: bool,
+    /// lumbak's Start menus show the apps added lately (startdata::recently_added).
+    pub start_recent: bool,
+    /// Start's search: files and folders from Windows' index (shell/finder.rs).
+    pub search_index: bool,
+    /// Start's search: folders lumbak reads itself (shell/crawl.rs), the names or paths it leaves
+    /// out (`*` for anything), and whether hidden and system files count.
+    pub search_folders: Vec<String>,
+    pub search_exclude: Vec<String>,
+    pub search_hidden: bool,
+    /// Start's search: a query that starts with `search_prefix` looks inside files (text files up
+    /// to `search_content_mb` MB in lumbak's folders; anything Windows' index read).
+    pub search_content: bool,
+    pub search_prefix: String,
+    pub search_content_mb: u32,
     /// Tray icons + clock in their own bubble.
     pub split_tray: bool,
     /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
@@ -396,6 +410,14 @@ impl Default for Settings {
             split_start: false,
             start_separator: true,
             start_frequent: true,
+            start_recent: true,
+            search_index: true,
+            search_folders: Vec::new(),
+            search_exclude: crate::shell::crawl::DEFAULT_EXCLUDE.iter().map(|s| s.to_string()).collect(),
+            search_hidden: false,
+            search_content: true,
+            search_prefix: ">".into(),
+            search_content_mb: 10,
             split_tray: false,
             floating: true,
             start_icon: "grid".into(),

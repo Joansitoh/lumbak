@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "$lib/i18n.svelte";
-  import { Group, Row, Segmented, Switch, ColorPicker } from "$lib/components";
+  import { invoke } from "@tauri-apps/api/core";
+  import { Group, Row, Segmented, Switch, ColorPicker, Button, TextField } from "$lib/components";
   import Card from "./Card.svelte";
   import type { Settings } from "$lib/settings";
   import { cfg } from "./state.svelte";
@@ -14,6 +15,20 @@
   const side = $derived(cfg.position === "left" || cfg.position === "right");
   const SIDE = { button: "button", left: "top", center: "center", right: "bottom" } as const;
   let picker: HTMLInputElement;
+
+  async function addFolder() {
+    const f = await invoke<string | null>("pick_folder", { title: t("app.start.search.folders.pick") }).catch(() => null);
+    if (f && !cfg.searchFolders.some((x) => x.toLowerCase() === f.toLowerCase())) cfg.searchFolders = [...cfg.searchFolders, f];
+  }
+
+  // The list as typed (commas and spaces kept while typing); saved a moment after the last key:
+  // each change has the dock read its folders again.
+  let exclude = $state(cfg.searchExclude.join(", "));
+  let excludeTimer: ReturnType<typeof setTimeout> | undefined;
+  function excludeTyped(v: string) {
+    clearTimeout(excludeTimer);
+    excludeTimer = setTimeout(() => (cfg.searchExclude = v.split(",").map((s) => s.trim()).filter(Boolean)), 800);
+  }
 
   async function pick() {
     const f = picker.files?.[0];
@@ -71,7 +86,50 @@
       <Switch bind:checked={cfg.startFrequent} />
     </Row>
   {/if}
+  {#if cfg.startMenu !== "windows"}
+    <Row label={t("app.start.recent")}>
+      <Switch bind:checked={cfg.startRecent} />
+    </Row>
+  {/if}
 </Group>
+
+<!-- What lumbak's own menus' search finds besides apps and Settings pages (Windows' Start has its own). -->
+{#if cfg.startMenu !== "windows"}
+  <Group title={t("app.start.search")}>
+    <Row label={t("app.start.search.index")} hint={t("app.start.search.index.hint")}>
+      <Switch bind:checked={cfg.searchIndex} />
+    </Row>
+    <Row label={t("app.start.search.folders")} hint={t("app.start.search.folders.hint")}>
+      <Button onclick={addFolder}>{t("app.start.search.folders.add")}</Button>
+    </Row>
+    {#each cfg.searchFolders as f (f)}
+      <Row label={f}>
+        <Button variant="ghost" onclick={() => (cfg.searchFolders = cfg.searchFolders.filter((x) => x !== f))}>{t("app.start.search.folders.remove")}</Button>
+      </Row>
+    {/each}
+    {#if cfg.searchFolders.length}
+      <Row label={t("app.start.search.exclude")} hint={t("app.start.search.exclude.hint")}>
+        <TextField bind:value={exclude} oninput={excludeTyped} />
+      </Row>
+      <Row label={t("app.start.search.hidden")}>
+        <Switch bind:checked={cfg.searchHidden} />
+      </Row>
+    {/if}
+    <Row label={t("app.start.search.content")} hint={t("app.start.search.content.hint", { p: cfg.searchPrefix || ">" })}>
+      <Switch bind:checked={cfg.searchContent} />
+    </Row>
+    {#if cfg.searchContent}
+      <Row label={t("app.start.search.prefix")}>
+        <TextField bind:value={() => cfg.searchPrefix, (v) => (cfg.searchPrefix = v.trim())} placeholder=">" />
+      </Row>
+      {#if cfg.searchFolders.length}
+        <Row label={t("app.start.search.size")} hint={t("app.start.search.size.hint")}>
+          <Segmented bind:value={cfg.searchContentMb} options={[1, 10, 50, 100].map((v) => ({ value: v, label: `${v} MB` }))} />
+        </Row>
+      {/if}
+    {/if}
+  </Group>
+{/if}
 
 <Group title={t("app.start.button")}>
   <Row label={t("app.start.icon")} hint={t("app.start.icon.hint")}>

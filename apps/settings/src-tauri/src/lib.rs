@@ -265,6 +265,7 @@ pub fn run() {
             adapter::running_apps,
             adapter::start_apps,
             adapter::pick_program,
+            adapter::pick_folder,
             adapter::app_look,
             adapter::ai_usage,
             adapter::agenda_test,

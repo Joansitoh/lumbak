@@ -18,7 +18,15 @@ export struct StartRow {
     folder: bool, // a Start Menu folder (classic All Programs, the Windows 10 / 11 lists)
     open: bool, // that folder is expanded
     sep: bool, // classic: a line under it (the last pin)
-    head: bool, // classic search results: the "Programs (N)" header
+    head: bool, // a heading: classic search results' "Programs (N)", the lists' letters and groups
+    recent: bool, // an app added lately: Windows 7 highlights it, the others mark it with a dot
+}
+
+// An app added lately (`StartRow.recent`), at its icon's top right corner.
+component NewDot inherits Rectangle {
+    width: 7px;
+    height: 7px;
+    border-radius: 3.5px;
 }
 
 export struct StartTile {
@@ -303,6 +311,13 @@ export component StartUi inherits Window {
                         y: r.y - list-top;
                         width: cell-w - r.indent;
                         height: cell-h;
+                        // Windows 7 highlights newly installed programs (a pale orange).
+                        if r.recent && i != lit: Rectangle {
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: #f2d58e;
+                            background: #fff2cc;
+                        }
                         if i == lit: Win7Sel {
                             width: parent.width;
                             height: parent.height;
@@ -823,6 +838,11 @@ export component StartUi inherits Window {
                             height: icon-size;
                             source: r.img;
                         }
+                        if r.recent: NewDot {
+                            x: 16px + r.indent + icon-size - 4px;
+                            y: (parent.height - icon-size) / 2 - 2px;
+                            background: colors.accent;
+                        }
                         if r.folder: Folder {
                             x: 16px;
                             y: (parent.height - icon-size) / 2;
@@ -1106,6 +1126,11 @@ export component StartUi inherits Window {
                             height: icon-size;
                             source: r.img;
                         }
+                        if r.recent: NewDot {
+                            x: 10px + r.indent + icon-size - 4px;
+                            y: (parent.height - icon-size) / 2 - 2px;
+                            background: colors.accent;
+                        }
                         if r.folder: Folder {
                             x: 10px;
                             y: (parent.height - icon-size) / 2;
@@ -1332,6 +1357,14 @@ export component StartUi inherits Window {
                             width: icon-size;
                             height: icon-size;
                             source: r.img;
+                        }
+                        if r.recent: NewDot {
+                            x: cell.ix + icon-size - 4px;
+                            y: cell.iy - 2px;
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 4.5px;
+                            background: colors.accent;
                         }
                         if r.search: Icon {
                             x: cell.ix + icon-size * 0.05;
@@ -1663,6 +1696,12 @@ export component StartUi inherits Window {
                             width: icon-size;
                             height: icon-size;
                             source: r.img;
+                        }
+                        // On the accent: white.
+                        if r.recent: NewDot {
+                            x: 8px + icon-size - 4px;
+                            y: (parent.height - icon-size) / 2 - 2px;
+                            background: #ffffff;
                         }
                         Text {
                             x: 8px + icon-size + 12px;

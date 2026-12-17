@@ -37,11 +37,13 @@ use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
 use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::appsearch::{Index, Picks, fold};
+use lumbak_core::shell::{crawl, finder};
 use lumbak_core::shell::startdata::{self, Node, Prog};
 use std::rc::Rc;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP};
@@ -912,6 +914,13 @@ fn url(q: &str) -> String {
     q.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// Explorer's search for what is typed ("See more results", "Search files for …"): after the
+/// prefix, inside files (`content:`).
+fn more_url(search: &Search, q: &str) -> String {
+    let q = search.inside(q).map_or_else(|| q.to_string(), |t| format!("content:\"{t}\""));
+    format!("search-ms:query={}", url(&q))
+}
+
 /// A classic list row while not searching: a program, or an All Programs folder (`key`: its
 /// path of names; `folder`: whether it's expanded).
 #[derive(Clone, Debug)]
@@ -925,6 +934,23 @@ struct Line {
     /// Windows 10's letter heading (not a stop).
     head: bool,
 }
+
+/// A cell of the search's results, as Windows' Start groups them: apps, Settings pages, files.
+#[derive(Clone, Debug, PartialEq)]
+enum Res {
+    /// A group's heading (not a stop).
+    Head(String),
+    /// Indexes into `Start::apps`, `Start::pages`, `Open::files`.
+    App(usize),
+    Page(usize),
+    File(usize),
+    /// "Search files for …": Explorer's search.
+    More,
+}
+
+/// How many Settings pages and files the results show (Windows' Start shows a few of each).
+const PAGES: usize = 3;
+const FILES: usize = 8;
 
 fn line(p: &Prog) -> Line {
     Line { name: p.name.clone(), key: p.key.clone(), depth: 0, folder: None, sep: false, head: false }
@@ -944,10 +970,15 @@ fn home(pins: &[Prog], freq: &[Prog]) -> Vec<Line> {
 
 /// Windows 10's / 11's list, as theirs: the Start Menu's top level (programs and folders mixed)
 /// A–Z under its letter ("#" for the rest); an expanded folder's programs under it, 1 deeper.
-fn lettered(tree: &[Node], open: &HashSet<String>) -> Vec<Line> {
+/// Over them, the apps added lately under `heading` (Windows 10's "Recently added").
+fn lettered(tree: &[Node], open: &HashSet<String>, recent: &[Prog], heading: &str) -> Vec<Line> {
     let mut top: Vec<(String, &Node)> = tree.iter().map(|n| (fold(n.name()), n)).collect();
     top.sort_by(|a, b| a.0.cmp(&b.0));
     let mut out: Vec<Line> = Vec::new();
+    if !recent.is_empty() {
+        out.push(Line { name: heading.to_string(), key: String::new(), depth: 0, folder: None, sep: false, head: true });
+        out.extend(recent.iter().map(line));
+    }
     let mut cur = None;
     for (folded, n) in top {
         let l = folded.chars().next().filter(char::is_ascii_alphabetic).map_or('#', |c| c.to_ascii_uppercase());
@@ -989,6 +1020,13 @@ struct Open {
     q: String,
     /// Indexes into `Start::apps` matching `q`, best first.
     hits: Vec<usize>,
+    /// The list's cells while searching (and Windows 8.1's / the full one's always): `results`.
+    res: Vec<Res>,
+    /// Files, folders and programs the Windows Search index found for (about) `q`: (path, name),
+    /// best first. The last ones stay until the next query's arrive (`found`).
+    files: Vec<(String, String)>,
+    /// `q` searches inside files (`Search::inside`): only files, in the order found.
+    inside: bool,
     /// Classic, not searching: the list (home or All Programs).
     lines: Vec<Line>,
     /// Classic: in All Programs; its expanded folders; the power submenu open, its row count.
@@ -1047,6 +1085,11 @@ pub struct Start {
     index: Index,
     /// What was picked from the search for each query (search.json), for its ranking.
     picks: Picks,
+    /// The Settings pages the search finds, in the language they were made for: (es, (name,
+    /// link), their index).
+    pages: Option<(bool, Vec<(String, String)>, Index)>,
+    /// How the file search goes (the settings).
+    search: Search,
     /// Classic's, kept between opens too: pins, frequent programs, All Programs, the user's
     /// picture (RGBA) and name.
     pins: Vec<Prog>,
@@ -1060,6 +1103,9 @@ pub struct Start {
     /// Windows 8.1's: the pinned tiles' sizes (state.json), the Apps view sorted by use (kept
     /// between opens).
     sizes: BTreeMap<String, String>,
+    /// Apps added lately (startdata::recently_added), newest first: a group atop the lists, marked
+    /// where they show.
+    recent: Vec<Prog>,
     by_use: bool,
     /// Windows 8.1: the bar is to come up over Start (true) or went back under it (false), for
     /// app.rs (`take_peek`).
@@ -1075,6 +1121,7 @@ struct Data {
     name: String,
     sizes: BTreeMap<String, String>,
     picks: Picks,
+    recent: Vec<Prog>,
 }
 
 /// The worker's last reads, for the next open: the Apps folder while `stamp`
@@ -1095,6 +1142,100 @@ static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 /// classic data, picked up by `frame`.
 static LIST: Mutex<Option<(Vec<(String, String)>, Index)>> = Mutex::new(None);
 static DATA: Mutex<Option<Data>> = Mutex::new(None);
+
+/// Start's file search, as the settings say (`Search::new`).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Search {
+    /// Windows' index too (lumbak's own folders always: crawl.rs has none when there are none).
+    index: bool,
+    /// What starts a search inside files ("" none), and the largest file it reads.
+    prefix: String,
+    max_bytes: u64,
+}
+
+impl Search {
+    fn new(s: &Settings) -> Search {
+        let prefix = if s.search_content { s.search_prefix.trim().to_string() } else { String::new() };
+        Search { index: s.search_index, prefix, max_bytes: (s.search_content_mb.max(1) as u64) << 20 }
+    }
+
+    /// What to look for inside files, when `q` asks for that.
+    fn inside<'a>(&self, q: &'a str) -> Option<&'a str> {
+        (!self.prefix.is_empty()).then(|| q.trim_start().strip_prefix(self.prefix.as_str())).flatten().map(str::trim)
+    }
+}
+
+/// lumbak's own folders, read as `s` says: none while Windows' Start is the one used. At start
+/// and at every settings change (nothing is read again when the folders' settings didn't change).
+pub fn crawl(s: &Settings) {
+    let folders = if s.start_menu == "windows" { Vec::new() } else { s.search_folders.clone() };
+    crawl::configure(crawl::Opts { folders, exclude: s.search_exclude.clone(), hidden: s.search_hidden });
+}
+
+/// The file search: the query wanted next (and how) and whether its worker runs; the last answer
+/// (the query, its files), picked up by `frame`; the number of the query asked last, which a
+/// newer one or a closed Start changes (a search inside files stops at once then).
+static FIND: Mutex<(Option<(String, Search)>, bool)> = Mutex::new((None, false));
+static FOUND: Mutex<Option<(String, Vec<(String, String)>)>> = Mutex::new(None);
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
+/// Look for `q`'s files off the UI thread: by name in Windows' index and lumbak's own folders
+/// (both, ~ms), or, after the prefix, inside them (the index's text at once, lumbak's folders read
+/// on every core, what's found shown as it comes). One worker: keys typed meanwhile only change
+/// what it looks for next (the last of them).
+fn find_files(q: String, how: Search) {
+    ASKED.fetch_add(1, Ordering::AcqRel);
+    let mut f = FIND.lock().unwrap();
+    f.0 = Some((q, how));
+    if std::mem::replace(&mut f.1, true) {
+        return;
+    }
+    std::thread::spawn(|| loop {
+        let ((q, how), asked) = {
+            let mut f = FIND.lock().unwrap();
+            match f.0.take() {
+                Some(r) => (r, ASKED.load(Ordering::Acquire)),
+                None => break f.1 = false,
+            }
+        };
+        let stale = || ASKED.load(Ordering::Acquire) != asked;
+        let send = |list: Vec<(String, String)>| {
+            *FOUND.lock().unwrap() = Some((q.clone(), list));
+            _ = slint::invoke_from_event_loop(|| {});
+        };
+        // Paths both sources found: once (the index's first).
+        let merge = |a: &[(String, String)], b: &[crawl::Hit]| -> Vec<(String, String)> {
+            let mut seen: HashSet<String> = a.iter().map(|x| x.0.to_lowercase()).collect();
+            a.iter().cloned().chain(b.iter().filter(|h| seen.insert(h.path.to_lowercase())).map(|h| (h.path.clone(), h.name.clone()))).collect()
+        };
+        let trees = crawl::trees();
+        match how.inside(&q) {
+            Some(text) => {
+                // Typing on: wait for a pause before reading thousands of files.
+                std::thread::sleep(Duration::from_millis(150));
+                if stale() {
+                    continue;
+                }
+                let indexed = if how.index { finder::content(text, FILES) } else { Vec::new() };
+                send(indexed.clone());
+                let mine = crawl::content(&trees, text, FILES, how.max_bytes, &stale, &mut |h| send(merge(&indexed, h)));
+                if !stale() {
+                    send(merge(&indexed, &mine));
+                }
+            }
+            None => {
+                // More than shown: `found` ranks them by name, then drops the apps' own shortcuts.
+                let indexed = if how.index { finder::files(&q, 30) } else { Vec::new() };
+                send(merge(&indexed, &crawl::names(&trees, &q, 30)));
+            }
+        }
+    });
+}
+
+/// A search inside files going on stops (Start closed).
+fn stop_finding() {
+    ASKED.fetch_add(1, Ordering::AcqRel);
+}
 
 impl Start {
     /// The Start tile was clicked, on the dock whose bar is at `bar` (screen px): open or close.
@@ -1128,6 +1269,7 @@ impl Start {
         };
         let pic_px = (48.0 * at.scale).round();
         let frequent = s.start_frequent;
+        let recent = s.start_recent;
         if !frequent {
             self.freq.clear(); // not even until the worker's data arrives
         }
@@ -1150,7 +1292,9 @@ impl Start {
                 (c.freq, c.used, c.n) = (startdata::frequent(want, &c.all), Some(used), want);
             }
             let freq = if frequent { c.freq.clone() } else { Vec::new() };
-            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes(), picks: startdata::search_picks() };
+            // Windows' "Recently added": up to 3, new for a week.
+            let recent = if recent { startdata::recently_added(&c.all, 7, 3) } else { Vec::new() };
+            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes(), picks: startdata::search_picks(), recent };
             let list = fresh.then(|| (c.all.clone(), Index::new(c.all.iter().zip(&c.targets).map(|((n, k), t)| (n.as_str(), k.as_str(), t.as_str())))));
             *cache = Some(c);
             drop(cache);
@@ -1175,6 +1319,11 @@ impl Start {
         ui.set_colors(menu::colors(kind == Kind::Grid && crate::bar::glass::is_light(&s.glass), accent));
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
+        if self.pages.as_ref().is_none_or(|p| p.0 != es) {
+            let (list, index) = finder::pages(es);
+            self.pages = Some((es, list, index));
+        }
+        self.search = Search::new(s);
         ui.set_hint(if kind == Kind::Classic { t("Search programs and files", "Buscar programas y archivos") } else { t("Type to search", "Escribe para buscar") }.into());
         let user = core::user_name();
         // Windows 8.1 writes the name big and light (start.slint); the others 14 px semibold.
@@ -1277,7 +1426,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -1290,6 +1439,7 @@ impl Start {
     }
 
     pub fn close(&mut self) {
+        stop_finding();
         if let Some(o) = self.open.take() {
             self.closed = Some(Instant::now());
             // Grid and full fade out first (the window lets clicks through meanwhile).
@@ -1426,7 +1576,11 @@ impl Start {
                     ctx = if o.listing() {
                         o.lines.get(i).filter(|l| l.folder.is_none() && !l.head).map(|l| (l.key.clone(), l.name.clone()))
                     } else {
-                        i.checked_sub(o.head()).and_then(|k| o.hits.get(k)).map(|&a| (self.apps[a].1.clone(), self.apps[a].0.clone()))
+                        // Apps only: the menu's entries (pin, uninstall...) are an app's.
+                        match o.res.get(i) {
+                            Some(&Res::App(a)) => Some((self.apps[a].1.clone(), self.apps[a].0.clone())),
+                            _ => None,
+                        }
                     };
                     o.ctx = ctx.is_some();
                 } else if let Some(Hot::Tile(i)) = o.hot_at(x, y) {
@@ -1611,18 +1765,20 @@ impl Start {
         }
         let (launch, power) = match go {
             Some(Hot::Row(i)) if o.listing() => (Some(o.lines[i].key.clone()), None),
-            Some(Hot::Row(i)) => {
-                let hit = o.hits.get(i - o.head()).copied();
-                // Remembered for this query's ranking next time.
-                if let Some(a) = hit
-                    && !o.q.trim().is_empty()
-                {
-                    self.picks.record(&o.q, &self.apps[a].1);
-                    startdata::save_search_picks(self.picks.clone());
+            Some(Hot::Row(i)) => match o.res.get(i) {
+                Some(&Res::App(a)) => {
+                    // Remembered for this query's ranking next time.
+                    if !o.q.trim().is_empty() {
+                        self.picks.record(&o.q, &self.apps[a].1);
+                        startdata::save_search_picks(self.picks.clone());
+                    }
+                    (Some(self.apps[a].1.clone()), None)
                 }
-                (Some(hit.map_or_else(|| format!("search-ms:query={}", url(&o.q)), |a| self.apps[a].1.clone())), None)
-            }
-            Some(Hot::More) => (Some(format!("search-ms:query={}", url(&o.q))), None), // See more results
+                Some(&Res::Page(p)) => (self.pages.as_ref().map(|s| s.1[p].1.clone()), None),
+                Some(&Res::File(f)) => (Some(o.files[f].0.clone()), None),
+                _ => (Some(more_url(&self.search, &o.q)), None),
+            },
+            Some(Hot::More) => (Some(more_url(&self.search, &o.q)), None), // See more results
             Some(Hot::Place(j)) => (Some(PLACES[j].3.to_string()), None),
             Some(Hot::User) => (Some("ms-settings:yourinfo".to_string()), None),
             Some(Hot::Power(k)) => (None, Some(POWER[k].3)),
@@ -1672,10 +1828,19 @@ impl Start {
         let q = fold(o.q.trim());
         let (list, picks) = (&self.apps, &self.picks);
         let used: Vec<String> = self.freq.iter().map(|f| fold(&f.name)).collect();
-        o.hits = self.index.search(&o.q, |i| {
-            let freq = used.iter().position(|f| *f == list[i].2).map_or(0, |p| 100 - 3 * p.min(30) as i32);
-            picks.bonus(&q, &list[i].1) + freq
-        });
+        // After the prefix: inside files only (the last name search's files go: they're not that).
+        let inside = self.search.inside(&o.q).is_some();
+        if inside != o.inside {
+            (o.inside, o.files) = (inside, Vec::new());
+        }
+        o.hits = if inside {
+            Vec::new()
+        } else {
+            self.index.search(&o.q, |i| {
+                let freq = used.iter().position(|f| *f == list[i].2).map_or(0, |p| 100 - 3 * p.min(30) as i32);
+                picks.bonus(&q, &list[i].1) + freq
+            })
+        };
         if o.g.kind == Kind::Win8 {
             // Typing goes to the Apps view; its list is every app, by name or the most used first
             // (then the rest A–Z), and it starts from its left edge.
@@ -1687,9 +1852,85 @@ impl Start {
             }
             (o.sx, o.sx_to) = (0.0, 0.0);
         }
+        if o.q.trim().is_empty() {
+            o.files.clear();
+        } else {
+            find_files(o.q.clone(), self.search.clone());
+        }
+        self.results();
+        let Some(o) = &mut self.open else { return };
         o.regeo();
         (o.top, o.pos, o.sel) = (0, 0.0, o.head());
         self.relist();
+        self.rows(apps);
+    }
+
+    /// The search's cells: the apps found, the Settings pages, the files (`Open::files`), each
+    /// group under its heading where the list has them (classic always, as Windows 7's
+    /// "Programs (N)"; Windows 10's and the grid's once there is more than apps), then "Search
+    /// files for …" (not on classic, whose "See more results" is that, nor Windows 8.1's).
+    /// Nothing typed: every app (the full one's and Windows 8.1's lists).
+    fn results(&mut self) {
+        let Some(o) = &mut self.open else { return };
+        o.res.clear();
+        if o.q.trim().is_empty() {
+            o.res.extend(o.hits.iter().map(|&a| Res::App(a)));
+            return;
+        }
+        let t = crate::lang::tr(o.es);
+        let pages: Vec<usize> = if o.inside { Vec::new() } else { self.pages.as_ref().map_or_else(Vec::new, |p| p.2.search(&o.q, |_| 0).into_iter().take(PAGES).collect()) };
+        let classic = o.g.kind == Kind::Classic;
+        let heads = classic || (matches!(o.g.kind, Kind::Tiles | Kind::Grid) && (!pages.is_empty() || !o.files.is_empty()));
+        let groups: [(&str, Vec<Res>); 3] = [
+            (if classic { t("Programs", "Programas") } else { t("Apps", "Aplicaciones") }, o.hits.iter().map(|&a| Res::App(a)).collect()),
+            (t("Settings", "Configuración"), pages.into_iter().map(Res::Page).collect()),
+            (t("Files", "Archivos"), (0..o.files.len()).map(Res::File).collect()),
+        ];
+        for (name, cells) in groups {
+            if cells.is_empty() {
+                continue;
+            }
+            if heads {
+                // Windows 7 counts them; 10 and 11 don't.
+                o.res.push(Res::Head(if classic { format!("{name} ({})", cells.len()) } else { name.to_string() }));
+            }
+            o.res.extend(cells);
+        }
+        if !matches!(o.g.kind, Kind::Classic | Kind::Win8) {
+            o.res.push(Res::More);
+        }
+    }
+
+    /// The file search's answer, if it is for what is typed now: the files by how well their
+    /// name matches (the latest changed first among equals), the apps' own shortcuts (on the
+    /// desktop...) left out, the first `FILES`; into the list without moving it.
+    fn found(&mut self, apps: &mut Apps) {
+        let Some((q, list)) = FOUND.lock().unwrap().take() else { return };
+        let Some(o) = &mut self.open else { return };
+        if q != o.q {
+            return;
+        }
+        let names: HashSet<&str> = self.apps.iter().map(|a| a.2.as_str()).collect();
+        let list: Vec<(String, String)> = list
+            .into_iter()
+            .filter_map(|(path, name)| {
+                // Explorer shows a shortcut without its extension.
+                let link = std::path::Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk") || e.eq_ignore_ascii_case("url"));
+                let name = if link { std::path::Path::new(&name).file_stem().map_or(name.clone(), |s| s.to_string_lossy().into_owned()) } else { name };
+                (!(link && names.contains(fold(&name).as_str()))).then_some((path, name))
+            })
+            .collect();
+        o.files = if o.inside {
+            list.into_iter().take(FILES).collect() // by where the text is: the order found
+        } else {
+            let index = Index::new(list.iter().map(|(p, n)| (n.as_str(), p.as_str(), "")));
+            index.search(&q, |i| 30 - i.min(30) as i32).into_iter().take(FILES).map(|i| list[i].clone()).collect()
+        };
+        let sel = o.sel;
+        self.results();
+        let Some(o) = &mut self.open else { return };
+        o.sel = sel.min(o.total().saturating_sub(1));
+        o.skip_heads(true);
         self.rows(apps);
     }
 
@@ -1705,7 +1946,7 @@ impl Start {
                 }
             }
             Kind::Tiles | Kind::Grid => {
-                o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded) } else { Vec::new() };
+                o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded, &self.recent, if o.es { "Agregadas recientemente" } else { "Recently added" }) } else { Vec::new() };
                 // A folder opening keeps the selection on it (`filter` sends it to the top first).
                 o.sel = o.sel.min(o.lines.len().saturating_sub(1));
                 o.skip_heads(true);
@@ -1752,10 +1993,14 @@ impl Start {
         let n = o.total();
         let (es, listing) = (o.es, o.listing());
         let t = crate::lang::tr(es);
-        let search = if es { format!("Buscar archivos: “{}”", o.q) } else { format!("Search files for “{}”", o.q) };
-        // Classic's search results: under a "Programs (N)" header (Windows 7's; files aren't searched).
-        let (head, header) = (o.head(), format!("{} ({})", t("Programs", "Programas"), o.hits.len()));
-        let list = &self.apps;
+        let search = match (self.search.inside(&o.q), es) {
+            (Some(t), true) => format!("Buscar dentro de archivos: “{t}”"),
+            (Some(t), false) => format!("Search inside files for “{t}”"),
+            (None, true) => format!("Buscar archivos: “{}”", o.q),
+            (None, false) => format!("Search files for “{}”", o.q),
+        };
+        let (list, pages) = (&self.apps, self.pages.as_ref().map(|p| &p.1));
+        let is_new = |k: &str| self.recent.iter().any(|p| p.key == k); // "Recently added"
         // From the row `pos` is in, one more than fit: while gliding the next one comes in (the
         // list is clipped to its rows in start.slint).
         o.first = o.pos.floor() as usize * g.cols;
@@ -1763,19 +2008,20 @@ impl Start {
         let v: Vec<StartRow> = (o.first..n.min(o.first + g.cols * (g.rows + 1)))
             .map(|i| {
                 let (x, y) = (g.list_x + (i % g.cols) as f32 * g.cell_w, g.list_y + ((i / g.cols) as f32 - pos) * g.cell_h);
-                let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false };
+                let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false, recent: false };
                 if listing {
                     let l = &o.lines[i];
                     let img = if l.folder.is_some() || l.head { Image::default() } else { resample::square(&apps.icon(&l.key), px) };
                     // Programs_indent=-5: a level is the icon's 20 px less 5.
-                    return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), open: l.folder == Some(true), sep: l.sep, head: l.head, ..row(&l.name, img) };
+                    return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), open: l.folder == Some(true), sep: l.sep, head: l.head, recent: !l.head && l.folder.is_none() && is_new(&l.key), ..row(&l.name, img) };
                 }
-                if i < head {
-                    return StartRow { head: true, ..row(&header, Image::default()) };
-                }
-                match o.hits.get(i - head) {
-                    Some(&a) => row(&list[a].0, resample::square(&apps.icon(&list[a].1), px)),
-                    None => StartRow { search: true, ..row(&search, Image::default()) },
+                match &o.res[i] {
+                    Res::Head(h) => StartRow { head: true, ..row(h, Image::default()) },
+                    &Res::App(a) => StartRow { recent: is_new(&list[a].1), ..row(&list[a].0, resample::square(&apps.icon(&list[a].1), px)) },
+                    // A page: the Settings app's icon (an ms-settings: link has its handler's).
+                    &Res::Page(p) => row(pages.map_or("", |l| l[p].0.as_str()), resample::square(&apps.icon(finder::SETTINGS_APP), px)),
+                    &Res::File(f) => row(&o.files[f].1, resample::square(&apps.icon(&o.files[f].0), px)),
+                    Res::More => StartRow { search: true, ..row(&search, Image::default()) },
                 }
             })
             .collect();
@@ -1866,12 +2112,19 @@ impl Start {
             let last = n.min(first + ((g.w / pitch).ceil() as usize + 2) * g.rows);
             o.first = first;
             let px = (W8_APP_ICON * sc).round() as u32;
-            let list = &self.apps;
+            let (list, pages) = (&self.apps, self.pages.as_ref().map(|p| &p.1));
+        let is_new = |k: &str| self.recent.iter().any(|p| p.key == k); // "Recently added"
             let v: Vec<StartRow> = (first..last)
                 .filter_map(|i| {
-                    let a = *o.hits.get(i)?;
+                    // No headings nor "search files" cell here: apps, pages and files in a row.
+                    let (label, key) = match *o.res.get(i)? {
+                        Res::App(a) => (list[a].0.as_str(), list[a].1.as_str()),
+                        Res::Page(p) => (pages?[p].0.as_str(), finder::SETTINGS_APP),
+                        Res::File(f) => (o.files[f].1.as_str(), o.files[f].0.as_str()),
+                        _ => return None,
+                    };
                     let (x, y) = (W8_LEFT + (i / g.rows) as f32 * pitch - o.sx, g.list_y + (i % g.rows) as f32 * g.cell_h);
-                    Some(StartRow { x, y, indent: 0.0, label: list[a].0.as_str().into(), img: resample::square(&apps.icon(&list[a].1), px), search: false, folder: false, open: false, sep: false, head: false })
+                    Some(StartRow { x, y, indent: 0.0, label: label.into(), img: resample::square(&apps.icon(key), px), search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
                 })
                 .collect();
             o.ui.set_rows(ModelRc::new(VecModel::from(v)));
@@ -1927,7 +2180,7 @@ impl Start {
         }
         let data = DATA.lock().unwrap().take();
         if let Some(d) = data {
-            (self.pins, self.freq, self.pic, self.name, self.sizes) = (d.pins, d.freq, d.pic, d.name, d.sizes);
+            (self.pins, self.freq, self.pic, self.name, self.sizes, self.recent) = (d.pins, d.freq, d.pic, d.name, d.sizes, d.recent);
             // Read once: after that this process is the only one writing them.
             if self.picks.0.is_empty() {
                 self.picks = d.picks;
@@ -1954,6 +2207,7 @@ impl Start {
                 self.filter(apps);
             }
         }
+        self.found(apps);
         let faded = self.dying.as_mut().is_some_and(|(d, since)| {
             d.layer.render();
             since.elapsed() >= Duration::from_millis(160)
@@ -2020,10 +2274,11 @@ impl Open {
         !matches!(self.g.kind, Kind::Full | Kind::Win8) && self.q.is_empty()
     }
 
-    /// Windows 10's letter headings aren't stops: from `sel`, on in that direction (back at an end).
+    /// Headings (Windows 10's letters, the search's groups) aren't stops: from `sel`, on in that
+    /// direction (back at an end).
     fn skip_heads(&mut self, mut down: bool) {
         let mut i = self.sel;
-        while self.listing() && self.lines.get(i).is_some_and(|l| l.head) {
+        while self.is_head(i) {
             if down {
                 i += 1;
             } else if i > 0 {
@@ -2036,23 +2291,17 @@ impl Open {
     }
 
     fn is_head(&self, i: usize) -> bool {
-        self.listing() && self.lines.get(i).is_some_and(|l| l.head)
+        if self.listing() { self.lines.get(i).is_some_and(|l| l.head) } else { matches!(self.res.get(i), Some(Res::Head(_))) }
     }
 
-    /// Classic, typing: 1 for the "Programs (N)" header over the matches (none without any).
+    /// Searching: 1 when the results start with a group's heading (the first stop is under it).
     fn head(&self) -> usize {
-        (self.g.kind == Kind::Classic && !self.q.is_empty() && !self.hits.is_empty()) as usize
+        (!self.listing() && self.is_head(0)) as usize
     }
 
-    /// List cells: classic's `lines`, or its header and matches; the grids' matches, then
-    /// "Search files for …" while typing.
+    /// List cells: `lines` while not searching, else the results (`res`).
     fn total(&self) -> usize {
-        match () {
-            _ if self.listing() => self.lines.len(),
-            _ if self.g.kind == Kind::Classic => self.head() + self.hits.len(),
-            _ if self.g.kind == Kind::Win8 => self.hits.len(), // every app, or the matches: no "search files" cell
-            _ => self.hits.len() + !self.q.is_empty() as usize,
-        }
+        if self.listing() { self.lines.len() } else { self.res.len() }
     }
 
     /// Classic: 16 px rows in All Programs and search results (Windows 7's), 32 px ones at home.
@@ -2341,10 +2590,13 @@ mod tests {
         // open one's programs under it.
         let app = |n: &str| Node::Item(Prog { name: n.into(), key: format!("k:{n}") });
         let tree = [Node::Folder { name: "Bits".into(), kids: vec![app("Verifier")] }, app("Alarmas"), app("Ápice"), app("Calc"), app("7-Zip")];
-        let l = lettered(&tree, &HashSet::new());
+        let l = lettered(&tree, &HashSet::new(), &[], "New");
         assert_eq!(l.iter().map(|x| (x.name.as_str(), x.head)).collect::<Vec<_>>(), [("#", true), ("7-Zip", false), ("A", true), ("Alarmas", false), ("Ápice", false), ("B", true), ("Bits", false), ("C", true), ("Calc", false)]);
-        let l = lettered(&tree, &HashSet::from(["\\Bits".to_string()]));
+        let l = lettered(&tree, &HashSet::from(["\\Bits".to_string()]), &[], "New");
         assert_eq!(l.iter().filter(|x| !x.head).map(|x| (x.name.as_str(), x.depth)).collect::<Vec<_>>(), [("7-Zip", 0), ("Alarmas", 0), ("Ápice", 0), ("Bits", 0), ("Verifier", 1), ("Calc", 0)]);
+        // Recently added: their own group first.
+        let l = lettered(&tree, &HashSet::new(), &[Prog { name: "Calc".into(), key: "k:Calc".into() }], "New");
+        assert_eq!(l.iter().take(4).map(|x| (x.name.as_str(), x.head)).collect::<Vec<_>>(), [("New", true), ("Calc", false), ("#", true), ("7-Zip", false)]);
         // Tiles: 3 columns 104 apart, a heading per group, the used ones minus the pinned.
         let (t, h) = tile_cells(&T_GEO, &[p("a"), p("b"), p("c"), p("d")], &[p("B"), p("x")], "Pinned", "Used");
         assert_eq!(t.iter().map(|c| (c.name.as_str(), c.x, c.y)).collect::<Vec<_>>(), [("a", T_X, 50.0), ("b", T_X + 104.0, 50.0), ("c", T_X + 208.0, 50.0), ("d", T_X, 154.0), ("x", T_X, 50.0 + 2.0 * 104.0 + 4.0 + T_HEAD)]);
