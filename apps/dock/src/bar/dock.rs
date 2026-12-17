@@ -37,7 +37,7 @@ const GAP: f32 = 4.0;
 /// How far the icons stand inside the bar, top and bottom: 7 px around Windows 7's buttons'
 /// icons (a clear margin inside the button: its icons had transparent padding), 8 for Windows 10's
 /// (24 px icons in its 40 px bar), 4 for Windows 8.1's (32 px icons in its 40 px bar), lumbak's 12.
-/// The bar is the icon plus twice this.
+/// The bar is the icon plus twice this, unless `barSize` makes it thicker ([`thickness`]).
 pub fn vpad(s: &Settings) -> f32 {
     match s.indicator.as_str() {
         "button" => 7.0,
@@ -45,6 +45,18 @@ pub fn vpad(s: &Settings) -> f32 {
         "flat" => 4.0,
         _ => 12.0,
     }
+}
+
+/// The bar's thickness from its icons: the icon plus its padding. App slots and widgets are sized
+/// from it whatever [`thickness`] the bar has.
+pub fn icon_thickness(s: &Settings) -> f32 {
+    s.icon_size + 2.0 * vpad(s)
+}
+
+/// The bar's thickness across it (a vertical bar's width): `barSize`, if more than its icons need
+/// (they stay their size, centred across it, like a widened Windows 10 taskbar's).
+pub fn thickness(s: &Settings) -> f32 {
+    icon_thickness(s).max(s.bar_size)
 }
 
 /// How wide a tile's slot is in bar heights, per `indicator`: Windows 7's buttons 1.5 (60 px in its
@@ -250,8 +262,8 @@ pub struct Dock {
     /// At the left or right edge.
     vert: bool,
     pos: Position,
-    /// The bar's thickness from its icons (icon + 2 * vpad), at any edge: down a vertical bar the
-    /// widgets fit it as a column of cells (widgets/stack.rs) instead of widening it.
+    /// The bar's thickness ([`thickness`]), at any edge: down a vertical bar the widgets fit it as a
+    /// column of cells (widgets/stack.rs) instead of widening it.
     base_h: f32,
     /// Floating gap to the screen edge, and the window's size across the bar.
     gap: f32,
@@ -491,11 +503,14 @@ impl Dock {
         self.pos = s.position;
         self.vert = s.position.vertical();
         self.top = s.position.near();
-        self.vpad = vpad(s);
-        self.base_h = s.icon_size + 2.0 * self.vpad;
+        // A thicker bar (`barSize`) keeps its icons centred across it.
+        self.base_h = thickness(s);
+        self.vpad = (self.base_h - s.icon_size) / 2.0;
         // Down a vertical bar Windows' buttons are as tall as the bar is thick across them (Windows
-        // 10's vertical taskbar), so a slot is one bar thickness.
-        self.tile = if wide > 0.0 { (self.base_h * if self.vert { 1.0 } else { wide }).round() - GAP } else { s.icon_size + 10.0 };
+        // 10's vertical taskbar), so a slot is one bar thickness: the icons', a widened bar's buttons
+        // span its width without growing down it.
+        let fit = icon_thickness(s);
+        self.tile = if wide > 0.0 { (fit * if self.vert { 1.0 } else { wide }).round() - GAP } else { s.icon_size + 10.0 };
         self.bar_h = self.base_h;
         self.ui.set_vert(self.vert);
         self.ui.set_vpad(self.vpad);
@@ -558,6 +573,7 @@ impl Dock {
         ui.set_radius(if s.floating { s.radius } else { 0.0 });
         ui.set_top(self.top);
         ui.set_icon_size(self.icon);
+        ui.set_wicon(crate::widgets::scale(s));
         self.relayout();
         self.refresh_glass(false);
     }
@@ -1255,8 +1271,18 @@ mod tests {
 
     /// The bar's height and a tile's slot width, as `configure` derives them.
     fn bar_and_slot(s: &Settings) -> (f32, f32) {
-        let bar = s.icon_size + 2.0 * vpad(s);
+        let bar = icon_thickness(s);
         (bar, (bar * slot_factor(&s.indicator)).round())
+    }
+
+    #[test]
+    fn a_thicker_bar_keeps_its_icons_and_widgets() {
+        let mut s = with("line", 24.0);
+        assert_eq!(thickness(&s), 40.0);
+        s.bar_size = 30.0; // less than the icons need
+        assert_eq!(thickness(&s), 40.0);
+        s.bar_size = 120.0;
+        assert_eq!((thickness(&s), icon_thickness(&s), crate::widgets::scale(&s)), (120.0, 40.0, 26.0));
     }
 
     #[test]

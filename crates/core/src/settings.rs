@@ -180,6 +180,10 @@ pub struct Settings {
     pub style: String,
     pub glass: Glass,
     pub icon_size: f32,
+    /// The bar's thickness (a vertical bar's width), logical px: 0, or less than its icons need, is
+    /// as thick as they need (icon + its padding). Thicker, the icons, buttons and widgets keep
+    /// their size, centred across it; down a vertical bar the widgets' columns take the room.
+    pub bar_size: f32,
     pub magnify: bool,
     /// 1.2 – 2.
     pub magnify_scale: f32,
@@ -324,6 +328,7 @@ impl Default for Settings {
             style: "glass".into(),
             glass: Glass::default(),
             icon_size: 28.0,
+            bar_size: 0.0,
             magnify: true,
             magnify_scale: 1.6,
             position: Position::Bottom,

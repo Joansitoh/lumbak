@@ -93,6 +93,8 @@ export component DockUi inherits Window {
     in property <[AItem]> arr-bubbles;
     in property <[AItem]> arr-widgets;
     in property <length> icon-size: 48px;
+    // The size widgets draw at (widgets::scale): from the icons, not from a thicker bar (`barSize`).
+    in property <length> wicon: 34px;
     // The tile the label names: the last hovered one, kept while the label fades out (or while
     // the pointer crosses between two tiles), so it never falls back to another tile's name.
     in property <int> lab: 0;
@@ -272,7 +274,7 @@ export component DockUi inherits Window {
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.
     if sep-on: Rectangle {
-        property <length> len: (bar-h - 14px) / 2;
+        property <length> len: wicon / 2;
         x: vert ? bar-y + (bar-h - len) / 2 : sep-x;
         y: vert ? sep-x : bar-y + (bar-h - len) / 2;
         width: vert ? len : 1px;
@@ -504,7 +506,7 @@ export component DockUi inherits Window {
         d: d;
         fg: fg;
         accent: accent;
-        icon: bar-h - 14px; // widgets::scale
+        icon: wicon; // widgets::scale
         top: top;
         hot: i == whot;
         button: hover-button;
@@ -525,6 +527,7 @@ export component DockUi inherits Window {
         bar-y: bar-y;
         bar-h: bar-h;
         vpad: vpad;
+        wicon: wicon;
         top: top;
         radius: radius;
         fg: fg;

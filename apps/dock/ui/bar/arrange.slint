@@ -77,6 +77,7 @@ export component ArrangeLayer inherits Rectangle {
     in property <length> bar-y;
     in property <length> bar-h;
     in property <length> vpad; // how far the icons stand inside the bar
+    in property <length> wicon; // the size widgets draw at (widgets::scale)
     in property <bool> top;
     in property <length> radius;
     in property <color> fg;
@@ -205,7 +206,7 @@ export component ArrangeLayer inherits Rectangle {
                 d: root.wdata[st.ghost-slot];
                 fg: root.fg;
                 accent: root.accent;
-                icon: root.bar-h - 14px; // widgets::scale
+                icon: root.wicon;
                 top: root.top;
                 hot: false;
                 button: root.button;
@@ -220,7 +221,7 @@ export component ArrangeLayer inherits Rectangle {
                         d: root.wdata[i];
                         fg: root.fg;
                         accent: root.accent;
-                        icon: root.bar-h - 14px;
+                        icon: root.wicon;
                         top: root.top;
                         hot: false;
                         button: root.button;

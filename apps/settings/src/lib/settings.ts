@@ -11,6 +11,9 @@ export type Settings = {
   style: StyleName | "custom";
   glass: Glass;
   iconSize: number; // px
+  /** The bar's thickness (a vertical bar's width), px: 0 (or less than the icons need) is as thick
+   *  as its icons need. Thicker, icons and widgets keep their size, centred (the dock's `bar_size`). */
+  barSize: number;
   magnify: boolean;
   magnifyScale: number; // 1.2 – 2
   position: "bottom" | "top" | "left" | "right";
@@ -161,11 +164,19 @@ export function putBack(s: Settings, k: TrayIconName) {
 /** The clock next to the tray is a regular clock widget, embedded there. */
 const trayClock = (): WidgetInstance => ({ ...newWidget("clock"), id: "clock-tray", place: "tray" });
 
+/** The bar's thickness from its icons: the icon plus the dock's `vpad` either side (apps/dock/src/bar/dock.rs
+ *  `icon_thickness`). `barSize` only counts above it. */
+export function iconThickness(s: Settings): number {
+  const vpad: Record<string, number> = { button: 7, line: 8, flat: 4 };
+  return s.iconSize + 2 * (vpad[s.indicator] ?? 12);
+}
+
 // Layout keys equal the "Dock" template (presets.ts), so a reset is that design.
 export const DEFAULTS: Settings = {
   style: "glass",
   glass: { ...STYLES.glass.glass },
   iconSize: 28,
+  barSize: 0,
   magnify: true,
   magnifyScale: 1.6,
   position: "bottom",

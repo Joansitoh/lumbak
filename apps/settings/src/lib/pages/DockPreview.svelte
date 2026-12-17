@@ -4,7 +4,7 @@
   // right edge (`.side`) the bar runs down the stage, as the dock's does (dock.rs `vert`).
   import { isLight, rgb } from "$lib/glass";
   import { cfg } from "./state.svelte";
-  import type { Settings } from "$lib/settings";
+  import { iconThickness, type Settings } from "$lib/settings";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
 
   // On the tray page: the hidden-icons menu shown open over the arrow. On the Start page: the
@@ -46,6 +46,8 @@
   const VPAD: Record<string, number> = { button: 7, line: 8, flat: 4 };
   const SLOT: Record<string, number> = { button: 1.5, line: 1.2, flat: 1.55 };
   const framed = $derived(!s.magnify && s.indicator in VPAD);
+  // A bar made thicker than its icons need (`barSize`): this much more on either side of them.
+  const xp = $derived((Math.max(0, (s.barSize ?? 0) - iconThickness(s)) / 2) * SCALE);
   const ind = $derived(framed ? s.indicator : "dots");
   const startImg = $derived(startImage(s.startIcon, s.startImage));
   // Bubbles (split Start / tray, spread) only exist on the centred shape.
@@ -105,6 +107,7 @@
   style:--tile="{tile}px"
   style:--r="{Math.min(s.radius * SCALE, tile / 2 + 5)}px"
   style:--vp="{framed ? VPAD[ind] * SCALE : 5}px"
+  style:--xp="{xp}px"
   style:--wide={SLOT[ind] ?? 1}
   style:--mag={s.magnify ? s.magnifyScale : 1}
   class:menu={startOpen}
@@ -331,7 +334,7 @@
   /* A side of the screen, whatever the button's place (a menu on the button is in its tile). */
   .stage > .smenu:is(.at-left, .at-center, .at-right) {
     right: auto;
-    bottom: calc(var(--tile) + 28px);
+    bottom: calc(var(--tile) + 28px + 2 * var(--xp));
     left: 8px;
     translate: none;
   }
@@ -344,7 +347,7 @@
     left: auto;
   }
   .stage.top > .smenu:is(.at-left, .at-center, .at-right) {
-    top: calc(var(--tile) + 28px);
+    top: calc(var(--tile) + 28px + 2 * var(--xp));
     bottom: auto;
   }
   .tile .smenu.sys {
@@ -409,7 +412,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    padding: 5px;
+    padding: calc(5px + var(--xp)) 5px;
     border-radius: var(--r);
     background: var(--tint);
     backdrop-filter: blur(var(--blur)) saturate(var(--sat));
@@ -523,16 +526,16 @@
     justify-content: center;
     /* The bar's whole height; its negative margins take the bubble's padding back, so the row
        is still one tile high inside it. */
-    height: calc(var(--tile) + 2 * var(--vp));
-    margin: calc(var(--vp) * -1) 0;
+    height: calc(var(--tile) + 2 * var(--vp) + 2 * var(--xp));
+    margin: calc((var(--vp) + var(--xp)) * -1) 0;
     width: calc((var(--tile) + 2 * var(--vp)) * var(--wide));
   }
   .framed .bubble {
     gap: 0;
-    padding: var(--vp) 4px;
+    padding: calc(var(--vp) + var(--xp)) 4px;
   }
   .framed.attached .bubble {
-    padding: var(--vp) 0;
+    padding: calc(var(--vp) + var(--xp)) 0;
   }
   .slot.run::before {
     content: "";
@@ -716,6 +719,9 @@
   .side .bubble {
     flex-direction: column;
   }
+  .side .bubble {
+    padding: 5px calc(5px + var(--xp));
+  }
   .side .full .tray {
     margin-left: 0;
     margin-top: auto;
@@ -779,15 +785,15 @@
     transform-origin: 100% 50%;
   }
   .side .slot.mk {
-    width: calc(var(--tile) + 2 * var(--vp));
+    width: calc(var(--tile) + 2 * var(--vp) + 2 * var(--xp));
     height: calc(var(--tile) + 2 * var(--vp));
-    margin: 0 calc(var(--vp) * -1);
+    margin: 0 calc((var(--vp) + var(--xp)) * -1);
   }
   .side.framed .bubble {
-    padding: 4px var(--vp);
+    padding: 4px calc(var(--vp) + var(--xp));
   }
   .side.framed.attached .bubble {
-    padding: 0 var(--vp);
+    padding: 0 calc(var(--vp) + var(--xp));
   }
   .side.left .ind-line.run::before {
     border-bottom: 0;
@@ -847,11 +853,11 @@
     translate: none;
   }
   .stage.side.left > .smenu:is(.at-left, .at-center, .at-right) {
-    left: calc(var(--tile) + 28px);
+    left: calc(var(--tile) + 28px + 2 * var(--xp));
     right: auto;
   }
   .stage.side.right > .smenu:is(.at-left, .at-center, .at-right) {
-    right: calc(var(--tile) + 28px);
+    right: calc(var(--tile) + 28px + 2 * var(--xp));
     left: auto;
   }
   .stage.side > .smenu.at-center {

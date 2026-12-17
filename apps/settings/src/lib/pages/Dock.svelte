@@ -3,6 +3,7 @@
   import { Group, Row, Segmented, Slider, Switch } from "$lib/components";
   import Templates from "./Templates.svelte";
   import { cfg } from "./state.svelte";
+  import { iconThickness } from "$lib/settings";
 
   const px = (v: number) => `${v} px`;
   // Forma: Centrada = floating, not full width; Separada = Centrada with the bubbles at the edges;
@@ -14,6 +15,10 @@
   $effect(() => {
     if (cfg.magnify && cfg.indicator !== "dots") cfg.indicator = "dots";
   });
+  // The bar's thickness: from what its icons need (Auto, stored as 0) up; icons keep their size.
+  const fit = $derived(iconThickness(cfg));
+  const thick = () => Math.max(cfg.barSize ?? 0, fit);
+  const setThick = (v: number) => (cfg.barSize = v <= fit ? 0 : v);
   function setShape(v: string) {
     cfg.floating = v !== "attached";
     cfg.fullWidth = v === "full" || v === "attached";
@@ -62,6 +67,9 @@
   </Row>
   <Row label={t("app.dock.iconSize")}>
     <Slider bind:value={cfg.iconSize} min={18} max={64} step={2} format={px} />
+  </Row>
+  <Row label={t(side ? "app.dock.barSize.side" : "app.dock.barSize")} hint={t("app.dock.barSize.hint")}>
+    <Slider bind:value={thick, setThick} min={fit} max={240} step={2} format={(v) => (v <= fit ? t("app.dock.barSize.auto") : px(v))} />
   </Row>
   <Row label={t("app.dock.radius")} hint={shape === "attached" ? t("app.dock.radius.hint") : undefined} disabled={shape === "attached"}>
     <Slider bind:value={cfg.radius} min={0} max={32} format={px} disabled={shape === "attached"} />

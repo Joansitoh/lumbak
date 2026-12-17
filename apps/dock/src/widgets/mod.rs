@@ -175,11 +175,12 @@ pub struct Anchor {
 }
 
 /// The size widgets scale from: the tile (icon + 10, dock.rs), so a card fills the bubble
-/// (tile + 14) like the Settings preview (iconSize = barHeight - 14). dock.slint passes the same.
+/// (tile + 14) like the Settings preview (iconSize = barHeight - 14). dock.slint gets it as `wicon`:
+/// a bar made thicker (`barSize`) keeps its widgets this size.
 pub fn scale(s: &Settings) -> f32 {
     // The bar's height minus 14 (lumbak's tile: the icon + 10), so a lower Windows 7 bar gets
     // smaller widgets, not ones spilling out of it.
-    s.icon_size + 2.0 * crate::bar::dock::vpad(s) - 14.0
+    crate::bar::dock::icon_thickness(s) - 14.0
 }
 
 /// Down a vertical bar a card's column of cells (stack.rs) stands this far in from the bar's sides
@@ -188,7 +189,7 @@ pub const COL_PAD: f32 = 4.0;
 
 /// Down a vertical bar (`position` left or right): how wide a card's column is, logical px.
 pub fn column(s: &Settings) -> Option<f32> {
-    s.position.vertical().then(|| s.icon_size + 2.0 * crate::bar::dock::vpad(s) - 2.0 * COL_PAD)
+    s.position.vertical().then(|| crate::bar::dock::thickness(s) - 2.0 * COL_PAD)
 }
 
 /// The text size of a card's main line (a clock's time, a percentage): follows the bar like the icon.
