@@ -32,15 +32,35 @@ impl Sink for TauriSink {
 
 /* ---------------- commands ---------------- */
 
+/// An app's own icon, 64 px, a PNG data URL (cached). Off the UI thread: Settings lists many.
 #[tauri::command]
-pub fn app_icon(app: String) -> Option<String> {
-    apps::app_icon(app)
+pub async fn app_icon(app: String) -> Option<String> {
+    spawn_blocking(move || apps::app_icon(app)).await.ok().flatten()
 }
 
 /// The bar's apps (pinned, then the rest of its order): (app key, name).
 #[tauri::command]
 pub async fn bar_apps() -> Vec<(String, String)> {
     spawn_blocking(applook::bar_apps).await.unwrap_or_default()
+}
+
+/// The apps with a window open now: (app key, name).
+#[tauri::command]
+pub async fn running_apps() -> Vec<(String, String)> {
+    spawn_blocking(applook::running_apps).await.unwrap_or_default()
+}
+
+/// Every app Start lists, keyed as on the bar: (app key, name).
+#[tauri::command]
+pub async fn start_apps() -> Vec<(String, String)> {
+    spawn_blocking(applook::start_apps).await.unwrap_or_default()
+}
+
+/// A program or shortcut picked in Windows' Open dialog over the Settings window: (app key, name).
+#[tauri::command]
+pub async fn pick_program(window: tauri::WebviewWindow, title: String, filter: String) -> Option<(String, String)> {
+    let owner = window.hwnd().map_or(0, |h| h.0 as isize);
+    spawn_blocking(move || applook::pick_program(owner, &title, &filter)).await.ok().flatten()
 }
 
 /// `app`'s icon as `look` draws it on the bar (the dock's own drawing), 64 px, a PNG data URL.

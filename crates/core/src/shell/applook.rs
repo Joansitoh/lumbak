@@ -22,25 +22,77 @@ pub fn icon_url(app: &str, look: &AppLook, px: i32, accent: &str) -> Option<Stri
     super::apps::png_url(w, h, &p)
 }
 
-/// The bar's apps, for Settings to pick one: pinned, then the rest of its saved order (app key,
-/// name). Named as Start lists them, else as pinned, else by their file. Slow-ish (`all_apps`).
-pub fn bar_apps() -> Vec<(String, String)> {
-    let st = crate::settings::load_state();
-    let listed = super::apps::all_apps();
+/* ---- The apps Settings offers to style: (app key as the bar keys it, name). Slow-ish (the Apps
+folder, the window list): call off the UI thread. ---- */
+
+/// Every app Start lists, keyed as on the bar (`apps::dock_key`), A–Z.
+pub fn start_apps() -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (name, k) in super::apps::all_apps() {
+        let k = super::apps::dock_key(&k);
+        if !out.iter().any(|(a, _)| a.eq_ignore_ascii_case(&k)) {
+            out.push((k, name));
+        }
+    }
+    out
+}
+
+/// Each key once, named as Start lists it, else by `fallback`, else by its file.
+fn named(keys: impl Iterator<Item = (String, Option<String>)>) -> Vec<(String, String)> {
+    let listed = start_apps();
     let file = |k: &str| {
         let f = k.rsplit(['\\', '/']).next().unwrap_or(k);
         f.rsplit_once('.').filter(|(_, e)| e.len() <= 4).map_or(f, |(s, _)| s).to_string()
     };
     let mut out: Vec<(String, String)> = Vec::new();
-    let keys = st.pins.iter().map(|p| (&p.app, Some(&p.name))).chain(st.layout.iter().chain(st.layouts.values().flatten()).map(|k| (k, None)));
-    for (k, pin) in keys {
-        if out.iter().any(|(a, _)| a.eq_ignore_ascii_case(k)) {
+    for (k, fallback) in keys {
+        if out.iter().any(|(a, _)| a.eq_ignore_ascii_case(&k)) {
             continue;
         }
-        let name = listed.iter().find(|(_, key)| key.eq_ignore_ascii_case(k)).map(|(n, _)| n.clone()).or_else(|| pin.cloned()).unwrap_or_else(|| file(k));
-        out.push((k.clone(), name));
+        let name = listed.iter().find(|(key, _)| key.eq_ignore_ascii_case(&k)).map(|(_, n)| n.clone()).or(fallback).unwrap_or_else(|| file(&k));
+        out.push((k, name));
     }
     out
+}
+
+/// The bar's apps: pinned, then the rest of its saved order.
+pub fn bar_apps() -> Vec<(String, String)> {
+    let st = crate::settings::load_state();
+    let pins = st.pins.iter().map(|p| (p.app.clone(), Some(p.name.clone())));
+    named(pins.chain(st.layout.iter().chain(st.layouts.values().flatten()).map(|k| (k.clone(), None))))
+}
+
+/// The apps with a window open now, front-most first.
+pub fn running_apps() -> Vec<(String, String)> {
+    named(super::apps::list_windows_with(super::apps::app_key).windows.into_iter().map(|w| (w.app, None)))
+}
+
+/// A program or shortcut the user picks in Windows' Open dialog (over `owner`, the Settings
+/// window), as pinning it would key it (`apps::pin_target`: a profile's shortcut is that profile).
+/// None when cancelled. `filter`: the file type's name in the user's language. Blocks.
+pub fn pick_program(owner: isize, title: &str, filter: &str) -> Option<(String, String)> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{FOS_FILEMUSTEXIST, FOS_NODEREFERENCELINKS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
+    use windows::core::{HSTRING, PCWSTR};
+    let path = unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let (name, spec) = (HSTRING::from(filter), HSTRING::from("*.exe;*.lnk"));
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(spec.as_ptr()) }]).ok()?;
+        d.SetTitle(&HSTRING::from(title)).ok()?;
+        // The shortcut itself, not what it points to: a profile's carries that profile.
+        d.SetOptions(d.GetOptions().ok()? | FOS_NODEREFERENCELINKS | FOS_FILEMUSTEXIST).ok()?;
+        d.Show(Some(HWND(owner as _))).ok()?; // an error when cancelled
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s?
+    };
+    let (key, name) = super::apps::pin_target(&path)?;
+    // Named as Start lists it, when it does (a shortcut's own name otherwise).
+    Some(named(std::iter::once((key, Some(name)))).remove(0))
 }
 
 /// A `data:image/png;base64,…` URL's pixels.

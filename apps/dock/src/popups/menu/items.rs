@@ -366,7 +366,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     } else {
         row(t("Pin to Start", "Fijar en Inicio"), icon::PIN, Cmd::StartPin(app.into(), name.into(), true))
     });
-    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("dock", Some(app.into()))));
+    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("icons", Some(app.into()))));
     if n > 1 {
         m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
     }
@@ -408,11 +408,7 @@ fn resize_row(es: bool, key: &str, sizes: &std::collections::BTreeMap<String, St
 pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps) -> Vec<Item> {
     let t = tr(es);
     let path = lumbak_core::shell::startdata::app_path(key);
-    // The dock keys an app as its windows are (apps::app_key): one listed by its own id (Edge's
-    // `MSEdge`, Discord's, packaged apps) by that id, which its windows carry; a program listed by
-    // its file (`{known folder}\x.exe`) by that file, its windows' exe.
-    let by_file = key.strip_prefix(r"shell:AppsFolder\").is_some_and(|k| k.starts_with('{'));
-    let dock_key = path.clone().filter(|_| by_file).map_or_else(|| key.to_string(), |p| lumbak_core::shell::apps::canonical_app(&p));
+    let dock_key = lumbak_core::shell::apps::dock_key(key);
     let mut m = vec![Item::Header { title: name.into(), sub: String::new(), img, icon: "", logo: false }, Item::Sep, row(t("Open", "Abrir"), icon::OPEN, Cmd::Launch(key.into()))];
     if let Some(p) = &path {
         m.push(row(t("Run as administrator", "Ejecutar como administrador"), icon::SHIELD, Cmd::Admin(p.clone())));

@@ -77,9 +77,10 @@ const SD_W: f32 = 15.0;
 const SD_W10: f32 = 12.0;
 const SD_W81: f32 = 12.0;
 
-/// Width of the "show desktop" strip for these settings (0: none).
+/// Width of the "show desktop" strip for these settings (0: none). A "show desktop" widget is the
+/// one then, wherever the user put it: never both.
 fn sd_width(s: &Settings) -> f32 {
-    if !s.show_desktop {
+    if !s.show_desktop || s.widgets.iter().any(|w| w.kind == "desktop") {
         0.0
     } else if s.indicator == "flat" {
         SD_W81
@@ -1317,6 +1318,10 @@ mod tests {
         assert_eq!(sd_width(&s), SD_W10);
         s.indicator = "button".into();
         assert_eq!(sd_width(&s), SD_W);
+        // A "show desktop" widget, however it was added, replaces the strip.
+        s.widgets.push(lumbak_core::settings::WidgetInstance { id: "d".into(), kind: "desktop".into(), place: lumbak_core::settings::Place::Bubble, group: None, opts: Default::default() });
+        assert_eq!(sd_width(&s), 0.0);
+        s.widgets.clear();
         s.show_desktop = false;
         assert_eq!(sd_width(&s), 0.0);
     }

@@ -588,6 +588,14 @@ pub fn all_apps() -> Vec<(String, String)> {
     enum_apps(false).into_iter().map(|(n, k, _)| (n, k)).collect()
 }
 
+/// A Start entry's key (`shell:AppsFolder\<parsing name>`) as the bar keys that app (`app_key`):
+/// one listed by its own id (Edge's `MSEdge`, Discord's, packaged apps) is that id, which its
+/// windows carry; a program listed by its file (`{known folder}\x.exe`) is that file, its windows' exe.
+pub fn dock_key(start_key: &str) -> String {
+    let by_file = start_key.strip_prefix(r"shell:AppsFolder\").is_some_and(|k| k.starts_with('{'));
+    by_file.then(|| super::startdata::app_path(start_key)).flatten().map_or_else(|| start_key.to_string(), |p| canonical_app(&p))
+}
+
 /// `all_apps` with each entry's shortcut target too ("" when it has none: Store apps), which
 /// Start's search finds an app by (its program file's name: "code" for Visual Studio Code).
 pub fn all_apps_targets() -> Vec<(String, String, String)> {

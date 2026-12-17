@@ -10,8 +10,8 @@
 <script lang="ts">
   // One app's name and icon on the bar, as a view of its own like a tray icon's editor: the user's
   // own name, image and effects (settings `appLooks.<app key>`, the dock's apps/mod.rs `look_of`).
-  // A look that changes nothing is removed, so the list on the Dock page holds only real changes.
-  // Opened from the Dock page, and from an app's menu on the bar ("Customize icon and name…").
+  // A look that changes nothing is removed, so the App icons page lists only real changes.
+  // Opened from the App icons page (Icons.svelte), and from an app's menu on the bar ("Customize icon and name…").
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { Button, ColorPicker, Group, Row, Segmented, Slider, Switch, TextField } from "$lib/components";
