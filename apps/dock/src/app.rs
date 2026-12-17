@@ -19,7 +19,7 @@ use crate::popups::{banners, charms, menu, notify, osd, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
-use lumbak_core::shell::{apps, flyouts, taskbar};
+use lumbak_core::shell::{apps, debloat, flyouts, taskbar};
 use lumbak_core::sources::wallpaper;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -110,6 +110,7 @@ impl App {
         }
         if app.args.shell {
             banners::give_back(); // after a crash or a kill: Windows' come back unless taken again now
+            debloat::set(debloat::opts(&app.settings)); // Windows' own Start, search... lightened
             app.banners.set(&app.settings);
             banners::set_sound(&app.settings);
         }
@@ -195,6 +196,7 @@ impl App {
                 }
                 if self.args.shell {
                     self.banners.set(&self.settings);
+                    debloat::set(debloat::opts(&self.settings));
                     banners::set_sound(&self.settings);
                 }
                 crate::keyhook::set(self.settings.start_menu != "windows");

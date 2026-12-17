@@ -1,0 +1,37 @@
+[
+  {
+    "id": "2026-12-17",
+    "items": [
+      {
+        "icon": "debloat",
+        "go": "debloat",
+        "es": ["Windows más ligero con Debloat", "Mientras lumbak está abierto, el Inicio, la búsqueda, los widgets y Copilot de Windows pasan a modo de eficiencia. La página te dice cuánta memoria te ahorras."],
+        "en": ["A lighter Windows with Debloat", "While lumbak runs, Windows' own Start, Search, Widgets and Copilot go into efficiency mode. The page tells you how much memory it saves."]
+      },
+      {
+        "icon": "search",
+        "go": "start",
+        "es": ["El Inicio lo encuentra todo", "Además de apps, encuentra páginas de Configuración, archivos, carpetas y programas sueltos, en milisegundos."],
+        "en": ["Start finds everything", "Besides apps, it finds Settings pages, files, folders and loose programs, in milliseconds."]
+      },
+      {
+        "icon": "eye",
+        "go": "start",
+        "es": ["Busca dentro de los archivos", "Escribe > y el texto: encuentra los archivos que lo contienen, PDF y Office incluidos."],
+        "en": ["Search inside files", "Type > and the text: it finds the files that contain it, PDFs and Office files included."]
+      },
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Agregadas recientemente", "Las apps que instalas se destacan en el Inicio durante una semana, como en Windows."],
+        "en": ["Recently added", "Apps you install stand out in Start for a week, as in Windows."]
+      },
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Iconos y nombres a tu gusto", "Cambia el icono o el nombre de cualquier app de la barra: clic derecho en ella > Personalizar icono y nombre…"],
+        "en": ["Your own icons and names", "Change any app's icon or name on the bar: right-click it > Customize icon and name…"]
+      }
+    ]
+  }
+]

@@ -22,7 +22,10 @@ use windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow;
 /// opens Settings too.
 fn parse_args(args: impl IntoIterator<Item = String>) -> Option<(String, Option<String>)> {
     let mut it = args.into_iter().skip_while(|a| a != "--settings").skip(1).filter(|a| !a.starts_with("--"));
-    Some((it.next()?, it.next()))
+    // A `lumbak:news` link (a notification from the dock: intro.rs) is page "news".
+    let page = it.next()?;
+    let page = page.strip_prefix("lumbak:").map_or(page.as_str(), |p| p.trim_matches('/')).to_string();
+    Some((page, it.next()))
 }
 
 /// The quick widget editor the dock asks for: `--quick <id> <x> <y> <w> <h>` (screen px, where the
@@ -209,7 +212,7 @@ pub fn run() {
             return;
         }
     }
-    *GO.lock().unwrap() = if updated { Some(("general".into(), None)) } else { parse_args(std::env::args()) };
+    *GO.lock().unwrap() = if updated { Some(("news".into(), None)) } else { parse_args(std::env::args()) };
     tauri::Builder::default()
         // A second `--settings`: it exits right away and we get its args.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
@@ -266,6 +269,7 @@ pub fn run() {
             adapter::start_apps,
             adapter::pick_program,
             adapter::pick_folder,
+            adapter::debloat_usage,
             adapter::app_look,
             adapter::ai_usage,
             adapter::agenda_test,
@@ -329,6 +333,7 @@ mod tests {
         assert_eq!(args("x --settings dock"), Some(("dock".into(), None)));
         assert_eq!(args("x --autostart --settings widgets w1"), Some(("widgets".into(), Some("w1".into()))));
         assert_eq!(args("x --settings --foo look"), Some(("look".into(), None)));
+        assert_eq!(args("x --settings lumbak:news/"), Some(("news".into(), None))); // a notification's link
     }
 
     #[test]

@@ -299,6 +299,19 @@ pub struct Settings {
     pub search_content: bool,
     pub search_prefix: String,
     pub search_content_mb: u32,
+    /// Debloat (shell/debloat.rs), while lumbak runs: Windows' Start (when lumbak's replaces it),
+    /// search, widgets and Copilot in efficiency mode; Bing out of Windows' search.
+    pub debloat_start: bool,
+    pub debloat_search: bool,
+    pub debloat_widgets: bool,
+    pub debloat_copilot: bool,
+    pub debloat_bing: bool,
+    /// The welcome was shown (Settings' Welcome.svelte). A settings file from before it: yes.
+    pub onboarded: bool,
+    /// The newest news (apps/settings/src/lib/news.json) told of, and Debloat's savings told once
+    /// (dock: intro.rs).
+    pub news_seen: String,
+    pub savings_told: bool,
     /// Tray icons + clock in their own bubble.
     pub split_tray: bool,
     /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
@@ -418,6 +431,14 @@ impl Default for Settings {
             search_content: true,
             search_prefix: ">".into(),
             search_content_mb: 10,
+            debloat_start: true,
+            debloat_search: true,
+            debloat_widgets: true,
+            debloat_copilot: true,
+            debloat_bing: false,
+            onboarded: false,
+            news_seen: String::new(),
+            savings_told: false,
             split_tray: false,
             floating: true,
             start_icon: "grid".into(),
@@ -516,6 +537,8 @@ pub fn parse(text: Option<&str>) -> Settings {
     let Some(Value::Object(mut saved)) = saved else {
         return Settings { widgets: vec![tray_clock()], ..Default::default() };
     };
+    // Installed before the welcome existed: not shown it.
+    saved.entry("onboarded").or_insert(Value::Bool(true));
     // Bad or unknown widgets are dropped one by one, not the whole list.
     let mut dropped = Vec::new();
     if let Some(Value::Array(ws)) = saved.get_mut("widgets") {
@@ -920,6 +943,8 @@ mod tests {
         assert!(fresh.magnify && fresh.start_separator && fresh.start_icon == "grid" && fresh.start_menu == "windows");
         assert_eq!((fresh.monitors.as_str(), fresh.align.as_str()), ("all", "center"));
         assert_eq!(parse(Some(r#"{"schema":1,"align":"left"}"#)).align, "left");
+        // The welcome: a fresh install only, not one from before it.
+        assert!(!fresh.onboarded && parse(Some("{}")).onboarded && !parse(Some(r#"{"onboarded":false}"#)).onboarded);
         assert!(fresh.floating && parse(Some(r#"{"schema":1}"#)).floating && !parse(Some(r#"{"schema":1,"floating":false}"#)).floating);
         // A corrupt file (half written, not an object) is a fresh install, never a panic.
         for bad in [r#"{"iconSize": 4"#, "[1,2]", "null", "", "\u{feff}garbage"] {

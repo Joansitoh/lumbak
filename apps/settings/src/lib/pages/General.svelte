@@ -4,7 +4,7 @@
   import { t } from "$lib/i18n.svelte";
   import { flushSettings, parseSettings } from "$lib/settings";
   import { Button, Group, Row, Segmented, Switch } from "$lib/components";
-  import { cfg, checkUpdates, inst, installLook, runInstall, upd } from "./state.svelte";
+  import { cfg, checkUpdates, inst, installLook, runInstall, sheet, upd } from "./state.svelte";
   import Backup from "./Backup.svelte";
 
   // Read from the registry, not the config: the real state of the Run value (and Windows' Startup
@@ -91,6 +91,12 @@
       />
       <Button disabled={upd.checking} onclick={checkUpdates}>{t("app.general.checkBtn")}</Button>
     </div>
+  </Row>
+  <Row label={t("app.general.news")} hint={t("app.general.news.hint")}>
+    <Button onclick={() => (sheet.open = "news")}>{t("app.general.see")}</Button>
+  </Row>
+  <Row label={t("app.general.welcome")} hint={t("app.general.welcome.hint")}>
+    <Button onclick={() => (sheet.open = "welcome")}>{t("app.general.welcome.again")}</Button>
   </Row>
 </Group>
 

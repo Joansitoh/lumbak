@@ -18,8 +18,11 @@
   import UpdateCard from "$lib/pages/UpdateCard.svelte";
   import Icon from "$lib/pages/Icon.svelte";
   import Widgets from "$lib/pages/Widgets.svelte";
+  import Debloat from "$lib/pages/Debloat.svelte";
+  import Welcome from "$lib/pages/Welcome.svelte";
+  import News from "$lib/pages/News.svelte";
   import { WIDGET_TYPES } from "$lib/widgets";
-  import { cfg, focus, ms, nav, navigate, onAccent } from "$lib/pages/state.svelte";
+  import { cfg, focus, ms, nav, navigate, onAccent, sheet } from "$lib/pages/state.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
@@ -32,6 +35,7 @@
     { id: "tray", Page: Tray, preview: true },
     { id: "notify", Page: Notify, preview: false },
     { id: "widgets", Page: Widgets, preview: false },
+    { id: "debloat", Page: Debloat, preview: false },
     { id: "general", Page: General, preview: false },
   ] as const;
 
@@ -63,6 +67,7 @@
   $effect(() => setLang(cfg.lang));
   // Opened from a dock menu ("Configure widget…" etc.): jump to that section / widget.
   function goTo([section, widget]: [string, string | null]) {
+    if (section === "welcome" || section === "news") return void (sheet.open = section);
     const i = SECTIONS.findIndex((s) => s.id === section);
     if (i >= 0) go(i);
     if (section === "tray") focus.tray = widget;
@@ -109,7 +114,8 @@
     tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10 #tray.osd tray.osdVolume tray.osdMic tray.osdToggles",
     notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions #charms.title charms.show charms.search charms.start charms.devices charms.settings",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.beforeStart widgets.sec.dock widgets.sec.tray",
-    general: "#- general.language general.autostart general.updates #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
+    debloat: "debloat.saved #debloat.eco debloat.start debloat.search debloat.widgets debloat.copilot #debloat.windowsSearch debloat.bing",
+    general: "#- general.language general.autostart general.updates general.news general.welcome #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
   };
   type Hit = { i: number; label: string; hint: string; group: string; page: string; n: number };
   const tr = (k: string) => (t(`app.${k}`) === `app.${k}` ? "" : t(`app.${k}`));
@@ -259,6 +265,11 @@
     {/key}
     {/if}
   </main>
+  {#if sheet.open === "welcome"}
+    <Welcome onclose={() => (sheet.open = null)} go={(p) => ((sheet.open = null), goTo([p, null]))} />
+  {:else if sheet.open === "news"}
+    <News onclose={() => (sheet.open = null)} go={(p) => ((sheet.open = null), goTo([p, null]))} />
+  {/if}
 </div>
 
 <style>

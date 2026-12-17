@@ -70,6 +70,12 @@ pub async fn pick_folder(window: tauri::WebviewWindow, title: String) -> Option<
     spawn_blocking(move || applook::pick_folder(owner, &title)).await.ok().flatten()
 }
 
+/// What Debloat saves now, per switch (Start, search, widgets, Copilot): its page shows it live.
+#[tauri::command]
+pub async fn debloat_usage() -> [lumbak_core::shell::debloat::Use; 4] {
+    spawn_blocking(lumbak_core::shell::debloat::usage).await.unwrap_or_default()
+}
+
 /// `app`'s icon as `look` draws it on the bar (the dock's own drawing), 64 px, a PNG data URL.
 #[tauri::command]
 pub async fn app_look(app: String, look: AppLook, accent: String) -> Option<String> {

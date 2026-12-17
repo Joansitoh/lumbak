@@ -1,0 +1,107 @@
+//! What lumbak tells the user once, each in its time (shell mode, off the UI thread):
+//! - A fresh install: Settings opens on its welcome (Welcome.svelte marks it shown). The news of
+//!   this version count as told: a new user gets the welcome, not a changelog.
+//! - News (apps/settings/src/lib/news.json) newer than the last told: a notification from lumbak,
+//!   "See what's new", a few seconds in.
+//! - Debloat's savings, once, a few minutes in (their memory out of RAM by then): what lumbak frees,
+//!   or could free with its switches on. Not told while too small to matter: asked again next start.
+//!
+//! The notifications open Settings through `lumbak:<page>`, registered here for this user (HKCU;
+//! the uninstaller deletes it), so they work whoever draws banners (Windows or lumbak).
+
+use crate::lang::{is_es, tr};
+use lumbak_core::settings;
+use lumbak_core::shell::debloat;
+use lumbak_core::sources::notifications;
+use std::time::Duration;
+
+const NEWS: &str = include_str!("../../settings/src/lib/news.json");
+
+/// The newest release's id and its items' titles.
+fn newest(es: bool) -> Option<(String, Vec<String>)> {
+    let v: serde_json::Value = serde_json::from_str(NEWS).ok()?;
+    let r = v.get(0)?;
+    let titles = r["items"].as_array()?.iter().filter_map(|i| i[if es { "es" } else { "en" }][0].as_str().map(String::from)).collect();
+    Some((r["id"].as_str()?.to_string(), titles))
+}
+
+pub fn start() {
+    std::thread::spawn(|| {
+        register();
+        let s = settings::get();
+        let es = is_es(&s.lang);
+        let t = tr(es);
+        let (latest, titles) = newest(es).unwrap_or_default();
+        if !s.onboarded {
+            std::thread::sleep(Duration::from_secs(2)); // the bar first
+            _ = settings::update(|s| s.news_seen = latest.clone());
+            crate::settings_proc::open_settings(Some("welcome"));
+            return; // the savings: on a later start, not over the welcome
+        }
+        if s.news_seen != latest && !latest.is_empty() {
+            std::thread::sleep(Duration::from_secs(6));
+            let body = titles.iter().take(3).cloned().collect::<Vec<_>>().join(" · ");
+            // Not if Settings showed them meanwhile (it opens on them after updating from it).
+            if settings::get().news_seen != latest
+                && notifications::post(t("lumbak has been updated", "lumbak se ha actualizado"), &body, Some((t("See what's new", "Ver novedades"), "lumbak:news"))).is_ok() {
+                _ = settings::update(|s| s.news_seen = latest.clone());
+            }
+        }
+        if !s.savings_told {
+            std::thread::sleep(Duration::from_secs(180));
+            savings(es);
+        }
+    });
+}
+
+fn savings(es: bool) {
+    let t = tr(es);
+    let s = settings::get();
+    let o = debloat::opts(&s);
+    // Windows' Start counts only while lumbak's replaces it (its switch is hidden otherwise).
+    let (on, shown) = ([o.start, o.search, o.widgets, o.copilot], [s.start_menu != "windows", true, true, true]);
+    let u = debloat::usage();
+    let saved: u32 = (0..4).filter(|&i| on[i]).map(|i| u[i].saved).sum();
+    let could: u32 = (0..4).filter(|&i| shown[i] && !on[i]).map(|i| u[i].could).sum();
+    let (title, body) = if saved >= 20 {
+        (
+            if es { format!("lumbak libera {saved} MB de Windows") } else { format!("lumbak frees {saved} MB of Windows") },
+            t("Windows' own Start, search and widgets rest in efficiency mode while lumbak runs.", "El Inicio, la búsqueda y los widgets de Windows descansan en modo de eficiencia mientras lumbak está abierto."),
+        )
+    } else if could >= 20 {
+        (
+            if es { format!("Podrías liberar {could} MB de Windows") } else { format!("You could free {could} MB of Windows") },
+            t("Debloat rests Windows' own Start, search and widgets while lumbak runs.", "Debloat deja descansar el Inicio, la búsqueda y los widgets de Windows mientras lumbak está abierto."),
+        )
+    } else {
+        return;
+    };
+    if notifications::post(&title, body, Some((t("See", "Ver"), "lumbak:debloat"))).is_ok() {
+        _ = settings::update(|s| s.savings_told = true);
+    }
+}
+
+/// `lumbak:<page>` opens Settings on that page (`--settings lumbak:<page>`; Settings drops the
+/// scheme). Written on every start: it follows the install's folder.
+fn register() {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
+    use windows::core::HSTRING;
+    let Some(exe) = crate::settings_proc::settings_exe() else { return };
+    let set = |key: &str, name: Option<&str>, v: &str| {
+        let w: Vec<u16> = v.encode_utf16().chain([0]).collect();
+        let name = name.map(HSTRING::from);
+        unsafe { _ = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), name.as_ref().unwrap_or(&HSTRING::new()), REG_SZ.0, Some(w.as_ptr().cast()), (w.len() * 2) as u32) };
+    };
+    set(r"Software\Classes\lumbak", None, "URL:lumbak");
+    set(r"Software\Classes\lumbak", Some("URL Protocol"), "");
+    set(r"Software\Classes\lumbak\shell\open\command", None, &format!("\"{}\" --settings \"%1\"", exe.display()));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn news_parse() {
+        let (id, titles) = super::newest(true).expect("news.json reads");
+        assert!(!id.is_empty() && !titles.is_empty() && titles.len() <= 5, "3-5 items a release");
+    }
+}

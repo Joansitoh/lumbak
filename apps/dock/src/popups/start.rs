@@ -1206,7 +1206,7 @@ fn find_files(q: String, how: Search) {
         // Paths both sources found: once (the index's first).
         let merge = |a: &[(String, String)], b: &[crawl::Hit]| -> Vec<(String, String)> {
             let mut seen: HashSet<String> = a.iter().map(|x| x.0.to_lowercase()).collect();
-            a.iter().cloned().chain(b.iter().filter(|h| seen.insert(h.path.to_lowercase())).map(|h| (h.path.clone(), h.name.clone()))).collect()
+            a.iter().cloned().chain(b.iter().filter(|h| !finder::junk(&h.path) && seen.insert(h.path.to_lowercase())).map(|h| (h.path.clone(), h.name.clone()))).collect()
         };
         let trees = crawl::trees();
         match how.inside(&q) {

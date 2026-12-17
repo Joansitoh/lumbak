@@ -353,6 +353,7 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             if SHELL.load(Ordering::Relaxed) {
                 lumbak_core::shell::tray::stop();
                 lumbak_core::shell::taskbar::restore();
+                lumbak_core::shell::debloat::restore();
             }
         }
         m if m == lumbak_core::shell::taskbar::APPBAR_MSG => push(h, Msg::Appbar(wp.0 as u32)),

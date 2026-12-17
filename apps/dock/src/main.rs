@@ -20,6 +20,7 @@
 
 mod app; // the loop: docks, events, frames
 mod apps; // app icons: the list, its tiles
+mod intro; // told once: the welcome, what's new, Debloat's savings
 mod awake; // keep awake: the session's request to stay on
 mod keyhook; // the Win key alone opens lumbak's Start menu
 mod lang; // UI language of the dock's own strings
@@ -31,7 +32,7 @@ mod tray; // the notification area
 mod ui; // the .slint components
 mod widgets; // one module per widget type
 
-use lumbak_core::shell::{autostart, taskbar};
+use lumbak_core::shell::{autostart, debloat, taskbar};
 use std::sync::atomic::Ordering;
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Ole::OleInitialize;
@@ -49,6 +50,7 @@ fn main() {
     }
     if has("--restore-taskbar") {
         taskbar::restore();
+        debloat::restore(); // Windows' Start, search... as they were
         popups::banners::give_back(); // Windows' notification banners too
         lumbak_core::shell::tray::rebroadcast(); // apps that registered with a dead tray window re-register with Explorer's
         return;
@@ -78,6 +80,7 @@ fn main() {
         std::panic::set_hook(Box::new(move |info| {
             lumbak_core::shell::tray::stop();
             taskbar::restore();
+            debloat::restore(); // Windows' Start, search... as they were
             popups::banners::give_back();
             default_hook(info);
         }));
@@ -101,11 +104,15 @@ fn main() {
         quit_after: num("--quit-after"),
     });
     let icon = settings_proc::NotifyIcon::add(); // after App::new: in shell mode the tray is ours by then
+    if shell {
+        intro::start();
+    }
     app::run(app); // until WM_QUIT; drops the docks (and their appbars)
     drop(icon); // before the tray goes back to Explorer
     if shell {
         lumbak_core::shell::tray::stop();
         taskbar::restore();
+        debloat::restore(); // Windows' Start, search... as they were
         popups::banners::give_back();
     }
 }

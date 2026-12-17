@@ -61,6 +61,8 @@
   ${If} $UpdateMode <> 1
     Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
     Delete "$DESKTOP\${PRODUCTNAME}.lnk"
+    ; The `lumbak:` links its notifications open (apps/dock/src/intro.rs).
+    DeleteRegKey HKCU "Software\Classes\lumbak"
   ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1

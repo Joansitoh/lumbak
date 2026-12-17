@@ -360,11 +360,27 @@ const SOUND: PCWSTR = w!(r"AppEvents\Schemes\Apps\.Default\Notification.Default\
 /// Post a notification from lumbak (its Start shortcut's AppUserModelID, set by the installer), so
 /// whoever shows banners (Windows or lumbak) shows it: Settings' "Send a test notification".
 pub fn test(title: &str, body: &str) -> windows::core::Result<()> {
+    post(title, body, None)
+}
+
+/// The same, opening `link` (`lumbak:news`...) when it or its one button (`(label, link)`) is pressed.
+pub fn post(title: &str, body: &str, button: Option<(&str, &str)>) -> windows::core::Result<()> {
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
-    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let (launch, actions) = match button {
+        Some((label, link)) => (
+            format!(r#" launch="{}" activationType="protocol""#, esc(link)),
+            format!(r#"<actions><action content="{}" arguments="{}" activationType="protocol"/></actions>"#, esc(label), esc(link)),
+        ),
+        None => Default::default(),
+    };
     let xml = XmlDocument::new()?;
-    xml.LoadXml(&HSTRING::from(format!(r#"<toast><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#, esc(title), esc(body))))?;
+    xml.LoadXml(&HSTRING::from(format!(
+        r#"<toast{launch}><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>"#,
+        esc(title),
+        esc(body)
+    )))?;
     ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from("xyz.lumbak.app"))?.Show(&ToastNotification::CreateToastNotification(&xml)?)
 }
 

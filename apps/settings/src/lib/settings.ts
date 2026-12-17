@@ -73,6 +73,18 @@ export type Settings = {
   searchContent: boolean;
   searchPrefix: string;
   searchContentMb: number;
+  /** Debloat, while lumbak runs: Windows' Start (when lumbak's replaces it), search, widgets and
+   *  Copilot in efficiency mode; Bing out of Windows' search (put back when lumbak quits). */
+  debloatStart: boolean;
+  debloatSearch: boolean;
+  debloatWidgets: boolean;
+  debloatCopilot: boolean;
+  debloatBing: boolean;
+  /** The welcome was shown (Welcome.svelte); a settings file from before it: true. */
+  onboarded: boolean;
+  /** The newest news (news.json) told of; Debloat's savings told once (the dock: intro.rs). */
+  newsSeen: string;
+  savingsTold: boolean;
   splitTray: boolean; // tray icons + clock in their own bubble
   startIcon: StartIcon;
   /** data: URL of the user's own Start image (startIcon "custom"). */
@@ -246,6 +258,14 @@ export const DEFAULTS: Settings = {
   searchContent: true,
   searchPrefix: ">",
   searchContentMb: 10,
+  debloatStart: true,
+  debloatSearch: true,
+  debloatWidgets: true,
+  debloatCopilot: true,
+  debloatBing: false,
+  onboarded: false,
+  newsSeen: "",
+  savingsTold: false,
   splitTray: false,
   startIcon: "grid",
   startImage: "",
@@ -287,6 +307,7 @@ export const DEFAULTS: Settings = {
 export function parseSettings(saved: Settings | null): Settings {
   if (!saved) return { ...DEFAULTS, glass: { ...DEFAULTS.glass }, widgets: [trayClock()] };
   const s = { ...DEFAULTS, ...saved };
+  if (saved.onboarded === undefined) s.onboarded = true; // installed before the welcome existed
   if (Array.isArray(s.widgets)) dropRetired(s);
   if (Array.isArray(s.widgets) && !((saved.schema ?? 0) >= 2)) takeOutWidgets(s, saved);
   if (Array.isArray(s.widgets)) onePerIcon(s);

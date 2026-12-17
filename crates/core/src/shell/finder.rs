@@ -131,10 +131,26 @@ fn rows(sql: Option<String>) -> Vec<(String, String)> {
         .filter_map(|mut r| {
             let name = r.pop()?;
             let path = r.pop()?.strip_prefix("file:")?.replace('/', "\\");
-            let junk = path.split('\\').any(|p| p.eq_ignore_ascii_case("node_modules") || p.eq_ignore_ascii_case(".git"));
-            (!junk).then_some((path, name))
+            (!junk(&path)).then_some((path, name))
         })
         .collect()
+}
+
+/// Not worth a place in Start's results: libraries and build leftovers (an app's cached .dll,
+/// .pdb, .obj...), and what's under node_modules, .git, __pycache__ or a build's deps.
+pub fn junk(path: &str) -> bool {
+    const EXT: [&str; 13] = ["dll", "pdb", "obj", "o", "rlib", "rmeta", "ilk", "exp", "pyc", "class", "mui", "sys", "tmp"];
+    let mut parts = path.split('\\');
+    let file = parts.next_back().unwrap_or("");
+    if file.rsplit_once('.').is_some_and(|(_, e)| EXT.iter().any(|x| e.eq_ignore_ascii_case(x))) {
+        return true;
+    }
+    let mut target = false; // a build's output folder: its deps are intermediates
+    parts.any(|p| {
+        let is = |s: &str| p.eq_ignore_ascii_case(s);
+        target |= is("target");
+        is("node_modules") || is(".git") || is("__pycache__") || (target && (is("deps") || is("incremental") || is(".fingerprint") || is("build")))
+    })
 }
 
 /// The rows of `sql`, each its first `cols` columns as strings; a row with a null one is skipped.
@@ -215,6 +231,16 @@ unsafe fn query(sql: &str, cols: usize) -> windows::core::Result<Vec<Vec<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn junk_left_out() {
+        assert!(junk(r"C:\Users\a\Downloads\Clancy-1.9.5\cache\images\clancy-image-b99f.dll"));
+        assert!(junk(r"C:\src\x\target\debug\deps\clancy-1a2b.exe"));
+        assert!(junk(r"C:\src\x\node_modules\a\README.md"));
+        assert!(!junk(r"C:\src\x\target\release\clancy.exe"));
+        assert!(!junk(r"C:\Users\a\Downloads\Clancy-1.9.5\Clancy Launcher.exe"));
+        assert!(!junk(r"C:\Users\a\build\notes.txt"));
+    }
 
     #[test]
     fn query_is_safe_and_word_prefixed() {

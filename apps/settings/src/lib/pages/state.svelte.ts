@@ -15,6 +15,10 @@ export const cfg = $state(parseSettings(null));
  *  the app whose icon and name to edit on the Dock page ("Customize icon and name…": its app key). */
 export const focus = $state<{ widget: string | null; tray: string | null; app: string | null }>({ widget: null, tray: null, app: null });
 
+/** A sheet over the whole window: the first-time welcome or the news (`--settings welcome|news`,
+ *  the dock's notifications: apps/dock/src/intro.rs; General reopens them). */
+export const sheet = $state<{ open: "welcome" | "news" | null }>({ open: null });
+
 /** Back and forward as in any Windows app (the mouse's side buttons, Alt+← / Alt+→): each page,
  *  and each view opened in one, is a history entry (SvelteKit's shallow routing). `page`: an
  *  index into the settings route's SECTIONS; `view`: "gallery", "widget:<id>", "tray:<key>" or "app:<app key>". */

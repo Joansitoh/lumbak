@@ -66,7 +66,7 @@ pub fn open_quick(id: &str, r: RECT) -> bool {
     Command::new(exe).arg("--quick").arg(id).args(at).spawn().is_ok()
 }
 
-fn settings_exe() -> Option<PathBuf> {
+pub fn settings_exe() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     let dir = me.parent()?;
     let mut tries = vec![dir.join(EXE)];
