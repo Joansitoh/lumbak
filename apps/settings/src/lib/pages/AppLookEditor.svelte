@@ -1,10 +1,32 @@
 <script lang="ts" module>
   import { invoke } from "@tauri-apps/api/core";
   import { LOOK_DEFAULT, type AppLook } from "$lib/settings";
+  import { cfg } from "./state.svelte";
 
   /** `app`'s icon as the dock draws it with `look` (crates/core/src/shell/applook.rs, the same
    *  drawing), a PNG data URL; null when there's nothing to draw from. */
   export const lookIcon = (app: string, look: AppLook, accent: string) => invoke<string | null>("app_look", { app, look: { ...LOOK_DEFAULT, ...look }, accent }).catch(() => null);
+
+  /** A look that changes nothing is no look: the App icons page lists only real changes. */
+  const same = (a: AppLook, b: AppLook) => (Object.keys(LOOK_DEFAULT) as (keyof AppLook)[]).every((k) => a[k] === b[k]);
+  export function putLook(app: string, next: AppLook) {
+    const { [app]: _, ...rest } = cfg.appLooks;
+    // Changed in place: an app keeps its place in the list (a new one goes last).
+    cfg.appLooks = same(next, LOOK_DEFAULT) ? rest : { ...cfg.appLooks, [app]: next };
+  }
+
+  // "Copy format" / "Paste format", as Office's: an icon's effects and size (not its name or
+  // image) onto other apps' icons. For this session.
+  const FORMAT = ["tint", "tintStrength", "tintColorsOnly", "plate", "outline", "outlineWidth", "glow", "glowSize", "shadow", "scale"] as const;
+  export const clip = $state<{ from: string; look: Partial<AppLook> | null }>({ from: "", look: null });
+  export function copyFormat(app: string) {
+    const l = { ...LOOK_DEFAULT, ...cfg.appLooks[app] };
+    clip.from = app;
+    clip.look = Object.fromEntries(FORMAT.map((k) => [k, l[k]]));
+  }
+  export function pasteFormat(app: string) {
+    if (clip.look) putLook(app, { ...LOOK_DEFAULT, ...cfg.appLooks[app], ...clip.look });
+  }
 </script>
 
 <script lang="ts">
@@ -18,17 +40,12 @@
   import { t } from "$lib/i18n.svelte";
   import { imageToIcon } from "$lib/start-icons";
   import Icon from "./Icon.svelte";
-  import { cfg, ms } from "./state.svelte";
+  import { ms } from "./state.svelte";
 
   let { app, name, onback }: { app: string; name: string; onback: () => void } = $props();
 
   const look = $derived<AppLook>({ ...LOOK_DEFAULT, ...(cfg.appLooks[app] ?? {}) });
-  const same = (a: AppLook, b: AppLook) => (Object.keys(LOOK_DEFAULT) as (keyof AppLook)[]).every((k) => a[k] === b[k]);
-  function set(patch: Partial<AppLook>) {
-    const next = { ...look, ...patch };
-    const { [app]: _, ...rest } = cfg.appLooks;
-    cfg.appLooks = same(next, LOOK_DEFAULT) ? rest : { ...rest, [app]: next };
-  }
+  const set = (patch: Partial<AppLook>) => putLook(app, { ...look, ...patch });
   const reset = () => set({ ...LOOK_DEFAULT });
 
   // The preview, drawn again (debounced) as the options move.
@@ -107,6 +124,9 @@
       <Row label={t("app.apps.tintStrength")} hint={t("app.apps.tintStrength.hint")}>
         <Slider bind:value={() => look.tintStrength, (v) => set({ tintStrength: v })} min={0.1} max={1} step={0.05} format={pct} />
       </Row>
+      <Row label={t("app.apps.tintColorsOnly")} hint={t("app.apps.tintColorsOnly.hint")}>
+        <Switch bind:checked={() => look.tintColorsOnly, (v) => set({ tintColorsOnly: v })} />
+      </Row>
     {/if}
     <Row label={t("app.apps.plate")} hint={t("app.apps.plate.hint")}>{@render colour("plate")}</Row>
     <Row label={t("app.apps.outline")}>{@render colour("outline")}</Row>
@@ -126,9 +146,14 @@
     </Row>
   </Group>
 
-  {#if cfg.appLooks[app]}
-    <div class="foot"><Button variant="danger" onclick={reset}>{t("app.apps.reset")}</Button></div>
-  {/if}
+  <div class="foot">
+    {#if clip.look && clip.from !== app}<Button onclick={() => pasteFormat(app)}>{t("app.apps.pasteFormat")}</Button>{/if}
+    {#if cfg.appLooks[app]}
+      <!-- Copied, back to the list to paint it on other icons. -->
+      <Button onclick={() => (copyFormat(app), onback())}>{t("app.apps.copyFormat")}</Button>
+      <Button variant="danger" onclick={reset}>{t("app.apps.reset")}</Button>
+    {/if}
+  </div>
 </div>
 
 <input bind:this={picker} type="file" accept="image/*" hidden onchange={pick} />
@@ -184,6 +209,7 @@
   }
   .foot {
     display: flex;
+    gap: 8px;
     justify-content: flex-end;
     margin-top: 4px;
   }

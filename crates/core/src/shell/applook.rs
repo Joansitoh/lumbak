@@ -146,6 +146,37 @@ fn color(c: &str, accent: &str) -> Option<[f32; 4]> {
     }
 }
 
+/// Straight 0–1 RGB to hue (0–6), saturation, value.
+fn hsv([r, g, b]: [f32; 3]) -> (f32, f32, f32) {
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - min;
+    let h = if d <= 0.0 {
+        0.0
+    } else if max == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    (h, if max > 0.0 { d / max } else { 0.0 }, max)
+}
+
+fn rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
+    let c = v * s;
+    let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
+    let [r, g, b] = match h as u32 {
+        0 => [c, x, 0.0],
+        1 => [x, c, 0.0],
+        2 => [0.0, c, x],
+        3 => [0.0, x, c],
+        4 => [x, 0.0, c],
+        _ => [c, 0.0, x],
+    };
+    let m = v - c;
+    [r + m, g + m, b + m]
+}
+
 /// Premultiplied 0–1 RGBA, row by row.
 type Canvas = Vec<[f32; 4]>;
 
@@ -296,12 +327,22 @@ fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
     let mut ic = resize(bp, bw, bh, iw, ih);
     if let Some(t) = color(&look.tint, accent) {
         let k = look.tint_strength.clamp(0.1, 1.0); // the rest: its own colours
+        let (th, ts, tv) = hsv([t[0], t[1], t[2]]);
         for p in &mut ic {
             if p[3] > 0.0 {
-                let l = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / p[3];
-                let f = 0.65 + 0.35 * l; // even, a little of its shading left
+                let new = if look.tint_colors_only {
+                    // Its hue becomes the colour's, as much as the pixel has colour: white, black
+                    // and greys (no saturation) stay; a full colour takes the colour's saturation
+                    // and brightness too.
+                    let (_, s, v) = hsv([p[0] / p[3], p[1] / p[3], p[2] / p[3]]);
+                    rgb(th, ts * s, v * (1.0 - s + s * tv))
+                } else {
+                    let l = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / p[3];
+                    let f = 0.65 + 0.35 * l; // even, a little of its shading left
+                    [t[0] * f, t[1] * f, t[2] * f]
+                };
                 for c in 0..3 {
-                    p[c] += (t[c] * f * p[3] - p[c]) * k;
+                    p[c] += (new[c] * p[3] - p[c]) * k;
                 }
             }
         }
@@ -378,6 +419,18 @@ mod tests {
         // Half strength: half its own white, half the accent.
         let r = draw(&white(), &AppLook { tint_strength: 0.5, ..look }, 64, "#00ff00");
         assert_eq!(&r.2[((32 * 64 + 32) * 4) as usize..][..4], &[128, 255, 128, 255]);
+    }
+
+    #[test]
+    fn colours_only_keeps_white() {
+        // Left half white, right half yellow.
+        let px: Vec<u8> = (0..16).flat_map(|i| if i % 4 < 2 { [255, 255, 255, 255] } else { [255, 220, 0, 255] }).collect();
+        let look = AppLook { tint: "#00ff00".into(), tint_colors_only: true, ..AppLook::default() };
+        let r = draw(&(4, 4, px), &look, 64, "#000");
+        let at = |x: u32, y: u32| r.2[((y * 64 + x) * 4) as usize..][..4].to_vec();
+        assert_eq!(at(8, 32), [255, 255, 255, 255]); // white stays
+        assert_eq!(at(56, 32), [0, 255, 0, 255]); // yellow takes the colour
+        assert_eq!(rgb(hsv([0.2, 0.4, 0.6]).0, hsv([0.2, 0.4, 0.6]).1, hsv([0.2, 0.4, 0.6]).2).map(|c| (c * 100.0).round()), [20.0, 40.0, 60.0]);
     }
 
     #[test]

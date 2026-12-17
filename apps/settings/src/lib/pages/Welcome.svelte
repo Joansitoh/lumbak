@@ -83,7 +83,7 @@
             </button>
           </div>
           {#key whole}
-            <div class="scroll" in:fade={{ duration: ms(200) }}>{#if whole}<Themes tabs />{:else}<Templates />{/if}</div>
+            <div class="scroll" in:fade={{ duration: ms(200) }}>{#if whole}<Themes bare />{:else}<Templates />{/if}</div>
           {/key}
         {:else if step === 2}
           <h1>{t("app.welcome.basics.title")}</h1>

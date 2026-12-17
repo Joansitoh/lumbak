@@ -157,6 +157,7 @@ export type AppLook = {
   image: string;
   tint: string;
   tintStrength: number;
+  tintColorsOnly: boolean;
   plate: string;
   outline: string;
   outlineWidth: number;
@@ -165,7 +166,7 @@ export type AppLook = {
   shadow: boolean;
   scale: number;
 };
-export const LOOK_DEFAULT: AppLook = { name: "", image: "", tint: "", tintStrength: 1, plate: "", outline: "", outlineWidth: 3, glow: "", glowSize: 8, shadow: false, scale: 1 };
+export const LOOK_DEFAULT: AppLook = { name: "", image: "", tint: "", tintStrength: 1, tintColorsOnly: false, plate: "", outline: "", outlineWidth: 3, glow: "", glowSize: 8, shadow: false, scale: 1 };
 
 export type SysIcon ={ show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; opts?: any };
 

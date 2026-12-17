@@ -13,8 +13,8 @@
   import Icon from "./Icon.svelte";
   import { cfg } from "./state.svelte";
 
-  // `tabs`: one section at a time, picked above (the welcome, whose heading says the rest).
-  let { tabs = false }: { tabs?: boolean } = $props();
+  // `bare`: no title nor hint (the welcome, whose heading says them).
+  let { bare = false }: { bare?: boolean } = $props();
 
   type Th = (typeof THEMES)[number];
   const snap = () => $state.snapshot(cfg) as Settings;
@@ -32,8 +32,8 @@
     { key: "app.themes.forGaming", has: (th: Th) => !!th.gaming },
   ];
 
+  // One section at a time, picked in the tabs.
   let tab = $state(0);
-  const shown = $derived(tabs ? [SECTIONS[tab]] : SECTIONS);
 
   function peek(th: Th) {
     if (peeking) return;
@@ -74,13 +74,10 @@
 
 <svelte:window onblur={unpeek} onpointerup={unpeek} />
 
-{#if tabs}
+<Group title={bare ? undefined : t("app.themes.title")}>
+  {#if !bare}<p class="lead">{t("app.themes.hint")}</p>{/if}
   <div class="tabs"><Segmented bind:value={tab} options={SECTIONS.map((sec, i) => ({ value: i, label: t(sec.key) }))} /></div>
-{/if}
-<Group title={tabs ? undefined : t("app.themes.title")}>
-  {#if !tabs}<p class="lead">{t("app.themes.hint")}</p>{/if}
-  {#each shown as sec (sec.key)}
-  {#if !tabs}<p class="sub">{t(sec.key)}</p>{/if}
+  {#each [SECTIONS[tab]] as sec (sec.key)}
   <div class="cards">
     {#each THEMES.filter(sec.has) as th (th.id)}
       {@const s = applyTheme(base, th, color(th))}
@@ -140,7 +137,7 @@
   .tabs {
     display: flex;
     justify-content: center;
-    margin: 4px 0 12px;
+    padding: 12px 16px 4px;
   }
   .lead {
     margin: 0;
