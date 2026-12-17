@@ -16,6 +16,7 @@ on:
       - ".vscode/**"
       - ".claude/**"
       - ".gitignore"
+      - "install.ps1" # served from main as it is (README > Install)
   pull_request:
     branches: [main]
     paths-ignore: # the same list
@@ -24,6 +25,7 @@ on:
       - ".vscode/**"
       - ".claude/**"
       - ".gitignore"
+      - "install.ps1"
   workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the run in progress.

@@ -170,6 +170,20 @@ send an event.
 
 ## Install
 
+Paste this into PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Joansitoh/lumbak/main/install.ps1 | iex
+```
+
+It installs the newest stable release for your user (no admin rights), or, if lumbak is already
+installed, offers to update, reinstall or uninstall it. It downloads only from this repo's Releases
+and checks the installer's SHA-256 against the one GitHub lists. For the newest nightly, run
+`$env:LUMBAK_NIGHTLY = 1` first; `$env:LUMBAK_YES = 1` answers every question with its default.
+Read it first: [install.ps1](install.ps1).
+
+Or by hand:
+
 1. Download `lumbak_<version>_x64-setup.exe` from
    [Releases](https://github.com/Joansitoh/lumbak/releases): a stable release, or a nightly
    (marked *Pre-release*) built from every change to `main`.
