@@ -71,7 +71,7 @@ fn savings(es: bool) {
     } else if could >= 20 {
         (
             if es { format!("Podrías liberar {could} MB de RAM") } else { format!("You could free {could} MB of RAM") },
-            t("Turn on the optimizations in Debloat: the parts of Windows lumbak replaces stop taking memory.", "Activa las optimizaciones de Debloat: las partes de Windows que lumbak sustituye dejan de ocupar memoria."),
+            t("Turn on the optimizations in Optimizer: the parts of Windows lumbak replaces stop taking memory.", "Activa las optimizaciones de Optimizer: las partes de Windows que lumbak sustituye dejan de ocupar memoria."),
         )
     } else {
         return;

@@ -5,8 +5,8 @@
       {
         "icon": "debloat",
         "go": "debloat",
-        "es": ["Windows más ligero con Debloat", "Mientras lumbak está abierto, el Inicio, la búsqueda, los widgets y Copilot de Windows pasan a modo de eficiencia. La página te dice cuánta memoria te ahorras."],
-        "en": ["A lighter Windows with Debloat", "While lumbak runs, Windows' own Start, Search, Widgets and Copilot go into efficiency mode. The page tells you how much memory it saves."]
+        "es": ["Windows más ligero con Optimizer", "Mientras lumbak está abierto, el Inicio, la búsqueda, los widgets y Copilot de Windows pasan a modo de eficiencia. La página te dice cuánta memoria te ahorras."],
+        "en": ["A lighter Windows with Optimizer", "While lumbak runs, Windows' own Start, Search, Widgets and Copilot go into efficiency mode. The page tells you how much memory it saves."]
       },
       {
         "icon": "search",

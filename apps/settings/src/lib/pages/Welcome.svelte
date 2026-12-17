@@ -1,18 +1,48 @@
 <script lang="ts">
   // The first-time welcome (a fresh install: the dock opens Settings on it, apps/dock/src/intro.rs;
   // General shows it again). Few steps, each with something to do or see: a design, the basics
-  // as small looping demos (no wall of text), what Debloat saves now, done. Skippable at any
-  // step; shown once counts (`onboarded`).
+  // as small looping demos with their main options at hand, what Optimizer frees now (its switches
+  // too), done. Skippable at any step; shown once counts (`onboarded`).
+  import { onMount } from "svelte";
   import { fade, fly, scale } from "svelte/transition";
   import { backOut, cubicOut } from "svelte/easing";
+  import { Tween } from "svelte/motion";
   import { t } from "$lib/i18n.svelte";
-  import { Button } from "$lib/components";
-  import Savings from "./Savings.svelte";
+  import { Button, Switch } from "$lib/components";
+  import { newWidget, widgetDef } from "$lib/widgets";
+  import Num from "$lib/widgets/shared/Num.svelte";
   import Templates from "./Templates.svelte";
+  import Themes from "./Themes.svelte";
+  import { ROWS, live, offered, totals, watchUsage } from "./debloatUse.svelte";
   import { cfg, ms } from "./state.svelte";
 
   let { onclose, go }: { onclose: () => void; go: (page: string) => void } = $props();
   cfg.onboarded = true;
+
+  // Step 1: a design (the shape only) or a whole template.
+  let whole = $state(false);
+
+  // Step 2's options. The bar's edge; a few widgets, each on or off by a click (beside the clock);
+  // Start: lumbak's (the grid, unless one of lumbak's is already picked) or Windows'.
+  const EDGES = ["bottom", "top", "left", "right"] as const;
+  const QUICK = ["clock", "weather", "battery", "media"];
+  const has = (type: string) => cfg.widgets.some((w) => w.type === type);
+  function flip(type: string) {
+    if (has(type)) cfg.widgets = cfg.widgets.filter((w) => w.type !== type);
+    else cfg.widgets = [...cfg.widgets, { ...newWidget(type), place: "tray" }];
+  }
+  const ownStart = $derived(cfg.startMenu !== "windows");
+  const setStart = (own: boolean) => (cfg.startMenu = own ? (ownStart ? cfg.startMenu : "grid") : "windows");
+
+  // Step 3: Optimizer's figures, live while the welcome is open; the ring fills with what's freed.
+  onMount(watchUsage);
+  const sum = $derived(totals());
+  const share = new Tween(0, { duration: 900, easing: cubicOut });
+  $effect(() => {
+    share.target = step === 3 && sum.before > 0 ? sum.freed / sum.before : 0;
+  });
+  const mb = (v: number) => `${Math.round(v)}`;
+  const RING = 2 * Math.PI * 52;
 
   const STEPS = 5;
   let step = $state(0);
@@ -43,9 +73,18 @@
             <p>{t("app.welcome.hello.text")}</p>
           </div>
         {:else if step === 1}
-          <h1>{t("app.welcome.look.title")}</h1>
-          <p class="lead">{t("app.welcome.look.text")}</p>
-          <div class="scroll"><Templates /></div>
+          <div class="head">
+            <div>
+              <h1>{t(whole ? "app.welcome.theme.title" : "app.welcome.look.title")}</h1>
+              <p class="lead">{t(whole ? "app.welcome.theme.text" : "app.welcome.look.text")}</p>
+            </div>
+            <button class="or" onclick={() => (whole = !whole)}>
+              {t(whole ? "app.welcome.orDesign" : "app.welcome.orTheme")}<span class="arrow">→</span>
+            </button>
+          </div>
+          {#key whole}
+            <div class="scroll" in:fade={{ duration: ms(200) }}>{#if whole}<Themes tabs />{:else}<Templates />{/if}</div>
+          {/key}
         {:else if step === 2}
           <h1>{t("app.welcome.basics.title")}</h1>
           <div class="cards">
@@ -57,6 +96,14 @@
               </div>
               <strong>{t("app.welcome.menu.title")}</strong>
               <p>{t("app.welcome.menu.text")}</p>
+              <div class="opts">
+                <span class="opt-label">{t("app.welcome.edge")}</span>
+                <div class="edges">
+                  {#each EDGES as e}
+                    <button class="edge {e}" class:on={cfg.position === e} title={t(`app.welcome.edge.${e}`)} aria-label={t(`app.welcome.edge.${e}`)} onclick={() => (cfg.position = e)}><i></i></button>
+                  {/each}
+                </div>
+              </div>
             </div>
             <div class="card" in:fly={{ y: 16, delay: ms(200), duration: ms(360), easing: cubicOut }}>
               <div class="demo widgets" aria-hidden="true">
@@ -64,6 +111,14 @@
               </div>
               <strong>{t("app.welcome.widgets.title")}</strong>
               <p>{t("app.welcome.widgets.text")}</p>
+              <div class="opts chips">
+                {#each QUICK as w}
+                  {@const def = widgetDef(w)}
+                  <button class="chip" class:on={has(w)} aria-pressed={has(w)} onclick={() => flip(w)}>
+                    <span class="tick" aria-hidden="true">{has(w) ? "✓" : "+"}</span>{def ? t(def.nameKey) : w}
+                  </button>
+                {/each}
+              </div>
             </div>
             <div class="card" in:fly={{ y: 16, delay: ms(280), duration: ms(360), easing: cubicOut }}>
               <div class="demo search" aria-hidden="true">
@@ -72,13 +127,53 @@
               </div>
               <strong>{t("app.welcome.search.title")}</strong>
               <p>{t("app.welcome.search.text")}</p>
+              <div class="opts">
+                <div class="seg" role="radiogroup">
+                  <button role="radio" aria-checked={ownStart} class:on={ownStart} onclick={() => setStart(true)}>{t("app.welcome.start.lumbak")}</button>
+                  <button role="radio" aria-checked={!ownStart} class:on={!ownStart} onclick={() => setStart(false)}>{t("app.welcome.start.windows")}</button>
+                </div>
+              </div>
             </div>
           </div>
         {:else if step === 3}
           <h1>{t("app.welcome.light.title")}</h1>
           <p class="lead">{t("app.welcome.light.text")}</p>
-          <Savings />
-          <div><Button onclick={() => go("debloat")}>{t("app.welcome.light.go")}</Button></div>
+          <div class="opt-stage">
+            <!-- The ring: what lumbak frees of what those parts of Windows would take. -->
+            <div class="ring" in:scale={{ start: 0.85, duration: ms(500), delay: ms(120), easing: backOut }}>
+              <svg viewBox="0 0 120 120" overflow="visible" aria-hidden="true">
+                <circle class="track" cx="60" cy="60" r="52" />
+                <circle class="fill" cx="60" cy="60" r="52" stroke-dasharray={RING} stroke-dashoffset={RING * (1 - share.current)} />
+              </svg>
+              <div class="mid">
+                {#if sum.before > 0}
+                  <b><Num value={sum.freed} format={mb} /></b><span>{t("app.welcome.opt.freed")}</span>
+                {:else if sum.could > 0}
+                  <b class="dim"><Num value={sum.could} format={mb} /></b><span>{t("app.welcome.opt.could")}</span>
+                {:else}
+                  <b class="dim">—</b>
+                {/if}
+              </div>
+            </div>
+            <ul class="parts">
+              {#each ROWS as r, i (r.key)}
+                {#if offered(i)}
+                  {@const u = live.use[i]}
+                  <li in:fly={{ x: 16, delay: ms(180 + i * 70), duration: ms(360), easing: cubicOut }}>
+                    <span class="dot" class:ok={cfg[r.field] && u?.rested} class:off={!u?.running}></span>
+                    <span class="name">
+                      {t(`app.welcome.part.${r.key}`)}
+                      <small>
+                        {#if !u}&nbsp;{:else if !u.running}{t("app.debloat.closed")}{:else if cfg[r.field] && u.rested}{u.full} → {u.ram} MB{:else if cfg[r.field]}{t("app.debloat.resting")}{:else}{t("app.debloat.uses", { n: u.ram })}{/if}
+                      </small>
+                    </span>
+                    <Switch bind:checked={cfg[r.field]} />
+                  </li>
+                {/if}
+              {/each}
+            </ul>
+          </div>
+          <button class="or more" onclick={() => go("debloat")}>{t("app.welcome.light.go")}<span class="arrow">→</span></button>
         {:else}
           <div class="hero">
             <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M15 27l7 7 15-16" /></svg>
@@ -437,6 +532,294 @@
     }
   }
 
+  /* "Or…": a quiet link to the other choice (a whole template, Optimizer's page). */
+  .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .or {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 6px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+    border-radius: 999px;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .or:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .or .arrow {
+    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  .or:hover .arrow {
+    transform: translateX(3px);
+  }
+  .or.more {
+    align-self: center;
+    margin-top: 18px;
+  }
+
+  /* The basics' options, under each card's text. */
+  .card {
+    position: relative;
+  }
+  .opts {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .card p {
+    margin-bottom: 10px;
+  }
+  .opt-label {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .edges {
+    display: flex;
+    gap: 6px;
+  }
+  /* A tiny screen with the bar on its edge. */
+  .edge {
+    position: relative;
+    width: 30px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: rgb(255 255 255 / 0.05);
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
+  }
+  .edge i {
+    position: absolute;
+    border-radius: 2px;
+    background: var(--text-3);
+    transition: background 0.15s;
+  }
+  .edge.bottom i,
+  .edge.top i {
+    left: 4px;
+    right: 4px;
+    height: 3px;
+  }
+  .edge.bottom i {
+    bottom: 3px;
+  }
+  .edge.top i {
+    top: 3px;
+  }
+  .edge.left i,
+  .edge.right i {
+    top: 3px;
+    bottom: 3px;
+    width: 3px;
+  }
+  .edge.left i {
+    left: 3px;
+  }
+  .edge.right i {
+    right: 3px;
+  }
+  .edge:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  }
+  .edge.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .edge.on i {
+    background: var(--accent);
+  }
+  .chips {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-2);
+    background: transparent;
+    cursor: pointer;
+    transition:
+      color 0.15s,
+      border-color 0.15s,
+      background 0.15s;
+  }
+  .chip .tick {
+    width: 12px;
+    text-align: center;
+  }
+  .chip:hover {
+    color: var(--text);
+  }
+  .chip.on {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .chip.on .tick {
+    color: var(--accent);
+  }
+  .seg {
+    display: flex;
+    flex: 1;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.06);
+  }
+  .seg button {
+    flex: 1;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-2);
+    background: transparent;
+    cursor: pointer;
+    transition:
+      background 0.2s,
+      color 0.2s;
+  }
+  .seg button.on {
+    color: var(--on-accent);
+    background: var(--accent);
+  }
+
+  /* Optimizer: the ring and the parts beside it. */
+  .opt-stage {
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    gap: 28px;
+    align-items: center;
+    margin-top: 18px;
+    padding: 22px 26px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background:
+      radial-gradient(60% 90% at 15% 50%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
+      var(--surface);
+  }
+  .ring {
+    position: relative;
+    width: 200px;
+    height: 200px;
+  }
+  .ring svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible; /* the glow reaches past the ring */
+    transform: rotate(-90deg);
+  }
+  .ring circle {
+    fill: none;
+    stroke-width: 10;
+  }
+  .ring .track {
+    stroke: rgb(255 255 255 / 0.07);
+  }
+  .ring .fill {
+    stroke: var(--accent);
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));
+  }
+  .mid {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .mid b {
+    font-family: var(--display);
+    font-size: 44px;
+    font-weight: 650;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .mid b.dim {
+    color: var(--text-2);
+  }
+  .mid span {
+    max-width: 130px;
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+  .parts {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .parts li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    transition: background 0.15s;
+  }
+  .parts li:hover {
+    background: rgb(255 255 255 / 0.04);
+  }
+  .parts .name {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    font-weight: 600;
+  }
+  .parts small {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: #f5b454;
+    transition: background 0.3s;
+  }
+  .dot.ok {
+    background: #6ee7a0;
+    box-shadow: 0 0 8px rgb(110 231 160 / 0.6);
+  }
+  .dot.off {
+    background: var(--text-3);
+  }
+
   footer {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -444,10 +827,14 @@
     padding: 14px 20px;
     border-top: 1px solid var(--line);
   }
+  /* Each at its own end, as big as its text (a grid cell would stretch "Skip" across it). */
+  footer > :global(:first-child) {
+    justify-self: start;
+  }
   .nav {
     display: flex;
     gap: 8px;
-    justify-content: flex-end;
+    justify-self: end;
   }
   .dots {
     display: flex;
