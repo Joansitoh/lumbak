@@ -3,25 +3,27 @@
 #   irm https://raw.githubusercontent.com/Joansitoh/lumbak/main/install.ps1 | iex
 #
 # Options (as environment variables, since `iex` takes no arguments):
-#   $env:LUMBAK_NIGHTLY = 1   the newest nightly (pre-release) instead of the newest stable release
+#   $env:LUMBAK_STABLE = 1    the newest stable release instead of the newest nightly (every change
+#                             to main is a nightly; a stable one is a nightly the maintainer kept)
 #   $env:LUMBAK_YES = 1       no questions: install or update, whatever is newer
-# or run it as a script block: & ([scriptblock]::Create((irm <url>))) -Nightly -Yes [-Uninstall]
+# or run it as a script block: & ([scriptblock]::Create((irm <url>))) -Stable -Yes [-Uninstall]
 #
 # It downloads the installer from this repo's GitHub Releases only, checks it against the SHA-256
-# GitHub lists for it, and runs it silently (per user, no admin). Nothing is left in %TEMP%.
+# GitHub lists for it, and runs it silently (per user, no admin). Nothing is left in %TEMP%; if the
+# install fails, the installer is kept in Downloads and what went wrong is shown.
 # It never calls `exit`: piped into `iex`, that would close the user's terminal.
 
-param([switch]$Nightly, [switch]$Yes, [switch]$Uninstall)
+param([switch]$Stable, [switch]$Yes, [switch]$Uninstall)
 
 & {
-    param([bool]$Nightly, [bool]$Yes, [bool]$Uninstall)
+    param([bool]$Stable, [bool]$Yes, [bool]$Uninstall)
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
     $Repo = 'Joansitoh/lumbak'
     $Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\lumbak'
-    $Nightly = $Nightly -or [bool]$env:LUMBAK_NIGHTLY
+    $Nightly = -not ($Stable -or [bool]$env:LUMBAK_STABLE)
     $Yes = $Yes -or [bool]$env:LUMBAK_YES
     $es = (Get-UICulture).TwoLetterISOLanguageName -eq 'es'
     function T([string]$en, [string]$sp) { if ($es) { $sp } else { $en } }
@@ -100,6 +102,7 @@ param([switch]$Nightly, [switch]$Yes, [switch]$Uninstall)
 
     # ---- what to do ----
     $update = $false
+    $failed = $null
     if (-not $current) {
         Note (T "lumbak $latest ($channel) will be installed for your user. No admin rights needed." "Se instalará lumbak $latest ($channel) para tu usuario. No hace falta ser administrador.")
         if (-not (Ask (T 'Install it?' '¿Instalarlo?') $true)) { return Note (T 'Nothing was changed.' 'No se ha cambiado nada.') }
@@ -115,7 +118,7 @@ param([switch]$Nightly, [switch]$Yes, [switch]$Uninstall)
     } else {
         $newer = [version]$current -gt [version]$latest
         Ok ((T "lumbak $current is installed" "lumbak $current está instalado") + $(if ($newer) { T ", newer than the $channel $latest." ", más nueva que la $channel $latest." } else { T ': the newest.' ': es la última.' }))
-        if ($newer -and -not $Nightly) { Note (T 'Nightlies: set $env:LUMBAK_NIGHTLY = 1 first.' 'Versiones de prueba: pon antes $env:LUMBAK_NIGHTLY = 1.') }
+
         if ($Yes) { return }
         $c = Choose (T 'What do you want to do?' '¿Qué quieres hacer?') @(
             @('s', (T 'Nothing' 'Nada')),
@@ -124,6 +127,41 @@ param([switch]$Nightly, [switch]$Yes, [switch]$Uninstall)
         if ($c -eq 'd') { return Remove-Lumbak }
         if ($c -eq 's') { return Note (T 'Nothing was changed.' 'No se ha cambiado nada.') }
         $update = $true
+    }
+
+    # What went wrong after the installer ran: what it left, and the likely reasons. The installer is
+    # kept in Downloads to run by hand (it shows its own errors there).
+    function Why([int]$code, [string]$setup) {
+        Write-Host ''
+        Write-Host (T '  Details' '  Detalles') -ForegroundColor Yellow
+        $meaning = switch ($code) {
+            0 { T 'it reported success' 'dice que ha ido bien' }
+            1 { T 'cancelled' 'cancelado' }
+            2 { T 'stopped by an error: a newer version installed, a file in use...' 'parado por un error: una versión más nueva instalada, un archivo en uso...' }
+            default { T 'unknown' 'desconocido' }
+        }
+        Note ((T 'Installer exit code: ' 'Código de salida del instalador: ') + "$code, $meaning")
+        $reg = Get-ItemProperty $Key -ErrorAction SilentlyContinue
+        Note ((T 'Registered in Windows: ' 'Registrado en Windows: ') + $(if ($reg) { $reg.DisplayVersion } else { T 'no' 'no' }))
+        $target = Join-Path $env:LOCALAPPDATA 'lumbak'
+        $files = @('lumbak.exe', 'lumbak-settings.exe') | Where-Object { Test-Path (Join-Path $target $_) }
+        Note ((T 'Files in ' 'Archivos en ') + $target + ': ' + $(if ($files) { $files -join ', ' } else { T 'none' 'ninguno' }))
+        $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($admin) {
+            Note (T 'PowerShell is running as administrator: lumbak installs for your user, so run the command again in a normal PowerShell window.' 'PowerShell se está ejecutando como administrador: lumbak se instala para tu usuario, así que vuelve a ejecutar el comando en una ventana normal de PowerShell.')
+        }
+        try {
+            $since = (Get-Date).AddMinutes(-10)
+            $hits = Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.InitialDetectionTime -gt $since -and ($_.Resources -match 'lumbak') }
+            if ($hits) {
+                Note (T 'Microsoft Defender removed a lumbak file just now (a known false positive of unsigned programs). Restore it in Windows Security > Virus & threat protection > Protection history, then run the command again.' 'Microsoft Defender acaba de quitar un archivo de lumbak (un falso positivo conocido de los programas sin firmar). Restáuralo en Seguridad de Windows > Protección antivirus y contra amenazas > Historial de protección y vuelve a ejecutar el comando.')
+            }
+        } catch {}
+        if (Test-Path $setup) {
+            $keep = Join-Path (Join-Path $env:USERPROFILE 'Downloads') (Split-Path $setup -Leaf)
+            Copy-Item $setup $keep -Force -ErrorAction SilentlyContinue
+            if (Test-Path $keep) { Note ((T 'The installer is in ' 'El instalador está en ') + $keep + (T ': open it to see its own message.' ': ábrelo para ver su propio mensaje.')) }
+        }
     }
 
     # ---- download ----
@@ -165,9 +203,16 @@ param([switch]$Nightly, [switch]$Yes, [switch]$Uninstall)
         Step $(if ($update) { T 'Installing (lumbak closes and opens again)...' 'Instalando (lumbak se cierra y se vuelve a abrir)...' } else { T 'Installing...' 'Instalando...' })
         $flags = if ($update) { '/S /UPDATE /R' } else { '/S /R' }
         $p = Start-Process $setup -ArgumentList $flags -Wait -PassThru
-        if ($p.ExitCode -ne 0) { throw ((T 'the installer ended with code ' 'el instalador terminó con el código ') + $p.ExitCode) }
-        $now = Get-ItemProperty $Key -ErrorAction SilentlyContinue
-        if (-not $now -or $now.DisplayVersion -ne $latest) { throw (T "the installer didn't install it" 'el instalador no lo ha instalado') }
+        # The uninstall key is the installer's last step: give it a moment if it isn't there yet.
+        for ($i = 0; $i -lt 20; $i++) {
+            $now = Get-ItemProperty $Key -ErrorAction SilentlyContinue
+            if ($now -and $now.DisplayVersion -eq $latest) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        if ($p.ExitCode -ne 0 -or -not $now -or $now.DisplayVersion -ne $latest) {
+            $failed = $p.ExitCode
+            throw (T 'the installer did not finish the install' 'el instalador no ha terminado la instalación')
+        }
         if (-not $current) {
             # What the installer's "Run lumbak when Windows starts" box does (checked by default).
             $exe = Join-Path ([string]$now.InstallLocation).Trim('"') 'lumbak.exe'
@@ -184,8 +229,9 @@ param([switch]$Nightly, [switch]$Yes, [switch]$Uninstall)
     } catch {
         Write-Host ''
         Fail ((T 'Install failed: ' 'No se ha podido instalar: ') + $_.Exception.Message)
+        if ($null -ne $failed) { Why $failed $setup }
     } finally {
         Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
     }
     Write-Host ''
-} $Nightly.IsPresent $Yes.IsPresent $Uninstall.IsPresent
+} $Stable.IsPresent $Yes.IsPresent $Uninstall.IsPresent
