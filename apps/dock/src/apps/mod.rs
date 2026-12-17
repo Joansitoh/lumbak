@@ -164,6 +164,8 @@ pub struct Apps {
     /// decoded, with the data URL it came from.
     faces: HashMap<String, (u64, Image)>,
     ficons: HashMap<String, (String, Image)>,
+    /// `apps::program_of` per key (lowercase), asked once: `link_windows`.
+    progs: HashMap<String, Option<String>>,
     /// Hover mode: opens the folder under the pointer / closes the open ones once it rests / left.
     hover_t: Timer,
 }
@@ -215,6 +217,7 @@ impl Apps {
             closing: Vec::new(),
             faces: HashMap::new(),
             ficons: HashMap::new(),
+            progs: HashMap::new(),
             hover_t: Timer::default(),
         };
         a.set_settings(&settings::get());
@@ -364,7 +367,31 @@ impl Apps {
         keys.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
         self.active = snap.active;
         self.wins = snap.windows.into_iter().map(|w: Win| (intern(&mut self.meta, &mut self.next_id, &w.app), Wn { hwnd: w.hwnd, minimized: w.minimized, title: w.title, mon: w.monitor })).collect();
+        self.link_windows();
         self.rebuild()
+    }
+
+    /// Windows whose app no pin or folder names, while a pin or a folder's app that names the same
+    /// program another way has none: they're that one's (an app put in a folder from Start's list,
+    /// by its Apps-folder entry, and its window, by its program file). Same program: `program_of`.
+    fn link_windows(&mut self) {
+        let named: Vec<String> = self.state.pins.iter().map(|p| p.app.clone()).chain(self.folders.iter().flat_map(|f| f.apps.iter().cloned())).collect();
+        let lonely: Vec<usize> = (0..self.wins.len()).filter(|&i| !named.iter().any(|n| same(n, &self.wins[i].0))).collect();
+        if lonely.is_empty() {
+            return;
+        }
+        let free: Vec<String> = named.into_iter().filter(|n| !self.wins.iter().any(|(w, _)| same(w, n))).collect();
+        if free.is_empty() {
+            return;
+        }
+        let progs = &mut self.progs;
+        let mut prog = |k: &str| progs.entry(k.to_ascii_lowercase()).or_insert_with(|| apps::program_of(k)).clone();
+        for i in lonely {
+            let Some(pw) = prog(&self.wins[i].0) else { continue };
+            if let Some(m) = free.iter().find(|m| prog(m).is_some_and(|pm| apps::same_program(&pw, &pm))) {
+                self.wins[i].0 = intern(&mut self.meta, &mut self.next_id, m);
+            }
+        }
     }
 
     /// `Event::Taskband`: read the windows' button states again. True if a tile changed.

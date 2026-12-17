@@ -212,11 +212,9 @@
         {@const inPane = open && s.folderOpen === "panel"}
         {@const dots = runOut ? 0 : Math.min(f.run.length, 3)}
         {@const inner = f.apps.map((b, i) => ({ b, run: f.run.includes(i) })).filter((a) => !(runOut && a.run))}
-        <!-- Open on the bar: a capsule of the folder's colour from its "‹" head to its last app,
-             its name above. -->
+        <!-- Open on the bar: a capsule of the folder's colour from its "‹" head to its last app. -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <span class="fold" class:open={onBar} class:tinted={!!f.color} class:live style:--fc={f.color || null} onpointerenter={() => enter(f.id)} onpointerleave={() => left(f.id)}>
-          {#if onBar}<span class="fname" transition:fade={{ duration: ms(160) }}>{f.name}</span>{/if}
           <span class="slot ind-{ind}" class:mk={framed} class:run={dots > 0 && !onBar}>
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <span class="tile ftile" onclick={() => live && toggleFolder(f.id)}>
@@ -1029,36 +1027,6 @@
   }
   .fold.live .tile {
     cursor: pointer;
-  }
-  .fname {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + var(--vp) + var(--xp) + 3px);
-    max-width: 120px;
-    overflow: hidden;
-    font-size: 9px;
-    font-weight: 600;
-    line-height: 1.2;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--fg);
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
-    pointer-events: none;
-  }
-  .top .fname {
-    top: calc(100% + var(--vp) + var(--xp) + 3px);
-    bottom: auto;
-  }
-  .side .fname {
-    top: 0;
-    bottom: auto;
-  }
-  .side.left .fname {
-    left: calc(100% + var(--vp) + var(--xp) + 4px);
-  }
-  .side.right .fname {
-    right: calc(100% + var(--vp) + var(--xp) + 4px);
-    left: auto;
   }
   .ftile {
     display: grid;

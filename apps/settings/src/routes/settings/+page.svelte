@@ -289,7 +289,7 @@
 
 <style>
   :global(:root) {
-    --nav-w: 208px;
+    --nav-w: 238px;
   }
 
   .app {

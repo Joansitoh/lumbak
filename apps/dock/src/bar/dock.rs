@@ -1248,7 +1248,7 @@ impl Dock {
                 f => {
                     end(&mut cur, &mut caps);
                     if f == 1 || f == 2 {
-                        cur = Some(Cap { x: r.x - PAD, w: r.size + 2.0 * PAD, s, tint: r.ftint, tinted: r.ftinted, a: 0.0, name: r.name.clone() });
+                        cur = Some(Cap { x: r.x - PAD, w: r.size + 2.0 * PAD, s, tint: r.ftint, tinted: r.ftinted, a: 0.0 });
                     }
                 }
             }

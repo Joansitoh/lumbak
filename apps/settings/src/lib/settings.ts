@@ -284,7 +284,7 @@ export const DEFAULTS: Settings = {
   folderOpen: "bar",
   folderHover: false,
   folderSingle: true,
-  folderCloseOnLaunch: true,
+  folderCloseOnLaunch: false,
   folderRunning: "inside",
   mediaSpace: true,
   mediaWheel: true,
@@ -341,7 +341,7 @@ export const DEFAULTS: Settings = {
   bubbleOrder: [],
   radius: 22,
   accent: "#4f9dff",
-  schema: 2,
+  schema: 3,
 };
 
 /** null: a fresh install. Otherwise settings.json as `settings_get` parsed it (core::settings::parse
@@ -358,6 +358,8 @@ export function parseSettings(saved: Settings | null): Settings {
   if (Array.isArray(s.widgets)) dropRetired(s);
   if (Array.isArray(s.widgets) && !((saved.schema ?? 0) >= 2)) takeOutWidgets(s, saved);
   if (Array.isArray(s.widgets)) onePerIcon(s);
+  // Schema 3: an app started from a folder leaves it open (on by default for its first hours).
+  if (!((saved.schema ?? 0) >= 3)) s.folderCloseOnLaunch = false;
   s.schema = Math.max(s.schema ?? 0, DEFAULTS.schema);
   if (Array.isArray(s.widgets))
     s.widgets = s.widgets.map((w) => {

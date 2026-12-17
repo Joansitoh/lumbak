@@ -147,6 +147,57 @@ pub fn app_key(h: HWND) -> Option<String> {
     saved_link(&w.id).or_else(|| save_relaunch(&w)).or_else(|| helper_of(h)).or_else(|| exe_path(h).map(|p| canonical_app(&p))).or(Some(known))
 }
 
+/// The program app `key` starts, to tell a window and a pin that name one app two ways (a folder's
+/// app picked from Start's list by its Apps-folder entry, its window by its program file): its
+/// exe, lowercase; a shortcut's target when it passes no arguments (a profile's does: it stays
+/// apart); a Store app's package (`pkg:<name>_<publisher>`), from its AUMID or its exe's folder.
+/// None: no program to tell (a profile, a document, an entry without a file). May block (COM).
+pub fn program_of(key: &str) -> Option<String> {
+    let low = key.to_ascii_lowercase();
+    if let Some(id) = low.strip_prefix(r"shell:appsfolder\") {
+        if let Some((family, _)) = id.split_once('!').filter(|(f, _)| f.contains('_')) {
+            return Some(format!("pkg:{family}"));
+        }
+        return super::startdata::app_path(key).and_then(|p| program_of_file(&p));
+    }
+    program_of_file(key)
+}
+
+fn program_of_file(path: &str) -> Option<String> {
+    let low = path.to_ascii_lowercase();
+    let exe = match low.ends_with(".lnk") {
+        true => match super::startdata::link_details(path)? {
+            (t, false) => t.to_ascii_lowercase(),
+            _ => return None,
+        },
+        false => low,
+    };
+    if !exe.ends_with(".exe") {
+        return None;
+    }
+    Some(package_of(&exe).unwrap_or(exe))
+}
+
+/// A Store app's package from a file in it: `...\WindowsApps\<name>_<version>_<arch>__<publisher>\...`.
+fn package_of(exe: &str) -> Option<String> {
+    let folder = exe.split_once(r"\windowsapps\")?.1.split('\\').next()?;
+    let (name, publisher) = (folder.split_once('_')?.0, folder.rsplit_once("__")?.1);
+    Some(format!("pkg:{name}_{publisher}"))
+}
+
+/// `program_of` results that are one program: the same, or a launcher stub and the program it
+/// starts from a folder under it (Squirrel's `App\app.exe` and `App\app-1.2.3\app.exe`).
+pub fn same_program(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    if a.starts_with("pkg:") || b.starts_with("pkg:") {
+        return false;
+    }
+    let (Some((da, fa)), Some((db, fb))) = (a.rsplit_once('\\'), b.rsplit_once('\\')) else { return false };
+    fa == fb && (da.starts_with(&format!("{db}\\")) || db.starts_with(&format!("{da}\\")))
+}
+
 /// lumbak's shortcuts for apps known by an AUMID: one per AUMID, carrying it.
 fn links_dir() -> std::path::PathBuf {
     crate::settings::dir().join("links")
@@ -1179,7 +1230,21 @@ unsafe fn fit_maximized(dock: HWND, h: HWND, m: RECT, work: RECT, r: RECT) {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical_app, hidden, manifest_app, pin_target, split_command};
+    use super::{canonical_app, hidden, manifest_app, pin_target, program_of, same_program, split_command};
+
+    #[test]
+    fn one_program_named_two_ways() {
+        // A Store app's AUMID and an exe in its package folder: one package.
+        let pkg = program_of(r"shell:AppsFolder\Acme.Notes_abc123xyz!App").unwrap();
+        assert_eq!(pkg, "pkg:acme.notes_abc123xyz");
+        assert_eq!(program_of(r"C:\Program Files\WindowsApps\Acme.Notes_1.2.3.0_x64__abc123xyz\app\notes.exe").as_deref(), Some(pkg.as_str()));
+        // A launcher stub and the version folder's program under it; not two programs that share a name.
+        assert!(same_program(r"c:\u\acme\notes.exe", r"c:\u\acme\app-1.2.3\notes.exe"));
+        assert!(!same_program(r"c:\u\acme\notes.exe", r"c:\u\other\notes.exe"));
+        assert!(!same_program("pkg:acme.notes_abc123xyz", r"c:\u\acme\notes.exe"));
+        // A document names no program.
+        assert_eq!(program_of(r"C:\u\notes.txt"), None);
+    }
 
     #[test]
     fn packaged_apps() {

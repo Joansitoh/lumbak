@@ -1,8 +1,8 @@
 <script lang="ts">
   // A closed folder as the bar draws it (the dock's folder tile), `size` px square:
   //  grid   its first 4 apps 2 × 2 on a rounded plate tinted with its colour (Windows 11's Start folders);
-  //  stack  its first 3 one behind another, the back ones up and right, smaller and dimmer;
-  //  fan    its first 3 fanned out from the bottom (−18°, 0, +18°), the middle one in front;
+  //  stack  its first 3 one behind another as big as an app's icon, the back ones up and right, dimmer;
+  //  fan    its first 3 fanned out from the bottom (−12°, 0, +12°), the middle one in front;
   //  icon   its own image on a plate of its colour (none: a folder glyph).
   // The same four app tiles move between the looks, so changing the look morphs instead of snapping.
   // `head`: open on the bar, the tile turns into the capsule's "‹" close head (`down`: a bar at
@@ -22,7 +22,7 @@
   }: { items: Item[]; look: FolderLook; color?: string; icon?: string; size: number; count?: number | null; head?: boolean; down?: boolean } = $props();
 
   // Each app tile's place, as fractions of the tile: left, top, width, turn, brightness, stacking.
-  type At = { x: number; y: number; w: number; r: number; b: number; z: number; on: boolean };
+  type At = { x: number; y: number; w: number; r: number; b: number; z: number; on: boolean; o?: string };
   const GRID = [
     [0.14, 0.14],
     [0.54, 0.14],
@@ -31,15 +31,20 @@
   ];
   function at(i: number, n: number): At {
     if (look === "grid") return { x: GRID[i][0], y: GRID[i][1], w: 0.32, r: 0, b: 1, z: 1, on: i < n };
+    // As the dock's folder.rs `compose`.
     if (look === "stack") {
       const j = Math.min(i, 2);
-      const w = 0.62 - 0.06 * j;
-      const off = 0.05 + 0.16 * j;
-      return { x: off, y: 1 - off - w, w, r: 0, b: [1, 0.8, 0.62][j], z: 3 - j, on: i < Math.min(n, 3) };
+      const k = Math.max(1, Math.min(n, 3));
+      const w = 0.84;
+      const off = (1 - w - 0.08 * (k - 1)) / 2 + 0.08 * j;
+      return { x: off, y: 1 - off - w, w, r: 0, b: [1, 0.78, 0.6][j], z: 3 - j, on: i < Math.min(n, 3) };
     }
     if (look === "fan") {
+      // Centred at (0.5, 0.47) before the turn, about (0.5, 1.07).
       const j = Math.min(i, 2);
-      return { x: 0.21, y: 0.36, w: 0.58, r: [-18, 0, 18][j], b: j === 1 ? 1 : 0.85, z: j === 1 ? 3 : 1, on: i < Math.min(n, 3) };
+      const w = j === 1 ? 0.78 : 0.64;
+      const y = 0.47 - w / 2;
+      return { x: 0.5 - w / 2, y, w, r: [-12, 0, 12][j], b: j === 1 ? 1 : 0.85, z: j === 1 ? 3 : 1, on: i < Math.min(n, 3), o: `50% ${((1.07 - y) / w) * 100}%` };
     }
     return { x: 0.3, y: 0.3, w: 0.4, r: 0, b: 1, z: 1, on: false };
   }
@@ -57,7 +62,7 @@
         style:top="{a.y * 100}%"
         style:width="{a.w * 100}%"
         style:rotate="{a.r}deg"
-        style:transform-origin={look === "fan" ? "50% 110%" : null}
+        style:transform-origin={a.o ?? null}
         style:z-index={a.z}
         style:filter={a.b < 1 ? `brightness(${a.b})` : null}
         style:opacity={a.on && item ? 1 : 0}

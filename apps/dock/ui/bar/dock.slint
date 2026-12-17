@@ -23,8 +23,6 @@ export struct Cap {
     tint: color,
     tinted: bool,
     a: float,
-    // The folder's name, small above it (along a horizontal bar only).
-    name: string,
 }
 
 // A glass bubble at rest (x, w, window coords) plus how far it has grown to hold magnified icons.
@@ -351,16 +349,6 @@ export component DockUi inherits Window {
             border-width: 1px;
             border-color: c.tinted ? c.tint.with-alpha(0.45) : fg.with-alpha(0.16);
             opacity: c.a;
-            if !vert: Text {
-                x: 8px;
-                y: top ? parent.height + 2px : -self.height - 2px;
-                width: parent.width - 16px;
-                text: c.name;
-                color: fg.with-alpha(0.85);
-                font-size: 10.5px;
-                font-weight: 600;
-                overflow: elide;
-            }
         }
         for t[i] in tiles: TileView {
             visible: i > 0;

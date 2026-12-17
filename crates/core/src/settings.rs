@@ -472,7 +472,7 @@ impl Default for Settings {
             folder_open: "bar".into(),
             folder_hover: false,
             folder_single: true,
-            folder_close_on_launch: true,
+            folder_close_on_launch: false,
             folder_running: "inside".into(),
             media_space: true,
             media_wheel: true,
@@ -537,8 +537,9 @@ impl Default for Settings {
 
 /// The settings' format now (settings.ts `DEFAULTS.schema`); `parse` migrates older files.
 /// 1: the tray clock is a widget. 2: the sound, network and battery widgets are the tray's icons
-/// taken out onto the bar (`take_out_widgets`).
-pub const SCHEMA: u32 = 2;
+/// taken out onto the bar (`take_out_widgets`). 3: an app started from a folder leaves it open
+/// (`folder_close_on_launch` was on by default for its first hours).
+pub const SCHEMA: u32 = 3;
 
 impl Settings {
     /// Tray icon `name` ([`TRAY_ICONS`]) taken out onto the bar: its widget instance (None: it's in
@@ -637,6 +638,9 @@ pub fn parse(text: Option<&str>) -> Settings {
     }
     if !(schema >= 2.0) {
         take_out_widgets(&mut s, &saved);
+    }
+    if !(schema >= 3.0) {
+        s.folder_close_on_launch = false;
     }
     one_per_icon(&mut s);
     s.schema = s.schema.max(SCHEMA);

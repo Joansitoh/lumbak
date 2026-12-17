@@ -182,22 +182,25 @@ pub fn compose(f: &Face, n: u32) -> Image {
             }
         }
         Look::Stack => {
-            // The first in front at the lower left, each next 0.16 further up and right, smaller
-            // and darker: drawn back to front.
-            for j in (0..minis.len().min(3)).rev() {
-                let (w, off) = (0.62 - 0.06 * j as f32, 0.05 + 0.16 * j as f32);
+            // A deck as big as an app's icon: the first in front at the lower left, 0.84 of the
+            // tile, each next 0.08 further up and right and darker; the deck centred. Back to front.
+            let (k, w, step) = (minis.len().min(3), 0.84f32, 0.08f32);
+            let start = (1.0 - w - step * (k - 1) as f32) / 2.0;
+            for j in (0..k).rev() {
+                let off = start + step * j as f32;
                 let (cx, cy) = (s * (off + w / 2.0), s * (1.0 - off - w / 2.0));
                 c.draw(&minis[j], cx, cy + s * 0.02, s * w, 0.0, 0.28, 1.0, true);
-                c.draw(&minis[j], cx, cy, s * w, 0.0, 1.0, [1.0, 0.8, 0.62][j], false);
+                c.draw(&minis[j], cx, cy, s * w, 0.0, 1.0, [1.0, 0.78, 0.6][j], false);
             }
         }
         Look::Fan => {
-            // Each 0.58 wide, turned −18°, 0, +18° (in the apps' order) about a point under the
-            // tile; the sides first, darker, the middle one in front.
-            let (px, py, d, w) = (s * 0.5, s * 0.998, s * 0.348, s * 0.58);
+            // The middle one 0.78 of the tile, in front; the sides 0.64, turned −12° and +12° (in
+            // the apps' order) about a point under the tile, 0.6 from each centre, and darker.
+            let (px, py, d) = (s * 0.5, s * 1.07, s * 0.6);
             let shown = minis.len().min(3);
             for j in [0usize, 2, 1].into_iter().filter(|&j| j < shown) {
-                let deg = [-18.0f32, 0.0, 18.0][j];
+                let deg = [-12.0f32, 0.0, 12.0][j];
+                let w = s * [0.64, 0.78, 0.64][j];
                 let (sn, cs) = deg.to_radians().sin_cos();
                 let (cx, cy) = (px + sn * d, py - cs * d);
                 c.draw(&minis[j], cx, cy + s * 0.02, w, deg, 0.28, 1.0, true);
