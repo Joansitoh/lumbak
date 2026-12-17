@@ -437,8 +437,8 @@ impl App {
                                 }
                                 let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
                                 let mut m = menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins, &self.settings);
-                                // Into a folder or out of it, after its pin row.
-                                let at = m.iter().position(|it| matches!(it, menu::Item::Row(r) if matches!(r.cmd, Some(menu::Cmd::TogglePin(_))))).map_or(m.len(), |k| k + 1);
+                                // Into a folder or out of it, with the pin rows: after Start's.
+                                let at = m.iter().position(|it| matches!(it, menu::Item::Row(r) if matches!(r.cmd, Some(menu::Cmd::StartPin(..))))).map_or(m.len(), |k| k + 1);
                                 let rows = menu::folder_app_rows(es, &t.app, t.inside.is_some() || self.apps.in_folder(&t.app), &self.apps.folder_list());
                                 m.splice(at..at, rows);
                                 m

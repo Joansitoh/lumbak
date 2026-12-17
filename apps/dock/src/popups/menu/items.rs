@@ -352,7 +352,10 @@ pub mod icon {
     pub const WIDGETS: &str ="M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 9V5A1.5 1.5 0 0 1 5 3.5z M13.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4A1.5 1.5 0 0 1 5 13.5z M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
 }
 
-/// An app tile's menu. `wins`: (hwnd, title).
+/// An app tile's menu, in the order of Windows' own menus: its windows; open it (as administrator,
+/// where its file is); pin it (taskbar, Start, a folder: app.rs adds that after the Start row);
+/// its look and properties; and last, nearest the bar as Windows' taskbar has it, close it.
+/// `wins`: (hwnd, title).
 pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins: &[(isize, String)], s: &Settings) -> Vec<Item> {
     let t = tr(es);
     let n = wins.len();
@@ -373,17 +376,6 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     } else {
         row(t("Open", "Abrir"), icon::OPEN, Cmd::LaunchTile(app.into()))
     });
-    // The Recycle Bin pinned: what its desktop icon's menu offers.
-    if core::canonical_app(app).eq_ignore_ascii_case(core::RECYCLE_BIN) {
-        m.push(row(t("Empty Recycle Bin", "Vaciar Papelera de reciclaje"), icon::TRASH, Cmd::EmptyBin));
-    }
-    m.push(taskbar_pin_row(es, pinned, Cmd::TogglePin(app.into())));
-    // ponytail: reads state.json per menu open (tiny); a caller-passed flag if it ever shows.
-    m.push(start_pin_row(es, app, name));
-    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("icons", Some(app.into()))));
-    if n > 1 {
-        m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
-    }
     // A file (not a Store app): what Windows' own menus offer for it; programs run as administrator.
     if !app.starts_with("shell:") && std::path::Path::new(app).is_file() {
         if is_program(app) {
@@ -391,6 +383,16 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
         }
         m.push(row(t("Open file location", "Abrir ubicación del archivo"), icon::FOLDER, Cmd::Locate(app.into())));
     }
+    // The Recycle Bin pinned: what its desktop icon's menu offers.
+    if core::canonical_app(app).eq_ignore_ascii_case(core::RECYCLE_BIN) {
+        m.push(row(t("Empty Recycle Bin", "Vaciar Papelera de reciclaje"), icon::TRASH, Cmd::EmptyBin));
+    }
+    m.push(Item::Sep);
+    m.push(taskbar_pin_row(es, pinned, Cmd::TogglePin(app.into())));
+    // ponytail: reads state.json per menu open (tiny); a caller-passed flag if it ever shows.
+    m.push(start_pin_row(es, app, name));
+    m.push(Item::Sep);
+    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("icons", Some(app.into()))));
     // Store apps have no exe key: use the first window's process.
     let target = if app.starts_with("shell:") {
         wins.first().and_then(|w| core::exe_path(windows::Win32::Foundation::HWND(w.0 as _)))
@@ -400,13 +402,17 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     if let (true, Some(p)) = (s.menu_properties, target) {
         m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
     }
+    // Closing last, End task just above it, as on Windows' taskbar.
     if n > 0 {
         m.push(Item::Sep);
-        let label = if n > 1 { t("Close all windows", "Cerrar todas las ventanas") } else { t("Close window", "Cerrar ventana") };
-        m.push(danger(label, icon::CLOSE, Cmd::Close(all())));
+        if n > 1 {
+            m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
+        }
         if s.menu_end_task {
             m.push(danger(t("End task", "Finalizar tarea"), icon::CLOSE, Cmd::EndTask(all())));
         }
+        let label = if n > 1 { t("Close all windows", "Cerrar todas las ventanas") } else { t("Close window", "Cerrar ventana") };
+        m.push(danger(label, icon::CLOSE, Cmd::Close(all())));
     }
     m
 }
