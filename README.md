@@ -76,6 +76,9 @@ out and updates itself in one click.
 - **A real taskbar.** Apps grouped as Windows does, thumbnails with peek, media and volume
   controls on them, drag a file onto an app to drop it there, right-click menus with *Run as
   administrator* and *Open file location*.
+- **Folders on the bar.** Drag an app onto another and hold it: they make a folder, shown as a
+  grid, a stack, a fan or an icon, with its own name, colour and icon. It opens on the bar or as
+  a panel.
 - **Tray and notifications.** Every tray icon, Windows' own panels or lumbak's, notification
   banners with quick reply, a volume indicator, Windows 8.1's charms bar.
 - **Widgets.** Clock, music, volume, system, battery, network, weather, AI usage, displays,
@@ -139,6 +142,12 @@ Pinned and running apps grouped by app as Windows does (each browser profile its
 reorder, drop a program, shortcut, folder, file or the Recycle Bin on the bar to pin it. Window
 thumbnails with peek, play/pause and a volume slider for apps with sound (Space and the mouse wheel
 work over them), and a file dragged over an app brings its window up to drop it there.
+
+Group pinned apps into folders: drag an app onto another and hold it there, or onto a folder to
+put it in. A folder shows its apps as a grid, a stack, a fan or a single icon, with a count if you
+like, and each can have its own name, colour, emoji or image. It opens on the bar, its apps
+sliding out beside it, or as a panel over it; on click or on hover, one at a time if you want.
+Apps that are running stay inside their folder or come out to the bar.
 
 <img src="docs/media/shots/previews.jpg" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
 
