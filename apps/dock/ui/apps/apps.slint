@@ -33,6 +33,14 @@ export struct Tile {
     pstate: int,
     progress: float,
     flash: bool,
+    // A folder (apps/folder.rs; its face is `img`): 1 closed, 2 open (its apps follow it in a capsule
+    // the dock draws, and a "‹" to close it shows instead of its face), 3 an app shown out of an
+    // open folder. 0: neither. `fcount`: the number on its badge (0: none); `ftint`: its colour
+    // (`ftinted` false: the bar's own).
+    fold: int,
+    fcount: int,
+    ftint: color,
+    ftinted: bool,
 }
 
 export component TileView inherits Rectangle {
@@ -62,6 +70,8 @@ export component TileView inherits Rectangle {
     in property <bool> start-open; // the Start menu is open: its button stays lit
     in property <bool> hover-button;
     in property <bool> hot;
+    // A tile dragged and held on this one: dropped, they make a folder (or it goes in this folder).
+    in property <bool> merge;
     in property <length> vpad: 12px;
     in property <length> slot-w;
     // Where its parent starts (window x): the scrolled apps sit in a clipped stretch of the bar.
@@ -130,6 +140,17 @@ export component TileView inherits Rectangle {
             background: t.active >= 0 ? accent : fg.with-alpha(0.6);
         }
     }
+    // Held over to make a folder: a ring around it, slightly lit.
+    if merge: Rectangle {
+        x: -5px;
+        y: -5px;
+        width: root.width + 10px;
+        height: root.height + 10px;
+        border-radius: self.width * 0.28;
+        border-width: 2px;
+        border-color: #ffffffe0;
+        background: #ffffff24;
+    }
     // Attention without a button: a warm glow behind the icon until the app is activated.
     if t.kind == 0 && t.flash && !ind-button && !hover-button && !ind-line && !ind-flat: Rectangle {
         x: -4px;
@@ -145,6 +166,29 @@ export component TileView inherits Rectangle {
         height: 100%;
         source: t.img;
         image-rendering: smooth;
+        // An open folder's face gives way to its "‹".
+        opacity: t.fold == 2 ? 0 : 1;
+        animate opacity { duration: 160ms; easing: ease-out; }
+    }
+    // An open folder: a plate of its colour with a "‹" (its apps run on after it; a click closes it).
+    if t.fold == 1 || t.fold == 2: Rectangle {
+        opacity: t.fold == 2 ? 1 : 0;
+        animate opacity { duration: 160ms; easing: ease-out; }
+        visible: self.opacity > 0;
+        border-radius: root.width * 0.28;
+        background: fg.with-alpha(0.08);
+        Path {
+            width: root.width * 0.62;
+            height: root.height * 0.62;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            // Back towards the folder: up a vertical bar, left along a horizontal one.
+            commands: vert ? "M6 14.5l6-6 6 6" : "M14.5 6l-6 6 6 6";
+            stroke: fg;
+            stroke-width: max(1.5px, root.width * 0.62 / 24 * 2.4);
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
     }
     if t.kind == 0 && t.img.width == 0: Rectangle {
         border-radius: root.width * 0.22;
@@ -193,6 +237,24 @@ export component TileView inherits Rectangle {
         border-width: 1.5px;
         border-color: #ffffffd0;
         background: #e8473c;
+    }
+    // How many apps a closed folder holds (`folderCount`): a pill over its top right corner.
+    if t.fold == 1 && t.fcount > 0: Rectangle {
+        property <length> h: max(13px, root.height * 0.42);
+        x: root.width + root.width * 0.12 - self.width;
+        y: -root.height * 0.12;
+        width: max(h, count-text.preferred-width + root.width * 0.16);
+        height: h;
+        border-radius: h / 2;
+        background: #e9eef7;
+        count-text := Text {
+            text: t.fcount;
+            color: #1b1f2a;
+            font-size: max(9px, root.height * 0.28);
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
     if t.kind == 1: StartGlyph {
         width: 100%;

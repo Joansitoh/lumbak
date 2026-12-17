@@ -13,7 +13,7 @@ use crate::bar::magnify::Magnifier;
 use crate::platform::{Button, Layered};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
-use crate::ui::{Bubble, DockUi, Tile, WPos};
+use crate::ui::{Bubble, Cap, DockUi, Tile, WPos};
 use crate::widgets::{Anchor, WIn, WLay};
 use lumbak_core::settings::{Glass, Place, Position, Settings};
 use lumbak_core::shell::{apps, taskbar};
@@ -131,8 +131,9 @@ pub enum Action {
     ShowDesktop,
     /// Dragging app tile `.0` onto slot `.1`, live: reorder, then `set_tiles`.
     Reorder(usize, usize),
-    /// The drag ended: save the order.
-    Drop,
+    /// The drag ended: save the order. Held on another tile long enough (dock.rs `hold`): (the
+    /// dragged app tile, the one it was dropped on), to make a folder of them or put it in that one.
+    Drop(Option<(usize, usize)>),
     /// Right click (context menu).
     Menu(MenuAt),
     /// The pointer moved onto another tile, or off them (previews).
@@ -228,6 +229,15 @@ pub struct Dock {
     pub ui: DockUi,
     layer: Layered,
     tiles: Rc<VecModel<Tile>>,
+    /// Open folders' capsules (dock.slint `caps`), from where their tiles are drawn.
+    caps: Rc<VecModel<Cap>>,
+    /// A dragged tile held on the middle of another (row): `armed` once held long enough
+    /// (`HOLD_MERGE`; dock.slint `merge` rings it), dropped there they make a folder. A closed folder
+    /// held on longer opens (`HOLD_SPRING`), so the tile can go anywhere in it.
+    hold: Option<usize>,
+    armed: Rc<std::cell::Cell<Option<usize>>>,
+    hold_t: slint::Timer,
+    spring_t: slint::Timer,
     /// Tile animation, drag, model diffing (tiles.rs).
     ts: Tiles,
     /// The icons at the sizes the magnifier draws them (1:1, see resample.rs).
@@ -367,6 +377,11 @@ pub struct Dock {
     shown_active: Option<u32>,
 }
 
+/// A dragged tile held on another this long rings it: dropped, they make a folder.
+const HOLD_MERGE: Duration = Duration::from_millis(380);
+/// ...and on a closed folder this long, the folder opens to take it anywhere among its apps.
+const HOLD_SPRING: Duration = Duration::from_millis(1000);
+
 /// Spread: where `align` puts the main bar (`place`'s `side`).
 fn main_side(align: &str) -> i32 {
     match align {
@@ -384,11 +399,18 @@ impl Dock {
         ui.show().unwrap();
         let tiles = Rc::new(VecModel::default());
         ui.set_tiles(tiles.clone().into());
+        let caps = Rc::new(VecModel::default());
+        ui.set_caps(caps.clone().into());
         let mut d = Dock {
             mon,
             ui,
             layer: Layered::new(win),
             tiles,
+            caps,
+            hold: None,
+            armed: Rc::new(std::cell::Cell::new(None)),
+            hold_t: slint::Timer::default(),
+            spring_t: slint::Timer::default(),
             ts: Tiles::new(),
             sizes: Sizes::default(),
             centers: Vec::new(),
@@ -1175,6 +1197,7 @@ impl Dock {
                 _ => {}
             }
         }
+        self.place_caps();
         // The separator stays halfway between Start and the first app while they move.
         if self.ts.sep > 0.0 && s == 0 && n > 1 && self.scroll_max == 0.0 {
             let sx = ((start_r + app_l) / 2.0).round();
@@ -1198,6 +1221,88 @@ impl Dock {
             self.sizes.clear();
         }
         moving || sweep.is_some()
+    }
+
+    /// Open folders' capsules, from their tiles as drawn now: from the folder's tile to its last
+    /// app's (a dragged one doesn't stretch it), faded with its apps.
+    fn place_caps(&mut self) {
+        const PAD: f32 = 5.0;
+        let drag = self.ts.drag.and_then(|id| self.ts.row_of(id));
+        let mut caps: Vec<Cap> = Vec::new();
+        let mut cur: Option<Cap> = None;
+        let s = self.icon + 8.0;
+        let end = |cur: &mut Option<Cap>, caps: &mut Vec<Cap>| {
+            if let Some(c) = cur.take().filter(|c| c.a > 0.0) {
+                caps.push(c);
+            }
+        };
+        for i in 1..self.tiles.row_count() {
+            let Some(r) = self.tiles.row_data(i) else { continue };
+            match r.fold {
+                3 => {
+                    if let Some(c) = cur.as_mut().filter(|_| Some(i) != drag) {
+                        c.w = (r.x + r.size + PAD - c.x).max(c.w);
+                        c.a = c.a.max(r.a);
+                    }
+                }
+                f => {
+                    end(&mut cur, &mut caps);
+                    if f == 1 || f == 2 {
+                        cur = Some(Cap { x: r.x - PAD, w: r.size + 2.0 * PAD, s, tint: r.ftint, tinted: r.ftinted, a: 0.0, name: r.name.clone() });
+                    }
+                }
+            }
+        }
+        end(&mut cur, &mut caps);
+        let same = caps.len() == self.caps.row_count() && caps.iter().enumerate().all(|(i, c)| self.caps.row_data(i).as_ref() == Some(c));
+        if !same {
+            self.caps.set_vec(caps);
+        }
+    }
+
+    /// A dragged tile is held on the middle of row `k` (None: on none). See `hold`.
+    pub(super) fn hold_on(&mut self, k: Option<usize>) {
+        if k == self.hold {
+            return;
+        }
+        self.hold = k;
+        self.armed.set(None);
+        self.ui.set_merge(-1);
+        self.hold_t.stop();
+        self.spring_t.stop();
+        let Some(k) = k else { return };
+        let (armed, ui) = (self.armed.clone(), self.ui.as_weak());
+        self.hold_t.start(slint::TimerMode::SingleShot, HOLD_MERGE, move || {
+            armed.set(Some(k));
+            if let Some(ui) = ui.upgrade() {
+                ui.set_merge(k as i32);
+            }
+        });
+        if self.tiles.row_data(k).is_some_and(|r| r.fold == 1) {
+            let (armed, ui, key) = (self.armed.clone(), self.ui.as_weak(), self.mon.key.clone());
+            self.spring_t.start(slint::TimerMode::SingleShot, HOLD_SPRING, move || {
+                armed.set(None);
+                if let Some(ui) = ui.upgrade() {
+                    ui.set_merge(-1);
+                }
+                crate::apps::folder::ask(crate::apps::folder::Ask::OpenAt(key.clone(), k - 1));
+            });
+        }
+    }
+
+    /// The row the drag was dropped on, if it was held there long enough.
+    pub(super) fn take_armed(&mut self) -> Option<usize> {
+        let a = self.armed.get().filter(|&a| Some(a) == self.hold);
+        self.hold_on(None);
+        a
+    }
+
+    /// Row `k` can take dragged row `from` (made a folder with it, or into it): an app onto an app
+    /// on the bar or onto a folder; not Start, not a folder onto anything, not an app in an open
+    /// folder (that's a move among its apps).
+    pub(super) fn can_merge(&self, from: usize, k: usize) -> bool {
+        let (Some(a), Some(b)) = (self.tiles.row_data(from), self.tiles.row_data(k)) else { return false };
+        k > 0 && from != k && a.kind == 0 && (a.fold == 0 || a.fold == 3) && b.kind == 0 && b.fold < 3 && b.a >= 0.99
     }
 
     pub fn render(&mut self) {

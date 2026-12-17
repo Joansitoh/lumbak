@@ -3,19 +3,27 @@
   // position, icon size, corners, bubbles and magnification as you change them. At the left or
   // right edge (`.side`) the bar runs down the stage, as the dock's does (dock.rs `vert`).
   import { isLight, rgb } from "$lib/glass";
-  import { cfg } from "./state.svelte";
-  import { iconThickness, type Settings } from "$lib/settings";
+  import { cfg, ms } from "./state.svelte";
+  import { iconThickness, type FolderLook, type Settings } from "$lib/settings";
   import { START_ICONS, startColor, startImage } from "$lib/start-icons";
+  import { onMount } from "svelte";
+  import { fade, scale } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
+  import { t } from "$lib/i18n.svelte";
+  import "./folders.i18n";
+  import FolderTile from "./FolderTile.svelte";
+  import { DEMO, emojiIcon, folderColor, fopen, toggleFolder } from "./folderState.svelte";
 
   // On the tray page: the hidden-icons menu shown open over the arrow. On the Start page: the
-  // chosen Start menu, open.
+  // chosen Start menu, open. On the Folders page: demo folders while the user has none.
   // `s`: the settings to draw (the live ones by default; a saved setup's in its card). `mini`: half size.
   let {
     trayOpen = false,
     startOpen = false,
+    foldersPage = false,
     s = cfg,
     mini = false,
-  }: { trayOpen?: boolean; startOpen?: boolean; s?: Settings; mini?: boolean } = $props();
+  }: { trayOpen?: boolean; startOpen?: boolean; foldersPage?: boolean; s?: Settings; mini?: boolean } = $props();
   const TRAY = ["#5aa9ff", "#3fd68a", "#ff7a59"];
 
   const SCALE = 0.55;
@@ -58,6 +66,64 @@
   const boxed = $derived(["classic", "grid", "win10"].includes(s.startMenu));
   const startAt = $derived(s.startPosition || (s.startMenu === "grid" ? "center" : "button"));
   const side = $derived(s.position === "left" || s.position === "right");
+
+  // Folders (the dock's folder tiles), after the pinned apps: Settings doesn't know where the
+  // dock's layout puts them. Their apps are coloured tiles like the rest (from the app's key).
+  // The live preview opens them on a click (or on hover, `folderHover`); its mini cards don't.
+  type PF = { id: string; name: string; apps: string[]; color: string; icon: string; look: FolderLook; run: number[] };
+  const appBg = (k: string) => {
+    let h = 0;
+    for (const c of k.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return `linear-gradient(135deg, ${APPS[Math.abs(h) % APPS.length]})`;
+  };
+  const bg = (i: number) => `linear-gradient(135deg, ${APPS[i % APPS.length]})`;
+  const demoIcon = emojiIcon("🎮");
+  const look = $derived<FolderLook>(s.folderLook ?? "grid");
+  const folders = $derived.by((): PF[] => {
+    const own = s.folders ?? [];
+    // As the plain apps, one is open: the first folder's first app.
+    if (own.length)
+      return own.map((f, i) => ({ id: f.id, name: f.name, apps: f.apps.map(appBg), color: folderColor(f.color, s.accent), icon: f.icon, look: f.look || look, run: i === 0 && f.apps.length ? [0] : [] }));
+    if (!foldersPage || mini) return [];
+    return [
+      { id: DEMO[0], name: t("app.folders.demo.a"), apps: [1, 2, 4, 0, 3].map(bg), color: "", icon: "", look, run: [1] },
+      { id: DEMO[1], name: t("app.folders.demo.b"), apps: [3, 4, 0].map(bg), color: s.accent, icon: demoIcon, look, run: [] },
+    ];
+  });
+  const live = $derived(!mini);
+  const isOpen = (id: string) => live && fopen.ids.includes(id);
+  const runOut = $derived(s.folderRunning === "out");
+  // Open in a panel: the stage grows for it, as for Start.
+  const paneOpen = $derived(live && s.folderOpen === "panel" && folders.some((f) => fopen.ids.includes(f.id)));
+  // A page left with a folder open finds it closed again.
+  onMount(() => {
+    if (!mini) fopen.ids = [];
+  });
+  // Hover opens (`folderHover`); leaving the folder and its apps closes it a moment later.
+  const leave: Record<string, ReturnType<typeof setTimeout>> = {};
+  function enter(id: string) {
+    clearTimeout(leave[id]);
+    if (live && s.folderHover) toggleFolder(id, true);
+  }
+  function left(id: string) {
+    if (live && s.folderHover) leave[id] = setTimeout(() => toggleFolder(id, false), 350);
+  }
+  // An app started from a folder closes it (`folderCloseOnLaunch`).
+  const launch = (id: string) => live && s.folderCloseOnLaunch && toggleFolder(id, false);
+  /** A folder's app sliding out of it on the bar: from nothing to its slot (the bar's gap too), so
+   *  the rest of the bar glides aside. */
+  function grow(node: HTMLElement, { i }: { i: number }) {
+    const v = side;
+    const w = v ? node.offsetHeight : node.offsetWidth;
+    const gap = framed ? 0 : 5;
+    return {
+      delay: ms(i * 25),
+      duration: ms(260),
+      easing: cubicOut,
+      css: (k: number) =>
+        `${v ? "height" : "width"}: ${k * w}px; ${v ? "margin-top" : "margin-left"}: ${(k - 1) * gap}px; opacity: ${k}; scale: ${0.5 + 0.5 * k}; overflow-${v ? "y" : "x"}: clip;`,
+    };
+  }
 </script>
 
 <!-- A boxed Start menu, on the button (inside its tile) or at a side of the screen (on the stage). -->
@@ -110,7 +176,7 @@
   style:--xp="{xp}px"
   style:--wide={SLOT[ind] ?? 1}
   style:--mag={s.magnify ? s.magnifyScale : 1}
-  class:menu={startOpen}
+  class:menu={startOpen || paneOpen}
   class:framed
   class:mini
   aria-hidden="true"
@@ -140,6 +206,54 @@
           </span>
         </span>
       {/each}
+      {#each folders as f (f.id)}
+        {@const open = isOpen(f.id)}
+        {@const onBar = open && s.folderOpen !== "panel"}
+        {@const inPane = open && s.folderOpen === "panel"}
+        {@const dots = runOut ? 0 : Math.min(f.run.length, 3)}
+        {@const inner = f.apps.map((b, i) => ({ b, run: f.run.includes(i) })).filter((a) => !(runOut && a.run))}
+        <!-- Open on the bar: a capsule of the folder's colour from its "‹" head to its last app,
+             its name above. -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <span class="fold" class:open={onBar} class:tinted={!!f.color} class:live style:--fc={f.color || null} onpointerenter={() => enter(f.id)} onpointerleave={() => left(f.id)}>
+          {#if onBar}<span class="fname" transition:fade={{ duration: ms(160) }}>{f.name}</span>{/if}
+          <span class="slot ind-{ind}" class:mk={framed} class:run={dots > 0 && !onBar}>
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <span class="tile ftile" onclick={() => live && toggleFolder(f.id)}>
+              <FolderTile items={f.apps.slice(0, 4).map((b) => ({ bg: b }))} look={f.look} color={f.color} icon={f.icon} size={tile} count={s.folderCount ? f.apps.length : null} head={onBar} down={side} />
+              {#if dots && !framed && !onBar}<span class="dots" transition:fade={{ duration: ms(120) }}>{#each Array(dots) as _}<i></i>{/each}</span>{/if}
+              {#if inPane}
+                <!-- Open in a panel: its name, how many apps, and their grid. -->
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <span class="fpanel" onclick={(e) => e.stopPropagation()} transition:scale={{ start: 0.9, duration: ms(180), easing: cubicOut }}>
+                  <span class="fhead"><b>{f.name}</b><small>{t(f.apps.length === 1 ? "app.folders.apps.one" : "app.folders.apps.n", { n: f.apps.length })}</small></span>
+                  <span class="fgrid" style:--cols={Math.max(1, Math.min(4, inner.length))}>
+                    {#each inner as a}<!-- svelte-ignore a11y_click_events_have_key_events --><i style:background={a.b} onclick={() => launch(f.id)}></i>{/each}
+                  </span>
+                </span>
+              {/if}
+            </span>
+          </span>
+          {#if onBar}
+            {#each inner as a, j (j)}
+              <span class="fapp" in:grow|global={{ i: j }} out:grow|global={{ i: inner.length - 1 - j }}>
+                <span class="slot ind-{ind}" class:mk={framed} class:run={a.run}>
+                  <!-- svelte-ignore a11y_click_events_have_key_events -->
+                  <span class="tile" style:background={a.b} onclick={() => launch(f.id)}>{#if a.run && !framed}<i class="dot"></i>{/if}</span>
+                </span>
+              </span>
+            {/each}
+          {/if}
+        </span>
+        <!-- Its open apps out on the bar ("out"), right after it. -->
+        {#if runOut}
+          {#each f.run as r (r)}
+            <span class="slot ind-{ind}" class:mk={framed} class:run={true} in:scale={{ start: 0.5, duration: ms(220), easing: cubicOut }}>
+              <span class="tile" style:background={f.apps[r]}>{#if !framed}<i class="dot"></i>{/if}</span>
+            </span>
+          {/each}
+        {/if}
+      {/each}
       {#if !splitTray}{@render tray()}{/if}
     </div>
     {#if splitTray}<div class="bubble">{@render tray()}</div>{/if}
@@ -158,6 +272,7 @@
     overflow: hidden;
     border-radius: 14px;
     border: 1px solid var(--line);
+    transition: height 0.25s ease-out; /* taller while a folder's panel is open */
     background:
       radial-gradient(circle at 18% 30%, #ff8a5c, transparent 45%),
       radial-gradient(circle at 78% 75%, #5c7cff, transparent 50%),
@@ -872,5 +987,184 @@
     top: 50%;
     bottom: auto;
     translate: -50% -50%;
+  }
+
+  /* Folders (the dock's folder tiles). Open on the bar: a capsule tinted with the folder's colour
+     (22 % fill, a 45 % line; the bar's glass a little lighter without one) from the "‹" head to
+     its last app, the name small above it. */
+  .fold {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+  }
+  .framed .fold {
+    gap: 0;
+  }
+  .side .fold {
+    flex-direction: column;
+  }
+  .fold::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: calc(var(--tile) * 0.28 + 3px);
+    background: color-mix(in srgb, var(--fg) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 25%, transparent);
+    opacity: 0;
+    scale: 0.9;
+    pointer-events: none;
+    transition:
+      opacity 0.2s ease-out,
+      scale 0.25s ease-out;
+  }
+  .fold.tinted::before {
+    background: color-mix(in srgb, var(--fc) 22%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fc) 45%, transparent);
+  }
+  .fold.open::before {
+    opacity: 1;
+    scale: 1;
+  }
+  .fold.live .tile {
+    cursor: pointer;
+  }
+  .fname {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + var(--vp) + var(--xp) + 3px);
+    max-width: 120px;
+    overflow: hidden;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--fg);
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+    pointer-events: none;
+  }
+  .top .fname {
+    top: calc(100% + var(--vp) + var(--xp) + 3px);
+    bottom: auto;
+  }
+  .side .fname {
+    top: 0;
+    bottom: auto;
+  }
+  .side.left .fname {
+    left: calc(100% + var(--vp) + var(--xp) + 4px);
+  }
+  .side.right .fname {
+    right: calc(100% + var(--vp) + var(--xp) + 4px);
+    left: auto;
+  }
+  .ftile {
+    display: grid;
+  }
+  .fapp {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+  }
+  /* Its open apps, as an app's dot (several: one each, three at most). */
+  .dots {
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    display: flex;
+    gap: 2px;
+    translate: -50% 0;
+  }
+  .dots i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .top .dots {
+    top: -4px;
+    bottom: auto;
+  }
+  .side .dots {
+    top: 50%;
+    bottom: auto;
+    flex-direction: column;
+    translate: 0 -50%;
+  }
+  .side.left .dots {
+    left: -4px;
+  }
+  .side.right .dots {
+    left: auto;
+    right: -4px;
+  }
+  /* Open in a panel: over the folder (below it on a top bar, beside it at a side). */
+  .fpanel {
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    bottom: calc(100% + var(--vp) + var(--xp) + 8px);
+    display: grid;
+    gap: 2px;
+    padding: 7px 8px 8px;
+    translate: -50% 0;
+    transform-origin: 50% 100%;
+    border-radius: 8px;
+    background: rgb(28 30 38 / 0.9);
+    border: 1px solid rgb(255 255 255 / 0.14);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    white-space: nowrap;
+    cursor: default;
+  }
+  .fhead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .fpanel b {
+    font-size: 9px;
+    font-weight: 600;
+  }
+  .fpanel small {
+    font-size: 8px;
+    opacity: 0.6;
+  }
+  .fgrid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), calc(var(--tile) * 0.8));
+    gap: 6px;
+    margin-top: 5px;
+  }
+  .fgrid i {
+    aspect-ratio: 1;
+    border-radius: 28%;
+    cursor: pointer;
+    transition: scale 0.15s ease-out;
+  }
+  .fgrid i:hover {
+    scale: 1.08;
+  }
+  .top .fpanel {
+    top: calc(100% + var(--vp) + var(--xp) + 8px);
+    bottom: auto;
+    transform-origin: 50% 0;
+  }
+  .side .fpanel {
+    top: 50%;
+    bottom: auto;
+    left: calc(100% + var(--vp) + var(--xp) + 8px);
+    translate: 0 -50%;
+    transform-origin: 0 50%;
+  }
+  .side.right .fpanel {
+    left: auto;
+    right: calc(100% + var(--vp) + var(--xp) + 8px);
+    transform-origin: 100% 50%;
   }
 </style>

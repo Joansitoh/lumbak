@@ -162,11 +162,28 @@ impl Dock {
                 let a = if self.ts.drag.is_none() { self.arrow_at(px, py) } else { 0 };
                 self.set_arrow_hot(a);
                 // Dragging an app tile: its slot is the nearest one; no hover changes meanwhile.
+                // On the middle of a tile it can go into (`can_merge`) it stays put instead: held
+                // there they make a folder (`hold_on`); it passes that tile once past its middle.
                 if let Some(id) = self.ts.drag_to(px) {
                     let from = self.ts.row_of(id)?;
                     let n = self.tiles.row_count();
                     let row_x = self.row_cx - self.row_w / 2.0;
-                    let to = ((px + self.scroll - row_x - self.tile_origin() - self.lead() - self.tile / 2.0) / (self.tile + GAP)).round().clamp(1.0, (n - 1) as f32) as usize;
+                    let f = (px + self.scroll - row_x - self.tile_origin() - self.lead() - self.tile / 2.0) / (self.tile + GAP);
+                    let to = f.round().clamp(1.0, (n - 1) as f32) as usize;
+                    if to != from && self.can_merge(from, to) {
+                        let past = f - to as f32; // where on that tile, -0.5..0.5 of a slot
+                        if past.abs() < 0.28 {
+                            self.hold_on(Some(to));
+                            return None;
+                        }
+                        self.hold_on(None);
+                        // Before its middle, coming from the other side: not past it yet.
+                        if (to > from && past < 0.0) || (to < from && past > 0.0) {
+                            return None;
+                        }
+                    } else {
+                        self.hold_on(None);
+                    }
                     return (to != from).then_some(Action::Reorder(from - 1, to - 1));
                 }
                 // The tray row before tiles and widgets: an icon dragged from it keeps the pointer
@@ -253,10 +270,13 @@ impl Dock {
                 let t = self.tile_at(at(x, y).x);
                 match b {
                     Button::Left => {
+                        // Dropped on a tile it was held on: into a folder with it.
+                        let dragged = self.ts.drag.and_then(|id| self.ts.row_of(id));
+                        let onto = self.take_armed();
                         return match self.ts.release(t)? {
                             true => {
                                 self.moving = true;
-                                Some(Action::Drop)
+                                Some(Action::Drop(dragged.zip(onto).filter(|&(a, b)| a > 0 && b > 0).map(|(a, b)| (a - 1, b - 1))))
                             }
                             false => Some(if t? == 0 { Action::Start } else { Action::Click(t? - 1) }),
                         };

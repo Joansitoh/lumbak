@@ -14,6 +14,19 @@ import { WidgetView } from "../widgets/mod.slint";
 import { ArrangeLayer, ArrState, AItem } from "arrange.slint";
 export { Tile }
 
+// An open folder's capsule (bar/dock.rs `caps`): along the bar from x, w long, s across (the
+// icons' rest size and a little room); its colour, or the bar's own; faded with its apps.
+export struct Cap {
+    x: length,
+    w: length,
+    s: length,
+    tint: color,
+    tinted: bool,
+    a: float,
+    // The folder's name, small above it (along a horizontal bar only).
+    name: string,
+}
+
 // A glass bubble at rest (x, w, window coords) plus how far it has grown to hold magnified icons.
 export struct Bubble {
     x: length,
@@ -26,6 +39,9 @@ export struct Bubble {
 export component DockUi inherits Window {
     background: transparent;
     in property <[Tile]> tiles;
+    in property <[Cap]> caps;
+    // The tile a dragged one is held on (dropped: a folder of the two, or into that folder); -1 none.
+    in property <int> merge: -1;
     in property <[Bubble]> bubbles;
     // The main bubble at rest (the tile row sits in it).
     in property <length> bar-x;
@@ -323,11 +339,35 @@ export component DockUi inherits Window {
         width: vert || view-w <= 0 ? root.width : view-w;
         height: vert && view-w > 0 ? view-w : root.height;
         clip: view-w > 0;
+        // Open folders' capsules, behind their apps.
+        for c in caps: Rectangle {
+            property <length> across: top ? bar-y + vpad - 4px : bar-y + bar-h - vpad - c.s + 4px;
+            x: vert ? across : c.x - apps.x;
+            y: vert ? c.x - apps.y : across;
+            width: vert ? c.s : c.w;
+            height: vert ? c.w : c.s;
+            border-radius: min(14px, c.s * 0.34);
+            background: c.tinted ? c.tint.with-alpha(0.22) : fg.with-alpha(0.08);
+            border-width: 1px;
+            border-color: c.tinted ? c.tint.with-alpha(0.45) : fg.with-alpha(0.16);
+            opacity: c.a;
+            if !vert: Text {
+                x: 8px;
+                y: top ? parent.height + 2px : -self.height - 2px;
+                width: parent.width - 16px;
+                text: c.name;
+                color: fg.with-alpha(0.85);
+                font-size: 10.5px;
+                font-weight: 600;
+                overflow: elide;
+            }
+        }
         for t[i] in tiles: TileView {
             visible: i > 0;
             ox: vert ? apps.y : apps.x;
             t: t;
             hot: i == hov;
+            merge: i == merge;
             vpad: vpad;
             slot-w: slot-w;
             ind-button: ind-button;

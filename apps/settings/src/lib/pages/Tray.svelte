@@ -126,18 +126,6 @@
       </div>
     {/each}
   </Group>
-
-  <Group title={t("app.tray.osd")}>
-    <Row label={t("app.tray.osdVolume")} hint={t("app.tray.osdVolume.hint")}>
-      <Switch bind:checked={cfg.osdVolume} />
-    </Row>
-    <Row label={t("app.tray.osdMic")} hint={t("app.tray.osdMic.hint")}>
-      <Switch bind:checked={cfg.osdMic} />
-    </Row>
-    <Row label={t("app.tray.osdToggles")} hint={t("app.tray.osdToggles.hint")}>
-      <Switch bind:checked={cfg.osdToggles} />
-    </Row>
-  </Group>
 {/if}
 
 <style>

@@ -2,6 +2,7 @@
 //! indicator.
 pub mod banners;
 pub mod charms;
+pub mod folder;
 pub mod menu;
 pub mod notify;
 pub mod osd;

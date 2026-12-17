@@ -103,7 +103,7 @@ export function applyTemplate(s: Settings, tp: Template): Settings {
 
 // Full templates ("Plantillas" page): every lumbak setting at once, from the defaults: a layout
 // design (`base`), then their own look, Start, notifications and widgets. Kept: language, updates,
-// the dock's pins, and the banners and sound (they rewrite Windows' per-app registry: holding the
+// the dock's pins and folders, and the banners and sound (they rewrite Windows' per-app registry: holding the
 // preview button mustn't flip them).
 // `gaming`: listed under "For gaming". `colors`: the neon colours its card offers (the first is the
 // default); the one picked becomes the accent, which lights the bar's neon and the widgets set to it.
@@ -210,7 +210,8 @@ export const THEMES: Theme[] = [
  *  `color`, one of its `colors` (or any), as the accent. */
 export function applyTheme(s: Settings, th: Theme, color?: string): Settings {
   const fresh = parseSettings(null);
-  let out: Settings = { ...fresh, lang: s.lang, updates: s.updates, startImage: s.startImage, notifyBanners: s.notifyBanners, notifyCorner: s.notifyCorner, notifySound: s.notifySound };
+  // The bar's folders are pins (their apps are pinned by being in them): kept, as the dock's pins are.
+  let out: Settings = { ...fresh, lang: s.lang, updates: s.updates, startImage: s.startImage, notifyBanners: s.notifyBanners, notifyCorner: s.notifyCorner, notifySound: s.notifySound, folders: s.folders };
   const tp = TEMPLATES.find((t) => t.id === th.base);
   if (tp) out = applyTemplate(out, tp);
   out = { ...out, ...th.set };

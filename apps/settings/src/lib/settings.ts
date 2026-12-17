@@ -41,6 +41,20 @@ export type Settings = {
   appLooks: Record<string, AppLook>;
   menuEndTask: boolean; // app menu: "End task"
   menuProperties: boolean; // app menu: "Properties"
+  /** Folders of pinned apps on the bar (`Folder`); where each sits is `folder:<id>` in the dock's layout. */
+  folders: Folder[];
+  /** A closed folder's look (a folder can have its own: `Folder.look`). */
+  folderLook: FolderLook;
+  folderCount: boolean; // a closed folder shows how many apps it holds
+  /** Where a folder opens: its apps slide out on the bar, or a grid over it. */
+  folderOpen: "bar" | "panel";
+  folderHover: boolean; // resting the pointer on a folder opens it
+  folderSingle: boolean; // opening a folder closes the others
+  folderCloseOnLaunch: boolean; // starting an app from a folder closes it
+  /** A folder's running apps: they stay inside (the folder shows their dots), or get their own tile after it. */
+  folderRunning: "inside" | "out";
+  mediaSpace: boolean; // Space plays or pauses the player under the pointer
+  mediaWheel: boolean; // the wheel on a preview or the media widget sets that app's volume
   /** Notification area: lumbak's look, Windows 7's (its sizes and white panel), Windows 8.1's
    *  ("win8": flat hover, a triangle for the arrow, the panel in the bar's colour) or Windows 10's
    *  (flat, the panel on the bar). */
@@ -168,6 +182,24 @@ export type AppLook = {
 };
 export const LOOK_DEFAULT: AppLook = { name: "", image: "", tint: "", tintStrength: 1, tintColorsOnly: false, plate: "", outline: "", outlineWidth: 3, glow: "", glowSize: 8, shadow: false, scale: 1 };
 
+export type FolderLook = "grid" | "stack" | "fan" | "icon";
+/** A folder of pinned apps on the bar (crates/core/src/settings.rs `Folder`). Its apps are pinned by
+ *  being in it; an app is in one folder at most. */
+export type Folder = {
+  /** Stable, made once ("f" + Date.now() in base 36): the layout's `folder:<id>`. */
+  id: string;
+  name: string;
+  /** App keys, as the bar's (`shell:AppsFolder\<AUMID>` or the exe path), in order. */
+  apps: string[];
+  /** "" the bar's glass | "accent" | "#rrggbb". */
+  color: string;
+  /** "" none | a data:image/png URL (shown by the "icon" look): an emoji is drawn to one by Settings (the dock decodes PNG only). */
+  icon: string;
+  /** "" follows `folderLook`. */
+  look: FolderLook | "";
+};
+export const newFolderId = () => "f" + Date.now().toString(36);
+
 export type SysIcon ={ show: boolean; click: string; command: string; hover?: "panel" | "tip" | "none"; opts?: any };
 
 /** Windows' tray icons that can be taken out of the tray onto the bar, and the widget type that
@@ -243,6 +275,16 @@ export const DEFAULTS: Settings = {
   appLooks: {},
   menuEndTask: false,
   menuProperties: false,
+  folders: [],
+  folderLook: "grid",
+  folderCount: false,
+  folderOpen: "bar",
+  folderHover: false,
+  folderSingle: true,
+  folderCloseOnLaunch: true,
+  folderRunning: "inside",
+  mediaSpace: true,
+  mediaWheel: true,
   trayStyle: "modern",
   trayIconSize: 0,
   trayCols: 0,

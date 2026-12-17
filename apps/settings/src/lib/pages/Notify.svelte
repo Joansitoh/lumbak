@@ -8,7 +8,6 @@
   import Icon from "./Icon.svelte";
   import { slide } from "svelte/transition";
   import Card from "./Card.svelte";
-  import Charms from "./Charms.svelte";
   import MetricList from "$lib/widgets/system/MetricList.svelte";
   import { cfg, ms } from "./state.svelte";
 
@@ -181,8 +180,6 @@
   </Row>
   <input bind:this={soundPicker} type="file" accept=".wav,audio/wav" hidden onchange={upload} />
 </Group>
-
-<Charms />
 
 <style>
   .sound {

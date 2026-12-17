@@ -69,6 +69,8 @@ pub enum Cmd {
     Arrange,
     /// Settings' quick editor of this widget, beside its panel held open; app.rs does it.
     Quick(String),
+    /// A folder on the bar, or an app into / out of one (apps/folder.rs; `Apps::folder_cmd`).
+    Folder(crate::apps::folder::Cmd),
     Quit,
 }
 
@@ -269,6 +271,7 @@ impl Cmd {
                 });
             }
             Cmd::Arrange | Cmd::Quick(_) => {}
+            Cmd::Folder(c) => return apps.folder_cmd(dock, c),
             Cmd::Quit => unsafe { PostQuitMessage(0) },
         }
         false
@@ -412,6 +415,68 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
         }
     }
     m
+}
+
+/// A folder tile's menu: open it, its colour and look, its name and picture (Settings), and
+/// ungroup it or take it off the bar. `n`: how many apps it holds; `open`: on the bar now;
+/// `panel`: folders open as a panel (a click does it: no Open row).
+pub fn folder_items(es: bool, f: &cfg::Folder, name: &str, img: Image, open: bool, panel: bool) -> Vec<Item> {
+    use crate::apps::folder::Cmd as F;
+    let t = tr(es);
+    let n = f.apps.len();
+    let sub = match n {
+        0 => t("Empty", "Vacía").to_string(),
+        1 => "1 app".to_string(),
+        _ => format!("{n} apps"),
+    };
+    let id = || f.id.clone();
+    let mut m = vec![Item::Header { title: name.into(), sub, img, icon: "", logo: false }, Item::Sep];
+    if !panel {
+        m.push(if open { row(t("Close", "Cerrar"), icon::CLOSE, Cmd::Folder(F::Toggle(id()))) } else { row(t("Open", "Abrir"), icon::OPEN, Cmd::Folder(F::Toggle(id()))) });
+    }
+    let tick = |on: bool| if on { icon::CHECK } else { "" };
+    let colours = [
+        ("", t("No color", "Sin color")),
+        ("accent", t("Accent color", "Color de énfasis")),
+        ("#3b82f6", t("Blue", "Azul")),
+        ("#22c55e", t("Green", "Verde")),
+        ("#f59e0b", t("Orange", "Naranja")),
+        ("#ef4444", t("Red", "Rojo")),
+        ("#a855f7", t("Purple", "Morado")),
+        ("#ec4899", t("Pink", "Rosa")),
+    ];
+    m.push(Item::Row(Row {
+        sub: colours.iter().map(|&(c, label)| row(label, tick(f.color.eq_ignore_ascii_case(c)), Cmd::Folder(F::Color(id(), c.into())))).collect(),
+        cmd: None,
+        ..entry(t("Color", "Color"), icon::PALETTE, Cmd::Start)
+    }));
+    let looks = [("", t("Like the others", "Como las demás")), ("grid", t("Grid", "Cuadrícula")), ("stack", t("Stack", "Pila")), ("fan", t("Fan", "Abanico")), ("icon", t("Icon", "Icono"))];
+    m.push(Item::Row(Row {
+        sub: looks.iter().map(|&(l, label)| row(label, tick(f.look == l), Cmd::Folder(F::Look(id(), l.into())))).collect(),
+        cmd: None,
+        ..entry(t("Look", "Aspecto"), icon::APPS, Cmd::Start)
+    }));
+    m.push(row(t("Name and icon…", "Nombre e icono…"), icon::SLIDERS, Cmd::Settings("folders", Some(id()))));
+    m.push(Item::Sep);
+    m.push(row(t("Ungroup", "Desagrupar"), icon::TRAY_OUT, Cmd::Folder(F::Ungroup(id()))));
+    m.push(danger(t("Remove from the dock", "Quitar del dock"), icon::UNPIN, Cmd::Folder(F::Remove(id()))));
+    m
+}
+
+/// An app tile's rows about folders, after its pin row: out of the folder it's in, or into one
+/// of `folders` ((id, name)) or a new one.
+pub fn folder_app_rows(es: bool, app: &str, in_folder: bool, folders: &[(String, String)]) -> Vec<Item> {
+    use crate::apps::folder::Cmd as F;
+    let t = tr(es);
+    if in_folder {
+        return vec![row(t("Take out of the folder", "Sacar de la carpeta"), icon::TRAY_OUT, Cmd::Folder(F::TakeOut(app.into())))];
+    }
+    let mut sub: Vec<Item> = folders.iter().map(|(id, name)| row(name.as_str(), icon::FOLDER, Cmd::Folder(F::AddTo(app.into(), Some(id.clone()))))).collect();
+    if !sub.is_empty() {
+        sub.push(Item::Sep);
+    }
+    sub.push(row(t("New folder", "Nueva carpeta"), icon::PLUS, Cmd::Folder(F::AddTo(app.into(), None))));
+    vec![Item::Row(Row { sub, cmd: None, ..entry(t("Add to a folder", "Añadir a una carpeta"), icon::FOLDER, Cmd::Start) })]
 }
 
 /// "Resize ▸" for pinned tile `key` (Windows 8.1's Start screen): its four sizes, the current one

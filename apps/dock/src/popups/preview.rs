@@ -448,7 +448,7 @@ impl Preview {
     pub fn hover(&mut self, apps: &Apps, s: &Settings, d: &Dock, i: Option<usize>) {
         cancel(&self.open_t, &self.flags.open);
         self.pending = None;
-        let tile = i.and_then(|i| apps.view(&d.mon.key).get(i)).filter(|t| s.previews && !t.wins.is_empty() && !t.leaving);
+        let tile = i.and_then(|i| apps.view(&d.mon.key).get(i)).filter(|t| s.previews && !t.wins.is_empty() && !t.leaving && !t.is_folder()); // a folder opens instead
         let Some(t) = tile else {
             if self.pop.is_some() {
                 after(&self.close_t, GRACE_DOCK, &self.flags, |f| &f.close);
@@ -484,7 +484,7 @@ impl Preview {
         self.hold = match on {
             Some(Held::Desktop) => Some(Hold::Desktop),
             Some(Held::App(i)) => {
-                let t = apps.view(&d.mon.key).get(i).filter(|t| !t.leaving && (t.wins.len() == 1 || (!s.previews && !t.wins.is_empty())));
+                let t = apps.view(&d.mon.key).get(i).filter(|t| !t.leaving && !t.is_folder() && (t.wins.len() == 1 || (!s.previews && !t.wins.is_empty())));
                 t.map(|t| Hold::Window(if t.wins.iter().any(|w| w.hwnd == t.recent) { t.recent } else { t.wins[0].hwnd }))
             }
             None => None,
@@ -734,8 +734,8 @@ impl Preview {
                     core::activate(h);
                 }
             }
-            // Anywhere on the popup, as on the media widget.
-            Msg::Wheel(d, ..) => {
+            // Anywhere on the popup, as on the media widget (settings `mediaWheel`).
+            Msg::Wheel(d, ..) if lumbak_core::settings::get().media_wheel => {
                 if let Some(v) = p.live.vol.as_ref().map(|v| v.1) {
                     self.set_volume(v + d as f32 / 120.0 * WHEEL_STEP);
                 }

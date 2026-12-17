@@ -2,7 +2,7 @@
 //! New top-level components (menu, preview, tray panel...) are exported here too.
 slint::slint! {
     #[edition = "1.19"]
-    export { DockUi, Tile, Bubble } from "../ui/bar/dock.slint";
+    export { DockUi, Tile, Bubble, Cap } from "../ui/bar/dock.slint";
     export { AItem, ArrState } from "../ui/bar/arrange.slint";
     export { TrayPanel, TrayGhost, TrayTip, TraySlot, PanelIcon } from "../ui/tray.slint";
     export { WData, WPos } from "../ui/widgets/card.slint";
@@ -13,6 +13,7 @@ slint::slint! {
     export { NotifyUi, NoteRow, DayCell, QuickAction } from "../ui/popups/notify.slint";
     export { BannersUi, Banner } from "../ui/popups/banners.slint";
     export { CharmsUi, CharmItem } from "../ui/popups/charms.slint";
+    export { FolderUi, FolderApp } from "../ui/popups/folder.slint";
     export { OsdUi } from "../ui/popups/osd.slint";
     export { Panel, Bar } from "../ui/panel.slint";
 }

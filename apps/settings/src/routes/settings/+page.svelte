@@ -8,6 +8,8 @@
   import "$lib/pages/i18n";
   import Appearance from "$lib/pages/Appearance.svelte";
   import Dock from "$lib/pages/Dock.svelte";
+  import Folders from "$lib/pages/Folders.svelte";
+  import Features from "$lib/pages/Features.svelte";
   import Icons from "$lib/pages/Icons.svelte";
   import DockPreview from "$lib/pages/DockPreview.svelte";
   import General from "$lib/pages/General.svelte";
@@ -26,41 +28,49 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
+  // The sidebar, in its order. Pages are found by id everywhere (the dock's menus, the welcome,
+  // the search); `group`: the foldable group the page sits in (GROUPS), null at the top level.
   const SECTIONS = [
-    { id: "themes", Page: Themes, preview: true },
-    { id: "look", Page: Appearance, preview: true },
-    { id: "dock", Page: Dock, preview: true },
-    { id: "start", Page: Start, preview: true },
-    { id: "tray", Page: Tray, preview: true },
-    { id: "notify", Page: Notify, preview: false },
-    { id: "icons", Page: Icons, preview: false },
-    { id: "widgets", Page: Widgets, preview: false },
-    { id: "debloat", Page: Debloat, preview: false },
-    { id: "general", Page: General, preview: false },
+    { id: "themes", Page: Themes, preview: true, group: null },
+    { id: "look", Page: Appearance, preview: true, group: "custom" },
+    { id: "icons", Page: Icons, preview: false, group: "custom" },
+    { id: "dock", Page: Dock, preview: true, group: "dock" },
+    { id: "folders", Page: Folders, preview: true, group: "dock" },
+    { id: "start", Page: Start, preview: true, group: "dock" },
+    { id: "tray", Page: Tray, preview: true, group: "dock" },
+    { id: "notify", Page: Notify, preview: false, group: "dock" },
+    { id: "widgets", Page: Widgets, preview: false, group: "extras" },
+    { id: "features", Page: Features, preview: false, group: "extras" },
+    { id: "debloat", Page: Debloat, preview: false, group: null },
+    { id: "general", Page: General, preview: false, group: null },
   ] as const;
+  const GROUPS = { custom: "app.nav.customGroup", dock: "app.nav.dockGroup", extras: "app.nav.extrasGroup" } as const;
+  type GroupId = keyof typeof GROUPS;
 
   const index = $derived(nav.page);
-  const current = $derived(SECTIONS[index]);
+  const current = $derived(SECTIONS[index] ?? SECTIONS[0]);
   let main: HTMLElement;
 
-  // "Dock" is a group of two pages; it opens by itself when one of them is shown.
-  const KIDS: string[] = ["dock", "start", "tray", "notify"];
-  let open = $state(true);
-  try {
-    open = localStorage.getItem("nav.dock") !== "0";
-  } catch {}
-  function toggle() {
-    open = !open;
+  // Each group folds (remembered: "nav.<group>"), and opens by itself when one of its pages is shown.
+  const open = $state<Record<GroupId, boolean>>({ custom: true, dock: true, extras: true });
+  for (const g of Object.keys(GROUPS) as GroupId[])
     try {
-      localStorage.setItem("nav.dock", open ? "1" : "0");
+      open[g] = localStorage.getItem(`nav.${g}`) !== "0";
+    } catch {}
+  function toggle(g: GroupId) {
+    open[g] = !open[g];
+    try {
+      localStorage.setItem(`nav.${g}`, open[g] ? "1" : "0");
     } catch {}
   }
   $effect(() => {
-    if (KIDS.includes(current.id)) open = true;
+    if (current.group) open[current.group] = true;
   });
-  // Visible nav rows, to place the sliding highlight (a hidden child highlights the group).
-  const rows = $derived(SECTIONS.flatMap((s) => (s.id === "dock" ? ["group", ...(open ? [s.id] : [])] : KIDS.includes(s.id) ? (open ? [s.id] : []) : [s.id])));
-  const row = $derived(Math.max(0, rows.indexOf(current.id) < 0 ? rows.indexOf("group") : rows.indexOf(current.id)));
+  /** The first page of a group: its header goes before it. */
+  const heads = (i: number) => SECTIONS[i].group !== null && SECTIONS[i - 1]?.group !== SECTIONS[i].group;
+  // Visible nav rows, to place the sliding highlight (a page in a folded group highlights the group).
+  const rows = $derived(SECTIONS.flatMap((s, i) => [...(heads(i) ? [`#${s.group}`] : []), ...(!s.group || open[s.group] ? [s.id] : [])]));
+  const row = $derived(Math.max(0, rows.includes(current.id) ? rows.indexOf(current.id) : rows.indexOf(`#${current.group}`)));
 
   // Saved on every change (debounced); the dock follows settings.json live.
   $effect(() => saveSettings($state.snapshot(cfg)));
@@ -111,9 +121,11 @@
     icons: "#apps.custom #apps.add apps.from.bar apps.from.running apps.from.all apps.file",
     dock: "#tpl.title tpl.win7 tpl.win81 tpl.win10 tpl.win11 tpl.dock tpl.bar tpl.grid tpl.minimal #dock.layout dock.position dock.indicator dock.showDesktop dock.iconSize dock.radius #dock.bubbles dock.splitStart dock.splitTray #dock.hover dock.magnify dock.magnifyScale dock.hoverStyle dock.hoverLabel dock.previews dock.peek dock.previewMedia dock.previewVolume dock.previewDelay #dock.menu dock.menuEndTask dock.menuProperties #dock.monitors dock.showOn dock.perMonitor",
     start: "#start.menu start.menu.windows start.menu.classic start.menu.win8 start.menu.win10 start.menu.grid start.menu.full #start.button start.icon start.color start.separator",
-    tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10 #tray.osd tray.osdVolume tray.osdMic tray.osdToggles",
-    notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions #charms.title charms.show charms.search charms.start charms.devices charms.settings",
+    folders: "#folders.look folders.style.grid folders.style.stack folders.style.fan folders.style.icon folders.count folders.running #folders.open folders.open.where folders.hover folders.single folders.closeOnLaunch #folders.mine folders.new",
+    tray: "#tray.style tray.style.modern tray.style.win7 tray.style.win8 tray.style.win10",
+    notify: "#notify.panel notify.panel.windows notify.panel.lumbak notify.panel.win7 notify.panel.win10 notify.side notify.from notify.calendar notify.actions",
     widgets: "widgets.add widgets.place widgets.card widgets.pop.on widgets.sec.bubble widgets.beforeStart widgets.sec.dock widgets.sec.tray",
+    features: "#charms.title charms.search charms.start charms.devices charms.settings #tray.osd tray.osdVolume tray.osdMic tray.osdToggles #features.media features.mediaSpace features.mediaWheel",
     debloat: "debloat.freed #debloat.group debloat.start debloat.search debloat.widgets debloat.copilot debloat.bing",
     general: "#- general.language general.autostart general.updates general.news general.welcome #backup.title backup.save backup.file #- general.restart general.reinstall general.reset general.quit",
   };
@@ -168,8 +180,10 @@
     q = "";
     go(r.i);
     await tick();
-    const el = [...main.querySelectorAll<HTMLElement>(".row .text > span, .wrap > h3, .cards .name")].find((e) => e.textContent?.trim() === r.label);
-    const box = el?.closest<HTMLElement>(".row, button") ?? el;
+    const find = (label: string) => [...main.querySelectorAll<HTMLElement>(".row .text > span, .wrap > h3, .cards .name, .feat .name")].find((e) => e.textContent?.trim() === label);
+    // A row only shown while its card or switch is on: its group (a Features card) instead.
+    const el = find(r.label) ?? (r.group ? find(r.group) : undefined);
+    const box = el?.closest<HTMLElement>(".row, button, .feat") ?? el;
     if (!box) return;
     // A row in a closed "More options".
     const more = box.closest("details");
@@ -209,19 +223,20 @@
     <div class="items" style:--i={row}>
       <span class="indicator" aria-hidden="true"></span>
       {#each SECTIONS as s, i (s.id)}
-        {#if s.id === "dock"}
-          <button class:on={!open && KIDS.includes(current.id)} aria-expanded={open} onclick={toggle}>
-            <Icon name="dock" size={18} />
-            {t("app.nav.dockGroup")}
-            <span class="chev" class:open><Icon name="chevron" size={14} /></span>
+        {#if s.group && heads(i)}
+          {@const g = s.group}
+          <button class:on={!open[g] && current.group === g} aria-expanded={open[g]} onclick={() => toggle(g)}>
+            <Icon name={g} size={18} />
+            {t(GROUPS[g])}
+            <span class="chev" class:open={open[g]}><Icon name="chevron" size={14} /></span>
           </button>
         {/if}
-        {#if !KIDS.includes(s.id)}
+        {#if !s.group}
           <button class:on={i === index} aria-current={i === index ? "page" : undefined} onclick={() => go(i)}>
             <Icon name={s.id} size={18} />
             {t(`app.nav.${s.id}`)}
           </button>
-        {:else if open}
+        {:else if open[s.group]}
           <!-- The group's pages fold in and out (the highlight slides with them). -->
           <button class="kid" class:on={i === index} aria-current={i === index ? "page" : undefined} onclick={() => go(i)} transition:slide={{ duration: ms(200), easing: cubicOut }}>
             <Icon name={s.id} size={18} />
@@ -258,7 +273,7 @@
           <p>{t(`app.sub.${current.id}`)}</p>
         </header>
         {#if current.preview}
-          <div class="preview"><DockPreview trayOpen={current.id === "tray"} startOpen={current.id === "start"} /></div>
+          <div class="preview"><DockPreview trayOpen={current.id === "tray"} startOpen={current.id === "start"} foldersPage={current.id === "folders"} /></div>
         {/if}
         <current.Page />
       </div>
@@ -288,6 +303,7 @@
     display: flex;
     flex-direction: column;
     padding: 18px 10px;
+    overflow-y: auto; /* every group open on a short window */
     background: rgb(0 0 0 / 0.14);
     border-right: 1px solid var(--line);
   }

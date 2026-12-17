@@ -7,6 +7,8 @@ use slint::{Model, VecModel};
 
 /// Enter / exit seconds.
 const FADE: f32 = 0.24;
+/// Apps coming out of a folder: each starts this much of a fade after the one before it.
+const STAGGER: f32 = 0.18;
 /// Px the pointer must travel before a press becomes a drag.
 const DRAG_AFTER: f32 = 6.0;
 
@@ -53,7 +55,15 @@ impl Tiles {
         let same_ids = self.ids.len() == n && self.ids.iter().copied().eq(ids.clone());
         // The dot of the window in front (-1: none of its windows is); past the third dot, the last one.
         let lit = |t: &AppTile| -> i32 { t.wins.iter().position(|w| w.hwnd == apps.active).map_or(-1, |p| p.min(2) as i32) };
-        let flags = |t: &AppTile| -> u64 { (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | ((lit(t) + 1) as u64) << 1 | t.leaving as u64 };
+        let fold = |t: &AppTile| -> i32 {
+            match (&t.folder, &t.inside) {
+                (Some(_), _) if t.open => 2,
+                (Some(_), _) => 1,
+                (None, Some(_)) => 3,
+                _ => 0,
+            }
+        };
+        let flags = |t: &AppTile| -> u64 { (t.count.min(1023) as u64) << 42 | (fold(t) as u64) << 40 | (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | ((lit(t) + 1) as u64) << 1 | t.leaving as u64 };
 
         // `want` follows `leaving` even when the ids stay the same: a closing app keeps its row
         // until it has shrunk away (apps.rs LEAVE), so this is where its exit starts.
@@ -61,7 +71,11 @@ impl Tiles {
         if same_ids {
             self.want = want;
         } else {
-            self.sync(ids.collect(), want, pitch);
+            // An app coming out of an open folder: which row that folder is on (it glides out of it).
+            let from: Vec<Option<usize>> = std::iter::once(None)
+                .chain(list.iter().map(|t| t.inside.as_ref().and_then(|f| list.iter().position(|o| o.folder.as_ref() == Some(f)).map(|p| p + 1))))
+                .collect();
+            self.sync(ids.collect(), want, pitch, &from);
         }
         self.first = false;
         self.sep = if apps.start.separator && n > 1 { SEP_EXTRA } else { 0.0 };
@@ -87,6 +101,10 @@ impl Tiles {
                     pstate: t.band.state as i32,
                     progress: t.band.progress,
                     flash: t.band.flash,
+                    fold: fold(t),
+                    fcount: t.count as i32,
+                    ftint: t.tint,
+                    ftinted: t.tint.alpha() > 0,
                 },
             }
         };
@@ -116,13 +134,20 @@ impl Tiles {
     /// ones fade in (not on the very first list).
     /// A row's slot grows and shrinks with its fade (`weight`), so the glide only makes up for a
     /// change of order: where a row was before minus where it is now, in slots.
-    fn sync(&mut self, new: Vec<u32>, want: Vec<f32>, pitch: f32) {
+    /// `from[i]`: new row i comes out of the folder on that row (it opened): it starts on the
+    /// folder and glides out, a little after the one before it.
+    fn sync(&mut self, new: Vec<u32>, want: Vec<f32>, pitch: f32, from: &[Option<usize>]) {
         let old_at: Vec<f32> = (0..self.ids.len()).map(|j| self.before(j)).collect();
         let mut a = Vec::with_capacity(new.len());
+        let mut out = 0.0; // how many came out of a folder so far: each starts a little later
         for (i, &id) in new.iter().enumerate() {
             a.push(match self.ids.iter().position(|&o| o == id) {
                 Some(j) => self.a[j],
                 None if self.first => want[i],
+                None if from.get(i).copied().flatten().is_some() => {
+                    out += 1.0;
+                    -STAGGER * (out - 1.0)
+                }
                 None => 0.0,
             });
         }
@@ -131,7 +156,9 @@ impl Tiles {
         self.shift = (0..self.ids.len())
             .map(|i| match old.iter().find(|o| o.0 == self.ids[i]) {
                 Some(&(id, at, sh)) if Some(id) != self.drag => sh + (at - self.before(i)) * pitch,
-                _ => 0.0,
+                Some(_) => 0.0,
+                // Out of its folder: from the folder's slot to its own.
+                None => from.get(i).copied().flatten().map_or(0.0, |f| (self.before(f) - self.before(i)) * pitch),
             })
             .collect();
         if self.drag.is_some_and(|d| !self.ids.contains(&d)) {
@@ -142,7 +169,8 @@ impl Tiles {
     /// How much of its slot row `i` takes (0..1): cubic-out in, and the mirror of it out
     /// (shrink-away's easing). Size, opacity and slot width all follow it.
     pub fn weight(&self, i: usize) -> f32 {
-        let (a, w) = (self.a[i], self.want[i]);
+        // Below 0: waiting its turn to come out of a folder.
+        let (a, w) = (self.a[i].clamp(0.0, 1.0), self.want[i]);
         if w > 0.0 { 1.0 - (1.0 - a).powi(3) } else { a.powi(3) }
     }
 
@@ -238,10 +266,10 @@ mod tests {
     #[test]
     fn new_tile_fades_in_and_neighbours_glide() {
         let mut t = Tiles::new();
-        t.sync(vec![0, 1, 2], vec![1.0; 3], 50.0); // first list: no animation
+        t.sync(vec![0, 1, 2], vec![1.0; 3], 50.0, &[]); // first list: no animation
         assert_eq!((t.a[2], t.shift[2]), (1.0, 0.0));
         t.first = false;
-        t.sync(vec![0, 1, 3, 2], vec![1.0; 4], 50.0); // app 3 opens before app 2
+        t.sync(vec![0, 1, 3, 2], vec![1.0; 4], 50.0, &[]); // app 3 opens before app 2
         assert_eq!((t.a[2], t.shift[3]), (0.0, 0.0)); // 3 fades in from an empty slot: 2 hasn't moved yet
         assert_eq!(t.before(3), 2.0);
         let mut frames = 0;
@@ -253,10 +281,24 @@ mod tests {
         t.want = vec![1.0, 1.0, 0.0, 1.0]; // 3 closes (same ids): shrinks away, slot and all
         while t.step(1.0 / 60.0) {}
         assert_eq!((t.place(2, 100.0, 40.0).1, t.before(3)), (0.0, 2.0));
-        t.sync(vec![0, 1, 2], vec![1.0; 3], 50.0); // then it's dropped: 2 is already in place
+        t.sync(vec![0, 1, 2], vec![1.0; 3], 50.0, &[]); // then it's dropped: 2 is already in place
         assert_eq!(t.shift[2], 0.0);
-        t.sync(vec![0, 2, 1], vec![1.0; 3], 50.0); // a drag swaps them: both glide
+        t.sync(vec![0, 2, 1], vec![1.0; 3], 50.0, &[]); // a drag swaps them: both glide
         assert_eq!((t.shift[1], t.shift[2]), (50.0, -50.0));
+    }
+
+    #[test]
+    fn a_folder_opens_its_apps_one_after_another() {
+        let mut t = Tiles::new();
+        t.sync(vec![0, 1, 9], vec![1.0; 3], 50.0, &[]);
+        t.first = false;
+        // Folder 1 opens: apps 5 and 6 come out of it, before app 9.
+        t.sync(vec![0, 1, 5, 6, 9], vec![1.0; 5], 50.0, &[None, None, Some(1), Some(1), None]);
+        assert!(t.a[2] == 0.0 && t.a[3] < 0.0); // the second waits its turn
+        assert_eq!(t.weight(3), 0.0);
+        assert!(t.shift[2] < 0.0); // starts on the folder
+        while t.step(1.0 / 60.0) {}
+        assert_eq!((t.a[2], t.a[3], t.shift[2]), (1.0, 1.0, 0.0));
     }
 }
 

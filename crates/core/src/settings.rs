@@ -211,6 +211,25 @@ impl AppLook {
     }
 }
 
+/// A folder of pinned apps on the bar (settings.ts `Folder`). Its apps are pinned by being in it
+/// (state.json's pins needn't list them); an app is in one folder at most.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Folder {
+    /// Stable, made once ("f" + a time in base 36): the layout's `folder:<id>`.
+    pub id: String,
+    pub name: String,
+    /// App keys (as pins: `shell:AppsFolder\<AUMID>` or the exe path), in order.
+    pub apps: Vec<String>,
+    /// The folder's colour (its tile, its capsule when open): "" the bar's glass | "accent" | "#rrggbb".
+    pub color: String,
+    /// Its own icon: "" none | a `data:image/png;base64,…` URL (an emoji is drawn to one by
+    /// Settings: the dock's renderer has no colour emoji). Shown by the "icon" look.
+    pub icon: String,
+    /// Its own look ("grid" | "stack" | "fan" | "icon"), "" = `Settings::folder_look`.
+    pub look: String,
+}
+
 /// settings.ts `Settings`. Lengths are logical px.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -267,6 +286,31 @@ pub struct Settings {
     /// App tile menu: "End task" / "Properties" rows.
     pub menu_end_task: bool,
     pub menu_properties: bool,
+    /// Folders of pinned apps on the bar ([`Folder`]). Where each sits among the bar's icons is
+    /// `folder:<id>` in state.json's layout, as an app's key is.
+    pub folders: Vec<Folder>,
+    /// A closed folder's look: "grid" (2×2 of its first apps, as Windows 11's Start folders) |
+    /// "stack" (its first apps one behind another) | "fan" | "icon" (the folder's own icon). A
+    /// folder can have its own (`Folder::look`).
+    pub folder_look: String,
+    /// A closed folder shows how many apps it holds.
+    pub folder_count: bool,
+    /// Where a folder opens: "bar" (its apps slide out next to it, in a capsule of its colour) |
+    /// "panel" (a grid over the bar, as the other panels).
+    pub folder_open: String,
+    /// Resting the pointer on a folder opens it (a click always does).
+    pub folder_hover: bool,
+    /// Opening a folder closes the others.
+    pub folder_single: bool,
+    /// Starting an app from a folder closes it.
+    pub folder_close_on_launch: bool,
+    /// A folder's apps while open: "inside" (the folder shows their dots) | "out" (each running one
+    /// gets its own tile on the bar right after its folder, and leaves the folder while it runs).
+    pub folder_running: String,
+    /// Space plays or pauses the player under the pointer (a preview, the media widget).
+    pub media_space: bool,
+    /// The wheel on a preview or the media widget sets that app's volume.
+    pub media_wheel: bool,
     /// Notification area: "modern" (lumbak's) | "win7" (Windows 7's sizes, its white panel) | "win8"
     /// (Windows 8.1's: flat hover, a triangle arrow, its overflow panel in the bar's colour) |
     /// "win10" (Windows 10's: flat, its overflow panel on the bar).
@@ -418,6 +462,16 @@ impl Default for Settings {
             app_looks: BTreeMap::new(),
             menu_end_task: false,
             menu_properties: false,
+            folders: Vec::new(),
+            folder_look: "grid".into(),
+            folder_count: false,
+            folder_open: "bar".into(),
+            folder_hover: false,
+            folder_single: true,
+            folder_close_on_launch: true,
+            folder_running: "inside".into(),
+            media_space: true,
+            media_wheel: true,
             tray_style: "modern".into(),
             tray_icon_size: 0.0,
             tray_cols: 0,

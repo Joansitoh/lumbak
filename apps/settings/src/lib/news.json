@@ -1,10 +1,27 @@
 [
   {
+    "id": "2026-12-17.3",
+    "items": [
+      {
+        "icon": "folders",
+        "go": "folders",
+        "es": ["Carpetas en la barra", "Arrastra una app sobre otra y mantenla ahí: se hace una carpeta. Se abre en la barra o en un panel, y cada una puede tener su nombre, color, icono y estilo (cuadrícula, pila, abanico o icono)."],
+        "en": ["Folders on the bar", "Drag an app onto another and hold it there: they make a folder. It opens on the bar or in a panel, and each can have its own name, colour, icon and style (grid, stack, fan or icon)."]
+      },
+      {
+        "icon": "features",
+        "go": "features",
+        "es": ["Nueva página Funciones", "En Extras: el indicador en pantalla, los controles multimedia con el ratón y la barra de accesos, juntos en un solo sitio."],
+        "en": ["New Features page", "Under Extras: the on-screen indicator, media controls with the mouse and the Charms bar, together in one place."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-17.2",
     "items": [
       {
         "icon": "play",
-        "go": "dock",
+        "go": "features",
         "es": ["Controla la música sin abrir nada", "Con el ratón sobre la miniatura de una app que suena o sobre el widget de música: Espacio pausa o reanuda, y la rueda sube o baja su volumen."],
         "en": ["Control music without opening anything", "With the pointer on the thumbnail of an app playing sound, or on the media widget: Space plays or pauses, and the wheel turns its volume up or down."]
       },

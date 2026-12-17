@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{banners, charms, menu, notify, osd, preview, start};
+use crate::popups::{banners, charms, folder, menu, notify, osd, preview, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -57,6 +57,8 @@ pub struct App {
     banners: banners::Banners,
     /// The charms bar (`charms`, Win+C).
     charms: charms::Charms,
+    /// A folder of the bar opened as a panel (`folderOpen: "panel"`).
+    folder_pop: folder::FolderPanel,
     /// The on-screen indicator (volume keys, microphone, switches).
     osd: osd::Osd,
     last: Instant,
@@ -92,6 +94,7 @@ impl App {
             notify: Default::default(),
             banners: Default::default(),
             charms: Default::default(),
+            folder_pop: Default::default(),
             osd: Default::default(),
             last: Instant::now(),
             animating: false,
@@ -365,6 +368,14 @@ impl App {
                 }
             }
             _ if self.notify.owns(h) => self.notify.msg(m),
+            _ if self.folder_pop.owns(h) => {
+                if let Some((app, front)) = self.folder_pop.msg(m) {
+                    match front {
+                        Some(w) => apps::activate(w),
+                        None => apps::launch_tile(app),
+                    }
+                }
+            }
             _ if self.charms.owns(h) => {
                 if let Some(id) = self.charms.msg(m) {
                     self.charm(id);
@@ -393,7 +404,12 @@ impl App {
                 match act {
                     // A click may move the active mark; a drag reorders live, saves on drop.
                     Some(Action::Click(i)) => {
-                        if self.apps.click(&d.mon.key, i) {
+                        // Folders that open as a panel: over the folder, not on the bar.
+                        let folder = self.apps.view(&d.mon.key).get(i).and_then(|t| t.folder.clone()).filter(|_| self.apps.folder_panel());
+                        if let Some(fid) = folder {
+                            let key = d.mon.key.clone();
+                            self.folder_panel(key, i, fid.to_string());
+                        } else if self.apps.click(&d.mon.key, i) {
                             self.refresh_tiles();
                         }
                     }
@@ -404,7 +420,8 @@ impl App {
                         self.apps.reorder(&d.mon.key, from, to);
                         d.set_tiles(&self.apps);
                     }
-                    Some(Action::Drop) => self.apps.save(),
+                    Some(Action::Drop(Some((from, onto)))) if self.apps.merge(&d.mon.key, from, onto) => self.refresh_tiles(),
+                    Some(Action::Drop(_)) => self.apps.save(),
                     Some(Action::Files(files, at)) => {
                         self.preview.drag_hover(&self.apps, &self.settings, d, None);
                         if self.apps.pin_files(&d.mon.key, &files, at) {
@@ -415,8 +432,16 @@ impl App {
                         let es = crate::lang::is_es(&self.settings.lang);
                         let items = match on {
                             MenuAt::App(i) => self.apps.view(&d.mon.key).get(i).filter(|t| !t.leaving).map_or_else(Vec::new, |t| {
+                                if let Some(f) = t.folder.as_deref().and_then(|id| self.apps.folder(id)) {
+                                    return menu::folder_items(es, f, &t.name, t.img.clone(), t.open, self.apps.folder_panel());
+                                }
                                 let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
-                                menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins, &self.settings)
+                                let mut m = menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins, &self.settings);
+                                // Into a folder or out of it, after its pin row.
+                                let at = m.iter().position(|it| matches!(it, menu::Item::Row(r) if matches!(r.cmd, Some(menu::Cmd::TogglePin(_))))).map_or(m.len(), |k| k + 1);
+                                let rows = menu::folder_app_rows(es, &t.app, t.inside.is_some() || self.apps.in_folder(&t.app), &self.apps.folder_list());
+                                m.splice(at..at, rows);
+                                m
                             }),
                             MenuAt::Start => menu::start_items(es, &self.settings),
                             MenuAt::Bar => menu::dock_items(es, &self.settings, menu::Quick::now()),
@@ -424,6 +449,9 @@ impl App {
                         self.preview.hide();
                         self.menu.show(items, at, &self.settings);                    }
                     Some(Action::Hover(i)) => {
+                        if !self.menu.is_open() {
+                            self.apps.hover(&d.mon.key, i);
+                        }
                         if !self.menu.is_open() && !self.start_menu.is_open() {
                             self.preview.hover(&self.apps, &self.settings, d, i);
                         }
@@ -588,6 +616,7 @@ impl App {
         self.start_menu.icons(&mut self.apps); // its rows' icons arrive this way too
         self.notify.icons(&mut self.apps); // and its headings'
         self.banners.icons(&mut self.apps); // and the banner's
+        self.folder_pop.icons(&mut self.apps); // and the folder panel's
     }
 
     /// The clock or the bell asked for our notifications panel: toggle it on the pointer's dock.
@@ -679,6 +708,25 @@ impl App {
         self.start_menu.close();
         self.notify.close();
         self.charms.close();
+        self.folder_pop.close();
+    }
+
+    /// A click on folder `fid` (app tile `i` of dock `key`) when folders open as a panel: open it
+    /// over the folder, or close it.
+    fn folder_panel(&mut self, key: String, i: usize, fid: String) {
+        if self.folder_pop.is_open_for(&fid) {
+            return self.folder_pop.close();
+        }
+        if self.folder_pop.just_closed(&fid) {
+            return;
+        }
+        let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
+        let (Some(anchor), at) = (d.tile_anchor(i, 6.0), at_for(d, &self.settings)) else { return };
+        let Some((title, tint)) = self.apps.view(&key).get(i).map(|t| (t.name.to_string(), t.tint)) else { return };
+        let list = self.apps.folder_apps(&key, &fid);
+        self.preview.hide();
+        self.menu.close();
+        self.folder_pop.show(&fid, &title, tint, list, anchor, &at, crate::lang::is_es(&self.settings.lang));
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
@@ -716,6 +764,8 @@ impl App {
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
         self.charms.frame();
+        self.folder_pop.frame();
+        hz = hz.max(self.folder_pop.animating().unwrap_or(0));
         self.osd.frame();
         hz = hz.max(self.osd.animating().unwrap_or(0));
         self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
@@ -804,7 +854,7 @@ pub fn run(mut app: App) {
             app.osd.note(n, at, &app.settings);
         }
         // Space plays or pauses the player under the pointer (a preview's, the media widget).
-        crate::keyhook::set_space(app.preview.hears_space() || app.widgets.hears_space());
+        crate::keyhook::set_space(app.settings.media_space && (app.preview.hears_space() || app.widgets.hears_space()));
         if crate::keyhook::take_space() {
             app.preview.space();
             app.widgets.space();

@@ -1,0 +1,208 @@
+//! A folder of the bar opened as a panel (`folderOpen: "panel"`): a grid of its apps over its tile,
+//! on the panels' look (folder.slint). A click on the folder opens or closes it; a pick starts the
+//! app or brings its front-most window up, and closes it; Esc or a click elsewhere closes it.
+//!
+//! Same life as the charms bar (charms.rs): one `Layered` window made on open, dropped after its
+//! fade out; it takes the focus (so Esc and `Msg::Deactivate` reach it). Nothing runs while closed.
+use crate::platform::{self, Layered, Msg};
+use crate::popups::menu;
+use crate::ui::{FolderApp, FolderUi};
+use lumbak_core::settings::Position;
+use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{HWND, POINT, SIZE};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+
+/// folder.slint's measures (logical px).
+const MARGIN: f32 = 8.0;
+const PAD: f32 = 12.0;
+const HEAD: f32 = 34.0;
+const CELL_W: f32 = 82.0;
+const CELL_H: f32 = 80.0;
+/// Columns at most.
+const COLS: usize = 5;
+/// How long a closed panel's window stays for its fade out.
+const OUT: Duration = Duration::from_millis(200);
+
+/// One app of the folder: (app key, name, icon, its windows, front-most first: (hwnd, title)).
+pub type Entry = (String, String, Image, Vec<(isize, String)>);
+
+/// Columns and rows for `n` apps: as square as it gets, `COLS` wide at most.
+fn grid(n: usize) -> (usize, usize) {
+    let n = n.max(1);
+    let cols = ((n as f32).sqrt().ceil() as usize).clamp(1, COLS).max(n.min(3));
+    (cols, n.div_ceil(cols))
+}
+
+/// The window (physical px): x, y, width, height, from the folder tile's `anchor` (its icon's
+/// centre, beyond its far end: apps/dock.rs `tile_anchor`), kept on its monitor.
+fn geometry(n: usize, anchor: POINT, at: &menu::At) -> (i32, i32, i32, i32) {
+    let (cols, rows) = grid(n);
+    let k = at.scale;
+    let w = ((2.0 * (MARGIN + PAD) + cols as f32 * CELL_W) * k).round() as i32;
+    let h = ((2.0 * MARGIN + HEAD + rows as f32 * CELL_H + PAD) * k).round() as i32;
+    let (x, y) = match at.edge {
+        Position::Left => (anchor.x, anchor.y - h / 2),
+        Position::Right => (anchor.x - w, anchor.y - h / 2),
+        Position::Top => (anchor.x - w / 2, anchor.y),
+        Position::Bottom => (anchor.x - w / 2, anchor.y - h),
+    };
+    let m = at.mon;
+    (x.clamp(m.left, (m.right - w).max(m.left)), y.clamp(m.top, (m.bottom - h).max(m.top)), w, h)
+}
+
+struct Open {
+    ui: FolderUi,
+    layer: Layered,
+    id: String,
+    apps: Vec<Entry>,
+    picked: Rc<RefCell<Option<usize>>>,
+    scale: f32,
+    hz: u32,
+    fresh: bool,
+}
+
+#[derive(Default)]
+pub struct FolderPanel {
+    open: Option<Open>,
+    dying: Option<(Open, Instant)>,
+    /// The folder last closed and when: the press on its tile closes it (`close_popups`) before
+    /// the click arrives, which must not open it again (as start.rs `closed`).
+    closed: Option<(String, Instant)>,
+}
+
+impl FolderPanel {
+    /// Folder `id` is open as a panel.
+    pub fn is_open_for(&self, id: &str) -> bool {
+        self.open.as_ref().is_some_and(|o| o.id == id)
+    }
+
+    /// Open folder `id` (named `title`, coloured `tint`: alpha 0 none) with `apps`, over its tile.
+    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, anchor: POINT, at: &menu::At, es: bool) {
+        self.close();
+        self.dying = None;
+        let (ui, win) = platform::create(|| FolderUi::new().unwrap());
+        crate::ui::panel(&ui);
+        ui.show().unwrap();
+        let n = apps.len();
+        ui.set_heading(title.into());
+        ui.set_sub(match n {
+            0 => (if es { "Vacía" } else { "Empty" }).into(),
+            1 => "1 app".into(),
+            _ => format!("{n} apps").into(),
+        });
+        ui.set_cols(grid(n).0 as i32);
+        ui.set_up(at.edge != Position::Top);
+        ui.set_tint(tint);
+        ui.set_tinted(tint.alpha() > 0);
+        let model: Vec<FolderApp> = apps.iter().map(|(_, name, img, wins)| FolderApp { name: name.as_str().into(), img: img.clone(), open: !wins.is_empty() }).collect();
+        ui.set_items(ModelRc::new(VecModel::from(model)));
+        let picked: Rc<RefCell<Option<usize>>> = Default::default();
+        let q = picked.clone();
+        ui.on_pick(move |i| *q.borrow_mut() = usize::try_from(i).ok());
+        let (x, y, cx, cy) = geometry(n, anchor, at);
+        let mut layer = Layered::new(win);
+        layer.place(POINT { x, y }, SIZE { cx, cy }, at.scale);
+        layer.show(true);
+        layer.take_focus();
+        self.open = Some(Open { ui, layer, id: id.to_string(), apps, picked, scale: at.scale, hz: at.hz, fresh: true });
+    }
+
+    /// Icons that arrived since it opened (`Apps::icon`).
+    pub fn icons(&mut self, apps: &mut crate::apps::Apps) {
+        let Some(o) = &mut self.open else { return };
+        for (i, e) in o.apps.iter_mut().enumerate() {
+            if e.2.size().width == 0 {
+                let img = apps.icon(&e.0);
+                if img.size().width > 0 {
+                    e.2 = img.clone();
+                    let m = o.ui.get_items();
+                    if let Some(mut row) = slint::Model::row_data(&m, i) {
+                        row.img = img;
+                        slint::Model::set_row_data(&m, i, row);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Folder `id` closed just now (the press of this click closed it): don't open it again.
+    pub fn just_closed(&mut self, id: &str) -> bool {
+        self.closed.take().is_some_and(|(c, t)| c == id && t.elapsed() < Duration::from_millis(500))
+    }
+
+    pub fn close(&mut self) {
+        if let Some(o) = self.open.take() {
+            self.closed = Some((o.id.clone(), Instant::now()));
+            o.ui.set_shown(false);
+            o.layer.click_through();
+            self.dying = Some((o, Instant::now()));
+        }
+    }
+
+    pub fn owns(&self, h: HWND) -> bool {
+        self.open.as_ref().is_some_and(|o| o.layer.hwnd == h)
+    }
+
+    /// Input on its window. A pick closes it and is returned: (app key, its front-most window).
+    pub fn msg(&mut self, m: Msg) -> Option<(String, Option<isize>)> {
+        let o = self.open.as_mut()?;
+        let mut close = matches!(m, Msg::Deactivate);
+        match m {
+            Msg::Key(k) if k == VK_ESCAPE.0 as u32 => close = true,
+            _ => o.layer.forward(m, o.scale),
+        }
+        let picked = o.picked.borrow_mut().take().and_then(|i| o.apps.get(i)).map(|(app, _, _, wins)| (app.clone(), wins.first().map(|w| w.0)));
+        if close || picked.is_some() {
+            self.close();
+        }
+        picked
+    }
+
+    pub fn frame(&mut self) {
+        if let Some((d, since)) = &mut self.dying {
+            d.layer.render();
+            if since.elapsed() >= OUT {
+                self.dying = None;
+            }
+        }
+        let Some(o) = &mut self.open else { return };
+        o.layer.render();
+        if o.fresh {
+            o.fresh = false;
+            o.ui.set_shown(true);
+        }
+    }
+
+    pub fn animating(&self) -> Option<u32> {
+        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn grids_stay_square_and_narrow() {
+        assert_eq!(grid(1), (1, 1));
+        assert_eq!(grid(2), (2, 1));
+        assert_eq!(grid(3), (3, 1));
+        assert_eq!(grid(4), (3, 2));
+        assert_eq!(grid(9), (3, 3));
+        assert_eq!(grid(10), (4, 3));
+        assert_eq!(grid(40), (5, 8));
+    }
+
+    #[test]
+    fn above_a_bottom_bar_and_on_the_monitor() {
+        let at = menu::At { dock: "main".into(), mon: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, scale: 1.0, hz: 60, up: true, edge: Position::Bottom };
+        let (x, y, w, h) = geometry(4, POINT { x: 960, y: 1000 }, &at);
+        assert_eq!((x + w / 2, y + h), (960, 1000));
+        let (x, ..) = geometry(4, POINT { x: 5, y: 1000 }, &at);
+        assert_eq!(x, 0);
+    }
+}

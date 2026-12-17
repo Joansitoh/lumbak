@@ -1,0 +1,114 @@
+// A folder of the bar opened as a panel (popups/folder.rs, `folderOpen: "panel"`): its name and
+// how many apps, then its apps in a grid (an icon over its name, a short line under the icon of
+// one that is open), on the panels' shared look (panel.slint) with a stripe of the folder's
+// colour along its top. It rises a little and fades in from the bar (`up`: a bottom bar; else it
+// comes down). Rust fills it, flips `shown` and hears `pick`; the hit tests are Slint's.
+import { Panel } from "../panel.slint";
+
+export struct FolderApp {
+    name: string,
+    img: image,
+    open: bool,
+}
+
+export component FolderUi inherits Window {
+    background: transparent;
+    default-font-family: "Segoe UI";
+    in property <string> heading;
+    in property <string> sub;
+    in property <[FolderApp]> items;
+    in property <int> cols: 4;
+    in property <bool> shown;
+    in property <bool> up: true;
+    in property <color> tint;
+    in property <bool> tinted;
+    // Box measures (popups/folder.rs mirrors them to size the window).
+    in property <length> margin: 8px;
+    in property <length> pad: 12px;
+    in property <length> head: 34px;
+    in property <length> cell-w: 82px;
+    in property <length> cell-h: 80px;
+
+    callback pick(int);
+
+    property <length> rise: shown ? 0px : (up ? 10px : -10px);
+    animate rise { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+
+    Rectangle {
+        x: margin;
+        y: margin + rise;
+        width: root.width - 2 * margin;
+        height: root.height - 2 * margin;
+        opacity: shown ? 1 : 0;
+        animate opacity { duration: 150ms; easing: ease-out; }
+        border-radius: Panel.radius;
+        background: Panel.flat ? #1f1f1f : Panel.bg.with-alpha(Panel.alpha);
+        border-width: Panel.flat ? 2px : 1px;
+        border-color: Panel.flat ? Panel.accent : #ffffff1f;
+        clip: true;
+        if tinted: Rectangle {
+            y: 0px;
+            height: 3px;
+            background: tint;
+        }
+        Text {
+            x: pad + 4px;
+            y: 0px;
+            height: head;
+            width: parent.width - 2 * pad - 70px;
+            text: heading;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            x: parent.width - pad - 4px - self.width;
+            y: 0px;
+            height: head;
+            text: sub;
+            color: #ffffff8c;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        for it[i] in items: Rectangle {
+            x: pad + mod(i, cols) * cell-w;
+            y: head + floor(i / cols) * cell-h;
+            width: cell-w;
+            height: cell-h;
+            border-radius: 8px;
+            background: ta.pressed ? #ffffff2e : (ta.has-hover ? #ffffff17 : transparent);
+            animate background { duration: 83ms; }
+            Image {
+                x: (parent.width - 40px) / 2;
+                y: 9px;
+                width: 40px;
+                height: 40px;
+                source: it.img;
+                image-rendering: smooth;
+            }
+            if it.open: Rectangle {
+                x: (parent.width - 6px) / 2;
+                y: 52px;
+                width: 6px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: #ffffffc0;
+            }
+            Text {
+                x: 4px;
+                y: 57px;
+                width: parent.width - 8px;
+                text: it.name;
+                color: #ffffffe6;
+                font-size: 11.5px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            ta := TouchArea {
+                clicked => { root.pick(i); }
+            }
+        }
+    }
+}

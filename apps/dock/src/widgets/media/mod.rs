@@ -527,7 +527,7 @@ impl Media {
     /// The wheel on the card or the popover: the playing app's volume, as the volume mixer's
     /// slider (Windows' step per notch).
     fn wheel(&self, d: i32) {
-        let Some(m) = self.m.as_ref().filter(|_| d != 0) else { return };
+        let Some(m) = self.m.as_ref().filter(|_| d != 0 && lumbak_core::settings::get().media_wheel) else { return };
         let (src, by) = (m.source.clone(), d as f32 / 120.0 * 0.02);
         std::thread::spawn(move || {
             // One at a time: each reads the volume it steps from.
