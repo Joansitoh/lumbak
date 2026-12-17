@@ -124,6 +124,14 @@ pub trait Widget {
     /// hidden for a fullscreen app). Producers that must only
     /// run while seen (audio levels) start / stop here.
     fn seen(&mut self, _on: bool) {}
+    /// The pointer is on its card or popover and Space means something there (play / pause).
+    fn hears_space(&self) -> bool {
+        false
+    }
+    /// Space was pressed while it `hears_space`. True: the view changed.
+    fn space(&mut self) -> bool {
+        false
+    }
 }
 
 /// Pointer input for a widget, logical px.
@@ -736,6 +744,20 @@ impl Registry {
     pub fn on_event(&mut self, ev: &Event) {
         for i in 0..self.count() {
             if self.ent_mut(i).w.on_event(ev) {
+                self.refresh(i);
+            }
+        }
+    }
+
+    /// Some widget hears Space (keyhook.rs takes it only then).
+    pub fn hears_space(&self) -> bool {
+        self.list.iter().chain(&self.hosted).any(|e| e.w.hears_space())
+    }
+
+    /// Space was pressed: the widget that hears it acts.
+    pub fn space(&mut self) {
+        for i in 0..self.count() {
+            if self.ent(i).w.hears_space() && self.ent_mut(i).w.space() {
                 self.refresh(i);
             }
         }

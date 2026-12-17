@@ -797,6 +797,12 @@ pub fn run(mut app: App) {
             let at = app.osd_place();
             app.osd.note(n, at, &app.settings);
         }
+        // Space plays or pauses the player under the pointer (a preview's, the media widget).
+        crate::keyhook::set_space(app.preview.hears_space() || app.widgets.hears_space());
+        if crate::keyhook::take_space() {
+            app.preview.space();
+            app.widgets.space();
+        }
         app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
         if app.apps.take_icons() {
             app.refresh_tiles(); // icons the worker finished

@@ -235,7 +235,7 @@ export const DEFAULTS: Settings = {
   previewDelay: 500,
   peek: true,
   previewMedia: true,
-  previewVolume: false,
+  previewVolume: true,
   hoverLabel: true,
   hoverStyle: "slide",
   indicator: "dots",

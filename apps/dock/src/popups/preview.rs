@@ -10,8 +10,9 @@
 //!
 //! Under the cards, an app with a media session (Spotify, a browser playing a video) gets its
 //! previous / play-pause / next buttons (`previewMedia`), and an app with sound its volume mixer row
-//! (`previewVolume`): the speaker mutes it, the slider and the wheel set it. Both are the app's, not
-//! a window's (Windows doesn't say which window plays). They're read on a worker thread (WinRT and
+//! (`previewVolume`): the speaker mutes it, the slider and the wheel (anywhere on the popup) set
+//! it, and Space plays or pauses while the pointer is on it (keyhook.rs). Both are the app's, not a
+//! window's (Windows doesn't say which window plays). They're read on a worker thread (WinRT and
 //! COM block) when the pointer comes onto the tile, so they are usually known by the time the popup
 //! opens; the last reading of each app is kept, so the popup opens at its final size, and grows or
 //! shrinks only when that changed. Read again after a button and on `Event::Media`; never polled.
@@ -75,7 +76,7 @@ const VOL_H: f32 = 32.0;
 const ROWS_W: f32 = 300.0;
 const BTN_W: f32 = 40.0;
 const BTN_GAP: f32 = 4.0;
-/// Volume per wheel notch over the volume row (Windows' own step).
+/// Volume per wheel notch over the popup (Windows' own step).
 const WHEEL_STEP: f32 = 0.02;
 /// After the user moved an app's volume, readings taken before it don't move the slider back.
 const VOL_HOLD: Duration = Duration::from_millis(800);
@@ -145,10 +146,6 @@ impl Layout {
     fn slider_value(&self, x: f32) -> f32 {
         let (tx, tw) = self.track();
         ((x - tx - 7.0) / (tw - 14.0).max(1.0)).clamp(0.0, 1.0)
-    }
-    /// The pointer is on the volume row.
-    fn on_vol(&self, y: f32) -> bool {
-        self.rows().3.is_some_and(|v| (v..v + VOL_H).contains(&y))
     }
     /// The control under logical (x, y).
     fn ctl(&self, x: f32, y: f32) -> Option<Ctl> {
@@ -587,6 +584,17 @@ impl Preview {
         send(&self.worker, job);
     }
 
+    /// The pointer is on the popup of an app that plays something: Space plays or pauses it.
+    pub fn hears_space(&self) -> bool {
+        self.inside && self.pop.as_ref().is_some_and(|p| p.live.media.as_ref().is_some_and(|m| m.toggle))
+    }
+
+    pub fn space(&mut self) {
+        if self.hears_space() {
+            self.act(Ctl::Toggle);
+        }
+    }
+
     /// Back on top (lumbak's Start was put over the bar: the previews still go over it).
     pub fn raise(&self) {
         if let Some(p) = &self.pop {
@@ -726,10 +734,9 @@ impl Preview {
                     core::activate(h);
                 }
             }
-            Msg::Wheel(d, x, y) => {
-                let (_, ly) = at(x, y);
-                let now = p.live.vol.as_ref().map(|v| v.1).filter(|_| p.lay.on_vol(ly));
-                if let Some(v) = now {
+            // Anywhere on the popup, as on the media widget.
+            Msg::Wheel(d, ..) => {
+                if let Some(v) = p.live.vol.as_ref().map(|v| v.1) {
                     self.set_volume(v + d as f32 / 120.0 * WHEEL_STEP);
                 }
             }
@@ -1080,7 +1087,6 @@ mod tests {
         assert_eq!(l.slider_value(tx + 7.0), 0.0);
         assert_eq!(l.slider_value(tx + tw - 7.0), 1.0);
         assert_eq!(l.slider_value(tx - 50.0), 0.0);
-        assert!(l.on_vol(vy + 1.0) && !l.on_vol(my + 1.0));
         assert_eq!(l.hit(x + 10.0, my + 10.0), None);
         // Only the volume row: it takes the transport row's place.
         let v = layout(&[1.6], 1920.0, false, true);

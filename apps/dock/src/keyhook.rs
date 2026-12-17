@@ -16,8 +16,12 @@
 //! up are swallowed (down, its repeats and up) and counted; the loop changes the volume itself and
 //! shows lumbak's indicator (`take_volume`). Windows never sees them, so its own indicator doesn't
 //! show on top of ours.
-// Safety / AV note: installed only while a lumbak Start style is selected, the charms bar is on or
-// lumbak takes the volume keys, removed otherwise. It reads vkCode and flags, keeps a few booleans
+//!
+//! Space on a player (a preview's media row, the media widget's card or panel): while the pointer is
+//! on one, Space is swallowed (down, repeats, up) and plays or pauses it (`take_space`); anywhere
+//! else it types as always.
+// Safety / AV note: installed only while a lumbak Start style is selected, the charms bar is on,
+// lumbak takes the volume keys or the pointer is on a player, removed otherwise. It reads vkCode and flags, keeps a few booleans
 // and counters, stores and logs no keys.
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
@@ -51,6 +55,14 @@ static VOL_MUTES: AtomicU32 = AtomicU32::new(0);
 /// The mute key is down (its auto-repeats aren't presses).
 static MUTE_HELD: AtomicBool = AtomicBool::new(false);
 
+/// The pointer is on a player: Space is ours.
+static SPACE_ON: AtomicBool = AtomicBool::new(false);
+/// A Space of ours is down: its repeats and its release are swallowed too.
+static SPACE_HELD: AtomicBool = AtomicBool::new(false);
+/// Space was pressed on a player: the loop plays or pauses it (`take_space`).
+static SPACE_ASKED: AtomicBool = AtomicBool::new(false);
+
+const VK_SPACE: u32 = 0x20;
 const VK_C: u32 = 0x43;
 const VK_VOLUME_MUTE: u32 = 0xAD;
 const VK_VOLUME_DOWN: u32 = 0xAE;
@@ -87,6 +99,19 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if code >= 0 && k.flags.0 & LLKHF_INJECTED.0 == 0 {
         let up = k.flags.0 & LLKHF_UP.0 != 0;
         let win = k.vkCode == VK_LWIN.0 as u32 || k.vkCode == VK_RWIN.0 as u32;
+        // Space on a player (not Win+Space, Windows' keyboard switch).
+        if k.vkCode == VK_SPACE {
+            if !up && !WIN.load(Ordering::Relaxed) && (SPACE_ON.load(Ordering::Relaxed) || SPACE_HELD.load(Ordering::Relaxed)) {
+                if !SPACE_HELD.swap(true, Ordering::Relaxed) {
+                    SPACE_ASKED.store(true, Ordering::Release);
+                    _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+                }
+                return LRESULT(1);
+            }
+            if up && SPACE_HELD.swap(false, Ordering::Relaxed) {
+                return LRESULT(1);
+            }
+        }
         // The C of Win+C (charms bar): swallowed down (and while it repeats) and up. Win released
         // first, C still held: its repeats are still ours, else they'd type "c" into the app.
         if k.vkCode == VK_C {
@@ -159,9 +184,22 @@ pub fn set_volume_keys(on: bool) {
     sync();
 }
 
+/// The pointer is (`on`) or isn't on a player: Space is ours, or the app's. Cheap when unchanged:
+/// the loop calls it every turn. UI thread only.
+pub fn set_space(on: bool) {
+    if SPACE_ON.swap(on, Ordering::Relaxed) != on {
+        sync();
+    }
+}
+
+/// Space was pressed on a player since the last call.
+pub fn take_space() -> bool {
+    SPACE_ASKED.swap(false, Ordering::Acquire)
+}
+
 /// Install the hook while some feature needs it, remove it otherwise.
 fn sync() {
-    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) {
+    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) {
         if HOOK.load(Ordering::Relaxed) == 0 {
             let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
             if let Ok(h) = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0) } {
@@ -177,6 +215,7 @@ fn sync() {
         C_HELD.store(false, Ordering::Relaxed);
         CHARMED.store(false, Ordering::Relaxed);
         MUTE_HELD.store(false, Ordering::Relaxed);
+        SPACE_HELD.store(false, Ordering::Relaxed);
     }
 }
 

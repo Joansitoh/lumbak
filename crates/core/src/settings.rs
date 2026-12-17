@@ -410,7 +410,7 @@ impl Default for Settings {
             preview_delay: 500.0,
             peek: true,
             preview_media: true,
-            preview_volume: false,
+            preview_volume: true,
             hover_label: true,
             hover_style: "slide".into(),
             indicator: "dots".into(),

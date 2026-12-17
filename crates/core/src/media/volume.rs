@@ -435,6 +435,21 @@ pub fn app_level(exes: &[String]) -> Option<(String, f32, bool)> {
     }
 }
 
+/// Step by `delta` the volume mixer row of the app that plays media session `source` (an AUMID,
+/// see `now_playing::source_matches`), unmuting it, like the mixer's slider. Blocks (COM): not on a
+/// UI thread.
+pub fn source_step(source: &str, delta: f32) {
+    unsafe {
+        for (p, s) in sessions().unwrap_or_default() {
+            if !p.is_empty() && super::now_playing::source_matches(source, "", &p) {
+                let v = s.GetMasterVolume().unwrap_or(1.);
+                _ = s.SetMasterVolume((v + delta).clamp(0., 1.), std::ptr::null());
+                _ = s.SetMute(false, std::ptr::null());
+            }
+        }
+    }
+}
+
 /// The default device `sound_set` changes.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Target {

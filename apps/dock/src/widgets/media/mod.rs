@@ -300,6 +300,9 @@ impl Widget for Media {
     }
 
     fn input(&mut self, ev: WIn) -> bool {
+        if let WIn::Wheel(d, ..) = ev {
+            self.wheel(d);
+        }
         let (over, hover) = match ev {
             WIn::Leave => (false, None),
             WIn::Move(x, y) | WIn::Down(_, x, y) | WIn::Up(_, x, y) | WIn::Wheel(_, x, y) => (true, self.btn_at(x, y)),
@@ -333,6 +336,9 @@ impl Widget for Media {
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
+        if let WIn::Wheel(d, ..) = ev {
+            self.wheel(d);
+        }
         let (over, hover) = match ev {
             WIn::Leave => (false, None),
             WIn::Move(x, y) | WIn::Down(_, x, y) | WIn::Up(_, x, y) | WIn::Wheel(_, x, y) => (true, self.pop_btn_at(x, y)),
@@ -363,6 +369,15 @@ impl Widget for Media {
     fn seen(&mut self, on: bool) {
         self.seen = on;
         self.sync();
+    }
+
+    fn hears_space(&self) -> bool {
+        (self.card_over || self.pop_over) && self.m.is_some()
+    }
+
+    fn space(&mut self) -> bool {
+        self.press(1);
+        true
     }
 }
 
@@ -507,6 +522,19 @@ impl Media {
         if z.lv.iter().any(|&l| l > 0.005) && z.decay_due.is_none() {
             z.decay_due = Some(Instant::now() + Duration::from_millis(1000 / fps.max(1) as u64));
         }
+    }
+
+    /// The wheel on the card or the popover: the playing app's volume, as the volume mixer's
+    /// slider (Windows' step per notch).
+    fn wheel(&self, d: i32) {
+        let Some(m) = self.m.as_ref().filter(|_| d != 0) else { return };
+        let (src, by) = (m.source.clone(), d as f32 / 120.0 * 0.02);
+        std::thread::spawn(move || {
+            // One at a time: each reads the volume it steps from.
+            static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _one = ONE.lock();
+            lumbak_core::media::volume::source_step(&src, by);
+        });
     }
 
     /// 0 previous, 1 play/pause, 2 next.
