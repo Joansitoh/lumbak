@@ -2,7 +2,7 @@
 // sizes, colours and motion. They only show what they're given and report what the user does
 // (`toggled`, `picked`, `moved`...): the host writes it and gives the new value back.
 import { Kit } from "theme.slint";
-import { KitPop, KitPopKind } from "overlay.slint";
+import { KitPop, KitPopKind, KitItem } from "overlay.slint";
 
 // Switch.svelte: 40 x 24, a white knob that overshoots a little as it slides and stretches toward
 // where it's going while pressed.
@@ -174,15 +174,20 @@ component Ring inherits Rectangle {
 
 // Select.svelte's button: the picked label and a chevron that turns over while its list is open.
 // The list floats in the window's KitOverlay. Labels are given in order; `current` is an index
-// (-1 or past the end: none shows).
+// (-1 or past the end: none shows). With `items` instead, each has its mark (also on the button),
+// hint and group (KitItem).
 export component KitSelect inherits Rectangle {
     in property <[string]> options;
+    in property <[KitItem]> items;
     in property <int> current;
     callback picked(int);
     property <int> ticket: -1;
     property <bool> open: KitPop.kind == KitPopKind.list && KitPop.ticket == ticket;
+    property <bool> rich: root.items.length > 0;
+    property <KitItem> item: root.items[root.current];
+    property <length> lead: root.rich && root.item.icon != "" ? 24px : 0px;
     min-width: 140px;
-    preferred-width: max(140px, label.preferred-width + 20px + 22px);
+    preferred-width: max(140px, self.lead + label.preferred-width + 20px + 22px);
     horizontal-stretch: 0;
     height: 30px;
     Ring {
@@ -199,12 +204,23 @@ export component KitSelect inherits Rectangle {
         border-color: root.open ? Kit.accent : Kit.stroke;
         animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
     }
-    label := Text {
+    if root.lead > 0: Path {
         x: 10px;
-        width: parent.width - 20px - 22px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.item.icon;
+        fill: root.item.tint;
+        fill-rule: root.item.evenodd ? FillRule.evenodd : FillRule.nonzero;
+    }
+    label := Text {
+        x: 10px + root.lead;
+        width: parent.width - 20px - 22px - root.lead;
         height: parent.height;
         vertical-alignment: center;
-        text: root.options[root.current];
+        text: root.rich ? root.item.label : root.options[root.current];
         font-size: Kit.control;
         color: Kit.text;
         overflow: elide;
@@ -229,7 +245,11 @@ export component KitSelect inherits Rectangle {
             if root.open {
                 KitPop.close();
             } else {
-                root.ticket = KitPop.open-list(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.options, root.current);
+                if root.rich {
+                    root.ticket = KitPop.open-rich(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.items, root.current);
+                } else {
+                    root.ticket = KitPop.open-list(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.options, root.current);
+                }
             }
         }
     }
@@ -340,6 +360,8 @@ export component KitTextField inherits Rectangle {
     in property <string> placeholder;
     // A search field (`type="search"`): a × to empty it while it has text.
     in property <bool> clearable;
+    // A password field (`type="password"`): dots for what's typed.
+    in property <bool> password;
     callback edited(string);
     callback accepted(string);
     // Its text, whatever has the focus (a search emptied once a result is picked).
@@ -384,6 +406,7 @@ export component KitTextField inherits Rectangle {
             width: parent.width - 20px - (root.clearable ? 18px : 0px);
             height: parent.height;
             vertical-alignment: center;
+            input-type: root.password ? InputType.password : InputType.text;
             font-size: Kit.control;
             color: Kit.text;
             selection-background-color: Kit.accent.with-alpha(0.5);
@@ -483,9 +506,9 @@ export component KitSwatch inherits Rectangle {
     }
 }
 
-// One of MoveButtons.svelte's arrows: 28 px, the text's colour, a soft fill under the pointer;
-// faded and inert at the end of the list.
-component KitMove inherits Rectangle {
+// An icon button as MoveButtons.svelte's arrows (and a list's "Remove" beside them): 28 px, a 24×24
+// stroked path in the text's colour, a soft fill under the pointer; faded and inert when disabled.
+export component KitIconButton inherits Rectangle {
     in property <string> commands;
     in property <bool> enabled: true;
     callback clicked();
@@ -526,18 +549,53 @@ export component KitMoveButtons inherits HorizontalLayout {
     callback down();
     spacing: 4px;
     alignment: start;
-    KitMove {
+    KitIconButton {
         commands: "M6 15l6-6 6 6";
         enabled: !root.first;
         clicked => {
             root.up();
         }
     }
-    KitMove {
+    KitIconButton {
         commands: "M6 9l6 6 6-6";
         enabled: !root.last;
         clicked => {
             root.down();
+        }
+    }
+}
+
+// Settings' small text button (`button.text`: "+ Add provider", a key's "Save"): 28 px, a soft
+// fill with a hairline border, the accent's text; faded and inert when disabled.
+export component KitTextButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-width: max(28px, label.preferred-width + 18px);
+    preferred-width: self.min-width;
+    horizontal-stretch: 0;
+    height: 28px;
+    border-radius: 7px;
+    background: Kit.fill;
+    border-width: 1px;
+    border-color: Kit.stroke;
+    opacity: root.enabled ? 1 : 0.35;
+    animate opacity { duration: Kit.ms(150ms); easing: ease-out; }
+    label := Text {
+        x: 9px;
+        width: parent.width - 18px;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: Kit.control;
+        color: Kit.accent;
+        overflow: elide;
+    }
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
         }
     }
 }

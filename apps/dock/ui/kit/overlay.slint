@@ -12,6 +12,17 @@ import { Kit } from "theme.slint";
 
 export enum KitPopKind { none, list, color }
 
+// A select's item with more than a label (Select.svelte's options): a dim second line, a header
+// above the first item of each group, a 24×24 mark before it (SVG path `commands`, its `tint`).
+export struct KitItem {
+    label: string,
+    hint: string,
+    group: string,
+    icon: string,
+    tint: brush,
+    evenodd: bool,
+}
+
 export global KitPop {
     in-out property <KitPopKind> kind;
     // The opener of what's open (0: none yet), and the last ticket handed out.
@@ -23,8 +34,12 @@ export global KitPop {
     in-out property <length> aw;
     in-out property <length> ah;
 
-    // A list: its labels, the picked one, the one under the pointer or the arrows.
+    // A list: its labels (or its `rich` items), how many, the picked one, the one under the
+    // pointer or the arrows.
     in-out property <[string]> items;
+    in-out property <[KitItem]> rich;
+    in-out property <bool> rich-on;
+    in-out property <int> count;
     in-out property <int> current;
     in-out property <int> hot;
     // The last pick: its opener's ticket and the index; `picks` counts them.
@@ -57,6 +72,24 @@ export global KitPop {
         self.aw = w;
         self.ah = h;
         self.items = labels;
+        self.rich-on = false;
+        self.count = labels.length;
+        self.current = at;
+        self.hot = max(0, at);
+        self.kind = KitPopKind.list;
+        self.ticket
+    }
+
+    public function open-rich(x: length, y: length, w: length, h: length, entries: [KitItem], at: int) -> int {
+        self.tickets += 1;
+        self.ticket = self.tickets;
+        self.ax = x;
+        self.ay = y;
+        self.aw = w;
+        self.ah = h;
+        self.rich = entries;
+        self.rich-on = true;
+        self.count = entries.length;
         self.current = at;
         self.hot = max(0, at);
         self.kind = KitPopKind.list;
@@ -77,7 +110,7 @@ export global KitPop {
 
     // A list's item `i` picked.
     public function pick(i: int) {
-        if i >= 0 && i < self.items.length {
+        if i >= 0 && i < self.count {
             self.picked-ticket = self.ticket;
             self.picked-index = i;
             self.picks += 1;
@@ -87,7 +120,7 @@ export global KitPop {
 
     // The arrows: the item `d` rows away from the hot one.
     public function step(d: int) {
-        self.hot = max(0, min(self.items.length - 1, self.hot + d));
+        self.hot = max(0, min(self.count - 1, self.hot + d));
     }
 
     // The picker's colour from hue / saturation / value (its square and strip).
@@ -191,6 +224,106 @@ component ListRow inherits Rectangle {
     }
 }
 
+// One row of a floating list of `KitItem`s: its group's header first if it starts one (a rule over
+// it unless it's the first), the mark, the label over its hint, a check on the picked one, the
+// accent on its texts.
+component RichRow inherits VerticalLayout {
+    in property <KitItem> item;
+    in property <bool> head;
+    in property <bool> first;
+    in property <bool> on;
+    in property <bool> hot;
+    callback picked();
+    callback hovered();
+    if root.head: Rectangle {
+        property <length> top: root.first ? 6px : 17px;
+        height: self.top + cap.preferred-height + 2px;
+        if !root.first: Rectangle {
+            x: 10px;
+            y: 8px;
+            width: parent.width - 20px;
+            height: 1px;
+            background: #ffffff14;
+        }
+        cap := Text {
+            x: 10px;
+            y: parent.top;
+            width: parent.width - 20px;
+            text: root.item.group.to-uppercase();
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.42px;
+            color: Kit.text3;
+        }
+    }
+    Rectangle {
+        property <length> lead: root.item.icon != "" ? 26px : 0px;
+        min-width: 10px + self.lead + max(label.preferred-width, hint.preferred-width) + 10px + 24px;
+        height: max(32px, txt.preferred-height + 10px);
+        border-radius: 7px;
+        background: root.hot ? #ffffff17 : transparent;
+        animate background { duration: Kit.ms(100ms); }
+        if root.item.icon != "": Path {
+            x: 10px;
+            y: (parent.height - 16px) / 2;
+            width: 16px;
+            height: 16px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.item.icon;
+            fill: root.item.tint;
+            fill-rule: root.item.evenodd ? FillRule.evenodd : FillRule.nonzero;
+        }
+        txt := VerticalLayout {
+            x: 10px + parent.lead;
+            y: (parent.height - self.preferred-height) / 2;
+            width: parent.width - 20px - parent.lead - 24px;
+            height: self.preferred-height;
+            // Settings' line-height: 1.25.
+            label := Text {
+                height: 16px;
+                vertical-alignment: center;
+                text: root.item.label;
+                font-size: Kit.control;
+                color: root.on ? Kit.accent : Kit.text;
+                overflow: elide;
+            }
+            hint := Text {
+                visible: root.item.hint != "";
+                height: root.item.hint != "" ? 14px : 0px;
+                vertical-alignment: center;
+                text: root.item.hint;
+                font-size: 11px;
+                color: root.on ? Kit.accent.with-alpha(0.7) : Kit.text2;
+                overflow: elide;
+            }
+        }
+        if root.on: Path {
+            x: parent.width - 10px - 14px;
+            y: (parent.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M5 12.5l4.5 4.5L19 7.5";
+            stroke: Kit.accent;
+            stroke-width: 2.4px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+        TouchArea {
+            changed has-hover => {
+                if self.has-hover {
+                    root.hovered();
+                }
+            }
+            clicked => {
+                root.picked();
+            }
+        }
+    }
+}
+
 // A drag area of the colour picker: `drag(x, y)` with the pointer's place in it, 0..1 each way.
 component Drag inherits TouchArea {
     callback drag(float, float);
@@ -270,7 +403,7 @@ export component KitOverlay inherits Rectangle {
         // The picked row in sight as it opens.
         changed open => {
             if self.open {
-                fl.content-y = -max(0px, min(rows.preferred-height + 8px - fl.height, KitPop.current * 32px - (fl.height - 32px) / 2));
+                fl.content-y = -max(0px, min(rows.preferred-height + 8px - fl.height, KitPop.current * (KitPop.rich-on ? 40px : 32px) - (fl.height - 32px) / 2));
             }
         }
         fl := Flickable {
@@ -283,7 +416,20 @@ export component KitOverlay inherits Rectangle {
             rows := VerticalLayout {
                 padding: 4px;
                 width: fl.width;
-                for label[i] in KitPop.items: ListRow {
+                for it[i] in KitPop.rich-on ? KitPop.rich : []: RichRow {
+                    item: it;
+                    head: it.group != "" && (i == 0 || KitPop.rich[i - 1].group != it.group);
+                    first: i == 0;
+                    on: i == KitPop.current;
+                    hot: i == KitPop.hot;
+                    hovered => {
+                        KitPop.hot = i;
+                    }
+                    picked => {
+                        KitPop.pick(i);
+                    }
+                }
+                for label[i] in KitPop.rich-on ? [] : KitPop.items: ListRow {
                     text: label;
                     on: i == KitPop.current;
                     hot: i == KitPop.hot;

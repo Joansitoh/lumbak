@@ -5,7 +5,7 @@ use super::Port;
 use crate::ui::{ClockData, ClockZone, QuickUi};
 use crate::widgets::schema::Opts;
 use serde_json::{Value, json};
-use slint::{Color, Model, ModelRc, SharedString, VecModel};
+use slint::{Color, ModelRc, SharedString, VecModel};
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -71,18 +71,7 @@ fn fill(ui: &QuickUi, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
             ClockZone { tz: zone_index(tz), label: z.get("label").and_then(Value::as_str).unwrap_or("").into(), city: city(tz).into() }
         })
         .collect();
-    for (i, z) in zones.iter().enumerate() {
-        if i < st.zones.row_count() {
-            if st.zones.row_data(i).as_ref() != Some(z) {
-                st.zones.set_row_data(i, z.clone());
-            }
-        } else {
-            st.zones.push(z.clone());
-        }
-    }
-    while st.zones.row_count() > zones.len() {
-        st.zones.remove(st.zones.row_count() - 1);
-    }
+    super::sync(&st.zones, zones);
     let tz2 = o.str("tz2");
     ui.set_clock(ClockData {
         show: o.pick("show") as i32,

@@ -7,14 +7,14 @@
 //! As Settings (system/missing.svelte.ts), a metric this PC can't read is greyed out with why: what
 //! it has is probed once per editor on a worker thread (lumbak_core's `sensors`, which leaves the
 //! dock's sampler alone).
-use super::Port;
+use super::{Port, sync};
 use super::kit::parse_hex;
 use crate::ui::{QuickUi, SysLook, SysRow, SysStyle, SystemData};
 use crate::widgets::Inbox;
 use crate::widgets::schema::Opts;
 use lumbak_core::sources::system::{Sensors, sensors};
 use serde_json::{Map, Value, json};
-use slint::{Color, Model, ModelRc, VecModel};
+use slint::{Color, ModelRc, VecModel};
 use std::any::Any;
 use std::rc::Rc;
 use std::time::Instant;
@@ -103,22 +103,6 @@ fn state() -> Box<dyn Any> {
         metrics: Rc::new(VecModel::default()),
         footer: Rc::new(VecModel::default()),
     })
-}
-
-/// `m` holds `rows` now, changing only the rows that differ.
-fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>) {
-    for (i, r) in rows.iter().enumerate() {
-        if i < m.row_count() {
-            if m.row_data(i).as_ref() != Some(r) {
-                m.set_row_data(i, r.clone());
-            }
-        } else {
-            m.push(r.clone());
-        }
-    }
-    while m.row_count() > rows.len() {
-        m.remove(m.row_count() - 1);
-    }
 }
 
 /// MetricList.svelte's rows: the items of `list` in its order, then the others of `all`.

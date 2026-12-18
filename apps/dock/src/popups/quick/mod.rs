@@ -18,6 +18,7 @@
 //!
 //! The window is a `Layered` one like the panels' (made on open, dropped after its fade out), a
 //! margin wider than the card for its shadow.
+mod ai;
 mod clock;
 mod desktop;
 mod display;
@@ -34,7 +35,7 @@ use crate::widgets::schema::{Opts, Schema};
 use crate::widgets::{card_key, widget_type};
 use lumbak_core::settings::{self as cfg, Place, Position, Settings, WidgetInstance};
 use serde_json::{Map, Value};
-use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -75,7 +76,24 @@ pub(super) struct Port {
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT];
+
+/// `m` holds `rows` now, changing only the rows that differ: a row's controls stay as they are
+/// (a switch slides, a field keeps what's being typed) instead of being made again.
+pub(super) fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>) {
+    for (i, r) in rows.iter().enumerate() {
+        if i < m.row_count() {
+            if m.row_data(i).as_ref() != Some(r) {
+                m.set_row_data(i, r.clone());
+            }
+        } else {
+            m.push(r.clone());
+        }
+    }
+    while m.row_count() > rows.len() {
+        m.remove(m.row_count() - 1);
+    }
+}
 
 /// A [`Port`]'s `state` when it keeps nothing.
 pub(super) fn stateless() -> Box<dyn Any> {
@@ -659,7 +677,7 @@ mod tests {
 
     #[test]
     fn only_ported_types() {
-        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media"] {
+        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai"] {
             assert!(ported(k), "{k}");
         }
         // Tray icons: taken out, they show the system's menu, not an editor.
