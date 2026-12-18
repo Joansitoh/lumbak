@@ -62,7 +62,7 @@ Ajustes de Tauri sigue funcionando.
 - [x] Editor rápido de widgets nativo (9 tipos) y el de Tauri borrado.
 - [x] Fase 1
 - [x] Fase 2
-- [ ] Fase 3: hechas General (con «Tus configuraciones»), Notificaciones, Bandeja (con el editor
+- [x] Fase 3: hechas General (con «Tus configuraciones»), Notificaciones, Bandeja (con el editor
   de cada icono y las opciones de sus tipos: `ui/settings/hosted.slint`), Funciones (con la barra
   de accesos), Inicio (la imagen propia del botón la convierte el core: `shell::picture`, WIC y
   Direct2D para SVG; servirá también para los iconos de apps y carpetas), Barra (los diseños
@@ -74,7 +74,9 @@ Ajustes de Tauri sigue funcionando.
   primera instalación y General con «Ver de nuevo»). Iconos de apps y Carpetas comparten
   `settings_app/catalog.rs`: las listas de apps (en la barra, abiertas, todas) leídas en hilos y
   un hilo que dibuja los iconos con el aspecto de la barra; el emoji de una carpeta lo dibuja el
-  core (`applook::emoji_url`, DirectWrite en color). El buscador abre solo el «Más opciones» que guarda el
+  core (`applook::emoji_url`, DirectWrite en color). Widgets: la lista por sitios y burbujas, el
+  mapa de la barra (arrastrar para reordenar), la galería con su ficha y el editor, que reutiliza
+  las páginas del editor rápido de la barra (`QuickPages`, `QuickSheet` y la misma `Session`). El buscador abre solo el «Más opciones» que guarda el
   resultado (`More` en el índice).
 - [ ] Fase 4: la vista previa de la barra (`ui/settings/preview.slint`, `settings_app/preview.rs`)
   arriba de Plantillas, Apariencia, Barra, Carpetas, Inicio y Bandeja, fija al desplazar. Sigue a

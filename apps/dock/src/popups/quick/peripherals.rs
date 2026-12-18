@@ -2,7 +2,7 @@
 //! `PeripheralsData`. Everything goes through the editor's generic setters, checked against its
 //! options.json (widgets/peripherals.rs).
 use super::Port;
-use crate::ui::{PeripheralsData, QuickUi};
+use crate::ui::{PeripheralsData, QuickSheet};
 use crate::widgets::schema::Opts;
 use serde_json::Value;
 use std::any::Any;
@@ -19,7 +19,7 @@ pub(super) const PORT: Port = Port {
     pop_opts: true,
 };
 
-fn fill(ui: &QuickUi, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
     let h = o.obj("hover");
     ui.set_peripherals(PeripheralsData { show_value: o.flag("showValue"), only_low: o.flag("onlyLow"), devices: h.flag("devices"), link: h.flag("link") });
 }

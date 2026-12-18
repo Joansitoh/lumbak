@@ -6,7 +6,7 @@
 //! widget will) and the automatic sizes. The rest goes through the editor's generic setters,
 //! checked against its options.json (widgets/agenda.rs).
 use super::Port;
-use crate::ui::{AgendaData, QuickUi};
+use crate::ui::{AgendaData, QuickSheet};
 use crate::widgets::Inbox;
 use crate::widgets::schema::Opts;
 use lumbak_core::secrets::{secret_has, secret_set};
@@ -114,7 +114,7 @@ fn state() -> Box<dyn Any> {
     })
 }
 
-fn fill(ui: &QuickUi, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     st.es = es;
     let sources = o.strings("sources");

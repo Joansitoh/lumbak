@@ -110,7 +110,7 @@ impl IconsPage {
         let o = ui.global::<IconOpts>();
         o.set_tiles(ModelRc::from(p.tiles.clone()));
         o.set_rows(ModelRc::from(p.rows.clone()));
-        o.set_globals(ModelRc::from(p.globals.clone()));
+        o.set_global_icons(ModelRc::from(p.globals.clone()));
         o.on_app_of(|v| SharedString::from(app_of(&v).unwrap_or_default()));
         let me = p.clone();
         o.on_opened(move || me.opened());

@@ -58,7 +58,7 @@ export struct LookView {
 export global IconOpts {
     // The global look drawn on a few of the bar's apps; it changes anything; it's stored (its
     // menu); just painted.
-    in property <[image]> globals;
+    in property <[image]> global-icons;
     in property <bool> global-on;
     in property <bool> global-own;
     in property <bool> global-painted;
@@ -338,7 +338,7 @@ component IconList inherits VerticalLayout {
                 spacing: 14px;
                 IconRow {
                     y: (parent.height - self.height) / 2;
-                    icons: IconOpts.globals;
+                    icons: IconOpts.global-icons;
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;

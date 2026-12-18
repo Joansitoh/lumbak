@@ -6,7 +6,7 @@
 //! The rest goes through the editor's generic setters, checked against its options.json
 //! (widgets/ai.rs).
 use super::{Port, sync};
-use crate::ui::{AiData, AiLook, AiProv, AiRow, QuickUi};
+use crate::ui::{AiData, AiLook, AiProv, AiRow, QuickSheet};
 use crate::widgets::schema::Opts;
 use lumbak_core::secrets::{secret_has, secret_set};
 use serde_json::{Map, Value, json};
@@ -105,7 +105,7 @@ fn emph_rows(l: &Opts, all: &[&str]) -> Vec<AiProv> {
     all.iter().map(|s| AiProv { src: (*s).into(), pick: pick(s), on: is_left(l, s) }).collect()
 }
 
-fn fill(ui: &QuickUi, o: &Opts, _raw: &Value, _es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     let h = o.obj("hover");
     let sources = o.strings("sources");

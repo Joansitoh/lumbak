@@ -57,7 +57,7 @@ fn label_text(text: &str) -> String {
 /// settings as JSON.
 fn taken_out(json: Option<Value>, k: &str) -> bool {
     let Some(kind) = settings::kind_of(k) else { return false };
-    json.as_ref().and_then(Value::as_array).is_some_and(|ws| ws.iter().any(|w| w.get("kind").and_then(Value::as_str) == Some(kind)))
+    json.as_ref().and_then(Value::as_array).is_some_and(|ws| ws.iter().any(|w| w.get("type").and_then(Value::as_str) == Some(kind)))
 }
 
 #[derive(Clone)]
@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(layout(&l).auto.as_str(), "ESP INTL");
         assert_eq!(label_text("  ñandúes "), "ñandú");
         assert_eq!(label_text("   "), "");
-        let widgets = Some(json!([{ "id": "sound-1", "kind": "sound" }]));
+        let widgets = Some(json!([{ "id": "sound-1", "type": "sound" }]));
         assert!(taken_out(widgets.clone(), "volume"));
         assert!(!taken_out(widgets, "network"));
         assert!(!taken_out(None, "mic"));

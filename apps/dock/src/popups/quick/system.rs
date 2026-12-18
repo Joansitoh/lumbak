@@ -9,7 +9,7 @@
 //! dock's sampler alone).
 use super::{Port, sync};
 use super::kit::parse_hex;
-use crate::ui::{QuickUi, SysLook, KitOrderRow, SysStyle, SystemData};
+use crate::ui::{QuickSheet, SysLook, KitOrderRow, SysStyle, SystemData};
 use crate::widgets::Inbox;
 use crate::widgets::schema::Opts;
 use lumbak_core::sources::system::{Sensors, sensors};
@@ -133,7 +133,7 @@ fn look(o: &Opts) -> SysLook {
     }
 }
 
-fn fill(ui: &QuickUi, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     let sensors = st.sensors;
     let missing = move |k: &str| sensors.as_ref().map_or("", |s| why(k, s, es));

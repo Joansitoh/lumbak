@@ -2,7 +2,7 @@
 //! `DisplayData`. Everything goes through the editor's generic setters, checked against its
 //! options.json (widgets/display.rs).
 use super::Port;
-use crate::ui::{DisplayData, QuickUi};
+use crate::ui::{DisplayData, QuickSheet};
 use crate::widgets::schema::Opts;
 use serde_json::Value;
 use std::any::Any;
@@ -19,7 +19,7 @@ pub(super) const PORT: Port = Port {
     pop_opts: true,
 };
 
-fn fill(ui: &QuickUi, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
     let h = o.obj("hover");
     ui.set_display(DisplayData {
         show_value: o.flag("showValue"),

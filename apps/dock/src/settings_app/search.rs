@@ -194,6 +194,29 @@ const INDEX: &[(&str, &[E])] = &[
         ],
     ),
     (
+        "widgets",
+        &[
+            NoGroup,
+            Row("In bubbles", "En burbujas", "", ""),
+            Row("Before Start", "Antes de Inicio", "", ""),
+            Row("After the apps", "Después de las apps", "", ""),
+            Row("In the tray", "En la bandeja", "", ""),
+            Row("Placement", "Ubicación", "", ""),
+            Row("Group with", "Agrupar con", "A group shares one bubble. On the bar: drag a widget onto another, or right-click it", "Un grupo comparte una burbuja. En la barra: arrastra un widget encima de otro, o clic derecho"),
+            Row("Show its panel", "Mostrar su panel", "", ""),
+            Group("Add widget", "Añadir widget"),
+            Row("AI usage", "Uso de IA", "Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
+            Row("Clock", "Reloj", "Time and date, with an optional second time zone", "Hora y fecha, con una segunda zona horaria opcional"),
+            Row("Now playing", "Reproduciendo", "What's playing in Spotify, your browser or any media app, with controls", "Lo que suena en Spotify, el navegador o cualquier app, con controles"),
+            Row("Weather", "Tiempo", "Current weather and the next hours (Open-Meteo)", "El tiempo actual y las próximas horas (Open-Meteo)"),
+            Row("System", "Sistema", "CPU, GPU, temperatures, memory, disk, network and battery at a glance", "CPU, GPU, temperaturas, memoria, disco, red y batería de un vistazo"),
+            Row("Display", "Pantalla", "Brightness, contrast, input, refresh rate and HDR of every monitor", "Brillo, contraste, entrada, frecuencia y HDR de cada monitor"),
+            Row("Meetings", "Reuniones", "Your next meeting with a countdown, today's agenda and one-click Join (Outlook, Microsoft 365, Google...)", "Tu próxima reunión con cuenta atrás, la agenda del día y Unirse con un clic (Outlook, Microsoft 365, Google...)"),
+            Row("Peripheral battery", "Batería de periféricos", "The battery of your mouse, keyboard, headset or controller: Bluetooth, USB or its wireless receiver", "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico"),
+            Row("Show desktop", "Mostrar escritorio", "Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
+        ],
+    ),
+    (
         "features",
         &[
             // Each feature's card is the group of its options (lit instead while they're folded).

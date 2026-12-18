@@ -22,6 +22,7 @@ mod start;
 mod themes;
 mod tray;
 mod welcome;
+mod widgets;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
 use crate::popups::quick::kit;
@@ -77,6 +78,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let catalog = catalog::Catalog::new();
     let icons = icons::IconsPage::new(&ui, &store, &catalog);
     let folders = folders::FoldersPage::new(&ui, &store, &catalog);
+    let widgets = widgets::WidgetsPage::new(&ui, &store);
     look::bind(&ui, &store);
     debloat::bind(&ui);
     let themes = themes::ThemesPage::new(&ui, &store, &preview);
@@ -108,6 +110,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
             // An app's look and a folder open in their editors (the bar's menus).
             (Some("icons"), Some(app)) => icons.focus(app),
             (Some("folders"), Some(id)) => folders.focus(id),
+            (Some("widgets"), Some(id)) => widgets.focus(id),
             _ => {}
         }
     };
@@ -138,6 +141,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 // A template held on the bar goes back first.
                 Msg::Deactivate => {
                     themes.unpeek();
+                    widgets.flush();
                     store.flush(true);
                 }
                 // The animation switch, the accent...: Windows' settings changed.
@@ -178,18 +182,20 @@ pub fn run(page: Option<String>, item: Option<String>) {
         }
         icons.frame();
         folders.frame();
+        widgets.frame();
         store.flush(false);
         slint::platform::update_timers_and_animations();
         frame.render();
 
         let now = Instant::now();
         let mut wait = if frame.win.has_active_animations() { Some(Duration::from_millis(1000 / 60)) } else { slint::platform::duration_until_next_timer_update() };
-        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).chain(start.due()).chain(catalog.due()).chain(icons.due()).chain(folders.due()).min() {
+        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).chain(start.due()).chain(catalog.due()).chain(icons.due()).chain(folders.due()).chain(widgets.due()).min() {
             let d = d.saturating_duration_since(now);
             wait = Some(wait.map_or(d, |w| w.min(d)));
         }
         sleeper.sleep(wait);
     }
+    widgets.flush();
     store.flush(true);
     drop(frame);
 }

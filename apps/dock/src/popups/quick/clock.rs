@@ -2,7 +2,7 @@
 //! its own (the second zone, today's colour, the panel's zones). The rest goes through the editor's
 //! generic setters, checked against its options.json (widgets/clock.rs `schema`).
 use super::Port;
-use crate::ui::{ClockData, ClockZone, QuickUi};
+use crate::ui::{ClockData, ClockZone, QuickSheet};
 use crate::widgets::schema::Opts;
 use serde_json::{Value, json};
 use slint::{Color, ModelRc, SharedString, VecModel};
@@ -49,7 +49,7 @@ fn state() -> Box<dyn Any> {
     Box::new(State { color: CUSTOM.into(), zones: Rc::new(VecModel::default()), lists: false })
 }
 
-fn fill(ui: &QuickUi, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     if !st.lists {
         st.lists = true;

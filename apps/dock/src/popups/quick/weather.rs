@@ -7,7 +7,7 @@
 //! geocoding (`lumbak_core::sources::weather::geocode`, the function behind Settings' `geocode`
 //! command) on a worker thread, in the UI's language. An answer to an older text is dropped.
 use super::Port;
-use crate::ui::{QuickUi, WeatherData, WeatherPlace};
+use crate::ui::{QuickSheet, WeatherData, WeatherPlace};
 use crate::widgets::Inbox;
 use crate::widgets::schema::Opts;
 use lumbak_core::sources::weather::geocode;
@@ -84,7 +84,7 @@ fn place_line(p: &Value) -> String {
     [name.to_owned(), region(p)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-fn fill(ui: &QuickUi, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     st.es = es;
     if !st.set {

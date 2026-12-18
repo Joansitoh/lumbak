@@ -5,7 +5,7 @@
 //! out in the page itself (index.ts `coverLike`, `vizPlace`).
 use super::Port;
 use super::kit::parse_hex;
-use crate::ui::{MediaData, MediaViz, QuickUi};
+use crate::ui::{MediaData, MediaViz, QuickSheet};
 use crate::widgets::schema::Opts;
 use serde_json::{Map, Value, json};
 use slint::Color;
@@ -44,7 +44,7 @@ fn viz(z: &Opts) -> MediaViz {
     }
 }
 
-fn fill(ui: &QuickUi, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
     let b = o.obj("buttons");
     let h = o.obj("hover");
     let hb = h.obj("buttons");

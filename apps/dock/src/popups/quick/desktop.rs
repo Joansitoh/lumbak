@@ -1,6 +1,6 @@
 //! "Show desktop" in the quick editor (ui/quick/desktop.slint): its look. It has no panel options.
 use super::Port;
-use crate::ui::QuickUi;
+use crate::ui::QuickSheet;
 use crate::widgets::schema::Opts;
 use serde_json::Value;
 use std::any::Any;
@@ -17,6 +17,6 @@ pub(super) const PORT: Port = Port {
     pop_opts: false,
 };
 
-fn fill(ui: &QuickUi, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
     ui.set_desktop_look(o.pick("look") as i32);
 }

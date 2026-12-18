@@ -7,19 +7,19 @@
 //
 // It's a card on a transparent window: the margin around it is room for its shadow. It rises a
 // little and fades in like Windows' flyouts (`up`: from below), and fades out when it closes.
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitTabs, KitGroup, KitRow, KitNote, KitNoteAt, KitSelect, KitSegmented, KitButton, KitVariant, KitOrderRow } from "../kit/kit.slint";
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitTabs, KitButton, KitVariant, KitOrderRow } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
-import { ClockData, ClockZone, ClockWidget, ClockPanel } from "clock.slint";
-import { WeatherData, WeatherPlace, WeatherWidget, WeatherPanel } from "weather.slint";
-import { DisplayData, DisplayWidget, DisplayPanel } from "display.slint";
-import { DesktopWidget } from "desktop.slint";
-import { PeripheralsData, PeripheralsWidget, PeripheralsPanel } from "peripherals.slint";
-import { SystemData, SysStyle, SysLook, SystemWidget, SystemPanel } from "system.slint";
-import { MediaData, MediaViz, MediaWidget, MediaPanel } from "media.slint";
-import { AiData, AiRow, AiProv, AiLook, AiWidget, AiPanel } from "ai.slint";
-import { AgendaData, AgendaWidget, AgendaPanel } from "agenda.slint";
+import { QuickSheet, QuickPages } from "sheet.slint";
+import { ClockData, ClockZone } from "clock.slint";
+import { WeatherData, WeatherPlace } from "weather.slint";
+import { DisplayData } from "display.slint";
+import { PeripheralsData } from "peripherals.slint";
+import { SystemData, SysStyle, SysLook } from "system.slint";
+import { MediaData, MediaViz } from "media.slint";
+import { AiData, AiRow, AiProv, AiLook } from "ai.slint";
+import { AgendaData } from "agenda.slint";
 
-export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData }
+export { Kit, KitPop, Quick, QuickSheet, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData }
 
 export component QuickUi inherits Window {
     background: transparent;
@@ -35,45 +35,8 @@ export component QuickUi inherits Window {
     in property <length> margin: 16px;
     forward-focus: keys;
 
-    // The widget: its type (which pages), name and icon (SVG path commands, 24 x 24).
-    in property <string> kind;
-    in property <string> name;
-    in property <string> glyph;
-    // The tab: 0 Widget, 1 Panel.
+    // The tab: 0 Widget, 1 Panel. The widget and its pages: QuickSheet (sheet.slint).
     in-out property <int> tab;
-    // "Placement": 0 before Start, 1 after the apps, 2 in a bubble, 3 in the tray.
-    in property <int> place;
-    // "Group with": its items ("Nothing (alone)", the bubble it shares, the others) and the picked
-    // one; shown in a bubble with others to share one with.
-    in property <[string]> cards;
-    in property <int> card;
-    // "Show its panel": 0 on hover, 1 on click, 2 never; every part of the panel off (it won't show);
-    // the type has panel options (pages of its own in the Panel tab).
-    in property <int> pop;
-    in property <bool> pop-empty;
-    in property <bool> pop-opts: true;
-    // Something changed since it opened: "Undo changes" shows.
-    in property <bool> changed;
-
-    // The clock's pages (ui/quick/clock.slint): its options, the zones' cities, and "None" + them.
-    in property <ClockData> clock;
-    in property <[string]> zones;
-    in property <[string]> tz2-zones;
-    // The weather's pages (ui/quick/weather.slint): its options, its city search's results.
-    in property <WeatherData> weather;
-    in property <[WeatherPlace]> places;
-    // The display widget's, "Show desktop"'s and the peripheral battery's pages.
-    in property <DisplayData> display;
-    in property <int> desktop-look;
-    in property <PeripheralsData> peripherals;
-    // The system widget's pages.
-    in property <SystemData> system;
-    // "Now playing"'s pages.
-    in property <MediaData> media;
-    // "AI usage"'s pages.
-    in property <AiData> ai;
-    // "Meetings"' pages.
-    in property <AgendaData> agenda;
 
     // The scroll back to the top (Rust: another widget, the same window).
     public function to-top() {
@@ -130,7 +93,7 @@ export component QuickUi inherits Window {
                                 height: 22px;
                                 viewbox-width: 24;
                                 viewbox-height: 24;
-                                commands: root.glyph;
+                                commands: QuickSheet.glyph;
                                 stroke: Kit.accent;
                                 stroke-width: 1.8px;
                                 stroke-line-cap: round;
@@ -139,7 +102,7 @@ export component QuickUi inherits Window {
                         }
                         Text {
                             vertical-alignment: center;
-                            text: root.name;
+                            text: QuickSheet.name;
                             font-size: 17px;
                             font-weight: 600;
                             color: Kit.text;
@@ -162,149 +125,9 @@ export component QuickUi inherits Window {
                         height: 18px;
                     }
 
-                    // The Widget tab: where it goes, then the widget's own options. Both tabs stay
-                    // built (what's unfolded stays so); the one shown fades in.
-                    Rectangle {
-                        height: root.tab == 0 ? widget.preferred-height : 0px;
-                        visible: root.tab == 0;
-                        clip: true;
-                        opacity: root.tab == 0 ? 1 : 0;
-                        animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
-                        widget := VerticalLayout {
-                            y: 0;
-                            height: self.preferred-height;
-                            spacing: 4px;
-                            KitGroup {
-                                KitRow {
-                                    label: Kit.t("Placement", "Ubicación");
-                                    hint: root.place == 3 ? Kit.t("Embedded next to the tray arrow, where the Windows clock goes", "Incrustado junto a la flechita de la bandeja, donde va el reloj de Windows") : "";
-                                    KitSelect {
-                                        options: [
-                                            Kit.t("Before Start", "Antes de Inicio"),
-                                            Kit.t("After the apps", "Después de las apps"),
-                                            Kit.t("In a bubble", "En una burbuja"),
-                                            Kit.t("In the tray", "En la bandeja"),
-                                        ];
-                                        current: root.place;
-                                        picked(i) => {
-                                            Quick.place(i);
-                                        }
-                                    }
-                                }
-                                if root.place == 2 && root.cards.length > 1: KitRow {
-                                    label: Kit.t("Group with", "Agrupar con");
-                                    hint: Kit.t("A group shares one bubble. On the bar: drag a widget onto another, or right-click it", "Un grupo comparte una burbuja. En la barra: arrastra un widget encima de otro, o clic derecho");
-                                    KitSelect {
-                                        options: root.cards;
-                                        current: root.card;
-                                        picked(i) => {
-                                            Quick.card(i);
-                                        }
-                                    }
-                                }
-                            }
-                            if root.kind == "clock": ClockWidget {
-                                d: root.clock;
-                                tz2-zones: root.tz2-zones;
-                            }
-                            if root.kind == "weather": WeatherWidget {
-                                d: root.weather;
-                                places: root.places;
-                            }
-                            if root.kind == "display": DisplayWidget {
-                                d: root.display;
-                            }
-                            if root.kind == "desktop": DesktopWidget {
-                                look: root.desktop-look;
-                            }
-                            if root.kind == "peripherals": PeripheralsWidget {
-                                d: root.peripherals;
-                            }
-                            if root.kind == "system": SystemWidget {
-                                d: root.system;
-                            }
-                            if root.kind == "media": MediaWidget {
-                                d: root.media;
-                            }
-                            if root.kind == "ai": AiWidget {
-                                d: root.ai;
-                            }
-                            if root.kind == "agenda": AgendaWidget {
-                                d: root.agenda;
-                            }
-                        }
-                    }
-
-                    // The Panel tab: when it shows, then the widget's panel options.
-                    Rectangle {
-                        height: root.tab == 1 ? panel.preferred-height : 0px;
-                        visible: root.tab == 1;
-                        clip: true;
-                        opacity: root.tab == 1 ? 1 : 0;
-                        animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
-                        panel := VerticalLayout {
-                            y: 0;
-                            height: self.preferred-height;
-                            spacing: 4px;
-                            // Everything in it off: it says so first, where the eye lands.
-                            if root.pop != 2 && root.pop-empty: VerticalLayout {
-                                padding-top: 2px;
-                                padding-bottom: 14px;
-                                KitNote {
-                                    at: KitNoteAt.free;
-                                    warn: true;
-                                    text: Kit.t("Nothing selected: the panel won't show.", "No hay nada marcado: el panel no se mostrará.");
-                                }
-                            }
-                            KitGroup {
-                                KitRow {
-                                    label: Kit.t("Show its panel", "Mostrar su panel");
-                                    hint: root.pop == 1 ? Kit.t("Clicking the widget opens and closes its panel instead of doing its own action.", "El clic en el widget abre y cierra su panel en lugar de hacer su acción.") : "";
-                                    KitSegmented {
-                                        options: [Kit.t("On hover", "Al pasar el ratón"), Kit.t("On click", "Al hacer clic"), Kit.t("Never", "Nunca")];
-                                        current: root.pop;
-                                        picked(i) => {
-                                            Quick.pop(i);
-                                        }
-                                    }
-                                }
-                            }
-                            if root.pop != 2 && root.kind == "clock": ClockPanel {
-                                d: root.clock;
-                                zones: root.zones;
-                            }
-                            if root.pop != 2 && root.kind == "weather": WeatherPanel {
-                                d: root.weather;
-                            }
-                            if root.pop != 2 && root.kind == "display": DisplayPanel {
-                                d: root.display;
-                            }
-                            if root.pop != 2 && root.kind == "peripherals": PeripheralsPanel {
-                                d: root.peripherals;
-                            }
-                            if root.pop != 2 && root.kind == "system": SystemPanel {
-                                d: root.system;
-                            }
-                            if root.pop != 2 && root.kind == "media": MediaPanel {
-                                d: root.media;
-                            }
-                            if root.pop != 2 && root.kind == "ai": AiPanel {
-                                d: root.ai;
-                            }
-                            if root.pop != 2 && root.kind == "agenda": AgendaPanel {
-                                d: root.agenda;
-                            }
-                            if root.pop != 2 && !root.pop-opts: HorizontalLayout {
-                                padding-top: 14px;
-                                padding-left: 4px;
-                                Text {
-                                    text: Kit.t("This widget has no other panel options.", "Este widget no tiene más opciones del panel.");
-                                    font-size: Kit.control;
-                                    color: Kit.text3;
-                                    wrap: word-wrap;
-                                }
-                            }
-                        }
+                    // The tab's pages, as Settings' widget editor shows them too.
+                    QuickPages {
+                        tab: root.tab;
                     }
                 }
 
@@ -333,7 +156,7 @@ export component QuickUi inherits Window {
                         Rectangle {
                             horizontal-stretch: 1;
                         }
-                        if root.changed: KitButton {
+                        if QuickSheet.changed: KitButton {
                             text: Kit.t("Undo changes", "Deshacer cambios");
                             clicked => {
                                 Quick.undo();
