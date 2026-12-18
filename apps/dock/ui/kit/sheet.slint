@@ -1,0 +1,61 @@
+// Settings' sheets (News.svelte, Welcome.svelte): a dialog over the whole window, which the window
+// shows by name (`KitSheets.open`); Escape, a click on the veil and its own buttons close it.
+import { Kit } from "theme.slint";
+
+// Which sheet is over the window ("": none), by its name.
+export global KitSheets {
+    in-out property <string> open;
+}
+
+// The dialog: a dark veil behind it (a click on it closes), the card scaling in from 96% and
+// fading in; `widest` wide (40 px less than a narrower window), as tall as what it holds up to
+// the window's height less 48 px. Put the content inside, top to bottom (a header, a Flickable that
+// takes what's left with `vertical-stretch: 1`, a footer).
+export component KitSheet inherits Rectangle {
+    in property <length> widest: 560px;
+    callback close();
+    property <float> k;
+    init => {
+        self.k = 1;
+    }
+    animate k { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    TouchArea {
+        clicked => {
+            root.close();
+        }
+        Rectangle {
+            background: #0000008c;
+            opacity: root.k;
+        }
+    }
+    Rectangle {
+        property <length> w: min(root.widest, root.width - 40px);
+        property <length> h: min(box.preferred-height + 2px, root.height - 48px);
+        x: (root.width - self.w) / 2;
+        y: (root.height - self.h) / 2;
+        width: self.w;
+        height: self.h;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Kit.line;
+        background: Kit.bg;
+        drop-shadow-blur: 64px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: #0000008c;
+        opacity: root.k;
+        transform-scale: 0.96 + 0.04 * root.k;
+        // Clicks on the card stay on it (not the veil's).
+        TouchArea { }
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 11px;
+            clip: true;
+            box := VerticalLayout {
+                @children
+            }
+        }
+    }
+}

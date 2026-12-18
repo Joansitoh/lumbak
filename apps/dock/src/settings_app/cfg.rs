@@ -27,14 +27,17 @@ struct Inner {
     rev: i32,
 }
 
+/// What follows every change as it's made (`Store::watch`).
+type Watchers = Rc<RefCell<Vec<Rc<dyn Fn()>>>>;
+
 #[derive(Clone)]
-pub struct Store(Rc<RefCell<Inner>>, Weak<SettingsUi>);
+pub struct Store(Rc<RefCell<Inner>>, Weak<SettingsUi>, Watchers);
 
 impl Store {
     /// Bind the pages' `Cfg` to settings `s`.
     pub fn new(ui: &SettingsUi, s: &Settings) -> Self {
         let json = serde_json::to_value(s).unwrap_or_default();
-        let st = Store(Rc::new(RefCell::new(Inner { json, fills: Vec::new(), draft: None, due: None, wrote: None, rev: 0 })), ui.as_weak());
+        let st = Store(Rc::new(RefCell::new(Inner { json, fills: Vec::new(), draft: None, due: None, wrote: None, rev: 0 })), ui.as_weak(), Watchers::default());
         let c = ui.global::<Cfg>();
         let r = st.clone();
         c.on_read_bool(move |k| r.get(&k).and_then(|v| v.as_bool()).unwrap_or(false));
@@ -159,7 +162,14 @@ impl Store {
         self.bump();
     }
 
-    /// The pages read again.
+    /// Call `f` after every change, as it's made (a slider's drag too, before it's written):
+    /// what Rust draws from the settings (the bar's preview) follows them as the pages do. `f`
+    /// reads the store; it mustn't write to it.
+    pub fn watch(&self, f: impl Fn() + 'static) {
+        self.2.borrow_mut().push(Rc::new(f));
+    }
+
+    /// The pages read again, and the watchers.
     fn bump(&self) {
         let rev = {
             let mut i = self.0.borrow_mut();
@@ -168,6 +178,10 @@ impl Store {
         };
         if let Some(ui) = self.1.upgrade() {
             ui.global::<Cfg>().set_rev(rev);
+        }
+        let watchers: Vec<Rc<dyn Fn()>> = self.2.borrow().clone();
+        for f in watchers {
+            f();
         }
     }
 

@@ -7,17 +7,21 @@
 //! changing on disk (the bar's menu writes them too), then a frame; asleep while nothing moves.
 mod backup;
 mod cfg;
+mod debloat;
 mod dock;
 mod general;
 mod look;
+mod news;
 mod notify;
+mod preview;
 mod search;
 mod start;
+mod themes;
 mod tray;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
 use crate::popups::quick::kit;
-use crate::ui::{Nav, SettingsUi};
+use crate::ui::{General, Nav, SettingsUi};
 use lumbak_core::bus::Event;
 use lumbak_core::settings;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -66,8 +70,22 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let start = start::StartPage::new(&ui, &store);
     let dock = dock::DockPage::new(&ui, &store);
     look::bind(&ui, &store);
+    debloat::bind(&ui);
+    let themes = themes::ThemesPage::new(&ui, &store);
+    let _preview = preview::Previewer::new(&ui, &store);
+    let me = nav.clone();
+    let news = news::NewsSheet::new(&ui, &store, move |p| me.open(p));
+    let sheet = news.clone();
+    ui.global::<General>().on_sheet(move |s| {
+        if s == "news" {
+            sheet.show();
+        }
+    });
     // "page\titem": the page, and on it the item asked for (a tray icon's editor, or its row lit).
     let route = |text: &str| {
+        if news.route(text) {
+            return;
+        }
         nav.open(text);
         let mut parts = text.split('\t');
         if parts.next() == Some("tray")
@@ -101,7 +119,11 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 Msg::KeyUp(k) => frame.key(k, false),
                 Msg::Char(u) => frame.char_unit(u),
                 // Leaving the window: what's pending is written (the bar's menu may write next).
-                Msg::Deactivate => store.flush(true),
+                // A template held on the bar goes back first.
+                Msg::Deactivate => {
+                    themes.unpeek();
+                    store.flush(true);
+                }
                 // The animation switch, the accent...: Windows' settings changed.
                 Msg::Displays => kit::apply(&ui, &store.current()),
                 m => frame.forward(m),
@@ -116,6 +138,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 notify.refresh();
                 start.refresh();
                 dock.refresh();
+                themes.refresh();
             }
         });
         for text in platform::take_sent() {

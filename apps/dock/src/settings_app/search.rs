@@ -29,6 +29,22 @@ use E::*;
 /// Per page (its id), its rows as they appear on it.
 const INDEX: &[(&str, &[E])] = &[
     (
+        "themes",
+        &[
+            Group("Templates", "Plantillas"),
+            Row("Windows natives", "Nativos de Windows", "", ""),
+            Row("For each use", "Para cada uso", "", ""),
+            Row("For gaming", "Para jugar", "", ""),
+            Row("Programming", "Programación", "Dense dark bar, CPU and RAM in text, 24-hour clock with seconds.", "Barra oscura y compacta, CPU y RAM en texto, reloj de 24 horas con segundos."),
+            Row("Studio", "Estudio", "Floating dock with a big magnifier, separate bubbles and the playing cover.", "Dock flotante con lupa grande, burbujas separadas y la portada de lo que suena."),
+            Row("Focus", "Concentración", "Small frosted dock, no labels or thumbnails, just the time.", "Dock pequeño y esmerilado, sin nombres ni miniaturas, solo la hora."),
+            Row("Neon", "Neón", "", ""),
+            Row("Synthwave", "Synthwave", "", ""),
+            Row("Arena", "Arena", "", ""),
+            Row("Stealth", "Sigilo", "", ""),
+        ],
+    ),
+    (
         "look",
         &[
             Group("Style", "Estilo"),
@@ -235,6 +251,17 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Position", "Posición", "", ""),
             Row("Test notification", "Notificación de prueba", "", ""),
             Row("Notification sound", "Sonido de notificación", "While lumbak is running.", "Mientras lumbak está abierto."),
+        ],
+    ),
+    (
+        "debloat",
+        &[
+            Group("Optimizations", "Optimizaciones"),
+            Row("Optimize Windows Start", "Optimizar el Inicio de Windows", "You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria."),
+            Row("Optimize Windows Search", "Optimizar la búsqueda de Windows", "Win + S still opens it; the first time takes a little longer.", "Win + S la sigue abriendo; la primera vez tarda un poco más."),
+            Row("Optimize Windows Widgets", "Optimizar los widgets de Windows", "The news and weather board on Win + W.", "El panel de noticias y tiempo de Win + W."),
+            Row("Optimize Copilot", "Optimizar Copilot", "Still works if you open it.", "Sigue funcionando si lo abres."),
+            Row("Remove Bing from Windows Search", "Quitar Bing de la búsqueda de Windows", "No more web results and suggestions in it.", "Deja de mostrar resultados y sugerencias de internet."),
         ],
     ),
     (

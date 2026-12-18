@@ -1,0 +1,296 @@
+// Optimizer (pages/Debloat.svelte, Savings.svelte, debloatUse.svelte.ts): each switch on = lumbak
+// optimizes that part of Windows while it runs (lumbak-core's shell/debloat.rs): in efficiency
+// mode, out of RAM, still there if opened; all back on quitting. On top, what that frees now, as
+// two bars (Task Manager's own figures); beside each switch, what its part does now. The figures
+// are read every 3 s while the page shows (Rust: settings_app/debloat.rs), never otherwise.
+import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
+import { Cfg, CfgSwitch } from "cfg.slint";
+
+// One optimization's processes now, MB as Task Manager shows them: `full`, what they'd take in RAM
+// awake ("Commit size"); `ram`, what they take now ("Memory"); `rested`: lumbak optimized them.
+export struct DebloatUse {
+    running: bool,
+    rested: bool,
+    full: int,
+    ram: int,
+}
+
+export global Debloat {
+    // The four optimizations' (Start, search, widgets, Copilot); [] before the first read.
+    in property <[DebloatUse]> usage;
+    // Read them again (the page, every 3 s while it shows).
+    callback read();
+    // Each optimization's switch, in `usage`'s order.
+    out property <[string]> keys: ["debloatStart", "debloatSearch", "debloatWidgets", "debloatCopilot"];
+
+    // Windows' Start is optimized only while lumbak's replaces it (else it's the one in use).
+    public pure function offered(i: int) -> bool {
+        i != 0 || Cfg.s("startMenu") != "windows"
+    }
+    public pure function wanted(i: int) -> bool {
+        offered(i) && Cfg.b(keys[i])
+    }
+    // Optimization `i`'s share of the totals: 0 what lumbak frees now, 1 what its processes would
+    // take without it, 2 what they take now, 3 what turning it on would free.
+    public pure function part(i: int, what: int) -> float {
+        !usage[i].running || !offered(i) ? 0
+            : wanted(i) && usage[i].rested ? (what == 0 ? max(0, usage[i].full - usage[i].ram) : what == 1 ? usage[i].full : what == 2 ? usage[i].ram : 0)
+            : !wanted(i) && what == 3 ? usage[i].ram : 0
+    }
+    public pure function total(what: int) -> float {
+        part(0, what) + part(1, what) + part(2, what) + part(3, what)
+    }
+}
+
+// One of the summary's bars: a track, filled to `share` of it (sliding there).
+component Track inherits Rectangle {
+    in property <float> share;
+    in property <brush> fill;
+    horizontal-stretch: 1;
+    min-width: 40px;
+    Rectangle {
+        y: (parent.height - 8px) / 2;
+        height: 8px;
+        border-radius: 4px;
+        background: #ffffff0f;
+        clip: true;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.share;
+            animate width { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+            border-radius: 4px;
+            background: root.fill;
+        }
+    }
+}
+
+// Savings.svelte: the big figure (counting to each new value), what it is, and the two bars.
+component Savings inherits Rectangle {
+    property <float> freed: Debloat.total(0);
+    property <float> before: Debloat.total(1);
+    property <float> now: Debloat.total(2);
+    property <float> could: Debloat.total(3);
+    // The figures shown, sliding to the new ones (Num.svelte).
+    property <float> big: root.before > 0 ? root.freed : root.could;
+    property <float> big-shown: root.big;
+    animate big-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    property <float> before-shown: root.before;
+    animate before-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    property <float> now-shown: root.now;
+    animate now-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    // What it says: 0 not read yet, 1 freed, 2 could free, 3 nothing open.
+    property <int> state: Debloat.usage.length == 0 ? 0 : root.before > 0 ? 1 : root.could > 0 ? 2 : 3;
+    height: body.preferred-height;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Kit.line;
+    background: Kit.surface;
+    clip: true;
+    // The accent's glow from the top left corner (radial-gradient(120% 140% at 0% 0%)): a circle
+    // as wide as the card, stretched to its height.
+    Rectangle {
+        x: -root.width * 1.2;
+        y: -root.height * 1.4;
+        width: root.width * 2.4;
+        height: root.height * 2.8;
+        background: @radial-gradient(circle, Kit.accent.with-alpha(0.22) 0%, Kit.accent.with-alpha(0) 60%);
+    }
+    body := VerticalLayout {
+        padding-top: 20px;
+        padding-right: 22px;
+        padding-bottom: 18px;
+        padding-left: 22px;
+        spacing: 4px;
+        if root.state == 0: Text {
+            text: "—";
+            font-family: "Segoe UI Variable Display";
+            font-size: 40px;
+            font-weight: 600;
+            color: Kit.text3;
+        }
+        if root.state == 1 || root.state == 2: Text {
+            text: (root.state == 1 ? "−" : "") + round(root.big-shown) + " MB";
+            font-family: "Segoe UI Variable Display";
+            font-size: 40px;
+            font-weight: 600;
+            letter-spacing: -0.8px;
+            color: Kit.text;
+        }
+        if root.state != 0: Text {
+            text: root.state == 1 ? Kit.t("of RAM freed right now", "de RAM liberada ahora mismo")
+                : root.state == 2 ? Kit.t("you could free by turning on the optimizations below", "que podrías liberar activando las optimizaciones de abajo")
+                : Kit.t("Nothing to optimize right now: these parts of Windows aren't open.", "Ahora no hay nada que optimizar: estas partes de Windows no están abiertas.");
+            font-size: Kit.body;
+            color: Kit.text2;
+            wrap: word-wrap;
+        }
+        if root.state == 1: GridLayout {
+            padding-top: 12px;
+            spacing-horizontal: 12px;
+            spacing-vertical: 8px;
+            Row {
+                Text {
+                    text: Kit.t("Without lumbak", "Sin lumbak");
+                    font-size: Kit.small;
+                    color: Kit.text2;
+                    vertical-alignment: center;
+                }
+                Track {
+                    share: 1;
+                    fill: #ffffff47;
+                }
+                Text {
+                    min-width: 56px;
+                    text: round(root.before-shown) + " MB";
+                    font-size: Kit.small;
+                    color: Kit.text2;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            Row {
+                Text {
+                    text: Kit.t("Now", "Ahora");
+                    font-size: Kit.small;
+                    color: Kit.text2;
+                    vertical-alignment: center;
+                }
+                Track {
+                    // Never quite empty: a sliver still shows what's left.
+                    share: max(0.015, root.now / max(1, root.before));
+                    fill: Kit.accent;
+                }
+                Text {
+                    min-width: 56px;
+                    text: round(root.now-shown) + " MB";
+                    font-size: Kit.small;
+                    color: Kit.text2;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if root.state == 1: VerticalLayout {
+            padding-top: 10px;
+            Text {
+                text: Kit.t("The same figures you'll see in Task Manager.", "Las mismas cifras que verás en el Administrador de tareas.");
+                font-size: 11.5px;
+                color: Kit.text3;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// What an optimization's part of Windows does now: optimized (before → now), on its way, taking
+// memory, or not open. 0 ok, 1 wait, 2 uses, 3 closed.
+component Chip inherits Rectangle {
+    in property <int> kind;
+    in property <string> text;
+    property <color> ink: root.kind == 0 ? #6ee7a0 : root.kind == 1 ? Kit.text2 : root.kind == 2 ? #f5c46b : Kit.text3;
+    width: row.preferred-width;
+    height: 22px;
+    border-radius: 11px;
+    background: root.kind == 0 ? #6ee7a01f : root.kind == 1 ? #ffffff0f : root.kind == 2 ? #f5c46b1f : transparent;
+    animate background { duration: Kit.ms(180ms); easing: ease-out; }
+    row := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 5px;
+        if root.kind == 0: Path {
+            y: (22px - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M3.5 8.5l3 3 6-7";
+            stroke: root.ink;
+            stroke-width: 2px * 12 / 16;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+        Text {
+            text: root.text;
+            font-size: Kit.small;
+            color: root.ink;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// One optimization's row: its switch, and beside it what its part of Windows does now.
+component Optimization inherits KitRow {
+    in property <int> index;
+    property <DebloatUse> u: Debloat.usage[root.index];
+    property <bool> read: root.index < Debloat.usage.length;
+    property <int> kind: !root.u.running ? 3 : Debloat.wanted(root.index) ? (root.u.rested ? 0 : 1) : 2;
+    if root.read: Rectangle {
+        width: chip.width + 4px;
+        chip := Chip {
+            x: 0;
+            y: (parent.height - self.height) / 2;
+            kind: root.kind;
+            text: root.kind == 3 ? Kit.t("Not open", "No está abierto")
+                : root.kind == 0 ? root.u.full + " → " + root.u.ram + " MB"
+                : root.kind == 1 ? Kit.t("Optimizing…", "Optimizando…")
+                : Kit.t("Takes ", "Ocupa ") + root.u.ram + " MB";
+        }
+    }
+    CfgSwitch {
+        key: Debloat.keys[root.index];
+    }
+}
+
+export component DebloatPage inherits VerticalLayout {
+    spacing: 18px;
+    init => {
+        Debloat.read();
+    }
+    Timer {
+        interval: 3s;
+        triggered => {
+            Debloat.read();
+        }
+    }
+
+    Savings { }
+    VerticalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        Text {
+            text: Kit.t("Each optimization you turn on puts that part of Windows to rest while lumbak runs: it stops taking RAM and CPU, but still works if you open it. When lumbak closes, everything goes back to normal.", "Cada optimización que actives deja esa parte de Windows en reposo mientras lumbak está abierto: deja de ocupar RAM y CPU, pero sigue funcionando si la abres. Al cerrar lumbak, todo vuelve a la normalidad.");
+            font-size: Kit.body;
+            color: Kit.text2;
+            wrap: word-wrap;
+        }
+    }
+    KitGroup {
+        title: Kit.t("Optimizations", "Optimizaciones");
+        if Debloat.offered(0): Optimization {
+            label: Kit.t("Optimize Windows Start", "Optimizar el Inicio de Windows");
+            hint: Kit.t("You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria.");
+        }
+        Optimization {
+            index: 1;
+            label: Kit.t("Optimize Windows Search", "Optimizar la búsqueda de Windows");
+            hint: Kit.t("Win + S still opens it; the first time takes a little longer.", "Win + S la sigue abriendo; la primera vez tarda un poco más.");
+        }
+        Optimization {
+            index: 2;
+            label: Kit.t("Optimize Windows Widgets", "Optimizar los widgets de Windows");
+            hint: Kit.t("The news and weather board on Win + W.", "El panel de noticias y tiempo de Win + W.");
+        }
+        Optimization {
+            index: 3;
+            label: Kit.t("Optimize Copilot", "Optimizar Copilot");
+            hint: Kit.t("Still works if you open it.", "Sigue funcionando si lo abres.");
+        }
+        KitRow {
+            label: Kit.t("Remove Bing from Windows Search", "Quitar Bing de la búsqueda de Windows");
+            hint: Kit.t("No more web results and suggestions in it.", "Deja de mostrar resultados y sugerencias de internet.");
+            CfgSwitch {
+                key: "debloatBing";
+            }
+        }
+    }
+}

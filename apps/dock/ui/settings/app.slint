@@ -4,7 +4,7 @@
 // and its rows, or the search's results while something is typed. Every page is a component of
 // its own (ui/settings/<page>.slint) built on the UI kit (ui/kit), bound to the settings by key
 // (cfg.slint).
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind, KitItem } from "../kit/kit.slint";
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind, KitItem, KitSheets } from "../kit/kit.slint";
 import { StartGlyph } from "../apps/start.slint";
 import { Cfg } from "cfg.slint";
 import { Updates, UpdateCard } from "updates.slint";
@@ -18,8 +18,12 @@ import { FeaturesPage } from "features.slint";
 import { StartOpts, StartPage } from "start.slint";
 import { DockOpts, DockDesign, DockPage } from "dock.slint";
 import { LookOpts, LookPage } from "look.slint";
+import { Preview, PreviewLook, DockPreview } from "preview.slint";
+import { Debloat, DebloatUse, DebloatPage } from "debloat.slint";
+import { News, NewsItem, NewsSheet } from "news.slint";
+import { Themes, ThemeCard, ThemesPage } from "themes.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -303,7 +307,9 @@ export component SettingsUi inherits Window {
             self.focus();
         }
         escape => {
-            if Search.active {
+            if KitSheets.open != "" {
+                KitSheets.open = "";
+            } else if Search.active {
                 find.set-text("");
                 Search.edited("");
             } else if Nav.view != "" {
@@ -420,6 +426,29 @@ export component SettingsUi inherits Window {
                             wrap: word-wrap;
                         }
                     }
+                    // The bar as these settings draw it, staying in view while the page scrolls
+                    // under it (the page fades out beneath its lower edge).
+                    if Nav.current.id == "themes" || Nav.current.id == "look" || Nav.current.id == "dock" || Nav.current.id == "folders" || Nav.current.id == "start" || Nav.current.id == "tray": Rectangle {
+                        property <length> lift: max(0px, page.absolute-position.y - self.absolute-position.y);
+                        z: 3;
+                        height: pv.height + 18px;
+                        Rectangle {
+                            x: -6px;
+                            y: parent.lift - 8px;
+                            width: parent.width + 12px;
+                            height: pv.height + 26px;
+                            background: @linear-gradient(180deg, Kit.bg 0%, Kit.bg 85%, Kit.bg.transparentize(1) 100%);
+                        }
+                        pv := DockPreview {
+                            y: parent.lift;
+                            width: parent.width;
+                            tray-open: Nav.current.id == "tray";
+                            start-open: Nav.current.id == "start";
+                        }
+                    }
+                    if Nav.current.id == "themes": PageIn {
+                        ThemesPage { }
+                    }
                     if Nav.current.id == "look": PageIn {
                         LookPage { }
                     }
@@ -438,6 +467,9 @@ export component SettingsUi inherits Window {
                     if Nav.current.id == "notify": PageIn {
                         NotifyPage { }
                     }
+                    if Nav.current.id == "debloat": PageIn {
+                        DebloatPage { }
+                    }
                     if Nav.current.id == "general": PageIn {
                         GeneralPage { }
                     }
@@ -446,6 +478,8 @@ export component SettingsUi inherits Window {
         }
     }
 
+    // A sheet over the whole window (What's new).
+    if KitSheets.open == "news": NewsSheet { }
     // What floats (a select's list, the colour picker), over everything.
     KitOverlay { }
 }
