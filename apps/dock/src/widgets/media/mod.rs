@@ -44,6 +44,11 @@ use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static super::schema::Schema {
+    opts::options()
+}
+
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Media {
         label: format!("native/{}", inst.id),

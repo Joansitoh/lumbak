@@ -6,6 +6,11 @@ use std::sync::LazyLock;
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../../settings/src/lib/widgets/media/options.json")));
 
+/// This type's options.json (media/mod.rs `schema`).
+pub(super) fn options() -> &'static Schema {
+    &OPTS
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Format {
     Cover,

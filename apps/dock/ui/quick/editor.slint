@@ -15,8 +15,9 @@ import { DisplayData, DisplayWidget, DisplayPanel } from "display.slint";
 import { DesktopWidget } from "desktop.slint";
 import { PeripheralsData, PeripheralsWidget, PeripheralsPanel } from "peripherals.slint";
 import { SystemData, SysRow, SysStyle, SysLook, SystemWidget, SystemPanel } from "system.slint";
+import { MediaData, MediaViz, MediaWidget, MediaPanel } from "media.slint";
 
-export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, SysRow, SysStyle, SysLook }
+export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, SysRow, SysStyle, SysLook, MediaData, MediaViz }
 
 export component QuickUi inherits Window {
     background: transparent;
@@ -65,6 +66,8 @@ export component QuickUi inherits Window {
     in property <PeripheralsData> peripherals;
     // The system widget's pages.
     in property <SystemData> system;
+    // "Now playing"'s pages.
+    in property <MediaData> media;
 
     // The scroll back to the top (Rust: another widget, the same window).
     public function to-top() {
@@ -214,6 +217,9 @@ export component QuickUi inherits Window {
                             if root.kind == "system": SystemWidget {
                                 d: root.system;
                             }
+                            if root.kind == "media": MediaWidget {
+                                d: root.media;
+                            }
                         }
                     }
 
@@ -266,6 +272,9 @@ export component QuickUi inherits Window {
                             }
                             if root.pop != 2 && root.kind == "system": SystemPanel {
                                 d: root.system;
+                            }
+                            if root.pop != 2 && root.kind == "media": MediaPanel {
+                                d: root.media;
                             }
                             if root.pop != 2 && !root.pop-opts: HorizontalLayout {
                                 padding-top: 14px;

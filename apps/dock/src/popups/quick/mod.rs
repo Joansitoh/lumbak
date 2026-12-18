@@ -22,6 +22,7 @@ mod clock;
 mod desktop;
 mod display;
 pub mod kit;
+mod media;
 mod peripherals;
 mod system;
 mod weather;
@@ -74,7 +75,7 @@ pub(super) struct Port {
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT];
 
 /// A [`Port`]'s `state` when it keeps nothing.
 pub(super) fn stateless() -> Box<dyn Any> {
@@ -658,8 +659,11 @@ mod tests {
 
     #[test]
     fn only_ported_types() {
-        assert!(ported("clock"));
-        assert!(!ported("weather"));
+        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media"] {
+            assert!(ported(k), "{k}");
+        }
+        // Tray icons: taken out, they show the system's menu, not an editor.
+        assert!(!ported("sound"));
         assert!(!ported(""));
     }
 }

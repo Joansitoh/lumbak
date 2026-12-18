@@ -243,14 +243,16 @@ export component KitSelect inherits Rectangle {
 }
 
 // Slider.svelte: a 168 px track filled with the accent up to a white thumb that grows under the
-// pointer and while dragged, and the value beside it (`value * factor`, rounded, then `unit`).
-// `moved` while dragging (on the step), `released` at the end.
+// pointer and while dragged, and the value beside it (`value * factor`, rounded to `resolution`,
+// then `unit`). `moved` while dragging (on the step), `released` at the end.
 export component KitSlider inherits Rectangle {
     in property <float> value;
     in property <float> minimum: 0;
     in property <float> maximum: 100;
     in property <float> step: 1;
     in property <float> factor: 1;
+    // What the value beside it is rounded to (0.5: "2.5 px").
+    in property <float> resolution: 1;
     in property <string> unit;
     callback moved(float);
     callback released(float);
@@ -324,7 +326,7 @@ export component KitSlider inherits Rectangle {
             height: parent.height;
             horizontal-alignment: center;
             vertical-alignment: center;
-            text: round(root.shown * root.factor) + root.unit;
+            text: round(root.shown * root.factor / root.resolution) * root.resolution + root.unit;
             font-size: Kit.small;
             color: Kit.text2;
         }
