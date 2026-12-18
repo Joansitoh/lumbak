@@ -6,6 +6,7 @@ pub mod appsearch;
 pub mod autostart;
 pub mod crawl;
 pub mod debloat;
+pub mod dialogs;
 pub mod dock;
 pub mod dragdrop;
 pub mod finder;

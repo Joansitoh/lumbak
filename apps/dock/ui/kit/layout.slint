@@ -146,6 +146,35 @@ export component KitGroup inherits VerticalLayout {
     }
 }
 
+// Card.svelte's `.cards`: a grid of cards in a group (setups, templates, styles...), as many
+// columns of at least `min` as fit the width, `gap` between them and 12 px around; each card
+// `tall`. Put the cards inside, each at `x: grid.cx(i); y: grid.cy(i); width: grid.cw;` (they can
+// animate x and y: a card moving to another place slides there). A rule on top, like a row's.
+export component KitCards inherits Rectangle {
+    in property <int> count;
+    in property <length> min: 130px;
+    in property <length> tall;
+    in property <length> gap: 10px;
+    property <length> pad: 12px;
+    out property <int> cols: max(1, floor((root.width - 2 * root.pad + root.gap) / (root.min + root.gap)));
+    out property <length> cw: (root.width - 2 * root.pad - (root.cols - 1) * root.gap) / root.cols;
+    property <int> rows: ceil(root.count / root.cols);
+    // Not animated: it's measured before it has a width (one column) the moment a page opens.
+    height: root.count == 0 ? 0px : 2 * root.pad + root.rows * root.tall + (root.rows - 1) * root.gap;
+    public pure function cx(i: int) -> length {
+        root.pad + mod(i, root.cols) * (root.cw + root.gap)
+    }
+    public pure function cy(i: int) -> length {
+        root.pad + floor(i / root.cols) * (root.tall + root.gap)
+    }
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Kit.line;
+    }
+    @children
+}
+
 // Group.svelte's `more`: a "More options" line at the bottom of a group that unfolds its rows
 // (put them inside); the chevron turns over.
 export component KitMore inherits Rectangle {

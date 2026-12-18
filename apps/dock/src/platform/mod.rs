@@ -879,6 +879,12 @@ pub fn take_sent() -> Vec<String> {
     SENT.take()
 }
 
+/// The Settings window (one per process, the single instance's), as the owner of the dialogs it
+/// opens from other threads: 0 when there's none.
+pub fn framed_hwnd() -> isize {
+    unsafe { FindWindowW(FRAMED_CLASS, None) }.map_or(0, |h| h.0 as isize)
+}
+
 /// Send `text` to the framed window of another process (its `take_sent`). False: none is open.
 pub fn send_to_framed(text: &str) -> bool {
     let Ok(h) = (unsafe { FindWindowW(FRAMED_CLASS, None) }) else { return false };

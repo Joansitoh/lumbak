@@ -5,6 +5,7 @@
 //!
 //! Its loop is the bar's in small: the window's messages, the threads' answers, the settings
 //! changing on disk (the bar's menu writes them too), then a frame; asleep while nothing moves.
+mod backup;
 mod cfg;
 mod general;
 mod search;
@@ -54,6 +55,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let me = nav.clone();
     let finder = search::Finder::new(&ui, move |i| me.go(i));
     let general = general::GeneralPage::new(&ui, &store);
+    let setups = backup::BackupGroup::new(&ui, &store);
     ui.show().unwrap();
     nav.open(&go);
     let frame = Framed::new(win, "lumbak", (1040.0, 760.0), (640.0, 420.0));
@@ -99,13 +101,14 @@ pub fn run(page: Option<String>, item: Option<String>) {
             break;
         }
         general.frame();
+        setups.frame();
         store.flush(false);
         slint::platform::update_timers_and_animations();
         frame.render();
 
         let now = Instant::now();
         let mut wait = if frame.win.has_active_animations() { Some(Duration::from_millis(1000 / 60)) } else { slint::platform::duration_until_next_timer_update() };
-        if let Some(d) = store.due() {
+        if let Some(d) = store.due().into_iter().chain(setups.due()).min() {
             let d = d.saturating_duration_since(now);
             wait = Some(wait.map_or(d, |w| w.min(d)));
         }

@@ -1,0 +1,243 @@
+//! "Your setups" (ui/settings/backup.slint; pages/Backup.svelte): saving the whole config under a
+//! name, applying, exporting and deleting saved ones, a file to export to or import from. Applying
+//! or importing first keeps the current config as "~previous" (lumbak_core::backup), so it can be
+//! undone. The file dialogs and an apply (which may restart the bar) run on threads; their answer
+//! comes back through an inbox.
+use super::cfg::Store;
+use crate::platform;
+use crate::ui::{Backup, SettingsUi};
+use crate::widgets::Inbox;
+use lumbak_core::backup::{self, PREVIOUS};
+use lumbak_core::shell::dialogs::{self, Filter};
+use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode, VecModel, Weak};
+use std::path::Path;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// How a thread's work ended.
+enum Done {
+    /// Applied (a saved setup, or an imported file kept under this name): it glows.
+    Applied(String),
+    Imported(String),
+    /// The file picked isn't a lumbak setup.
+    Bad,
+    /// Exported, cancelled, or failed (logged): nothing to show.
+    Quiet,
+}
+
+#[derive(Clone)]
+pub struct BackupGroup {
+    ui: Weak<SettingsUi>,
+    store: Store,
+    setups: Rc<VecModel<SharedString>>,
+    done: Inbox<Done>,
+    /// Delete armed (3 s), and the glow's end.
+    armed: Rc<Timer>,
+    lit: Rc<Timer>,
+}
+
+/// The bar's exe, to start it again after an import changed its state: this one.
+fn exe() -> std::path::PathBuf {
+    std::env::current_exe().unwrap_or_default()
+}
+
+impl BackupGroup {
+    pub fn new(ui: &SettingsUi, store: &Store) -> Self {
+        let g = BackupGroup {
+            ui: ui.as_weak(),
+            store: store.clone(),
+            setups: Rc::new(VecModel::default()),
+            done: Inbox::new(),
+            armed: Default::default(),
+            lit: Default::default(),
+        };
+        let b = ui.global::<Backup>();
+        b.set_setups(g.setups.clone().into());
+        b.on_trim(|t| t.trim().into());
+        let me = g.clone();
+        b.on_save(move |name| me.save(&name));
+        let me = g.clone();
+        b.on_apply(move |name| me.apply(name.to_string()));
+        let me = g.clone();
+        b.on_export(move |name| me.export(name.to_string()));
+        let me = g.clone();
+        b.on_import(move || me.import());
+        let me = g.clone();
+        b.on_delete(move |name| me.delete(name.to_string()));
+        g.refresh();
+        g
+    }
+
+    /// The list again, from the profiles folder. Cards that stay are moved, not made again (they
+    /// slide to their new place; new ones come in).
+    fn refresh(&self) {
+        let new: Vec<SharedString> = backup::list().into_iter().map(SharedString::from).collect();
+        let m = &self.setups;
+        for i in (0..m.row_count()).rev() {
+            if !new.contains(&m.row_data(i).unwrap_or_default()) {
+                m.remove(i);
+            }
+        }
+        for (i, n) in new.iter().enumerate() {
+            if m.row_data(i).as_ref() == Some(n) {
+                continue;
+            }
+            if let Some(j) = (i + 1..m.row_count()).find(|&j| m.row_data(j).as_ref() == Some(n)) {
+                m.remove(j);
+            }
+            m.insert(i, n.clone());
+        }
+    }
+
+    /// `name`'s card glows for a moment.
+    fn glow(&self, name: &str) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        ui.global::<Backup>().set_lit(name.into());
+        let weak = self.ui.clone();
+        self.lit.start(TimerMode::SingleShot, Duration::from_millis(60), move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Backup>().set_lit(SharedString::new());
+            }
+        });
+    }
+
+    fn busy(&self, on: bool) {
+        if let Some(ui) = self.ui.upgrade() {
+            let b = ui.global::<Backup>();
+            b.set_busy(on);
+            if on {
+                b.set_note(SharedString::new());
+            }
+        }
+    }
+
+    /// The current config under `name` (Windows' names: "mi dock" replaces "Mi dock", which
+    /// keeps its name).
+    fn save(&self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        self.store.flush(true);
+        if let Err(e) = backup::save(name, None) {
+            eprintln!("settings: save setup: {e}");
+            return;
+        }
+        self.refresh();
+        let key = backup::list().into_iter().find(|n| n.to_lowercase() == name.to_lowercase()).unwrap_or(name.to_string());
+        self.glow(&key);
+    }
+
+    /// Apply saved setup `name`; what it replaces is kept as "~previous".
+    fn apply(&self, name: String) {
+        self.store.flush(true);
+        self.busy(true);
+        let inbox = self.done.clone();
+        std::thread::spawn(move || {
+            let r = (|| {
+                backup::save(PREVIOUS, None)?;
+                backup::import(&backup::get(&name)?, &exe())
+            })();
+            inbox.put(match r {
+                Ok(()) => Done::Applied(name),
+                Err(e) => {
+                    eprintln!("settings: apply setup: {e}");
+                    Done::Quiet
+                }
+            });
+        });
+    }
+
+    /// Saved setup `name` ("": the current config) to a .lumbak file the user picks.
+    fn export(&self, name: String) {
+        if name.is_empty() {
+            self.store.flush(true);
+        }
+        self.busy(true);
+        let (inbox, owner) = (self.done.clone(), platform::framed_hwnd());
+        std::thread::spawn(move || {
+            let r = (|| {
+                let config = if name.is_empty() { backup::export() } else { backup::get(&name)? };
+                let base = if name.is_empty() || name == PREVIOUS { "lumbak" } else { name.as_str() };
+                let filter = Filter { name: "lumbak", spec: "*.lumbak" };
+                let Some(path) = dialogs::save_file(owner, "", &filter, &format!("{base}.lumbak"), "lumbak") else { return Ok(()) };
+                backup::write_file(Path::new(&path), &config)
+            })();
+            if let Err(e) = r {
+                eprintln!("settings: export setup: {e}");
+            }
+            inbox.put(Done::Quiet);
+        });
+    }
+
+    /// A .lumbak (or .json) file the user picks: kept in the list under its file's name, then
+    /// applied ("~previous" keeps what it replaces).
+    fn import(&self) {
+        self.store.flush(true);
+        self.busy(true);
+        let (inbox, owner) = (self.done.clone(), platform::framed_hwnd());
+        std::thread::spawn(move || {
+            let filter = Filter { name: "lumbak", spec: "*.lumbak;*.json" };
+            let Some(path) = dialogs::open_file(owner, "", &filter) else { return inbox.put(Done::Quiet) };
+            let path = Path::new(&path);
+            let Ok(config) = backup::read_file(path) else { return inbox.put(Done::Bad) };
+            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "lumbak".into());
+            let r = (|| {
+                backup::save(&name, Some(config.clone()))?;
+                backup::save(PREVIOUS, None)?;
+                backup::import(&config, &exe())
+            })();
+            inbox.put(match r {
+                Ok(()) => Done::Imported(name),
+                Err(e) => {
+                    eprintln!("settings: import setup: {e}");
+                    Done::Bad
+                }
+            });
+        });
+    }
+
+    /// The first click arms Delete (3 s); a second deletes.
+    fn delete(&self, name: String) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let b = ui.global::<Backup>();
+        if b.get_armed().as_str() != name {
+            b.set_armed(name.into());
+            let weak = self.ui.clone();
+            self.armed.start(TimerMode::SingleShot, Duration::from_secs(3), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<Backup>().set_armed(SharedString::new());
+                }
+            });
+            return;
+        }
+        self.armed.stop();
+        b.set_armed(SharedString::new());
+        if let Err(e) = backup::delete(&name) {
+            eprintln!("settings: delete setup: {e}");
+        }
+        self.refresh();
+    }
+
+    /// The threads' answers.
+    pub fn frame(&self) {
+        let Some(done) = self.done.take() else { return };
+        self.busy(false);
+        self.refresh();
+        let Some(ui) = self.ui.upgrade() else { return };
+        match done {
+            Done::Applied(n) => self.glow(&n),
+            Done::Imported(n) => {
+                ui.global::<Backup>().set_note("imported".into());
+                self.glow(&n);
+            }
+            Done::Bad => ui.global::<Backup>().set_note("bad".into()),
+            Done::Quiet => {}
+        }
+    }
+
+    /// For the loop's sleep: an answer waiting.
+    pub fn due(&self) -> Option<std::time::Instant> {
+        self.done.due()
+    }
+}

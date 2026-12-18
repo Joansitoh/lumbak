@@ -42,6 +42,19 @@ const INDEX: &[(&str, &[E])] = &[(
         ),
         Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
         Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
+        Group("Your setups", "Tus configuraciones"),
+        Row(
+            "Save this setup",
+            "Guardar esta configuración",
+            "Everything: look, bar, Start, tray, widgets and pinned apps. API keys aren't included",
+            "Todo: aspecto, barra, Inicio, bandeja, widgets y apps ancladas. Las claves de API no se guardan",
+        ),
+        Row(
+            "Backup or share",
+            "Copia de seguridad o compartir",
+            "Export everything to a .lumbak file, or bring one in from someone else",
+            "Exporta todo a un archivo .lumbak, o carga el de otra persona",
+        ),
         NoGroup,
         Row(
             "Restart lumbak",

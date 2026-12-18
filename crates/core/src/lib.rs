@@ -8,6 +8,7 @@
 //! - [`bus`], [`settings`], [`watch`], [`secrets`]: events, settings.json / state.json,
 //!   producer subscriptions, API keys
 //! - [`update`]: new versions from GitHub Releases
+pub mod backup;
 pub mod bus;
 pub mod media;
 pub mod secrets;
