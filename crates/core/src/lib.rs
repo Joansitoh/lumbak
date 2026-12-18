@@ -8,9 +8,11 @@
 //! - [`bus`], [`settings`], [`watch`], [`secrets`]: events, settings.json / state.json,
 //!   producer subscriptions, API keys
 //! - [`update`]: new versions from GitHub Releases
+//! - [`presets`]: the bar's designs (Windows 7 to 11, lumbak's own)
 pub mod backup;
 pub mod bus;
 pub mod media;
+pub mod presets;
 pub mod secrets;
 pub mod settings;
 pub mod shell;

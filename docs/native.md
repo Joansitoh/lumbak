@@ -64,8 +64,9 @@ Ajustes de Tauri sigue funcionando.
 - [x] Fase 2
 - [ ] Fase 3: hechas General (con «Tus configuraciones»), Notificaciones, Bandeja (con el editor
   de cada icono y las opciones de sus tipos: `ui/settings/hosted.slint`), Funciones (con la barra
-  de accesos) e Inicio (la imagen propia del botón la convierte el core: `shell::picture`, WIC y
-  Direct2D para SVG; servirá también para los iconos de apps y carpetas).
+  de accesos), Inicio (la imagen propia del botón la convierte el core: `shell::picture`, WIC y
+  Direct2D para SVG; servirá también para los iconos de apps y carpetas) y Barra (los diseños
+  están en el core, `presets`, para que la página de Plantillas parta de ellos).
 - [ ] Fase 4
 - [ ] Fase 5
 - [ ] Fase 6

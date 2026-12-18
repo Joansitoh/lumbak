@@ -7,6 +7,7 @@
 //! changing on disk (the bar's menu writes them too), then a frame; asleep while nothing moves.
 mod backup;
 mod cfg;
+mod dock;
 mod general;
 mod notify;
 mod search;
@@ -62,6 +63,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let notify = notify::NotifyPage::new(&ui, &store);
     let tray = tray::TrayPage::new(&ui, &store);
     let start = start::StartPage::new(&ui, &store);
+    let dock = dock::DockPage::new(&ui, &store);
     // "page\titem": the page, and on it the item asked for (a tray icon's editor, or its row lit).
     let route = |text: &str| {
         nav.open(text);
@@ -111,6 +113,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 finder.changed();
                 notify.refresh();
                 start.refresh();
+                dock.refresh();
             }
         });
         for text in platform::take_sent() {

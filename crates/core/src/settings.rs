@@ -559,17 +559,30 @@ pub fn take_out(s: &mut Settings, name: &str) {
     if s.taken_out(name).is_some() {
         return;
     }
-    let id = new_id(s, kind);
     let at = s.bubble_order.iter().position(|k| k == "tray").or_else(|| s.bubble_order.iter().position(|k| k == "main").map(|i| i + 1));
+    let id = add_widget(s, kind, Place::Bubble, json!({}));
     if let Some(i) = at {
         s.bubble_order.insert(i, format!("w:{id}"));
     }
-    s.widgets.push(WidgetInstance { id, kind: kind.into(), place: Place::Bubble, group: None, opts: json!({}) });
 }
 
 /// Put tray icon `name` back in the tray: its widget instance goes, with its bubble.
 pub fn put_back(s: &mut Settings, name: &str) {
-    let Some(kind) = kind_of(name) else { return };
+    if let Some(kind) = kind_of(name) {
+        remove_widgets(s, kind);
+    }
+}
+
+/// A new widget of type `kind` at `place`, with options `opts` (its type's defaults): its id.
+/// In a bubble it gets a card of its own wherever the dock puts new ones.
+pub fn add_widget(s: &mut Settings, kind: &str, place: Place, opts: Value) -> String {
+    let id = new_id(s, kind);
+    s.widgets.push(WidgetInstance { id: id.clone(), kind: kind.into(), place, group: None, opts });
+    id
+}
+
+/// Every widget of type `kind` goes, with the bubbles they leave empty.
+pub fn remove_widgets(s: &mut Settings, kind: &str) {
     let gone: Vec<WidgetInstance> = s.widgets.iter().filter(|w| w.kind == kind).cloned().collect();
     s.widgets.retain(|w| w.kind != kind);
     forget_cards(s, &gone);
@@ -1156,5 +1169,19 @@ mod tests {
         // Only one per icon, whatever a file says.
         let two = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"network","place":"dock"},{"id":"b","type":"network","place":"bubble"}],"bubbleOrder":["main","w:b"]}"#));
         assert_eq!((two.widgets.len(), two.widgets[0].id.as_str(), two.bubble_order.join(" ")), (1, "a", "main".into()));
+    }
+
+    #[test]
+    fn widgets_added_and_removed() {
+        let mut s = Settings { bubble_order: vec!["main".into(), "w:d0".into(), "g:g1".into()], ..Default::default() };
+        let a = add_widget(&mut s, "desktop", Place::Tray, json!({ "look": "pill" }));
+        let b = add_widget(&mut s, "desktop", Place::Tray, json!({}));
+        assert!(a.starts_with("desktop-") && a != b && s.widgets.len() == 2);
+        s.widgets.push(WidgetInstance { id: "d0".into(), kind: "desktop".into(), place: Place::Bubble, group: None, opts: json!({}) });
+        s.widgets.push(WidgetInstance { id: "m".into(), kind: "media".into(), place: Place::Bubble, group: Some("g1".into()), opts: json!({}) });
+        remove_widgets(&mut s, "desktop");
+        // All of that type go, and the bubble one leaves the order; the group someone's in stays.
+        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["m"]);
+        assert_eq!(s.bubble_order.join(" "), "main g:g1");
     }
 }

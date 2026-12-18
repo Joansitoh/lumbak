@@ -112,6 +112,8 @@ export component KitButton inherits Rectangle {
 export component KitSegmented inherits Rectangle {
     in property <[string]> options;
     in property <int> current;
+    // Options that can't be picked now (by index; missing: they can), dimmed.
+    in property <[bool]> off;
     callback picked(int);
     property <int> n: max(1, options.length);
     // The longest label: a hidden column of them is as wide as it.
@@ -160,6 +162,7 @@ export component KitSegmented inherits Rectangle {
         y: 3px;
         width: root.cell;
         height: root.height - 6px;
+        enabled: !root.off[i];
         clicked => {
             root.picked(i);
         }
@@ -173,7 +176,7 @@ export component KitSegmented inherits Rectangle {
             font-size: Kit.control;
             color: Kit.text;
             overflow: elide;
-            opacity: i == root.current || ta.has-hover ? 1 : 0.65;
+            opacity: root.off[i] ? 0.3 : i == root.current || ta.has-hover ? 1 : 0.65;
             animate opacity { duration: Kit.ms(150ms); easing: ease-out; }
         }
     }
@@ -293,8 +296,9 @@ export component KitSlider inherits Rectangle {
     // What the value beside it is rounded to (0.5: "2.5 px").
     in property <float> resolution: 1;
     in property <string> unit;
-    // Shown instead of a 0 ("Never").
+    // Shown instead of a 0 ("Never"), or of the minimum ("Auto").
     in property <string> zero;
+    in property <string> least;
     callback moved(float);
     callback released(float);
     property <float> drag;
@@ -368,7 +372,7 @@ export component KitSlider inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
             property <float> v: round(root.shown * root.factor / root.resolution) * root.resolution;
-            text: root.zero != "" && self.v == 0 ? root.zero : self.v + root.unit;
+            text: root.zero != "" && self.v == 0 ? root.zero : root.least != "" && root.shown <= root.minimum ? root.least : self.v + root.unit;
             font-size: Kit.small;
             color: Kit.text2;
         }

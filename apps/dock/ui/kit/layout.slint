@@ -397,11 +397,12 @@ export component KitMore inherits Rectangle {
     }
 }
 
-export enum KitNoteAt { top, bottom, free, under }
+export enum KitNoteAt { top, bottom, free, under, lead }
 
 // Note.svelte: a short paragraph of help; at the `top` of a group (a rule under it), its `bottom`
-// (a rule over it), `under` a grid of cards or a KitSub (no rule, close to it: the pages' `.lead`),
-// or `free` outside any group. `warn`: amber, with ⚠ in front.
+// (a rule over it), `under` a grid of cards or a KitSub (no rule, close to it), the `lead` of a
+// group whose KitSub follows (no rule: the sub draws one; the pages' `.lead`), or `free` outside
+// any group. `warn`: amber, with ⚠ in front.
 export component KitNote inherits Rectangle {
     in property <string> text;
     in property <bool> warn;
@@ -409,7 +410,8 @@ export component KitNote inherits Rectangle {
     property <length> pad-x: at == KitNoteAt.free ? 4px : 16px;
     property <length> pad-y: at == KitNoteAt.free ? 0px : 12px;
     property <length> pad-top: at == KitNoteAt.under ? 0px : pad-y;
-    height: body.preferred-height + pad-top + pad-y;
+    property <length> pad-bottom: at == KitNoteAt.lead ? 0px : pad-y;
+    height: body.preferred-height + pad-top + pad-bottom;
     if root.at == KitNoteAt.bottom: Rectangle {
         y: 0;
         height: 1px;
