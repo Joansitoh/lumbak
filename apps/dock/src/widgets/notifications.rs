@@ -12,6 +12,11 @@ use std::sync::LazyLock;
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/notifications/options.json")));
 
+/// This type's options.json (Settings' Tray page fills an icon's options in with it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 /// The bell's look (tray.rs draws it, in the tray and taken out).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct BellLook {

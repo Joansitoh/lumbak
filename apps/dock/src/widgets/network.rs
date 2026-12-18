@@ -25,6 +25,11 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/network/options.json")));
 
+/// This type's options.json (Settings' Tray page fills an icon's options in with it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 /// Read again this often while seen (never, as the tray's icon: kept for a card of its own)...
 const REFRESH: Duration = Duration::from_secs(15);
 /// ...and this often while the pointer is on it or its panel.

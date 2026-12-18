@@ -10,6 +10,7 @@ mod cfg;
 mod general;
 mod notify;
 mod search;
+mod tray;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
 use crate::popups::quick::kit;
@@ -58,8 +59,20 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let general = general::GeneralPage::new(&ui, &store);
     let setups = backup::BackupGroup::new(&ui, &store);
     let notify = notify::NotifyPage::new(&ui, &store);
+    let tray = tray::TrayPage::new(&ui, &store);
+    // "page\titem": the page, and on it the item asked for (a tray icon's editor, or its row lit).
+    let route = |text: &str| {
+        nav.open(text);
+        let mut parts = text.split('\t');
+        if parts.next() == Some("tray")
+            && let Some(item) = parts.next().filter(|i| !i.is_empty())
+            && let Some(label) = tray.focus(item)
+        {
+            finder.light(label);
+        }
+    };
     ui.show().unwrap();
-    nav.open(&go);
+    route(&go);
     let frame = Framed::new(win, "lumbak", (1040.0, 760.0), (640.0, 420.0));
     frame.show();
 
@@ -98,7 +111,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
             }
         });
         for text in platform::take_sent() {
-            nav.open(&text);
+            route(&text);
         }
         if platform::take_close() {
             break;
@@ -106,13 +119,14 @@ pub fn run(page: Option<String>, item: Option<String>) {
         general.frame();
         setups.frame();
         notify.frame();
+        tray.frame();
         store.flush(false);
         slint::platform::update_timers_and_animations();
         frame.render();
 
         let now = Instant::now();
         let mut wait = if frame.win.has_active_animations() { Some(Duration::from_millis(1000 / 60)) } else { slint::platform::duration_until_next_timer_update() };
-        if let Some(d) = store.due().into_iter().chain(setups.due()).min() {
+        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).min() {
             let d = d.saturating_duration_since(now);
             wait = Some(wait.map_or(d, |w| w.min(d)));
         }
@@ -154,11 +168,13 @@ impl Navigation {
         n
     }
 
-    /// Show page `i`; its group unfolds if folded (for now: what's kept is the user's folding).
+    /// Show page `i` (its list: a view open on it closes); its group unfolds if folded (for now:
+    /// what's kept is the user's folding).
     fn go(&self, i: i32) {
         let Some(ui) = self.ui.upgrade() else { return };
         let nav = ui.global::<Nav>();
         let Some(p) = nav.get_pages().row_data(i as usize) else { return };
+        nav.set_view(Default::default());
         nav.set_page(i);
         if p.group >= 0 && self.open.row_data(p.group as usize) == Some(false) {
             self.open.set_row_data(p.group as usize, true);

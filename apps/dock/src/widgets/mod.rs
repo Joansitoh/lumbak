@@ -67,9 +67,23 @@ pub mod cols;
 mod display;
 mod media;
 pub(crate) mod schema;
-/// Each type's options.json, for the dock's quick editor (popups/quick).
+/// Each type's options.json, for the dock's quick editor (popups/quick) and Settings.
 pub(crate) mod schemas {
     pub(crate) use super::{agenda::schema as agenda, ai::schema as ai, clock::schema as clock, desktop::schema as desktop, display::schema as display, media::schema as media, peripherals::schema as peripherals, system::schema as system, weather::schema as weather};
+
+    /// The options.json of a type that is one of Windows' tray icons ([`super::HOSTED`]), by
+    /// type: Settings' Tray page edits them (None: not one of them).
+    pub(crate) fn hosted(kind: &str) -> Option<&'static super::schema::Schema> {
+        Some(match kind {
+            "sound" => super::sound::schema(),
+            "network" => super::network::schema(),
+            "battery" => super::battery::schema(),
+            "bluetooth" => super::bluetooth::schema(),
+            "keyboard" => super::keyboard::schema(),
+            "notifications" => super::notifications::schema(),
+            _ => return None,
+        })
+    }
 }
 mod stack;
 mod sound;

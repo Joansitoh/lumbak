@@ -11,106 +11,11 @@ import { Updates, UpdateCard } from "updates.slint";
 import { General, GeneralPage } from "general.slint";
 import { Backup } from "backup.slint";
 import { Notify, NotifyPage } from "notify.slint";
+import { Nav, NavPage, NavGroup, NavLine } from "nav.slint";
+import { Tray, TrayIconDef, TrayPage } from "tray.slint";
+import { Hosted, KbdLayout } from "hosted.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify }
-
-// A page: its id (`--settings <id>`, the dock's menus), the group it's in (-1: none), its name,
-// its line of explanation and its icon (Icon.svelte's, 24 x 24).
-export struct NavPage {
-    id: string,
-    group: int,
-    en: string,
-    es: string,
-    sub-en: string,
-    sub-es: string,
-    icon: string,
-}
-
-// A group of pages in the sidebar; `id` names it in the file that keeps which are folded.
-export struct NavGroup {
-    id: string,
-    en: string,
-    es: string,
-    icon: string,
-}
-
-// A line of the sidebar: a page (`page`), or a group's header (`page` -1, its `group`).
-export struct NavLine {
-    page: int,
-    group: int,
-}
-
-export global Nav {
-    // The page shown: its index in `pages`. Rust moves it (`go`, `--settings <id>`, a result).
-    in-out property <int> page: 0;
-    // Which groups are unfolded (Rust keeps them between runs), and the visible line the
-    // highlight sits on: the page's, or its group's header while the group is folded.
-    in property <[bool]> open: [true, true, true];
-    in property <int> line;
-    callback go(int);
-    callback toggle(int);
-
-    out property <[NavGroup]> groups: [
-        { id: "custom", en: "Personalization", es: "Personalización",
-          icon: "M20 4l-8.5 8.5M9.5 10.5l4 4M9.5 10.5c-2.4-.3-4.5 1.3-4.5 4c0 1.9-.6 3.4-2 4.5c3.9.6 9.2-.4 10.5-4.5" },
-        { id: "dock", en: "Bar and Start", es: "Barra e Inicio",
-          icon: "M5 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 18h10a1.5 1.5 0 0 1 0 3H7a1.5 1.5 0 0 1 0-3z" },
-        { id: "extras", en: "Extras", es: "Extras",
-          icon: "M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6zM18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" },
-    ];
-    out property <[NavPage]> pages: [
-        { id: "themes", group: -1, en: "Templates", es: "Plantillas",
-          sub-en: "Ready-made setups that change every lumbak setting at once: look, bar, Start, tray, notifications and widgets.",
-          sub-es: "Configuraciones hechas que cambian todos los ajustes de lumbak a la vez: aspecto, barra, Inicio, bandeja, notificaciones y widgets.",
-          icon: "M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4H4zM4 13h7v7H5a1 1 0 0 1-1-1zM15 13h5v6a1 1 0 0 1-1 1h-4z" },
-        { id: "look", group: 0, en: "Appearance", es: "Apariencia",
-          sub-en: "Style, color and glass of the bar.", sub-es: "Estilo, color y cristal de la barra.",
-          icon: "M12 3.5c3.6 4.1 6 7.3 6 10.3a6 6 0 0 1-12 0c0-3 2.4-6.2 6-10.3zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5" },
-        { id: "icons", group: 0, en: "App icons", es: "Iconos de apps",
-          sub-en: "Each app's own name and icon on the bar: an image of your own, one colour, a background, an outline, a glow.",
-          sub-es: "El nombre y el icono de cada app en la barra: una imagen tuya, un solo color, un fondo, contorno o resplandor.",
-          icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 7.5l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z" },
-        { id: "dock", group: 1, en: "Taskbar", es: "Barra de tareas",
-          sub-en: "Shape, size and behavior.", sub-es: "Forma, tamaño y comportamiento.",
-          icon: "M5 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 18h10a1.5 1.5 0 0 1 0 3H7a1.5 1.5 0 0 1 0-3z" },
-        { id: "folders", group: 1, en: "Folders", es: "Carpetas",
-          sub-en: "Group pinned apps into folders on the bar: how they look and how they open.",
-          sub-es: "Agrupa apps ancladas en carpetas de la barra: su aspecto y cómo se abren.",
-          icon: "M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" },
-        { id: "start", group: 1, en: "Start menu", es: "Menú Inicio",
-          sub-en: "The Start button and its menu.", sub-es: "El botón Inicio y su menú.",
-          icon: "M5 4h4.5a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14.5 4H19a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-4.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13.5h4.5a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4.5a1 1 0 0 1 1-1zM14.5 13.5H19a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-4.5a1 1 0 0 1-1-1v-4.5a1 1 0 0 1 1-1z" },
-        { id: "tray", group: 1, en: "Tray", es: "Bandeja",
-          sub-en: "The icons next to the clock and the menu of hidden ones.", sub-es: "Los iconos junto al reloj y el menú de los ocultos.",
-          icon: "M7 15l5-5 5 5M4 19h16" },
-        { id: "notify", group: 1, en: "Notifications", es: "Notificaciones",
-          sub-en: "What a click on the clock or the bell opens and what pops up when a notification arrives.",
-          sub-es: "Lo que abre un clic en el reloj o en la campana y lo que aparece al llegar una notificación.",
-          icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0" },
-        { id: "widgets", group: 2, en: "Widgets", es: "Widgets",
-          sub-en: "Live info on the bar, in a bubble or in the tray.", sub-es: "Información en vivo en la barra, en una burbuja o en la bandeja.",
-          icon: "M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM17 14v6M14 17h6" },
-        { id: "features", group: 2, en: "Features", es: "Funciones",
-          sub-en: "lumbak's extras that don't belong to one spot of the bar.", sub-es: "Extras de lumbak que no son de un solo sitio de la barra.",
-          icon: "M13 3L5 13.5h6l-1 7.5 8-10.5h-6z" },
-        { id: "debloat", group: -1, en: "Optimizer", es: "Optimizer",
-          sub-en: "Rest what Windows ships and lumbak already replaces.", sub-es: "Deja descansar lo que Windows trae y lumbak ya sustituye.",
-          icon: "M5 19c0-8.5 5.5-14 15-14 0 9.5-5.5 15-14 15zM5 19l7-7" },
-        { id: "general", group: -1, en: "General", es: "General",
-          sub-en: "Language and the app itself.", sub-es: "Idioma y la propia aplicación.",
-          icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" },
-    ];
-    // The sidebar in its order: a group's header before its first page.
-    out property <[NavLine]> lines: [
-        { page: 0, group: -1 },
-        { page: -1, group: 0 }, { page: 1, group: 0 }, { page: 2, group: 0 },
-        { page: -1, group: 1 }, { page: 3, group: 1 }, { page: 4, group: 1 }, { page: 5, group: 1 }, { page: 6, group: 1 }, { page: 7, group: 1 },
-        { page: -1, group: 2 }, { page: 8, group: 2 }, { page: 9, group: 2 },
-        { page: 10, group: -1 },
-        { page: 11, group: -1 },
-    ];
-    out property <NavPage> current: pages[page];
-}
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -383,6 +288,11 @@ export component SettingsUi inherits Window {
     changed shown => {
         page.to-top();
     }
+    // So does a view of it (an editor), and the page again when it closes.
+    property <string> view: Nav.view;
+    changed view => {
+        page.to-top();
+    }
 
     keys := KitKeys {
         init => {
@@ -392,6 +302,8 @@ export component SettingsUi inherits Window {
             if Search.active {
                 find.set-text("");
                 Search.edited("");
+            } else if Nav.view != "" {
+                Nav.view = "";
             }
         }
         // Ctrl+K / Ctrl+F: the search. In the results the arrows move and Enter opens.
@@ -503,6 +415,9 @@ export component SettingsUi inherits Window {
                             color: Kit.text2;
                             wrap: word-wrap;
                         }
+                    }
+                    if Nav.current.id == "tray": PageIn {
+                        TrayPage { }
                     }
                     if Nav.current.id == "notify": PageIn {
                         NotifyPage { }

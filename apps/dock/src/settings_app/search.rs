@@ -26,6 +26,36 @@ use E::*;
 /// Per page (its id), its rows as they appear on it.
 const INDEX: &[(&str, &[E])] = &[
     (
+        "tray",
+        &[
+            Group("Style", "Estilo"),
+            Row("lumbak", "lumbak", "", ""),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 8.1", "Windows 8.1", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Group("Size and layout", "Tamaño y disposición"),
+            Row("Icon size", "Tamaño de los iconos", "", ""),
+            Row("Columns of the hidden-icons menu", "Columnas del menú de iconos ocultos", "", ""),
+            Row("Hover highlight", "Resalte al pasar el ratón", "", ""),
+            Row(
+                "Icons can be moved",
+                "Los iconos se pueden mover",
+                "Drag icons to pin, reorder or hide them, and slide the arrow along the row. Off: they stay where they are.",
+                "Arrastra los iconos para fijarlos, ordenarlos u ocultarlos, y desliza la flecha por la fila. Desactivado: se quedan donde están.",
+            ),
+            Group("System icons", "Iconos del sistema"),
+            Row("Volume", "Volumen", "Speakers and headphones: its volume, outputs and apps", "Altavoces y auriculares: su volumen, salidas y apps"),
+            Row("Network", "Red", "Connection, Wi-Fi signal, speed and Wi-Fi networks", "Conexión, señal Wi-Fi, velocidad y redes Wi-Fi"),
+            Row("Battery", "Batería", "Charge, time left, power mode and what drains it", "Carga, tiempo restante, modo de energía y lo que más gasta"),
+            Row("Bluetooth", "Bluetooth", "On or off, the connected devices and their battery", "Activado o no, los dispositivos conectados y su batería"),
+            Row("Notifications", "Notificaciones", "Windows 11's bell: how many notifications wait, and Do not disturb", "La campana de Windows 11: cuántas notificaciones hay y No molestar"),
+            Row("Microphone", "Micrófono", "Appears while an app uses the microphone (a call) or it's muted", "Aparece mientras una aplicación usa el micrófono (una llamada) o está silenciado"),
+            Row("Keep awake", "No suspender", "Appears only while Keep awake is on", "Solo aparece mientras No suspender está activado"),
+            Row("Keyboard layout", "Distribución del teclado", "The language of the keyboard layout in use", "El idioma de la distribución del teclado en uso"),
+            Row("Safely remove hardware", "Quitar hardware de forma segura", "", ""),
+        ],
+    ),
+    (
         "notify",
         &[
             Group("Panel", "Panel"),
@@ -263,7 +293,7 @@ impl Finder {
 
     /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
     /// fading after a moment (the CSS `.hit`).
-    fn light(&self, label: String) {
+    pub fn light(&self, label: String) {
         let weak = self.ui.clone();
         let timer = self.timer.clone();
         Timer::single_shot(Duration::from_millis(60), move || {

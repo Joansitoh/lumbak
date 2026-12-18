@@ -48,7 +48,8 @@ Ajustes de Tauri sigue funcionando.
    - Después, Widgets: la galería, la tarjeta y el editor completo, que reutiliza `ui/quick`.
    - Por último, Novedades y Bienvenida.
 4. **Vista previa de la barra** (`DockPreview`): el componente real de la barra, con los datos de
-   ejemplo.
+   ejemplo. También las vistas previas que esperan a esta fase: el muro de las tarjetas de «Tus
+   configuraciones» y, en el editor de un icono de Bandeja, el icono y su panel abierto.
 5. **Instalador sin Tauri.**
    - `makensis` con `installer/installer.nsi`, adaptado para que no use la plantilla de Tauri.
    - La versión pasa de `tauri.conf.json` a `Cargo.toml` (el `build.rs` del dock y el CI la leen).
@@ -61,7 +62,8 @@ Ajustes de Tauri sigue funcionando.
 - [x] Editor rápido de widgets nativo (9 tipos) y el de Tauri borrado.
 - [x] Fase 1
 - [x] Fase 2
-- [ ] Fase 3: hechas General (con «Tus configuraciones») y Notificaciones.
+- [ ] Fase 3: hechas General (con «Tus configuraciones»), Notificaciones y Bandeja (con el editor
+  de cada icono y las opciones de sus tipos: `ui/settings/hosted.slint`).
 - [ ] Fase 4
 - [ ] Fase 5
 - [ ] Fase 6

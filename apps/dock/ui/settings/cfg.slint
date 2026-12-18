@@ -3,7 +3,7 @@
 // (settings_app/cfg.rs) answers the reads from the settings as JSON and bumps `rev` whenever they
 // change, so every binding that read one reads it again. Writes go through lumbak-core's `parse`
 // (key by key, as a load): a value it wouldn't take keeps the old one.
-import { KitOrderRow } from "../kit/kit.slint";
+import { KitOrderRow, KitSwitch, KitSlider, KitSegmented, KitSelect } from "../kit/kit.slint";
 
 export global Cfg {
     in property <int> rev;
@@ -37,5 +37,48 @@ export global Cfg {
     }
     public pure function order(key: string, all: [string], labels: [string]) -> [KitOrderRow] {
         rev >= 0 ? read-order(key, all, labels) : []
+    }
+}
+
+// The kit's controls bound to a setting by its key: what most rows are.
+
+// A yes / no key.
+export component CfgSwitch inherits KitSwitch {
+    in property <string> key;
+    checked: Cfg.b(root.key);
+    toggled(on) => {
+        Cfg.write-bool(root.key, on);
+    }
+}
+
+// A number key: written every so often while dragged, at once when let go.
+export component CfgSlider inherits KitSlider {
+    in property <string> key;
+    value: Cfg.n(root.key);
+    moved(v) => {
+        Cfg.write-num(root.key, v, false);
+    }
+    released(v) => {
+        Cfg.write-num(root.key, v, true);
+    }
+}
+
+// A text key that's one of `values`, labelled by `options` in the same order.
+export component CfgSegmented inherits KitSegmented {
+    in property <string> key;
+    in property <[string]> values;
+    current: Cfg.pick(root.key, root.values);
+    picked(i) => {
+        Cfg.write-str(root.key, root.values[i]);
+    }
+}
+
+// The same as a dropdown (more choices, or longer names).
+export component CfgSelect inherits KitSelect {
+    in property <string> key;
+    in property <[string]> values;
+    current: Cfg.pick(root.key, root.values);
+    picked(i) => {
+        Cfg.write-str(root.key, root.values[i]);
     }
 }

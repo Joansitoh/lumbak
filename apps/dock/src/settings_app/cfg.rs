@@ -17,6 +17,8 @@ const WRITE_EVERY: Duration = Duration::from_millis(150);
 
 struct Inner {
     json: Value,
+    /// The pages' own completions of what's read (`fill`), run on every load.
+    fills: Vec<fn(&mut Value)>,
     /// Edited here, not written yet, and when it's due.
     draft: Option<Settings>,
     due: Option<Instant>,
@@ -32,7 +34,7 @@ impl Store {
     /// Bind the pages' `Cfg` to settings `s`.
     pub fn new(ui: &SettingsUi, s: &Settings) -> Self {
         let json = serde_json::to_value(s).unwrap_or_default();
-        let st = Store(Rc::new(RefCell::new(Inner { json, draft: None, due: None, wrote: None, rev: 0 })), ui.as_weak());
+        let st = Store(Rc::new(RefCell::new(Inner { json, fills: Vec::new(), draft: None, due: None, wrote: None, rev: 0 })), ui.as_weak());
         let c = ui.global::<Cfg>();
         let r = st.clone();
         c.on_read_bool(move |k| r.get(&k).and_then(|v| v.as_bool()).unwrap_or(false));
@@ -72,6 +74,25 @@ impl Store {
         let w = st.clone();
         c.on_write_color(move |k, v| w.set(&k, Value::String(kit::hex(v)), true));
         st
+    }
+
+    /// Have the settings as read completed by `f` from now on, now too: what settings.json may
+    /// leave out and the page needs to read by key, as the bar reads it (a tray icon nobody
+    /// edited yet, a widget type's options with their defaults). Written with the next change.
+    pub fn fill(&self, f: fn(&mut Value)) {
+        let mut i = self.0.borrow_mut();
+        f(&mut i.json);
+        i.fills.push(f);
+        drop(i);
+        self.bump();
+    }
+
+    /// `json` as the pages read it: the settings, completed.
+    fn load(i: &mut Inner, json: Value) {
+        i.json = json;
+        for f in &i.fills {
+            f(&mut i.json);
+        }
     }
 
     /// The value at `path` now (the draft included).
@@ -119,7 +140,7 @@ impl Store {
     /// Replace them all (a template, a reset, an import): written at once.
     pub fn replace(&self, s: Settings) {
         let mut i = self.0.borrow_mut();
-        i.json = serde_json::to_value(&s).unwrap_or_default();
+        Self::load(&mut i, serde_json::to_value(&s).unwrap_or_default());
         i.draft = Some(s);
         i.due = Some(Instant::now());
         drop(i);
@@ -145,7 +166,7 @@ impl Store {
         if i.draft.is_some() || i.wrote.as_ref() == Some(s) {
             return;
         }
-        i.json = serde_json::to_value(s).unwrap_or_default();
+        Self::load(&mut i, serde_json::to_value(s).unwrap_or_default());
         drop(i);
         self.bump();
     }

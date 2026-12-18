@@ -35,6 +35,11 @@ use std::time::{Duration, Instant};
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/sound/options.json")));
 
+/// This type's options.json (Settings' Tray page fills an icon's options in with it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
     let inbox = Inbox::new();

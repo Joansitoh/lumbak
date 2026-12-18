@@ -703,3 +703,44 @@ export component KitIcon inherits Path {
     stroke-line-cap: round;
     stroke-line-join: round;
 }
+
+// A view's way back to its page (a widget's or a tray icon's editor: Button.svelte's ghost with
+// the chevron pointing back), as the ghost button looks.
+export component KitBack inherits Rectangle {
+    in property <string> text: Kit.t("Back", "Volver");
+    callback clicked();
+    width: row.preferred-width;
+    height: 30px;
+    border-radius: 8px;
+    background: ta.has-hover ? #ffffff14 : transparent;
+    animate background { duration: Kit.ms(150ms); easing: ease-out; }
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    row := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 14px;
+        spacing: 6px;
+        Path {
+            y: (parent.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M15 6l-6 6 6 6";
+            stroke: Kit.text;
+            stroke-width: 2.2px * 14 / 24;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+        Text {
+            vertical-alignment: center;
+            text: root.text;
+            font-size: Kit.control;
+            font-weight: 600;
+            color: Kit.text;
+        }
+    }
+}
