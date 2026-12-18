@@ -14,6 +14,11 @@ use std::sync::LazyLock;
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/desktop/options.json")));
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 /// The pill's room: 6 px wide, 2 px either side (the card adds its own padding).
 const PILL_W: f32 = 10.0;
 

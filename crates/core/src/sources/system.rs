@@ -345,6 +345,34 @@ fn collect(want: &[String]) -> SystemStats {
     s
 }
 
+/// What this PC can read, for pickers that grey out what can't show (the dock's quick editor of the
+/// System widget; Settings asks `system_stats` for the same): a battery, a CPU temperature, a GPU
+/// (DXGI), its temperature. Probed apart from the sampler: its CPU sensor read goes through a query
+/// of its own, closed again, so no counter stays behind in the shared one. Blocks (~ms): not on a
+/// UI thread.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Sensors {
+    pub battery: bool,
+    pub cpu_temp: bool,
+    pub gpu: bool,
+    pub gpu_temp: bool,
+}
+
+pub fn sensors() -> Sensors {
+    let mut b = SYSTEM_POWER_STATUS::default();
+    let battery = unsafe { GetSystemPowerStatus(&mut b) }.is_ok() && b.BatteryFlag != 128 && b.BatteryFlag != 255 && b.BatteryLifePercent <= 100;
+    let g = main_gpu();
+    let gpu_temp = g.and_then(gpu_perf).is_some_and(|p| p.Temperature > 0);
+    let cpu = Pdh::new().is_some_and(|mut p| {
+        p.want(&["temp".to_owned()]);
+        unsafe { PdhCollectQueryData(p.q) };
+        let found = cpu_temp(&p.all(COUNTERS[2].1)).is_some();
+        unsafe { PdhCloseQuery(p.q) };
+        found
+    });
+    Sensors { battery, cpu_temp: cpu, gpu: g.is_some(), gpu_temp }
+}
+
 /// `want`: extra groups to read — "gpu", "temp", "net", "disk", "cores". Blocks (~ms): not on a UI thread.
 pub fn system_stats(want: Option<Vec<String>>) -> SystemStats {
     collect(&want.unwrap_or_default())

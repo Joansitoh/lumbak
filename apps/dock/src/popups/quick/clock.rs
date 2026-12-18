@@ -10,7 +10,7 @@ use std::any::Any;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::clock::schema, migrate: super::as_is, state, fill, act, tick: super::idle, pop_empty, pop_opts: true };
+pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::schemas::clock, migrate: super::as_is, state, fill, act, tick: super::idle, pop_empty, pop_opts: true };
 
 /// The zones the pickers offer (Settings' clock/zones.ts `ZONES`, read from it).
 static ZONES: LazyLock<Vec<&'static str>> = LazyLock::new(|| zones(include_str!("../../../../settings/src/lib/widgets/clock/zones.ts")));
@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn zone_edits() {
-        let schema = crate::widgets::clock::schema();
+        let schema = crate::widgets::schemas::clock();
         let mut st = state();
         let mut opts = json!({});
         let read = |o: &Value| schema.read(o);
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn second_zone_and_today() {
-        let schema = crate::widgets::clock::schema();
+        let schema = crate::widgets::schemas::clock();
         let mut st = state();
         let mut opts = json!({ "hover": { "todayColor": "#ff8a50" } });
         let o = schema.read(&opts);
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn empty_panel() {
-        let schema = crate::widgets::clock::schema();
+        let schema = crate::widgets::schemas::clock();
         assert!(!pop_empty(&schema.read(&json!({}))));
         let off = json!({ "hover": { "calendar": false } });
         assert!(pop_empty(&schema.read(&off)));

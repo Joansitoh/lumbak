@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 pub(super) const PORT: Port =
-    Port { kind: "weather", schema: crate::widgets::weather::schema, migrate, state, fill, act, tick, pop_empty: super::never, pop_opts: true };
+    Port { kind: "weather", schema: crate::widgets::schemas::weather, migrate, state, fill, act, tick, pop_empty: super::never, pop_opts: true };
 
 /// Settings.svelte's wait after the last key before searching.
 const WAIT: Duration = Duration::from_millis(350);
@@ -215,7 +215,7 @@ mod tests {
     fn search_waits_and_drops_stale_answers() {
         let mut st = state();
         let mut opts = json!({});
-        let schema = crate::widgets::weather::schema();
+        let schema = crate::widgets::schemas::weather();
         let o = schema.read(&opts);
         // One character: nothing to search, no list.
         assert_eq!(act(&mut opts, &o, "search", 0, 0, "s", st.as_mut()), None);

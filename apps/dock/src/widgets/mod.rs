@@ -67,11 +67,15 @@ pub mod cols;
 mod display;
 mod media;
 pub(crate) mod schema;
+/// Each type's options.json, for the dock's quick editor (popups/quick).
+pub(crate) mod schemas {
+    pub(crate) use super::{clock::schema as clock, desktop::schema as desktop, display::schema as display, peripherals::schema as peripherals, system::schema as system, weather::schema as weather};
+}
 mod stack;
 mod sound;
 mod system;
 pub mod util;
-pub(crate) mod weather;
+mod weather;
 mod agenda;
 mod battery;
 /// Public for the tray, whose network tooltip words the signal as the panel does.

@@ -480,3 +480,62 @@ export component KitSwatch inherits Rectangle {
         }
     }
 }
+
+// One of MoveButtons.svelte's arrows: 28 px, the text's colour, a soft fill under the pointer;
+// faded and inert at the end of the list.
+component KitMove inherits Rectangle {
+    in property <string> commands;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: ta.has-hover && root.enabled ? #ffffff14 : transparent;
+    animate background { duration: Kit.ms(150ms); easing: ease-out; }
+    opacity: root.enabled ? 1 : 0.35;
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+    Path {
+        x: (parent.width - 15px) / 2;
+        y: (parent.height - 15px) / 2;
+        width: 15px;
+        height: 15px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.commands;
+        stroke: ta.has-hover && root.enabled ? Kit.text : Kit.text2;
+        animate stroke { duration: Kit.ms(150ms); easing: ease-out; }
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}
+
+// MoveButtons.svelte: up / down arrows that reorder an item in a list (its first can't go up, its
+// last can't go down).
+export component KitMoveButtons inherits HorizontalLayout {
+    in property <bool> first;
+    in property <bool> last;
+    callback up();
+    callback down();
+    spacing: 4px;
+    alignment: start;
+    KitMove {
+        commands: "M6 15l6-6 6 6";
+        enabled: !root.first;
+        clicked => {
+            root.up();
+        }
+    }
+    KitMove {
+        commands: "M6 9l6 6 6-6";
+        enabled: !root.last;
+        clicked => {
+            root.down();
+        }
+    }
+}

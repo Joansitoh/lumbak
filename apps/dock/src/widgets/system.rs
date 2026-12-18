@@ -26,6 +26,11 @@ use std::sync::LazyLock;
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/system/options.json")));
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let mut w = System::default();
     w.to = format!("native/{}", inst.id);

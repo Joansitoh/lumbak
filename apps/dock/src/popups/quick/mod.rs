@@ -19,7 +19,11 @@
 //! The window is a `Layered` one like the panels' (made on open, dropped after its fade out), a
 //! margin wider than the card for its shadow.
 mod clock;
+mod desktop;
+mod display;
 pub mod kit;
+mod peripherals;
+mod system;
 mod weather;
 
 use crate::platform::{self, Layered, Msg};
@@ -70,7 +74,17 @@ pub(super) struct Port {
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT, weather::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT];
+
+/// A [`Port`]'s `state` when it keeps nothing.
+pub(super) fn stateless() -> Box<dyn Any> {
+    Box::new(())
+}
+
+/// A [`Port`]'s `act` when its pages have nothing of their own.
+pub(super) fn no_act(_: &mut Value, _: &Opts, _: &str, _: i32, _: i32, _: &str, _: &mut dyn Any) -> Option<bool> {
+    None
+}
 
 /// A [`Port`]'s `migrate` with nothing to bring up to date.
 pub(super) fn as_is(_: &mut Value) {}
@@ -625,7 +639,7 @@ mod tests {
 
     #[test]
     fn a_default_set_back_is_no_change() {
-        let schema = crate::widgets::clock::schema();
+        let schema = crate::widgets::schemas::clock();
         let before = vec![w("c", "clock", Place::Bubble, None), w("t", "weather", Place::Dock, None)];
         let mut now = before.clone();
         now[0].opts = json!({ "seconds": false, "hover": { "calendar": true } }); // the defaults

@@ -29,6 +29,11 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/peripherals/options.json")));
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 /// Read again this often while the widget is seen (see the module's comment).
 const POLL: Duration = Duration::from_secs(120);
 /// The pointer coming onto the card or the panel reads again, unless a reading is this fresh.
