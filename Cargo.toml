@@ -3,6 +3,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/core", "apps/dock"]
+exclude = ["vendor"] # patched crates (see [patch.crates-io] below), not ours to test
 
 [profile.release]
 # Thin LTO over 16 codegen units: about the same code as fat LTO in one unit, built on every core
@@ -19,3 +20,10 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+
+# Slint's software renderer with one change (vendor/i-slint-renderer-software/fonts/vectorfont.rs,
+# `enhance_contrast`): text drawn with DirectWrite's contrast, so it weighs what Windows' own does.
+# Keep it at the version apps/dock pins slint to; on a Slint update, copy the new crate and
+# re-apply the change.
+[patch.crates-io]
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }

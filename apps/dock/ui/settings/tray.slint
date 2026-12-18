@@ -3,7 +3,7 @@
 // as a view of the page (Nav.view: the icon's key): shown or not, in the tray or taken out onto
 // the bar, its type's look, what a left click does, and what resting the pointer on it shows
 // (its panel and the panel's parts, its tooltip or nothing). Rust: settings_app/tray.rs.
-import { Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitBack } from "../kit/kit.slint";
+import { Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitBack, KitIn } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook } from "hosted.slint";
@@ -77,7 +77,7 @@ export global Tray {
         },
         {
             k: "network",
-            d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01",
+            d: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M11.75 19.2h.5",
             en: "Network",
             es: "Red",
             desc-en: "Connection, Wi-Fi signal, speed and Wi-Fi networks",
@@ -158,7 +158,7 @@ export global Tray {
         },
         {
             k: "keyboard",
-            d: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8",
+            d: "M3 7.5h18v9H3z M6.25 10.5h.5 M9.25 10.5h.5 M12.25 10.5h.5 M15.25 10.5h.5 M17.25 13.5h.5 M7 13.5h8",
             en: "Keyboard layout",
             es: "Distribución del teclado",
             desc-en: "The language of the keyboard layout in use, as Windows 11 shows it, with its keyboard under it when a language has several. Appears only with several layouts installed.",
@@ -701,8 +701,14 @@ component TrayEditor inherits VerticalLayout {
 
 export component TrayPage inherits VerticalLayout {
     property <int> editing: Tray.index(Nav.view);
-    if root.editing < 0: TrayList { }
-    if root.editing >= 0: TrayEditor {
-        ic: Tray.icons[root.editing];
+    if root.editing < 0: KitIn {
+        from-x: Nav.back ? -24px : 0px;
+        TrayList { }
+    }
+    if root.editing >= 0: KitIn {
+        from-x: 24px;
+        TrayEditor {
+            ic: Tray.icons[root.editing];
+        }
     }
 }

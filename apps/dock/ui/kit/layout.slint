@@ -345,6 +345,29 @@ export component KitFold inherits Rectangle {
     }
 }
 
+// Content that eases in where it appears (a page, or a view of it such as an editor): it fades in
+// from `from-x`, `from-y` away. Going into a view comes from the right, back to its list from the
+// left, as Windows' Settings drill in and out.
+export component KitIn inherits Rectangle {
+    in property <length> from-x;
+    in property <length> from-y;
+    property <float> k;
+    init => {
+        self.k = 1;
+    }
+    animate k { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    min-height: body.min-height;
+    preferred-height: body.preferred-height;
+    opacity: k;
+    body := VerticalLayout {
+        x: (1 - root.k) * root.from-x;
+        y: (1 - root.k) * root.from-y;
+        width: parent.width;
+        height: parent.height;
+        @children
+    }
+}
+
 // A "More options" line at the bottom of a group that unfolds its rows
 // (put them inside); the chevron turns over.
 export component KitMore inherits Rectangle {

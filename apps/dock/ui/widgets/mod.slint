@@ -90,6 +90,7 @@ export component WidgetPanel inherits Rectangle {
 
 // A widget's popover (its own layered window, see widgets/mod.rs): its panel, fading in.
 export component WidgetPop inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <WData> d;
     in property <color> accent;
@@ -116,6 +117,7 @@ export component WidgetPop inherits Window {
 
 // Never shown: Rust measures text with it (widgets::text_w) to size the cards.
 export component Measure inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     in property <string> text;
     in property <length> size: 12px;
     in property <int> weight: 400;

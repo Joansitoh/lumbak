@@ -201,8 +201,15 @@ pub fn run(page: Option<String>, item: Option<String>) {
         slint::platform::update_timers_and_animations();
         frame.render();
 
+        // While something moves, the next frame at the display's next refresh (DwmFlush waits for
+        // it, whatever the monitor's rate): a fixed 16 ms sleep after drawing gave ~47 uneven
+        // frames a second, a stutter on a 144 or 240 Hz screen.
+        let animating = frame.win.has_active_animations();
+        if animating {
+            unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
+        }
         let now = Instant::now();
-        let mut wait = if frame.win.has_active_animations() { Some(Duration::from_millis(1000 / 60)) } else { slint::platform::duration_until_next_timer_update() };
+        let mut wait = if animating { Some(Duration::ZERO) } else { slint::platform::duration_until_next_timer_update() };
         if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).chain(start.due()).chain(catalog.due()).chain(icons.due()).chain(folders.due()).chain(widgets.due()).min() {
             let d = d.saturating_duration_since(now);
             wait = Some(wait.map_or(d, |w| w.min(d)));

@@ -195,6 +195,7 @@ export struct PanelIcon {
 }
 
 export component TrayPanel inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <[PanelIcon]> icons;
     in property <int> hot: -1;
@@ -392,6 +393,7 @@ export component TrayPanel inherits Window {
 
 // A panel icon's tooltip: its own window over the panel, as tall as its lines need.
 export component TrayTip inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <string> text;
     // What the text needs (its own lines, none wrapped), plus the padding: Rust sizes the window to it.
@@ -415,6 +417,7 @@ export component TrayTip inherits Window {
 
 // The dragged icon following the pointer (its own tiny window).
 export component TrayGhost inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <image> img;
     Image {

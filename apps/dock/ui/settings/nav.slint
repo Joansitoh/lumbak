@@ -37,6 +37,8 @@ export global Nav {
     // A view of the page instead of its list (a tray icon's editor: its key), "" none. A new
     // page closes it; Escape and the view's Back too.
     in-out property <string> view;
+    // Back from a view to its page's list (not a page just opened): the list comes in from the left.
+    in-out property <bool> back;
     callback go(int);
     callback toggle(int);
 

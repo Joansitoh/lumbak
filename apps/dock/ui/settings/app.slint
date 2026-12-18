@@ -4,7 +4,7 @@
 // and its rows, or the search's results while something is typed. Every page is a component of
 // its own (ui/settings/<page>.slint) built on the UI kit (ui/kit), bound to the settings by key
 // (cfg.slint).
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind, KitItem, KitSheets } from "../kit/kit.slint";
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind, KitItem, KitSheets, KitIn } from "../kit/kit.slint";
 import { StartGlyph } from "../apps/start.slint";
 import { Cfg } from "cfg.slint";
 import { Updates, UpdateCard } from "updates.slint";
@@ -264,28 +264,10 @@ component Results inherits VerticalLayout {
     }
 }
 
-// A page coming in: from a little below, fading in (the page's `fly`).
-component PageIn inherits Rectangle {
-    property <float> k;
-    init => {
-        self.k = 1;
-    }
-    animate k { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
-    min-height: body.min-height;
-    preferred-height: body.preferred-height;
-    opacity: k;
-    body := VerticalLayout {
-        y: (1 - root.k) * 10px;
-        width: parent.width;
-        height: parent.height;
-        @children
-    }
-}
-
 export component SettingsUi inherits Window {
     title: "lumbak";
     background: Kit.bg;
-    default-font-family: "Segoe UI";
+    default-font-family: "Segoe UI Variable Text"; // the Svelte Settings' body font
     preferred-width: 1040px;
     preferred-height: 760px;
     forward-focus: keys;
@@ -300,6 +282,7 @@ export component SettingsUi inherits Window {
     property <int> shown: Nav.page;
     changed shown => {
         page.to-top();
+        Nav.back = false;
         // A page left with a folder open in the preview finds it closed again.
         Preview.open-folder = "";
     }
@@ -307,6 +290,7 @@ export component SettingsUi inherits Window {
     property <string> view: Nav.view;
     changed view => {
         page.to-top();
+        Nav.back = root.view == "";
     }
 
     keys := KitKeys {
@@ -469,40 +453,52 @@ export component SettingsUi inherits Window {
                             folders-page: Nav.current.id == "folders";
                         }
                     }
-                    if Nav.current.id == "themes": PageIn {
+                    if Nav.current.id == "themes": KitIn {
+                        from-y: 10px;
                         ThemesPage { }
                     }
-                    if Nav.current.id == "look": PageIn {
+                    if Nav.current.id == "look": KitIn {
+                        from-y: 10px;
                         LookPage { }
                     }
-                    if Nav.current.id == "icons": PageIn {
+                    if Nav.current.id == "icons": KitIn {
+                        from-y: 10px;
                         IconsPage { }
                     }
-                    if Nav.current.id == "dock": PageIn {
+                    if Nav.current.id == "dock": KitIn {
+                        from-y: 10px;
                         DockPage { }
                     }
-                    if Nav.current.id == "widgets": PageIn {
+                    if Nav.current.id == "widgets": KitIn {
+                        from-y: 10px;
                         WidgetsPage { }
                     }
-                    if Nav.current.id == "features": PageIn {
+                    if Nav.current.id == "features": KitIn {
+                        from-y: 10px;
                         FeaturesPage { }
                     }
-                    if Nav.current.id == "folders": PageIn {
+                    if Nav.current.id == "folders": KitIn {
+                        from-y: 10px;
                         FoldersPage { }
                     }
-                    if Nav.current.id == "start": PageIn {
+                    if Nav.current.id == "start": KitIn {
+                        from-y: 10px;
                         StartPage { }
                     }
-                    if Nav.current.id == "tray": PageIn {
+                    if Nav.current.id == "tray": KitIn {
+                        from-y: 10px;
                         TrayPage { }
                     }
-                    if Nav.current.id == "notify": PageIn {
+                    if Nav.current.id == "notify": KitIn {
+                        from-y: 10px;
                         NotifyPage { }
                     }
-                    if Nav.current.id == "debloat": PageIn {
+                    if Nav.current.id == "debloat": KitIn {
+                        from-y: 10px;
                         DebloatPage { }
                     }
-                    if Nav.current.id == "general": PageIn {
+                    if Nav.current.id == "general": KitIn {
+                        from-y: 10px;
                         GeneralPage { }
                     }
                 }

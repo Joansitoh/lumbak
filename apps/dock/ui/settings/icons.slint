@@ -7,7 +7,7 @@
 // too ("Customize icon and name…": `--settings icons <app>`). A copied format is painted onto
 // other icons with a click each, as Office's format painter, until "Done" or Escape.
 // Rust: settings_app/icons.rs (and catalog.rs: the lists, the icons, the looks' logic).
-import { Kit, KitPop, KitFind, KitGroup, KitRow, KitFold, KitSwitch, KitSlider, KitTextField, KitButton, KitVariant, KitBack, KitCards } from "../kit/kit.slint";
+import { Kit, KitPop, KitFind, KitGroup, KitRow, KitFold, KitSwitch, KitSlider, KitTextField, KitButton, KitVariant, KitBack, KitCards, KitIn } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { PickRow, Marks, AppIcon, Tick, AppPicker, Stage, ColorMode, IconRow } from "applook.slint";
 
@@ -678,6 +678,12 @@ export component IconsPage inherits VerticalLayout {
         IconOpts.opened();
     }
     property <bool> editing: IconOpts.app-of(Nav.view) != "";
-    if !root.editing: IconList { }
-    if root.editing: IconEditor { }
+    if !root.editing: KitIn {
+        from-x: Nav.back ? -24px : 0px;
+        IconList { }
+    }
+    if root.editing: KitIn {
+        from-x: 24px;
+        IconEditor { }
+    }
 }

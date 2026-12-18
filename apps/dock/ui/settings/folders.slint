@@ -6,7 +6,7 @@
 // here takes it out of another). Where a folder sits on the bar is the dock's (state.json): one
 // made here goes after the pinned apps. Every face is the dock's own drawing (apps/folder.rs
 // `compose`). Rust: settings_app/folders.rs (and catalog.rs: the lists, the icons).
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitSegmented, KitSelect, KitTextField, KitButton, KitVariant, KitBack, KitIconButton } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitSegmented, KitSelect, KitTextField, KitButton, KitVariant, KitBack, KitIconButton, KitIn } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { PickRow, Marks, AppIcon, AppPicker, Stage, ColorMode } from "applook.slint";
@@ -671,6 +671,12 @@ export component FoldersPage inherits VerticalLayout {
         FolderOpts.opened();
     }
     property <bool> editing: FolderOpts.id-of(Nav.view) != "";
-    if !root.editing: FolderList { }
-    if root.editing: FolderEditor { }
+    if !root.editing: KitIn {
+        from-x: Nav.back ? -24px : 0px;
+        FolderList { }
+    }
+    if root.editing: KitIn {
+        from-x: 24px;
+        FolderEditor { }
+    }
 }

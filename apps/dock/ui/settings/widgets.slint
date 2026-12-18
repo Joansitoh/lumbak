@@ -8,7 +8,7 @@
 //
 // The previews (a row's, the gallery's, the detail's, the editor's) are the bar's own drawings of
 // the widget on sample data (stage.slint; Rust: widgets/mod.rs `Sample`).
-import { Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets } from "../kit/kit.slint";
+import { Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
 import { WidgetCard, CardStage, PanelStage } from "stage.slint";
@@ -350,7 +350,7 @@ component Bubble inherits Rectangle {
                 KitIcon {
                     x: 1px;
                     y: (parent.height - 16px) / 2;
-                    commands: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01";
+                    commands: "M8.75 6h.5M14.75 6h.5M8.75 12h.5M14.75 12h.5M8.75 18h.5M14.75 18h.5";
                     color: ta.has-hover || root.ghost ? Kit.accent : Kit.text2;
                     stroke-width: 2.4px;
                 }
@@ -562,7 +562,7 @@ drop-shadow-color: #00000073;
             KitIcon {
                 x: 4px;
                 y: (parent.height - 16px) / 2;
-                commands: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01";
+                commands: "M8.75 6h.5M14.75 6h.5M8.75 12h.5M14.75 12h.5M8.75 18h.5M14.75 18h.5";
                 color: grip.has-hover || root.ghost ? Kit.text : Kit.text3;
                 stroke-width: 2px;
             }
@@ -599,7 +599,7 @@ drop-shadow-color: #00000073;
                             x: 6px;
                             y: 6px;
                             size: 18px;
-                            commands: "M12 3 2 21h20L12 3z M12 10v5M12 18h.01";
+                            commands: "M12 3 2 21h20L12 3z M12 10v5M11.75 18h.5";
                             color: #e5534b;
                             stroke-width: 2px * 18 / 24;
                         }
@@ -1574,8 +1574,20 @@ component Editor inherits VerticalLayout {
 
 // The page: the list (or, with none yet, the way to add one), the gallery or a widget's editor.
 export component WidgetsPage inherits VerticalLayout {
-    if Nav.view == "gallery": Gallery { }
-    if Nav.view != "" && Nav.view != "gallery": Editor { }
-    if Nav.view == "" && WidgetsOpts.count > 0: List { }
-    if Nav.view == "" && WidgetsOpts.count == 0: Empty { }
+    if Nav.view == "gallery": KitIn {
+        from-x: 24px;
+        Gallery { }
+    }
+    if Nav.view != "" && Nav.view != "gallery": KitIn {
+        from-x: 24px;
+        Editor { }
+    }
+    if Nav.view == "" && WidgetsOpts.count > 0: KitIn {
+        from-x: Nav.back ? -24px : 0px;
+        List { }
+    }
+    if Nav.view == "" && WidgetsOpts.count == 0: KitIn {
+        from-x: Nav.back ? -24px : 0px;
+        Empty { }
+    }
 }

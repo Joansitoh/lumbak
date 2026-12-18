@@ -31,9 +31,9 @@ export component PeriGlyph inherits Rectangle {
         stroke-line-cap: round;
         stroke-line-join: round;
         commands: root.kind == 1 ? "M4 15v-3a8 8 0 0 1 16 0v3 M4 15h3v5H4z M17 15h3v5h-3z"
-            : root.kind == 2 ? "M3 7h18v10H3z M7 10.5h.01 M11 10.5h.01 M15 10.5h.01 M8 14h8"
+            : root.kind == 2 ? "M3 7h18v10H3z M6.75 10.5h.5 M10.75 10.5h.5 M14.75 10.5h.5 M8 14h8"
             : root.kind == 3 ? "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3"
-            : root.kind == 4 ? "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4z M8 10.5v3 M6.5 12h3 M16 11.5h.01"
+            : root.kind == 4 ? "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4z M8 10.5v3 M6.5 12h3 M15.75 11.5h.5"
             : root.kind == 5 ? "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M11 18h2"
             : root.kind == 6 ? "M5 5h14v10H5z M3 19h18"
             : "M7 7.5l10 9-5 4.5V3l5 4.5-10 9";

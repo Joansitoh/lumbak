@@ -13,6 +13,7 @@ import { Panel } from "../panel.slint";
 import { Speaker } from "../widgets/sound.slint";
 
 export component OsdUi inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <length> pad;
     // The volume (true) or a glyph and its text.

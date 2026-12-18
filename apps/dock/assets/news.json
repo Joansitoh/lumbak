@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-18.1",
+    "items": [
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["Codex, al día", "Uso de IA lee los límites de Codex en vivo de tu cuenta, como el panel de uso de Codex, también si usas la app de Codex en vez del CLI."],
+        "en": ["Codex, up to date", "AI usage reads Codex's limits live from your account, as Codex's own usage panel does, also when you use the Codex app instead of the CLI."]
+      },
+      {
+        "icon": "look",
+        "go": "look",
+        "es": ["Texto más nítido y scroll suave", "La barra y Configuración usan Segoe UI Variable, la letra de Windows 11, con su mismo contraste. El scroll se desliza al ritmo de tu pantalla y las vistas entran animadas."],
+        "en": ["Crisper text and smooth scrolling", "The bar and Settings use Segoe UI Variable, Windows 11's typeface, with its same contrast. Scrolling glides at your screen's rate and views ease in."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-17.4",
     "items": [
       {

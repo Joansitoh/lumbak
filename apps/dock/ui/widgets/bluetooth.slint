@@ -53,7 +53,7 @@ component BtGlyph inherits Rectangle {
         stroke: root.ink;
         stroke-width: root.sw * 1.4;
         stroke-line-cap: round;
-        commands: "M3.5 12h.01 M20.5 12h.01";
+        commands: "M3.25 12h.5 M20.25 12h.5";
     }
 }
 
@@ -96,7 +96,7 @@ component DevGlyph inherits Rectangle {
         stroke-width: root.sw;
         stroke-line-cap: round;
         stroke-line-join: round;
-        commands: "M3 7h18v10H3z M7 10.5h.01 M11 10.5h.01 M15 10.5h.01 M8 14h8";
+        commands: "M3 7h18v10H3z M6.75 10.5h.5 M10.75 10.5h.5 M14.75 10.5h.5 M8 14h8";
     }
     if root.kind == 3: Path {
         width: root.width;
@@ -120,7 +120,7 @@ component DevGlyph inherits Rectangle {
         stroke-width: root.sw;
         stroke-line-cap: round;
         stroke-line-join: round;
-        commands: "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4z M8 10.5v3 M6.5 12h3 M16 11.5h.01";
+        commands: "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4z M8 10.5v3 M6.5 12h3 M15.75 11.5h.5";
     }
     if root.kind == 5: Path {
         width: root.width;

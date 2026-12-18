@@ -461,7 +461,14 @@ fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
         Msg::Leave => WindowEvent::PointerExited,
         Msg::Down(b, x, y) => WindowEvent::PointerPressed { position: at(x, y), button: button(b) },
         Msg::Up(b, x, y) => WindowEvent::PointerReleased { position: at(x, y), button: button(b) },
-        Msg::Wheel(d, x, y) => WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 },
+        // A notch as winit gives it (phase Moved): Flickables glide over it, as in a browser.
+        // PointerScrolled is phase Cancelled, which jumps the whole notch at once.
+        Msg::Wheel(d, x, y) => WindowEvent::internal(i_slint_core::input::BackendMouseEvent::Wheel {
+            position: i_slint_core::lengths::LogicalPoint::new(x as f32 / k, y as f32 / k),
+            delta_x: 0.0,
+            delta_y: d as f32,
+            phase: i_slint_core::input::TouchPhase::Moved,
+        }),
         _ => return,
     };
     win.dispatch_event(ev);
