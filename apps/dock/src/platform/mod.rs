@@ -2,6 +2,8 @@
 //! - every Slint component gets its own `MinimalSoftwareWindow`, rendered into a 32-bit DIB and
 //!   pushed to a per-pixel-alpha layered HWND ([`Layered`]) with `UpdateLayeredWindowIndirect`
 //!   (dirty rect only). Alpha-0 pixels are click-through.
+//! - Settings' window is a normal one instead ([`Framed`]): frame, caption, resizing, snapping;
+//!   its DIB is copied onto it (dirty rect only, and on `WM_PAINT`).
 //! - window procedures don't touch app state: they queue [`Msg`]s ([`take_msgs`]) that the main
 //!   loop (app.rs) handles, so nothing re-enters while the app is borrowed.
 //! - other threads wake the UI thread with one `PostMessage` to a message-only window: core bus
@@ -21,7 +23,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS};
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+use windows::Win32::System::DataExchange::{COPYDATASTRUCT, CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -316,7 +318,8 @@ pub fn set_cursor(id: Option<PCWSTR>) {
     }
 }
 
-unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+/// The pointer and the keys on one of lumbak's windows, queued as [`Msg`]s. False: not one of those.
+fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
     let xy = || ((lp.0 & 0xffff) as i16 as i32, ((lp.0 >> 16) & 0xffff) as i16 as i32);
     match msg {
         WM_MOUSEMOVE => {
@@ -352,16 +355,26 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             unsafe { _ = ScreenToClient(h, &mut p) };
             push(h, Msg::Wheel((wp.0 >> 16) as i16 as i32, p.x, p.y));
         }
+        // Only reach a window that took the focus (menu, Start, Settings).
+        WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
+        WM_KEYUP => push(h, Msg::KeyUp(wp.0 as u32)),
+        WM_CHAR => push(h, Msg::Char(wp.0 as u32)),
+        _ => return false,
+    }
+    true
+}
+
+unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if input(h, msg, wp, lp) {
+        return unsafe { DefWindowProcW(h, msg, wp, lp) };
+    }
+    match msg {
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         // `set_cursor`'s shape over the content (else DefWindowProc: the class's arrow).
         WM_SETCURSOR if lp.0 & 0xffff == HTCLIENT as isize && CURSOR.load(Ordering::Relaxed) != 0 => {
             unsafe { _ = SetCursor(Some(HCURSOR(CURSOR.load(Ordering::Relaxed) as _))) };
             return LRESULT(1);
         }
-        // Only reach a window that took the focus (menu, Start).
-        WM_KEYDOWN => push(h, Msg::Key(wp.0 as u32)),
-        WM_KEYUP => push(h, Msg::KeyUp(wp.0 as u32)),
-        WM_CHAR => push(h, Msg::Char(wp.0 as u32)),
         WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => push(h, Msg::Deactivate),
         WM_WINDOWPOSCHANGING => {
             // Windows shoves windows out of a freshly reserved appbar strip: stay home.
@@ -420,6 +433,10 @@ pub fn init() {
             let wc = WNDCLASSW { lpfnWndProc: proc, hInstance: inst.into(), lpszClassName: name, hCursor: cursor, ..Default::default() };
             RegisterClassW(&wc);
         }
+        // Settings' window, with lumbak's icon (resource 1, build.rs) in its caption and taskbar button.
+        let icon = LoadIconW(Some(inst.into()), PCWSTR(1 as _)).unwrap_or_default();
+        let wc = WNDCLASSW { lpfnWndProc: Some(framed_proc), hInstance: inst.into(), lpszClassName: FRAMED_CLASS, hCursor: cursor, hIcon: icon, ..Default::default() };
+        RegisterClassW(&wc);
         let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("lumbak-msg"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst.into()), None).unwrap();
         MSG_HWND.store(h.0 as isize, Ordering::Release);
         lumbak_core::shell::sysicons::watch_power(h);
@@ -427,6 +444,89 @@ pub fn init() {
     }
     slint::platform::set_platform(Box::new(Plat)).unwrap();
     lumbak_core::bus::set_sink(BusSink);
+}
+
+/* ---------------- input to Slint ---------------- */
+
+/// Hand a pointer message to Slint too (TouchArea hover visuals), `k` = physical px per logical.
+fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
+    let at = |x: i32, y: i32| slint::LogicalPosition::new(x as f32 / k, y as f32 / k);
+    let button = |b: Button| match b {
+        Button::Left => PointerEventButton::Left,
+        Button::Right => PointerEventButton::Right,
+        Button::Middle => PointerEventButton::Middle,
+    };
+    let ev = match m {
+        Msg::Move(x, y) => WindowEvent::PointerMoved { position: at(x, y) },
+        Msg::Leave => WindowEvent::PointerExited,
+        Msg::Down(b, x, y) => WindowEvent::PointerPressed { position: at(x, y), button: button(b) },
+        Msg::Up(b, x, y) => WindowEvent::PointerReleased { position: at(x, y), button: button(b) },
+        Msg::Wheel(d, x, y) => WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 },
+        _ => return,
+    };
+    win.dispatch_event(ev);
+}
+
+/// Give Slint's focused text field a key (virtual-key code): the editing keys, the modifiers
+/// and Ctrl+letter shortcuts. Typed characters come through [`text`].
+fn key(win: &MinimalSoftwareWindow, vk: u32, down: bool) {
+    let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
+    let special = match VIRTUAL_KEY(vk as u16) {
+        VK_BACK => Some(Key::Backspace),
+        VK_DELETE => Some(Key::Delete),
+        VK_LEFT => Some(Key::LeftArrow),
+        VK_RIGHT => Some(Key::RightArrow),
+        VK_UP => Some(Key::UpArrow),
+        VK_DOWN => Some(Key::DownArrow),
+        VK_HOME => Some(Key::Home),
+        VK_END => Some(Key::End),
+        VK_RETURN => Some(Key::Return),
+        VK_ESCAPE => Some(Key::Escape),
+        VK_SHIFT => Some(Key::Shift),
+        VK_CONTROL => Some(Key::Control),
+        VK_MENU => Some(Key::Alt),
+        _ => None,
+    };
+    // Ctrl+A / C / V...: the shortcut's letter (WM_CHAR would give a control character). AltGr
+    // is Ctrl+Alt: its letters are typing.
+    let text = match special {
+        Some(k) => char::from(k),
+        None if (0x41..=0x5a).contains(&vk) && state(VK_CONTROL) && !state(VK_MENU) => (vk as u8 + 32) as char,
+        None => return,
+    };
+    let text = text.to_string().into();
+    win.dispatch_event(if down { WindowEvent::KeyPressed { text } } else { WindowEvent::KeyReleased { text } });
+}
+
+/// A typed character to the focused text field.
+fn text(win: &MinimalSoftwareWindow, c: char) {
+    let text: slint::SharedString = c.to_string().into();
+    let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
+    // AltGr (Ctrl+Alt) types: Slint ignores text typed while Control is held, so lift it.
+    let altgr = state(VK_CONTROL) && state(VK_MENU);
+    let ctrl = || char::from(Key::Control).to_string();
+    if altgr {
+        win.dispatch_event(WindowEvent::KeyReleased { text: ctrl().into() });
+    }
+    win.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    win.dispatch_event(WindowEvent::KeyReleased { text });
+    if altgr {
+        win.dispatch_event(WindowEvent::KeyPressed { text: ctrl().into() });
+    }
+}
+
+/// A `Msg::Char` to the focused text field: a surrogate pair (an emoji) makes one character;
+/// control characters are left out (their keys come through [`key`]).
+fn char_unit(win: &MinimalSoftwareWindow, hi: &std::cell::Cell<u16>, u: u32) {
+    let u = u as u16;
+    if (0xD800..0xDC00).contains(&u) {
+        hi.set(u);
+        return;
+    }
+    let c = if (0xDC00..0xE000).contains(&u) { char::decode_utf16([hi.replace(0), u]).next().and_then(Result::ok) } else { char::from_u32(u32::from(u)) };
+    if let Some(c) = c.filter(|c| !c.is_control()) {
+        text(win, c);
+    }
 }
 
 /* ---------------- layered windows ---------------- */
@@ -451,83 +551,24 @@ pub struct Layered {
 impl Layered {
     /// Hand a pointer message to Slint too (TouchArea hover visuals), `k` = physical px per logical.
     pub fn forward(&self, m: Msg, k: f32) {
-        let at = |x: i32, y: i32| slint::LogicalPosition::new(x as f32 / k, y as f32 / k);
-        let button = |b: Button| match b {
-            Button::Left => PointerEventButton::Left,
-            Button::Right => PointerEventButton::Right,
-            Button::Middle => PointerEventButton::Middle,
-        };
-        let ev = match m {
-            Msg::Move(x, y) => WindowEvent::PointerMoved { position: at(x, y) },
-            Msg::Leave => WindowEvent::PointerExited,
-            Msg::Down(b, x, y) => WindowEvent::PointerPressed { position: at(x, y), button: button(b) },
-            Msg::Up(b, x, y) => WindowEvent::PointerReleased { position: at(x, y), button: button(b) },
-            Msg::Wheel(d, x, y) => WindowEvent::PointerScrolled { position: at(x, y), delta_x: 0.0, delta_y: d as f32 },
-            _ => return,
-        };
-        self.win.dispatch_event(ev);
+        forward(&self.win, m, k);
     }
 
     /// Give Slint's focused text field a key (virtual-key code): the editing keys, the modifiers
-    /// and Ctrl+letter shortcuts. Typed characters come through [`Layered::text`].
+    /// and Ctrl+letter shortcuts. Typed characters come through [`Layered::char_unit`].
     pub fn key(&self, vk: u32, down: bool) {
-        let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
-        let special = match VIRTUAL_KEY(vk as u16) {
-            VK_BACK => Some(Key::Backspace),
-            VK_DELETE => Some(Key::Delete),
-            VK_LEFT => Some(Key::LeftArrow),
-            VK_RIGHT => Some(Key::RightArrow),
-            VK_UP => Some(Key::UpArrow),
-            VK_DOWN => Some(Key::DownArrow),
-            VK_HOME => Some(Key::Home),
-            VK_END => Some(Key::End),
-            VK_RETURN => Some(Key::Return),
-            VK_ESCAPE => Some(Key::Escape),
-            VK_SHIFT => Some(Key::Shift),
-            VK_CONTROL => Some(Key::Control),
-            VK_MENU => Some(Key::Alt),
-            _ => None,
-        };
-        // Ctrl+A / C / V...: the shortcut's letter (WM_CHAR would give a control character). AltGr
-        // is Ctrl+Alt: its letters are typing.
-        let text = match special {
-            Some(k) => char::from(k),
-            None if (0x41..=0x5a).contains(&vk) && state(VK_CONTROL) && !state(VK_MENU) => (vk as u8 + 32) as char,
-            None => return,
-        };
-        let text = text.to_string().into();
-        self.win.dispatch_event(if down { WindowEvent::KeyPressed { text } } else { WindowEvent::KeyReleased { text } });
+        key(&self.win, vk, down);
     }
 
     /// A typed character to the focused text field.
     pub fn text(&self, c: char) {
-        let text: slint::SharedString = c.to_string().into();
-        let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
-        // AltGr (Ctrl+Alt) types: Slint ignores text typed while Control is held, so lift it.
-        let altgr = state(VK_CONTROL) && state(VK_MENU);
-        let ctrl = || char::from(Key::Control).to_string();
-        if altgr {
-            self.win.dispatch_event(WindowEvent::KeyReleased { text: ctrl().into() });
-        }
-        self.win.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        self.win.dispatch_event(WindowEvent::KeyReleased { text });
-        if altgr {
-            self.win.dispatch_event(WindowEvent::KeyPressed { text: ctrl().into() });
-        }
+        text(&self.win, c);
     }
 
     /// A `Msg::Char` to the focused text field: a surrogate pair (an emoji) makes one character;
     /// control characters are left out (their keys come through [`Layered::key`]).
     pub fn char_unit(&self, u: u32) {
-        let u = u as u16;
-        if (0xD800..0xDC00).contains(&u) {
-            self.hi.set(u);
-            return;
-        }
-        let c = if (0xDC00..0xE000).contains(&u) { char::decode_utf16([self.hi.replace(0), u]).next().and_then(Result::ok) } else { char::from_u32(u32::from(u)) };
-        if let Some(c) = c.filter(|c| !c.is_control()) {
-            self.text(c);
-        }
+        char_unit(&self.win, &self.hi, u);
     }
 
     /// The window is the active one (a text field draws its caret, takes keys).
@@ -729,6 +770,312 @@ impl Drop for Layered {
                 _ = DeleteObject(HGDIOBJ(d.0));
             }
         }
+    }
+}
+
+/* ---------------- framed windows ---------------- */
+
+/// Window class of Settings' window: a second `--settings` finds it by this.
+pub const FRAMED_CLASS: PCWSTR = w!("lumbak-settings");
+
+/// What a framed window draws into, shared with its window procedure: it redraws while the user
+/// drags its edge (Windows runs its own loop then, not ours) and repaints what was covered.
+struct Surface {
+    win: Rc<MinimalSoftwareWindow>,
+    memdc: HDC,
+    dib: Option<HBITMAP>,
+    bits: *mut Bgra,
+    size: SIZE,
+}
+
+impl Surface {
+    /// A new client size (physical px): a new DIB, all of it drawn again.
+    fn resize(&mut self, size: SIZE) {
+        if size.cx <= 0 || size.cy <= 0 || (size == self.size && self.dib.is_some()) {
+            return;
+        }
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size.cx, biHeight: -size.cy, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let Ok(dib) = (unsafe { CreateDIBSection(Some(self.memdc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) }) else { return };
+        unsafe { SelectObject(self.memdc, HGDIOBJ(dib.0)) };
+        if let Some(old) = self.dib.replace(dib) {
+            unsafe { _ = DeleteObject(HGDIOBJ(old.0)) };
+        }
+        (self.bits, self.size) = (bits as *mut Bgra, size);
+        self.win.set_size(slint::PhysicalSize::new(size.cx as u32, size.cy as u32));
+        self.win.request_redraw();
+    }
+
+    /// Render what changed into the DIB and copy that part onto window `h`. True if something was drawn.
+    fn draw(&mut self, h: HWND) -> bool {
+        if self.bits.is_null() {
+            return false;
+        }
+        let w = self.size.cx;
+        // The DIB lives as long as `self.dib`; nothing else writes to it.
+        let buf = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * self.size.cy) as usize) };
+        let memdc = self.memdc;
+        let mut drawn = false;
+        self.win.draw_if_needed(|r| {
+            let region = r.render(buf, w as usize);
+            let (o, s) = (region.bounding_box_origin(), region.bounding_box_size());
+            if s.width == 0 || s.height == 0 {
+                return;
+            }
+            unsafe {
+                let dc = GetDC(Some(h));
+                _ = BitBlt(dc, o.x, o.y, s.width as i32, s.height as i32, Some(memdc), o.x, o.y, SRCCOPY);
+                ReleaseDC(Some(h), dc);
+            }
+            drawn = true;
+        });
+        drawn
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        unsafe {
+            _ = DeleteDC(self.memdc);
+            if let Some(d) = self.dib {
+                _ = DeleteObject(HGDIOBJ(d.0));
+            }
+        }
+    }
+}
+
+thread_local! {
+    /// The framed windows' surfaces, by window.
+    static SURFACES: RefCell<Vec<(isize, Rc<RefCell<Surface>>)>> = const { RefCell::new(Vec::new()) };
+    /// Its smallest client size (logical px).
+    static MIN_SIZE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    /// The close button, Alt+F4 or the taskbar's "Close window" was used.
+    static CLOSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// It got the activation (true) or lost it (false), the last time that changed.
+    static ACTIVE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// Texts other processes sent it (`WM_COPYDATA`: a second `--settings` passing its page on).
+    static SENT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn surface(h: HWND) -> Option<Rc<RefCell<Surface>>> {
+    SURFACES.with_borrow(|v| v.iter().find(|x| x.0 == h.0 as isize).map(|x| x.1.clone()))
+}
+
+/// A framed window was asked to close since the last call.
+pub fn take_close() -> bool {
+    CLOSING.take()
+}
+
+/// Whether a framed window got (true) or lost (false) the activation since the last call.
+pub fn take_active() -> Option<bool> {
+    ACTIVE.take()
+}
+
+/// What other processes sent a framed window since the last call.
+pub fn take_sent() -> Vec<String> {
+    SENT.take()
+}
+
+/// Send `text` to the framed window of another process (its `take_sent`). False: none is open.
+pub fn send_to_framed(text: &str) -> bool {
+    let Ok(h) = (unsafe { FindWindowW(FRAMED_CLASS, None) }) else { return false };
+    let bytes: Vec<u16> = text.encode_utf16().collect();
+    let cds = COPYDATASTRUCT { dwData: 1, cbData: (bytes.len() * 2) as u32, lpData: bytes.as_ptr() as *mut _ };
+    unsafe { SendMessageW(h, WM_COPYDATA, None, Some(LPARAM(&cds as *const _ as isize))) };
+    // We usually got the last input (a click on the bar): bring it up.
+    unsafe {
+        if IsIconic(h).as_bool() {
+            _ = ShowWindow(h, SW_RESTORE);
+        }
+        SwitchToThisWindow(h, true);
+    }
+    true
+}
+
+unsafe extern "system" fn framed_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if input(h, msg, wp, lp) {
+        return unsafe { DefWindowProcW(h, msg, wp, lp) };
+    }
+    match msg {
+        // Live while the edge is dragged: lay out and draw at once (our loop waits meanwhile).
+        WM_SIZE if wp.0 as u32 != SIZE_MINIMIZED => {
+            if let Some(s) = surface(h) {
+                let size = SIZE { cx: (lp.0 & 0xffff) as i32, cy: ((lp.0 >> 16) & 0xffff) as i32 };
+                s.borrow_mut().resize(size);
+                slint::platform::update_timers_and_animations();
+                s.borrow_mut().draw(h);
+            }
+            return LRESULT(0);
+        }
+        WM_PAINT => {
+            let mut ps = PAINTSTRUCT::default();
+            unsafe {
+                let dc = BeginPaint(h, &mut ps);
+                if let Some(s) = surface(h) {
+                    let s = s.borrow();
+                    let r = ps.rcPaint;
+                    _ = BitBlt(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(s.memdc), r.left, r.top, SRCCOPY);
+                }
+                _ = EndPaint(h, &ps);
+            }
+            return LRESULT(0);
+        }
+        // Everything is drawn by Slint: no background flash before it.
+        WM_ERASEBKGND => return LRESULT(1),
+        // Moved to a monitor of another scale: Windows' suggested rect, the content at that scale.
+        WM_DPICHANGED => {
+            let k = ((wp.0 >> 16) & 0xffff) as f32 / 96.0;
+            if let Some(s) = surface(h) {
+                let win = s.borrow().win.clone();
+                win.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: k });
+            }
+            let r = unsafe { *(lp.0 as *const RECT) };
+            unsafe { _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE) };
+            return LRESULT(0);
+        }
+        // Not smaller than its content allows (logical px at its monitor's scale, plus the frame).
+        WM_GETMINMAXINFO => {
+            let (mw, mh) = MIN_SIZE.get();
+            if mw > 0.0 {
+                let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(h) }.max(96);
+                let k = dpi as f32 / 96.0;
+                let mut r = RECT { left: 0, top: 0, right: (mw * k) as i32, bottom: (mh * k) as i32 };
+                unsafe { _ = windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi(&mut r, WS_OVERLAPPEDWINDOW, false.into(), WINDOW_EX_STYLE(0), dpi) };
+                let mmi = unsafe { &mut *(lp.0 as *mut MINMAXINFO) };
+                mmi.ptMinTrackSize = POINT { x: r.right - r.left, y: r.bottom - r.top };
+            }
+            return LRESULT(0);
+        }
+        WM_ACTIVATE => {
+            let on = wp.0 & 0xffff != WA_INACTIVE as usize;
+            ACTIVE.set(Some(on));
+            if let Some(s) = surface(h) {
+                let win = s.borrow().win.clone();
+                win.dispatch_event(WindowEvent::WindowActiveChanged(on));
+            }
+            if !on {
+                push(h, Msg::Deactivate);
+            }
+        }
+        WM_COPYDATA => {
+            let cds = unsafe { &*(lp.0 as *const COPYDATASTRUCT) };
+            if cds.dwData == 1 && !cds.lpData.is_null() {
+                let units = unsafe { std::slice::from_raw_parts(cds.lpData as *const u16, cds.cbData as usize / 2) };
+                SENT.with_borrow_mut(|v| v.push(String::from_utf16_lossy(units)));
+                wake();
+            }
+            return LRESULT(1);
+        }
+        // The app decides (pending saves first): `take_close`.
+        WM_CLOSE => {
+            CLOSING.set(true);
+            return LRESULT(0);
+        }
+        WM_DISPLAYCHANGE => push(h, Msg::Displays),
+        WM_SETTINGCHANGE => push(h, Msg::Displays), // the animation switch, the accent...
+        _ => {}
+    }
+    unsafe { DefWindowProcW(h, msg, wp, lp) }
+}
+
+/// A normal top-level window showing one Slint component: frame, dark caption, resizable, snaps,
+/// follows its monitor's scale. It's opaque (the component paints its whole background).
+pub struct Framed {
+    pub hwnd: HWND,
+    pub win: Rc<MinimalSoftwareWindow>,
+    surface: Rc<RefCell<Surface>>,
+    hi: std::cell::Cell<u16>,
+}
+
+impl Framed {
+    /// Titled `title`, `w`×`h` logical px (cut to the work area), at least `min`, centred on the
+    /// monitor under the pointer. Hidden until [`Framed::show`].
+    pub fn new(win: Rc<MinimalSoftwareWindow>, title: &str, (w, h): (f32, f32), min: (f32, f32)) -> Self {
+        use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+        MIN_SIZE.set(min);
+        let hwnd = unsafe {
+            let inst = GetModuleHandleW(None).unwrap();
+            let mut p = POINT::default();
+            _ = GetCursorPos(&mut p);
+            let mon = MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY);
+            let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            _ = GetMonitorInfoW(mon, &mut mi);
+            let (mut dx, mut dy) = (96, 96);
+            _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+            let k = dx.max(96) as f32 / 96.0;
+            let wa = mi.rcWork;
+            let mut r = RECT { left: 0, top: 0, right: (w * k) as i32, bottom: (h * k) as i32 };
+            _ = AdjustWindowRectExForDpi(&mut r, WS_OVERLAPPEDWINDOW, false.into(), WINDOW_EX_STYLE(0), dx.max(96));
+            let ow = (r.right - r.left).min(wa.right - wa.left);
+            let oh = (r.bottom - r.top).min(wa.bottom - wa.top);
+            let x = wa.left + (wa.right - wa.left - ow) / 2;
+            let y = wa.top + (wa.bottom - wa.top - oh) / 2;
+            let title = windows::core::HSTRING::from(title);
+            CreateWindowExW(WINDOW_EX_STYLE(0), FRAMED_CLASS, &title, WS_OVERLAPPEDWINDOW, x, y, ow, oh, None, None, Some(inst.into()), None).unwrap()
+        };
+        // Windows' dark caption, coloured as the page around it (Kit.bg #1c1d22, COLORREF BGR).
+        unsafe {
+            use windows::Win32::Graphics::Dwm::{DWMWINDOWATTRIBUTE, DwmSetWindowAttribute};
+            let dark: i32 = 1;
+            _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(20), &dark as *const i32 as *const _, 4);
+            let caption: u32 = 0x00221d1c;
+            _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(35), &caption as *const u32 as *const _, 4);
+        }
+        let memdc = unsafe { CreateCompatibleDC(None) };
+        let surface = Rc::new(RefCell::new(Surface { win: win.clone(), memdc, dib: None, bits: std::ptr::null_mut(), size: SIZE::default() }));
+        SURFACES.with_borrow_mut(|v| v.push((hwnd.0 as isize, surface.clone())));
+        let k = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) }.max(96) as f32 / 96.0;
+        win.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: k });
+        let mut rc = RECT::default();
+        unsafe { _ = GetClientRect(hwnd, &mut rc) };
+        surface.borrow_mut().resize(SIZE { cx: rc.right, cy: rc.bottom });
+        Framed { hwnd, win, surface, hi: Default::default() }
+    }
+
+    /// Draw the first frame, then show it in front, active.
+    pub fn show(&self) {
+        self.render();
+        unsafe {
+            _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
+            SwitchToThisWindow(self.hwnd, true);
+        }
+    }
+
+    /// Render what changed and copy it to the screen. True if something was drawn.
+    pub fn render(&self) -> bool {
+        self.surface.borrow_mut().draw(self.hwnd)
+    }
+
+    /// Its monitor's scale (physical px per logical).
+    pub fn scale(&self) -> f32 {
+        unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(self.hwnd) }.max(96) as f32 / 96.0
+    }
+
+    /// The pointer on it, to Slint.
+    pub fn forward(&self, m: Msg) {
+        forward(&self.win, m, self.scale());
+    }
+
+    /// A key to Slint's focused element.
+    pub fn key(&self, vk: u32, down: bool) {
+        key(&self.win, vk, down);
+    }
+
+    /// A `Msg::Char` to the focused text field.
+    pub fn char_unit(&self, u: u32) {
+        char_unit(&self.win, &self.hi, u);
+    }
+}
+
+impl Drop for Framed {
+    fn drop(&mut self) {
+        let h = self.hwnd.0 as isize;
+        SURFACES.with_borrow_mut(|v| v.retain(|x| x.0 != h));
+        HOVERED.with_borrow_mut(|v| v.retain(|&x| x != h));
+        unsafe { _ = DestroyWindow(self.hwnd) };
     }
 }
 

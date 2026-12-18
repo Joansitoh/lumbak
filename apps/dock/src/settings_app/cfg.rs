@@ -1,0 +1,167 @@
+//! Settings' values by key for the pages (ui/settings/cfg.slint): the settings as JSON (what
+//! settings.json holds), read by path ("magnify", "glass.blur") and written back. A write must
+//! still make valid settings (lumbak-core's `Settings` deserializing it, as `parse` checks each
+//! key), else the old value stays. Saved at once, or while a slider is dragged at most every
+//! [`WRITE_EVERY`]; the bar follows settings.json live.
+use crate::ui::{Cfg, SettingsUi};
+use lumbak_core::settings::{self, Settings};
+use serde_json::Value;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Weak};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// At most this often while a slider moves.
+const WRITE_EVERY: Duration = Duration::from_millis(150);
+
+struct Inner {
+    json: Value,
+    /// Edited here, not written yet, and when it's due.
+    draft: Option<Settings>,
+    due: Option<Instant>,
+    /// What was written last: its echo from the watcher is ours, not news.
+    wrote: Option<Settings>,
+    rev: i32,
+}
+
+#[derive(Clone)]
+pub struct Store(Rc<RefCell<Inner>>, Weak<SettingsUi>);
+
+impl Store {
+    /// Bind the pages' `Cfg` to settings `s`.
+    pub fn new(ui: &SettingsUi, s: &Settings) -> Self {
+        let json = serde_json::to_value(s).unwrap_or_default();
+        let st = Store(Rc::new(RefCell::new(Inner { json, draft: None, due: None, wrote: None, rev: 0 })), ui.as_weak());
+        let c = ui.global::<Cfg>();
+        let r = st.clone();
+        c.on_read_bool(move |k| r.get(&k).and_then(|v| v.as_bool()).unwrap_or(false));
+        let r = st.clone();
+        c.on_read_num(move |k| r.get(&k).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32);
+        let r = st.clone();
+        c.on_read_str(move |k| r.get(&k).and_then(|v| v.as_str().map(SharedString::from)).unwrap_or_default());
+        let r = st.clone();
+        c.on_read_pick(move |k, values: ModelRc<SharedString>| {
+            let v = r.get(&k);
+            let s = v.as_ref().and_then(Value::as_str).unwrap_or_default();
+            values.iter().position(|x| x.as_str() == s).map_or(-1, |i| i as i32)
+        });
+        let w = st.clone();
+        c.on_write_bool(move |k, v| w.set(&k, Value::Bool(v), true));
+        let w = st.clone();
+        c.on_write_num(move |k, v, done| w.set(&k, serde_json::json!(v as f64), done));
+        let w = st.clone();
+        c.on_write_str(move |k, v| w.set(&k, Value::String(v.into()), true));
+        let w = st.clone();
+        c.on_write_color(move |k, v| w.set(&k, Value::String(crate::popups::quick::kit::hex(v)), true));
+        st
+    }
+
+    /// The value at `path` now (the draft included).
+    pub fn get(&self, path: &str) -> Option<Value> {
+        let i = self.0.borrow();
+        path.split('.').try_fold(&i.json, |v, k| v.get(k)).cloned()
+    }
+
+    /// The settings now (the draft included).
+    pub fn current(&self) -> Settings {
+        let i = self.0.borrow();
+        i.draft.clone().unwrap_or_else(|| serde_json::from_value(i.json.clone()).unwrap_or_default())
+    }
+
+    /// Set `path` to `v`: kept if the settings still make sense, then written (`now`) or soon.
+    pub fn set(&self, path: &str, v: Value, now: bool) {
+        let mut i = self.0.borrow_mut();
+        let mut json = i.json.clone();
+        let mut at = &mut json;
+        let keys: Vec<&str> = path.split('.').collect();
+        for k in &keys[..keys.len() - 1] {
+            let Some(next) = at.get_mut(*k) else { return };
+            at = next;
+        }
+        let Some(obj) = at.as_object_mut() else { return };
+        obj.insert(keys[keys.len() - 1].to_owned(), v);
+        let Ok(s) = serde_json::from_value::<Settings>(json.clone()) else {
+            drop(i);
+            self.bump(); // refused: the control shows the old value again
+            return;
+        };
+        i.json = json;
+        i.draft = Some(s);
+        let at = Instant::now();
+        i.due = Some(if now { at } else { i.due.unwrap_or(at + WRITE_EVERY) });
+        drop(i);
+        self.bump();
+    }
+
+    /// Replace them all (a template, a reset, an import): written at once.
+    pub fn replace(&self, s: Settings) {
+        let mut i = self.0.borrow_mut();
+        i.json = serde_json::to_value(&s).unwrap_or_default();
+        i.draft = Some(s);
+        i.due = Some(Instant::now());
+        drop(i);
+        self.bump();
+    }
+
+    /// The pages read again.
+    fn bump(&self) {
+        let rev = {
+            let mut i = self.0.borrow_mut();
+            i.rev += 1;
+            i.rev
+        };
+        if let Some(ui) = self.1.upgrade() {
+            ui.global::<Cfg>().set_rev(rev);
+        }
+    }
+
+    /// settings.json changed (the bar's menu, another app, our own write coming back): show it,
+    /// unless it's our own echo or something edited here is still to be written.
+    pub fn changed(&self, s: &Settings) {
+        let mut i = self.0.borrow_mut();
+        if i.draft.is_some() || i.wrote.as_ref() == Some(s) {
+            return;
+        }
+        i.json = serde_json::to_value(s).unwrap_or_default();
+        drop(i);
+        self.bump();
+    }
+
+    /// Write what's due (all of it with `all`: leaving, closing).
+    pub fn flush(&self, all: bool) {
+        let mut i = self.0.borrow_mut();
+        if i.due.is_none_or(|d| !all && d > Instant::now()) {
+            return;
+        }
+        i.due = None;
+        let Some(s) = i.draft.take() else { return };
+        i.wrote = Some(s.clone());
+        drop(i);
+        if let Err(e) = settings::update(|x| *x = s) {
+            eprintln!("settings: couldn't save: {e}");
+        }
+    }
+
+    /// When a write is due.
+    pub fn due(&self) -> Option<Instant> {
+        self.0.borrow().due
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_into_the_settings() {
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        let get = |p: &str| p.split('.').try_fold(&json, |v, k| v.get(k)).cloned();
+        assert!(get("magnify").is_some_and(|v| v.is_boolean()));
+        assert!(get("glass.blur").is_some_and(|v| v.is_number()));
+        assert_eq!(get("nope.deeper"), None);
+        // A wrong type doesn't make settings: the old value would stay.
+        let mut bad = json.clone();
+        bad["magnify"] = Value::String("yes".into());
+        assert!(serde_json::from_value::<Settings>(bad).is_err());
+    }
+}

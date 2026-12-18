@@ -1,0 +1,64 @@
+# Ajustes nativo: de Tauri + Svelte a Rust + Slint
+
+Objetivo (rama `native-ui`, PR #3): **todo lumbak en Rust nativo**. Al terminar, el repo no tiene
+TypeScript, Svelte, Node ni Tauri; Ajustes es Slint como el dock, y el instalador se construye sin
+Tauri. La PR no se fusiona hasta que esté completo. Mientras tanto, cada commit compila y el
+Ajustes de Tauri sigue funcionando.
+
+## Decisiones
+
+- **Mismo exe, otro proceso.** Ajustes es `lumbak.exe --settings [página [widget]]`, un proceso
+  aparte del de la barra:
+  - Un fallo en Ajustes no se lleva la barra (en release, `panic = "abort"`).
+  - Al cerrar la ventana, el proceso termina y no queda memoria ocupada.
+  - Comparte todo el código del dock: la plataforma Win32, el kit de UI (`ui/kit`), los widgets
+    reales (las vistas previas son la barra de verdad, no una copia) y las páginas del editor
+    rápido (`ui/quick`), que ya son las opciones de cada widget.
+- **Una sola instancia.** Lo garantiza el mutex `Local\lumbak-settings`. Una segunda llamada envía
+  su página a la ventana abierta (`WM_COPYDATA`), la trae al frente y termina.
+- **Ventana normal de Windows** (`platform::Framed`):
+  - Tiene marco, barra de título oscura (DWM), se redimensiona, admite Snap y ajusta los PPP por
+    monitor.
+  - El software renderer pinta en un DIB, y `WM_PAINT` lo copia solo en la zona sucia. No usa GPU
+    ni winit.
+- **Textos:**
+  - En Slint se escriben con `Kit.t("English", "Español")`, como en el editor rápido; en Rust, con
+    `lang::tr`.
+  - Los textos de `i18n.ts` se pasan tal cual. Las claves desaparecen, salvo las que necesita el
+    buscador, que pasan a un índice en Rust.
+- **Datos:** `lumbak_core::settings` ya es el modelo. Ajustes escribe con `settings::update`, con
+  la misma espera que Svelte, y relee el archivo cuando la barra lo cambia.
+
+## Fases
+
+1. **Plataforma y proceso.**
+   - `Framed`, el modo `--settings`, la instancia única y el bucle propio.
+   - La barra abre el Ajustes nativo, con una variable de entorno mientras dure la migración.
+2. **Esqueleto.**
+   - El riel con sus grupos y animación, las pestañas, el título, la entrada de cada página y la
+     tarjeta de actualización.
+   - El buscador (Ctrl+K) y los atajos.
+3. **Páginas.**
+   - En orden de dificultad: General (actualizaciones, copias y perfiles, reinstalar,
+     restablecer), Notificaciones, Bandeja, Características y Charms, Inicio, Barra, Apariencia,
+     Plantillas y temas, Carpetas, Iconos de apps, Optimizar (Debloat).
+   - Después, Widgets: la galería, la tarjeta y el editor completo, que reutiliza `ui/quick`.
+   - Por último, Novedades y Bienvenida.
+4. **Vista previa de la barra** (`DockPreview`): el componente real de la barra, con los datos de
+   ejemplo.
+5. **Instalador sin Tauri.**
+   - `makensis` con `installer/installer.nsi`, adaptado para que no use la plantilla de Tauri.
+   - La versión pasa de `tauri.conf.json` a `Cargo.toml` (el `build.rs` del dock y el CI la leen).
+   - Las actualizaciones (`update.rs`) siguen encontrando el `*-setup.exe`.
+6. **Limpieza.** Borrar `apps/settings`, `package.json`, `node_modules`, los pasos de Node en el CI
+   y la documentación de Tauri.
+
+## Estado
+
+- [x] Editor rápido de widgets nativo (9 tipos) y el de Tauri borrado.
+- [ ] Fase 1
+- [ ] Fase 2
+- [ ] Fase 3
+- [ ] Fase 4
+- [ ] Fase 5
+- [ ] Fase 6

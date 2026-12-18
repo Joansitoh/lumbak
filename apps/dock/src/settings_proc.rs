@@ -32,7 +32,10 @@ pub fn open_settings(section: Option<&str>) {
 
 /// Same, on one widget's page (`--settings widgets <id>`).
 pub fn open_settings_at(section: Option<&str>, widget: Option<&str>) {
-    let Some(exe) = settings_exe() else { return };
+    // While Settings moves to the native one (docs/native.md): this exe's `--settings` when
+    // LUMBAK_SETTINGS=native, else the Tauri app.
+    let native = std::env::var("LUMBAK_SETTINGS").is_ok_and(|v| v == "native");
+    let Some(exe) = (if native { std::env::current_exe().ok() } else { settings_exe() }) else { return };
     // We usually got the last input (the click): pass the right to take the foreground on, or
     // the window would open behind everything (the dock never activates).
     unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) };

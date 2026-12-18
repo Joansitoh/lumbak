@@ -1,0 +1,32 @@
+// Settings' values by their settings.json key ("magnify", "glass.blur"), for the pages to bind
+// to, and their changes back: a page is a list of rows with no Rust of its own. Rust
+// (settings_app/cfg.rs) answers the reads from the settings as JSON and bumps `rev` whenever they
+// change, so every binding that read one reads it again. Writes go through lumbak-core's `parse`
+// (key by key, as a load): a value it wouldn't take keeps the old one.
+export global Cfg {
+    in property <int> rev;
+    pure callback read-bool(string) -> bool;
+    pure callback read-num(string) -> float;
+    pure callback read-str(string) -> string;
+    // A text key's value as its index in `values` (-1: none of them).
+    pure callback read-pick(string, [string]) -> int;
+    callback write-bool(string, bool);
+    // A number; `done`: the slider was let go (written at once, else at most every so often).
+    callback write-num(string, float, bool);
+    callback write-str(string, string);
+    // A colour, saved as "#rrggbb".
+    callback write-color(string, color);
+
+    public pure function b(key: string) -> bool {
+        rev >= 0 && read-bool(key)
+    }
+    public pure function n(key: string) -> float {
+        rev >= 0 ? read-num(key) : 0
+    }
+    public pure function s(key: string) -> string {
+        rev >= 0 ? read-str(key) : ""
+    }
+    public pure function pick(key: string, values: [string]) -> int {
+        rev >= 0 ? read-pick(key, values) : -1
+    }
+}

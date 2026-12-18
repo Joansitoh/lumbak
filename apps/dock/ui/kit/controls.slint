@@ -48,10 +48,13 @@ export enum KitVariant { normal, accent, ghost, danger }
 
 // Button.svelte: a soft fill with a hairline border; `accent` filled with the accent, `ghost` bare
 // until pointed at, `danger` turns red under the pointer. It sinks a little while pressed.
+// `progress`: a job under way fills it from the left (0..1) or, its length unknown (> 1), a sheen
+// sweeps it; it takes no clicks meanwhile, without the disabled look. Below 0: none.
 export component KitButton inherits Rectangle {
     in property <string> text;
     in property <KitVariant> variant: KitVariant.normal;
     in property <bool> enabled: true;
+    in property <float> progress: -1;
     callback clicked();
     min-width: label.preferred-width + 30px;
     preferred-width: self.min-width;
@@ -59,7 +62,10 @@ export component KitButton inherits Rectangle {
     height: 30px;
     border-radius: 8px;
     opacity: enabled ? 1 : 0.4;
-    background: variant == KitVariant.accent ? (ta.has-hover ? Kit.accent.brighter(0.1) : Kit.accent)
+    property <bool> busy: progress >= 0;
+    background: variant == KitVariant.accent && busy ? Kit.accent.with-alpha(0.35)
+        : busy ? #ffffff14
+        : variant == KitVariant.accent ? (ta.has-hover ? Kit.accent.brighter(0.1) : Kit.accent)
         : variant == KitVariant.ghost ? (ta.has-hover ? #ffffff14 : transparent)
         : variant == KitVariant.danger && ta.has-hover ? #d9433a
         : ta.has-hover ? #ffffff21 : #ffffff14;
@@ -68,6 +74,19 @@ export component KitButton inherits Rectangle {
     animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
     transform-scale: ta.pressed ? 0.97 : 1;
     animate transform-scale { duration: Kit.ms(100ms); easing: ease-out; }
+    clip: busy;
+    // The share done, in the button's own colour; its length unknown, all of it with a sheen.
+    if root.busy: Rectangle {
+        x: 0;
+        width: root.progress > 1 ? parent.width : parent.width * max(0, min(1, root.progress));
+        animate width { duration: Kit.ms(200ms); easing: ease-out; }
+        background: root.variant == KitVariant.accent ? Kit.accent : #ffffff1f;
+    }
+    if root.busy && root.progress > 1 && !Kit.still: Rectangle {
+        property <float> t: mod(animation-tick() / 1300ms, 1);
+        x: (self.t * 2 - 1) * parent.width;
+        background: @linear-gradient(90deg, transparent 0%, #ffffff38 50%, transparent 100%);
+    }
     label := Text {
         x: 15px;
         width: parent.width - 30px;
@@ -81,7 +100,7 @@ export component KitButton inherits Rectangle {
         overflow: elide;
     }
     ta := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && !root.busy;
         clicked => {
             root.clicked();
         }
@@ -652,4 +671,18 @@ export component KitSecretField inherits HorizontalLayout {
             root.draft = "";
         }
     }
+}
+
+// Icon.svelte: a 24 x 24 stroked icon (SVG path commands) at `size`, in `color`, round ends.
+export component KitIcon inherits Path {
+    in property <length> size: 16px;
+    in property <color> color: Kit.text2;
+    width: size;
+    height: size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: color;
+    stroke-width: 1.8px * size / 24px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
 }

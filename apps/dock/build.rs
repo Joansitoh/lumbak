@@ -14,11 +14,13 @@ fn main() {
     for p in [&conf, &icon, &manifest] {
         println!("cargo:rerun-if-changed={}", p.display());
     }
+    let version = fs::read_to_string(&conf).ok().and_then(|s| tauri_version(&s)).unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
+    // Settings shows it (General, the update check).
+    println!("cargo:rustc-env=LUMBAK_VERSION={version}");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
 
-    let version = fs::read_to_string(&conf).ok().and_then(|s| tauri_version(&s)).unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
     let mut n = version.split('.').map(|p| p.parse::<u16>().unwrap_or(0)).chain(std::iter::repeat(0));
     let num = format!("{},{},{},0", n.next().unwrap(), n.next().unwrap(), n.next().unwrap());
     // RC strings: backslashes doubled.
