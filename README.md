@@ -1,11 +1,9 @@
 <div align="center">
 
-<img src="docs/media/banner.svg" alt="lumbak: the Windows taskbar, your way" width="100%">
+<img src="docs/media/banner.svg" alt="lumbak: taskbar, Start and notifications, rebuilt your way" width="100%">
 
-### The Windows taskbar, the way you want it
-
-A floating glass dock, a full-width bar or a Windows 7 taskbar, with its own Start menus,
-tray, notifications and widgets. Native, light, and idle at 0 % CPU.
+lumbak replaces Windows' taskbar, Start menu, tray and notification banners with its own, and
+every piece of them is yours to change: how it looks, what's on the bar, what Start finds.
 
 [![Latest release](https://img.shields.io/github/v/release/Joansitoh/lumbak?include_prereleases&label=release&color=0078D4)](https://github.com/Joansitoh/lumbak/releases)
 [![Build](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml/badge.svg)](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml)
@@ -70,15 +68,14 @@ out and updates itself in one click.
 
 - **Templates and designs.** Windows 7, 8.1, 10 and 11 as they were, a floating dock, a full
   bar, ready-made setups for work or gaming. One click sets it all; then change any piece.
-- **Your own Start menu.** Windows 7, Windows 10, Windows 8.1's Start screen, a grid or full
-  screen, on the Win key. Search finds apps, Settings pages, files and folders, and the text
-  inside files.
-- **A real taskbar.** Apps grouped as Windows does, thumbnails with peek, media and volume
+- **The taskbar.** Apps grouped as Windows does, thumbnails with peek, media and volume
   controls on them, drag a file onto an app to drop it there, right-click menus with *Run as
   administrator* and *Open file location*.
 - **Folders on the bar.** Drag an app onto another and hold it: they make a folder, shown as a
   grid, a stack, a fan or an icon, with its own name, colour and icon. It opens on the bar or as
   a panel.
+- **Start.** Windows 7, Windows 10, Windows 8.1's Start screen, a grid or full screen, on the
+  Win key. Search finds apps, Settings pages, files and folders, and the text inside files.
 - **Tray and notifications.** Every tray icon, Windows' own panels or lumbak's, notification
   banners with quick reply, a volume indicator, Windows 8.1's charms bar.
 - **Widgets.** Clock, music, volume, system, battery, network, weather, AI usage, displays,
@@ -114,6 +111,26 @@ to every app at once (the ones you change apart keep theirs).
 </details>
 
 <details>
+<summary><b>Apps on the bar</b></summary>
+
+<br>
+
+Pinned and running apps grouped by app as Windows does (each browser profile its own), drag to
+reorder, drop a program, shortcut, folder, file or the Recycle Bin on the bar to pin it. Window
+thumbnails with peek, play/pause and a volume slider for apps with sound (Space and the mouse wheel
+work over them), and a file dragged over an app brings its window up to drop it there.
+
+Group pinned apps into folders: drag an app onto another and hold it there, or onto a folder to
+put it in. A folder shows its apps as a grid, a stack, a fan or a single icon, with a count if you
+like, and each can have its own name, colour, emoji or image. It opens on the bar, its apps
+sliding out beside it, or as a panel over it; on click or on hover, one at a time if you want.
+Apps that are running stay inside their folder or come out to the bar.
+
+<img src="docs/media/shots/previews.jpg" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
+
+</details>
+
+<details>
 <summary><b>Start menu</b></summary>
 
 <br>
@@ -131,26 +148,6 @@ location*, *Copy as path*, *Properties* and more. *Pin to Start* from the deskto
     <td width="33%"><img src="docs/media/shots/start-full.jpg" alt="Full screen Start menu"></td>
   </tr>
 </table>
-
-</details>
-
-<details>
-<summary><b>Apps on the bar</b></summary>
-
-<br>
-
-Pinned and running apps grouped by app as Windows does (each browser profile its own), drag to
-reorder, drop a program, shortcut, folder, file or the Recycle Bin on the bar to pin it. Window
-thumbnails with peek, play/pause and a volume slider for apps with sound (Space and the mouse wheel
-work over them), and a file dragged over an app brings its window up to drop it there.
-
-Group pinned apps into folders: drag an app onto another and hold it there, or onto a folder to
-put it in. A folder shows its apps as a grid, a stack, a fan or a single icon, with a count if you
-like, and each can have its own name, colour, emoji or image. It opens on the bar, its apps
-sliding out beside it, or as a panel over it; on click or on hover, one at a time if you want.
-Apps that are running stay inside their folder or come out to the bar.
-
-<img src="docs/media/shots/previews.jpg" alt="Window thumbnails over the bar, with one window shown through peek" width="100%">
 
 </details>
 
