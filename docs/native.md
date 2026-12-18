@@ -78,13 +78,15 @@ Ajustes de Tauri sigue funcionando.
   mapa de la barra (arrastrar para reordenar), la galería con su ficha y el editor, que reutiliza
   las páginas del editor rápido de la barra (`QuickPages`, `QuickSheet` y la misma `Session`). El buscador abre solo el «Más opciones» que guarda el
   resultado (`More` en el índice).
-- [ ] Fase 4: la vista previa de la barra (`ui/settings/preview.slint`, `settings_app/preview.rs`)
+- [x] Fase 4: la vista previa de la barra (`ui/settings/preview.slint`, `settings_app/preview.rs`)
   arriba de Plantillas, Apariencia, Barra, Carpetas, Inicio y Bandeja, fija al desplazar. Sigue a
   los ajustes al momento (`Store::watch`), también mientras se arrastra un control. Sin
   `transform-*` (el renderizador por software no los dibuja): el tamaño pequeño de las tarjetas
   multiplica cada medida (`mini`). También dibuja las tarjetas de Plantillas y de «Tus
   configuraciones» (cada perfil se vuelve a leer solo si su archivo cambió). Las carpetas salen con su cara real
   (`folder::compose` del dock) y se abren en la barra o en un panel como en la barra; en Carpetas,
-  dos de ejemplo mientras no haya ninguna.
+  dos de ejemplo mientras no haya ninguna. Los widgets (sus filas, el editor, la galería) y el
+  editor de un icono de Bandeja enseñan su píldora y su panel como bocetos con datos de ejemplo
+  (`ui/settings/stage.slint`).
 - [ ] Fase 5
 - [ ] Fase 6

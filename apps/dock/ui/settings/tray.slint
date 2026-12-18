@@ -7,6 +7,7 @@ import { Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, 
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook } from "hosted.slint";
+import { Stage, Pill, PanelSketch } from "stage.slint";
 
 // An icon the page lists (TrayIconEditor.svelte `TRAY_ICON_DEFS`):
 // - `k`: its `traySystem` key; `d`: its glyph (24 x 24); its name and line, in both languages.
@@ -558,6 +559,16 @@ component TrayEditor inherits VerticalLayout {
     VerticalLayout {
         padding-top: 18px;
         if root.tab == 0: Pane {
+            // The icon as the bar draws it, in the tray and on the bar alike (sample data).
+            if root.shown && root.hosted: Stage {
+                height: 112px;
+                Pill {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    glyph: root.ic.d;
+                    icon: 34px;
+                }
+            }
             KitGroup {
                 KitRow {
                     label: Kit.t("Show the icon", "Mostrar el icono");
@@ -631,7 +642,23 @@ component TrayEditor inherits VerticalLayout {
             }
         }
         if root.tab == 1: Pane {
-            // Where the panel's picture will go (the bar's preview): nothing of it is shown.
+            // The panel as the bar shows it over the icon, open (a sketch, as the widgets'); in its
+            // place, when nothing is marked, the warning.
+            if root.shown && root.shows && root.hosted && !Hosted.empty(root.ic.kind, root.at): Stage {
+                height: 150px;
+                PanelSketch {
+                    x: (parent.width - self.width) / 2;
+                    y: 14px;
+                    glyph: root.ic.d;
+                    name: Kit.t(root.ic.en, root.ic.es);
+                }
+                Pill {
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - self.height - 10px;
+                    glyph: root.ic.d;
+                    icon: 26px;
+                }
+            }
             if root.shown && root.shows && Hosted.empty(root.ic.kind, root.at): KitNote {
                 at: KitNoteAt.free;
                 warn: true;
