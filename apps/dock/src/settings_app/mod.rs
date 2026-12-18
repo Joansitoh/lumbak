@@ -63,15 +63,15 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let nav = Navigation::new(&ui);
     let me = nav.clone();
     let finder = search::Finder::new(&ui, move |i| me.go(i));
+    let preview = preview::Previewer::new(&ui, &store);
     let general = general::GeneralPage::new(&ui, &store);
-    let setups = backup::BackupGroup::new(&ui, &store);
+    let setups = backup::BackupGroup::new(&ui, &store, &preview);
     let notify = notify::NotifyPage::new(&ui, &store);
     let tray = tray::TrayPage::new(&ui, &store);
     let start = start::StartPage::new(&ui, &store);
     let dock = dock::DockPage::new(&ui, &store);
     look::bind(&ui, &store);
     debloat::bind(&ui);
-    let preview = preview::Previewer::new(&ui, &store);
     let themes = themes::ThemesPage::new(&ui, &store, &preview);
     let me = nav.clone();
     let news = news::NewsSheet::new(&ui, &store, move |p| me.open(p));
@@ -139,6 +139,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 start.refresh();
                 dock.refresh();
                 themes.refresh();
+                setups.refresh();
             }
         });
         for text in platform::take_sent() {

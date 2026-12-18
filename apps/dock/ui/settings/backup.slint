@@ -2,10 +2,18 @@
 // ones as cards (apply, export, delete), and a file to back up or share. Applying or importing
 // keeps what it replaces as "Before the last change". Rust: settings_app/backup.rs.
 import { Kit, KitGroup, KitRow, KitCards, KitButton, KitVariant, KitTextField } from "../kit/kit.slint";
+import { DockPreview, PreviewLook } from "preview.slint";
+
+// A saved setup: its name and the bar it gives (`has-pv` false: its file couldn't be read).
+export struct Setup {
+    name: string,
+    pv: PreviewLook,
+    has-pv: bool,
+}
 
 export global Backup {
     // The saved setups, newest first ("~previous": the automatic one).
-    in property <[string]> setups;
+    in property <[Setup]> setups;
     // The setup whose Delete was clicked once (a second click within 3 s deletes it).
     in property <string> armed;
     // The setup just saved or applied: it glows for a moment (Rust clears it at once).
@@ -20,6 +28,8 @@ export global Backup {
     callback export(string);
     callback import();
     callback delete(string);
+    // The group shown (General opened): the list again, as other pages may have saved one.
+    callback shown();
     // A name without the spaces around it (Slint's strings can't).
     pure callback trim(string) -> string;
 }
@@ -58,11 +68,12 @@ component CardButton inherits Rectangle {
     }
 }
 
-// A saved setup: its wallpaper is the Apply button (the word shows over it under the pointer),
-// then its name, Export and Delete. It lifts a pixel under the pointer, comes in growing and
+// A saved setup: the bar's preview of it is the Apply button (the word shows over it under the
+// pointer), then its name, Export and Delete. It lifts a pixel under the pointer, comes in growing and
 // glows when just saved or applied.
 component SetupCard inherits Rectangle {
-    in property <string> name;
+    in property <Setup> setup;
+    property <string> name: root.setup.name;
     property <bool> prev: root.name == "~previous";
     property <float> born;
     init => {
@@ -110,6 +121,10 @@ component SetupCard inherits Rectangle {
                     border-radius: 8px;
                     background: #2b3350;
                     clip: true;
+                    if root.setup.has-pv: DockPreview {
+                        l: root.setup.pv;
+                        mini: true;
+                    }
                     Rectangle {
                         background: #00000073;
                         opacity: wall.has-hover ? 1 : 0;
@@ -161,6 +176,9 @@ component SetupCard inherits Rectangle {
 export component BackupGroup inherits KitGroup {
     title: Kit.t("Your setups", "Tus configuraciones");
     property <string> name;
+    init => {
+        Backup.shown();
+    }
     // Save it under the name typed, then empty the field.
     function save() {
         if root.name != "" {
@@ -200,7 +218,7 @@ export component BackupGroup inherits KitGroup {
             animate x, y { duration: Kit.ms(220ms); easing: ease-out; }
             width: grid.cw;
             height: grid.tall;
-            name: n;
+            setup: n;
         }
     }
     KitRow {

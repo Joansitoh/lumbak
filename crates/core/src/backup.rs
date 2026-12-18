@@ -74,6 +74,11 @@ pub fn save(name: &str, config: Option<Value>) -> Result<(), String> {
     fs::write(f, serde_json::to_vec_pretty(&c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
+/// When saved setup `name` was last written (None: there's no such setup).
+pub fn modified(name: &str) -> Option<std::time::SystemTime> {
+    fs::metadata(file(name).ok()?).and_then(|m| m.modified()).ok()
+}
+
 pub fn get(name: &str) -> Result<Value, String> {
     let t = fs::read_to_string(file(name)?).map_err(|e| e.to_string())?;
     serde_json::from_str(&t).map_err(|e| e.to_string())

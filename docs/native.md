@@ -75,7 +75,8 @@ Ajustes de Tauri sigue funcionando.
   arriba de Plantillas, Apariencia, Barra, Carpetas, Inicio y Bandeja, fija al desplazar. Sigue a
   los ajustes al momento (`Store::watch`), también mientras se arrastra un control. Sin
   `transform-*` (el renderizador por software no los dibuja): el tamaño pequeño de las tarjetas
-  multiplica cada medida (`mini`). Faltan: las tarjetas de «Tus configuraciones» con ella y las
-  carpetas de ejemplo en Carpetas.
+  multiplica cada medida (`mini`). También dibuja las tarjetas de Plantillas y de «Tus
+  configuraciones» (cada perfil se vuelve a leer solo si su archivo cambió). Faltan las carpetas
+  de ejemplo en Carpetas.
 - [ ] Fase 5
 - [ ] Fase 6

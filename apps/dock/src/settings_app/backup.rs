@@ -2,17 +2,22 @@
 //! name, applying, exporting and deleting saved ones, a file to export to or import from. Applying
 //! or importing first keeps the current config as "~previous" (lumbak_core::backup), so it can be
 //! undone. The file dialogs and an apply (which may restart the bar) run on threads; their answer
-//! comes back through an inbox.
+//! comes back through an inbox. Each card shows the bar its setup gives (the bar's preview), read
+//! from its file again only when that changes.
 use super::cfg::Store;
+use super::preview::Previewer;
 use crate::platform;
-use crate::ui::{Backup, SettingsUi};
+use crate::ui::{Backup, PreviewLook, SettingsUi, Setup};
 use crate::widgets::Inbox;
 use lumbak_core::backup::{self, PREVIOUS};
+use lumbak_core::settings;
 use lumbak_core::shell::dialogs::{self, Filter};
 use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode, VecModel, Weak};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// How a thread's work ended.
 enum Done {
@@ -29,7 +34,10 @@ enum Done {
 pub struct BackupGroup {
     ui: Weak<SettingsUi>,
     store: Store,
-    setups: Rc<VecModel<SharedString>>,
+    preview: Previewer,
+    setups: Rc<VecModel<Setup>>,
+    /// Each setup's preview, with when its file was written (None: unreadable).
+    looks: Rc<RefCell<HashMap<String, (Option<SystemTime>, Option<PreviewLook>)>>>,
     done: Inbox<Done>,
     /// Delete armed (3 s), and the glow's end.
     armed: Rc<Timer>,
@@ -42,11 +50,13 @@ fn exe() -> std::path::PathBuf {
 }
 
 impl BackupGroup {
-    pub fn new(ui: &SettingsUi, store: &Store) -> Self {
+    pub fn new(ui: &SettingsUi, store: &Store, preview: &Previewer) -> Self {
         let g = BackupGroup {
             ui: ui.as_weak(),
             store: store.clone(),
+            preview: preview.clone(),
             setups: Rc::new(VecModel::default()),
+            looks: Default::default(),
             done: Inbox::new(),
             armed: Default::default(),
             lit: Default::default(),
@@ -64,29 +74,57 @@ impl BackupGroup {
         b.on_import(move || me.import());
         let me = g.clone();
         b.on_delete(move |name| me.delete(name.to_string()));
+        // After the group is built, not while.
+        let me = g.clone();
+        b.on_shown(move || {
+            let me = me.clone();
+            Timer::single_shot(Duration::ZERO, move || me.refresh());
+        });
         g.refresh();
         g
     }
 
-    /// The list again, from the profiles folder. Cards that stay are moved, not made again (they
-    /// slide to their new place; new ones come in).
-    fn refresh(&self) {
-        let new: Vec<SharedString> = backup::list().into_iter().map(SharedString::from).collect();
+    /// The list again, from the profiles folder (also when another page saved one: Templates
+    /// keeps "~previous"). Cards that stay are moved, not made again (they slide to their new
+    /// place; new ones come in).
+    pub fn refresh(&self) {
+        let new = backup::list();
+        self.looks.borrow_mut().retain(|n, _| new.contains(n));
         let m = &self.setups;
+        let at = |i: usize, n: &str| m.row_data(i).is_some_and(|s| s.name.as_str() == n);
         for i in (0..m.row_count()).rev() {
-            if !new.contains(&m.row_data(i).unwrap_or_default()) {
+            if !new.iter().any(|n| at(i, n)) {
                 m.remove(i);
             }
         }
         for (i, n) in new.iter().enumerate() {
-            if m.row_data(i).as_ref() == Some(n) {
+            let card = self.card(n);
+            if at(i, n) {
+                if m.row_data(i).as_ref() != Some(&card) {
+                    m.set_row_data(i, card);
+                }
                 continue;
             }
-            if let Some(j) = (i + 1..m.row_count()).find(|&j| m.row_data(j).as_ref() == Some(n)) {
+            if let Some(j) = (i + 1..m.row_count()).find(|&j| at(j, n)) {
                 m.remove(j);
             }
-            m.insert(i, n.clone());
+            m.insert(i, card);
         }
+    }
+
+    /// Setup `name`'s card: its preview read again only if its file changed since.
+    fn card(&self, name: &str) -> Setup {
+        let when = backup::modified(name);
+        let cached = self.looks.borrow().get(name).filter(|(w, _)| *w == when).map(|(_, l)| l.clone());
+        let pv = cached.unwrap_or_else(|| {
+            let pv = backup::get(name).ok().map(|c| {
+                let s = c.get("settings").filter(|v| v.is_object()).map(|v| v.to_string());
+                self.preview.look(&settings::parse(s.as_deref()))
+            });
+            self.looks.borrow_mut().insert(name.to_owned(), (when, pv.clone()));
+            pv
+        });
+        Setup { name: name.into(), has_pv: pv.is_some(), pv: pv.unwrap_or_default() }
     }
 
     /// `name`'s card glows for a moment.
