@@ -140,15 +140,32 @@ jobs:
         shell: bash
         run: cp signed/*-setup.exe dist/
 
+      # The notes: what's new since the newest release (news.json's entries, English and Spanish),
+      # then the commits (scripts/release-notes.ps1).
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          path: src
+      - name: Write release notes
+        shell: pwsh
+        working-directory: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $prev = gh release list -R $env:GITHUB_REPOSITORY -L 1 --json tagName -q '.[0].tagName'
+          ./scripts/release-notes.ps1 -From $prev -Channel nightly -Repo $env:GITHUB_REPOSITORY -Out ../notes.md
+
+      # "· nightly" in the name, so the list tells them from stable releases at a glance;
+      # stable.yml renames one that's made a release.
       - name: Publish nightly
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: lumbak ${{ needs.build.outputs.version }}
+          name: lumbak ${{ needs.build.outputs.version }} · nightly
           prerelease: true
           files: dist/*-setup.exe
-          generate_release_notes: true
+          body_path: notes.md
 
       # Keeps the 10 newest nightlies and every stable release, so the stable ones stay among the
       # newest releases: update.rs reads the 30 newest, Rustyard's cooldown the 20 newest.

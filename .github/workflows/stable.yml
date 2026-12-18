@@ -1,0 +1,31 @@
+# A nightly made a stable release (its "Set as a pre-release" box unticked on GitHub, see
+# build.yml): it loses "· nightly" from its name and its notes are written again, with everything
+# new since the previous stable release, since that's what stable users get in one go.
+name: Stable release
+
+on:
+  release:
+    types: [released] # published as a release, or a pre-release turned into one
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+      - name: Rename and rewrite the notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $prev = (gh release list -R $env:GITHUB_REPOSITORY -L 100 --json tagName,isPrerelease | ConvertFrom-Json |
+            Where-Object { -not $_.isPrerelease -and $_.tagName -ne $env:TAG } | Select-Object -First 1).tagName
+          if (-not $prev) { $prev = git rev-list --max-parents=0 HEAD }
+          ./scripts/release-notes.ps1 -From $prev -Channel stable -Repo $env:GITHUB_REPOSITORY -Out notes.md
+          gh release edit $env:TAG -R $env:GITHUB_REPOSITORY --title "lumbak $($env:TAG.TrimStart('v'))" --notes-file notes.md
