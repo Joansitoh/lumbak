@@ -24,7 +24,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN, keybd_event};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
+    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
     ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -998,9 +998,19 @@ fn icon_png(app: &str) -> Option<String> {
 /// `px` px icon of an exe/lnk/AppsFolder item as straight RGBA (w, h, pixels). Needs COM on the
 /// calling thread.
 pub fn icon_rgba(app: &str, px: i32) -> Option<(u32, u32, Vec<u8>)> {
+    shell_icon(app, px, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)
+}
+
+/// The same, `px` square exactly: scaled by the shell from its best frame, as Explorer draws it
+/// (applook draws on it at that size, with no resampling of its own).
+pub fn icon_rgba_exact(app: &str, px: i32) -> Option<(u32, u32, Vec<u8>)> {
+    shell_icon(app, px, SIIGBF_ICONONLY)
+}
+
+fn shell_icon(app: &str, px: i32, flags: SIIGBF) -> Option<(u32, u32, Vec<u8>)> {
     unsafe {
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(app), None).ok()?;
-        let bmp = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let bmp = f.GetImage(SIZE { cx: px, cy: px }, flags).ok()?;
         let pixels = bitmap_bgra(bmp);
         _ = DeleteObject(HGDIOBJ(bmp.0));
         let (w, h, mut px) = pixels?;

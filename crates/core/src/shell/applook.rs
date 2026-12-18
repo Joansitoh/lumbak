@@ -11,7 +11,8 @@ pub type Rgba = (u32, u32, Vec<u8>);
 pub fn icon(app: &str, look: &AppLook, px: i32, accent: &str) -> Option<Rgba> {
     let base = decode(&look.image).or_else(|| {
         unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED) };
-        super::apps::icon_rgba(app, px)
+        // At the size it's drawn: the shell scales it as Explorer does, nothing resamples it here.
+        super::apps::icon_rgba_exact(app, (side(look, px.max(1) as f32, accent).round() as i32).max(1)).or_else(|| super::apps::icon_rgba(app, px))
     })?;
     Some(draw(&base, look, px.max(1) as u32, accent))
 }
@@ -315,14 +316,18 @@ fn resize(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Canvas {
         for x in 0..dw {
             let o = &mut out[(y * dw + x) as usize];
             if fx >= 1.0 && fy >= 1.0 {
-                let (x0, x1) = ((x as f32 * fx) as u32, (((x + 1) as f32 * fx).ceil() as u32).min(sw));
-                let (y0, y1) = ((y as f32 * fy) as u32, (((y + 1) as f32 * fy).ceil() as u32).min(sh));
-                let n = ((x1 - x0) * (y1 - y0)).max(1) as f32;
-                for sy in y0..y1 {
-                    for sx in x0..x1 {
+                // Each source pixel by how much of it the output pixel covers (a whole box filter
+                // would weigh the edge pixels in full and blur).
+                let (ax, bx) = (x as f32 * fx, ((x + 1) as f32 * fx).min(sw as f32));
+                let (ay, by) = (y as f32 * fy, ((y + 1) as f32 * fy).min(sh as f32));
+                let n = ((bx - ax) * (by - ay)).max(1e-6);
+                for sy in ay as u32..(by.ceil() as u32).min(sh) {
+                    let wy = (by.min(sy as f32 + 1.0) - ay.max(sy as f32)).max(0.0);
+                    for sx in ax as u32..(bx.ceil() as u32).min(sw) {
+                        let wx = (bx.min(sx as f32 + 1.0) - ax.max(sx as f32)).max(0.0);
                         let p = px(sx, sy);
                         for i in 0..4 {
-                            o[i] += p[i] / n;
+                            o[i] += p[i] * wx * wy / n;
                         }
                     }
                 }
@@ -411,15 +416,28 @@ fn rounded(px: usize, s: f32, r: f32) -> Vec<f32> {
 /// so the effects go around the icon instead of shrinking it.
 pub const ROOM: f32 = 1.75;
 
+/// The plate's (or the icon's) side in a `px` tile: the user's size.
+fn shape(look: &AppLook, px: f32) -> f32 {
+    let scale = if look.scale <= 0.0 { 1.0 } else { look.scale.clamp(0.5, 1.0) };
+    (px * scale).max(4.0)
+}
+
+/// The icon's side in a `px` tile: on a plate, inside it.
+fn side(look: &AppLook, px: f32, accent: &str) -> f32 {
+    let shape = shape(look, px);
+    if color(&look.plate, accent).is_some() { shape * 0.68 } else { shape }
+}
+
 /// The styled icon, `px` square; with an outline, a glow or a shadow, centred in a `px * ROOM` image.
 fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
     let s = px as f32 / 64.0; // effect sizes are px of a 64 px icon
     let outline = color(&look.outline, accent).map(|c| (c, look.outline_width.clamp(0.5, 8.0) * s));
     let glow = color(&look.glow, accent).map(|c| (c, look.glow_size.clamp(1.0, 16.0) * s));
     let shadow = look.shadow.then_some(3.0 * s);
-    let n = if outline.is_some() || glow.is_some() || shadow.is_some() { (px as f32 * ROOM).round() as usize } else { px as usize };
-    let scale = if look.scale <= 0.0 { 1.0 } else { look.scale.clamp(0.5, 1.0) };
-    let shape = (px as f32 * scale).max(4.0);
+    // The room is even, so the icon sits on whole pixels: drawn 1:1, as sharp as the app's own.
+    let room = if outline.is_some() || glow.is_some() || shadow.is_some() { 2 * (px as f32 * (ROOM - 1.0) / 2.0).round() as usize } else { 0 };
+    let n = px as usize + room;
+    let shape = shape(look, px as f32);
     let plate = color(&look.plate, accent);
 
     let mut fg: Canvas = vec![[0.0; 4]; n * n];
@@ -428,7 +446,7 @@ fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
     }
     // The icon, fitted (keeping its proportions) and centred.
     let (bw, bh, ref bp) = *base;
-    let side = if plate.is_some() { shape * 0.68 } else { shape };
+    let side = side(look, px as f32, accent);
     let k = side / bw.max(bh) as f32;
     let (iw, ih) = (((bw as f32 * k).round() as u32).max(1), ((bh as f32 * k).round() as u32).max(1));
     let mut ic = resize(bp, bw, bh, iw, ih);
@@ -475,8 +493,9 @@ fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
         over(&mut out, &paint(&moved, [0.0, 0.0, 0.0, 0.45]));
     }
     if let Some((c, r)) = glow {
-        let b = blur(&dilate(&mask, n, n, r / 3.0), n, n, r);
-        over(&mut out, &paint(&b.iter().map(|a| (a * 1.5).min(1.0)).collect::<Vec<_>>(), c));
+        // As CSS's `drop-shadow(0 0 r)`: the icon's shape blurred, half strength at its edge, so the
+        // edge stays sharp against a glow of its own colour.
+        over(&mut out, &paint(&blur(&mask, n, n, r), c));
     }
     if let Some((c, w)) = outline {
         over(&mut out, &paint(&dilate(&mask, n, n, w), c));

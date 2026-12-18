@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18.4",
+    "items": [
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Iconos con efectos, nítidos", "Con contorno, resplandor o sombra, el icono se ve tan nítido como el de la app: se dibuja a su tamaño exacto, y el resplandor se difumina desde su borde sin taparlo."],
+        "en": ["Sharp icons with effects", "With an outline, glow or shadow, the icon looks as sharp as the app's own: it's drawn at its exact size, and the glow fades out from its edge without covering it."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-18.3",
     "items": [
       {
