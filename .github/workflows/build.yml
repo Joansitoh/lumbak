@@ -145,3 +145,14 @@ jobs:
           prerelease: true
           files: dist/*-setup.exe
           generate_release_notes: true
+
+      # Keeps the 10 newest nightlies and every stable release, so the stable ones stay among the
+      # newest releases: update.rs reads the 30 newest, Rustyard's cooldown the 20 newest.
+      - name: Prune old nightlies
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isPrerelease \
+            -q '[.[] | select(.isPrerelease)] | .[10:] | .[].tagName' |
+            xargs -r -n1 gh release delete -R "$GITHUB_REPOSITORY" --yes
