@@ -17,8 +17,9 @@ import { Hosted, KbdLayout } from "hosted.slint";
 import { FeaturesPage } from "features.slint";
 import { StartOpts, StartPage } from "start.slint";
 import { DockOpts, DockDesign, DockPage } from "dock.slint";
+import { LookOpts, LookPage } from "look.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -418,6 +419,9 @@ export component SettingsUi inherits Window {
                             color: Kit.text2;
                             wrap: word-wrap;
                         }
+                    }
+                    if Nav.current.id == "look": PageIn {
+                        LookPage { }
                     }
                     if Nav.current.id == "dock": PageIn {
                         DockPage { }

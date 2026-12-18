@@ -18,6 +18,9 @@ enum E {
     Group(&'static str, &'static str),
     /// Rows after it are in no group.
     NoGroup,
+    /// Rows after it, to the next group, are folded away under this line (a KitMore: "More
+    /// options", "Adjust this style"), which opens to show one.
+    More(&'static str, &'static str),
     /// A row: its label and its hint.
     Row(&'static str, &'static str, &'static str, &'static str),
 }
@@ -25,6 +28,39 @@ use E::*;
 
 /// Per page (its id), its rows as they appear on it.
 const INDEX: &[(&str, &[E])] = &[
+    (
+        "look",
+        &[
+            Group("Style", "Estilo"),
+            Row("Liquid Glass", "Cristal líquido", "", ""),
+            Row("Clear", "Transparente", "", ""),
+            Row("Frosted", "Esmerilado", "", ""),
+            Row("Midnight", "Medianoche", "", ""),
+            Row("Black", "Negro", "", ""),
+            Row("White", "Blanco", "", ""),
+            Row(
+                "Accent color",
+                "Color de acento",
+                "Open-app dots, highlights, menus and the edge's neon (Adjust this style → Neon)",
+                "Puntos de apps abiertas, resaltados, menús y el neón del borde (Ajustar este estilo → Neón)",
+            ),
+            More("Adjust this style", "Ajustar este estilo"),
+            Row("Tint color", "Color del tinte", "", ""),
+            Row("Tint opacity", "Opacidad del tinte", "How much the color covers what's behind", "Cuánto tapa el color lo que hay detrás"),
+            Row("Blur", "Desenfoque", "", ""),
+            Row("Background vividness", "Viveza del fondo", "", ""),
+            Row("Top highlight", "Brillo superior", "Light along the top edge", "Luz en el borde de arriba"),
+            Row("Edge line", "Línea de borde", "The thin 1 px rim", "El filo fino de 1 px"),
+            Row("Neon", "Neón", "The edge lights up in the accent color and glows around the bar", "El borde se ilumina en el color de acento y brilla alrededor de la barra"),
+            Group("Menus and panels", "Menús y paneles"),
+            Row(
+                "Opacity",
+                "Opacidad",
+                "Menus, the notifications panel and the widget and tray panels. Their corners follow the bar's.",
+                "Los menús, el panel de notificaciones y los paneles de widgets y de la bandeja. Sus esquinas siguen a las de la barra.",
+            ),
+        ],
+    ),
     (
         "dock",
         &[
@@ -67,6 +103,7 @@ const INDEX: &[(&str, &[E])] = &[
                 "A slider for each app with sound, like the Volume mixer's",
                 "Un control deslizante para cada app con sonido, como el del Mezclador de volumen",
             ),
+            More("More options", "Más opciones"),
             Row("Wait before thumbnails", "Espera antes de las miniaturas", "", ""),
             Group("Context menu", "Menú contextual"),
             Row("End task", "Finalizar tarea", "Closes the app without asking", "Cierra la app sin preguntar"),
@@ -276,6 +313,8 @@ struct Entry {
     label: String,
     hint: String,
     group: String,
+    /// The folded line it's under ("": none).
+    more: String,
     /// The page itself (no row to light up).
     whole: bool,
 }
@@ -285,17 +324,22 @@ fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
     let t = |en: &'static str, sp: &'static str| if es { sp } else { en }.to_string();
     let mut out = Vec::new();
     for (page, (id, name, sub)) in pages.iter().enumerate() {
-        out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), whole: true });
+        out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), more: String::new(), whole: true });
         let Some((_, index)) = INDEX.iter().find(|(p, _)| p == id) else { continue };
-        let mut group = String::new();
+        let (mut group, mut more) = (String::new(), String::new());
         for e in index.iter() {
             match *e {
                 Group(en, sp) => {
                     group = t(en, sp);
-                    out.push(Entry { page, label: group.clone(), hint: String::new(), group: String::new(), whole: false });
+                    more.clear();
+                    out.push(Entry { page, label: group.clone(), hint: String::new(), group: String::new(), more: String::new(), whole: false });
                 }
-                NoGroup => group.clear(),
-                Row(en, sp, hen, hsp) => out.push(Entry { page, label: t(en, sp), hint: t(hen, hsp), group: group.clone(), whole: false }),
+                NoGroup => {
+                    group.clear();
+                    more.clear();
+                }
+                More(en, sp) => more = t(en, sp),
+                Row(en, sp, hen, hsp) => out.push(Entry { page, label: t(en, sp), hint: t(hen, hsp), group: group.clone(), more: more.clone(), whole: false }),
             }
         }
     }
@@ -367,7 +411,7 @@ impl Finder {
             let Some(e) = me.hits.borrow().get(i as usize).cloned() else { return };
             go(e.page as i32);
             if !e.whole {
-                me.light(e.label, e.group);
+                me.light(e.label, e.group, e.more);
             }
         });
         f
@@ -415,12 +459,13 @@ impl Finder {
 
     /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
     /// fading after a moment (the CSS `.hit`). `group`: the one it's in, lit instead while folded
-    /// away (a feature's card that's off).
-    pub fn light(&self, label: String, group: String) {
+    /// away (a feature's card that's off); `more`: the folded line it's under, opened.
+    pub fn light(&self, label: String, group: String, more: String) {
         let weak = self.ui.clone();
         let timer = self.timer.clone();
         Timer::single_shot(Duration::from_millis(60), move || {
             let Some(ui) = weak.upgrade() else { return };
+            ui.global::<KitFind>().set_more(more.into());
             ui.global::<KitFind>().set_group(group.into());
             ui.global::<KitFind>().set_label(label.into());
             let weak = weak.clone();
@@ -428,6 +473,7 @@ impl Finder {
                 if let Some(ui) = weak.upgrade() {
                     ui.global::<KitFind>().set_label(SharedString::new());
                     ui.global::<KitFind>().set_group(SharedString::new());
+                    ui.global::<KitFind>().set_more(SharedString::new());
                 }
             });
         });
@@ -463,6 +509,17 @@ mod tests {
         assert_eq!(labels("ACTUALIZACION"), ["Actualizaciones"]);
         assert!(labels("bandeja").contains(&"Bandeja".to_string()));
         assert!(labels("   ").is_empty() && labels("zzz").is_empty());
+    }
+
+    #[test]
+    fn folded_rows_name_their_fold() {
+        let p: Vec<(String, String, String)> = vec![("dock".into(), "Barra de tareas".into(), String::new())];
+        let all = entries(&p, true);
+        let at = |l: &str| all.iter().find(|e| e.label == l).cloned().unwrap();
+        let e = at("Espera antes de las miniaturas");
+        assert_eq!((e.group.as_str(), e.more.as_str()), ("Al pasar el ratón", "Más opciones"));
+        // The next group isn't folded.
+        assert!(at("Finalizar tarea").more.is_empty() && at("Menú contextual").more.is_empty());
     }
 
     #[test]

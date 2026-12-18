@@ -9,6 +9,7 @@ mod backup;
 mod cfg;
 mod dock;
 mod general;
+mod look;
 mod notify;
 mod search;
 mod start;
@@ -64,6 +65,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let tray = tray::TrayPage::new(&ui, &store);
     let start = start::StartPage::new(&ui, &store);
     let dock = dock::DockPage::new(&ui, &store);
+    look::bind(&ui, &store);
     // "page\titem": the page, and on it the item asked for (a tray icon's editor, or its row lit).
     let route = |text: &str| {
         nav.open(text);
@@ -72,7 +74,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
             && let Some(item) = parts.next().filter(|i| !i.is_empty())
             && let Some(label) = tray.focus(item)
         {
-            finder.light(label, String::new());
+            finder.light(label, String::new(), String::new());
         }
     };
     ui.show().unwrap();

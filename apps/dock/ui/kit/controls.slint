@@ -549,6 +549,75 @@ export component KitSwatch inherits Rectangle {
     }
 }
 
+// One of KitDots' colours: 24 px, a faint rim, growing a little under the pointer; picked, a
+// white ring 2 px out.
+component Dot inherits Rectangle {
+    in property <brush> fill;
+    in property <bool> on;
+    callback clicked();
+    width: 24px;
+    height: 24px;
+    if root.on: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: white;
+    }
+    Rectangle {
+        border-radius: self.width / 2;
+        background: root.fill;
+        border-width: 1px;
+        border-color: #ffffff33;
+        transform-scale: ta.has-hover ? 1.12 : 1;
+        animate transform-scale { duration: Kit.ms(150ms); easing: ease-out; }
+    }
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A row of round colours to pick (Appearance's accents): the picked one (`current`, by index)
+// ringed, then a rainbow one that opens the colour picker on `value` (ringed while the colour is
+// none of them: `current` -1). `picked` one of them, `edited` the picker's.
+export component KitDots inherits HorizontalLayout {
+    in property <[color]> colors;
+    in property <int> current;
+    in property <color> value;
+    callback picked(int);
+    callback edited(color);
+    property <int> ticket: -1;
+    spacing: 8px;
+    for c[i] in root.colors: Dot {
+        fill: c;
+        on: i == root.current;
+        clicked => {
+            root.picked(i);
+        }
+    }
+    other := Dot {
+        fill: @linear-gradient(135deg, #ff4444 0%, #ffdd44 20%, #44ff66 40%, #44ddff 60%, #4466ff 80%, #ff44dd 100%);
+        on: root.current < 0;
+        clicked => {
+            if KitPop.kind == KitPopKind.color && KitPop.ticket == root.ticket {
+                KitPop.close();
+            } else {
+                root.ticket = KitPop.open-color(self.absolute-position.x, self.absolute-position.y, self.width, self.height, root.value);
+            }
+        }
+    }
+    property <int> colors-seen: KitPop.colors;
+    changed colors-seen => {
+        if KitPop.color-ticket == root.ticket && root.ticket >= 0 {
+            root.edited(KitPop.color);
+        }
+    }
+}
+
 // An icon button as MoveButtons.svelte's arrows (and a list's "Remove" beside them): 28 px, a 24×24
 // stroked path in the text's colour, a soft fill under the pointer; faded and inert when disabled.
 export component KitIconButton inherits Rectangle {

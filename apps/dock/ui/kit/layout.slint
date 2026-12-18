@@ -12,6 +12,8 @@ export global KitFind {
     in-out property <string> label;
     // The group the row is in (a feature's card): something folded away lights that instead.
     in-out property <string> group;
+    // The KitMore it's folded under, by its label: it opens.
+    in-out property <string> more;
     out property <length> at;
     out property <length> tall;
     out property <int> asked;
@@ -348,6 +350,13 @@ export component KitFold inherits Rectangle {
 export component KitMore inherits Rectangle {
     in property <string> label: Kit.es ? "Más opciones" : "More options";
     in-out property <bool> open;
+    // A search result folded in it: it opens to show it.
+    property <bool> asked: KitFind.more != "" && KitFind.more == root.label;
+    changed asked => {
+        if self.asked {
+            root.open = true;
+        }
+    }
     property <length> unfolded: open ? rows.preferred-height : 0px;
     animate unfolded { duration: Kit.ms(220ms); easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     height: 44px + unfolded;
