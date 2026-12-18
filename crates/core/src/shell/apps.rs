@@ -1096,11 +1096,18 @@ pub fn watch_fullscreen(dock: isize) {
             let changed = std::mem::take(&mut *dirty);
             drop(dirty);
             crate::shell::taskbar::keep_work_areas();
-            for (dock, hidden) in DOCKS.lock().unwrap().iter_mut() {
-                let full = unsafe { fullscreen_in_front(HWND(*dock as _)) };
-                if full != *hidden {
-                    *hidden = full;
-                    emit(Event::Fullscreen { dock: *dock, full });
+            // A dock hides or shows only if it still should a moment later: a game opening or
+            // closing passes through windows that cover the monitor for an instant (its own on the
+            // way out, a launcher, a resolution change), each of which flashed the bar.
+            let flips: Vec<isize> = DOCKS.lock().unwrap().iter().filter(|(d, hidden)| unsafe { fullscreen_in_front(HWND(*d as _)) } != *hidden).map(|d| d.0).collect();
+            if !flips.is_empty() {
+                thread::sleep(Duration::from_millis(250));
+                for (dock, hidden) in DOCKS.lock().unwrap().iter_mut().filter(|(d, _)| flips.contains(d)) {
+                    let full = unsafe { fullscreen_in_front(HWND(*dock as _)) };
+                    if full != *hidden {
+                        *hidden = full;
+                        emit(Event::Fullscreen { dock: *dock, full });
+                    }
                 }
             }
             if changed {

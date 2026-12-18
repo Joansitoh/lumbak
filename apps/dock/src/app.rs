@@ -65,6 +65,10 @@ pub struct App {
     animating: bool,
     /// Monitors changed: rebuild the docks after this round of messages.
     rebuild: bool,
+    /// When the last WM_DISPLAYCHANGE / WM_DPICHANGED came: once they've stopped for `SETTLE` the
+    /// docks are rebuilt if the monitors really changed. A game leaving fullscreen restores the
+    /// mode, the rate, HDR in steps, each with its own message (and the monitors as they are midway).
+    displays: Option<Instant>,
     /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
     arranging: bool,
     /// The quick editor ([`App::editor`]) is open: (widget id, the dock its panel is held open on).
@@ -101,6 +105,7 @@ impl App {
             last: Instant::now(),
             animating: false,
             rebuild: false,
+            displays: None,
             arranging: false,
             quick: None,
             editor: Default::default(),
@@ -131,6 +136,28 @@ impl App {
         app
     }
 
+    /// The monitors that get a dock: all, or the main one only with `monitors: "primary"` (all if
+    /// Windows reports no primary).
+    fn wanted_monitors(&self) -> Vec<dock::Monitor> {
+        let mut mons = dock::monitors();
+        if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
+            mons.retain(|m| m.key == "main");
+        }
+        mons
+    }
+
+    /// The display changes have settled: the docks again only if their monitors changed (a game
+    /// leaving fullscreen usually puts back the very same ones). When to look again otherwise.
+    fn settle_displays(&mut self) -> Option<Duration> {
+        const SETTLE: Duration = Duration::from_millis(500);
+        let left = SETTLE.checked_sub(self.displays?.elapsed()).filter(|d| !d.is_zero());
+        if left.is_none() {
+            self.displays = None;
+            self.rebuild |= !self.wanted_monitors().iter().eq(self.docks.iter().map(|d| &d.mon));
+        }
+        left
+    }
+
     /// One dock per monitor (the primary's only with `monitors: "primary"`), from scratch (startup, monitors plugged / unplugged / rescaled).
     fn rebuild_docks(&mut self) {
         self.arrange(false); // the docks it was on are going
@@ -138,12 +165,8 @@ impl App {
         self.tray.close(); // its panel hangs off a dock
         self.widgets.close(); // so does a widget's popover
         self.close_popups();
-        let mut mons = dock::monitors();
-        self.tray.set_scale(mons.iter().map(|m| m.scale).fold(1.0, f32::max)); // what the tray draws for
-        // "primary": the main monitor's dock only (kept all if Windows reports no primary).
-        if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
-            mons.retain(|m| m.key == "main");
-        }
+        self.tray.set_scale(dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max)); // what the tray draws for
+        let mons = self.wanted_monitors();
         let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
         self.apps.set_docks(&mons);
         self.apps.set_icon_px(icon_px(&self.settings, scale));
@@ -295,7 +318,7 @@ impl App {
         }
         match m {
             Msg::Displays => {
-                self.rebuild = true;
+                self.displays = Some(Instant::now());
                 self.widgets.on_event(&Event::Displays); // the display widget re-reads its monitors
             }
             Msg::Power => {
@@ -912,10 +935,12 @@ pub fn run(mut app: App) {
         if app.apps.take_icons() {
             app.refresh_tiles(); // icons the worker finished
         }
+        let settle = app.settle_displays();
         if std::mem::take(&mut app.rebuild) {
             app.rebuild_docks();
         }
         let wait = app.frame();
+        let wait = settle.map_or(wait, |s| Some(wait.map_or(s, |w| w.min(s))));
         sleeper.sleep(wait);
     }
 }
