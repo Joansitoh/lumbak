@@ -91,6 +91,11 @@ export type HoverOpts = {
   /** Blurred cover colours as the card's background. */
   backdrop: boolean;
   backdropOpacity: number; // %
+  /** A button beside the transport that shows the song's lyrics (LRCLIB) instead of the waves. */
+  lyrics: boolean;
+  lyricsHeight: number; // px
+  /** A button at the top right that takes the panel off the bar, to float on the desktop. */
+  detach: boolean;
   viz: HoverViz;
 };
 

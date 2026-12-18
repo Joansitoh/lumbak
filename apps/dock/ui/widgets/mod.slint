@@ -60,6 +60,12 @@ export component WidgetPop inherits Window {
     in property <WData> d;
     in property <color> accent;
     in property <bool> shown; // false on the first frame, then true: fades in
+    // Slint's `animation-tick()` when `d` was made (platform::tick_ms): a view that runs on by
+    // itself (media's lyrics) counts from it.
+    in property <duration> clock-at;
+    // Taken off the bar to float on the desktop (widgets/mod.rs `Float`), and kept above the windows.
+    in property <bool> floating;
+    in property <bool> pinned;
     // A type's popover asks Rust for something (id, value): Widget::pop_action.
     callback action(string, float);
     Rectangle {
@@ -70,7 +76,7 @@ export component WidgetPop inherits Window {
         border-width: Fl.edge-w; // 1 px; the flat look's (Windows 8.1) 2 px
         border-color: Fl.edge;
         if d.kind == "clock": ClockPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+        if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; clock-at: root.clock-at; floating: root.floating; pinned: root.pinned; action(id, v) => { root.action(id, v); } }
         if d.kind == "sound": SoundPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "system": SystemPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
         if d.kind == "weather": WeatherPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }

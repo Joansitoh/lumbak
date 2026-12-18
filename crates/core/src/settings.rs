@@ -893,11 +893,34 @@ pub struct DockState {
     /// Windows' own Start pins when lumbak last looked (startdata::import_windows_pins): what is
     /// new in them was pinned since. None: never looked.
     pub win_start_pins: Option<Vec<String>>,
+    /// Widget panels taken off the bar to float on the desktop, by widget id: where they are and
+    /// whether they stay above the windows. A panel put back on the bar leaves this map.
+    pub widget_floats: BTreeMap<String, WidgetFloat>,
+    /// Media widgets (ids) whose panel shows the lyrics instead of the cover and waves.
+    pub lyrics_view: Vec<String>,
+}
+
+/// A widget panel floating on the desktop (`DockState::widget_floats`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetFloat {
+    /// Its bottom-left corner, physical px in virtual-screen coords: the panel grows upward from
+    /// it, as it does over the bar, so its buttons stay under the pointer.
+    pub x: i32,
+    pub y: i32,
+    /// Above the other windows (the pin on), else in their order.
+    pub pinned: bool,
+}
+
+impl Default for WidgetFloat {
+    fn default() -> Self {
+        WidgetFloat { x: 0, y: 0, pinned: true }
+    }
 }
 
 impl Default for DockState {
     fn default() -> Self {
-        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), start_tile_sizes: BTreeMap::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None, win_start_pins: None }
+        DockState { pins: Vec::new(), layout: Vec::new(), layouts: BTreeMap::new(), tray_pins: Vec::new(), tray_order: Vec::new(), chevron_at: -1, start_pins: Vec::new(), start_tile_sizes: BTreeMap::new(), banners_off: Vec::new(), sound_taken: false, sound_was: None, win_start_pins: None, widget_floats: BTreeMap::new(), lyrics_view: Vec::new() }
     }
 }
 

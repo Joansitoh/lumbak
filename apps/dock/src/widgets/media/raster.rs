@@ -27,8 +27,9 @@ impl Tint {
 
 #[derive(Clone, Copy)]
 pub(super) enum Kind {
-    /// Corner radius in logical px, the hover card's cover (else the card's).
-    Cover(f32, bool),
+    /// Corner radius in logical px, which picture: 0 the card's, 1 the hover card's, 2 the hover
+    /// card's small one over the lyrics.
+    Cover(f32, u8),
     Backdrop,
     /// The source app's icon on a tinted rounded square: corner radius (logical px), tint opacity.
     Source(f32, f32),
@@ -255,7 +256,7 @@ pub(super) fn draw_viz(cv: &mut Cv, v: &Viz, lv: &[f32], k: f32, rainbow: bool) 
 /* ---------------- cover decoding (worker) ---------------- */
 
 /// The data URL's image decoded by WIC, cropped square (object-fit: cover) and resampled.
-pub(super) fn decode_cover(url: &str, card_px: u32, pop_px: u32) -> Option<Cover> {
+pub(super) fn decode_cover(url: &str, card_px: u32, pop_px: u32, lyr_px: u32) -> Option<Cover> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let bytes = STANDARD.decode(url.split_once(";base64,")?.1).ok()?;
     let (rgba, w, h) = unsafe {
@@ -287,7 +288,7 @@ pub(super) fn decode_cover(url: &str, card_px: u32, pop_px: u32) -> Option<Cover
         }
     }
     let tint = vivid(to(24).as_bytes());
-    Some(Cover { card: to(card_px), pop: to(pop_px), tiny, tint })
+    Some(Cover { card: to(card_px), pop: to(pop_px), lyr: to(lyr_px), tiny, tint })
 }
 
 /// View.svelte `vivid`: the artwork's most vivid colour (saturation-weighted mean), then

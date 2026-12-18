@@ -313,7 +313,7 @@ impl App {
                 self.sync_widgets();
             }
             _ if self.widgets.owns(h) => {
-                self.widgets.pop_msg(m); // a widget's popover
+                self.widgets.pop_msg(h, m); // a widget's popover, or a floating panel
                 self.sync_widgets();
             }
             _ if self.tray.owns(h) => {

@@ -60,8 +60,20 @@ thread_local! {
     static CREATED: RefCell<Option<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(None) };
 }
 
+/// Slint's clock (timers, animations, `animation-tick()`) counts from here, so Rust can tell a view
+/// the tick a value was true at ([`tick_ms`]): the lyrics then run on in Slint by themselves.
+static EPOCH: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
+
+/// Slint's `animation-tick()` now, ms.
+pub fn tick_ms() -> i64 {
+    EPOCH.elapsed().as_millis() as i64
+}
+
 struct Plat;
 impl Platform for Plat {
+    fn duration_since_start(&self) -> Duration {
+        EPOCH.elapsed()
+    }
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         let w = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
         CREATED.set(Some(w.clone()));
@@ -616,6 +628,22 @@ impl Layered {
     /// (seen after an app left fullscreen): it then covers whatever the dock draws above its bar.
     pub fn raise(&self) {
         unsafe { _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+    }
+
+    /// In the topmost band (above every window) or with the other windows: a widget panel floating
+    /// on the desktop, pinned or not. Either way it comes to the top of its band.
+    pub fn set_topmost(&self, on: bool) {
+        let after = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        unsafe { _ = SetWindowPos(self.hwnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        if !on {
+            self.to_front();
+        }
+    }
+
+    /// Above the other windows of its band, without taking the focus (it never activates: a click
+    /// on it doesn't bring it forward by itself).
+    pub fn to_front(&self) {
+        unsafe { _ = SetWindowPos(self.hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
     }
 
     /* ---- focus (menus and Start take it) ---- */

@@ -91,6 +91,63 @@
   let behindW = $state(0), behindH = $state(0);
   let popW = $state(0), popH = $state(0);
 
+  // The lyrics view (hover.lyrics; the dock's widgets/media/lyrics.rs): invented lines on a loop,
+  // lit word by word as the dock lights them. Its button turns the preview's view on and off.
+  const LYR: [number, string][] = [
+    [0.6, "Paper lanterns over the harbor"],
+    [4.2, "Counting signals in the rain"],
+    [7.8, "Every window hums a chorus"],
+    [11.4, "Every street forgets its name"],
+    [15.0, "Hold the light a little longer"],
+    [18.6, "Till the morning finds the train"],
+  ];
+  const CYCLE = 23;
+  // Each word's start and end: the line's singing (about 3 s) shared by length, as lyrics.rs `spread`.
+  const lyrLines = LYR.map(([t, text], i) => {
+    const end = t + 2.9;
+    const ws = text.split(" ");
+    const total = ws.reduce((a, w) => a + w.length + 0.6, 0);
+    let acc = 0;
+    const words = ws.map((w) => {
+      const a = t + ((end - t) * acc) / total;
+      acc += w.length + 0.6;
+      return { w, a, b: t + ((end - t) * acc) / total };
+    });
+    return { t, t1: i + 1 < LYR.length ? LYR[i + 1][0] : CYCLE - 0.4, words };
+  });
+  let lyrOn = $state(true);
+  const lyr = $derived(hoverPreview && hv.lyrics && lyrOn && !!pm);
+  let lnow = $state(0);
+  $effect(() => {
+    if (!lyr) return;
+    const t0 = performance.now();
+    let raf = requestAnimationFrame(function step() {
+      lnow = ((performance.now() - t0) / 1000) % CYCLE;
+      raf = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(raf);
+  });
+  const cur = $derived(lyrLines.reduce((c, l, i) => (l.t <= lnow ? i : c), -1));
+  const lineEls: HTMLElement[] = [];
+  let lyrOff = $state(0);
+  $effect(() => {
+    const el = lyr ? lineEls[Math.max(0, cur)] : null;
+    if (el) lyrOff = el.offsetTop + el.offsetHeight / 2 - hv.lyricsHeight * 0.4;
+  });
+  // A word's look now: sung share, lit (fading after its line), the dim level, the lift.
+  function wordLook(l: (typeof lyrLines)[number], w: { a: number; b: number }) {
+    const on = lnow >= l.t && lnow < l.t1;
+    const f = Math.min(1, Math.max(0, (lnow - w.a) / Math.max(0.01, w.b - w.a)));
+    const glow = on ? 1 : lnow >= l.t1 ? Math.max(0, 1 - (lnow - l.t1) / 0.45) : 0;
+    const dim = on ? 0.42 : 0.34;
+    const lit = Math.max(dim, glow);
+    const p = f * 100;
+    return {
+      bg: `linear-gradient(90deg, rgb(255 255 255 / ${lit}) ${p}%, rgb(255 255 255 / ${Math.max(dim, 0.45 * glow)}) calc(${p}% + 1px), rgb(255 255 255 / ${dim}) calc(${p}% + 10px))`,
+      lift: -2 * f * glow,
+    };
+  }
+
   // "cover" color: the most vivid color of the artwork, brightened so it reads on glass.
   let coverTint = $state("");
   $effect(() => {
@@ -235,27 +292,50 @@
       {@const ppos = m ? (pos ?? 0) : (pm.position ?? 0)}
       {@const meta = [hv.album ? pm.album : "", hv.app ? pm.app : ""].filter(Boolean).join(" · ")}
       {@const dl = String(pm.duration ? clock(pm.duration) : "0:00").replace(/\d/g, "0").length}
+      {@const lcs = Math.min(44, iw)}
       <!-- Like native MediaPop: an 8 px padded card inside the popover frame. -->
       <div class="mp">
+        {#if hv.detach}
+          <button class="tool" aria-label={t("media.detach.btn")} title={t("media.detach.btn")}>
+            <svg viewBox="0 0 16 16" width="14" height="14"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3" /></svg>
+          </button>
+        {/if}
         {#if hv.backdrop && pm.cover}<img class="backdrop" src={pm.cover} alt="" style:opacity={hv.backdropOpacity / 100} />{/if}
         {#if hv.viz.on && hv.viz.place === "behind"}
           <div class="vizbg" style:opacity={hv.viz.opacity / 100} bind:clientWidth={popW} bind:clientHeight={popH}>
             {#if popW && popH}{@render viz(popW, popH, hv.viz, "#fff")}{/if}
           </div>
         {/if}
-        <div class="card" class:stack={hv.layout === "stack"}>
-          {#if hv.cover}{@render art(cs, `min(${hv.coverRadius}px, 50%)`)}{/if}
+        <div class="card" class:stack={hv.layout === "stack" && !lyr} class:tools={hv.detach && (hv.layout === "row" || lyr)}>
+          {#if hv.cover}
+            {#if lyr}{@render art(lcs, `${Math.min(lcs / 2, Math.max(4, (hv.coverRadius * lcs) / Math.max(1, hv.coverSize)))}px`)}
+            {:else}{@render art(cs, `min(${hv.coverRadius}px, 50%)`)}{/if}
+          {/if}
           <div class="meta">
             {#key track}
               <div in:fade={{ duration: 350 }}>
-                {#if hv.title && pm.title}<div class="title" style:-webkit-line-clamp={hv.titleLines} title={pm.title}>{pm.title}</div>{/if}
+                {#if hv.title && pm.title}<div class="title" style:-webkit-line-clamp={lyr ? 1 : hv.titleLines} title={pm.title}>{pm.title}</div>{/if}
                 {#if hv.artist && pm.artist}<div class="artist one" title={pm.artist}>{pm.artist}</div>{/if}
-                {#if meta}<div class="dim one">{meta}</div>{/if}
+                {#if meta && !lyr}<div class="dim one">{meta}</div>{/if}
               </div>
             {/key}
           </div>
         </div>
-        {#if hv.viz.on && hv.viz.place === "middle"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+        {#if lyr}
+          <div class="lyr" style:height="{hv.lyricsHeight}px" in:fade={{ duration: 240 }}>
+            <div class="track" style:translate="0 {-lyrOff}px">
+              {#each lyrLines as l, i}
+                <div class="line" bind:this={lineEls[i]}>
+                  {#each l.words as w}
+                    {@const k = wordLook(l, w)}
+                    <span class="w" style:background-image={k.bg} style:translate="0 {k.lift}px">{w.w}</span>{" "}
+                  {/each}
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if !lyr && hv.viz.on && hv.viz.place === "middle"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
         {#if hv.progress && pm.duration}
           <div class="progress" style:grid-template-columns={hv.time ? `${dl}ch 1fr ${dl}ch` : "1fr"}>
             {#if hv.time}<span>{clock(ppos)}</span>{/if}
@@ -263,8 +343,17 @@
             {#if hv.time}<span class="end">{clock(pm.duration)}</span>{/if}
           </div>
         {/if}
-        {#if hv.buttons.prev || hv.buttons.play || hv.buttons.next}<div class="center" style:min-height="{hv.btnSize * 1.15 + 8}px">{@render buttons(hv.btnSize, hv.buttons)}</div>{/if}
-        {#if hv.viz.on && hv.viz.place === "bottom"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
+        {#if hv.buttons.prev || hv.buttons.play || hv.buttons.next || hv.lyrics}
+          <div class="center" style:min-height="{Math.max(hv.btnSize * 1.15 + 8, hv.lyrics ? 30 : 0)}px">
+            {#if hv.buttons.prev || hv.buttons.play || hv.buttons.next}{@render buttons(hv.btnSize, hv.buttons)}{/if}
+            {#if hv.lyrics}
+              <button class="mic" class:on={lyr} aria-label={t("media.lyrics.btn")} aria-pressed={lyr} title={t("media.lyrics.btn")} onclick={() => (lyrOn = !lyrOn)}>
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4" /></svg>
+              </button>
+            {/if}
+          </div>
+        {/if}
+        {#if !lyr && hv.viz.on && hv.viz.place === "bottom"}<div class="viz" style:opacity={hv.viz.opacity / 100}>{@render viz(iw, hv.viz.height, hv.viz, "#fff")}</div>{/if}
       </div>
     {:else}
       <div class="dim">{t("media.nothing")}</div>
@@ -521,5 +610,106 @@
     align-items: center;
     justify-content: center;
     margin-top: 6px;
+  }
+  /* The buttons at the top right (media.slint ToolBtn: 26 px, at the frame's padding corner) and
+     the lyrics button at the transport row's right end (30 px, 4 px into the card's padding). */
+  .tool {
+    position: absolute;
+    z-index: 1;
+    top: var(--fl-py);
+    right: var(--fl-px);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fl-text2);
+    cursor: pointer;
+  }
+  .tool:hover {
+    background: var(--fl-fill-hover);
+    color: var(--fl-text);
+  }
+  .tool path,
+  .mic path {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tool path {
+    stroke-width: 1.3;
+  }
+  .card.tools .meta {
+    margin-right: 22px;
+  }
+  .mic {
+    position: absolute;
+    right: -4px;
+    top: 50%;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--fl-text2);
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .mic:hover {
+    background: var(--fl-fill-hover);
+    color: var(--fl-text);
+  }
+  .mic path {
+    stroke-width: 1.6;
+  }
+  .mic::after {
+    content: "";
+    position: absolute;
+    left: 13px;
+    top: 24px;
+    width: 4px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--accent, #4f9dff);
+    opacity: 0;
+    transition: opacity 0.16s;
+  }
+  .mic.on {
+    color: var(--accent, #4f9dff);
+  }
+  .mic.on::after {
+    opacity: 1;
+  }
+  /* The lyrics (media.slint LyrView / LyrWord): 16 px bold words, 21 px rows, 10 px between lines,
+     the sung line 40 % down, faded at the edges. */
+  .lyr {
+    position: relative;
+    margin-top: 8px;
+    overflow: hidden;
+    mask-image: linear-gradient(transparent, #000 36px, #000 calc(100% - 36px), transparent);
+  }
+  .track {
+    display: grid;
+    gap: 10px;
+    transition: translate 0.52s cubic-bezier(0.22, 0.8, 0.25, 1);
+  }
+  .line {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 21px;
+  }
+  .w {
+    display: inline-block;
+    color: transparent;
+    background-clip: text;
+    -webkit-background-clip: text;
   }
 </style>

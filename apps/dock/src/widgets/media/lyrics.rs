@@ -1,0 +1,459 @@
+//! The hover card's lyrics view (its button, `hover.lyrics`): the song's lyrics from LRCLIB
+//! (core's media::lyrics, asked on a worker, cached on disk), timed word by word and laid out here;
+//! media.slint lights each word as it's sung.
+//!
+//! Timing: every word gets a start and an end. LRCLIB's word-synced songs bring their own starts;
+//! for the rest (a time per line) the line's singing is spread over its words by length, up to
+//! where it ends (the source's end, a break, or an estimate from its length). A line stays lit
+//! until the next one starts; a long instrumental gap shows three dots that fill across it.
+//!
+//! Animation: Rust only says where the track is scrolled (a new line moves it, media.slint glides
+//! there) and the song's time when the view was made (`base`, at the popover's `clock-at`); the
+//! words then fill by themselves in Slint (`animation-tick()`): no frames from here while a line
+//! is sung, only a wake when the next line starts.
+use super::{Inbox, R};
+use crate::widgets::text_w;
+use lumbak_core::media::lyrics::{self, Lyrics, Word};
+use lumbak_core::media::now_playing::MediaNow;
+use std::time::{Duration, Instant};
+
+/// Shown this much ahead of the song: a line that lights a bit early reads as on time.
+pub(super) const LEAD: f64 = 0.15;
+/// Words: their size, weight, row height and the gap between lines.
+const FS: f32 = 16.0;
+const FW: i32 = 700;
+const ROW: f32 = 21.0;
+const LINE_GAP: f32 = 10.0;
+/// Plain (untimed) lyrics: smaller, all alike.
+const PFS: f32 = 14.0;
+const PFW: i32 = 600;
+const PROW: f32 = 19.0;
+/// The line being sung sits this far down the view.
+const FOCUS: f32 = 0.4;
+/// A gap this long between one line's singing and the next shows the interlude dots.
+const INTERLUDE: f64 = 6.0;
+/// After the wheel, the view stays where it was scrolled to for this long, then follows again.
+const HOLD: Duration = Duration::from_secs(4);
+/// Numbers per word in the view (`media.slint` LyrWord).
+pub(super) const WN: usize = 9;
+
+/// What the view shows.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum St {
+    /// Not asked (the view is off, nothing plays).
+    Idle,
+    Loading,
+    Synced,
+    Plain,
+    Missing,
+    Instrumental,
+    Failed,
+}
+
+/// One timed line: lit from `t0` until `t1` (the next line's start).
+#[derive(Clone, Debug, PartialEq)]
+struct SLine {
+    t0: f64,
+    t1: f64,
+    /// (text with its trailing space, start, end) per word.
+    words: Vec<(String, f64, f64)>,
+    /// The interlude dots (`words` is empty).
+    dots: bool,
+}
+
+/// One word placed on the track (y from the track's top, logical px).
+#[derive(Clone, Debug)]
+struct Placed {
+    line: usize,
+    text: String,
+    x: f32,
+    y: f32,
+    w: f32,
+    t0: f64,
+    t1: f64,
+    kind: u8, // 0 word, 1 dot, 2 plain
+}
+
+#[derive(Default)]
+struct Lay {
+    w: f32,
+    /// Per line: top and height on the track.
+    lines: Vec<(f32, f32)>,
+    words: Vec<Placed>,
+    total: f32,
+}
+
+pub(super) struct Lyr {
+    /// The song asked for ("" none): title, artist and length.
+    key: String,
+    pub(super) st: St,
+    inbox: Inbox<(String, Result<Lyrics, String>)>,
+    sheet: Vec<SLine>,
+    plain: Vec<String>,
+    lay: Lay,
+    /// The line being sung (-1: before the first).
+    cur: isize,
+    /// When the next line starts: the view scrolls to it then.
+    due: Option<Instant>,
+    /// The wheel scrolled the view: that offset until then.
+    hold: Option<(f32, Instant)>,
+    /// The next view jumps there instead of gliding (a new song, a new layout, just opened).
+    pub(super) snap: bool,
+    /// Offset of the last view (the glide starts there: its words must still be drawn).
+    last_off: f32,
+    /// The line under the pointer (-1 none).
+    pub(super) hov: isize,
+}
+
+impl Lyr {
+    pub(super) fn new() -> Lyr {
+        Lyr { key: String::new(), st: St::Idle, inbox: Inbox::new(), sheet: Vec::new(), plain: Vec::new(), lay: Lay::default(), cur: -1, due: None, hold: None, snap: true, last_off: 0.0, hov: -1 }
+    }
+
+    pub(super) fn next_wake(&self) -> Option<Instant> {
+        [self.inbox.due(), self.due, self.hold.map(|h| h.1)].into_iter().flatten().min()
+    }
+
+    /// Ask for song `m`'s lyrics if they aren't the ones held (a worker; the answer comes to `on_wake`).
+    pub(super) fn ask(&mut self, m: &MediaNow) {
+        let key = format!("{}\u{1}{}\u{1}{}", m.title, m.artist, m.duration.map_or(0, |d| d.round() as i64));
+        if key == self.key {
+            return;
+        }
+        self.key = key.clone();
+        self.st = St::Loading;
+        (self.sheet, self.plain, self.lay, self.cur, self.due, self.hold, self.snap) = (Vec::new(), Vec::new(), Lay::default(), -1, None, None, true);
+        let (inbox, title, artist, album, dur) = (self.inbox.clone(), m.title.clone(), m.artist.clone(), m.album.clone(), m.duration);
+        // ponytail: a thread per song, only while the lyrics view is on.
+        std::thread::spawn(move || inbox.put((key, lyrics::find(&title, &artist, &album, dur))));
+    }
+
+    /// The answer came, the line changed or the wheel's hold ended. True: the view changed.
+    pub(super) fn on_wake(&mut self, pos: Option<f64>, playing: bool, duration: Option<f64>) -> bool {
+        let mut changed = false;
+        if let Some((key, r)) = self.inbox.take()
+            && key == self.key
+        {
+            self.st = match r {
+                Ok(Lyrics::Synced(l)) => {
+                    self.sheet = sheet(&l, duration);
+                    St::Synced
+                }
+                Ok(Lyrics::Plain(p)) => {
+                    self.plain = p;
+                    St::Plain
+                }
+                Ok(Lyrics::Instrumental) => St::Instrumental,
+                Ok(Lyrics::Missing) => St::Missing,
+                Err(_) => St::Failed,
+            };
+            self.lay = Lay::default();
+            self.snap = true;
+            changed = true;
+        }
+        if self.hold.is_some_and(|h| h.1 <= Instant::now()) {
+            self.hold = None;
+            changed = true;
+        }
+        changed | self.retime(pos, playing)
+    }
+
+    /// Which line is sung at `pos` (+ the lead), and when the next starts. True: another line.
+    pub(super) fn retime(&mut self, pos: Option<f64>, playing: bool) -> bool {
+        let Some(p) = pos.map(|p| p + LEAD).filter(|_| self.st == St::Synced) else {
+            self.due = None;
+            return false;
+        };
+        let cur = self.sheet.iter().rposition(|l| l.t0 <= p).map_or(-1, |i| i as isize);
+        let changed = cur != self.cur;
+        self.cur = cur;
+        self.due = self.sheet.get((cur + 1) as usize).filter(|_| playing).map(|l| Instant::now() + Duration::from_secs_f64((l.t0 - p).max(0.0) + 0.005));
+        changed
+    }
+
+    /// Forget the song (nothing plays, the view was turned off): asked again next time.
+    pub(super) fn reset(&mut self) {
+        self.key.clear();
+        self.st = St::Idle;
+        (self.sheet, self.plain, self.lay, self.cur, self.due, self.hold, self.snap) = (Vec::new(), Vec::new(), Lay::default(), -1, None, None, true);
+    }
+
+    /// Lay the lines out `w` px wide (again only when the width or the lyrics changed).
+    fn layout(&mut self, w: f32) {
+        if self.lay.w == w && !self.lay.lines.is_empty() {
+            return;
+        }
+        let mut lay = Lay { w, ..Lay::default() };
+        let mut y = 0.0;
+        match self.st {
+            St::Synced => {
+                let space = text_w("x x", FS, FW) - text_w("xx", FS, FW);
+                for (i, l) in self.sheet.iter().enumerate() {
+                    if l.dots {
+                        // Three dots, filling one after the other across the gap.
+                        let d = (l.t1 - l.t0) / 3.0;
+                        for k in 0..3 {
+                            let t = l.t0 + d * k as f64;
+                            lay.words.push(Placed { line: i, text: String::new(), x: 2.0 + k as f32 * 16.0, y: y + 4.0, w: 9.0, t0: t, t1: t + d, kind: 1 });
+                        }
+                        lay.lines.push((y, 17.0));
+                        y += 17.0 + LINE_GAP;
+                        continue;
+                    }
+                    let (mut x, mut row) = (0.0f32, 0usize);
+                    for (text, t0, t1) in &l.words {
+                        let ww = text_w(text.trim(), FS, FW).ceil();
+                        if x > 0.0 && x + ww > w {
+                            (x, row) = (0.0, row + 1);
+                        }
+                        lay.words.push(Placed { line: i, text: text.trim().to_string(), x, y: y + row as f32 * ROW, w: ww, t0: *t0, t1: *t1, kind: 0 });
+                        x += ww + if text.ends_with(' ') { space } else { 0.0 };
+                    }
+                    let h = (row + 1) as f32 * ROW;
+                    lay.lines.push((y, h));
+                    y += h + LINE_GAP;
+                }
+            }
+            St::Plain => {
+                let space = text_w("x x", PFS, PFW) - text_w("xx", PFS, PFW);
+                for (i, l) in self.plain.iter().enumerate() {
+                    if l.is_empty() {
+                        lay.lines.push((y, 0.0));
+                        y += LINE_GAP; // a verse break
+                        continue;
+                    }
+                    let (mut x, mut row) = (0.0f32, 0usize);
+                    for word in l.split_whitespace() {
+                        let ww = text_w(word, PFS, PFW).ceil();
+                        if x > 0.0 && x + ww > w {
+                            (x, row) = (0.0, row + 1);
+                        }
+                        lay.words.push(Placed { line: i, text: word.to_string(), x, y: y + row as f32 * PROW, w: ww, t0: -1.0, t1: -1.0, kind: 2 });
+                        x += ww + space;
+                    }
+                    let h = (row + 1) as f32 * PROW;
+                    lay.lines.push((y, h));
+                    y += h + 4.0;
+                }
+            }
+            _ => {}
+        }
+        lay.total = y;
+        self.lay = lay;
+        self.snap = true;
+    }
+
+    /// Where the track is scrolled to (px down from its top) in a view `h` high.
+    fn offset(&self, h: f32) -> f32 {
+        if let Some((o, _)) = self.hold {
+            return o;
+        }
+        match self.st {
+            St::Synced => {
+                let i = self.cur.max(0) as usize;
+                self.lay.lines.get(i).map_or(0.0, |&(y, lh)| y + lh / 2.0 - h * FOCUS)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// How far the wheel may scroll in a view `h` high.
+    fn range(&self, h: f32) -> (f32, f32) {
+        match self.st {
+            St::Synced => (-h * FOCUS, (self.lay.total - h * (1.0 - FOCUS)).max(0.0)),
+            _ => (0.0, (self.lay.total - h).max(0.0)),
+        }
+    }
+
+    /// The wheel over the view (`area` high): scroll it by hand for a while. True: it moved.
+    pub(super) fn wheel(&mut self, d: i32, h: f32) -> bool {
+        if !matches!(self.st, St::Synced | St::Plain) || self.lay.lines.is_empty() {
+            return false;
+        }
+        let (lo, hi) = self.range(h);
+        let o = (self.offset(h) - d as f32 / 120.0 * 48.0).clamp(lo, hi);
+        // Plain lyrics have nothing to follow: they stay where they were put.
+        let until = if self.st == St::Plain { Instant::now() + Duration::from_secs(86400 * 365) } else { Instant::now() + HOLD };
+        self.hold = Some((o, until));
+        true
+    }
+
+    /// The timed line at `y` in the view (`area`), for a click: its start.
+    pub(super) fn line_at(&self, y: f32, area: R) -> Option<f64> {
+        let i = self.line_index(y, area)?;
+        self.sheet.get(i).filter(|_| self.st == St::Synced).map(|l| l.t0)
+    }
+
+    pub(super) fn line_index(&self, y: f32, area: R) -> Option<usize> {
+        let ty = y - area.y + self.offset(area.h);
+        self.lay.lines.iter().position(|&(ly, lh)| ty >= ly - LINE_GAP / 2.0 && ty < ly + lh + LINE_GAP / 2.0)
+    }
+
+    /// A click on a line jumps there: the view follows the song again at once.
+    pub(super) fn release(&mut self) {
+        self.hold = None;
+    }
+
+    /// The view's numbers (from `n.len()`, which goes in the header) and strings, for `area`; `pos`
+    /// is the song's time now. Returns the block's start in `n`.
+    pub(super) fn view(&mut self, area: R, pos: f64, playing: bool, es: bool, n: &mut Vec<f32>, s: &mut Vec<String>) -> usize {
+        let lb = n.len();
+        let mut head = [0.0f32; 16];
+        head[1..5].copy_from_slice(&[area.x, area.y, area.w, area.h]);
+        head[7] = (pos + LEAD) as f32;
+        head[8] = playing as u8 as f32;
+        head[12] = self.hov as f32;
+        let msg = |t: &str, sub: &str, s: &mut Vec<String>| {
+            s.push(t.to_string());
+            s.push(sub.to_string());
+        };
+        match self.st {
+            St::Synced | St::Plain => {
+                self.layout(area.w);
+                head[0] = if self.st == St::Synced { 1.0 } else { 2.0 };
+                let off = self.offset(area.h);
+                head[5] = off;
+                head[6] = std::mem::take(&mut self.snap) as u8 as f32;
+                let (fs, row) = if self.st == St::Synced { (FS, ROW) } else { (PFS, PROW) };
+                head[10] = fs;
+                head[11] = row;
+                // The words in view now and where the glide starts from, with some margin.
+                let (a, b) = (off.min(self.last_off) - area.h * 0.5, off.max(self.last_off) + area.h * 1.5);
+                self.last_off = off;
+                msg("", "", s);
+                let mut words: Vec<f32> = Vec::new();
+                let mut count = 0;
+                for p in self.lay.words.iter().filter(|p| p.y + ROW >= a && p.y <= b) {
+                    let l = &self.sheet.get(p.line);
+                    let (l0, l1) = l.map_or((-1.0, -1.0), |l| (l.t0 as f32, l.t1 as f32));
+                    words.extend_from_slice(&[p.x, p.y, p.w, p.t0 as f32, p.t1 as f32, l0, l1, p.kind as f32, p.line as f32]);
+                    s.push(p.text.clone());
+                    count += 1;
+                }
+                head[9] = count as f32;
+                n.extend_from_slice(&head);
+                n.extend(words);
+                return lb;
+            }
+            St::Loading => {
+                head[13] = 0.0;
+                msg(if es { "Buscando la letra…" } else { "Looking for the lyrics…" }, "", s);
+            }
+            St::Missing => {
+                head[13] = 1.0;
+                msg(if es { "No hay letra para esta canción" } else { "No lyrics for this song" }, if es { "Puede que sea instrumental o que LRCLIB no la tenga." } else { "It may be instrumental, or LRCLIB doesn't have it yet." }, s);
+            }
+            St::Instrumental => {
+                head[13] = 1.0;
+                msg(if es { "Canción instrumental" } else { "Instrumental" }, if es { "Esta canción no tiene letra." } else { "This song has no lyrics." }, s);
+            }
+            St::Failed | St::Idle => {
+                head[13] = 1.0;
+                msg(if es { "No se pudo buscar la letra" } else { "Couldn't look up the lyrics" }, if es { "LRCLIB no responde. Se volverá a intentar con la próxima canción." } else { "LRCLIB isn't answering. It's tried again with the next song." }, s);
+            }
+        }
+        head[0] = 3.0;
+        n.extend_from_slice(&head);
+        lb
+    }
+}
+
+/// Timed lines -> what the view lights: each word's start and end, the interludes' dots.
+fn sheet(lines: &[lyrics::Line], duration: Option<f64>) -> Vec<SLine> {
+    let song_end = duration.filter(|d| *d > 0.0).unwrap_or(f64::MAX);
+    let sung: Vec<usize> = (0..lines.len()).filter(|&i| !lines[i].words.is_empty()).collect();
+    let mut out: Vec<SLine> = Vec::new();
+    for (k, &i) in sung.iter().enumerate() {
+        let l = &lines[i];
+        // Lit until the next sung line starts (or a while after the last one).
+        let next = sung.get(k + 1).map_or((l.t + 8.0).min(song_end), |&j| lines[j].t).max(l.t + 0.3);
+        // The singing ends at the source's end, at a break (a stamp with no text), or by its length.
+        let brk = lines.get(i + 1).filter(|b| b.words.is_empty()).map(|b| b.t);
+        let chars = |w: &Word| w.text.trim().chars().count() as f64;
+        let est = match l.words.iter().rev().find_map(|w| w.t).filter(|&t| t > l.t) {
+            // The last word's own start: it lasts about its length.
+            Some(lt) => lt + 0.25 + l.words.last().map_or(0.0, chars) * 0.07,
+            None => l.t + (0.45 + l.words.iter().map(chars).sum::<f64>() * 0.085).max(0.8),
+        };
+        let end = l.end.unwrap_or(est).min(brk.unwrap_or(f64::MAX)).min(next - 0.05).max(l.t + 0.3);
+        // A long instrumental gap after it: the dots fill it, and this line goes dark when they start.
+        let gap = sung.get(k + 1).is_some_and(|_| next - end >= INTERLUDE);
+        let t1 = if gap { end + 0.6 } else { next };
+        out.push(SLine { t0: l.t, t1, words: spread(&l.words, l.t, end), dots: false });
+        if gap {
+            out.push(SLine { t0: end + 0.6, t1: next, words: Vec::new(), dots: true });
+        }
+    }
+    // A long intro before the first line: dots from the start.
+    if let Some(first) = out.first()
+        && first.t0 >= INTERLUDE * 0.75
+    {
+        let t1 = first.t0;
+        out.insert(0, SLine { t0: 0.5, t1, words: Vec::new(), dots: true });
+    }
+    out
+}
+
+/// Each word's start and end: its own start where the source has one; the words between two known
+/// starts (or between the last one and `end`) share that time by their length.
+fn spread(ws: &[Word], t0: f64, end: f64) -> Vec<(String, f64, f64)> {
+    let n = ws.len();
+    let mut starts: Vec<Option<f64>> = ws.iter().map(|w| w.t).collect();
+    if let Some(s) = starts.first_mut() {
+        *s = Some(s.unwrap_or(t0));
+    }
+    let weight = |w: &Word| w.text.trim().chars().count().max(1) as f64 + 0.6;
+    let mut out: Vec<(String, f64, f64)> = ws.iter().map(|w| (w.text.clone(), 0.0, 0.0)).collect();
+    let mut i = 0;
+    while i < n {
+        let mut j = i + 1;
+        while j < n && starts[j].is_none() {
+            j += 1;
+        }
+        let a = starts[i].unwrap_or(t0);
+        let b = if j < n { starts[j].unwrap_or(end) } else { end }.max(a + 0.25);
+        let total: f64 = (i..j).map(|k| weight(&ws[k])).sum();
+        let mut acc = 0.0;
+        for (k, o) in out.iter_mut().enumerate().take(j).skip(i) {
+            let s0 = a + (b - a) * acc / total;
+            acc += weight(&ws[k]);
+            (o.1, o.2) = (s0, a + (b - a) * acc / total);
+        }
+        i = j;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumbak_core::media::lyrics::{Line, parse_lrc};
+
+    #[test]
+    fn words_spread_over_the_singing() {
+        // Line-timed: the words share the line's singing by length, back to back.
+        let ws = parse_lrc("[00:10.00]aa bbbb")[0].words.clone();
+        let s = spread(&ws, 10.0, 12.0);
+        assert_eq!((s[0].1, s[1].2), (10.0, 12.0));
+        assert!((s[0].2 - s[1].1).abs() < 1e-9 && s[0].2 < 11.0);
+        // Word-timed: each word starts at its own time, ends where the next starts.
+        let w = vec![Word { text: "a ".into(), t: Some(1.0) }, Word { text: "b".into(), t: Some(1.5) }];
+        let s = spread(&w, 1.0, 2.0);
+        assert_eq!((s[0].1, s[0].2, s[1].1, s[1].2), (1.0, 1.5, 1.5, 2.0));
+    }
+
+    #[test]
+    fn lines_breaks_and_interludes() {
+        let l = parse_lrc("[00:01.00]one two\n[00:03.00]three\n[00:04.00]\n[00:20.00]four");
+        let s = sheet(&l, Some(30.0));
+        // "three" ends at the break; the gap to "four" is long: dots between, "three" goes dark first.
+        assert_eq!(s.iter().map(|l| l.dots).collect::<Vec<_>>(), [false, false, true, false]);
+        assert_eq!((s[0].t1, s[1].t0), (3.0, 3.0));
+        assert!(s[1].words[0].2 <= 4.0 && s[2].t0 == s[1].t1 && s[2].t1 == 20.0);
+        // The last line stays lit a while, not past the song.
+        assert_eq!(s[3].t1, 28.0);
+        // A long intro: dots before the first line.
+        let intro = sheet(&[Line { t: 12.0, end: None, words: vec![Word { text: "hi".into(), t: None }] }], None);
+        assert!(intro[0].dots && intro[0].t1 == 12.0 && !intro[1].dots);
+    }
+}

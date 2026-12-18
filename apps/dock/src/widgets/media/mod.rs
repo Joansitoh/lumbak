@@ -10,10 +10,16 @@
 //! hover's while the card or the hover card is hovered); `Event::MediaLevels` redraws at the push
 //! rate, and a short decay (own wakes) settles it to zero once paused. Nothing runs while idle.
 //!
+//! Lyrics (`hover.lyrics`, lyrics.rs): a button beside the transport swaps the waves for the song's
+//! lyrics, lit word by word; asked from LRCLIB only while that view is on. The panel can also be
+//! taken off the bar (`hover.detach`): the registry floats it (widgets/mod.rs `Float`), and while
+//! it floats it's open all the time (`floating`).
+//!
 //! Drawing: Slint's software renderer scales images nearest-neighbour, so everything that is not
 //! text or a plain rectangle (cover, ring, note, buttons, visualizer) is rasterised here at exact
 //! physical px into one atlas image (`d.img`, regions stacked vertically) and the view only places
 //! and tints sprites of it 1:1. Cover decoding (WIC) and resampling run on a worker.
+mod lyrics;
 mod opts;
 mod raster;
 
@@ -69,6 +75,11 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         tick_due: None,
         epoch: 1,
         cache: [RefCell::new(None), RefCell::new(None)],
+        id: String::new(),
+        floating: false,
+        lyr_on: false,
+        lyr_read: false,
+        lyr: RefCell::new(lyrics::Lyr::new()),
     }))
 }
 
@@ -78,21 +89,26 @@ const PAD: f32 = 4.0;
 const GAP: f32 = 8.0;
 /// Inner padding of the hover card (inside the dock's popover frame).
 const POP_IN: f32 = 8.0;
+/// The cover over the lyrics, the buttons at the top right (detach; pin and ×) and the lyrics button.
+const LYR_COVER: f32 = 44.0;
+const TOOL: f32 = 26.0;
+const MIC: f32 = 30.0;
 /// Header of `d.n` (see media.slint), then sprites of `SP_N` numbers from `SP0` (card) / `POP_SP0` (hover).
 const SP0: usize = 32;
-const POP_SP0: usize = 32;
+const POP_SP0: usize = 48;
 const SP_N: usize = 13;
 
 struct Cover {
     card: SharedPixelBuffer<Rgba8Pixel>,
     pop: SharedPixelBuffer<Rgba8Pixel>,
+    lyr: SharedPixelBuffer<Rgba8Pixel>,
     tiny: SharedPixelBuffer<Rgba8Pixel>,
     tint: [u8; 3],
 }
 
 struct CoverRes {
     gen_: u64,
-    px: (u32, u32),
+    px: (u32, u32, u32),
     c: Option<Cover>,
 }
 
@@ -139,6 +155,9 @@ struct PopG {
     /// Progress row top.
     prog: Option<f32>,
     btn: Option<R>,
+    /// The lyrics view, and the lyrics button's centre.
+    lyr: Option<R>,
+    mic: Option<(f32, f32)>,
 }
 
 /// One visualizer's live levels (surface 0: the card, 1: the hover card).
@@ -178,7 +197,7 @@ struct Media {
     cover: Option<Cover>,
     gen_: u64,
     /// Last cover job asked: (generation, sizes).
-    job: Option<(u64, (u32, u32))>,
+    job: Option<(u64, (u32, u32, u32))>,
     covers: Inbox<CoverRes>,
     /// The session source's app icon (shown when there is no cover), its tint, the id it is for
     /// and the worker's answer.
@@ -198,11 +217,24 @@ struct Media {
     epoch: u64,
     /// Static atlas per surface (card, pop): (epoch, region sizes, pixels).
     cache: [RefCell<Option<(u64, Vec<(u32, u32)>, SharedPixelBuffer<Rgba8Pixel>)>>; 2],
+    /// The instance's id (state.json keeps its lyrics view by it).
+    id: String,
+    /// Its panel floats on the desktop (widgets/mod.rs `Float`): open all the time.
+    floating: bool,
+    /// The panel shows the lyrics (their button), and that was read from state.json.
+    lyr_on: bool,
+    lyr_read: bool,
+    /// The lyrics: asked, timed, laid out (the view keeps where it scrolled: `pop` borrows it).
+    lyr: RefCell<lyrics::Lyr>,
 }
 
 impl Widget for Media {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
+        self.id = inst.id.clone();
+        if !std::mem::replace(&mut self.lyr_read, true) {
+            self.lyr_on = lumbak_core::settings::load_state().lyrics_view.contains(&inst.id);
+        }
         self.icon = super::scale(s);
         self.col = super::column(s);
         self.k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
@@ -254,7 +286,7 @@ impl Widget for Media {
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        [self.tick_due, self.vz[0].decay_due, self.vz[1].decay_due, self.covers.due(), self.icons.due(), self.first.due()].into_iter().flatten().min()
+        [self.tick_due, self.vz[0].decay_due, self.vz[1].decay_due, self.covers.due(), self.icons.due(), self.first.due(), self.lyr.borrow().next_wake()].into_iter().flatten().min()
     }
 
     fn on_wake(&mut self) -> bool {
@@ -296,6 +328,10 @@ impl Widget for Media {
             self.reschedule();
             changed = true;
         }
+        // The lyrics came, or the next line starts: the view scrolls to it.
+        let shown = self.lyr_shown();
+        let (pos, playing, dur) = (if shown { self.pos() } else { None }, self.playing(), self.m.as_ref().and_then(|m| m.duration));
+        changed |= self.lyr.get_mut().on_wake(pos, playing, dur) && shown;
         changed
     }
 
@@ -336,16 +372,37 @@ impl Widget for Media {
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
-        if let WIn::Wheel(d, ..) = ev {
-            self.wheel(d);
+        // The lyrics view: the wheel scrolls it, a click on a line jumps there, the line under the
+        // pointer lights up.
+        let area = self.pop_geom().and_then(|g| g.lyr);
+        let in_lyr = |x: f32, y: f32| area.is_some_and(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+        let mut changed = false;
+        if let WIn::Wheel(d, x, y) = ev {
+            match area.filter(|_| in_lyr(x, y)) {
+                Some(r) => changed |= self.lyr.get_mut().wheel(d, r.h),
+                None => self.wheel(d),
+            }
+        }
+        let hov = match (ev, area) {
+            (WIn::Move(x, y), Some(r)) if in_lyr(x, y) => self.lyr.get_mut().line_index(y, r).map_or(-1, |i| i as isize),
+            _ => -1,
+        };
+        if hov != self.lyr.get_mut().hov {
+            self.lyr.get_mut().hov = hov;
+            changed = true;
         }
         let (over, hover) = match ev {
             WIn::Leave => (false, None),
             WIn::Move(x, y) | WIn::Down(_, x, y) | WIn::Up(_, x, y) | WIn::Wheel(_, x, y) => (true, self.pop_btn_at(x, y)),
         };
         if let WIn::Up(Button::Left, x, y) = ev {
+            let line = area.filter(|_| in_lyr(x, y)).and_then(|r| self.lyr.get_mut().line_at(y, r));
             if let Some(b) = hover {
                 self.press(b);
+            } else if let Some(t) = line {
+                self.lyr.get_mut().release();
+                self.seek(t);
+                changed = true;
             } else if let Some(r) = self.pop_bar()
                 && x >= r.x
                 && x <= r.x + r.w
@@ -357,13 +414,52 @@ impl Widget for Media {
                 self.seek(to);
             }
         }
-        let changed = over != self.pop_over || hover != self.pop_hover;
+        let changed = changed || over != self.pop_over || hover != self.pop_hover;
         let was = self.pop_over;
         (self.pop_over, self.pop_hover) = (over, hover);
         if over != was {
             self.sync();
         }
         changed
+    }
+
+    fn pop_action(&mut self, id: &str, _v: f32) -> bool {
+        if id != "lyrics" {
+            return false;
+        }
+        // Its button: the lyrics instead of the waves, or back. Kept for the next start.
+        self.lyr_on = !self.lyr_on;
+        let mut st = lumbak_core::settings::load_state();
+        st.lyrics_view.retain(|x| x != &self.id);
+        if self.lyr_on {
+            st.lyrics_view.push(self.id.clone());
+        }
+        // ponytail: sync write on the UI thread, a few bytes per click
+        _ = lumbak_core::settings::save_state(&st);
+        self.lyr.get_mut().snap = true;
+        self.refresh_all();
+        true
+    }
+
+    fn set_float(&mut self, on: bool) {
+        self.floating = on;
+        self.sync();
+    }
+
+    fn pop_grab(&self, x: f32, y: f32) -> bool {
+        // Not on its buttons (the top right ones, the transport, lyrics), nor on the timeline.
+        if y < TOOL && x >= self.o.hover.width - self.tools_w() - 2.0 {
+            return false;
+        }
+        let Some(g) = self.pop_geom() else { return true };
+        let mic = g.mic.is_some_and(|(mx, my)| (x - mx).abs() <= MIC / 2.0 && (y - my).abs() <= MIC / 2.0);
+        let bar = self.pop_bar().is_some_and(|r| x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+        self.pop_btn_at(x, y).is_none() && !mic && !bar
+    }
+
+    fn pop_fps(&self) -> Option<u32> {
+        // The words fill by themselves in Slint: smooth at 60, no need for 144.
+        (self.lyr_shown() && self.playing()).then_some(60)
     }
 
     fn seen(&mut self, on: bool) {
@@ -407,6 +503,39 @@ impl Media {
         self.ensure_cover();
         self.dirty();
         self.sync();
+        self.lyr_sync();
+    }
+
+    /// The panel shows the lyrics now: their button is on and pressed, and something plays.
+    fn lyr_shown(&self) -> bool {
+        self.o.hover.lyrics && self.lyr_on && self.m.is_some()
+    }
+
+    /// Ask for this song's lyrics while they're shown, and follow its lines; nothing otherwise.
+    fn lyr_sync(&mut self) {
+        let (shown, pos, playing) = (self.lyr_shown(), self.pos(), self.playing());
+        let lyr = self.lyr.get_mut();
+        match &self.m {
+            Some(m) if shown => {
+                lyr.ask(m);
+                lyr.retime(pos, playing);
+            }
+            Some(_) => {
+                lyr.retime(None, false);
+            }
+            None => lyr.reset(),
+        }
+    }
+
+    /// Width of the buttons at the top right: detach over the bar, pin and × while floating.
+    fn tools_w(&self) -> f32 {
+        if self.floating {
+            2.0 * TOOL + 2.0
+        } else if self.o.hover.detach {
+            TOOL
+        } else {
+            0.0
+        }
     }
 
     fn set_media(&mut self, m: Option<MediaNow>) {
@@ -455,7 +584,8 @@ impl Media {
         if s == 0 {
             self.o.viz.on && (self.lay.viz.is_some() || self.lay.behind.is_some())
         } else {
-            self.o.pop && self.o.hover.viz.on && (self.card_over || self.pop_over)
+            let open = self.card_over || self.pop_over || self.floating;
+            self.o.pop && self.o.hover.viz.on && open && (!self.lyr_shown() || self.o.hover.viz_place == HPlace::Behind)
         }
     }
 
@@ -482,7 +612,7 @@ impl Media {
     }
 
     fn reschedule(&mut self) {
-        let open = self.card_over || self.pop_over;
+        let open = self.card_over || self.pop_over || self.floating;
         let need = self.playing() && self.m.as_ref().is_some_and(|m| m.duration.is_some()) && (self.o.progress || (open && self.o.hover.progress));
         self.tick_due = match (need, self.tick_due) {
             (true, None) => Some(Instant::now() + Duration::from_secs(1)),
@@ -562,6 +692,8 @@ impl Media {
         self.at = Instant::now();
         control(MediaAction::Seek(to));
         self.dirty();
+        let (pos, playing) = (if self.lyr_shown() { self.pos() } else { None }, self.playing());
+        self.lyr.get_mut().retime(pos, playing);
     }
 
     /* ----- cover ----- */
@@ -572,7 +704,7 @@ impl Media {
         let ring = self.lay.art.map_or(0.0, |a| a.2);
         let inner = if ring > 0.0 { art - 2.0 * ring - 3.0 } else { art };
         let h = &self.o.hover;
-        (px(inner, self.k), px(h.cover_size.min(h.width - 2.0 * POP_IN), self.k))
+        (px(inner, self.k), px(h.cover_size.min(h.width - 2.0 * POP_IN), self.k), px(LYR_COVER, self.k))
     }
 
     fn ensure_cover(&mut self) {
@@ -584,7 +716,7 @@ impl Media {
         self.job = Some(want);
         let (inbox, gen_, px) = (self.covers.clone(), want.0, want.1);
         std::thread::spawn(move || {
-            let c = decode_cover(&src, px.0, px.1);
+            let c = decode_cover(&src, px.0, px.1, px.2);
             inbox.put(CoverRes { gen_, px, c });
         });
     }
@@ -683,10 +815,11 @@ impl Media {
 
     /* ----- hover card geometry ----- */
 
-    /// (title, artist, album · app) of the hover card: empty when its line is off.
-    fn pop_texts(m: &MediaNow, h: &Hover) -> (String, String, String) {
+    /// (title, artist, album · app) of the hover card: empty when its line is off (the third
+    /// always over the lyrics, whose header is a single row).
+    fn pop_texts(m: &MediaNow, h: &Hover, lyr: bool) -> (String, String, String) {
         let pick = |on: bool, s: &str| if on { s.to_owned() } else { String::new() };
-        let meta = [pick(h.album, &m.album), pick(h.app, &m.app)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let meta = if lyr { String::new() } else { [pick(h.album, &m.album), pick(h.app, &m.app)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ") };
         (pick(h.title, &m.title), pick(h.artist, &m.artist), meta)
     }
 
@@ -695,12 +828,21 @@ impl Media {
         // Everything sits `p` inside the card (the dock frame adds its own padding around it).
         let p = POP_IN;
         let w = h.width - 2.0 * p;
-        let (title, artist, meta) = Self::pop_texts(m, h);
-        let cs = h.cover_size.min(w);
-        let tw = if h.layout == Layout::Row && h.cover { w - cs - 12.0 } else { w };
-        let title_h = if title.is_empty() { 0.0 } else { (text_w(&title, 14.0, 600) / tw.max(1.0)).ceil().max(1.0).min(h.title_lines as f32) * 19.0 };
+        // Over the lyrics the header is one compact row: a small cover, the title on one line.
+        let lyr = self.lyr_shown();
+        let (title, artist, meta) = Self::pop_texts(m, h, lyr);
+        let layout = if lyr { Layout::Row } else { h.layout };
+        let cs = if lyr { LYR_COVER.min(w) } else { h.cover_size.min(w) };
+        let mut tw = if layout == Layout::Row && h.cover { w - cs - 12.0 } else { w };
+        // Clear of the buttons at the top right (they reach into the padding).
+        let tools = self.tools_w();
+        if layout == Layout::Row && tools > 0.0 {
+            tw -= tools - 4.0;
+        }
+        let lines = if lyr { 1 } else { h.title_lines };
+        let title_h = if title.is_empty() { 0.0 } else { (text_w(&title, 14.0, 600) / tw.max(1.0)).ceil().max(1.0).min(lines as f32) * 19.0 };
         let text_h = title_h + if artist.is_empty() { 0.0 } else { 16.0 } + if meta.is_empty() { 0.0 } else { 14.0 };
-        let (hh, cover, tx, ty, th, center) = match h.layout {
+        let (hh, cover, tx, ty, th, center) = match layout {
             Layout::Row => {
                 let hh = if h.cover { cs.max(text_h) } else { text_h };
                 (hh, h.cover.then(|| R { x: p, y: p + (hh - cs) / 2.0, w: cs, h: cs }), p + if h.cover { cs + 12.0 } else { 0.0 }, p, hh, false)
@@ -711,8 +853,14 @@ impl Media {
             }
         };
         let mut y = p + hh;
+        let mut lyr_r = None;
+        if lyr {
+            let r = R { x: p, y: y + 8.0, w, h: h.lyrics_h };
+            y = r.y + r.h;
+            lyr_r = Some(r);
+        }
         let (vh, mut viz) = (h.viz.height, None);
-        if h.viz.on && h.viz_place == HPlace::Middle {
+        if !lyr && h.viz.on && h.viz_place == HPlace::Middle {
             let r = R { x: p, y: y + 10.0, w, h: vh };
             y = r.y + r.h;
             viz = Some(r);
@@ -722,13 +870,15 @@ impl Media {
             y = t + 16.0;
             t
         });
-        let btn = h.buttons.iter().any(|&b| b).then(|| {
-            let (bw, bh) = (btns_w(h.btn_size, h.buttons), h.btn_size * 1.15 + 8.0);
+        // The transport's row, with the lyrics button at its right end.
+        let btn = (h.buttons.iter().any(|&b| b) || h.lyrics).then(|| {
+            let (bw, bh) = (btns_w(h.btn_size, h.buttons), (h.btn_size * 1.15 + 8.0).max(if h.lyrics { MIC } else { 0.0 }));
             let r = R { x: p + ((w - bw) / 2.0).round(), y: y + 6.0, w: bw, h: bh };
             y = r.y + bh;
             r
         });
-        if h.viz.on && h.viz_place == HPlace::Bottom {
+        let mic = btn.filter(|_| h.lyrics).map(|b| (p + w - MIC / 2.0 + 4.0, b.y + b.h / 2.0));
+        if !lyr && h.viz.on && h.viz_place == HPlace::Bottom {
             let r = R { x: p, y: y + 10.0, w, h: vh };
             y = r.y + r.h;
             viz = Some(r);
@@ -736,7 +886,7 @@ impl Media {
         if h.viz.on && h.viz_place == HPlace::Behind {
             viz = Some(R { x: p, y: p, w, h: y - p });
         }
-        Some(PopG { h: y + p, cover, tx, ty, tw, th, title_h, center, viz, prog, btn })
+        Some(PopG { h: y + p, cover, tx, ty, tw, th, title_h, center, viz, prog, btn, lyr: lyr_r, mic })
     }
 
     /// The progress bar (the whole row, or between the two times).
@@ -798,13 +948,20 @@ impl Media {
             *c = Some((self.epoch, sizes.clone(), buf));
         }
         let mut buf = c.as_ref().unwrap().2.clone();
-        let b = buf.make_mut_bytes();
+        // The cached pixels are shared: copied only when something is drawn over them.
+        if specs.iter().any(|s| s.kind.dynamic()) {
+            let b = buf.make_mut_bytes();
+            let mut y = 0u32;
+            for (s, &(w, h)) in specs.iter().zip(&sizes) {
+                if s.kind.dynamic() {
+                    let mut cv = Cv { b: &mut *b, stride: aw as usize, ox: 0, oy: y as usize, w: w as usize, h: h as usize };
+                    self.paint(&mut cv, s, k, pct);
+                }
+                y += h;
+            }
+        }
         let (mut y, mut n) = (0u32, vec![0.0; specs.len() * SP_N]);
         for (i, (s, &(w, h))) in specs.iter().zip(&sizes).enumerate() {
-            if s.kind.dynamic() {
-                let mut cv = Cv { b: &mut *b, stride: aw as usize, ox: 0, oy: y as usize, w: w as usize, h: h as usize };
-                self.paint(&mut cv, s, k, pct);
-            }
             // Snapped to the physical grid so the sprite lands 1:1.
             let (dx, dy) = ((s.r.x * k).round() / k, (s.r.y * k).round() / k);
             let (rgb, code) = s.tint.code();
@@ -817,9 +974,13 @@ impl Media {
     fn paint(&self, cv: &mut Cv, s: &Spec, k: f32, pct: f32) {
         let (w, h) = (cv.w as f32, cv.h as f32);
         match s.kind {
-            Kind::Cover(shape_r, pop) => {
+            Kind::Cover(shape_r, which) => {
                 let Some(c) = &self.cover else { return };
-                let src = if pop { &c.pop } else { &c.card };
+                let src = match which {
+                    0 => &c.card,
+                    1 => &c.pop,
+                    _ => &c.lyr,
+                };
                 if (src.width(), src.height()) != (cv.w as u32, cv.h as u32) {
                     return;
                 }
@@ -941,7 +1102,7 @@ impl Media {
                 specs.push(Spec { kind: Kind::Arc, r: a, tint: Tint::Accent, op: 1.0 });
             }
             if self.cover.is_some() {
-                specs.push(Spec { kind: Kind::Cover(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }, false), r: ir, tint: Tint::None, op: 1.0 });
+                specs.push(Spec { kind: Kind::Cover(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }, 0), r: ir, tint: Tint::None, op: 1.0 });
             } else if self.src_icon.is_some() {
                 specs.push(Spec { kind: Kind::Source(if rad >= a.w / 2.0 { inner / 2.0 } else { rad }, 0.22), r: ir, tint: Tint::None, op: 1.0 });
             } else {
@@ -978,9 +1139,11 @@ impl Media {
         let nothing = if self.es { "No suena nada" } else { "Nothing playing" };
         let (Some(m), Some(g)) = (self.m.as_ref(), self.pop_geom()) else {
             let d = data(0.0, &["", "", "", "", "", nothing], &[0.0; 4]);
-            return PopView { d, w: h.width, h: 15.0 };
+            // Floating, it keeps room for its pin and × at the top right.
+            return PopView { d, w: h.width, h: if self.floating { TOOL } else { 15.0 } };
         };
         let w = h.width;
+        let lyr = g.lyr.is_some();
         let mut specs: Vec<Spec> = Vec::new();
         let mut n = vec![0.0f32; POP_SP0];
         n[1] = 1.0;
@@ -996,9 +1159,10 @@ impl Media {
             specs.push(s);
         }
         if let Some(r) = g.cover {
-            let rad = h.cover_radius.min(r.w / 2.0);
+            // The small cover over the lyrics keeps the big one's roundness.
+            let rad = if lyr { (h.cover_radius * r.w / h.cover_size.max(1.0)).max(4.0) } else { h.cover_radius }.min(r.w / 2.0);
             if self.cover.is_some() {
-                specs.push(Spec { kind: Kind::Cover(rad, true), r, tint: Tint::None, op: 1.0 });
+                specs.push(Spec { kind: Kind::Cover(rad, if lyr { 2 } else { 1 }), r, tint: Tint::None, op: 1.0 });
             } else if self.src_icon.is_some() {
                 specs.push(Spec { kind: Kind::Source(rad, 0.3), r, tint: Tint::None, op: 1.0 });
             } else {
@@ -1010,7 +1174,7 @@ impl Media {
         if !behind && let Some(s) = viz {
             specs.push(s);
         }
-        if let Some(b) = g.btn {
+        if let Some(b) = g.btn.filter(|_| h.buttons.iter().any(|&b| b)) {
             specs.push(Spec { kind: Kind::Btns(h.btn_size, m.playing, h.buttons), r: b, tint: Tint::White, op: 1.0 });
             let cy = b.y + b.h / 2.0;
             let (s, sl) = (h.btn_size, btn_slots(h.btn_size, h.buttons));
@@ -1022,9 +1186,15 @@ impl Media {
         n[20] = g.ty;
         n[21] = g.th;
         n[22] = g.center as u8 as f32;
-        n[23] = (h.title_lines == 1) as u8 as f32;
+        n[23] = (h.title_lines == 1 || lyr) as u8 as f32;
         n[24] = h.time as u8 as f32;
         n[30] = POP_IN;
+        // The buttons at the top right (detach over the bar; the pin and × come with `floating`)
+        // and the lyrics button.
+        n[32] = (h.detach && !self.floating) as u8 as f32;
+        if let Some((mx, my)) = g.mic {
+            n[33..37].copy_from_slice(&[1.0, mx, my, lyr as u8 as f32]);
+        }
         let (pos, dur) = (self.pos().unwrap_or(0.0), m.duration.unwrap_or(0.0));
         if let (Some(t), Some(b)) = (g.prog, self.pop_bar()) {
             n[5..11].copy_from_slice(&[1.0, t, if h.time { self.time_w() } else { 0.0 }, b.x, b.w, self.pct()]);
@@ -1033,8 +1203,15 @@ impl Media {
         n[19] = self.cover.is_some() as u8 as f32;
         let (img, sp) = self.atlas(1, &specs, 0.0);
         n.extend(sp);
-        let (title, artist, meta) = Self::pop_texts(m, h);
-        let mut d = data(0.0, &[&title, &artist, &meta, &clock(pos), &clock(dur), nothing], &n);
+        let (title, artist, meta) = Self::pop_texts(m, h, lyr);
+        let mut s: Vec<String> = vec![title, artist, meta, clock(pos), clock(dur), nothing.to_string()];
+        if let Some(area) = g.lyr {
+            // After the sprites: its header, then its words (lyrics.rs `view`, media.slint LyrWord).
+            let lb = self.lyr.borrow_mut().view(area, pos, m.playing, self.es, &mut n, &mut s);
+            n[37] = lb as f32;
+        }
+        let strs: Vec<&str> = s.iter().map(String::as_str).collect();
+        let mut d = data(0.0, &strs, &n);
         d.img = img;
         PopView { d, w, h: g.h.max(8.0) }
     }

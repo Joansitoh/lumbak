@@ -34,6 +34,7 @@
       <Slider bind:value={opts.hover.coverRadius} min={0} max={90} step={1} format={px} />
     </Row>
   {/if}
+  <Row label={t("media.pop.detach")} hint={t("media.pop.detach.hint")}><Switch bind:checked={opts.hover.detach} /></Row>
 </Group>
 
 <Group title={t("media.pop.grp.text")}>
@@ -62,6 +63,15 @@
   <Row label={t("media.pop.btnSize")}>
     <Slider bind:value={opts.hover.btnSize} min={14} max={36} step={1} format={px} />
   </Row>
+</Group>
+
+<Group title={t("media.pop.grp.lyrics")}>
+  <Row label={t("media.pop.lyrics")} hint={t("media.pop.lyrics.hint")}><Switch bind:checked={opts.hover.lyrics} /></Row>
+  {#if h.lyrics}
+    <Row label={t("media.pop.lyricsHeight")}>
+      <Slider bind:value={opts.hover.lyricsHeight} min={120} max={360} step={8} format={px} />
+    </Row>
+  {/if}
 </Group>
 
 <Group title={t("media.pop.grp.look")}>

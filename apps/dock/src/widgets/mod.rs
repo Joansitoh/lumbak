@@ -21,6 +21,12 @@
 //! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
+//! A card's panel can be taken off the bar (its `float:detach` action, media's button): it then
+//! floats on the desktop in its own window ([`Float`]) until its × (`float:close`) puts it back:
+//! dragged from anywhere that isn't a control, above the windows while pinned (`float:pin`), kept
+//! across restarts (state.json's `widgetFloats`). Its card's hover opens nothing meanwhile; a click
+//! on the card brings it to the front.
+//!
 //! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network, battery, bluetooth,
 //! notifications and keyboard types aren't widgets of their own but the volume, network, battery,
 //! Bluetooth, notifications and input language icons (the bell without a panel: [`has_panel`]).
@@ -39,7 +45,7 @@
 use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, Measure, TraySlot, WData, WidgetPop};
 use lumbak_core::bus::Event;
-use lumbak_core::settings::{self as cfg, Place, Position, Settings, SysIcon, WidgetInstance};
+use lumbak_core::settings::{self as cfg, Place, Position, Settings, SysIcon, WidgetFloat, WidgetInstance};
 use lumbak_core::shell::sysicons::Tint;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -47,8 +53,9 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, RECT, SIZE};
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 pub use cols::Room;
 
@@ -131,6 +138,18 @@ pub trait Widget {
     /// Space was pressed while it `hears_space`. True: the view changed.
     fn space(&mut self) -> bool {
         false
+    }
+    /// Its panel was taken off the bar to float on the desktop (`on`), or put back. While it floats
+    /// it is open all the time: what runs only while the panel is seen keeps running.
+    fn set_float(&mut self, _on: bool) {}
+    /// A press at (x, y) on its floating panel (logical px, as `pop_input`) may drag the panel:
+    /// it isn't on a control.
+    fn pop_grab(&self, _x: f32, _y: f32) -> bool {
+        true
+    }
+    /// The panel animates by itself (Slint's `animation-tick()`): redraw it at most this often.
+    fn pop_fps(&self) -> Option<u32> {
+        None
     }
 }
 
@@ -418,6 +437,32 @@ struct Pop {
     gap: f32,
 }
 
+/// A card's panel floating on the desktop (see the module's doc): the hover popover's window
+/// taken over, or one made at startup for a panel that was floating.
+struct Float {
+    /// The widget's id (its slot moves with the settings).
+    id: String,
+    ui: WidgetPop,
+    layer: Layered,
+    room: Room,
+    /// Its bottom-left corner, screen px: the panel grows upward from it, as over the bar.
+    at: POINT,
+    /// The monitor it's on ([`Float::locate`]): its rect, work area, scale and refresh rate.
+    mon: RECT,
+    work: RECT,
+    k: f32,
+    hz: u32,
+    /// Above every window (else in their order).
+    pinned: bool,
+    /// Not drawn yet: fades in.
+    fresh: bool,
+    /// A left press that may become a drag: the cursor and `at` then, and whether it has moved.
+    press: Option<(POINT, POINT, bool)>,
+}
+
+/// How far (logical px) a press moves before it drags the floating panel instead of clicking.
+const DRAG_SLOP: f32 = 4.0;
+
 #[derive(Default)]
 struct Flags {
     open: Cell<bool>,
@@ -462,6 +507,13 @@ pub struct Registry {
     /// The widget (id) whose panel Settings' quick editor holds open ([`Registry::pin`]): the
     /// pointer neither opens another nor closes it, and settings changes redraw it in place.
     pinned: Option<String>,
+    /// Panels floating on the desktop, and ones closing (fading out).
+    floats: Vec<Float>,
+    floats_closing: Vec<(Float, Instant)>,
+    /// The floating panels' Slint actions, with their widget's id.
+    facts: Rc<RefCell<Vec<(String, SharedString, f32)>>>,
+    /// The panels that were floating (state.json) were opened again: once, at startup.
+    restored: bool,
 }
 
 impl Registry {
@@ -535,6 +587,7 @@ impl Registry {
             self.data.set_vec(rows);
         }
         self.relay();
+        self.sync_floats();
         if let Some(mut p) = keep {
             match self.pinned_slot().filter(|&s| self.list[s].pop) {
                 Some(s) => {
@@ -739,6 +792,16 @@ impl Registry {
                 None => self.force_close(), // nothing left to show
             }
         }
+        if i < self.list.len()
+            && let Some(fi) = self.floats.iter().position(|f| f.id == self.list[i].id)
+        {
+            let kind = self.list[i].kind.clone();
+            let pv = self.list[i].w.pop(&self.floats[fi].room);
+            match pv {
+                Some(pv) => self.floats[fi].set(pv, kind),
+                None => self.float_close(fi),
+            }
+        }
     }
 
     pub fn on_event(&mut self, ev: &Event) {
@@ -746,6 +809,13 @@ impl Registry {
             if self.ent_mut(i).w.on_event(ev) {
                 self.refresh(i);
             }
+        }
+        // Monitors came, went or were rescaled: each floating panel finds its monitor again.
+        if matches!(ev, Event::Displays) {
+            for f in &mut self.floats {
+                f.locate();
+            }
+            self.refresh_floats();
         }
     }
 
@@ -797,6 +867,13 @@ impl Registry {
             if !on {
                 self.close();
             }
+            // Floating panels go with the bar over a fullscreen app, and come back with it.
+            for f in &self.floats {
+                f.layer.show(on);
+                if on {
+                    f.layer.set_topmost(f.pinned);
+                }
+            }
         }
     }
 
@@ -818,6 +895,8 @@ impl Registry {
                     self.close_t.stop();
                     self.pop.as_mut().unwrap().a = a;
                 }
+                // Its panel floats: nothing on hover (any other popover closes).
+                (Some(s), Some(_)) if self.floating(s) => self.close(),
                 // One opened by its click: nothing on hover (any other popover closes).
                 (Some(s), Some(_)) if s < self.count() && self.ent(s).click => self.close(),
                 (Some(s), Some(a)) => {
@@ -844,6 +923,12 @@ impl Registry {
             && !std::mem::take(&mut self.was_open)
         {
             self.open(s, a);
+        }
+        // A click on the card of a floating panel brings the panel to the front.
+        if let WIn::Up(Button::Left, ..) = ev
+            && let Some(f) = self.floats.iter().find(|f| s < self.list.len() && f.id == self.list[s].id)
+        {
+            f.layer.set_topmost(f.pinned);
         }
         // A hosted widget has no card to click, a tray icon taken out has the tray's clicks: they only
         // hear that the icon is hovered (a Move) and left (the Leave above).
@@ -876,13 +961,16 @@ impl Registry {
         self.list.get(slot).map(|e| e.id.as_str())
     }
 
-    /// Is `h` the open popover's window?
+    /// Is `h` the open popover's window, or a floating panel's?
     pub fn owns(&self, h: HWND) -> bool {
-        self.pop.as_ref().is_some_and(|p| p.layer.hwnd == h)
+        self.pop.as_ref().is_some_and(|p| p.layer.hwnd == h) || self.floats.iter().any(|f| f.layer.hwnd == h)
     }
 
-    /// Input on the popover's window.
-    pub fn pop_msg(&mut self, m: Msg) {
+    /// Input on the popover's window (or a floating panel's: `h`).
+    pub fn pop_msg(&mut self, h: HWND, m: Msg) {
+        if let Some(i) = self.floats.iter().position(|f| f.layer.hwnd == h) {
+            return self.float_msg(i, m);
+        }
         let Some(p) = &self.pop else { return };
         let (k, slot) = (p.a.scale, p.slot);
         p.layer.forward(m, k); // Slint sees it too (TouchArea hover visuals)
@@ -924,6 +1012,10 @@ impl Registry {
         let acts = std::mem::take(&mut *self.acts.borrow_mut());
         let Some(slot) = self.pop.as_ref().map(|p| p.slot) else { return };
         for (id, v) in acts {
+            if id == "float:detach" {
+                self.detach();
+                return; // the rest go nowhere: it's a floating panel now
+            }
             // An action may close it (its `pop()` gave None): the rest go nowhere.
             if self.pop.as_ref().is_some_and(|p| p.slot == slot) && self.ent_mut(slot).w.pop_action(&id, v) {
                 self.refresh(slot);
@@ -955,17 +1047,58 @@ impl Registry {
         if let Some((p, _)) = &mut self.closing {
             p.layer.render();
         }
+        self.float_actions();
+        for f in &mut self.floats {
+            f.layer.render();
+            if std::mem::take(&mut f.fresh) {
+                f.ui.set_shown(true);
+            }
+        }
+        self.floats_closing.retain(|(_, t)| t.elapsed() < POP_FADE);
+        for (f, _) in &mut self.floats_closing {
+            f.layer.render();
+        }
     }
 
-    /// The refresh rate to animate the popover at while it fades in or out (None: still).
+    /// The refresh rate to animate the popover and the floating panels at while they fade in or
+    /// out or animate (None: still). A panel that animates by itself (`pop_fps`) asks for less.
     pub fn animating(&self) -> Option<u32> {
-        let closing = self.closing.as_ref().map(|(p, _)| p);
-        self.pop.as_ref().filter(|p| p.fresh || p.layer.win.has_active_animations()).or(closing).map(|p| p.a.hz)
+        let cap = |slot: usize, hz: u32| match (slot < self.count()).then(|| self.ent(slot).w.pop_fps()).flatten() {
+            Some(f) => hz.min(f.max(1)),
+            None => hz,
+        };
+        let mut hz: Option<u32> = None;
+        let mut add = |h: u32| hz = Some(hz.map_or(h, |x| x.max(h)));
+        if let Some(p) = &self.pop {
+            if p.fresh {
+                add(p.a.hz);
+            } else if p.layer.win.has_active_animations() {
+                add(cap(p.slot, p.a.hz));
+            }
+        }
+        if let Some((p, _)) = &self.closing {
+            add(p.a.hz);
+        }
+        for f in &self.floats {
+            if f.fresh {
+                add(f.hz);
+            } else if f.layer.win.has_active_animations() {
+                add(self.slot_of(&f.id).map_or(f.hz, |s| cap(s, f.hz)));
+            }
+        }
+        for (f, _) in &self.floats_closing {
+            add(f.hz);
+        }
+        hz
     }
 
     fn open(&mut self, slot: usize, a: Anchor) {
         // The quick editor holds another one open: the pointer opens nothing meanwhile.
         if self.pinned.is_some() && self.pinned_slot() != Some(slot) {
+            return;
+        }
+        // Its panel floats on the desktop already.
+        if self.floating(slot) {
             return;
         }
         let room = Room::default();
@@ -1009,6 +1142,265 @@ impl Registry {
     }
 }
 
+/* ---------------- floating panels ---------------- */
+
+impl Registry {
+    /// Card `slot`'s panel floats on the desktop.
+    fn floating(&self, slot: usize) -> bool {
+        slot < self.list.len() && self.floats.iter().any(|f| f.id == self.list[slot].id)
+    }
+
+    /// The open popover becomes a floating panel where it is (its `float:detach`): the same window,
+    /// now with its pin and ×, until that × puts it back on the bar.
+    fn detach(&mut self) {
+        // Only a card's (a tray icon's panel has no card to come back to), not one the quick editor holds.
+        let Some(slot) = self.pop.as_ref().map(|p| p.slot).filter(|&s| s < self.list.len() && self.list[s].sys.is_none() && self.pinned.is_none()) else { return };
+        let Some(Pop { ui, layer, a, room, .. }) = self.pop.take() else { return };
+        self.open_t.stop();
+        self.close_t.stop();
+        self.pending = None;
+        let id = self.list[slot].id.clone();
+        let (q, fid) = (self.facts.clone(), id.clone());
+        ui.on_action(move |act, v| q.borrow_mut().push((fid.clone(), act, v)));
+        ui.set_floating(true);
+        ui.set_pinned(true);
+        let at = POINT { x: layer.pos.x, y: layer.pos.y + layer.size.cy };
+        let mut f = Float { id, ui, layer, room, at, mon: a.mon, work: work_area(a.mon), k: a.scale, hz: a.hz, pinned: true, fresh: false, press: None };
+        f.locate();
+        self.list[slot].w.set_float(true);
+        self.floats.push(f);
+        self.refresh(slot); // its pin and × instead of the detach button
+        self.save_floats();
+    }
+
+    /// A panel that was floating when lumbak stopped (state.json), floating again.
+    fn float_open(&mut self, slot: usize, spot: WidgetFloat) {
+        let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
+        crate::ui::panel(&ui);
+        ui.show().unwrap();
+        ui.set_accent(self.accent);
+        ui.set_floating(true);
+        ui.set_pinned(spot.pinned);
+        let (id, kind) = (self.list[slot].id.clone(), self.list[slot].kind.clone());
+        let (q, fid) = (self.facts.clone(), id.clone());
+        ui.on_action(move |act, v| q.borrow_mut().push((fid.clone(), act, v)));
+        let zero = RECT::default();
+        let mut f = Float { id, ui, layer: Layered::new(win), room: Room::default(), at: POINT { x: spot.x, y: spot.y }, mon: zero, work: zero, k: 1.0, hz: 60, pinned: spot.pinned, fresh: true, press: None };
+        f.locate();
+        self.list[slot].w.set_float(true);
+        let Some(pv) = self.list[slot].w.pop(&f.room) else {
+            self.list[slot].w.set_float(false);
+            return;
+        };
+        f.set(pv, kind);
+        f.layer.show(self.seen != Some(false));
+        f.layer.set_topmost(f.pinned);
+        self.floats.push(f);
+    }
+
+    /// After a settings change: floating panels whose widget left the bar (or whose panel was
+    /// turned off) go back; the rest take the new options and look. At startup, the ones that were
+    /// floating float again.
+    fn sync_floats(&mut self) {
+        let card = |r: &Registry, id: &str| r.list.iter().position(|e| e.id == id).filter(|&s| r.list[s].pop && r.list[s].sys.is_none());
+        let mut gone = false;
+        let mut i = 0;
+        while i < self.floats.len() {
+            if card(self, &self.floats[i].id).is_some() {
+                i += 1;
+                continue;
+            }
+            let f = self.floats.remove(i);
+            f.ui.set_shown(false);
+            if let Some(s) = self.slot_of(&f.id) {
+                self.list[s].w.set_float(false);
+            }
+            self.floats_closing.push((f, Instant::now()));
+            gone = true;
+        }
+        if !std::mem::replace(&mut self.restored, true) {
+            for (id, spot) in cfg::load_state().widget_floats {
+                if let Some(slot) = card(self, &id) {
+                    self.float_open(slot, spot);
+                }
+            }
+        }
+        for f in &self.floats {
+            crate::ui::panel(&f.ui);
+            f.ui.set_accent(self.accent);
+        }
+        self.refresh_floats();
+        if gone {
+            self.save_floats();
+        }
+    }
+
+    /// Every floating panel's content again.
+    fn refresh_floats(&mut self) {
+        let slots: Vec<usize> = self.floats.iter().filter_map(|f| self.slot_of(&f.id)).collect();
+        for s in slots {
+            self.refresh(s);
+        }
+    }
+
+    /// Its ×: the panel goes back to the bar (it fades out here; its card's hover opens it again).
+    fn float_close(&mut self, i: usize) {
+        let f = self.floats.remove(i);
+        f.ui.set_shown(false);
+        let slot = self.slot_of(&f.id);
+        self.floats_closing.push((f, Instant::now()));
+        self.save_floats();
+        if let Some(s) = slot {
+            self.list[s].w.set_float(false);
+            self.refresh(s);
+        }
+    }
+
+    /// Where the floating panels are, for the next start.
+    fn save_floats(&self) {
+        let mut st = cfg::load_state();
+        st.widget_floats = self.floats.iter().map(|f| (f.id.clone(), WidgetFloat { x: f.at.x, y: f.at.y, pinned: f.pinned })).collect();
+        // ponytail: sync write on the UI thread, a few bytes once per drop / pin / close
+        _ = cfg::save_state(&st);
+    }
+
+    /// Input on floating panel `i`: a press off its controls that moves drags it; the rest is its
+    /// widget's, as on the popover.
+    fn float_msg(&mut self, i: usize, m: Msg) {
+        let Some(slot) = self.slot_of(&self.floats[i].id) else { return };
+        let k = self.floats[i].k;
+        self.floats[i].layer.forward(m, k); // Slint sees it too (its buttons' hover, their clicks)
+        let at = |x: i32, y: i32| (x as f32 / k - POP_PAD_X, y as f32 / k - POP_PAD_Y);
+        let ev = match m {
+            Msg::Move(x, y) => {
+                let f = &mut self.floats[i];
+                if let Some((c0, a0, moved)) = f.press {
+                    let c = cursor();
+                    let (dx, dy) = (c.x - c0.x, c.y - c0.y);
+                    if moved || dx.abs().max(dy.abs()) as f32 > DRAG_SLOP * k {
+                        f.press = Some((c0, a0, true));
+                        f.at = POINT { x: a0.x + dx, y: a0.y + dy };
+                        let mon = f.mon;
+                        if !inside(&mon, POINT { x: f.at.x + 8, y: f.at.y - 8 }) {
+                            f.locate();
+                        }
+                        let size = f.layer.size;
+                        f.place(size);
+                        // Onto a monitor with another scale: drawn again at its size.
+                        let moved_mon = f.mon != mon;
+                        if moved_mon {
+                            self.refresh(slot);
+                        }
+                        return;
+                    }
+                }
+                let (x, y) = at(x, y);
+                WIn::Move(x, y)
+            }
+            Msg::Leave => WIn::Leave,
+            Msg::Down(b, x, y) => {
+                let (x, y) = at(x, y);
+                let grab = b == Button::Left && self.list[slot].w.pop_grab(x, y);
+                let f = &mut self.floats[i];
+                // It never activates: a press brings an unpinned one forward itself.
+                if !f.pinned {
+                    f.layer.to_front();
+                }
+                f.press = grab.then(|| (cursor(), f.at, false));
+                WIn::Down(b, x, y)
+            }
+            Msg::Up(b, x, y) => {
+                if b == Button::Left && matches!(self.floats[i].press.take(), Some((_, _, true))) {
+                    self.save_floats(); // dropped: not a click
+                    return;
+                }
+                let (x, y) = at(x, y);
+                WIn::Up(b, x, y)
+            }
+            Msg::Wheel(d, x, y) => {
+                let (x, y) = at(x, y);
+                WIn::Wheel(d, x, y)
+            }
+            _ => return self.float_actions(),
+        };
+        if self.list[slot].w.pop_input(ev) {
+            self.refresh(slot);
+        }
+        self.float_actions(); // what `forward` made Slint fire
+    }
+
+    /// The floating panels' Slint actions: their pin and × here, the rest to their widget.
+    fn float_actions(&mut self) {
+        let acts = std::mem::take(&mut *self.facts.borrow_mut());
+        for (id, act, v) in acts {
+            let Some(i) = self.floats.iter().position(|f| f.id == id) else { continue };
+            match act.as_str() {
+                "float:pin" => {
+                    let f = &mut self.floats[i];
+                    f.pinned = !f.pinned;
+                    f.layer.set_topmost(f.pinned);
+                    f.ui.set_pinned(f.pinned);
+                    self.save_floats();
+                }
+                "float:close" => self.float_close(i),
+                _ => {
+                    if let Some(s) = self.slot_of(&id)
+                        && self.list[s].w.pop_action(&act, v)
+                    {
+                        self.refresh(s);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Float {
+    /// Find the monitor it's on (its bottom-left corner, a little inside; the nearest one if it's
+    /// on none): its work area, scale and refresh rate.
+    fn locate(&mut self) {
+        let p = POINT { x: self.at.x + 8, y: self.at.y - 8 };
+        let mons = crate::bar::dock::monitors();
+        let far = |r: &RECT| {
+            let dx = (r.left - p.x).max(p.x - r.right + 1).max(0) as i64;
+            let dy = (r.top - p.y).max(p.y - r.bottom + 1).max(0) as i64;
+            dx * dx + dy * dy
+        };
+        if let Some(m) = mons.iter().find(|m| inside(&m.rect, p)).or_else(|| mons.iter().min_by_key(|m| far(&m.rect))) {
+            (self.mon, self.work, self.k, self.hz) = (m.rect, work_area(m.rect), m.scale, m.hz);
+        }
+    }
+
+    /// New content: sized from it, its bottom-left corner kept.
+    fn set(&mut self, pv: PopView, kind: SharedString) {
+        self.ui.set_d(WData { kind, ..pv.d });
+        self.ui.set_clock_at(platform::tick_ms());
+        let k = self.k;
+        self.place(SIZE { cx: ((pv.w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((pv.h + 2.0 * POP_PAD_Y) * k).round() as i32 });
+    }
+
+    /// At `at` with `size`, all of it inside its monitor's work area.
+    fn place(&mut self, size: SIZE) {
+        let w = self.work;
+        if w.right > w.left {
+            self.at.x = self.at.x.min(w.right - size.cx).max(w.left);
+            self.at.y = self.at.y.max(w.top + size.cy).min(w.bottom);
+        }
+        self.layer.place(POINT { x: self.at.x, y: self.at.y - size.cy }, size, self.k);
+    }
+}
+
+fn inside(r: &RECT, p: POINT) -> bool {
+    p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
+}
+
+/// The pointer, screen px.
+fn cursor() -> POINT {
+    let mut p = POINT::default();
+    unsafe { _ = GetCursorPos(&mut p) };
+    p
+}
+
 impl Pop {
     /// New content: size from it, centred over the card (below it on a top dock), inside the
     /// monitor's work area both ways: a panel that grew wide (widgets/cols.rs) slides away from the
@@ -1016,6 +1408,7 @@ impl Pop {
     /// the work area, over the card, rather than off screen.
     fn set(&mut self, pv: PopView, kind: SharedString) {
         self.ui.set_d(WData { kind, ..pv.d });
+        self.ui.set_clock_at(platform::tick_ms());
         let (a, k) = (self.a, self.a.scale);
         let size = SIZE { cx: ((pv.w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((pv.h + 2.0 * POP_PAD_Y) * k).round() as i32 };
         let edge = (POP_EDGE * k).round() as i32;

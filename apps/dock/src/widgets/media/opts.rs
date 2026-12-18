@@ -108,6 +108,11 @@ pub(super) struct Hover {
     pub(super) backdrop_op: f32,
     pub(super) viz_place: HPlace,
     pub(super) viz: Viz,
+    /// The lyrics button (media/lyrics.rs), and the view's height in px.
+    pub(super) lyrics: bool,
+    pub(super) lyrics_h: f32,
+    /// The button that takes the panel off the bar to float on the desktop.
+    pub(super) detach: bool,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -213,6 +218,9 @@ pub(super) fn parse(opts: &Value) -> Opts {
             _ => HPlace::Middle,
         },
         viz: hviz,
+        lyrics: hz.flag("lyrics"),
+        lyrics_h: hz.num("lyricsHeight"),
+        detach: hz.flag("detach"),
     };
     Opts {
         format: if o.str("format") == "cover" { Format::Cover } else { Format::Compact },
@@ -289,6 +297,9 @@ mod tests {
         let hv = h.obj("viz");
         assert_eq!((hv.str("place"), hv.str("style"), hv.num("height"), hv.num("opacity"), hv.num("bands"), hv.num("fps")), ("middle", "wave", 28.0, 85.0, 24.0, 30.0));
         assert!(hv.flag("on") && h.obj("buttons").flag("prev"));
+        // Lyrics: asked only once their button is turned on; the detach button is there.
+        assert!(!h.flag("lyrics") && h.flag("detach"));
+        assert_eq!(h.num("lyricsHeight"), 168.0);
     }
 
     #[test]
