@@ -14,6 +14,7 @@ pub mod media;
 pub mod secrets;
 pub mod settings;
 pub mod shell;
+pub mod sounds;
 pub mod sources;
 pub mod update;
 pub mod watch;

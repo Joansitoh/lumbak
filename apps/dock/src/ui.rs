@@ -16,8 +16,8 @@ slint::slint! {
     export { FolderUi, FolderApp } from "../ui/popups/folder.slint";
     export { OsdUi } from "../ui/popups/osd.slint";
     export { Panel, Bar } from "../ui/panel.slint";
-    export { SettingsUi, Nav, NavPage, NavGroup, NavLine, Search, SearchHit, KitFind, Cfg, Updates, General, Backup } from "../ui/settings/app.slint";
-    export { QuickUi, Quick, Kit, KitPop, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, SysRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData } from "../ui/quick/editor.slint";
+    export { SettingsUi, Nav, NavPage, NavGroup, NavLine, Search, SearchHit, KitFind, KitItem, Cfg, Updates, General, Backup, Notify } from "../ui/settings/app.slint";
+    export { QuickUi, Quick, Kit, KitPop, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData } from "../ui/quick/editor.slint";
 }
 
 use std::sync::Mutex;

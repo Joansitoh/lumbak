@@ -61,7 +61,7 @@ Ajustes de Tauri sigue funcionando.
 - [x] Editor rápido de widgets nativo (9 tipos) y el de Tauri borrado.
 - [x] Fase 1
 - [x] Fase 2
-- [ ] Fase 3
+- [ ] Fase 3: hechas General (con «Tus configuraciones») y Notificaciones.
 - [ ] Fase 4
 - [ ] Fase 5
 - [ ] Fase 6

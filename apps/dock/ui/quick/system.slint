@@ -5,19 +5,8 @@
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). The lists'
 // rows (labels, and why a metric can't show on this PC) come from Rust.
-import { Kit, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitMoveButtons } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
-
-// One row of a list with an order (MetricList.svelte): the switched-on ones first, in their order.
-export struct SysRow {
-    key: string,
-    label: string,
-    on: bool,
-    first: bool,
-    last: bool,
-    // Why it can't show on this PC ("" it can): the row is greyed out and says so.
-    why: string,
-}
 
 // A metric's own format: 0 the one above, else 1 + its index in `format`'s values.
 export struct SysStyle {
@@ -43,7 +32,7 @@ export struct SysLook {
 
 export struct SystemData {
     // The card (Settings.svelte).
-    show: [SysRow],
+    show: [KitOrderRow],
     format: int,
     labels: bool,
     spacing: int,
@@ -57,7 +46,7 @@ export struct SystemData {
     net-dir: int,
     look: SysLook,
     // The panel (PopSettings.svelte, `opts.hover`).
-    metrics: [SysRow],
+    metrics: [KitOrderRow],
     pop-style: int,
     pop-labels: bool,
     pop-history: float,
@@ -68,42 +57,21 @@ export struct SystemData {
     det-disk: int,
     det-net-up: bool,
     det-charging: bool,
-    footer: [SysRow],
+    footer: [KitOrderRow],
     pop-units: bool,
     pop-temp-unit: int,
     pop-net-unit: int,
     pop-look: SysLook,
 }
 
-// MetricList.svelte: a picker with an order. Each row switches its item on (to the end of the
-// list) or off; the arrows of an item that's on move it. `list` is the option's path.
-component SysList inherits VerticalLayout {
-    in property <[SysRow]> rows;
+// MetricList.svelte (the kit's KitOrder) on the option at path `list`.
+component SysList inherits KitOrder {
     in property <string> list;
-    for r in root.rows: KitRow {
-        label: r.label;
-        hint: r.why;
-        enabled: r.why == "";
-        HorizontalLayout {
-            spacing: 6px;
-            if r.on: KitMoveButtons {
-                first: r.first;
-                last: r.last;
-                up => {
-                    Quick.act(root.list, 2, 0, r.key);
-                }
-                down => {
-                    Quick.act(root.list, 3, 0, r.key);
-                }
-            }
-            KitSwitch {
-                checked: r.on;
-                enabled: r.why == "";
-                toggled(on) => {
-                    Quick.act(root.list, on ? 1 : 0, 0, r.key);
-                }
-            }
-        }
+    toggled(k, on) => {
+        Quick.act(root.list, on ? 1 : 0, 0, k);
+    }
+    moved(k, d) => {
+        Quick.act(root.list, d < 0 ? 2 : 3, 0, k);
     }
 }
 

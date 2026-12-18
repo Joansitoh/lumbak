@@ -153,7 +153,8 @@ export component KitGroup inherits VerticalLayout {
 export component KitCards inherits Rectangle {
     in property <int> count;
     in property <length> min: 130px;
-    in property <length> tall;
+    // A KitCard's height by default.
+    in property <length> tall: 6px + 58px + 8px + 17px + 8px + 16px + 8px;
     in property <length> gap: 10px;
     property <length> pad: 12px;
     out property <int> cols: max(1, floor((root.width - 2 * root.pad + root.gap) / (root.min + root.gap)));
@@ -173,6 +174,171 @@ export component KitCards inherits Rectangle {
         background: Kit.line;
     }
     @children
+}
+
+// Card.svelte: a picker card, in a KitCards (its `tall` is this card's height): a small wallpaper
+// to draw on (put the drawing inside: it's the wallpaper's child, clipped to it), the name (with a
+// check on the one picked) and tags under it. Picked: an accent ring. It lifts a pixel under the
+// pointer.
+export component KitCard inherits Rectangle {
+    in property <string> name;
+    in property <bool> on;
+    in property <[string]> tags;
+    in property <bool> enabled: true;
+    callback clicked();
+    property <bool> hot: ta.has-hover && root.enabled;
+    // Found by the search (by its name): lit, then fading.
+    property <bool> hit: KitFind.label != "" && KitFind.label == root.name;
+    property <float> lit: hit ? 1 : 0;
+    animate lit { duration: Kit.ms(root.hit ? 0ms : 800ms); easing: ease-out; }
+    changed hit => {
+        if self.hit {
+            KitFind.reveal(self.absolute-position.y, self.height);
+        }
+    }
+    opacity: root.enabled ? 1 : 0.55;
+    // The ring outside the border (box-shadow 0 0 0 1px).
+    if root.on: Rectangle {
+        x: -1px;
+        y: box.y - 1px;
+        width: parent.width + 2px;
+        height: parent.height + 2px;
+        border-radius: 13px;
+        border-width: 1px;
+        border-color: Kit.accent;
+    }
+    box := Rectangle {
+        y: root.hot ? -1px : 0px;
+        animate y { duration: Kit.ms(200ms); easing: ease-out; }
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: root.on ? Kit.accent : Kit.line;
+        background: root.lit > 0 ? Kit.accent.with-alpha(0.24 * root.lit) : root.hot ? #ffffff12 : #ffffff08;
+        animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
+        ta := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.clicked();
+            }
+        }
+        // A tiny wallpaper: two soft lights on blue.
+        Rectangle {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: 58px;
+            border-radius: 8px;
+            clip: true;
+            background: #2b3350;
+            // CSS's `circle at x y` (farthest corner): a square centred there, whose own farthest
+            // corner is as far.
+            Rectangle {
+                property <length> r: sqrt(pow(parent.width * 0.8 / 1px, 2) + pow(parent.height * 0.7 / 1px, 2)) * 1px / sqrt(2);
+                x: parent.width * 0.8 - self.r;
+                y: parent.height * 0.7 - self.r;
+                width: 2 * self.r;
+                height: 2 * self.r;
+                background: @radial-gradient(circle, #5c7cff 0%, #5c7cff00 50%);
+            }
+            Rectangle {
+                property <length> r: sqrt(pow(parent.width * 0.7 / 1px, 2) + pow(parent.height * 0.8 / 1px, 2)) * 1px / sqrt(2);
+                x: parent.width * 0.3 - self.r;
+                y: parent.height * 0.2 - self.r;
+                width: 2 * self.r;
+                height: 2 * self.r;
+                background: @radial-gradient(circle, #ff8a5c 0%, #ff8a5c00 55%);
+            }
+            @children
+        }
+        HorizontalLayout {
+            y: 6px + 58px + 8px;
+            height: 17px;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                vertical-alignment: center;
+                text: root.name;
+                font-size: Kit.control;
+                color: Kit.text;
+                overflow: elide;
+            }
+            if root.on: Path {
+                y: (parent.height - 14px) / 2;
+                width: 14px;
+                height: 14px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M5 12.5l4.5 4.5L19 7";
+                stroke: Kit.accent;
+                stroke-width: 2.4px * 14 / 24;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+            }
+        }
+        HorizontalLayout {
+            y: 6px + 58px + 8px + 17px + 8px;
+            height: 16px;
+            alignment: center;
+            spacing: 4px;
+            for t in root.tags: Rectangle {
+                width: tag.preferred-width + 14px;
+                border-radius: 8px;
+                background: #ffffff14;
+                tag := Text {
+                    text: t;
+                    font-size: 10.5px;
+                    color: Kit.text2;
+                }
+            }
+        }
+    }
+}
+
+// A small title over part of a group (cards, a list: the pages' `.sub`), upper case, with a rule
+// over it.
+export component KitSub inherits Rectangle {
+    in property <string> text;
+    property <bool> hit: KitFind.label != "" && KitFind.label == root.text;
+    property <float> lit: hit ? 1 : 0;
+    animate lit { duration: Kit.ms(root.hit ? 0ms : 800ms); easing: ease-out; }
+    changed hit => {
+        if self.hit {
+            KitFind.reveal(self.absolute-position.y, self.height);
+        }
+    }
+    height: 12px + label.preferred-height;
+    background: Kit.accent.with-alpha(0.24 * root.lit);
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Kit.line;
+    }
+    label := Text {
+        x: 16px;
+        y: 12px;
+        text: root.text.to-uppercase();
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.63px;
+        color: Kit.text2;
+    }
+}
+
+// Rows shown only while `shown` (an option that means something in one mode): they unfold and
+// fold away (Svelte's `transition:slide`).
+export component KitFold inherits Rectangle {
+    in property <bool> shown;
+    property <float> k: root.shown ? 1 : 0;
+    animate k { duration: Kit.ms(200ms); easing: ease-out; }
+    height: body.preferred-height * root.k;
+    clip: true;
+    visible: root.k > 0;
+    body := VerticalLayout {
+        y: 0;
+        width: parent.width;
+        height: self.preferred-height;
+        @children
+    }
 }
 
 // Group.svelte's `more`: a "More options" line at the bottom of a group that unfolds its rows
@@ -229,17 +395,19 @@ export component KitMore inherits Rectangle {
     }
 }
 
-export enum KitNoteAt { top, bottom, free }
+export enum KitNoteAt { top, bottom, free, under }
 
 // Note.svelte: a short paragraph of help; at the `top` of a group (a rule under it), its `bottom`
-// (a rule over it), or `free` outside any group. `warn`: amber, with ⚠ in front.
+// (a rule over it), `under` a grid of cards or a KitSub (no rule, close to it: the pages' `.lead`),
+// or `free` outside any group. `warn`: amber, with ⚠ in front.
 export component KitNote inherits Rectangle {
     in property <string> text;
     in property <bool> warn;
     in property <KitNoteAt> at: KitNoteAt.top;
     property <length> pad-x: at == KitNoteAt.free ? 4px : 16px;
     property <length> pad-y: at == KitNoteAt.free ? 0px : 12px;
-    height: body.preferred-height + 2 * pad-y;
+    property <length> pad-top: at == KitNoteAt.under ? 0px : pad-y;
+    height: body.preferred-height + pad-top + pad-y;
     if root.at == KitNoteAt.bottom: Rectangle {
         y: 0;
         height: 1px;
@@ -252,7 +420,7 @@ export component KitNote inherits Rectangle {
     }
     body := Text {
         x: root.pad-x;
-        y: root.pad-y;
+        y: root.pad-top;
         width: root.width - 2 * root.pad-x;
         height: self.preferred-height;
         text: (root.warn ? "⚠ " : "") + root.text;

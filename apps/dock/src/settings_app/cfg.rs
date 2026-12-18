@@ -6,7 +6,8 @@
 use crate::ui::{Cfg, SettingsUi};
 use lumbak_core::settings::{self, Settings};
 use serde_json::Value;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, Weak};
+use crate::popups::quick::kit;
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -51,8 +52,25 @@ impl Store {
         c.on_write_num(move |k, v, done| w.set(&k, serde_json::json!(v as f64), done));
         let w = st.clone();
         c.on_write_str(move |k, v| w.set(&k, Value::String(v.into()), true));
+        let r = st.clone();
+        c.on_read_order(move |k, all: ModelRc<SharedString>, labels: ModelRc<SharedString>| {
+            let list = r.strings(&k);
+            let list: Vec<&str> = list.iter().map(String::as_str).collect();
+            let all: Vec<SharedString> = all.iter().collect();
+            let all: Vec<&str> = all.iter().map(SharedString::as_str).collect();
+            let label = |x: &str| all.iter().position(|a| *a == x).and_then(|i| labels.row_data(i)).map(|l| l.to_string()).unwrap_or_default();
+            // Unknown ids in the setting (an older or newer lumbak's) aren't shown.
+            let list: Vec<&str> = list.into_iter().filter(|x| all.contains(x)).collect();
+            ModelRc::new(VecModel::from(kit::order_rows(&list, &all, &label, &|_| String::new())))
+        });
         let w = st.clone();
-        c.on_write_color(move |k, v| w.set(&k, Value::String(crate::popups::quick::kit::hex(v)), true));
+        c.on_write_order(move |k, item, op| {
+            if let Some(list) = kit::order_act(&w.strings(&k), &item, op) {
+                w.set(&k, serde_json::json!(list), true);
+            }
+        });
+        let w = st.clone();
+        c.on_write_color(move |k, v| w.set(&k, Value::String(kit::hex(v)), true));
         st
     }
 
@@ -60,6 +78,11 @@ impl Store {
     pub fn get(&self, path: &str) -> Option<Value> {
         let i = self.0.borrow();
         path.split('.').try_fold(&i.json, |v, k| v.get(k)).cloned()
+    }
+
+    /// A list of texts at `path` (none when it isn't one).
+    pub fn strings(&self, path: &str) -> Vec<String> {
+        self.get(path).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
     }
 
     /// The settings now (the draft included).

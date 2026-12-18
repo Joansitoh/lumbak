@@ -1,11 +1,11 @@
 //! The Rust half of the UI kit (ui/kit): what a window built on it needs from the host. Its look
-//! from the settings (`apply`), hex colours parsed for its colour picker, and the picker's
-//! eyedropper: the next click anywhere on the screen gives the colour under it.
+//! from the settings (`apply`), hex colours parsed for its colour picker, the picker's eyedropper
+//! (the next click anywhere on the screen gives the colour under it) and KitOrder's lists.
 //!
 //! The eyedropper is a low-level mouse hook on the UI thread (as bar/arrange.rs's): it swallows that
 //! click (down and up), so nothing under it is clicked and the window keeps the focus; a right
 //! click cancels it, as does Esc (the picker closes: `KitPop.close`). Nothing runs while it's off.
-use crate::ui::{Kit, KitPop};
+use crate::ui::{Kit, KitOrderRow, KitPop};
 use lumbak_core::settings::Settings;
 use slint::{Color, ComponentHandle, Global};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
@@ -15,6 +15,42 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
+
+/// KitOrder's rows (MetricList.svelte): the items of `list` in its order, then the others of
+/// `all`; `why` an item can't be on here ("" it can).
+pub fn order_rows(list: &[&str], all: &[&str], label: &dyn Fn(&str) -> String, why: &dyn Fn(&str) -> String) -> Vec<KitOrderRow> {
+    let last = list.len().checked_sub(1);
+    list.iter()
+        .copied()
+        .chain(all.iter().copied().filter(|k| !list.contains(k)))
+        .map(|k| {
+            let at = list.iter().position(|x| *x == k);
+            KitOrderRow { key: k.into(), label: label(k).into(), on: at.is_some(), first: at == Some(0), last: at.is_some() && at == last, why: why(k).into() }
+        })
+        .collect()
+}
+
+/// A KitOrder's change to `list`: item `k` 0 off, 1 on (to the end), 2 up, 3 down. None: no change.
+pub fn order_act(list: &[String], k: &str, op: i32) -> Option<Vec<String>> {
+    let mut list = list.to_vec();
+    match op {
+        0 => list.retain(|x| x != k),
+        1 => {
+            list.retain(|x| x != k);
+            list.push(k.to_owned());
+        }
+        2 | 3 => {
+            let at = list.iter().position(|x| x == k)?;
+            let to = if op == 2 { at.checked_sub(1)? } else { at + 1 };
+            if to >= list.len() {
+                return None;
+            }
+            list.swap(at, to);
+        }
+        _ => return None,
+    }
+    Some(list)
+}
 
 /// Give window `ui` the kit's look and wire its host callbacks: the accent and the text on it, the
 /// language, Windows' "Animation effects", hex parsing, the eyedropper.
@@ -167,6 +203,20 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn order_lists() {
+        let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let list = l(&["a", "b"]);
+        assert_eq!(order_act(&list, "c", 1), Some(l(&["a", "b", "c"])));
+        assert_eq!(order_act(&list, "a", 0), Some(l(&["b"])));
+        assert_eq!(order_act(&list, "b", 2), Some(l(&["b", "a"])));
+        assert_eq!(order_act(&list, "a", 2), None);
+        assert_eq!(order_act(&list, "b", 3), None);
+        let rows = order_rows(&["b", "a"], &["a", "b", "c"], &|k| k.to_uppercase(), &|_| String::new());
+        let keys: Vec<_> = rows.iter().map(|r| (r.key.to_string(), r.on, r.first, r.last)).collect();
+        assert_eq!(keys, [(String::from("b"), true, true, false), (String::from("a"), true, false, true), (String::from("c"), false, false, false)]);
+    }
 
     #[test]
     fn hex_round_trip() {

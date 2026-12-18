@@ -9,7 +9,7 @@
 //! dock's sampler alone).
 use super::{Port, sync};
 use super::kit::parse_hex;
-use crate::ui::{QuickUi, SysLook, SysRow, SysStyle, SystemData};
+use crate::ui::{QuickUi, SysLook, KitOrderRow, SysStyle, SystemData};
 use crate::widgets::Inbox;
 use crate::widgets::schema::Opts;
 use lumbak_core::sources::system::{Sensors, sensors};
@@ -87,10 +87,10 @@ struct State {
     asked: bool,
     inbox: Inbox<Sensors>,
     /// The lists' rows, updated in place (a switch slides, a row moves, without rebuilding them).
-    show: Rc<VecModel<SysRow>>,
+    show: Rc<VecModel<KitOrderRow>>,
     styles: Rc<VecModel<SysStyle>>,
-    metrics: Rc<VecModel<SysRow>>,
-    footer: Rc<VecModel<SysRow>>,
+    metrics: Rc<VecModel<KitOrderRow>>,
+    footer: Rc<VecModel<KitOrderRow>>,
 }
 
 fn state() -> Box<dyn Any> {
@@ -106,16 +106,8 @@ fn state() -> Box<dyn Any> {
 }
 
 /// MetricList.svelte's rows: the items of `list` in its order, then the others of `all`.
-fn rows(list: &[&str], all: &[&str], label: &dyn Fn(&str) -> &'static str, why: &dyn Fn(&str) -> &'static str) -> Vec<SysRow> {
-    let last = list.len().checked_sub(1);
-    list.iter()
-        .copied()
-        .chain(all.iter().copied().filter(|k| !list.contains(k)))
-        .map(|k| {
-            let at = list.iter().position(|x| *x == k);
-            SysRow { key: k.into(), label: label(k).into(), on: at.is_some(), first: at == Some(0), last: at.is_some() && at == last, why: why(k).into() }
-        })
-        .collect()
+fn rows(list: &[&str], all: &[&str], label: &dyn Fn(&str) -> &'static str, why: &dyn Fn(&str) -> &'static str) -> Vec<KitOrderRow> {
+    super::kit::order_rows(list, all, &|k| label(k).to_owned(), &|k| why(k).to_owned())
 }
 
 /// A colour option, or `def` (0xrrggbb) if it isn't one.
@@ -209,23 +201,7 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, _v: i32, text: &str, _st:
                 Some(k) => o.obj("hover").strings(k).into_iter().map(str::to_owned).collect::<Vec<_>>(),
                 None => o.strings(name).into_iter().map(str::to_owned).collect(),
             };
-            let mut list = now;
-            match i {
-                0 => list.retain(|x| x != text),
-                1 => {
-                    list.retain(|x| x != text);
-                    list.push(text.to_owned());
-                }
-                2 | 3 => {
-                    let at = list.iter().position(|x| x == text)?;
-                    let to = if i == 2 { at.checked_sub(1)? } else { at + 1 };
-                    if to >= list.len() {
-                        return None;
-                    }
-                    list.swap(at, to);
-                }
-                _ => return None,
-            }
+            let list = super::kit::order_act(&now, text, i)?;
             super::set_path(opts, name, json!(list));
             Some(true)
         }

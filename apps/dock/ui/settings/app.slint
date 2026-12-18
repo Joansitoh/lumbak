@@ -4,14 +4,15 @@
 // and its rows, or the search's results while something is typed. Every page is a component of
 // its own (ui/settings/<page>.slint) built on the UI kit (ui/kit), bound to the settings by key
 // (cfg.slint).
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind } from "../kit/kit.slint";
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind, KitItem } from "../kit/kit.slint";
 import { StartGlyph } from "../apps/start.slint";
 import { Cfg } from "cfg.slint";
 import { Updates, UpdateCard } from "updates.slint";
 import { General, GeneralPage } from "general.slint";
 import { Backup } from "backup.slint";
+import { Notify, NotifyPage } from "notify.slint";
 
-export { Kit, KitPop, KitFind, Cfg, Updates, General, Backup }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify }
 
 // A page: its id (`--settings <id>`, the dock's menus), the group it's in (-1: none), its name,
 // its line of explanation and its icon (Icon.svelte's, 24 x 24).
@@ -502,6 +503,9 @@ export component SettingsUi inherits Window {
                             color: Kit.text2;
                             wrap: word-wrap;
                         }
+                    }
+                    if Nav.current.id == "notify": PageIn {
+                        NotifyPage { }
                     }
                     if Nav.current.id == "general": PageIn {
                         GeneralPage { }

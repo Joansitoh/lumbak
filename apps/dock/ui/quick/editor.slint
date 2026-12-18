@@ -7,19 +7,19 @@
 //
 // It's a card on a transparent window: the margin around it is room for its shadow. It rises a
 // little and fades in like Windows' flyouts (`up`: from below), and fades out when it closes.
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitTabs, KitGroup, KitRow, KitNote, KitNoteAt, KitSelect, KitSegmented, KitButton, KitVariant } from "../kit/kit.slint";
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitTabs, KitGroup, KitRow, KitNote, KitNoteAt, KitSelect, KitSegmented, KitButton, KitVariant, KitOrderRow } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 import { ClockData, ClockZone, ClockWidget, ClockPanel } from "clock.slint";
 import { WeatherData, WeatherPlace, WeatherWidget, WeatherPanel } from "weather.slint";
 import { DisplayData, DisplayWidget, DisplayPanel } from "display.slint";
 import { DesktopWidget } from "desktop.slint";
 import { PeripheralsData, PeripheralsWidget, PeripheralsPanel } from "peripherals.slint";
-import { SystemData, SysRow, SysStyle, SysLook, SystemWidget, SystemPanel } from "system.slint";
+import { SystemData, SysStyle, SysLook, SystemWidget, SystemPanel } from "system.slint";
 import { MediaData, MediaViz, MediaWidget, MediaPanel } from "media.slint";
 import { AiData, AiRow, AiProv, AiLook, AiWidget, AiPanel } from "ai.slint";
 import { AgendaData, AgendaWidget, AgendaPanel } from "agenda.slint";
 
-export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, SysRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData }
+export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData }
 
 export component QuickUi inherits Window {
     background: transparent;

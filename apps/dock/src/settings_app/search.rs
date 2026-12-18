@@ -24,54 +24,79 @@ enum E {
 use E::*;
 
 /// Per page (its id), its rows as they appear on it.
-const INDEX: &[(&str, &[E])] = &[(
-    "general",
-    &[
-        Row("Language", "Idioma", "Automatic uses the Windows one", "Automático usa el de Windows"),
-        Row(
-            "Start with Windows",
-            "Iniciar con Windows",
-            "Starts as soon as you sign in, before the other startup apps",
-            "Arranca nada más iniciar sesión, antes que el resto de apps de inicio",
-        ),
-        Row(
-            "Updates",
-            "Actualizaciones",
-            "Preview builds bring every change as soon as it lands; stable ones are the tested releases",
-            "Las nightly traen cada cambio en cuanto sale; las estables son las probadas",
-        ),
-        Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
-        Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
-        Group("Your setups", "Tus configuraciones"),
-        Row(
-            "Save this setup",
-            "Guardar esta configuración",
-            "Everything: look, bar, Start, tray, widgets and pinned apps. API keys aren't included",
-            "Todo: aspecto, barra, Inicio, bandeja, widgets y apps ancladas. Las claves de API no se guardan",
-        ),
-        Row(
-            "Backup or share",
-            "Copia de seguridad o compartir",
-            "Export everything to a .lumbak file, or bring one in from someone else",
-            "Exporta todo a un archivo .lumbak, o carga el de otra persona",
-        ),
-        NoGroup,
-        Row(
-            "Restart lumbak",
-            "Reiniciar lumbak",
-            "Closes the bar and opens it again. Try this first when something gets stuck",
-            "Cierra la barra y la vuelve a abrir. Pruébalo primero si algo se queda colgado",
-        ),
-        Row(
-            "Reinstall lumbak",
-            "Reinstalar lumbak",
-            "Downloads this version again and installs it over the current one. Your settings are kept",
-            "Descarga de nuevo esta versión y la instala encima de la actual. Tus ajustes se conservan",
-        ),
-        Row("Reset settings", "Restablecer ajustes", "Back to factory defaults, widgets included", "Vuelve a los valores de fábrica, widgets incluidos"),
-        Row("Quit lumbak", "Salir de lumbak", "The Windows taskbar comes back", "Vuelve la barra de tareas de Windows"),
-    ],
-)];
+const INDEX: &[(&str, &[E])] = &[
+    (
+        "notify",
+        &[
+            Group("Panel", "Panel"),
+            Row("Windows", "Windows", "", ""),
+            Row("lumbak", "lumbak", "", ""),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Row("Side", "Lado", "", ""),
+            Row("Opening animation", "Animación al abrir", "", ""),
+            Row("Show calendar", "Mostrar calendario", "", ""),
+            Row(
+                "Quick actions",
+                "Acciones rápidas",
+                "The ones in Windows 10's notification panel. The first four always show; the rest when you click Expand.",
+                "Las del panel de notificaciones de Windows 10. Las cuatro primeras se ven siempre; el resto, al pulsar Expandir.",
+            ),
+            Group("Notification banners", "Banners de notificación"),
+            Row("Position", "Posición", "", ""),
+            Row("Test notification", "Notificación de prueba", "", ""),
+            Row("Notification sound", "Sonido de notificación", "While lumbak is running.", "Mientras lumbak está abierto."),
+        ],
+    ),
+    (
+        "general",
+        &[
+            Row("Language", "Idioma", "Automatic uses the Windows one", "Automático usa el de Windows"),
+            Row(
+                "Start with Windows",
+                "Iniciar con Windows",
+                "Starts as soon as you sign in, before the other startup apps",
+                "Arranca nada más iniciar sesión, antes que el resto de apps de inicio",
+            ),
+            Row(
+                "Updates",
+                "Actualizaciones",
+                "Preview builds bring every change as soon as it lands; stable ones are the tested releases",
+                "Las nightly traen cada cambio en cuanto sale; las estables son las probadas",
+            ),
+            Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
+            Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
+            Group("Your setups", "Tus configuraciones"),
+            Row(
+                "Save this setup",
+                "Guardar esta configuración",
+                "Everything: look, bar, Start, tray, widgets and pinned apps. API keys aren't included",
+                "Todo: aspecto, barra, Inicio, bandeja, widgets y apps ancladas. Las claves de API no se guardan",
+            ),
+            Row(
+                "Backup or share",
+                "Copia de seguridad o compartir",
+                "Export everything to a .lumbak file, or bring one in from someone else",
+                "Exporta todo a un archivo .lumbak, o carga el de otra persona",
+            ),
+            NoGroup,
+            Row(
+                "Restart lumbak",
+                "Reiniciar lumbak",
+                "Closes the bar and opens it again. Try this first when something gets stuck",
+                "Cierra la barra y la vuelve a abrir. Pruébalo primero si algo se queda colgado",
+            ),
+            Row(
+                "Reinstall lumbak",
+                "Reinstalar lumbak",
+                "Downloads this version again and installs it over the current one. Your settings are kept",
+                "Descarga de nuevo esta versión y la instala encima de la actual. Tus ajustes se conservan",
+            ),
+            Row("Reset settings", "Restablecer ajustes", "Back to factory defaults, widgets included", "Vuelve a los valores de fábrica, widgets incluidos"),
+            Row("Quit lumbak", "Salir de lumbak", "The Windows taskbar comes back", "Vuelve la barra de tareas de Windows"),
+        ],
+    ),
+];
 
 /// Lower case without accents, so "medio" finds "Multimedia" and "tiempo" "Tiempo" (Search.svelte
 /// `fold`, for the languages Settings speaks).

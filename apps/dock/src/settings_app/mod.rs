@@ -8,6 +8,7 @@
 mod backup;
 mod cfg;
 mod general;
+mod notify;
 mod search;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
@@ -56,6 +57,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let finder = search::Finder::new(&ui, move |i| me.go(i));
     let general = general::GeneralPage::new(&ui, &store);
     let setups = backup::BackupGroup::new(&ui, &store);
+    let notify = notify::NotifyPage::new(&ui, &store);
     ui.show().unwrap();
     nav.open(&go);
     let frame = Framed::new(win, "lumbak", (1040.0, 760.0), (640.0, 420.0));
@@ -92,6 +94,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 kit::apply(&ui, &store.current());
                 general.changed(&s);
                 finder.changed();
+                notify.refresh();
             }
         });
         for text in platform::take_sent() {
@@ -102,6 +105,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
         }
         general.frame();
         setups.frame();
+        notify.frame();
         store.flush(false);
         slint::platform::update_timers_and_animations();
         frame.render();
