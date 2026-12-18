@@ -823,7 +823,23 @@ static CURRENT: RwLock<Option<Arc<Settings>>> = RwLock::new(None);
 
 /// settings.json as it is on disk now (no cache; see `get`).
 pub fn load() -> Settings {
-    parse(fs::read_to_string(path()).ok().as_deref())
+    parse(read_whole(&path()).ok().flatten().as_deref())
+}
+
+/// One of our JSON files, whole. Ok(None): there's none (a first run). A read that fails (an
+/// antivirus scanning it, a writer's rename under way) or finds half a file is tried again for a
+/// moment, then Err: never taken for "none", which means the defaults (Windows' Start instead of
+/// lumbak's, until the next change) and that the next save writes them over the user's.
+fn read_whole(p: &std::path::Path) -> Result<Option<String>, ()> {
+    for i in 0..10 {
+        match fs::read_to_string(p) {
+            Ok(t) if serde_json::from_str::<Value>(&t).is_ok_and(|v| v.is_object()) => return Ok(Some(t)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            _ if i < 9 => thread::sleep(Duration::from_millis(50)),
+            _ => {}
+        }
+    }
+    Err(())
 }
 
 /// The current settings (read from disk on the first call). Cheap: clone of an Arc.
@@ -842,7 +858,7 @@ pub fn watch() {
     ONCE.call_once(|| {
         thread::spawn(|| unsafe {
             _ = fs::create_dir_all(dir());
-            let mut last = fs::read(path()).ok();
+            let mut last = read_whole(&path()).ok().flatten();
             get();
             let flags = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
             let Ok(h) = FindFirstChangeNotificationW(&HSTRING::from(dir().as_os_str()), false, flags) else { return };
@@ -853,11 +869,12 @@ pub fn watch() {
                     return;
                 }
                 // Also wakes for state.json and temp files: only settings.json's bytes matter.
-                let now = fs::read(path()).ok();
+                // Unreadable for now: keep what we have (the next change reads it again).
+                let Ok(now) = read_whole(&path()) else { continue };
                 if now == last {
                     continue;
                 }
-                let s = Arc::new(parse(now.as_deref().and_then(|b| std::str::from_utf8(b).ok())));
+                let s = Arc::new(parse(now.as_deref()));
                 last = now;
                 if *s != *get() {
                     *CURRENT.write().unwrap() = Some(s.clone());
@@ -938,7 +955,7 @@ impl Default for DockState {
 }
 
 pub fn load_state() -> DockState {
-    let s: DockState = fs::read_to_string(dir().join("state.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let s: DockState = read_whole(&dir().join("state.json")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     s.canonical()
 }
 

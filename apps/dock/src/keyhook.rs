@@ -1,6 +1,6 @@
 //! The Windows key alone opens lumbak's Start menu (any `startMenu` but "windows"). A low-level
-//! keyboard hook on the UI thread (its loop pumps messages, which LL hooks need) watches the two
-//! Win keys: a press and release with no other key in between is ours. Windows' Start is kept shut
+//! keyboard hook on a thread of its own (`sync`: its loop pumps messages, which LL hooks need)
+//! watches the two Win keys: a press and release with no other key in between is ours. Windows' Start is kept shut
 //! the usual way: the real Win-up is swallowed and re-sent after a dummy key (VK 0xE8, unassigned),
 //! so the shell sees "Win + something" and does nothing. Win+<key> combos pass untouched.
 //! Injected input is ignored: our own dummy/Win-up, and `apps::start_menu()`'s synthetic Win press
@@ -23,13 +23,20 @@
 // Safety / AV note: installed only while a lumbak Start style is selected, the charms bar is on,
 // lumbak takes the volume keys or the pointer is on a player, removed otherwise. It reads vkCode and flags, keeps a few booleans
 // and counters, stores and logs no keys.
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LWIN, VK_RWIN};
-use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, KillTimer, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_QUIT, WM_TIMER,
+};
 
-static HOOK: AtomicIsize = AtomicIsize::new(0);
+/// The hook's thread (`sync`), 0 while there's none.
+static THREAD: AtomicU32 = AtomicU32::new(0);
+/// How often that thread installs a fresh hook.
+const REHOOK_MS: u32 = 30_000;
 /// A Win key is down (pressed while hooked).
 static WIN: AtomicBool = AtomicBool::new(false);
 /// Another key went down while it was.
@@ -198,18 +205,48 @@ pub fn take_space() -> bool {
 }
 
 /// Install the hook while some feature needs it, remove it otherwise.
+///
+/// It lives on a thread of its own that does nothing else. Windows waits for a low-level hook only
+/// LowLevelHooksTimeout (1 s at most) before passing the key on, and since Windows 7 it removes a
+/// hook that missed it without a word: on the UI thread one slow frame was enough for that Win to
+/// open Windows' Start, and every Win after it too, until lumbak restarted.
 fn sync() {
     if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) {
-        if HOOK.load(Ordering::Relaxed) == 0 {
-            let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
-            if let Ok(h) = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0) } {
-                HOOK.store(h.0 as isize, Ordering::Relaxed);
+        if THREAD.load(Ordering::Relaxed) == 0 {
+            let (tx, rx) = std::sync::mpsc::channel::<u32>();
+            let spawned = std::thread::Builder::new().name("keys".into()).spawn(move || unsafe {
+                let mut m = MSG::default();
+                _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE); // its queue, for PostThreadMessage
+                let inst = GetModuleHandleW(None).unwrap_or_default();
+                let hook = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0).ok();
+                let mut h = hook();
+                _ = tx.send(GetCurrentThreadId());
+                // Should Windows drop it all the same (a stall longer than its timeout, a machine at
+                // its limit), a fresh one now and then. The new one goes in before the old one
+                // goes, and neither runs in between (hooks are called from this loop): no gap.
+                let timer = SetTimer(None, 0, REHOOK_MS, None);
+                while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+                    if m.message == WM_TIMER {
+                        if let Some(new) = hook() {
+                            if let Some(old) = h.replace(new) {
+                                _ = UnhookWindowsHookEx(old);
+                            }
+                        }
+                    }
+                }
+                _ = KillTimer(None, timer);
+                if let Some(old) = h {
+                    _ = UnhookWindowsHookEx(old);
+                }
+            });
+            if spawned.is_ok() {
+                THREAD.store(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap_or(0), Ordering::Relaxed);
             }
         }
     } else {
-        let h = HOOK.swap(0, Ordering::Relaxed);
-        if h != 0 {
-            unsafe { _ = UnhookWindowsHookEx(HHOOK(h as _)) };
+        let t = THREAD.swap(0, Ordering::Relaxed);
+        if t != 0 {
+            unsafe { _ = PostThreadMessageW(t, WM_QUIT, WPARAM(0), LPARAM(0)) };
         }
         WIN.store(false, Ordering::Relaxed);
         C_HELD.store(false, Ordering::Relaxed);
