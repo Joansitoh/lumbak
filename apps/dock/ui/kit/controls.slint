@@ -336,8 +336,15 @@ export component KitSlider inherits Rectangle {
 export component KitTextField inherits Rectangle {
     in property <string> value;
     in property <string> placeholder;
+    // A search field (`type="search"`): a × to empty it while it has text.
+    in property <bool> clearable;
     callback edited(string);
     callback accepted(string);
+    // Its text, whatever has the focus (a search emptied once a result is picked).
+    public function set-text(t: string) {
+        input.text = t;
+    }
+    property <bool> clear: root.clearable && input.text != "";
     min-width: 80px;
     preferred-width: 220px;
     height: 30px;
@@ -372,7 +379,7 @@ export component KitTextField inherits Rectangle {
         }
         input := TextInput {
             x: 10px;
-            width: parent.width - 20px;
+            width: parent.width - 20px - (root.clearable ? 18px : 0px);
             height: parent.height;
             vertical-alignment: center;
             font-size: Kit.control;
@@ -384,6 +391,33 @@ export component KitTextField inherits Rectangle {
             }
             accepted => {
                 root.accepted(self.text);
+            }
+        }
+        if root.clear: x-ta := TouchArea {
+            x: parent.width - 26px;
+            y: (parent.height - 20px) / 2;
+            width: 20px;
+            height: 20px;
+            clicked => {
+                input.text = "";
+                root.edited("");
+                input.focus();
+            }
+            Rectangle {
+                border-radius: 4px;
+                background: x-ta.has-hover ? Kit.fill-hover : transparent;
+            }
+            Path {
+                x: 5px;
+                y: 5px;
+                width: 10px;
+                height: 10px;
+                viewbox-width: 10;
+                viewbox-height: 10;
+                commands: "M1 1L9 9M9 1L1 9";
+                stroke: x-ta.has-hover ? Kit.text : Kit.text2;
+                stroke-width: 1.4px;
+                stroke-line-cap: round;
             }
         }
     }

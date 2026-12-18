@@ -20,6 +20,11 @@ use windows::core::PCWSTR;
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/weather/options.json")));
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 const REFRESH: Duration = Duration::from_secs(600);
 const RETRY: Duration = Duration::from_secs(60);
 /// ureq has no overall timeout: a request that hangs is abandoned after this (its late result is dropped).

@@ -16,7 +16,7 @@ slint::slint! {
     export { FolderUi, FolderApp } from "../ui/popups/folder.slint";
     export { OsdUi } from "../ui/popups/osd.slint";
     export { Panel, Bar } from "../ui/panel.slint";
-    export { QuickUi, Quick, Kit, KitPop, ClockData, ClockZone } from "../ui/quick/editor.slint";
+    export { QuickUi, Quick, Kit, KitPop, ClockData, ClockZone, WeatherData, WeatherPlace } from "../ui/quick/editor.slint";
 }
 
 use std::sync::Mutex;

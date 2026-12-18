@@ -71,7 +71,7 @@ mod stack;
 mod sound;
 mod system;
 pub mod util;
-mod weather;
+pub(crate) mod weather;
 mod agenda;
 mod battery;
 /// Public for the tray, whose network tooltip words the signal as the panel does.

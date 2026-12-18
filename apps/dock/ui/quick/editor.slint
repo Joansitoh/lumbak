@@ -10,8 +10,9 @@
 import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitTabs, KitGroup, KitRow, KitNote, KitNoteAt, KitSelect, KitSegmented, KitButton, KitVariant } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 import { ClockData, ClockZone, ClockWidget, ClockPanel } from "clock.slint";
+import { WeatherData, WeatherPlace, WeatherWidget, WeatherPanel } from "weather.slint";
 
-export { Kit, KitPop, Quick, ClockData, ClockZone }
+export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace }
 
 export component QuickUi inherits Window {
     background: transparent;
@@ -51,6 +52,9 @@ export component QuickUi inherits Window {
     in property <ClockData> clock;
     in property <[string]> zones;
     in property <[string]> tz2-zones;
+    // The weather's pages (ui/quick/weather.slint): its options, its city search's results.
+    in property <WeatherData> weather;
+    in property <[WeatherPlace]> places;
 
     // The scroll back to the top (Rust: another widget, the same window).
     public function to-top() {
@@ -184,6 +188,10 @@ export component QuickUi inherits Window {
                                 d: root.clock;
                                 tz2-zones: root.tz2-zones;
                             }
+                            if root.kind == "weather": WeatherWidget {
+                                d: root.weather;
+                                places: root.places;
+                            }
                         }
                     }
 
@@ -224,6 +232,9 @@ export component QuickUi inherits Window {
                             if root.pop != 2 && root.kind == "clock": ClockPanel {
                                 d: root.clock;
                                 zones: root.zones;
+                            }
+                            if root.pop != 2 && root.kind == "weather": WeatherPanel {
+                                d: root.weather;
                             }
                             if root.pop != 2 && !root.pop-opts: HorizontalLayout {
                                 padding-top: 14px;

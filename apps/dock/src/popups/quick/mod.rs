@@ -20,6 +20,7 @@
 //! margin wider than the card for its shadow.
 mod clock;
 pub mod kit;
+mod weather;
 
 use crate::platform::{self, Layered, Msg};
 use crate::popups::menu::{At, Edit};
@@ -49,6 +50,9 @@ pub(super) struct Port {
     pub kind: &'static str,
     /// Its options.json (widgets/<type>.rs).
     pub schema: fn() -> &'static Schema,
+    /// Old saves brought up to date, as its index.ts `migrate` does when Settings loads them
+    /// ([`as_is`]: nothing to do). It must give the same result applied twice.
+    pub migrate: fn(&mut Value),
     /// What it keeps while the editor is open (handed to `fill` and `act`).
     pub state: fn() -> Box<dyn Any>,
     /// Its pages from its options (normalized), the raw ones (keys outside the schema, such as
@@ -57,13 +61,29 @@ pub(super) struct Port {
     /// Its own `Quick.act(name, index, value, text)` on its raw options: Some(now) if they changed
     /// (now: write at once; else with the next write, as a text being typed).
     pub act: fn(&mut Value, &Opts, &str, i32, i32, &str, &mut dyn Any) -> Option<bool>,
-    /// Every part of its panel is off: the Panel tab says it won't show.
+    /// Its own work in the background (a search), each frame: (show it again: something came,
+    /// when it wants the next frame). [`idle`]: none.
+    pub tick: fn(&mut dyn Any, Instant) -> (bool, Option<Instant>),
+    /// Every part of its panel is off: the Panel tab says it won't show ([`never`]: no such state).
     pub pop_empty: fn(&Opts) -> bool,
     /// It has panel options of its own (else the Panel tab says it has none).
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT];
+
+/// A [`Port`]'s `migrate` with nothing to bring up to date.
+pub(super) fn as_is(_: &mut Value) {}
+
+/// A [`Port`]'s `tick` with nothing in the background.
+pub(super) fn idle(_: &mut dyn Any, _: Instant) -> (bool, Option<Instant>) {
+    (false, None)
+}
+
+/// A [`Port`]'s `pop_empty` for a panel that always shows something.
+pub(super) fn never(_: &Opts) -> bool {
+    false
+}
 
 fn port(kind: &str) -> Option<&'static Port> {
     PORTS.iter().find(|p| p.kind == kind)
@@ -122,6 +142,8 @@ struct Open {
     draft: Option<Value>,
     due: Option<Instant>,
     wrote: Option<Instant>,
+    /// When its port's background work wants the next frame.
+    wake: Option<Instant>,
     /// What "Group with"'s items do.
     cards: Vec<Card>,
 }
@@ -173,6 +195,7 @@ impl QuickEditor {
             draft: None,
             due: None,
             wrote: None,
+            wake: None,
             cards: Vec::new(),
         };
         o.fill(s);
@@ -252,6 +275,11 @@ impl QuickEditor {
             }
         }
         let o = self.open.as_mut()?;
+        let (refill, wake) = (o.port.tick)(o.state.as_mut(), Instant::now());
+        o.wake = wake;
+        if refill {
+            o.fill(&cfg::get());
+        }
         if let Some(pick) = kit::take_pick() {
             let p = o.ui.global::<KitPop>();
             p.set_dropping(false);
@@ -277,9 +305,10 @@ impl QuickEditor {
         self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 
-    /// When a pending write is due.
+    /// When a pending write is due, or its port's background work wants a frame.
     pub fn next_wake(&self) -> Option<Instant> {
-        self.open.as_ref().and_then(|o| o.due)
+        let o = self.open.as_ref()?;
+        [o.due, o.wake].into_iter().flatten().min()
     }
 }
 
@@ -330,9 +359,11 @@ impl Open {
         (self.port.schema)()
     }
 
-    /// Its options now: the draft, else the settings'.
+    /// Its options now (brought up to date): the draft, else the settings'.
     fn opts(&self) -> Value {
-        self.draft.clone().unwrap_or_else(|| cfg::get().widgets.iter().find(|w| w.id == self.id).map(|w| w.opts.clone()).unwrap_or_default())
+        let mut v = self.draft.clone().unwrap_or_else(|| cfg::get().widgets.iter().find(|w| w.id == self.id).map(|w| w.opts.clone()).unwrap_or_default());
+        (self.port.migrate)(&mut v);
+        v
     }
 
     fn apply(&mut self, a: Act) {
@@ -351,8 +382,12 @@ impl Open {
             Act::Own(n, i, v, t) => {
                 let mut d = self.opts();
                 let read = schema.read(&d);
-                if let Some(now) = (self.port.act)(&mut d, &read, &n, i, v, &t, self.state.as_mut()) {
-                    self.set_draft(d, now);
+                match (self.port.act)(&mut d, &read, &n, i, v, &t, self.state.as_mut()) {
+                    Some(now) => self.set_draft(d, now),
+                    // Its own state changed (a search typed): shown again.
+                    None => {
+                        self.fill(&cfg::get());
+                    }
                 }
             }
             Act::Place(i) => {
@@ -440,7 +475,8 @@ impl Open {
         let Some(w) = s.widgets.iter().find(|w| w.id == self.id) else { return false };
         let es = crate::lang::is_es(&s.lang);
         let schema = self.schema();
-        let raw = self.draft.clone().unwrap_or_else(|| w.opts.clone());
+        let mut raw = self.draft.clone().unwrap_or_else(|| w.opts.clone());
+        (self.port.migrate)(&mut raw);
         let o = schema.read(&raw);
         let ui = &self.ui;
         let def = widget_type(&w.kind);
@@ -466,7 +502,7 @@ impl Open {
         {
             x.opts = d.clone();
         }
-        ui.set_changed(!same(&self.before, &now, &self.id, schema));
+        ui.set_changed(!same(&self.before, &now, &self.id, schema, self.port.migrate));
         true
     }
 }
@@ -507,12 +543,15 @@ fn cards(s: &Settings, w: &WidgetInstance, es: bool) -> (Vec<SharedString>, Vec<
 }
 
 /// Whether two widget lists are the same to the user: widget `id`'s options compared by what they
-/// mean (an option set back to its default isn't a change), the others as they are.
-fn same(a: &[WidgetInstance], b: &[WidgetInstance], id: &str, schema: &Schema) -> bool {
+/// mean (brought up to date by `migrate`; an option set back to its default isn't a change), the
+/// others as they are.
+fn same(a: &[WidgetInstance], b: &[WidgetInstance], id: &str, schema: &Schema, migrate: fn(&mut Value)) -> bool {
     let has_pop = schema.fit("pop", &Value::Bool(true)).is_some();
     let meaning = |w: &WidgetInstance| {
-        let flag = |k: &str| w.opts.get(k).and_then(Value::as_bool);
-        (schema.read(&w.opts).to_value(), flag("popClick") == Some(true), if has_pop { None } else { Some(flag("pop") != Some(false)) })
+        let mut v = w.opts.clone();
+        migrate(&mut v);
+        let flag = |k: &str| v.get(k).and_then(Value::as_bool);
+        (schema.read(&v).to_value(), flag("popClick") == Some(true), if has_pop { None } else { Some(flag("pop") != Some(false)) })
     };
     a.len() == b.len()
         && a.iter().zip(b).all(|(x, y)| {
@@ -590,17 +629,17 @@ mod tests {
         let before = vec![w("c", "clock", Place::Bubble, None), w("t", "weather", Place::Dock, None)];
         let mut now = before.clone();
         now[0].opts = json!({ "seconds": false, "hover": { "calendar": true } }); // the defaults
-        assert!(same(&before, &now, "c", schema));
+        assert!(same(&before, &now, "c", schema, as_is));
         now[0].opts = json!({ "seconds": true });
-        assert!(!same(&before, &now, "c", schema));
+        assert!(!same(&before, &now, "c", schema, as_is));
         now[0].opts = json!({ "popClick": true });
-        assert!(!same(&before, &now, "c", schema));
+        assert!(!same(&before, &now, "c", schema, as_is));
         let mut moved = before.clone();
         moved[0].place = Place::Tray;
-        assert!(!same(&before, &moved, "c", schema));
+        assert!(!same(&before, &moved, "c", schema, as_is));
         let mut other = before.clone();
         other[1].opts = json!({ "x": 1 });
-        assert!(!same(&before, &other, "c", schema));
+        assert!(!same(&before, &other, "c", schema, as_is));
     }
 
     #[test]

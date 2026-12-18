@@ -10,7 +10,7 @@ use std::any::Any;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::clock::schema, state, fill, act, pop_empty, pop_opts: true };
+pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::clock::schema, migrate: super::as_is, state, fill, act, tick: super::idle, pop_empty, pop_opts: true };
 
 /// The zones the pickers offer (Settings' clock/zones.ts `ZONES`, read from it).
 static ZONES: LazyLock<Vec<&'static str>> = LazyLock::new(|| zones(include_str!("../../../../settings/src/lib/widgets/clock/zones.ts")));
