@@ -317,6 +317,11 @@ pub struct Dock {
     row_cx: f32,
     /// The pointer has been fully inside: the ramp stays at 1 until it leaves.
     reached: bool,
+    /// How far the main bubble is grown left / right for the magnifier now: up to the row's
+    /// reach (`magnify::reach`, cached with the centres it was measured for) while the pointer is
+    /// over it, eased like the icons, so it doesn't resize while the pointer moves along them.
+    grow: (f32, f32),
+    reach: (Vec<f32>, f32, (f32, f32)),
     // Glass: the window in virtual-screen px, what was last baked, newest bake.
     win_rect: RECT,
     glass: Glass,
@@ -458,6 +463,8 @@ impl Dock {
             before_dx: 0.0,
             row_cx: 0.0,
             reached: false,
+            grow: (0.0, 0.0),
+            reach: (Vec::new(), 0.0, (0.0, 0.0)),
             win_rect: RECT::default(),
             glass: s.glass.clone(),
             baked: None,
@@ -1108,7 +1115,18 @@ impl Dock {
         let n = self.centers.len();
         // No magnifier while arranging: nothing moves under a drag.
         let max = if self.arr.is_some() { 1.0 } else { 1.0 + (self.max_scale - 1.0) * amp };
-        let moving = self.mag.step(&self.centers[s..], x, self.tile, max, dt) | self.smag.step(&self.centers[..s], x, self.tile, 1.0, dt) | self.ts.step(dt);
+        let mut moving = self.mag.step(&self.centers[s..], x, self.tile, max, dt) | self.smag.step(&self.centers[..s], x, self.tile, 1.0, dt) | self.ts.step(dt);
+        // The bubble's room for the magnified row: all of it once the pointer is over the row
+        // (as much as the approach ramp has built), none once it's gone; eased as the icons are.
+        if self.reach.0 != self.centers[s..] || self.reach.1 != self.tile {
+            self.reach = (self.centers[s..].to_vec(), self.tile, crate::bar::magnify::reach(&self.centers[s..], self.tile));
+        }
+        let room_to = if x.is_some() && self.scroll_max == 0.0 { ((max - 1.0) * self.reach.2.0, (max - 1.0) * self.reach.2.1) } else { (0.0, 0.0) };
+        let ease = 1.0 - 0.6f32.powf(dt * 60.0);
+        let toward = |g: f32, t: f32| if (t - g).abs() < 0.05 { t } else { g + (t - g) * ease };
+        let grow = (toward(self.grow.0, room_to.0), toward(self.grow.1, room_to.1));
+        moving |= grow != room_to;
+        self.grow = grow;
         let m = self.placed[self.main];
         let k = self.mon.scale;
         // The bubble widens to hold every tile of its row, magnified or just pushed aside by
@@ -1141,6 +1159,13 @@ impl Dock {
             gl = gl.max(m.x + self.pad + 5.0 - x);
             gr = gr.max(x + size + self.pad + 5.0 - (m.x + m.w));
             last_dx = x + size - (self.row_cx + self.centers[i] + self.icon / 2.0);
+        }
+        // At least the room the magnified row may need anywhere along it (measured from the end
+        // tiles at rest), so moving along the icons doesn't resize the bubble.
+        if n > s && self.scroll_max == 0.0 {
+            let (first, last) = (self.row_cx + self.centers[s] - self.icon / 2.0, self.row_cx + self.centers[n - 1] + self.icon / 2.0);
+            gl = gl.max(m.x + self.pad + 5.0 - first + self.grow.0);
+            gr = gr.max(last + self.pad + 5.0 - (m.x + m.w) + self.grow.1);
         }
         // What follows the tiles in the main row (dock widgets, the in-row tray) moves with the
         // last tile when the magnifier pushes it right, instead of being covered by it.

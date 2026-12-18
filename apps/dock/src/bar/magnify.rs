@@ -15,6 +15,37 @@ pub fn ramp(p: (f32, f32), bar: (f32, f32, f32, f32), edge_gap: f32, tile: f32) 
     c((p.1 - (t - edge_gap)) / v).min(c((b + edge_gap - p.1) / v)).min(c((p.0 - (l - SIDE_ZONE)) / h)).min(c((r + SIDE_ZONE - p.0) / h))
 }
 
+/// How far a tile `d` px from the pointer grows, 0..1 of the full magnification (cosine falloff
+/// over 2.6 tiles).
+fn falloff(d: f32, tile: f32) -> f32 {
+    ((std::f32::consts::PI * (d.abs() / (tile * 2.6)).min(1.0)).cos() + 1.0) / 2.0
+}
+
+/// How far the row reaches past its rest ends (left, right), at most, wherever the pointer is
+/// along it, per unit of magnification (`max_scale` - 1; the growth is proportional to it): the
+/// bubble takes that room as soon as the pointer is over it, so it doesn't resize while the
+/// pointer moves along the icons. `centers`: rest centres; `tile`: icon + 10.
+pub fn reach(centers: &[f32], tile: f32) -> (f32, f32) {
+    let (Some(&lo), Some(&hi)) = (centers.first(), centers.last()) else { return (0.0, 0.0) };
+    // The pointer every 1/32 of a tile, a tile and a half past either end (the approach zone).
+    let (lo, hi) = (lo - tile * 1.5, hi + tile * 1.5);
+    let steps = ((hi - lo) / (tile / 32.0)).ceil().max(1.0) as usize;
+    let mut best = (0f32, 0f32);
+    for k in 0..=steps {
+        let x = lo + (hi - lo) * k as f32 / steps as f32;
+        // As `step` lays them out: the first tile moves left by what grows before the pointer,
+        // the last one right by the rest.
+        let (mut before, mut total) = (0f32, 0f32);
+        for &c in centers {
+            let g = tile * falloff(x - c, tile);
+            total += g;
+            before += g * ((x - (c - tile / 2.0)) / tile).clamp(0.0, 1.0);
+        }
+        best = (best.0.max(before), best.1.max(total - before));
+    }
+    best
+}
+
 /// Tile pitch the falloff is measured in (logical px): `tile` = icon + 10.
 pub struct Magnifier {
     pub scales: Vec<f32>,
@@ -44,11 +75,10 @@ impl Magnifier {
             self.scales = vec![1.0; n];
             self.offsets = vec![0.0; n];
         }
-        let range = tile * 2.6;
         let k = 1.0 - 0.6f32.powf(dt * 60.0); // EASE 0.4 per 60 Hz frame, frame-rate independent
         let mut moving = false;
         for (s, c) in self.scales.iter_mut().zip(centers) {
-            let t = x.map_or(1.0, |x| 1.0 + (max_scale - 1.0) * ((std::f32::consts::PI * ((x - c).abs() / range).min(1.0)).cos() + 1.0) / 2.0);
+            let t = x.map_or(1.0, |x| 1.0 + (max_scale - 1.0) * falloff(x - c, tile));
             *s += (t - *s) * k;
             if (t - *s).abs() < 0.002 {
                 *s = t
@@ -80,6 +110,24 @@ impl Magnifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_bubble_holds_the_row_wherever_the_pointer_is() {
+        let centers: Vec<f32> = (0..7).map(|i| (i as f32 - 3.0) * 54.0).collect();
+        let r = reach(&centers, 50.0);
+        assert!((r.0 - r.1).abs() < 1e-3 && r.0 > 0.0, "a symmetric row reaches as far both ways: {r:?}");
+        // Wherever the pointer settles, the magnified row stays inside rest ± reach.
+        for x in [-200.0, -81.0, -3.0, 0.0, 40.0, 150.0, 190.0] {
+            let mut m = Magnifier::new();
+            for _ in 0..300 {
+                m.step(&centers, Some(x), 50.0, 1.6, 1.0 / 60.0);
+            }
+            let left = centers[0] + m.offsets[0] - 25.0 * m.scales[0];
+            let right = centers[6] + m.offsets[6] + 25.0 * m.scales[6];
+            assert!(left >= centers[0] - 25.0 - r.0 * 0.6 - 0.5 && right <= centers[6] + 25.0 + r.1 * 0.6 + 0.5, "{x}: {left} {right} {r:?}");
+        }
+        assert_eq!(reach(&[], 50.0), (0.0, 0.0));
+    }
+
     #[test]
     fn grows_under_pointer_and_settles() {
         let centers = [-54.0, 0.0, 54.0];
