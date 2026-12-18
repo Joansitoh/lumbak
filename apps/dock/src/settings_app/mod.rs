@@ -6,10 +6,13 @@
 //! Its loop is the bar's in small: the window's messages, the threads' answers, the settings
 //! changing on disk (the bar's menu writes them too), then a frame; asleep while nothing moves.
 mod backup;
+mod catalog;
 mod cfg;
 mod debloat;
 mod dock;
+mod folders;
 mod general;
+mod icons;
 mod look;
 mod news;
 mod notify;
@@ -71,6 +74,9 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let tray = tray::TrayPage::new(&ui, &store);
     let start = start::StartPage::new(&ui, &store);
     let dock = dock::DockPage::new(&ui, &store);
+    let catalog = catalog::Catalog::new();
+    let icons = icons::IconsPage::new(&ui, &store, &catalog);
+    let folders = folders::FoldersPage::new(&ui, &store, &catalog);
     look::bind(&ui, &store);
     debloat::bind(&ui);
     let themes = themes::ThemesPage::new(&ui, &store, &preview);
@@ -93,11 +99,16 @@ pub fn run(page: Option<String>, item: Option<String>) {
         }
         nav.open(text);
         let mut parts = text.split('\t');
-        if parts.next() == Some("tray")
-            && let Some(item) = parts.next().filter(|i| !i.is_empty())
-            && let Some(label) = tray.focus(item)
-        {
-            finder.light(label, String::new(), String::new());
+        match (parts.next(), parts.next().filter(|i| !i.is_empty())) {
+            (Some("tray"), Some(item)) => {
+                if let Some(label) = tray.focus(item) {
+                    finder.light(label, String::new(), String::new());
+                }
+            }
+            // An app's look and a folder open in their editors (the bar's menus).
+            (Some("icons"), Some(app)) => icons.focus(app),
+            (Some("folders"), Some(id)) => folders.focus(id),
+            _ => {}
         }
     };
     ui.show().unwrap();
@@ -143,6 +154,8 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 notify.refresh();
                 start.refresh();
                 dock.refresh();
+                icons.refresh();
+                folders.refresh();
                 themes.refresh();
                 setups.refresh();
             }
@@ -158,13 +171,20 @@ pub fn run(page: Option<String>, item: Option<String>) {
         notify.frame();
         tray.frame();
         start.frame();
+        // The app lists and icons read on threads: the pages that show them follow.
+        if catalog.frame() {
+            icons.refresh();
+            folders.refresh();
+        }
+        icons.frame();
+        folders.frame();
         store.flush(false);
         slint::platform::update_timers_and_animations();
         frame.render();
 
         let now = Instant::now();
         let mut wait = if frame.win.has_active_animations() { Some(Duration::from_millis(1000 / 60)) } else { slint::platform::duration_until_next_timer_update() };
-        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).chain(start.due()).min() {
+        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).chain(start.due()).chain(catalog.due()).chain(icons.due()).chain(folders.due()).min() {
             let d = d.saturating_duration_since(now);
             wait = Some(wait.map_or(d, |w| w.min(d)));
         }

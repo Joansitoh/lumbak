@@ -114,6 +114,110 @@ pub fn pick_folder(owner: isize, title: &str) -> Option<String> {
     }
 }
 
+/// A folder's icon made from an emoji (Settings' Folders, `emojiIcon`): drawn in Windows' colour
+/// emoji font into a transparent [`super::picture::SIZE`] px square, as a PNG data URL (the dock's
+/// renderer has no colour emoji: it draws the picture). None if nothing could be drawn. Blocks
+/// (COM): off the UI thread.
+pub fn emoji_url(emoji: &str) -> Option<String> {
+    let n = super::picture::SIZE;
+    super::apps::png_url(n, n, &emoji_rgba(emoji, n)?)
+}
+
+/// `emoji` drawn `n` px square, centred (Segoe UI Emoji sits a little high in its em box: nudged
+/// down as Settings' canvas did), straight RGBA. None: nothing drawn (not an emoji this PC has).
+pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
+    use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
+    use windows::Win32::Graphics::Direct2D::{
+        D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1CreateFactory, ID2D1Brush,
+        ID2D1Factory,
+    };
+    use windows::Win32::Graphics::DirectWrite::{
+        DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        DWRITE_TEXT_ALIGNMENT_CENTER, DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection,
+    };
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+    use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapCacheOnLoad};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
+    use windows::core::{Interface, w};
+    let text: Vec<u16> = emoji.trim().encode_utf16().collect();
+    if text.is_empty() || n == 0 {
+        return None;
+    }
+    let s = n as f32;
+    let mut px = vec![0u8; (n * n * 4) as usize];
+    unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let bmp = wic.CreateBitmap(n, n, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad).ok()?;
+        let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).ok()?;
+        let props = D2D1_RENDER_TARGET_PROPERTIES {
+            r#type: D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+            ..Default::default()
+        };
+        let rt = d2d.CreateWicBitmapRenderTarget(&bmp, &props).ok()?;
+        let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
+        // 100 px in a 128 px square, as Settings' canvas.
+        let format = dw
+            .CreateTextFormat(w!("Segoe UI Emoji"), None::<&IDWriteFontCollection>, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, s * 100.0 / 128.0, w!(""))
+            .ok()?;
+        format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER).ok()?;
+        format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER).ok()?;
+        let ink: ID2D1Brush = rt.CreateSolidColorBrush(&D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, None).ok()?.cast().ok()?;
+        let nudge = s * 8.0 / 128.0;
+        let rect = D2D_RECT_F { left: 0.0, top: nudge, right: s, bottom: s + nudge };
+        rt.BeginDraw();
+        let clear = D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+        rt.Clear(Some(&clear as *const _));
+        rt.DrawText(&text, &format, &rect, &ink, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, DWRITE_MEASURING_MODE_NATURAL);
+        rt.EndDraw(None, None).ok()?;
+        drop(rt);
+        bmp.CopyPixels(std::ptr::null(), n * 4, &mut px).ok()?;
+    }
+    if px.chunks_exact(4).all(|p| p[3] == 0) {
+        return None;
+    }
+    // Premultiplied BGRA to straight RGBA.
+    for p in px.chunks_exact_mut(4) {
+        let a = p[3] as u32;
+        let un = |c: u8| if a == 0 { 0 } else { ((c as u32 * 255 + a / 2) / a).min(255) as u8 };
+        let (b, g, r) = (un(p[0]), un(p[1]), un(p[2]));
+        p[0] = r;
+        p[1] = g;
+        p[2] = b;
+    }
+    Some(px)
+}
+
+/// The first character of `text` as the eye sees it (one emoji with its modifiers, joiners,
+/// variation selector, keycap or flag pair), for an emoji typed or pasted. None: nothing typed.
+pub fn first_emoji(text: &str) -> Option<String> {
+    let mut it = text.trim().chars().peekable();
+    let first = it.next()?;
+    let mut out = String::from(first);
+    let regional = |c: char| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c);
+    if regional(first) {
+        if let Some(&c) = it.peek().filter(|&&c| regional(c)) {
+            out.push(c);
+        }
+        return Some(out);
+    }
+    while let Some(&c) = it.peek() {
+        let joins = c == '\u{200D}';
+        let modifies = matches!(c, '\u{FE0E}' | '\u{FE0F}' | '\u{20E3}') || ('\u{1F3FB}'..='\u{1F3FF}').contains(&c) || ('\u{E0020}'..='\u{E007F}').contains(&c);
+        if !joins && !modifies {
+            break;
+        }
+        out.push(c);
+        it.next();
+        // A joiner glues the next character on.
+        if joins && let Some(next) = it.next() {
+            out.push(next);
+        }
+    }
+    Some(out)
+}
+
 /// A `data:image/png;base64,…` URL's pixels.
 fn decode(url: &str) -> Option<Rgba> {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -390,6 +494,18 @@ fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_emoji_keeps_its_parts() {
+        assert_eq!(first_emoji("  🎮 games").as_deref(), Some("🎮"));
+        assert_eq!(first_emoji("👍🏽x").as_deref(), Some("👍🏽"));
+        assert_eq!(first_emoji("👩‍💻!").as_deref(), Some("👩‍💻"));
+        assert_eq!(first_emoji("❤️❤️").as_deref(), Some("❤️"));
+        assert_eq!(first_emoji("🇪🇸🇫🇷").as_deref(), Some("🇪🇸"));
+        assert_eq!(first_emoji("1️⃣2").as_deref(), Some("1️⃣"));
+        assert_eq!(first_emoji("ab").as_deref(), Some("a"));
+        assert_eq!(first_emoji("   "), None);
+    }
 
     /// A 4 x 4 opaque white square.
     fn white() -> Rgba {

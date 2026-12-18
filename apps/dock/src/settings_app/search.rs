@@ -78,6 +78,18 @@ const INDEX: &[(&str, &[E])] = &[
         ],
     ),
     (
+        "icons",
+        &[
+            Row("Global look", "Aspecto global", "Every app you don't give a look of its own takes it.", "Lo toman todas las apps a las que no des un aspecto propio."),
+            Group("Customized", "Personalizadas"),
+            Group("Add an app", "Añadir una app"),
+            Row("On the bar", "En la barra", "", ""),
+            Row("Open now", "Abiertas ahora", "", ""),
+            Row("All apps", "Todas las apps", "", ""),
+            Row("From a file", "Desde un archivo", "Any program (.exe) or shortcut (.lnk), even one Start doesn't list.", "Cualquier programa (.exe) o acceso directo (.lnk), aunque Inicio no lo liste."),
+        ],
+    ),
+    (
         "dock",
         &[
             Group("Designs", "Diseños"),
@@ -127,6 +139,25 @@ const INDEX: &[(&str, &[E])] = &[
             Group("Several screens", "Varias pantallas"),
             Row("Show the bar on", "Mostrar la barra en", "", ""),
             Row("Each screen, its own windows", "Cada pantalla, sus ventanas", "Pinned apps show on all", "Las apps fijadas salen en todas"),
+        ],
+    ),
+    (
+        "folders",
+        &[
+            Group("Look", "Aspecto"),
+            Row("Grid", "Cuadrícula", "", ""),
+            Row("Stack", "Pila", "", ""),
+            Row("Fan", "Abanico", "", ""),
+            Row("Icon", "Icono", "", ""),
+            Row("Show the number of apps", "Mostrar el número de apps", "", ""),
+            Row("Open apps", "Apps abiertas", "", ""),
+            Group("Opening", "Apertura"),
+            Row("Opens", "Dónde se abre", "", ""),
+            Row("Open when pointed at", "Abrir al pasar el ratón", "", ""),
+            Row("One folder open at a time", "Solo una carpeta abierta a la vez", "", ""),
+            Row("Close when an app is opened", "Cerrar al abrir una app", "", ""),
+            Group("Your folders", "Tus carpetas"),
+            Row("New folder", "Nueva carpeta", "", ""),
         ],
     ),
     (

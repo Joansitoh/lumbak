@@ -23,8 +23,11 @@ import { Debloat, DebloatUse, DebloatPage } from "debloat.slint";
 import { News, NewsItem, NewsSheet } from "news.slint";
 import { Themes, ThemeCard, ThemesPage } from "themes.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
+import { PickRow } from "applook.slint";
+import { IconOpts, LookTile, LookView, IconsPage } from "icons.slint";
+import { FolderOpts, FolderRow, FolderMember, FolderView, FoldersPage } from "folders.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -313,8 +316,12 @@ export component SettingsUi inherits Window {
             } else if Search.active {
                 find.set-text("");
                 Search.edited("");
+            } else if FolderOpts.adding && Nav.view != "" {
+                FolderOpts.adding = false;
             } else if Nav.view != "" {
                 Nav.view = "";
+            } else if IconOpts.painting {
+                IconOpts.stop();
             }
         }
         // Ctrl+K / Ctrl+F: the search. In the results the arrows move and Enter opens.
@@ -464,11 +471,17 @@ export component SettingsUi inherits Window {
                     if Nav.current.id == "look": PageIn {
                         LookPage { }
                     }
+                    if Nav.current.id == "icons": PageIn {
+                        IconsPage { }
+                    }
                     if Nav.current.id == "dock": PageIn {
                         DockPage { }
                     }
                     if Nav.current.id == "features": PageIn {
                         FeaturesPage { }
+                    }
+                    if Nav.current.id == "folders": PageIn {
+                        FoldersPage { }
                     }
                     if Nav.current.id == "start": PageIn {
                         StartPage { }
