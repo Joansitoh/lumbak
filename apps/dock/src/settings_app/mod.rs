@@ -18,6 +18,7 @@ mod search;
 mod start;
 mod themes;
 mod tray;
+mod welcome;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
 use crate::popups::quick::kit;
@@ -75,15 +76,19 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let themes = themes::ThemesPage::new(&ui, &store, &preview);
     let me = nav.clone();
     let news = news::NewsSheet::new(&ui, &store, move |p| me.open(p));
-    let sheet = news.clone();
+    let me = nav.clone();
+    let hello = welcome::WelcomeSheet::new(&ui, &store, move |p| me.open(p));
+    let (sheet, again) = (news.clone(), hello.clone());
     ui.global::<General>().on_sheet(move |s| {
         if s == "news" {
             sheet.show();
+        } else if s == "welcome" {
+            again.show();
         }
     });
     // "page\titem": the page, and on it the item asked for (a tray icon's editor, or its row lit).
     let route = |text: &str| {
-        if news.route(text) {
+        if news.route(text) || hello.route(text) {
             return;
         }
         nav.open(text);

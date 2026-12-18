@@ -160,8 +160,8 @@ impl ThemesPage {
     }
 }
 
-/// A widget type's default options: its options.json read over nothing.
-fn defaults(kind: &str) -> Value {
+/// A widget type's default options: its options.json read over nothing (the welcome's too).
+pub(super) fn defaults(kind: &str) -> Value {
     let schema = match kind {
         "agenda" => schemas::agenda(),
         "ai" => schemas::ai(),

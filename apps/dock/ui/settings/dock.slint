@@ -240,6 +240,36 @@ component Designs inherits KitCards {
     }
 }
 
+// The designs, applied with a click (with Undo): here and in the welcome.
+export component DockDesigns inherits KitGroup {
+    title: Kit.t("Designs", "Diseños");
+    KitNote {
+        at: KitNoteAt.lead;
+        text: Kit.t("Sets the shape, icons, Start and clock in one go. The Windows natives imitate that version's bar, style included. The lumbak ones only change the shape.", "Aplica forma, iconos, Inicio y reloj de una vez. Los nativos imitan la barra de esa versión de Windows, también su estilo. Los de lumbak solo cambian la forma.");
+    }
+    KitSub {
+        text: Kit.t("Windows natives", "Nativos de Windows");
+    }
+    Designs {
+        designs: DockOpts.natives;
+    }
+    KitSub {
+        text: "lumbak";
+    }
+    Designs {
+        designs: DockOpts.own;
+    }
+    if DockOpts.applied != "": KitRow {
+        label: Kit.t("Design “" + DesignText.name(DockOpts.applied) + "” applied", "Diseño «" + DesignText.name(DockOpts.applied) + "» aplicado");
+        KitButton {
+            text: Kit.t("Undo", "Deshacer");
+            clicked => {
+                DockOpts.undo();
+            }
+        }
+    }
+}
+
 export component DockPage inherits VerticalLayout {
     // Centrada = floating, not full width; Separada = Centrada with the bubbles at the edges;
     // Ancho completo = floating, full width; Pegada = flush, full width.
@@ -255,34 +285,7 @@ export component DockPage inherits VerticalLayout {
     property <[string]> desktops: ["off", "end", "widget"];
     spacing: 22px;
 
-    KitGroup {
-        title: Kit.t("Designs", "Diseños");
-        KitNote {
-            at: KitNoteAt.lead;
-            text: Kit.t("Sets the shape, icons, Start and clock in one go. The Windows natives imitate that version's bar, style included. The lumbak ones only change the shape.", "Aplica forma, iconos, Inicio y reloj de una vez. Los nativos imitan la barra de esa versión de Windows, también su estilo. Los de lumbak solo cambian la forma.");
-        }
-        KitSub {
-            text: Kit.t("Windows natives", "Nativos de Windows");
-        }
-        Designs {
-            designs: DockOpts.natives;
-        }
-        KitSub {
-            text: "lumbak";
-        }
-        Designs {
-            designs: DockOpts.own;
-        }
-        if DockOpts.applied != "": KitRow {
-            label: Kit.t("Design “" + DesignText.name(DockOpts.applied) + "” applied", "Diseño «" + DesignText.name(DockOpts.applied) + "» aplicado");
-            KitButton {
-                text: Kit.t("Undo", "Deshacer");
-                clicked => {
-                    DockOpts.undo();
-                }
-            }
-        }
-    }
+    DockDesigns { }
 
     KitGroup {
         title: Kit.t("Shape", "Forma");

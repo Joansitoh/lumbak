@@ -318,13 +318,15 @@ component Section inherits KitCards {
 }
 
 export component ThemesPage inherits VerticalLayout {
+    // No title nor note (the welcome, whose heading says them).
+    in property <bool> bare;
     // One section at a time.
     property <int> tab;
     spacing: 22px;
 
     KitGroup {
-        title: Kit.t("Templates", "Plantillas");
-        KitNote {
+        title: root.bare ? "" : Kit.t("Templates", "Plantillas");
+        if !root.bare: KitNote {
             at: KitNoteAt.lead;
             text: Kit.t("Hold the eye to try one on your bar; let go and yours comes back. Applying replaces your widgets too; the previous setup stays in General › Your setups.", "Mantén pulsado el ojo para probar una en tu barra; al soltar vuelve la tuya. Aplicar también cambia tus widgets; la configuración anterior queda en General › Tus configuraciones.");
         }

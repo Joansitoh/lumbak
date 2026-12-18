@@ -68,8 +68,10 @@ Ajustes de Tauri sigue funcionando.
   Direct2D para SVG; servirá también para los iconos de apps y carpetas), Barra (los diseños
   están en el core, `presets`, para que la página de Plantillas parta de ellos), Apariencia,
   Plantillas (`presets::THEMES`; cada tarjeta, la vista previa pequeña de lo que daría), Optimizar (las cifras en vivo cada 3 s solo con la página abierta) y Novedades (una
-  hoja sobre la ventana: `KitSheet`, que reutilizará Bienvenida; lee `apps/settings/src/lib/news.json`,
-  que se mudará antes de la Fase 6). El buscador abre solo el «Más opciones» que guarda el
+  hoja sobre la ventana: `KitSheet`; lee `apps/settings/src/lib/news.json`, que se mudará antes de
+  la Fase 6) y Bienvenida (la misma `KitSheet`, a pantalla completa con `full`; sus pasos
+  reutilizan Diseños, Plantillas sin título y las cifras de Optimizar; la abre `intro.rs` en la
+  primera instalación y General con «Ver de nuevo»). El buscador abre solo el «Más opciones» que guarda el
   resultado (`More` en el índice).
 - [ ] Fase 4: la vista previa de la barra (`ui/settings/preview.slint`, `settings_app/preview.rs`)
   arriba de Plantillas, Apariencia, Barra, Carpetas, Inicio y Bandeja, fija al desplazar. Sigue a

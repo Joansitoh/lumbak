@@ -22,8 +22,9 @@ import { Preview, PreviewLook, DockPreview } from "preview.slint";
 import { Debloat, DebloatUse, DebloatPage } from "debloat.slint";
 import { News, NewsItem, NewsSheet } from "news.slint";
 import { Themes, ThemeCard, ThemesPage } from "themes.slint";
+import { Welcome, WelcomeSheet } from "welcome.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -318,6 +319,17 @@ export component SettingsUi inherits Window {
         }
         // Ctrl+K / Ctrl+F: the search. In the results the arrows move and Enter opens.
         keys(e) => {
+            // The welcome's steps: the arrows move through them.
+            if KitSheets.open == "welcome" {
+                if e.text == Key.RightArrow {
+                    Welcome.to(Welcome.step + 1);
+                    return true;
+                }
+                if e.text == Key.LeftArrow {
+                    Welcome.to(Welcome.step - 1);
+                    return true;
+                }
+            }
             if e.modifiers.control && (e.text == "k" || e.text == "f" || e.text == "K" || e.text == "F") {
                 find.focus();
                 return true;
@@ -480,6 +492,7 @@ export component SettingsUi inherits Window {
 
     // A sheet over the whole window (What's new).
     if KitSheets.open == "news": NewsSheet { }
+    if KitSheets.open == "welcome": WelcomeSheet { }
     // What floats (a select's list, the colour picker), over everything.
     KitOverlay { }
 }
