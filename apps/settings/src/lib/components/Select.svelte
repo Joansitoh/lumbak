@@ -170,7 +170,6 @@
     background: rgb(36 37 44 / 0.98);
     box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
     color: var(--text, #fff);
-    scrollbar-width: thin;
   }
   .list > div {
     display: flex;

@@ -92,6 +92,9 @@
       <Button disabled={upd.checking} onclick={checkUpdates}>{t("app.general.checkBtn")}</Button>
     </div>
   </Row>
+</Group>
+
+<Group>
   <Row label={t("app.general.news")} hint={t("app.general.news.hint")}>
     <Button onclick={() => (sheet.open = "news")}>{t("app.general.see")}</Button>
   </Row>

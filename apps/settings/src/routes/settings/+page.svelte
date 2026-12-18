@@ -328,7 +328,6 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    scrollbar-width: thin;
     display: flex;
     flex-direction: column;
     gap: 2px;
