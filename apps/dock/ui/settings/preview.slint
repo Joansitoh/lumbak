@@ -6,6 +6,24 @@
 // the Start menu picked. At the left or right edge the bar runs down the stage, as the dock's.
 // Rust (settings_app/preview.rs) works out a `PreviewLook` from the settings.
 import { StartGlyph } from "../apps/start.slint";
+import { Kit } from "../kit/kit.slint";
+
+// A folder on the bar (the dock's folder tile), after the sample apps: its face as the dock
+// composes it (from its apps' sample colours), its apps (Swatches.apps' indexes) as they show
+// open: `inner` in it (those open marked in `inner-run`), `out` open apps on the bar beside it
+// (folderRunning "out"); `dots`: open apps marked on the closed tile (three at most).
+export struct PreviewFolder {
+    id: string,
+    name: string,
+    face: image,
+    count: int,
+    inner: [int],
+    inner-run: [bool],
+    out: [int],
+    dots: int,
+    // Its colour (alpha 0: none, the glass').
+    tint: color,
+}
 
 export struct PreviewLook {
     // "bottom" | "top" | "left" | "right".
@@ -50,10 +68,21 @@ export struct PreviewLook {
     start-menu: string,
     // "button" | "left" | "center" | "right".
     start-at: string,
+    // The user's folders, and the samples the Folders page shows while there are none.
+    folders: [PreviewFolder],
+    demo: [PreviewFolder],
+    // The folders' settings: the number badge; open in a panel (else on the bar); on hover; an
+    // app started closes it.
+    folder-count: bool,
+    folder-panel: bool,
+    folder-hover: bool,
+    folder-close: bool,
 }
 
 export global Preview {
     in property <PreviewLook> live;
+    // The folder open in the live preview ("": none; a page shown closes it).
+    in-out property <string> open-folder;
 }
 
 // The sample apps' colours and the tray icons'.
@@ -412,6 +441,14 @@ component Slot inherits Rectangle {
     in property <bool> run;
     in property <bool> act;
     in property <bool> menu;
+    // A folder's tile: its face, the number badge (-1: none), its open apps' dots; `head`: open on
+    // the bar, the tile is the capsule's close head.
+    in property <bool> folder;
+    in property <image> face;
+    in property <int> count: -1;
+    in property <int> dots;
+    in property <bool> head;
+    callback clicked();
     property <length> t: root.l.tile * root.k;
     property <length> vp: root.l.vp * root.k;
     property <length> xp: root.l.xp * root.k;
@@ -434,8 +471,35 @@ component Slot inherits Rectangle {
         width: self.s;
         height: self.s;
         border-radius: self.s * 0.28;
-        background: root.app >= 0 ? Swatches.apps[root.app] : transparent;
+        background: root.app >= 0 && !root.folder ? Swatches.apps[root.app] : transparent;
         animate s { duration: 200ms; easing: ease-out; }
+        if root.folder: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.face;
+            opacity: root.head ? 0 : 1;
+            animate opacity { duration: 200ms; easing: ease-out; }
+        }
+        // Open: "‹" back into the folder ("^" on a side bar, where its apps run down).
+        if root.folder: Rectangle {
+            border-radius: parent.border-radius;
+            background: #ffffff14;
+            opacity: root.head ? 1 : 0;
+            animate opacity { duration: 200ms; easing: ease-out; }
+            Path {
+                x: parent.width * 0.19;
+                y: parent.height * 0.19;
+                width: parent.width * 0.62;
+                height: parent.height * 0.62;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: root.side ? "M6 15l6-6 6 6" : "M15 6l-6 6 6 6";
+                stroke: root.l.fg;
+                stroke-width: max(1px, parent.width * 0.1);
+                stroke-line-cap: round;
+                stroke-line-join: round;
+            }
+        }
         if root.app < 0: StartGlyph {
             property <bool> own: root.l.start-icon == "custom" || root.l.start-icon == "lumbak";
             property <float> f: self.own ? 1 : root.l.start-icon == "win8" ? 0.8 : 0.62;
@@ -448,10 +512,46 @@ component Slot inherits Rectangle {
             tint: root.l.start-color;
             opacity: self.own || root.l.start-icon == "win8" ? 1 : 0.9;
         }
-        ta := TouchArea { }
+        ta := TouchArea {
+            mouse-cursor: root.folder ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+    // The number of its apps, top right.
+    if root.folder && root.count > 0 && !root.head: Rectangle {
+        property <length> d: root.t * 0.42;
+        x: root.tx + root.t + root.t * 0.12 - self.width;
+        y: root.ty - root.t * 0.12;
+        width: max(self.d, n.preferred-width + root.t * 0.16);
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #e9eef7;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000059;
+        n := Text {
+            text: root.count;
+            font-size: root.t * 0.28;
+            font-weight: 700;
+            color: #1b1f2a;
+        }
+    }
+    // A closed folder's open apps: a dot each, three at most.
+    for i in root.folder && !root.l.framed && !root.head ? root.dots : 0: Rectangle {
+        property <length> d: 4px * root.k;
+        property <length> g: 2px * root.k;
+        // Along the bar from the icon's middle, on its edge side.
+        property <length> along: (root.t - root.dots * self.d - (root.dots - 1) * self.g) / 2 + i * (self.d + self.g);
+        x: root.side ? (root.left ? root.tx - self.d : root.tx + root.t) : root.tx + self.along;
+        y: root.side ? root.ty + self.along : root.top ? root.ty - self.d : root.ty + root.t;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: root.l.accent;
     }
     // An open app's dot, just outside the icon on the bar's edge side.
-    if root.run && !root.l.framed && root.app >= 0: Rectangle {
+    if root.run && !root.l.framed && root.app >= 0 && !root.folder: Rectangle {
         property <length> d: 4px * root.k;
         x: root.side ? (root.left ? root.tx - self.d : root.tx + root.t) : root.tx + (root.t - self.d) / 2;
         y: root.side ? root.ty + (root.t - self.d) / 2 : root.top ? root.ty - self.d : root.ty + root.t;
@@ -468,6 +568,227 @@ component Slot inherits Rectangle {
     }
 }
 
+// A folder on the bar and what opens from it. A click opens it (pointing at it too, with
+// `folder-hover`; it closes a moment after the pointer leaves), only in the live preview: on the
+// bar, its apps slide out after it in a capsule of its colour and its tile is the "‹" that closes
+// it; in a panel, its name, how many apps and their grid, over it. An app started from it closes
+// it (`folder-close`). Its open apps out on the bar (`out`) follow it.
+component FolderGroup inherits Rectangle {
+    in property <PreviewLook> l;
+    in property <PreviewFolder> f;
+    in property <float> k: 1;
+    in property <bool> side;
+    in property <bool> top;
+    in property <bool> left;
+    in property <bool> live;
+    property <bool> open: root.live && Preview.open-folder == root.f.id;
+    property <bool> on-bar: root.open && !root.l.folder-panel;
+    property <bool> in-pane: root.open && root.l.folder-panel;
+    property <length> t: root.l.tile * root.k;
+    property <length> gap: root.l.framed ? 0px : 5px * root.k;
+    property <bool> tinted: root.f.tint.alpha > 0;
+    property <bool> leaving;
+    function toggle() {
+        if root.live {
+            Preview.open-folder = root.open ? "" : root.f.id;
+        }
+    }
+    function launch() {
+        if root.live && root.l.folder-close {
+            Preview.open-folder = "";
+        }
+    }
+    min-width: root.side ? col.min-width : row.min-width;
+    preferred-width: root.side ? col.preferred-width : row.preferred-width;
+    min-height: root.side ? col.min-height : row.min-height;
+    preferred-height: root.side ? col.preferred-height : row.preferred-height;
+    max-width: root.side ? col.max-width : row.max-width;
+    max-height: root.side ? col.max-height : row.max-height;
+    // The capsule, from the head to its last app.
+    Rectangle {
+        x: -3px * root.k;
+        y: -3px * root.k;
+        width: parent.width + 6px * root.k;
+        height: parent.height + 6px * root.k;
+        border-radius: root.t * 0.28 + 3px * root.k;
+        background: root.tinted ? root.f.tint.with-alpha(0.22) : root.l.fg.with-alpha(0.12);
+        border-width: 1px;
+        border-color: root.tinted ? root.f.tint.with-alpha(0.45) : root.l.fg.with-alpha(0.25);
+        opacity: root.on-bar ? 1 : 0;
+        animate opacity { duration: 200ms; easing: ease-out; }
+    }
+    hover := TouchArea {
+        changed has-hover => {
+            if root.live && root.l.folder-hover {
+                root.leaving = !self.has-hover;
+                if self.has-hover {
+                    Preview.open-folder = root.f.id;
+                }
+            }
+        }
+        row := HorizontalLayout {
+            visible: !root.side;
+            spacing: root.gap;
+            Slot {
+                l: root.l;
+                k: root.k;
+                top: root.top;
+                folder: true;
+                face: root.f.face;
+                count: root.l.folder-count ? root.f.count : -1;
+                dots: root.f.dots;
+                run: root.f.dots > 0 && !root.on-bar;
+                head: root.on-bar;
+                clicked => {
+                    root.toggle();
+                }
+            }
+            if root.on-bar: HorizontalLayout {
+                spacing: root.gap;
+                for a[j] in root.f.inner: Slot {
+                    l: root.l;
+                    k: root.k;
+                    top: root.top;
+                    app: a;
+                    run: root.f.inner-run[j];
+                    clicked => {
+                        root.launch();
+                    }
+                }
+            }
+            for a in root.f.out: Slot {
+                l: root.l;
+                k: root.k;
+                top: root.top;
+                app: a;
+                run: true;
+            }
+        }
+        col := VerticalLayout {
+            visible: root.side;
+            spacing: root.gap;
+            HorizontalLayout {
+                alignment: center;
+                Slot {
+                    l: root.l;
+                    k: root.k;
+                    side: true;
+                    left: root.left;
+                    folder: true;
+                    face: root.f.face;
+                    count: root.l.folder-count ? root.f.count : -1;
+                    dots: root.f.dots;
+                    run: root.f.dots > 0 && !root.on-bar;
+                    head: root.on-bar;
+                    clicked => {
+                        root.toggle();
+                    }
+                }
+            }
+            if root.on-bar: VerticalLayout {
+                spacing: root.gap;
+                for a[j] in root.f.inner: HorizontalLayout {
+                    alignment: center;
+                    Slot {
+                        l: root.l;
+                        k: root.k;
+                        side: true;
+                        left: root.left;
+                        app: a;
+                        run: root.f.inner-run[j];
+                        clicked => {
+                            root.launch();
+                        }
+                    }
+                }
+            }
+            for a in root.f.out: HorizontalLayout {
+                alignment: center;
+                Slot {
+                    l: root.l;
+                    k: root.k;
+                    side: true;
+                    left: root.left;
+                    app: a;
+                    run: true;
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 350ms;
+        running: root.leaving;
+        triggered => {
+            root.leaving = false;
+            if Preview.open-folder == root.f.id {
+                Preview.open-folder = "";
+            }
+        }
+    }
+    // The panel: over the folder (under it on a top bar, beside it on a side one).
+    if root.in-pane: fp := Rectangle {
+        property <int> n: root.f.inner.length;
+        property <int> cols: max(1, min(4, self.n));
+        property <length> cell: root.t * 0.8;
+        property <length> out: (root.l.vp + root.l.xp) * root.k + 8px;
+        width: max(pane.preferred-width, self.cols * self.cell + (self.cols - 1) * 6px + 16px);
+        height: pane.preferred-height;
+        x: !root.side ? (root.t - self.width) / 2 : root.left ? root.width + self.out : -self.out - self.width;
+        y: root.side ? (root.t - self.height) / 2 : root.top ? root.t + self.out : -self.out - self.height;
+        border-radius: 8px;
+        background: #1c1e26e6;
+        border-width: 1px;
+        border-color: #ffffff24;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000059;
+        // Clicks on it stay on it.
+        TouchArea { }
+        pane := VerticalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 7px;
+            padding-bottom: 8px;
+            spacing: 2px;
+            HorizontalLayout {
+                spacing: 14px;
+                Text {
+                    text: root.f.id == "demo-a" ? Kit.t("Work", "Trabajo") : root.f.id == "demo-b" ? Kit.t("Games", "Juegos") : root.f.name;
+                    font-size: 9px;
+                    font-weight: 600;
+                    color: white;
+                    vertical-alignment: bottom;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    horizontal-alignment: right;
+                    vertical-alignment: bottom;
+                    text: root.f.count == 1 ? Kit.t("1 app", "1 app") : Kit.t("\{root.f.count} apps", "\{root.f.count} apps");
+                    font-size: 8px;
+                    color: #ffffff99;
+                }
+            }
+            Rectangle {
+                height: 5px + ceil(fp.n / fp.cols) * (fp.cell + 6px) - 6px;
+                for a[j] in root.f.inner: Rectangle {
+                    x: mod(j, fp.cols) * (fp.cell + 6px);
+                    y: 5px + floor(j / fp.cols) * (fp.cell + 6px);
+                    width: fp.cell;
+                    height: self.width;
+                    border-radius: self.width * 0.28;
+                    background: Swatches.apps[a];
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.launch();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // One glass bubble (`.bubble`): Start alone, the main bar (Start unless apart, the sample apps,
 // the tray unless apart) or the tray alone. Floating: rounded, lit along the top, an inner edge;
 // attached: square, only the edge facing the screen.
@@ -481,6 +802,9 @@ component Bub inherits Rectangle {
     in property <int> role;
     in property <bool> tray-open;
     in property <bool> start-open;
+    // The main bar's folders, after the sample apps; `live`: they open (not on a card).
+    in property <[PreviewFolder]> folders;
+    in property <bool> live;
     property <bool> flush: !root.l.floating;
     property <length> r: root.flush ? 0px : root.l.radius * root.k;
     property <length> pad-along: (root.l.framed ? (root.flush ? 0px : 4px) : 5px) * root.k;
@@ -560,6 +884,13 @@ component Bub inherits Rectangle {
                 run: i == 0 || i == 1 || i == 3;
                 act: i == 0;
             }
+            for f in root.folders: FolderGroup {
+                l: root.l;
+                f: f;
+                k: root.k;
+                top: root.top;
+                live: root.live;
+            }
         }
         // Across the screen the tray goes to the far end.
         if root.role == 1: Rectangle {
@@ -607,6 +938,17 @@ component Bub inherits Rectangle {
                     act: i == 0;
                 }
             }
+            for f in root.folders: HorizontalLayout {
+                alignment: center;
+                FolderGroup {
+                    l: root.l;
+                    f: f;
+                    k: root.k;
+                    side: true;
+                    left: root.left;
+                    live: root.live;
+                }
+            }
         }
         if root.role == 1: Rectangle {
             vertical-stretch: 1;
@@ -631,7 +973,12 @@ export component DockPreview inherits Rectangle {
     in property <bool> mini;
     in property <bool> tray-open;
     in property <bool> start-open;
+    // On the Folders page: sample folders while the user has none.
+    in property <bool> folders-page;
     property <float> k: root.mini ? 0.5 : 1;
+    property <[PreviewFolder]> folders: root.l.folders.length > 0 ? root.l.folders : root.folders-page && !root.mini ? root.l.demo : [];
+    // A folder open in a panel: the stage grows for it, as for Start.
+    property <bool> pane: !root.mini && root.l.folder-panel && Preview.open-folder != "";
     property <bool> side: root.l.position == "left" || root.l.position == "right";
     property <bool> top: root.l.position == "top";
     property <bool> left: root.l.position == "left";
@@ -639,7 +986,7 @@ export component DockPreview inherits Rectangle {
     property <bool> boxed: root.l.start-menu == "classic" || root.l.start-menu == "grid" || root.l.start-menu == "win10";
     property <bool> menu: root.start-open && !root.mini;
     property <bool> tray-menu: root.tray-open && !root.mini;
-    height: (root.side ? (root.mini ? 260px : 300px) : root.menu ? 170px : root.mini ? 124px : 96px) * root.k;
+    height: (root.side ? (root.mini ? 260px : 300px) : root.menu || root.pane ? 170px : root.mini ? 124px : 96px) * root.k;
     animate height { duration: 250ms; easing: ease-out; }
     border-radius: (root.mini ? 16px : 14px) * root.k;
     clip: true;
@@ -727,6 +1074,8 @@ export component DockPreview inherits Rectangle {
                 k: root.k;
                 top: root.top;
                 role: 1;
+                folders: root.folders;
+                live: !root.mini;
                 horizontal-stretch: root.l.centred ? 0 : 1;
                 tray-open: root.tray-menu;
                 start-open: root.menu;
@@ -787,6 +1136,8 @@ export component DockPreview inherits Rectangle {
                 side: true;
                 left: root.left;
                 role: 1;
+                folders: root.folders;
+                live: !root.mini;
                 vertical-stretch: root.l.centred ? 0 : 1;
                 tray-open: root.tray-menu;
                 start-open: root.menu;

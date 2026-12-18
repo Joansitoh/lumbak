@@ -1,14 +1,19 @@
 //! The bar's preview (ui/settings/preview.slint; pages/DockPreview.svelte): what it draws, worked
 //! out from settings as a `PreviewLook` in the preview's own scale (0.55 of the dock's sizes). The
 //! live one above the pages follows the settings as they change (a slider's drag too); `look`
-//! gives any settings' (a design's, a saved setup's) for a card.
+//! gives any settings' (a design's, a saved setup's) for a card. Folders show as the dock's own
+//! faces (`folder::compose`), their apps as the sample colours.
+use super::catalog;
 use super::cfg::Store;
 use crate::apps::data_url_image;
+use crate::apps::folder::{self, Face, Look};
 use crate::popups::quick::kit::parse_hex;
-use crate::ui::{Preview, PreviewLook, SettingsUi};
+use crate::ui::{Preview, PreviewFolder, PreviewLook, SettingsUi};
 use lumbak_core::settings::Settings;
-use slint::{Color, ComponentHandle, Image, Weak};
+use slint::{Color, ComponentHandle, Image, ModelRc, VecModel, Weak};
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 /// The preview's size against the dock's.
@@ -19,17 +24,48 @@ fn default_accent() -> Color {
     Color::from_rgb_u8(0x4f, 0x9d, 0xff)
 }
 
+/// The sample apps' colours (preview.slint's `Swatches.apps`): each a 135° gradient, from → to.
+const APPS: [([u8; 3], [u8; 3]); 5] = [
+    ([0xff, 0x7a, 0x59], [0xe2, 0x42, 0x5c]),
+    ([0x5a, 0xa9, 0xff], [0x3a, 0x5b, 0xff]),
+    ([0x3f, 0xd6, 0x8a], [0x12, 0x9e, 0x6b]),
+    ([0xff, 0xcf, 0x4a], [0xff, 0x9b, 0x2e]),
+    ([0xc4, 0x7d, 0xff], [0x7a, 0x4d, 0xff]),
+];
+
+/// A folder's face, px square: sharp on the biggest tile (magnified).
+const FACE_PX: u32 = 64;
+
+/// A folder's face as drawn: its look, its first apps' colours, its colour, its picture (a hash).
+type FaceKey = (Look, Vec<i32>, u32, u64);
+
 #[derive(Clone)]
 pub struct Previewer {
     ui: Weak<SettingsUi>,
     store: Store,
     /// The Start button's own image, decoded once: (its data URL, the image).
     image: Rc<RefCell<(String, Image)>>,
+    /// Folder faces already composed, and the sample folder's emoji (drawn once).
+    faces: Rc<RefCell<HashMap<FaceKey, Image>>>,
+    emoji: Rc<RefCell<Option<Option<Image>>>>,
+}
+
+/// A folder as the preview shows it, before its face is drawn.
+struct Sample<'a> {
+    id: &'a str,
+    name: &'a str,
+    /// Its apps' sample colours, and which of them are open.
+    apps: Vec<i32>,
+    run: Vec<usize>,
+    color: &'a str,
+    look: Look,
+    /// Its picture: a key for it ("" none), and how to get it.
+    icon: &'a str,
 }
 
 impl Previewer {
     pub fn new(ui: &SettingsUi, store: &Store) -> Self {
-        let p = Previewer { ui: ui.as_weak(), store: store.clone(), image: Default::default() };
+        let p = Previewer { ui: ui.as_weak(), store: store.clone(), image: Default::default(), faces: Default::default(), emoji: Default::default() };
         let me = p.clone();
         store.watch(move || me.refresh());
         p.refresh();
@@ -42,10 +78,83 @@ impl Previewer {
         ui.global::<Preview>().set_live(self.look(&self.store.current()));
     }
 
-    /// What the preview draws for settings `s`.
+    /// What the preview draws for settings `s`, their folders too (and the Folders page's samples).
     pub fn look(&self, s: &Settings) -> PreviewLook {
         let image = self.image(&s.start_image);
-        look(s, image)
+        let mut l = look(s, image);
+        let base = Look::parse(&s.folder_look);
+        let own: Vec<PreviewFolder> = s
+            .folders
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let sample = Sample {
+                    id: &f.id,
+                    name: &f.name,
+                    apps: f.apps.iter().map(|k| swatch(k)).collect(),
+                    // As the sample apps, one is open: the first folder's first.
+                    run: if i == 0 && !f.apps.is_empty() { vec![0] } else { Vec::new() },
+                    color: &f.color,
+                    look: if f.look.is_empty() { base } else { Look::parse(&f.look) },
+                    icon: &f.icon,
+                };
+                self.folder(&sample, s)
+            })
+            .collect();
+        let demo = [
+            Sample { id: "demo-a", name: "", apps: vec![1, 2, 4, 0, 3], run: vec![1], color: "", look: base, icon: "" },
+            Sample { id: "demo-b", name: "", apps: vec![3, 4, 0], run: Vec::new(), color: "accent", look: base, icon: "emoji" },
+        ]
+        .iter()
+        .map(|d| self.folder(d, s))
+        .collect::<Vec<_>>();
+        l.folders = ModelRc::new(VecModel::from(own));
+        l.demo = ModelRc::new(VecModel::from(demo));
+        l
+    }
+
+    /// Folder `f` as the bar shows it: its face (composed once), its apps in it and out of it.
+    fn folder(&self, f: &Sample, s: &Settings) -> PreviewFolder {
+        let tint = folder::tint(f.color, &s.accent);
+        let out = s.folder_running == "out";
+        let mut hash = DefaultHasher::new();
+        f.icon.hash(&mut hash);
+        let key: FaceKey = (f.look, f.apps.iter().take(4).copied().collect(), tint.as_argb_encoded(), hash.finish());
+        let cached = self.faces.borrow().get(&key).cloned();
+        let face = cached.unwrap_or_else(|| {
+            let minis: Vec<Image> = f.apps.iter().take(4).map(|&a| swatch_tile(a, FACE_PX)).collect();
+            let icon = match f.icon {
+                "" => None,
+                "emoji" => self.emoji(),
+                url => data_url_image(url),
+            };
+            let face = folder::compose(&Face { look: f.look, minis: &minis, icon: icon.as_ref(), tint }, FACE_PX);
+            let mut faces = self.faces.borrow_mut();
+            if faces.len() > 64 {
+                faces.clear();
+            }
+            faces.insert(key, face.clone());
+            face
+        });
+        let open = |i: usize| f.run.contains(&i);
+        let inner: Vec<usize> = (0..f.apps.len()).filter(|&i| !(out && open(i))).collect();
+        PreviewFolder {
+            id: f.id.into(),
+            name: f.name.into(),
+            face,
+            count: f.apps.len() as i32,
+            inner: ModelRc::new(VecModel::from(inner.iter().map(|&i| f.apps[i]).collect::<Vec<_>>())),
+            inner_run: ModelRc::new(VecModel::from(inner.iter().map(|&i| open(i)).collect::<Vec<_>>())),
+            out: ModelRc::new(VecModel::from(if out { f.run.iter().filter_map(|&i| f.apps.get(i).copied()).collect() } else { Vec::new() })),
+            dots: if out { 0 } else { f.run.len().min(3) as i32 },
+            tint,
+        }
+    }
+
+    /// The sample "Games" folder's picture: 🎮 in Windows' colour emoji, drawn once.
+    fn emoji(&self) -> Option<Image> {
+        let mut e = self.emoji.borrow_mut();
+        e.get_or_insert_with(|| lumbak_core::shell::applook::emoji_url("🎮").and_then(|u| data_url_image(&u))).clone()
     }
 
     /// The Start button's image (none: empty), from the cache while it's the same.
@@ -56,6 +165,37 @@ impl Previewer {
         }
         c.1.clone()
     }
+}
+
+/// The sample colour of app `key` (DockPreview.svelte's `appBg`: a hash of its key).
+fn swatch(key: &str) -> i32 {
+    let mut h: i32 = 0;
+    for c in key.to_lowercase().encode_utf16() {
+        h = h.wrapping_mul(31).wrapping_add(c as i32);
+    }
+    ((h as i64).abs() % APPS.len() as i64) as i32
+}
+
+/// Sample app `i` as a tile, `n` px: a rounded square (the dock's 28 %) in its gradient.
+fn swatch_tile(i: i32, n: u32) -> Image {
+    let (from, to) = APPS[i.rem_euclid(APPS.len() as i32) as usize];
+    let s = n as f32;
+    let r = s * 0.28;
+    let mut px = vec![0u8; (n * n * 4) as usize];
+    for y in 0..n {
+        for x in 0..n {
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            // How far outside the rounded square (negative inside), its edge smoothed over a pixel.
+            let dx = (r - fx).max(fx - (s - r)).max(0.0);
+            let dy = (r - fy).max(fy - (s - r)).max(0.0);
+            let a = (0.5 - ((dx * dx + dy * dy).sqrt() - r)).clamp(0.0, 1.0);
+            let t = (fx + fy) / (2.0 * s);
+            let c = |k: usize| (from[k] as f32 + (to[k] as f32 - from[k] as f32) * t).round() as u8;
+            let o = ((y * n + x) * 4) as usize;
+            px[o..o + 4].copy_from_slice(&[c(0), c(1), c(2), (a * 255.0).round() as u8]);
+        }
+    }
+    catalog::image(n, n, &px)
 }
 
 /// The dock's padding above and below an icon for a way of showing open apps (dock.rs `vpad`).
@@ -151,6 +291,13 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         start_menu: s.start_menu.as_str().into(),
         // The menus that open where the user picks (popups/start.rs `layout`); the rest has its place.
         start_at: if s.start_position.is_empty() { if s.start_menu == "grid" { "center".into() } else { "button".into() } } else { s.start_position.as_str().into() },
+        // The folders themselves: Previewer::look (they need its faces).
+        folders: Default::default(),
+        demo: Default::default(),
+        folder_count: s.folder_count,
+        folder_panel: s.folder_open == "panel",
+        folder_hover: s.folder_hover,
+        folder_close: s.folder_close_on_launch,
     }
 }
 
@@ -178,6 +325,18 @@ mod tests {
         // Magnifier on: no frames, whatever the indicator says.
         s.magnify = true;
         assert!(!look(&s, Image::default()).framed);
+    }
+
+    #[test]
+    fn folders_colour_and_open_as_set() {
+        // As Svelte's hash: the same key, the same colour; any key, one of the five.
+        assert_eq!(swatch("C:\\Apps\\Notes.exe"), swatch("c:\\apps\\notes.exe"));
+        assert!((0..5).contains(&swatch("shell:AppsFolder\\Contoso.Mail")) && swatch("") == 0);
+        let tile = swatch_tile(2, 16);
+        assert_eq!((tile.size().width, tile.size().height), (16, 16));
+        let s = lumbak_core::settings::parse(None);
+        let l = look(&s, Image::default());
+        assert_eq!((l.folder_count, l.folder_panel), (s.folder_count, s.folder_open == "panel"));
     }
 
     #[test]

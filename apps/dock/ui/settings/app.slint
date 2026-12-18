@@ -18,7 +18,7 @@ import { FeaturesPage } from "features.slint";
 import { StartOpts, StartPage } from "start.slint";
 import { DockOpts, DockDesign, DockPage } from "dock.slint";
 import { LookOpts, LookPage } from "look.slint";
-import { Preview, PreviewLook, DockPreview } from "preview.slint";
+import { Preview, PreviewLook, PreviewFolder, DockPreview } from "preview.slint";
 import { Debloat, DebloatUse, DebloatPage } from "debloat.slint";
 import { News, NewsItem, NewsSheet } from "news.slint";
 import { Themes, ThemeCard, ThemesPage } from "themes.slint";
@@ -27,7 +27,7 @@ import { PickRow } from "applook.slint";
 import { IconOpts, LookTile, LookView, IconsPage } from "icons.slint";
 import { FolderOpts, FolderRow, FolderMember, FolderView, FoldersPage } from "folders.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -299,6 +299,8 @@ export component SettingsUi inherits Window {
     property <int> shown: Nav.page;
     changed shown => {
         page.to-top();
+        // A page left with a folder open in the preview finds it closed again.
+        Preview.open-folder = "";
     }
     // So does a view of it (an editor), and the page again when it closes.
     property <string> view: Nav.view;
@@ -463,6 +465,7 @@ export component SettingsUi inherits Window {
                             width: parent.width;
                             tray-open: Nav.current.id == "tray";
                             start-open: Nav.current.id == "start";
+                            folders-page: Nav.current.id == "folders";
                         }
                     }
                     if Nav.current.id == "themes": PageIn {
