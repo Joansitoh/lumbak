@@ -130,7 +130,7 @@ pub(super) fn new_group() -> String {
 }
 
 impl Edit {
-    pub(super) fn apply(&self, s: &mut Settings) {
+    pub(crate) fn apply(&self, s: &mut Settings) {
         match self {
             Edit::Position(p) => s.position = *p,
             // Like settings.ts `withStyle`: the preset's glass comes along.

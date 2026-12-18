@@ -1,0 +1,188 @@
+//! The Rust half of the UI kit (ui/kit): what a window built on it needs from the host. Its look
+//! from the settings (`apply`), hex colours parsed for its colour picker, and the picker's
+//! eyedropper: the next click anywhere on the screen gives the colour under it.
+//!
+//! The eyedropper is a low-level mouse hook on the UI thread (as bar/arrange.rs's): it swallows that
+//! click (down and up), so nothing under it is clicked and the window keeps the focus; a right
+//! click cancels it, as does Esc (the picker closes: `KitPop.close`). Nothing runs while it's off.
+use crate::ui::{Kit, KitPop};
+use lumbak_core::settings::Settings;
+use slint::{Color, ComponentHandle, Global};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
+};
+
+/// Give window `ui` the kit's look and wire its host callbacks: the accent and the text on it, the
+/// language, Windows' "Animation effects", hex parsing, the eyedropper.
+pub fn apply<'a, T: ComponentHandle>(ui: &'a T, s: &Settings)
+where
+    Kit<'a>: Global<'a, T>,
+    KitPop<'a>: Global<'a, T>,
+{
+    let accent = crate::widgets::util::accent(s);
+    let k = ui.global::<Kit>();
+    k.set_accent(accent);
+    k.set_on_accent(on_accent(accent));
+    k.set_es(crate::lang::is_es(&s.lang));
+    k.set_still(!crate::bar::arrange::animations());
+    let p = ui.global::<KitPop>();
+    p.on_parse_hex(|t| parse_hex(&t).unwrap_or(Color::from_argb_u8(0, 0, 0, 0)));
+    p.on_eyedropper(eyedropper);
+}
+
+/// The text on the accent, as Settings picks it (pages/state.svelte.ts `onAccent`): near-black on
+/// a light accent, white on a dark one.
+fn on_accent(c: Color) -> Color {
+    let luma = (0.299 * c.red() as f32 + 0.587 * c.green() as f32 + 0.114 * c.blue() as f32) / 255.0;
+    if luma > 0.62 { Color::from_rgb_u8(0x15, 0x16, 0x1a) } else { Color::from_rgb_u8(0xff, 0xff, 0xff) }
+}
+
+/// "#rrggbb" or "rrggbb" (any case, spaces around ignored): the colour. Anything else: None
+/// (ColorPicker.svelte takes only six hex digits too).
+pub fn parse_hex(t: &str) -> Option<Color> {
+    let t = t.trim();
+    let h = t.strip_prefix('#').unwrap_or(t);
+    if h.len() != 6 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// A colour as Settings saves it: "#rrggbb", lowercase.
+pub fn hex(c: Color) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue())
+}
+
+/* ---------------- the eyedropper ---------------- */
+
+static HOOK: AtomicIsize = AtomicIsize::new(0);
+/// The click was taken: its up is swallowed too.
+static SWALLOW_UP: AtomicBool = AtomicBool::new(false);
+/// Done, but the click's up is still to come: the hook goes once it has swallowed it (else that up
+/// would reach whatever is under the pointer).
+static LATE: AtomicBool = AtomicBool::new(false);
+/// A pick (screen px) waiting for the UI thread, or a cancel.
+static PICKED: AtomicBool = AtomicBool::new(false);
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+static AT_X: AtomicI32 = AtomicI32::new(0);
+static AT_Y: AtomicI32 = AtomicI32::new(0);
+
+/// Start (`on`) or stop listening for the click that picks.
+pub fn eyedropper(on: bool) {
+    LATE.store(false, Ordering::Relaxed);
+    PICKED.store(false, Ordering::Relaxed);
+    CANCELLED.store(false, Ordering::Relaxed);
+    if on {
+        if HOOK.load(Ordering::Relaxed) == 0 {
+            let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
+            if let Ok(h) = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), Some(inst.into()), 0) } {
+                HOOK.store(h.0 as isize, Ordering::Relaxed);
+            }
+        }
+    } else {
+        unhook();
+    }
+}
+
+/// Off once the click's up is through.
+fn finish() {
+    if SWALLOW_UP.load(Ordering::Relaxed) {
+        LATE.store(true, Ordering::Relaxed);
+    } else {
+        unhook();
+    }
+}
+
+fn unhook() {
+    LATE.store(false, Ordering::Relaxed);
+    let h = HOOK.swap(0, Ordering::Relaxed);
+    if h != 0 {
+        unsafe { _ = UnhookWindowsHookEx(HHOOK(h as _)) };
+    }
+}
+
+/// What the eyedropper got since the last call: Some(Some(colour)) a pick, Some(None) cancelled
+/// (a right click), None nothing yet. Either way it's off again.
+pub fn take_pick() -> Option<Option<Color>> {
+    if CANCELLED.swap(false, Ordering::Acquire) {
+        finish();
+        return Some(None);
+    }
+    if !PICKED.swap(false, Ordering::Acquire) {
+        return None;
+    }
+    finish();
+    let (x, y) = (AT_X.load(Ordering::Relaxed), AT_Y.load(Ordering::Relaxed));
+    let c = unsafe {
+        let dc = GetDC(None);
+        let c = GetPixel(dc, x, y);
+        ReleaseDC(None, dc);
+        c
+    };
+    // COLORREF: 0x00bbggrr; all ones (CLR_INVALID): off the screen.
+    Some((c.0 != u32::MAX).then(|| Color::from_rgb_u8(c.0 as u8, (c.0 >> 8) as u8, (c.0 >> 16) as u8)))
+}
+
+unsafe extern "system" fn on_mouse(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if code >= 0 {
+        match wp.0 as u32 {
+            WM_LBUTTONDOWN => {
+                let pt = unsafe { (*(lp.0 as *const MSLLHOOKSTRUCT)).pt };
+                AT_X.store(pt.x, Ordering::Relaxed);
+                AT_Y.store(pt.y, Ordering::Relaxed);
+                SWALLOW_UP.store(true, Ordering::Relaxed);
+                PICKED.store(true, Ordering::Release);
+                _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+                return LRESULT(1);
+            }
+            WM_RBUTTONDOWN => {
+                SWALLOW_UP.store(true, Ordering::Relaxed);
+                CANCELLED.store(true, Ordering::Release);
+                _ = slint::invoke_from_event_loop(|| {});
+                return LRESULT(1);
+            }
+            WM_LBUTTONUP | WM_RBUTTONUP if SWALLOW_UP.swap(false, Ordering::Relaxed) => {
+                if LATE.load(Ordering::Relaxed) {
+                    unhook();
+                }
+                return LRESULT(1);
+            }
+            _ => {}
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wp, lp) }
+}
+
+/// The window using it is gone: no hook outlives it (a click's up still to come goes through).
+pub fn stop() {
+    SWALLOW_UP.store(false, Ordering::Relaxed);
+    eyedropper(false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_round_trip() {
+        assert_eq!(parse_hex("#FF8a50"), Some(Color::from_rgb_u8(0xff, 0x8a, 0x50)));
+        assert_eq!(parse_hex(" ff8a50 "), Some(Color::from_rgb_u8(0xff, 0x8a, 0x50)));
+        for bad in ["", "#", "#fff", "#ff8a5", "#ff8a500", "#gg8a50", "+f8a50", "#+f8a50"] {
+            assert_eq!(parse_hex(bad), None, "{bad}");
+        }
+        assert_eq!(hex(Color::from_rgb_u8(0x4f, 0x9d, 0xff)), "#4f9dff");
+    }
+
+    #[test]
+    fn text_on_the_accent_as_settings() {
+        // Windows' light accent: dark text; lumbak's default and Windows' blue: white.
+        assert_eq!(on_accent(Color::from_rgb_u8(0x4c, 0xc2, 0xff)), Color::from_rgb_u8(0x15, 0x16, 0x1a));
+        assert_eq!(on_accent(Color::from_rgb_u8(0x4f, 0x9d, 0xff)), Color::from_rgb_u8(0xff, 0xff, 0xff));
+        assert_eq!(on_accent(Color::from_rgb_u8(0x00, 0x78, 0xd4)), Color::from_rgb_u8(0xff, 0xff, 0xff));
+    }
+}

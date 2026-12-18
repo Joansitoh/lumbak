@@ -66,7 +66,7 @@ pub mod clock;
 pub mod cols;
 mod display;
 mod media;
-mod schema;
+pub(crate) mod schema;
 mod stack;
 mod sound;
 mod system;

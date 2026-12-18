@@ -58,7 +58,7 @@ pub fn warm_quick() {
 
 /// Settings' quick editor of widget `id` (`--quick <id> <x> <y> <w> <h>`, physical px): a small
 /// window with only its options, beside the panel the dock holds open meanwhile. False: no
-/// Settings to start.
+/// Settings to start. Types ported to the dock's own editor (popups/quick) don't come here.
 pub fn open_quick(id: &str, r: RECT) -> bool {
     let Some(exe) = settings_exe() else { return false };
     unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) };

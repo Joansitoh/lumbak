@@ -68,6 +68,47 @@ impl Schema {
     fn field(&self, k: &str) -> Option<&Field> {
         self.fields.iter().find(|f| f.key == k)
     }
+
+    /// Field `path`: a key, or keys through objects ("hover.firstDay").
+    fn at(&self, path: &str) -> Option<&Field> {
+        let mut s: &Schema = self;
+        let mut keys = path.split('.').peekable();
+        while let Some(k) = keys.next() {
+            let f = s.field(k)?;
+            if keys.peek().is_none() {
+                return Some(f);
+            }
+            match &f.kind {
+                Kind::Obj(sub) => s = sub.as_ref(),
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// The value at index `i` of enum field `path` (the quick editor's choices are indexes).
+    pub fn choice(&self, path: &str, i: usize) -> Option<&str> {
+        match &self.at(path)?.kind {
+            Kind::Enum(vals) => vals.get(i).map(String::as_str),
+            _ => None,
+        }
+    }
+
+    /// `v` as field `path` keeps it (clamped, cut, rounded like `read`). None: there's no such
+    /// field, or `v` isn't of its type (an enum: not one of its `values`).
+    pub fn fit(&self, path: &str, v: &Value) -> Option<Value> {
+        let f = self.at(path)?;
+        let ok = match &f.kind {
+            Kind::Bool => v.is_boolean(),
+            Kind::Str(_) => v.is_string(),
+            Kind::Num { .. } => v.as_f64().is_some_and(f64::is_finite),
+            Kind::Enum(vals) => v.as_str().is_some_and(|s| vals.iter().any(|x| x.as_str() == s)),
+            Kind::List(_) => v.is_array(),
+            Kind::Obj(_) => v.is_object(),
+            Kind::Any => true,
+        };
+        ok.then(|| f.norm(Some(v)))
+    }
 }
 
 fn bad(e: &str) -> Schema {
@@ -195,6 +236,11 @@ impl<'s> Opts<'s> {
     pub fn value(&self, k: &str) -> &Value {
         self.m.get(k).unwrap_or(&NULL)
     }
+
+    /// All of them, as an object (comparing two widgets' options by what they mean).
+    pub fn to_value(&self) -> Value {
+        Value::Object(self.m.clone())
+    }
 }
 
 /// Strict check of an options.json (the test `widget_schemas_parse`; `parse` warns with it).
@@ -284,6 +330,27 @@ mod tests {
                 }}
             }"#,
         )
+    }
+
+    #[test]
+    fn choices_and_fits_by_path() {
+        let s = schema();
+        assert_eq!(s.choice("format", 2), Some("date"));
+        assert_eq!(s.choice("format", 3), None);
+        assert_eq!(s.choice("on", 0), None);
+        assert_eq!(s.fit("size", &json!(9)), Some(json!(1.5)));
+        assert_eq!(s.fit("count", &json!(2.6)), Some(json!(3)));
+        assert_eq!(s.fit("text", &json!("long")), Some(json!("lon")));
+        assert_eq!(s.fit("format", &json!("time")), Some(json!("time")));
+        assert_eq!(s.fit("format", &json!("Time")), None);
+        assert_eq!(s.fit("on", &json!("yes")), None);
+        assert_eq!(s.fit("look.bold", &json!(true)), Some(json!(true)));
+        assert_eq!(s.fit("look.size", &json!(1)), None);
+        assert_eq!(s.fit("on.x", &json!(true)), None);
+        assert_eq!(s.fit("nope", &json!(true)), None);
+        let o = s.read(&json!({"on": false}));
+        assert_eq!(o.to_value()["on"], json!(false));
+        assert_eq!(o.to_value()["format"], json!("both"));
     }
 
     #[test]

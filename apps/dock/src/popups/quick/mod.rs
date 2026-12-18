@@ -1,0 +1,612 @@
+//! The quick widget editor: a widget's "Configure widget…" on the bar, drawn by the dock itself
+//! (ui/quick/editor.slint, on the UI kit ui/kit). It opens at once beside the widget's panel, which
+//! the dock holds open as its live preview (widgets/mod.rs `pin`), and the bar follows each change.
+//! It's Settings' quick editor (apps/settings/src/routes/quick), without a webview to start.
+//!
+//! Widget types move here one by one ([`ported`], a [`Port`] each: popups/quick/<type>.rs with
+//! ui/quick/<type>.slint); the others still open Settings' (settings_proc.rs `open_quick`), in the
+//! same place and with the same behaviour.
+//!
+//! - Changes save as they're made: a click at once, a slider being dragged or a text being typed at
+//!   most every [`WRITE_EVERY`], all of it when it closes. Writes go through `settings::update`, as
+//!   the bar's menu does, and come back as `Event::Settings` ([`QuickEditor::settings`]).
+//! - Every option is checked against the type's options.json before it's written (an enum by index
+//!   in its `values`, a number clamped), so it can't write what Settings wouldn't.
+//! - "Undo changes" puts the widgets back as they were when it opened, as Settings' does.
+//! - Esc, Done, a click elsewhere (it takes the focus: `Msg::Deactivate`) or a press on the bar
+//!   close it; "Open in Settings" opens Settings on the widget.
+//!
+//! The window is a `Layered` one like the panels' (made on open, dropped after its fade out), a
+//! margin wider than the card for its shadow.
+mod clock;
+pub mod kit;
+
+use crate::platform::{self, Layered, Msg};
+use crate::popups::menu::{At, Edit};
+use crate::ui::{KitPop, Quick, QuickUi};
+use crate::widgets::schema::{Opts, Schema};
+use crate::widgets::{card_key, widget_type};
+use lumbak_core::settings::{self as cfg, Place, Position, Settings, WidgetInstance};
+use serde_json::{Map, Value};
+use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
+use std::any::Any;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+
+/// The room around the card for its shadow, logical px (editor.slint `margin`).
+const MARGIN: f32 = 16.0;
+/// A slider dragged or a text typed reaches settings.json (and the bar) at most this often.
+const WRITE_EVERY: Duration = Duration::from_millis(120);
+/// How long a closed editor's window stays for its fade out.
+const OUT: Duration = Duration::from_millis(200);
+/// "Placement"'s items, in editor.slint's order.
+const PLACES: [Place; 4] = [Place::BeforeStart, Place::Dock, Place::Bubble, Place::Tray];
+
+/// A widget type's pages in the editor (ui/quick/<type>.slint) and what Rust does for them.
+pub(super) struct Port {
+    pub kind: &'static str,
+    /// Its options.json (widgets/<type>.rs).
+    pub schema: fn() -> &'static Schema,
+    /// What it keeps while the editor is open (handed to `fill` and `act`).
+    pub state: fn() -> Box<dyn Any>,
+    /// Its pages from its options (normalized), the raw ones (keys outside the schema, such as
+    /// `popClick`), in Spanish or not.
+    pub fill: fn(&QuickUi, &Opts, &Value, bool, &mut dyn Any),
+    /// Its own `Quick.act(name, index, value, text)` on its raw options: Some(now) if they changed
+    /// (now: write at once; else with the next write, as a text being typed).
+    pub act: fn(&mut Value, &Opts, &str, i32, i32, &str, &mut dyn Any) -> Option<bool>,
+    /// Every part of its panel is off: the Panel tab says it won't show.
+    pub pop_empty: fn(&Opts) -> bool,
+    /// It has panel options of its own (else the Panel tab says it has none).
+    pub pop_opts: bool,
+}
+
+static PORTS: &[Port] = &[clock::PORT];
+
+fn port(kind: &str) -> Option<&'static Port> {
+    PORTS.iter().find(|p| p.kind == kind)
+}
+
+/// Widgets of type `kind` have their editor here (else Settings' opens).
+pub fn ported(kind: &str) -> bool {
+    port(kind).is_some()
+}
+
+/// What the editor asks the app for once it's closed.
+pub enum Out {
+    Closed,
+    /// "Open in Settings": Settings on widget `id`.
+    Settings(String),
+}
+
+/// A user action, queued by the UI's callbacks (they fire inside Slint's event handling) and run
+/// right after it.
+enum Act {
+    Flag(String, bool),
+    Choice(String, i32),
+    Number(String, f32, bool),
+    Text(String, String),
+    Color(String, Color),
+    Own(String, i32, i32, String),
+    Place(i32),
+    Card(i32),
+    Pop(i32),
+    Undo,
+    More,
+    Done,
+}
+
+/// "Group with"'s items: a bubble of its own, the one it shares, another widget's to join.
+#[derive(Clone)]
+enum Card {
+    Alone,
+    Stay,
+    Join(String),
+}
+
+struct Open {
+    ui: QuickUi,
+    layer: Layered,
+    id: String,
+    port: &'static Port,
+    state: Box<dyn Any>,
+    scale: f32,
+    hz: u32,
+    fresh: bool,
+    acts: Rc<RefCell<Vec<Act>>>,
+    /// The widgets as they were when it opened ("Undo changes").
+    before: Vec<WidgetInstance>,
+    /// Its options as edited here and not written yet, and when they're due.
+    draft: Option<Value>,
+    due: Option<Instant>,
+    wrote: Option<Instant>,
+    /// What "Group with"'s items do.
+    cards: Vec<Card>,
+}
+
+#[derive(Default)]
+pub struct QuickEditor {
+    open: Option<Open>,
+    dying: Option<(Open, Instant)>,
+}
+
+impl QuickEditor {
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    pub fn owns(&self, h: HWND) -> bool {
+        self.open.as_ref().is_some_and(|o| o.layer.hwnd == h)
+    }
+
+    /// Open the editor of widget `id` in `r` (screen px: widgets/mod.rs `quick_rect`, beside its
+    /// panel) on the dock `at` describes. False: no such widget, or its type isn't ported.
+    pub fn show(&mut self, id: &str, r: RECT, at: &At, s: &Settings) -> bool {
+        let Some(port) = s.widgets.iter().find(|w| w.id == id).and_then(|w| port(&w.kind)) else { return false };
+        self.close();
+        self.dying = None;
+        let (ui, win) = platform::create(|| QuickUi::new().unwrap());
+        kit::apply(&ui, s);
+        ui.show().unwrap();
+        ui.set_margin(MARGIN);
+        ui.set_up(at.edge != Position::Top);
+        let acts: Rc<RefCell<Vec<Act>>> = Default::default();
+        wire(&ui, &acts);
+        let m = (MARGIN * at.scale).round() as i32;
+        let pos = POINT { x: r.left - m, y: r.top - m };
+        let size = SIZE { cx: r.right - r.left + 2 * m, cy: r.bottom - r.top + 2 * m };
+        let mut layer = Layered::new(win);
+        layer.place(pos, size, at.scale);
+        let mut o = Open {
+            ui,
+            layer,
+            id: id.to_owned(),
+            port,
+            state: (port.state)(),
+            scale: at.scale,
+            hz: at.hz,
+            fresh: true,
+            acts,
+            before: s.widgets.clone(),
+            draft: None,
+            due: None,
+            wrote: None,
+            cards: Vec::new(),
+        };
+        o.fill(s);
+        o.layer.show(true);
+        o.layer.take_focus();
+        o.layer.activate();
+        self.open = Some(o);
+        true
+    }
+
+    /// Close it (what's pending is written first): it fades out. False: it wasn't open.
+    pub fn close(&mut self) -> bool {
+        let Some(mut o) = self.open.take() else { return false };
+        o.flush(true);
+        kit::stop();
+        o.ui.global::<KitPop>().set_dropping(false);
+        o.ui.set_shown(false);
+        o.layer.click_through();
+        self.dying = Some((o, Instant::now()));
+        true
+    }
+
+    /// Input on its window. Some: it closed, and what the app should do.
+    pub fn msg(&mut self, m: Msg) -> Option<Out> {
+        let o = self.open.as_mut()?;
+        match m {
+            // A click elsewhere, Alt+Tab...: as Windows' flyouts.
+            Msg::Deactivate => {
+                self.close();
+                return Some(Out::Closed);
+            }
+            Msg::Key(k) => o.layer.key(k, true),
+            Msg::KeyUp(k) => o.layer.key(k, false),
+            Msg::Char(u) => o.layer.char_unit(u),
+            _ => o.layer.forward(m, o.scale),
+        }
+        self.run()
+    }
+
+    /// The settings changed (its own writes too): it shows them. Some(Closed): its widget is gone.
+    pub fn settings(&mut self, s: &Settings) -> Option<Out> {
+        let o = self.open.as_mut()?;
+        kit::apply(&o.ui, s);
+        if o.fill(s) {
+            return None;
+        }
+        self.close();
+        Some(Out::Closed)
+    }
+
+    /// Run the queued actions; write what's due.
+    fn run(&mut self) -> Option<Out> {
+        let o = self.open.as_mut()?;
+        let acts = std::mem::take(&mut *o.acts.borrow_mut());
+        let mut out = None;
+        for a in acts {
+            match a {
+                Act::Done => out = Some(Out::Closed),
+                Act::More => out = Some(Out::Settings(o.id.clone())),
+                a => o.apply(a),
+            }
+        }
+        o.flush(false);
+        if out.is_some() {
+            self.close();
+        }
+        out
+    }
+
+    /// Each frame: the eyedropper's pick, what the UI's change callbacks queued, writes that came
+    /// due, drawing. Some: it closed.
+    pub fn frame(&mut self) -> Option<Out> {
+        if let Some((d, since)) = &mut self.dying {
+            d.layer.render();
+            if since.elapsed() >= OUT {
+                self.dying = None;
+            }
+        }
+        let o = self.open.as_mut()?;
+        if let Some(pick) = kit::take_pick() {
+            let p = o.ui.global::<KitPop>();
+            p.set_dropping(false);
+            if let Some(c) = pick {
+                p.invoke_take_color(c);
+                // Its swatch hears it through a change callback: run it now, not a frame later.
+                slint::platform::update_timers_and_animations();
+            }
+        }
+        let out = self.run();
+        if let Some(o) = &mut self.open {
+            o.layer.render();
+            if o.fresh {
+                o.fresh = false;
+                o.ui.set_shown(true); // the first frame is up: it rises in
+            }
+        }
+        out
+    }
+
+    /// The refresh rate while it animates (opening, closing, a control moving).
+    pub fn animating(&self) -> Option<u32> {
+        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+    }
+
+    /// When a pending write is due.
+    pub fn next_wake(&self) -> Option<Instant> {
+        self.open.as_ref().and_then(|o| o.due)
+    }
+}
+
+impl Drop for QuickEditor {
+    fn drop(&mut self) {
+        if let Some(o) = &mut self.open {
+            o.flush(true);
+        }
+        kit::stop();
+    }
+}
+
+/// The UI's callbacks queue their action.
+fn wire(ui: &QuickUi, acts: &Rc<RefCell<Vec<Act>>>) {
+    let q = ui.global::<Quick>();
+    let push = |acts: &Rc<RefCell<Vec<Act>>>| {
+        let a = acts.clone();
+        move |act: Act| a.borrow_mut().push(act)
+    };
+    let p = push(acts);
+    q.on_flag(move |k, v| p(Act::Flag(k.into(), v)));
+    let p = push(acts);
+    q.on_choice(move |k, i| p(Act::Choice(k.into(), i)));
+    let p = push(acts);
+    q.on_number(move |k, v, done| p(Act::Number(k.into(), v, done)));
+    let p = push(acts);
+    q.on_text(move |k, t| p(Act::Text(k.into(), t.into())));
+    let p = push(acts);
+    q.on_color(move |k, c| p(Act::Color(k.into(), c)));
+    let p = push(acts);
+    q.on_act(move |n, i, v, t| p(Act::Own(n.into(), i, v, t.into())));
+    let p = push(acts);
+    q.on_place(move |i| p(Act::Place(i)));
+    let p = push(acts);
+    q.on_card(move |i| p(Act::Card(i)));
+    let p = push(acts);
+    q.on_pop(move |i| p(Act::Pop(i)));
+    let p = push(acts);
+    q.on_undo(move || p(Act::Undo));
+    let p = push(acts);
+    q.on_more(move || p(Act::More));
+    let p = push(acts);
+    q.on_done(move || p(Act::Done));
+}
+
+impl Open {
+    fn schema(&self) -> &'static Schema {
+        (self.port.schema)()
+    }
+
+    /// Its options now: the draft, else the settings'.
+    fn opts(&self) -> Value {
+        self.draft.clone().unwrap_or_else(|| cfg::get().widgets.iter().find(|w| w.id == self.id).map(|w| w.opts.clone()).unwrap_or_default())
+    }
+
+    fn apply(&mut self, a: Act) {
+        let schema = self.schema();
+        match a {
+            Act::Flag(k, v) => self.edit(&k, Value::Bool(v), true),
+            Act::Choice(k, i) => {
+                if let Some(v) = usize::try_from(i).ok().and_then(|i| schema.choice(&k, i)) {
+                    self.edit(&k, Value::from(v), true);
+                }
+            }
+            // On the slider's step: no float noise (1.0500000000000003) in the file.
+            Act::Number(k, v, done) => self.edit(&k, Value::from((v as f64 * 1e4).round() / 1e4), done),
+            Act::Text(k, t) => self.edit(&k, Value::from(t), false),
+            Act::Color(k, c) => self.edit(&k, Value::from(kit::hex(c)), false),
+            Act::Own(n, i, v, t) => {
+                let mut d = self.opts();
+                let read = schema.read(&d);
+                if let Some(now) = (self.port.act)(&mut d, &read, &n, i, v, &t, self.state.as_mut()) {
+                    self.set_draft(d, now);
+                }
+            }
+            Act::Place(i) => {
+                if let Some(&p) = usize::try_from(i).ok().and_then(|i| PLACES.get(i)) {
+                    self.write(Some(Edit::Place(self.id.clone(), p)));
+                }
+            }
+            Act::Card(i) => match usize::try_from(i).ok().and_then(|i| self.cards.get(i)).cloned() {
+                Some(Card::Alone) => self.write(Some(Edit::Leave(self.id.clone()))),
+                Some(Card::Join(to)) => self.write(Some(Edit::Join(self.id.clone(), to))),
+                Some(Card::Stay) | None => {}
+            },
+            // WidgetEditor.svelte: `pop` false: never; `popClick`: its click opens it.
+            Act::Pop(i) => {
+                let mut d = self.opts();
+                set_path(&mut d, "pop", Value::Bool(i != 2));
+                set_path(&mut d, "popClick", Value::Bool(i == 1));
+                self.set_draft(d, true);
+            }
+            Act::Undo => {
+                self.draft = None;
+                self.due = None;
+                let before = self.before.clone();
+                if let Err(e) = cfg::update(|s| s.widgets = before) {
+                    eprintln!("settings.json: {e}");
+                }
+                self.fill(&cfg::get());
+            }
+            Act::More | Act::Done => {}
+        }
+    }
+
+    /// Option `path` set to `v`, if its options.json takes it (clamped, cut...). `now`: written at
+    /// once, else with the next write.
+    fn edit(&mut self, path: &str, v: Value, now: bool) {
+        let Some(v) = self.schema().fit(path, &v) else {
+            eprintln!("quick editor: {} has no option {path} of that type", self.port.kind);
+            return;
+        };
+        let mut d = self.opts();
+        set_path(&mut d, path, v);
+        self.set_draft(d, now);
+    }
+
+    /// The options as edited: shown at once, written at once (`now`) or within `WRITE_EVERY` of
+    /// the last write.
+    fn set_draft(&mut self, d: Value, now: bool) {
+        self.draft = Some(d);
+        let soonest = self.wrote.map_or_else(Instant::now, |w| w + WRITE_EVERY).max(Instant::now());
+        self.due = Some(if now { Instant::now() } else { self.due.map_or(soonest, |d| d.min(soonest)) });
+        self.fill(&cfg::get());
+    }
+
+    /// Write the draft if it's due (`force`: whatever its time).
+    fn flush(&mut self, force: bool) {
+        if self.due.is_some_and(|d| force || Instant::now() >= d) {
+            self.write(None);
+        }
+    }
+
+    /// Write the draft and `edit` in one go; the bar follows.
+    fn write(&mut self, edit: Option<Edit>) {
+        let draft = self.draft.take();
+        self.due = None;
+        self.wrote = Some(Instant::now());
+        let id = self.id.clone();
+        let r = cfg::update(|s| {
+            if let Some(d) = draft
+                && let Some(w) = s.widgets.iter_mut().find(|w| w.id == id)
+            {
+                w.opts = d;
+            }
+            if let Some(e) = &edit {
+                e.apply(s);
+            }
+        });
+        if let Err(e) = r {
+            eprintln!("settings.json: {e}");
+        }
+        self.fill(&cfg::get());
+    }
+
+    /// Show widget `id` as `s` has it (with the draft over its options). False: it's gone.
+    fn fill(&mut self, s: &Settings) -> bool {
+        let Some(w) = s.widgets.iter().find(|w| w.id == self.id) else { return false };
+        let es = crate::lang::is_es(&s.lang);
+        let schema = self.schema();
+        let raw = self.draft.clone().unwrap_or_else(|| w.opts.clone());
+        let o = schema.read(&raw);
+        let ui = &self.ui;
+        let def = widget_type(&w.kind);
+        ui.set_kind(w.kind.as_str().into());
+        ui.set_name(def.map_or(w.kind.as_str(), |t| if es { t.es } else { t.en }).into());
+        ui.set_glyph(def.map_or("", |t| t.icon).into());
+        ui.set_place(PLACES.iter().position(|&p| p == w.place).unwrap_or(2) as i32);
+        let (labels, cards, card) = cards(s, w, es);
+        ui.set_cards(ModelRc::new(VecModel::from(labels)));
+        ui.set_card(card);
+        self.cards = cards;
+        // The panel: off with `pop` false. A type whose options.json has no `pop` shows it unless
+        // it's false (as the dock reads it).
+        let pop = if schema.fit("pop", &Value::Bool(true)).is_some() { o.flag("pop") } else { raw.get("pop").and_then(Value::as_bool) != Some(false) };
+        let click = raw.get("popClick").and_then(Value::as_bool) == Some(true);
+        ui.set_pop(if !pop { 2 } else if click { 1 } else { 0 });
+        ui.set_pop_empty((self.port.pop_empty)(&o));
+        ui.set_pop_opts(self.port.pop_opts);
+        (self.port.fill)(ui, &o, &raw, es, self.state.as_mut());
+        let mut now = s.widgets.clone();
+        if let Some(d) = &self.draft
+            && let Some(x) = now.iter_mut().find(|x| x.id == self.id)
+        {
+            x.opts = d.clone();
+        }
+        ui.set_changed(!same(&self.before, &now, &self.id, schema));
+        true
+    }
+}
+
+/// "Group with" (WidgetEditor.svelte `cardOpts`): a bubble of its own; the bubble it shares, if
+/// any; each other bubble, by the widgets in it. Their labels, what they do, the picked one.
+fn cards(s: &Settings, w: &WidgetInstance, es: bool) -> (Vec<SharedString>, Vec<Card>, i32) {
+    let name = |x: &WidgetInstance| widget_type(&x.kind).map_or(x.kind.clone(), |t| (if es { t.es } else { t.en }).to_owned());
+    let card_of = |x: &WidgetInstance| -> Vec<&WidgetInstance> {
+        if x.place == Place::Bubble {
+            s.widgets.iter().filter(|y| y.place == Place::Bubble && card_key(y) == card_key(x)).collect()
+        } else {
+            s.widgets.iter().filter(|y| y.id == x.id).collect()
+        }
+    };
+    let names = |v: Vec<&WidgetInstance>| v.into_iter().map(name).collect::<Vec<_>>().join(" + ");
+    let mates: Vec<&WidgetInstance> = card_of(w).into_iter().filter(|x| x.id != w.id).collect();
+    // One item per other bubble, in the settings' order; it joins that bubble's last widget.
+    let mut others: Vec<(String, &WidgetInstance)> = Vec::new();
+    for x in s.widgets.iter().filter(|x| x.place == Place::Bubble && x.id != w.id && !mates.iter().any(|m| m.id == x.id)) {
+        let k = card_key(x);
+        match others.iter_mut().find(|o| o.0 == k) {
+            Some(o) => o.1 = x,
+            None => others.push((k, x)),
+        }
+    }
+    let mut labels: Vec<SharedString> = vec![(if es { "Ninguno (solo)" } else { "Nothing (alone)" }).into()];
+    let mut acts = vec![Card::Alone];
+    if !mates.is_empty() {
+        labels.push(names(mates.clone()).into());
+        acts.push(Card::Stay);
+    }
+    for (_, x) in others {
+        labels.push(names(card_of(x)).into());
+        acts.push(Card::Join(x.id.clone()));
+    }
+    (labels, acts, if mates.is_empty() { 0 } else { 1 })
+}
+
+/// Whether two widget lists are the same to the user: widget `id`'s options compared by what they
+/// mean (an option set back to its default isn't a change), the others as they are.
+fn same(a: &[WidgetInstance], b: &[WidgetInstance], id: &str, schema: &Schema) -> bool {
+    let has_pop = schema.fit("pop", &Value::Bool(true)).is_some();
+    let meaning = |w: &WidgetInstance| {
+        let flag = |k: &str| w.opts.get(k).and_then(Value::as_bool);
+        (schema.read(&w.opts).to_value(), flag("popClick") == Some(true), if has_pop { None } else { Some(flag("pop") != Some(false)) })
+    };
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            if x.id == id && y.id == id { x.kind == y.kind && x.place == y.place && x.group == y.group && meaning(x) == meaning(y) } else { x == y }
+        })
+}
+
+/// Set `path` ("hover.calendar": through objects, made as needed) in `opts` to `v`.
+pub(super) fn set_path(opts: &mut Value, path: &str, v: Value) {
+    let mut at = opts;
+    let mut keys = path.split('.').peekable();
+    while let Some(k) = keys.next() {
+        if !at.is_object() {
+            *at = Value::Object(Map::new());
+        }
+        let Some(m) = at.as_object_mut() else { return };
+        if keys.peek().is_none() {
+            m.insert(k.to_owned(), v);
+            return;
+        }
+        at = m.entry(k.to_owned()).or_insert(Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn w(id: &str, kind: &str, place: Place, group: Option<&str>) -> WidgetInstance {
+        WidgetInstance { id: id.into(), kind: kind.into(), place, group: group.map(Into::into), opts: json!({}) }
+    }
+
+    #[test]
+    fn paths_made_as_needed() {
+        let mut o = json!({ "a": 1, "hover": 3 });
+        set_path(&mut o, "b", json!(true));
+        set_path(&mut o, "hover.calendar", json!(false));
+        set_path(&mut o, "x.y.z", json!("k"));
+        assert_eq!(o, json!({ "a": 1, "b": true, "hover": { "calendar": false }, "x": { "y": { "z": "k" } } }));
+        let mut n = Value::Null;
+        set_path(&mut n, "a", json!(1));
+        assert_eq!(n, json!({ "a": 1 }));
+    }
+
+    #[test]
+    fn group_with_items_as_settings() {
+        let s = Settings {
+            widgets: vec![
+                w("c", "clock", Place::Bubble, Some("g1")),
+                w("t", "weather", Place::Bubble, Some("g1")),
+                w("m", "media", Place::Bubble, None),
+                w("x", "ai", Place::Bubble, Some("g2")),
+                w("y", "keyboard", Place::Bubble, Some("g2")),
+                w("d", "display", Place::Dock, None),
+            ],
+            ..Default::default()
+        };
+        let (labels, acts, at) = cards(&s, &s.widgets[0], true);
+        let labels: Vec<String> = labels.iter().map(|l| l.to_string()).collect();
+        assert_eq!(labels, ["Ninguno (solo)", "Tiempo", "Reproduciendo", "Uso de IA + Distribución del teclado"]);
+        assert_eq!(at, 1);
+        assert!(matches!(acts[1], Card::Stay));
+        assert!(matches!(&acts[2], Card::Join(id) if id == "m"));
+        // A group's item joins its last widget (Settings' Map keeps the last one per bubble).
+        assert!(matches!(&acts[3], Card::Join(id) if id == "y"));
+        // Alone: no "shares" item; not in a bubble: the bubbles still listed.
+        let (labels, _, at) = cards(&s, &s.widgets[5], false);
+        assert_eq!((labels.len(), at), (4, 0));
+    }
+
+    #[test]
+    fn a_default_set_back_is_no_change() {
+        let schema = crate::widgets::clock::schema();
+        let before = vec![w("c", "clock", Place::Bubble, None), w("t", "weather", Place::Dock, None)];
+        let mut now = before.clone();
+        now[0].opts = json!({ "seconds": false, "hover": { "calendar": true } }); // the defaults
+        assert!(same(&before, &now, "c", schema));
+        now[0].opts = json!({ "seconds": true });
+        assert!(!same(&before, &now, "c", schema));
+        now[0].opts = json!({ "popClick": true });
+        assert!(!same(&before, &now, "c", schema));
+        let mut moved = before.clone();
+        moved[0].place = Place::Tray;
+        assert!(!same(&before, &moved, "c", schema));
+        let mut other = before.clone();
+        other[1].opts = json!({ "x": 1 });
+        assert!(!same(&before, &other, "c", schema));
+    }
+
+    #[test]
+    fn only_ported_types() {
+        assert!(ported("clock"));
+        assert!(!ported("weather"));
+        assert!(!ported(""));
+    }
+}

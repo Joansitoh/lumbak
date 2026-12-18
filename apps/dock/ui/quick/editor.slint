@@ -1,0 +1,295 @@
+// The quick widget editor: the widget's "Configure widget…" on the bar (popups/quick/mod.rs),
+// beside its panel, which the dock holds open as its live preview. Settings' quick editor
+// (apps/settings/src/routes/quick/+page.svelte with pages/WidgetEditor.svelte `compact`), drawn
+// natively: a header with the widget's icon and name, the Widget and Panel tabs, the widget's own
+// pages (ui/quick/<type>.slint), a footer with "Open in Settings", "Undo changes" (once something
+// changed) and "Done". Changes save at once; Esc, a click elsewhere or Done close it.
+//
+// It's a card on a transparent window: the margin around it is room for its shadow. It rises a
+// little and fades in like Windows' flyouts (`up`: from below), and fades out when it closes.
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitTabs, KitGroup, KitRow, KitNote, KitNoteAt, KitSelect, KitSegmented, KitButton, KitVariant } from "../kit/kit.slint";
+import { Quick } from "shared.slint";
+import { ClockData, ClockZone, ClockWidget, ClockPanel } from "clock.slint";
+
+export { Kit, KitPop, Quick, ClockData, ClockZone }
+
+export component QuickUi inherits Window {
+    background: transparent;
+    default-font-family: "Segoe UI";
+    // Rust sizes it (popups/quick/mod.rs); this is the usual size, for previews.
+    preferred-width: 412px;
+    preferred-height: 652px;
+    // Shown (Rust flips it once the first frame is up, and back to close).
+    in property <bool> shown;
+    // The bar is below (it rises), else above (it comes down).
+    in property <bool> up: true;
+    // The room for the shadow around the card (popups/quick/mod.rs `MARGIN`).
+    in property <length> margin: 16px;
+    forward-focus: keys;
+
+    // The widget: its type (which pages), name and icon (SVG path commands, 24 x 24).
+    in property <string> kind;
+    in property <string> name;
+    in property <string> glyph;
+    // The tab: 0 Widget, 1 Panel.
+    in-out property <int> tab;
+    // "Placement": 0 before Start, 1 after the apps, 2 in a bubble, 3 in the tray.
+    in property <int> place;
+    // "Group with": its items ("Nothing (alone)", the bubble it shares, the others) and the picked
+    // one; shown in a bubble with others to share one with.
+    in property <[string]> cards;
+    in property <int> card;
+    // "Show its panel": 0 on hover, 1 on click, 2 never; every part of the panel off (it won't show);
+    // the type has panel options (pages of its own in the Panel tab).
+    in property <int> pop;
+    in property <bool> pop-empty;
+    in property <bool> pop-opts: true;
+    // Something changed since it opened: "Undo changes" shows.
+    in property <bool> changed;
+
+    // The clock's pages (ui/quick/clock.slint): its options, the zones' cities, and "None" + them.
+    in property <ClockData> clock;
+    in property <[string]> zones;
+    in property <[string]> tz2-zones;
+
+    // The scroll back to the top (Rust: another widget, the same window).
+    public function to-top() {
+        scroll.to-top();
+    }
+
+    property <length> rise: shown ? 0px : (up ? 12px : -12px);
+    animate rise { duration: Kit.ms(250ms); easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+
+    card := Rectangle {
+        x: root.margin;
+        y: root.margin + root.rise;
+        width: root.width - 2 * root.margin;
+        height: root.height - 2 * root.margin;
+        opacity: root.shown ? 1 : 0;
+        animate opacity { duration: Kit.ms(160ms); easing: ease-out; }
+        border-radius: 8px;
+        background: Kit.bg;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000080;
+        clip: true;
+
+        keys := KitKeys {
+            // It has the keys from the start (Esc; arrows in an open list), as the panels do.
+            init => {
+                self.focus();
+            }
+            escape => {
+                Quick.done();
+            }
+            VerticalLayout {
+                scroll := KitScroll {
+                    vertical-stretch: 1;
+                    pad-left: 18px;
+                    pad-right: 12px;
+                    pad-top: 16px;
+                    pad-bottom: 16px;
+
+                    // The widget's icon on a soft accent tile, its name.
+                    HorizontalLayout {
+                        spacing: 12px;
+                        padding-bottom: 14px;
+                        alignment: start;
+                        Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            border-radius: 12px;
+                            background: Kit.accent.with-alpha(0.16);
+                            Path {
+                                x: (parent.width - 22px) / 2;
+                                y: (parent.height - 22px) / 2;
+                                width: 22px;
+                                height: 22px;
+                                viewbox-width: 24;
+                                viewbox-height: 24;
+                                commands: root.glyph;
+                                stroke: Kit.accent;
+                                stroke-width: 1.8px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                            }
+                        }
+                        Text {
+                            vertical-alignment: center;
+                            text: root.name;
+                            font-size: 17px;
+                            font-weight: 600;
+                            color: Kit.text;
+                            overflow: elide;
+                        }
+                    }
+
+                    KitTabs {
+                        tabs: [Kit.t("Widget", "Widget"), Kit.t("Panel", "Panel")];
+                        current: root.tab;
+                        picked(i) => {
+                            if i != root.tab {
+                                root.tab = i;
+                                KitPop.close();
+                                scroll.to-top();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 18px;
+                    }
+
+                    // The Widget tab: where it goes, then the widget's own options. Both tabs stay
+                    // built (what's unfolded stays so); the one shown fades in.
+                    Rectangle {
+                        height: root.tab == 0 ? widget.preferred-height : 0px;
+                        visible: root.tab == 0;
+                        clip: true;
+                        opacity: root.tab == 0 ? 1 : 0;
+                        animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
+                        widget := VerticalLayout {
+                            y: 0;
+                            height: self.preferred-height;
+                            spacing: 4px;
+                            KitGroup {
+                                KitRow {
+                                    label: Kit.t("Placement", "Ubicación");
+                                    hint: root.place == 3 ? Kit.t("Embedded next to the tray arrow, where the Windows clock goes", "Incrustado junto a la flechita de la bandeja, donde va el reloj de Windows") : "";
+                                    KitSelect {
+                                        options: [
+                                            Kit.t("Before Start", "Antes de Inicio"),
+                                            Kit.t("After the apps", "Después de las apps"),
+                                            Kit.t("In a bubble", "En una burbuja"),
+                                            Kit.t("In the tray", "En la bandeja"),
+                                        ];
+                                        current: root.place;
+                                        picked(i) => {
+                                            Quick.place(i);
+                                        }
+                                    }
+                                }
+                                if root.place == 2 && root.cards.length > 1: KitRow {
+                                    label: Kit.t("Group with", "Agrupar con");
+                                    hint: Kit.t("A group shares one bubble. On the bar: drag a widget onto another, or right-click it", "Un grupo comparte una burbuja. En la barra: arrastra un widget encima de otro, o clic derecho");
+                                    KitSelect {
+                                        options: root.cards;
+                                        current: root.card;
+                                        picked(i) => {
+                                            Quick.card(i);
+                                        }
+                                    }
+                                }
+                            }
+                            if root.kind == "clock": ClockWidget {
+                                d: root.clock;
+                                tz2-zones: root.tz2-zones;
+                            }
+                        }
+                    }
+
+                    // The Panel tab: when it shows, then the widget's panel options.
+                    Rectangle {
+                        height: root.tab == 1 ? panel.preferred-height : 0px;
+                        visible: root.tab == 1;
+                        clip: true;
+                        opacity: root.tab == 1 ? 1 : 0;
+                        animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
+                        panel := VerticalLayout {
+                            y: 0;
+                            height: self.preferred-height;
+                            spacing: 4px;
+                            // Everything in it off: it says so first, where the eye lands.
+                            if root.pop != 2 && root.pop-empty: VerticalLayout {
+                                padding-top: 2px;
+                                padding-bottom: 14px;
+                                KitNote {
+                                    at: KitNoteAt.free;
+                                    warn: true;
+                                    text: Kit.t("Nothing selected: the panel won't show.", "No hay nada marcado: el panel no se mostrará.");
+                                }
+                            }
+                            KitGroup {
+                                KitRow {
+                                    label: Kit.t("Show its panel", "Mostrar su panel");
+                                    hint: root.pop == 1 ? Kit.t("Clicking the widget opens and closes its panel instead of doing its own action.", "El clic en el widget abre y cierra su panel en lugar de hacer su acción.") : "";
+                                    KitSegmented {
+                                        options: [Kit.t("On hover", "Al pasar el ratón"), Kit.t("On click", "Al hacer clic"), Kit.t("Never", "Nunca")];
+                                        current: root.pop;
+                                        picked(i) => {
+                                            Quick.pop(i);
+                                        }
+                                    }
+                                }
+                            }
+                            if root.pop != 2 && root.kind == "clock": ClockPanel {
+                                d: root.clock;
+                                zones: root.zones;
+                            }
+                            if root.pop != 2 && !root.pop-opts: HorizontalLayout {
+                                padding-top: 14px;
+                                padding-left: 4px;
+                                Text {
+                                    text: Kit.t("This widget has no other panel options.", "Este widget no tiene más opciones del panel.");
+                                    font-size: Kit.control;
+                                    color: Kit.text3;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // The footer: a darker band with a rule on top.
+                Rectangle {
+                    height: 51px;
+                    background: #00000024;
+                    Rectangle {
+                        y: 0;
+                        height: 1px;
+                        background: Kit.line;
+                    }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-top: 11px;
+                        padding-bottom: 10px;
+                        spacing: 8px;
+                        KitButton {
+                            variant: KitVariant.ghost;
+                            text: Kit.t("Open in Settings", "Abrir en Ajustes");
+                            clicked => {
+                                Quick.more();
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                        if root.changed: KitButton {
+                            text: Kit.t("Undo changes", "Deshacer cambios");
+                            clicked => {
+                                Quick.undo();
+                            }
+                        }
+                        KitButton {
+                            variant: KitVariant.accent;
+                            text: Kit.t("Done", "Listo");
+                            clicked => {
+                                Quick.done();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // What floats (a select's list, the colour picker), over everything.
+        KitOverlay { }
+
+        // Its edge, over the content: a hairline as Windows 11's windows have.
+        Rectangle {
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #ffffff1f;
+        }
+    }
+}
