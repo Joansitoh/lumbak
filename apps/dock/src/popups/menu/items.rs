@@ -785,7 +785,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
     let places = [
         (Place::BeforeStart, "← Start", "← Inicio"),
-        (Place::Dock, "Dock", "Dock"),
+        (Place::Dock, "Apps →", "Apps →"),
         (Place::Bubble, "Bubble", "Burbuja"),
         (Place::Tray, "Tray", "Bandeja"),
     ];
