@@ -1,4 +1,4 @@
-//! The "show desktop" widget (src/lib/widgets/desktop/): Windows' "show desktop" button wherever
+//! The "show desktop" widget (options/desktop.json): Windows' "show desktop" button wherever
 //! the user puts it (in the bar, its own bubble, the tray, grouped with other widgets). A click
 //! shows the desktop and a second one brings the windows back (`apps::toggle_desktop`, Win+D).
 //! Its look: the slim pill the bar's own strip draws on a floating bar, or a desktop icon. The
@@ -12,13 +12,23 @@ use lumbak_core::settings::{Settings, WidgetInstance};
 use std::sync::LazyLock;
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/desktop/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/desktop.json")));
+
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
 
 /// The pill's room: 6 px wide, 2 px either side (the card adds its own padding).
 const PILL_W: f32 = 10.0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Desktop { view: data(0.0, &[], &[]) }))
+}
+
+/// Settings' preview: the same button (it has no state; only a click does anything).
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(Desktop { view: data(0.0, &[], &[]) })
 }
 
 struct Desktop {

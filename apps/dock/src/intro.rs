@@ -1,7 +1,9 @@
 //! What lumbak tells the user once, each in its time (shell mode, off the UI thread):
-//! - A fresh install: Settings opens on its welcome (Welcome.svelte marks it shown). The news of
-//!   this version count as told: a new user gets the welcome, not a changelog.
-//! - News (apps/settings/src/lib/news.json) newer than the last told: a notification from lumbak,
+//! - A fresh install: Settings opens on its welcome (shown, it counts: settings_app/welcome.rs).
+//!   The news of this version count as told: a new user gets the welcome, not a changelog.
+//! - Updated from Settings (the installer starts the dock with `--updated`): Settings again, on
+//!   what's new if it wasn't told yet, else on General, where the update was asked.
+//! - News (apps/dock/assets/news.json) newer than the last told: a notification from lumbak,
 //!   "See what's new", a few seconds in.
 //! - Debloat's savings, once, a few minutes in (their memory out of RAM by then): what lumbak frees,
 //!   or could free with its switches on. Not told while too small to matter: asked again next start.
@@ -15,7 +17,7 @@ use lumbak_core::shell::debloat;
 use lumbak_core::sources::notifications;
 use std::time::Duration;
 
-const NEWS: &str = include_str!("../../settings/src/lib/news.json");
+const NEWS: &str = include_str!("../assets/news.json");
 
 /// The newest release's id and its items' titles.
 fn newest(es: bool) -> Option<(String, Vec<String>)> {
@@ -25,13 +27,22 @@ fn newest(es: bool) -> Option<(String, Vec<String>)> {
     Some((r["id"].as_str()?.to_string(), titles))
 }
 
-pub fn start() {
-    std::thread::spawn(|| {
+/// `updated`: started by the installer after an update asked from Settings.
+pub fn start(updated: bool) {
+    std::thread::spawn(move || {
         register();
         let s = settings::get();
         let es = is_es(&s.lang);
         let t = tr(es);
         let (latest, titles) = newest(es).unwrap_or_default();
+        if updated && s.onboarded {
+            // Settings marks the news told when it shows them (its "news" sheet).
+            let fresh = s.news_seen != latest && !latest.is_empty();
+            crate::settings_proc::open_settings(Some(if fresh { "news" } else { "general" }));
+            if fresh {
+                return; // shown there: no notification of them
+            }
+        }
         if !s.onboarded {
             std::thread::sleep(Duration::from_secs(2)); // the bar first
             _ = settings::update(|s| s.news_seen = latest.clone());
@@ -86,7 +97,7 @@ fn savings(es: bool) {
 fn register() {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
     use windows::core::HSTRING;
-    let Some(exe) = crate::settings_proc::settings_exe() else { return };
+    let Ok(exe) = std::env::current_exe() else { return };
     let set = |key: &str, name: Option<&str>, v: &str| {
         let w: Vec<u16> = v.encode_utf16().chain([0]).collect();
         let name = name.map(HSTRING::from);

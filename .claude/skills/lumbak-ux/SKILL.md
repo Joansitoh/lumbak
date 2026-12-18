@@ -21,8 +21,9 @@ match that.
 
 ## 2. Where it goes
 
-- Widget editor, **Widget** tab (`Settings.svelte`): only the bar card (what's on the bar, its
-  click). **Panel** tab (`PopSettings.svelte`): only the hover panel. Never mix them.
+- Widget editor (`ui/quick/sheet.slint`, shared by the bar's quick editor and Settings), **Widget**
+  tab: only the bar card (what's on the bar, its click). **Panel** tab: only the hover panel.
+  Never mix them.
 - Tray page: everything about an icon in the notification area (shown, click, hover).
 - The notification area is for **status**, not a launcher (Windows' guidelines): an icon earns
   its place by telling the user something (muted, charging, no Internet). Commands go in a

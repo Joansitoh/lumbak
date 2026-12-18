@@ -1,17 +1,24 @@
-//! The __kind__ widget (src/lib/widgets/__kind__/): shows a text. The smallest possible widget and
-//! the reference to copy from. Its view is ui/widgets/__kind__.slint.
+//! The __kind__ widget (its options: widgets/options/__kind__.json): shows a text. The smallest
+//! possible widget and the reference to copy from. Its view is ui/widgets/__kind__.slint.
 use super::schema::Schema;
 use super::{Widget, data, scale, text_w};
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use std::sync::LazyLock;
 
-/// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/__kind__/options.json")));
+/// This type's options (Settings' editors check against the same file).
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/__kind__.json")));
 
 /// Called by the registry for every instance of this type (None: can't be created).
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(__Kind__ { view: data(0.0, &[], &[]) }))
+}
+
+/// Settings' previews (widgets/mod.rs `Sample`): the same widget on sample data. It only gets
+/// `configure`, `view` and `pop`; a type with live data fills invented samples here and starts no
+/// thread, timer or query (this one has none: its text is its option).
+pub fn demo(inst: &WidgetInstance) -> Box<dyn Widget> {
+    new(inst).expect("the __kind__ widget is always made")
 }
 
 struct __Kind__ {

@@ -891,7 +891,7 @@ impl Preview {
     }
 
     /// Peek at window `hwnd`: dim its monitor under the popup and show it full size, where it is.
-    // ponytail: like the Tauri one (Windows' own peek is undocumented): the window's thumbnail over
+    // ponytail: Windows' own peek is undocumented, so our own: the window's thumbnail over
     // a dimmed monitor; a new overlay per window (one 4-byte-per-pixel buffer of the monitor).
     fn peek_at(&mut self, hwnd: isize) {
         let Some(p) = &self.pop else { return };

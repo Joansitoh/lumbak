@@ -1,4 +1,4 @@
-//! The system widget (src/lib/widgets/system/): CPU (also per logical processor), GPU,
+//! The system widget (options/system.json): CPU (also per logical processor), GPU,
 //! temperatures, memory, disk (the space: one item per fixed drive), network and battery as rings,
 //! bars, text or sparklines; hover shows a grid of tiles with every number.
 //! The card (opts) and the hover popover (opts.hover) are configured separately: each has its own
@@ -24,7 +24,12 @@ use std::fmt::Write;
 use std::sync::LazyLock;
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/system/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/system.json")));
+
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
 
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let mut w = System::default();
@@ -32,9 +37,48 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(w))
 }
 
-/// Everything the widget can show, in the default order (index.ts METRICS).
+/// Settings' preview: two minutes of invented samples, folded in as the sampler's are (`take`) and
+/// ending at CPU 12 %, RAM 48 %. It never subscribes to the sampler (only `configure` runs) and
+/// reads nothing of this PC.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mut w = System::default();
+    w.demo = true;
+    let gib = 1024u64.pow(3);
+    let drive = |root: &str, used: u64, total: u64| Drive { root: root.into(), used: used * gib, total: total * gib };
+    for q in 0..SLOTS {
+        // Each number wobbles at its own pace around where it ends (t = 0: the newest sample).
+        let t = q as f64 - (SLOTS - 1) as f64;
+        let wob = |v: f64, amp: f64, f: f64| v * (1.0 + amp * (t * f).sin());
+        let cpu = wob(12.0, 0.6, 0.45);
+        let stats = SystemStats {
+            cpu,
+            ram_used: (wob(0.48 * 16.0, 0.03, 0.1) * gib as f64) as u64,
+            ram_total: 16 * gib,
+            battery: Some(76.0),
+            charging: true,
+            uptime: 12_300 + 2 * q as u64,
+            gpu: Some(wob(18.0, 0.5, 0.3)),
+            gpu_mem_used: Some((2.4 * gib as f64) as u64),
+            gpu_mem_total: Some(8 * gib),
+            gpu_temp: Some(wob(52.0, 0.04, 0.2)),
+            cpu_temp: Some(wob(48.0, 0.05, 0.25)),
+            net_down: Some(wob(1.2 * 1024.0 * 1024.0, 0.7, 0.6)),
+            net_up: Some(wob(180.0 * 1024.0, 0.5, 0.5)),
+            disk: Some(wob(4.0, 0.8, 0.7)),
+            disk_used: Some(230 * gib),
+            disk_total: Some(476 * gib),
+            drives: vec![drive("C:", 230, 476), drive("D:", 610, 931)],
+            cores: [1.6, 0.5, 1.2, 0.3, 2.1, 0.7, 0.9, 0.4].map(|f: f64| (cpu * f).min(100.0)).to_vec(),
+            ..Default::default()
+        };
+        w.take(&Sample { seq: q as u64, stats });
+    }
+    Box::new(w)
+}
+
+/// Everything the widget can show, in the default order.
 const METRICS: [&str; 11] = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"];
-/// Hover bottom lines (index.ts FOOTER).
+/// Hover bottom lines.
 const FOOTER: [&str; 5] = ["gpuName", "uptime", "ram", "disk", "net"];
 /// The v1 hover list (`cards`), before card and hover were separated.
 const CARDS: [&str; 9] = ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery", "gpuName", "uptime"];
@@ -100,7 +144,7 @@ fn kind_of(k: usize) -> Kind {
     }
 }
 
-/// Warning thresholds and colors (index.ts `Look`).
+/// Warning thresholds and colors.
 #[derive(Clone, Debug)]
 struct Look {
     accent_only: bool,
@@ -338,6 +382,8 @@ struct System {
     /// Per drive ("C:"), its space used (%): history index `H_DRIVES + i`.
     drive_hist: Vec<(String, VecDeque<f32>)>,
     view: Option<WData>,
+    /// Settings' preview ([`demo`]): its samples are invented, its GPU named in the UI's language.
+    demo: bool,
 }
 
 /// One metric of a sample: `value` 0–100 for the ring / bar / graph, `raw` in %, °C or bytes/s (down).
@@ -793,7 +839,7 @@ impl System {
     }
 }
 
-/// Spark.svelte's area chart in px: (line path, fill path, y of the newest point). Newest sample at
+/// The area chart in px: (line path, fill path, y of the newest point). Newest sample at
 /// the right edge, a short history fills less of the width (`slots` samples fill all of it); 1 px of
 /// headroom top and bottom.
 fn spark(h: &[f32], max: f64, w: f32, ht: f32, slots: usize) -> (String, String, f32) {
@@ -833,6 +879,11 @@ impl System {
 impl Widget for System {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.parse(inst, s);
+        if self.demo
+            && let Some(l) = &mut self.last
+        {
+            l.gpu_name = Some(String::from(if self.es { "Tarjeta gráfica" } else { "Graphics card" }));
+        }
         self.build();
     }
 

@@ -1,10 +1,15 @@
-//! The media widget's options, from options.json (src/lib/widgets/media/options.json) plus the old shapes.
+//! The media widget's options, from options.json (widgets/options/media.json) plus the old shapes.
 use crate::widgets::schema::{self, Schema};
 use serde_json::Value;
 use std::sync::LazyLock;
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../../settings/src/lib/widgets/media/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../options/media.json")));
+
+/// This type's options.json (media/mod.rs `schema`).
+pub(super) fn options() -> &'static Schema {
+    &OPTS
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Format {

@@ -140,7 +140,7 @@ pub struct Face<'a> {
 }
 
 /// The face, `n` px square (straight alpha, as the app icons). Measures as fractions of the tile,
-/// the same as Settings' preview of it (FolderTile.svelte): change them together.
+/// so it looks the same at any size (Settings' folder previews call this too).
 pub fn compose(f: &Face, n: u32) -> Image {
     let n = n.clamp(16, 512) as usize;
     let s = n as f32;
@@ -155,7 +155,7 @@ pub fn compose(f: &Face, n: u32) -> Image {
         c.rrect(0.0, 0.0, s, s, r, if tinted { tint(0.45) } else { white(0.16) });
         c.ring(0.0, 0.0, s, s, r, (s / 40.0).max(1.0), if tinted { tint(0.6) } else { white(0.2) });
     };
-    // A folder (Look::Icon without a picture, or no apps): FolderTile.svelte's glyph, 18 % in.
+    // A folder (Look::Icon without a picture, or no apps): the folder glyph, 18 % in.
     let glyph = |c: &mut Canvas| {
         let (o, u) = (s * 0.18, s * 0.64 / 24.0); // its 24-unit box
         c.rrect(o + 3.0 * u, o + 5.0 * u, 9.5 * u, 4.0 * u, 1.5 * u, white(0.85));

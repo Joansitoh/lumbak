@@ -36,6 +36,7 @@ component CtlButton inherits Rectangle {
 }
 
 export component PreviewUi inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <[PreviewCard]> cards;
     in property <image> app-icon; // 16px, 1:1
@@ -241,6 +242,7 @@ export component PreviewUi inherits Window {
 
 // The monitor dimmed behind the peeked window.
 export component PeekUi inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <bool> shown;
     Rectangle {

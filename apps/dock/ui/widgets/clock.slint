@@ -1,4 +1,4 @@
-// The clock widget (src/lib/widgets/clock/View.svelte): time and/or date, an optional second zone after a
+// The clock widget: time and/or date, an optional second zone after a
 // divider; a configurable popover (Windows 11's calendar flyout: fluent.slint). Rust
 // (widgets/clock.rs) formats and measures everything; this only draws.
 //   card: s = [time as drawn, date, zone label, zone time]
@@ -38,7 +38,7 @@ export component ClockView inherits Rectangle {
     property <bool> two: show == 1 && layout != 2;
     property <bool> up: two && layout == 1;
     property <TextHorizontalAlignment> ha: d.n[6] == 1 ? TextHorizontalAlignment.left : d.n[6] == 2 ? TextHorizontalAlignment.center : TextHorizontalAlignment.right;
-    // Lines are 1.25 × their font size, like the CSS.
+    // Lines are 1.25 × their font size.
     property <length> lt: tf * 1.25;
     property <length> ld: df * 1.25;
     property <length> main-y: (root.height - (two ? lt + ld : lt)) / 2;

@@ -1,7 +1,0 @@
-{
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "The settings window and the quick widget editor",
-  "windows": ["settings", "quick"],
-  "permissions": ["core:default", "core:window:allow-destroy"]
-}

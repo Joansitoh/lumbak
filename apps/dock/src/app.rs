@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{banners, charms, folder, menu, notify, osd, preview, start};
+use crate::popups::{banners, charms, folder, menu, notify, osd, preview, quick, start};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -67,8 +67,10 @@ pub struct App {
     rebuild: bool,
     /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
     arranging: bool,
-    /// Settings' quick editor is open: (widget id, the dock its panel is held open on).
+    /// The quick editor ([`App::editor`]) is open: (widget id, the dock its panel is held open on).
     quick: Option<(String, String)>,
+    /// The quick widget editor (popups/quick).
+    editor: quick::QuickEditor,
 }
 
 impl App {
@@ -101,6 +103,7 @@ impl App {
             rebuild: false,
             arranging: false,
             quick: None,
+            editor: Default::default(),
         };
         app.tray.set_style(&app.settings);
         app.notify.set_events(notify::listen());
@@ -237,6 +240,10 @@ impl App {
                 if let Some((id, dock)) = self.quick.clone() {
                     self.pin(&id, &dock);
                 }
+                // The editor shows it too (Undo, a change from Settings); its widget gone, it closes.
+                if let Some(out) = self.editor.settings(&self.settings) {
+                    self.editor_out(out);
+                }
             }
             Event::Tray => {
                 self.tray.on_changed();
@@ -303,14 +310,15 @@ impl App {
             // window events miss): re-check now.
             Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
             Msg::Appbar(_) => {}
-            Msg::QuickClosed => {
-                self.quick = None;
-                self.widgets.unpin();
-            }
             // Resume from sleep / clock changed: the clock re-reads the time now.
             Msg::TimeChanged => {
                 self.widgets.wake_due(Instant::now(), true);
                 self.sync_widgets();
+            }
+            _ if self.editor.owns(h) => {
+                if let Some(out) = self.editor.msg(m) {
+                    self.editor_out(out);
+                }
             }
             _ if self.widgets.owns(h) => {
                 self.widgets.pop_msg(h, m); // a widget's popover, or a floating panel
@@ -502,7 +510,6 @@ impl App {
                             // A right click: the widget's menu.
                             (WIn::Up(Button::Right, ..), None) => {
                                 if let Some(id) = slot.and_then(|s| self.widgets.id(s)) {
-                                    crate::settings_proc::warm_quick(); // "Configure widget…" opens at once
                                     let items = menu::widget_items(crate::lang::is_es(&self.settings.lang), &self.settings, id);
                                     self.preview.hide();
                                     self.menu.show(items, at, &self.settings);
@@ -522,16 +529,34 @@ impl App {
         }
     }
 
-    /// "Configure widget…": Settings' quick editor of widget `id`, beside its panel, which dock
-    /// `dock` holds open until the editor closes (`Msg::QuickClosed`). A widget not on that bar
-    /// (or no quick editor to start): Settings' page of it instead.
+    /// "Configure widget…": the quick editor of widget `id` (popups/quick), beside its panel, which
+    /// dock `dock` holds open until the editor closes. A type without one (none has today), or a
+    /// widget not on that bar: Settings' page of it instead.
     fn quick_edit(&mut self, id: String, dock: String) {
-        match self.pin(&id, &dock) {
-            Some(r) if crate::settings_proc::open_quick(&id, r) => self.quick = Some((id, dock)),
+        self.editor.close(); // another widget's: the panel held open moves to this one below
+        let ported = self.settings.widgets.iter().any(|w| w.id == id && quick::ported(&w.kind));
+        let at = self.docks.iter().find(|d| d.mon.key == dock).map(|d| at_for(d, &self.settings));
+        let r = if ported { self.pin(&id, &dock) } else { None };
+        match (r, at) {
+            (Some(r), Some(at)) if self.editor.show(&id, r, &at, &self.settings) => self.quick = Some((id, dock)),
             _ => {
-                self.widgets.unpin();
+                self.quick_closed();
                 crate::settings_proc::open_settings_at(Some("widgets"), Some(&id));
             }
+        }
+    }
+
+    /// The quick editor closed: the panel it held open closes as a hovered one would.
+    fn quick_closed(&mut self) {
+        self.quick = None;
+        self.widgets.unpin();
+    }
+
+    /// The quick editor closed; "Open in Settings": Settings on its widget.
+    fn editor_out(&mut self, out: quick::Out) {
+        self.quick_closed();
+        if let quick::Out::Settings(id) = out {
+            crate::settings_proc::open_settings_at(Some("widgets"), Some(&id));
         }
     }
 
@@ -706,8 +731,11 @@ impl App {
         self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out, self.tray.mic_muted()), at, &self.settings);
     }
 
-    /// The context menu, the previews and the peek, and our Start menu.
+    /// The context menu, the previews and the peek, our Start menu, the quick editor.
     fn close_popups(&mut self) {
+        if self.editor.close() {
+            self.quick_closed();
+        }
         self.menu.close();
         self.preview.hide();
         self.start_menu.close();
@@ -771,6 +799,10 @@ impl App {
         self.charms.frame();
         self.folder_pop.frame();
         hz = hz.max(self.folder_pop.animating().unwrap_or(0));
+        if let Some(out) = self.editor.frame() {
+            self.editor_out(out);
+        }
+        hz = hz.max(self.editor.animating().unwrap_or(0));
         self.osd.frame();
         hz = hz.max(self.osd.animating().unwrap_or(0));
         self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
@@ -797,6 +829,7 @@ impl App {
         until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.banners.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.osd.next_wake().map(|w| w.saturating_duration_since(now)));
+        until(self.editor.next_wake().map(|w| w.saturating_duration_since(now)));
         // Pending test deadlines.
         for d in [sweep_after, sweep_after.map(|s| s + sweep_secs), quit_after].into_iter().flatten() {
             if d > t {

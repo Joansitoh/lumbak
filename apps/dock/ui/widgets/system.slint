@@ -1,4 +1,4 @@
-// The system widget (src/lib/widgets/system/View.svelte). Rust (widgets/system.rs) computes every
+// The system widget. Rust (widgets/system.rs) computes every
 // position, text and spark path once per sample; this only draws. Colour codes: 0 accent, 1 amber,
 // 2 red, 3 green, 4 none, >= 8 a custom colour (8 + rgb / 2).
 //   card: n[1] item count, n[2] ring px, n[3] font px, n[4] 1 = no sample yet, n[7] bars bar w,
@@ -48,7 +48,7 @@ global Pal {
     }
 }
 
-// Progress ring that tweens to its value (Ring.svelte).
+// Progress ring that tweens to its value.
 export component RingW inherits Rectangle {
     in property <length> size;
     in property <length> stroke;
@@ -90,7 +90,7 @@ export component RingW inherits Rectangle {
     }
 }
 
-// Thin horizontal meter (Bar.svelte).
+// Thin horizontal meter that tweens to its value.
 component BarW inherits Rectangle {
     in property <float> value;
     in property <color> tint;
@@ -111,7 +111,7 @@ component BarW inherits Rectangle {
     }
 }
 
-// Area chart (Spark.svelte): the paths are in px of this box.
+// Area chart: the paths are in px of this box.
 component SparkW inherits Rectangle {
     in property <string> line;
     in property <string> fill;
@@ -331,7 +331,7 @@ export component SystemView inherits Rectangle {
 }
 
 // The panel's meter, as Windows 11's progress bar: a 1 px track line, the value a 3 px rounded bar
-// over it (`.meter` in View.svelte).
+// over it.
 component PopMeter inherits Rectangle {
     in property <float> value;
     in property <color> tint;

@@ -46,7 +46,7 @@
 //! room next to these slots when merged.
 use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
 use crate::platform::{self, Button, Layered, Msg};
-use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip};
+use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip, WData};
 use crate::widgets::notifications::BellLook;
 use crate::widgets::keyboard as kbd;
 use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, on_click, text_w};
@@ -154,6 +154,33 @@ impl Look {
         let grid_h = if rows == 0 { 0.0 } else { rows as f32 * self.cell + (rows - 1) as f32 * self.cell_gap };
         (2.0 * self.pad + self.cols as f32 * self.cell + (self.cols - 1) as f32 * self.cell_gap, self.pad + grid_h + self.foot)
     }
+
+    /// An icon's slot on the bar: its button, wider for a wide icon, plus its text after it.
+    fn slot_w(&self, it: &Item) -> f32 {
+        self.pin_w + (it.aspect - 1.0) * self.pin_icon + it.label_w
+    }
+
+    /// Icon `it` as a slot of the row, `w` wide (its x is the caller's).
+    fn slot(&self, it: &Item, w: f32) -> TraySlot {
+        TraySlot {
+            img: it.pin.clone(),
+            alt: Image::default(),
+            x: 0.0,
+            w,
+            a: w,
+            size: self.pin_icon,
+            aspect: it.aspect,
+            mono: false,
+            ghost: false,
+            active: false,
+            label: it.label.as_str().into(),
+            inside: it.inside,
+            label_w: it.label_w,
+            text_l: it.text_box.0,
+            text_w: it.text_box.1,
+            flat: self.win8,
+        }
+    }
 }
 /// The panel's open / close animation (tray.slint).
 const PANEL_ANIM: Duration = Duration::from_millis(150);
@@ -168,6 +195,61 @@ const LABEL_GAP: f32 = 6.0;
 fn label_px(icon: f32) -> f32 {
     (icon * 0.7).round()
 }
+
+/// Icon `r` with its text (`label_of`) as the row and the panel draw it for `look` at scale `k`;
+/// its pictures are `old`'s when it has them (the same pixels).
+fn item(r: core::RawItem, (label, inside, text_box): Label, look: &Look, k: f32, old: Option<&Item>) -> Item {
+    let (cpx, cw, ch) = centred(&r.icon);
+    let aspect = (cw as f32 / ch.max(1) as f32).clamp(1.0, 3.0);
+    // Windows 8.1 draws its white system icons with a dark halo (`halo`).
+    let halo_on = look.win8 && System::of(&r.id).is_some();
+    let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
+        // Drawn 1:1 at the sizes they are shown at (resample.rs), for `k`.
+        let at = |size: f32| {
+            let px = (size * k).round() as u32;
+            let mut buf = crate::platform::resample::resize(&cpx, cw, ch, (px as f32 * aspect).round() as u32, px);
+            if halo_on {
+                halo(&mut buf, (k.round() as usize).max(1));
+            }
+            Image::from_rgba8(buf)
+        };
+        (at(look.panel_icon), at(look.pin_icon))
+    });
+    // Measured as tray.slint draws it (`TrayGlyph`).
+    let label_w = if label.is_empty() || inside { 0.0 } else { LABEL_GAP + text_w(&label, label_px(look.pin_icon), 600) };
+    Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside, label_w, text_box }
+}
+
+/// The battery's text as its option `text` asks (`label_of`): its percentage on it or beside it,
+/// or its time left (its percentage while plugged in).
+pub(crate) fn power_label(text: IconText, b: &sysicons::BatteryNow) -> Label {
+    let pct = || format!("{}%", b.pct);
+    match text {
+        IconText::Inside => {
+            let t = sysicons::inside_text(b.plugged);
+            (b.pct.to_string(), true, (t.0, t.2))
+        }
+        IconText::Beside => (pct(), false, (0.0, 0.0)),
+        IconText::Time => (b.left.filter(|_| !b.plugged).map_or_else(pct, hours), false, (0.0, 0.0)),
+        IconText::None => (String::new(), false, (0.0, 0.0)),
+    }
+}
+
+/// Windows' icon `name` (`traySystem`) taken out onto the bar as its card draws it (widgets/mod.rs
+/// `glyph`, hover `shape` 0): picture `icon` with its text, made as `on_changed` and `take_glyphs`
+/// make the real one for settings `s`, at the system's scale. Settings' previews draw these on
+/// sample states (the types of widgets/mod.rs `HOSTED`, their `demo`).
+pub(crate) fn sample_card(s: &Settings, name: &str, icon: core::Rgba, label: Label) -> WData {
+    let look = Look::from(s);
+    let k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
+    let id = SYS_IDS.iter().find(|&&(_, n)| n == name).map_or(name, |&(g, _)| g);
+    let it = item(core::RawItem { key: id.into(), id: id.into(), tip: String::new(), icon }, label, &look, k, None);
+    let g = look.slot(&it, look.slot_w(&it));
+    let mut d = crate::widgets::data(g.w, &[g.label.as_str()], &[g.size, g.aspect, g.inside as u8 as f32, g.label_w, g.text_l, g.text_w, 0.0]);
+    d.img = g.img;
+    d
+}
+
 const DEFAULT_TIP: &str = "Arrastra un icono a la barra para fijarlo";
 /// How long the pointer rests on a pinned icon before its tooltip shows (Windows waits about as long).
 const TIP_MS: u64 = 450;
@@ -194,7 +276,7 @@ struct Item {
 }
 
 /// An icon's text, whether it goes on it, and its box there (`Item`).
-type Label = (String, bool, (f32, f32));
+pub(crate) type Label = (String, bool, (f32, f32));
 
 /// A slot of the bar row at its layout position. `m`: its row in the Slint model (pins in pin
 /// order, then the chevron), which stays put when the chevron moves so the slots glide.
@@ -576,32 +658,12 @@ impl Tray {
             }
             return;
         }
-        let em = label_px(self.look.pin_icon);
         let mut items: Vec<Item> = raw
             .into_iter()
             .zip(labels)
-            .map(|(r, (label, inside, text_box))| {
+            .map(|(r, l)| {
                 let old = self.items.iter().chain(&self.out).find(|i| i.key == r.key && Arc::ptr_eq(&i.px, &r.icon.px));
-                // Drawn 1:1 at the sizes they are shown at (resample.rs), for `scale`.
-                let k = self.scale;
-                let (cpx, cw, ch) = centred(&r.icon);
-                let aspect = (cw as f32 / ch.max(1) as f32).clamp(1.0, 3.0);
-                // Windows 8.1 draws its white system icons with a dark halo (`halo`).
-                let halo_on = self.look.win8 && System::of(&r.id).is_some();
-                let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
-                    let at = |size: f32| {
-                        let px = (size * k).round() as u32;
-                        let mut buf = crate::platform::resample::resize(&cpx, cw, ch, (px as f32 * aspect).round() as u32, px);
-                        if halo_on {
-                            halo(&mut buf, (k.round() as usize).max(1));
-                        }
-                        Image::from_rgba8(buf)
-                    };
-                    (at(self.look.panel_icon), at(self.look.pin_icon))
-                });
-                // Measured as tray.slint draws it (`TrayGlyph`).
-                let label_w = if label.is_empty() || inside { 0.0 } else { LABEL_GAP + text_w(&label, em, 600) };
-                Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside, label_w, text_box }
+                item(r, l, &self.look, self.scale, old)
             })
             .collect();
         self.out = items.split_off(items.len() - n_out);
@@ -649,16 +711,7 @@ impl Tray {
         match System::of(id) {
             Some(System::Power) => {
                 let Some((_, _, b)) = &self.bat else { return none };
-                let pct = || format!("{}%", b.pct);
-                match self.bat_look.text {
-                    IconText::Inside => {
-                        let t = sysicons::inside_text(b.plugged);
-                        (b.pct.to_string(), true, (t.0, t.2))
-                    }
-                    IconText::Beside => (pct(), false, (0.0, 0.0)),
-                    IconText::Time => (b.left.filter(|_| !b.plugged).map_or_else(pct, hours), false, (0.0, 0.0)),
-                    IconText::None => none,
-                }
+                power_label(self.bat_look.text, b)
             }
             // Muted: its crossed speaker says it; the level would still read what it was before.
             Some(System::Volume) if self.vol_look.text != IconText::None && !self.vol_muted => self.vol.map_or(none, |v| (format!("{v}%"), false, (0.0, 0.0))),
@@ -690,7 +743,7 @@ impl Tray {
         if !std::mem::take(&mut self.glyphs_new) {
             return None;
         }
-        Some(self.out.iter().filter_map(|it| Some((sys_name(&it.id)?, self.slot(it, self.slot_w(it))))).collect())
+        Some(self.out.iter().filter_map(|it| Some((sys_name(&it.id)?, self.look.slot(it, self.look.slot_w(it))))).collect())
     }
 
     /// The pointer came onto an icon taken out onto the bar (its name, its card's box on screen,
@@ -1082,7 +1135,7 @@ impl Tray {
         let mut x = 0.0;
         for k in 0..=np {
             let m = if k < at { k } else if k == at { np } else { k - 1 };
-            let w = if m == np { self.look.chev_w } else { self.slot_w(&self.items[self.pinned[m]]) };
+            let w = if m == np { self.look.chev_w } else { self.look.slot_w(&self.items[self.pinned[m]]) };
             // Down a vertical bar each slot is a row across the bar (Windows 10's vertical taskbar
             // stacks them so), as tall as an icon's button is wide, its text under the icon
             // (tray.slint `TrayGlyph.below`).
@@ -1102,33 +1155,6 @@ impl Tray {
         self.sync_slots();
     }
 
-    /// An icon's slot on the bar: its button, wider for a wide icon, plus its text after it.
-    fn slot_w(&self, it: &Item) -> f32 {
-        self.look.pin_w + (it.aspect - 1.0) * self.look.pin_icon + it.label_w
-    }
-
-    /// Icon `it` as a slot of the row, `w` wide (its x is the caller's).
-    fn slot(&self, it: &Item, w: f32) -> TraySlot {
-        TraySlot {
-            img: it.pin.clone(),
-            alt: Image::default(),
-            x: 0.0,
-            w,
-            a: w,
-            size: self.look.pin_icon,
-            aspect: it.aspect,
-            mono: false,
-            ghost: false,
-            active: false,
-            label: it.label.as_str().into(),
-            inside: it.inside,
-            label_w: it.label_w,
-            text_l: it.text_box.0,
-            text_w: it.text_box.1,
-            flat: self.look.win8,
-        }
-    }
-
     fn sync_slots(&self) {
         if !self.live {
             return;
@@ -1141,7 +1167,7 @@ impl Tray {
                 match self.pinned.get(m) {
                     Some(&i) => {
                         let it = &self.items[i];
-                        TraySlot { x: s.x, a: s.a, ghost: dragged == Some(it.id.as_str()), ..self.slot(it, s.w) }
+                        TraySlot { x: s.x, a: s.a, ghost: dragged == Some(it.id.as_str()), ..self.look.slot(it, s.w) }
                     }
                     None => TraySlot {
                         img: self.chev[0].clone(),
@@ -1847,11 +1873,12 @@ fn bell_tip(n: notifications::NotifyNow, es: bool) -> String {
 
 /// The name Windows' icons and lumbak's status icons go by in the settings (`traySystem`).
 fn sys_name(id: &str) -> Option<&'static str> {
-    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake"), (BLUETOOTH, "bluetooth"), (NOTIFY, "notifications"), (KEYBOARD, "keyboard")]
-        .into_iter()
-        .find(|(g, _)| id.eq_ignore_ascii_case(g))
-        .map(|(_, n)| n)
+    SYS_IDS.into_iter().find(|(g, _)| id.eq_ignore_ascii_case(g)).map(|(_, n)| n)
 }
+
+/// Windows' icons and lumbak's status icons: (id, `traySystem` name).
+const SYS_IDS: [(&str, &str); 9] =
+    [(VOLUME, "volume"), (NETWORK, "network"), (POWER, "power"), (HARDWARE, "hardware"), (MIC, "mic"), (AWAKE, "awake"), (BLUETOOTH, "bluetooth"), (NOTIFY, "notifications"), (KEYBOARD, "keyboard")];
 
 /// The microphone icon's tooltip: who uses it, whether it's muted, what a click does.
 fn mic_tip(muted: bool, apps: &[String], es: bool) -> String {
@@ -2276,6 +2303,10 @@ mod tests {
         assert_eq!(battery_tip(&sysicons::BatteryNow { saver: true, ..b(false, false, None) }, false), "Battery: 87% · energy saver");
         assert_eq!(battery_tip(&b(false, false, Some(12_000)), false), "Battery: 87%, 3 h 20 min left");
         assert_eq!(battery_tip(&b(false, false, None), false), "Battery: 87%");
+        // The text with the icon (taken out too: Settings' previews draw it the same way).
+        assert_eq!(power_label(IconText::Time, &b(false, false, Some(7800))), ("2 h 10 min".to_string(), false, (0.0, 0.0)));
+        assert_eq!(power_label(IconText::Time, &b(true, true, Some(7800))).0, "87%");
+        assert_eq!(power_label(IconText::Inside, &b(false, false, None)), ("87".to_string(), true, (0.5 / 30.0, 26.0 / 30.0)));
         assert_eq!(volume_tip(Some(45), false, true), "Volumen: 45%");
         assert_eq!(volume_tip(Some(45), true, false), "Volume: muted");
         assert_eq!(volume_tip(None, false, true), "Volumen");

@@ -1,4 +1,4 @@
-//! The dock's settings: a mirror of src/lib/settings.ts (same fields, JSON names and defaults),
+//! The dock's settings (fields, JSON names and defaults as the old Settings wrote them),
 //! stored in %APPDATA%\lumbak\settings.json. Only the Settings process writes that file (write a
 //! temp file and rename it over, so a reader never sees half a file); the dock reads it with
 //! [`get`] and follows changes with [`watch`] (`Event::Settings`).
@@ -18,7 +18,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows::core::HSTRING;
 
-/// Every knob of the glass (src/lib/glass.ts `Glass`).
+/// Every knob of the glass.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Glass {
@@ -39,7 +39,7 @@ pub struct Glass {
 }
 
 impl Glass {
-    /// The presets of glass.ts `STYLES`; unknown names give "glass".
+    /// The glass styles' presets; unknown names give "glass".
     pub fn preset(style: &str) -> Glass {
         let (tint, tint_alpha, blur, sat, glow) = match style {
             "clear" => ("#ffffff", 0.0, 0.0, 1.15, 1.0),
@@ -94,7 +94,7 @@ pub enum Place {
     Tray,
 }
 
-/// src/lib/widgets/types.ts `WidgetInstance`.
+/// A widget on the bar.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WidgetInstance {
     pub id: String,
@@ -105,7 +105,7 @@ pub struct WidgetInstance {
     /// Bubble widgets with the same group share one card; None = a card of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
-    /// The type's own options (its `defaults()` in src/lib/widgets/<type>/index.ts), parsed by
+    /// The type's own options (over its options.json's defaults), parsed by
     /// the widget itself.
     #[serde(default)]
     pub opts: Value,
@@ -153,7 +153,7 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
 /// `command`: a path, URL or URI).
 /// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
 /// `opts`: the [`TRAY_ICONS`] ones' options, read with their widget type's schema
-/// (src/lib/widgets/<type>/options.json): its look, wherever it is (what goes with the icon, the
+/// (apps/dock/src/widgets/options/<type>.json): its look, wherever it is (what goes with the icon, the
 /// battery's colours, the volume's wheel) and its panel (`hover`). Was `pop` (only the panel).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -173,10 +173,10 @@ impl Default for SysIcon {
 }
 
 /// `app_looks`' key for "All apps": the look of every app the user hasn't given effects of its
-/// own (settings.ts `ALL_APPS`). Its name and image aren't used.
+/// own. Its name and image aren't used.
 pub const ALL_APPS: &str = "*";
 
-/// An app's look on the bar (settings.ts `AppLook`). Empty / 0: the app's own. Colours are
+/// An app's look on the bar. Empty / 0: the app's own. Colours are
 /// `#rrggbb`, or "accent"; sizes are px of a 64 px icon.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -215,7 +215,7 @@ impl AppLook {
     }
 }
 
-/// A folder of pinned apps on the bar (settings.ts `Folder`). Its apps are pinned by being in it
+/// A folder of pinned apps on the bar. Its apps are pinned by being in it
 /// (state.json's pins needn't list them); an app is in one folder at most.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default, rename_all = "camelCase")]
@@ -234,11 +234,11 @@ pub struct Folder {
     pub look: String,
 }
 
-/// settings.ts `Settings`. Lengths are logical px.
+/// settings.json's contents. Lengths are logical px.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// A glass.ts style name or "custom".
+    /// A glass style name (`Glass::preset`) or "custom".
     pub style: String,
     pub glass: Glass,
     pub icon_size: f32,
@@ -358,9 +358,9 @@ pub struct Settings {
     pub debloat_widgets: bool,
     pub debloat_copilot: bool,
     pub debloat_bing: bool,
-    /// The welcome was shown (Settings' Welcome.svelte). A settings file from before it: yes.
+    /// The welcome was shown (Settings' welcome page). A settings file from before it: yes.
     pub onboarded: bool,
-    /// The newest news (apps/settings/src/lib/news.json) told of, and Debloat's savings told once
+    /// The newest news (apps/dock/assets/news.json) told of, and Debloat's savings told once
     /// (dock: intro.rs).
     pub news_seen: String,
     pub savings_told: bool,
@@ -368,7 +368,7 @@ pub struct Settings {
     pub split_tray: bool,
     /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
     pub floating: bool,
-    /// start-icons.ts `StartIcon`: a START_ICONS key, "lumbak" or "custom".
+    /// The Start button's icon: a glyph of the dock's ui/apps/start.slint, "lumbak" or "custom".
     pub start_icon: String,
     /// data: URL of the user's own Start image (startIcon "custom").
     pub start_image: String,
@@ -438,7 +438,7 @@ pub struct Settings {
     pub schema: u32,
 }
 
-/// settings.ts `DEFAULTS`.
+/// A fresh install's settings.
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -535,7 +535,7 @@ impl Default for Settings {
     }
 }
 
-/// The settings' format now (settings.ts `DEFAULTS.schema`); `parse` migrates older files.
+/// The settings' format now (the `schema` field); `parse` migrates older files.
 /// 1: the tray clock is a widget. 2: the sound, network and battery widgets are the tray's icons
 /// taken out onto the bar (`take_out_widgets`). 3: an app started from a folder leaves it open
 /// (`folder_close_on_launch` was on by default for its first hours).
@@ -559,23 +559,36 @@ pub fn take_out(s: &mut Settings, name: &str) {
     if s.taken_out(name).is_some() {
         return;
     }
-    let id = new_id(s, kind);
     let at = s.bubble_order.iter().position(|k| k == "tray").or_else(|| s.bubble_order.iter().position(|k| k == "main").map(|i| i + 1));
+    let id = add_widget(s, kind, Place::Bubble, json!({}));
     if let Some(i) = at {
         s.bubble_order.insert(i, format!("w:{id}"));
     }
-    s.widgets.push(WidgetInstance { id, kind: kind.into(), place: Place::Bubble, group: None, opts: json!({}) });
 }
 
 /// Put tray icon `name` back in the tray: its widget instance goes, with its bubble.
 pub fn put_back(s: &mut Settings, name: &str) {
-    let Some(kind) = kind_of(name) else { return };
+    if let Some(kind) = kind_of(name) {
+        remove_widgets(s, kind);
+    }
+}
+
+/// A new widget of type `kind` at `place`, with options `opts` (its type's defaults): its id.
+/// In a bubble it gets a card of its own wherever the dock puts new ones.
+pub fn add_widget(s: &mut Settings, kind: &str, place: Place, opts: Value) -> String {
+    let id = new_id(s, kind);
+    s.widgets.push(WidgetInstance { id: id.clone(), kind: kind.into(), place, group: None, opts });
+    id
+}
+
+/// Every widget of type `kind` goes, with the bubbles they leave empty.
+pub fn remove_widgets(s: &mut Settings, kind: &str) {
     let gone: Vec<WidgetInstance> = s.widgets.iter().filter(|w| w.kind == kind).cloned().collect();
     s.widgets.retain(|w| w.kind != kind);
     forget_cards(s, &gone);
 }
 
-/// An id no widget has (src/lib/widgets/index.ts `newWidget`: the type and the time).
+/// An id no widget has (the type and the time, as Settings has always made them).
 fn new_id(s: &Settings, kind: &str) -> String {
     let mut n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     loop {
@@ -698,7 +711,7 @@ fn widget_click(kind: &str, click: Option<&str>) -> &'static str {
     }
 }
 
-/// A sound / network / battery widget's options as its tray icon's (src/lib/widgets/<type>/options.json
+/// A sound / network / battery widget's options as its tray icon's (apps/dock/src/widgets/options/<type>.json
 /// now). The widget's defaults apply to what it didn't save. Dropped, as nothing on the icon does it:
 /// the sound card's mic button, slider, device name and speaker style, the network's live speed
 /// beside it (it shows the name instead).
@@ -1030,7 +1043,7 @@ mod tests {
         let fresh = parse(None);
         assert_eq!(fresh.widgets, vec![tray_clock()]);
         assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (28.0, 22.0, 1.6));
-        // The "Dock" template's layout (presets.ts): centred, floating, nothing split off.
+        // The "Dock" template's layout (presets.rs): centred, floating, nothing split off.
         assert!(fresh.floating && !fresh.full_width && !fresh.spread && !fresh.split_start && !fresh.split_tray);
         assert!(fresh.magnify && fresh.start_separator && fresh.start_icon == "grid" && fresh.start_menu == "windows");
         assert_eq!((fresh.monitors.as_str(), fresh.align.as_str()), ("all", "center"));
@@ -1064,7 +1077,7 @@ mod tests {
                            {"id":"t3","type":"toggles","place":"bubble","group":"g2"},{"id":"c","type":"clock","place":"bubble","group":"g2"}]}"#,
         ));
         assert_eq!((r.widgets.len(), r.bubble_order.join(" ")), (1, "main g:g2".into()));
-        // Round trip keeps settings.ts' JSON names.
+        // Round trip keeps the stored JSON names.
         let j = serde_json::to_value(&s).unwrap();
         assert!(j.get("iconSize").is_some() && j.get("magnifyScale").is_some() && j["widgets"][0]["type"] == "clock");
         assert_eq!(parse(Some(&j.to_string())), s);
@@ -1156,5 +1169,19 @@ mod tests {
         // Only one per icon, whatever a file says.
         let two = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"network","place":"dock"},{"id":"b","type":"network","place":"bubble"}],"bubbleOrder":["main","w:b"]}"#));
         assert_eq!((two.widgets.len(), two.widgets[0].id.as_str(), two.bubble_order.join(" ")), (1, "a", "main".into()));
+    }
+
+    #[test]
+    fn widgets_added_and_removed() {
+        let mut s = Settings { bubble_order: vec!["main".into(), "w:d0".into(), "g:g1".into()], ..Default::default() };
+        let a = add_widget(&mut s, "desktop", Place::Tray, json!({ "look": "pill" }));
+        let b = add_widget(&mut s, "desktop", Place::Tray, json!({}));
+        assert!(a.starts_with("desktop-") && a != b && s.widgets.len() == 2);
+        s.widgets.push(WidgetInstance { id: "d0".into(), kind: "desktop".into(), place: Place::Bubble, group: None, opts: json!({}) });
+        s.widgets.push(WidgetInstance { id: "m".into(), kind: "media".into(), place: Place::Bubble, group: Some("g1".into()), opts: json!({}) });
+        remove_widgets(&mut s, "desktop");
+        // All of that type go, and the bubble one leaves the order; the group someone's in stays.
+        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["m"]);
+        assert_eq!(s.bubble_order.join(" "), "main g:g1");
     }
 }

@@ -1,0 +1,620 @@
+//! The search in the sidebar: every page's
+//! rows and group titles, matched in the language shown. Every typed word must be found (in any
+//! order, accents and case aside) in the label, the hint, the group or the page's name; ranked
+//! label-prefix, then label word-start, then in the label, then elsewhere; grouped by page.
+//! Picking one shows its page and lights the row up (the kit's KitFind), scrolled into view.
+//!
+//! The labels here are the rows' own texts (ui/settings/<page>.slint): a row is found by its
+//! label, so the two change together. Every page is also a result itself (its name and line).
+use crate::ui::{Kit, KitFind, Nav, Search, SearchHit, SettingsUi};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, VecModel, Weak};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// One line of a page's index, in English and Spanish.
+enum E {
+    /// A group's title: a result itself, and the group of the rows after it.
+    Group(&'static str, &'static str),
+    /// Rows after it are in no group.
+    NoGroup,
+    /// Rows after it, to the next group, are folded away under this line (a KitMore: "More
+    /// options", "Adjust this style"), which opens to show one.
+    More(&'static str, &'static str),
+    /// A row: its label and its hint.
+    Row(&'static str, &'static str, &'static str, &'static str),
+}
+use E::*;
+
+/// Per page (its id), its rows as they appear on it.
+const INDEX: &[(&str, &[E])] = &[
+    (
+        "themes",
+        &[
+            Group("Templates", "Plantillas"),
+            Row("Windows natives", "Nativos de Windows", "", ""),
+            Row("For each use", "Para cada uso", "", ""),
+            Row("For gaming", "Para jugar", "", ""),
+            Row("Programming", "Programación", "Dense dark bar, CPU and RAM in text, 24-hour clock with seconds.", "Barra oscura y compacta, CPU y RAM en texto, reloj de 24 horas con segundos."),
+            Row("Studio", "Estudio", "Floating dock with a big magnifier, separate bubbles and the playing cover.", "Dock flotante con lupa grande, burbujas separadas y la portada de lo que suena."),
+            Row("Focus", "Concentración", "Small frosted dock, no labels or thumbnails, just the time.", "Dock pequeño y esmerilado, sin nombres ni miniaturas, solo la hora."),
+            Row("Neon", "Neón", "", ""),
+            Row("Synthwave", "Synthwave", "", ""),
+            Row("Arena", "Arena", "", ""),
+            Row("Stealth", "Sigilo", "", ""),
+        ],
+    ),
+    (
+        "look",
+        &[
+            Group("Style", "Estilo"),
+            Row("Liquid Glass", "Cristal líquido", "", ""),
+            Row("Clear", "Transparente", "", ""),
+            Row("Frosted", "Esmerilado", "", ""),
+            Row("Midnight", "Medianoche", "", ""),
+            Row("Black", "Negro", "", ""),
+            Row("White", "Blanco", "", ""),
+            Row(
+                "Accent color",
+                "Color de acento",
+                "Open-app dots, highlights, menus and the edge's neon (Adjust this style → Neon)",
+                "Puntos de apps abiertas, resaltados, menús y el neón del borde (Ajustar este estilo → Neón)",
+            ),
+            More("Adjust this style", "Ajustar este estilo"),
+            Row("Tint color", "Color del tinte", "", ""),
+            Row("Tint opacity", "Opacidad del tinte", "How much the color covers what's behind", "Cuánto tapa el color lo que hay detrás"),
+            Row("Blur", "Desenfoque", "", ""),
+            Row("Background vividness", "Viveza del fondo", "", ""),
+            Row("Top highlight", "Brillo superior", "Light along the top edge", "Luz en el borde de arriba"),
+            Row("Edge line", "Línea de borde", "The thin 1 px rim", "El filo fino de 1 px"),
+            Row("Neon", "Neón", "The edge lights up in the accent color and glows around the bar", "El borde se ilumina en el color de acento y brilla alrededor de la barra"),
+            Group("Menus and panels", "Menús y paneles"),
+            Row(
+                "Opacity",
+                "Opacidad",
+                "Menus, the notifications panel and the widget and tray panels. Their corners follow the bar's.",
+                "Los menús, el panel de notificaciones y los paneles de widgets y de la bandeja. Sus esquinas siguen a las de la barra.",
+            ),
+        ],
+    ),
+    (
+        "icons",
+        &[
+            Row("Global look", "Aspecto global", "Every app you don't give a look of its own takes it.", "Lo toman todas las apps a las que no des un aspecto propio."),
+            Group("Customized", "Personalizadas"),
+            Group("Add an app", "Añadir una app"),
+            Row("On the bar", "En la barra", "", ""),
+            Row("Open now", "Abiertas ahora", "", ""),
+            Row("All apps", "Todas las apps", "", ""),
+            Row("From a file", "Desde un archivo", "Any program (.exe) or shortcut (.lnk), even one Start doesn't list.", "Cualquier programa (.exe) o acceso directo (.lnk), aunque Inicio no lo liste."),
+        ],
+    ),
+    (
+        "dock",
+        &[
+            Group("Designs", "Diseños"),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 8.1", "Windows 8.1", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Row("Windows 11", "Windows 11", "", ""),
+            Row("Dock", "Dock", "", ""),
+            Row("Bar", "Barra", "", ""),
+            Row("Grid", "Cuadrícula", "", ""),
+            Row("Minimal", "Mínimo", "", ""),
+            Group("Shape", "Forma"),
+            Row("Position", "Posición", "", ""),
+            Row("Shape", "Forma", "Like the Windows taskbar: side to side, no margins or corners", "Como la barra de Windows: de lado a lado, sin márgenes ni esquinas"),
+            Row("Open apps", "Apps abiertas", "Not available while the magnifier is on", "No disponible con la lupa activada"),
+            Row("Show desktop", "Mostrar escritorio", "A strip at the end of the bar, as in Windows: click it to minimize everything.", "Una franja al final de la barra, como en Windows: al pulsarla se minimiza todo."),
+            Row("Icon size", "Tamaño de los iconos", "", ""),
+            Row("Bar height", "Alto de la barra", "Icons keep their size", "Los iconos mantienen su tamaño"),
+            Row("Corners", "Esquinas", "The edge-to-edge bar is always square", "La barra pegada siempre es recta"),
+            Group("Bubbles", "Burbujas"),
+            Row("Start apart", "Inicio aparte", "The Start button in its own bubble", "El botón Inicio en su propia burbuja"),
+            Row("Tray and clock apart", "Bandeja y reloj aparte", "", ""),
+            Group("When pointing", "Al pasar el ratón"),
+            Row("Magnify effect", "Efecto lupa", "Icons grow under the pointer", "Los iconos crecen bajo el puntero"),
+            Row("Magnify size", "Tamaño de la lupa", "", ""),
+            Row("Highlight", "Resaltado", "Button: the app under the pointer lights up like on Windows 7", "Botón: la app bajo el ratón se ilumina como en Windows 7"),
+            Row("Name on hover", "Nombre al pasar", "", ""),
+            Row("Window thumbnails", "Miniaturas de ventanas", "Rest the pointer on an open app to see its windows", "Deja el ratón sobre una app abierta para ver sus ventanas"),
+            Row("Peek", "Vistazo", "Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa"),
+            Row(
+                "Media controls in thumbnails",
+                "Controles multimedia en las miniaturas",
+                "Previous, play or pause and next under apps that are playing something",
+                "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo",
+            ),
+            Row(
+                "Volume in thumbnails",
+                "Volumen en las miniaturas",
+                "A slider for each app with sound, like the Volume mixer's",
+                "Un control deslizante para cada app con sonido, como el del Mezclador de volumen",
+            ),
+            More("More options", "Más opciones"),
+            Row("Wait before thumbnails", "Espera antes de las miniaturas", "", ""),
+            Group("Context menu", "Menú contextual"),
+            Row("End task", "Finalizar tarea", "Closes the app without asking", "Cierra la app sin preguntar"),
+            Row("Properties", "Propiedades", "", ""),
+            Group("Several screens", "Varias pantallas"),
+            Row("Show the bar on", "Mostrar la barra en", "", ""),
+            Row("Each screen, its own windows", "Cada pantalla, sus ventanas", "Pinned apps show on all", "Las apps fijadas salen en todas"),
+        ],
+    ),
+    (
+        "folders",
+        &[
+            Group("Look", "Aspecto"),
+            Row("Grid", "Cuadrícula", "", ""),
+            Row("Stack", "Pila", "", ""),
+            Row("Fan", "Abanico", "", ""),
+            Row("Icon", "Icono", "", ""),
+            Row("Show the number of apps", "Mostrar el número de apps", "", ""),
+            Row("Open apps", "Apps abiertas", "", ""),
+            Group("Opening", "Apertura"),
+            Row("Opens", "Dónde se abre", "", ""),
+            Row("Open when pointed at", "Abrir al pasar el ratón", "", ""),
+            Row("One folder open at a time", "Solo una carpeta abierta a la vez", "", ""),
+            Row("Close when an app is opened", "Cerrar al abrir una app", "", ""),
+            Group("Your folders", "Tus carpetas"),
+            Row("New folder", "Nueva carpeta", "", ""),
+        ],
+    ),
+    (
+        "start",
+        &[
+            Group("Menu", "Menú"),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 8.1", "Windows 8.1", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Row("Windows", "Windows", "", ""),
+            Row("Grid", "Cuadrícula", "", ""),
+            Row("Full screen", "Pantalla completa", "", ""),
+            Row("Where it opens", "Dónde se abre", "", ""),
+            Row("Show most used apps", "Mostrar las aplicaciones más usadas", "", ""),
+            Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", ""),
+            Group("Search", "Búsqueda"),
+            Row(
+                "Search with the Windows index",
+                "Buscar con el índice de Windows",
+                "What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.",
+                "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.",
+            ),
+            Row(
+                "Folders lumbak searches",
+                "Carpetas que busca lumbak",
+                "lumbak reads them itself, even if Windows doesn't index them, and keeps up as their files change.",
+                "lumbak las lee por su cuenta, aunque Windows no las indexe, y se actualizan solas cuando cambian sus archivos.",
+            ),
+            Row("Search inside files", "Buscar dentro de los archivos", "", ""),
+            Group("Button", "Botón"),
+            Row("Icon", "Icono", "Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)"),
+            Row("Icon color", "Color del icono", "", ""),
+            Row("Line after Start", "Línea tras Inicio", "Separates the Start button from the apps", "Separa el botón Inicio de las apps"),
+        ],
+    ),
+    (
+        "widgets",
+        &[
+            NoGroup,
+            Row("In bubbles", "En burbujas", "", ""),
+            Row("Before Start", "Antes de Inicio", "", ""),
+            Row("After the apps", "Después de las apps", "", ""),
+            Row("In the tray", "En la bandeja", "", ""),
+            Row("Placement", "Ubicación", "", ""),
+            Row("Group with", "Agrupar con", "A group shares one bubble. On the bar: drag a widget onto another, or right-click it", "Un grupo comparte una burbuja. En la barra: arrastra un widget encima de otro, o clic derecho"),
+            Row("Show its panel", "Mostrar su panel", "", ""),
+            Group("Add widget", "Añadir widget"),
+            Row("AI usage", "Uso de IA", "Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
+            Row("Clock", "Reloj", "Time and date, with an optional second time zone", "Hora y fecha, con una segunda zona horaria opcional"),
+            Row("Now playing", "Reproduciendo", "What's playing in Spotify, your browser or any media app, with controls", "Lo que suena en Spotify, el navegador o cualquier app, con controles"),
+            Row("Weather", "Tiempo", "Current weather and the next hours (Open-Meteo)", "El tiempo actual y las próximas horas (Open-Meteo)"),
+            Row("System", "Sistema", "CPU, GPU, temperatures, memory, disk, network and battery at a glance", "CPU, GPU, temperaturas, memoria, disco, red y batería de un vistazo"),
+            Row("Display", "Pantalla", "Brightness, contrast, input, refresh rate and HDR of every monitor", "Brillo, contraste, entrada, frecuencia y HDR de cada monitor"),
+            Row("Meetings", "Reuniones", "Your next meeting with a countdown, today's agenda and one-click Join (Outlook, Microsoft 365, Google...)", "Tu próxima reunión con cuenta atrás, la agenda del día y Unirse con un clic (Outlook, Microsoft 365, Google...)"),
+            Row("Peripheral battery", "Batería de periféricos", "The battery of your mouse, keyboard, headset or controller: Bluetooth, USB or its wireless receiver", "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico"),
+            Row("Show desktop", "Mostrar escritorio", "Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
+        ],
+    ),
+    (
+        "features",
+        &[
+            // Each feature's card is the group of its options (lit instead while they're folded).
+            Group("On-screen indicator", "Indicador en pantalla"),
+            Row(
+                "When the volume changes",
+                "Al cambiar el volumen",
+                "lumbak takes the volume keys and shows its indicator instead of Windows'",
+                "lumbak responde a las teclas de volumen y muestra su indicador en lugar del de Windows",
+            ),
+            Row(
+                "When the microphone is muted or unmuted",
+                "Al silenciar o activar el micrófono",
+                "From anywhere: its icon, a key, the sound panel",
+                "Desde cualquier sitio: su icono, una tecla, el panel de sonido",
+            ),
+            Row(
+                "When something is turned on or off",
+                "Al activar o desactivar algo",
+                "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
+                "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú",
+            ),
+            Group("Media controls with the mouse", "Controles multimedia con el ratón"),
+            Row(
+                "Space plays or pauses",
+                "Espacio reproduce o pausa",
+                "Only while the pointer is over it; anywhere else Space types as always",
+                "Solo con el puntero encima; en el resto, Espacio escribe como siempre",
+            ),
+            Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen"),
+            Group("Charms bar", "Barra de accesos"),
+            Row("Search", "Buscar", "Opens Windows' search.", "Abre la búsqueda de Windows."),
+            Row("Start", "Inicio", "", ""),
+            Row("Devices", "Dispositivos", "Opens Bluetooth & devices in Windows' Settings.", "Abre Bluetooth y dispositivos, en la Configuración de Windows."),
+            Row("Settings", "Configuración", "", ""),
+        ],
+    ),
+    (
+        "tray",
+        &[
+            Group("Style", "Estilo"),
+            Row("lumbak", "lumbak", "", ""),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 8.1", "Windows 8.1", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Group("Size and layout", "Tamaño y disposición"),
+            Row("Icon size", "Tamaño de los iconos", "", ""),
+            Row("Columns of the hidden-icons menu", "Columnas del menú de iconos ocultos", "", ""),
+            Row("Hover highlight", "Resalte al pasar el ratón", "", ""),
+            Row(
+                "Icons can be moved",
+                "Los iconos se pueden mover",
+                "Drag icons to pin, reorder or hide them, and slide the arrow along the row. Off: they stay where they are.",
+                "Arrastra los iconos para fijarlos, ordenarlos u ocultarlos, y desliza la flecha por la fila. Desactivado: se quedan donde están.",
+            ),
+            Group("System icons", "Iconos del sistema"),
+            Row("Volume", "Volumen", "Speakers and headphones: its volume, outputs and apps", "Altavoces y auriculares: su volumen, salidas y apps"),
+            Row("Network", "Red", "Connection, Wi-Fi signal, speed and Wi-Fi networks", "Conexión, señal Wi-Fi, velocidad y redes Wi-Fi"),
+            Row("Battery", "Batería", "Charge, time left, power mode and what drains it", "Carga, tiempo restante, modo de energía y lo que más gasta"),
+            Row("Bluetooth", "Bluetooth", "On or off, the connected devices and their battery", "Activado o no, los dispositivos conectados y su batería"),
+            Row("Notifications", "Notificaciones", "Windows 11's bell: how many notifications wait, and Do not disturb", "La campana de Windows 11: cuántas notificaciones hay y No molestar"),
+            Row("Microphone", "Micrófono", "Appears while an app uses the microphone (a call) or it's muted", "Aparece mientras una aplicación usa el micrófono (una llamada) o está silenciado"),
+            Row("Keep awake", "No suspender", "Appears only while Keep awake is on", "Solo aparece mientras No suspender está activado"),
+            Row("Keyboard layout", "Distribución del teclado", "The language of the keyboard layout in use", "El idioma de la distribución del teclado en uso"),
+            Row("Safely remove hardware", "Quitar hardware de forma segura", "", ""),
+        ],
+    ),
+    (
+        "notify",
+        &[
+            Group("Panel", "Panel"),
+            Row("Windows", "Windows", "", ""),
+            Row("lumbak", "lumbak", "", ""),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Row("Side", "Lado", "", ""),
+            Row("Opening animation", "Animación al abrir", "", ""),
+            Row("Show calendar", "Mostrar calendario", "", ""),
+            Row(
+                "Quick actions",
+                "Acciones rápidas",
+                "The ones in Windows 10's notification panel. The first four always show; the rest when you click Expand.",
+                "Las del panel de notificaciones de Windows 10. Las cuatro primeras se ven siempre; el resto, al pulsar Expandir.",
+            ),
+            Group("Notification banners", "Banners de notificación"),
+            Row("Position", "Posición", "", ""),
+            Row("Test notification", "Notificación de prueba", "", ""),
+            Row("Notification sound", "Sonido de notificación", "While lumbak is running.", "Mientras lumbak está abierto."),
+        ],
+    ),
+    (
+        "debloat",
+        &[
+            Group("Optimizations", "Optimizaciones"),
+            Row("Optimize Windows Start", "Optimizar el Inicio de Windows", "You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria."),
+            Row("Optimize Windows Search", "Optimizar la búsqueda de Windows", "Win + S still opens it; the first time takes a little longer.", "Win + S la sigue abriendo; la primera vez tarda un poco más."),
+            Row("Optimize Windows Widgets", "Optimizar los widgets de Windows", "The news and weather board on Win + W.", "El panel de noticias y tiempo de Win + W."),
+            Row("Optimize Copilot", "Optimizar Copilot", "Still works if you open it.", "Sigue funcionando si lo abres."),
+            Row("Remove Bing from Windows Search", "Quitar Bing de la búsqueda de Windows", "No more web results and suggestions in it.", "Deja de mostrar resultados y sugerencias de internet."),
+        ],
+    ),
+    (
+        "general",
+        &[
+            Row("Language", "Idioma", "Automatic uses the Windows one", "Automático usa el de Windows"),
+            Row(
+                "Start with Windows",
+                "Iniciar con Windows",
+                "Starts as soon as you sign in, before the other startup apps",
+                "Arranca nada más iniciar sesión, antes que el resto de apps de inicio",
+            ),
+            Row(
+                "Updates",
+                "Actualizaciones",
+                "Preview builds bring every change as soon as it lands; stable ones are the tested releases",
+                "Las nightly traen cada cambio en cuanto sale; las estables son las probadas",
+            ),
+            Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
+            Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
+            Group("Your setups", "Tus configuraciones"),
+            Row(
+                "Save this setup",
+                "Guardar esta configuración",
+                "Everything: look, bar, Start, tray, widgets and pinned apps. API keys aren't included",
+                "Todo: aspecto, barra, Inicio, bandeja, widgets y apps ancladas. Las claves de API no se guardan",
+            ),
+            Row(
+                "Backup or share",
+                "Copia de seguridad o compartir",
+                "Export everything to a .lumbak file, or bring one in from someone else",
+                "Exporta todo a un archivo .lumbak, o carga el de otra persona",
+            ),
+            NoGroup,
+            Row(
+                "Restart lumbak",
+                "Reiniciar lumbak",
+                "Closes the bar and opens it again. Try this first when something gets stuck",
+                "Cierra la barra y la vuelve a abrir. Pruébalo primero si algo se queda colgado",
+            ),
+            Row(
+                "Reinstall lumbak",
+                "Reinstalar lumbak",
+                "Downloads this version again and installs it over the current one. Your settings are kept",
+                "Descarga de nuevo esta versión y la instala encima de la actual. Tus ajustes se conservan",
+            ),
+            Row("Reset settings", "Restablecer ajustes", "Back to factory defaults, widgets included", "Vuelve a los valores de fábrica, widgets incluidos"),
+            Row("Quit lumbak", "Salir de lumbak", "The Windows taskbar comes back", "Vuelve la barra de tareas de Windows"),
+        ],
+    ),
+];
+
+/// Lower case without accents, so "medio" finds "Multimedia" and "tiempo" "Tiempo" (for the
+/// languages Settings speaks).
+pub fn fold(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// A searchable thing, in the language shown.
+#[derive(Clone, Debug, PartialEq)]
+struct Entry {
+    /// Its page's index in `Nav.pages`.
+    page: usize,
+    label: String,
+    hint: String,
+    group: String,
+    /// The folded line it's under ("": none).
+    more: String,
+    /// The page itself (no row to light up).
+    whole: bool,
+}
+
+/// Every page as itself, then its index. `pages`: (id, name, line).
+fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
+    let t = |en: &'static str, sp: &'static str| if es { sp } else { en }.to_string();
+    let mut out = Vec::new();
+    for (page, (id, name, sub)) in pages.iter().enumerate() {
+        out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), more: String::new(), whole: true });
+        let Some((_, index)) = INDEX.iter().find(|(p, _)| p == id) else { continue };
+        let (mut group, mut more) = (String::new(), String::new());
+        for e in index.iter() {
+            match *e {
+                Group(en, sp) => {
+                    group = t(en, sp);
+                    more.clear();
+                    out.push(Entry { page, label: group.clone(), hint: String::new(), group: String::new(), more: String::new(), whole: false });
+                }
+                NoGroup => {
+                    group.clear();
+                    more.clear();
+                }
+                More(en, sp) => more = t(en, sp),
+                Row(en, sp, hen, hsp) => out.push(Entry { page, label: t(en, sp), hint: t(hen, hsp), group: group.clone(), more: more.clone(), whole: false }),
+            }
+        }
+    }
+    out
+}
+
+/// The matches for `query`, best first, then grouped by page (in the order of each page's best).
+fn find(all: &[Entry], pages: &[(String, String, String)], query: &str) -> Vec<Entry> {
+    let needle = fold(query.trim());
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let words: Vec<&str> = needle.split_whitespace().collect();
+    let mut hits: Vec<(u8, &Entry)> = all
+        .iter()
+        .filter_map(|e| {
+            let l = fold(&e.label);
+            let text = format!("{l} {} {} {}", fold(&e.hint), fold(&e.group), fold(&pages[e.page].1));
+            if !words.iter().all(|w| text.contains(w)) {
+                return None;
+            }
+            let rank = if l.starts_with(&needle) {
+                0
+            } else if words.iter().all(|w| l.split(' ').any(|x| x.starts_with(w))) {
+                1
+            } else if words.iter().all(|w| l.contains(w)) {
+                2
+            } else {
+                3
+            };
+            Some((rank, e))
+        })
+        .collect();
+    hits.sort_by_key(|(r, _)| *r); // stable: a page's order among equals
+    let mut order: Vec<usize> = Vec::new();
+    for (_, e) in &hits {
+        if !order.contains(&e.page) {
+            order.push(e.page);
+        }
+    }
+    order.iter().flat_map(|p| hits.iter().filter(move |(_, e)| e.page == *p).map(|(_, e)| (*e).clone())).collect()
+}
+
+/// The search's state: what's typed and its results.
+#[derive(Clone)]
+pub struct Finder {
+    ui: Weak<SettingsUi>,
+    query: Rc<RefCell<String>>,
+    hits: Rc<RefCell<Vec<Entry>>>,
+    /// The lit row's fade, waiting.
+    timer: Rc<Timer>,
+    /// The language the results are in.
+    es: Rc<std::cell::Cell<bool>>,
+}
+
+impl Finder {
+    /// `go`: show a page (the sidebar's own way, so it unfolds its group).
+    pub fn new(ui: &SettingsUi, go: impl Fn(i32) + 'static) -> Self {
+        let es = Rc::new(std::cell::Cell::new(ui.global::<Kit>().get_es()));
+        let f = Finder { ui: ui.as_weak(), query: Default::default(), hits: Default::default(), timer: Default::default(), es };
+        let s = ui.global::<Search>();
+        let me = f.clone();
+        s.on_edited(move |q| {
+            *me.query.borrow_mut() = q.to_string();
+            me.refresh();
+        });
+        let me = f.clone();
+        s.on_pick(move |i| {
+            let Some(e) = me.hits.borrow().get(i as usize).cloned() else { return };
+            go(e.page as i32);
+            if !e.whole {
+                me.light(e.label, e.group, e.more);
+            }
+        });
+        f
+    }
+
+    /// The settings changed: the results again if the language did.
+    pub fn changed(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if ui.global::<Kit>().get_es() != self.es.get() {
+            self.refresh();
+        }
+    }
+
+    /// Run the search: what's typed changed, or the language.
+    fn refresh(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let es = ui.global::<Kit>().get_es();
+        self.es.set(es);
+        let pages: Vec<(String, String, String)> = ui
+            .global::<Nav>()
+            .get_pages()
+            .iter()
+            .map(|p| (p.id.to_string(), if es { p.es } else { p.en }.to_string(), if es { p.sub_es } else { p.sub_en }.to_string()))
+            .collect();
+        let query = self.query.borrow().clone();
+        let hits = find(&entries(&pages, es), &pages, &query);
+        let rows: Vec<SearchHit> = hits
+            .iter()
+            .enumerate()
+            .map(|(i, e)| SearchHit {
+                page: e.page as i32,
+                head: if i == 0 || hits[i - 1].page != e.page { SharedString::from(pages[e.page].1.as_str()) } else { SharedString::new() },
+                label: e.label.as_str().into(),
+                hint: e.hint.as_str().into(),
+                group: e.group.as_str().into(),
+                last: hits.get(i + 1).is_none_or(|n| n.page != e.page),
+            })
+            .collect();
+        let s = ui.global::<Search>();
+        s.set_active(!query.trim().is_empty());
+        s.set_hits(ModelRc::new(VecModel::from(rows)));
+        s.set_sel(0);
+        *self.hits.borrow_mut() = hits;
+    }
+
+    /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
+    /// fading after a moment. `group`: the one it's in, lit instead while folded
+    /// away (a feature's card that's off); `more`: the folded line it's under, opened.
+    pub fn light(&self, label: String, group: String, more: String) {
+        let weak = self.ui.clone();
+        let timer = self.timer.clone();
+        Timer::single_shot(Duration::from_millis(60), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.global::<KitFind>().set_more(more.into());
+            ui.global::<KitFind>().set_group(group.into());
+            ui.global::<KitFind>().set_label(label.into());
+            let weak = weak.clone();
+            timer.start(slint::TimerMode::SingleShot, Duration::from_millis(900), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<KitFind>().set_label(SharedString::new());
+                    ui.global::<KitFind>().set_group(SharedString::new());
+                    ui.global::<KitFind>().set_more(SharedString::new());
+                }
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pages() -> Vec<(String, String, String)> {
+        vec![
+            ("tray".into(), "Bandeja".into(), "Los iconos junto al reloj.".into()),
+            ("general".into(), "General".into(), "Idioma y la propia aplicación.".into()),
+        ]
+    }
+
+    #[test]
+    fn folds_accents_and_case() {
+        assert_eq!(fold("Configuración Ñu"), "configuracion nu");
+    }
+
+    #[test]
+    fn every_word_matches_and_ranks() {
+        let p = pages();
+        let all = entries(&p, true);
+        let labels = |q: &str| find(&all, &p, q).into_iter().map(|e| e.label).collect::<Vec<_>>();
+        // A label starting with it first; then the page itself, found by its line.
+        assert_eq!(labels("idioma")[0], "Idioma");
+        assert!(labels("idioma").contains(&"General".to_string()));
+        // Every word, in any order, accents aside.
+        assert_eq!(labels("lumbak reiniciar"), ["Reiniciar lumbak"]);
+        assert_eq!(labels("ACTUALIZACION"), ["Actualizaciones"]);
+        assert!(labels("bandeja").contains(&"Bandeja".to_string()));
+        assert!(labels("   ").is_empty() && labels("zzz").is_empty());
+    }
+
+    #[test]
+    fn folded_rows_name_their_fold() {
+        let p: Vec<(String, String, String)> = vec![("dock".into(), "Barra de tareas".into(), String::new())];
+        let all = entries(&p, true);
+        let at = |l: &str| all.iter().find(|e| e.label == l).cloned().unwrap();
+        let e = at("Espera antes de las miniaturas");
+        assert_eq!((e.group.as_str(), e.more.as_str()), ("Al pasar el ratón", "Más opciones"));
+        // The next group isn't folded.
+        assert!(at("Finalizar tarea").more.is_empty() && at("Menú contextual").more.is_empty());
+    }
+
+    #[test]
+    fn results_keep_their_page_together() {
+        let p = pages();
+        let all = entries(&p, false);
+        let hits = find(&all, &p, "the");
+        let pages: Vec<usize> = hits.iter().map(|e| e.page).collect();
+        let mut seen = Vec::new();
+        for (i, p) in pages.iter().enumerate() {
+            if i == 0 || pages[i - 1] != *p {
+                assert!(!seen.contains(p), "page {p} split in {pages:?}");
+                seen.push(*p);
+            }
+        }
+    }
+}

@@ -1,0 +1,123 @@
+[
+  {
+    "id": "2026-12-18.1",
+    "items": [
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["Codex, al día", "Uso de IA lee los límites de Codex en vivo de tu cuenta, como el panel de uso de Codex, también si usas la app de Codex en vez del CLI."],
+        "en": ["Codex, up to date", "AI usage reads Codex's limits live from your account, as Codex's own usage panel does, also when you use the Codex app instead of the CLI."]
+      },
+      {
+        "icon": "look",
+        "go": "look",
+        "es": ["Texto más nítido y scroll suave", "La barra y Configuración usan Segoe UI Variable, la letra de Windows 11, con su mismo contraste. El scroll se desliza al ritmo de tu pantalla y las vistas entran animadas."],
+        "en": ["Crisper text and smooth scrolling", "The bar and Settings use Segoe UI Variable, Windows 11's typeface, with its same contrast. Scrolling glides at your screen's rate and views ease in."]
+      }
+    ]
+  },
+  {
+    "id": "2026-12-17.4",
+    "items": [
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Un aspecto para todos los iconos", "En Iconos de apps, el aspecto global da los mismos efectos a todas las apps de la barra a la vez. Las que personalices aparte conservan el suyo."],
+        "en": ["One look for every icon", "In App icons, the global look gives every app on the bar the same effects at once. The ones you customize apart keep their own."]
+      },
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Ancla archivos y carpetas", "En los resultados de búsqueda del Inicio, clic derecho en un archivo o carpeta > Anclar a Inicio o Anclar a la barra de tareas. Sus opciones van en el orden de Windows."],
+        "en": ["Pin files and folders", "Among Start's search results, right-click a file or folder > Pin to Start or Pin to taskbar. Its options come in Windows' order."]
+      }
+    ]
+  },
+  {
+    "id": "2026-12-17.3",
+    "items": [
+      {
+        "icon": "folders",
+        "go": "folders",
+        "es": ["Carpetas en la barra", "Arrastra una app sobre otra y mantenla ahí: se hace una carpeta. Se abre en la barra o en un panel, y cada una puede tener su nombre, color, icono y estilo (cuadrícula, pila, abanico o icono)."],
+        "en": ["Folders on the bar", "Drag an app onto another and hold it there: they make a folder. It opens on the bar or in a panel, and each can have its own name, colour, icon and style (grid, stack, fan or icon)."]
+      },
+      {
+        "icon": "features",
+        "go": "features",
+        "es": ["Nueva página Funciones", "En Extras: el indicador en pantalla, los controles multimedia con el ratón y la barra de accesos, juntos en un solo sitio."],
+        "en": ["New Features page", "Under Extras: the on-screen indicator, media controls with the mouse and the Charms bar, together in one place."]
+      }
+    ]
+  },
+  {
+    "id": "2026-12-17.2",
+    "items": [
+      {
+        "icon": "play",
+        "go": "features",
+        "es": ["Controla la música sin abrir nada", "Con el ratón sobre la miniatura de una app que suena o sobre el widget de música: Espacio pausa o reanuda, y la rueda sube o baja su volumen."],
+        "en": ["Control music without opening anything", "With the pointer on the thumbnail of an app playing sound, or on the media widget: Space plays or pauses, and the wheel turns its volume up or down."]
+      },
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Anclar a Inicio funciona con el Inicio de lumbak", "Clic derecho en un icono del escritorio > Anclar a Inicio, y aparece en el Inicio de lumbak."],
+        "en": ["Pin to Start works with lumbak's Start", "Right-click an icon on the desktop > Pin to Start, and it shows in lumbak's Start."]
+      },
+      {
+        "icon": "search",
+        "go": "start",
+        "es": ["Más opciones con el clic derecho", "En los archivos y carpetas del Inicio: abrir su ubicación, copiarlo, copiar su ruta, abrir con… y propiedades. En las apps de la barra: ejecutar como administrador y abrir la ubicación del archivo. Y la búsqueda ya encuentra carpetas."],
+        "en": ["More with a right-click", "On Start's files and folders: open their location, copy them, copy their path, open with… and properties. On the bar's apps: run as administrator and open file location. And search now finds folders."]
+      },
+      {
+        "icon": "trash",
+        "go": "dock",
+        "es": ["La Papelera de reciclaje, en la barra", "Arrástrala desde el escritorio a la barra o ánclala a Inicio, y vacíala desde su clic derecho."],
+        "en": ["The Recycle Bin, on the bar", "Drag it from the desktop to the bar or pin it to Start, and empty it from its right-click menu."]
+      },
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Iconos de un color, con más control", "Elige la intensidad del color o colorea solo las partes de color (lo blanco sigue blanco). Copia el formato de un icono y pégalo en otros."],
+        "en": ["One-colour icons, with more control", "Choose the colour's strength, or colour only the coloured parts (white stays white). Copy one icon's format and paste it on others."]
+      }
+    ]
+  },
+  {
+    "id": "2026-12-17",
+    "items": [
+      {
+        "icon": "debloat",
+        "go": "debloat",
+        "es": ["Windows más ligero con Optimizer", "Mientras lumbak está abierto, el Inicio, la búsqueda, los widgets y Copilot de Windows pasan a modo de eficiencia. La página te dice cuánta memoria te ahorras."],
+        "en": ["A lighter Windows with Optimizer", "While lumbak runs, Windows' own Start, Search, Widgets and Copilot go into efficiency mode. The page tells you how much memory it saves."]
+      },
+      {
+        "icon": "search",
+        "go": "start",
+        "es": ["El Inicio lo encuentra todo", "Además de apps, encuentra páginas de Configuración, archivos, carpetas y programas sueltos, en milisegundos."],
+        "en": ["Start finds everything", "Besides apps, it finds Settings pages, files, folders and loose programs, in milliseconds."]
+      },
+      {
+        "icon": "eye",
+        "go": "start",
+        "es": ["Busca dentro de los archivos", "Escribe > y el texto: encuentra los archivos que lo contienen, PDF y Office incluidos."],
+        "en": ["Search inside files", "Type > and the text: it finds the files that contain it, PDFs and Office files included."]
+      },
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Agregadas recientemente", "Las apps que instalas se destacan en el Inicio durante una semana, como en Windows."],
+        "en": ["Recently added", "Apps you install stand out in Start for a week, as in Windows."]
+      },
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Iconos y nombres a tu gusto", "Cambia el icono o el nombre de cualquier app de la barra: clic derecho en ella > Personalizar icono y nombre…"],
+        "en": ["Your own icons and names", "Change any app's icon or name on the bar: right-click it > Customize icon and name…"]
+      }
+    ]
+  }
+]

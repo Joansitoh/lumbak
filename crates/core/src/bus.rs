@@ -1,6 +1,6 @@
 //! Backend → frontend events. Producers (window hooks, media/sound/tray watchers, samplers) call
-//! [`emit`]; the frontend installs one [`Sink`] at startup that forwards them: the Tauri app to
-//! `AppHandle::emit`, the native dock to its UI thread (a queue + `PostMessage`).
+//! [`emit`]; the frontend installs one [`Sink`] at startup that forwards them: the dock to its UI
+//! thread (a queue + `PostMessage`).
 //! Events are emitted from any thread; a sink must not block.
 use crate::media::{now_playing::MediaNow, volume::Sound};
 use crate::settings::Settings;

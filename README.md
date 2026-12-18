@@ -203,13 +203,14 @@ beside it.
 
 ## Light on your PC
 
-The bar is native Rust + [Slint](https://slint.dev): no web view, and events instead of polling.
+The bar and Settings are native Rust + [Slint](https://slint.dev): no web view, and events
+instead of polling.
 
 | Private memory | CPU, nothing moving | CPU, every widget live |
 | :---: | :---: | :---: |
 | ~11 MB | 0 % | ~0.2 % |
 
-<sub>Measured on the maintainer's PC. The Settings app (Tauri) only runs while its window is open.</sub>
+<sub>Measured on the maintainer's PC. Settings only runs while its window is open.</sub>
 
 ## FAQ
 
@@ -282,28 +283,27 @@ are unsigned. Author, reviewer and approver: [Joansitoh](https://github.com/Joan
 
 ## Build from source
 
-You need Windows 10 or 11 (x64), [Rust](https://rustup.rs) (MSVC), [Node.js](https://nodejs.org)
-LTS and Tauri's [Windows prerequisites](https://v2.tauri.app/start/prerequisites/#windows).
+You need Windows 10 or 11 (x64), [Rust](https://rustup.rs) (MSVC), and
+[NSIS](https://nsis.sourceforge.io) 3 for the installer.
 
 ```sh
 git clone https://github.com/Joansitoh/lumbak.git
 cd lumbak
-npm ci
-npm run dock          # the bar, without touching your taskbar
-npm run settings      # Settings with hot reload
-npm run check         # type-check and tests
-npm run installer     # target/release/bundle/nsis/lumbak_<version>_x64-setup.exe
+cargo run -p lumbak-dock --profile quick -- --dev-overlay   # the bar, without touching your taskbar
+cargo run -p lumbak-dock --profile quick -- --settings      # Settings
+cargo test -p lumbak-core -p lumbak-dock                    # tests
+cargo build --release -p lumbak-dock                        # then the installer:
+makensis -DVERSION=0.3.0 installer\installer.nsi           # target/release/bundle/nsis/lumbak_0.3.0_x64-setup.exe
 ```
 
 | Folder | |
 | --- | --- |
-| [`apps/dock`](apps/dock) | The bar, Start menus, tray and widgets: Rust + Slint on Win32 |
-| [`apps/settings`](apps/settings) | Settings: [Tauri](https://tauri.app) + SvelteKit |
+| [`apps/dock`](apps/dock) | `lumbak.exe`: the bar, Start menus, tray, widgets and Settings: Rust + Slint on Win32 |
 | [`crates/core`](crates/core) | Shared backend: windows, tray, notifications, media, system, devices, settings |
 | [`installer`](installer) | The NSIS installer, and [`install.ps1`](install.ps1) the one-line install |
 
 How it all fits together: [docs/architecture.md](docs/architecture.md) (Spanish). Want to help?
-Read [CONTRIBUTING.md](CONTRIBUTING.md); `npm run new-widget` scaffolds a widget.
+Read [CONTRIBUTING.md](CONTRIBUTING.md); `scripts\new-widget.ps1` scaffolds a widget.
 
 ## License
 

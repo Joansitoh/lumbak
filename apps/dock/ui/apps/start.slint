@@ -1,11 +1,11 @@
-// The Start button's glyph: start-icons.ts' SVG markup (24x24 viewBox, currentColor) redrawn with
-// Slint shapes, the lumbak logo (static/logo.svg), or the user's own image.
+// The Start button's glyph: one of the built-in glyphs (24x24 viewBox, drawn in `tint`) as Slint
+// shapes, the lumbak logo, or the user's own image.
 
 export component StartGlyph inherits Rectangle {
     in property <string> icon;
     in property <image> img;
     in property <color> tint;
-    // One viewBox unit; glyphs keep a 6% margin like the CSS padding.
+    // One viewBox unit; glyphs keep a 6% margin.
     property <length> u: root.width * 0.88 / 24;
     property <length> o: root.width * 0.06;
 

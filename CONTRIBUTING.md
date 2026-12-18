@@ -64,27 +64,25 @@ Leave a comment saying you're on it, so two people don't fix the same thing.
 
 You need Windows 10 or 11 (x64) and:
 
-- [Rust](https://rustup.rs) stable with the MSVC toolchain
-- [Node.js](https://nodejs.org) LTS
-- The Tauri [Windows prerequisites](https://v2.tauri.app/start/prerequisites/#windows)
-  (Microsoft C++ Build Tools, and WebView2, which Windows 11 already has)
+- [Rust](https://rustup.rs) stable with the MSVC toolchain (it needs the Microsoft C++ Build
+  Tools)
+- [NSIS](https://nsis.sourceforge.io) 3, only to build the installer
 
 ```sh
 git clone https://github.com/Joansitoh/lumbak.git
 cd lumbak
-npm ci
 ```
 
 Every command runs from the repository root:
 
 | Command | What it does |
 | --- | --- |
-| `npm run dock` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. Uses the `quick` profile (release speed, no LTO), so a small change rebuilds in seconds. |
-| `npm run settings` | Runs the Settings app with hot reload. |
-| `npm run installer` | Builds the dock, then Settings, and writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
-| `npm run check` | Type-checks Settings and runs the Rust tests. CI runs it too. |
-| `npm run new-widget -- <type> "Name" "Nombre"` | Scaffolds a widget type from `scripts/widget-template/` and registers it everywhere (`--dry-run` to preview). |
-| `npm run dock:widgets` | Runs the dock with `--dev-overlay --config-dir apps/dock/dev/widgets`: one of every widget, without touching your own settings. |
+| `cargo run -p lumbak-dock --profile quick -- --dev-overlay` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. The `quick` profile is release speed without LTO, so a small change rebuilds in seconds. |
+| `cargo run -p lumbak-dock --profile quick -- --settings` | Opens Settings. While the dock runs, starting it again (no flags) opens Settings too. |
+| `cargo run -p lumbak-dock --profile quick -- --dev-overlay --config-dir apps/dock/dev/widgets` | The dock with one of every widget, without touching your own settings. |
+| `cargo test -p lumbak-core -p lumbak-dock` | The tests. CI runs them too. |
+| `.\scripts\new-widget.ps1 <type> "Name" "Nombre"` | Scaffolds a widget type from `scripts/widget-template/` and registers it everywhere (`-DryRun` to preview). |
+| `cargo build --release -p lumbak-dock` then `makensis -DVERSION=0.3.0 installer\installer.nsi` | Writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
 
 Good to know:
 
@@ -92,51 +90,47 @@ Good to know:
   hides the taskbar, reserves the screen edge and hosts the tray icons. Only one shell-mode dock
   can run at a time, so quit an installed lumbak first. Stop it with
   `taskkill /IM lumbak-dock.exe` (without `/F`) so it gives the taskbar back.
-- **How the two apps talk.** The dock and Settings share `%APPDATA%\lumbak\settings.json`:
-  change an option in Settings and the running dock picks it up.
-- **Building Settings needs the dock.** Settings bundles `target/release/lumbak-dock.exe`, which
-  `npm run installer` builds first.
+- **One exe, two windows.** Settings is the same `lumbak.exe` started with `--settings`, in its
+  own process. It and the dock share `%APPDATA%\lumbak\settings.json`: change an option in
+  Settings and the running dock picks it up.
 
 ## How the code is organized
 
 ```
 apps/
-  dock/          the dock (Rust + Slint) → lumbak.exe
+  dock/          lumbak.exe (Rust + Slint): the dock, and Settings with `--settings`
     src/         main.rs, app.rs (the main loop), platform/ (Win32 + rendering), bar/ (the dock
                  window, magnifier, glass), apps/ (app icons), popups/ (menus, previews, Start,
-                 notifications, banners, charms, volume indicator), tray.rs, widgets/ (one file
-                 per widget)
-    ui/          the .slint files, in the same folders
-  settings/      the Settings app (Tauri + SvelteKit) → lumbak-settings.exe
-    src/lib/     pages/ (Templates, Appearance, Taskbar, Start menu, Tray, Notifications,
-                 Widgets, General), components/ (Switch, Slider...), widgets/<type>/ (each
-                 widget's options, form and preview)
-    src-tauri/   the Tauri window and the commands it calls in core
+                 notifications, banners, charms, volume indicator, the quick widget editor),
+                 tray.rs, widgets/ (one file per widget, options/<type>.json), settings_app/
+                 (the Settings window, one file per page)
+    ui/          the .slint files, in the same folders; kit/ is the UI kit Settings is built on
+    assets/      the icon, What's new (news.json)
 crates/
   core/          lumbak-core, the backend both apps share (no UI): shell/ (windows, taskbar,
                  tray, run at startup), media/ (now playing, audio levels, volume),
                  sources/ (AI usage, system stats, batteries and devices, notifications,
                  wallpaper, weather...), update (new versions),
                  bus, settings
-installer/       the NSIS template, hooks and sidebar image
+installer/       the NSIS script and sidebar image
 docs/            architecture.md, installer.md
 assets/          the app logo
 ```
 
-The Rust crates are one Cargo workspace (one `Cargo.lock`, one `target/`), and npm has one
-workspace (`apps/settings`). [docs/architecture.md](docs/architecture.md) (in Spanish) explains
+The Rust crates are one Cargo workspace (one `Cargo.lock`, one `target/`).
+[docs/architecture.md](docs/architecture.md) (in Spanish) explains
 how everything fits together, including **how to add a widget**.
 
 ### Adding a widget, in short
 
-1. `npm run new-widget -- uptime "Uptime" "Tiempo encendido"` creates a minimal working widget
-   (it shows a text) and registers it in the dock, core and Settings.
-2. Declare the options once in `apps/settings/src/lib/widgets/<type>/options.json`: Settings
-   builds its defaults, migration and form from it, and the dock reads the same file. Then edit
-   `apps/dock/src/widgets/<type>.rs` (what the card shows: implement `Widget`),
-   `apps/dock/ui/widgets/<type>.slint` (how it's drawn), and the preview and strings in Settings.
-3. `npm run dock:widgets` to see it, `npm run check` before the pull request. The test
-   `widget_types_agree` tells you if a registry is missing your type.
+1. `.\scripts\new-widget.ps1 uptime "Uptime" "Tiempo encendido"` creates a minimal working
+   widget (it shows a text) and registers it in the dock and core.
+2. Declare the options once in `apps/dock/src/widgets/options/<type>.json`: defaults and
+   migration come from it. Then edit `apps/dock/src/widgets/<type>.rs` (what the card shows:
+   implement `Widget`) and `apps/dock/ui/widgets/<type>.slint` (how it's drawn). Its form in the
+   widget editor is `apps/dock/src/popups/quick/<type>.rs` with `ui/quick/<type>.slint`.
+3. Run the dock with `--config-dir apps/dock/dev/widgets` to see it, and the tests before the
+   pull request. The test `widget_types_agree` tells you if a registry is missing your type.
 
 In a popover, react to clicks with `action("id", value)` in Slint and `Widget::pop_action` in
 Rust instead of hit-testing coordinates. Open an issue before writing a new widget (see
@@ -155,17 +149,13 @@ in the way. These rules come from that:
   on a worker thread and come back with `slint::invoke_from_event_loop` or a bus `Event`.
 - **Keep changes small and focused.** Fix the cause, not the symptom. Prefer what the standard
   library, Windows or an existing dependency already provides.
-- **Keep Settings and the dock in sync.** A widget option is declared once in
-  `apps/settings/src/lib/widgets/<type>/options.json`, which both apps read. A setting outside a
-  widget lives in `apps/settings/src/lib/settings.ts` and `crates/core/src/settings.rs`: change
-  both. Migrate old settings instead of breaking them.
-- **A broken widget never takes Settings down.** Each type loads on its own
-  (`widgets/index.ts` `LOADERS`), its UI is fenced by `WidgetSafe`, and options that fail to migrate
-  are kept as saved. Keep it that way: never import a widget statically from outside its folder,
-  and a widget never imports `$lib/pages/…` (state → settings → registry → widget is a cycle).
-  What it needs from the page comes in as a prop (`ViewProps`).
-- **Every string in English and Spanish.** In Settings they live in the `i18n.ts` files; in the
-  dock, both strings sit side by side and the `lang` setting picks one. Settings' UX rules (where
+- **One source for each setting.** A widget option is declared once in
+  `apps/dock/src/widgets/options/<type>.json`. A setting outside a widget lives in
+  `crates/core/src/settings.rs`. Migrate old settings instead of breaking them.
+- **A broken widget never takes Settings down.** Options that fail to migrate are kept as saved.
+  Keep it that way.
+- **Every string in English and Spanish.** Both strings sit side by side and the `lang` setting
+  picks one. Settings' UX rules (where
   an option goes, how to name it) are in [`.claude/skills/lumbak-ux`](.claude/skills/lumbak-ux/SKILL.md).
 - **Test the logic you add** (parsing, layout, formatting) with a small unit test next to it.
 - **Match the style around you**: naming, comment tone, how errors are handled.
@@ -173,8 +163,8 @@ in the way. These rules come from that:
 ## Pull requests
 
 1. Branch from `main`, and keep each pull request about **one thing**.
-2. Run `npm run check`, and try your change by hand: in the dock with `npm run dock`, in
-   Settings with `npm run settings`.
+2. Run `cargo test -p lumbak-core -p lumbak-dock`, and try your change by hand: the dock with
+   `--dev-overlay`, Settings with `--settings` (see [Setting up](#setting-up)).
 3. In the description, say **what** changed, **why**, and **how you tested it**. For visual
    changes, add before/after screenshots or a short clip.
 4. Review your own diff before asking anyone else to.
@@ -210,8 +200,8 @@ submit** and must understand it well enough to explain it and change it during r
 - **Updates.** Settings checks GitHub Releases when it opens and shows an *Update available*
   card in the sidebar, and installs it in one click. In *Settings → General* you choose between
   all updates (the default) and official releases only.
-- To start a new `major.minor`, change the version in
-  `apps/settings/src-tauri/tauri.conf.json`. CI fills in the patch number.
+- To start a new `major.minor`, change the version in `apps/dock/Cargo.toml`. CI fills in the
+  patch number (it passes the full version to the build as `LUMBAK_BUILD_VERSION`).
 
 ## Be kind
 

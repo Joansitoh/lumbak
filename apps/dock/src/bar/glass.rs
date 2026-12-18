@@ -1,6 +1,6 @@
 //! The glass behind the bubbles. One image per dock window: the wallpaper as Windows draws
-//! it on that monitor, cropped to the window, blurred, saturated and tinted from `settings::Glass`
-//! (same pipeline as src/lib/glass.ts minus the rim refraction). It is baked on a worker thread
+//! it on that monitor, cropped to the window, blurred, saturated and tinted from `settings::Glass`.
+//! It is baked on a worker thread
 //! once per wallpaper / glass / window-size change, never per frame; every bubble just shows the
 //! part of it behind itself (a growing bubble reveals more), `glow` and `edge` are drawn by Slint.
 use crate::ui::DockUi;
@@ -17,7 +17,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetV
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
 use windows::core::{Interface, PCWSTR, w};
 
-/// What shows through before the wallpaper is available (glass.ts: no texture).
+/// What shows through before the wallpaper is available.
 const NO_WALLPAPER: [f32; 3] = [0.22, 0.25, 0.32];
 
 /// (bubble fill until the glass image arrives, 1 px rim) for these glass settings.
@@ -33,7 +33,7 @@ fn tint(g: &Glass) -> [f32; 3] {
     [c(0), c(2), c(4)]
 }
 
-/// Dark text on a light, opaque-ish tint (glass.ts `isLight`).
+/// Dark text on a light, opaque-ish tint.
 pub fn is_light(g: &Glass) -> bool {
     let [r, gr, b] = tint(g);
     (0.299 * r + 0.587 * gr + 0.114 * b) * g.tint_alpha > 0.4
@@ -202,7 +202,7 @@ fn render(win: RECT, mon: RECT, g: &Glass) -> SharedPixelBuffer<Rgba8Pixel> {
     let (w, h) = ((win.right - win.left) as usize, (win.bottom - win.top) as usize);
     let fit = fit();
     let canvas = if fit == Fit::Span { virtual_screen() } else { mon };
-    // glass.ts blurs with mip level `blur` (a 2^blur px box); two boxes of 0.7 of that have the same variance.
+    // `blur` is a mip level (a 2^blur px box); two boxes of 0.7 of that have the same variance.
     let bw = if g.blur > 0.0 { (2f32.powf(g.blur) * 0.7).round().max(1.0) as i32 } else { 0 };
     let r = bw / 2;
     let m = 2 * r; // context around the window the blur reads

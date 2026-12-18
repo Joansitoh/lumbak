@@ -48,42 +48,46 @@ jobs:
         with:
           fetch-depth: 0 # full history: the commit count is the version's patch number
 
-      # Every push gets its own version: major.minor from tauri.conf.json, patch = commits on the
-      # branch. tauri.conf.json feeds the installer, Settings > General and the updater.
+      # Every push gets its own version: major.minor from apps/dock/Cargo.toml, patch = commits on
+      # the branch. build.rs stamps it into lumbak.exe (Settings > General, the updater) from
+      # LUMBAK_BUILD_VERSION, an env var rather than an edit: the Rust cache keys on Cargo.toml.
       - name: Set version
         id: version
         shell: bash
         run: |
-          node -e '
-            const f = "apps/settings/src-tauri/tauri.conf.json", fs = require("fs"), c = JSON.parse(fs.readFileSync(f, "utf8"));
-            c.version = c.version.split(".").slice(0, 2).join(".") + "." + process.argv[1];
-            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, "version=" + c.version + "\n");
-            console.log("Version", c.version);
-          ' "$(git rev-list --count HEAD)"
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
-          cache: npm
+          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*"/\1/p' apps/dock/Cargo.toml | head -1)
+          [ -n "$base" ] || { echo "no version in apps/dock/Cargo.toml"; exit 1; }
+          v="$base.$(git rev-list --count HEAD)"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "LUMBAK_BUILD_VERSION=$v" >> "$GITHUB_ENV"
+          echo "Version $v"
 
       - uses: dtolnay/rust-toolchain@stable
 
       # One Cargo workspace at the root: one target/.
       - uses: Swatinem/rust-cache@v2
 
-      - run: npm ci
-
-      - name: Type-check Settings
-        run: npm run check -w apps/settings
-
       # The new-widget scaffold still finds every registry anchor (dry run: writes nothing).
       - name: Check new-widget anchors
-        run: node scripts/new-widget.mjs cicheck --dry-run
+        shell: pwsh
+        run: ./scripts/new-widget.ps1 cicheck -DryRun
 
-      # Builds the dock (apps/dock, release) via beforeBuildCommand, then Settings and the NSIS installer.
+      # lumbak.exe: the bar, and Settings (`--settings`).
+      - name: Build lumbak
+        run: cargo build --release -p lumbak-dock
+
+      # NSIS comes with the runner image (installed if a newer image drops it).
       - name: Build installer
-        run: npm run installer
+        shell: bash
+        run: |
+          m="/c/Program Files (x86)/NSIS/makensis.exe"
+          [ -x "$m" ] || m="$(command -v makensis || true)"
+          if [ -z "$m" ]; then
+            choco install nsis -y --no-progress
+            m="/c/Program Files (x86)/NSIS/makensis.exe"
+          fi
+          mkdir -p target/release/bundle/nsis
+          "$m" -V3 -DVERSION=${{ steps.version.outputs.version }} installer/installer.nsi
 
       - uses: actions/upload-artifact@v4
         id: unsigned

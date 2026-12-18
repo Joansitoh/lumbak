@@ -1,8 +1,9 @@
-# One workspace for the three Rust crates: one Cargo.lock, one target/ (target/<profile>/ holds
-# both lumbak-dock.exe and lumbak-settings.exe), one `cargo test --workspace`.
+# One workspace: the backend (crates/core) and the app (apps/dock: the bar, and Settings with
+# `--settings`). One Cargo.lock, one target/, one `cargo test --workspace`.
 [workspace]
 resolver = "3"
-members = ["crates/core", "apps/dock", "apps/settings/src-tauri"]
+members = ["crates/core", "apps/dock"]
+exclude = ["vendor"] # patched crates (see [patch.crates-io] below), not ours to test
 
 [profile.release]
 # Thin LTO over 16 codegen units: about the same code as fat LTO in one unit, built on every core
@@ -19,3 +20,10 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+
+# Slint's software renderer with one change (vendor/i-slint-renderer-software/fonts/vectorfont.rs,
+# `enhance_contrast`): text drawn with DirectWrite's contrast, so it weighs what Windows' own does.
+# Keep it at the version apps/dock pins slint to; on a Slint update, copy the new crate and
+# re-apply the change.
+[patch.crates-io]
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }

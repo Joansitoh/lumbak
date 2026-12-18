@@ -40,7 +40,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
-/// Windows 10's quick actions (`notifyActions`, Settings' Notify.svelte lists the same ids): id,
+/// Windows 10's quick actions (`notifyActions`, Settings' notifications page lists the same ids): id,
 /// Segoe MDL2 Assets glyph, name (en, es), the URI it opens ("": it toggles Do not disturb).
 /// ponytail: they open Windows' page for the thing; only Do not disturb toggles in place.
 pub const ACTIONS: [(&str, &str, &str, &str, &str); 11] = [

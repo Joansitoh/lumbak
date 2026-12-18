@@ -1,0 +1,25 @@
+// "Show desktop"'s page of the quick widget editor (popups/quick/desktop.rs): its options.json as
+// a group titled with the widget's name, a segmented for an enum of up to three values. It has no
+// panel options.
+import { Kit, KitGroup, KitRow, KitSegmented } from "../kit/kit.slint";
+import { Quick } from "shared.slint";
+
+export component DesktopWidget inherits VerticalLayout {
+    // `look`: 0 strip, 1 icon.
+    in property <int> look;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Show desktop", "Mostrar escritorio");
+        KitRow {
+            label: Kit.t("Look", "Aspecto");
+            KitSegmented {
+                options: [Kit.t("Strip", "Franja"), Kit.t("Icon", "Icono")];
+                current: root.look;
+                picked(i) => {
+                    Quick.choice("look", i);
+                }
+            }
+        }
+    }
+}

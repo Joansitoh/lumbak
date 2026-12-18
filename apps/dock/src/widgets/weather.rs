@@ -1,4 +1,4 @@
-//! The weather widget (src/lib/widgets/weather/): the card (icon, temperature, feels like, condition, high /
+//! The weather widget (options/weather.json): the card (icon, temperature, feels like, condition, high /
 //! low, city: each optional) and the popover (`opts.hover`: current block, hourly forecast, city,
 //! last update; its own units) are configured separately. Open-Meteo through
 //! `lumbak_core::sources::weather::weather` on a worker thread (result back through an `Inbox`). Refresh:
@@ -18,7 +18,12 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::PCWSTR;
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/weather/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/weather.json")));
+
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
 
 const REFRESH: Duration = Duration::from_secs(600);
 const RETRY: Duration = Duration::from_secs(60);
@@ -26,22 +31,40 @@ const RETRY: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(45);
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    Some(Box::new(WeatherW {
-        opts: Opts::default(),
-        es: false,
-        h12: false,
-        icon: 24.0,
-        wx: None,
-        failed: None,
-        due: None,
-        fetching: false,
-        last: Instant::now(),
-        upd: None,
-        seq: 0,
-        inbox: Inbox::new(),
-        view: None,
-        pop: None,
-    }))
+    Some(Box::new(WeatherW::blank()))
+}
+
+/// Settings' preview: 21° and partly cloudy in an invented "Springfield" (whatever city is saved),
+/// with 12 hours of forecast from 13:00; it never fetches.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let off = super::util::utc_offset_min() * 60;
+    let at = |h: i64| ((20_000 * 24 + 13 + h) * 3600 - off) as f64 * 1000.0;
+    const HOURS: [(f64, i32); 12] = [(22.0, 2), (22.0, 1), (23.0, 1), (22.0, 3), (21.0, 3), (19.0, 61), (18.0, 61), (17.0, 3), (16.0, 2), (15.0, 0), (14.0, 0), (14.0, 0)];
+    let hourly = HOURS.iter().enumerate().map(|(i, &(t, code))| (at(i as i64), t, code)).collect();
+    let wx = Weather { temp: 21.0, feels: 20.0, code: 2, is_day: true, high: 23.0, low: 13.0, hourly };
+    Box::new(WeatherW { demo: true, wx: Some(wx), upd: Some((12, 40)), ..WeatherW::blank() })
+}
+
+impl WeatherW {
+    fn blank() -> WeatherW {
+        WeatherW {
+            opts: Opts::default(),
+            es: false,
+            h12: false,
+            icon: 24.0,
+            wx: None,
+            failed: None,
+            due: None,
+            fetching: false,
+            last: Instant::now(),
+            upd: None,
+            seq: 0,
+            inbox: Inbox::new(),
+            view: None,
+            pop: None,
+            demo: false,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -164,16 +187,21 @@ struct WeatherW {
     inbox: Inbox<(u64, Result<Weather, String>)>,
     view: Option<WData>,
     pop: Option<(WData, f32, f32)>,
+    /// Settings' preview: the sample place and reading, never fetched.
+    demo: bool,
 }
 
 impl Widget for WeatherW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        let o = parse(&inst.opts);
+        let mut o = parse(&inst.opts);
+        if self.demo {
+            o.place = Some(Place { name: "Springfield".into(), admin: String::new(), lat: 0.0, lon: 0.0 });
+        }
         let moved = o.place.as_ref().map(|p| (p.lat, p.lon)) != self.opts.place.as_ref().map(|p| (p.lat, p.lon));
         self.opts = o;
         (self.es, self.h12) = locale(&s.lang);
         self.icon = super::scale(s);
-        if moved {
+        if moved && !self.demo {
             self.seq += 1;
             self.wx = None;
             self.upd = None;
@@ -211,7 +239,7 @@ impl Widget for WeatherW {
                     self.due = Some(now + REFRESH);
                 }
                 Err(e) => {
-                    // The old reading stays on the bar (like the Svelte view); the popover says why.
+                    // The old reading stays on the bar; the popover says why.
                     self.failed = Some(e);
                     self.due = Some(now + RETRY);
                 }
@@ -383,7 +411,7 @@ fn deg(c: f64, fahrenheit: bool, decimals: u8) -> String {
     format!("{}{}.{}°", if r < 0 { "-" } else { "" }, r.abs() / 10, r.abs() % 10)
 }
 
-/// icons.ts `kind`: WMO code → 0 clear, 1 partly, 2 cloudy, 3 fog, 4 drizzle, 5 rain, 6 snow, 7 storm.
+/// The icon for a WMO code: 0 clear, 1 partly, 2 cloudy, 3 fog, 4 drizzle, 5 rain, 6 snow, 7 storm.
 fn kind(code: i32) -> u8 {
     match code {
         0 => 0,
@@ -427,12 +455,12 @@ fn hour_label(ms: f64, off: i64, h12: bool) -> String {
     format!("{} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
 }
 
-/// ponytail: the Svelte view guesses day / night from the hour too (7:00–19:59).
+/// ponytail: day / night guessed from the hour (7:00–19:59).
 fn is_day_at(ms: f64, off: i64) -> bool {
     (7..20).contains(&local_hour(ms, off))
 }
 
-/// `util.ts locale()`: (UI language is Spanish, that locale uses a 12 h clock).
+/// (UI language is Spanish, lang.rs `locale` uses a 12 h clock).
 fn locale(lang: &str) -> (bool, bool) {
     let es = crate::lang::is_es(lang);
     let w: Vec<u16> = crate::lang::locale(es).encode_utf16().chain([0]).collect();
@@ -482,7 +510,7 @@ mod tests {
         // Hover units: its own when valid, else the card's.
         assert!(parse(&json!({"units": "f", "hover": {"units": "x"}})).hover.fahrenheit);
         assert!(parse(&json!({"hover": {"units": "f"}})).hover.fahrenheit);
-        // Icons.ts kinds.
+        // The icon kinds.
         let k: Vec<u8> = [0, 1, 2, 3, 45, 53, 61, 66, 73, 80, 85, 95, 99].map(kind).into();
         assert_eq!(k, [0, 1, 1, 2, 3, 4, 5, 5, 6, 5, 6, 7, 7]);
         // Math.round, no "-0".

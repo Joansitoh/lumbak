@@ -134,6 +134,16 @@ impl Lyr {
         Lyr { key: String::new(), st: St::Idle, inbox: Inbox::new(), sheet: Vec::new(), plain: Vec::new(), lay: Lay::default(), cur: -1, due: None, hold: None, snap: true, last_off: 0.0, hov: -1 }
     }
 
+    /// Settings' preview (media `demo`): invented lines, timed as LRCLIB's would be; nothing asked.
+    pub(super) fn demo(es: bool, duration: Option<f64>) -> Lyr {
+        let lrc = if es {
+            "[00:55.00]Esta es una letra de ejemplo\n[01:00.50]para ver cómo se canta\n[01:05.00]una línea tras otra\n[01:09.50]hasta llegar al final"
+        } else {
+            "[00:55.00]This is a sample lyric\n[01:00.50]to show how it is sung\n[01:05.00]one line after another\n[01:09.50]until the very end"
+        };
+        Lyr { st: St::Synced, sheet: sheet(&lyrics::parse_lrc(lrc), duration), ..Lyr::new() }
+    }
+
     pub(super) fn next_wake(&self) -> Option<Instant> {
         [self.inbox.due(), self.due, self.hold.map(|h| h.1)].into_iter().flatten().min()
     }

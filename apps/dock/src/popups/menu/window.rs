@@ -701,7 +701,7 @@ mod tests {
         let menu = widget_items(false, &s, "c");
         assert_eq!(labels(sub_of(&menu, 5)), ["Clock + Weather"]);
         assert!(widget_items(false, &s, "nope").is_empty());
-        // Group edits (index.ts joinCard / leaveCard), applied in place.
+        // Group edits (join / leave a card), applied in place.
         let ids = |s: &Settings| s.widgets.iter().map(|w| format!("{}{}", w.id, w.group.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(" ");
         let mut e = s.clone();
         Edit::Move("a".into(), true).apply(&mut e);

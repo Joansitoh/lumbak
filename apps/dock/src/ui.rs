@@ -16,6 +16,8 @@ slint::slint! {
     export { FolderUi, FolderApp } from "../ui/popups/folder.slint";
     export { OsdUi } from "../ui/popups/osd.slint";
     export { Panel, Bar } from "../ui/panel.slint";
+    export { SettingsUi, Nav, NavPage, NavGroup, NavLine, Search, SearchHit, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView, WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection } from "../ui/settings/app.slint";
+    export { QuickUi, Quick, QuickSheet, Kit, KitPop, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData } from "../ui/quick/editor.slint";
 }
 
 use std::sync::Mutex;

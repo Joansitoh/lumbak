@@ -1,10 +1,6 @@
-//! The Settings process (the Tauri app, `lumbak-settings.exe`) and the dock's own icon in the
-//! notification area: left click opens Settings, right click a menu with Settings / Quit.
-//!
-//! Finding Settings: next to this exe (installed, or the same workspace profile in dev), else
-//! the workspace's `target/{release,debug}/lumbak-settings.exe`. A debug
-//! (or plain `cargo build --release`) Settings exe loads the Vite dev server: run `npm run dev`
-//! first, or build a standalone one with `npm run tauri build -- --no-bundle`.
+//! The Settings process (this same exe, `lumbak.exe --settings`: settings_app) and the dock's own
+//! icon in the notification area: left click opens Settings, right click a menu with Settings /
+//! Quit.
 //!
 //! The icon goes through `Shell_NotifyIcon` in both modes. With --dev-overlay that's Explorer's
 //! tray. In shell mode `FindWindow("Shell_TrayWnd")` finds our own tray window (crates/core/src/shell/tray.rs, on
@@ -12,68 +8,33 @@
 //! is forwarded to Explorer's hidden tray, as every icon is); clicks come back through
 //! `tray_click` as the legacy callback messages. Add it after the tray started, and re-add on
 //! `TaskbarCreated` (the tray starting, Explorer restarting).
-use std::path::PathBuf;
 use std::process::Command;
 use std::sync::OnceLock;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
-const EXE: &str = "lumbak-settings.exe";
-
-/// Open Settings (on `section`: "look" | "dock" | "start" | "widgets" | "general"). Non-blocking: launches
-/// `lumbak-settings --settings [section]` and forgets it; an open Settings window just comes to
-/// the front (single instance on that side).
+/// Open Settings (on `section`: "look" | "dock" | "start" | "widgets" | "general"). Non-blocking:
+/// launches `lumbak.exe --settings [section]` and forgets it; an open Settings window just comes
+/// to the front (single instance on that side).
 pub fn open_settings(section: Option<&str>) {
     open_settings_at(section, None);
 }
 
 /// Same, on one widget's page (`--settings widgets <id>`).
 pub fn open_settings_at(section: Option<&str>, widget: Option<&str>) {
-    let Some(exe) = settings_exe() else { return };
+    let Ok(exe) = std::env::current_exe() else { return };
     // We usually got the last input (the click): pass the right to take the foreground on, or
     // the window would open behind everything (the dock never activates).
     unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) };
-    _ = Command::new(exe).arg("--settings").args(section).args(widget).spawn();
-}
-
-/// A widget's menu opened: load Settings' quick editor hidden now (a webview takes most of a second
-/// to start), so "Configure widget…" shows it at once. Unused, it's gone again after a while
-/// (Settings' lib.rs `QUICK_IDLE`). Not more than once in a few seconds.
-pub fn warm_quick() {
-    use std::sync::Mutex;
-    use std::time::{Duration, Instant};
-    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    let mut last = LAST.lock().unwrap();
-    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
-        return;
+    let mut cmd = Command::new(exe);
+    // A dev dock on its own settings (`--config-dir`): its Settings edits those, not the user's.
+    if std::env::args().any(|a| a == "--config-dir") {
+        cmd.arg("--config-dir").arg(lumbak_core::settings::dir());
     }
-    if let Some(exe) = settings_exe() {
-        *last = Some(Instant::now());
-        _ = Command::new(exe).arg("--quick-warm").spawn();
-    }
-}
-
-/// Settings' quick editor of widget `id` (`--quick <id> <x> <y> <w> <h>`, physical px): a small
-/// window with only its options, beside the panel the dock holds open meanwhile. False: no
-/// Settings to start.
-pub fn open_quick(id: &str, r: RECT) -> bool {
-    let Some(exe) = settings_exe() else { return false };
-    unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) };
-    let at = [r.left, r.top, r.right - r.left, r.bottom - r.top].map(|v| v.to_string());
-    Command::new(exe).arg("--quick").arg(id).args(at).spawn().is_ok()
-}
-
-pub fn settings_exe() -> Option<PathBuf> {
-    let me = std::env::current_exe().ok()?;
-    let dir = me.parent()?;
-    let mut tries = vec![dir.join(EXE)];
-    if let Some(target) = dir.parent() {
-        tries.extend(["release", "debug"].map(|p| target.join(p).join(EXE)));
-    }
-    tries.into_iter().find(|p| p.exists())
+    _ = cmd.arg("--settings").args(section).args(widget).spawn();
 }
 
 const WM_ICON: u32 = WM_APP + 1;
@@ -127,7 +88,7 @@ static ICON: OnceLock<isize> = OnceLock::new();
 /// The lumbak logo at the small-icon size, from the app's .ico (all PNG entries): the smallest
 /// entry at least that big (0 = 256 px).
 fn logo() -> isize {
-    const ICO: &[u8] = include_bytes!("../../settings/src-tauri/icons/icon.ico");
+    const ICO: &[u8] = include_bytes!("../assets/icon.ico");
     let want = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
     let u16_at = |o: usize| u16::from_le_bytes([ICO[o], ICO[o + 1]]) as usize;
     let u32_at = |o: usize| u32::from_le_bytes([ICO[o], ICO[o + 1], ICO[o + 2], ICO[o + 3]]) as usize;
@@ -151,7 +112,6 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             _ => {}
         },
         m if m == created => unsafe { _ = Shell_NotifyIconW(NIM_ADD, &data(h)) },
-        lumbak_core::shell::dock::WM_QUICK_CLOSED => crate::platform::push(h, crate::platform::Msg::QuickClosed),
         // "Quit lumbak" in Settings, `taskkill`: quit cleanly instead of losing just this window.
         WM_CLOSE => unsafe { PostQuitMessage(0) },
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },

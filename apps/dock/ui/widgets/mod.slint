@@ -52,14 +52,12 @@ export component WidgetView inherits Rectangle {
     if d.kind == "stack": StackView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
 }
 
-// A widget's popover (its own layered window, see widgets/mod.rs): Windows 11's flyout, as
-// Pop.svelte draws it (fluent.slint), with the type's content inside (1 px border + 6 / 5 px
-// padding around the content box: Fl.pad-x / pad-y).
-export component WidgetPop inherits Window {
-    background: transparent;
+// A widget's panel: Windows 11's flyout (fluent.slint), with the type's content inside (1 px
+// border + 6 / 5 px padding around the content box: Fl.pad-x / pad-y). The bar's popover window
+// (WidgetPop) holds it, and so do Settings' previews (settings/stage.slint `PanelPreview`).
+export component WidgetPanel inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
-    in property <bool> shown; // false on the first frame, then true: fades in
     // Slint's `animation-tick()` when `d` was made (platform::tick_ms): a view that runs on by
     // itself (media's lyrics) counts from it.
     in property <duration> clock-at;
@@ -68,34 +66,58 @@ export component WidgetPop inherits Window {
     in property <bool> pinned;
     // A type's popover asks Rust for something (id, value): Widget::pop_action.
     callback action(string, float);
-    Rectangle {
-        opacity: shown ? 1 : 0;
+    border-radius: Fl.corner;
+    background: Panel.bg;
+    border-width: Fl.edge-w; // 1 px; the flat look's (Windows 8.1) 2 px
+    border-color: Fl.edge;
+    if d.kind == "clock": ClockPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; clock-at: root.clock-at; floating: root.floating; pinned: root.pinned; action(id, v) => { root.action(id, v); } }
+    if d.kind == "sound": SoundPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "system": SystemPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "weather": WeatherPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "ai": AiPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "display": DisplayPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "agenda": AgendaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "battery": BatteryPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "network": NetworkPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "bluetooth": BluetoothPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "notifications": NotificationsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "peripherals": PeripheralsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "keyboard": KeyboardPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "desktop": DesktopPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    // new-widget: pops end
+}
+
+// A widget's popover (its own layered window, see widgets/mod.rs): its panel, fading in.
+export component WidgetPop inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
+    background: transparent;
+    in property <WData> d;
+    in property <color> accent;
+    in property <bool> shown; // false on the first frame, then true: fades in
+    in property <duration> clock-at;
+    in property <bool> floating;
+    in property <bool> pinned;
+    callback action(string, float);
+    WidgetPanel {
+        width: root.width;
+        height: root.height;
+        opacity: root.shown ? 1 : 0;
         animate opacity { duration: 160ms; }
-        border-radius: Fl.corner;
-        background: Panel.bg;
-        border-width: Fl.edge-w; // 1 px; the flat look's (Windows 8.1) 2 px
-        border-color: Fl.edge;
-        if d.kind == "clock": ClockPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; clock-at: root.clock-at; floating: root.floating; pinned: root.pinned; action(id, v) => { root.action(id, v); } }
-        if d.kind == "sound": SoundPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "system": SystemPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "weather": WeatherPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "ai": AiPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "display": DisplayPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "agenda": AgendaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "battery": BatteryPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "network": NetworkPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "bluetooth": BluetoothPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "notifications": NotificationsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "peripherals": PeripheralsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "keyboard": KeyboardPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        if d.kind == "desktop": DesktopPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-        // new-widget: pops end
+        d: root.d;
+        accent: root.accent;
+        clock-at: root.clock-at;
+        floating: root.floating;
+        pinned: root.pinned;
+        action(id, v) => {
+            root.action(id, v);
+        }
     }
 }
 
 // Never shown: Rust measures text with it (widgets::text_w) to size the cards.
 export component Measure inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     in property <string> text;
     in property <length> size: 12px;
     in property <int> weight: 400;

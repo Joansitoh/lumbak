@@ -1,4 +1,4 @@
-//! Peripheral battery (src/lib/widgets/peripherals/): the connected mice, keyboards, headsets and
+//! Peripheral battery (options/peripherals.json): the connected mice, keyboards, headsets and
 //! game controllers, over Bluetooth (with the battery Windows' Settings > Bluetooth & devices shows)
 //! or on USB, wired or on their 2.4 GHz receiver (with the battery lumbak_core::sources::receiver
 //! asks them for), and their battery and charging wherever it can be read. The card: each device
@@ -27,7 +27,12 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/peripherals/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/peripherals.json")));
+
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
 
 /// Read again this often while the widget is seen (see the module's comment).
 const POLL: Duration = Duration::from_secs(120);
@@ -35,13 +40,13 @@ const POLL: Duration = Duration::from_secs(120);
 const FRESH: Duration = Duration::from_secs(5);
 /// A battery at this % or less is low: red, and what `onlyLow` waits for.
 const LOW: u8 = 20;
-/// The card's charging bolt: this × the glyph's size wide (peripherals.slint, View.svelte).
+/// The card's charging bolt: this × the glyph's size wide (peripherals.slint).
 const BOLT: f32 = 0.375;
 
 /// Windows' Bluetooth & devices settings (USB devices are listed there too).
 const SETTINGS: &str = "ms-settings:bluetooth";
 
-/// Panel layout, logical px (the Bluetooth panel's width; Pop.svelte's preview the same).
+/// Panel layout, logical px (the Bluetooth panel's width).
 const POP_W: f32 = 252.0;
 const ROW_H: f32 = 32.0;
 const GAP: f32 = 10.0;
@@ -51,22 +56,22 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let inbox = Inbox::new();
     let i = inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    Some(Box::new(PeriW {
-        o: Opts::default(),
-        es: false,
-        light: false,
-        sz: 16.0,
-        fs: 12.0,
-        got: false,
-        devices: Vec::new(),
-        _plugged: receiver::watch(tx.clone()),
-        tx,
-        inbox,
-        seen: false,
-        next: None,
-        asked: None,
-        view: data(0.0, &[], &[]),
-    }))
+    Some(Box::new(PeriW::make(receiver::watch(tx.clone()), tx, inbox)))
+}
+
+/// Settings' preview: invented devices (`sample`), in the UI's language. No worker, no USB watch,
+/// no Bluetooth or receiver read: nothing receives its requests, and only `configure` runs.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mut w = PeriW::make(None, channel().0, Inbox::new());
+    (w.demo, w.got) = (true, true);
+    Box::new(w)
+}
+
+/// Settings' preview's devices, sorted by name as the worker's are.
+fn sample(es: bool) -> Vec<Dev> {
+    let t = tr(es);
+    let dev = |name: &str, kind: BtKind, battery: u8| Dev { name: name.into(), kind, battery: Some(battery), charging: false, approx: false };
+    vec![dev(t("Headphones", "Auriculares"), BtKind::Audio, 40), dev(t("Wireless mouse", "Ratón inalámbrico"), BtKind::Mouse, 76)]
 }
 
 /// One connected device.
@@ -102,7 +107,7 @@ fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>) {
     }
 }
 
-/// Options (src/lib/widgets/peripherals/options.json): the card's at the top level, the panel's in
+/// Options (options/peripherals.json): the card's at the top level, the panel's in
 /// `hover`. A missing key or a wrong type keeps its default.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 struct Opts {
@@ -139,6 +144,8 @@ struct PeriW {
     /// When the last reading was asked for.
     asked: Option<Instant>,
     view: WData,
+    /// Settings' preview ([`demo`]): its devices are `sample`'s.
+    demo: bool,
 }
 
 /// peripherals.slint's `kind` (bluetooth.slint's DevGlyph: the same numbers).
@@ -209,6 +216,26 @@ fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (
 }
 
 impl PeriW {
+    fn make(plugged: Option<receiver::Watch>, tx: Sender<()>, inbox: Inbox<Vec<Dev>>) -> PeriW {
+        PeriW {
+            o: Opts::default(),
+            es: false,
+            light: false,
+            sz: 16.0,
+            fs: 12.0,
+            got: false,
+            devices: Vec::new(),
+            _plugged: plugged,
+            tx,
+            inbox,
+            seen: false,
+            next: None,
+            asked: None,
+            view: data(0.0, &[], &[]),
+            demo: false,
+        }
+    }
+
     fn fetch(&mut self) {
         _ = self.tx.send(());
         self.asked = Some(Instant::now());
@@ -255,6 +282,9 @@ impl Widget for PeriW {
         let k = super::scale(s);
         self.sz = (k * 0.5).round();
         self.fs = super::text_px(k);
+        if self.demo {
+            self.devices = sample(self.es);
+        }
         self.build();
     }
 

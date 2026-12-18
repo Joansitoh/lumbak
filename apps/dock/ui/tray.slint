@@ -195,6 +195,7 @@ export struct PanelIcon {
 }
 
 export component TrayPanel inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <[PanelIcon]> icons;
     in property <int> hot: -1;
@@ -217,7 +218,7 @@ export component TrayPanel inherits Window {
     in property <bool> win8;
     in property <color> tint: #3b5f8ff2;
     in property <string> link: "Customize...";
-    // Opening / closing, as the Tauri panel's `transition:scale` (0.92 -> 1, fade, 140 ms,
+    // Opening / closing: a scale (0.92 -> 1) with a fade (140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
     // card grows from its bottom-right corner while it fades in. Windows 7's only fades.
     in property <bool> open;
@@ -392,6 +393,7 @@ export component TrayPanel inherits Window {
 
 // A panel icon's tooltip: its own window over the panel, as tall as its lines need.
 export component TrayTip inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <string> text;
     // What the text needs (its own lines, none wrapped), plus the padding: Rust sizes the window to it.
@@ -415,6 +417,7 @@ export component TrayTip inherits Window {
 
 // The dragged icon following the pointer (its own tiny window).
 export component TrayGhost inherits Window {
+    default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
     in property <image> img;
     Image {

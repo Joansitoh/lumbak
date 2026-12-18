@@ -1,4 +1,4 @@
-//! The sound type (src/lib/widgets/sound/): not a widget of its own but the tray's volume icon
+//! The sound type (options/sound.json): not a widget of its own but the tray's volume icon
 //! (widgets/mod.rs `HOSTED`; its options are `traySystem.volume.opts`). The icon itself, in the tray
 //! or taken out onto the bar, is Windows' own (tray.rs, with the volume beside it if asked; its
 //! clicks and wheel are the tray's: [`look`]). This draws its hover panel: the output in use (a
@@ -22,9 +22,9 @@ use crate::lang::is_es;
 use crate::platform::resample;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
-use lumbak_core::media::volume::{self, App, Sound};
+use lumbak_core::media::volume::{self, App, Device, Sound};
 use lumbak_core::settings::{Settings, WidgetInstance};
-use lumbak_core::shell::apps;
+use lumbak_core::shell::{apps, sysicons};
 use serde_json::Value;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::collections::HashMap;
@@ -33,32 +33,40 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/sound/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/sound.json")));
+
+/// This type's options.json (Settings' Tray page fills an icon's options in with it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
-    let inbox = Inbox::new();
-    let i = inbox.clone();
+    let w = SoundW::make(tx, false);
+    let i = w.inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    _ = tx.send(Cmd::Fetch(false)); // the first reading; it also starts the core's event thread
-    Some(Box::new(SoundW {
-        o: parse(&Value::Null),
-        es: false,
-        system: "System sounds",
-        tx,
-        inbox,
-        s: None,
-        busy: Instant::now(),
-        hovered: false,
-        over: false,
-        icons: Image::default(),
-        icon_px: 0,
-        has_icon: Vec::new(),
-        scroll: Cell::new(0.0),
-        geo: Cell::new(None),
-        list_open: false,
-        dev_scroll: Cell::new(0.0),
-    }))
+    _ = w.tx.send(Cmd::Fetch(false)); // the first reading; it also starts the core's event thread
+    Some(Box::new(w))
+}
+
+/// Settings' preview (widgets/mod.rs `Sample`): the panel on [`sample`] and the icon as the tray
+/// draws it. No worker: nothing reads or sets the sound (what it sends goes nowhere).
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(SoundW::make(channel().0, true))
+}
+
+/// An invented state: 60 %, two outputs, two apps and the system sounds (none with an icon).
+fn sample(es: bool) -> Sound {
+    let dev = |id: &str, name: &str, active| Device { id: id.into(), name: name.into(), active };
+    let app = |name: &str, label: &str, volume| App { name: name.into(), label: label.into(), path: String::new(), volume, muted: false };
+    Sound {
+        volume: 0.6,
+        muted: false,
+        mic_muted: Some(false),
+        mic_apps: Vec::new(),
+        devices: vec![dev("speakers", if es { "Altavoces" } else { "Speakers" }, true), dev("headphones", if es { "Auriculares" } else { "Headphones" }, false)],
+        apps: vec![app("browser", if es { "Navegador" } else { "Browser" }, 0.8), app("music", if es { "Música" } else { "Music" }, 0.45), app("", "", 1.0)],
+    }
 }
 
 enum Cmd {
@@ -173,7 +181,7 @@ fn icons(list: &[App], px: u32, cache: &mut HashMap<String, Option<Vec<u8>>>) ->
     Icons { px, has, atlas }
 }
 
-/// The panel's options (src/lib/widgets/sound/options.json, `hover`; the icon's own, at the top
+/// The panel's options (options/sound.json, `hover`; the icon's own, at the top
 /// level, are [`look`]'s). A missing key or a wrong type keeps its default.
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {
@@ -257,7 +265,6 @@ fn parse(opts: &Value) -> Opts {
 //     icon is the button). More apps scroll (Rust keeps the offset, the wheel moves it): the
 //     scrollbar gets a `LANE` of its own at the right, so it never covers the numbers;
 //   the footer (widgets::FOOT_H), "Más opciones de configuración del volumen".
-// Settings' preview (src/lib/widgets/sound/View.svelte) copies these numbers.
 const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
 const COMBO: f32 = 32.0;
@@ -422,6 +429,34 @@ struct SoundW {
     /// The outputs' dropdown is open, and its list's scroll (px).
     list_open: bool,
     dev_scroll: Cell<f32>,
+    /// Settings' preview ([`demo`]): on [`sample`], its card the tray's icon.
+    demo: bool,
+    card: WData,
+}
+
+impl SoundW {
+    fn make(tx: Sender<Cmd>, demo: bool) -> SoundW {
+        SoundW {
+            o: parse(&Value::Null),
+            es: false,
+            system: "System sounds",
+            tx,
+            inbox: Inbox::new(),
+            s: None,
+            busy: Instant::now(),
+            hovered: false,
+            over: false,
+            icons: Image::default(),
+            icon_px: 0,
+            has_icon: Vec::new(),
+            scroll: Cell::new(0.0),
+            geo: Cell::new(None),
+            list_open: false,
+            dev_scroll: Cell::new(0.0),
+            demo,
+            card: data(0.0, &[], &[]),
+        }
+    }
 }
 
 impl Widget for SoundW {
@@ -429,11 +464,19 @@ impl Widget for SoundW {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
         self.system = if self.es { "Sonidos del sistema" } else { "System sounds" };
+        if self.demo {
+            let n = sample(self.es);
+            // As the tray's (`sound_changed`, `label_of`): the waves and the volume beside it.
+            let pct = (n.volume * 100.0).round().clamp(0.0, 100.0) as u8;
+            let text = if look(&inst.opts).text != IconText::None && !n.muted { format!("{pct}%") } else { String::new() };
+            self.card = crate::tray::sample_card(s, "volume", sysicons::volume_icon(sysicons::volume_waves(Some(pct)), n.muted), (text, false, (0.0, 0.0)));
+            self.s = Some(n);
+        }
     }
 
-    /// No card of its own: the tray draws the icon.
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 
     fn on_event(&mut self, ev: &Event) -> bool {

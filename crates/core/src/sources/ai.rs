@@ -1,7 +1,8 @@
 //! AI usage for the dock widget: Claude (the account's usage API, with the token Claude Code
-//! keeps), local token counts from Claude Code's logs, Codex (the rate limits its CLI writes
-//! into its session logs), Cursor and Antigravity (the sign-in each app keeps, read the way
-//! CodexBar does) and the Anthropic / OpenAI admin cost APIs.
+//! keeps), local token counts from Claude Code's logs, Codex (its usage API with the sign-in
+//! Codex keeps, else the rate limits its CLI writes into its session logs), Cursor and
+//! Antigravity (the sign-in each app keeps, read the way CodexBar does) and the Anthropic /
+//! OpenAI admin cost APIs.
 use crate::secrets::{cred_read, secret_get};
 use base64::Engine;
 use serde_json::json;
@@ -76,7 +77,7 @@ fn provider(source: &str, r: Result<Vec<Meter>, String>) -> Provider {
 }
 
 fn one(source: &str) -> Provider {
-    let cached = matches!(source, "claude_cli" | "anthropic_admin" | "openai_admin" | "cursor" | "antigravity");
+    let cached = matches!(source, "claude_cli" | "codex_local" | "anthropic_admin" | "openai_admin" | "cursor" | "antigravity");
     if cached
         && let Some((at, p)) = CACHE.lock().unwrap().get_or_insert_default().get(source)
         // The Claude usage endpoint 429s fast; errors are cached too, so a 429 backs off as well.
@@ -288,8 +289,66 @@ fn newest_jsonl(dir: &Path, best: &mut Option<(SystemTime, PathBuf)>) {
     }
 }
 
+fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".codex"))
+}
+
+/// "5h", "Weekly"... for a window of `minutes`.
+fn window_label(minutes: i64) -> String {
+    match minutes {
+        0 => "Limit".into(),
+        m if m >= 10_000 => "Weekly".into(),
+        m if m % 60 == 0 => format!("{}h", m / 60),
+        m => format!("{m}min"),
+    }
+}
+
+/// Live, as Codex's own usage panel: the account's usage API with the sign-in Codex keeps in
+/// auth.json. The session logs are only a fallback: the Codex app writes none, so they go stale.
 fn codex() -> Result<Vec<Meter>, String> {
-    let root = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".codex"));
+    codex_api().or_else(|_| codex_log())
+}
+
+fn codex_api() -> Result<Vec<Meter>, String> {
+    let text = std::fs::read_to_string(codex_home().join("auth.json")).map_err(|e| e.to_string())?;
+    let auth: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let token = auth["tokens"]["access_token"].as_str().ok_or("Codex isn't signed in")?;
+    // Never refreshed here (Codex owns the sign-in): an expired one falls back to the logs.
+    let mut req = ureq::get("https://chatgpt.com/backend-api/wham/usage").header("Authorization", &format!("Bearer {token}"));
+    if let Some(id) = auth["tokens"]["account_id"].as_str() {
+        req = req.header("ChatGPT-Account-Id", id);
+    }
+    let meters = codex_meters(&get_json(req)?, now_ms());
+    if meters.is_empty() { Err("No rate limits in the Codex usage response".into()) } else { Ok(meters) }
+}
+
+/// `rate_limit.primary_window` (5 h) and `secondary_window` (the week).
+fn codex_meters(body: &Value, now: f64) -> Vec<Meter> {
+    [("primary", "primary_window"), ("secondary", "secondary_window")]
+        .iter()
+        .filter_map(|&(id, k)| {
+            let w = &body["rate_limit"][k];
+            let used = w["used_percent"].as_f64()?;
+            let label = window_label(w["limit_window_seconds"].as_f64().unwrap_or(0.0) as i64 / 60);
+            let resets = w["reset_at"].as_f64().map(|s| s * 1000.0).or_else(|| w["reset_after_seconds"].as_f64().map(|s| now + s * 1000.0));
+            Some(pct(id, &label, used, resets))
+        })
+        .collect()
+}
+
+#[test]
+fn codex_usage_api() {
+    let body = serde_json::json!({"rate_limit": {
+        "primary_window": {"used_percent": 0, "limit_window_seconds": 18000, "reset_after_seconds": 18000, "reset_at": 1797638729},
+        "secondary_window": {"used_percent": 100, "limit_window_seconds": 604800, "reset_after_seconds": 108256}
+    }});
+    let m = codex_meters(&body, 1000.0);
+    assert_eq!((m[0].label.as_str(), m[0].percent, m[0].resets), ("5h", Some(0.0), Some(1797638729000.0)));
+    assert_eq!((m[1].label.as_str(), m[1].percent, m[1].resets), ("Weekly", Some(100.0), Some(1000.0 + 108256000.0)));
+}
+
+fn codex_log() -> Result<Vec<Meter>, String> {
+    let root = codex_home();
     let mut best = None;
     newest_jsonl(&root.join("sessions"), &mut best);
     let none = || "No Codex CLI sessions found on this PC".to_string();
@@ -313,12 +372,7 @@ fn codex() -> Result<Vec<Meter>, String> {
         .filter_map(|k| {
             let w = &rl[k];
             let used = w["used_percent"].as_f64()?;
-            let label = match w["window_minutes"].as_f64().unwrap_or(0.0) as i64 {
-                0 => "Limit".into(),
-                m if m >= 10_000 => "Weekly".into(),
-                m if m % 60 == 0 => format!("{}h", m / 60),
-                m => format!("{m}min"),
-            };
+            let label = window_label(w["window_minutes"].as_f64().unwrap_or(0.0) as i64);
             let resets = w["resets_at"]
                 .as_f64()
                 .map(|s| s * 1000.0)

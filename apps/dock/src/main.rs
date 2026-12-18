@@ -6,6 +6,8 @@
 //!                        nothing restored on exit (run it next to the installed lumbak)
 //!   --restore-taskbar    give the taskbar (and Windows' notification banners) back (after a crash / kill) and exit
 //!   --autostart          started by Windows: wait for Explorer first
+//!   --updated            started by the installer after an update asked from Settings: Settings
+//!                        opens again (on what's new, or General: intro.rs)
 //!   --logon              ...by the "at log on" task (crates/core/src/shell/autostart.rs): only
 //!                        with Start with Windows still on
 //!   --lift <px>          sit this many logical px away from the screen edge
@@ -13,6 +15,7 @@
 //!   --quit-after <s>     exit by itself
 //!   --config-dir <path>  read and write settings.json / state.json there instead of
 //!                        %APPDATA%\lumbak (dev/widgets: one of every widget)
+//!   --settings [page [item]]   Settings instead of the bar (settings_app): a process of its own
 //!
 //! One shell-mode dock per session (named mutex): a second start opens Settings and exits (with
 //! --autostart it just exits). --dev-overlay instances skip the check, so they can run next to it.
@@ -27,6 +30,7 @@ mod lang; // UI language of the dock's own strings
 mod bar; // the dock window per monitor, magnifier, glass
 mod platform; // Slint on bare Win32: layered windows, input, wake-ups
 mod popups; // context menus, window previews
+mod settings_app; // Settings: `--settings`, its own process
 mod settings_proc; // the Settings process + the dock's own tray icon
 mod tray; // the notification area
 mod ui; // the .slint components
@@ -47,6 +51,11 @@ fn main() {
     if let Some(d) = args.iter().position(|a| a == "--config-dir").and_then(|i| args.get(i + 1)) {
         let d = std::path::PathBuf::from(d);
         lumbak_core::settings::set_dir(if d.is_absolute() { d } else { std::env::current_dir().unwrap_or_default().join(d) });
+    }
+    if let Some(i) = args.iter().position(|a| a == "--settings") {
+        let mut rest = args[i + 1..].iter().filter(|a| !a.starts_with("--")).cloned();
+        settings_app::run(rest.next(), rest.next());
+        return;
     }
     if has("--restore-taskbar") {
         taskbar::restore();
@@ -105,7 +114,7 @@ fn main() {
     });
     let icon = settings_proc::NotifyIcon::add(); // after App::new: in shell mode the tray is ours by then
     if shell {
-        intro::start();
+        intro::start(has("--updated"));
     }
     app::run(app); // until WM_QUIT; drops the docks (and their appbars)
     drop(icon); // before the tray goes back to Explorer

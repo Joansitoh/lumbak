@@ -1,0 +1,546 @@
+// The AI usage widget's pages of the quick widget editor (popups/quick/ai.rs fills `AiData`): its
+// Widget and Panel tabs (sheet.slint).
+//
+// Providers are indexes into `AiSources.items` (ai.rs `SOURCES`, same order); the other enums
+// indexes into options.json's `values`.
+import { Kit, KitItem, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
+import { AiMarks } from "../widgets/ai-marks.slint";
+import { Quick } from "shared.slint";
+
+// One configured provider (the widget's list, in its order).
+export struct AiRow {
+    src: string,
+    // Its index in `AiSources.items` (-1: not one of them).
+    pick: int,
+    // Shown in the widget (not in `hide`).
+    shown: bool,
+    first: bool,
+    last: bool,
+    // An API's spend: it needs an Admin key, stored in Windows' Credential Manager (`saved`).
+    admin: bool,
+    saved: bool,
+}
+
+// A provider in a list of its own (the panel's shown ones, "Show for <provider>").
+export struct AiProv {
+    src: string,
+    pick: int,
+    on: bool,
+}
+
+// What the widget and the panel each decide (ai.rs `look`). `emph`: one "Show for" row per
+// provider when there are several (`on`: % left), else none (one "Show" row, `emphasis`).
+export struct AiLook {
+    emphasis: int,
+    emph: [AiProv],
+    show-logo: bool,
+    show-names: bool,
+    show-pct: bool,
+    show-reset: bool,
+    reset-style: int,
+    meters: int,
+    color: int,
+    warn-at: float,
+    crit-at: float,
+}
+
+export struct AiData {
+    // The widget (the Widget tab).
+    rows: [AiRow],
+    format: int,
+    card: AiLook,
+    // The panel (the Panel tab, `opts.hover`): every configured provider once.
+    provs: [AiProv],
+    pop: AiLook,
+    bars: bool,
+    mark: bool,
+    pace: bool,
+    errors: bool,
+    updated: bool,
+    compact: bool,
+    width: float,
+}
+
+// The providers on offer (ai.rs `SOURCES`), grouped plans / API spend, each with its mark
+// (ai-marks.slint) and what it reads.
+global AiSources {
+    property <string> plans: Kit.t("Plans and apps", "Planes y apps");
+    property <string> api: Kit.t("API spend", "Gasto de API");
+    out property <[KitItem]> items: [
+        {
+            label: "Claude",
+            hint: Kit.t("Plan limits, with Claude Code's sign-in", "Límites del plan, con la sesión de Claude Code"),
+            group: self.plans,
+            icon: AiMarks.claude,
+            tint: AiMarks.claude-fill,
+        },
+        {
+            label: Kit.t("Claude (local estimate)", "Claude (estimación local)"),
+            hint: Kit.t("Tokens counted from Claude Code's logs", "Tokens contados de los registros de Claude Code"),
+            group: self.plans,
+            icon: AiMarks.claude,
+            tint: AiMarks.claude-fill,
+        },
+        {
+            label: "Codex",
+            hint: Kit.t("Limits the Codex CLI records", "Límites que guarda la CLI de Codex"),
+            group: self.plans,
+            icon: AiMarks.openai,
+            tint: Kit.text,
+        },
+        {
+            label: "Cursor",
+            hint: Kit.t("Plan usage, with the Cursor app's sign-in", "Uso del plan, con la sesión de la app de Cursor"),
+            group: self.plans,
+            icon: AiMarks.cursor,
+            tint: Kit.text,
+            evenodd: true,
+        },
+        {
+            label: "Antigravity",
+            hint: Kit.t("Quota, with Antigravity's sign-in", "Cuota, con la sesión de Antigravity"),
+            group: self.plans,
+            icon: AiMarks.antigravity,
+            tint: AiMarks.antigravity-fill,
+        },
+        {
+            label: Kit.t("Anthropic API", "API de Anthropic"),
+            hint: Kit.t("This month's spend · Admin key", "Gasto del mes · clave Admin"),
+            group: self.api,
+            icon: AiMarks.anthropic,
+            tint: Kit.text,
+        },
+        {
+            label: Kit.t("OpenAI API", "API de OpenAI"),
+            hint: Kit.t("This month's spend · Admin key", "Gasto del mes · clave Admin"),
+            group: self.api,
+            icon: AiMarks.openai,
+            tint: Kit.text,
+        },
+    ];
+
+    // A provider's name (its key if it isn't one of them, as Settings' `t`).
+    public pure function name(pick: int, src: string) -> string {
+        pick >= 0 && pick < self.items.length ? self.items[pick].label : src
+    }
+}
+
+// A switch row for option `path`.
+component AiSwitch inherits KitRow {
+    in property <bool> checked;
+    in property <string> path;
+    KitSwitch {
+        checked: root.checked;
+        toggled(on) => {
+            Quick.flag(root.path, on);
+        }
+    }
+}
+
+// A slider row of whole steps for option `path`.
+component AiSlider inherits KitRow {
+    in property <float> value;
+    in property <string> path;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> step: 5;
+    in property <string> unit: "%";
+    KitSlider {
+        value: root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        step: root.step;
+        unit: root.unit;
+        moved(v) => {
+            Quick.number(root.path, v, false);
+        }
+        released(v) => {
+            Quick.number(root.path, v, true);
+        }
+    }
+}
+
+// A provider's line: the picker (with its logo), shown in the widget, its order and
+// removal; an API's Admin key under it.
+component AiProvider inherits VerticalLayout {
+    in property <AiRow> r;
+    in property <int> index;
+    Rectangle {
+        height: 51px;
+        Rectangle {
+            y: 0;
+            height: 1px;
+            background: Kit.line;
+        }
+        HorizontalLayout {
+            x: 16px;
+            y: 11px;
+            width: parent.width - 16px - 12px;
+            height: 30px;
+            spacing: 10px;
+            // Up to 260 px, the room left (Settings' `flex: 0 1 260px`).
+            KitSelect {
+                items: AiSources.items;
+                current: root.r.pick;
+                min-width: 0px;
+                preferred-width: 260px;
+                max-width: 260px;
+                horizontal-stretch: 1;
+                picked(i) => {
+                    Quick.act("src", root.index, i, "");
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                VerticalLayout {
+                    alignment: center;
+                    KitSwitch {
+                        checked: root.r.shown;
+                    toggled(on) => {
+                            Quick.act("shown", on ? 1 : 0, 0, root.r.src);
+                        }
+                    }
+                }
+                Text {
+                    vertical-alignment: center;
+                    text: Kit.t("Widget", "Widget");
+                    font-size: Kit.small;
+                    color: Kit.text3;
+                }
+            }
+            // At the right end (`margin-left: auto`).
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+                min-width: 3 * 28px + 2 * 4px;
+                horizontal-stretch: 1;
+                KitMoveButtons {
+                    first: root.r.first;
+                    last: root.r.last;
+                    up => {
+                        Quick.act("move", root.index, -1, "");
+                    }
+                    down => {
+                        Quick.act("move", root.index, 1, "");
+                    }
+                }
+                KitIconButton {
+                    commands: "M6 6l12 12M18 6L6 18";
+                    clicked => {
+                        Quick.act("remove", root.index, 0, "");
+                    }
+                }
+            }
+        }
+    }
+    if root.r.admin: KitRow {
+        label: Kit.t("Admin API key", "Clave Admin de la API");
+        hint: Kit.t("Stored in Windows Credential Manager, never shown again", "Se guarda en el Administrador de credenciales de Windows y no se vuelve a mostrar");
+        wide: true;
+        KitSecretField {
+            saved: root.r.saved;
+            placeholder: Kit.t("Paste the key…", "Pega la clave…");
+            saved-label: Kit.t("Key saved ✓", "Clave guardada ✓");
+            remove-label: Kit.t("Remove key", "Quitar clave");
+            save-label: Kit.t("Save", "Guardar");
+            save(key) => {
+                Quick.act("key", root.index, 1, key);
+            }
+            remove => {
+                Quick.act("key", root.index, 0, "");
+            }
+        }
+    }
+}
+
+// The emphasis: "% used / % left", one row, or one per provider when there are several (each
+// either way). `at`: 0 the widget's, 1 the panel's.
+component AiEmphasis inherits VerticalLayout {
+    in property <AiLook> look;
+    in property <int> at;
+    property <[string]> options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
+    if root.look.emph.length < 2: KitRow {
+        label: Kit.t("Show", "Mostrar");
+        KitSegmented {
+            options: root.options;
+            current: root.look.emphasis;
+            picked(i) => {
+                Quick.act("emphasis", i, root.at, "");
+            }
+        }
+    }
+    for e in root.look.emph: KitRow {
+        label: Kit.t("Show for ", "Mostrar en ") + AiSources.name(e.pick, e.src);
+        KitSegmented {
+            options: root.options;
+            current: e.on ? 1 : 0;
+            picked(i) => {
+                Quick.act("left", i, root.at, e.src);
+            }
+        }
+    }
+}
+
+// The reset group (both tabs): when it renews, and how. `prefix`: "" the widget's, "hover." the
+// panel's.
+component AiReset inherits KitGroup {
+    in property <AiLook> look;
+    in property <string> prefix;
+    title: Kit.t("Reset", "Renovación");
+    AiSwitch {
+        label: Kit.t("Show when it resets", "Mostrar cuándo se renueva");
+        checked: root.look.show-reset;
+        path: root.prefix + "showReset";
+    }
+    if root.look.show-reset: KitRow {
+        label: Kit.t("Reset format", "Formato de la renovación");
+        KitSegmented {
+            options: [Kit.t("Countdown", "Cuenta atrás"), Kit.t("Clock time", "Hora")];
+            current: root.look.reset-style;
+            picked(i) => {
+                Quick.choice(root.prefix + "resetStyle", i);
+            }
+        }
+    }
+}
+
+// The colours group (both tabs): the meters' colour; by level, where it turns amber and red.
+component AiColors inherits KitGroup {
+    in property <AiLook> look;
+    in property <string> prefix;
+    in property <string> hint;
+    title: Kit.t("Colors", "Colores");
+    KitRow {
+        label: Kit.t("Meter color", "Color de los medidores");
+        hint: root.hint;
+        KitSegmented {
+            options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Acento"), Kit.t("Provider", "Proveedor")];
+            current: root.look.color;
+            picked(i) => {
+                Quick.choice(root.prefix + "color", i);
+            }
+        }
+    }
+    if root.look.color == 0: AiSlider {
+        label: Kit.t("Warning from", "Aviso desde");
+        value: root.look.warn-at;
+        path: root.prefix + "warnAt";
+        minimum: 0;
+        maximum: 100;
+    }
+    if root.look.color == 0: AiSlider {
+        label: Kit.t("Critical from", "Crítico desde");
+        value: root.look.crit-at;
+        path: root.prefix + "critAt";
+        minimum: 0;
+        maximum: 100;
+    }
+}
+
+// The Widget tab: the providers (with their Admin keys), then the widget on the bar.
+export component AiWidget inherits VerticalLayout {
+    in property <AiData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Providers", "Proveedores");
+        for r[i] in root.d.rows: AiProvider {
+            r: r;
+            index: i;
+        }
+        Rectangle {
+            height: 49px;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Kit.line;
+            }
+            KitTextButton {
+                x: 16px;
+                y: 11px;
+                width: self.preferred-width;
+                text: "＋ " + Kit.t("Add provider", "Añadir proveedor");
+                clicked => {
+                    Quick.act("add", 0, 0, "");
+                }
+            }
+        }
+    }
+
+    KitGroup {
+        title: Kit.t("Display", "Aspecto");
+        KitRow {
+            label: Kit.t("Style", "Estilo");
+            KitSegmented {
+                options: [Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Compact", "Compacto"), Kit.t("Minimal", "Mínimo")];
+                current: root.d.format;
+                picked(i) => {
+                    Quick.choice("format", i);
+                }
+            }
+        }
+        // The widget draws up to 3 meters: no "Main" (values: all, main, first, second).
+        KitRow {
+            label: Kit.t("Meters per provider", "Medidores por proveedor");
+            hint: Kit.t("All: up to 3 meters per provider (with Fable access, its weekly one too)", "Todos: hasta 3 medidores por proveedor (con Fable, también el semanal de Fable)");
+            KitSegmented {
+                options: [Kit.t("All", "Todos"), Kit.t("First only", "Solo el primero"), Kit.t("Second only", "Solo el segundo")];
+                current: [0, 0, 1, 2][root.d.card.meters];
+                picked(i) => {
+                    Quick.choice("meters", [0, 2, 3][i]);
+                }
+            }
+        }
+        AiEmphasis {
+            look: root.d.card;
+            at: 0;
+        }
+        AiSwitch {
+            label: Kit.t("Show percentage", "Mostrar porcentaje");
+            checked: root.d.card.show-pct;
+            path: "showPct";
+        }
+        KitMore {
+            AiSwitch {
+                label: Kit.t("Show provider logo", "Mostrar logo del proveedor");
+                checked: root.d.card.show-logo;
+                path: "showLogo";
+            }
+            AiSwitch {
+                label: Kit.t("Show provider names", "Mostrar nombres");
+                checked: root.d.card.show-names;
+                path: "showNames";
+            }
+        }
+    }
+
+    AiReset {
+        look: root.d.card;
+    }
+
+    AiColors {
+        look: root.d.card;
+        hint: Kit.t("By usage level, always the accent, or each provider's own color", "Según el nivel de uso, siempre el acento, o el color de cada proveedor");
+    }
+}
+
+// The Panel tab: which providers the panel shows (its own choice), its meters, reset,
+// colours and layout.
+export component AiPanel inherits VerticalLayout {
+    in property <AiData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Providers", "Proveedores");
+        for p in root.d.provs: KitRow {
+            label: AiSources.name(p.pick, p.src);
+            KitSwitch {
+                checked: p.on;
+                toggled(on) => {
+                    Quick.act("shown", on ? 1 : 0, 1, p.src);
+                }
+            }
+        }
+        if root.d.provs.length == 0: KitRow {
+            label: Kit.t("No providers: add one in the widget's settings", "Sin proveedores: añade uno en la configuración del widget");
+        }
+    }
+
+    KitGroup {
+        title: Kit.t("Meters", "Medidores");
+        KitRow {
+            label: Kit.t("Meters per provider", "Medidores por proveedor");
+            hint: Kit.t("Main: the first two of each provider", "Principales: los dos primeros de cada proveedor");
+            KitSegmented {
+                options: [Kit.t("All", "Todos"), Kit.t("Main", "Principales"), Kit.t("First only", "Solo el primero"), Kit.t("Second only", "Solo el segundo")];
+                current: root.d.pop.meters;
+                picked(i) => {
+                    Quick.choice("hover.meters", i);
+                }
+            }
+        }
+        AiEmphasis {
+            look: root.d.pop;
+            at: 1;
+        }
+        AiSwitch {
+            label: Kit.t("Bars", "Barras");
+            checked: root.d.bars;
+            path: "hover.bars";
+        }
+        if root.d.bars: AiSwitch {
+            label: Kit.t("Expected-usage mark", "Marca de uso esperado");
+            hint: Kit.t("A line on the bar: where you would be if you spent evenly over the period", "Una línea en la barra: dónde estarías si gastaras de forma uniforme en el periodo");
+            checked: root.d.mark;
+            path: "hover.mark";
+        }
+        AiSwitch {
+            label: Kit.t("Pace warning", "Aviso de ritmo");
+            hint: Kit.t("When it would run out before its reset at the current rate", "Cuando al ritmo actual se agotaría antes de renovarse");
+            checked: root.d.pace;
+            path: "hover.pace";
+        }
+        AiSwitch {
+            label: Kit.t("Show percentage", "Mostrar porcentaje");
+            checked: root.d.pop.show-pct;
+            path: "hover.showPct";
+        }
+        KitMore {
+            AiSwitch {
+                label: Kit.t("Show errors", "Mostrar errores");
+                hint: Kit.t("Why a provider has no data (expired sign-in, no key…)", "Por qué un proveedor no tiene datos (sesión caducada, sin clave…)");
+                checked: root.d.errors;
+                path: "hover.errors";
+            }
+            AiSwitch {
+                label: Kit.t("Show provider logo", "Mostrar logo del proveedor");
+                checked: root.d.pop.show-logo;
+                path: "hover.showLogo";
+            }
+            AiSwitch {
+                label: Kit.t("Show provider names", "Mostrar nombres");
+                checked: root.d.pop.show-names;
+                path: "hover.showNames";
+            }
+            AiSwitch {
+                label: Kit.t("Show last update", "Mostrar última actualización");
+                hint: Kit.t("\"2 min ago\" in the header; if a refresh fails, the last numbers stay", "«hace 2 min» en la cabecera; si falla una actualización se conservan los últimos datos");
+                checked: root.d.updated;
+                path: "hover.updated";
+            }
+        }
+    }
+
+    AiReset {
+        look: root.d.pop;
+        prefix: "hover.";
+    }
+
+    AiColors {
+        look: root.d.pop;
+        prefix: "hover.";
+        hint: Kit.t("By level: amber when it would run out before its reset at this pace, red near the limit", "Según el nivel: ámbar si al ritmo actual se agota antes de renovarse, rojo cerca del límite");
+    }
+
+    KitGroup {
+        title: Kit.t("Layout", "Disposición");
+        AiSwitch {
+            label: Kit.t("Compact spacing", "Espaciado compacto");
+            hint: Kit.t("Tighter gaps between providers and meters", "Menos espacio entre proveedores y medidores");
+            checked: root.d.compact;
+            path: "hover.compact";
+        }
+        KitMore {
+            AiSlider {
+                label: Kit.t("Width", "Ancho");
+                value: root.d.width;
+                path: "hover.width";
+                minimum: 240;
+                maximum: 420;
+                step: 10;
+                unit: " px";
+            }
+        }
+    }
+}

@@ -1,5 +1,5 @@
 //! Who wants a background producer (the system sampler, the audio levels): per subscriber
-//! (a webview label in the Tauri app, any stable name in the native one) and subscription id, so a
+//! (any stable name) and subscription id, so a
 //! reloaded page (`forget`) or a gone subscriber (`bus::alive`, pruned) can't keep one running.
 //! The producer runs while the list isn't empty.
 use std::sync::Mutex;

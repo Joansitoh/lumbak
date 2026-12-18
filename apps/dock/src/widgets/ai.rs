@@ -1,4 +1,4 @@
-//! The AI usage widget (src/lib/widgets/ai/): plan usage per provider as rings / bars / compact /
+//! The AI usage widget (options/ai.json): plan usage per provider as rings / bars / compact /
 //! minimal, hover for every meter. Data is `lumbak_core::sources::ai::ai_usage` (network / log reads), run
 //! on a worker thread; the result comes back through an `Inbox`. Refresh: once a minute while a
 //! dock is visible (`next_wake`), plus a 30 s tick for the reset countdowns when they are shown.
@@ -6,7 +6,7 @@
 //!
 //! Options: the card ones are top-level in `opts`, the popover ones live in `opts.hover` (nothing
 //! is shared between the two). `parse` also reads the pre-split keys (`popBars`, `popReset`,
-//! `popMeters`, and the card's `emphasis` for the popover), like `migrate` in index.ts.
+//! `popMeters`, and the card's `emphasis` for the popover), like popups/quick/ai.rs `migrate`.
 use super::schema::{Opts as Got, Schema};
 use super::util::{now_ms, utc_offset_min};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
@@ -20,10 +20,38 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/ai/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/ai.json")));
+
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Ai::default()))
+}
+
+/// Settings' preview: invented usage for each configured provider at a fixed moment, answered
+/// 2 min ago; it never asks a provider nor reads a key.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(Ai { demo: Some(now_ms()), ..Ai::default() })
+}
+
+/// A provider's sample meters, shaped as core's (`ai_usage`) for that source.
+fn sample(source: &str, now: f64) -> Provider {
+    const H: f64 = 3_600_000.0;
+    let pc = |id: &str, label: &str, p: f64, hours: f64| Meter { id: id.into(), label: label.into(), percent: Some(p), value: None, unit: None, resets: Some(now + hours * H) };
+    let sum = |id: &str, label: &str, v: f64, unit: &'static str| Meter { id: id.into(), label: label.into(), percent: None, value: Some(v), unit: Some(unit), resets: None };
+    let meters = match source {
+        "claude_cli" => vec![pc("five_hour", "5h", 42.0, 2.25), pc("seven_day", "Weekly", 63.0, 77.0), pc("seven_day_sonnet", "Weekly Sonnet", 18.0, 77.0)],
+        "claude_local" => vec![sum("tokens_5h", "5h", 1_240_000.0, "tokens"), sum("tokens_7d", "7 days", 8_400_000.0, "tokens")],
+        "codex_local" => vec![pc("primary", "5h", 27.0, 3.2), pc("secondary", "Weekly", 38.0, 98.0)],
+        "cursor" => vec![pc("cursor_plan", "Plan", 35.0, 290.0), pc("cursor_auto", "Auto", 12.0, 290.0)],
+        "anthropic_admin" => vec![sum("cost_month", "This month", 42.5, "usd")],
+        "openai_admin" => vec![sum("cost_month", "This month", 18.2, "usd")],
+        _ => vec![pc("five_hour", "5h", 42.0, 1.7), pc("seven_day", "Weekly", 30.0, 120.0)],
+    };
+    Provider { source: source.into(), name: name_of(source), meters, error: None }
 }
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -146,7 +174,7 @@ fn look(o: &Got) -> Look {
     }
 }
 
-/// `migrate` in index.ts: the saved options over options.json's defaults.
+/// The saved options over options.json's defaults.
 fn parse(opts: &Value) -> Opts {
     let o = OPTS.read(opts);
     // The card shows up to 3 meters ("all", the default); the old "main" (first two) means "all" now.
@@ -210,6 +238,8 @@ struct Ai {
     view: Option<WData>,
     /// The pointer is on the popover's refresh button.
     hov_btn: bool,
+    /// Settings' preview: its fixed "now" (unix ms); the data are `sample`s, nothing is fetched.
+    demo: Option<f64>,
 }
 
 impl<T: Send + 'static> Default for Inbox<T> {
@@ -233,7 +263,10 @@ impl Widget for Ai {
             self.epoch += 1;
             self.busy = false;
             self.next_fetch = None;
-            if self.seen {
+            if let Some(now) = self.demo {
+                self.data = Some(self.sources.iter().map(|s| sample(s, now)).collect());
+                self.at = self.sources.iter().map(|s| (s.clone(), now - 120_000.0)).collect();
+            } else if self.seen {
                 self.fetch();
             }
         }
@@ -252,7 +285,7 @@ impl Widget for Ai {
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        // Nothing runs while every dock is hidden (the Svelte poll stops with `document.hidden`).
+        // Nothing runs while every dock is hidden.
         let timed = if self.seen { [self.next_fetch, self.tick] } else { [None, None] };
         [self.inbox.due(), timed[0], timed[1]].into_iter().flatten().min()
     }
@@ -320,6 +353,11 @@ impl Widget for Ai {
 }
 
 impl Ai {
+    /// Now (unix ms), or the preview's fixed moment.
+    fn now(&self) -> f64 {
+        self.demo.unwrap_or_else(now_ms)
+    }
+
     /// Ask core on a worker (it blocks on the network). The answer lands in the inbox.
     fn fetch(&mut self) {
         self.busy = true;
@@ -340,7 +378,7 @@ impl Ai {
         let Some(o) = self.o.as_ref() else { return };
         let c = &o.card;
         let list = self.list(&c.hide);
-        let now = now_ms();
+        let now = self.now();
         let i = self.icon;
         let fs = (i * 0.33).clamp(10.0, 13.0);
         let gap = i * 0.35;
@@ -469,7 +507,7 @@ impl Ai {
         let l = &o.pop;
         let t = tr(self.es);
         let list = self.list(&l.hide);
-        let now = now_ms();
+        let now = self.now();
         let mut it = Items::default();
         let mut y = 0.0f32;
         let (div, between) = if o.compact { (8.0, 8.0) } else { (12.0, 12.0) };
@@ -766,7 +804,7 @@ fn pct_text(v: f64) -> String {
     format!("{}%", v.round() as i64)
 }
 
-/// `util.ts untilText`: "2 d 3 h", "2 h 05 min", "7 min".
+/// The time left: "2 d 3 h", "2 h 05 min", "7 min".
 fn until_text(at: f64, now: f64) -> String {
     let m = ((at - now) / 60000.0).round().max(0.0) as i64;
     match m {

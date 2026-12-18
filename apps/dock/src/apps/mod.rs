@@ -102,7 +102,7 @@ impl Band {
 
 /// The Start button's look, from the settings.
 pub struct Start {
-    /// A start-icons.ts key, "lumbak" or "custom" (with `image`).
+    /// A glyph of ui/apps/start.slint, "lumbak" or "custom" (with `image`).
     pub icon: String,
     pub image: Image,
     pub color: Color,
@@ -1005,7 +1005,7 @@ impl Apps {
     }
 }
 
-/// A folder id as Settings makes them (settings.ts `newFolderId`: "f" + the time in base 36).
+/// A folder id as Settings makes them (settings_app/folders.rs `new_folder_id`: "f" + the time in base 36).
 fn new_folder_id() -> String {
     let mut n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let mut digits = Vec::new();
@@ -1058,7 +1058,7 @@ pub fn hex(s: &str) -> Option<Color> {
 }
 
 /// The user's Start image: a `data:image/png;base64,…` URL (what imageToIcon makes).
-fn data_url_image(url: &str) -> Option<Image> {
+pub(crate) fn data_url_image(url: &str) -> Option<Image> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let bytes = STANDARD.decode(url.split_once(";base64,")?.1).ok()?;
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));

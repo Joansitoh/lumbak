@@ -1,4 +1,4 @@
-//! The media widget (src/lib/widgets/media/): now playing (Windows media session) with cover /
+//! The media widget (options/media.json): now playing (Windows media session) with cover /
 //! compact / controls formats, an optional audio visualizer and a hover card with seek + transport.
 //!
 //! Data: `Event::Media` (pushed by the backend watcher) + one `media_now` on a worker for the
@@ -24,7 +24,7 @@ mod opts;
 mod raster;
 
 use opts::{Place, Style, Col, Click, HPlace, Layout, Viz, Hover, Opts, parse, cover_like, vplace};
-use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover, vivid};
+use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover, vivid, sample_cover};
 #[cfg(test)]
 use opts::Format;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
@@ -44,8 +44,41 @@ use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static super::schema::Schema {
+    opts::options()
+}
+
 pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    Some(Box::new(Media {
+    Some(Box::new(make(inst)))
+}
+
+/// Settings' preview: an invented song playing (`sample`) with a drawn cover (raster.rs
+/// `sample_cover`), fixed levels and, when its button is on, the lyrics view on invented lines.
+/// It starts nothing: no session read, no levels capture (never `seen`), no cover, icon or lyrics
+/// lookup, no state.json.
+pub fn demo(inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mut w = make(inst);
+    (w.demo, w.seen, w.lyr_read, w.lyr_on) = (true, false, true, true);
+    Box::new(w)
+}
+
+/// Where the sample song is (s), and how long it lasts.
+const SAMPLE_AT: f64 = 61.5;
+const SAMPLE_LEN: f64 = 212.0;
+
+/// The sample's levels, `n` bands: strong lows, a lively middle, quieter highs.
+fn sample_levels(n: usize, gain: f32) -> Vec<f32> {
+    (0..n)
+        .map(|i| {
+            let x = i as f32 / n.max(2) as f32;
+            ((0.85 - 0.55 * x) * (0.6 + 0.4 * (i as f32 * 1.7).sin().abs()) * gain).min(1.0)
+        })
+        .collect()
+}
+
+fn make(inst: &WidgetInstance) -> Media {
+    Media {
         label: format!("native/{}", inst.id),
         o: parse(&Value::Null),
         icon: 24.0,
@@ -80,7 +113,8 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
         lyr_on: false,
         lyr_read: false,
         lyr: RefCell::new(lyrics::Lyr::new()),
-    }))
+        demo: false,
+    }
 }
 
 /* ---------------- state ---------------- */
@@ -226,6 +260,8 @@ struct Media {
     lyr_read: bool,
     /// The lyrics: asked, timed, laid out (the view keeps where it scrolled: `pop` borrows it).
     lyr: RefCell<lyrics::Lyr>,
+    /// Settings' preview ([`demo`]): `sample`'s song, frozen where it is.
+    demo: bool,
 }
 
 impl Widget for Media {
@@ -246,7 +282,9 @@ impl Widget for Media {
                 self.vz[s].target.clear();
             }
         }
-        if self.m.is_none() && !self.got_event && self.job.is_none() && self.first.due().is_none() {
+        if self.demo {
+            self.sample();
+        } else if self.m.is_none() && !self.got_event && self.job.is_none() && self.first.due().is_none() {
             let f = self.first.clone();
             // ponytail: one thread per start, media_now blocks on WinRT.
             std::thread::spawn(move || f.put(lumbak_core::media::now_playing::media_now()));
@@ -517,7 +555,10 @@ impl Media {
         let lyr = self.lyr.get_mut();
         match &self.m {
             Some(m) if shown => {
-                lyr.ask(m);
+                // The preview's lines are there already (`sample`).
+                if !self.demo {
+                    lyr.ask(m);
+                }
                 lyr.retime(pos, playing);
             }
             Some(_) => {
@@ -535,6 +576,30 @@ impl Media {
             TOOL
         } else {
             0.0
+        }
+    }
+
+    /// Settings' preview: the sample song in the UI's language at `SAMPLE_AT`, its lyrics and
+    /// levels (for the options' bands and gain).
+    fn sample(&mut self) {
+        let es = self.es;
+        let t = |en: &str, sp: &str| String::from(if es { sp } else { en });
+        let m = MediaNow {
+            title: t("Sample song", "Canción de ejemplo"),
+            artist: "The Examples".into(),
+            album: t("Sample album", "Álbum de ejemplo"),
+            app: t("Music player", "Reproductor"),
+            source: String::new(),
+            playing: true,
+            cover: None,
+            position: Some(SAMPLE_AT),
+            duration: Some(SAMPLE_LEN),
+        };
+        *self.lyr.get_mut() = lyrics::Lyr::demo(es, m.duration);
+        (self.base, self.at, self.m) = (SAMPLE_AT, Instant::now(), Some(m));
+        for s in 0..2 {
+            let (n, gain) = (self.cfg(s).bands, self.cfg(s).gain);
+            self.vz[s].lv = sample_levels(n, gain);
         }
     }
 
@@ -569,7 +634,7 @@ impl Media {
     fn pos(&self) -> Option<f64> {
         let m = self.m.as_ref()?;
         m.position?;
-        Some(if m.playing { (self.base + self.at.elapsed().as_secs_f64()).min(m.duration.unwrap_or(f64::MAX)) } else { self.base })
+        Some(if m.playing && !self.demo { (self.base + self.at.elapsed().as_secs_f64()).min(m.duration.unwrap_or(f64::MAX)) } else { self.base })
     }
 
     fn pct(&self) -> f32 {
@@ -621,7 +686,7 @@ impl Media {
         };
     }
 
-    /// One smoothing step toward the target (Waves.svelte `frame`): fast attack, slow release.
+    /// One smoothing step toward the target: fast attack, slow release.
     fn step(&mut self, s: usize) {
         let now = Instant::now();
         let (bands, gain, smooth, fps) = {
@@ -708,6 +773,14 @@ impl Media {
     }
 
     fn ensure_cover(&mut self) {
+        if self.demo {
+            // The preview's cover, drawn here at the sizes the layout asks for.
+            let px = self.cover_px();
+            if self.job.is_none_or(|j| j.1 != px) {
+                (self.cover, self.job) = (Some(sample_cover(px)), Some((0, px)));
+            }
+            return;
+        }
         let Some(src) = self.cover_src.clone() else { return };
         let want = (self.gen_, self.cover_px());
         if self.job == Some(want) {
@@ -721,7 +794,7 @@ impl Media {
         });
     }
 
-    /* ----- layout (View.svelte) ----- */
+    /* ----- layout ----- */
 
     fn relayout(&mut self) {
         let (i, o) = (self.icon, &self.o);
@@ -1044,7 +1117,7 @@ impl Media {
                         let ring = ((x - cx).hypot(y - cy) - r).abs() - rw / 2.0;
                         let ang = (x - cx).atan2(cy - y).rem_euclid(std::f32::consts::TAU);
                         let arc = if ang <= end { ring } else { f32::MAX };
-                        // Round caps (a butt end below 0.5 %, as Ring.svelte).
+                        // Round caps (a butt end below 0.5 %).
                         arc.min((x - t0.0).hypot(y - t0.1) - rw / 2.0).min((x - t1.0).hypot(y - t1.1) - rw / 2.0)
                     });
                 }
