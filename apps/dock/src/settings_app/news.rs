@@ -6,33 +6,43 @@
 //! notification (`lumbak:news`).
 use super::cfg::Store;
 use crate::ui::{KitSheets, Nav, News, NewsItem, SettingsUi};
-use serde::Deserialize;
 use serde_json::Value;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 
 const NEWS: &str = include_str!("../../../settings/src/lib/news.json");
 
-#[derive(Deserialize)]
 struct Release {
     id: String,
     items: Vec<Item>,
 }
 
 /// One change: its icon (Icon.svelte's name), its page, and [title, text] in each language.
-#[derive(Deserialize)]
 struct Item {
-    #[serde(default)]
     icon: String,
-    #[serde(default)]
     go: String,
-    #[serde(default)]
     es: Vec<String>,
-    #[serde(default)]
     en: Vec<String>,
 }
 
+/// news.json read (as intro.rs reads it: the dock has no serde derive of its own); a missing field
+/// is empty.
 fn releases() -> Vec<Release> {
-    serde_json::from_str(NEWS).unwrap_or_default()
+    let v: Value = serde_json::from_str(NEWS).unwrap_or_default();
+    let text = |v: &Value| -> String { v.as_str().unwrap_or_default().to_owned() };
+    let texts = |v: &Value| -> Vec<String> { v.as_array().map(|a| a.iter().map(text).collect()).unwrap_or_default() };
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| Release {
+            id: text(&r["id"]),
+            items: r["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|i| Item { icon: text(&i["icon"]), go: text(&i["go"]), es: texts(&i["es"]), en: texts(&i["en"]) })
+                .collect(),
+        })
+        .collect()
 }
 
 /// The releases to tell of: those newer than `seen` (newest first); none, or `seen` unknown: the
