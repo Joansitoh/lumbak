@@ -45,6 +45,9 @@ pub struct AppTile {
     /// Pin name, else its first window's title, else the exe name.
     pub name: Rc<str>,
     pub img: Image,
+    /// How much bigger than the tile `img` draws: a styled icon has room for its effects
+    /// around it (core applook `ROOM`), else 1.
+    pub room: f32,
     /// Bumped when `img` changed.
     pub rev: u32,
     /// Its windows on this dock's monitor, in a stable order (by HWND): one dot each, and the
@@ -117,6 +120,7 @@ pub struct Start {
 struct Meta {
     id: u32,
     img: Image,
+    room: f32,
     rev: u32,
     /// Icon requested from the worker.
     asked: bool,
@@ -488,7 +492,7 @@ impl Apps {
                 let recent = ws.first().map_or(0, |w| w.hwnd);
                 ws.sort_by_key(|w| w.hwnd);
                 let band = Band::of(ws.iter().filter_map(|w| bands.get(&w.hwnd)));
-                AppTile { id: m.id, app, name, img: m.img.clone(), rev: m.rev, wins: ws, recent, leaving, band, folder: None, inside, open: false, count: 0, tint }
+                AppTile { id: m.id, app, name, img: m.img.clone(), room: m.room, rev: m.rev, wins: ws, recent, leaving, band, folder: None, inside, open: false, count: 0, tint }
             };
             let clear = Color::from_argb_u8(0, 0, 0, 0);
             let mut tiles = Vec::with_capacity(layout.len());
@@ -552,6 +556,7 @@ impl Apps {
                     app,
                     name,
                     img,
+                    room: 1.0,
                     rev: sig as u32,
                     wins: ws,
                     recent,
@@ -605,9 +610,10 @@ impl Apps {
         if !READY.swap(false, Ordering::AcqRel) {
             return false;
         }
-        for (app, buf) in std::mem::take(&mut *DONE.lock().unwrap()) {
+        for (app, buf, room) in std::mem::take(&mut *DONE.lock().unwrap()) {
             if let Some(m) = self.meta.get_mut(app.as_str()) {
                 m.img = buf.map(Image::from_rgba8).unwrap_or_default();
+                m.room = room;
                 m.rev += 1;
             }
         }
@@ -1042,7 +1048,7 @@ fn intern(meta: &mut HashMap<Rc<str>, Meta>, next_id: &mut u32, app: &str) -> Rc
     }
     let k: Rc<str> = app.into();
     *next_id += 1;
-    meta.insert(k.clone(), Meta { id: *next_id, img: Image::default(), rev: 0, asked: false });
+    meta.insert(k.clone(), Meta { id: *next_id, img: Image::default(), room: 1.0, rev: 0, asked: false });
     k
 }
 
@@ -1078,7 +1084,7 @@ pub(crate) fn data_url_image(url: &str) -> Option<Image> {
 /* ---------------- icon worker ---------------- */
 
 type Icon = Option<SharedPixelBuffer<Rgba8Pixel>>;
-static DONE: Mutex<Vec<(String, Icon)>> = Mutex::new(Vec::new());
+static DONE: Mutex<Vec<(String, Icon, f32)>> = Mutex::new(Vec::new());
 static READY: AtomicBool = AtomicBool::new(false);
 
 /// Extract `app`'s icon off the UI thread; `Apps::take_icons` picks it up.
@@ -1093,7 +1099,9 @@ fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
                 unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
                 for (app, px, look, accent) in rx {
                     let img = icon(&app, px, look.as_ref(), &accent);
-                    DONE.lock().unwrap().push((app, img));
+                    // A styled icon with effects comes bigger than asked (core applook `ROOM`).
+                    let room = img.as_ref().filter(|_| look.is_some()).map_or(1.0, |b| b.width() as f32 / px.max(1) as f32);
+                    DONE.lock().unwrap().push((app, img, room));
                     READY.store(true, Ordering::Release);
                     _ = slint::invoke_from_event_loop(|| {}); // wakes the UI thread: app.rs `run` calls take_icons
                 }

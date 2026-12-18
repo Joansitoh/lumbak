@@ -2,7 +2,7 @@
 //! `v<major.minor.commits>` (.github/workflows/build.yml). An official release is a nightly the
 //! maintainer un-marks as pre-release, so both channels share one version line.
 //! ponytail: the installer isn't signed; we trust GitHub's HTTPS and only download from this
-//! repo's release URLs. Sign it (tauri-plugin-updater) if that stops being enough.
+//! repo's release URLs. Sign it (and check the signature) if that stops being enough.
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;

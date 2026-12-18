@@ -1,11 +1,11 @@
 # Arquitectura
 
-Motivo: la build Tauri del dock pesaba ~406 MB privados (~380 MB son 10 procesos msedgewebview2). El dock nativo (`apps/dock/`, Slint 1.19.1, software renderer en ventanas layered) mide hoy **~11 MB privados, ~48 MB WS y 0,00 % de CPU en reposo**. Cada `Event::Windows` relee la lista de ventanas con `list_windows_with` y la caché de AUMID por HWND del dock. El barrido sintético del magnificador da ~4,3 % de un núcleo en el dock primario a la frecuencia del monitor; la cifra del prototipo (1,6 %) no se volvió a medir en esta máquina.
+El dock (`apps/dock/`, Slint 1.19.1, software renderer en ventanas layered) mide hoy **~11 MB privados, ~48 MB WS y 0,00 % de CPU en reposo**. Cada `Event::Windows` relee la lista de ventanas con `list_windows_with` y la caché de AUMID por HWND del dock. El barrido sintético del magnificador da ~4,3 % de un núcleo en el dock primario a la frecuencia del monitor; la cifra del prototipo (1,6 %) no se volvió a medir en esta máquina.
 
 **Requisito del usuario para toda la migración:** que todo siga funcionando, que se vea igual o mejor que hoy, y optimización extrema. En reposo no hay ningún despertar, no se hace polling donde exista un evento del SO, las asignaciones son mínimas y solo se redibuja lo que cambia y mientras algo se anima.
 
 ## Decisiones
-- **Procesos**: `lumbak-dock.exe` (instalado como `lumbak.exe`) es la UI Slint más el backend, con su propio bucle de mensajes Win32. Ajustes es el mismo exe con `--settings` (`src/settings_app/`, Slint sobre el kit `ui/kit/`) como proceso aparte: se abre bajo demanda y termina al cerrarse. Ver [native.md](native.md).
+- **Procesos**: `lumbak-dock.exe` (instalado como `lumbak.exe`) es la UI Slint más el backend, con su propio bucle de mensajes Win32. Ajustes es el mismo exe con `--settings` (`src/settings_app/`, Slint sobre el kit `ui/kit/`) como proceso aparte: se abre bajo demanda y termina al cerrarse.
 - **Renderer**: el software renderer de Slint pinta en un DIB de 32 bits, que pasa a `UpdateLayeredWindowIndirect` solo con el rect sucio. No hay GPU ni winit. Los píxeles con alpha 0 dejan pasar el clic, y una zona de hover con alpha 1 sustituye a `set_hover`/`clip_dock`/`SetWindowRgn`.
 - **Ritmo**: un timer de alta resolución a la frecuencia del monitor, y solo mientras algo se anima. En reposo, `MsgWaitForMultipleObjectsEx(INFINITE)`.
 - **Glass**: recorte del wallpaper detrás de cada dock (WIC, desenfoque, saturación y tinte una vez por cambio) dibujado como `Image` dentro de un `Rectangle { border-radius; clip }`. Se descarta el backdrop de DWM (siempre "inactivo" en ventanas NOACTIVATE y no funciona en layered).
@@ -75,7 +75,7 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/settings_proc.rs     lanzar Ajustes (el mismo exe con --settings) + el icono propio del dock en la bandeja
   src/settings_app/        Ajustes: una página por archivo (ui/settings/), sobre el kit ui/kit/
   src/popups/quick/        el editor de un widget (la barra y Ajustes): un archivo por tipo + ui/quick/
-  assets/                  icon.ico, news.json (Novedades), clock-zones.ts (las zonas del reloj)
+  assets/                  icon.ico, news.json (Novedades)
   dev/widgets/             fixture de settings.json con un widget de cada tipo (--config-dir apps/dock/dev/widgets)
   src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), schema.rs (lee
                            `options/<tipo>.json`: `Schema`, `OPTS.read`), util.rs (color, acento, hora), cols.rs (paneles que crecen a lo ancho:

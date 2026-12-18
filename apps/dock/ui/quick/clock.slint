@@ -57,7 +57,7 @@ export struct ClockData {
 // The Widget tab: the card's options.
 export component ClockWidget inherits VerticalLayout {
     in property <ClockData> d;
-    // "None", then the zones' cities (assets/clock-zones.ts `ZONES`, by `city`).
+    // "None", then the zones' cities (clock.rs `ZONES`, by `city`).
     in property <[string]> tz2-zones;
     property <bool> no-time: d.show == 2;
     property <bool> no-date: d.show == 0;

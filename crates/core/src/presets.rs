@@ -22,7 +22,7 @@ pub struct Template {
     pub clock: Map<String, Value>,
 }
 
-/// The parts' keys, each over the ones before (the TypeScript's `{ ...a, ...b }`).
+/// The parts' keys, each over the ones before (as `{ ...a, ...b }` in JavaScript).
 fn merge(parts: &[&Value]) -> Map<String, Value> {
     let mut m = Map::new();
     for p in parts {

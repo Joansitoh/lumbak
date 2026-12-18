@@ -141,6 +141,7 @@ component LookCell inherits Rectangle {
                     height: parent.height;
                     icon: root.it.icon;
                     has-icon: root.it.has-icon;
+                    px: 64; // drawn styled (catalog.rs `PX`)
                 }
                 if root.it.painted: Tick {
                     x: parent.width - 12px;
@@ -249,9 +250,11 @@ component IconList inherits VerticalLayout {
             Rectangle {
                 width: 36px;
                 Image {
-                    y: (parent.height - 36px) / 2;
-                    width: 36px;
-                    height: 36px;
+                    // Drawn styled at 64 px (catalog.rs `PX`): bigger with effects, around the icon.
+                    width: 36px * max(1, IconOpts.from-icon.width / 64);
+                    height: self.width;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                     source: IconOpts.from-icon;
                     image-fit: contain;
                 }
@@ -338,6 +341,7 @@ component IconList inherits VerticalLayout {
                 IconRow {
                     y: (parent.height - self.height) / 2;
                     icons: IconOpts.global-icons;
+                    px: IconOpts.global-on ? 64 : 0;
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -483,11 +487,18 @@ component IconEditor inherits VerticalLayout {
         Stage {
             label: root.v.label;
             note: root.v.note;
-            for ic in root.v.icons: Image {
+            // Drawn at 128 px (icons.rs `STAGE_PX`): bigger with effects, around the icon.
+            for ic in root.v.icons: Rectangle {
                 width: 64px;
                 height: 64px;
-                source: ic;
-                image-fit: contain;
+                Image {
+                    width: 64px * max(1, ic.width / 128);
+                    height: self.width;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: ic;
+                    image-fit: contain;
+                }
             }
             if root.v.icons.length == 0: Rectangle {
                 width: 64px;

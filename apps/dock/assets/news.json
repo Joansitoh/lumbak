@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18.3",
+    "items": [
+      {
+        "icon": "icons",
+        "go": "icons",
+        "es": ["Efectos alrededor del icono", "En Iconos de apps, el contorno, el resplandor y la sombra se dibujan alrededor del icono: ya no lo encogen, conserva el tamaño que le diste."],
+        "en": ["Effects around the icon", "In App icons, the outline, glow and shadow draw around the icon: they no longer shrink it, it keeps the size you gave it."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-18.2",
     "items": [
       {

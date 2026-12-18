@@ -203,10 +203,12 @@ export component ArrangeLayer inherits Rectangle {
                 border-radius: parent.border-radius;
                 clip: true;
                 for t in root.tiles: Image {
-                    x: root.vert ? (root.top ? root.vpad : parent.width - root.vpad - t.size) : t.x - st.ghost-ox;
-                    y: root.vert ? t.x - st.ghost-ox : (root.top ? root.vpad : parent.height - root.vpad - t.size);
-                    width: t.size;
-                    height: t.size;
+                    // A styled icon draws bigger, its effects around the tile (apps.slint `room`).
+                    property <length> out: t.size * (max(1, t.room) - 1) / 2;
+                    x: (root.vert ? (root.top ? root.vpad : parent.width - root.vpad - t.size) : t.x - st.ghost-ox) - self.out;
+                    y: (root.vert ? t.x - st.ghost-ox : (root.top ? root.vpad : parent.height - root.vpad - t.size)) - self.out;
+                    width: t.size + 2 * self.out;
+                    height: self.width;
                     source: t.img;
                 }
             }

@@ -406,17 +406,20 @@ fn rounded(px: usize, s: f32, r: f32) -> Vec<f32> {
         .collect()
 }
 
-/// The styled icon, `px` square.
+/// A styled icon's image to its icon's size: room around it for the widest outline and glow (8 +
+/// 16 px of 64 each side). What shows it draws it this much bigger, centred where the icon goes,
+/// so the effects go around the icon instead of shrinking it.
+pub const ROOM: f32 = 1.75;
+
+/// The styled icon, `px` square; with an outline, a glow or a shadow, centred in a `px * ROOM` image.
 fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
-    let n = px as usize;
     let s = px as f32 / 64.0; // effect sizes are px of a 64 px icon
-    let outline = color(&look.outline, accent).map(|c| (c, look.outline_width.max(0.5) * s));
-    let glow = color(&look.glow, accent).map(|c| (c, look.glow_size.max(1.0) * s));
+    let outline = color(&look.outline, accent).map(|c| (c, look.outline_width.clamp(0.5, 8.0) * s));
+    let glow = color(&look.glow, accent).map(|c| (c, look.glow_size.clamp(1.0, 16.0) * s));
     let shadow = look.shadow.then_some(3.0 * s);
-    // Room for what's drawn around it, inside the tile.
-    let margin = outline.map_or(0.0, |o| o.1) + glow.map_or(0.0, |g| g.1).max(shadow.map_or(0.0, |r| r + 2.0 * s));
+    let n = if outline.is_some() || glow.is_some() || shadow.is_some() { (px as f32 * ROOM).round() as usize } else { px as usize };
     let scale = if look.scale <= 0.0 { 1.0 } else { look.scale.clamp(0.5, 1.0) };
-    let shape = (px as f32 * scale - 2.0 * margin).max(4.0);
+    let shape = (px as f32 * scale).max(4.0);
     let plate = color(&look.plate, accent);
 
     let mut fg: Canvas = vec![[0.0; 4]; n * n];
@@ -488,7 +491,7 @@ fn draw(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
             [ch(p[0]), ch(p[1]), ch(p[2]), (a * 255.0).round() as u8]
         })
         .collect();
-    (px, px, px8)
+    (n as u32, n as u32, px8)
 }
 
 #[cfg(test)]
@@ -518,23 +521,24 @@ mod tests {
     #[test]
     fn plain_fills_the_tile() {
         let r = draw(&white(), &AppLook::default(), 32, "#0078d4");
-        assert_eq!((r.0, r.1), (32, 32));
+        assert_eq!((r.0, r.1), (32, 32)); // nothing around it: no room either
         assert_eq!(alpha(&r, 0, 0), 255);
         assert_eq!(&r.2[..4], &[255, 255, 255, 255]);
     }
 
     #[test]
-    fn effects_keep_room_and_colour() {
+    fn effects_go_around_the_icon() {
         let look = AppLook { outline: "#ff0000".into(), outline_width: 4.0, tint: "accent".into(), ..AppLook::default() };
         let r = draw(&white(), &look, 64, "#00ff00");
-        // The icon shrank by the outline: the corner is empty, the outline sits next to the icon.
+        // The icon keeps its 64 px (24..88 of 112); the outline sits outside it.
         assert_eq!(alpha(&r, 0, 0), 0);
-        let at = |x: u32, y: u32| &r.2[((y * 64 + x) * 4) as usize..][..4];
-        assert_eq!(at(2, 32), &[255, 0, 0, 255]);
-        assert_eq!(at(32, 32), &[0, 255, 0, 255]); // white, tinted with the accent
+        let at = |x: u32, y: u32| &r.2[((y * 112 + x) * 4) as usize..][..4];
+        assert_eq!(at(22, 56), &[255, 0, 0, 255]);
+        assert_eq!(at(24, 56), &[0, 255, 0, 255]);
+        assert_eq!(at(56, 56), &[0, 255, 0, 255]); // white, tinted with the accent
         // Half strength: half its own white, half the accent.
         let r = draw(&white(), &AppLook { tint_strength: 0.5, ..look }, 64, "#00ff00");
-        assert_eq!(&r.2[((32 * 64 + 32) * 4) as usize..][..4], &[128, 255, 128, 255]);
+        assert_eq!(&r.2[((56 * 112 + 56) * 4) as usize..][..4], &[128, 255, 128, 255]);
     }
 
     #[test]

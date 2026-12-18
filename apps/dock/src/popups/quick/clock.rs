@@ -8,20 +8,38 @@ use serde_json::{Value, json};
 use slint::{Color, ModelRc, SharedString, VecModel};
 use std::any::Any;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::schemas::clock, migrate: super::as_is, state, fill, act, tick: super::idle, pop_empty, pop_opts: true };
 
-/// The zones the pickers offer (assets/clock-zones.ts `ZONES`, read from it).
-static ZONES: LazyLock<Vec<&'static str>> = LazyLock::new(|| zones(include_str!("../../../assets/clock-zones.ts")));
+/// The IANA zones the pickers offer.
+const ZONES: &[&str] = &[
+    "America/Los_Angeles",
+    "America/Denver",
+    "America/Chicago",
+    "America/New_York",
+    "America/Mexico_City",
+    "America/Bogota",
+    "America/Lima",
+    "America/Santiago",
+    "America/Argentina/Buenos_Aires",
+    "America/Sao_Paulo",
+    "Europe/London",
+    "Europe/Madrid",
+    "Europe/Paris",
+    "Europe/Berlin",
+    "Europe/Moscow",
+    "Africa/Cairo",
+    "Asia/Dubai",
+    "Asia/Kolkata",
+    "Asia/Shanghai",
+    "Asia/Singapore",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+    "Pacific/Auckland",
+    "UTC",
+];
 
-/// The strings of clock-zones.ts's `ZONES = [...]`.
-fn zones(src: &'static str) -> Vec<&'static str> {
-    let list = src.split_once("ZONES = [").map_or("", |(_, rest)| rest.split_once("];").map_or(rest, |(list, _)| list));
-    list.split('"').skip(1).step_by(2).collect()
-}
-
-/// A zone's city, as clock-zones.ts `city` ("America/New_York" → "New York").
+/// A zone's city ("America/New_York" → "New York").
 fn city(z: &str) -> String {
     z.rsplit('/').next().unwrap_or(z).replace('_', " ")
 }
@@ -175,7 +193,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zones_come_from_settings() {
+    fn zones() {
         assert_eq!(ZONES.first(), Some(&"America/Los_Angeles"));
         assert_eq!(ZONES.last(), Some(&"UTC"));
         assert!(ZONES.len() > 20 && ZONES.contains(&NEW_ZONE));

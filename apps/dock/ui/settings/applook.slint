@@ -30,11 +30,16 @@ export global Marks {
 export component AppIcon inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon;
+    // A styled icon: the size it was drawn at (catalog.rs `PX`). With effects it comes bigger (core
+    // applook `ROOM`), and draws that much bigger, the effects around the icon. 0: the app's own.
+    in property <int> px;
     width: 24px;
     height: 24px;
     if root.has-icon: Image {
-        width: parent.width;
-        height: parent.height;
+        width: parent.width * (root.px > 0 ? max(1, self.source.width / root.px) : 1);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
         source: root.icon;
         image-fit: contain;
     }
@@ -335,12 +340,14 @@ export component ColorMode inherits HorizontalLayout {
 export component IconRow inherits Rectangle {
     in property <[image]> icons;
     in property <length> size: 30px;
+    in property <int> px; // as AppIcon's
     width: root.icons.length == 0 ? 0px : root.size + (root.icons.length - 1) * (root.size - 6px);
     height: root.size;
     for ic[i] in root.icons: Image {
-        x: i * (root.size - 6px);
-        width: root.size;
-        height: root.size;
+        width: root.size * (root.px > 0 ? max(1, ic.width / root.px) : 1);
+        height: self.width;
+        x: i * (root.size - 6px) - (self.width - root.size) / 2;
+        y: (root.size - self.height) / 2;
         source: ic;
         image-fit: contain;
     }

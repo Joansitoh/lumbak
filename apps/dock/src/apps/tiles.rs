@@ -86,6 +86,7 @@ impl Tiles {
                 None => Tile { name: "Inicio".into(), kind: 1, x, size, dy, a: 1.0, active: -1, ..Default::default() },
                 Some(t) => Tile {
                     img: t.img.clone(),
+                    room: t.room,
                     name: (&*t.name).into(),
                     letter: t.name.chars().next().map(String::from).unwrap_or_default().into(),
                     kind: 0,
