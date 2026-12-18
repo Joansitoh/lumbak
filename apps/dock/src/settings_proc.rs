@@ -15,7 +15,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::OnceLock;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -37,33 +37,6 @@ pub fn open_settings_at(section: Option<&str>, widget: Option<&str>) {
     // the window would open behind everything (the dock never activates).
     unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) };
     _ = Command::new(exe).arg("--settings").args(section).args(widget).spawn();
-}
-
-/// A widget's menu opened: load Settings' quick editor hidden now (a webview takes most of a second
-/// to start), so "Configure widget…" shows it at once. Unused, it's gone again after a while
-/// (Settings' lib.rs `QUICK_IDLE`). Not more than once in a few seconds.
-pub fn warm_quick() {
-    use std::sync::Mutex;
-    use std::time::{Duration, Instant};
-    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    let mut last = LAST.lock().unwrap();
-    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
-        return;
-    }
-    if let Some(exe) = settings_exe() {
-        *last = Some(Instant::now());
-        _ = Command::new(exe).arg("--quick-warm").spawn();
-    }
-}
-
-/// Settings' quick editor of widget `id` (`--quick <id> <x> <y> <w> <h>`, physical px): a small
-/// window with only its options, beside the panel the dock holds open meanwhile. False: no
-/// Settings to start. Types ported to the dock's own editor (popups/quick) don't come here.
-pub fn open_quick(id: &str, r: RECT) -> bool {
-    let Some(exe) = settings_exe() else { return false };
-    unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) };
-    let at = [r.left, r.top, r.right - r.left, r.bottom - r.top].map(|v| v.to_string());
-    Command::new(exe).arg("--quick").arg(id).args(at).spawn().is_ok()
 }
 
 pub fn settings_exe() -> Option<PathBuf> {
@@ -151,7 +124,6 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             _ => {}
         },
         m if m == created => unsafe { _ = Shell_NotifyIconW(NIM_ADD, &data(h)) },
-        lumbak_core::shell::dock::WM_QUICK_CLOSED => crate::platform::push(h, crate::platform::Msg::QuickClosed),
         // "Quit lumbak" in Settings, `taskkill`: quit cleanly instead of losing just this window.
         WM_CLOSE => unsafe { PostQuitMessage(0) },
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },

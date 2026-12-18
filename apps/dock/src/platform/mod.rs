@@ -265,8 +265,6 @@ pub enum Msg {
     DragLeave,
     /// ...and were dropped (client px); their paths come from [`take_dropped`].
     Dropped(i32, i32),
-    /// Settings' quick widget editor closed (`dock::WM_QUICK_CLOSED`, on the notify-icon window).
-    QuickClosed,
 }
 
 thread_local! {

@@ -67,7 +67,7 @@ pub enum Cmd {
     Switch(Switch, bool),
     /// Start / end arranging the bar on the bar (bar/arrange.rs); app.rs does it.
     Arrange,
-    /// Settings' quick editor of this widget, beside its panel held open; app.rs does it.
+    /// The quick editor of this widget (popups/quick), beside its panel held open; app.rs does it.
     Quick(String),
     /// A folder on the bar, or an app into / out of one (apps/folder.rs; `Apps::folder_cmd`).
     Folder(crate::apps::folder::Cmd),

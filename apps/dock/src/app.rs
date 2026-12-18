@@ -67,10 +67,9 @@ pub struct App {
     rebuild: bool,
     /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
     arranging: bool,
-    /// A quick editor is open, Settings' or [`App::editor`]: (widget id, the dock its panel is
-    /// held open on).
+    /// The quick editor ([`App::editor`]) is open: (widget id, the dock its panel is held open on).
     quick: Option<(String, String)>,
-    /// The dock's own quick editor, for the widget types ported to it (popups/quick).
+    /// The quick widget editor (popups/quick).
     editor: quick::QuickEditor,
 }
 
@@ -241,7 +240,7 @@ impl App {
                 if let Some((id, dock)) = self.quick.clone() {
                     self.pin(&id, &dock);
                 }
-                // Ours shows it too (Undo, a change from Settings); its widget gone, it closes.
+                // The editor shows it too (Undo, a change from Settings); its widget gone, it closes.
                 if let Some(out) = self.editor.settings(&self.settings) {
                     self.editor_out(out);
                 }
@@ -311,13 +310,6 @@ impl App {
             // window events miss): re-check now.
             Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
             Msg::Appbar(_) => {}
-            // Settings' editor closed (also when ours took the focus from it: then the panel is
-            // ours now).
-            Msg::QuickClosed => {
-                if !self.editor.is_open() {
-                    self.quick_closed();
-                }
-            }
             // Resume from sleep / clock changed: the clock re-reads the time now.
             Msg::TimeChanged => {
                 self.widgets.wake_due(Instant::now(), true);
@@ -518,11 +510,6 @@ impl App {
                             // A right click: the widget's menu.
                             (WIn::Up(Button::Right, ..), None) => {
                                 if let Some(id) = slot.and_then(|s| self.widgets.id(s)) {
-                                    // "Configure widget…" opens at once: Settings' editor starts
-                                    // hidden now (the dock's own needs nothing).
-                                    if !self.settings.widgets.iter().any(|w| w.id == id && quick::ported(&w.kind)) {
-                                        crate::settings_proc::warm_quick();
-                                    }
                                     let items = menu::widget_items(crate::lang::is_es(&self.settings.lang), &self.settings, id);
                                     self.preview.hide();
                                     self.menu.show(items, at, &self.settings);
@@ -542,17 +529,16 @@ impl App {
         }
     }
 
-    /// "Configure widget…": the quick editor of widget `id`, beside its panel, which dock `dock`
-    /// holds open until the editor closes. The dock's own for a type ported to it (popups/quick),
-    /// else Settings' (`Msg::QuickClosed` when it closes). A widget not on that bar (or no quick
-    /// editor to start): Settings' page of it instead.
+    /// "Configure widget…": the quick editor of widget `id` (popups/quick), beside its panel, which
+    /// dock `dock` holds open until the editor closes. A type without one (none has today), or a
+    /// widget not on that bar: Settings' page of it instead.
     fn quick_edit(&mut self, id: String, dock: String) {
         self.editor.close(); // another widget's: the panel held open moves to this one below
-        let native = self.settings.widgets.iter().any(|w| w.id == id && quick::ported(&w.kind));
+        let ported = self.settings.widgets.iter().any(|w| w.id == id && quick::ported(&w.kind));
         let at = self.docks.iter().find(|d| d.mon.key == dock).map(|d| at_for(d, &self.settings));
-        match (self.pin(&id, &dock), at) {
-            (Some(r), Some(at)) if native && self.editor.show(&id, r, &at, &self.settings) => self.quick = Some((id, dock)),
-            (Some(r), _) if !native && crate::settings_proc::open_quick(&id, r) => self.quick = Some((id, dock)),
+        let r = if ported { self.pin(&id, &dock) } else { None };
+        match (r, at) {
+            (Some(r), Some(at)) if self.editor.show(&id, r, &at, &self.settings) => self.quick = Some((id, dock)),
             _ => {
                 self.quick_closed();
                 crate::settings_proc::open_settings_at(Some("widgets"), Some(&id));
@@ -566,7 +552,7 @@ impl App {
         self.widgets.unpin();
     }
 
-    /// The dock's own quick editor closed; "Open in Settings": Settings on its widget.
+    /// The quick editor closed; "Open in Settings": Settings on its widget.
     fn editor_out(&mut self, out: quick::Out) {
         self.quick_closed();
         if let quick::Out::Settings(id) = out {

@@ -1,8 +1,7 @@
 <script lang="ts">
   // One widget's settings, as a view of its own (like "Add widget"): a live preview on top,
-  // where it goes on the dock, its own options, and removal at the bottom.
-  // `compact`: the quick editor beside the widget on the bar (routes/quick): the bar and the panel
-  // it holds open are the preview, the bar's menu removes it, Escape closes it (`onback`).
+  // where it goes on the dock, its own options, and removal at the bottom. The bar's "Configure
+  // widget…" opens the dock's own quick editor (apps/dock popups/quick), which mirrors this one.
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n.svelte";
@@ -14,7 +13,7 @@
   import { cfg, ms, trayIcon } from "./state.svelte";
   import WidgetSafe from "./WidgetSafe.svelte";
 
-  let { w, onback, onremove, compact = false }: { w: WidgetInstance; onback: () => void; onremove: () => void; compact?: boolean } = $props();
+  let { w, onback, onremove }: { w: WidgetInstance; onback: () => void; onremove: () => void } = $props();
 
   const def = $derived(widgetDef(w.type));
   // Its type didn't load or its options didn't migrate: the error and "remove" instead of its tabs.
@@ -49,20 +48,18 @@
 
 {#if def && !err}
   <!-- |global: it also slides in when the page switches from the list to it. -->
-  <div class="view" in:fly|global={{ x: 24, duration: compact ? 0 : ms(220), easing: cubicOut }}>
-    {#if !compact}
-      <div class="bar">
-        <Button variant="ghost" onclick={onback}>
-          <span class="back"><Icon name="chevron" size={14} stroke={2.2} /></span>{t("app.widgets.back")}
-        </Button>
-      </div>
-    {/if}
+  <div class="view" in:fly|global={{ x: 24, duration: ms(220), easing: cubicOut }}>
+    <div class="bar">
+      <Button variant="ghost" onclick={onback}>
+        <span class="back"><Icon name="chevron" size={14} stroke={2.2} /></span>{t("app.widgets.back")}
+      </Button>
+    </div>
 
     <header>
       <span class="icon">{@html def.icon}</span>
       <div>
         <h2>{t(def.nameKey)}</h2>
-        {#if !compact}<p>{t(def.descKey)}</p>{/if}
+        <p>{t(def.descKey)}</p>
       </div>
     </header>
 
@@ -77,7 +74,6 @@
         {#if tab === "widget"}
           <!-- Live, the way the dock shows it, on a bit of wallpaper. Sticky like the dock page's
                preview, so it stays in sight while you change options further down. -->
-          {#if !compact}
           <div class="sticky">
             <div class="stage" inert>
               <div class="pill" style:--i="{PREVIEW_ICON}px">
@@ -89,7 +85,6 @@
               </div>
             </div>
           </div>
-          {/if}
 
           <Group>
             <Row label={t("app.widgets.place")} hint={w.place === "tray" ? t("app.widgets.inTray.hint") : undefined}>
@@ -114,16 +109,14 @@
             <def.Settings opts={w.opts} />
           </WidgetSafe>
 
-          {#if !compact}
-            <div class="actions">
-              <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
-            </div>
-          {/if}
+          <div class="actions">
+            <Button variant="danger" onclick={onremove}><Icon name="trash" size={14} />{t("app.widgets.remove")}</Button>
+          </div>
         {:else}
           {#if w.opts.pop !== false && popEmpty}
             <!-- In the preview's place (and sticky like it), so it shows as the last part goes. -->
             <div class="sticky"><Note at="free" warn>{t("app.widgets.pop.empty")}</Note></div>
-          {:else if w.opts.pop !== false && !compact}
+          {:else if w.opts.pop !== false}
             <!-- The popover as the dock shows it on hover, open; sticky like the card's preview. -->
             <div class="sticky">
               <div class="stage tall" inert>

@@ -28,7 +28,7 @@
   {/snippet}
 </svelte:boundary>
 
-<!-- Both windows' (Settings and the quick widget editor) colours, type and scrollbars. -->
+<!-- Settings' colours, type and scrollbars. -->
 <style>
   :global(:root) {
     --bg: #1c1d22;

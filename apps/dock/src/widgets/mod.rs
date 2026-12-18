@@ -508,7 +508,7 @@ pub struct Registry {
     acts: Rc<RefCell<Vec<(SharedString, f32)>>>,
     open_t: Timer,
     close_t: Timer,
-    /// The widget (id) whose panel Settings' quick editor holds open ([`Registry::pin`]): the
+    /// The widget (id) whose panel the quick editor holds open ([`Registry::pin`]): the
     /// pointer neither opens another nor closes it, and settings changes redraw it in place.
     pinned: Option<String>,
     /// Panels floating on the desktop, and ones closing (fading out).
@@ -619,7 +619,7 @@ impl Registry {
         self.list.iter().position(|e| e.id == id)
     }
 
-    /// Hold card `slot`'s panel open at `a` for Settings' quick editor (again after a settings
+    /// Hold card `slot`'s panel open at `a` for the quick editor (again after a settings
     /// change: the card may have moved). The pointer then leaves it alone until [`Registry::unpin`].
     /// Returns where the editor goes (screen px): beside the panel, else beside the card.
     pub fn pin(&mut self, slot: usize, a: Anchor) -> RECT {
@@ -1432,13 +1432,13 @@ impl Pop {
     }
 }
 
-/// Settings' quick editor (logical px; taller than the work area, it's cut to it) and its space to
+/// The quick editor (logical px; taller than the work area, it's cut to it) and its space to
 /// the panel it sits beside.
 const QUICK_W: f32 = 380.0;
 const QUICK_H: f32 = 620.0;
 const QUICK_GAP: f32 = 12.0;
 
-/// Where Settings' quick editor goes (screen px) for a card anchored at `a`: beside `by` (its
+/// Where the quick editor goes (screen px) for a card anchored at `a`: beside `by` (its
 /// open panel, else the card), right of it if there's room, else left, else over it at the right
 /// edge; level with the bar's side of it, all inside the work area.
 fn quick_rect(a: &Anchor, by: RECT) -> RECT {

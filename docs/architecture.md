@@ -85,7 +85,7 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
 apps/settings/             Ajustes (lumbak-settings.exe): Tauri + SvelteKit
   src/lib/pages/           las páginas (Plantillas, Apariencia, Barra de tareas, Menú Inicio, Bandeja,
                            Notificaciones, Widgets, General con copias de seguridad y actualizaciones) y
-                           sus piezas; `routes/quick` es el editor rápido de un widget (`--quick`)
+                           sus piezas (el editor rápido de un widget es del dock: popups/quick)
   src/lib/components/      controles (Switch, Slider, Select, ColorPicker…)
   src/lib/widgets/<tipo>/  opciones (options.json; index.ts saca de él defaults + migrate), Settings, PopSettings y vista previa
                            (View: solo dibuja, no actúa sobre el sistema)

@@ -1,12 +1,12 @@
 //! The quick widget editor: a widget's "Configure widget…" on the bar, drawn by the dock itself
 //! (ui/quick/editor.slint, on the UI kit ui/kit). It opens at once beside the widget's panel, which
 //! the dock holds open as its live preview (widgets/mod.rs `pin`), and the bar follows each change.
-//! It's Settings' quick editor (apps/settings/src/routes/quick), without a webview to start.
+//! It's the only one: Settings has no quick editor of its own.
 //!
 //! Each widget type has a [`Port`] ([`ported`]): popups/quick/<type>.rs with ui/quick/<type>.slint,
-//! twins of its Settings.svelte and PopSettings.svelte. A type without one (a new type, until it's
-//! ported) still opens Settings' (settings_proc.rs `open_quick`), in the same place and with the
-//! same behaviour. Tray icons need none: taken out, they show the system's menu.
+//! twins of its Settings.svelte and PopSettings.svelte. A new type needs one: without it,
+//! "Configure widget…" opens Settings on the widget (app.rs `quick_edit`). Tray icons need none:
+//! taken out, they show the system's menu.
 //!
 //! - Changes save as they're made: a click at once, a slider being dragged or a text being typed at
 //!   most every [`WRITE_EVERY`], all of it when it closes. Writes go through `settings::update`, as
@@ -124,7 +124,7 @@ fn port(kind: &str) -> Option<&'static Port> {
     PORTS.iter().find(|p| p.kind == kind)
 }
 
-/// Widgets of type `kind` have their editor here (else Settings' opens).
+/// Widgets of type `kind` have their editor here (else Settings opens on the widget).
 pub fn ported(kind: &str) -> bool {
     port(kind).is_some()
 }
@@ -190,10 +190,6 @@ pub struct QuickEditor {
 }
 
 impl QuickEditor {
-    pub fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
     pub fn owns(&self, h: HWND) -> bool {
         self.open.as_ref().is_some_and(|o| o.layer.hwnd == h)
     }

@@ -1,9 +1,9 @@
 // The quick widget editor: the widget's "Configure widget…" on the bar (popups/quick/mod.rs),
-// beside its panel, which the dock holds open as its live preview. Settings' quick editor
-// (apps/settings/src/routes/quick/+page.svelte with pages/WidgetEditor.svelte `compact`), drawn
-// natively: a header with the widget's icon and name, the Widget and Panel tabs, the widget's own
-// pages (ui/quick/<type>.slint), a footer with "Open in Settings", "Undo changes" (once something
-// changed) and "Done". Changes save at once; Esc, a click elsewhere or Done close it.
+// beside its panel, which the dock holds open as its live preview: Settings' widget editor
+// (pages/WidgetEditor.svelte) in short, drawn natively: a header with the widget's icon and name,
+// the Widget and Panel tabs, the widget's own pages (ui/quick/<type>.slint), a footer with "Open in
+// Settings", "Undo changes" (once something changed) and "Done". Changes save at once; Esc, a click
+// elsewhere or Done close it.
 //
 // It's a card on a transparent window: the margin around it is room for its shadow. It rises a
 // little and fades in like Windows' flyouts (`up`: from below), and fades out when it closes.
