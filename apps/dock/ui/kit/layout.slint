@@ -5,6 +5,30 @@
 import { Kit } from "theme.slint";
 import { KitPop, KitPopKind } from "overlay.slint";
 
+// A search result being shown (the search's pick, +page.svelte `pick`): the row or group titled
+// `label` on the page lights up for a moment (Rust clears `label`), and the page scrolls it into
+// view (`reveal`: its window position and height; KitScroll `follow` answers).
+export global KitFind {
+    in-out property <string> label;
+    out property <length> at;
+    out property <length> tall;
+    out property <int> asked;
+    // Centred (a result shown), or scrolled just enough to be seen (a result list's pick moving).
+    out property <bool> near;
+    public function reveal(y: length, h: length) {
+        at = y;
+        tall = h;
+        near = false;
+        asked += 1;
+    }
+    public function show(y: length, h: length) {
+        at = y;
+        tall = h;
+        near = true;
+        asked += 1;
+    }
+}
+
 // Row.svelte: a label (and a hint under it) with its control on the right; past the width the
 // label needs (180 px, as Settings' flex-wrap) the control goes under them, left-aligned. Put the
 // control(s) inside. A rule on top separates it from the row above (KitGroup hides the first).
@@ -19,9 +43,21 @@ export component KitRow inherits Rectangle {
     property <bool> under: root.wide || ctl.preferred-width + 200px > avail;
     property <length> cw: root.wide ? avail : min(ctl.preferred-width, avail);
     property <length> tw: under ? avail : avail - cw - 20px;
+    // Found by the search: lit, then fading (the CSS `lbk-hit`).
+    property <bool> hit: KitFind.label != "" && KitFind.label == root.label;
+    property <float> lit: hit ? 1 : 0;
+    animate lit { duration: Kit.ms(root.hit ? 0ms : 800ms); easing: ease-out; }
+    changed hit => {
+        if self.hit {
+            KitFind.reveal(self.absolute-position.y, self.height);
+        }
+    }
     height: under ? 10px + txt.preferred-height + 8px + ctl.preferred-height + 10px : max(48px, max(txt.preferred-height, ctl.preferred-height) + 20px);
     opacity: enabled ? 1 : 0.45;
     animate opacity { duration: Kit.ms(200ms); easing: ease-out; }
+    if root.lit > 0: Rectangle {
+        background: Kit.accent.with-alpha(0.24 * root.lit);
+    }
     Rectangle {
         y: 0;
         height: 1px;
@@ -64,9 +100,20 @@ export component KitRow inherits Rectangle {
 export component KitGroup inherits VerticalLayout {
     in property <string> title;
     spacing: 8px;
-    if root.title != "": HorizontalLayout {
-        padding-left: 4px;
-        Text {
+    if root.title != "": head := Rectangle {
+        property <bool> hit: KitFind.label != "" && KitFind.label == root.title;
+        property <float> lit: hit ? 1 : 0;
+        animate lit { duration: Kit.ms(self.hit ? 0ms : 800ms); easing: ease-out; }
+        changed hit => {
+            if self.hit {
+                KitFind.reveal(self.absolute-position.y, self.height);
+            }
+        }
+        height: tt.preferred-height + 4px;
+        border-radius: 6px;
+        background: Kit.accent.with-alpha(0.24 * self.lit);
+        tt := Text {
+            x: 4px;
             text: root.title;
             font-size: Kit.small;
             font-weight: 600;
@@ -237,10 +284,25 @@ export component KitScroll inherits Rectangle {
     in property <length> pad-right;
     in property <length> pad-top;
     in property <length> pad-bottom;
+    // The page that scrolls to a search's result (KitFind), centring it.
+    in property <bool> follow;
     property <length> gutter: 10px;
     property <length> range: max(0px, fl.content-height - fl.height);
     public function to-top() {
         fl.content-y = 0;
+    }
+    property <int> asked: KitFind.asked;
+    changed asked => {
+        if root.follow {
+            fl.content-y = max(-root.range, min(0px, fl.content-y - root.by(KitFind.at - root.absolute-position.y)));
+        }
+    }
+    // How far to scroll for what's `top` down the view (KitFind's).
+    pure function by(top: length) -> length {
+        !KitFind.near ? top + KitFind.tall / 2 - root.height / 2
+            : top < 0 ? top - 8px
+            : top + KitFind.tall > root.height ? top + KitFind.tall - root.height + 8px
+            : 0px
     }
     fl := Flickable {
         width: root.width;
@@ -294,6 +356,8 @@ export component KitScroll inherits Rectangle {
 // text field gets the key. A press on nothing in particular takes the focus back from a text field.
 export component KitKeys inherits FocusScope {
     callback escape();
+    // Any other key, before a text field gets it: true when the window used it.
+    callback keys(KeyEvent) -> bool;
     capture-key-pressed(e) => {
         if e.text == Key.Escape {
             if KitPop.kind != KitPopKind.none {
@@ -316,6 +380,9 @@ export component KitKeys inherits FocusScope {
                 KitPop.pick(KitPop.hot);
                 return accept;
             }
+        }
+        if KitPop.kind == KitPopKind.none && root.keys(e) {
+            return accept;
         }
         reject
     }

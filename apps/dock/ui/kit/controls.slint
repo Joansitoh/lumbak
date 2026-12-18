@@ -384,6 +384,8 @@ export component KitTextField inherits Rectangle {
     in property <bool> clearable;
     // A password field (`type="password"`): dots for what's typed.
     in property <bool> password;
+    // An icon before the text (a search's magnifier: Icon.svelte's paths, 24 x 24).
+    in property <string> icon;
     callback edited(string);
     callback accepted(string);
     // Its text, whatever has the focus (a search emptied once a result is picked).
@@ -391,6 +393,8 @@ export component KitTextField inherits Rectangle {
         input.text = t;
     }
     property <bool> clear: root.clearable && input.text != "";
+    property <length> left: root.icon != "" ? 32px : 10px;
+    forward-focus: input;
     min-width: 80px;
     preferred-width: 220px;
     height: 30px;
@@ -413,9 +417,22 @@ export component KitTextField inherits Rectangle {
             border-color: input.has-focus ? Kit.accent : ta.has-hover ? #ffffff2e : Kit.stroke;
             animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
         }
-        if input.text == "": Text {
+        if root.icon != "": Path {
             x: 10px;
-            width: parent.width - 20px;
+            y: (parent.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.icon;
+            stroke: Kit.text3;
+            stroke-width: 1.8px * 14 / 24;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+        if input.text == "": Text {
+            x: root.left;
+            width: parent.width - root.left - 10px;
             height: parent.height;
             vertical-alignment: center;
             text: root.placeholder;
@@ -424,8 +441,8 @@ export component KitTextField inherits Rectangle {
             overflow: elide;
         }
         input := TextInput {
-            x: 10px;
-            width: parent.width - 20px - (root.clearable ? 18px : 0px);
+            x: root.left;
+            width: parent.width - root.left - 10px - (root.clearable ? 18px : 0px);
             height: parent.height;
             vertical-alignment: center;
             input-type: root.password ? InputType.password : InputType.text;

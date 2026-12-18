@@ -1,0 +1,289 @@
+//! The search in the sidebar (+page.svelte's INDEX, `entries`, `groups`, `pick`): every page's
+//! rows and group titles, matched in the language shown. Every typed word must be found (in any
+//! order, accents and case aside) in the label, the hint, the group or the page's name; ranked
+//! label-prefix, then label word-start, then in the label, then elsewhere; grouped by page.
+//! Picking one shows its page and lights the row up (the kit's KitFind), scrolled into view.
+//!
+//! The labels here are the rows' own texts (ui/settings/<page>.slint): a row is found by its
+//! label, so the two change together. Every page is also a result itself (its name and line).
+use crate::ui::{Kit, KitFind, Nav, Search, SearchHit, SettingsUi};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, VecModel, Weak};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// One line of a page's index, in English and Spanish.
+enum E {
+    /// A group's title: a result itself, and the group of the rows after it.
+    Group(&'static str, &'static str),
+    /// Rows after it are in no group.
+    NoGroup,
+    /// A row: its label and its hint.
+    Row(&'static str, &'static str, &'static str, &'static str),
+}
+use E::*;
+
+/// Per page (its id), its rows as they appear on it.
+const INDEX: &[(&str, &[E])] = &[(
+    "general",
+    &[
+        Row("Language", "Idioma", "Automatic uses the Windows one", "Automático usa el de Windows"),
+        Row(
+            "Start with Windows",
+            "Iniciar con Windows",
+            "Starts as soon as you sign in, before the other startup apps",
+            "Arranca nada más iniciar sesión, antes que el resto de apps de inicio",
+        ),
+        Row(
+            "Updates",
+            "Actualizaciones",
+            "Preview builds bring every change as soon as it lands; stable ones are the tested releases",
+            "Las nightly traen cada cambio en cuanto sale; las estables son las probadas",
+        ),
+        Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
+        Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
+        NoGroup,
+        Row(
+            "Restart lumbak",
+            "Reiniciar lumbak",
+            "Closes the bar and opens it again. Try this first when something gets stuck",
+            "Cierra la barra y la vuelve a abrir. Pruébalo primero si algo se queda colgado",
+        ),
+        Row(
+            "Reinstall lumbak",
+            "Reinstalar lumbak",
+            "Downloads this version again and installs it over the current one. Your settings are kept",
+            "Descarga de nuevo esta versión y la instala encima de la actual. Tus ajustes se conservan",
+        ),
+        Row("Reset settings", "Restablecer ajustes", "Back to factory defaults, widgets included", "Vuelve a los valores de fábrica, widgets incluidos"),
+        Row("Quit lumbak", "Salir de lumbak", "The Windows taskbar comes back", "Vuelve la barra de tareas de Windows"),
+    ],
+)];
+
+/// Lower case without accents, so "medio" finds "Multimedia" and "tiempo" "Tiempo" (Search.svelte
+/// `fold`, for the languages Settings speaks).
+pub fn fold(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// A searchable thing, in the language shown.
+#[derive(Clone, Debug, PartialEq)]
+struct Entry {
+    /// Its page's index in `Nav.pages`.
+    page: usize,
+    label: String,
+    hint: String,
+    group: String,
+    /// The page itself (no row to light up).
+    whole: bool,
+}
+
+/// Every page as itself, then its index. `pages`: (id, name, line).
+fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
+    let t = |en: &'static str, sp: &'static str| if es { sp } else { en }.to_string();
+    let mut out = Vec::new();
+    for (page, (id, name, sub)) in pages.iter().enumerate() {
+        out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), whole: true });
+        let Some((_, index)) = INDEX.iter().find(|(p, _)| p == id) else { continue };
+        let mut group = String::new();
+        for e in index.iter() {
+            match *e {
+                Group(en, sp) => {
+                    group = t(en, sp);
+                    out.push(Entry { page, label: group.clone(), hint: String::new(), group: String::new(), whole: false });
+                }
+                NoGroup => group.clear(),
+                Row(en, sp, hen, hsp) => out.push(Entry { page, label: t(en, sp), hint: t(hen, hsp), group: group.clone(), whole: false }),
+            }
+        }
+    }
+    out
+}
+
+/// The matches for `query`, best first, then grouped by page (in the order of each page's best).
+fn find(all: &[Entry], pages: &[(String, String, String)], query: &str) -> Vec<Entry> {
+    let needle = fold(query.trim());
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let words: Vec<&str> = needle.split_whitespace().collect();
+    let mut hits: Vec<(u8, &Entry)> = all
+        .iter()
+        .filter_map(|e| {
+            let l = fold(&e.label);
+            let text = format!("{l} {} {} {}", fold(&e.hint), fold(&e.group), fold(&pages[e.page].1));
+            if !words.iter().all(|w| text.contains(w)) {
+                return None;
+            }
+            let rank = if l.starts_with(&needle) {
+                0
+            } else if words.iter().all(|w| l.split(' ').any(|x| x.starts_with(w))) {
+                1
+            } else if words.iter().all(|w| l.contains(w)) {
+                2
+            } else {
+                3
+            };
+            Some((rank, e))
+        })
+        .collect();
+    hits.sort_by_key(|(r, _)| *r); // stable: a page's order among equals
+    let mut order: Vec<usize> = Vec::new();
+    for (_, e) in &hits {
+        if !order.contains(&e.page) {
+            order.push(e.page);
+        }
+    }
+    order.iter().flat_map(|p| hits.iter().filter(move |(_, e)| e.page == *p).map(|(_, e)| (*e).clone())).collect()
+}
+
+/// The search's state: what's typed and its results.
+#[derive(Clone)]
+pub struct Finder {
+    ui: Weak<SettingsUi>,
+    query: Rc<RefCell<String>>,
+    hits: Rc<RefCell<Vec<Entry>>>,
+    /// The lit row's fade, waiting.
+    timer: Rc<Timer>,
+    /// The language the results are in.
+    es: Rc<std::cell::Cell<bool>>,
+}
+
+impl Finder {
+    /// `go`: show a page (the sidebar's own way, so it unfolds its group).
+    pub fn new(ui: &SettingsUi, go: impl Fn(i32) + 'static) -> Self {
+        let es = Rc::new(std::cell::Cell::new(ui.global::<Kit>().get_es()));
+        let f = Finder { ui: ui.as_weak(), query: Default::default(), hits: Default::default(), timer: Default::default(), es };
+        let s = ui.global::<Search>();
+        let me = f.clone();
+        s.on_edited(move |q| {
+            *me.query.borrow_mut() = q.to_string();
+            me.refresh();
+        });
+        let me = f.clone();
+        s.on_pick(move |i| {
+            let Some(e) = me.hits.borrow().get(i as usize).cloned() else { return };
+            go(e.page as i32);
+            if !e.whole {
+                me.light(e.label);
+            }
+        });
+        f
+    }
+
+    /// The settings changed: the results again if the language did.
+    pub fn changed(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if ui.global::<Kit>().get_es() != self.es.get() {
+            self.refresh();
+        }
+    }
+
+    /// Run the search: what's typed changed, or the language.
+    fn refresh(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let es = ui.global::<Kit>().get_es();
+        self.es.set(es);
+        let pages: Vec<(String, String, String)> = ui
+            .global::<Nav>()
+            .get_pages()
+            .iter()
+            .map(|p| (p.id.to_string(), if es { p.es } else { p.en }.to_string(), if es { p.sub_es } else { p.sub_en }.to_string()))
+            .collect();
+        let query = self.query.borrow().clone();
+        let hits = find(&entries(&pages, es), &pages, &query);
+        let rows: Vec<SearchHit> = hits
+            .iter()
+            .enumerate()
+            .map(|(i, e)| SearchHit {
+                page: e.page as i32,
+                head: if i == 0 || hits[i - 1].page != e.page { SharedString::from(pages[e.page].1.as_str()) } else { SharedString::new() },
+                label: e.label.as_str().into(),
+                hint: e.hint.as_str().into(),
+                group: e.group.as_str().into(),
+                last: hits.get(i + 1).is_none_or(|n| n.page != e.page),
+            })
+            .collect();
+        let s = ui.global::<Search>();
+        s.set_active(!query.trim().is_empty());
+        s.set_hits(ModelRc::new(VecModel::from(rows)));
+        s.set_sel(0);
+        *self.hits.borrow_mut() = hits;
+    }
+
+    /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
+    /// fading after a moment (the CSS `.hit`).
+    fn light(&self, label: String) {
+        let weak = self.ui.clone();
+        let timer = self.timer.clone();
+        Timer::single_shot(Duration::from_millis(60), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.global::<KitFind>().set_label(label.into());
+            let weak = weak.clone();
+            timer.start(slint::TimerMode::SingleShot, Duration::from_millis(900), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<KitFind>().set_label(SharedString::new());
+                }
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pages() -> Vec<(String, String, String)> {
+        vec![
+            ("tray".into(), "Bandeja".into(), "Los iconos junto al reloj.".into()),
+            ("general".into(), "General".into(), "Idioma y la propia aplicación.".into()),
+        ]
+    }
+
+    #[test]
+    fn folds_accents_and_case() {
+        assert_eq!(fold("Configuración Ñu"), "configuracion nu");
+    }
+
+    #[test]
+    fn every_word_matches_and_ranks() {
+        let p = pages();
+        let all = entries(&p, true);
+        let labels = |q: &str| find(&all, &p, q).into_iter().map(|e| e.label).collect::<Vec<_>>();
+        // A label starting with it first; then the page itself, found by its line.
+        assert_eq!(labels("idioma")[0], "Idioma");
+        assert!(labels("idioma").contains(&"General".to_string()));
+        // Every word, in any order, accents aside.
+        assert_eq!(labels("lumbak reiniciar"), ["Reiniciar lumbak"]);
+        assert_eq!(labels("ACTUALIZACION"), ["Actualizaciones"]);
+        assert!(labels("bandeja").contains(&"Bandeja".to_string()));
+        assert!(labels("   ").is_empty() && labels("zzz").is_empty());
+    }
+
+    #[test]
+    fn results_keep_their_page_together() {
+        let p = pages();
+        let all = entries(&p, false);
+        let hits = find(&all, &p, "the");
+        let pages: Vec<usize> = hits.iter().map(|e| e.page).collect();
+        let mut seen = Vec::new();
+        for (i, p) in pages.iter().enumerate() {
+            if i == 0 || pages[i - 1] != *p {
+                assert!(!seen.contains(p), "page {p} split in {pages:?}");
+                seen.push(*p);
+            }
+        }
+    }
+}

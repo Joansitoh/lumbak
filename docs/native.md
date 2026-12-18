@@ -35,9 +35,12 @@ Ajustes de Tauri sigue funcionando.
    - `Framed`, el modo `--settings`, la instancia única y el bucle propio.
    - La barra abre el Ajustes nativo, con una variable de entorno mientras dure la migración.
 2. **Esqueleto.**
-   - El riel con sus grupos y animación, las pestañas, el título, la entrada de cada página y la
-     tarjeta de actualización.
-   - El buscador (Ctrl+K) y los atajos.
+   - La barra lateral de siempre (logo, buscador, grupos plegables que se recuerdan, el indicador
+     que se desliza y la tarjeta de actualización abajo), el título y la entrada de cada página.
+     El riel con pestañas se probó y se descartó: el usuario prefiere la barra lateral.
+   - El buscador (Ctrl+K o Ctrl+F; flechas e Intro en los resultados). Su índice está en
+     `settings_app/search.rs` y cada página portada añade ahí sus filas. Al elegir un resultado,
+     la fila se ilumina y la página se desplaza hasta ella (`KitFind` del kit).
 3. **Páginas.**
    - En orden de dificultad: General (actualizaciones, copias y perfiles, reinstalar,
      restablecer), Notificaciones, Bandeja, Características y Charms, Inicio, Barra, Apariencia,
@@ -56,8 +59,8 @@ Ajustes de Tauri sigue funcionando.
 ## Estado
 
 - [x] Editor rápido de widgets nativo (9 tipos) y el de Tauri borrado.
-- [ ] Fase 1
-- [ ] Fase 2
+- [x] Fase 1
+- [x] Fase 2
 - [ ] Fase 3
 - [ ] Fase 4
 - [ ] Fase 5

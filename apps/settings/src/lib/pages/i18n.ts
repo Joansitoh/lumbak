@@ -635,7 +635,7 @@ register("app", {
     "general.checkBtn": "Check now",
     "general.checking": "Checking…",
     "general.upToDate": "You have the latest version ({v})",
-    "general.found": "lumbak {v} is available: update from the notice above",
+    "general.found": "lumbak {v} is available: update from the sidebar",
     "general.checkFailed": "Couldn't reach GitHub. Try again later.",
     "general.reset": "Reset settings",
     "general.reset.hint": "Back to factory defaults, widgets included",
@@ -676,7 +676,6 @@ register("app", {
     "update.busyPct": "Downloading… {p} %",
     "update.installing": "Installing…",
     "update.failed": "Couldn't update. Try again later.",
-    "update.hide": "Hide until next time",
   },
   es: {
     "nav.themes": "Plantillas",
@@ -1311,7 +1310,7 @@ register("app", {
     "general.checkBtn": "Buscar ahora",
     "general.checking": "Buscando…",
     "general.upToDate": "Tienes la última versión ({v})",
-    "general.found": "lumbak {v} disponible: actualiza desde el aviso de arriba",
+    "general.found": "lumbak {v} disponible: actualiza desde la barra lateral",
     "general.checkFailed": "No se pudo conectar con GitHub. Inténtalo más tarde.",
     "general.reset": "Restablecer ajustes",
     "general.reset.hint": "Vuelve a los valores de fábrica, widgets incluidos",
@@ -1352,6 +1351,5 @@ register("app", {
     "update.busyPct": "Descargando… {p} %",
     "update.installing": "Instalando…",
     "update.failed": "No se pudo actualizar. Inténtalo más tarde.",
-    "update.hide": "Ocultar hasta la próxima vez",
   },
 });

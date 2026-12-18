@@ -1,6 +1,6 @@
 // Updates (pages/UpdateCard.svelte and state.svelte.ts `upd` / `inst`): the last check and an
 // install under way, set by Rust (settings_app/general.rs), which also runs them.
-import { Kit, KitButton, KitVariant, KitIcon, KitIconButton } from "../kit/kit.slint";
+import { Kit, KitButton, KitVariant } from "../kit/kit.slint";
 
 export global Updates {
     // This build's version ("0.3.140").
@@ -36,71 +36,58 @@ export global Updates {
     }
 }
 
-// "Update available" over every page, as Windows' InfoBar. × hides it until Settings opens again
-// (the rail's dot stays); General, which points to it, shows it anyway (`always`).
+// "Update available" at the bottom of the sidebar (pages/UpdateCard.svelte): the version, a
+// "nightly" tag on a preview build, the button that downloads and installs it (and fills meanwhile).
 export component UpdateCard inherits Rectangle {
-    in property <bool> always;
-    property <bool> hidden;
-    property <bool> on: Updates.found != "" && (!hidden || always);
-    height: on ? 46px + 18px : 0px;
-    animate height { duration: Kit.ms(280ms); easing: ease-out; }
-    clip: true;
+    visible: Updates.found != "";
+    height: self.visible ? body.preferred-height + 12px : 0px;
     Rectangle {
-        y: 0;
-        height: 46px;
-        border-radius: 8px;
+        y: 12px;
+        height: parent.height - 12px;
+        border-radius: 10px;
         border-width: 1px;
-        border-color: Kit.accent.with-alpha(0.3);
-        background: Kit.accent.mix(#212228, 0.12);
-        HorizontalLayout {
-            padding-left: 14px;
-            padding-right: 8px;
-            spacing: 10px;
-            VerticalLayout {
-                alignment: center;
-                KitIcon {
-                    commands: "M12 4v11M7 10l5 5 5-5M5 20h14";
-                    color: Kit.accent;
-                }
+        border-color: Kit.line;
+        background: Kit.surface;
+        body := VerticalLayout {
+            y: 0;
+            height: self.preferred-height;
+            padding: 12px;
+            spacing: 3px;
+            Text {
+                text: Kit.t("Update available", "Actualización disponible");
+                font-size: Kit.body;
+                font-weight: 600;
+                color: Kit.text;
             }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                HorizontalLayout {
-                    spacing: 4px;
-                    alignment: start;
-                    Text {
-                        text: Kit.t("Update available", "Actualización disponible");
-                        font-size: Kit.body;
-                        font-weight: 600;
-                        color: Kit.text;
-                    }
-                    Text {
-                        text: "lumbak " + Updates.found;
-                        font-size: Kit.body;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                Text {
+                    text: "lumbak " + Updates.found;
+                    font-size: Kit.small;
+                    color: Kit.text2;
+                }
+                if Updates.found-nightly: Rectangle {
+                    width: tag.preferred-width + 12px;
+                    border-radius: 5px;
+                    background: #ffffff14;
+                    tag := Text {
+                        x: 6px;
+                        y: (parent.height - self.preferred-height) / 2;
+                        text: Kit.t("preview", "nightly");
+                        font-size: 11px;
                         color: Kit.text2;
                     }
-                    if Updates.found-nightly: Rectangle {
-                        width: tag.preferred-width + 12px;
-                        border-radius: 5px;
-                        background: #ffffff14;
-                        tag := Text {
-                            x: 6px;
-                            y: (parent.height - self.preferred-height) / 2;
-                            text: "nightly";
-                            font-size: 11px;
-                            color: Kit.text2;
-                        }
-                    }
-                }
-                if Updates.who == "update" && Updates.phase == "failed": Text {
-                    text: Kit.t("Couldn't update. Try again later.", "No se pudo actualizar. Inténtalo más tarde.");
-                    font-size: Kit.small;
-                    color: #ff7a7a;
                 }
             }
+            if Updates.who == "update" && Updates.phase == "failed": Text {
+                text: Kit.t("Couldn't update. Try again later.", "No se pudo actualizar. Inténtalo más tarde.");
+                font-size: Kit.small;
+                color: #ff7a7a;
+                wrap: word-wrap;
+            }
             VerticalLayout {
-                alignment: center;
+                padding-top: 8px;
                 KitButton {
                     variant: KitVariant.accent;
                     text: Updates.label("update", Kit.t("Update", "Actualizar"));
@@ -108,15 +95,6 @@ export component UpdateCard inherits Rectangle {
                     enabled: Updates.progress("reinstall") < 0;
                     clicked => {
                         Updates.update();
-                    }
-                }
-            }
-            if Updates.progress("update") < 0 && !root.always: VerticalLayout {
-                alignment: center;
-                KitIconButton {
-                    commands: "M6 6l12 12M18 6L6 18";
-                    clicked => {
-                        root.hidden = true;
                     }
                 }
             }

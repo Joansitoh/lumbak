@@ -56,7 +56,7 @@ export component GeneralPage inherits VerticalLayout {
             hint: Updates.checking ? Kit.t("Checking…", "Buscando…")
                 : !Updates.done ? Kit.t("Preview builds bring every change as soon as it lands; stable ones are the tested releases", "Las nightly traen cada cambio en cuanto sale; las estables son las probadas")
                 : Updates.failed ? Kit.t("Couldn't reach GitHub. Try again later.", "No se pudo conectar con GitHub. Inténtalo más tarde.")
-                : Updates.found != "" ? Kit.t("lumbak " + Updates.found + " is available: update from the notice above", "lumbak " + Updates.found + " disponible: actualiza desde el aviso de arriba")
+                : Updates.found != "" ? Kit.t("lumbak " + Updates.found + " is available: update from the sidebar", "lumbak " + Updates.found + " disponible: actualiza desde la barra lateral")
                 : Kit.t("You have the latest version (" + Updates.version + ")", "Tienes la última versión (" + Updates.version + ")");
             KitSegmented {
                 options: [Kit.t("Stable", "Estables"), Kit.t("Preview", "Nightly")];

@@ -7,14 +7,14 @@
 //! changing on disk (the bar's menu writes them too), then a frame; asleep while nothing moves.
 mod cfg;
 mod general;
+mod search;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
 use crate::popups::quick::kit;
 use crate::ui::{Nav, SettingsUi};
 use lumbak_core::bus::Event;
 use lumbak_core::settings;
-use slint::{ComponentHandle, Model};
-use std::cell::RefCell;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
@@ -51,10 +51,12 @@ pub fn run(page: Option<String>, item: Option<String>) {
     kit::apply(&ui, &s);
     let store = cfg::Store::new(&ui, &s);
     let nav = Navigation::new(&ui);
+    let me = nav.clone();
+    let finder = search::Finder::new(&ui, move |i| me.go(i));
     let general = general::GeneralPage::new(&ui, &store);
     ui.show().unwrap();
     nav.open(&go);
-    let frame = Framed::new(win, "lumbak", (960.0, 680.0), (640.0, 420.0));
+    let frame = Framed::new(win, "lumbak", (1040.0, 760.0), (640.0, 420.0));
     frame.show();
 
     let sleeper = Sleeper::new();
@@ -87,6 +89,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 store.changed(&s);
                 kit::apply(&ui, &store.current());
                 general.changed(&s);
+                finder.changed();
             }
         });
         for text in platform::take_sent() {
@@ -112,30 +115,80 @@ pub fn run(page: Option<String>, item: Option<String>) {
     drop(frame);
 }
 
-/// Which page shows: the rail, the tabs, `--settings <page>`. A group opens on the page last seen
-/// in it.
+/// Which page shows, and the sidebar: its groups fold (remembered between runs, in
+/// settings-nav.json), and the one holding the page shown opens by itself.
+#[derive(Clone)]
 struct Navigation {
     ui: slint::Weak<SettingsUi>,
-    /// Per rail item, the page last seen in it.
-    last: Rc<RefCell<Vec<Option<i32>>>>,
+    open: Rc<VecModel<bool>>,
+}
+
+/// Where the folded groups are kept: Settings' own, not a setting.
+fn nav_file() -> std::path::PathBuf {
+    settings::dir().join("settings-nav.json")
 }
 
 impl Navigation {
     fn new(ui: &SettingsUi) -> Self {
-        let n = Navigation { ui: ui.as_weak(), last: Default::default() };
         let nav = ui.global::<Nav>();
-        let (weak, last) = (n.ui.clone(), n.last.clone());
-        nav.on_go(move |i| go(&weak, &last, i));
-        let (weak, last) = (n.ui.clone(), n.last.clone());
-        nav.on_open_rail(move |r| {
-            let Some(ui) = weak.upgrade() else { return };
-            let seen = last.borrow().get(r as usize).copied().flatten();
-            let first = ui.global::<Nav>().get_pages().iter().position(|p| p.rail == r).map(|i| i as i32);
-            if let Some(i) = seen.or(first) {
-                go(&weak, &last, i);
-            }
-        });
+        let folded: Vec<String> = std::fs::read_to_string(nav_file())
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|v| serde_json::from_value(v.get("folded")?.clone()).ok())
+            .unwrap_or_default();
+        let open = Rc::new(VecModel::from(nav.get_groups().iter().map(|g| !folded.iter().any(|f| f == g.id.as_str())).collect::<Vec<_>>()));
+        nav.set_open(ModelRc::from(open.clone()));
+        let n = Navigation { ui: ui.as_weak(), open };
+        let me = n.clone();
+        nav.on_go(move |i| me.go(i));
+        let me = n.clone();
+        nav.on_toggle(move |g| me.toggle(g as usize));
+        n.place();
         n
+    }
+
+    /// Show page `i`; its group unfolds if folded (for now: what's kept is the user's folding).
+    fn go(&self, i: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let nav = ui.global::<Nav>();
+        let Some(p) = nav.get_pages().row_data(i as usize) else { return };
+        nav.set_page(i);
+        if p.group >= 0 && self.open.row_data(p.group as usize) == Some(false) {
+            self.open.set_row_data(p.group as usize, true);
+        }
+        self.place();
+    }
+
+    /// Fold or unfold group `g`, and keep it so.
+    fn toggle(&self, g: usize) {
+        let Some(on) = self.open.row_data(g) else { return };
+        self.open.set_row_data(g, !on);
+        self.place();
+        let Some(ui) = self.ui.upgrade() else { return };
+        let groups = ui.global::<Nav>().get_groups();
+        let folded: Vec<String> = groups.iter().enumerate().filter(|(i, _)| self.open.row_data(*i) == Some(false)).map(|(_, g)| g.id.to_string()).collect();
+        let text = serde_json::json!({ "folded": folded }).to_string();
+        if let Err(e) = std::fs::write(nav_file(), text) {
+            eprintln!("settings: keep the sidebar's groups: {e}");
+        }
+    }
+
+    /// The highlight: on the page's line, or on its group's header while the group is folded
+    /// (lines of folded groups don't count).
+    fn place(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let nav = ui.global::<Nav>();
+        let page = nav.get_page();
+        let group = nav.get_pages().row_data(page as usize).map_or(-1, |p| p.group);
+        let shown = |g: i32| g < 0 || self.open.row_data(g as usize).unwrap_or(true);
+        let mut at = 0;
+        for (n, l) in nav.get_lines().iter().filter(|l| l.page < 0 || shown(l.group)).enumerate() {
+            if l.page == page || (l.page < 0 && l.group == group && !shown(group)) {
+                at = n as i32;
+                break;
+            }
+        }
+        nav.set_line(at);
     }
 
     /// "page\titem" (a launch's, a second launch's): that page, if there's one by that id.
@@ -145,24 +198,7 @@ impl Navigation {
         // A `lumbak:news` link (the bar's notifications) is page "news".
         let page = page.strip_prefix("lumbak:").map_or(page, |p| p.trim_matches('/'));
         if let Some(i) = ui.global::<Nav>().get_pages().iter().position(|p| p.id.as_str() == page) {
-            go(&self.ui, &self.last, i as i32);
+            self.go(i as i32);
         }
     }
-}
-
-/// Show page `i`: from the side of the tab picked within a group, from below from another one.
-fn go(weak: &slint::Weak<SettingsUi>, last: &Rc<RefCell<Vec<Option<i32>>>>, i: i32) {
-    let Some(ui) = weak.upgrade() else { return };
-    let nav = ui.global::<Nav>();
-    let pages = nav.get_pages();
-    let (Some(to), Some(at)) = (pages.row_data(i as usize), pages.row_data(nav.get_page() as usize)) else { return };
-    let from = if to.rail != at.rail { 0 } else { (i - nav.get_page()).signum() };
-    nav.set_from(from);
-    nav.set_page(i);
-    let mut l = last.borrow_mut();
-    let r = to.rail as usize;
-    if l.len() <= r {
-        l.resize(r + 1, None);
-    }
-    l[r] = Some(i);
 }

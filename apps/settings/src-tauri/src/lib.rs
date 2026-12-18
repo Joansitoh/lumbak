@@ -73,15 +73,26 @@ fn front(w: &WebviewWindow) {
 }
 
 fn settings_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
+    let (w, h) = (1040.0, 760.0);
+    let win = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
         .title("lumbak") // neutral: the page is in the user's language, the title bar can't know it yet
-        .inner_size(960.0, 680.0)
+        .inner_size(w, h)
         .min_inner_size(640.0, 420.0)
         .center()
         .theme(Some(Theme::Dark))
         // ponytail: opaque dark page instead of Mica; transparent+Mica rendered a blank white window.
         .background_color(tauri::window::Color(28, 29, 34, 255))
-        .build()
+        .build()?;
+    // A small screen (a laptop's): cut to it, the title bar and the bar's room left.
+    if let Ok(Some(m)) = win.current_monitor() {
+        let k = m.scale_factor();
+        let (mw, mh) = (m.size().width as f64 / k - 40.0, m.size().height as f64 / k - 100.0);
+        if w > mw || h > mh {
+            _ = win.set_size(tauri::LogicalSize::new(w.min(mw), h.min(mh)));
+            _ = win.center();
+        }
+    }
+    Ok(win)
 }
 
 pub fn run() {

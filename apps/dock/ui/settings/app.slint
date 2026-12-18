@@ -1,98 +1,151 @@
 // Settings (routes/settings/+page.svelte), drawn natively: `lumbak.exe --settings`, its own
-// process (settings_app/mod.rs). The rail on the left with the groups and the pages without one
-// (General at the bottom); a group's pages as tabs over the content; the page's title, its line
-// of explanation and its rows. Every page is a component of its own (ui/settings/<page>.slint)
-// built on the UI kit (ui/kit) and bound to the settings by key (cfg.slint).
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon } from "../kit/kit.slint";
+// process (settings_app/mod.rs). The sidebar: the logo, the search, the pages (some in groups that
+// fold) and, when there's one, the update. Beside it the page: its title, its line of explanation
+// and its rows, or the search's results while something is typed. Every page is a component of
+// its own (ui/settings/<page>.slint) built on the UI kit (ui/kit), bound to the settings by key
+// (cfg.slint).
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind } from "../kit/kit.slint";
+import { StartGlyph } from "../apps/start.slint";
 import { Cfg } from "cfg.slint";
 import { Updates, UpdateCard } from "updates.slint";
 import { General, GeneralPage } from "general.slint";
 
-export { Kit, KitPop, Cfg, Updates, General }
+export { Kit, KitPop, KitFind, Cfg, Updates, General }
 
-// A page: its id (`--settings <id>`, the dock's menus), the rail item it's under (`Nav.rail`), its
-// name and its line of explanation.
+// A page: its id (`--settings <id>`, the dock's menus), the group it's in (-1: none), its name,
+// its line of explanation and its icon (Icon.svelte's, 24 x 24).
 export struct NavPage {
     id: string,
-    rail: int,
+    group: int,
     en: string,
     es: string,
     sub-en: string,
     sub-es: string,
+    icon: string,
 }
 
-// A rail item: a group of pages or a page of its own; its icon (Icon.svelte, 24 x 24), how many
-// pages it has (more than one: they're tabs).
-export struct NavRail {
+// A group of pages in the sidebar; `id` names it in the file that keeps which are folded.
+export struct NavGroup {
+    id: string,
     en: string,
     es: string,
     icon: string,
-    pages: int,
+}
+
+// A line of the sidebar: a page (`page`), or a group's header (`page` -1, its `group`).
+export struct NavLine {
+    page: int,
+    group: int,
 }
 
 export global Nav {
-    // The page shown: its index in `pages`. Rust moves it (`go`, `open-rail`, `--settings <id>`)
-    // and says where it comes in from: -1 from the left, 1 from the right (a tab of the same
-    // group), 0 from below (another group).
+    // The page shown: its index in `pages`. Rust moves it (`go`, `--settings <id>`, a result).
     in-out property <int> page: 0;
-    in property <int> from;
-    // A tab or a result: page `i`. A rail item: the page last seen in it, else its first.
+    // Which groups are unfolded (Rust keeps them between runs), and the visible line the
+    // highlight sits on: the page's, or its group's header while the group is folded.
+    in property <[bool]> open: [true, true, true];
+    in property <int> line;
     callback go(int);
-    callback open-rail(int);
+    callback toggle(int);
 
-    out property <[NavRail]> rails: [
-        { en: "Templates", es: "Plantillas", icon: "M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4H4zM4 13h7v7H5a1 1 0 0 1-1-1zM15 13h5v6a1 1 0 0 1-1 1h-4z", pages: 1 },
-        { en: "Personalization", es: "Personalización", icon: "M20 4l-8.5 8.5M9.5 10.5l4 4M9.5 10.5c-2.4-.3-4.5 1.3-4.5 4c0 1.9-.6 3.4-2 4.5c3.9.6 9.2-.4 10.5-4.5", pages: 2 },
-        { en: "Bar and Start", es: "Barra e Inicio", icon: "M5 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 18h10a1.5 1.5 0 0 1 0 3H7a1.5 1.5 0 0 1 0-3z", pages: 5 },
-        { en: "Extras", es: "Extras", icon: "M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6zM18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z", pages: 2 },
-        { en: "Optimizer", es: "Optimizer", icon: "M5 19c0-8.5 5.5-14 15-14 0 9.5-5.5 15-14 15zM5 19l7-7", pages: 1 },
-        { en: "General", es: "General", icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", pages: 1 },
+    out property <[NavGroup]> groups: [
+        { id: "custom", en: "Personalization", es: "Personalización",
+          icon: "M20 4l-8.5 8.5M9.5 10.5l4 4M9.5 10.5c-2.4-.3-4.5 1.3-4.5 4c0 1.9-.6 3.4-2 4.5c3.9.6 9.2-.4 10.5-4.5" },
+        { id: "dock", en: "Bar and Start", es: "Barra e Inicio",
+          icon: "M5 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 18h10a1.5 1.5 0 0 1 0 3H7a1.5 1.5 0 0 1 0-3z" },
+        { id: "extras", en: "Extras", es: "Extras",
+          icon: "M11 3.5l1.6 4.4 4.4 1.6-4.4 1.6L11 15.5l-1.6-4.4L5 9.5l4.4-1.6zM18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" },
     ];
     out property <[NavPage]> pages: [
-        { id: "themes", rail: 0, en: "Templates", es: "Plantillas",
+        { id: "themes", group: -1, en: "Templates", es: "Plantillas",
           sub-en: "Ready-made setups that change every lumbak setting at once: look, bar, Start, tray, notifications and widgets.",
-          sub-es: "Configuraciones hechas que cambian todos los ajustes de lumbak a la vez: aspecto, barra, Inicio, bandeja, notificaciones y widgets." },
-        { id: "look", rail: 1, en: "Appearance", es: "Apariencia",
-          sub-en: "Style, color and glass of the bar.", sub-es: "Estilo, color y cristal de la barra." },
-        { id: "icons", rail: 1, en: "App icons", es: "Iconos de apps",
+          sub-es: "Configuraciones hechas que cambian todos los ajustes de lumbak a la vez: aspecto, barra, Inicio, bandeja, notificaciones y widgets.",
+          icon: "M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4H4zM4 13h7v7H5a1 1 0 0 1-1-1zM15 13h5v6a1 1 0 0 1-1 1h-4z" },
+        { id: "look", group: 0, en: "Appearance", es: "Apariencia",
+          sub-en: "Style, color and glass of the bar.", sub-es: "Estilo, color y cristal de la barra.",
+          icon: "M12 3.5c3.6 4.1 6 7.3 6 10.3a6 6 0 0 1-12 0c0-3 2.4-6.2 6-10.3zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5" },
+        { id: "icons", group: 0, en: "App icons", es: "Iconos de apps",
           sub-en: "Each app's own name and icon on the bar: an image of your own, one colour, a background, an outline, a glow.",
-          sub-es: "El nombre y el icono de cada app en la barra: una imagen tuya, un solo color, un fondo, contorno o resplandor." },
-        { id: "dock", rail: 2, en: "Taskbar", es: "Barra de tareas",
-          sub-en: "Shape, size and behavior.", sub-es: "Forma, tamaño y comportamiento." },
-        { id: "folders", rail: 2, en: "Folders", es: "Carpetas",
+          sub-es: "El nombre y el icono de cada app en la barra: una imagen tuya, un solo color, un fondo, contorno o resplandor.",
+          icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 7.5l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z" },
+        { id: "dock", group: 1, en: "Taskbar", es: "Barra de tareas",
+          sub-en: "Shape, size and behavior.", sub-es: "Forma, tamaño y comportamiento.",
+          icon: "M5 4h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 18h10a1.5 1.5 0 0 1 0 3H7a1.5 1.5 0 0 1 0-3z" },
+        { id: "folders", group: 1, en: "Folders", es: "Carpetas",
           sub-en: "Group pinned apps into folders on the bar: how they look and how they open.",
-          sub-es: "Agrupa apps ancladas en carpetas de la barra: su aspecto y cómo se abren." },
-        { id: "start", rail: 2, en: "Start menu", es: "Menú Inicio",
-          sub-en: "The Start button and its menu.", sub-es: "El botón Inicio y su menú." },
-        { id: "tray", rail: 2, en: "Tray", es: "Bandeja",
-          sub-en: "The icons next to the clock and the menu of hidden ones.", sub-es: "Los iconos junto al reloj y el menú de los ocultos." },
-        { id: "notify", rail: 2, en: "Notifications", es: "Notificaciones",
+          sub-es: "Agrupa apps ancladas en carpetas de la barra: su aspecto y cómo se abren.",
+          icon: "M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" },
+        { id: "start", group: 1, en: "Start menu", es: "Menú Inicio",
+          sub-en: "The Start button and its menu.", sub-es: "El botón Inicio y su menú.",
+          icon: "M5 4h4.5a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14.5 4H19a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-4.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13.5h4.5a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4.5a1 1 0 0 1 1-1zM14.5 13.5H19a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1h-4.5a1 1 0 0 1-1-1v-4.5a1 1 0 0 1 1-1z" },
+        { id: "tray", group: 1, en: "Tray", es: "Bandeja",
+          sub-en: "The icons next to the clock and the menu of hidden ones.", sub-es: "Los iconos junto al reloj y el menú de los ocultos.",
+          icon: "M7 15l5-5 5 5M4 19h16" },
+        { id: "notify", group: 1, en: "Notifications", es: "Notificaciones",
           sub-en: "What a click on the clock or the bell opens and what pops up when a notification arrives.",
-          sub-es: "Lo que abre un clic en el reloj o en la campana y lo que aparece al llegar una notificación." },
-        { id: "widgets", rail: 3, en: "Widgets", es: "Widgets",
-          sub-en: "Live info on the bar, in a bubble or in the tray.", sub-es: "Información en vivo en la barra, en una burbuja o en la bandeja." },
-        { id: "features", rail: 3, en: "Features", es: "Funciones",
-          sub-en: "lumbak's extras that don't belong to one spot of the bar.", sub-es: "Extras de lumbak que no son de un solo sitio de la barra." },
-        { id: "debloat", rail: 4, en: "Optimizer", es: "Optimizer",
-          sub-en: "Rest what Windows ships and lumbak already replaces.", sub-es: "Deja descansar lo que Windows trae y lumbak ya sustituye." },
-        { id: "general", rail: 5, en: "General", es: "General",
-          sub-en: "Language and the app itself.", sub-es: "Idioma y la propia aplicación." },
+          sub-es: "Lo que abre un clic en el reloj o en la campana y lo que aparece al llegar una notificación.",
+          icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0" },
+        { id: "widgets", group: 2, en: "Widgets", es: "Widgets",
+          sub-en: "Live info on the bar, in a bubble or in the tray.", sub-es: "Información en vivo en la barra, en una burbuja o en la bandeja.",
+          icon: "M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM17 14v6M14 17h6" },
+        { id: "features", group: 2, en: "Features", es: "Funciones",
+          sub-en: "lumbak's extras that don't belong to one spot of the bar.", sub-es: "Extras de lumbak que no son de un solo sitio de la barra.",
+          icon: "M13 3L5 13.5h6l-1 7.5 8-10.5h-6z" },
+        { id: "debloat", group: -1, en: "Optimizer", es: "Optimizer",
+          sub-en: "Rest what Windows ships and lumbak already replaces.", sub-es: "Deja descansar lo que Windows trae y lumbak ya sustituye.",
+          icon: "M5 19c0-8.5 5.5-14 15-14 0 9.5-5.5 15-14 15zM5 19l7-7" },
+        { id: "general", group: -1, en: "General", es: "General",
+          sub-en: "Language and the app itself.", sub-es: "Idioma y la propia aplicación.",
+          icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" },
+    ];
+    // The sidebar in its order: a group's header before its first page.
+    out property <[NavLine]> lines: [
+        { page: 0, group: -1 },
+        { page: -1, group: 0 }, { page: 1, group: 0 }, { page: 2, group: 0 },
+        { page: -1, group: 1 }, { page: 3, group: 1 }, { page: 4, group: 1 }, { page: 5, group: 1 }, { page: 6, group: 1 }, { page: 7, group: 1 },
+        { page: -1, group: 2 }, { page: 8, group: 2 }, { page: 9, group: 2 },
+        { page: 10, group: -1 },
+        { page: 11, group: -1 },
     ];
     out property <NavPage> current: pages[page];
-    out property <int> rail: current.rail;
-    out property <bool> tabs: rails[rail].pages > 1;
 }
 
-// The rail's items: 80 px wide, the icon over the name (two lines at most).
-component RailItem inherits Rectangle {
-    in property <NavRail> item;
+// A search result: the page it's on (`head`: the page's name, on its first result), the row's
+// label, its hint and the group it's in; `last`: the page's last result.
+export struct SearchHit {
+    page: int,
+    head: string,
+    label: string,
+    hint: string,
+    group: string,
+    last: bool,
+}
+
+// The search over every page's settings (Rust: settings_app/search.rs, the same matching and
+// ranking as Settings'); the arrows move `sel`.
+export global Search {
+    // Something is typed (spaces aside): the results show instead of the page.
+    in property <bool> active;
+    in property <[SearchHit]> hits;
+    in-out property <int> sel;
+    callback edited(string);
+    callback pick(int);
+}
+
+// A line of the sidebar (`nav button`): 36 px, the icon and the name; a group's page indented; a
+// group's header with its chevron, turned while folded.
+component NavButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
     in property <bool> on;
-    in property <bool> dot;
+    in property <bool> kid;
+    in property <bool> head;
+    in property <bool> open;
     callback clicked();
-    width: 80px;
-    height: 62px;
+    property <length> left: root.kid ? 28px : 12px;
+    height: 36px;
     border-radius: 8px;
-    background: ta.has-hover && !on ? #ffffff0a : transparent;
+    background: ta.has-hover ? #ffffff0a : transparent;
     animate background { duration: Kit.ms(150ms); easing: ease-out; }
     ta := TouchArea {
         clicked => {
@@ -100,144 +153,209 @@ component RailItem inherits Rectangle {
         }
     }
     KitIcon {
-        x: (parent.width - 20px) / 2;
-        y: 9px;
-        size: 20px;
-        commands: root.item.icon;
+        x: root.left;
+        y: (parent.height - 18px) / 2;
+        size: 18px;
+        commands: root.icon;
         color: root.on ? Kit.accent : ta.has-hover ? Kit.text : Kit.text2;
-        animate color { duration: Kit.ms(200ms); easing: ease-out; }
+        animate color { duration: Kit.ms(150ms); easing: ease-out; }
     }
     Text {
-        x: 2px;
-        y: 34px;
-        width: parent.width - 4px;
-        height: 26px;
-        text: Kit.es ? root.item.es : root.item.en;
-        font-size: 11px;
-        horizontal-alignment: center;
-        wrap: word-wrap;
+        x: root.left + 18px + 11px;
+        width: parent.width - self.x - (root.head ? 34px : 12px);
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: Kit.body;
         overflow: elide;
         color: root.on || ta.has-hover ? Kit.text : Kit.text2;
         animate color { duration: Kit.ms(150ms); easing: ease-out; }
     }
-    // An update is out (General's).
-    if root.dot: Rectangle {
-        property <float> k: Kit.still ? 1 : 0.85 + 0.15 * cos(animation-tick() / 2400ms * 360deg);
-        x: parent.width - 23px - 7px;
-        y: 8px;
-        width: 7px;
-        height: 7px;
-        border-radius: 3.5px;
-        background: Kit.accent;
-        border-width: 2px;
-        border-color: Kit.bg;
-        opacity: self.k;
+    // The chevron: down while open, a quarter turn (pointing right) while folded.
+    // (The software renderer has no transforms: its three points turn about the centre here.)
+    if root.head: Path {
+        property <float> k: root.open ? 1 : 0;
+        animate k { duration: Kit.ms(200ms); easing: ease-out; }
+        property <angle> a: (1 - self.k) * -90deg;
+        property <float> c: cos(self.a);
+        property <float> s: sin(self.a);
+        x: parent.width - 12px - 14px;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        // M6 9 l6 6 6-6: (-6, -3), (0, 3), (6, -3) from the centre.
+        commands: "M" + (12 - 6 * self.c + 3 * self.s) + " " + (12 - 6 * self.s - 3 * self.c)
+            + "L" + (12 - 3 * self.s) + " " + (12 + 3 * self.c)
+            + "L" + (12 + 6 * self.c + 3 * self.s) + " " + (12 + 6 * self.s - 3 * self.c);
+        stroke: ta.has-hover ? Kit.text : Kit.text2;
+        stroke-width: 1.8px * 14 / 24;
+        stroke-line-cap: round;
+        stroke-line-join: round;
     }
 }
 
-// The rail: its items, the soft highlight that slides to the current one and the accent bar that
-// stretches there (as Windows' NavigationView).
-component Rail inherits Rectangle {
-    property <length> step: 66px;
-    // Item `i`'s top: the first five from the top, General at the bottom.
-    pure function top(i: int) -> length {
-        i < 5 ? 6px + i * step : root.height - 12px - 62px
-    }
-    property <length> at: top(Nav.rail);
-    // The bar's ends: the leading one moves fast, the trailing one follows (a stretch).
-    property <length> bar-top: at + 23px;
-    property <length> bar-bottom: at + 39px;
-    // Set on a click, before the ends move: which one leads.
-    property <bool> down;
-    animate bar-top { duration: Kit.ms(root.down ? 420ms : 220ms); easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-    animate bar-bottom { duration: Kit.ms(root.down ? 220ms : 420ms); easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-    // The highlight.
+// The sidebar's lines (36 px, 2 px apart) and the one highlight that slides to the current one; a
+// group's pages fold in and out under its header.
+component NavLines inherits Rectangle {
+    height: lines.preferred-height;
     Rectangle {
-        x: 6px;
-        y: root.at;
-        width: root.width - 12px;
-        height: 62px;
+        y: Nav.line * 38px;
+        height: 36px;
         border-radius: 8px;
-        background: #ffffff14;
-        animate y { duration: Kit.ms(360ms); easing: cubic-bezier(0.3, 1.3, 0.5, 1); }
+        background: #ffffff17;
+        animate y { duration: Kit.ms(280ms); easing: cubic-bezier(0.3, 1.25, 0.5, 1); }
+        Rectangle {
+            x: 0;
+            y: 10px;
+            width: 3px;
+            height: parent.height - 20px;
+            border-radius: 2px;
+            background: Kit.accent;
+        }
     }
-    Rectangle {
-        x: 3px;
-        y: root.bar-top;
-        width: 3px;
-        height: root.bar-bottom - root.bar-top;
-        border-radius: 2px;
-        background: Kit.accent;
-    }
-    for r[i] in Nav.rails: RailItem {
-        x: (root.width - self.width) / 2;
-        y: root.top(i);
-        item: r;
-        on: i == Nav.rail;
-        dot: i == 5 && Updates.found != "";
-        clicked => {
-            root.down = root.top(i) > root.at;
-            Nav.open-rail(i);
+    lines := VerticalLayout {
+        y: 0;
+        height: self.preferred-height;
+        for l in Nav.lines: Rectangle {
+            property <float> k: l.page < 0 || l.group < 0 || Nav.open[l.group] ? 1 : 0;
+            animate k { duration: Kit.ms(200ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+            height: 38px * self.k;
+            clip: true;
+            if l.page < 0: NavButton {
+                y: 0;
+                icon: Nav.groups[l.group].icon;
+                text: Kit.es ? Nav.groups[l.group].es : Nav.groups[l.group].en;
+                head: true;
+                open: Nav.open[l.group];
+                on: !Nav.open[l.group] && Nav.current.group == l.group;
+                clicked => {
+                    Nav.toggle(l.group);
+                }
+            }
+            if l.page >= 0: NavButton {
+                y: 0;
+                icon: Nav.pages[l.page].icon;
+                text: Kit.es ? Nav.pages[l.page].es : Nav.pages[l.page].en;
+                kid: l.group >= 0;
+                on: l.page == Nav.page;
+                clicked => {
+                    Nav.go(l.page);
+                }
+            }
         }
     }
 }
 
-// A group's pages as tabs: the bold width kept (they don't move when one is picked), an accent
-// underline that stretches from the old tab to the new one.
-component Tabs inherits Rectangle {
-    height: 37px;
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Kit.line;
+// The results, by page: its icon and name, then a box of its rows; the picked one tinted.
+component Results inherits VerticalLayout {
+    callback picked(int);
+    if Search.hits.length == 0: Text {
+        min-height: 120px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        text: Kit.t("No settings match.", "Ningún ajuste coincide.");
+        font-size: Kit.body;
+        color: Kit.text3;
     }
-    HorizontalLayout {
-        alignment: start;
-        // Every page, the other groups' with no width (a repeater can't filter).
-        for p[i] in Nav.pages: ta := TouchArea {
-            property <bool> mine: p.rail == Nav.rail;
-            width: self.mine ? label.preferred-width + 24px + 2px : 0px;
-            visible: self.mine;
-            clicked => {
-                Nav.go(i);
+    for h[i] in Search.hits: VerticalLayout {
+        if h.head != "": HorizontalLayout {
+            padding-top: i == 0 ? 0px : 22px;
+            padding-bottom: 8px;
+            padding-left: 4px;
+            spacing: 7px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                KitIcon {
+                    size: 14px;
+                    commands: Nav.pages[h.page].icon;
+                    color: Kit.text2;
+                }
             }
-            label := Text {
-                x: 12px;
-                y: (parent.height - self.preferred-height) / 2;
-                text: Kit.es ? p.es : p.en;
-                font-size: Kit.body;
-                font-weight: i == Nav.page ? 600 : 400;
-                color: i == Nav.page || ta.has-hover ? Kit.text : Kit.text2;
-                animate color { duration: Kit.ms(150ms); easing: ease-out; }
+            Text {
+                text: h.head;
+                font-size: Kit.small;
+                font-weight: 600;
+                color: Kit.text2;
             }
+        }
+        row := Rectangle {
+            property <bool> sel: i == Search.sel;
+            // Moved to by the arrows: scrolled into view.
+            changed sel => {
+                if self.sel {
+                    KitFind.show(self.absolute-position.y, self.height);
+                }
+            }
+            height: max(48px, text.preferred-height + 20px);
+            // One box per page: its first row rounds the top, its last the bottom; each row's
+            // border runs a pixel under the next one's, so they share one line.
             Rectangle {
-                property <float> k: i == Nav.page ? 1 : 0;
-                animate k { duration: Kit.ms(300ms); easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-                x: 12px + (parent.width - 26px) * (1 - self.k) / 2;
-                y: parent.height - 3px;
-                width: (parent.width - 26px) * self.k;
-                height: 3px;
-                border-radius: 2px;
-                background: Kit.accent;
+                y: 0;
+                height: parent.height + (h.last ? 0px : 1px);
+                border-top-left-radius: h.head != "" ? 12px : 0px;
+                border-top-right-radius: self.border-top-left-radius;
+                border-bottom-left-radius: h.last ? 12px : 0px;
+                border-bottom-right-radius: self.border-bottom-left-radius;
+                border-width: 1px;
+                border-color: Kit.line;
+                background: row.sel ? Kit.accent.with-alpha(0.16) : Kit.surface;
+            }
+            TouchArea {
+                moved => {
+                    Search.sel = i;
+                }
+                clicked => {
+                    root.picked(i);
+                }
+            }
+            text := VerticalLayout {
+                x: 16px;
+                y: (parent.height - self.preferred-height) / 2;
+                width: parent.width - 32px - (h.group != "" ? group.width + 16px : 0px);
+                height: self.preferred-height;
+                spacing: 2px;
+                Text {
+                    text: h.label;
+                    font-size: Kit.body;
+                    color: Kit.text;
+                    wrap: word-wrap;
+                }
+                if h.hint != "": Text {
+                    text: h.hint;
+                    font-size: Kit.small;
+                    color: Kit.text2;
+                    wrap: word-wrap;
+                }
+            }
+            group := Text {
+                x: parent.width - 16px - self.width;
+                width: h.group != "" ? min(self.preferred-width, parent.width / 3) : 0px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: h.group;
+                font-size: 11px;
+                color: Kit.text3;
+                overflow: elide;
             }
         }
     }
 }
 
-// A page coming in: from the side of the tab picked (a page of the same group) or from below.
+// A page coming in: from a little below, fading in (the page's `fly`).
 component PageIn inherits Rectangle {
-    in property <int> from;
     property <float> k;
     init => {
         self.k = 1;
     }
-    animate k { duration: Kit.ms(300ms); easing: ease-out; }
+    animate k { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
     min-height: body.min-height;
     preferred-height: body.preferred-height;
     opacity: k;
     body := VerticalLayout {
-        x: (1 - root.k) * 28px * root.from;
-        y: root.from == 0 ? (1 - root.k) * 10px : 0px;
+        y: (1 - root.k) * 10px;
         width: parent.width;
         height: parent.height;
         @children
@@ -248,67 +366,143 @@ export component SettingsUi inherits Window {
     title: "lumbak";
     background: Kit.bg;
     default-font-family: "Segoe UI";
-    preferred-width: 960px;
-    preferred-height: 680px;
+    preferred-width: 1040px;
+    preferred-height: 760px;
     forward-focus: keys;
+
+    // A result: its page shows and its row lights up (Rust), then the search empties.
+    function pick(i: int) {
+        Search.pick(i);
+        find.set-text("");
+        Search.edited("");
+    }
+    // A new page starts at its top.
+    property <int> shown: Nav.page;
+    changed shown => {
+        page.to-top();
+    }
 
     keys := KitKeys {
         init => {
             self.focus();
         }
-        HorizontalLayout {
-            Rail {
-                width: 92px;
+        escape => {
+            if Search.active {
+                find.set-text("");
+                Search.edited("");
             }
-            // The content: a lighter sheet beside the rail.
-            Rectangle {
-                horizontal-stretch: 1;
-                background: #212228;
-                border-top-left-radius: 8px;
-                Rectangle {
-                    border-top-left-radius: 8px;
-                    border-width: 1px;
-                    border-color: Kit.line;
-                    x: 0;
-                    y: 0;
-                    width: parent.width + 2px;
-                    height: parent.height + 2px;
+        }
+        // Ctrl+K / Ctrl+F: the search. In the results the arrows move and Enter opens.
+        keys(e) => {
+            if e.modifiers.control && (e.text == "k" || e.text == "f" || e.text == "K" || e.text == "F") {
+                find.focus();
+                return true;
+            }
+            if Search.active && Search.hits.length > 0 {
+                if e.text == Key.DownArrow || e.text == Key.UpArrow {
+                    Search.sel = mod(Search.sel + (e.text == Key.DownArrow ? 1 : -1) + Search.hits.length, Search.hits.length);
+                    return true;
                 }
-                scroll := KitScroll {
-                    property <length> side: max(28px, (self.width - 780px) / 2 + 28px);
-                    pad-left: side;
-                    pad-right: side - 10px;
-                    pad-top: 20px;
-                    pad-bottom: 40px;
-                    UpdateCard {
-                        always: Nav.current.id == "general";
+                if e.text == Key.Return {
+                    root.pick(Search.sel);
+                    return true;
+                }
+            }
+            false
+        }
+        HorizontalLayout {
+            // The sidebar, a shade darker than the page.
+            Rectangle {
+                width: 238px;
+                background: #00000024;
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
+                    background: Kit.line;
+                }
+                VerticalLayout {
+                    padding-top: 18px;
+                    padding-bottom: 18px;
+                    padding-left: 10px;
+                    padding-right: 11px;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-bottom: 18px;
+                        spacing: 9px;
+                        alignment: start;
+                        StartGlyph {
+                            width: 22px;
+                            height: 22px;
+                            icon: "lumbak";
+                        }
+                        Text {
+                            vertical-alignment: center;
+                            text: "lumbak";
+                            font-family: "Segoe UI Variable Display";
+                            font-size: 15px;
+                            font-weight: 700;
+                            letter-spacing: 0.2px;
+                            color: Kit.text;
+                        }
                     }
-                    // The title: the group's when it has tabs, else the page's.
+                    VerticalLayout {
+                        padding-bottom: 12px;
+                        find := KitTextField {
+                            height: 31px;
+                            icon: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L20 20";
+                            placeholder: Kit.t("Search settings (Ctrl+K)", "Buscar ajustes (Ctrl+K)");
+                            edited(t) => {
+                                Search.edited(t);
+                            }
+                        }
+                    }
+                    // The lines scroll on their own (every group open on a short window); the
+                    // update stays at the bottom, never over them.
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: lines.height;
+                        lines := NavLines {
+                            width: parent.width;
+                        }
+                    }
+                    UpdateCard { }
+                }
+            }
+            // The page, or the search's results.
+            page := KitScroll {
+                horizontal-stretch: 1;
+                follow: true;
+                property <length> side: max(28px, (self.width - 780px) / 2 + 28px);
+                pad-left: side;
+                pad-right: side - 10px;
+                pad-top: 24px;
+                pad-bottom: 40px;
+                if Search.active: Results {
+                    picked(i) => {
+                        root.pick(i);
+                    }
+                }
+                if !Search.active: VerticalLayout {
                     Text {
-                        min-height: 38px;
-                        vertical-alignment: center;
-                        text: Nav.tabs ? (Kit.es ? Nav.rails[Nav.rail].es : Nav.rails[Nav.rail].en) : (Kit.es ? Nav.current.es : Nav.current.en);
+                        text: Kit.es ? Nav.current.es : Nav.current.en;
                         font-family: "Segoe UI Variable Display";
                         font-size: 24px;
                         font-weight: 600;
                         color: Kit.text;
                         overflow: elide;
                     }
-                    if Nav.tabs: VerticalLayout {
-                        padding-top: 10px;
-                        Tabs { }
-                    }
-                    Text {
-                        // Tighter under the title with no tabs between.
-                        min-height: self.preferred-height + (Nav.tabs ? 28px : 20px);
-                        vertical-alignment: center;
-                        text: Kit.es ? Nav.current.sub-es : Nav.current.sub-en;
-                        font-size: Kit.body;
-                        color: Kit.text2;
-                        wrap: word-wrap;
+                    VerticalLayout {
+                        padding-top: 4px;
+                        padding-bottom: 18px;
+                        Text {
+                            text: Kit.es ? Nav.current.sub-es : Nav.current.sub-en;
+                            font-size: Kit.body;
+                            color: Kit.text2;
+                            wrap: word-wrap;
+                        }
                     }
                     if Nav.current.id == "general": PageIn {
-                        from: Nav.from;
                         GeneralPage { }
                     }
                 }

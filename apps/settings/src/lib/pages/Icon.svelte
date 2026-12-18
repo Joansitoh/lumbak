@@ -32,7 +32,6 @@
 </script>
 
 <script lang="ts">
-  // One <path> per stroke ("M"), so a part can move alone (the rail's General: its knobs).
   let { name, size = 16, stroke = 1.8 }: { name: keyof typeof ICONS; size?: number; stroke?: number } = $props();
 </script>
 
@@ -45,6 +44,5 @@
   stroke-width={name === "grip" ? 3 : stroke}
   stroke-linecap="round"
   stroke-linejoin="round"
-  aria-hidden="true"
-  >{#each ICONS[name].split(/(?=M)/) as d, i (i)}<path {d} />{/each}</svg
+  aria-hidden="true"><path d={ICONS[name]} /></svg
 >
