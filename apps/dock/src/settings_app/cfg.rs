@@ -71,6 +71,14 @@ impl Store {
                 w.set(&k, serde_json::json!(list), true);
             }
         });
+        let r = st.clone();
+        c.on_read_has(move |k, item| r.strings(&k).iter().any(|x| x == item.as_str()));
+        let w = st.clone();
+        c.on_write_set(move |k, item, on, all: ModelRc<SharedString>| {
+            let all: Vec<SharedString> = all.iter().collect();
+            let all: Vec<&str> = all.iter().map(SharedString::as_str).collect();
+            w.set(&k, serde_json::json!(set_of(&w.strings(&k), &item, on, &all)), true);
+        });
         let w = st.clone();
         c.on_write_color(move |k, v| w.set(&k, Value::String(kit::hex(v)), true));
         st
@@ -192,9 +200,24 @@ impl Store {
     }
 }
 
+/// List `had` as a set of `all`'s items, with `item` put in (`on`) or taken out: in `all`'s order,
+/// what `all` doesn't name gone.
+fn set_of(had: &[String], item: &str, on: bool, all: &[&str]) -> Vec<String> {
+    all.iter().filter(|&&i| if i == item { on } else { had.iter().any(|h| h == i) }).map(|i| i.to_string()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sets_keep_their_order() {
+        let all = ["search", "start", "devices", "settings"];
+        let had = vec!["settings".to_string(), "search".to_string(), "old".to_string()];
+        assert_eq!(set_of(&had, "start", true, &all), ["search", "start", "settings"]);
+        assert_eq!(set_of(&had, "search", false, &all), ["settings"]);
+        assert!(set_of(&[], "start", false, &all).is_empty());
+    }
 
     #[test]
     fn paths_into_the_settings() {

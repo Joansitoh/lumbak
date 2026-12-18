@@ -14,6 +14,7 @@ import { Notify, NotifyPage } from "notify.slint";
 import { Nav, NavPage, NavGroup, NavLine } from "nav.slint";
 import { Tray, TrayIconDef, TrayPage } from "tray.slint";
 import { Hosted, KbdLayout } from "hosted.slint";
+import { FeaturesPage } from "features.slint";
 
 export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, NavGroup, NavLine, Tray, TrayIconDef, Hosted, KbdLayout }
 
@@ -415,6 +416,9 @@ export component SettingsUi inherits Window {
                             color: Kit.text2;
                             wrap: word-wrap;
                         }
+                    }
+                    if Nav.current.id == "features": PageIn {
+                        FeaturesPage { }
                     }
                     if Nav.current.id == "tray": PageIn {
                         TrayPage { }

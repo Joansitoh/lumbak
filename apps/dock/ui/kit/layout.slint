@@ -10,6 +10,8 @@ import { KitPop, KitPopKind } from "overlay.slint";
 // view (`reveal`: its window position and height; KitScroll `follow` answers).
 export global KitFind {
     in-out property <string> label;
+    // The group the row is in (a feature's card): something folded away lights that instead.
+    in-out property <string> group;
     out property <length> at;
     out property <length> tall;
     out property <int> asked;

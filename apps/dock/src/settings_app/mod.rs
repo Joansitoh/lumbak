@@ -68,7 +68,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
             && let Some(item) = parts.next().filter(|i| !i.is_empty())
             && let Some(label) = tray.focus(item)
         {
-            finder.light(label);
+            finder.light(label, String::new());
         }
     };
     ui.show().unwrap();

@@ -62,8 +62,9 @@ Ajustes de Tauri sigue funcionando.
 - [x] Editor rápido de widgets nativo (9 tipos) y el de Tauri borrado.
 - [x] Fase 1
 - [x] Fase 2
-- [ ] Fase 3: hechas General (con «Tus configuraciones»), Notificaciones y Bandeja (con el editor
-  de cada icono y las opciones de sus tipos: `ui/settings/hosted.slint`).
+- [ ] Fase 3: hechas General (con «Tus configuraciones»), Notificaciones, Bandeja (con el editor
+  de cada icono y las opciones de sus tipos: `ui/settings/hosted.slint`) y Funciones (con la barra
+  de accesos).
 - [ ] Fase 4
 - [ ] Fase 5
 - [ ] Fase 6

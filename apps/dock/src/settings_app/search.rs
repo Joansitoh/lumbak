@@ -26,6 +26,44 @@ use E::*;
 /// Per page (its id), its rows as they appear on it.
 const INDEX: &[(&str, &[E])] = &[
     (
+        "features",
+        &[
+            // Each feature's card is the group of its options (lit instead while they're folded).
+            Group("On-screen indicator", "Indicador en pantalla"),
+            Row(
+                "When the volume changes",
+                "Al cambiar el volumen",
+                "lumbak takes the volume keys and shows its indicator instead of Windows'",
+                "lumbak responde a las teclas de volumen y muestra su indicador en lugar del de Windows",
+            ),
+            Row(
+                "When the microphone is muted or unmuted",
+                "Al silenciar o activar el micrófono",
+                "From anywhere: its icon, a key, the sound panel",
+                "Desde cualquier sitio: su icono, una tecla, el panel de sonido",
+            ),
+            Row(
+                "When something is turned on or off",
+                "Al activar o desactivar algo",
+                "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
+                "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú",
+            ),
+            Group("Media controls with the mouse", "Controles multimedia con el ratón"),
+            Row(
+                "Space plays or pauses",
+                "Espacio reproduce o pausa",
+                "Only while the pointer is over it; anywhere else Space types as always",
+                "Solo con el puntero encima; en el resto, Espacio escribe como siempre",
+            ),
+            Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen"),
+            Group("Charms bar", "Barra de accesos"),
+            Row("Search", "Buscar", "Opens Windows' search.", "Abre la búsqueda de Windows."),
+            Row("Start", "Inicio", "", ""),
+            Row("Devices", "Dispositivos", "Opens Bluetooth & devices in Windows' Settings.", "Abre Bluetooth y dispositivos, en la Configuración de Windows."),
+            Row("Settings", "Configuración", "", ""),
+        ],
+    ),
+    (
         "tray",
         &[
             Group("Style", "Estilo"),
@@ -245,7 +283,7 @@ impl Finder {
             let Some(e) = me.hits.borrow().get(i as usize).cloned() else { return };
             go(e.page as i32);
             if !e.whole {
-                me.light(e.label);
+                me.light(e.label, e.group);
             }
         });
         f
@@ -292,17 +330,20 @@ impl Finder {
     }
 
     /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
-    /// fading after a moment (the CSS `.hit`).
-    pub fn light(&self, label: String) {
+    /// fading after a moment (the CSS `.hit`). `group`: the one it's in, lit instead while folded
+    /// away (a feature's card that's off).
+    pub fn light(&self, label: String, group: String) {
         let weak = self.ui.clone();
         let timer = self.timer.clone();
         Timer::single_shot(Duration::from_millis(60), move || {
             let Some(ui) = weak.upgrade() else { return };
+            ui.global::<KitFind>().set_group(group.into());
             ui.global::<KitFind>().set_label(label.into());
             let weak = weak.clone();
             timer.start(slint::TimerMode::SingleShot, Duration::from_millis(900), move || {
                 if let Some(ui) = weak.upgrade() {
                     ui.global::<KitFind>().set_label(SharedString::new());
+                    ui.global::<KitFind>().set_group(SharedString::new());
                 }
             });
         });

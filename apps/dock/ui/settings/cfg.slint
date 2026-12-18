@@ -22,6 +22,10 @@ export global Cfg {
     // item `k` 0 off, 1 on (to the end), 2 up, 3 down.
     pure callback read-order(string, [string], [string]) -> [KitOrderRow];
     callback write-order(string, string, int);
+    // A list key used as a set of the items `all` names: item `k` is in it; put in or taken
+    // out, the list kept in `all`'s order.
+    pure callback read-has(string, string) -> bool;
+    callback write-set(string, string, bool, [string]);
 
     public pure function b(key: string) -> bool {
         rev >= 0 && read-bool(key)
@@ -34,6 +38,9 @@ export global Cfg {
     }
     public pure function pick(key: string, values: [string]) -> int {
         rev >= 0 ? read-pick(key, values) : -1
+    }
+    public pure function has(key: string, item: string) -> bool {
+        rev >= 0 && read-has(key, item)
     }
     public pure function order(key: string, all: [string], labels: [string]) -> [KitOrderRow] {
         rev >= 0 ? read-order(key, all, labels) : []
