@@ -13,7 +13,7 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 
 [**Install**](#install) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source)
 
-<img src="docs/media/shots/hero.jpg" alt="A floating glass dock with magnified icons and widget bubbles on a Windows desktop" width="100%">
+<img src="docs/media/shots/templates.jpg" alt="Seven of the designs: Windows 7, 10 and 11, Dock, Bar, Grid and Minimal" width="100%">
 
 </div>
 
@@ -64,7 +64,7 @@ out and updates itself in one click.
 
 ## Features
 
-<img src="docs/media/shots/templates.jpg" alt="The eight designs: Windows 7, 8.1, 10, 11, Dock, Bar, Grid and Minimal" width="100%">
+<img src="docs/media/shots/hero.jpg" alt="A floating glass dock with magnified icons and widget bubbles on a Windows desktop" width="100%">
 
 - **Templates and designs.** Windows 7, 8.1, 10 and 11 as they were, a floating dock, a full
   bar, ready-made setups for work or gaming. One click sets it all; then change any piece.
