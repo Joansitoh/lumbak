@@ -23,6 +23,8 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
 /// A closed app's tile shrinks away this long before it leaves the list.
 const LEAVE: Duration = Duration::from_millis(260);
+/// How long the pointer rests on a folder before `folderHover` opens it.
+const HOVER_OPEN: Duration = Duration::from_millis(180);
 /// Extra px between the Start button and the first app when the separator shows
 /// (the 1 px line + 2 × 6 px margin + 2 × 4 px flex gap, minus the usual single gap).
 pub const SEP_EXTRA: f32 = 17.0;
@@ -172,6 +174,8 @@ pub struct Apps {
     progs: HashMap<String, Option<String>>,
     /// Hover mode: opens the folder under the pointer / closes the open ones once it rests / left.
     hover_t: Timer,
+    /// A folder the pointer rested on, to open as a panel (dock key, folder id): app.rs takes it.
+    panel_asked: Option<(String, String)>,
 }
 
 /// `app`'s look, if the user gave it one (keys compared as app keys are). Not "All apps"'s.
@@ -223,6 +227,7 @@ impl Apps {
             ficons: HashMap::new(),
             progs: HashMap::new(),
             hover_t: Timer::default(),
+            panel_asked: None,
         };
         a.set_settings(&settings::get());
         a
@@ -352,6 +357,7 @@ impl Apps {
                         self.set_open(&k, &id, true);
                     }
                 }
+                folder::Ask::Panel(k, id) => self.panel_asked = Some((k, id)),
                 folder::Ask::Close(k) => {
                     let ids: Vec<String> = self.open.iter().filter(|(d, _)| *d == k).map(|(_, id)| id.clone()).collect();
                     ids.iter().for_each(|id| self.set_open(&k, id, false));
@@ -804,19 +810,36 @@ impl Apps {
         }
     }
 
+    /// A folder the pointer rested on, to open as a panel (dock key, folder id), once.
+    pub fn take_panel(&mut self) -> Option<(String, String)> {
+        self.panel_asked.take()
+    }
+
     /// The pointer moved onto tile `i` of dock `key` (None: off the tiles). With `folderHover`,
     /// resting on a closed folder opens it, and leaving the open ones closes them.
     pub fn hover(&mut self, key: &str, i: Option<usize>) {
-        if !self.fcfg.hover || self.fcfg.panel {
+        if !self.fcfg.hover {
+            return;
+        }
+        let k = key.to_string();
+        // As a panel: resting on a folder opens it (it closes as a clicked one does: a click
+        // elsewhere, Esc).
+        if self.fcfg.panel {
+            match i.and_then(|i| self.view(key).get(i)).and_then(|t| t.folder.clone()) {
+                Some(fid) => {
+                    let fid = fid.to_string();
+                    self.hover_t.start(TimerMode::SingleShot, HOVER_OPEN, move || folder::ask(folder::Ask::Panel(k.clone(), fid.clone())));
+                }
+                None => self.hover_t.stop(),
+            }
             return;
         }
         let on = i.and_then(|i| self.view(key).get(i)).and_then(|t| t.folder.clone().or_else(|| t.inside.clone()));
-        let k = key.to_string();
         match on {
             Some(fid) if self.is_open(key, &fid) => self.hover_t.stop(),
             Some(fid) => {
                 let fid = fid.to_string();
-                self.hover_t.start(TimerMode::SingleShot, Duration::from_millis(350), move || folder::ask(folder::Ask::Open(k.clone(), fid.clone())));
+                self.hover_t.start(TimerMode::SingleShot, HOVER_OPEN, move || folder::ask(folder::Ask::Open(k.clone(), fid.clone())));
             }
             None if self.open.iter().any(|(d, _)| d == key) => {
                 self.hover_t.start(TimerMode::SingleShot, Duration::from_millis(650), move || folder::ask(folder::Ask::Close(k.clone())));
@@ -952,15 +975,15 @@ impl Apps {
         self.folders.iter().map(|f| (f.id.clone(), if f.name.trim().is_empty() { unnamed.to_string() } else { f.name.clone() })).collect()
     }
 
-    /// Folder `fid` and its apps as the panel shows them: (app key, name, icon, its windows: (hwnd, title)).
-    pub fn folder_apps(&mut self, key: &str, fid: &str) -> Vec<(String, String, Image, Vec<(isize, String)>)> {
+    /// Folder `fid` and its apps as the panel shows them: (app key, name, icon for a `px` box, its windows: (hwnd, title)).
+    pub fn folder_apps(&mut self, key: &str, fid: &str, px: u32) -> Vec<(String, String, Image, Vec<(isize, String)>)> {
         let Some(f) = self.folders.iter().find(|f| f.id == fid) else { return Vec::new() };
         let apps = f.apps.clone();
         let origin = self.views.iter().find(|v| v.key == key).map(|v| v.origin);
         let per = self.per_monitor;
         apps.iter()
             .map(|a| {
-                let img = self.icon(a);
+                let img = self.icon_at(a, px);
                 let wins: Vec<(isize, String)> = self.wins.iter().filter(|(k, w)| same(k, a) && (!per || Some(w.mon) == origin)).map(|(_, w)| (w.hwnd, w.title.clone())).collect();
                 (a.clone(), self.name_of(a), img, wins)
             })
@@ -970,14 +993,41 @@ impl Apps {
     /// `app`'s icon from the tiles' cache, asked from the worker the first time (start.rs: only
     /// for the rows on screen). Arrives through `take_icons` like a tile's.
     // ponytail: cached for the session like the tiles' (~13 KB per app scrolled past).
-    pub fn icon(&mut self, app: &str) -> Image {
+    fn canvas(&mut self, app: &str) -> (Image, f32) {
         let k = intern(&mut self.meta, &mut self.next_id, app);
         let m = self.meta.get_mut(&k).unwrap();
         if !m.asked {
             m.asked = true;
             request(app, self.icon_px, drawn_look(&self.looks, app).as_ref(), &self.accent);
         }
-        m.img.clone()
+        (m.img.clone(), m.room)
+    }
+
+    /// `app`'s icon at the size of its box: a styled one's effects (drawn in room around it) cut
+    /// at the edge. For small icons drawn into a box (menu and notification headings).
+    pub fn icon(&mut self, app: &str) -> Image {
+        let (img, room) = self.canvas(app);
+        let n = img.size().width;
+        let s = (n as f32 / room).round() as u32;
+        match img.to_rgba8().filter(|_| room > 1.0 && s > 0 && s < n) {
+            Some(b) => {
+                let o = ((n - s) / 2) as usize;
+                let (n, s) = (n as usize, s as usize);
+                let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(s as u32, s as u32);
+                for y in 0..s {
+                    out.make_mut_slice()[y * s..(y + 1) * s].copy_from_slice(&b.as_slice()[(y + o) * n + o..(y + o) * n + o + s]);
+                }
+                Image::from_rgba8(out)
+            }
+            None => img,
+        }
+    }
+
+    /// `app`'s icon resampled for a `px` box, to draw 1:1 centred on it: a styled one with
+    /// effects is that much bigger (`with_room`), so the icon itself keeps the box's size.
+    pub fn icon_at(&mut self, app: &str, px: u32) -> Image {
+        let (img, room) = self.canvas(app);
+        crate::platform::resample::square(&img, with_room(px, room))
     }
 
     /// Pin what was dropped on the dock `key` (programs, shortcuts, folders, documents), the first at
@@ -1042,6 +1092,12 @@ fn listed_name(app: &str) -> Option<String> {
 }
 
 /// One shared `Rc<str>` per app key, with its stable id.
+/// The side of a styled icon's image for an icon `px` wide: its room for effects around it
+/// (`room`: image / icon, 1 without effects) even, so the icon inside sits on whole pixels.
+pub fn with_room(px: u32, room: f32) -> u32 {
+    if room > 1.0 { px + 2 * (px as f32 * (room - 1.0) / 2.0).round() as u32 } else { px }
+}
+
 fn intern(meta: &mut HashMap<Rc<str>, Meta>, next_id: &mut u32, app: &str) -> Rc<str> {
     if let Some((k, _)) = meta.get_key_value(app) {
         return k.clone();

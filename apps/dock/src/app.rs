@@ -179,6 +179,12 @@ impl App {
                 if self.apps.refresh() {
                     self.refresh_tiles();
                 }
+                if let Some((key, fid)) = self.apps.take_panel() {
+                    let i = self.apps.view(&key).iter().position(|t| t.folder.as_deref() == Some(fid.as_str()));
+                    if let Some(i) = i.filter(|_| !self.folder_pop.is_open_for(&fid)) {
+                        self.folder_panel(key, i, fid);
+                    }
+                }
             }
             Event::Fullscreen { dock, full } => {
                 if let Some(d) = self.docks.iter_mut().find(|d| d.hwnd().0 as isize == dock) {
@@ -756,7 +762,7 @@ impl App {
         let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
         let (Some(anchor), at) = (d.tile_anchor(i, 6.0), at_for(d, &self.settings)) else { return };
         let Some((title, tint)) = self.apps.view(&key).get(i).map(|t| (t.name.to_string(), t.tint)) else { return };
-        let list = self.apps.folder_apps(&key, &fid);
+        let list = self.apps.folder_apps(&key, &fid, (crate::popups::folder::ICON * at.scale).round() as u32);
         self.preview.hide();
         self.menu.close();
         self.folder_pop.show(&fid, &title, tint, list, anchor, &at, crate::lang::is_es(&self.settings.lang));

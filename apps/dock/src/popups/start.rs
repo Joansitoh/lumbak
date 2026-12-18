@@ -2028,16 +2028,16 @@ impl Start {
                 let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false, recent: false };
                 if listing {
                     let l = &o.lines[i];
-                    let img = if l.folder.is_some() || l.head { Image::default() } else { resample::square(&apps.icon(&l.key), px) };
+                    let img = if l.folder.is_some() || l.head { Image::default() } else { apps.icon_at(&l.key, px) };
                     // Programs_indent=-5: a level is the icon's 20 px less 5.
                     return StartRow { indent: l.depth as f32 * 15.0, folder: l.folder.is_some(), open: l.folder == Some(true), sep: l.sep, head: l.head, recent: !l.head && l.folder.is_none() && is_new(&l.key), ..row(&l.name, img) };
                 }
                 match &o.res[i] {
                     Res::Head(h) => StartRow { head: true, ..row(h, Image::default()) },
-                    &Res::App(a) => StartRow { recent: is_new(&list[a].1), ..row(&list[a].0, resample::square(&apps.icon(&list[a].1), px)) },
+                    &Res::App(a) => StartRow { recent: is_new(&list[a].1), ..row(&list[a].0, apps.icon_at(&list[a].1, px)) },
                     // A page: the Settings app's icon (an ms-settings: link has its handler's).
-                    &Res::Page(p) => row(pages.map_or("", |l| l[p].0.as_str()), resample::square(&apps.icon(finder::SETTINGS_APP), px)),
-                    &Res::File(f) => row(&o.files[f].1, resample::square(&apps.icon(&o.files[f].0), px)),
+                    &Res::Page(p) => row(pages.map_or("", |l| l[p].0.as_str()), apps.icon_at(finder::SETTINGS_APP, px)),
+                    &Res::File(f) => row(&o.files[f].1, apps.icon_at(&o.files[f].0, px)),
                     Res::More => StartRow { search: true, ..row(&search, Image::default()) },
                 }
             })
@@ -2060,7 +2060,7 @@ impl Start {
             for (i, k) in o.tile_keys.iter().enumerate() {
                 let r = o.tile_model.row_data(i).unwrap();
                 if r.img.size().width == 0 {
-                    let img = resample::square(&apps.icon(k), tpx);
+                    let img = apps.icon_at(k, tpx);
                     if img.size().width > 0 {
                         o.tile_model.set_row_data(i, StartTile { img, ..r });
                     }
@@ -2113,7 +2113,7 @@ impl Start {
                 let r = o.tile_model.row_data(i).unwrap();
                 let px = ((if r.w < 100.0 { W8_ICON_S } else { W8_ICON }) * sc).round() as u32;
                 if r.img.size().width != px {
-                    let img = resample::square(&apps.icon(k), px);
+                    let img = apps.icon_at(k, px);
                     if img.size().width > 0 {
                         // Its colour from its icon (Windows 8.1's desktop tiles); the accent for a grey one.
                         let bg = w8_color(&img);
@@ -2141,7 +2141,7 @@ impl Start {
                         _ => return None,
                     };
                     let (x, y) = (W8_LEFT + (i / g.rows) as f32 * pitch - o.sx, g.list_y + (i % g.rows) as f32 * g.cell_h);
-                    Some(StartRow { x, y, indent: 0.0, label: label.into(), img: resample::square(&apps.icon(key), px), search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
+                    Some(StartRow { x, y, indent: 0.0, label: label.into(), img: apps.icon_at(key, px), search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
                 })
                 .collect();
             o.ui.set_rows(ModelRc::new(VecModel::from(v)));

@@ -124,8 +124,9 @@ pub fn emoji_url(emoji: &str) -> Option<String> {
     super::apps::png_url(n, n, &emoji_rgba(emoji, n)?)
 }
 
-/// `emoji` drawn `n` px square, centred (Segoe UI Emoji sits a little high in its em box: nudged
-/// down as Settings' canvas did), straight RGBA. None: nothing drawn (not an emoji this PC has).
+/// `emoji` drawn `n` px square, straight RGBA: its ink fitted and centred, whatever the font's
+/// metrics (Segoe UI Emoji sits low in its em box: centred as text, it came out low and cut at the
+/// bottom). None: nothing drawn (not an emoji this PC has).
 pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
     use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
     use windows::Win32::Graphics::Direct2D::{
@@ -144,12 +145,14 @@ pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
     if text.is_empty() || n == 0 {
         return None;
     }
-    let s = n as f32;
-    let mut px = vec![0u8; (n * n * 4) as usize];
+    // Drawn on twice the room, so none of it is cut, then trimmed to its ink.
+    let m = n * 2;
+    let s = m as f32;
+    let mut px = vec![0u8; (m * m * 4) as usize];
     unsafe {
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
-        let bmp = wic.CreateBitmap(n, n, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad).ok()?;
+        let bmp = wic.CreateBitmap(m, m, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad).ok()?;
         let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).ok()?;
         let props = D2D1_RENDER_TARGET_PROPERTIES {
             r#type: D2D1_RENDER_TARGET_TYPE_DEFAULT,
@@ -160,20 +163,19 @@ pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
         let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
         // 100 px in a 128 px square, as Settings' canvas.
         let format = dw
-            .CreateTextFormat(w!("Segoe UI Emoji"), None::<&IDWriteFontCollection>, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, s * 100.0 / 128.0, w!(""))
+            .CreateTextFormat(w!("Segoe UI Emoji"), None::<&IDWriteFontCollection>, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, n as f32 * 100.0 / 128.0, w!(""))
             .ok()?;
         format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER).ok()?;
         format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER).ok()?;
         let ink: ID2D1Brush = rt.CreateSolidColorBrush(&D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, None).ok()?.cast().ok()?;
-        let nudge = s * 8.0 / 128.0;
-        let rect = D2D_RECT_F { left: 0.0, top: nudge, right: s, bottom: s + nudge };
+        let rect = D2D_RECT_F { left: 0.0, top: 0.0, right: s, bottom: s };
         rt.BeginDraw();
         let clear = D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
         rt.Clear(Some(&clear as *const _));
         rt.DrawText(&text, &format, &rect, &ink, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, DWRITE_MEASURING_MODE_NATURAL);
         rt.EndDraw(None, None).ok()?;
         drop(rt);
-        bmp.CopyPixels(std::ptr::null(), n * 4, &mut px).ok()?;
+        bmp.CopyPixels(std::ptr::null(), m * 4, &mut px).ok()?;
     }
     if px.chunks_exact(4).all(|p| p[3] == 0) {
         return None;
@@ -187,7 +189,40 @@ pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
         p[1] = g;
         p[2] = b;
     }
-    Some(px)
+    Some(fit_ink(&px, m, n, 0.92))
+}
+
+/// `px` (`m` px square, straight RGBA) trimmed to its ink, fitted to `fill` of an `n` px square
+/// (its aspect kept) and centred there.
+fn fit_ink(px: &[u8], m: u32, n: u32, fill: f32) -> Vec<u8> {
+    let (mut x0, mut y0, mut x1, mut y1) = (m, m, 0, 0);
+    for y in 0..m {
+        for x in 0..m {
+            if px[((y * m + x) * 4 + 3) as usize] > 0 {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+    }
+    let mut out = vec![0u8; (n * n * 4) as usize];
+    if x1 < x0 {
+        return out;
+    }
+    let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
+    let crop: Vec<u8> = (y0..=y1).flat_map(|y| px[((y * m + x0) * 4) as usize..((y * m + x1 + 1) * 4) as usize].to_vec()).collect();
+    let k = n as f32 * fill / bw.max(bh) as f32;
+    let (w, h) = (((bw as f32 * k).round() as u32).clamp(1, n), ((bh as f32 * k).round() as u32).clamp(1, n));
+    let small = resize(&crop, bw, bh, w, h);
+    let (ox, oy) = ((n - w) / 2, (n - h) / 2);
+    for y in 0..h {
+        for x in 0..w {
+            let p = small[(y * w + x) as usize];
+            let a = p[3].clamp(0.0, 1.0);
+            let ch = |v: f32| if a > 0.0 { (v / a * 255.0).round().clamp(0.0, 255.0) as u8 } else { 0 };
+            let o = (((y + oy) * n + x + ox) * 4) as usize;
+            out[o..o + 4].copy_from_slice(&[ch(p[0]), ch(p[1]), ch(p[2]), (a * 255.0).round() as u8]);
+        }
+    }
+    out
 }
 
 /// The first character of `text` as the eye sees it (one emoji with its modifiers, joiners,
@@ -570,6 +605,22 @@ mod tests {
         assert_eq!(at(8, 32), [255, 255, 255, 255]); // white stays
         assert_eq!(at(56, 32), [0, 255, 0, 255]); // yellow takes the colour
         assert_eq!(rgb(hsv([0.2, 0.4, 0.6]).0, hsv([0.2, 0.4, 0.6]).1, hsv([0.2, 0.4, 0.6]).2).map(|c| (c * 100.0).round()), [20.0, 40.0, 60.0]);
+    }
+
+    #[test]
+    fn ink_fitted_and_centred() {
+        // A 4 x 2 white block in the bottom right corner of a 16 px square...
+        let mut px = vec![0u8; 16 * 16 * 4];
+        for y in 13..15 {
+            for x in 11..15 {
+                px[(y * 16 + x) * 4..][..4].copy_from_slice(&[255; 4]);
+            }
+        }
+        // ...fills half of an 8 px one across, in its middle.
+        let out = fit_ink(&px, 16, 8, 1.0);
+        let a = |x: usize, y: usize| out[(y * 8 + x) * 4 + 3];
+        assert_eq!((a(0, 2), a(7, 2), a(0, 5), a(7, 5)), (255, 255, 255, 255));
+        assert_eq!((a(0, 1), a(0, 6)), (0, 0));
     }
 
     #[test]

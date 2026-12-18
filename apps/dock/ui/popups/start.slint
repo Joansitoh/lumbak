@@ -323,10 +323,11 @@ export component StartUi inherits Window {
                             height: parent.height;
                         }
                         if r.img.width > 0: Image {
-                            x: row.pad;
-                            y: row.pad;
-                            width: icon-size;
-                            height: icon-size;
+                            // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                            x: row.pad - (self.width - icon-size) / 2;
+                            y: row.pad - (self.height - icon-size) / 2;
+                            width: self.source.width * 1phx;
+                            height: self.width;
                             source: r.img;
                         }
                         if r.folder: Folder {
@@ -832,10 +833,11 @@ export component StartUi inherits Window {
                         background: i == lit && !r.head ? colors.hover : transparent;
                         animate background { duration: 83ms; easing: ease-out; }
                         if r.img.width > 0: Image {
-                            x: 16px + r.indent;
-                            y: (parent.height - icon-size) / 2;
-                            width: icon-size;
-                            height: icon-size;
+                            // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                            x: 16px + r.indent - (self.width - icon-size) / 2;
+                            y: (parent.height - icon-size) / 2 - (self.height - icon-size) / 2;
+                            width: self.source.width * 1phx;
+                            height: self.width;
                             source: r.img;
                         }
                         if r.recent: NewDot {
@@ -922,10 +924,11 @@ export component StartUi inherits Window {
                             border-color: #ffffff80;
                         }
                         if t.img.width > 0: Image {
-                            x: (parent.width - 32px) / 2;
-                            y: 22px;
-                            width: 32px;
-                            height: 32px;
+                            // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                            x: (parent.width - 32px) / 2 - (self.width - 32px) / 2;
+                            y: 22px - (self.height - 32px) / 2;
+                            width: self.source.width * 1phx;
+                            height: self.width;
                             source: t.img;
                         }
                         Text {
@@ -1120,10 +1123,11 @@ export component StartUi inherits Window {
                         background: i == lit && !r.head ? colors.hover : transparent;
                         animate background { duration: 83ms; easing: ease-out; }
                         if r.img.width > 0: Image {
-                            x: 10px + r.indent;
-                            y: (parent.height - icon-size) / 2;
-                            width: icon-size;
-                            height: icon-size;
+                            // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                            x: 10px + r.indent - (self.width - icon-size) / 2;
+                            y: (parent.height - icon-size) / 2 - (self.height - icon-size) / 2;
+                            width: self.source.width * 1phx;
+                            height: self.width;
                             source: r.img;
                         }
                         if r.recent: NewDot {
@@ -1211,10 +1215,11 @@ export component StartUi inherits Window {
                     background: i == tile-lit ? colors.hover : transparent;
                     animate background { duration: 83ms; easing: ease-out; }
                     if t.img.width > 0: Image {
-                        x: (parent.width - 32px) / 2;
-                        y: 14px;
-                        width: 32px;
-                        height: 32px;
+                        // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                        x: (parent.width - 32px) / 2 - (self.width - 32px) / 2;
+                        y: 14px - (self.height - 32px) / 2;
+                        width: self.source.width * 1phx;
+                        height: self.width;
                         source: t.img;
                     }
                     Text {
@@ -1352,10 +1357,11 @@ export component StartUi inherits Window {
                         border-radius: 10px;
                         background: i == lit ? colors.hover : transparent;
                         if r.img.width > 0: Image {
-                            x: cell.ix;
-                            y: cell.iy;
-                            width: icon-size;
-                            height: icon-size;
+                            // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                            x: cell.ix - (self.width - icon-size) / 2;
+                            y: cell.iy - (self.height - icon-size) / 2;
+                            width: self.source.width * 1phx;
+                            height: self.width;
                             source: r.img;
                         }
                         if r.recent: NewDot {
@@ -1590,10 +1596,11 @@ export component StartUi inherits Window {
                                     border-color: #ffffff59;
                                 }
                                 if t.img.width > 0: Image {
-                                    x: (parent.width - parent.logo) / 2;
-                                    y: (parent.height - parent.logo) / 2 - (t.w < 100px ? 0px : 8px);
-                                    width: parent.logo;
-                                    height: parent.logo;
+                                    // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                                    x: (parent.width - parent.logo) / 2 - (self.width - parent.logo) / 2;
+                                    y: (parent.height - parent.logo) / 2 - (t.w < 100px ? 0px : 8px) - (self.height - parent.logo) / 2;
+                                    width: self.source.width * 1phx;
+                                    height: self.width;
                                     source: t.img;
                                 }
                                 // The name at the bottom left (a small tile has none).
@@ -1691,10 +1698,11 @@ export component StartUi inherits Window {
                         background: i == lit ? #ffffff2e : transparent;
                         animate background { duration: 83ms; easing: ease-out; }
                         if r.img.width > 0: Image {
-                            x: 8px;
-                            y: (parent.height - icon-size) / 2;
-                            width: icon-size;
-                            height: icon-size;
+                            // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
+                            x: 8px - (self.width - icon-size) / 2;
+                            y: (parent.height - icon-size) / 2 - (self.height - icon-size) / 2;
+                            width: self.source.width * 1phx;
+                            height: self.width;
                             source: r.img;
                         }
                         // On the accent: white.

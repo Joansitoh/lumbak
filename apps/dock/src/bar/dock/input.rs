@@ -81,8 +81,20 @@ impl Dock {
     /// Logical y is off the bar with nothing rising out of it (no magnifier) and no drag holding
     /// the pointer. Right at its edge, like Windows' taskbar: a margin past it kept a tile hovered
     /// with the pointer already above the bar.
-    pub(super) fn off_bar(&self, y: f32) -> bool {
-        self.max_scale <= 1.0 && self.ts.drag.is_none() && !self.tray_grab && if self.top { y >= self.bar_y + self.bar_h } else { y < self.bar_y }
+    pub(super) fn off_bar(&self, x: f32, y: f32) -> bool {
+        if self.ts.drag.is_some() || self.tray_grab {
+            return false;
+        }
+        let out = if self.top { y >= self.bar_y + self.bar_h } else { y < self.bar_y };
+        if !out || self.max_scale <= 1.0 {
+            return out;
+        }
+        // With the magnifier only the icons rise out of the bar: past the bar, the dock is the
+        // column over a tile up to the top of the grown icon. Elsewhere (over widgets, the tray, the
+        // label) the windows behind take the pointer.
+        let grown = self.tile * self.max_scale + 4.0;
+        let past = if self.top { y > self.bar_y + (self.bar_h - self.tile) / 2.0 + grown } else { y < self.bar_y + (self.bar_h + self.tile) / 2.0 - grown };
+        past || self.tile_at(x).is_none()
     }
 
     /// Is logical (x, y) on the tray row (or is a drag from it in progress)?
@@ -144,8 +156,8 @@ impl Dock {
         match m {
             // Without the magnifier only the bar is the dock (dock.slint's hit area): the name
             // label drawn above it takes the pointer, but as if it weren't there.
-            Msg::Move(x, y) if self.off_bar(at(x, y).y) => return self.on_msg(Msg::Leave),
-            Msg::Down(_, x, y) if self.off_bar(at(x, y).y) => {}
+            Msg::Move(x, y) if self.off_bar(at(x, y).x, at(x, y).y) => return self.on_msg(Msg::Leave),
+            Msg::Down(_, x, y) if self.off_bar(at(x, y).x, at(x, y).y) => {}
             Msg::Move(x, y) => {
                 self.layer.forward(m, k);
                 let (px, py) = (at(x, y).x, at(x, y).y);
@@ -297,7 +309,7 @@ impl Dock {
                 self.pointer = Some((px, py));
                 self.moving = true;
                 self.layer.raise();
-                let on = !self.off_bar(py);
+                let on = !self.off_bar(px, py);
                 let sd = on && self.on_sd(px);
                 if sd != self.sd_hot {
                     self.sd_hot = sd;

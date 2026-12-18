@@ -80,13 +80,14 @@ export component FolderUi inherits Window {
             border-radius: 8px;
             background: ta.pressed ? #ffffff2e : (ta.has-hover ? #ffffff17 : transparent);
             animate background { duration: 83ms; }
+            // 1:1, centred on its 40 px box (popups/folder.rs ICON): a styled icon's room for its
+            // effects goes around it.
             Image {
-                x: (parent.width - 40px) / 2;
-                y: 9px;
-                width: 40px;
-                height: 40px;
+                x: (parent.width - self.width) / 2;
+                y: 9px - (self.height - 40px) / 2;
+                width: self.source.width * 1phx;
+                height: self.width;
                 source: it.img;
-                image-rendering: smooth;
             }
             if it.open: Rectangle {
                 x: (parent.width - 6px) / 2;

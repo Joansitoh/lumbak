@@ -110,6 +110,9 @@ pub enum Ask {
     OpenAt(String, usize),
     /// The pointer left the open folders of dock `.0` (hover mode): close them.
     Close(String),
+    /// Open folder `.1` of dock `.0` as a panel (the pointer rested on it): app.rs's, through
+    /// `Apps::take_panel`.
+    Panel(String, String),
 }
 
 thread_local! {
@@ -164,8 +167,8 @@ pub fn compose(f: &Face, n: u32) -> Image {
     match f.look {
         Look::Icon => {
             plate(&mut c);
-            match f.icon.and_then(Src::of) {
-                Some(i) => c.draw(&i, s / 2.0, s / 2.0, s * 0.64, 0.0, 1.0, 1.0, false),
+            match f.icon.and_then(Src::of).map(Src::trimmed) {
+                Some(i) => c.draw(&i, s / 2.0, s / 2.0, s * 0.7, 0.0, 1.0, 1.0, false),
                 None => glyph(&mut c),
             }
         }
@@ -366,6 +369,18 @@ impl Src {
             }
         }
         o
+    }
+
+    /// Without its see-through edges: a picture with room around it (an emoji, drawn low in its
+    /// square by the font) fills and centres like one without.
+    fn trimmed(self) -> Src {
+        let ink = |i: usize| self.px[i][3] > 0.01;
+        let rows: Vec<usize> = (0..self.h).filter(|&y| (0..self.w).any(|x| ink(y * self.w + x))).collect();
+        let cols: Vec<usize> = (0..self.w).filter(|&x| (0..self.h).any(|y| ink(y * self.w + x))).collect();
+        let (Some(&y0), Some(&y1), Some(&x0), Some(&x1)) = (rows.first(), rows.last(), cols.first(), cols.last()) else { return self };
+        let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+        let px = (y0..=y1).flat_map(|y| self.px[y * self.w + x0..y * self.w + x1 + 1].to_vec()).collect();
+        Src { w, h, px }
     }
 }
 

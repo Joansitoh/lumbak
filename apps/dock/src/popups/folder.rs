@@ -64,6 +64,9 @@ struct Open {
     fresh: bool,
 }
 
+/// An app's icon in the panel (folder.slint draws it 1:1, centred on this box).
+pub const ICON: f32 = 40.0;
+
 #[derive(Default)]
 pub struct FolderPanel {
     open: Option<Open>,
@@ -115,7 +118,7 @@ impl FolderPanel {
         let Some(o) = &mut self.open else { return };
         for (i, e) in o.apps.iter_mut().enumerate() {
             if e.2.size().width == 0 {
-                let img = apps.icon(&e.0);
+                let img = apps.icon_at(&e.0, (ICON * o.scale).round() as u32);
                 if img.size().width > 0 {
                     e.2 = img.clone();
                     let m = o.ui.get_items();
