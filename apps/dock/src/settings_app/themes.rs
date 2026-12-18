@@ -5,8 +5,9 @@
 //! (General › Your setups) and keeps it here for Undo; the gaming cards' colour picked. A new
 //! widget's options are its type's defaults (options.json) under the template's.
 use super::cfg::Store;
+use super::preview::Previewer;
 use crate::popups::quick::kit;
-use crate::ui::{SettingsUi, ThemeCard, Themes};
+use crate::ui::{PreviewLook, SettingsUi, ThemeCard, Themes};
 use crate::widgets::schemas;
 use lumbak_core::backup::{self, PREVIOUS};
 use lumbak_core::presets::{self, THEMES, Theme};
@@ -32,6 +33,7 @@ fn section(th: &Theme) -> usize {
 pub struct ThemesPage {
     ui: Weak<SettingsUi>,
     store: Store,
+    preview: Previewer,
     lists: [Rc<VecModel<ThemeCard>>; 3],
     /// The colour picked on each card that offers them (none yet: its first).
     picked: Rc<RefCell<HashMap<&'static str, String>>>,
@@ -42,10 +44,11 @@ pub struct ThemesPage {
 }
 
 impl ThemesPage {
-    pub fn new(ui: &SettingsUi, store: &Store) -> Self {
+    pub fn new(ui: &SettingsUi, store: &Store, preview: &Previewer) -> Self {
         let p = ThemesPage {
             ui: ui.as_weak(),
             store: store.clone(),
+            preview: preview.clone(),
             lists: Default::default(),
             picked: Default::default(),
             peeking: Default::default(),
@@ -88,7 +91,8 @@ impl ThemesPage {
         let mut cards: [Vec<ThemeCard>; 3] = Default::default();
         for th in THEMES.iter() {
             let color = self.color(th);
-            cards[section(th)].push(card(th, &presets::apply_theme(&base, th, color.as_deref(), &defaults), color.as_deref()));
+            let s = presets::apply_theme(&base, th, color.as_deref(), &defaults);
+            cards[section(th)].push(card(th, &s, color.as_deref(), self.preview.look(&s)));
         }
         for (model, cards) in self.lists.iter().zip(cards) {
             if model.row_count() != cards.len() {
@@ -176,27 +180,21 @@ fn defaults(kind: &str) -> Value {
     schema.read(&Value::Null).to_value()
 }
 
-/// Template `th`'s card from the settings `s` it gives, its colour `color`.
-fn card(th: &Theme, s: &Settings, color: Option<&str>) -> ThemeCard {
+/// Template `th`'s card from the settings `s` it gives (`pv`: their preview), its colour `color`.
+fn card(th: &Theme, s: &Settings, color: Option<&str>, pv: PreviewLook) -> ThemeCard {
     let colors: Vec<Color> = th.colors.iter().filter_map(|c| kit::parse_hex(c)).collect();
     let color_at = color.and_then(|c| th.colors.iter().position(|x| x.eq_ignore_ascii_case(c))).map_or(-1, |i| i as i32);
-    let tint = kit::parse_hex(&s.glass.tint).unwrap_or_default();
     ThemeCard {
         id: th.id.into(),
         colors: ModelRc::new(VecModel::from(colors)),
         color_at,
         accent: kit::parse_hex(&s.accent).unwrap_or_default(),
-        look: if th.native { th.base.into() } else { Default::default() },
+        pv,
         floating: s.floating,
         full_width: s.full_width,
-        spread: s.spread,
         split_start: s.split_start,
         split_tray: s.split_tray,
-        left: s.align == "left",
         magnify: s.magnify,
-        radius: s.radius,
-        tint: tint.with_alpha(s.glass.tint_alpha.clamp(0.0, 1.0)),
-        glow: s.glass.glow,
         neon: s.glass.neon,
         widgets: s.widgets.iter().any(|w| w.place != Place::Tray),
     }
@@ -206,6 +204,10 @@ fn card(th: &Theme, s: &Settings, color: Option<&str>) -> ThemeCard {
 mod tests {
     use super::*;
 
+    fn pv(s: &Settings) -> PreviewLook {
+        super::super::preview::look(s, Default::default())
+    }
+
     #[test]
     fn sections_and_cards() {
         let counts = [0, 1, 2].map(|i| THEMES.iter().filter(|t| section(t) == i).count());
@@ -213,16 +215,20 @@ mod tests {
         let fresh = lumbak_core::settings::parse(None);
         let neon = presets::theme("neon").unwrap();
         let s = presets::apply_theme(&fresh, neon, Some("#123456"), &defaults);
-        let c = card(neon, &s, Some("#123456"));
+        let c = card(neon, &s, Some("#123456"), pv(&s));
         // Another colour than its own: none of its dots is picked; the accent is that colour.
         assert_eq!((c.color_at, c.colors.row_count()), (-1, neon.colors.len()));
         assert_eq!(kit::hex(c.accent), "#123456");
-        let c = card(neon, &presets::apply_theme(&fresh, neon, None, &defaults), Some(neon.colors[2]));
+        let s = presets::apply_theme(&fresh, neon, None, &defaults);
+        let c = card(neon, &s, Some(neon.colors[2]), pv(&s));
         assert_eq!(c.color_at, 2);
-        assert!(c.widgets && c.neon > 0.0 && c.floating && c.look.is_empty());
-        // A native one draws its Windows' look.
+        assert!(c.widgets && c.neon > 0.0 && c.floating && c.pv.neon > 0.0);
+        // A native one draws its Windows' bar: Windows 7's framed buttons and its tray.
         let w7 = presets::theme("win7").unwrap();
-        assert_eq!(card(w7, &presets::apply_theme(&fresh, w7, None, &defaults), None).look.as_str(), "win7");
+        let s = presets::apply_theme(&fresh, w7, None, &defaults);
+        let c = card(w7, &s, None, pv(&s));
+        assert!(c.pv.framed && !c.floating);
+        assert_eq!(c.pv.tray_style.as_str(), "win7");
     }
 
     #[test]

@@ -5,11 +5,11 @@
 // ones offer their neon colours (any other from the rainbow dot): the card, the eye and Apply use
 // the one picked. Rust: settings_app/themes.rs.
 //
-// Each card's picture is a sketch of the bar the template gives (its shape, glass, neon and
-// widgets) until Phase 4 brings the real bar's preview (DockPreview).
+// Each card's picture is the bar's preview (DockPreview, at half size) of the settings it gives.
 import { Kit, KitGroup, KitRow, KitCards, KitNote, KitNoteAt, KitSegmented, KitButton, KitVariant, KitPop, KitPopKind } from "../kit/kit.slint";
+import { DockPreview, PreviewLook } from "preview.slint";
 
-// A template's card: what it is, its colours, and what its sketch and tags show, from the
+// A template's card: what it is, its colours, and what its picture and tags show, from the
 // settings it would give.
 export struct ThemeCard {
     id: string,
@@ -18,21 +18,15 @@ export struct ThemeCard {
     colors: [color],
     color-at: int,
     accent: color,
-    // Its design: the Windows look it imitates ("win7" … "win11"; "" lumbak's own).
-    look: string,
+    // The bar it gives, as the preview draws it.
+    pv: PreviewLook,
+    // What its tags say: its shape, the magnifier, the neon (0: none), widgets beside the bar.
     floating: bool,
     full-width: bool,
-    spread: bool,
     split-start: bool,
     split-tray: bool,
-    left: bool,
     magnify: bool,
-    radius: float,
-    // Its glass: the tint (with its opacity), the top highlight, the neon (0: none).
-    tint: color,
-    glow: float,
     neon: float,
-    // Widgets beside the bar, in bubbles (a card of them in the sketch; the Widgets tag).
     widgets: bool,
 }
 
@@ -90,150 +84,6 @@ global ThemeText {
             : e ? (w ? (n ? [edge, wid, neo] : [edge, wid]) : n ? [edge, neo] : [edge])
             : b ? (w ? (n ? [bub, wid, neo] : [bub, wid]) : n ? [bub, neo] : [bub])
             : w ? (n ? [wid, neo] : [wid]) : n ? [neo] : []
-    }
-}
-
-// A tile in a sketch: Start, an app (bigger under the magnifier) or the tray, at the bubble's
-// bottom; Windows 7's Start round, Windows 8.1's a white four-pane logo on a flat bar.
-component Tile inherits Rectangle {
-    in property <int> role;
-    in property <bool> big;
-    in property <string> look;
-    in property <color> accent;
-    property <length> h: root.big ? 10px : 6px;
-    width: root.role == 2 || root.big ? 10px : 6px;
-    Rectangle {
-        y: root.height - root.h - 4px - (root.big ? 1px : 0px);
-        height: root.h;
-        border-radius: root.look == "win7" && root.role == 0 ? 3px : root.look == "win81" ? 0px : 2px;
-        background: root.role == 2 ? #ffffff99 : root.look == "win81" && root.role == 0 ? white : root.accent;
-    }
-}
-
-// One bubble of a sketch: the template's glass (its tint over a frost, the highlight along the
-// top), its edge a neon tube in the accent when it has one; its tiles at the bottom. Flush with
-// the screen's edge, its bottom (and, edge to edge, its sides) go past the picture.
-component Glass inherits Rectangle {
-    in property <ThemeCard> c;
-    in property <length> r;
-    in property <bool> flush;
-    in property <bool> edge;
-    // 0: Start alone, 1: the main bar, 2: the tray alone, 3: a card of widgets.
-    in property <int> kind;
-    in property <bool> left;
-    height: 14px;
-    min-width: tiles.min-width;
-    preferred-width: tiles.preferred-width;
-    Rectangle {
-        x: root.edge ? -1px : 0px;
-        width: parent.width + (root.edge ? 2px : 0px);
-        height: parent.height + (root.flush ? root.r + 2px : 0px);
-        border-radius: root.edge ? 0px : root.r;
-        background: #ffffff1f;
-        drop-shadow-blur: root.c.neon > 0 ? 6px * root.c.neon : 0px;
-        drop-shadow-color: root.c.accent;
-        Rectangle {
-            border-radius: parent.border-radius;
-            background: root.c.tint;
-            border-width: 1px;
-            border-color: root.c.neon > 0 ? root.c.accent.with-alpha(0.5 + 0.5 * root.c.neon) : #ffffff59;
-        }
-        Rectangle {
-            x: parent.border-radius / 2;
-            y: 1px;
-            width: parent.width - parent.border-radius;
-            height: 1px;
-            background: white.with-alpha(0.3 * min(1, root.c.glow));
-        }
-    }
-    tiles := HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 4px;
-        alignment: root.left ? LayoutAlignment.stretch : LayoutAlignment.center;
-        if root.kind == 0 || root.kind == 1: Tile {
-            look: root.c.look;
-            accent: root.c.accent;
-        }
-        if root.kind == 1: Tile {
-            role: 1;
-            look: root.c.look;
-            accent: root.c.accent;
-        }
-        if root.kind == 1: Tile {
-            role: 1;
-            big: root.c.magnify;
-            look: root.c.look;
-            accent: root.c.accent;
-        }
-        if root.kind == 1: Tile {
-            role: 1;
-            look: root.c.look;
-            accent: root.c.accent;
-        }
-        // A card of widgets: two little readings.
-        if root.kind == 3: Rectangle {
-            width: 16px;
-            for i in 2: Rectangle {
-                y: 4px + i * 4px;
-                width: i == 0 ? 16px : 10px;
-                height: 2px;
-                border-radius: 1px;
-                background: i == 0 ? root.c.accent : #ffffffaa;
-            }
-        }
-        // Left-aligned: the tray pushed to the bubble's other end.
-        if root.left: Rectangle {
-            horizontal-stretch: 1;
-        }
-        if root.kind == 2 || root.left: Tile {
-            role: 2;
-            look: root.c.look;
-            accent: root.c.accent;
-        }
-    }
-}
-
-// A template's bar on its card's picture: a pill (68% wide), across with a margin, or flush edge
-// to edge; Start, the tray and the widgets in bubbles of their own when it has them.
-component ThemeArt inherits Rectangle {
-    in property <ThemeCard> c;
-    property <bool> centred: root.c.floating && !root.c.full-width;
-    property <bool> full: !root.centred || root.c.spread;
-    property <bool> spread: root.centred && root.c.spread;
-    property <bool> flush: !root.c.floating;
-    property <length> r: min(root.c.radius / 3, 7) * 1px;
-    property <length> w: root.flush && root.full ? root.width : root.full ? root.width - 10px : root.width * 0.76;
-    HorizontalLayout {
-        x: (root.width - root.w) / 2;
-        y: root.height - 14px - (root.flush ? 0px : 6px);
-        width: root.w;
-        height: 14px;
-        spacing: 3px;
-        alignment: root.full && !root.spread ? LayoutAlignment.stretch : LayoutAlignment.center;
-        if root.centred && root.c.split-start: Glass {
-            c: root.c;
-            r: root.r;
-        }
-        Glass {
-            c: root.c;
-            r: root.r;
-            flush: root.flush;
-            edge: root.flush && root.full;
-            kind: 1;
-            left: !root.centred && root.c.left;
-            horizontal-stretch: root.full && !root.spread ? 1 : 0;
-        }
-        if root.centred && root.c.widgets: Glass {
-            c: root.c;
-            r: root.r;
-            kind: 3;
-        }
-        if root.centred && root.c.split-tray: Glass {
-            c: root.c;
-            r: root.r;
-            kind: 2;
-        }
     }
 }
 
@@ -406,31 +256,9 @@ component Card inherits Rectangle {
         padding: 6px;
         spacing: 8px;
         alignment: start;
-        // A tiny wallpaper (as the Designs' cards): two soft lights on blue.
-        Rectangle {
-            height: 62px;
-            border-radius: 8px;
-            clip: true;
-            background: #2b3350;
-            Rectangle {
-                property <length> r: sqrt(pow(parent.width * 0.8 / 1px, 2) + pow(parent.height * 0.7 / 1px, 2)) * 1px / sqrt(2);
-                x: parent.width * 0.8 - self.r;
-                y: parent.height * 0.7 - self.r;
-                width: 2 * self.r;
-                height: 2 * self.r;
-                background: @radial-gradient(circle, #5c7cff 0%, #5c7cff00 50%);
-            }
-            Rectangle {
-                property <length> r: sqrt(pow(parent.width * 0.7 / 1px, 2) + pow(parent.height * 0.8 / 1px, 2)) * 1px / sqrt(2);
-                x: parent.width * 0.3 - self.r;
-                y: parent.height * 0.2 - self.r;
-                width: 2 * self.r;
-                height: 2 * self.r;
-                background: @radial-gradient(circle, #ff8a5c 0%, #ff8a5c00 55%);
-            }
-            ThemeArt {
-                c: root.c;
-            }
+        DockPreview {
+            l: root.c.pv;
+            mini: true;
         }
         if root.c.colors.length > 0: NeonDots {
             height: 16px;

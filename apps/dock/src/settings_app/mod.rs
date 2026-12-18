@@ -71,8 +71,8 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let dock = dock::DockPage::new(&ui, &store);
     look::bind(&ui, &store);
     debloat::bind(&ui);
-    let themes = themes::ThemesPage::new(&ui, &store);
-    let _preview = preview::Previewer::new(&ui, &store);
+    let preview = preview::Previewer::new(&ui, &store);
+    let themes = themes::ThemesPage::new(&ui, &store, &preview);
     let me = nav.clone();
     let news = news::NewsSheet::new(&ui, &store, move |p| me.open(p));
     let sheet = news.clone();

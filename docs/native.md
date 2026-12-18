@@ -67,8 +67,7 @@ Ajustes de Tauri sigue funcionando.
   de accesos), Inicio (la imagen propia del botón la convierte el core: `shell::picture`, WIC y
   Direct2D para SVG; servirá también para los iconos de apps y carpetas), Barra (los diseños
   están en el core, `presets`, para que la página de Plantillas parta de ellos), Apariencia,
-  Plantillas (`presets::THEMES`; las tarjetas aún con su boceto, hasta que usen la vista previa
-  pequeña), Optimizar (las cifras en vivo cada 3 s solo con la página abierta) y Novedades (una
+  Plantillas (`presets::THEMES`; cada tarjeta, la vista previa pequeña de lo que daría), Optimizar (las cifras en vivo cada 3 s solo con la página abierta) y Novedades (una
   hoja sobre la ventana: `KitSheet`, que reutilizará Bienvenida; lee `apps/settings/src/lib/news.json`,
   que se mudará antes de la Fase 6). El buscador abre solo el «Más opciones» que guarda el
   resultado (`More` en el índice).
@@ -76,7 +75,7 @@ Ajustes de Tauri sigue funcionando.
   arriba de Plantillas, Apariencia, Barra, Carpetas, Inicio y Bandeja, fija al desplazar. Sigue a
   los ajustes al momento (`Store::watch`), también mientras se arrastra un control. Sin
   `transform-*` (el renderizador por software no los dibuja): el tamaño pequeño de las tarjetas
-  multiplica cada medida (`mini`). Faltan: las tarjetas de Plantillas y de «Tus configuraciones»
-  con ella, y las carpetas de ejemplo en Carpetas.
+  multiplica cada medida (`mini`). Faltan: las tarjetas de «Tus configuraciones» con ella y las
+  carpetas de ejemplo en Carpetas.
 - [ ] Fase 5
 - [ ] Fase 6
