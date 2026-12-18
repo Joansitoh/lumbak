@@ -1,6 +1,6 @@
-//! lumbak's backend, shared by the dock (apps/dock) and Settings (apps/settings/src-tauri).
-//! Nothing here knows about a UI: producers push [`bus::Event`]s to whatever [`bus::Sink`] the
-//! frontend installed, and the former Tauri commands are plain (blocking) functions.
+//! lumbak's backend, for the bar and Settings (both apps/dock). Nothing here knows about a UI:
+//! producers push [`bus::Event`]s to whatever [`bus::Sink`] the frontend installed, and the rest
+//! are plain (blocking) functions.
 //!
 //! - [`shell`]: windows, taskbar, tray, run at startup
 //! - [`media`]: now playing, audio levels, volume

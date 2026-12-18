@@ -1,4 +1,4 @@
-//! The sound type (src/lib/widgets/sound/): not a widget of its own but the tray's volume icon
+//! The sound type (options/sound.json): not a widget of its own but the tray's volume icon
 //! (widgets/mod.rs `HOSTED`; its options are `traySystem.volume.opts`). The icon itself, in the tray
 //! or taken out onto the bar, is Windows' own (tray.rs, with the volume beside it if asked; its
 //! clicks and wheel are the tray's: [`look`]). This draws its hover panel: the output in use (a
@@ -33,7 +33,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/sound/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/sound.json")));
 
 /// This type's options.json (Settings' Tray page fills an icon's options in with it).
 pub(crate) fn schema() -> &'static Schema {
@@ -178,7 +178,7 @@ fn icons(list: &[App], px: u32, cache: &mut HashMap<String, Option<Vec<u8>>>) ->
     Icons { px, has, atlas }
 }
 
-/// The panel's options (src/lib/widgets/sound/options.json, `hover`; the icon's own, at the top
+/// The panel's options (options/sound.json, `hover`; the icon's own, at the top
 /// level, are [`look`]'s). A missing key or a wrong type keeps its default.
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {

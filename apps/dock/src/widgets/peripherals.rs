@@ -1,4 +1,4 @@
-//! Peripheral battery (src/lib/widgets/peripherals/): the connected mice, keyboards, headsets and
+//! Peripheral battery (options/peripherals.json): the connected mice, keyboards, headsets and
 //! game controllers, over Bluetooth (with the battery Windows' Settings > Bluetooth & devices shows)
 //! or on USB, wired or on their 2.4 GHz receiver (with the battery lumbak_core::sources::receiver
 //! asks them for), and their battery and charging wherever it can be read. The card: each device
@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/peripherals/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/peripherals.json")));
 
 /// This type's options.json (the quick editor checks its edits against it).
 pub(crate) fn schema() -> &'static Schema {
@@ -107,7 +107,7 @@ fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>) {
     }
 }
 
-/// Options (src/lib/widgets/peripherals/options.json): the card's at the top level, the panel's in
+/// Options (options/peripherals.json): the card's at the top level, the panel's in
 /// `hover`. A missing key or a wrong type keeps its default.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 struct Opts {

@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 
 pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::schemas::clock, migrate: super::as_is, state, fill, act, tick: super::idle, pop_empty, pop_opts: true };
 
-/// The zones the pickers offer (Settings' clock/zones.ts `ZONES`, read from it).
-static ZONES: LazyLock<Vec<&'static str>> = LazyLock::new(|| zones(include_str!("../../../../settings/src/lib/widgets/clock/zones.ts")));
+/// The zones the pickers offer (assets/clock-zones.ts `ZONES`, read from it).
+static ZONES: LazyLock<Vec<&'static str>> = LazyLock::new(|| zones(include_str!("../../../assets/clock-zones.ts")));
 
 /// The strings of zones.ts's `ZONES = [...]`.
 fn zones(src: &'static str) -> Vec<&'static str> {

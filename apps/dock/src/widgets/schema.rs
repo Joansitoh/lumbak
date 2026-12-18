@@ -1,4 +1,4 @@
-//! A widget type's options, from its `options.json` (src/lib/widgets/<type>/options.json): the
+//! A widget type's options, from its `options.json` (options/<type>.json): the
 //! file Settings' form and normalizer read too, so both sides apply the same defaults and rules.
 //! Parse it once per type (a `LazyLock`), then `read` each instance's `opts`:
 //!

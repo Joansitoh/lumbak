@@ -1,4 +1,4 @@
-//! The clock widget (src/lib/widgets/clock/): time and/or date, an optional second zone, click opens
+//! The clock widget (options/clock.json): time and/or date, an optional second zone, click opens
 //! Windows' notification center and calendar, hover shows a configurable popover (calendar, date line,
 //! time, extra zones, week / day info, day progress). Card options are top-level in `opts`, the
 //! popover's are in `opts.hover`; nothing is shared. Formatting is Windows' own (GetTimeFormatEx /
@@ -23,7 +23,7 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::{PCSTR, PCWSTR};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/clock/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/clock.json")));
 
 /// This type's options.json (the quick editor checks its edits against it).
 pub(crate) fn schema() -> &'static Schema {

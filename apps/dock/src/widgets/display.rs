@@ -1,4 +1,4 @@
-//! Display (src/lib/widgets/display/): a sun and the brightness in the card (wheel: brightness,
+//! Display (options/display.json): a sun and the brightness in the card (wheel: brightness,
 //! click: Windows' display settings) and a popover with one section per monitor: its name, its
 //! brightness, then only what that monitor supports (contrast, speakers, input, refresh rate,
 //! colour preset, HDR, power off), each kind switchable in the options.
@@ -22,7 +22,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/display/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/display.json")));
 
 /// This type's options.json (the quick editor checks its edits against it).
 pub(crate) fn schema() -> &'static Schema {
@@ -108,7 +108,7 @@ fn worker(rx: Receiver<Cmd>, inbox: Inbox<Vec<Monitor>>) {
     }
 }
 
-/// Options (src/lib/widgets/display/options.json): card ones at the top level, popover ones in
+/// Options (options/display.json): card ones at the top level, popover ones in
 /// `hover`. A missing key or a wrong type keeps its default.
 #[derive(Clone, Debug, PartialEq)]
 struct Opts {

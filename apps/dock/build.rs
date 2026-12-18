@@ -7,15 +7,16 @@ use std::{env, fs, path::PathBuf};
 
 fn main() {
     let dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    // CI writes the build's version here before building (major.minor.<commit count>).
-    let conf = dir.join("../settings/src-tauri/tauri.conf.json");
-    let icon = dir.join("../settings/src-tauri/icons/icon.ico");
+    let icon = dir.join("assets/icon.ico");
     let manifest = dir.join("lumbak.exe.manifest");
-    for p in [&conf, &icon, &manifest] {
+    for p in [&icon, &manifest] {
         println!("cargo:rerun-if-changed={}", p.display());
     }
-    let version = fs::read_to_string(&conf).ok().and_then(|s| tauri_version(&s)).unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
-    // Settings shows it (General, the update check).
+    // This Cargo.toml's version; CI builds with LUMBAK_BUILD_VERSION set to its major.minor and
+    // the commit count as the patch (an env var, not an edit: the cache keys on Cargo.toml).
+    println!("cargo:rerun-if-env-changed=LUMBAK_BUILD_VERSION");
+    let version = env::var("LUMBAK_BUILD_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap());
+    // Settings shows it (General, the update check); the installer is stamped with the same.
     println!("cargo:rustc-env=LUMBAK_VERSION={version}");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -65,11 +66,4 @@ END
     let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("lumbak.rc");
     fs::write(&out, rc).unwrap();
     embed_resource::compile(&out, embed_resource::NONE).manifest_required().unwrap();
-}
-
-/// `"version": "x.y.z"` from tauri.conf.json (the first one: the top-level key).
-fn tauri_version(conf: &str) -> Option<String> {
-    let rest = &conf[conf.find("\"version\"")? + 9..];
-    let rest = &rest[rest.find('"')? + 1..];
-    Some(rest[..rest.find('"')?].to_string())
 }

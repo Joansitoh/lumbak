@@ -1,4 +1,4 @@
-//! The battery type (src/lib/widgets/battery/): not a widget of its own but the tray's battery
+//! The battery type (options/battery.json): not a widget of its own but the tray's battery
 //! icon (widgets/mod.rs `HOSTED`; its options are `traySystem.power.opts`). The icon itself, in the
 //! tray or taken out onto the bar, is the tray's drawing (sysicons.rs `battery_icon`, with [`look`]:
 //! the percentage on it or beside it, or the time left, and its colours). This draws its hover
@@ -30,7 +30,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/battery/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/battery.json")));
 
 /// This type's options.json (Settings' Tray page fills an icon's options in with it).
 pub(crate) fn schema() -> &'static Schema {

@@ -9,7 +9,7 @@ use crate::ui::{KitSheets, Nav, News, NewsItem, SettingsUi};
 use serde_json::Value;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 
-const NEWS: &str = include_str!("../../../settings/src/lib/news.json");
+const NEWS: &str = include_str!("../../assets/news.json");
 
 struct Release {
     id: String,

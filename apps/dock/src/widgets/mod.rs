@@ -1,10 +1,10 @@
 //! Widgets. A widget TYPE is a Rust module here (`widgets/<type>.rs`, listed in [`TYPES`] with its
 //! menu name and icon) plus its view in `ui/widgets/<type>.slint`; the user adds INSTANCES of a
 //! type in Settings (`Settings::widgets`, each with its own `opts` JSON, see
-//! src/lib/widgets/<type>/). The [`Registry`] keeps one `Box<dyn Widget>` per instance, alive
+//! `widgets/options/<type>.json`). The [`Registry`] keeps one `Box<dyn Widget>` per instance, alive
 //! across settings changes (matched by id), and drops the ones removed (unsubscribe in `Drop`).
-//! A type's options are declared once, in src/lib/widgets/<type>/options.json (Settings' form
-//! reads it too), and read with [`schema::Schema`].
+//! A type's options are declared once, in `widgets/options/<type>.json` (Settings' editors check
+//! against it too), and read with [`schema::Schema`].
 //! Contract for new types: docs/architecture.md, "Cómo añadir un widget".
 //!
 //! Data flow: backend `Event`s → `on_event` (cheap: store, true if the view changed) → the
@@ -319,7 +319,7 @@ pub struct WidgetType {
     pub new: fn(&WidgetInstance) -> Option<Box<dyn Widget>>,
 }
 
-/// Every type (src/lib/widgets/<type>/index.ts, i18n.ts; core's `WIDGET_TYPES` lists the same).
+/// Every type (its options in options/<type>.json; core's `WIDGET_TYPES` lists the same).
 pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "ai", en: "AI usage", es: "Uso de IA", icon: "M12 3.5a8.5 8.5 0 1 1-8.5 8.5 M12 7.5a4.5 4.5 0 1 1-4.5 4.5 M4.5 4.5l2 2M3 9h2.2M9 3v2.2", new: ai::new },
     WidgetType { kind: "clock", en: "Clock", es: "Reloj", icon: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2", new: clock::new },
@@ -1537,20 +1537,16 @@ mod tests {
         }
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let slint = std::fs::read_to_string(root.join("ui/widgets/mod.slint")).unwrap();
-        let ts = root.join("../settings/src/lib/widgets");
-        let index = std::fs::read_to_string(ts.join("index.ts")).unwrap();
+        let options = root.join("src/widgets/options");
         for k in &kinds {
             assert!(slint.contains(&format!("from \"{k}.slint\";")), "apps/dock/ui/widgets/mod.slint: import {{ ..View, ..Pop }} from \"{k}.slint\"");
             assert_eq!(slint.matches(&format!("d.kind == \"{k}\"")).count(), 2, "apps/dock/ui/widgets/mod.slint: one `if d.kind == \"{k}\"` line in WidgetView and one in WidgetPop");
-            assert!(ts.join(k).join("index.ts").is_file(), "apps/settings/src/lib/widgets/{k}/index.ts is missing");
-            assert!(index.contains(&format!("{k}: () => import(\"./{k}\")")), "apps/settings/src/lib/widgets/index.ts: add `{k}: () => import(\"./{k}\"),` to LOADERS");
         }
-        for e in std::fs::read_dir(&ts).unwrap() {
-            let e = e.unwrap();
-            let name = e.file_name().to_string_lossy().into_owned();
-            if e.path().is_dir() && name != "shared" {
-                assert!(kinds.contains(&name.as_str()), "apps/settings/src/lib/widgets/{name}/: not in TYPES (apps/dock/src/widgets/mod.rs)");
-            }
+        // An options file for a type that's gone: delete it with its type.
+        for e in std::fs::read_dir(&options).unwrap() {
+            let name = e.unwrap().file_name().to_string_lossy().into_owned();
+            let kind = name.strip_suffix(".json").unwrap_or(&name);
+            assert!(kinds.contains(&kind), "apps/dock/src/widgets/options/{name}: not in TYPES (apps/dock/src/widgets/mod.rs)");
         }
     }
 
@@ -1559,11 +1555,11 @@ mod tests {
     fn widget_schemas_parse() {
         use std::path::Path;
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut files = vec![("scripts/widget-template/settings/options.json".to_owned(), root.join("../../scripts/widget-template/settings/options.json"))];
-        for e in std::fs::read_dir(root.join("../settings/src/lib/widgets")).unwrap() {
+        let mut files = vec![("scripts/widget-template/options.json".to_owned(), root.join("../../scripts/widget-template/options.json"))];
+        for e in std::fs::read_dir(root.join("src/widgets/options")).unwrap() {
             let e = e.unwrap();
             let name = e.file_name().to_string_lossy().into_owned();
-            files.push((format!("apps/settings/src/lib/widgets/{name}/options.json"), e.path().join("options.json")));
+            files.push((format!("apps/dock/src/widgets/options/{name}"), e.path()));
         }
         for (name, path) in files {
             let Ok(json) = std::fs::read_to_string(&path) else { continue }; // a type without one

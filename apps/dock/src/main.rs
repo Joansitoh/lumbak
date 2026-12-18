@@ -6,6 +6,8 @@
 //!                        nothing restored on exit (run it next to the installed lumbak)
 //!   --restore-taskbar    give the taskbar (and Windows' notification banners) back (after a crash / kill) and exit
 //!   --autostart          started by Windows: wait for Explorer first
+//!   --updated            started by the installer after an update asked from Settings: Settings
+//!                        opens again (on what's new, or General: intro.rs)
 //!   --logon              ...by the "at log on" task (crates/core/src/shell/autostart.rs): only
 //!                        with Start with Windows still on
 //!   --lift <px>          sit this many logical px away from the screen edge
@@ -112,7 +114,7 @@ fn main() {
     });
     let icon = settings_proc::NotifyIcon::add(); // after App::new: in shell mode the tray is ours by then
     if shell {
-        intro::start();
+        intro::start(has("--updated"));
     }
     app::run(app); // until WM_QUIT; drops the docks (and their appbars)
     drop(icon); // before the tray goes back to Explorer

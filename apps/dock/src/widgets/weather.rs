@@ -1,4 +1,4 @@
-//! The weather widget (src/lib/widgets/weather/): the card (icon, temperature, feels like, condition, high /
+//! The weather widget (options/weather.json): the card (icon, temperature, feels like, condition, high /
 //! low, city: each optional) and the popover (`opts.hover`: current block, hourly forecast, city,
 //! last update; its own units) are configured separately. Open-Meteo through
 //! `lumbak_core::sources::weather::weather` on a worker thread (result back through an `Inbox`). Refresh:
@@ -18,7 +18,7 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::PCWSTR;
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/weather/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/weather.json")));
 
 /// This type's options.json (the quick editor checks its edits against it).
 pub(crate) fn schema() -> &'static Schema {

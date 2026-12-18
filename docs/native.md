@@ -2,8 +2,8 @@
 
 Objetivo (rama `native-ui`, PR #3): **todo lumbak en Rust nativo**. Al terminar, el repo no tiene
 TypeScript, Svelte, Node ni Tauri; Ajustes es Slint como el dock, y el instalador se construye sin
-Tauri. La PR no se fusiona hasta que esté completo. Mientras tanto, cada commit compila y el
-Ajustes de Tauri sigue funcionando.
+Tauri. La PR no se fusiona hasta que esté completo. Desde la Fase 5, el Ajustes nativo es el
+único: la barra ya no abre el de Tauri.
 
 ## Decisiones
 
@@ -68,8 +68,7 @@ Ajustes de Tauri sigue funcionando.
   Direct2D para SVG; servirá también para los iconos de apps y carpetas), Barra (los diseños
   están en el core, `presets`, para que la página de Plantillas parta de ellos), Apariencia,
   Plantillas (`presets::THEMES`; cada tarjeta, la vista previa pequeña de lo que daría), Optimizar (las cifras en vivo cada 3 s solo con la página abierta) y Novedades (una
-  hoja sobre la ventana: `KitSheet`; lee `apps/settings/src/lib/news.json`, que se mudará antes de
-  la Fase 6) y Bienvenida (la misma `KitSheet`, a pantalla completa con `full`; sus pasos
+  hoja sobre la ventana: `KitSheet`; lee `apps/dock/assets/news.json`) y Bienvenida (la misma `KitSheet`, a pantalla completa con `full`; sus pasos
   reutilizan Diseños, Plantillas sin título y las cifras de Optimizar; la abre `intro.rs` en la
   primera instalación y General con «Ver de nuevo»). Iconos de apps y Carpetas comparten
   `settings_app/catalog.rs`: las listas de apps (en la barra, abiertas, todas) leídas en hilos y
@@ -88,5 +87,23 @@ Ajustes de Tauri sigue funcionando.
   dos de ejemplo mientras no haya ninguna. Los widgets (sus filas, el editor, la galería) y el
   editor de un icono de Bandeja enseñan su píldora y su panel como bocetos con datos de ejemplo
   (`ui/settings/stage.slint`).
-- [ ] Fase 5
-- [ ] Fase 6
+- [x] Fase 5:
+  - Ajustes es siempre `lumbak.exe --settings` (`settings_proc.rs`, con `current_exe()`). Ya no
+    existen el interruptor `LUMBAK_SETTINGS` ni `lumbak-settings.exe`. La barra reenvía
+    `--config-dir`, y `--updated` lo atiende la barra (`intro::start`).
+  - Lo que se incluía de `apps/settings` vive en el dock: `apps/dock/assets/` (`icon.ico`,
+    `news.json`, `clock-zones.ts`) y `apps/dock/src/widgets/options/<tipo>.json`.
+  - La versión sale de `apps/dock/Cargo.toml`. El CI calcula `<major.minor>.<commits>` y la pasa al
+    `build.rs` como `LUMBAK_BUILD_VERSION`, una variable y no una edición de `Cargo.toml`, para no
+    invalidar la caché de Rust. En local vale la de `Cargo.toml`.
+  - `installer/installer.nsi` es un script NSIS propio (`makensis -DVERSION=…`). Usa las mismas
+    claves, carpeta, `uninstall.exe` y parámetros que el de Tauri, así que actualiza encima de
+    una instalación de Tauri: borra `lumbak-settings.exe` y los datos de WebView2, y los accesos
+    directos pasan a `lumbak.exe` con el AUMID `xyz.lumbak.app`. Detalle en
+    [installer.md](installer.md).
+  - CI: `cargo build --release -p lumbak-dock`, los tests y `makensis`, sin Node. El generador de
+    widgets es `scripts/new-widget.ps1` (solo el lado del dock) y el CI lo prueba con `-DryRun`.
+  - El workspace de Cargo es `crates/core` y `apps/dock`.
+- [x] Fase 6: borrados `apps/settings/` (Svelte, TypeScript y Tauri), `package.json`,
+  `package-lock.json` y `node_modules/`; `Cargo.lock` ya sin `lumbak-settings` ni Tauri. El
+  repositorio es solo Rust y Slint.

@@ -173,7 +173,7 @@ fn rrect(x: f32, y: f32, (l, t, r, b): (f32, f32, f32, f32), rad: f32) -> bool {
 }
 
 /// How the battery's level is coloured: the battery icon's options `colors`, `warn`, `crit`
-/// (src/lib/widgets/battery/options.json; their defaults here).
+/// (apps/dock/src/widgets/options/battery.json; their defaults here).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Tint {
     /// 0 status: green on AC, red at `crit` % or less, amber with energy saver on (as Windows' own

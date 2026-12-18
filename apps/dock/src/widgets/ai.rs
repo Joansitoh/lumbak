@@ -1,4 +1,4 @@
-//! The AI usage widget (src/lib/widgets/ai/): plan usage per provider as rings / bars / compact /
+//! The AI usage widget (options/ai.json): plan usage per provider as rings / bars / compact /
 //! minimal, hover for every meter. Data is `lumbak_core::sources::ai::ai_usage` (network / log reads), run
 //! on a worker thread; the result comes back through an `Inbox`. Refresh: once a minute while a
 //! dock is visible (`next_wake`), plus a 30 s tick for the reset countdowns when they are shown.
@@ -20,7 +20,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/ai/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/ai.json")));
 
 /// This type's options.json (the quick editor checks its edits against it).
 pub(crate) fn schema() -> &'static Schema {

@@ -1,4 +1,4 @@
-//! The network type (src/lib/widgets/network/): not a widget of its own but the tray's network
+//! The network type (options/network.json): not a widget of its own but the tray's network
 //! icon (widgets/mod.rs `HOSTED`; its options are `traySystem.network.opts`). The icon itself, in
 //! the tray or taken out onto the bar, is the tray's drawing (sysicons.rs `net_icon`, with the
 //! connection's name beside it if asked: [`look`]). This draws its hover panel, with what the user
@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/network/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/network.json")));
 
 /// This type's options.json (Settings' Tray page fills an icon's options in with it).
 pub(crate) fn schema() -> &'static Schema {

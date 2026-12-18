@@ -153,7 +153,7 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
 /// `command`: a path, URL or URI).
 /// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
 /// `opts`: the [`TRAY_ICONS`] ones' options, read with their widget type's schema
-/// (src/lib/widgets/<type>/options.json): its look, wherever it is (what goes with the icon, the
+/// (apps/dock/src/widgets/options/<type>.json): its look, wherever it is (what goes with the icon, the
 /// battery's colours, the volume's wheel) and its panel (`hover`). Was `pop` (only the panel).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -360,7 +360,7 @@ pub struct Settings {
     pub debloat_bing: bool,
     /// The welcome was shown (Settings' Welcome.svelte). A settings file from before it: yes.
     pub onboarded: bool,
-    /// The newest news (apps/settings/src/lib/news.json) told of, and Debloat's savings told once
+    /// The newest news (apps/dock/assets/news.json) told of, and Debloat's savings told once
     /// (dock: intro.rs).
     pub news_seen: String,
     pub savings_told: bool,
@@ -711,7 +711,7 @@ fn widget_click(kind: &str, click: Option<&str>) -> &'static str {
     }
 }
 
-/// A sound / network / battery widget's options as its tray icon's (src/lib/widgets/<type>/options.json
+/// A sound / network / battery widget's options as its tray icon's (apps/dock/src/widgets/options/<type>.json
 /// now). The widget's defaults apply to what it didn't save. Dropped, as nothing on the icon does it:
 /// the sound card's mic button, slider, device name and speaker style, the network's live speed
 /// beside it (it shows the name instead).

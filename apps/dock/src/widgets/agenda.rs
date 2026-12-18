@@ -1,4 +1,4 @@
-//! The meetings widget (src/lib/widgets/agenda/): the next meeting on the bar ("Daily · in 12
+//! The meetings widget (options/agenda.json): the next meeting on the bar ("Daily · in 12
 //! min", "18 min left" with a progress line while it runs, "Free until 15:00" when there's
 //! nothing), today's and tomorrow's agenda on hover with a Join button per online meeting, and a
 //! click that joins the meeting that's on or about to start. Its view is ui/widgets/agenda.slint.
@@ -26,7 +26,7 @@ use windows::Win32::Globalization::{GetTimeFormatEx, TIME_NOSECONDS};
 use windows::core::PCWSTR;
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/agenda/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/agenda.json")));
 
 /// This type's options.json (the quick editor checks its edits against it).
 pub(crate) fn schema() -> &'static Schema {

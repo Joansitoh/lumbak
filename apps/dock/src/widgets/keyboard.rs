@@ -1,4 +1,4 @@
-//! The keyboard type (src/lib/widgets/keyboard/): not a widget of its own but the tray's input
+//! The keyboard type (options/keyboard.json): not a widget of its own but the tray's input
 //! language indicator ("ESP", widgets/mod.rs `HOSTED`; its options are `traySystem.keyboard.opts`).
 //! The icon itself, in the tray or taken out onto the bar, is the tray's drawing (tray.rs, with
 //! [`label`]: the user's own text for a layout, or Windows' code with the keyboard's tag under it
@@ -19,7 +19,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 /// This type's options (Settings reads the same file).
-static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/keyboard/options.json")));
+static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("options/keyboard.json")));
 
 /// This type's options.json (Settings' Tray page fills an icon's options in with it).
 pub(crate) fn schema() -> &'static Schema {
