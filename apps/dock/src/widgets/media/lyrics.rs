@@ -33,8 +33,6 @@ const FOCUS: f32 = 0.4;
 const INTERLUDE: f64 = 6.0;
 /// After the wheel, the view stays where it was scrolled to for this long, then follows again.
 const HOLD: Duration = Duration::from_secs(4);
-/// Numbers per letter in the view (`media.slint` LyrLetter).
-pub(super) const WN: usize = 14;
 /// A word held this long (s), of up to `EMPH_LEN` letters, jumps twice as high and glows more.
 const EMPH_S: f64 = 1.0;
 const EMPH_LEN: usize = 12;

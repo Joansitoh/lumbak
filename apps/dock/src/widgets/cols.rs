@@ -49,12 +49,6 @@ impl Room {
         Grid { cols: self.keep(key, g.cols), ..g }
     }
 
-    /// [`flow`] with [`MAX_H`], still in two columns if it was since the popover opened.
-    pub fn flow(&self, key: usize, secs: &[Sec]) -> Flow {
-        let f = flow(secs, MAX_H, self.keep(key, 0) > 0);
-        self.keep(key, f.split as usize);
-        f
-    }
 }
 
 /// A list in columns: `rows` to a column (the last one may have fewer), filled top to bottom, then
@@ -196,11 +190,6 @@ mod tests {
         assert!(f.split);
         assert_eq!((f.at[3].x, f.at[4].x, f.at[4].y, f.at[4].top), (0.0, 272.0, 0.0, true));
         assert_eq!((f.w, f.h), (524.0, 230.0));
-        // Kept in two while open even once it fits again.
-        let r = Room::default();
-        assert!(r.flow(1, &[s(300.0), s(300.0)]).split);
-        assert!(r.flow(1, &[s(100.0), s(100.0)]).split);
-        assert!(!Room::default().flow(1, &[s(100.0), s(100.0)]).split);
         // A single section never splits.
         assert!(!flow(&[s(900.0)], MAX_H, true).split);
     }

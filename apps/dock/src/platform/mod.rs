@@ -861,8 +861,6 @@ thread_local! {
     static MIN_SIZE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
     /// The close button, Alt+F4 or the taskbar's "Close window" was used.
     static CLOSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// It got the activation (true) or lost it (false), the last time that changed.
-    static ACTIVE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     /// Texts other processes sent it (`WM_COPYDATA`: a second `--settings` passing its page on).
     static SENT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -874,11 +872,6 @@ fn surface(h: HWND) -> Option<Rc<RefCell<Surface>>> {
 /// A framed window was asked to close since the last call.
 pub fn take_close() -> bool {
     CLOSING.take()
-}
-
-/// Whether a framed window got (true) or lost (false) the activation since the last call.
-pub fn take_active() -> Option<bool> {
-    ACTIVE.take()
 }
 
 /// What other processes sent a framed window since the last call.
@@ -964,7 +957,6 @@ unsafe extern "system" fn framed_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
         }
         WM_ACTIVATE => {
             let on = wp.0 & 0xffff != WA_INACTIVE as usize;
-            ACTIVE.set(Some(on));
             if let Some(s) = surface(h) {
                 let win = s.borrow().win.clone();
                 win.dispatch_event(WindowEvent::WindowActiveChanged(on));

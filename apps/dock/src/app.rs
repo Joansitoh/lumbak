@@ -820,7 +820,12 @@ impl App {
         }
         self.animating = hz > 0;
 
-        let mut wait = if hz > 0 { Some(Duration::from_secs_f64(1.0 / hz as f64)) } else { slint::platform::duration_until_next_timer_update() };
+        // While something moves, the next frame at the display's next refresh (DwmFlush waits for
+        // it): a refresh period slept after drawing came late by the drawing's time, every frame.
+        if hz > 0 {
+            unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
+        }
+        let mut wait = if hz > 0 { Some(Duration::ZERO) } else { slint::platform::duration_until_next_timer_update() };
         let mut until = |d: Option<Duration>| {
             if let Some(d) = d {
                 wait = Some(wait.map_or(d, |w| w.min(d)));

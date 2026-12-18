@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-18.2",
+    "items": [
+      {
+        "icon": "dock",
+        "go": "dock",
+        "es": ["Una barra más fluida", "La lupa, los paneles y los menús se mueven al ritmo de tu pantalla, sea de 60, 144 o 240 Hz, sin tirones."],
+        "en": ["A smoother bar", "The magnifier, panels and menus move at your screen's rate, 60, 144 or 240 Hz, without stutter."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-18.1",
     "items": [
       {
