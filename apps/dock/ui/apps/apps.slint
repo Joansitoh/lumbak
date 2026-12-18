@@ -164,7 +164,8 @@ export component TileView inherits Rectangle {
         background: #ff8c00.with-alpha(0.45);
     }
     if t.kind == 0 && t.img.width > 0: Image {
-        width: parent.width * max(1, t.room);
+        // With room for effects: its own pixels (dock.rs resamples it to exactly what shows), 1:1.
+        width: t.room > 1 ? t.img.width * 1phx : parent.width;
         height: self.width;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;

@@ -46,6 +46,62 @@ pub(super) fn draw_texture_line(
     let off_x = Fixed::<i32, 8>::from_fixed(off_x);
     let bpp = format.bpp();
 
+    // lumbak: shrinking an image (an app icon drawn smaller than its pixels, as a magnified icon is
+    // at rest), each target pixel is the image pixels it covers, weighed by how much of each it
+    // covers (a box filter). Slint takes one image pixel per target pixel: shrunk by 1.8 it drops
+    // nearly every other one, and lines and letters break up. Not for tiled images (lumbak has
+    // none) nor mirrored ones (nor rotated: below).
+    if !rotation.is_transpose()
+        && !rotation.mirror_height()
+        && (dx.0 > 256 || dy.0 > 256)
+        && colorize.alpha() == 0
+        && matches!(format, TexturePixelFormat::Rgba | TexturePixelFormat::RgbaPremultiplied)
+    {
+        let premultiplied = format == TexturePixelFormat::RgbaPremultiplied;
+        let (w, h) = (source_size.width as f32, source_size.height as f32);
+        let f = |v: Fixed<i32, 8>| v.0 as f32 / 256.0;
+        let (fdx, fdy) = (f(dx), f(dy));
+        let top = f(off_y + dy * y);
+        let (y0, y1) = (top.min(h), (top + fdy).min(h));
+        let stride = pixel_stride as usize;
+        let k = alpha as f32 / 255.0;
+        for (i, pix) in line_buffer.iter_mut().enumerate() {
+            let left = f(off_x) + fdx * (extra_clip_begin as i32 + i as i32) as f32;
+            let (x0, x1) = (left.min(w), (left + fdx).min(w));
+            let (mut acc, mut area) = ([0f32; 4], 0f32);
+            let mut sy = y0.floor();
+            while sy < y1 {
+                let wy = (y1.min(sy + 1.0) - y0.max(sy)).max(0.0);
+                let row = sy as usize * stride;
+                let mut sx = x0.floor();
+                while sx < x1 {
+                    let wgt = wy * (x1.min(sx + 1.0) - x0.max(sx)).max(0.0);
+                    let p = &data[(row + sx as usize) * 4..][..4];
+                    // Premultiplied, so a see-through pixel's colour counts for nothing.
+                    let c = if premultiplied { wgt } else { wgt * p[3] as f32 / 255.0 };
+                    acc[0] += p[0] as f32 * c;
+                    acc[1] += p[1] as f32 * c;
+                    acc[2] += p[2] as f32 * c;
+                    acc[3] += p[3] as f32 * wgt;
+                    area += wgt;
+                    sx += 1.0;
+                }
+                sy += 1.0;
+            }
+            if area <= 0.0 {
+                continue;
+            }
+            let s = k / area;
+            let a = (acc[3] * s + 0.5).min(255.0) as u8;
+            if a == 0 {
+                continue;
+            }
+            let ch = |v: f32| ((v * s + 0.5).min(a as f32)) as u8;
+            pix.blend(PremultipliedRgbaColor { alpha: a, red: ch(acc[0]), green: ch(acc[1]), blue: ch(acc[2]) });
+        }
+        return;
+    }
+
     if !rotation.is_transpose() {
         let mut delta = dx;
         let row = off_y + dy * y;

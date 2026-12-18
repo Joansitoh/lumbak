@@ -18,6 +18,9 @@ pub struct Tiles {
     /// Each row's icon as extracted (empty: Start, or not extracted yet); the dock draws it
     /// resampled to the exact size it is shown at (resample.rs).
     pub src: Vec<slint::Image>,
+    /// Per row: how much bigger than the tile its icon draws (AppTile `room`: a styled icon's
+    /// effects around it), 1 for none.
+    pub room: Vec<f32>,
     /// Per row: what the model shows besides geometry (icon revision, dots, active, leaving;
     /// taskbar button state).
     sigs: Vec<(u64, Band)>,
@@ -40,7 +43,7 @@ pub struct Tiles {
 
 impl Tiles {
     pub fn new() -> Self {
-        Tiles { ids: Vec::new(), src: Vec::new(), sigs: Vec::new(), a: Vec::new(), want: Vec::new(), shift: Vec::new(), first: true, start_rev: u32::MAX, sep: 0.0, press: None, drag: None, drag_x: 0.0 }
+        Tiles { ids: Vec::new(), src: Vec::new(), room: Vec::new(), sigs: Vec::new(), a: Vec::new(), want: Vec::new(), shift: Vec::new(), first: true, start_rev: u32::MAX, sep: 0.0, press: None, drag: None, drag_x: 0.0 }
     }
 
     /// The apps changed: bring the model and the animation state up to date. Only what differs is
@@ -50,6 +53,9 @@ impl Tiles {
         self.src.clear();
         self.src.push(Default::default());
         self.src.extend(list.iter().map(|t| t.img.clone()));
+        self.room.clear();
+        self.room.push(1.0);
+        self.room.extend(list.iter().map(|t| t.room));
         let n = list.len() + 1;
         let ids = std::iter::once(0).chain(list.iter().map(|t| t.id));
         let same_ids = self.ids.len() == n && self.ids.iter().copied().eq(ids.clone());

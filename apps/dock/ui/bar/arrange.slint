@@ -204,7 +204,7 @@ export component ArrangeLayer inherits Rectangle {
                 clip: true;
                 for t in root.tiles: Image {
                     // A styled icon draws bigger, its effects around the tile (apps.slint `room`).
-                    property <length> out: t.size * (max(1, t.room) - 1) / 2;
+                    property <length> out: t.room > 1 ? (t.img.width * 1phx - t.size) / 2 : 0px;
                     x: (root.vert ? (root.top ? root.vpad : parent.width - root.vpad - t.size) : t.x - st.ghost-ox) - self.out;
                     y: (root.vert ? t.x - st.ghost-ox : (root.top ? root.vpad : parent.height - root.vpad - t.size)) - self.out;
                     width: t.size + 2 * self.out;

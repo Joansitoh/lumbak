@@ -1209,7 +1209,11 @@ impl Dock {
             let phys = (psize * k).round().max(1.0);
             let psize = phys / k;
             let src = &self.ts.src[i];
-            let img = if src.size().width == 0 { src.clone() } else { self.sizes.get(self.ts.id(i), src, phys as u32) };
+            // A styled icon's image has room for its effects around it: that much bigger, the
+            // room even so the icon inside stays on whole pixels (apps.slint draws it 1:1).
+            let room = self.ts.room.get(i).copied().unwrap_or(1.0);
+            let out = if room > 1.0 { phys + 2.0 * (phys * (room - 1.0) / 2.0).round() } else { phys };
+            let img = if src.size().width == 0 { src.clone() } else { self.sizes.get(self.ts.id(i), src, out as u32) };
             if let Some(mut row) = self.tiles.row_data(i) {
                 if row.x != px || row.size != psize || row.dy != dy || row.a != a || row.img != img {
                     (row.x, row.size, row.dy, row.a, row.img) = (px, psize, dy, a, img);
