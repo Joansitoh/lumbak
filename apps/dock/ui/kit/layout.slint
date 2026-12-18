@@ -389,13 +389,12 @@ export component KitMore inherits Rectangle {
             height: 16px;
             viewbox-width: 24;
             viewbox-height: 24;
-            commands: "M6 9l6 6 6-6";
+            // Up while open (drawn so: no rotation on the software renderer).
+            commands: root.open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
             stroke: head.has-hover ? Kit.text : Kit.text2;
             stroke-width: 2px;
             stroke-line-cap: round;
             stroke-line-join: round;
-            transform-rotation: root.open ? 180deg : 0deg;
-            animate transform-rotation { duration: Kit.ms(200ms); easing: ease-out; }
         }
     }
     rows := VerticalLayout {

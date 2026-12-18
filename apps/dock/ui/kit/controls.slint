@@ -61,7 +61,9 @@ export component KitButton inherits Rectangle {
     horizontal-stretch: 0;
     height: 30px;
     border-radius: 8px;
-    opacity: enabled ? 1 : 0.4;
+    // Pressed, it dims a little (no press scale: the software renderer draws no transforms).
+    opacity: !enabled ? 0.4 : ta.pressed ? 0.82 : 1;
+    animate opacity { duration: Kit.ms(100ms); easing: ease-out; }
     property <bool> busy: progress >= 0;
     background: variant == KitVariant.accent && busy ? Kit.accent.with-alpha(0.35)
         : busy ? #ffffff14
@@ -72,8 +74,6 @@ export component KitButton inherits Rectangle {
     border-width: 1px;
     border-color: variant == KitVariant.normal || (variant == KitVariant.danger && !ta.has-hover) ? Kit.stroke : transparent;
     animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
-    transform-scale: ta.pressed ? 0.97 : 1;
-    animate transform-scale { duration: Kit.ms(100ms); easing: ease-out; }
     clip: busy;
     // The share done, in the button's own colour; its length unknown, all of it with a sheen.
     if root.busy: Rectangle {
@@ -254,13 +254,12 @@ export component KitSelect inherits Rectangle {
         height: 14px;
         viewbox-width: 24;
         viewbox-height: 24;
-        commands: "M6 9l6 6 6-6";
+        // Up while its list is open (drawn so: no rotation on the software renderer).
+        commands: root.open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
         stroke: #ffffff99;
         stroke-width: 2.2px;
         stroke-line-cap: round;
         stroke-line-join: round;
-        transform-rotation: root.open ? 180deg : 0deg;
-        animate transform-rotation { duration: Kit.ms(200ms); easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
     }
     ta := TouchArea {
         clicked => {
@@ -566,13 +565,18 @@ component Dot inherits Rectangle {
         border-width: 2px;
         border-color: white;
     }
+    // A little bigger under the pointer, from its centre.
     Rectangle {
+        property <length> grow: ta.has-hover ? 3px : 0px;
+        animate grow { duration: Kit.ms(150ms); easing: ease-out; }
+        x: -self.grow / 2;
+        y: -self.grow / 2;
+        width: parent.width + self.grow;
+        height: parent.height + self.grow;
         border-radius: self.width / 2;
         background: root.fill;
         border-width: 1px;
         border-color: #ffffff33;
-        transform-scale: ta.has-hover ? 1.12 : 1;
-        animate transform-scale { duration: Kit.ms(150ms); easing: ease-out; }
     }
     ta := TouchArea {
         clicked => {

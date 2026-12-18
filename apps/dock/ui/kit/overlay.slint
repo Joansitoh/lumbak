@@ -386,13 +386,13 @@ export component KitOverlay inherits Rectangle {
         width: max(KitPop.aw, min(rows.preferred-width + 10px, root.width - 16px));
         height: max(42px, min(want, (up ? above : below) - 12px));
         x: max(8px, min(bx, root.width - self.width - 8px));
-        y: up ? by - 6px - self.height : by + KitPop.ah + 6px;
+        // It slides 6 px out of its button as it fades in (no scale: no transforms in software).
+        property <length> slide: open ? 0px : up ? 6px : -6px;
+        animate slide { duration: Kit.ms(140ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+        y: (up ? by - 6px - self.height : by + KitPop.ah + 6px) + self.slide;
         visible: self.opacity > 0.01;
         opacity: open ? 1 : 0;
         animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
-        transform-origin: { x: self.width / 2, y: up ? self.height : 0px };
-        transform-scale: open ? 1 : 0.94;
-        animate transform-scale { duration: Kit.ms(140ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
         background: Kit.popup;
         border-radius: 11px;
         border-width: 1px;
@@ -461,13 +461,13 @@ export component KitOverlay inherits Rectangle {
         width: 224px;
         height: 10px + 130px + 10px + 12px + 10px + 28px + 10px;
         x: max(8px, min(bx + KitPop.aw - self.width, root.width - self.width - 8px));
-        y: up ? by - 6px - self.height : by + KitPop.ah + 6px;
+        // As the select's list: a 6 px slide out of its swatch with the fade.
+        property <length> slide: open ? 0px : up ? 6px : -6px;
+        animate slide { duration: Kit.ms(140ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+        y: (up ? by - 6px - self.height : by + KitPop.ah + 6px) + self.slide;
         visible: self.opacity > 0.01;
         opacity: open ? 1 : 0;
         animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
-        transform-origin: { x: self.width, y: up ? self.height : 0px };
-        transform-scale: open ? 1 : 0.94;
-        animate transform-scale { duration: Kit.ms(140ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
         background: Kit.popup;
         border-radius: 12px;
         border-width: 1px;
