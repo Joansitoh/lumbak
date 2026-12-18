@@ -185,7 +185,7 @@ pub enum WIn {
 /// A panel's footer (fluent.slint `FlFooter`, Windows 11's darker band with the link to Windows'
 /// settings): the link section's height, last in the panel, logical px. The band starts 2 px
 /// above it (the pop draws it from `y - 2px`, eating into the gap before it) and covers the bottom
-/// padding (Pop.svelte's `.fl-foot`: 2 + 30 + 10 = its 41 px plus the 1 px border).
+/// padding (2 + 30 + 10 = 41 px, plus the 1 px border).
 pub const FOOT_H: f32 = 30.0;
 
 /// A popover: its content (`d.kind` is filled in) and content size in logical px.
@@ -300,7 +300,7 @@ pub fn text_w(text: &str, size: f32, weight: i32) -> f32 {
     })
 }
 
-/// "w:<id>" or "g:<group>" (src/lib/widgets/index.ts `cardKey`); only bubble widgets share cards.
+/// "w:<id>" or "g:<group>" (as `bubble_order` holds them); only bubble widgets share cards.
 pub(crate) fn card_key(inst: &WidgetInstance) -> String {
     match &inst.group {
         Some(g) if inst.place == Place::Bubble && !g.is_empty() => format!("g:{g}"),

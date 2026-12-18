@@ -1,6 +1,5 @@
-// The clock's pages of the quick widget editor (popups/quick/clock.rs fills `ClockData`), twins of
-// Settings' apps/settings/src/lib/widgets/clock/Settings.svelte (Widget tab) and PopSettings.svelte
-// (Panel tab): the same rows, texts (clock/i18n.ts) and conditions. Change them together.
+// The clock's pages of the quick widget editor (popups/quick/clock.rs fills `ClockData`): its
+// Widget and Panel tabs (sheet.slint).
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema), so the
 // options below are in that order. Every change goes to Rust through `Quick` (editor.slint).
@@ -16,7 +15,7 @@ export struct ClockZone {
 }
 
 export struct ClockData {
-    // The card (Settings.svelte).
+    // The card (the Widget tab).
     show: int,
     hours: int,
     seconds: bool,
@@ -34,7 +33,7 @@ export struct ClockData {
     tz2-label: string,
     // Its click opens the panel (the Panel tab's "On click"): no click action of its own.
     pop-click: bool,
-    // The panel (PopSettings.svelte, `opts.hover`).
+    // The panel (the Panel tab, `opts.hover`).
     calendar: bool,
     title: bool,
     week-numbers: bool,
@@ -55,10 +54,10 @@ export struct ClockData {
     pop-scale: float,
 }
 
-// Settings.svelte: the card's options.
+// The Widget tab: the card's options.
 export component ClockWidget inherits VerticalLayout {
     in property <ClockData> d;
-    // "None", then the zones' cities (zones.ts `ZONES`, by `city`).
+    // "None", then the zones' cities (assets/clock-zones.ts `ZONES`, by `city`).
     in property <[string]> tz2-zones;
     property <bool> no-time: d.show == 2;
     property <bool> no-date: d.show == 0;
@@ -242,7 +241,7 @@ export component ClockWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: the panel's options (`opts.hover`). A part's own options show only while
+// The Panel tab: the panel's options (`opts.hover`). A part's own options show only while
 // it's on.
 export component ClockPanel inherits VerticalLayout {
     in property <ClockData> d;

@@ -1,5 +1,5 @@
-//! What App icons and Folders share (settings_app/icons.rs, folders.rs; Svelte's
-//! AppLookEditor.svelte module and folderState.svelte.ts): the apps to pick from (the bar's, the
+//! What App icons and Folders share (settings_app/icons.rs, folders.rs): the apps to pick from
+//! (the bar's, the
 //! ones open now, every app Start lists: core's shell/applook.rs, read on threads), their names,
 //! their icons (their own, or drawn with a look exactly as the dock draws them: one worker thread,
 //! kept for the session), and the looks' logic: the global look, the look an app shows with, and
@@ -27,7 +27,7 @@ pub const BAR: usize = 0;
 pub const RUNNING: usize = 1;
 pub const ALL: usize = 2;
 
-/// A page of a list at most (Icons.svelte's MAX): searching finds the rest.
+/// A page of a list at most: searching finds the rest.
 pub const MAX: usize = 60;
 
 /// The px the lists' and tiles' icons are drawn at (shown at 24 to 44 px).
@@ -131,7 +131,7 @@ impl Catalog {
         self.icon(tag, |tag| Job::Look(tag, key.to_owned(), look.clone(), accent.to_owned(), px))
     }
 
-    /// `key`'s icon as the bar shows it (folderState.svelte.ts `wantIcons`): with its look, or
+    /// `key`'s icon as the bar shows it: with its look, or
     /// the global one, else its own.
     pub fn bar_icon(&self, key: &str, looks: &Looks, accent: &str) -> Option<Image> {
         if stored(looks, key).is_some() || looks.contains_key(ALL_APPS) {
@@ -218,7 +218,7 @@ fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
-/// A program's name from its path: the file's, without its extension (Icons.svelte's `file`).
+/// A program's name from its path: the file's, without its extension.
 pub fn file_name(key: &str) -> String {
     let f = key.rsplit(['\\', '/']).next().unwrap_or(key);
     match f.rfind('.') {
@@ -227,7 +227,7 @@ pub fn file_name(key: &str) -> String {
     }
 }
 
-/* ---------------- the looks (AppLookEditor.svelte's module) ---------------- */
+/* ---------------- the looks ---------------- */
 
 /// Settings' `appLooks` now.
 pub fn looks(store: &Store) -> Looks {

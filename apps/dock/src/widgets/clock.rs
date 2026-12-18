@@ -2,7 +2,7 @@
 //! Windows' notification center and calendar, hover shows a configurable popover (calendar, date line,
 //! time, extra zones, week / day info, day progress). Card options are top-level in `opts`, the
 //! popover's are in `opts.hover`; nothing is shared. Formatting is Windows' own (GetTimeFormatEx /
-//! GetDateFormatEx with the locale `util.ts locale()` would pick), zones go through the system ICU
+//! GetDateFormatEx with the locale lang.rs `locale` picks), zones go through the system ICU
 //! (icuin.dll). Wakes on the next minute, or second when a visible part shows seconds (card
 //! seconds / blinking colon, or hover seconds while the pointer is over the card or popover);
 //! a resume or a clock change wakes it at once (`on_wake`).
@@ -583,7 +583,7 @@ fn iso_week(y: u16, m: u16, d: u16) -> u32 {
     }
 }
 
-/// `util.ts locale()`, as the wide string Windows' formatting calls take.
+/// lang.rs `locale`, as the wide string Windows' formatting calls take.
 fn locale(lang: &str) -> Vec<u16> {
     crate::lang::locale(crate::lang::is_es(lang)).encode_utf16().chain([0]).collect()
 }

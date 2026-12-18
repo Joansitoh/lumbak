@@ -216,7 +216,7 @@ impl Widget for WeatherW {
                     self.due = Some(now + REFRESH);
                 }
                 Err(e) => {
-                    // The old reading stays on the bar (like the Svelte view); the popover says why.
+                    // The old reading stays on the bar; the popover says why.
                     self.failed = Some(e);
                     self.due = Some(now + RETRY);
                 }
@@ -388,7 +388,7 @@ fn deg(c: f64, fahrenheit: bool, decimals: u8) -> String {
     format!("{}{}.{}°", if r < 0 { "-" } else { "" }, r.abs() / 10, r.abs() % 10)
 }
 
-/// icons.ts `kind`: WMO code → 0 clear, 1 partly, 2 cloudy, 3 fog, 4 drizzle, 5 rain, 6 snow, 7 storm.
+/// The icon for a WMO code: 0 clear, 1 partly, 2 cloudy, 3 fog, 4 drizzle, 5 rain, 6 snow, 7 storm.
 fn kind(code: i32) -> u8 {
     match code {
         0 => 0,
@@ -432,12 +432,12 @@ fn hour_label(ms: f64, off: i64, h12: bool) -> String {
     format!("{} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
 }
 
-/// ponytail: the Svelte view guesses day / night from the hour too (7:00–19:59).
+/// ponytail: day / night guessed from the hour (7:00–19:59).
 fn is_day_at(ms: f64, off: i64) -> bool {
     (7..20).contains(&local_hour(ms, off))
 }
 
-/// `util.ts locale()`: (UI language is Spanish, that locale uses a 12 h clock).
+/// (UI language is Spanish, lang.rs `locale` uses a 12 h clock).
 fn locale(lang: &str) -> (bool, bool) {
     let es = crate::lang::is_es(lang);
     let w: Vec<u16> = crate::lang::locale(es).encode_utf16().chain([0]).collect();
@@ -487,7 +487,7 @@ mod tests {
         // Hover units: its own when valid, else the card's.
         assert!(parse(&json!({"units": "f", "hover": {"units": "x"}})).hover.fahrenheit);
         assert!(parse(&json!({"hover": {"units": "f"}})).hover.fahrenheit);
-        // Icons.ts kinds.
+        // The icon kinds.
         let k: Vec<u8> = [0, 1, 2, 3, 45, 53, 61, 66, 73, 80, 85, 95, 99].map(kind).into();
         assert_eq!(k, [0, 1, 1, 2, 3, 4, 5, 5, 6, 5, 6, 7, 7]);
         // Math.round, no "-0".

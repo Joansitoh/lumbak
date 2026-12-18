@@ -1,4 +1,4 @@
-// Folders (pages/Folders.svelte, FolderEditor.svelte, FolderTile.svelte): folders of pinned apps on
+// Folders: folders of pinned apps on
 // the bar (settings `folders`, the dock's folder tiles). How a closed folder looks, how one opens,
 // and the user's folders, each with its editor as a view of the page (Nav.view `folder:<id>`, as
 // App icons' `app:<key>`; a folder's menu on the bar opens it too: `--settings folders <id>`): its
@@ -50,7 +50,7 @@ export global FolderOpts {
     in property <FolderView> view;
     // Its apps (apart: a row being dragged stays the same element as they move).
     in property <[FolderMember]> members;
-    // FolderEditor.svelte's emoji, drawn as the dock will (its renderer has no colour emoji).
+    // The emoji to pick from, drawn as the dock will (its renderer has no colour emoji).
     in property <[image]> emoji;
     // The list to add apps from is open; "Delete" was pressed once (a second press within 3 s
     // deletes).
@@ -89,7 +89,7 @@ export global FolderOpts {
     callback delete();
 }
 
-// FolderTile.svelte's count: a light pill over the face's top right corner, `s` the face's size.
+// A folder's count: a light pill over the face's top right corner, `s` the face's size.
 component Count inherits Rectangle {
     in property <int> n;
     in property <length> s;
@@ -138,7 +138,7 @@ component Demo inherits Rectangle {
     background: root.fill;
 }
 
-// A folder in the list (Folders.svelte's `.folder`): its face, name and count, a chevron under
+// A folder in the list: its face, name and count, a chevron under
 // the pointer.
 component FolderLine inherits Rectangle {
     in property <FolderRow> it;
@@ -354,7 +354,7 @@ component FolderList inherits VerticalLayout {
     }
 }
 
-// An app of the folder (FolderEditor.svelte's `.app`): its grip, icon and name, "Take out of the
+// An app of the folder: its grip, icon and name, "Take out of the
 // folder" at its end. Dragged up or down, it goes there (`drag`: the page's, the app dragged).
 component MemberLine inherits Rectangle {
     in property <FolderMember> it;
@@ -423,7 +423,7 @@ component MemberLine inherits Rectangle {
 }
 
 // The emoji to give the folder as its icon, and a field to type or paste any other, wrapping to
-// the width (FolderEditor.svelte's `.emoji`).
+// the width.
 component EmojiPicks inherits Rectangle {
     property <length> cell: 36px;
     property <int> cols: max(4, floor((root.width - 32px + 4px) / root.cell));
@@ -472,7 +472,7 @@ component EmojiPicks inherits Rectangle {
     }
 }
 
-// One folder (FolderEditor.svelte): the folder as the bar shows it closed, its name over it as
+// One folder's editor: the folder as the bar shows it closed, its name over it as
 // on hover; its name, colour, look and icon; its apps, and the list to add more from; deleting it.
 component FolderEditor inherits VerticalLayout {
     property <FolderView> v: FolderOpts.view;

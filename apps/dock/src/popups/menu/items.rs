@@ -111,7 +111,7 @@ pub enum Edit {
     Magnify,
     StartSeparator,
     Place(String, Place),
-    /// Widget group edits (src/lib/widgets/index.ts), by instance id.
+    /// Widget group edits, by instance id.
     Remove(String),
     /// Join `.0` to `.1`'s group.
     Join(String, String),
@@ -123,7 +123,7 @@ pub enum Edit {
     PutBack(&'static str),
 }
 
-/// A fresh group name (index.ts `joinCard`: `g` + the time; any unused name does).
+/// A fresh group name (`g` + the time; any unused name does).
 pub(super) fn new_group() -> String {
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     format!("g{ms:x}")
@@ -133,7 +133,7 @@ impl Edit {
     pub(crate) fn apply(&self, s: &mut Settings) {
         match self {
             Edit::Position(p) => s.position = *p,
-            // Like settings.ts `withStyle`: the preset's glass comes along.
+            // As when Settings picks a style: the preset's glass comes along.
             Edit::Style(k) => (s.style, s.glass) = ((*k).into(), Glass::preset(k)),
             Edit::Shape(f, fw, sp) => (s.floating, s.full_width, s.spread) = (*f, *fw, *sp),
             Edit::Magnify => s.magnify ^= true,
@@ -313,7 +313,7 @@ pub(super) fn switch(label: &str, icon: &'static str, on: bool, cmd: Cmd) -> Ite
     Item::Row(Row { check: Some(on), ..entry(label, icon, cmd) })
 }
 
-/// menu.ts ICONS as path commands (circles and rects spelled out).
+/// The menus' icons as path commands (circles and rects spelled out).
 pub mod icon {
     pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
     pub const SETTINGS: &str = "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
@@ -630,8 +630,8 @@ pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item
         ],
     };
     // lumbak's own: volume, network, battery, Bluetooth and the bell can leave the tray for a place
-    // of their own on the bar (arranged like a widget) and come back; then its options (Tray.svelte
-    // opens its editor).
+    // of their own on the bar (arranged like a widget) and come back; then its options (Settings'
+    // Tray page opens its editor).
     m.push(Item::Sep);
     if cfg::kind_of(s.name()).is_some() {
         m.push(if out {
@@ -731,7 +731,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
     } else {
         (t("Arrange the bar", "Organizar la barra"), icon::GRIP)
     };
-    // Dock.svelte's four shapes.
+    // The four shapes of Settings' Bar page.
     let shapes = [(true, false, false, t("Centred", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
     let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
@@ -832,7 +832,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         }
         m.push(Item::Row(Row { sub, cmd: None, ..entry(t("Group with", "Agrupar con"), icon::WIDGETS, edit()) }));
     }
-    // (Tauri shows two separators in a row when there is nothing between them; one is enough.)
+    // (Two separators in a row with nothing between them: one is enough.)
     if !matches!(m.last(), Some(Item::Sep)) {
         m.push(Item::Sep);
     }

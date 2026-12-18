@@ -1,6 +1,5 @@
-//! Hover panels that grow wide instead of tall, shared by every type's `pop` (Settings' previews
-//! follow the same rule in src/lib/widgets/shared/cols.ts and ui/widgets/cols.slint draws with it:
-//! keep the three in step).
+//! Hover panels that grow wide instead of tall, shared by every type's `pop` (ui/widgets/cols.slint
+//! draws with it: keep the two in step).
 //! - A long list continues in a new column after `per` rows ([`Grid`]; the per-panel option "Filas
 //!   por columna"), its columns as wide as one row and [`COL_GAP`] apart.
 //! - A panel whose sections, stacked, would be taller than [`MAX_H`] flows them into two columns

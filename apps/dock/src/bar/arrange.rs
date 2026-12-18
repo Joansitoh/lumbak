@@ -1,7 +1,7 @@
 //! Arranging the bar on the bar itself (the bar's menu: "Arrange the bar"). The docks draw it and
 //! hit-test the drags (bar/dock/arrange.rs); this file holds what a drop changes in the settings
-//! ([`Change`], the same edits as Settings' Widgets page and the widget menu's group items:
-//! src/lib/widgets/index.ts `joinCard` / `moveBubble`), and the app-wide mode: whether it's on (the
+//! ([`Change`], the same edits as Settings' Widgets page and the widget menu's group items),
+//! and the app-wide mode: whether it's on (the
 //! bar's menu names its item after it), Esc and a click outside lumbak ending it, Ctrl previewing.
 //!
 //! Esc, Ctrl and outside clicks: the docks never take the focus, so while arranging a low-level
@@ -56,7 +56,7 @@ pub enum Change {
     Align(String),
 }
 
-/// A fresh group name (index.ts `joinCard`: "g" + the time; any unused name does).
+/// A fresh group name ("g" + the time; any unused name does).
 fn new_group(s: &Settings) -> String {
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let mut n = ms;

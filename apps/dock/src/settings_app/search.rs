@@ -1,4 +1,4 @@
-//! The search in the sidebar (+page.svelte's INDEX, `entries`, `groups`, `pick`): every page's
+//! The search in the sidebar: every page's
 //! rows and group titles, matched in the language shown. Every typed word must be found (in any
 //! order, accents and case aside) in the label, the hint, the group or the page's name; ranked
 //! label-prefix, then label word-start, then in the label, then elsewhere; grouped by page.
@@ -368,8 +368,8 @@ const INDEX: &[(&str, &[E])] = &[
     ),
 ];
 
-/// Lower case without accents, so "medio" finds "Multimedia" and "tiempo" "Tiempo" (Search.svelte
-/// `fold`, for the languages Settings speaks).
+/// Lower case without accents, so "medio" finds "Multimedia" and "tiempo" "Tiempo" (for the
+/// languages Settings speaks).
 pub fn fold(s: &str) -> String {
     s.chars()
         .flat_map(char::to_lowercase)
@@ -539,7 +539,7 @@ impl Finder {
     }
 
     /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
-    /// fading after a moment (the CSS `.hit`). `group`: the one it's in, lit instead while folded
+    /// fading after a moment. `group`: the one it's in, lit instead while folded
     /// away (a feature's card that's off); `more`: the folded line it's under, opened.
     pub fn light(&self, label: String, group: String, more: String) {
         let weak = self.ui.clone();

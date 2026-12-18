@@ -1,12 +1,10 @@
 // The display widget's pages of the quick widget editor (popups/quick/display.rs fills
-// `DisplayData`), twins of Settings' apps/settings/src/lib/widgets/display/Settings.svelte (Widget
-// tab) and PopSettings.svelte (Panel tab): the same rows, texts (display/i18n.ts) and conditions.
-// Change them together.
+// `DisplayData`): its Widget and Panel tabs (sheet.slint).
 import { Kit, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSlider } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 export struct DisplayData {
-    // The card (Settings.svelte).
+    // The card (the Widget tab).
     show-value: bool,
     highlight: bool,
     click: int,
@@ -15,7 +13,7 @@ export struct DisplayData {
     wheel: bool,
     wheel-all: bool,
     wheel-step: float,
-    // The panel (PopSettings.svelte, `opts.hover`).
+    // The panel (the Panel tab, `opts.hover`).
     contrast: bool,
     input: bool,
     refresh: bool,
@@ -26,7 +24,7 @@ export struct DisplayData {
     power: bool,
 }
 
-// Settings.svelte: the card, then what the pointer does on it. The wheel's options show right under
+// The Widget tab: the card, then what the pointer does on it. The wheel's options show right under
 // its switch, only while it's on.
 export component DisplayWidget inherits VerticalLayout {
     in property <DisplayData> d;
@@ -106,7 +104,7 @@ export component DisplayWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: the panel's controls; the rarer ones under "More options".
+// The Panel tab: the panel's controls; the rarer ones under "More options".
 export component DisplayPanel inherits VerticalLayout {
     in property <DisplayData> d;
     spacing: 4px;

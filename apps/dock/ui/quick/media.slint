@@ -1,14 +1,13 @@
-// The media widget's pages of the quick widget editor (popups/quick/media.rs fills `MediaData`),
-// twins of Settings' apps/settings/src/lib/widgets/media/Settings.svelte (Widget tab) and
-// PopSettings.svelte (Panel tab), with their VizGroup.svelte: the same rows, texts (media/i18n.ts)
-// and conditions (index.ts `coverLike`, `vizPlace`). Change them together.
+// The media widget's pages of the quick widget editor (popups/quick/media.rs fills `MediaData`):
+// its Widget and Panel tabs (sheet.slint), with the conditions of widgets/media/opts.rs
+// (`cover_like`, `vplace`). Change them together.
 //
 // Enums are indexes into options.json's `values`, except the waves' style: its list shows "Wave"
 // first (`style-at` / `style-of` turn one into the other).
 import { Kit, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
-// One visualizer (index.ts `Viz` / `HoverViz`): the card's `viz` or the panel's `hover.viz`.
+// One visualizer (opts.rs `Viz`): the card's `viz` or the panel's `hover.viz`.
 export struct MediaViz {
     on: bool,
     place: int,
@@ -27,7 +26,7 @@ export struct MediaViz {
 }
 
 export struct MediaData {
-    // The card (Settings.svelte).
+    // The card (the Widget tab).
     format: int,
     progress: bool,
     idle: int,
@@ -48,7 +47,7 @@ export struct MediaData {
     click: int,
     // Its click opens the panel (the Panel tab's "On click"): no click action of its own.
     pop-click: bool,
-    // The panel (PopSettings.svelte, `opts.hover`).
+    // The panel (the Panel tab, `opts.hover`).
     layout: int,
     width: float,
     cover: bool,
@@ -116,7 +115,7 @@ component MediaSwitch inherits KitRow {
     }
 }
 
-// VizGroup.svelte: the waves' switch; while on, where (the card's or the panel's places), style
+// The waves' group: their switch; while on, where (the card's or the panel's places), style
 // and colour; under "More options" bands, sensitivity, smoothness, frame rate, size and opacity.
 // `prefix`: "viz." the card's, "hover.viz." the panel's.
 component MediaVizGroup inherits KitGroup {
@@ -286,8 +285,8 @@ component MediaVizGroup inherits KitGroup {
     }
 }
 
-// Settings.svelte: the card. A row that can't apply in the chosen style or with the waves where
-// they are is greyed out with why (index.ts `coverLike`, `vizPlace`).
+// The Widget tab: the card. A row that can't apply in the chosen style or with the waves where
+// they are is greyed out with why (opts.rs `cover_like`, `vplace`).
 export component MediaWidget inherits VerticalLayout {
     in property <MediaData> d;
     // Cover style; only the cover (no text lines); where the waves really go (-1: off).
@@ -464,7 +463,7 @@ export component MediaWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: the panel, top to bottom as it's drawn; its waves have their own options.
+// The Panel tab: the panel, top to bottom as it's drawn; its waves have their own options.
 export component MediaPanel inherits VerticalLayout {
     in property <MediaData> d;
     spacing: 4px;

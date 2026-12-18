@@ -1,7 +1,5 @@
-// The AI usage widget's pages of the quick widget editor (popups/quick/ai.rs fills `AiData`), twins
-// of Settings' apps/settings/src/lib/widgets/ai/Settings.svelte (Widget tab) and PopSettings.svelte
-// (Panel tab), with their Emphasis.svelte and the shared SecretField.svelte: the same rows, texts
-// (ai/i18n.ts) and conditions. Change them together.
+// The AI usage widget's pages of the quick widget editor (popups/quick/ai.rs fills `AiData`): its
+// Widget and Panel tabs (sheet.slint).
 //
 // Providers are indexes into `AiSources.items` (ai.rs `SOURCES`, same order); the other enums
 // indexes into options.json's `values`.
@@ -30,7 +28,7 @@ export struct AiProv {
     on: bool,
 }
 
-// What the widget and the panel each decide (index.ts `Look`). `emph`: one "Show for" row per
+// What the widget and the panel each decide (ai.rs `look`). `emph`: one "Show for" row per
 // provider when there are several (`on`: % left), else none (one "Show" row, `emphasis`).
 export struct AiLook {
     emphasis: int,
@@ -47,11 +45,11 @@ export struct AiLook {
 }
 
 export struct AiData {
-    // The widget (Settings.svelte).
+    // The widget (the Widget tab).
     rows: [AiRow],
     format: int,
     card: AiLook,
-    // The panel (PopSettings.svelte, `opts.hover`): every configured provider once.
+    // The panel (the Panel tab, `opts.hover`): every configured provider once.
     provs: [AiProv],
     pop: AiLook,
     bars: bool,
@@ -63,8 +61,8 @@ export struct AiData {
     width: float,
 }
 
-// The providers Settings offers (Settings.svelte `SOURCES`), grouped plans / API spend, each with
-// its mark (logos.ts) and what it reads.
+// The providers on offer (ai.rs `SOURCES`), grouped plans / API spend, each with its mark
+// (ai-marks.slint) and what it reads.
 global AiSources {
     property <string> plans: Kit.t("Plans and apps", "Planes y apps");
     property <string> api: Kit.t("API spend", "Gasto de API");
@@ -162,7 +160,7 @@ component AiSlider inherits KitRow {
     }
 }
 
-// Settings.svelte's provider line: the picker (with its logo), shown in the widget, its order and
+// A provider's line: the picker (with its logo), shown in the widget, its order and
 // removal; an API's Admin key under it.
 component AiProvider inherits VerticalLayout {
     in property <AiRow> r;
@@ -256,7 +254,7 @@ component AiProvider inherits VerticalLayout {
     }
 }
 
-// Emphasis.svelte: "% used / % left", one row, or one per provider when there are several (each
+// The emphasis: "% used / % left", one row, or one per provider when there are several (each
 // either way). `at`: 0 the widget's, 1 the panel's.
 component AiEmphasis inherits VerticalLayout {
     in property <AiLook> look;
@@ -340,7 +338,7 @@ component AiColors inherits KitGroup {
     }
 }
 
-// Settings.svelte: the providers (with their Admin keys), then the widget on the bar.
+// The Widget tab: the providers (with their Admin keys), then the widget on the bar.
 export component AiWidget inherits VerticalLayout {
     in property <AiData> d;
     spacing: 4px;
@@ -427,7 +425,7 @@ export component AiWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: which providers the panel shows (its own choice), its meters, reset,
+// The Panel tab: which providers the panel shows (its own choice), its meters, reset,
 // colours and layout.
 export component AiPanel inherits VerticalLayout {
     in property <AiData> d;

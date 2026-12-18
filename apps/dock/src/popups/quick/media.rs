@@ -1,8 +1,8 @@
 //! "Now playing" in the quick editor (ui/quick/media.slint): its options into `MediaData`, old
-//! saves brought up to date (media/index.ts `migrate`), and what is its own: the cover's automatic
+//! saves brought up to date (`migrate`), and what is its own: the cover's automatic
 //! corner radius (`coverRadius` null). The rest goes through the editor's generic setters, checked
 //! against its options.json (widgets/media/opts.rs). Which rows are greyed out, and why, is worked
-//! out in the page itself (index.ts `coverLike`, `vizPlace`).
+//! out in the page itself (ui/quick/media.slint).
 use super::Port;
 use super::kit::parse_hex;
 use crate::ui::{MediaData, MediaViz, QuickSheet};
@@ -23,7 +23,7 @@ pub(super) const PORT: Port = Port {
     pop_opts: true,
 };
 
-/// The radius "Automatic" turned off starts from (Settings.svelte).
+/// The radius "Automatic" turned off starts from.
 const RADIUS: f64 = 30.0;
 
 /// One visualizer: the card's `viz` or the panel's `hover.viz` (which has no `width`: 0).
@@ -109,7 +109,7 @@ fn act(opts: &mut Value, _o: &Opts, name: &str, i: i32, _v: i32, _text: &str, _s
     }
 }
 
-/// media/index.ts `migrate`: the "controls" format's buttons, the first "waves" format, the panel's
+/// Old saves: the "controls" format's buttons, the first "waves" format, the panel's
 /// waves when it shared the card's (`viz.popover`), the "none" place. A format that isn't one any
 /// more is written as the schema reads it (compact), so a second pass changes nothing.
 fn migrate(v: &mut Value) {
@@ -197,7 +197,7 @@ mod tests {
     fn the_none_place_is_the_switch() {
         let v = migrated(json!({"viz": {"place": "none"}}));
         assert_eq!((v["viz"]["on"].as_bool(), v["viz"]["place"].as_str()), (Some(false), Some("beside")));
-        // As in index.ts, the panel's copy was taken before: on, as the card's switch was.
+        // As the old Settings did, the panel's copy was taken before: on, as the card's switch was.
         assert_eq!(v["hover"]["viz"]["on"], json!(true));
     }
 

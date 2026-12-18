@@ -1,4 +1,4 @@
-// Templates (pages/Themes.svelte): every setting at once (lumbak-core's presets `THEMES`), one
+// Templates: every setting at once (lumbak-core's presets `THEMES`), one
 // section at a time (the Windows natives, one for each use, the gaming ones). The eye, held, puts
 // a template on the real bar and lets go of it on release; Apply keeps it, and keeps what it
 // replaced as "Before the last change" in General › Your setups, with an undo here. The gaming
@@ -47,7 +47,7 @@ export global Themes {
     callback other(string, color);
 }
 
-// The cards' names and lines (Themes.svelte's `app.themes.*`).
+// The cards' names and lines.
 global ThemeText {
     public pure function name(id: string) -> string {
         id == "win7" ? "Windows 7" : id == "win81" ? "Windows 8.1" : id == "win10" ? "Windows 10" : id == "win11" ? "Windows 11"
@@ -233,7 +233,7 @@ component Eye inherits Rectangle {
     }
 }
 
-// A template's card (`.theme`): its picture, its colours, its words, and at its bottom the eye
+// A template's card: its picture, its colours, its words, and at its bottom the eye
 // and Apply. While its eye is held: an accent ring.
 component Card inherits Rectangle {
     in property <ThemeCard> c;

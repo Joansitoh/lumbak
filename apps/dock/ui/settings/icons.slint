@@ -1,4 +1,4 @@
-// App icons (pages/Icons.svelte, AppLookEditor.svelte): each app's own name and icon on the bar
+// App icons: each app's own name and icon on the bar
 // (settings `appLooks`, drawn by core's shell/applook.rs as the dock draws them). The global look
 // every app without one of its own takes; the apps changed, as the bar shows them (a click edits
 // one, a right click opens its menu: edit, copy or paste its format, reset); then one more to
@@ -102,7 +102,7 @@ export global IconOpts {
     callback to-global();
 }
 
-// A changed app in the grid (Icons.svelte's `.tile`): its icon, its name, the app's under it;
+// A changed app in the grid: its icon, its name, the app's under it;
 // "Copy format" in its corner under the pointer. While painting: an accent rim inviting a click,
 // the source lit and labelled.
 component LookCell inherits Rectangle {
@@ -232,8 +232,7 @@ component IconList inherits VerticalLayout {
         }
     }
 
-    // Painting: what's given, how, and how to stop (Svelte kept it at the bottom of the view;
-    // here it heads the page, where the list starts).
+    // Painting: what's given, how, and how to stop (it heads the page, where the list starts).
     if IconOpts.painting: Rectangle {
         height: painter.preferred-height;
         border-radius: 12px;
@@ -465,7 +464,7 @@ component LookColor inherits ColorMode {
     }
 }
 
-// One app's name and icon on the bar, or the global look (AppLookEditor.svelte): the tile as the
+// One app's name and icon on the bar, or the global look: the tile as the
 // bar shows it (or a few of the bar's apps with the global look), the user's own name and image,
 // the size, then the effects. A look that changes nothing is removed (catalog.rs `put_look`).
 component IconEditor inherits VerticalLayout {

@@ -1,4 +1,4 @@
-// Updates (pages/UpdateCard.svelte and state.svelte.ts `upd` / `inst`): the last check and an
+// Updates: the last check and an
 // install under way, set by Rust (settings_app/general.rs), which also runs them.
 import { Kit, KitButton, KitVariant } from "../kit/kit.slint";
 
@@ -36,7 +36,7 @@ export global Updates {
     }
 }
 
-// "Update available" at the bottom of the sidebar (pages/UpdateCard.svelte): the version, a
+// "Update available" at the bottom of the sidebar: the version, a
 // "nightly" tag on a preview build, the button that downloads and installs it (and fills meanwhile).
 export component UpdateCard inherits Rectangle {
     visible: Updates.found != "";

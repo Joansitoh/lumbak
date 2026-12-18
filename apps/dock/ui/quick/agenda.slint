@@ -1,7 +1,5 @@
 // The meetings widget's pages of the quick widget editor (popups/quick/agenda.rs fills
-// `AgendaData`), twins of Settings' apps/settings/src/lib/widgets/agenda/Settings.svelte (Widget
-// tab) and PopSettings.svelte (Panel tab), with the shared SecretField.svelte: the same rows, texts
-// (agenda/i18n.ts) and conditions. Change them together.
+// `AgendaData`): its Widget and Panel tabs (sheet.slint).
 //
 // Enums are indexes into options.json's `values`. What Rust words itself: the check's result and a
 // sign-in that couldn't start (errors in the user's language).
@@ -9,7 +7,7 @@ import { Kit, KitGroup, KitRow, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegme
 import { Quick } from "shared.slint";
 
 export struct AgendaData {
-    // The calendars (index.ts `AGENDA_SOURCES`), on or off.
+    // The calendars (agenda.rs `SOURCES`), on or off.
     outlook: bool,
     ics: bool,
     graph: bool,
@@ -45,7 +43,7 @@ export struct AgendaData {
     text-size: float,
     progress: bool,
     click-join: bool,
-    // The panel (PopSettings.svelte, `opts.hover`).
+    // The panel (the Panel tab, `opts.hover`).
     tomorrow: bool,
     past: bool,
     location: bool,
@@ -114,7 +112,7 @@ component AgendaField inherits KitRow {
     }
 }
 
-// Settings.svelte: the calendars (each with its own setup), a check that reads them now, then what
+// The Widget tab: the calendars (each with its own setup), a check that reads them now, then what
 // the bar shows, its look and its click.
 export component AgendaWidget inherits VerticalLayout {
     in property <AgendaData> d;
@@ -379,7 +377,7 @@ export component AgendaWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: which days and details the panel lists.
+// The Panel tab: which days and details the panel lists.
 export component AgendaPanel inherits VerticalLayout {
     in property <AgendaData> d;
     spacing: 4px;

@@ -1,11 +1,11 @@
-// The kit's page structure, Settings' (lib/components/Group.svelte, Row.svelte, Note.svelte, the
-// editor's tabs in pages/WidgetEditor.svelte): groups of rows with a label and an optional hint,
+// The kit's page structure (Settings' pages, a widget editor's tabs): groups of rows with a label
+// and an optional hint,
 // the control beside them or, when it doesn't fit, under them; a "More options" disclosure; tabs;
 // a scrolling page with Settings' thin scrollbar; the keys of a window that uses the kit.
 import { Kit } from "theme.slint";
 import { KitPop, KitPopKind } from "overlay.slint";
 
-// A search result being shown (the search's pick, +page.svelte `pick`): the row or group titled
+// A search result being shown (the search's pick): the row or group titled
 // `label` on the page lights up for a moment (Rust clears `label`), and the page scrolls it into
 // view (`reveal`: its window position and height; KitScroll `follow` answers).
 export global KitFind {
@@ -33,10 +33,10 @@ export global KitFind {
     }
 }
 
-// Row.svelte: a label (and a hint under it) with its control on the right; past the width the
-// label needs (180 px, as Settings' flex-wrap) the control goes under them, left-aligned. Put the
+// A row: a label (and a hint under it) with its control on the right; past the width the
+// label needs (180 px) the control goes under them, left-aligned. Put the
 // control(s) inside. A rule on top separates it from the row above (KitGroup hides the first).
-// `wide`: the control always goes under them, the whole width (Settings' `flex: 1 1 260px`).
+// `wide`: the control always goes under them, the whole width.
 export component KitRow inherits Rectangle {
     in property <string> label;
     in property <string> hint;
@@ -47,7 +47,7 @@ export component KitRow inherits Rectangle {
     property <bool> under: root.wide || ctl.preferred-width + 200px > avail;
     property <length> cw: root.wide ? avail : min(ctl.preferred-width, avail);
     property <length> tw: under ? avail : avail - cw - 20px;
-    // Found by the search: lit, then fading (the CSS `lbk-hit`).
+    // Found by the search: lit, then fading.
     property <bool> hit: KitFind.label != "" && KitFind.label == root.label;
     property <float> lit: hit ? 1 : 0;
     animate lit { duration: Kit.ms(root.hit ? 0ms : 800ms); easing: ease-out; }
@@ -99,7 +99,7 @@ export component KitRow inherits Rectangle {
     if !root.enabled: TouchArea { }
 }
 
-// Group.svelte: an optional title, then a rounded box of rows. The box hides the rule on top of
+// A group: an optional title, then a rounded box of rows. The box hides the rule on top of
 // its first row (rows draw the rule above themselves).
 export component KitGroup inherits VerticalLayout {
     in property <string> title;
@@ -150,7 +150,7 @@ export component KitGroup inherits VerticalLayout {
     }
 }
 
-// Card.svelte's `.cards`: a grid of cards in a group (setups, templates, styles...), as many
+// A grid of cards in a group (setups, templates, styles...), as many
 // columns of at least `min` as fit the width, `gap` between them and 12 px around; each card
 // `tall`. Put the cards inside, each at `x: grid.cx(i); y: grid.cy(i); width: grid.cw;` (they can
 // animate x and y: a card moving to another place slides there). A rule on top, like a row's.
@@ -180,7 +180,7 @@ export component KitCards inherits Rectangle {
     @children
 }
 
-// Card.svelte: a picker card, in a KitCards (its `tall` is this card's height): a small wallpaper
+// A picker card, in a KitCards (its `tall` is this card's height): a small wallpaper
 // to draw on (put the drawing inside: it's the wallpaper's child, clipped to it), the name (with a
 // check on the one picked) and tags under it. Picked: an accent ring. It lifts a pixel under the
 // pointer.
@@ -298,7 +298,7 @@ export component KitCard inherits Rectangle {
     }
 }
 
-// A small title over part of a group (cards, a list: the pages' `.sub`), upper case, with a rule
+// A small title over part of a group (cards, a list), upper case, with a rule
 // over it.
 export component KitSub inherits Rectangle {
     in property <string> text;
@@ -329,7 +329,7 @@ export component KitSub inherits Rectangle {
 }
 
 // Rows shown only while `shown` (an option that means something in one mode): they unfold and
-// fold away (Svelte's `transition:slide`).
+// fold away.
 export component KitFold inherits Rectangle {
     in property <bool> shown;
     property <float> k: root.shown ? 1 : 0;
@@ -345,7 +345,7 @@ export component KitFold inherits Rectangle {
     }
 }
 
-// Group.svelte's `more`: a "More options" line at the bottom of a group that unfolds its rows
+// A "More options" line at the bottom of a group that unfolds its rows
 // (put them inside); the chevron turns over.
 export component KitMore inherits Rectangle {
     in property <string> label: Kit.es ? "Más opciones" : "More options";
@@ -407,9 +407,9 @@ export component KitMore inherits Rectangle {
 
 export enum KitNoteAt { top, bottom, free, under, lead }
 
-// Note.svelte: a short paragraph of help; at the `top` of a group (a rule under it), its `bottom`
+// A short paragraph of help; at the `top` of a group (a rule under it), its `bottom`
 // (a rule over it), `under` a grid of cards or a KitSub (no rule, close to it), the `lead` of a
-// group whose KitSub follows (no rule: the sub draws one; the pages' `.lead`), or `free` outside
+// group whose KitSub follows (no rule: the sub draws one), or `free` outside
 // any group. `warn`: amber, with ⚠ in front.
 export component KitNote inherits Rectangle {
     in property <string> text;
@@ -485,7 +485,7 @@ export component KitTabs inherits Rectangle {
     }
 }
 
-// A scrolling page with Settings' scrollbar: 10 px gutter always kept (scrollbar-gutter: stable),
+// A scrolling page with Settings' scrollbar: 10 px gutter always kept,
 // a 4 px thumb in it, lighter under the pointer; drag it, or press the gutter to jump there. Put a
 // layout of the content inside; `pad-*` pad it.
 export component KitScroll inherits Rectangle {

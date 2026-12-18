@@ -40,13 +40,13 @@ const POLL: Duration = Duration::from_secs(120);
 const FRESH: Duration = Duration::from_secs(5);
 /// A battery at this % or less is low: red, and what `onlyLow` waits for.
 const LOW: u8 = 20;
-/// The card's charging bolt: this × the glyph's size wide (peripherals.slint, View.svelte).
+/// The card's charging bolt: this × the glyph's size wide (peripherals.slint).
 const BOLT: f32 = 0.375;
 
 /// Windows' Bluetooth & devices settings (USB devices are listed there too).
 const SETTINGS: &str = "ms-settings:bluetooth";
 
-/// Panel layout, logical px (the Bluetooth panel's width; Pop.svelte's preview the same).
+/// Panel layout, logical px (the Bluetooth panel's width).
 const POP_W: f32 = 252.0;
 const ROW_H: f32 = 32.0;
 const GAP: f32 = 10.0;

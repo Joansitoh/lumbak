@@ -1,4 +1,4 @@
-// The AI usage widget (src/lib/widgets/ai/View.svelte): plan usage per provider as rings / bars /
+// The AI usage widget: plan usage per provider as rings / bars /
 // compact / minimal; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
 //   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal), providers, font px, ring px,
 //              then per provider (15 each): x, w, a shown %, a used %, b shown %, b used %,
@@ -41,7 +41,7 @@ component Logo inherits Rectangle {
     if k == 5: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: AiMarks.antigravity-fill; commands: AiMarks.antigravity; }
 }
 
-// Progress ring, tweened like Ring.svelte.
+// Progress ring that tweens to its value.
 component Ring inherits Rectangle {
     in property <length> size;
     in property <length> stroke;
@@ -72,7 +72,7 @@ component Ring inherits Rectangle {
     }
 }
 
-// Thin meter, tweened like Bar.svelte.
+// Thin meter that tweens to its value.
 component Bar inherits Rectangle {
     in property <float> value;
     in property <color> tint;

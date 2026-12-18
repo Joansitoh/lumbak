@@ -1,4 +1,4 @@
-//! The bar's designs (Settings' Bar page; apps/settings/src/lib/presets.ts `TEMPLATES`), each one
+//! The bar's designs ([`TEMPLATES`], Settings' Bar page), each one
 //! fixed set of settings. lumbak's own set the layout only (never the glass or the accent); the
 //! Windows natives (`native`) also the style, to look like that Windows. The design in use is
 //! whichever's `matches` keys equal the settings: nothing extra is stored, and tweaking the icon
@@ -33,7 +33,7 @@ fn merge(parts: &[&Value]) -> Map<String, Value> {
     m
 }
 
-/// Style `style`'s glass (glass.ts `STYLES`) with `over`'s knobs changed.
+/// Style `style`'s glass (`Glass::preset`) with `over`'s knobs changed.
 fn glass(style: &str, over: Value) -> Value {
     let mut g = serde_json::to_value(Glass::preset(style)).unwrap_or_default();
     if let (Some(g), Value::Object(o)) = (g.as_object_mut(), over) {
@@ -219,7 +219,7 @@ pub struct ThemeWidget {
     pub opts: Value,
 }
 
-/// A full template (presets.ts `THEMES`).
+/// A full template (one of [`THEMES`]).
 pub struct Theme {
     pub id: &'static str,
     /// A Windows version's setup; listed with the designs' natives.
@@ -453,7 +453,7 @@ mod tests {
     #[test]
     fn each_design_is_recognized_once_applied() {
         let fresh = parse(None);
-        // A fresh install is the Dock design (settings.ts' defaults are its layout).
+        // A fresh install is the Dock design (the default settings are its layout).
         assert_eq!(active(&fresh).map(|t| t.id), Some("dock"));
         for tp in TEMPLATES.iter() {
             let s = apply(&fresh, tp);

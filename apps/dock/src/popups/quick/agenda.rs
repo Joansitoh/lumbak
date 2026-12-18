@@ -1,8 +1,8 @@
 //! "Meetings" in the quick editor (ui/quick/agenda.slint): its options into `AgendaData`, old saves
-//! brought up to date (agenda/index.ts `migrate`), and what is its own (Settings.svelte): which
-//! calendars are on, the calendar link (a secret: Windows' Credential Manager, as Settings'
-//! SecretField), the Microsoft 365 sign-in (a code to enter at Microsoft's page; a thread waits for
-//! it and saves it, as Settings' `agenda_graph_start`), "Check" (the calendars read now, as the
+//! brought up to date (`migrate`), and what is its own: which
+//! calendars are on, the calendar link (a secret: Windows' Credential Manager), the
+//! Microsoft 365 sign-in (a code to enter at Microsoft's page; a thread waits for
+//! it and saves it), "Check" (the calendars read now, as the
 //! widget will) and the automatic sizes. The rest goes through the editor's generic setters,
 //! checked against its options.json (widgets/agenda.rs).
 use super::Port;
@@ -27,15 +27,15 @@ pub(super) const PORT: Port = Port {
     pop_opts: true,
 };
 
-/// Where meetings come from (index.ts `AGENDA_SOURCES`).
+/// Where meetings come from.
 const SOURCES: [&str; 3] = ["outlook", "ics", "graph"];
 /// The secrets: the calendar link(s), the Microsoft 365 sign-in.
 const ICS: &str = "agenda_ics";
 const GRAPH: &str = "agenda_graph";
-/// How long a sign-in is waited for, and how often it's looked for meanwhile (Settings.svelte).
+/// How long a sign-in is waited for, and how often it's looked for meanwhile.
 const SIGN_IN_FOR: Duration = Duration::from_secs(15 * 60);
 const POLL: Duration = Duration::from_secs(2);
-/// An own size starts here when "Automatic" is turned off (Settings.svelte).
+/// An own size starts here when "Automatic" is turned off.
 const ICON_SIZE: i32 = 30;
 const TEXT_SIZE: i32 = 13;
 
@@ -43,7 +43,7 @@ fn tr(es: bool, en: &'static str, sp: &'static str) -> &'static str {
     if es { sp } else { en }
 }
 
-/// A core error code (`ics_http:404`…) in words (i18n.ts `errorText`).
+/// A core error code (`ics_http:404`…) in words.
 fn err_text(code: &str, es: bool) -> String {
     let (key, n) = code.split_once(':').unwrap_or((code, ""));
     let s = match key {
@@ -69,7 +69,7 @@ fn err_text(code: &str, es: bool) -> String {
     s.replace("{n}", n)
 }
 
-/// A calendar's short name in the check's result (Settings.svelte `NAMES`).
+/// A calendar's short name in the check's result.
 fn name(src: &str) -> &str {
     match src {
         "outlook" => "Outlook",
@@ -236,7 +236,7 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
             st.found = None;
             let sources: Vec<String> = o.strings("sources").into_iter().map(str::to_owned).collect();
             let (client, tenant, inbox) = (o.str("graphClient").to_owned(), o.str("graphTenant").to_owned(), st.tests.clone());
-            // Today and tomorrow, as the dock asks (Settings' `agenda_test`).
+            // Today and tomorrow, as the dock asks.
             std::thread::spawn(move || {
                 let now = cal::now();
                 let today = cal::Tz::local().map_or(now - now.rem_euclid(86_400), |z| z.day_start(now));
@@ -294,7 +294,7 @@ fn tick(st: &mut dyn Any, now: Instant) -> (bool, Option<Instant>) {
     (refill, st.poll)
 }
 
-/// agenda/index.ts `migrate`: an older separate "Highlight" switch (`alert`) off meant never (`soon`
+/// Old saves: an older separate "Highlight" switch (`alert`) off meant never (`soon`
 /// 0 now); `sources` keeps the known calendars, once each.
 fn migrate(v: &mut Value) {
     if !v.is_object() {

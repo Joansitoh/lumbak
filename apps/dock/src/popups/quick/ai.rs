@@ -1,8 +1,8 @@
 //! "AI usage" in the quick editor (ui/quick/ai.slint): its options into `AiData`, old saves brought
-//! up to date (ai/index.ts `migrate`), and what is its own (Settings.svelte, PopSettings.svelte,
-//! Emphasis.svelte): the providers list (pick, order, add, remove), which ones the widget and the
+//! up to date (`migrate`), and what is its own (in the Widget and Panel tabs): the providers
+//! list (pick, order, add, remove), which ones the widget and the
 //! panel each show, "% used / % left" per provider, and an API's Admin key, which goes to Windows'
-//! Credential Manager (lumbak_core `secrets`, as Settings' SecretField) and never into the options.
+//! Credential Manager (lumbak_core `secrets`) and never into the options.
 //! The rest goes through the editor's generic setters, checked against its options.json
 //! (widgets/ai.rs).
 use super::{Port, sync};
@@ -27,7 +27,7 @@ pub(super) const PORT: Port = Port {
     pop_opts: true,
 };
 
-/// The providers Settings offers, in its order (Settings.svelte `SOURCES`, ai.slint `AiSources`).
+/// The providers Settings offers, in its order (ai.slint `AiSources`).
 const SOURCES: [&str; 7] = ["claude_cli", "claude_local", "codex_local", "cursor", "antigravity", "anthropic_admin", "openai_admin"];
 /// The ones that read an API's spend with an Admin key (the secret is named after the provider).
 const ADMIN: [&str; 2] = ["anthropic_admin", "openai_admin"];
@@ -69,12 +69,12 @@ fn unique<'a>(v: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     out
 }
 
-/// This provider shows what is left (index.ts `isLeft`).
+/// This provider shows what is left.
 fn is_left(l: &Opts, src: &str) -> bool {
     (l.str("emphasis") == "remaining") != l.strings("flip").contains(&src)
 }
 
-/// Whose "% used / % left" a look decides (Emphasis.svelte's `sources`): the configured providers
+/// Whose "% used / % left" a look decides: the configured providers
 /// it shows, once each.
 fn emph_of<'a>(sources: &[&'a str], hide: &[&str]) -> Vec<&'a str> {
     unique(sources.iter().copied().filter(|s| !hide.contains(s)))
@@ -97,7 +97,7 @@ fn look(l: &Opts, emph: ModelRc<AiProv>) -> AiLook {
     }
 }
 
-/// Emphasis.svelte's rows: one per provider when there are several, else none (one "Show" row).
+/// The "% used / % left" rows: one per provider when there are several, else none (one "Show" row).
 fn emph_rows(l: &Opts, all: &[&str]) -> Vec<AiProv> {
     if all.len() < 2 {
         return Vec::new();
@@ -144,8 +144,8 @@ fn owned(l: &Opts, k: &str) -> Vec<String> {
     l.strings(k).into_iter().map(str::to_owned).collect()
 }
 
-/// Shows `src` used or left; when every provider agrees, `emphasis` says it and `flip` empties
-/// (index.ts `setLeft`). Writes `<prefix>emphasis` and `<prefix>flip`.
+/// Shows `src` used or left; when every provider agrees, `emphasis` says it and `flip` empties.
+/// Writes `<prefix>emphasis` and `<prefix>flip`.
 fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, left: bool) {
     let want: Vec<bool> = all.iter().map(|s| if *s == src { left } else { is_left(l, s) }).collect();
     let mut remaining = l.str("emphasis") == "remaining";
@@ -161,7 +161,7 @@ fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, l
 
 /// `Quick.act` (ai.slint):
 /// - "src": provider `i` becomes `SOURCES[v]`; "move": provider `i` goes `v` (-1 up, 1 down);
-///   "remove": provider `i` goes; "add": the first provider not there yet (Settings.svelte `add`);
+///   "remove": provider `i` goes; "add": the first provider not there yet;
 /// - "shown": `text` shown (`i` 1) or not in the widget (`v` 0, `hide`) or the panel (`v` 1,
 ///   `hover.hide`);
 /// - "emphasis": one "Show" for all (`i`: 0 used, 1 left) of the widget (`v` 0) or the panel (1);
@@ -246,7 +246,7 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
     Some(true)
 }
 
-/// ai/index.ts `migrate`: v1's switches (`claude`, `codex`, `text`) become `sources`, the panel's
+/// Old saves: v1's switches (`claude`, `codex`, `text`) become `sources`, the panel's
 /// old keys (`popBars`, `popReset`, `popMeters`) its own, and it gets its own `emphasis` (it
 /// followed the widget's); the widget's old "main" meters are "all" (it draws up to 3).
 fn migrate(v: &mut Value) {
@@ -316,7 +316,7 @@ mod tests {
         let v = migrated(json!({"claude": true, "codex": 0, "text": false, "pop": false}));
         assert_eq!(v["sources"], json!(["claude_cli"]));
         assert_eq!(v["showNames"], json!(false));
-        // As index.ts: v1's object is replaced whole.
+        // As the old Settings did: v1's object is replaced whole.
         assert!(v.get("pop").is_none() && v.get("claude").is_none());
         assert_eq!(migrated(json!({"codex": true}))["showNames"], json!(true));
     }

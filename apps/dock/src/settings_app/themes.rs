@@ -1,4 +1,4 @@
-//! The Templates page's own (ui/settings/themes.slint; pages/Themes.svelte): the full templates
+//! The Templates page's own (ui/settings/themes.slint): the full templates
 //! (lumbak-core's presets `THEMES`), each card drawn from the settings it would give over the ones
 //! now (before any peek); the eye, held, puts one on the bar and lets go of it on release (or when
 //! the window loses the focus); Apply keeps it, saves what it replaced as "Before the last change"

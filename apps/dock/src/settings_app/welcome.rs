@@ -1,4 +1,4 @@
-//! The welcome (ui/settings/welcome.slint; pages/Welcome.svelte): a sheet over the window, opened
+//! The welcome (ui/settings/welcome.slint): a sheet over the window, opened
 //! on a fresh install (the dock opens Settings on "welcome": intro.rs) and by General's "See
 //! again". Shown once counts (`onboarded`). Its steps reuse the pages' own parts: the designs
 //! (DockOpts), the templates (Themes), Optimizer's figures (Debloat, read every 3 s while it's

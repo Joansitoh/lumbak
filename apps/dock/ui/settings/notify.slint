@@ -1,4 +1,4 @@
-// Notifications (pages/Notify.svelte): what a click on the clock or the bell opens (Windows'
+// Notifications: what a click on the clock or the bell opens (Windows'
 // panel, or lumbak's in its own look or Windows 7's, 8.1's or 10's) and who shows a notification
 // as it arrives (Windows' banners or lumbak's), as cards like the Start menu's; the test
 // notification and the sound. Rust: settings_app/notify.rs.
@@ -69,7 +69,7 @@ component MiniCal inherits Rectangle {
     }
 }
 
-// A panel's preview on a card's wallpaper (`.np`): at the bottom right (or left), the
+// A panel's preview on a card's wallpaper: at the bottom right (or left), the
 // notifications and the month; Windows 10's Action Center against the edge, the whole height;
 // Windows 7's and 8.1's calendar over the clock.
 component PanelArt inherits Rectangle {
@@ -190,7 +190,7 @@ component PanelArt inherits Rectangle {
     }
 }
 
-// A banner's preview (`.nb`): one in a corner of the wallpaper (lumbak's in the chosen one);
+// A banner's preview: one in a corner of the wallpaper (lumbak's in the chosen one);
 // Windows 7's balloon with its tail down to the tray; Windows 8.1's flat toast in the accent, at
 // the top right.
 component BannerArt inherits Rectangle {

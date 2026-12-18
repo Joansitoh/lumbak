@@ -1,7 +1,5 @@
 // The peripheral battery's pages of the quick widget editor (popups/quick/peripherals.rs fills
-// `PeripheralsData`), twins of Settings' apps/settings/src/lib/widgets/peripherals/Settings.svelte
-// (Widget tab) and PopSettings.svelte (Panel tab): the same rows, texts (peripherals/i18n.ts) and
-// conditions. Change them together.
+// `PeripheralsData`): its Widget and Panel tabs (sheet.slint).
 import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
@@ -39,7 +37,7 @@ export component PeripheralsWidget inherits VerticalLayout {
             }
         }
         // With nothing to read the widget isn't on the bar at all: it says why before it looks
-        // broken (Settings.svelte's `.lead`).
+        // broken.
         HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;

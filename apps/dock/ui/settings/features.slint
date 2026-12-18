@@ -1,4 +1,4 @@
-// Features (pages/Features.svelte, Charms.svelte): lumbak's own extras that don't belong to one
+// Features: lumbak's own extras that don't belong to one
 // spot of the bar. A card each, most used first: a looping sketch of what it does (invented
 // content only), its name, one sentence and its switch; its options unfold below while it's on.
 // A card made of several switches is on while any of them is, and its own switch turns them all
@@ -6,7 +6,7 @@
 import { Kit, KitFind, KitRow, KitFold, KitNote, KitNoteAt, KitSwitch } from "../kit/kit.slint";
 import { Cfg, CfgSwitch } from "cfg.slint";
 
-// The sketches' clock: one 4 s loop, and the pieces of CSS's keyframes it's drawn with.
+// The sketches' clock: one 4 s loop, and the keyframe pieces it's drawn with.
 global Loop {
     // Where in the loop (0..1). Animations off: still, on the moment that tells the most.
     out property <float> t: Kit.still ? -1 : mod(animation-tick() / 4000ms, 1);
@@ -26,7 +26,7 @@ global Loop {
     }
 }
 
-// A bit of wallpaper, the bar at its foot (`.demo`, `.tb`): `apps` squares in the accent.
+// A bit of wallpaper, the bar at its foot: `apps` squares in the accent.
 component Sketch inherits Rectangle {
     in property <int> apps: 4;
     width: 112px;

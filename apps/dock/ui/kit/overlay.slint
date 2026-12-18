@@ -1,5 +1,5 @@
 // The kit's floating layer: a select's list and the colour picker's popover float over everything,
-// as Settings' (lib/components/Select.svelte, ColorPicker.svelte): opening one never moves or
+// so that opening one never moves or
 // resizes anything, its opener stays under the pointer, a press anywhere else closes it (click,
 // click opens and closes it without moving the mouse). One floats at a time per window.
 //
@@ -12,7 +12,7 @@ import { Kit } from "theme.slint";
 
 export enum KitPopKind { none, list, color }
 
-// A select's item with more than a label (Select.svelte's options): a dim second line, a header
+// A select's item with more than a label: a dim second line, a header
 // above the first item of each group, a 24×24 mark before it (SVG path `commands`, its `tint`).
 export struct KitItem {
     label: string,
@@ -279,7 +279,7 @@ component RichRow inherits VerticalLayout {
             y: (parent.height - self.preferred-height) / 2;
             width: parent.width - 20px - parent.lead - 24px;
             height: self.preferred-height;
-            // Settings' line-height: 1.25.
+            // A line height of 1.25.
             label := Text {
                 height: 16px;
                 vertical-alignment: center;

@@ -1,4 +1,4 @@
-//! Tray's own (ui/settings/tray.slint; pages/Tray.svelte, TrayIconEditor.svelte): every icon's
+//! Tray's own (ui/settings/tray.slint): every icon's
 //! entry completed for the page to read by key (`complete`), an icon's editor opening (the
 //! keyboard's reads this PC's layouts, on a thread), an icon taken out onto the bar or put back in
 //! the tray, the keyboard indicator's own texts, and the dock's "Customize this icon…" (`focus`).

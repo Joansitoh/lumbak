@@ -1,7 +1,5 @@
-// The weather's pages of the quick widget editor (popups/quick/weather.rs fills `WeatherData`),
-// twins of Settings' apps/settings/src/lib/widgets/weather/Settings.svelte (Widget tab) and
-// PopSettings.svelte (Panel tab): the same rows, texts (weather/i18n.ts) and conditions. Change
-// them together.
+// The weather's pages of the quick widget editor (popups/quick/weather.rs fills `WeatherData`):
+// its Widget and Panel tabs (sheet.slint).
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). Every change
 // goes to Rust through `Quick` (editor.slint); the city search is the weather's own
@@ -20,7 +18,7 @@ export struct WeatherData {
     // listed (`places` may be empty: "No results").
     place: string,
     found: bool,
-    // The card (Settings.svelte).
+    // The card (the Widget tab).
     units: int,
     decimals: int,
     icon: bool,
@@ -30,7 +28,7 @@ export struct WeatherData {
     text: bool,
     hi-lo: bool,
     city: bool,
-    // The panel (PopSettings.svelte, `opts.hover`).
+    // The panel (the Panel tab, `opts.hover`).
     pop-city: bool,
     pop-units: int,
     pop-icon-style: int,
@@ -46,7 +44,7 @@ export struct WeatherData {
     hour-icons: bool,
 }
 
-// One of the search's results (Settings.svelte's result buttons): the name in bold, then where.
+// One of the search's results: the name in bold, then where.
 component WeatherResult inherits Rectangle {
     in property <string> name;
     in property <string> region;
@@ -82,7 +80,7 @@ component WeatherResult inherits Rectangle {
     }
 }
 
-// Settings.svelte: where it is, what the card shows, its units.
+// The Widget tab: where it is, what the card shows, its units.
 export component WeatherWidget inherits VerticalLayout {
     in property <WeatherData> d;
     in property <[WeatherPlace]> places;
@@ -221,7 +219,7 @@ export component WeatherWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: what applies to all of the panel, then its blocks top to bottom. A block's
+// The Panel tab: what applies to all of the panel, then its blocks top to bottom. A block's
 // own options show only while it's on.
 export component WeatherPanel inherits VerticalLayout {
     in property <WeatherData> d;

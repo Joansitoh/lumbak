@@ -1,4 +1,4 @@
-//! The Bar page's own (ui/settings/dock.slint; pages/Dock.svelte, Templates.svelte): the designs
+//! The Bar page's own (ui/settings/dock.slint): the designs
 //! (lumbak-core's presets), each card drawn from the settings it would give, the one in use
 //! picked, and an undo for the last one applied; "Show desktop" as Windows' strip at the bar's end
 //! or the widget, one or the other. The rest of the page is bound to the settings by key (Cfg).

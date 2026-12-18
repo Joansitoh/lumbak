@@ -1,4 +1,4 @@
-// Optimizer (pages/Debloat.svelte, Savings.svelte, debloatUse.svelte.ts): each switch on = lumbak
+// Optimizer: each switch on = lumbak
 // optimizes that part of Windows while it runs (lumbak-core's shell/debloat.rs): in efficiency
 // mode, out of RAM, still there if opened; all back on quitting. On top, what that frees now, as
 // two bars (Task Manager's own figures); beside each switch, what its part does now. The figures
@@ -64,13 +64,13 @@ component Track inherits Rectangle {
     }
 }
 
-// Savings.svelte: the big figure (counting to each new value), what it is, and the two bars.
+// The savings: the big figure (counting to each new value), what it is, and the two bars.
 component Savings inherits Rectangle {
     property <float> freed: Debloat.total(0);
     property <float> before: Debloat.total(1);
     property <float> now: Debloat.total(2);
     property <float> could: Debloat.total(3);
-    // The figures shown, sliding to the new ones (Num.svelte).
+    // The figures shown, sliding to the new ones.
     property <float> big: root.before > 0 ? root.freed : root.could;
     property <float> big-shown: root.big;
     animate big-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }

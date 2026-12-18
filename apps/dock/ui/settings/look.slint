@@ -1,4 +1,4 @@
-// Appearance (pages/Appearance.svelte): the bar's style (a glass preset, picked from cards) and the
+// Appearance: the bar's style (a glass preset, picked from cards) and the
 // accent; "Adjust this style" tunes the glass knob by knob (touching one makes the style Custom);
 // and how opaque menus and panels are (not the bar's glass: it keeps the style). Rust:
 // settings_app/look.rs (a style copies its glass).
@@ -6,7 +6,7 @@ import { Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitMore, 
 import { Cfg, CfgSlider } from "cfg.slint";
 
 export global LookOpts {
-    // Style `name` with its glass (glass.ts `STYLES`).
+    // Style `name` with its glass (lumbak-core's `Glass::preset`).
     callback style(string);
 }
 
@@ -33,7 +33,7 @@ component Knob inherits KitSlider {
     }
 }
 
-// A style's card picture (`.mini`): a pill of its glass, as a gradient hinting at it.
+// A style's card picture: a pill of its glass, as a gradient hinting at it.
 component StyleArt inherits Rectangle {
     in property <string> style;
     Rectangle {

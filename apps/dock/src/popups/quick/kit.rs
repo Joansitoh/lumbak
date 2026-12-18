@@ -16,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HHOOK, MSLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 
-/// KitOrder's rows (MetricList.svelte): the items of `list` in its order, then the others of
+/// KitOrder's rows: the items of `list` in its order, then the others of
 /// `all`; `why` an item can't be on here ("" it can).
 pub fn order_rows(list: &[&str], all: &[&str], label: &dyn Fn(&str) -> String, why: &dyn Fn(&str) -> String) -> Vec<KitOrderRow> {
     let last = list.len().checked_sub(1);
@@ -70,7 +70,7 @@ where
     p.on_eyedropper(eyedropper);
 }
 
-/// The text on the accent, as Settings picks it (pages/state.svelte.ts `onAccent`): near-black on
+/// The text on the accent, as Settings picks it: near-black on
 /// a light accent, white on a dark one.
 fn on_accent(c: Color) -> Color {
     let luma = (0.299 * c.red() as f32 + 0.587 * c.green() as f32 + 0.114 * c.blue() as f32) / 255.0;
@@ -78,7 +78,7 @@ fn on_accent(c: Color) -> Color {
 }
 
 /// "#rrggbb" or "rrggbb" (any case, spaces around ignored): the colour. Anything else: None
-/// (ColorPicker.svelte takes only six hex digits too).
+/// (six hex digits only).
 pub fn parse_hex(t: &str) -> Option<Color> {
     let t = t.trim();
     let h = t.strip_prefix('#').unwrap_or(t);

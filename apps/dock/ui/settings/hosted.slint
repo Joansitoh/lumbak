@@ -1,7 +1,7 @@
 // The options of the widget types that are Windows' tray icons (widgets/mod.rs `HOSTED`: sound,
 // network, battery, bluetooth, keyboard, notifications), in the tray and taken out onto the bar
-// alike: each type's look (src/lib/widgets/<type>/Settings.svelte) and its panel
-// (PopSettings.svelte), bound by key under `at` (the icon's `traySystem.<icon>.opts`; the Tray
+// alike: each type's look (a widget editor's Widget tab, ui/quick/sheet.slint) and its panel
+// (its Panel tab), bound by key under `at` (the icon's `traySystem.<icon>.opts`; the Tray
 // page's editor shows them). The dock reads them with the type's options.json
 // (widgets/<type>.rs), so every row here is one of its keys.
 import { Kit, KitGroup, KitRow, KitFold, KitNote, KitNoteAt, KitTextField } from "../kit/kit.slint";
@@ -44,7 +44,7 @@ component Flag inherits KitRow {
 }
 
 // "Rows per column": after this many rows a panel's list goes on in a new column beside it
-// (PopRows.svelte; widgets/cols.rs `Grid`). Right under that list's switch, while it's on.
+// (widgets/cols.rs `Grid`). Right under that list's switch, while it's on.
 component PopRows inherits KitRow {
     in property <string> key;
     in property <float> minimum;

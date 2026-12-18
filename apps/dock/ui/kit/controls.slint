@@ -1,10 +1,10 @@
-// The kit's controls, each the twin of a Settings component (lib/components/<Name>.svelte): same
-// sizes, colours and motion. They only show what they're given and report what the user does
+// The kit's controls, the same sizes, colours and motion in Settings and the quick editor. They
+// only show what they're given and report what the user does
 // (`toggled`, `picked`, `moved`...): the host writes it and gives the new value back.
 import { Kit } from "theme.slint";
 import { KitPop, KitPopKind, KitItem } from "overlay.slint";
 
-// Switch.svelte: 40 x 24, a white knob that overshoots a little as it slides and stretches toward
+// A switch: 40 x 24, a white knob that overshoots a little as it slides and stretches toward
 // where it's going while pressed.
 export component KitSwitch inherits Rectangle {
     in property <bool> checked;
@@ -46,7 +46,7 @@ export component KitSwitch inherits Rectangle {
 
 export enum KitVariant { normal, accent, ghost, danger }
 
-// Button.svelte: a soft fill with a hairline border; `accent` filled with the accent, `ghost` bare
+// A button: a soft fill with a hairline border; `accent` filled with the accent, `ghost` bare
 // until pointed at, `danger` turns red under the pointer. It sinks a little while pressed.
 // `progress`: a job under way fills it from the left (0..1) or, its length unknown (> 1), a sheen
 // sweeps it; it takes no clicks meanwhile, without the disabled look. Below 0: none.
@@ -107,7 +107,7 @@ export component KitButton inherits Rectangle {
     }
 }
 
-// Segmented.svelte: equal cells (the longest label's width), a pill that slides to the picked one
+// A segmented control: equal cells (the longest label's width), a pill that slides to the picked one
 // with a little spring. Narrower than it wants, its labels elide.
 export component KitSegmented inherits Rectangle {
     in property <[string]> options;
@@ -194,7 +194,7 @@ component Ring inherits Rectangle {
     animate border-color { duration: Kit.ms(150ms); easing: ease-out; }
 }
 
-// Select.svelte's button: the picked label and a chevron that turns over while its list is open.
+// A select's button: the picked label and a chevron that turns over while its list is open.
 // The list floats in the window's KitOverlay. Labels are given in order; `current` is an index
 // (-1 or past the end: none shows). With `items` instead, each has its mark (also on the button),
 // hint and group (KitItem).
@@ -283,7 +283,7 @@ export component KitSelect inherits Rectangle {
     }
 }
 
-// Slider.svelte: a 168 px track filled with the accent up to a white thumb that grows under the
+// A slider: a 168 px track filled with the accent up to a white thumb that grows under the
 // pointer and while dragged, and the value beside it (`value * factor`, rounded to `resolution`,
 // then `unit`). `moved` while dragging (on the step), `released` at the end.
 export component KitSlider inherits Rectangle {
@@ -378,7 +378,7 @@ export component KitSlider inherits Rectangle {
     }
 }
 
-// TextField.svelte: 220 px, sunken, the accent border and ring while typing in it. `value` is what
+// A text field: 220 px, sunken, the accent border and ring while typing in it. `value` is what
 // the host has (it shows unless the field is being typed in); `edited` with each change.
 export component KitTextField inherits Rectangle {
     in property <string> value;
@@ -387,7 +387,7 @@ export component KitTextField inherits Rectangle {
     in property <bool> clearable;
     // A password field (`type="password"`): dots for what's typed.
     in property <bool> password;
-    // An icon before the text (a search's magnifier: Icon.svelte's paths, 24 x 24).
+    // An icon before the text (a search's magnifier: KitIcon's paths, 24 x 24).
     in property <string> icon;
     callback edited(string);
     callback accepted(string);
@@ -498,7 +498,7 @@ export component KitTextField inherits Rectangle {
     }
 }
 
-// ColorPicker.svelte's swatch: the colour, a soft ring under the pointer, the accent's while its
+// A colour picker's swatch: the colour, a soft ring under the pointer, the accent's while its
 // picker is open. The picker floats in the window's KitOverlay; `edited` with each change there.
 export component KitSwatch inherits Rectangle {
     in property <color> value;
@@ -622,7 +622,7 @@ export component KitDots inherits HorizontalLayout {
     }
 }
 
-// An icon button as MoveButtons.svelte's arrows (and a list's "Remove" beside them): 28 px, a 24×24
+// An icon button as KitMoveButtons' arrows (and a list's "Remove" beside them): 28 px, a 24×24
 // stroked path in the text's colour, a soft fill under the pointer; faded and inert when disabled.
 export component KitIconButton inherits Rectangle {
     in property <string> commands;
@@ -656,7 +656,7 @@ export component KitIconButton inherits Rectangle {
     }
 }
 
-// MoveButtons.svelte: up / down arrows that reorder an item in a list (its first can't go up, its
+// Up / down arrows that reorder an item in a list (its first can't go up, its
 // last can't go down).
 export component KitMoveButtons inherits HorizontalLayout {
     in property <bool> first;
@@ -681,7 +681,7 @@ export component KitMoveButtons inherits HorizontalLayout {
     }
 }
 
-// Settings' small text button (`button.text`: "+ Add provider", a key's "Save"): 28 px, a soft
+// Settings' small text button ("+ Add provider", a key's "Save"): 28 px, a soft
 // fill with a hairline border, the accent's text; faded and inert when disabled.
 export component KitTextButton inherits Rectangle {
     in property <string> text;
@@ -716,7 +716,7 @@ export component KitTextButton inherits Rectangle {
     }
 }
 
-// SecretField.svelte: a secret the host keeps where it can't be read back (Windows' Credential
+// A secret the host keeps where it can't be read back (Windows' Credential
 // Manager): write-only. Saved: says so, and `remove`; else a password field and `save` (Enter
 // too) with what's typed. Goes in a `wide` KitRow (the row gives the label and the hint).
 export component KitSecretField inherits HorizontalLayout {
@@ -767,7 +767,7 @@ export component KitSecretField inherits HorizontalLayout {
     }
 }
 
-// Icon.svelte: a 24 x 24 stroked icon (SVG path commands) at `size`, in `color`, round ends.
+// A 24 x 24 stroked icon (SVG path commands) at `size`, in `color`, round ends.
 export component KitIcon inherits Path {
     in property <length> size: 16px;
     in property <color> color: Kit.text2;
@@ -781,7 +781,7 @@ export component KitIcon inherits Path {
     stroke-line-join: round;
 }
 
-// A view's way back to its page (a widget's or a tray icon's editor: Button.svelte's ghost with
+// A view's way back to its page (a widget's or a tray icon's editor: a ghost KitButton with
 // the chevron pointing back), as the ghost button looks.
 export component KitBack inherits Rectangle {
     in property <string> text: Kit.t("Back", "Volver");

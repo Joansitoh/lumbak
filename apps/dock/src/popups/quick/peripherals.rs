@@ -24,7 +24,7 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
     ui.set_peripherals(PeripheralsData { show_value: o.flag("showValue"), only_low: o.flag("onlyLow"), devices: h.flag("devices"), link: h.flag("link") });
 }
 
-/// Both parts off: no panel (peripherals/index.ts `popEmpty`).
+/// Both parts off: no panel.
 fn pop_empty(o: &Opts) -> bool {
     let h = o.obj("hover");
     !h.flag("devices") && !h.flag("link")

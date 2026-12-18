@@ -217,7 +217,7 @@ export component TrayPanel inherits Window {
     in property <bool> win8;
     in property <color> tint: #3b5f8ff2;
     in property <string> link: "Customize...";
-    // Opening / closing, as the Tauri panel's `transition:scale` (0.92 -> 1, fade, 140 ms,
+    // Opening / closing: a scale (0.92 -> 1) with a fade (140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
     // card grows from its bottom-right corner while it fades in. Windows 7's only fades.
     in property <bool> open;

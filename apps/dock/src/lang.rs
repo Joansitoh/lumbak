@@ -22,7 +22,7 @@ pub fn is_es(lang: &str) -> bool {
     }
 }
 
-/// `util.ts locale()`: Windows' locale when it is in the UI language, else that language's default
+/// Windows' locale when it is in the UI language, else that language's default
 /// (dates and numbers in the UI language, with the user's regional variant when it matches).
 pub fn locale(es: bool) -> &'static str {
     let sys = locale_name();

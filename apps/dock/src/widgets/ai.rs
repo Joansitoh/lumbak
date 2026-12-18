@@ -6,7 +6,7 @@
 //!
 //! Options: the card ones are top-level in `opts`, the popover ones live in `opts.hover` (nothing
 //! is shared between the two). `parse` also reads the pre-split keys (`popBars`, `popReset`,
-//! `popMeters`, and the card's `emphasis` for the popover), like `migrate` in index.ts.
+//! `popMeters`, and the card's `emphasis` for the popover), like popups/quick/ai.rs `migrate`.
 use super::schema::{Opts as Got, Schema};
 use super::util::{now_ms, utc_offset_min};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
@@ -151,7 +151,7 @@ fn look(o: &Got) -> Look {
     }
 }
 
-/// `migrate` in index.ts: the saved options over options.json's defaults.
+/// The saved options over options.json's defaults.
 fn parse(opts: &Value) -> Opts {
     let o = OPTS.read(opts);
     // The card shows up to 3 meters ("all", the default); the old "main" (first two) means "all" now.
@@ -257,7 +257,7 @@ impl Widget for Ai {
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        // Nothing runs while every dock is hidden (the Svelte poll stops with `document.hidden`).
+        // Nothing runs while every dock is hidden.
         let timed = if self.seen { [self.next_fetch, self.tick] } else { [None, None] };
         [self.inbox.due(), timed[0], timed[1]].into_iter().flatten().min()
     }
@@ -771,7 +771,7 @@ fn pct_text(v: f64) -> String {
     format!("{}%", v.round() as i64)
 }
 
-/// `util.ts untilText`: "2 d 3 h", "2 h 05 min", "7 min".
+/// The time left: "2 d 3 h", "2 h 05 min", "7 min".
 fn until_text(at: f64, now: f64) -> String {
     let m = ((at - now) / 60000.0).round().max(0.0) as i64;
     match m {

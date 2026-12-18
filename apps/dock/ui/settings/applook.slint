@@ -1,4 +1,4 @@
-// What App icons and Folders share (pages/Icons.svelte, AppLookEditor.svelte, FolderEditor.svelte):
+// What App icons and Folders share (icons.slint, folders.slint):
 // the list of apps to pick from (the bar's, the ones open now or every app Start lists, searched),
 // the dark stage an editor shows its icon on, and a colour option (off, the accent or one of its
 // own). Rust: settings_app/catalog.rs (the lists and the icons).
@@ -15,7 +15,7 @@ export struct PickRow {
     tag: string,
 }
 
-// Icon.svelte's marks the pages use.
+// The marks (KitIcon paths) the pages use.
 export global Marks {
     out property <string> chevron: "M9 6l6 6-6 6";
     out property <string> paste: "M9 4.5h6v3H9z M15 5.5h2.5A1.5 1.5 0 0 1 19 7v12.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5V7a1.5 1.5 0 0 1 1.5-1.5H9 M9 13l2.5 2.5L16 11";
@@ -44,7 +44,7 @@ export component AppIcon inherits Rectangle {
     }
 }
 
-// A green tick in a round badge (Icons.svelte's `.done`): given, or in. It pops in.
+// A green tick in a round badge: given, or in. It pops in.
 export component Tick inherits Rectangle {
     in property <length> size: 18px;
     property <float> k: 0.4;
@@ -143,7 +143,7 @@ component PickLine inherits Rectangle {
     }
 }
 
-// The list to pick an app from (Icons.svelte's "Add an app", the folder's adder): where from, a
+// The list to pick an app from (App icons' "Add an app", the folder's adder): where from, a
 // search, then the apps (a page of them: `more` past it), scrolling past 340 px.
 export component AppPicker inherits VerticalLayout {
     // 0: on the bar, 1: open now, 2: all apps.
@@ -236,7 +236,7 @@ export component AppPicker inherits VerticalLayout {
     }
 }
 
-// The dark stage an editor shows its icon on (AppLookEditor.svelte's `.stage`): two soft lights
+// The dark stage an editor shows its icon on: two soft lights
 // (the accent's at the top left, a violet one at the bottom right), the name over the icon as the
 // bar shows it on hover, then the icon(s) and a line. Put the icons inside.
 export component Stage inherits Rectangle {
@@ -330,8 +330,8 @@ export component ColorMode inherits HorizontalLayout {
     }
 }
 
-// A folder's or the global look's tiles drawn small, a row of them (Icons.svelte's `.global
-// .icons`): each 30 px, 6 px over the one before.
+// A folder's or the global look's tiles drawn small, a row of them:
+// each 30 px, 6 px over the one before.
 export component IconRow inherits Rectangle {
     in property <[image]> icons;
     in property <length> size: 30px;

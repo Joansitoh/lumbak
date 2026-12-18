@@ -130,7 +130,7 @@ pub(super) fn sd_tri(p: (f32, f32), a: (f32, f32), b: (f32, f32), c: (f32, f32))
     if (s1 >= 0.0 && s2 >= 0.0 && s3 >= 0.0) || (s1 <= 0.0 && s2 <= 0.0 && s3 <= 0.0) { -d } else { d }
 }
 
-/// Transport icon `b` (0 previous, 1 play / pause, 2 next) of View.svelte's 24-unit svgs, drawn
+/// Transport icon `b` (0 previous, 1 play / pause, 2 next) on a 24-unit grid, drawn
 /// at (x0, y0) with `sc` px per unit.
 pub(super) fn icon(cv: &mut Cv, b: usize, x0: f32, y0: f32, sc: f32, playing: bool) {
     let t = |x: f32, y: f32| (x0 + x * sc, y0 + y * sc);
@@ -173,7 +173,7 @@ pub(super) fn hsl(h: f32, s: f32, l: f32) -> [u8; 3] {
     [(f(0.0) * 255.0).round() as u8, (f(8.0) * 255.0).round() as u8, (f(4.0) * 255.0).round() as u8]
 }
 
-/// Waves.svelte `draw`, in physical px (`k` px per logical px). Alpha-only white unless `rainbow`.
+/// The waves, in physical px (`k` px per logical px). Alpha-only white unless `rainbow`.
 pub(super) fn draw_viz(cv: &mut Cv, v: &Viz, lv: &[f32], k: f32, rainbow: bool) {
     let n = lv.len();
     if n == 0 {
@@ -291,7 +291,7 @@ pub(super) fn decode_cover(url: &str, card_px: u32, pop_px: u32, lyr_px: u32) ->
     Some(Cover { card: to(card_px), pop: to(pop_px), lyr: to(lyr_px), tiny, tint })
 }
 
-/// View.svelte `vivid`: the artwork's most vivid colour (saturation-weighted mean), then
+/// The artwork's most vivid colour (saturation-weighted mean), then
 /// `hsl(h max(s, 55) clamp(58, l, 72))` so it reads on glass.
 pub(super) fn vivid(px: &[u8]) -> [u8; 3] {
     let (mut r, mut g, mut b, mut wt) = (0.0f32, 0.0, 0.0, 0.0);

@@ -626,7 +626,7 @@ impl Media {
         };
     }
 
-    /// One smoothing step toward the target (Waves.svelte `frame`): fast attack, slow release.
+    /// One smoothing step toward the target: fast attack, slow release.
     fn step(&mut self, s: usize) {
         let now = Instant::now();
         let (bands, gain, smooth, fps) = {
@@ -726,7 +726,7 @@ impl Media {
         });
     }
 
-    /* ----- layout (View.svelte) ----- */
+    /* ----- layout ----- */
 
     fn relayout(&mut self) {
         let (i, o) = (self.icon, &self.o);
@@ -1049,7 +1049,7 @@ impl Media {
                         let ring = ((x - cx).hypot(y - cy) - r).abs() - rw / 2.0;
                         let ang = (x - cx).atan2(cy - y).rem_euclid(std::f32::consts::TAU);
                         let arc = if ang <= end { ring } else { f32::MAX };
-                        // Round caps (a butt end below 0.5 %, as Ring.svelte).
+                        // Round caps (a butt end below 0.5 %).
                         arc.min((x - t0.0).hypot(y - t0.1) - rw / 2.0).min((x - t1.0).hypot(y - t1.1) - rw / 2.0)
                     });
                 }

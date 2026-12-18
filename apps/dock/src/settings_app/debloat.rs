@@ -1,4 +1,4 @@
-//! Optimizer's own (ui/settings/debloat.slint; pages/Debloat.svelte, debloatUse.svelte.ts): its
+//! Optimizer's own (ui/settings/debloat.slint): its
 //! figures, what each optimization's part of Windows takes now (lumbak-core's `debloat::usage`,
 //! ~1 ms), read when the page asks: as it opens and every 3 s while it shows, never otherwise. The
 //! switches are bound to the settings by key (Cfg); the dock applies them.

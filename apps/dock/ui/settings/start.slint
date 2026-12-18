@@ -1,4 +1,4 @@
-// Start menu (pages/Start.svelte): which menu the Start button and the Windows key open (Windows'
+// Start menu: which menu the Start button and the Windows key open (Windows'
 // own, or lumbak's in Windows 7's, 8.1's or 10's look, or its own), where it opens and its lists;
 // what lumbak's menus search besides apps; and the button: its icon (or the user's image), its
 // colour and the line after it. Rust: settings_app/start.rs (the folder and image pickers, the
@@ -22,7 +22,7 @@ export global StartOpts {
     callback prefix(string);
 }
 
-// A menu's card picture (`.sp`): its panel over the little wallpaper.
+// A menu's card picture: its panel over the little wallpaper.
 component MenuArt inherits Rectangle {
     in property <string> kind;
     // The lists: grey lines (`u`); the tiles: accent squares (`i`).
@@ -193,7 +193,7 @@ component MenuArt inherits Rectangle {
     }
 }
 
-// One of the Start button's icons to pick (`.icons` radio): the glyph in its colour, the logo or
+// One of the Start button's icons to pick: the glyph in its colour, the logo or
 // the user's image; "+" while there's none.
 component IconChoice inherits Rectangle {
     in property <string> icon;

@@ -1,4 +1,4 @@
-// The bar's preview (pages/DockPreview.svelte): a small drawing of the dock on a wallpaper, at
+// The bar's preview: a small drawing of the dock on a wallpaper, at
 // 0.55 of its sizes, that follows the style, glass, accent, shape, position, sizes, corners,
 // bubbles, open-app marks and magnifier as they change. Above the pages it draws the live
 // settings (Preview.live); a card draws any settings (a design's, a saved setup's) at half that
@@ -114,7 +114,7 @@ component Light inherits Rectangle {
     background: @radial-gradient(circle, root.c 0%, root.c.transparentize(100%) root.stop * 100%);
 }
 
-// One open app's frame behind its icon (`.slot.run::before`), as the indicator draws it.
+// One open app's frame behind its icon, as the indicator draws it.
 component AppFrame inherits Rectangle {
     in property <PreviewLook> l;
     in property <bool> act;
@@ -168,7 +168,7 @@ component AppFrame inherits Rectangle {
 }
 
 // Windows' own Start (centred over the bar), Windows 11-like grid with its search line, or
-// Windows 7's two columns: the boxed menus (`.smenu`), at their own size.
+// Windows 7's two columns: the boxed menus, at their own size.
 component MenuBox inherits Rectangle {
     in property <string> kind;
     property <bool> classic: root.kind == "classic";
@@ -326,7 +326,7 @@ component MenuBox inherits Rectangle {
     }
 }
 
-// The hidden-icons menu, open over the arrow (`.tpanel`): Windows 11's flyout, Windows 7's white
+// The hidden-icons menu, open over the arrow: Windows 11's flyout, Windows 7's white
 // one with its footer, Windows 10's and 8.1's square ones on the bar.
 component TrayMenu inherits Rectangle {
     in property <PreviewLook> l;
@@ -375,7 +375,7 @@ component TrayMenu inherits Rectangle {
     }
 }
 
-// The tray (`.tray`): the arrow, three icons and the clock; down a side bar, in a column.
+// The tray: the arrow, three icons and the clock; down a side bar, in a column.
 component TrayBox inherits Rectangle {
     in property <PreviewLook> l;
     // The preview's zoom (a card's is half).
@@ -427,7 +427,7 @@ component TrayBox inherits Rectangle {
     }
 }
 
-// An app's place on the bar (`.slot`): its icon (Start's glyph, or a sample app's colour), as
+// An app's place on the bar: its icon (Start's glyph, or a sample app's colour), as
 // big as the button when the apps are framed; its frame or its dot when it's open. Hovered, the
 // icon grows out of the bar's edge (the magnifier).
 component Slot inherits Rectangle {
@@ -789,7 +789,7 @@ component FolderGroup inherits Rectangle {
     }
 }
 
-// One glass bubble (`.bubble`): Start alone, the main bar (Start unless apart, the sample apps,
+// One glass bubble: Start alone, the main bar (Start unless apart, the sample apps,
 // the tray unless apart) or the tray alone. Floating: rounded, lit along the top, an inner edge;
 // attached: square, only the edge facing the screen.
 component Bub inherits Rectangle {

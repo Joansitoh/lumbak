@@ -1,4 +1,4 @@
-//! Start menu's own (ui/settings/start.slint; pages/Start.svelte): the button's own image (picked
+//! Start menu's own (ui/settings/start.slint): the button's own image (picked
 //! in Windows' Open dialog and made a 128 px icon, on a thread: core's `shell::picture`) and its
 //! picture on the page, the search's folders (Windows' folder dialog, on a thread), the exclusions
 //! as typed (saved a moment after the last key: each change has the bar read its folders again)

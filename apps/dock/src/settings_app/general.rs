@@ -1,6 +1,6 @@
 //! General's own (ui/settings/general.slint) and the updates (ui/settings/updates.slint): Windows'
-//! Run value, the update check and the install of an update or a reinstall (state.svelte.ts
-//! `checkUpdates` / `runInstall`, adapter.rs's commands), restarting and quitting the bar, the
+//! Run value, the update check and the install of an update or a reinstall (lumbak-core's
+//! `update`), restarting and quitting the bar, the
 //! reset. Slow work runs on threads; their answers come back through inboxes.
 use super::cfg::Store;
 use crate::ui::{General, SettingsUi, Updates};

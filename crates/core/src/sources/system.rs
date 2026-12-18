@@ -385,7 +385,7 @@ pub struct Sample {
     #[serde(flatten)]
     pub stats: SystemStats,
 }
-/// The last 60 samples (two minutes), what system/View.svelte's SLOTS charts.
+/// The last 60 samples (two minutes), what the system widget's charts show.
 static HISTORY: Mutex<VecDeque<Sample>> = Mutex::new(VecDeque::new());
 static WATCHERS: Watchers<()> = Watchers::new();
 

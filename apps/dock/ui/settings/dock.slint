@@ -1,4 +1,4 @@
-// Bar (pages/Dock.svelte, Templates.svelte): the designs that set the bar in one go (Windows 7 to
+// Bar: the designs that set the bar in one go (Windows 7 to
 // 11's, lumbak's own) with an undo, then the bar's shape (where, how wide, how open apps show,
 // the show desktop strip, the sizes), its bubbles, what pointing does (magnifier, thumbnails),
 // the app menu's rows and several screens. Rust: settings_app/dock.rs (the designs, the show
@@ -52,7 +52,7 @@ global DesignText {
     }
 }
 
-// One open app, Start or the tray in a sketch (`.bar i`): a small box at the bubble's bottom, in
+// One open app, Start or the tray in a sketch: a small box at the bubble's bottom, in
 // Windows 8.1's look its own (a framed box, the four-pane logo, a thin strip).
 component Tile inherits Rectangle {
     in property <string> look;
@@ -110,7 +110,7 @@ component Tile inherits Rectangle {
     }
 }
 
-// One bubble of a sketch (`.bar`): 14 px of glass with its tiles at the bottom. Flush with the
+// One bubble of a sketch: 14 px of glass with its tiles at the bottom. Flush with the
 // screen's edge, its bottom (and, edge to edge, its sides) go past the wallpaper, which hides them.
 component Bubble inherits Rectangle {
     in property <string> look;
@@ -279,7 +279,7 @@ export component DockPage inherits VerticalLayout {
     property <bool> magnify: Cfg.b("magnify");
     property <bool> previews: Cfg.b("previews");
     // The thickness its icons need (Auto, stored as 0): the icon and its padding, which depends
-    // on how open apps show (settings.ts `iconThickness`).
+    // on how open apps show (bar/dock.rs `icon_thickness`).
     property <string> indicator: Cfg.s("indicator");
     property <float> fit: Cfg.n("iconSize") + 2 * (root.indicator == "button" ? 7 : root.indicator == "line" ? 8 : root.indicator == "flat" ? 4 : 12);
     property <[string]> desktops: ["off", "end", "widget"];

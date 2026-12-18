@@ -52,8 +52,8 @@ export component WidgetView inherits Rectangle {
     if d.kind == "stack": StackView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
 }
 
-// A widget's popover (its own layered window, see widgets/mod.rs): Windows 11's flyout, as
-// Pop.svelte draws it (fluent.slint), with the type's content inside (1 px border + 6 / 5 px
+// A widget's popover (its own layered window, see widgets/mod.rs): Windows 11's flyout
+// (fluent.slint), with the type's content inside (1 px border + 6 / 5 px
 // padding around the content box: Fl.pad-x / pad-y).
 export component WidgetPop inherits Window {
     background: transparent;

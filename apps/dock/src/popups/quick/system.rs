@@ -1,10 +1,10 @@
 //! The system widget in the quick editor (ui/quick/system.slint): its options into `SystemData`,
-//! old saves brought up to date (system/index.ts `migrate`), and what is its own: the lists with an
-//! order (MetricList.svelte: the card's metrics, the panel's blocks and footer lines), each
+//! old saves brought up to date (`migrate`), and what is its own: the lists with an
+//! order (the card's metrics, the panel's blocks and footer lines), each
 //! metric's own format, the normal colour's switch. The rest goes through the editor's generic
 //! setters, checked against its options.json (widgets/system.rs).
 //!
-//! As Settings (system/missing.svelte.ts), a metric this PC can't read is greyed out with why: what
+//! A metric this PC can't read is greyed out with why: what
 //! it has is probed once per editor on a worker thread (lumbak_core's `sensors`, which leaves the
 //! dock's sampler alone).
 use super::{Port, sync};
@@ -22,9 +22,9 @@ use std::time::Instant;
 pub(super) const PORT: Port =
     Port { kind: "system", schema: crate::widgets::schemas::system, migrate, state, fill, act, tick, pop_empty, pop_opts: true };
 
-/// Everything the widget can show, in the default display order (index.ts `METRICS`).
+/// Everything the widget can show, in the default display order.
 const METRICS: [&str; 11] = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"];
-/// The panel's lines at the bottom (index.ts `FOOTER`).
+/// The panel's lines at the bottom.
 const FOOTER: [&str; 5] = ["gpuName", "uptime", "ram", "disk", "net"];
 /// `format`'s values, and a metric's own.
 const FORMATS: [&str; 4] = ["rings", "bars", "text", "graph"];
@@ -32,14 +32,14 @@ const FORMATS: [&str; 4] = ["rings", "bars", "text", "graph"];
 const DEFAULT_SHOW: [&str; 4] = ["cpu", "ram", "gpu", "battery"];
 /// The v1 hover list (`cards`): blocks and the two footer lines in one.
 const CARDS: [&str; 9] = ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery", "gpuName", "uptime"];
-/// The normal colour a switched-on "Normal color" starts with (LookGroup.svelte).
+/// The normal colour a switched-on "Normal color" starts with.
 const OK: &str = "#4cd277";
 
 fn tr(es: bool, en: &'static str, sp: &'static str) -> &'static str {
     if es { sp } else { en }
 }
 
-/// A metric's name (i18n.ts `metric.<k>`).
+/// A metric's name.
 fn metric(k: &str, es: bool) -> &'static str {
     match k {
         "cpu" => tr(es, "CPU usage", "Uso de CPU"),
@@ -57,7 +57,7 @@ fn metric(k: &str, es: bool) -> &'static str {
     }
 }
 
-/// A footer line's name (i18n.ts `foot.<k>`).
+/// A footer line's name.
 fn foot(k: &str, es: bool) -> &'static str {
     match k {
         "gpuName" => tr(es, "Graphics card name", "Nombre de la gráfica"),
@@ -69,7 +69,7 @@ fn foot(k: &str, es: bool) -> &'static str {
     }
 }
 
-/// Why metric `k` can't show on this PC, "" if it can (missing.svelte.ts `useMissing`).
+/// Why metric `k` can't show on this PC, "" if it can.
 fn why(k: &str, s: &Sensors, es: bool) -> &'static str {
     match k {
         "battery" if !s.battery => tr(es, "This PC has no battery", "Este PC no tiene batería"),
@@ -105,7 +105,7 @@ fn state() -> Box<dyn Any> {
     })
 }
 
-/// MetricList.svelte's rows: the items of `list` in its order, then the others of `all`.
+/// An ordered list's rows: the items of `list` in its order, then the others of `all`.
 fn rows(list: &[&str], all: &[&str], label: &dyn Fn(&str) -> &'static str, why: &dyn Fn(&str) -> &'static str) -> Vec<KitOrderRow> {
     super::kit::order_rows(list, all, &|k| label(k).to_owned(), &|k| why(k).to_owned())
 }
@@ -115,7 +115,7 @@ fn colour(s: &str, def: u32) -> Color {
     parse_hex(s).unwrap_or(Color::from_rgb_u8((def >> 16) as u8, (def >> 8) as u8, def as u8))
 }
 
-/// LookGroup.svelte's options.
+/// The look's options (warnings, normal colour).
 fn look(o: &Opts) -> SysLook {
     let ok = o.str("okColor");
     SysLook {
@@ -186,10 +186,10 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
 
 /// `Quick.act` (system.slint):
 /// - "show" | "hover.metrics" | "hover.footer" (a list's path) with the item `text` and `i`: 0 off,
-///   1 on (to the end), 2 up, 3 down (MetricList.svelte);
+///   1 on (to the end), 2 up, 3 down;
 /// - "style" with the metric `text` and `i`: 0 the format above, else 1 + its format;
 /// - "ok" with the prefix `text` ("" the card's, "hover." the panel's) and `i`: the normal colour
-///   on (LookGroup.svelte's green) or off ("").
+///   on (`OK`'s green) or off ("").
 fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, _v: i32, text: &str, _st: &mut dyn Any) -> Option<bool> {
     match name {
         "show" | "hover.metrics" | "hover.footer" => {
@@ -242,7 +242,7 @@ fn tick(st: &mut dyn Any, _now: Instant) -> (bool, Option<Instant>) {
     }
 }
 
-/// No blocks and no lines at the bottom: no panel (index.ts `popEmpty`, system.rs `pop`).
+/// No blocks and no lines at the bottom: no panel (widgets/system.rs `pop`).
 fn pop_empty(o: &Opts) -> bool {
     let h = o.obj("hover");
     h.list("metrics").is_empty() && h.list("footer").is_empty()
@@ -259,8 +259,8 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// `v`'s strings that are in `all`, each once, in their order. None: `v` isn't a list (index.ts
-/// `pick`).
+/// `v`'s strings that are in `all`, each once, in their order. None: `v`
+/// isn't a list.
 fn pick(v: Option<&Value>, all: &[&str]) -> Option<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for s in v?.as_array()?.iter().filter_map(Value::as_str) {
@@ -271,7 +271,7 @@ fn pick(v: Option<&Value>, all: &[&str]) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// system/index.ts `migrate`: the keys saved before the card / hover split (`cards`, `cardStyle`,
+/// Old saves: the keys saved before the card / hover split (`cards`, `cardStyle`,
 /// one switch per metric) become today's, and the lists and `styles` are cut to what is known.
 fn migrate(v: &mut Value) {
     let src = v.as_object().cloned().unwrap_or_default();

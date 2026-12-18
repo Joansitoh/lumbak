@@ -1,5 +1,4 @@
-//! The Widgets page's own (ui/settings/widgets.slint; pages/Widgets.svelte, WidgetCard.svelte,
-//! DockMap.svelte, Gallery.svelte, WidgetEditor.svelte): the list laid out line by line the way
+//! The Widgets page's own (ui/settings/widgets.slint): the list laid out line by line the way
 //! the bar groups the widgets, the map of its bubbles, what a drag or an arrow does to them, the
 //! gallery and a type's detail, adding one (its options.json's defaults), removing one (with
 //! Undo), and a widget's editor: the bar's quick editor's own [`Session`] on these settings
@@ -34,7 +33,7 @@ const PLACES: [Place; 4] = [Place::BeforeStart, Place::Dock, Place::Bubble, Plac
 const SECTION_GAP: f32 = 16.0;
 const BOX_GAP: f32 = 8.0;
 
-/// A type of the gallery (widgets/index.ts `LOADERS` without Windows' tray icons, which are taken
+/// A type of the gallery (every type but Windows' tray icons, which are taken
 /// out of the tray instead): its category and what its preview shows (sample data, English and
 /// Spanish).
 struct Gal {
@@ -56,7 +55,7 @@ const GALLERY: [Gal; 9] = [
     Gal { kind: "desktop", cat: "system", sample: ("", "") },
 ];
 
-/// The categories (Gallery.svelte `KNOWN_CATS`, `CAT_TINT`): id, name (English, Spanish), tint.
+/// The categories: id, name (English, Spanish), tint.
 const CATS: [(&str, &str, &str, u32); 4] = [
     ("time", "Date & weather", "Fecha y tiempo", 0x4ea8ff),
     ("media", "Media", "Multimedia", 0xff5f8f),
@@ -64,7 +63,7 @@ const CATS: [(&str, &str, &str, u32); 4] = [
     ("ai", "AI", "IA", 0xa77bff),
 ];
 
-/// A type's line under its name (its i18n.ts `desc`), English and Spanish.
+/// A type's line under its name, English and Spanish.
 fn desc(kind: &str) -> Option<(&'static str, &'static str)> {
     Some(match kind {
         "ai" => ("Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
@@ -158,7 +157,7 @@ fn in_card<'a>(s: &'a Settings, k: &str) -> Vec<&'a WidgetInstance> {
     s.widgets.iter().filter(|w| w.place == Place::Bubble && card_key(w) == k).collect()
 }
 
-/// Every bubble on the bar in the order it draws them (widgets/index.ts `bubbleKeys`, as the bar's
+/// Every bubble on the bar in the order it draws them (as the bar's
 /// layout.rs `bubble_order` places them): the saved `bubbleOrder` first, then a new Start bubble on
 /// the left, each new card right after the main bar, the rest at the end.
 fn bubble_keys(s: &Settings) -> Vec<String> {
@@ -197,8 +196,8 @@ fn bubble_keys(s: &Settings) -> Vec<String> {
     out
 }
 
-/// Bubble `key` one place left (`by` -1) or right (1) on the bar; the whole order is saved
-/// (index.ts `moveBubble`). False: it's at that end already.
+/// Bubble `key` one place left (`by` -1) or right (1) on the bar; the whole order is saved.
+/// False: it's at that end already.
 fn move_bubble(s: &mut Settings, key: &str, by: i32) -> bool {
     let mut keys = bubble_keys(s);
     let Some(i) = keys.iter().position(|k| k == key) else { return false };
@@ -260,7 +259,7 @@ fn hint(out: &mut Vec<WLine>, home: &str, text: SharedString, gap: f32) {
     out.push(WLine { kind: 3, id: home.into(), home: home.into(), title: text, gap, ..Default::default() });
 }
 
-/// The list, line by line (Widgets.svelte's sections), for search `q`, while widget `drag` is
+/// The list, line by line, for search `q`, while widget `drag` is
 /// dragged (the boxes it can go to show, empty ones too). In bubbles: a box per card in the bar's
 /// order, each with its header (its number, which side of the apps, its arrows); then "a bubble of
 /// its own" while one could get it. Before Start and in the tray: when something's there or being
@@ -346,7 +345,7 @@ fn piece(kind: i32, text: SharedString, n: i32) -> WChip {
     WChip { kind, text, n, ..Default::default() }
 }
 
-/// The map (DockMap.svelte): the bar's bubbles in its order with what's in each. A bar that isn't
+/// The map: the bar's bubbles in its order with what's in each. A bar that isn't
 /// a floating pill has one bubble: everything is in it.
 fn map(s: &Settings, es: bool) -> Vec<WBubble> {
     let merged = !s.floating || s.full_width;
@@ -396,7 +395,7 @@ fn map(s: &Settings, es: bool) -> Vec<WBubble> {
         .collect()
 }
 
-/// The bubbles a new widget can join (Gallery.svelte `cards`, `mateOpts`): one per card in the
+/// The bubbles a new widget can join: one per card in the
 /// list's order, by the widgets in it ("Clock + Weather"), with the widget it joins (the card's
 /// last: the new one goes after it).
 fn joinable(s: &Settings, es: bool) -> Vec<(String, String)> {
@@ -435,7 +434,7 @@ fn card(s: &Settings, g: &Gal, es: bool) -> WType {
     }
 }
 
-/// The gallery (Gallery.svelte) for chip `cat` and search `q`: the chips (all, the categories
+/// The gallery for chip `cat` and search `q`: the chips (all, the categories
 /// with types, not added) with their counts; the types shown, a section per category under "All"
 /// without a search, else one grid; whether each card names its category.
 fn gallery(s: &Settings, cat: usize, q: &str, es: bool) -> (Vec<WCat>, Vec<WSection>, bool) {
@@ -466,7 +465,7 @@ fn gallery(s: &Settings, cat: usize, q: &str, es: bool) -> (Vec<WCat>, Vec<WSect
     (cats, sections, !grouped && (c == "all" || c == "unused"))
 }
 
-/// A new widget of type `kind` at `place` with its type's defaults (index.ts `newWidget`), in
+/// A new widget of type `kind` at `place` with its type's defaults, in
 /// `mate`'s bubble if one is given: its id.
 fn add(s: &mut Settings, kind: &str, place: Place, mate: Option<&str>) -> String {
     let opts = quick::defaults(kind).unwrap_or_else(|| Value::Object(Map::new()));
@@ -479,7 +478,7 @@ fn add(s: &mut Settings, kind: &str, place: Place, mate: Option<&str>) -> String
     id
 }
 
-/// Widget `id` dropped on `target` (Widgets.svelte `dropOn`): another bubble joins it; "own" a
+/// Widget `id` dropped on `target`: another bubble joins it; "own" a
 /// bubble of its own; a place, the end of it, out of any bubble. A tray icon taken out, dropped on
 /// the tray, goes back in it (as on the bar: bar/arrange.rs).
 fn drop_on(s: &mut Settings, id: &str, target: &str) {

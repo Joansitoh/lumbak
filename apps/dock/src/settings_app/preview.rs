@@ -1,4 +1,4 @@
-//! The bar's preview (ui/settings/preview.slint; pages/DockPreview.svelte): what it draws, worked
+//! The bar's preview (ui/settings/preview.slint): what it draws, worked
 //! out from settings as a `PreviewLook` in the preview's own scale (0.55 of the dock's sizes). The
 //! live one above the pages follows the settings as they change (a slider's drag too); `look`
 //! gives any settings' (a design's, a saved setup's) for a card. Folders show as the dock's own
@@ -167,7 +167,7 @@ impl Previewer {
     }
 }
 
-/// The sample colour of app `key` (DockPreview.svelte's `appBg`: a hash of its key).
+/// The sample colour of app `key` (a hash of its key).
 fn swatch(key: &str) -> i32 {
     let mut h: i32 = 0;
     for c in key.to_lowercase().encode_utf16() {
@@ -223,7 +223,7 @@ fn alpha(c: Color, a: f32) -> Color {
     c.with_alpha(a.clamp(0.0, 1.0))
 }
 
-/// Glass this light needs dark text (glass.ts `isLight`).
+/// Glass this light needs dark text.
 fn is_light(tint: Color, tint_alpha: f32) -> bool {
     let (r, g, b) = (tint.red() as f32 / 255.0, tint.green() as f32 / 255.0, tint.blue() as f32 / 255.0);
     (0.299 * r + 0.587 * g + 0.114 * b) * tint_alpha > 0.4
@@ -244,7 +244,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
     let white = Color::from_rgb_u8(255, 255, 255);
     let centred = s.floating && !s.full_width;
     let spread = centred && s.spread;
-    // "custom" without a usable image shows the logo (start-icons.ts `startImage`, the dock's apps).
+    // "custom" without a usable image shows the logo (as the dock's apps do).
     let has_image = image.size().width > 0;
     let icon = if s.start_icon == "custom" && !has_image { "lumbak" } else { s.start_icon.as_str() };
     let start_color = match s.start_color.as_str() {
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn folders_colour_and_open_as_set() {
-        // As Svelte's hash: the same key, the same colour; any key, one of the five.
+        // A hash: the same key, the same colour; any key, one of the five.
         assert_eq!(swatch("C:\\Apps\\Notes.exe"), swatch("c:\\apps\\notes.exe"));
         assert!((0..5).contains(&swatch("shell:AppsFolder\\Contoso.Mail")) && swatch("") == 0);
         let tile = swatch_tile(2, 16);

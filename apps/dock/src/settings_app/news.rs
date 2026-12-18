@@ -1,4 +1,4 @@
-//! What's new (ui/settings/news.slint; pages/News.svelte): news.json (newest release first; the
+//! What's new (ui/settings/news.slint): news.json (newest release first; the
 //! dock embeds it too and tells of a new one with a notification: intro.rs). Only what's new to
 //! the user: the releases since the one last shown (several after a skipped update), else the
 //! newest alone; never the whole history. Shown, the newest counts as told (`newsSeen`). A sheet
@@ -16,7 +16,7 @@ struct Release {
     items: Vec<Item>,
 }
 
-/// One change: its icon (Icon.svelte's name), its page, and [title, text] in each language.
+/// One change: its icon (by name: `icon`), its page, and [title, text] in each language.
 struct Item {
     icon: String,
     go: String,
@@ -66,7 +66,7 @@ fn day(id: &str, es: bool) -> String {
     if es { format!("{d} de {} de {y}", ES[m - 1]) } else { format!("{} {d}, {y}", EN[m - 1]) }
 }
 
-/// Icon.svelte's stroke paths (24×24) by name; any other: "plus".
+/// The icons' stroke paths (24×24) by name; any other: "plus".
 fn icon(name: &str) -> &'static str {
     match name {
         "themes" => "M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4H4zM4 13h7v7H5a1 1 0 0 1-1-1zM15 13h5v6a1 1 0 0 1-1 1h-4z",

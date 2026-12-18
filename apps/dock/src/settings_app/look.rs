@@ -1,5 +1,5 @@
-//! Appearance's own (ui/settings/look.slint; pages/Appearance.svelte): picking a style copies its
-//! glass (glass.ts `STYLES`, lumbak-core's `Glass::preset`), which "Adjust this style" then tunes
+//! Appearance's own (ui/settings/look.slint): picking a style copies its
+//! glass (lumbak-core's `Glass::preset`), which "Adjust this style" then tunes
 //! key by key. The rest of the page is bound to the settings by key (Cfg).
 use super::cfg::Store;
 use crate::ui::{LookOpts, SettingsUi};

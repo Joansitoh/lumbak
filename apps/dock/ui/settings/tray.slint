@@ -1,4 +1,4 @@
-// Tray (pages/Tray.svelte, TrayIconEditor.svelte): how the notification area's row and its
+// Tray: how the notification area's row and its
 // hidden-icons menu look, and Windows' own icons and lumbak's status icons, each with its editor
 // as a view of the page (Nav.view: the icon's key): shown or not, in the tray or taken out onto
 // the bar, its type's look, what a left click does, and what resting the pointer on it shows
@@ -9,7 +9,7 @@ import { Nav } from "nav.slint";
 import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook } from "hosted.slint";
 import { Stage, Pill, PanelSketch } from "stage.slint";
 
-// An icon the page lists (TrayIconEditor.svelte `TRAY_ICON_DEFS`):
+// An icon the page lists:
 // - `k`: its `traySystem` key; `d`: its glyph (24 x 24); its name and line, in both languages.
 // - `clicks`: what a left click can do, in the menu's order (Windows' panel first, then lumbak's;
 //   nothing and a command last; tray.rs `run_click` does them), and their names.
@@ -209,7 +209,7 @@ export global Tray {
     }
 }
 
-// A style's card picture (`.tp`): the hidden-icons menu over the bar's end, as each style draws
+// A style's card picture: the hidden-icons menu over the bar's end, as each style draws
 // it: lumbak's dark and rounded; Windows 7's white in a glass frame; 10's square and flat on the
 // bar; 8.1's square in the bar's colour, a darker field in its frame.
 component TrayArt inherits Rectangle {
@@ -297,7 +297,7 @@ component Glyph inherits Rectangle {
     }
 }
 
-// One of the system icons in the list (`.sys`): its glyph, its name and what it does (or
+// One of the system icons in the list: its glyph, its name and what it does (or
 // "Hidden"), its switch, and the way into its editor. Lit when found or asked for.
 component IconRow inherits Rectangle {
     in property <TrayIconDef> ic;

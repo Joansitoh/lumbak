@@ -37,9 +37,9 @@ pub fn new(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(w))
 }
 
-/// Everything the widget can show, in the default order (index.ts METRICS).
+/// Everything the widget can show, in the default order.
 const METRICS: [&str; 11] = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "diskSpace", "net", "battery"];
-/// Hover bottom lines (index.ts FOOTER).
+/// Hover bottom lines.
 const FOOTER: [&str; 5] = ["gpuName", "uptime", "ram", "disk", "net"];
 /// The v1 hover list (`cards`), before card and hover were separated.
 const CARDS: [&str; 9] = ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery", "gpuName", "uptime"];
@@ -105,7 +105,7 @@ fn kind_of(k: usize) -> Kind {
     }
 }
 
-/// Warning thresholds and colors (index.ts `Look`).
+/// Warning thresholds and colors.
 #[derive(Clone, Debug)]
 struct Look {
     accent_only: bool,
@@ -798,7 +798,7 @@ impl System {
     }
 }
 
-/// Spark.svelte's area chart in px: (line path, fill path, y of the newest point). Newest sample at
+/// The area chart in px: (line path, fill path, y of the newest point). Newest sample at
 /// the right edge, a short history fills less of the width (`slots` samples fill all of it); 1 px of
 /// headroom top and bottom.
 fn spark(h: &[f32], max: f64, w: f32, ht: f32, slots: usize) -> (String, String, f32) {

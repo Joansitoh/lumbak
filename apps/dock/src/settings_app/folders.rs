@@ -1,5 +1,5 @@
-//! Folders' own (ui/settings/folders.slint; pages/Folders.svelte, FolderEditor.svelte,
-//! folderState.svelte.ts): every face drawn as the dock draws it (apps/folder.rs `compose`, from
+//! Folders' own (ui/settings/folders.slint): every face drawn as the dock draws it
+//! (apps/folder.rs `compose`, from
 //! the apps' icons as the bar shows them: catalog.rs), the look cards' demo folder (invented apps:
 //! coloured tiles, and a 🎮), the user's folders, and a folder's editor (Nav.view `folder:<id>`):
 //! its name (a blank one becomes "New folder" when the editor closes), colour, look and icon (an
@@ -31,11 +31,11 @@ const VIEW: &str = "folder:";
 /// The looks, as the cards and the editor's select (after "Like the others") list them.
 const LOOKS: [&str; 4] = ["grid", "stack", "fan", "icon"];
 
-/// FolderEditor.svelte's emoji; the cards' demo folder shows the 🎮.
+/// The emoji a folder's editor offers; the cards' demo folder shows the 🎮.
 const EMOJI: [&str; 12] = ["📁", "💼", "🎮", "🎨", "🎵", "🎬", "🛠️", "📚", "💬", "🌐", "⭐", "❤️"];
 const DEMO_ICON: &str = "🎮";
 
-/// The demo folder's apps (Folders.svelte's DEMO_APPS): coloured tiles, top left to bottom right.
+/// The demo folder's apps: coloured tiles, top left to bottom right.
 const DEMO: [([u8; 3], [u8; 3]); 4] = [([0xff, 0x7a, 0x59], [0xe2, 0x42, 0x5c]), ([0x5a, 0xa9, 0xff], [0x3a, 0x5b, 0xff]), ([0x3f, 0xd6, 0x8a], [0x12, 0x9e, 0x6b]), ([0xff, 0xcf, 0x4a], [0xff, 0x9b, 0x2e])];
 
 /// The faces' px: the list's and the cards' (shown at 32 and 26), the editor's (shown at 56).

@@ -1,4 +1,4 @@
-//! Notifications' own (ui/settings/notify.slint; pages/Notify.svelte): the notification sound's
+//! Notifications' own (ui/settings/notify.slint): the notification sound's
 //! list (Windows' sounds that suit a notification, "None", the user's uploads, "Upload…"), playing
 //! it, uploading a .wav (Windows' Open dialog, on a thread) and the test notification. The rest of
 //! the page is bound to the settings by key (Cfg).

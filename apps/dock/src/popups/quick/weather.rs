@@ -1,6 +1,6 @@
 //! The weather in the quick editor (ui/quick/weather.slint): its options into `WeatherData`, old
-//! saves brought up to date (weather/index.ts `migrate`), and what is its own: the city search
-//! (Settings.svelte `search` / `pick`). The rest goes through the editor's generic setters, checked
+//! saves brought up to date (`migrate`), and what is its own: the city search
+//! and pick. The rest goes through the editor's generic setters, checked
 //! against its options.json (widgets/weather.rs `schema`).
 //!
 //! The search runs as Settings' does: 350 ms after the last key, two characters at least, Open-Meteo's
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 pub(super) const PORT: Port =
     Port { kind: "weather", schema: crate::widgets::schemas::weather, migrate, state, fill, act, tick, pop_empty: super::never, pop_opts: true };
 
-/// Settings.svelte's wait after the last key before searching.
+/// The wait after the last key before searching.
 const WAIT: Duration = Duration::from_millis(350);
 
 /// What the weather keeps while its editor is open.
@@ -43,7 +43,7 @@ fn state() -> Box<dyn Any> {
     Box::new(State { query: None, seq: 0, inbox: Inbox::new(), found: None, rows: Rc::new(VecModel::default()), set: false, es: true })
 }
 
-/// weather/index.ts `migrate`: the old `format` ("icon" | "hl" | "temp") seeds `icon` / `hiLo`
+/// Old saves: the old `format` ("icon" | "hl" | "temp") seeds `icon` / `hiLo`
 /// when they aren't saved and goes; the panel gets its own `units`, from the old shared one.
 fn migrate(v: &mut Value) {
     if !v.is_object() {
@@ -70,7 +70,7 @@ fn migrate(v: &mut Value) {
     }
 }
 
-/// Where a place is (Settings.svelte `where`): its region and country, those it has.
+/// Where a place is: its region and country, those it has.
 fn region(p: &Value) -> String {
     ["admin", "country"].iter().filter_map(|k| p.get(k).and_then(Value::as_str)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ")
 }

@@ -1,7 +1,5 @@
 // The system widget's pages of the quick widget editor (popups/quick/system.rs fills
-// `SystemData`), twins of Settings' apps/settings/src/lib/widgets/system/Settings.svelte (Widget
-// tab) and PopSettings.svelte (Panel tab), with their MetricList.svelte and LookGroup.svelte: the
-// same rows, texts (system/i18n.ts) and conditions. Change them together.
+// `SystemData`): its Widget and Panel tabs (sheet.slint).
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). The lists'
 // rows (labels, and why a metric can't show on this PC) come from Rust.
@@ -15,7 +13,7 @@ export struct SysStyle {
     style: int,
 }
 
-// LookGroup.svelte's options (the card and the panel each have theirs).
+// SysLookGroup's options (the card and the panel each have theirs).
 export struct SysLook {
     colors: int,
     ok: bool,
@@ -31,7 +29,7 @@ export struct SysLook {
 }
 
 export struct SystemData {
-    // The card (Settings.svelte).
+    // The card (the Widget tab).
     show: [KitOrderRow],
     format: int,
     labels: bool,
@@ -45,7 +43,7 @@ export struct SystemData {
     net-unit: int,
     net-dir: int,
     look: SysLook,
-    // The panel (PopSettings.svelte, `opts.hover`).
+    // The panel (the Panel tab, `opts.hover`).
     metrics: [KitOrderRow],
     pop-style: int,
     pop-labels: bool,
@@ -64,7 +62,7 @@ export struct SystemData {
     pop-look: SysLook,
 }
 
-// MetricList.svelte (the kit's KitOrder) on the option at path `list`.
+// A metric list (the kit's KitOrder) on the option at path `list`.
 component SysList inherits KitOrder {
     in property <string> list;
     toggled(k, on) => {
@@ -97,7 +95,7 @@ component SysHistory inherits KitRow {
     }
 }
 
-// One threshold of LookGroup.svelte.
+// One threshold of SysLookGroup.
 component SysLevel inherits KitRow {
     in property <float> value;
     in property <string> path;
@@ -120,7 +118,7 @@ component SysLevel inherits KitRow {
     }
 }
 
-// LookGroup.svelte: colours by level or the accent, the normal colour; with "By level", the
+// How metrics look: colours by level or the accent, the normal colour; with "By level", the
 // thresholds and the warning colours under "More options". `prefix`: "" the card's, "hover." the
 // panel's.
 component SysLookGroup inherits KitGroup {
@@ -222,7 +220,7 @@ component SysLookGroup inherits KitGroup {
     }
 }
 
-// Settings.svelte: which metrics, how each one looks, units and colours.
+// The Widget tab: which metrics, how each one looks, units and colours.
 export component SystemWidget inherits VerticalLayout {
     in property <SystemData> d;
     spacing: 4px;
@@ -342,7 +340,7 @@ export component SystemWidget inherits VerticalLayout {
     }
 }
 
-// PopSettings.svelte: the panel's own metrics (not tied to the widget's), block style, details,
+// The Panel tab: the panel's own metrics (not tied to the widget's), block style, details,
 // footer lines, units and colours.
 export component SystemPanel inherits VerticalLayout {
     in property <SystemData> d;

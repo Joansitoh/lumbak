@@ -1,5 +1,4 @@
-// Widgets (pages/Widgets.svelte, WidgetCard.svelte, DockMap.svelte, Gallery.svelte,
-// WidgetEditor.svelte): the user's widgets the way the bar groups them. A map of the bar's bubbles
+// Widgets: the user's widgets the way the bar groups them. A map of the bar's bubbles
 // (drag one sideways), then the bubbles (a box per card, in the bar's order), before Start, after
 // the apps and in the tray; a row's grip drags it among its own, or into another box. "Add widget"
 // opens the gallery (a view of the page, Nav.view "gallery"), a card of it its detail (a sheet over
@@ -216,7 +215,7 @@ component Tag inherits Rectangle {
     }
 }
 
-// A bubble header's arrow (`.moves button`): a chevron, faded and inert at the end of the bar.
+// A bubble header's arrow: a chevron, faded and inert at the end of the bar.
 component Nudge inherits Rectangle {
     in property <string> commands;
     in property <bool> enabled: true;
@@ -244,7 +243,7 @@ component Nudge inherits Rectangle {
 
 // ---------------- The map ----------------
 
-// A bubble of the map (DockMap.svelte `.bub`): what's in it on a glass pill; with others to swap
+// A bubble of the map: what's in it on a glass pill; with others to swap
 // with, dragged sideways it follows the pointer and trades places with a neighbour once its middle
 // passes the neighbour's. A widget in it opens its editor (unless that press was a drag).
 // Dragged, its place stays as an empty outline and its `ghost` (a copy the map draws over every
@@ -414,7 +413,7 @@ component Bubble inherits Rectangle {
     }
 }
 
-// The bar's bubbles in its order (DockMap.svelte), on a strip like the screen's edge; a line over
+// The bar's bubbles in its order, on a strip like the screen's edge; a line over
 // it says what it is and how many widgets there are. Too many to fit: it starts at the left.
 component Map inherits VerticalLayout {
     padding-bottom: 18px;
@@ -496,7 +495,7 @@ component Map inherits VerticalLayout {
 
 // ---------------- The list ----------------
 
-// A widget's row (WidgetCard.svelte): its grip, icon, name and line, its preview, the way in. Its
+// A widget's row: its grip, icon, name and line, its preview, the way in. Its
 // grip starts a drag (`i`: its line, `top`: where its place starts in the window). The `ghost`, the
 // one being dragged, follows the pointer over the others, a little bigger (no transforms in the
 // software renderer: its size does) and solid: `z` doesn't lift one of a `for` over the others.
@@ -784,7 +783,7 @@ component Line inherits Rectangle {
         }
     }
 
-    // A widget (WidgetCard.svelte). Dragged, its place stays empty: the list draws its ghost.
+    // A widget. Dragged, its place stays empty: the list draws its ghost.
     if root.l.kind == 2: Face {
         x: 1px;
         y: root.l.gap;
@@ -934,7 +933,7 @@ component Empty inherits Rectangle {
     }
 }
 
-// "<name> removed" and Undo (Widgets.svelte's toast), rising in at the bottom of the page for 6 s
+// "<name> removed" and Undo, rising in at the bottom of the page for 6 s
 // (Rust takes it away). The window places it: centred under the page.
 export component WidgetsToast inherits Rectangle {
     property <float> k;
@@ -1028,7 +1027,7 @@ component CatChip inherits Rectangle {
     }
 }
 
-// A type's card (Gallery.svelte `.card`): its preview on a bit of wallpaper tinted by its
+// A type's card: its preview on a bit of wallpaper tinted by its
 // category, "In use", its icon, name (and category) and two lines of description; it lifts under
 // the pointer and shows "+", which adds it in a bubble of its own at once. A click opens its detail.
 component TypeCard inherits Rectangle {
@@ -1167,7 +1166,7 @@ component Grid inherits Rectangle {
     }
 }
 
-// "Add widget" (Gallery.svelte): back and the search, the categories, the types by category.
+// "Add widget": back and the search, the categories, the types by category.
 component Gallery inherits VerticalLayout {
     HorizontalLayout {
         spacing: 10px;
@@ -1259,7 +1258,7 @@ component Figure inherits VerticalLayout {
     }
 }
 
-// A type's detail (Gallery.svelte's dialog), a sheet over the window: the widget and its panel
+// A type's detail, a sheet over the window: the widget and its panel
 // bigger, on sample data; the whole description; where to put it, with which bubble, and "Add".
 export component WidgetSheet inherits KitSheet {
     widest: 680px;
@@ -1454,7 +1453,7 @@ export component WidgetSheet inherits KitSheet {
 
 // ---------------- The editor ----------------
 
-// A widget's editor (WidgetEditor.svelte): back, its icon, name and line, the Widget and Panel
+// A widget's editor: back, its icon, name and line, the Widget and Panel
 // tabs with the bar's quick editor's pages (QuickPages: where it goes, its options; when its panel
 // shows, the panel's options), removal at the bottom. A type that didn't load: why, and removal.
 component Editor inherits VerticalLayout {

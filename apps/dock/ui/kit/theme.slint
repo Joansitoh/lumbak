@@ -1,23 +1,21 @@
-// lumbak's UI kit: the look of Settings (apps/settings: routes/+layout.svelte's colours, type and
-// motion; lib/components/*.svelte's controls), drawn natively by the dock. The quick widget editor
-// (ui/quick) is built from it; so is anything else of Settings that moves into the dock. Change the
-// two together: a control here must look and move like its Svelte twin.
+// lumbak's UI kit: the look of Settings (its colours, type, motion and controls), drawn natively by
+// the dock. Settings (ui/settings) and the quick widget editor (ui/quick) are built from it, so a
+// control changed here changes in both.
 //
 // Rust sets the inputs on each window that uses the kit (popups/quick/kit.rs `apply`): the accent
-// and the text on it (Settings' `onAccent`), the language and Windows' "Animation effects".
+// and the text on it (`on_accent` there), the language and Windows' "Animation effects".
 
 export global Kit {
     // The accent (settings `accent`) and the text drawn on it: dark on a light accent, white on a
-    // dark one (pages/state.svelte.ts `onAccent`).
+    // dark one (popups/quick/kit.rs `on_accent`).
     in property <color> accent: #4f9dff;
     in property <color> on-accent: #ffffff;
     // Spanish texts (settings `lang`), else English.
     in property <bool> es: true;
-    // Windows' "Animation effects" off (SPI_GETCLIENTAREAANIMATION): nothing animates, as Settings
-    // under `prefers-reduced-motion`.
+    // Windows' "Animation effects" off (SPI_GETCLIENTAREAANIMATION): nothing animates.
     in property <bool> still: false;
 
-    // +layout.svelte's :root.
+    // The palette.
     out property <color> bg: #1c1d22;
     out property <color> surface: #ffffff0b; // rgb(255 255 255 / 0.045)
     out property <color> line: #ffffff13; // 0.075

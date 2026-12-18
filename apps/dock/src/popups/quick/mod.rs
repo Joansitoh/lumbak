@@ -5,7 +5,7 @@
 //! writing through its own store instead of settings.json ([`Book`]).
 //!
 //! Each widget type has a [`Port`] ([`ported`]): popups/quick/<type>.rs with ui/quick/<type>.slint,
-//! twins of its Settings.svelte and PopSettings.svelte. A new type needs one: without it,
+//! its pages in the sheet's Widget and Panel tabs. A new type needs one: without it,
 //! "Configure widget…" opens Settings on the widget (app.rs `quick_edit`). Tray icons need none:
 //! taken out, they show the system's menu.
 //!
@@ -60,7 +60,7 @@ pub(super) struct Port {
     pub kind: &'static str,
     /// Its options.json (widgets/<type>.rs).
     pub schema: fn() -> &'static Schema,
-    /// Old saves brought up to date, as its index.ts `migrate` does when Settings loads them
+    /// Old saves (the formats earlier versions wrote) brought up to date
     /// ([`as_is`]: nothing to do). It must give the same result applied twice.
     pub migrate: fn(&mut Value),
     /// What it keeps while the editor is open (handed to `fill` and `act`).
@@ -132,7 +132,7 @@ pub fn ported(kind: &str) -> bool {
     port(kind).is_some()
 }
 
-/// A new widget of type `kind`'s options: its options.json's defaults (index.ts `newWidget`, as
+/// A new widget of type `kind`'s options: its options.json's defaults (as
 /// Settings' gallery adds one). None: not a type with pages here.
 pub(crate) fn defaults(kind: &str) -> Option<Value> {
     port(kind).map(|p| (p.schema)().read(&Value::Null).to_value())
@@ -515,7 +515,7 @@ impl Session {
                 Some(Card::Join(to)) => self.write(q, Some(Edit::Join(self.id.clone(), to))),
                 Some(Card::Stay) | None => {}
             },
-            // WidgetEditor.svelte: `pop` false: never; `popClick`: its click opens it.
+            // `pop` false: never; `popClick`: its click opens it.
             Act::Pop(i) => {
                 let mut d = self.opts();
                 set_path(&mut d, "pop", Value::Bool(i != 2));
@@ -619,7 +619,7 @@ impl Session {
     }
 }
 
-/// "Group with" (WidgetEditor.svelte `cardOpts`): a bubble of its own; the bubble it shares, if
+/// "Group with": a bubble of its own; the bubble it shares, if
 /// any; each other bubble, by the widgets in it. Their labels, what they do, the picked one.
 fn cards(s: &Settings, w: &WidgetInstance, es: bool) -> (Vec<SharedString>, Vec<Card>, i32) {
     let name = |x: &WidgetInstance| widget_type(&x.kind).map_or(x.kind.clone(), |t| (if es { t.es } else { t.en }).to_owned());

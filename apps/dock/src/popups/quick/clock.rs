@@ -15,13 +15,13 @@ pub(super) const PORT: Port = Port { kind: "clock", schema: crate::widgets::sche
 /// The zones the pickers offer (assets/clock-zones.ts `ZONES`, read from it).
 static ZONES: LazyLock<Vec<&'static str>> = LazyLock::new(|| zones(include_str!("../../../assets/clock-zones.ts")));
 
-/// The strings of zones.ts's `ZONES = [...]`.
+/// The strings of clock-zones.ts's `ZONES = [...]`.
 fn zones(src: &'static str) -> Vec<&'static str> {
     let list = src.split_once("ZONES = [").map_or("", |(_, rest)| rest.split_once("];").map_or(rest, |(list, _)| list));
     list.split('"').skip(1).step_by(2).collect()
 }
 
-/// A zone's city, as zones.ts `city` ("America/New_York" → "New York").
+/// A zone's city, as clock-zones.ts `city` ("America/New_York" → "New York").
 fn city(z: &str) -> String {
     z.rsplit('/').next().unwrap_or(z).replace('_', " ")
 }
@@ -30,13 +30,13 @@ fn zone_index(tz: &str) -> i32 {
     ZONES.iter().position(|z| *z == tz).map_or(-1, |i| i as i32)
 }
 
-/// The default of a new zone (PopSettings.svelte `addZone`) and of today's custom colour.
+/// The default of a new zone and of today's custom colour.
 const NEW_ZONE: &str = "America/New_York";
 const CUSTOM: &str = "#4f9dff";
 
 /// What the clock keeps while its editor is open.
 struct State {
-    /// Today's custom colour, kept while "Accent" is picked (PopSettings.svelte `tc`).
+    /// Today's custom colour, kept while "Accent" is picked.
     color: String,
     /// The panel's zones, updated in place: a new model would rebuild their rows (a label being
     /// typed would lose the focus).
@@ -164,7 +164,7 @@ fn set_zone(z: &mut Value, k: &str, v: &str) {
     }
 }
 
-/// Every part of the panel off: no panel (Settings' clock/index.ts `popEmpty`, clock.rs `pop`).
+/// Every part of the panel off: no panel (widgets/clock.rs `pop`).
 fn pop_empty(o: &Opts) -> bool {
     let h = o.obj("hover");
     h.str("dateLine") == "none" && !h.flag("time") && !h.flag("calendar") && h.list("zones").is_empty() && !h.flag("weekNumber") && !h.flag("dayOfYear") && !h.flag("progress")

@@ -1,4 +1,4 @@
-//! "Your setups" (ui/settings/backup.slint; pages/Backup.svelte): saving the whole config under a
+//! "Your setups" (ui/settings/backup.slint): saving the whole config under a
 //! name, applying, exporting and deleting saved ones, a file to export to or import from. Applying
 //! or importing first keeps the current config as "~previous" (lumbak_core::backup), so it can be
 //! undone. The file dialogs and an apply (which may restart the bar) run on threads; their answer

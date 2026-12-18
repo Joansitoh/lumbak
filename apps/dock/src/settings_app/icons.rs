@@ -1,4 +1,4 @@
-//! App icons' own (ui/settings/icons.slint; pages/Icons.svelte, AppLookEditor.svelte): the global
+//! App icons' own (ui/settings/icons.slint): the global
 //! look drawn on a few of the bar's apps, the apps changed drawn as the bar draws them, the list to
 //! add one from, the format painter (a copied format given with a click each, taken back with
 //! another, until "Done" or Escape), and an app's editor (Nav.view `app:<key>`): its look kept by

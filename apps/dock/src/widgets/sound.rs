@@ -262,7 +262,6 @@ fn parse(opts: &Value) -> Opts {
 //     icon is the button). More apps scroll (Rust keeps the offset, the wheel moves it): the
 //     scrollbar gets a `LANE` of its own at the right, so it never covers the numbers;
 //   the footer (widgets::FOOT_H), "Más opciones de configuración del volumen".
-// Settings' preview (src/lib/widgets/sound/View.svelte) copies these numbers.
 const POP_W: f32 = 260.0;
 const HEAD: f32 = 20.0;
 const COMBO: f32 = 32.0;
