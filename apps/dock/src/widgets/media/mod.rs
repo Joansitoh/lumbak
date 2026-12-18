@@ -11,7 +11,7 @@
 //! rate, and a short decay (own wakes) settles it to zero once paused. Nothing runs while idle.
 //!
 //! Lyrics (`hover.lyrics`, lyrics.rs): a button beside the transport swaps the waves for the song's
-//! lyrics, lit word by word; asked from LRCLIB only while that view is on. The panel can also be
+//! lyrics, animated letter by letter as they're sung; asked from LRCLIB only while that view is on. The panel can also be
 //! taken off the bar (`hover.detach`): the registry floats it (widgets/mod.rs `Float`), and while
 //! it floats it's open all the time (`floating`).
 //!
@@ -698,8 +698,8 @@ impl Media {
 
     /* ----- cover ----- */
 
-    /// Sizes the cover is drawn at in the card and the hover card, physical px.
-    fn cover_px(&self) -> (u32, u32) {
+    /// Sizes the cover is drawn at in the card, the hover card and over the lyrics, physical px.
+    fn cover_px(&self) -> (u32, u32, u32) {
         let art = self.lay.art.map_or(1.0, |(r, ..)| r.w);
         let ring = self.lay.art.map_or(0.0, |a| a.2);
         let inner = if ring > 0.0 { art - 2.0 * ring - 3.0 } else { art };
@@ -1207,7 +1207,8 @@ impl Media {
         let mut s: Vec<String> = vec![title, artist, meta, clock(pos), clock(dur), nothing.to_string()];
         if let Some(area) = g.lyr {
             // After the sprites: its header, then its words (lyrics.rs `view`, media.slint LyrWord).
-            let lb = self.lyr.borrow_mut().view(area, pos, m.playing, self.es, &mut n, &mut s);
+            let sty = lyrics::Style { fs: h.lyrics_size, glow: h.lyrics_glow, jump: h.lyrics_jump };
+            let lb = self.lyr.borrow_mut().view(area, sty, pos, m.playing, self.es, &mut n, &mut s);
             n[37] = lb as f32;
         }
         let strs: Vec<&str> = s.iter().map(String::as_str).collect();

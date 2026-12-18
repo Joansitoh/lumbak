@@ -94,6 +94,10 @@ export type HoverOpts = {
   /** A button beside the transport that shows the song's lyrics (LRCLIB) instead of the waves. */
   lyrics: boolean;
   lyricsHeight: number; // px
+  /** The lyrics' text size (px); each letter's glow (%) and jump (px) as it's sung. */
+  lyricsSize: number;
+  lyricsGlow: number; // %
+  lyricsJump: number; // px
   /** A button at the top right that takes the panel off the bar, to float on the desktop. */
   detach: boolean;
   viz: HoverViz;

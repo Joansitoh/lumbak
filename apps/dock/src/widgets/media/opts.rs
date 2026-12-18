@@ -108,9 +108,13 @@ pub(super) struct Hover {
     pub(super) backdrop_op: f32,
     pub(super) viz_place: HPlace,
     pub(super) viz: Viz,
-    /// The lyrics button (media/lyrics.rs), and the view's height in px.
+    /// The lyrics button (media/lyrics.rs), the view's height and letter size in px, the letters'
+    /// glow 0..1 and jump in px.
     pub(super) lyrics: bool,
     pub(super) lyrics_h: f32,
+    pub(super) lyrics_size: f32,
+    pub(super) lyrics_glow: f32,
+    pub(super) lyrics_jump: f32,
     /// The button that takes the panel off the bar to float on the desktop.
     pub(super) detach: bool,
 }
@@ -220,6 +224,9 @@ pub(super) fn parse(opts: &Value) -> Opts {
         viz: hviz,
         lyrics: hz.flag("lyrics"),
         lyrics_h: hz.num("lyricsHeight"),
+        lyrics_size: hz.num("lyricsSize"),
+        lyrics_glow: hz.num("lyricsGlow") / 100.0,
+        lyrics_jump: hz.num("lyricsJump"),
         detach: hz.flag("detach"),
     };
     Opts {
@@ -299,7 +306,7 @@ mod tests {
         assert!(hv.flag("on") && h.obj("buttons").flag("prev"));
         // Lyrics: asked only once their button is turned on; the detach button is there.
         assert!(!h.flag("lyrics") && h.flag("detach"));
-        assert_eq!(h.num("lyricsHeight"), 168.0);
+        assert_eq!((h.num("lyricsHeight"), h.num("lyricsSize"), h.num("lyricsGlow"), h.num("lyricsJump")), (168.0, 16.0, 30.0, 2.0));
     }
 
     #[test]

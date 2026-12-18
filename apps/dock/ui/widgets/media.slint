@@ -22,12 +22,14 @@
 //              numbers start there (0 none), 38..47 free]; sprites from 48
 //   lyrics view (widgets/media/lyrics.rs), at L = n[37]:
 //         n[L..L+16] = [0 mode (1 timed, 2 plain, 3 a message), 1..4 x, y, w, h, 5 scrolled to,
-//              6 jump there (no glide), 7 the song's time at `clock-at` (s), 8 playing, 9 words,
+//              6 jump there (no glide), 7 the song's time at `clock-at` (s), 8 playing, 9 letters,
 //              10 font px, 11 row h, 12 line under the pointer (-1), 13 message: 0 looking, 1 other,
-//              14 / 15 free]
-//         then per word, 9 numbers: x, y (on the track), w, starts, ends, its line starts, ends
-//              (lit between), kind (0 a word, 1 an interlude dot, 2 plain), line
-//   The words fill by themselves as they're sung: the song's time is `base` plus the time since
+//              14 glow 0..1, 15 jump px]
+//         then per letter, 14 numbers: x, y (on the track), w, the wave reaches it, its jump's
+//              hold, fill from, fill to, its word's end, its line starts, ends (lit between), kind
+//              (0 a letter, 1 an interlude dot, 2 a plain word), line, held word (jumps and glows
+//              more), live (follows the clock; else drawn as it stands at the view's time)
+//   The letters move by themselves as they're sung: the song's time is `base` plus the time since
 //   `clock-at` (animation-tick()), so Rust sends nothing while a line is sung.
 //   Actions: "lyrics" (its button), "float:detach" / "float:pin" / "float:close" (the registry's).
 import { WData } from "card.slint";
@@ -149,92 +151,90 @@ export component MediaView inherits Rectangle {
     }
 }
 
-// A word of the lyrics: dim until it's sung, then lit from left to right (with a soft leading
-// edge) and lifted a little; when its line ends it fades back. Faded near the view's edges.
-component LyrWord inherits Rectangle {
+// A letter of the lyrics (or an interlude dot, or a plain word). Dim until its line is sung; then
+// a wave runs over its word: the letter brightens behind a soft edge, jumps on a spring and settles,
+// and glows while its word lasts; when the line ends it fades back. Faded near the view's edges.
+// The springs are closed forms (a step's settle: 2.6 Hz up with damping 0.45, 2 Hz down with
+// 0.55), since a binding keeps no state.
+component LyrLetter inherits Rectangle {
     in property <WData> d;
     in property <int> b;
     in property <int> si;
     in property <float> now;
+    in property <float> base;
     // The track's place now (it glides) and the view's height: for the fade at the edges.
     in property <length> ty;
     in property <length> vh;
     in property <int> hl;
     in property <length> fs;
-    in property <length> row;
-    in property <color> accent;
+    in property <length> row-h;
+    in property <float> glow-k;
+    in property <float> jump;
+    property <float> t: d.n[b + 13] == 1 ? now : base;
     property <float> t0: d.n[b + 3];
-    property <float> t1: d.n[b + 4];
-    property <float> l0: d.n[b + 5];
-    property <float> l1: d.n[b + 6];
-    property <int> kind: Math.round(d.n[b + 7]);
-    property <int> line: Math.round(d.n[b + 8]);
-    // Its line is being sung; how much of the word is; how lit it still is (fades after the line).
-    property <bool> on: kind != 2 && now >= l0 && now < l1;
-    property <float> f: kind == 2 ? 0 : clamp((now - t0) / Math.max(0.01, t1 - t0), 0, 1);
-    property <float> glow: on ? 1 : kind != 2 && now >= l1 ? clamp(1 - (now - l1) / 0.45, 0, 1) : 0;
-    property <float> lift: kind == 0 ? f * glow : 0;
+    property <float> hold: d.n[b + 4];
+    property <float> f0: d.n[b + 5];
+    property <float> f1: d.n[b + 6];
+    property <float> wend: d.n[b + 7];
+    property <float> l0: d.n[b + 8];
+    property <float> l1: d.n[b + 9];
+    property <int> kind: Math.round(d.n[b + 10]);
+    property <int> line: Math.round(d.n[b + 11]);
+    property <bool> emph: d.n[b + 12] == 1;
+    property <bool> on: kind != 2 && t >= l0 && t < l1;
+    property <bool> past: kind != 2 && t >= l1;
+    property <float> since: t - t0;
+    property <float> rise: since <= 0 ? 0 : 1 - Math.pow(2.718282, -7.351 * since) * (Math.cos(14.588rad * since) + 0.5039 * Math.sin(14.588rad * since));
+    property <float> s2: since - hold;
+    property <float> fall: s2 <= 0 ? 0 : 1 - Math.pow(2.718282, -6.912 * s2) * (Math.cos(10.495rad * s2) + 0.6586 * Math.sin(10.495rad * s2));
+    property <float> lift: kind == 0 && (on || past) ? jump * (emph ? 2 : 1) * (rise - fall) : 0;
+    property <float> fill: clamp((t - f0) / Math.max(0.01, f1 - f0), 0, 1);
+    property <float> dim: kind == 2 ? 0.82 : line == hl && !on ? 0.62 : on ? 0.5 : 0.34;
+    property <float> lit: kind == 2 ? dim : on ? dim + (0.95 - dim) * fill : past ? Math.max(dim, 0.95 * clamp(1 - (t - l1) / 0.5, 0, 1)) : dim;
+    // Up fast as the wave reaches it, held while its word lasts, gone just after.
+    property <float> gl: kind != 2 && on && since > 0 ? clamp(since / 0.1, 0, 1) * clamp(1 - (t - wend) / 0.35, 0, 1) * glow-k * (emph ? 0.6 : 0.3) : 0;
     property <length> vy: self.y + ty;
     property <float> edge: Math.min(clamp((vy + self.height * 0.5) / 36px, 0, 1), clamp((vh - vy - self.height * 0.5) / 36px, 0, 1));
-    property <float> dim: kind == 2 ? 0.82 : line == hl && !on ? 0.62 : on ? 0.42 : 0.34;
     x: d.n[b] * 1px;
     y: d.n[b + 1] * 1px;
     width: d.n[b + 2] * 1px;
-    height: kind == 1 ? 9px : row;
+    height: kind == 1 ? d.n[b + 2] * 1px : row-h;
+    // Its glow: a soft white disc behind it (Slint draws no text shadows).
+    if kind == 0 && gl > 0.004: Rectangle {
+        property <length> sz: Math.max(root.width, fs * 0.7) * (emph ? 2.4 : 1.8) + 6px;
+        x: (root.width - sz) / 2;
+        y: (root.height - sz) / 2 - lift * 1px;
+        width: sz;
+        height: sz;
+        background: @radial-gradient(circle, Fl.text.with-alpha(gl * edge) 0%, Fl.text.with-alpha(gl * edge * 0.45) 30%, #ffffff00 68%);
+    }
     if kind != 1: Text {
-        y: -2px * lift;
+        y: -lift * 1px;
         width: root.width + 6px;
         height: root.height;
         text: d.s[si];
         font-size: fs;
         font-weight: kind == 2 ? 600 : 700;
-        color: Fl.text.with-alpha(dim * edge);
+        color: Fl.text.with-alpha(lit * edge);
         vertical-alignment: center;
     }
-    // The part already sung, and a softer strip just ahead of it.
-    if kind == 0 && glow > 0 && f < 1: Rectangle {
-        x: 0;
-        width: Math.min(root.width + 6px, root.width * f + 10px);
-        height: root.height;
-        clip: true;
-        Text {
-            x: 0;
-            y: -2px * lift;
-            width: root.width + 6px;
-            height: root.height;
-            text: d.s[si];
-            font-size: fs;
-            font-weight: 700;
-            color: Fl.text.with-alpha(0.45 * glow * edge);
-            vertical-alignment: center;
-        }
-    }
-    if kind == 0 && glow > 0: Rectangle {
-        x: 0;
-        width: f >= 1 ? root.width + 6px : root.width * f;
-        height: root.height;
-        clip: true;
-        Text {
-            x: 0;
-            y: -2px * lift;
-            width: root.width + 6px;
-            height: root.height;
-            text: d.s[si];
-            font-size: fs;
-            font-weight: 700;
-            color: Fl.text.with-alpha(glow * edge);
-            vertical-alignment: center;
-        }
-    }
-    // An interlude dot: it fills while its third of the gap goes by, breathing while it lasts.
+    // An interlude dot: it fills while its third of the gap goes by, breathing and glowing.
     if kind == 1: Rectangle {
-        property <length> sz: root.height * (on ? 1 + 0.16 * Math.sin(now * 3.2rad) : 1) * (0.8 + 0.2 * f);
+        property <length> sz: root.height * (on ? 1 + 0.12 * Math.sin(t * 3.4rad) : 0.85) * (0.85 + 0.25 * fill);
+        property <float> a: on ? 0.25 + 0.75 * fill : 0.22;
         x: (root.width - sz) / 2;
         y: (root.height - sz) / 2;
         width: sz;
         height: sz;
         border-radius: sz / 2;
-        background: Fl.text.with-alpha((0.22 + 0.78 * f * glow) * edge);
+        background: Fl.text.with-alpha(a * edge);
+        if on && glow-k > 0: Rectangle {
+            x: -parent.width * 0.6;
+            y: -parent.height * 0.6;
+            width: parent.width * 2.2;
+            height: parent.height * 2.2;
+            background: @radial-gradient(circle, Fl.text.with-alpha(0.4 * glow-k * fill * edge) 0%, #ffffff00 68%);
+        }
     }
 }
 
@@ -267,17 +267,19 @@ component LyrView inherits Rectangle {
         width: root.width;
         height: root.height;
         animate y { duration: snap ? 0ms : 520ms; easing: cubic-bezier(0.22, 0.8, 0.25, 1); }
-        for i in Math.round(d.n[lb + 9]): LyrWord {
+        for i in Math.round(d.n[lb + 9]): LyrLetter {
             d: root.d;
-            b: root.lb + 16 + i * 9;
+            b: root.lb + 16 + i * 14;
             si: 8 + i;
             now: root.now;
+            base: root.base;
             ty: track.y;
             vh: root.height;
             hl: Math.round(d.n[root.lb + 12]);
             fs: d.n[root.lb + 10] * 1px;
-            row: d.n[root.lb + 11] * 1px;
-            accent: root.accent;
+            row-h: d.n[root.lb + 11] * 1px;
+            glow-k: d.n[root.lb + 14];
+            jump: d.n[root.lb + 15];
         }
     }
     // A timed line can be clicked (Rust seeks there).

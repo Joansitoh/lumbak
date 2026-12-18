@@ -71,6 +71,15 @@
     <Row label={t("media.pop.lyricsHeight")}>
       <Slider bind:value={opts.hover.lyricsHeight} min={120} max={360} step={8} format={px} />
     </Row>
+    <Row label={t("media.pop.lyricsSize")}>
+      <Slider bind:value={opts.hover.lyricsSize} min={12} max={24} step={1} format={px} />
+    </Row>
+    <Row label={t("media.pop.lyricsGlow")}>
+      <Slider bind:value={opts.hover.lyricsGlow} min={0} max={100} step={5} format={pct} />
+    </Row>
+    <Row label={t("media.pop.lyricsJump")} hint={t("media.pop.lyricsJump.hint")}>
+      <Slider bind:value={opts.hover.lyricsJump} min={0} max={6} step={0.5} format={px} />
+    </Row>
   {/if}
 </Group>
 

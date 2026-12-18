@@ -1,16 +1,20 @@
 //! The hover card's lyrics view (its button, `hover.lyrics`): the song's lyrics from LRCLIB
-//! (core's media::lyrics, asked on a worker, cached on disk), timed word by word and laid out here;
-//! media.slint lights each word as it's sung.
+//! (core's media::lyrics, asked on a worker, cached on disk), timed letter by letter and laid out
+//! here; media.slint animates each letter as it's sung.
 //!
 //! Timing: every word gets a start and an end. LRCLIB's word-synced songs bring their own starts;
 //! for the rest (a time per line) the line's singing is spread over its words by length, up to
 //! where it ends (the source's end, a break, or an estimate from its length). A line stays lit
 //! until the next one starts; a long instrumental gap shows three dots that fill across it.
+//! Within a word a wave runs over its letters (eased: quick at the start, slower at the end):
+//! each letter brightens with a soft edge, jumps on a spring and settles, and glows while its word
+//! lasts. A word held 1 s or more (up to 12 letters) jumps twice as high and glows more.
 //!
 //! Animation: Rust only says where the track is scrolled (a new line moves it, media.slint glides
 //! there) and the song's time when the view was made (`base`, at the popover's `clock-at`); the
-//! words then fill by themselves in Slint (`animation-tick()`): no frames from here while a line
-//! is sung, only a wake when the next line starts.
+//! letters then move by themselves in Slint (`animation-tick()`): no frames from here while a line
+//! is sung, only a wake when the next line starts. Only the line being sung and the one before
+//! (still fading) follow the clock; the rest are drawn as they stand at `base`.
 use super::{Inbox, R};
 use crate::widgets::text_w;
 use lumbak_core::media::lyrics::{self, Lyrics, Word};
@@ -19,23 +23,36 @@ use std::time::{Duration, Instant};
 
 /// Shown this much ahead of the song: a line that lights a bit early reads as on time.
 pub(super) const LEAD: f64 = 0.15;
-/// Words: their size, weight, row height and the gap between lines.
-const FS: f32 = 16.0;
+/// Words' weight (their size is the option, `Style::fs`); plain (untimed) lyrics are 2 px smaller
+/// and lighter, all alike.
 const FW: i32 = 700;
-const ROW: f32 = 21.0;
-const LINE_GAP: f32 = 10.0;
-/// Plain (untimed) lyrics: smaller, all alike.
-const PFS: f32 = 14.0;
 const PFW: i32 = 600;
-const PROW: f32 = 19.0;
 /// The line being sung sits this far down the view.
 const FOCUS: f32 = 0.4;
 /// A gap this long between one line's singing and the next shows the interlude dots.
 const INTERLUDE: f64 = 6.0;
 /// After the wheel, the view stays where it was scrolled to for this long, then follows again.
 const HOLD: Duration = Duration::from_secs(4);
-/// Numbers per word in the view (`media.slint` LyrWord).
-pub(super) const WN: usize = 9;
+/// Numbers per letter in the view (`media.slint` LyrLetter).
+pub(super) const WN: usize = 14;
+/// A word held this long (s), of up to `EMPH_LEN` letters, jumps twice as high and glows more.
+const EMPH_S: f64 = 1.0;
+const EMPH_LEN: usize = 12;
+
+/// The view's look (the panel's options): letter size, glow 0..1 and jump (px).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Style {
+    pub(super) fs: f32,
+    pub(super) glow: f32,
+    pub(super) jump: f32,
+}
+
+impl Style {
+    /// Row height and the gap between lines, for letters `fs` px.
+    fn rows(fs: f32) -> (f32, f32) {
+        ((fs * 1.32).round(), (fs * 0.62).round())
+    }
+}
 
 /// What the view shows.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -61,7 +78,9 @@ struct SLine {
     dots: bool,
 }
 
-/// One word placed on the track (y from the track's top, logical px).
+/// One letter (a plain word, an interlude dot) placed on the track (y from the track's top,
+/// logical px), with its times (s): the wave reaches it (`t0`), its jump's hold, its fill from
+/// `f0` to `f1`, and its word's end (the glow goes then).
 #[derive(Clone, Debug)]
 struct Placed {
     line: usize,
@@ -70,13 +89,18 @@ struct Placed {
     y: f32,
     w: f32,
     t0: f64,
-    t1: f64,
-    kind: u8, // 0 word, 1 dot, 2 plain
+    hold: f64,
+    f0: f64,
+    f1: f64,
+    end: f64,
+    kind: u8, // 0 letter, 1 dot, 2 plain word
+    emph: bool,
 }
 
 #[derive(Default)]
 struct Lay {
     w: f32,
+    fs: f32,
     /// Per line: top and height on the track.
     lines: Vec<(f32, f32)>,
     words: Vec<Placed>,
@@ -178,60 +202,72 @@ impl Lyr {
         (self.sheet, self.plain, self.lay, self.cur, self.due, self.hold, self.snap) = (Vec::new(), Vec::new(), Lay::default(), -1, None, None, true);
     }
 
-    /// Lay the lines out `w` px wide (again only when the width or the lyrics changed).
-    fn layout(&mut self, w: f32) {
-        if self.lay.w == w && !self.lay.lines.is_empty() {
+    /// Lay the lines out `w` px wide with letters `fs` px (again only when either or the lyrics
+    /// changed).
+    fn layout(&mut self, w: f32, fs: f32) {
+        if self.lay.w == w && self.lay.fs == fs && !self.lay.lines.is_empty() {
             return;
         }
-        let mut lay = Lay { w, ..Lay::default() };
+        let mut lay = Lay { w, fs, ..Lay::default() };
+        let (row, gap) = Style::rows(fs);
         let mut y = 0.0;
         match self.st {
             St::Synced => {
-                let space = text_w("x x", FS, FW) - text_w("xx", FS, FW);
+                let space = text_w("x x", fs, FW) - text_w("xx", fs, FW);
                 for (i, l) in self.sheet.iter().enumerate() {
                     if l.dots {
                         // Three dots, filling one after the other across the gap.
-                        let d = (l.t1 - l.t0) / 3.0;
+                        let (d, dot) = ((l.t1 - l.t0) / 3.0, (fs * 0.56).round());
                         for k in 0..3 {
                             let t = l.t0 + d * k as f64;
-                            lay.words.push(Placed { line: i, text: String::new(), x: 2.0 + k as f32 * 16.0, y: y + 4.0, w: 9.0, t0: t, t1: t + d, kind: 1 });
+                            lay.words.push(Placed { line: i, text: String::new(), x: 2.0 + k as f32 * dot * 1.8, y: y + 4.0, w: dot, t0: t, hold: d, f0: t, f1: t + d, end: l.t1, kind: 1, emph: false });
                         }
-                        lay.lines.push((y, 17.0));
-                        y += 17.0 + LINE_GAP;
+                        let h = dot + 8.0;
+                        lay.lines.push((y, h));
+                        y += h + gap;
                         continue;
                     }
-                    let (mut x, mut row) = (0.0f32, 0usize);
-                    for (text, t0, t1) in &l.words {
-                        let ww = text_w(text.trim(), FS, FW).ceil();
+                    let (mut x, mut row_i) = (0.0f32, 0usize);
+                    for (text, a, b) in &l.words {
+                        let word = text.trim();
+                        let ww = text_w(word, fs, FW).ceil();
                         if x > 0.0 && x + ww > w {
-                            (x, row) = (0.0, row + 1);
+                            (x, row_i) = (0.0, row_i + 1);
                         }
-                        lay.words.push(Placed { line: i, text: text.trim().to_string(), x, y: y + row as f32 * ROW, w: ww, t0: *t0, t1: *t1, kind: 0 });
+                        let ly = y + row_i as f32 * row;
+                        for (k, (ci, ch)) in word.char_indices().enumerate() {
+                            let (t0, hold, f0, f1, emph) = letter_times(*a, *b, k, word.chars().count());
+                            // From the word's start (its kerning kept), each letter its own advance.
+                            let lx = x + text_w(&word[..ci], fs, FW);
+                            let lw = text_w(&ch.to_string(), fs, FW);
+                            lay.words.push(Placed { line: i, text: ch.to_string(), x: lx, y: ly, w: lw, t0, hold, f0, f1, end: *b, kind: 0, emph });
+                        }
                         x += ww + if text.ends_with(' ') { space } else { 0.0 };
                     }
-                    let h = (row + 1) as f32 * ROW;
+                    let h = (row_i + 1) as f32 * row;
                     lay.lines.push((y, h));
-                    y += h + LINE_GAP;
+                    y += h + gap;
                 }
             }
             St::Plain => {
-                let space = text_w("x x", PFS, PFW) - text_w("xx", PFS, PFW);
+                let (pfs, (prow, _)) = (fs - 2.0, Style::rows(fs - 2.0));
+                let space = text_w("x x", pfs, PFW) - text_w("xx", pfs, PFW);
                 for (i, l) in self.plain.iter().enumerate() {
                     if l.is_empty() {
                         lay.lines.push((y, 0.0));
-                        y += LINE_GAP; // a verse break
+                        y += gap; // a verse break
                         continue;
                     }
-                    let (mut x, mut row) = (0.0f32, 0usize);
+                    let (mut x, mut row_i) = (0.0f32, 0usize);
                     for word in l.split_whitespace() {
-                        let ww = text_w(word, PFS, PFW).ceil();
+                        let ww = text_w(word, pfs, PFW).ceil();
                         if x > 0.0 && x + ww > w {
-                            (x, row) = (0.0, row + 1);
+                            (x, row_i) = (0.0, row_i + 1);
                         }
-                        lay.words.push(Placed { line: i, text: word.to_string(), x, y: y + row as f32 * PROW, w: ww, t0: -1.0, t1: -1.0, kind: 2 });
+                        lay.words.push(Placed { line: i, text: word.to_string(), x, y: y + row_i as f32 * prow, w: ww, t0: -1.0, hold: 0.0, f0: -1.0, f1: -1.0, end: -1.0, kind: 2, emph: false });
                         x += ww + space;
                     }
-                    let h = (row + 1) as f32 * PROW;
+                    let h = (row_i + 1) as f32 * prow;
                     lay.lines.push((y, h));
                     y += h + 4.0;
                 }
@@ -286,7 +322,8 @@ impl Lyr {
 
     pub(super) fn line_index(&self, y: f32, area: R) -> Option<usize> {
         let ty = y - area.y + self.offset(area.h);
-        self.lay.lines.iter().position(|&(ly, lh)| ty >= ly - LINE_GAP / 2.0 && ty < ly + lh + LINE_GAP / 2.0)
+        let gap = Style::rows(self.lay.fs).1;
+        self.lay.lines.iter().position(|&(ly, lh)| ty >= ly - gap / 2.0 && ty < ly + lh + gap / 2.0)
     }
 
     /// A click on a line jumps there: the view follows the song again at once.
@@ -294,45 +331,49 @@ impl Lyr {
         self.hold = None;
     }
 
-    /// The view's numbers (from `n.len()`, which goes in the header) and strings, for `area`; `pos`
-    /// is the song's time now. Returns the block's start in `n`.
-    pub(super) fn view(&mut self, area: R, pos: f64, playing: bool, es: bool, n: &mut Vec<f32>, s: &mut Vec<String>) -> usize {
+    /// The view's numbers (from `n.len()`, which goes in the header) and strings, for `area` in
+    /// style `sty`; `pos` is the song's time now. Returns the block's start in `n`.
+    pub(super) fn view(&mut self, area: R, sty: Style, pos: f64, playing: bool, es: bool, n: &mut Vec<f32>, s: &mut Vec<String>) -> usize {
         let lb = n.len();
         let mut head = [0.0f32; 16];
         head[1..5].copy_from_slice(&[area.x, area.y, area.w, area.h]);
         head[7] = (pos + LEAD) as f32;
         head[8] = playing as u8 as f32;
         head[12] = self.hov as f32;
+        head[14] = sty.glow;
+        head[15] = sty.jump;
         let msg = |t: &str, sub: &str, s: &mut Vec<String>| {
             s.push(t.to_string());
             s.push(sub.to_string());
         };
         match self.st {
             St::Synced | St::Plain => {
-                self.layout(area.w);
+                self.layout(area.w, sty.fs);
                 head[0] = if self.st == St::Synced { 1.0 } else { 2.0 };
                 let off = self.offset(area.h);
                 head[5] = off;
                 head[6] = std::mem::take(&mut self.snap) as u8 as f32;
-                let (fs, row) = if self.st == St::Synced { (FS, ROW) } else { (PFS, PROW) };
+                let fs = if self.st == St::Synced { sty.fs } else { sty.fs - 2.0 };
+                let row = Style::rows(fs).0;
                 head[10] = fs;
                 head[11] = row;
-                // The words in view now and where the glide starts from, with some margin.
-                let (a, b) = (off.min(self.last_off) - area.h * 0.5, off.max(self.last_off) + area.h * 1.5);
+                // What's in view now and where the glide starts from, a row's margin around.
+                let (a, b) = (off.min(self.last_off) - row, off.max(self.last_off) + area.h + row);
                 self.last_off = off;
                 msg("", "", s);
-                let mut words: Vec<f32> = Vec::new();
+                // The line being sung and the one before (fading) follow the clock in Slint.
+                let live = |line: usize| self.st == St::Synced && (line as isize == self.cur || line as isize == self.cur - 1);
+                let mut letters: Vec<f32> = Vec::new();
                 let mut count = 0;
-                for p in self.lay.words.iter().filter(|p| p.y + ROW >= a && p.y <= b) {
-                    let l = &self.sheet.get(p.line);
-                    let (l0, l1) = l.map_or((-1.0, -1.0), |l| (l.t0 as f32, l.t1 as f32));
-                    words.extend_from_slice(&[p.x, p.y, p.w, p.t0 as f32, p.t1 as f32, l0, l1, p.kind as f32, p.line as f32]);
+                for p in self.lay.words.iter().filter(|p| p.y + row >= a && p.y <= b) {
+                    let (l0, l1) = self.sheet.get(p.line).map_or((-1.0, -1.0), |l| (l.t0 as f32, l.t1 as f32));
+                    letters.extend_from_slice(&[p.x, p.y, p.w, p.t0 as f32, p.hold as f32, p.f0 as f32, p.f1 as f32, p.end as f32, l0, l1, p.kind as f32, p.line as f32, p.emph as u8 as f32, live(p.line) as u8 as f32]);
                     s.push(p.text.clone());
                     count += 1;
                 }
                 head[9] = count as f32;
                 n.extend_from_slice(&head);
-                n.extend(words);
+                n.extend(letters);
                 return lb;
             }
             St::Loading => {
@@ -356,6 +397,20 @@ impl Lyr {
         n.extend_from_slice(&head);
         lb
     }
+}
+
+/// Letter `k` of a word of `n` sung from `a` to `b` (s): when the wave reaches it, how long its
+/// jump holds, when it starts and ends filling, and whether the word is held (emphasised). The
+/// wave is eased (sine out over the word): the letter at share k/n of it is reached at the time
+/// whose eased progress is k/n.
+fn letter_times(a: f64, b: f64, k: usize, n: usize) -> (f64, f64, f64, f64, bool) {
+    let d = (b - a).max(0.05);
+    let (ls, ld) = (k as f64 / n.max(1) as f64, 1.0 / n.max(1) as f64);
+    // Inverse of sin(u·π/2): the time share at which the eased progress is `v`.
+    let at = |v: f64| a + d * v.clamp(0.0, 1.0).asin() * 2.0 / std::f64::consts::PI;
+    // A soft edge a fifth of the word wide runs ahead of the fill.
+    let (f0, f1) = (at((ls - ld + 0.2) / 1.2), at((ls + 0.4) / 1.2));
+    (at(ls), (d * ld * 1.6).max(0.12), f0, f1.max(f0 + 0.02), d >= EMPH_S && n <= EMPH_LEN)
 }
 
 /// Timed lines -> what the view lights: each word's start and end, the interludes' dots.
@@ -440,6 +495,18 @@ mod tests {
         let w = vec![Word { text: "a ".into(), t: Some(1.0) }, Word { text: "b".into(), t: Some(1.5) }];
         let s = spread(&w, 1.0, 2.0);
         assert_eq!((s[0].1, s[0].2, s[1].1, s[1].2), (1.0, 1.5, 1.5, 2.0));
+    }
+
+    #[test]
+    fn letters_ride_a_wave() {
+        // The first letter is reached at the word's start, the rest sooner than evenly (eased).
+        let (t0, hold, f0, f1, emph) = letter_times(10.0, 11.0, 0, 4);
+        assert_eq!(t0, 10.0);
+        assert!(hold >= 0.12 && f0 <= t0 + 0.01 && f1 > f0 && emph);
+        let (t2, ..) = letter_times(10.0, 11.0, 2, 4);
+        assert!(t2 > 10.0 && t2 < 10.5);
+        // Short or long words: not held.
+        assert!(!letter_times(1.0, 1.4, 0, 3).4 && !letter_times(1.0, 3.0, 0, 13).4);
     }
 
     #[test]

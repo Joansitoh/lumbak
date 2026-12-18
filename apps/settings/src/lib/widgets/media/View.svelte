@@ -91,61 +91,98 @@
   let behindW = $state(0), behindH = $state(0);
   let popW = $state(0), popH = $state(0);
 
-  // The lyrics view (hover.lyrics; the dock's widgets/media/lyrics.rs): invented lines on a loop,
-  // lit word by word as the dock lights them. Its button turns the preview's view on and off.
-  const LYR: [number, string][] = [
-    [0.6, "Paper lanterns over the harbor"],
-    [4.2, "Counting signals in the rain"],
-    [7.8, "Every window hums a chorus"],
-    [11.4, "Every street forgets its name"],
-    [15.0, "Hold the light a little longer"],
-    [18.6, "Till the morning finds the train"],
+  // The lyrics view (hover.lyrics; the dock's widgets/media/lyrics.rs and media.slint LyrLetter):
+  // invented lines on a loop, each word's start given (word-synced, as LRCLIB's Lyricsfile), and
+  // each letter animated as the dock animates it. Its button turns the preview's view on and off.
+  const LYR: [number, string, number[]][] = [
+    [0.8, "Paper lanterns over the harbor", [0.8, 1.15, 1.55, 1.85, 2.05, 2.7, 3.4]],
+    [4.3, "Counting signals in the rain", [4.3, 4.85, 5.4, 5.6, 5.8, 7.2]],
+    [7.6, "Every window hums a chorus", [7.6, 8.0, 8.5, 8.9, 9.05, 9.9]],
+    [10.3, "Every street forgets its name", [10.3, 10.7, 11.1, 11.7, 11.95, 13.4]],
+    [20.2, "Hold the light a little longer", [20.2, 21.3, 21.5, 21.95, 22.1, 22.5, 23.9]],
+    [24.4, "And the lanterns call us home", [24.4, 24.6, 24.8, 25.4, 25.75, 26.0, 28.4]],
   ];
-  const CYCLE = 23;
-  // Each word's start and end: the line's singing (about 3 s) shared by length, as lyrics.rs `spread`.
-  const lyrLines = LYR.map(([t, text], i) => {
-    const end = t + 2.9;
-    const ws = text.split(" ");
-    const total = ws.reduce((a, w) => a + w.length + 0.6, 0);
-    let acc = 0;
-    const words = ws.map((w) => {
-      const a = t + ((end - t) * acc) / total;
-      acc += w.length + 0.6;
-      return { w, a, b: t + ((end - t) * acc) / total };
+  const CYCLE = 31;
+  type Ltr = { ch: string; x: number; y: number; w: number; line: number; t0: number; hold: number; f0: number; f1: number; end: number; kind: 0 | 1; emph: boolean };
+  // lyrics.rs `sheet`: lit until the next line; a gap of 6 s or more gets three dots.
+  const sheet = LYR.flatMap(([t, text, ts], i) => {
+    const words = text.split(" ").map((w, k) => ({ w, a: ts[k], b: ts[k + 1] }));
+    const end = ts[ts.length - 1];
+    const next = i + 1 < LYR.length ? LYR[i + 1][0] : CYCLE - 0.5;
+    const gap = next - end >= 6;
+    const line = { t0: t, t1: gap ? end + 0.6 : next, words, dots: false };
+    return gap ? [line, { t0: end + 0.6, t1: next, words: [], dots: true }] : [line];
+  });
+  // lyrics.rs `letter_times`: the wave over a word is eased (sine out).
+  function letterTimes(a: number, b: number, k: number, n: number) {
+    const d = Math.max(0.05, b - a), ls = k / n, ld = 1 / n;
+    const at = (v: number) => a + (d * Math.asin(Math.min(1, Math.max(0, v))) * 2) / Math.PI;
+    const f0 = at((ls - ld + 0.2) / 1.2);
+    return { t0: at(ls), hold: Math.max(0.12, d * ld * 1.6), f0, f1: Math.max(f0 + 0.02, at((ls + 0.4) / 1.2)), emph: d >= 1 && n <= 12 };
+  }
+  // lyrics.rs `layout`: letters placed from their word's start, rows 1.32 × the size.
+  const lyrLay = $derived.by(() => {
+    const fs = hv.lyricsSize, row = Math.round(fs * 1.32), gap = Math.round(fs * 0.62), w = hv.width - 16;
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx) return { letters: [] as Ltr[], lines: [] as { top: number; h: number }[], fs, row };
+    ctx.font = `700 ${fs}px "Segoe UI Variable Text", "Segoe UI", sans-serif`;
+    const tw = (x: string) => ctx.measureText(x).width;
+    const space = tw("x x") - tw("xx");
+    const letters: Ltr[] = [], lines: { top: number; h: number }[] = [];
+    let y = 0;
+    sheet.forEach((l, i) => {
+      if (l.dots) {
+        const d = (l.t1 - l.t0) / 3, dot = Math.round(fs * 0.56);
+        for (let k = 0; k < 3; k++)
+          letters.push({ ch: "", x: 2 + k * dot * 1.8, y: y + 4, w: dot, line: i, t0: l.t0 + d * k, hold: d, f0: l.t0 + d * k, f1: l.t0 + d * (k + 1), end: l.t1, kind: 1, emph: false });
+        lines.push({ top: y, h: dot + 8 });
+        y += dot + 8 + gap;
+        return;
+      }
+      let x = 0, r = 0;
+      for (const wd of l.words) {
+        const ww = Math.ceil(tw(wd.w));
+        if (x > 0 && x + ww > w) (x = 0), r++;
+        [...wd.w].forEach((ch, k) => letters.push({ ch, x: x + tw(wd.w.slice(0, k)), y: y + r * row, w: tw(ch), line: i, ...letterTimes(wd.a, wd.b, k, wd.w.length), end: wd.b, kind: 0 }));
+        x += ww + space;
+      }
+      lines.push({ top: y, h: (r + 1) * row });
+      y += (r + 1) * row + gap;
     });
-    return { t, t1: i + 1 < LYR.length ? LYR[i + 1][0] : CYCLE - 0.4, words };
+    return { letters, lines, fs, row };
   });
   let lyrOn = $state(true);
   const lyr = $derived(hoverPreview && hv.lyrics && lyrOn && !!pm);
   let lnow = $state(0);
   $effect(() => {
     if (!lyr) return;
-    const t0 = performance.now();
+    const t0 = performance.now() - 300;
     let raf = requestAnimationFrame(function step() {
       lnow = ((performance.now() - t0) / 1000) % CYCLE;
       raf = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(raf);
   });
-  const cur = $derived(lyrLines.reduce((c, l, i) => (l.t <= lnow ? i : c), -1));
-  const lineEls: HTMLElement[] = [];
-  let lyrOff = $state(0);
-  $effect(() => {
-    const el = lyr ? lineEls[Math.max(0, cur)] : null;
-    if (el) lyrOff = el.offsetTop + el.offsetHeight / 2 - hv.lyricsHeight * 0.4;
+  const cur = $derived(sheet.reduce((c, l, i) => (l.t0 <= lnow ? i : c), -1));
+  const lyrOff = $derived.by(() => {
+    const l = lyrLay.lines[Math.max(0, cur)];
+    return l ? l.top + l.h / 2 - hv.lyricsHeight * 0.4 : 0;
   });
-  // A word's look now: sung share, lit (fading after its line), the dim level, the lift.
-  function wordLook(l: (typeof lyrLines)[number], w: { a: number; b: number }) {
-    const on = lnow >= l.t && lnow < l.t1;
-    const f = Math.min(1, Math.max(0, (lnow - w.a) / Math.max(0.01, w.b - w.a)));
-    const glow = on ? 1 : lnow >= l.t1 ? Math.max(0, 1 - (lnow - l.t1) / 0.45) : 0;
-    const dim = on ? 0.42 : 0.34;
-    const lit = Math.max(dim, glow);
-    const p = f * 100;
-    return {
-      bg: `linear-gradient(90deg, rgb(255 255 255 / ${lit}) ${p}%, rgb(255 255 255 / ${Math.max(dim, 0.45 * glow)}) calc(${p}% + 1px), rgb(255 255 255 / ${dim}) calc(${p}% + 10px))`,
-      lift: -2 * f * glow,
-    };
+  // A step's settle on a spring, closed form (as media.slint): `zw` its decay, `wd` its frequency (rad/s).
+  const spring = (t: number, zw: number, wd: number) => (t <= 0 ? 0 : 1 - Math.exp(-zw * t) * (Math.cos(wd * t) + (zw / wd) * Math.sin(wd * t)));
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  // A letter's look now (media.slint LyrLetter): brightness, jump, glow, and a dot's size.
+  function letterLook(L: Ltr) {
+    const S = sheet[L.line], t = lnow;
+    const on = t >= S.t0 && t < S.t1, past = t >= S.t1, since = t - L.t0;
+    const fill = clamp01((t - L.f0) / Math.max(0.01, L.f1 - L.f0));
+    const dim = on ? 0.5 : 0.34;
+    const lit = on ? dim + (0.95 - dim) * fill : past ? Math.max(dim, 0.95 * clamp01(1 - (t - S.t1) / 0.5)) : dim;
+    const up = spring(since, 7.351, 14.588) - spring(since - L.hold, 6.912, 10.495);
+    const lift = L.kind === 0 && (on || past) ? hv.lyricsJump * (L.emph ? 2 : 1) * up : 0;
+    const glow = L.kind === 0 && on && since > 0 ? clamp01(since / 0.1) * clamp01(1 - (t - L.end) / 0.35) * (hv.lyricsGlow / 100) * (L.emph ? 0.6 : 0.3) : 0;
+    const dot = L.w * (on ? 1 + 0.12 * Math.sin(t * 3.4) : 0.85) * (0.85 + 0.25 * fill);
+    return { lit, lift, glow, dot, dotA: on ? 0.25 + 0.75 * fill : 0.22, dotGlow: on ? 0.4 * (hv.lyricsGlow / 100) * fill : 0 };
   }
 
   // "cover" color: the most vivid color of the artwork, brightened so it reads on glass.
@@ -324,13 +361,17 @@
         {#if lyr}
           <div class="lyr" style:height="{hv.lyricsHeight}px" in:fade={{ duration: 240 }}>
             <div class="track" style:translate="0 {-lyrOff}px">
-              {#each lyrLines as l, i}
-                <div class="line" bind:this={lineEls[i]}>
-                  {#each l.words as w}
-                    {@const k = wordLook(l, w)}
-                    <span class="w" style:background-image={k.bg} style:translate="0 {k.lift}px">{w.w}</span>{" "}
-                  {/each}
-                </div>
+              {#each lyrLay.letters as L, i (i)}
+                {@const k = letterLook(L)}
+                {#if L.kind === 1}
+                  <i class="dot" style:left="{L.x + (L.w - k.dot) / 2}px" style:top="{L.y + (L.w - k.dot) / 2}px" style:width="{k.dot}px" style:height="{k.dot}px" style:opacity={k.dotA} style:box-shadow="0 0 {L.w}px rgb(255 255 255 / {k.dotGlow})"></i>
+                {:else}
+                  {#if k.glow > 0.004}
+                    {@const sz = Math.max(L.w, lyrLay.fs * 0.7) * (L.emph ? 2.4 : 1.8) + 6}
+                    <i class="glow" style:left="{L.x + (L.w - sz) / 2}px" style:top="{L.y + (lyrLay.row - sz) / 2 - k.lift}px" style:width="{sz}px" style:height="{sz}px" style:background="radial-gradient(circle, rgb(255 255 255 / {k.glow}) 0%, rgb(255 255 255 / {k.glow * 0.45}) 30%, transparent 68%)"></i>
+                  {/if}
+                  <span class="ltr" style:left="{L.x}px" style:top="{L.y - k.lift}px" style:font-size="{lyrLay.fs}px" style:line-height="{lyrLay.row}px" style:color="rgb(255 255 255 / {k.lit})">{L.ch}</span>
+                {/if}
               {/each}
             </div>
           </div>
@@ -688,8 +729,8 @@
   .mic.on::after {
     opacity: 1;
   }
-  /* The lyrics (media.slint LyrView / LyrWord): 16 px bold words, 21 px rows, 10 px between lines,
-     the sung line 40 % down, faded at the edges. */
+  /* The lyrics (media.slint LyrView / LyrLetter): bold letters placed one by one, the sung line
+     40 % down, faded at the edges. */
   .lyr {
     position: relative;
     margin-top: 8px;
@@ -697,19 +738,21 @@
     mask-image: linear-gradient(transparent, #000 36px, #000 calc(100% - 36px), transparent);
   }
   .track {
-    display: grid;
-    gap: 10px;
+    position: absolute;
+    inset: 0;
     transition: translate 0.52s cubic-bezier(0.22, 0.8, 0.25, 1);
   }
-  .line {
-    font-size: 16px;
+  .ltr {
+    position: absolute;
     font-weight: 700;
-    line-height: 21px;
+    white-space: pre;
   }
-  .w {
-    display: inline-block;
-    color: transparent;
-    background-clip: text;
-    -webkit-background-clip: text;
+  .glow,
+  .dot {
+    position: absolute;
+    border-radius: 50%;
+  }
+  .dot {
+    background: #fff;
   }
 </style>
