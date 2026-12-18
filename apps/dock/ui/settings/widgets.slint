@@ -6,13 +6,13 @@
 // (ui/quick/sheet.slint) under a header, removal at the bottom. A tray icon taken out onto the bar
 // opens the Tray page's editor, the one home of its options. Rust: settings_app/widgets.rs.
 //
-// The previews (a row's pill, the gallery's stages, the editor's) are sketches for now: the
-// widget's icon on a glass pill (with sample text in the gallery). The bar's own drawings come
-// with DockPreview's port.
+// The previews (a row's, the gallery's, the detail's, the editor's) are the bar's own drawings of
+// the widget on sample data (stage.slint; Rust: widgets/mod.rs `Sample`).
 import { Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
-import { Pill, Stage, PanelSketch } from "stage.slint";
+import { WidgetCard, CardStage, PanelStage } from "stage.slint";
+import { WData } from "../widgets/card.slint";
 
 // A line of the list (Rust lays them out one after another: widgets.rs `lines`):
 // - `kind`: 0 a section's title ("In bubbles · 3"), 1 a bubble's header at the top of its box (its
@@ -22,7 +22,7 @@ import { Pill, Stage, PanelSketch } from "stage.slint";
 //   "place:<place>", "own"; "" none).
 // - `title`: the section's, the header's, the widget's name, the hint's text; `caps` the section's
 //   in capitals; `count` "· 3". `line` a widget's line under its name, `bad` it failed, `glyph`
-//   its icon, `sample` what its preview shows (sample data).
+//   its icon, `card` its card as the bar draws it (sample data).
 // - `first`, `last`: its box starts or ends with it; `sep`: a rule above it (a widget after
 //   another); `gap`: room above it. `left`, `right`: a bubble can move that way.
 export struct WLine {
@@ -34,7 +34,7 @@ export struct WLine {
     count: string,
     line: string,
     glyph: string,
-    sample: string,
+    card: WData,
     bad: bool,
     first: bool,
     last: bool,
@@ -61,7 +61,9 @@ export struct WBubble {
 }
 
 // A type in the gallery: its name, line and icon; its category's name and tint; how many are on
-// the bar; what its preview shows (sample data); whether it has a panel to show.
+// the bar; its card as the bar draws it, small (the gallery's) and big (the detail's), and its
+// panel as it opens (`pops`: it has one to show; `panel-w` / `-h` its size), on
+// sample data with its defaults.
 export struct WType {
     kind: string,
     name: string,
@@ -70,8 +72,12 @@ export struct WType {
     cat: string,
     tint: color,
     used: int,
-    sample: string,
+    card: WData,
+    big: WData,
     pops: bool,
+    panel: WData,
+    panel-w: length,
+    panel-h: length,
 }
 
 // A chip of the gallery: a category ("all" and "unused" too), its name, how many types it holds.
@@ -159,9 +165,15 @@ export global WidgetsOpts {
     in property <bool> failed;
     in property <string> failed-name;
     in property <string> error;
-    // The type's line under its name (the name and icon: QuickSheet), what its preview shows.
+    // The type's line under its name (the name and icon: QuickSheet). Its card and its panel as
+    // the bar draws them, on sample data with its options as edited (`pops`: there's a panel to
+    // show; `panel-w` / `-h`: its size).
     in property <string> desc;
-    in property <string> sample;
+    in property <WData> card;
+    in property <bool> pops;
+    in property <WData> panel;
+    in property <length> panel-w;
+    in property <length> panel-h;
     in-out property <int> tab;
     callback remove();
 }
@@ -612,12 +624,11 @@ drop-shadow-color: #00000073;
                 }
             }
         }
-        // Its preview: a sketch for now (the bar's drawing comes with DockPreview's port).
-        if !root.l.bad: VerticalLayout {
+        // Its card as the bar draws it (sample data).
+        if !root.l.bad && root.l.card.w > 0: VerticalLayout {
             alignment: center;
-            Pill {
-                glyph: root.l.glyph;
-                text: root.l.sample;
+            WidgetCard {
+                d: root.l.card;
                 icon: 24px;
                 glass: true;
             }
@@ -1053,20 +1064,15 @@ component TypeCard inherits Rectangle {
                 WidgetsOpts.detail(root.t.kind);
                 KitSheets.open = "widget";
             }
-            Stage {
+            CardStage {
                 x: 0;
                 y: 0;
                 width: parent.width;
                 height: 96px;
-                border-radius: 0px;
+                radius: 0px;
                 glow: root.t.tint.with-alpha(0.42);
-                Pill {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    glyph: root.t.glyph;
-                    text: root.t.sample;
-                    icon: 32px;
-                }
+                card: root.t.card;
+                icon: 28px;
             }
             if root.t.used > 0: Tag {
                 x: 8px;
@@ -1243,21 +1249,6 @@ component Gallery inherits VerticalLayout {
     }
 }
 
-// A preview in the detail, with its caption under it.
-component Figure inherits VerticalLayout {
-    in property <string> caption;
-    spacing: 10px;
-    alignment: center;
-    @children
-    Text {
-        horizontal-alignment: center;
-        text: root.caption;
-        font-size: 11px;
-        letter-spacing: 0.2px;
-        color: #ffffff8c;
-    }
-}
-
 // A type's detail, a sheet over the window: the widget and its panel
 // bigger, on sample data; the whole description; where to put it, with which bubble, and "Add".
 export component WidgetSheet inherits KitSheet {
@@ -1318,64 +1309,52 @@ export component WidgetSheet inherits KitSheet {
             }
         }
     }
-    // The widget and its panel as the pointer shows it: sample data, not yours.
-    HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        Stage {
-            height: 160px;
-            glow: root.t.tint.with-alpha(0.42);
+    // The widget, and its panel open over it as the pointer shows it (sample data, not yours),
+    // then the description: scrolling when a tall panel doesn't fit the window.
+    fl := Flickable {
+        vertical-stretch: 1;
+        min-height: 0px;
+        preferred-height: body.preferred-height;
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            width: fl.width;
             HorizontalLayout {
-                width: parent.width;
-                height: parent.height;
-                padding-top: 18px;
-                padding-bottom: 14px;
-                spacing: 36px;
-                alignment: center;
-                Figure {
-                    caption: Kit.t("On the bar", "En la barra");
-                    HorizontalLayout {
-                        alignment: center;
-                        Pill {
-                            glyph: root.t.glyph;
-                            text: root.t.sample;
-                            icon: 34px;
-                        }
-                    }
+                padding-left: 20px;
+                padding-right: 20px;
+                if root.t.pops: PanelStage {
+                    glow: root.t.tint.with-alpha(0.42);
+                    card: root.t.big;
+                    panel: root.t.panel;
+                    panel-w: root.t.panel-w;
+                    panel-h: root.t.panel-h;
                 }
-                if root.t.pops: Figure {
-                    caption: Kit.t("When pointed at", "Al pasar el ratón");
-                    HorizontalLayout {
-                        alignment: center;
-                        PanelSketch {
-                            glyph: root.t.glyph;
-                            name: root.t.name;
-                        }
-                    }
+                if !root.t.pops: CardStage {
+                    glow: root.t.tint.with-alpha(0.42);
+                    card: root.t.big;
                 }
             }
-        }
-    }
-    VerticalLayout {
-        padding-top: 6px;
-        padding-left: 20px;
-        padding-right: 20px;
-        Text {
-            text: Kit.t("Preview with sample data", "Vista previa con datos de ejemplo");
-            font-size: 11px;
-            color: Kit.text3;
-        }
-    }
-    VerticalLayout {
-        padding-top: 12px;
-        padding-bottom: 16px;
-        padding-left: 20px;
-        padding-right: 20px;
-        Text {
-            text: root.t.desc;
-            font-size: Kit.body;
-            color: Kit.text2;
-            wrap: word-wrap;
+            VerticalLayout {
+                padding-top: 6px;
+                padding-left: 20px;
+                padding-right: 20px;
+                Text {
+                    text: Kit.t("Preview with sample data", "Vista previa con datos de ejemplo");
+                    font-size: 11px;
+                    color: Kit.text3;
+                }
+            }
+            VerticalLayout {
+                padding-top: 12px;
+                padding-bottom: 16px;
+                padding-left: 20px;
+                padding-right: 20px;
+                Text {
+                    text: root.t.desc;
+                    font-size: Kit.body;
+                    color: Kit.text2;
+                    wrap: word-wrap;
+                }
+            }
         }
     }
     Rectangle {
@@ -1507,19 +1486,21 @@ component Editor inherits VerticalLayout {
         }
         VerticalLayout {
             padding-top: 18px;
-            // Its preview on a bit of wallpaper: a sketch for now (the bar's drawing comes with
-            // DockPreview's port).
+            // Its card on a bit of wallpaper; on the Panel tab its panel open over it, while it
+            // shows (when nothing is marked, the pages say so first).
             if WidgetsOpts.tab == 0: VerticalLayout {
                 padding-bottom: 18px;
-                Stage {
-                    height: 112px;
-                    Pill {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        glyph: QuickSheet.glyph;
-                        text: WidgetsOpts.sample;
-                        icon: 34px;
-                    }
+                CardStage {
+                    card: WidgetsOpts.card;
+                }
+            }
+            if WidgetsOpts.tab == 1 && WidgetsOpts.pops && QuickSheet.pop != 2 && !QuickSheet.pop-empty: VerticalLayout {
+                padding-bottom: 18px;
+                PanelStage {
+                    card: WidgetsOpts.card;
+                    panel: WidgetsOpts.panel;
+                    panel-w: WidgetsOpts.panel-w;
+                    panel-h: WidgetsOpts.panel-h;
                 }
             }
             QuickPages {

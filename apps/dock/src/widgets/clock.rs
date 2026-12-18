@@ -34,6 +34,14 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Clock::default()))
 }
 
+/// Settings' preview: today at a fixed 12:45:30 (the zones at that moment too), never woken.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let real = now();
+    let t = SYSTEMTIME { wHour: 12, wMinute: 45, wSecond: 30, wMilliseconds: 0, ..real };
+    let ms = |t: &SYSTEMTIME| ((t.wHour as u32 * 60 + t.wMinute as u32) * 60 + t.wSecond as u32) as f64 * 1000.0 + t.wMilliseconds as f64;
+    Box::new(Clock { demo: Some((t, epoch_ms().unwrap_or(0.0) + ms(&t) - ms(&real))), ..Clock::default() })
+}
+
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Show {
     Time,
@@ -184,6 +192,8 @@ pub struct Clock {
     time2: String,
     due: Option<Instant>,
     view: Option<WData>,
+    /// Settings' preview: the fixed moment it shows (local time, ms since the epoch).
+    demo: Option<(SYSTEMTIME, f64)>,
 }
 
 impl Default for Clock {
@@ -215,6 +225,7 @@ impl Default for Clock {
             time2: String::new(),
             due: None,
             view: None,
+            demo: None,
         }
     }
 }
@@ -301,7 +312,7 @@ impl Widget for Clock {
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
         let h = &self.hover;
         let k = h.scale;
-        let t = now();
+        let t = self.now();
         let loc = PCWSTR(self.loc.as_ptr());
         let es = self.es();
         let mut s = vec![String::new(); 28];
@@ -368,7 +379,7 @@ impl Widget for Clock {
             let pic = time_picture(loc, h.h12, h.seconds);
             let mut cnt = 0;
             for (z, label) in &h.zones {
-                if let Some(t2) = z.at(&t) {
+                if let Some(t2) = self.ms().and_then(|ms| z.at(&t, ms)) {
                     let (l, tm) = (capitalize(label), time_fmt(loc, &t2, &pic));
                     w = w.max(text_w(&l, 12.0 * k, 400) + 16.0 * k + text_w(&tm, 13.0 * k, 600));
                     (s[18 + cnt * 2], s[19 + cnt * 2]) = (l, tm);
@@ -428,9 +439,19 @@ impl Clock {
         false
     }
 
+    /// The time shown: now, or the preview's sample.
+    fn now(&self) -> SYSTEMTIME {
+        self.demo.map_or_else(now, |(t, _)| t)
+    }
+
+    /// That moment in ms since the epoch (the zones').
+    fn ms(&self) -> Option<f64> {
+        self.demo.map_or_else(epoch_ms, |(_, ms)| Some(ms))
+    }
+
     /// Read the time, format, measure; schedule the next change.
     fn tick(&mut self) {
-        let t = now();
+        let t = self.now();
         let loc = PCWSTR(self.loc.as_ptr());
         let pic = time_picture(loc, self.h12, self.seconds);
         self.time = time_fmt(loc, &t, &pic);
@@ -438,14 +459,14 @@ impl Clock {
         self.shown = if self.blink && t.wSecond % 2 == 1 { self.time.replace(':', "\u{2008}") } else { self.time.clone() };
         self.date = date_text(loc, &t, self.style, self.weekday, false);
         self.time2 = match &self.zone {
-            Some((z, _)) => z.at(&t).map(|t2| time_fmt(loc, &t2, &pic)).unwrap_or_default(),
+            Some((z, _)) => self.ms().and_then(|ms| z.at(&t, ms)).map(|t2| time_fmt(loc, &t2, &pic)).unwrap_or_default(),
             None => String::new(),
         };
         // Next minute (second) boundary, a hair after it.
         let per_sec = (self.show != Show::Date && (self.seconds || self.blink)) || (self.card_hot || self.pop_hot) && self.hover.wants_secs();
         let into = if per_sec { t.wMilliseconds as u64 } else { t.wSecond as u64 * 1000 + t.wMilliseconds as u64 };
         let period = if per_sec { 1000 } else { 60_000 };
-        self.due = Some(Instant::now() + Duration::from_millis(period - into.min(period - 1) + 5));
+        self.due = self.demo.is_none().then(|| Instant::now() + Duration::from_millis(period - into.min(period - 1) + 5));
         self.build();
     }
 
@@ -592,6 +613,10 @@ fn now() -> SYSTEMTIME {
     unsafe { GetLocalTime() }
 }
 
+fn epoch_ms() -> Option<f64> {
+    Some(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis() as f64)
+}
+
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -691,9 +716,8 @@ impl Zone {
         (st.0 <= 0 && !cal.is_null()).then_some(Zone(cal))
     }
 
-    /// The wall time there now (date fields from `local`; only the time is formatted).
-    fn at(&self, local: &SYSTEMTIME) -> Option<SYSTEMTIME> {
-        let ms = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis() as f64;
+    /// The wall time there at `ms` since the epoch (date fields from `local`; only the time is formatted).
+    fn at(&self, local: &SYSTEMTIME, ms: f64) -> Option<SYSTEMTIME> {
         let mut st = U_ZERO_ERROR;
         unsafe { ucal_setMillis(self.0, ms, &mut st) };
         let get = |f, st: &mut UErrorCode| unsafe { ucal_get(self.0 as *const *const c_void, f, st) };
@@ -732,7 +756,7 @@ mod tests {
         assert_eq!(date_fmt(es, &t, ENUM_DATE_FORMATS_FLAGS(0), Some("dddd")), "sábado");
         assert!(Zone::open("Nope/Nowhere").is_none() && Zone::open("").is_none());
         let z = Zone::open("America/New_York").expect("ICU zone");
-        assert!(z.at(&t).is_some());
+        assert!(z.at(&t, epoch_ms().unwrap()).is_some());
     }
 
     #[test]

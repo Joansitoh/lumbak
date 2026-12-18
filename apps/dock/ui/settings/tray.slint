@@ -7,7 +7,8 @@ import { Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, 
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook } from "hosted.slint";
-import { Stage, Pill, PanelSketch } from "stage.slint";
+import { CardStage, PanelStage } from "stage.slint";
+import { WData } from "../widgets/card.slint";
 
 // An icon the page lists:
 // - `k`: its `traySystem` key; `d`: its glyph (24 x 24); its name and line, in both languages.
@@ -50,6 +51,14 @@ export global Tray {
     }
     // The icon whose editor was open last: back on the list, its row is scrolled into view.
     in-out property <string> last;
+    // The open editor's icon as the bar draws it, and its panel as it opens (`pops`: there's one
+    // to show; `panel-w` / `-h`: its size), on sample data with its options (Rust:
+    // widgets/mod.rs `Sample`).
+    in property <WData> card;
+    in property <bool> pops;
+    in property <WData> panel;
+    in property <length> panel-w;
+    in property <length> panel-h;
 
     out property <[TrayIconDef]> icons: [
         {
@@ -560,14 +569,8 @@ component TrayEditor inherits VerticalLayout {
         padding-top: 18px;
         if root.tab == 0: Pane {
             // The icon as the bar draws it, in the tray and on the bar alike (sample data).
-            if root.shown && root.hosted: Stage {
-                height: 112px;
-                Pill {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    glyph: root.ic.d;
-                    icon: 34px;
-                }
+            if root.shown && root.hosted: CardStage {
+                card: Tray.card;
             }
             KitGroup {
                 KitRow {
@@ -642,22 +645,13 @@ component TrayEditor inherits VerticalLayout {
             }
         }
         if root.tab == 1: Pane {
-            // The panel as the bar shows it over the icon, open (a sketch, as the widgets'); in its
-            // place, when nothing is marked, the warning.
-            if root.shown && root.shows && root.hosted && !Hosted.empty(root.ic.kind, root.at): Stage {
-                height: 150px;
-                PanelSketch {
-                    x: (parent.width - self.width) / 2;
-                    y: 14px;
-                    glyph: root.ic.d;
-                    name: Kit.t(root.ic.en, root.ic.es);
-                }
-                Pill {
-                    x: (parent.width - self.width) / 2;
-                    y: parent.height - self.height - 10px;
-                    glyph: root.ic.d;
-                    icon: 26px;
-                }
+            // The panel as the bar shows it over the icon, open (sample data); in its place, when
+            // nothing is marked, the warning.
+            if root.shown && root.shows && root.hosted && Tray.pops && !Hosted.empty(root.ic.kind, root.at): PanelStage {
+                card: Tray.card;
+                panel: Tray.panel;
+                panel-w: Tray.panel-w;
+                panel-h: Tray.panel-h;
             }
             if root.shown && root.shows && Hosted.empty(root.ic.kind, root.at): KitNote {
                 at: KitNoteAt.free;

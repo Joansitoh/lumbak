@@ -473,8 +473,9 @@ impl Session {
         [self.due, self.wake].into_iter().flatten().min()
     }
 
-    /// Its options now (brought up to date): the draft, else the settings'.
-    fn opts(&self) -> Value {
+    /// Its options now (brought up to date): the draft, else the settings'. Settings' editor
+    /// previews the widget with them.
+    pub(crate) fn opts(&self) -> Value {
         let mut v = self.draft.clone().unwrap_or_else(|| self.book.now().widgets.iter().find(|w| w.id == self.id).map(|w| w.opts.clone()).unwrap_or_default());
         (self.port.migrate)(&mut v);
         v

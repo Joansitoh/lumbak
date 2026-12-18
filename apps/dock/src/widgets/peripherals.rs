@@ -56,22 +56,22 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let inbox = Inbox::new();
     let i = inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    Some(Box::new(PeriW {
-        o: Opts::default(),
-        es: false,
-        light: false,
-        sz: 16.0,
-        fs: 12.0,
-        got: false,
-        devices: Vec::new(),
-        _plugged: receiver::watch(tx.clone()),
-        tx,
-        inbox,
-        seen: false,
-        next: None,
-        asked: None,
-        view: data(0.0, &[], &[]),
-    }))
+    Some(Box::new(PeriW::make(receiver::watch(tx.clone()), tx, inbox)))
+}
+
+/// Settings' preview: invented devices (`sample`), in the UI's language. No worker, no USB watch,
+/// no Bluetooth or receiver read: nothing receives its requests, and only `configure` runs.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mut w = PeriW::make(None, channel().0, Inbox::new());
+    (w.demo, w.got) = (true, true);
+    Box::new(w)
+}
+
+/// Settings' preview's devices, sorted by name as the worker's are.
+fn sample(es: bool) -> Vec<Dev> {
+    let t = tr(es);
+    let dev = |name: &str, kind: BtKind, battery: u8| Dev { name: name.into(), kind, battery: Some(battery), charging: false, approx: false };
+    vec![dev(t("Headphones", "Auriculares"), BtKind::Audio, 40), dev(t("Wireless mouse", "Ratón inalámbrico"), BtKind::Mouse, 76)]
 }
 
 /// One connected device.
@@ -144,6 +144,8 @@ struct PeriW {
     /// When the last reading was asked for.
     asked: Option<Instant>,
     view: WData,
+    /// Settings' preview ([`demo`]): its devices are `sample`'s.
+    demo: bool,
 }
 
 /// peripherals.slint's `kind` (bluetooth.slint's DevGlyph: the same numbers).
@@ -214,6 +216,26 @@ fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (
 }
 
 impl PeriW {
+    fn make(plugged: Option<receiver::Watch>, tx: Sender<()>, inbox: Inbox<Vec<Dev>>) -> PeriW {
+        PeriW {
+            o: Opts::default(),
+            es: false,
+            light: false,
+            sz: 16.0,
+            fs: 12.0,
+            got: false,
+            devices: Vec::new(),
+            _plugged: plugged,
+            tx,
+            inbox,
+            seen: false,
+            next: None,
+            asked: None,
+            view: data(0.0, &[], &[]),
+            demo: false,
+        }
+    }
+
     fn fetch(&mut self) {
         _ = self.tx.send(());
         self.asked = Some(Instant::now());
@@ -260,6 +282,9 @@ impl Widget for PeriW {
         let k = super::scale(s);
         self.sz = (k * 0.5).round();
         self.fs = super::text_px(k);
+        if self.demo {
+            self.devices = sample(self.es);
+        }
         self.build();
     }
 

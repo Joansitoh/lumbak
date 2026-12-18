@@ -31,6 +31,29 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Ai::default()))
 }
 
+/// Settings' preview: invented usage for each configured provider at a fixed moment, answered
+/// 2 min ago; it never asks a provider nor reads a key.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(Ai { demo: Some(now_ms()), ..Ai::default() })
+}
+
+/// A provider's sample meters, shaped as core's (`ai_usage`) for that source.
+fn sample(source: &str, now: f64) -> Provider {
+    const H: f64 = 3_600_000.0;
+    let pc = |id: &str, label: &str, p: f64, hours: f64| Meter { id: id.into(), label: label.into(), percent: Some(p), value: None, unit: None, resets: Some(now + hours * H) };
+    let sum = |id: &str, label: &str, v: f64, unit: &'static str| Meter { id: id.into(), label: label.into(), percent: None, value: Some(v), unit: Some(unit), resets: None };
+    let meters = match source {
+        "claude_cli" => vec![pc("five_hour", "5h", 42.0, 2.25), pc("seven_day", "Weekly", 63.0, 77.0), pc("seven_day_sonnet", "Weekly Sonnet", 18.0, 77.0)],
+        "claude_local" => vec![sum("tokens_5h", "5h", 1_240_000.0, "tokens"), sum("tokens_7d", "7 days", 8_400_000.0, "tokens")],
+        "codex_local" => vec![pc("primary", "5h", 27.0, 3.2), pc("secondary", "Weekly", 38.0, 98.0)],
+        "cursor" => vec![pc("cursor_plan", "Plan", 35.0, 290.0), pc("cursor_auto", "Auto", 12.0, 290.0)],
+        "anthropic_admin" => vec![sum("cost_month", "This month", 42.5, "usd")],
+        "openai_admin" => vec![sum("cost_month", "This month", 18.2, "usd")],
+        _ => vec![pc("five_hour", "5h", 42.0, 1.7), pc("seven_day", "Weekly", 30.0, 120.0)],
+    };
+    Provider { source: source.into(), name: name_of(source), meters, error: None }
+}
+
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
 enum Format {
     #[default]
@@ -215,6 +238,8 @@ struct Ai {
     view: Option<WData>,
     /// The pointer is on the popover's refresh button.
     hov_btn: bool,
+    /// Settings' preview: its fixed "now" (unix ms); the data are `sample`s, nothing is fetched.
+    demo: Option<f64>,
 }
 
 impl<T: Send + 'static> Default for Inbox<T> {
@@ -238,7 +263,10 @@ impl Widget for Ai {
             self.epoch += 1;
             self.busy = false;
             self.next_fetch = None;
-            if self.seen {
+            if let Some(now) = self.demo {
+                self.data = Some(self.sources.iter().map(|s| sample(s, now)).collect());
+                self.at = self.sources.iter().map(|s| (s.clone(), now - 120_000.0)).collect();
+            } else if self.seen {
                 self.fetch();
             }
         }
@@ -325,6 +353,11 @@ impl Widget for Ai {
 }
 
 impl Ai {
+    /// Now (unix ms), or the preview's fixed moment.
+    fn now(&self) -> f64 {
+        self.demo.unwrap_or_else(now_ms)
+    }
+
     /// Ask core on a worker (it blocks on the network). The answer lands in the inbox.
     fn fetch(&mut self) {
         self.busy = true;
@@ -345,7 +378,7 @@ impl Ai {
         let Some(o) = self.o.as_ref() else { return };
         let c = &o.card;
         let list = self.list(&c.hide);
-        let now = now_ms();
+        let now = self.now();
         let i = self.icon;
         let fs = (i * 0.33).clamp(10.0, 13.0);
         let gap = i * 0.35;
@@ -474,7 +507,7 @@ impl Ai {
         let l = &o.pop;
         let t = tr(self.es);
         let list = self.list(&l.hide);
-        let now = now_ms();
+        let now = self.now();
         let mut it = Items::default();
         let mut y = 0.0f32;
         let (div, between) = if o.compact { (8.0, 8.0) } else { (12.0, 12.0) };

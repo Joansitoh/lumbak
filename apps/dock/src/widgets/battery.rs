@@ -68,28 +68,20 @@ const K_FLOW: usize = 0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
-    let inbox = Inbox::new();
-    let i = inbox.clone();
+    let w = BatteryW::make(tx, false);
+    let i = w.inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    _ = tx.send(Cmd::Fetch(false));
-    Some(Box::new(BatteryW {
-        o: Opts::default(),
-        es: false,
-        b: Battery::default(),
-        apps: None,
-        has: Vec::new(),
-        icons: Image::default(),
-        icon_px: 0,
-        tx,
-        inbox,
-        seen: true,
-        hovered: false,
-        in_pop: false,
-        drop_at: None,
-        next: Instant::now() + REFRESH,
-        scroll: Cell::new(0.0),
-        view: Cell::new(None),
-    }))
+    _ = w.tx.send(Cmd::Fetch(false));
+    Some(Box::new(w))
+}
+
+/// Settings' preview (widgets/mod.rs `Sample`): the panel on an invented battery (76 %, on battery
+/// with 2 h 10 min left, balanced mode, three programs without icons) and the icon as the tray
+/// draws it. No worker: nothing reads the battery, samples the CPU or sets the power mode.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mut w = BatteryW::make(channel().0, true);
+    w.b = Battery { present: true, pct: 76, left: Some(7800), rate: -9400, uptime: 11_520, mode: Some(PowerMode::Balanced), ..Default::default() };
+    Box::new(w)
 }
 
 enum Cmd {
@@ -256,6 +248,9 @@ struct BatteryW {
     /// the wheel and the scrollbar, which come through `&mut self`).
     scroll: Cell<f32>,
     view: Cell<Option<View>>,
+    /// Settings' preview ([`demo`]): its card the tray's icon.
+    demo: bool,
+    card: WData,
 }
 
 /// The programs' viewport in the panel (content px) and how far it scrolls.
@@ -308,6 +303,29 @@ fn mode_names(es: bool) -> [&'static str; 3] {
 }
 
 impl BatteryW {
+    fn make(tx: Sender<Cmd>, demo: bool) -> BatteryW {
+        BatteryW {
+            o: Opts::default(),
+            es: false,
+            b: Battery::default(),
+            apps: None,
+            has: Vec::new(),
+            icons: Image::default(),
+            icon_px: 0,
+            tx,
+            inbox: Inbox::new(),
+            seen: !demo,
+            hovered: false,
+            in_pop: false,
+            drop_at: None,
+            next: Instant::now() + REFRESH,
+            scroll: Cell::new(0.0),
+            view: Cell::new(None),
+            demo,
+            card: data(0.0, &[], &[]),
+        }
+    }
+
     /// The pointer is on the card / icon or the panel: read live, with the programs.
     fn active(&self) -> bool {
         self.hovered || self.in_pop
@@ -404,11 +422,23 @@ impl Widget for BatteryW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
+        if self.demo {
+            // Its programs, named in the settings' language.
+            let es = self.es;
+            let app = |name: &str, cpu| App { name: name.into(), path: None, cpu };
+            self.apps = Some(vec![app(if es { "Navegador" } else { "Browser" }, 12.4), app(if es { "Música" } else { "Music" }, 3.1), app(if es { "Correo" } else { "Mail" }, 0.6)]);
+            // As the tray's (`made`, `label_of`): the icon in its colours, its text on it or beside it.
+            let b = &self.b;
+            let now = sysicons::BatteryNow { pct: b.pct, plugged: b.plugged, charging: b.charging, saver: b.saver, left: b.left };
+            let l = look(&inst.opts);
+            let icon = sysicons::battery_icon(now.pct, now.plugged, now.saver, l.text == IconText::Inside, l.tint);
+            self.card = crate::tray::sample_card(s, "power", icon, crate::tray::power_label(l.text, &now));
+        }
     }
 
-    /// No card of its own: the tray draws the icon.
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 
     fn on_event(&mut self, ev: &Event) -> bool {
@@ -692,6 +722,8 @@ mod tests {
             next: Instant::now(),
             scroll: Cell::new(0.0),
             view: Cell::new(None),
+            demo: false,
+            card: data(0.0, &[], &[]),
         };
         let p = w.pop(&Room::default()).unwrap();
         // 46 + 6 + 4 rows + 52 + (20 + 5 programs in view), 10 apart, then the footer (30) 10

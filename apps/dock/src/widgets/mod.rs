@@ -317,25 +317,30 @@ pub struct WidgetType {
     pub es: &'static str,
     pub icon: &'static str,
     pub new: fn(&WidgetInstance) -> Option<Box<dyn Widget>>,
+    /// One for Settings' previews ([`Sample`]): the same view and panel code on sample data.
+    /// Made in the Settings process and only `configure`d, then asked its `view` and `pop`: it
+    /// starts nothing (no thread, timer, I/O, network or system query) and reads nothing of the
+    /// user's (song, meetings, city, devices, usage); its samples are invented.
+    pub demo: fn(&WidgetInstance) -> Box<dyn Widget>,
 }
 
 /// Every type (its options in options/<type>.json; core's `WIDGET_TYPES` lists the same).
 pub const TYPES: &[WidgetType] = &[
-    WidgetType { kind: "ai", en: "AI usage", es: "Uso de IA", icon: "M12 3.5a8.5 8.5 0 1 1-8.5 8.5 M12 7.5a4.5 4.5 0 1 1-4.5 4.5 M4.5 4.5l2 2M3 9h2.2M9 3v2.2", new: ai::new },
-    WidgetType { kind: "clock", en: "Clock", es: "Reloj", icon: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2", new: clock::new },
-    WidgetType { kind: "media", en: "Now playing", es: "Reproduciendo", icon: "M9 18V5.5l11-2V16 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", new: media::new },
-    WidgetType { kind: "display", en: "Display", es: "Pantalla", icon: "M12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5z M12 3v1.5 M12 19.5V21 M3 12h1.5 M19.5 12H21 M5.64 5.64l1.06 1.06 M17.3 17.3l1.06 1.06 M5.64 18.36l1.06-1.06 M17.3 6.7l1.06-1.06", new: display::new },
-    WidgetType { kind: "sound", en: "Volume", es: "Volumen", icon: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", new: sound::new },
-    WidgetType { kind: "system", en: "System", es: "Sistema", icon: "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z M9.5 9.5h5v5h-5z M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5", new: system::new },
-    WidgetType { kind: "weather", en: "Weather", es: "Tiempo", icon: "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z", new: weather::new },
-    WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new },
-    WidgetType { kind: "battery", en: "Battery", es: "Batería", icon: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", new: battery::new },
-    WidgetType { kind: "network", en: "Network", es: "Red", icon: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", new: network::new },
-    WidgetType { kind: "bluetooth", en: "Bluetooth", es: "Bluetooth", icon: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", new: bluetooth::new },
-    WidgetType { kind: "notifications", en: "Notifications", es: "Notificaciones", icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", new: notifications::new },
-    WidgetType { kind: "peripherals", en: "Peripheral battery", es: "Batería de periféricos", icon: "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3", new: peripherals::new },
-    WidgetType { kind: "keyboard", en: "Keyboard layout", es: "Distribución del teclado", icon: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8", new: keyboard::new },
-    WidgetType { kind: "desktop", en: "Show desktop", es: "Mostrar escritorio", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", new: desktop::new },
+    WidgetType { kind: "ai", en: "AI usage", es: "Uso de IA", icon: "M12 3.5a8.5 8.5 0 1 1-8.5 8.5 M12 7.5a4.5 4.5 0 1 1-4.5 4.5 M4.5 4.5l2 2M3 9h2.2M9 3v2.2", new: ai::new, demo: ai::demo },
+    WidgetType { kind: "clock", en: "Clock", es: "Reloj", icon: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M12 7.5V12l3 2", new: clock::new, demo: clock::demo },
+    WidgetType { kind: "media", en: "Now playing", es: "Reproduciendo", icon: "M9 18V5.5l11-2V16 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", new: media::new, demo: media::demo },
+    WidgetType { kind: "display", en: "Display", es: "Pantalla", icon: "M12 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 1 0 0-7.5z M12 3v1.5 M12 19.5V21 M3 12h1.5 M19.5 12H21 M5.64 5.64l1.06 1.06 M17.3 17.3l1.06 1.06 M5.64 18.36l1.06-1.06 M17.3 6.7l1.06-1.06", new: display::new, demo: display::demo },
+    WidgetType { kind: "sound", en: "Volume", es: "Volumen", icon: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", new: sound::new, demo: sound::demo },
+    WidgetType { kind: "system", en: "System", es: "Sistema", icon: "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z M9.5 9.5h5v5h-5z M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5", new: system::new, demo: system::demo },
+    WidgetType { kind: "weather", en: "Weather", es: "Tiempo", icon: "M12.5 8.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M15.5 3v1M21 8.5h-1M19.4 4.6l-.7.7 M7 20h8.5a3.5 3.5 0 0 0 .5-6.97A4.8 4.8 0 0 0 7 13.6a3.2 3.2 0 0 0 0 6.4z", new: weather::new, demo: weather::demo },
+    WidgetType { kind: "agenda", en: "Meetings", es: "Reuniones", icon: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4", new: agenda::new, demo: agenda::demo },
+    WidgetType { kind: "battery", en: "Battery", es: "Batería", icon: "M3 8.5A2.5 2.5 0 0 1 5.5 6h11A2.5 2.5 0 0 1 19 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 3 15.5z M21 10.5v3 M6.5 10v4", new: battery::new, demo: battery::demo },
+    WidgetType { kind: "network", en: "Network", es: "Red", icon: "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.7 16a5 5 0 0 1 6.6 0 M12 19.2h.01", new: network::new, demo: network::demo },
+    WidgetType { kind: "bluetooth", en: "Bluetooth", es: "Bluetooth", icon: "M7 7.5l10 9-5 4.5V3l5 4.5-10 9", new: bluetooth::new, demo: bluetooth::demo },
+    WidgetType { kind: "notifications", en: "Notifications", es: "Notificaciones", icon: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2 2 0 0 0 4 0", new: notifications::new, demo: notifications::demo },
+    WidgetType { kind: "peripherals", en: "Peripheral battery", es: "Batería de periféricos", icon: "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3", new: peripherals::new, demo: peripherals::demo },
+    WidgetType { kind: "keyboard", en: "Keyboard layout", es: "Distribución del teclado", icon: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8", new: keyboard::new, demo: keyboard::demo },
+    WidgetType { kind: "desktop", en: "Show desktop", es: "Mostrar escritorio", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", new: desktop::new, demo: desktop::demo },
     // new-widget: TYPES end
 ];
 
@@ -393,6 +398,55 @@ pub fn icon_look(name: &str, opts: &serde_json::Value) -> IconLook {
 pub fn widget_type(kind: &str) -> Option<&'static WidgetType> {
     TYPES.iter().find(|t| t.kind == kind)
 }
+
+/// A widget as Settings previews it (the Widgets page's rows, gallery and editor; the Tray page's
+/// icon editor): its type's [`WidgetType::demo`], laid out for icons of `icon` px on a bottom bar,
+/// whatever the user's bar. Kept across changes of its options, like the registry's.
+pub struct Sample {
+    w: Box<dyn Widget>,
+    kind: SharedString,
+    room: Room,
+    icon: f32,
+}
+
+impl Sample {
+    /// A preview of `inst` (None: an unknown type) for icons of `icon` px.
+    pub fn new(inst: &WidgetInstance, s: &Settings, icon: f32) -> Option<Sample> {
+        let t = widget_type(&inst.kind)?;
+        let mut me = Sample { w: (t.demo)(inst), kind: t.kind.into(), room: Room::default(), icon };
+        me.configure(inst, s);
+        Some(me)
+    }
+
+    /// Its options (or the settings) changed.
+    pub fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
+        self.w.configure(inst, &Self::sized(s, self.icon));
+    }
+
+    /// The settings as a bar whose widgets scale from `icon` ([`scale`]): a horizontal one.
+    fn sized(s: &Settings, icon: f32) -> Settings {
+        let mut s = s.clone();
+        if s.position.vertical() {
+            s.position = Position::Bottom;
+        }
+        s.icon_size += icon - scale(&s);
+        s
+    }
+
+    /// Its card as the bar draws it (`w` 0: nothing to show).
+    pub fn card(&self) -> WData {
+        WData { kind: self.kind.clone(), ..self.w.view() }
+    }
+
+    /// Its panel as it opens (None: it has none).
+    pub fn panel(&self) -> Option<PopView> {
+        self.w.pop(&self.room).map(|p| PopView { d: WData { kind: self.kind.clone(), ..p.d }, ..p })
+    }
+}
+
+/// The space a panel's content leaves to its border (the popover's padding; widgets/mod.slint's
+/// `WidgetPanel` draws it): Settings' previews size a panel as the bar opens it.
+pub const POP_PAD: (f32, f32) = (POP_PAD_X, POP_PAD_Y);
 
 /// A new widget of `inst.kind` (each type's `new` returns None until it is implemented).
 fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {

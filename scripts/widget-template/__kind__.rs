@@ -14,6 +14,13 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(__Kind__ { view: data(0.0, &[], &[]) }))
 }
 
+/// Settings' previews (widgets/mod.rs `Sample`): the same widget on sample data. It only gets
+/// `configure`, `view` and `pop`; a type with live data fills invented samples here and starts no
+/// thread, timer or query (this one has none: its text is its option).
+pub fn demo(inst: &WidgetInstance) -> Box<dyn Widget> {
+    new(inst).expect("the __kind__ widget is always made")
+}
+
 struct __Kind__ {
     view: WData,
 }

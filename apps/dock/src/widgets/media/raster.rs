@@ -291,6 +291,23 @@ pub(super) fn decode_cover(url: &str, card_px: u32, pop_px: u32, lyr_px: u32) ->
     Some(Cover { card: to(card_px), pop: to(pop_px), lyr: to(lyr_px), tiny, tint })
 }
 
+/// Settings' preview's cover (media `demo`): a diagonal gradient, violet to amber, at
+/// `decode_cover`'s sizes.
+pub(super) fn sample_cover((card_px, pop_px, lyr_px): (u32, u32, u32)) -> Cover {
+    let to = |n: u32| {
+        let mut b = SharedPixelBuffer::<Rgba8Pixel>::new(n, n);
+        let (n, d) = (n as usize, (2 * n.max(2) - 2) as f32);
+        for (j, p) in b.make_mut_bytes().chunks_exact_mut(4).enumerate() {
+            let t = (j % n + j / n) as f32 / d;
+            let mix = |from: f32, to: f32| (from + (to - from) * t).round() as u8;
+            p.copy_from_slice(&[mix(106.0, 255.0), mix(61.0, 168.0), mix(232.0, 76.0), 255]);
+        }
+        b
+    };
+    let tint = vivid(to(24).as_bytes());
+    Cover { card: to(card_px), pop: to(pop_px), lyr: to(lyr_px), tiny: to(16), tint }
+}
+
 /// The artwork's most vivid colour (saturation-weighted mean), then
 /// `hsl(h max(s, 55) clamp(58, l, 72))` so it reads on glass.
 pub(super) fn vivid(px: &[u8]) -> [u8; 3] {

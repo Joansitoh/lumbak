@@ -17,6 +17,7 @@ mod look;
 mod news;
 mod notify;
 mod preview;
+mod samples;
 mod search;
 mod start;
 mod themes;
@@ -65,6 +66,19 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let (ui, win) = platform::create(|| SettingsUi::new().unwrap());
     kit::apply(&ui, &s);
     let store = cfg::Store::new(&ui, &s);
+    // The widgets' panels in the previews look as the bar's: its panel opacity, corners, accent
+    // and the flat look, following the settings as they change.
+    let panels = {
+        let (ui, store) = (ui.as_weak(), store.clone());
+        move || {
+            if let Some(ui) = ui.upgrade() {
+                crate::ui::set_panel_look(&store.current());
+                crate::ui::panel(&ui);
+            }
+        }
+    };
+    panels();
+    store.watch(panels);
     let nav = Navigation::new(&ui);
     let me = nav.clone();
     let finder = search::Finder::new(&ui, move |i| me.go(i));

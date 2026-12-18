@@ -15,6 +15,7 @@ use super::{Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::shell::sysicons;
 use lumbak_core::sources::bluetooth::{self, BtDevice, BtKind};
 use lumbak_core::sources::toggles::{self, Toggle};
 use std::sync::LazyLock;
@@ -46,10 +47,17 @@ const GAP: f32 = 10.0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
-    let inbox = Inbox::new();
-    let i = inbox.clone();
+    let w = BtW::make(tx, false);
+    let i = w.inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    Some(Box::new(BtW { o: Hover::default(), es: false, got: false, radio: None, devices: Vec::new(), tx, inbox, hovered: false, in_pop: false, next: Instant::now() }))
+    Some(Box::new(w))
+}
+
+/// Settings' preview (widgets/mod.rs `Sample`): the panel on invented devices (a mouse and
+/// headphones connected, a keyboard paired) and the icon as the tray draws it. No worker: nothing
+/// reads the radio or the devices, or switches the radio (what it sends goes nowhere).
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(BtW { got: true, radio: Some(true), ..BtW::make(channel().0, true) })
 }
 
 enum Cmd {
@@ -116,6 +124,9 @@ struct BtW {
     in_pop: bool,
     /// When to read again while hovered.
     next: Instant,
+    /// Settings' preview ([`demo`]): its card the tray's icon.
+    demo: bool,
+    card: WData,
 }
 
 /// "activado · 2 dispositivos conectados", "desactivado" (lower case: the tray's tooltip puts
@@ -156,6 +167,10 @@ fn kind_n(k: BtKind) -> f32 {
 }
 
 impl BtW {
+    fn make(tx: Sender<Cmd>, demo: bool) -> BtW {
+        BtW { o: Hover::default(), es: false, got: false, radio: None, devices: Vec::new(), tx, inbox: Inbox::new(), hovered: false, in_pop: false, next: Instant::now(), demo, card: data(0.0, &[], &[]) }
+    }
+
     fn active(&self) -> bool {
         self.hovered || self.in_pop
     }
@@ -209,11 +224,22 @@ impl Widget for BtW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
+        if self.demo {
+            let es = self.es;
+            let dev = |name: &str, kind, connected, battery| BtDevice { name: name.into(), connected, kind, battery, charging: false, approx: false };
+            self.devices = vec![
+                dev(if es { "Ratón inalámbrico" } else { "Wireless mouse" }, BtKind::Mouse, true, Some(80)),
+                dev(if es { "Auriculares" } else { "Headphones" }, BtKind::Audio, true, Some(55)),
+                dev(if es { "Teclado" } else { "Keyboard" }, BtKind::Keyboard, false, None),
+            ];
+            // As the tray's (`made`): on, with devices connected.
+            self.card = crate::tray::sample_card(s, "bluetooth", sysicons::bluetooth_icon(sysicons::Bt::Connected), (String::new(), false, (0.0, 0.0)));
+        }
     }
 
-    /// No card of its own: the tray draws the icon.
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 
     fn next_wake(&self) -> Option<Instant> {

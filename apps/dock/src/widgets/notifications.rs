@@ -2,11 +2,13 @@
 //! notifications bell (widgets/mod.rs `HOSTED`; its options are `traySystem.notifications.opts`),
 //! here so it can be taken out onto the bar like the other system icons. The bell itself, in the
 //! tray or taken out, is the tray's drawing (sysicons.rs `bell_icon`, the number on it: tray.rs).
-//! It has no panel (widgets/mod.rs `has_panel`: its hover is its tooltip), so this widget only answers [`look`].
+//! It has no panel (widgets/mod.rs `has_panel`: its hover is its tooltip), so this widget only answers [`look`]
+//! (and draws the bell for Settings' preview: [`demo`]).
 use super::schema::Schema;
 use super::{Widget, data};
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::shell::sysicons;
 use std::sync::LazyLock;
 
 /// This type's options (Settings reads the same file).
@@ -38,17 +40,38 @@ pub fn look(opts: &serde_json::Value) -> BellLook {
 }
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    Some(Box::new(Bell))
+    Some(Box::new(Bell { demo: false, card: data(0.0, &[], &[]) }))
 }
 
-struct Bell;
+/// Settings' preview (widgets/mod.rs `Sample`): the bell as the tray draws it, [`SAMPLE`] invented
+/// notifications waiting. Nothing reads Windows' notifications.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(Bell { demo: true, card: data(0.0, &[], &[]) })
+}
+
+/// The notifications waiting in Settings' preview.
+const SAMPLE: u32 = 2;
+
+struct Bell {
+    /// Settings' preview ([`demo`]): its card the tray's bell.
+    demo: bool,
+    card: WData,
+}
 
 impl Widget for Bell {
-    fn configure(&mut self, _inst: &WidgetInstance, _s: &Settings) {}
+    fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
+        if self.demo {
+            // As the tray's (`made`, `label_of`): their number in a badge on the outline, or the
+            // bell filled without it.
+            let count = look(&inst.opts).count;
+            let (bell, text) = if count { (sysicons::Bell::Empty, SAMPLE.to_string()) } else { (sysicons::Bell::Full, String::new()) };
+            self.card = crate::tray::sample_card(s, "notifications", sysicons::bell_icon(bell), (text, count, (0.0, 0.0)));
+        }
+    }
 
-    /// No card of its own: the tray draws the bell.
+    /// No card of its own: the tray draws the bell (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 }
 

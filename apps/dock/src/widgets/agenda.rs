@@ -54,27 +54,62 @@ const NOTE_H: f32 = 20.0;
 const MAX_ROWS: usize = 8;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    Some(Box::new(AgendaW {
-        o: Opts::default(),
-        id: String::new(),
-        es: false,
-        loc: Vec::new(),
-        i: 36.0,
-        icon: 30.0,
-        tf: 12.0,
-        call: Vec::new(),
-        agenda: None,
-        inbox: Inbox::new(),
-        asked: None,
-        read_at: None,
-        hovered: false,
-        seen: true,
-        tick: Instant::now(),
-        now_join: None,
-        links: Vec::new(),
-        view: data(0.0, &[], &[]),
-        pop: None,
-    }))
+    Some(Box::new(AgendaW::blank(None)))
+}
+
+/// Settings' preview: today at 12:45 with invented meetings (one past, one in 25 min, one this
+/// afternoon, one tomorrow), whatever calendars are picked; it reads none and hears no microphone.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(AgendaW::blank(Some(days(agenda::now()).0 + 12 * 3600 + 45 * 60)))
+}
+
+/// The preview's meetings around `now` (12:45).
+fn sample(es: bool, now: i64) -> Agenda {
+    let t = |a: &'static str, b: &'static str| if es { a } else { b };
+    let m = |title: &str, from: i64, mins: i64, location: &str, join: &str| Meeting {
+        title: title.into(),
+        start: now + from * 60,
+        end: now + (from + mins) * 60,
+        all_day: false,
+        location: location.into(),
+        join: join.into(),
+        free: false,
+        source: "outlook",
+    };
+    let meetings = vec![
+        m(t("Reunión semanal", "Weekly sync"), -195, 30, "", ""),
+        m(t("(ACME) Revisión de diseño", "(ACME) Design review"), 25, 45, t("Sala 4", "Room 4"), "https://example.com/join/design"),
+        m(t("1:1 con Jane Doe", "1:1 with Jane Doe"), 195, 30, "", "https://example.com/join/jane"),
+        m(t("Planificación", "Planning"), 1275, 60, t("Sala 2", "Room 2"), ""),
+    ];
+    Agenda { meetings, errors: Vec::new() }
+}
+
+impl AgendaW {
+    fn blank(demo: Option<i64>) -> AgendaW {
+        AgendaW {
+            o: Opts::default(),
+            id: String::new(),
+            es: false,
+            loc: Vec::new(),
+            i: 36.0,
+            icon: 30.0,
+            tf: 12.0,
+            call: Vec::new(),
+            agenda: None,
+            inbox: Inbox::new(),
+            asked: None,
+            read_at: None,
+            hovered: false,
+            seen: true,
+            tick: Instant::now(),
+            now_join: None,
+            links: Vec::new(),
+            view: data(0.0, &[], &[]),
+            pop: None,
+            demo,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -171,6 +206,8 @@ struct AgendaW {
     links: Vec<String>,
     view: WData,
     pop: Option<PopView>,
+    /// Settings' preview: its fixed "now" (unix s); the meetings are `sample`s, nothing is read.
+    demo: Option<i64>,
 }
 
 /// What the card says.
@@ -265,9 +302,14 @@ impl AgendaW {
         }
     }
 
+    /// Now, or the preview's sample moment.
+    fn now(&self) -> i64 {
+        self.demo.unwrap_or_else(agenda::now)
+    }
+
     fn build(&mut self) {
-        let now = agenda::now();
-        let (today, tomorrow, after) = days();
+        let now = self.now();
+        let (today, tomorrow, after) = days(now);
         let empty = Vec::new();
         let list = self.agenda.as_ref().map_or(&empty, |a| &a.meetings);
         let counts = |m: &&Meeting| !m.all_day && (self.o.show_free || !m.free);
@@ -480,9 +522,8 @@ fn elide(s: &str, max: usize) -> String {
     if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>().trim_end()) }
 }
 
-/// Local midnights: today, tomorrow and the day after (unix seconds).
-fn days() -> (i64, i64, i64) {
-    let now = agenda::now();
+/// Local midnights: the day of `now`, the next and the one after (unix seconds).
+fn days(now: i64) -> (i64, i64, i64) {
     let Some(tz) = Tz::local() else {
         let d = now.div_euclid(86_400) * 86_400;
         return (d, d + 86_400, d + 2 * 86_400);
@@ -498,13 +539,16 @@ fn days() -> (i64, i64, i64) {
 
 /// What the calendars are asked for: today and tomorrow.
 fn window() -> (i64, i64) {
-    let (today, _, after) = days();
+    let (today, _, after) = days(agenda::now());
     (today, after)
 }
 
 impl Widget for AgendaW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        let o = Opts::parse(&inst.opts);
+        let mut o = Opts::parse(&inst.opts);
+        if self.demo.is_some() {
+            o.sources = vec!["outlook".into()]; // a calendar, so the card isn't "Pick a calendar"
+        }
         let refetch = o.sources != self.o.sources || o.client != self.o.client || o.tenant != self.o.tenant;
         self.o = o;
         self.id = inst.id.clone();
@@ -515,6 +559,11 @@ impl Widget for AgendaW {
         self.icon = icon_size(self.o.icon_size, i);
         // Both lines one size, the media card's (its `fs`).
         self.tf = if self.o.text_size >= 9.0 { self.o.text_size } else { (i * 0.34).clamp(10.0, 13.0) };
+        if let Some(now) = self.demo {
+            self.agenda = Some(sample(self.es, now));
+            self.build();
+            return;
+        }
         // Who captures from a microphone: pushed by the sound thread (`Event::Sound`).
         volume::watch();
         if refetch {

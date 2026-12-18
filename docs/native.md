@@ -84,9 +84,11 @@ Tauri. La PR no se fusiona hasta que esté completo. Desde la Fase 5, el Ajustes
   multiplica cada medida (`mini`). También dibuja las tarjetas de Plantillas y de «Tus
   configuraciones» (cada perfil se vuelve a leer solo si su archivo cambió). Las carpetas salen con su cara real
   (`folder::compose` del dock) y se abren en la barra o en un panel como en la barra; en Carpetas,
-  dos de ejemplo mientras no haya ninguna. Los widgets (sus filas, el editor, la galería) y el
-  editor de un icono de Bandeja enseñan su píldora y su panel como bocetos con datos de ejemplo
-  (`ui/settings/stage.slint`).
+  dos de ejemplo mientras no haya ninguna. Los widgets (sus filas, la galería, la ficha y el
+  editor) y el editor de un icono de Bandeja enseñan su tarjeta y su panel con los dibujos de la
+  barra (`ui/settings/stage.slint`, `WidgetPanel` de `ui/widgets/mod.slint`) sobre datos de
+  ejemplo: cada tipo tiene un `demo` (`widgets/mod.rs` `Sample`) que no arranca nada ni lee nada
+  del usuario, y el editor lo vuelve a configurar con cada cambio, también mientras se arrastra.
 - [x] Fase 5:
   - Ajustes es siempre `lumbak.exe --settings` (`settings_proc.rs`, con `current_exe()`). Ya no
     existen el interruptor `LUMBAK_SETTINGS` ni `lumbak-settings.exe`. La barra reenvía

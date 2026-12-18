@@ -69,7 +69,7 @@ $patches = @(
         fn = {
             param($t)
             $t = Add-Before $t '// new-widget: mods end' "mod $Kind;"
-            Add-Before $t '// new-widget: TYPES end' "    WidgetType { kind: `"$Kind`", en: `"$(& $rs $En)`", es: `"$(& $rs $Es)`", icon: `"$icon`", new: ${Kind}::new },"
+            Add-Before $t '// new-widget: TYPES end' "    WidgetType { kind: `"$Kind`", en: `"$(& $rs $En)`", es: `"$(& $rs $Es)`", icon: `"$icon`", new: ${Kind}::new, demo: ${Kind}::demo },"
         }
     },
     @{
@@ -78,7 +78,7 @@ $patches = @(
             param($t)
             $t = Add-Before $t '// new-widget: imports end' "import { ${Cap}View, ${Cap}Pop } from `"$Kind.slint`";"
             $t = Add-Before $t '// new-widget: views end' "    if d.kind == `"$Kind`": ${Cap}View { $viewArgs }"
-            Add-Before $t '// new-widget: pops end' "        if d.kind == `"$Kind`": ${Cap}Pop { $popArgs }"
+            Add-Before $t '// new-widget: pops end' "    if d.kind == `"$Kind`": ${Cap}Pop { $popArgs }"
         }
     },
     @{

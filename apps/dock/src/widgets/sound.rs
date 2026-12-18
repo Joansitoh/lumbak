@@ -22,9 +22,9 @@ use crate::lang::is_es;
 use crate::platform::resample;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
-use lumbak_core::media::volume::{self, App, Sound};
+use lumbak_core::media::volume::{self, App, Device, Sound};
 use lumbak_core::settings::{Settings, WidgetInstance};
-use lumbak_core::shell::apps;
+use lumbak_core::shell::{apps, sysicons};
 use serde_json::Value;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::collections::HashMap;
@@ -42,28 +42,31 @@ pub(crate) fn schema() -> &'static Schema {
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
-    let inbox = Inbox::new();
-    let i = inbox.clone();
+    let w = SoundW::make(tx, false);
+    let i = w.inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    _ = tx.send(Cmd::Fetch(false)); // the first reading; it also starts the core's event thread
-    Some(Box::new(SoundW {
-        o: parse(&Value::Null),
-        es: false,
-        system: "System sounds",
-        tx,
-        inbox,
-        s: None,
-        busy: Instant::now(),
-        hovered: false,
-        over: false,
-        icons: Image::default(),
-        icon_px: 0,
-        has_icon: Vec::new(),
-        scroll: Cell::new(0.0),
-        geo: Cell::new(None),
-        list_open: false,
-        dev_scroll: Cell::new(0.0),
-    }))
+    _ = w.tx.send(Cmd::Fetch(false)); // the first reading; it also starts the core's event thread
+    Some(Box::new(w))
+}
+
+/// Settings' preview (widgets/mod.rs `Sample`): the panel on [`sample`] and the icon as the tray
+/// draws it. No worker: nothing reads or sets the sound (what it sends goes nowhere).
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(SoundW::make(channel().0, true))
+}
+
+/// An invented state: 60 %, two outputs, two apps and the system sounds (none with an icon).
+fn sample(es: bool) -> Sound {
+    let dev = |id: &str, name: &str, active| Device { id: id.into(), name: name.into(), active };
+    let app = |name: &str, label: &str, volume| App { name: name.into(), label: label.into(), path: String::new(), volume, muted: false };
+    Sound {
+        volume: 0.6,
+        muted: false,
+        mic_muted: Some(false),
+        mic_apps: Vec::new(),
+        devices: vec![dev("speakers", if es { "Altavoces" } else { "Speakers" }, true), dev("headphones", if es { "Auriculares" } else { "Headphones" }, false)],
+        apps: vec![app("browser", if es { "Navegador" } else { "Browser" }, 0.8), app("music", if es { "Música" } else { "Music" }, 0.45), app("", "", 1.0)],
+    }
 }
 
 enum Cmd {
@@ -426,6 +429,34 @@ struct SoundW {
     /// The outputs' dropdown is open, and its list's scroll (px).
     list_open: bool,
     dev_scroll: Cell<f32>,
+    /// Settings' preview ([`demo`]): on [`sample`], its card the tray's icon.
+    demo: bool,
+    card: WData,
+}
+
+impl SoundW {
+    fn make(tx: Sender<Cmd>, demo: bool) -> SoundW {
+        SoundW {
+            o: parse(&Value::Null),
+            es: false,
+            system: "System sounds",
+            tx,
+            inbox: Inbox::new(),
+            s: None,
+            busy: Instant::now(),
+            hovered: false,
+            over: false,
+            icons: Image::default(),
+            icon_px: 0,
+            has_icon: Vec::new(),
+            scroll: Cell::new(0.0),
+            geo: Cell::new(None),
+            list_open: false,
+            dev_scroll: Cell::new(0.0),
+            demo,
+            card: data(0.0, &[], &[]),
+        }
+    }
 }
 
 impl Widget for SoundW {
@@ -433,11 +464,19 @@ impl Widget for SoundW {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
         self.system = if self.es { "Sonidos del sistema" } else { "System sounds" };
+        if self.demo {
+            let n = sample(self.es);
+            // As the tray's (`sound_changed`, `label_of`): the waves and the volume beside it.
+            let pct = (n.volume * 100.0).round().clamp(0.0, 100.0) as u8;
+            let text = if look(&inst.opts).text != IconText::None && !n.muted { format!("{pct}%") } else { String::new() };
+            self.card = crate::tray::sample_card(s, "volume", sysicons::volume_icon(sysicons::volume_waves(Some(pct)), n.muted), (text, false, (0.0, 0.0)));
+            self.s = Some(n);
+        }
     }
 
-    /// No card of its own: the tray draws the icon.
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 
     fn on_event(&mut self, ev: &Event) -> bool {

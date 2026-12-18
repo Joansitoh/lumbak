@@ -14,6 +14,7 @@ use crate::lang::is_es;
 use crate::ui::WData;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::shell::sysicons;
 use lumbak_core::sources::keyboard::{self, Layout};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
@@ -39,7 +40,24 @@ const GAP: f32 = 10.0;
 const PICKED: Duration = Duration::from_millis(1500);
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    Some(Box::new(KbdW { o: Hover::default(), labels: serde_json::Map::new(), es: false, picked: None, seen: String::new() }))
+    Some(Box::new(KbdW { o: Hover::default(), labels: serde_json::Map::new(), es: false, picked: None, seen: String::new(), demo: false, card: data(0.0, &[], &[]) }))
+}
+
+/// Settings' preview (widgets/mod.rs `Sample`): the panel on [`sample`]'s layouts, the first in
+/// front, and the indicator as the tray draws it. Nothing reads or switches the PC's layouts.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(KbdW { o: Hover::default(), labels: serde_json::Map::new(), es: false, picked: None, seen: String::new(), demo: true, card: data(0.0, &[], &[]) })
+}
+
+/// Invented layouts: Spanish and English (US), named in the settings' language (their ids are
+/// Windows' HKLs for them, so the user's own texts for those apply).
+fn sample(es: bool) -> Vec<Layout> {
+    let l = |id: &str, code: &str, name: &str, board: &str| Layout { id: id.into(), code: code.into(), tag: String::new(), name: name.into(), keyboard: board.into() };
+    if es {
+        vec![l("c0a0c0a", "ES", "Español (España)", "Español"), l("4090409", "EN", "Inglés (Estados Unidos)", "EE. UU.")]
+    } else {
+        vec![l("c0a0c0a", "ES", "Spanish (Spain)", "Spanish"), l("4090409", "EN", "English (United States)", "US")]
+    }
 }
 
 /// The panel's parts (options' `hover`).
@@ -91,11 +109,19 @@ struct KbdW {
     picked: Option<(String, Instant)>,
     /// The layouts and the one in front last drawn (`on_event` redraws when they change).
     seen: String,
+    /// Settings' preview ([`demo`]): on [`sample`], its card the tray's indicator.
+    demo: bool,
+    card: WData,
 }
 
 impl KbdW {
     /// The layouts and the id of the one in front (or just picked).
     fn read(&self) -> (Vec<Layout>, String) {
+        if self.demo {
+            let all = sample(self.es);
+            let front = all[0].id.clone();
+            return (all, front);
+        }
         let all = keyboard::list();
         let front = keyboard::now().map(|l| l.id).unwrap_or_default();
         let cur = self.picked.as_ref().filter(|(_, t)| t.elapsed() < PICKED).map_or(front, |(id, _)| id.clone());
@@ -113,11 +139,16 @@ impl Widget for KbdW {
         self.o = parse(&inst.opts);
         self.labels = labels(&inst.opts);
         self.es = is_es(&s.lang);
+        if self.demo {
+            // As the tray's (`made`): the front layout's text, GDI's lettering.
+            let (top, bottom) = label(&sample(self.es)[0], &self.labels);
+            self.card = crate::tray::sample_card(s, "keyboard", sysicons::text_icon(&top, &bottom), (String::new(), false, (0.0, 0.0)));
+        }
     }
 
-    /// No card of its own: the tray draws the icon.
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 
     /// Windows says the layout changed (HSHELL_LANGUAGE) or the tray's icons did: redraw the open

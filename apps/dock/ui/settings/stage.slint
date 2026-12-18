@@ -1,25 +1,30 @@
 // Previews' parts shared by Widgets and the Tray page's icon editor: a bit of wallpaper (Stage),
-// a widget on the bar as a pill of sample data (Pill), a panel's sketch (PanelSketch).
-import { Kit, KitIcon } from "../kit/kit.slint";
+// a widget's card as the bar draws it (WidgetCard), its panel as it opens (PanelPreview), and the
+// two together (CardStage, PanelStage). The card and panel are the bar's own drawings
+// (ui/widgets/mod.slint) on sample data: widgets/mod.rs `Sample`, nothing of the user's.
+import { Kit } from "../kit/kit.slint";
+import { WData } from "../widgets/card.slint";
+import { WidgetView, WidgetPanel } from "../widgets/mod.slint";
 
-// A preview's sketch: the widget's icon (and `text`, sample data) on a glass pill, as tall as a
-// bar whose icons are `icon`.
-export component Pill inherits Rectangle {
-    in property <string> glyph;
-    in property <string> text;
-    in property <length> icon: 26px;
-    // On the list's rows: glass lit by the accent at its top left, no shadow (no wallpaper under it).
+// A widget's card on a glass bubble of its own, as tall as a bar whose widgets scale from `icon`
+// (widgets::scale: the bar is that plus 14 px), its content as far in as the bar's (bar/dock.rs:
+// the bubble's 14 px and the widget's 4 px a side). `glass`: lit by the accent at its top left,
+// no shadow, for a row with no wallpaper under it. Nothing to show (`d.w` 0): nothing.
+export component WidgetCard inherits Rectangle {
+    in property <WData> d;
+    in property <length> icon: 34px;
     in property <bool> glass;
-    width: row.preferred-width;
-    height: root.icon + 16px;
-    border-radius: 16px;
+    width: root.d.w > 0 ? root.d.w + 36px : 0px;
+    height: root.icon + 14px;
+    visible: root.d.w > 0;
+    border-radius: min(16px, root.height / 2);
     background: root.glass ? @linear-gradient(135deg, #ffffff24 0%, #ffffff0a 100%) : #141c1c8c;
     border-width: 1px;
     border-color: root.glass ? #ffffff14 : #ffffff1a;
     drop-shadow-blur: root.glass ? 0px : 20px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: root.glass ? transparent : #00000059;
-    clip: root.glass;
+    clip: true;
     if root.glass: Rectangle {
         x: root.width * 0.15 - self.width / 2;
         y: -self.height / 2;
@@ -34,26 +39,36 @@ export component Pill inherits Rectangle {
         height: 1px;
         background: #ffffff2e;
     }
-    row := HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 7px;
-        VerticalLayout {
-            alignment: center;
-            KitIcon {
-                size: root.icon * 0.6;
-                commands: root.glyph;
-                color: #ffffff;
-            }
-        }
-        if root.text != "": Text {
-            vertical-alignment: center;
-            text: root.text;
-            font-size: root.icon * 0.46;
-            font-weight: 600;
-            color: #ffffff;
-        }
+    WidgetView {
+        x: 18px;
+        y: 0;
+        width: root.d.w;
+        height: root.height;
+        d: root.d;
+        fg: #ffffff;
+        accent: Kit.accent;
+        icon: root.icon;
     }
+}
+
+// A widget's panel as it opens over the bar, `w` x `h` (its content and widgets::POP_PAD around
+// it: settings_app/samples.rs). Only to look at: the pointer and clicks stop at it.
+export component PanelPreview inherits Rectangle {
+    in property <WData> d;
+    in property <length> w;
+    in property <length> h;
+    width: root.w;
+    height: root.h;
+    WidgetPanel {
+        width: root.width;
+        height: root.height;
+        d: root.d;
+        accent: Kit.accent;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000059;
+    }
+    TouchArea { }
 }
 
 // A bit of wallpaper under a preview: the accent's glow at the top left, `glow` at the bottom
@@ -81,46 +96,52 @@ export component Stage inherits Rectangle {
     @children
 }
 
-// The panel's sketch in the detail: a card with the widget's icon and name over a few lines.
-export component PanelSketch inherits Rectangle {
-    in property <string> glyph;
-    in property <string> name;
-    width: 168px;
-    height: 96px;
-    border-radius: 12px;
-    background: #24252cf2;
-    border-width: 1px;
-    border-color: #ffffff1a;
-    drop-shadow-blur: 20px;
-    drop-shadow-offset-y: 8px;
-    drop-shadow-color: #00000059;
-    HorizontalLayout {
-        x: 12px;
-        y: 12px;
-        width: parent.width - 24px;
-        height: 18px;
-        spacing: 7px;
-        KitIcon {
-            y: 1px;
-            commands: root.glyph;
-            color: #ffffff;
+// A widget's card alone on a bit of wallpaper, centred (`glow`: the stage's second light).
+export component CardStage inherits Rectangle {
+    in property <WData> card;
+    in property <length> icon: 34px;
+    in property <color> glow: #8a5cff59;
+    in property <length> radius: 14px;
+    height: max(112px, root.icon + 14px + 48px);
+    Stage {
+        width: root.width;
+        height: root.height;
+        border-radius: root.radius;
+        glow: root.glow;
+        WidgetCard {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            d: root.card;
+            icon: root.icon;
         }
-        Text {
-            vertical-alignment: center;
-            text: root.name;
-            font-size: 12px;
-            font-weight: 600;
-            color: #ffffff;
-            overflow: elide;
-        }
-    }
-    for w[j] in [0.9, 0.7, 0.8]: Rectangle {
-        x: 12px;
-        y: 42px + j * 15px;
-        width: (root.width - 24px) * w;
-        height: 6px;
-        border-radius: 3px;
-        background: #ffffff1f;
     }
 }
 
+// A widget's panel open over its card, as the pointer shows it on the bar.
+export component PanelStage inherits Rectangle {
+    in property <WData> card;
+    in property <length> icon: 34px;
+    in property <WData> panel;
+    in property <length> panel-w;
+    in property <length> panel-h;
+    in property <color> glow: #8a5cff59;
+    height: 18px + root.panel-h + 10px + root.icon + 14px + 16px;
+    Stage {
+        width: root.width;
+        height: root.height;
+        glow: root.glow;
+        PanelPreview {
+            x: (parent.width - self.width) / 2;
+            y: 18px;
+            d: root.panel;
+            w: root.panel-w;
+            h: root.panel-h;
+        }
+        WidgetCard {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 16px;
+            d: root.card;
+            icon: root.icon;
+        }
+    }
+}

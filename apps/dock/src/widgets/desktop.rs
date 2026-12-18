@@ -26,6 +26,11 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(Desktop { view: data(0.0, &[], &[]) }))
 }
 
+/// Settings' preview: the same button (it has no state; only a click does anything).
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    Box::new(Desktop { view: data(0.0, &[], &[]) })
+}
+
 struct Desktop {
     view: WData,
 }

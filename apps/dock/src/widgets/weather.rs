@@ -31,22 +31,40 @@ const RETRY: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(45);
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
-    Some(Box::new(WeatherW {
-        opts: Opts::default(),
-        es: false,
-        h12: false,
-        icon: 24.0,
-        wx: None,
-        failed: None,
-        due: None,
-        fetching: false,
-        last: Instant::now(),
-        upd: None,
-        seq: 0,
-        inbox: Inbox::new(),
-        view: None,
-        pop: None,
-    }))
+    Some(Box::new(WeatherW::blank()))
+}
+
+/// Settings' preview: 21° and partly cloudy in an invented "Springfield" (whatever city is saved),
+/// with 12 hours of forecast from 13:00; it never fetches.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let off = super::util::utc_offset_min() * 60;
+    let at = |h: i64| ((20_000 * 24 + 13 + h) * 3600 - off) as f64 * 1000.0;
+    const HOURS: [(f64, i32); 12] = [(22.0, 2), (22.0, 1), (23.0, 1), (22.0, 3), (21.0, 3), (19.0, 61), (18.0, 61), (17.0, 3), (16.0, 2), (15.0, 0), (14.0, 0), (14.0, 0)];
+    let hourly = HOURS.iter().enumerate().map(|(i, &(t, code))| (at(i as i64), t, code)).collect();
+    let wx = Weather { temp: 21.0, feels: 20.0, code: 2, is_day: true, high: 23.0, low: 13.0, hourly };
+    Box::new(WeatherW { demo: true, wx: Some(wx), upd: Some((12, 40)), ..WeatherW::blank() })
+}
+
+impl WeatherW {
+    fn blank() -> WeatherW {
+        WeatherW {
+            opts: Opts::default(),
+            es: false,
+            h12: false,
+            icon: 24.0,
+            wx: None,
+            failed: None,
+            due: None,
+            fetching: false,
+            last: Instant::now(),
+            upd: None,
+            seq: 0,
+            inbox: Inbox::new(),
+            view: None,
+            pop: None,
+            demo: false,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -169,16 +187,21 @@ struct WeatherW {
     inbox: Inbox<(u64, Result<Weather, String>)>,
     view: Option<WData>,
     pop: Option<(WData, f32, f32)>,
+    /// Settings' preview: the sample place and reading, never fetched.
+    demo: bool,
 }
 
 impl Widget for WeatherW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        let o = parse(&inst.opts);
+        let mut o = parse(&inst.opts);
+        if self.demo {
+            o.place = Some(Place { name: "Springfield".into(), admin: String::new(), lat: 0.0, lon: 0.0 });
+        }
         let moved = o.place.as_ref().map(|p| (p.lat, p.lon)) != self.opts.place.as_ref().map(|p| (p.lat, p.lon));
         self.opts = o;
         (self.es, self.h12) = locale(&s.lang);
         self.icon = super::scale(s);
-        if moved {
+        if moved && !self.demo {
             self.seq += 1;
             self.wx = None;
             self.upd = None;

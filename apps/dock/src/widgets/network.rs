@@ -14,7 +14,7 @@ use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
-use lumbak_core::shell::sysicons::Net;
+use lumbak_core::shell::sysicons::{self, Net};
 use lumbak_core::sources::network::{self, NetNow};
 use lumbak_core::sources::toggles::{self, Toggle};
 use std::sync::LazyLock;
@@ -50,24 +50,21 @@ const GAP: f32 = 10.0;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
-    let inbox = Inbox::new();
-    let i = inbox.clone();
+    let w = NetW::make(tx, false);
+    let i = w.inbox.clone();
     std::thread::spawn(move || worker(rx, i));
-    _ = tx.send(Cmd::Fetch);
-    Some(Box::new(NetW {
-        o: Opts::default(),
-        es: false,
-        n: None,
-        wifi: None,
-        down: None,
-        up: None,
-        tx,
-        inbox,
-        seen: true,
-        hovered: false,
-        in_pop: false,
-        next: Instant::now() + REFRESH,
-    }))
+    _ = w.tx.send(Cmd::Fetch);
+    Some(Box::new(w))
+}
+
+/// Settings' preview (widgets/mod.rs `Sample`): the panel on an invented connection (Wi-Fi
+/// "Home-WiFi", 3 bars, its speeds) and the icon as the tray draws it. No worker: nothing reads the
+/// network or switches the radio (what it sends goes nowhere).
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mut w = NetW::make(channel().0, true);
+    w.n = Some(NetNow { kind: Net::Wifi, name: "Home-WiFi".into(), bars: Some(3), internet: Some(true), ipv4: Some("192.168.1.24".into()), ..Default::default() });
+    (w.wifi, w.down, w.up) = (Some(true), Some(2_430_000.0), Some(85_400.0));
+    Box::new(w)
 }
 
 enum Cmd {
@@ -157,6 +154,9 @@ struct NetW {
     in_pop: bool,
     /// When to read again.
     next: Instant,
+    /// Settings' preview ([`demo`]): its card the tray's icon.
+    demo: bool,
+    card: WData,
 }
 
 /// The Wi-Fi's signal in a word (lower case), from 0 to 4 bars. The tray's tooltip says it too.
@@ -229,6 +229,10 @@ fn launch(uri: &str) {
 }
 
 impl NetW {
+    fn make(tx: Sender<Cmd>, demo: bool) -> NetW {
+        NetW { o: Opts::default(), es: false, n: None, wifi: None, down: None, up: None, tx, inbox: Inbox::new(), seen: !demo, hovered: false, in_pop: false, next: Instant::now() + REFRESH, demo, card: data(0.0, &[], &[]) }
+    }
+
     /// The pointer is on the card / icon or the panel: read live.
     fn active(&self) -> bool {
         self.hovered || self.in_pop
@@ -268,11 +272,16 @@ impl Widget for NetW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
+        if let Some(n) = self.n.as_ref().filter(|_| self.demo) {
+            // As the tray's (`made`, `label_of`): the arcs for its signal, its name beside them.
+            let text = if look(&inst.opts).text != IconText::None { n.name.clone() } else { String::new() };
+            self.card = crate::tray::sample_card(s, "network", sysicons::net_icon(n.kind, n.bars), (text, false, (0.0, 0.0)));
+        }
     }
 
-    /// No card of its own: the tray draws the icon.
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        data(0.0, &[], &[])
+        self.card.clone()
     }
 
     fn next_wake(&self) -> Option<Instant> {

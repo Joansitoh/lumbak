@@ -1,15 +1,19 @@
 //! Tray's own (ui/settings/tray.slint): every icon's
 //! entry completed for the page to read by key (`complete`), an icon's editor opening (the
 //! keyboard's reads this PC's layouts, on a thread), an icon taken out onto the bar or put back in
-//! the tray, the keyboard indicator's own texts, and the dock's "Customize this icon…" (`focus`).
+//! the tray, the keyboard indicator's own texts, the open editor's preview (the icon and its panel
+//! as the bar draws them, on sample data), and the dock's "Customize this icon…" (`focus`).
 //! The rest of the page is bound to the settings by key (Cfg).
 use super::cfg::Store;
-use crate::ui::{Hosted, KbdLayout, Kit, Nav, SettingsUi, Tray, TrayIconDef};
+use super::samples::{Samples, tray_icon};
+use crate::ui::{Cfg, Hosted, KbdLayout, Kit, Nav, SettingsUi, Tray, TrayIconDef};
 use crate::widgets::{Inbox, schemas};
 use lumbak_core::settings::{self, SysIcon};
 use lumbak_core::sources::keyboard;
 use serde_json::{Map, Value};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// The icons the page lists, as tray.slint's `Tray.icons`: Windows' own, then lumbak's status
 /// icons, the keyboard layout and the hardware.
@@ -20,6 +24,9 @@ const LABEL_MAX: usize = 5;
 
 /// Where the keyboard indicator's texts are kept, by the layout's id.
 const LABELS: &str = "traySystem.keyboard.opts.labels";
+
+/// The editor's preview: its icons' size, px (tray.slint's `CardStage`, `PanelStage`).
+const PREVIEW_ICON: f32 = 34.0;
 
 /// Every listed icon with its entry (one nobody edited yet isn't in settings.json: the bar reads it
 /// as the defaults), and those of a widget type with its options brought up to date by its
@@ -65,12 +72,15 @@ pub struct TrayPage {
     ui: Weak<SettingsUi>,
     store: Store,
     layouts: Inbox<Vec<keyboard::Layout>>,
+    /// The editor's preview, and the icon and settings' revision it last showed.
+    samples: Rc<Samples>,
+    shown: Rc<RefCell<Option<(String, i32)>>>,
 }
 
 impl TrayPage {
     pub fn new(ui: &SettingsUi, store: &Store) -> Self {
         store.fill(complete);
-        let p = TrayPage { ui: ui.as_weak(), store: store.clone(), layouts: Inbox::new() };
+        let p = TrayPage { ui: ui.as_weak(), store: store.clone(), layouts: Inbox::new(), samples: Default::default(), shown: Default::default() };
         let t = ui.global::<Tray>();
         let me = p.clone();
         t.on_open(move |k| me.open(&k));
@@ -130,13 +140,40 @@ impl TrayPage {
         Some(if es { ic.es } else { ic.en }.to_string())
     }
 
-    /// The threads' answers: the layouts read (none: they couldn't be).
+    /// The threads' answers: the layouts read (none: they couldn't be). The open editor's preview.
     pub fn frame(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         if let Some(list) = self.layouts.take() {
             let h = ui.global::<Hosted>();
             h.set_layouts_read(if list.is_empty() { -1 } else { 1 });
             h.set_layouts(ModelRc::new(VecModel::from(list.iter().map(layout).collect::<Vec<_>>())));
+        }
+        self.preview(&ui);
+    }
+
+    /// The open editor's icon and its panel as the bar draws them, with the icon's options as they
+    /// are now (a slider being dragged too): only when the icon or the settings changed.
+    fn preview(&self, ui: &SettingsUi) {
+        let nav = ui.global::<Nav>();
+        let view = nav.get_view();
+        if nav.get_current().id.as_str() != "tray" || view.is_empty() {
+            return;
+        }
+        let key = (view.to_string(), ui.global::<Cfg>().get_rev());
+        if self.shown.borrow().as_ref() == Some(&key) {
+            return;
+        }
+        let s = self.store.current();
+        let shown = tray_icon(&s, &key.0).and_then(|w| self.samples.show(&w.id, &w, &s, PREVIEW_ICON)).unwrap_or_default();
+        self.samples.prune();
+        *self.shown.borrow_mut() = Some(key);
+        let t = ui.global::<Tray>();
+        t.set_card(shown.card);
+        t.set_pops(shown.panel.is_some() && crate::widgets::has_panel(&view));
+        if let Some((d, w, h)) = shown.panel {
+            t.set_panel(d);
+            t.set_panel_w(w);
+            t.set_panel_h(h);
         }
     }
 

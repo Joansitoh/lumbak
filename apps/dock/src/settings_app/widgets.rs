@@ -13,7 +13,8 @@ use super::search::fold;
 use crate::lang::is_es;
 use crate::popups::menu::Edit;
 use crate::popups::quick::{self, Book, Session, kit};
-use crate::ui::{Cfg, KitPop, Nav, Quick, QuickSheet, SettingsUi, Tray, WBubble, WCat, WChip, WLine, WSection, WType, WidgetsOpts};
+use crate::ui::{Cfg, KitPop, Nav, Quick, QuickSheet, SettingsUi, Tray, WBubble, WCat, WChip, WData, WLine, WSection, WType, WidgetsOpts};
+use super::samples::{Samples, as_shown};
 use crate::widgets::{card_key, widget_type};
 use lumbak_core::settings::{self, Place, Settings, WidgetInstance};
 use serde_json::{Map, Value};
@@ -32,27 +33,30 @@ const PLACES: [Place; 4] = [Place::BeforeStart, Place::Dock, Place::Bubble, Plac
 /// Room above a section's title (after the one before), and between two bubbles' boxes.
 const SECTION_GAP: f32 = 16.0;
 const BOX_GAP: f32 = 8.0;
+/// The previews' icons, px (their bar is 14 more, widgets::scale): a row's card, a gallery card's,
+/// and the detail's and editor's (widgets.slint's `icon`s).
+const ROW_ICON: f32 = 24.0;
+const TYPE_ICON: f32 = 28.0;
+const BIG_ICON: f32 = 34.0;
 
 /// A type of the gallery (every type but Windows' tray icons, which are taken
-/// out of the tray instead): its category and what its preview shows (sample data, English and
-/// Spanish).
+/// out of the tray instead) and its category.
 struct Gal {
     kind: &'static str,
     cat: &'static str,
-    sample: (&'static str, &'static str),
 }
 
 /// The gallery's order.
 const GALLERY: [Gal; 9] = [
-    Gal { kind: "ai", cat: "ai", sample: ("42%", "42%") },
-    Gal { kind: "clock", cat: "time", sample: ("12:45", "12:45") },
-    Gal { kind: "media", cat: "media", sample: ("Sample song", "Canción de ejemplo") },
-    Gal { kind: "weather", cat: "time", sample: ("21°", "21°") },
-    Gal { kind: "system", cat: "system", sample: ("CPU 12%", "CPU 12%") },
-    Gal { kind: "display", cat: "system", sample: ("80%", "80%") },
-    Gal { kind: "agenda", cat: "time", sample: ("In 25 min", "En 25 min") },
-    Gal { kind: "peripherals", cat: "system", sample: ("76%", "76%") },
-    Gal { kind: "desktop", cat: "system", sample: ("", "") },
+    Gal { kind: "ai", cat: "ai" },
+    Gal { kind: "clock", cat: "time" },
+    Gal { kind: "media", cat: "media" },
+    Gal { kind: "weather", cat: "time" },
+    Gal { kind: "system", cat: "system" },
+    Gal { kind: "display", cat: "system" },
+    Gal { kind: "agenda", cat: "time" },
+    Gal { kind: "peripherals", cat: "system" },
+    Gal { kind: "desktop", cat: "system" },
 ];
 
 /// The categories: id, name (English, Spanish), tint.
@@ -113,10 +117,6 @@ fn glyph(kind: &str) -> SharedString {
     widget_type(kind).map_or("", |t| t.icon).into()
 }
 
-/// What a type's preview shows (sample data; "" just its icon: Windows' tray icons, "Show desktop").
-fn sample(kind: &str, es: bool) -> SharedString {
-    GALLERY.iter().find(|g| g.kind == kind).map_or("", |g| if es { g.sample.1 } else { g.sample.0 }).into()
-}
 
 /// A category's name ("all" and "unused" too); an unknown one by its id.
 fn cat_name(c: &str, es: bool) -> String {
@@ -233,7 +233,6 @@ fn row(s: &Settings, w: &WidgetInstance, es: bool) -> WLine {
         id: w.id.as_str().into(),
         title: type_name(&w.kind, es).into(),
         glyph: glyph(&w.kind),
-        sample: sample(&w.kind, es),
         bad: !known,
         line,
         ..Default::default()
@@ -417,6 +416,17 @@ fn joinable(s: &Settings, es: bool) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A widget of type `kind` with its type's defaults: the gallery's and the detail's previews.
+fn fresh(kind: &str) -> WidgetInstance {
+    WidgetInstance { id: format!("type:{kind}"), kind: kind.into(), place: Place::Bubble, group: None, opts: quick::defaults(kind).unwrap_or(Value::Null) }
+}
+
+/// Widget `id`'s card for icons of `icon` px, as the bar draws it on sample data (nothing for a
+/// hidden tray icon or a type this lumbak doesn't know).
+fn card_of(samples: &Samples, s: &Settings, id: &str, icon: f32) -> WData {
+    s.widgets.iter().find(|w| w.id == id).and_then(|w| as_shown(s, w)).and_then(|w| samples.show(&w.id, &w, s, icon)).map(|x| x.card).unwrap_or_default()
+}
+
 /// A type of the gallery as its card and detail show it.
 fn card(s: &Settings, g: &Gal, es: bool) -> WType {
     let opts = quick::defaults(g.kind).unwrap_or(Value::Null);
@@ -428,9 +438,9 @@ fn card(s: &Settings, g: &Gal, es: bool) -> WType {
         cat: cat_name(g.cat, es).into(),
         tint: tint(g.cat),
         used: s.widgets.iter().filter(|w| w.kind == g.kind).count() as i32,
-        sample: sample(g.kind, es),
         // Its panel, as the pointer shows it with its defaults (some are off until turned on).
         pops: quick::has_panel(g.kind) && opts.get("pop") != Some(&Value::Bool(false)),
+        ..Default::default()
     }
 }
 
@@ -529,10 +539,12 @@ impl Book for Kept {
     }
 }
 
-/// The widget whose editor is open, and its session (None: its type didn't load).
+/// The widget whose editor is open, its session (None: its type didn't load), and the options and
+/// settings' revision its preview last showed.
 struct Editing {
     id: String,
     session: Option<Session>,
+    shown: Option<(Value, i32)>,
 }
 
 #[derive(Default)]
@@ -560,6 +572,12 @@ struct Page {
     bubbles: Rc<VecModel<WBubble>>,
     cats: Rc<VecModel<WCat>>,
     sections: Rc<VecModel<WSection>>,
+    /// The previews (the bar's drawings on sample data): the rows', the gallery's, the detail's
+    /// and the editor's.
+    rows: Samples,
+    types: Samples,
+    detail: Samples,
+    editor: Samples,
 }
 
 pub struct WidgetsPage(Rc<Page>);
@@ -574,6 +592,10 @@ impl WidgetsPage {
             bubbles: Default::default(),
             cats: Default::default(),
             sections: Default::default(),
+            rows: Default::default(),
+            types: Default::default(),
+            detail: Default::default(),
+            editor: Default::default(),
         });
         let o = ui.global::<WidgetsOpts>();
         o.set_lines(ModelRc::from(p.lines.clone()));
@@ -680,7 +702,12 @@ impl Page {
         let es = is_es(&s.lang);
         let o = ui.global::<WidgetsOpts>();
         let mut st = self.st.borrow_mut();
-        quick::sync(&self.lines, lines(&s, &st.mine, st.dragging.as_deref(), es));
+        let mut rows = lines(&s, &st.mine, st.dragging.as_deref(), es);
+        for l in rows.iter_mut().filter(|l| l.kind == 2) {
+            l.card = card_of(&self.rows, &s, &l.id, ROW_ICON);
+        }
+        self.rows.prune();
+        quick::sync(&self.lines, rows);
         quick::sync(&self.bubbles, map(&s, es));
         o.set_count(s.widgets.len() as i32);
         o.set_searchable(s.widgets.len() >= SEARCH_FROM);
@@ -690,6 +717,15 @@ impl Page {
             o.set_drag_i(i as i32);
         }
         let (cats, sections, show_cat) = gallery(&s, st.cat, &st.query, es);
+        for sec in &sections {
+            for i in 0..sec.types.row_count() {
+                let Some(mut t) = sec.types.row_data(i) else { continue };
+                let w = fresh(&t.kind);
+                t.card = self.types.show(&w.id, &w, &s, TYPE_ICON).map(|x| x.card).unwrap_or_default();
+                sec.types.set_row_data(i, t);
+            }
+        }
+        self.types.prune();
         st.cat = st.cat.min(cats.len().saturating_sub(1));
         o.set_cat(st.cat as i32);
         quick::sync(&self.cats, cats);
@@ -742,10 +778,10 @@ impl Page {
         let why = if widget_type(&w.kind).is_some() { format!("widget type \"{}\" has no settings here", w.kind) } else { format!("unknown widget type \"{}\"", w.kind) };
         o.set_error(why.into());
         o.set_desc(type_desc(&w.kind, es).into());
-        o.set_sample(sample(&w.kind, es));
         o.set_tab(0);
-        st.edit = Some(Editing { id: id.to_owned(), session });
+        st.edit = Some(Editing { id: id.to_owned(), session, shown: None });
         drop(st);
+        self.preview_editor();
         nav.set_view(format!("widget:{id}").into());
         true
     }
@@ -770,7 +806,16 @@ impl Page {
         let s = self.store.current();
         let es = is_es(&s.lang);
         let o = ui.global::<WidgetsOpts>();
-        o.set_sel(card(&s, g, es));
+        let mut sel = card(&s, g, es);
+        let w = fresh(g.kind);
+        let shown = self.detail.show(&w.id, &w, &s, BIG_ICON).unwrap_or_default();
+        sel.big = shown.card;
+        sel.pops &= shown.panel.is_some();
+        if let Some((d, pw, ph)) = shown.panel {
+            (sel.panel, sel.panel_w, sel.panel_h) = (d, pw, ph);
+        }
+        self.detail.prune();
+        o.set_sel(sel);
         let bubbles = joinable(&s, es);
         let labels: Vec<SharedString> = std::iter::once(tr(es, "Nothing (alone)", "Ninguno (solo)")).chain(bubbles.iter().map(|b| b.0.as_str().into())).collect();
         o.set_mates(ModelRc::new(VecModel::from(labels)));
@@ -832,6 +877,37 @@ impl Page {
         self.list();
     }
 
+    /// The editor's preview: its widget's card and panel on sample data, with its options as
+    /// edited (the session's draft before it's written: a slider's drag shows as it goes). Only
+    /// when they or the settings changed since it last showed.
+    fn preview_editor(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let rev = ui.global::<Cfg>().get_rev();
+        let mut st = self.st.borrow_mut();
+        let Some(e) = st.edit.as_mut() else { return };
+        let Some(x) = e.session.as_ref() else { return };
+        let opts = x.opts();
+        let key = (opts, rev);
+        if e.shown.as_ref() == Some(&key) {
+            return;
+        }
+        let s = self.store.current();
+        let Some(w) = s.widgets.iter().find(|w| w.id == e.id) else { return };
+        let w = WidgetInstance { opts: key.0.clone(), ..w.clone() };
+        e.shown = Some(key);
+        drop(st);
+        let shown = self.editor.show(&w.id, &w, &s, BIG_ICON).unwrap_or_default();
+        self.editor.prune();
+        let o = ui.global::<WidgetsOpts>();
+        o.set_card(shown.card);
+        o.set_pops(shown.panel.is_some());
+        if let Some((d, pw, ph)) = shown.panel {
+            o.set_panel(d);
+            o.set_panel_w(pw);
+            o.set_panel_h(ph);
+        }
+    }
+
     fn frame(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         // The colour picker's eyedropper (this page's pages, Appearance's, Start's: one window).
@@ -886,6 +962,8 @@ impl Page {
         // A view of this page with no editor yet (`Nav.view` set elsewhere): open it.
         let reopen = editing.filter(|id| st.edit.is_none() && !id.is_empty()).map(str::to_owned);
         drop(st);
+        // Its preview follows what's being edited.
+        self.preview_editor();
         if gone || reopen.is_some_and(|id| !self.open(&id)) {
             nav.set_view(SharedString::new());
         }
@@ -979,8 +1057,6 @@ mod tests {
         // A type this lumbak doesn't know: listed all the same, as failed.
         assert!(l[9].bad);
         assert_eq!(l[9].line.as_str(), "Este widget ha fallado");
-        // Its preview's sample data (none for one it doesn't know).
-        assert_eq!((l[2].sample.as_str(), l[7].sample.as_str(), l[9].sample.as_str()), ("12:45", "80%", ""));
         assert_eq!(l[6].gap, SECTION_GAP);
         assert_eq!(l[4].gap, BOX_GAP);
     }

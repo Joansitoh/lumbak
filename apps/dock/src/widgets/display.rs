@@ -35,29 +35,30 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let i = inbox.clone();
     std::thread::spawn(move || worker(rx, i));
     _ = tx.send(Cmd::Fetch(false));
-    let now = Instant::now();
-    Some(Box::new(DisplayW {
-        o: parse(&Value::Null),
-        es: false,
-        sz: 12.0,
-        fs: 12.0,
-        numw: 0.0,
-        pnum: 0.0,
-        tx,
-        inbox,
-        mons: Vec::new(),
-        loaded: false,
-        busy: now,
-        again: None,
-        fetched: now,
-        hovered: false,
-        hov: false,
-        hov_pop: 0,
-        drag: None,
-        lay: Lay::default(),
-        tab: 0,
-        view: None,
-    }))
+    Some(Box::new(DisplayW::make(tx, inbox)))
+}
+
+/// Settings' preview: one invented monitor at 80 % with every control the options can show (it has
+/// no name: the panel calls it "Display 1"). No worker: no monitor is read or set, nothing receives
+/// what it sends, and only `configure` runs.
+pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
+    let mon = Monitor {
+        primary: true,
+        brightness: Some(Level { cur: 80, max: 100 }),
+        contrast: Some(Level { cur: 75, max: 100 }),
+        volume: Some(Level { cur: 30, max: 100 }),
+        muted: Some(false),
+        input: Some(0x0F),
+        inputs: vec![0x0F, 0x11, 0x12],
+        preset: Some(0x05),
+        presets: vec![0x01, 0x05, 0x08, 0x0B],
+        power_off: true,
+        hdr: Some(false),
+        rate: 144,
+        rates: vec![60, 120, 144],
+        ..Default::default()
+    };
+    Box::new(DisplayW { mons: vec![mon], loaded: true, ..DisplayW::make(channel().0, Inbox::new()) })
 }
 
 enum Cmd {
@@ -596,6 +597,32 @@ impl Widget for DisplayW {
 }
 
 impl DisplayW {
+    fn make(tx: Sender<Cmd>, inbox: Inbox<Vec<Monitor>>) -> DisplayW {
+        let now = Instant::now();
+        DisplayW {
+            o: parse(&Value::Null),
+            es: false,
+            sz: 12.0,
+            fs: 12.0,
+            numw: 0.0,
+            pnum: 0.0,
+            tx,
+            inbox,
+            mons: Vec::new(),
+            loaded: false,
+            busy: now,
+            again: None,
+            fetched: now,
+            hovered: false,
+            hov: false,
+            hov_pop: 0,
+            drag: None,
+            lay: Lay::default(),
+            tab: 0,
+            view: None,
+        }
+    }
+
     fn relayout(&mut self) {
         // As wide and tall as the largest monitor's tab, so the panel (and the tabs) stay put when
         // switching.
