@@ -1,0 +1,503 @@
+// Start menu (pages/Start.svelte): which menu the Start button and the Windows key open (Windows'
+// own, or lumbak's in Windows 7's, 8.1's or 10's look, or its own), where it opens and its lists;
+// what lumbak's menus search besides apps; and the button: its icon (or the user's image), its
+// colour and the line after it. Rust: settings_app/start.rs (the folder and image pickers, the
+// exclusions as typed, the prefix).
+import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitButton, KitVariant, KitTextField, KitSwatch } from "../kit/kit.slint";
+import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
+import { StartGlyph } from "../apps/start.slint";
+
+export global StartOpts {
+    // The user's image ("custom"), drawn from `startImage`.
+    in property <image> image;
+    in property <bool> has-image;
+    // Pick an image for the button (it becomes the icon), add a folder to the search, take one off.
+    callback pick-image();
+    callback add-folder();
+    callback remove-folder(string);
+    // The exclusions as the field shows them ("a, b"), and as typed (saved a moment after).
+    in property <string> exclude;
+    callback exclude-typed(string);
+    // The content search's prefix, as typed (kept trimmed).
+    callback prefix(string);
+}
+
+// A menu's card picture (`.sp`): its panel over the little wallpaper.
+component MenuArt inherits Rectangle {
+    in property <string> kind;
+    // The lists: grey lines (`u`); the tiles: accent squares (`i`).
+    if root.kind == "windows" || root.kind == "grid": Rectangle {
+        width: root.kind == "windows" ? 44px : 54px;
+        height: 38px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #ffffff59;
+        background: #ffffff33;
+        opacity: root.kind == "windows" ? 0.85 : 1;
+        if root.kind == "windows": HorizontalLayout {
+            alignment: center;
+            spacing: 3px;
+            for i in 3: Rectangle {
+                y: (38px - 7px) / 2;
+                width: 7px;
+                height: 7px;
+                border-radius: 2px;
+                background: Kit.accent;
+            }
+        }
+        if root.kind == "grid": Rectangle {
+            Rectangle {
+                x: 5px;
+                y: 5px;
+                width: parent.width - 10px;
+                height: 4px;
+                border-radius: 2px;
+                background: #ffffffbf;
+            }
+            for i in 8: Rectangle {
+                x: 5px + mod(i, 4) * 10px;
+                y: 5px + 4px + 1px + 3px + floor(i / 4) * 10px;
+                width: 7px;
+                height: 7px;
+                border-radius: 2px;
+                background: Kit.accent;
+            }
+        }
+    }
+    // Full screen: the tiles over the whole wallpaper.
+    if root.kind == "full": full := Rectangle {
+        background: #ffffff33;
+        property <int> cols: max(1, floor((self.width - 24px + 3px) / 13px));
+        Rectangle {
+            x: 12px;
+            y: 6px;
+            width: parent.width - 24px;
+            height: 4px;
+            border-radius: 2px;
+            background: #ffffffbf;
+        }
+        for i in 2 * full.cols: Rectangle {
+            x: 12px + mod(i, full.cols) * 13px;
+            y: 6px + 4px + 1px + 3px + floor(i / full.cols) * 13px;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            background: Kit.accent;
+        }
+    }
+    // Windows 7: the white list, the dark column with the user's picture and Shut down.
+    if root.kind == "classic": Rectangle {
+        x: 6px;
+        y: parent.height - 6px - 46px;
+        width: 52px;
+        height: 46px;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #ffffff59;
+        clip: true;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px - 17px;
+            height: parent.height - 2px;
+            background: #ffffffeb;
+            for i in 3: Rectangle {
+                x: 4px;
+                y: 6px + i * 7px;
+                width: parent.width - 8px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: #00000047;
+            }
+        }
+        Rectangle {
+            x: parent.width - 1px - 17px;
+            y: 1px;
+            width: 17px;
+            height: parent.height - 2px;
+            background: #142846a6;
+            Rectangle {
+                x: (parent.width - 8px) / 2;
+                y: 3px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: @radial-gradient(circle, #ffffff 0%, #7fb6e8 60%, #3a78b5 100%);
+            }
+            Rectangle {
+                x: (parent.width - 8px) / 2;
+                y: parent.height - 3px - 4px;
+                width: 8px;
+                height: 4px;
+                border-radius: 2px;
+                background: #c9473d;
+            }
+        }
+    }
+    // Windows 8.1: tiles in their apps' colours over the whole area in a dark accent.
+    if root.kind == "win8": Rectangle {
+        background: Kit.accent.mix(#000000, 0.4);
+        Text {
+            x: 10px;
+            y: 6px;
+            text: Kit.t("Start", "Inicio");
+            font-size: 8px;
+            color: white;
+        }
+        // (width, colour) of each tile, in rows of four and two.
+        for i in 6: Rectangle {
+            property <bool> wide: i == 1 || i == 4;
+            x: 10px + (i < 4 ? (i == 0 ? 0px : i == 1 ? 15px : i == 2 ? 43px : 58px) : (i == 4 ? 0px : 28px));
+            y: 6px + 8px + 3px + (i < 4 ? 0px : 15px);
+            width: self.wide ? 25px : 12px;
+            height: 12px;
+            background: i == 1 ? #b51b43 : i == 2 ? #009200 : i == 4 ? #d74e2a : i == 5 ? #8e3f88 : Kit.accent;
+        }
+    }
+    // Windows 10: the rail, the list, the tiles.
+    if root.kind == "win10": Rectangle {
+        width: 62px;
+        height: 46px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #ffffff59;
+        background: #1e1e1ee6;
+        clip: true;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 6px;
+            height: parent.height - 2px;
+            background: #00000066;
+        }
+        for i in 3: Rectangle {
+            x: 1px + 6px + 4px;
+            y: 1px + 6px + i * 7px;
+            width: 10px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: #ffffff66;
+        }
+        // Two small tiles, a wide one and a small one under them.
+        for i in 4: Rectangle {
+            x: 1px + 6px + 18px + 4px + (i == 1 ? 10px : i == 3 ? 20px : 0px);
+            y: 1px + 4px + (i < 2 ? 0px : 10px);
+            width: i == 2 ? 18px : 8px;
+            height: 8px;
+            background: i == 2 ? #4cc2ff : #0078d4;
+        }
+    }
+}
+
+// One of the Start button's icons to pick (`.icons` radio): the glyph in its colour, the logo or
+// the user's image; "+" while there's none.
+component IconChoice inherits Rectangle {
+    in property <string> icon;
+    in property <bool> on;
+    in property <color> tint;
+    callback clicked();
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: ta.has-hover ? #ffffff1a : #ffffff0d;
+    border-width: 1px;
+    border-color: root.on ? Kit.accent : #ffffff1a;
+    animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
+    if root.on: Rectangle {
+        x: -1px;
+        y: -1px;
+        width: parent.width + 2px;
+        height: parent.height + 2px;
+        border-radius: 11px;
+        border-width: 1px;
+        border-color: Kit.accent;
+    }
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    if root.icon != "custom" || StartOpts.has-image: StartGlyph {
+        x: 8px;
+        y: 8px;
+        width: 22px;
+        height: 22px;
+        icon: root.icon;
+        img: StartOpts.image;
+        tint: root.tint;
+    }
+    if root.icon == "custom" && !StartOpts.has-image: Path {
+        x: 9px;
+        y: 9px;
+        width: 20px;
+        height: 20px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M12 5v14M5 12h14";
+        stroke: Kit.text;
+        stroke-width: 2px * 20 / 24;
+        stroke-line-cap: round;
+    }
+}
+
+export component StartPage inherits VerticalLayout {
+    property <[string]> natives: ["classic", "win8", "win10"];
+    property <[string]> own: ["windows", "grid", "full"];
+    property <[string]> icons: ["grid", "win11", "win10", "win8", "dots", "orb", "lumbak", "custom"];
+    property <string> menu: Cfg.s("startMenu");
+    // Beside a bar at the left or right edge the menu's places run down the screen.
+    property <bool> side: Cfg.s("position") == "left" || Cfg.s("position") == "right";
+    property <[string]> places: ["button", "left", "center", "right"];
+    property <string> place: Cfg.s("startPosition") != "" ? Cfg.s("startPosition") : root.menu == "grid" ? "center" : "button";
+    property <[string]> folders: Cfg.list("searchFolders");
+    property <[int]> sizes: [1, 10, 50, 100];
+    property <string> color: Cfg.s("startColor");
+    property <string> icon: Cfg.s("startIcon");
+    // Split Start only exists on the centred shape (Bar page): there the line has no place.
+    property <bool> split: Cfg.b("floating") && !Cfg.b("fullWidth") && Cfg.b("splitStart");
+    spacing: 22px;
+
+    function menu-name(m: string) -> string {
+        m == "windows" ? Kit.t("Windows", "Windows") : m == "classic" ? Kit.t("Windows 7", "Windows 7") : m == "win8" ? Kit.t("Windows 8.1", "Windows 8.1")
+            : m == "win10" ? Kit.t("Windows 10", "Windows 10") : m == "grid" ? Kit.t("Grid", "Cuadrícula") : Kit.t("Full screen", "Pantalla completa")
+    }
+    function icon-name(i: string) -> string {
+        i == "grid" ? Kit.t("Grid", "Cuadrícula") : i == "win11" ? "Windows 11" : i == "win10" ? "Windows 10" : i == "win8" ? "Windows 8.1"
+            : i == "dots" ? Kit.t("Dots", "Puntos") : i == "orb" ? Kit.t("Orb", "Orbe") : i == "lumbak" ? "lumbak" : Kit.t("Your image", "Tu imagen")
+    }
+
+    KitGroup {
+        title: Kit.t("Menu", "Menú");
+        KitSub {
+            text: Kit.t("Windows natives", "Nativos de Windows");
+        }
+        natives := KitCards {
+            count: root.natives.length;
+            for m[i] in root.natives: KitCard {
+                x: natives.cx(i);
+                y: natives.cy(i);
+                width: natives.cw;
+                height: natives.tall;
+                name: root.menu-name(m);
+                on: root.menu == m;
+                clicked => {
+                    Cfg.write-str("startMenu", m);
+                }
+                MenuArt {
+                    kind: m;
+                }
+            }
+        }
+        KitSub {
+            text: "lumbak";
+        }
+        own := KitCards {
+            count: root.own.length;
+            for m[i] in root.own: KitCard {
+                x: own.cx(i);
+                y: own.cy(i);
+                width: own.cw;
+                height: own.tall;
+                name: root.menu-name(m);
+                on: root.menu == m;
+                tags: m == "windows" ? [Kit.t("System's own", "Del sistema")] : [];
+                clicked => {
+                    Cfg.write-str("startMenu", m);
+                }
+                MenuArt {
+                    kind: m;
+                }
+            }
+        }
+        KitNote {
+            at: KitNoteAt.under;
+            text: root.menu == "windows" ? Kit.t("Opens the Windows Start.", "Abre el Inicio de Windows.")
+                : root.menu == "classic" ? Kit.t("Like the Windows 7 menu: pinned and frequent apps, All programs in folders, shortcuts to your folders and Shut down.", "Como el menú de Windows 7: apps fijadas y frecuentes, Todos los programas en carpetas, accesos a tus carpetas y Apagar.")
+                : root.menu == "win8" ? Kit.t("Like Windows 8.1's Start screen: it covers the whole screen, the bar too (move the pointer to the screen's edge on the bar's side to bring it up), with tiles in several sizes, the Apps view and the Win+X menu on right-clicking Start. Windows shortcuts (Win+E, Win+R…) keep working.", "Como la pantalla de Inicio de Windows 8.1: ocupa toda la pantalla, también la barra (lleva el puntero al borde de la pantalla del lado de la barra para que aparezca), con baldosas en varios tamaños, vista Aplicaciones y el menú de Windows+X al hacer clic derecho en Inicio. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.")
+                : Kit.t("The Start button and the Windows key open this menu on the mouse's screen. Windows shortcuts (Win+E, Win+R…) keep working.", "El botón Inicio y la tecla Windows abren este menú en la pantalla del ratón. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.");
+        }
+        // Only the menus that are a box over the bar: the full screen ones and Windows' have no
+        // place to pick.
+        KitFold {
+            shown: root.menu == "classic" || root.menu == "win10" || root.menu == "grid";
+            KitRow {
+                label: Kit.t("Where it opens", "Dónde se abre");
+                KitSegmented {
+                    options: [
+                        Kit.t("At the Start button", "En el botón Inicio"),
+                        root.side ? Kit.t("Top", "Arriba") : Kit.t("Left", "Izquierda"),
+                        Kit.t("Center", "Centro"),
+                        root.side ? Kit.t("Bottom", "Abajo") : Kit.t("Right", "Derecha"),
+                    ];
+                    current: root.place == "left" ? 1 : root.place == "center" ? 2 : root.place == "right" ? 3 : 0;
+                    picked(i) => {
+                        Cfg.write-str("startPosition", root.places[i]);
+                    }
+                }
+            }
+        }
+        // Only the menus that have a most used list (the full one is all apps).
+        KitFold {
+            shown: root.menu == "classic" || root.menu == "win10" || root.menu == "grid" || root.menu == "win8";
+            KitRow {
+                label: Kit.t("Show most used apps", "Mostrar las aplicaciones más usadas");
+                CfgSwitch {
+                    key: "startFrequent";
+                }
+            }
+        }
+        KitFold {
+            shown: root.menu != "windows";
+            KitRow {
+                label: Kit.t("Show recently added apps", "Mostrar aplicaciones agregadas recientemente");
+                CfgSwitch {
+                    key: "startRecent";
+                }
+            }
+        }
+    }
+
+    // What lumbak's own menus' search finds besides apps and Settings pages (Windows' Start has
+    // its own).
+    if root.menu != "windows": KitGroup {
+        title: Kit.t("Search", "Búsqueda");
+        KitRow {
+            label: Kit.t("Search with the Windows index", "Buscar con el índice de Windows");
+            hint: Kit.t("What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.", "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.");
+            CfgSwitch {
+                key: "searchIndex";
+            }
+        }
+        KitRow {
+            label: Kit.t("Folders lumbak searches", "Carpetas que busca lumbak");
+            hint: Kit.t("lumbak reads them itself, even if Windows doesn't index them, and keeps up as their files change.", "lumbak las lee por su cuenta, aunque Windows no las indexe, y se actualizan solas cuando cambian sus archivos.");
+            KitButton {
+                text: Kit.t("Add folder…", "Añadir carpeta…");
+                clicked => {
+                    StartOpts.add-folder();
+                }
+            }
+        }
+        for f in root.folders: KitRow {
+            label: f;
+            KitButton {
+                text: Kit.t("Remove", "Quitar");
+                variant: KitVariant.ghost;
+                clicked => {
+                    StartOpts.remove-folder(f);
+                }
+            }
+        }
+        if root.folders.length > 0: KitRow {
+            label: Kit.t("Leave out", "Excluir");
+            hint: Kit.t("Names or paths in lumbak's folders, separated by commas; * matches anything (*.tmp).", "Nombres o rutas de las carpetas de lumbak, separados por comas; * vale por cualquier texto (*.tmp).");
+            KitTextField {
+                value: StartOpts.exclude;
+                edited(v) => {
+                    StartOpts.exclude-typed(v);
+                }
+            }
+        }
+        if root.folders.length > 0: KitRow {
+            label: Kit.t("Include hidden and system files", "Incluir archivos ocultos y del sistema");
+            CfgSwitch {
+                key: "searchHidden";
+            }
+        }
+        KitRow {
+            label: Kit.t("Search inside files", "Buscar dentro de los archivos");
+            hint: Kit.t("Type the prefix, then the text: “", "Escribe el prefijo y el texto: «") + (Cfg.s("searchPrefix") != "" ? Cfg.s("searchPrefix") : ">")
+                + Kit.t("invoice 2024” finds the files that contain “invoice 2024”.", "factura 2024» encuentra los archivos que contienen «factura 2024».");
+            CfgSwitch {
+                key: "searchContent";
+            }
+        }
+        KitFold {
+            shown: Cfg.b("searchContent");
+            KitRow {
+                label: Kit.t("Prefix", "Prefijo");
+                KitTextField {
+                    value: Cfg.s("searchPrefix");
+                    placeholder: ">";
+                    edited(v) => {
+                        StartOpts.prefix(v);
+                    }
+                }
+            }
+            if root.folders.length > 0: KitRow {
+                label: Kit.t("Largest file to read", "Tamaño máximo por archivo");
+                hint: Kit.t("In lumbak's folders; Windows' index already read its own.", "En las carpetas de lumbak; el índice de Windows ya leyó las suyas.");
+                KitSegmented {
+                    options: ["1 MB", "10 MB", "50 MB", "100 MB"];
+                    current: Cfg.n("searchContentMb") == 1 ? 0 : Cfg.n("searchContentMb") == 50 ? 2 : Cfg.n("searchContentMb") == 100 ? 3 : 1;
+                    picked(i) => {
+                        Cfg.write-num("searchContentMb", root.sizes[i], true);
+                    }
+                }
+            }
+        }
+    }
+
+    KitGroup {
+        title: Kit.t("Button", "Botón");
+        KitRow {
+            label: Kit.t("Icon", "Icono");
+            hint: Kit.t("Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)");
+            for i in root.icons: IconChoice {
+                icon: i;
+                on: root.icon == i;
+                tint: root.color == "auto" ? white : root.color == "accent" ? Kit.accent : Cfg.c("startColor");
+                clicked => {
+                    if i == "custom" && !StartOpts.has-image {
+                        StartOpts.pick-image();
+                    } else {
+                        Cfg.write-str("startIcon", i);
+                    }
+                }
+            }
+            if root.icon == "custom": KitButton {
+                y: (38px - self.height) / 2;
+                text: Kit.t("Change image…", "Cambiar imagen…");
+                clicked => {
+                    StartOpts.pick-image();
+                }
+            }
+        }
+        KitFold {
+            shown: root.icon != "lumbak" && root.icon != "custom";
+            KitRow {
+                label: Kit.t("Icon color", "Color del icono");
+                KitSegmented {
+                    options: [Kit.t("Auto", "Auto"), Kit.t("Accent", "Acento"), Kit.t("Other", "Otro")];
+                    current: root.color == "auto" ? 0 : root.color == "accent" ? 1 : 2;
+                    picked(i) => {
+                        Cfg.write-str("startColor", i == 0 ? "auto" : i == 1 ? "accent" : "#0078d4");
+                    }
+                }
+                if root.color != "auto" && root.color != "accent": KitSwatch {
+                    y: (30px - self.height) / 2;
+                    value: Cfg.c("startColor");
+                    edited(c) => {
+                        Cfg.write-color("startColor", c);
+                    }
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Line after Start", "Línea tras Inicio");
+            hint: Kit.t("Separates the Start button from the apps", "Separa el botón Inicio de las apps");
+            enabled: !root.split;
+            KitSwitch {
+                checked: Cfg.b("startSeparator");
+                enabled: !root.split;
+                toggled(on) => {
+                    Cfg.write-bool("startSeparator", on);
+                }
+            }
+        }
+    }
+}

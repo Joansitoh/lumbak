@@ -10,6 +10,7 @@ mod cfg;
 mod general;
 mod notify;
 mod search;
+mod start;
 mod tray;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
@@ -60,6 +61,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let setups = backup::BackupGroup::new(&ui, &store);
     let notify = notify::NotifyPage::new(&ui, &store);
     let tray = tray::TrayPage::new(&ui, &store);
+    let start = start::StartPage::new(&ui, &store);
     // "page\titem": the page, and on it the item asked for (a tray icon's editor, or its row lit).
     let route = |text: &str| {
         nav.open(text);
@@ -108,6 +110,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
                 general.changed(&s);
                 finder.changed();
                 notify.refresh();
+                start.refresh();
             }
         });
         for text in platform::take_sent() {
@@ -120,13 +123,14 @@ pub fn run(page: Option<String>, item: Option<String>) {
         setups.frame();
         notify.frame();
         tray.frame();
+        start.frame();
         store.flush(false);
         slint::platform::update_timers_and_animations();
         frame.render();
 
         let now = Instant::now();
         let mut wait = if frame.win.has_active_animations() { Some(Duration::from_millis(1000 / 60)) } else { slint::platform::duration_until_next_timer_update() };
-        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).min() {
+        if let Some(d) = store.due().into_iter().chain(setups.due()).chain(tray.due()).chain(start.due()).min() {
             let d = d.saturating_duration_since(now);
             wait = Some(wait.map_or(d, |w| w.min(d)));
         }

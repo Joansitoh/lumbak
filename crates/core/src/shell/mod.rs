@@ -11,6 +11,7 @@ pub mod dock;
 pub mod dragdrop;
 pub mod finder;
 pub mod flyouts;
+pub mod picture;
 pub mod startdata;
 pub mod sysicons;
 pub mod taskband;

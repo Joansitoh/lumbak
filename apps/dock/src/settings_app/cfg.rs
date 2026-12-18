@@ -51,7 +51,7 @@ impl Store {
         let w = st.clone();
         c.on_write_bool(move |k, v| w.set(&k, Value::Bool(v), true));
         let w = st.clone();
-        c.on_write_num(move |k, v, done| w.set(&k, serde_json::json!(v as f64), done));
+        c.on_write_num(move |k, v, done| w.set(&k, number(v), done));
         let w = st.clone();
         c.on_write_str(move |k, v| w.set(&k, Value::String(v.into()), true));
         let r = st.clone();
@@ -71,6 +71,10 @@ impl Store {
                 w.set(&k, serde_json::json!(list), true);
             }
         });
+        let r = st.clone();
+        c.on_read_list(move |k| ModelRc::new(VecModel::from(r.strings(&k).into_iter().map(SharedString::from).collect::<Vec<_>>())));
+        let r = st.clone();
+        c.on_read_color(move |k| r.get(&k).and_then(|v| v.as_str().and_then(kit::parse_hex)).unwrap_or_default());
         let r = st.clone();
         c.on_read_has(move |k, item| r.strings(&k).iter().any(|x| x == item.as_str()));
         let w = st.clone();
@@ -200,6 +204,13 @@ impl Store {
     }
 }
 
+/// A slider's number as settings.json keeps it: a whole one as an integer (a count's key, `u32`,
+/// takes no 4.0), else as it is.
+fn number(v: f32) -> Value {
+    let v = v as f64;
+    if v.fract() == 0.0 && v.abs() < 1e15 { Value::from(v as i64) } else { serde_json::json!(v) }
+}
+
 /// List `had` as a set of `all`'s items, with `item` put in (`on`) or taken out: in `all`'s order,
 /// what `all` doesn't name gone.
 fn set_of(had: &[String], item: &str, on: bool, all: &[&str]) -> Vec<String> {
@@ -209,6 +220,15 @@ fn set_of(had: &[String], item: &str, on: bool, all: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whole_numbers_are_integers() {
+        assert_eq!(number(4.0), serde_json::json!(4));
+        assert_eq!(number(0.5), serde_json::json!(0.5));
+        let mut j = serde_json::to_value(Settings::default()).unwrap();
+        j["trayCols"] = number(4.0);
+        assert!(serde_json::from_value::<Settings>(j).is_ok());
+    }
 
     #[test]
     fn sets_keep_their_order() {

@@ -26,6 +26,39 @@ use E::*;
 /// Per page (its id), its rows as they appear on it.
 const INDEX: &[(&str, &[E])] = &[
     (
+        "start",
+        &[
+            Group("Menu", "Menú"),
+            Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 8.1", "Windows 8.1", "", ""),
+            Row("Windows 10", "Windows 10", "", ""),
+            Row("Windows", "Windows", "", ""),
+            Row("Grid", "Cuadrícula", "", ""),
+            Row("Full screen", "Pantalla completa", "", ""),
+            Row("Where it opens", "Dónde se abre", "", ""),
+            Row("Show most used apps", "Mostrar las aplicaciones más usadas", "", ""),
+            Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", ""),
+            Group("Search", "Búsqueda"),
+            Row(
+                "Search with the Windows index",
+                "Buscar con el índice de Windows",
+                "What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.",
+                "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.",
+            ),
+            Row(
+                "Folders lumbak searches",
+                "Carpetas que busca lumbak",
+                "lumbak reads them itself, even if Windows doesn't index them, and keeps up as their files change.",
+                "lumbak las lee por su cuenta, aunque Windows no las indexe, y se actualizan solas cuando cambian sus archivos.",
+            ),
+            Row("Search inside files", "Buscar dentro de los archivos", "", ""),
+            Group("Button", "Botón"),
+            Row("Icon", "Icono", "Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)"),
+            Row("Icon color", "Color del icono", "", ""),
+            Row("Line after Start", "Línea tras Inicio", "Separates the Start button from the apps", "Separa el botón Inicio de las apps"),
+        ],
+    ),
+    (
         "features",
         &[
             // Each feature's card is the group of its options (lit instead while they're folded).

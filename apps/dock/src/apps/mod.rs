@@ -1058,7 +1058,7 @@ pub fn hex(s: &str) -> Option<Color> {
 }
 
 /// The user's Start image: a `data:image/png;base64,…` URL (what imageToIcon makes).
-fn data_url_image(url: &str) -> Option<Image> {
+pub(crate) fn data_url_image(url: &str) -> Option<Image> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let bytes = STANDARD.decode(url.split_once(";base64,")?.1).ok()?;
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
