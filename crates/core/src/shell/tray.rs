@@ -8,7 +8,8 @@
 use crate::shell::apps::bitmap_bgra;
 use crate::shell::taskbar::explorer_tray;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetMonitorInfoW, HGDIOBJ, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -16,6 +17,8 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
+    ChangeWindowMessageFilterEx, DispatchMessageW, GetMessageW, KillTimer, MSG, MSGFLT_ALLOW, PostQuitMessage, SetTimer,
+    TranslateMessage, WM_TIMER,
     AllowSetForegroundWindow, CreateWindowExW, GetShellWindow, FindWindowW, GetForegroundWindow, IsWindowVisible,
     SetForegroundWindow, GetWindowLongPtrW, GWL_EXSTYLE, DefWindowProcW, DestroyWindow, GetCursorPos,
     GetIconInfo, GetWindowThreadProcessId, HICON, HWND_BOTTOM, HWND_BROADCAST, HWND_NOTOPMOST, HWND_TOPMOST, ICONINFO,
@@ -24,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_CONTEXTMENU, WM_COPYDATA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, EVENT_OBJECT_REORDER, WINEVENT_OUTOFCONTEXT, HWND_MESSAGE, SetParent,
 };
-use windows::core::{GUID, w};
+use windows::core::{GUID, PCWSTR, w};
 
 // Shell_NotifyIcon wire format. Handles are 32-bit here even on 64-bit Windows.
 const NIM_ADD: u32 = 0;
@@ -196,7 +199,73 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
     true
 }
 
+/// One of our own messages to the tray window, registered (nothing else sends it by chance).
+fn own_msg(cell: &'static OnceLock<u32>, name: PCWSTR) -> u32 {
+    *cell.get_or_init(|| unsafe { RegisterWindowMessageW(name) })
+}
+fn taskbar_created() -> u32 {
+    static M: OnceLock<u32> = OnceLock::new();
+    own_msg(&M, w!("TaskbarCreated"))
+}
+/// From `raise`: Explorer's tray was in front, so tray messages may have gone to it meanwhile.
+fn resync_msg() -> u32 {
+    static M: OnceLock<u32> = OnceLock::new();
+    own_msg(&M, w!("lumbak.tray.resync"))
+}
+/// From `stop`: destroy the window on its own thread and end that thread.
+fn close_msg() -> u32 {
+    static M: OnceLock<u32> = OnceLock::new();
+    own_msg(&M, w!("lumbak.tray.close"))
+}
+const RESYNC_TIMER: usize = 1;
+/// After a missed stretch, wait this long for the dust to settle (Explorer still setting up its
+/// tray), then ask the apps for their icons again.
+const RESYNC_DELAY_MS: u32 = 1500;
+/// At most this often for `raise`'s resyncs: Explorer re-topmosts its tray now and then, and
+/// each one has every app send its icons again.
+const RESYNC_EVERY: Duration = Duration::from_secs(30);
+/// When we last broadcast TaskbarCreated (our own comes back to our window too).
+static BROADCAST: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn broadcast_within(d: Duration) -> bool {
+    BROADCAST.lock().is_ok_and(|b| b.is_some_and(|t| t.elapsed() < d))
+}
+
 unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // Explorer's tray was (re)created (it restarted, or rebuilt its taskbar on a DPI or display
+    // change) and told every app: they registered again with whichever "Shell_TrayWnd" FindWindow
+    // gave them, maybe its new one, in front of ours. Those icons would be missing for good (apps
+    // only add once): ours in front again, then ask them once more. Our own broadcast comes back
+    // here too: not that one.
+    if msg == taskbar_created() {
+        if !broadcast_within(Duration::from_secs(3)) {
+            raise();
+            unsafe { SetTimer(Some(h), RESYNC_TIMER, RESYNC_DELAY_MS, None) };
+        }
+        return LRESULT(0);
+    }
+    if msg == resync_msg() {
+        if !broadcast_within(RESYNC_EVERY) {
+            unsafe { SetTimer(Some(h), RESYNC_TIMER, RESYNC_DELAY_MS, None) };
+        }
+        return LRESULT(0);
+    }
+    if msg == WM_TIMER && wp.0 == RESYNC_TIMER {
+        unsafe { _ = KillTimer(Some(h), RESYNC_TIMER) };
+        rebroadcast();
+        return LRESULT(0);
+    }
+    if msg == close_msg() {
+        let hook = HOOK.swap(0, Ordering::Relaxed);
+        unsafe {
+            if hook != 0 {
+                _ = UnhookWinEvent(HWINEVENTHOOK(hook as _)); // installed on this thread
+            }
+            _ = DestroyWindow(h);
+            PostQuitMessage(0);
+        }
+        return LRESULT(1);
+    }
     if msg == WM_COPYDATA {
         let cds = unsafe { &*(lp.0 as *const COPYDATASTRUCT) };
         // dwData 3 = Shell_NotifyIconGetRect: apps (FortiClient, Electron's tray...) place their
@@ -256,9 +325,41 @@ fn icon_rect(id: &IconIdentifier) -> Option<RECT> {
     i.rect
 }
 
-/// Create our tray window and ask every app to (re)register its icons. Main thread only
-/// (a thread with a message loop: our window lives on it).
+/// Create our tray window and ask every app to (re)register its icons.
+///
+/// The window lives on a thread of its own that only answers it. Apps wait for Shell_NotifyIcon's
+/// answer a few seconds at most, then go on, and many destroy the icon they passed right away:
+/// on the UI thread, busy building the docks at sign-in or drawing, their messages got read late,
+/// the icon already gone (an icon with no picture never shows), and a whole session could start
+/// with an empty tray. Here they're read while the app still waits.
 pub fn start() {
+    let (tx, rx) = std::sync::mpsc::channel::<isize>();
+    let spawned = std::thread::Builder::new().name("tray".into()).spawn(move || unsafe {
+        let h = create();
+        _ = tx.send(h.map_or(0, |h| h.0 as isize));
+        if h.is_none() {
+            return;
+        }
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            _ = TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    });
+    if spawned.is_err() {
+        return;
+    }
+    let h = rx.recv_timeout(Duration::from_secs(5)).unwrap_or(0);
+    if h == 0 {
+        return;
+    }
+    *OURS.lock().unwrap() = h;
+    crate::shell::taskband::start(HWND(h as _));
+    rebroadcast();
+}
+
+/// The tray window and its TrayNotifyWnd, on the calling thread (`start`'s own).
+unsafe fn create() -> Option<HWND> {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSEXW {
@@ -269,7 +370,7 @@ pub fn start() {
             ..Default::default()
         };
         RegisterClassExW(&class);
-        let Ok(h) = CreateWindowExW(
+        let h = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             w!("Shell_TrayWnd"),
             w!(""),
@@ -282,10 +383,13 @@ pub fn start() {
             None,
             Some(inst.into()),
             None,
-        ) else {
-            return;
-        };
-        *OURS.lock().unwrap() = h.0 as isize;
+        )
+        .ok()?;
+        // Run elevated (as admin), UIPI would drop what apps of a lower level send us: every icon
+        // (Explorer lets the same through).
+        for m in [WM_COPYDATA, taskbar_created()] {
+            _ = ChangeWindowMessageFilterEx(h, m, MSGFLT_ALLOW, None);
+        }
         // Apps that place their menu by the taskbar / tray (FindWindow Shell_TrayWnd, then its
         // TrayNotifyWnd, GetWindowRect) got an empty rect from us: menu in a screen corner.
         let child = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: w!("TrayNotifyWnd"), ..Default::default() };
@@ -293,20 +397,18 @@ pub fn start() {
         if let Ok(c) = CreateWindowExW(Default::default(), w!("TrayNotifyWnd"), w!(""), WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, Some(h), None, Some(inst.into()), None) {
             NOTIFY.store(c.0 as isize, Ordering::Relaxed);
         }
-        crate::shell::taskband::start(h);
-        let created = RegisterWindowMessageW(w!("TaskbarCreated"));
-        _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
-    }
 
-    // Explorer re-topmosts its own Shell_TrayWnd now and then; stay in front of it so FindWindow
-    // keeps finding ours. Z-order changes fire EVENT_OBJECT_REORDER: no poll. Delivered through
-    // this thread's message loop.
-    // ponytail: any REORDER (also an app's list view) costs one FindWindow; filter by hwnd if it shows.
-    unsafe extern "system" fn on_reorder(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-        raise();
+        // Explorer re-topmosts its own Shell_TrayWnd now and then; stay in front of it so FindWindow
+        // keeps finding ours. Z-order changes fire EVENT_OBJECT_REORDER: no poll. Delivered through
+        // this thread's message loop.
+        // ponytail: any REORDER (also an app's list view) costs one FindWindow; filter by hwnd if it shows.
+        unsafe extern "system" fn on_reorder(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+            raise();
+        }
+        let hook = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(on_reorder), 0, 0, WINEVENT_OUTOFCONTEXT);
+        HOOK.store(hook.0 as isize, Ordering::Relaxed);
+        Some(h)
     }
-    let hook = unsafe { SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(on_reorder), 0, 0, WINEVENT_OUTOFCONTEXT) };
-    HOOK.store(hook.0 as isize, Ordering::Relaxed);
 }
 
 /// Put our tray window back in front of Explorer's if something got above it (also after Explorer
@@ -322,6 +424,9 @@ pub fn raise() {
             return;
         }
         _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        // Meanwhile apps' icons went to Explorer's: ask for them again (wndproc: a moment later,
+        // at most every RESYNC_EVERY).
+        _ = PostMessageW(Some(h), resync_msg(), WPARAM(0), LPARAM(0));
     }
 }
 
@@ -346,19 +451,19 @@ pub fn bypass<T>(f: impl FnOnce() -> T) -> T {
 
 /// Hand the tray back to Explorer: drop our window and have apps re-register with it.
 pub fn stop() {
-    let hook = HOOK.swap(0, Ordering::Relaxed);
-    if hook != 0 {
-        unsafe { _ = UnhookWinEvent(HWINEVENTHOOK(hook as _)) };
-    }
     let h = std::mem::take(&mut *OURS.lock().unwrap());
     if h != 0 {
-        crate::shell::taskband::stop(HWND(h as _)); // before the window goes (its property with it)
+        let h = HWND(h as _);
+        crate::shell::taskband::stop(h); // before the window goes (its property with it)
         unsafe {
-            // From the thread that owns it. From any other (a panic elsewhere) DestroyWindow fails:
-            // then make it unfindable (message-only windows are invisible to FindWindow) so the
-            // apps that re-register below get Explorer's tray, not a dying one.
-            if DestroyWindow(HWND(h as _)).is_err() {
-                _ = SetParent(HWND(h as _), Some(HWND_MESSAGE));
+            // Only its own thread can destroy it (wndproc's `close_msg`; called on that thread, a
+            // panic there, it runs right here). Not done (that thread hung): make it unfindable
+            // (message-only windows are invisible to FindWindow) so the apps that re-register below
+            // get Explorer's tray, not a dying one.
+            let mut done = 0usize;
+            _ = SendMessageTimeoutW(h, close_msg(), WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 2000, Some(&mut done));
+            if IsWindow(Some(h)).as_bool() {
+                _ = SetParent(h, Some(HWND_MESSAGE));
             }
         }
         crate::shell::taskband::nudge(); // apps re-init their taskbar calls with Explorer's tray
@@ -369,10 +474,10 @@ pub fn stop() {
 /// Tell every app to register its icons again (with whoever owns the tray now). Also for a
 /// frontend that crashed without `stop` (`--restore-taskbar`).
 pub fn rebroadcast() {
-    unsafe {
-        let created = RegisterWindowMessageW(w!("TaskbarCreated"));
-        _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
+    if let Ok(mut b) = BROADCAST.lock() {
+        *b = Some(Instant::now());
     }
+    unsafe { _ = PostMessageW(Some(HWND_BROADCAST), taskbar_created(), WPARAM(0), LPARAM(0)) };
 }
 
 pub(crate) fn icon_rgba(icon: HICON) -> Option<Rgba> {
