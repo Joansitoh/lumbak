@@ -17,8 +17,9 @@ import { PeripheralsData, PeripheralsWidget, PeripheralsPanel } from "peripheral
 import { SystemData, SysRow, SysStyle, SysLook, SystemWidget, SystemPanel } from "system.slint";
 import { MediaData, MediaViz, MediaWidget, MediaPanel } from "media.slint";
 import { AiData, AiRow, AiProv, AiLook, AiWidget, AiPanel } from "ai.slint";
+import { AgendaData, AgendaWidget, AgendaPanel } from "agenda.slint";
 
-export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, SysRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook }
+export { Kit, KitPop, Quick, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, SysRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData }
 
 export component QuickUi inherits Window {
     background: transparent;
@@ -71,6 +72,8 @@ export component QuickUi inherits Window {
     in property <MediaData> media;
     // "AI usage"'s pages.
     in property <AiData> ai;
+    // "Meetings"' pages.
+    in property <AgendaData> agenda;
 
     // The scroll back to the top (Rust: another widget, the same window).
     public function to-top() {
@@ -226,6 +229,9 @@ export component QuickUi inherits Window {
                             if root.kind == "ai": AiWidget {
                                 d: root.ai;
                             }
+                            if root.kind == "agenda": AgendaWidget {
+                                d: root.agenda;
+                            }
                         }
                     }
 
@@ -284,6 +290,9 @@ export component QuickUi inherits Window {
                             }
                             if root.pop != 2 && root.kind == "ai": AiPanel {
                                 d: root.ai;
+                            }
+                            if root.pop != 2 && root.kind == "agenda": AgendaPanel {
+                                d: root.agenda;
                             }
                             if root.pop != 2 && !root.pop-opts: HorizontalLayout {
                                 padding-top: 14px;

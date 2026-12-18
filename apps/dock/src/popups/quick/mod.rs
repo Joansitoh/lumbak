@@ -3,9 +3,10 @@
 //! the dock holds open as its live preview (widgets/mod.rs `pin`), and the bar follows each change.
 //! It's Settings' quick editor (apps/settings/src/routes/quick), without a webview to start.
 //!
-//! Widget types move here one by one ([`ported`], a [`Port`] each: popups/quick/<type>.rs with
-//! ui/quick/<type>.slint); the others still open Settings' (settings_proc.rs `open_quick`), in the
-//! same place and with the same behaviour.
+//! Each widget type has a [`Port`] ([`ported`]): popups/quick/<type>.rs with ui/quick/<type>.slint,
+//! twins of its Settings.svelte and PopSettings.svelte. A type without one (a new type, until it's
+//! ported) still opens Settings' (settings_proc.rs `open_quick`), in the same place and with the
+//! same behaviour. Tray icons need none: taken out, they show the system's menu.
 //!
 //! - Changes save as they're made: a click at once, a slider being dragged or a text being typed at
 //!   most every [`WRITE_EVERY`], all of it when it closes. Writes go through `settings::update`, as
@@ -18,6 +19,7 @@
 //!
 //! The window is a `Layered` one like the panels' (made on open, dropped after its fade out), a
 //! margin wider than the card for its shadow.
+mod agenda;
 mod ai;
 mod clock;
 mod desktop;
@@ -76,7 +78,7 @@ pub(super) struct Port {
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT, agenda::PORT];
 
 /// `m` holds `rows` now, changing only the rows that differ: a row's controls stay as they are
 /// (a switch slides, a field keeps what's being typed) instead of being made again.
@@ -677,7 +679,7 @@ mod tests {
 
     #[test]
     fn only_ported_types() {
-        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai"] {
+        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai", "agenda"] {
             assert!(ported(k), "{k}");
         }
         // Tray icons: taken out, they show the system's menu, not an editor.

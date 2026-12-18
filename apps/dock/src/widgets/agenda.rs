@@ -28,6 +28,11 @@ use windows::core::PCWSTR;
 /// This type's options (Settings reads the same file).
 static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("../../../settings/src/lib/widgets/agenda/options.json")));
 
+/// This type's options.json (the quick editor checks its edits against it).
+pub(crate) fn schema() -> &'static Schema {
+    &OPTS
+}
+
 /// Calendars are read again this often, and on hover when the last reading is older than `STALE`.
 const REFRESH: Duration = Duration::from_secs(300);
 const STALE: Duration = Duration::from_secs(60);

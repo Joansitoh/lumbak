@@ -5,7 +5,7 @@
 //
 // Providers are indexes into `AiSources.items` (ai.rs `SOURCES`, same order); the other enums
 // indexes into options.json's `values`.
-import { Kit, KitItem, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitTextField, KitMoveButtons, KitIconButton, KitTextButton } from "../kit/kit.slint";
+import { Kit, KitItem, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
 import { AiMarks } from "../widgets/ai-marks.slint";
 import { Quick } from "shared.slint";
 
@@ -162,49 +162,6 @@ component AiSlider inherits KitRow {
     }
 }
 
-// SecretField.svelte for provider number `at`'s Admin key: write-only. Saved: says so, and can remove it;
-// else a password field and "Save".
-component AiKey inherits HorizontalLayout {
-    in property <int> at;
-    in property <bool> saved;
-    property <string> draft;
-    spacing: 6px;
-    alignment: end;
-    if root.saved: Text {
-        vertical-alignment: center;
-        text: Kit.t("Key saved ✓", "Clave guardada ✓");
-        font-size: Kit.control;
-        color: #5fd28a;
-    }
-    if root.saved: KitTextButton {
-        text: Kit.t("Remove key", "Quitar clave");
-        clicked => {
-            Quick.act("key", root.at, 0, "");
-        }
-    }
-    if !root.saved: KitTextField {
-        password: true;
-        placeholder: Kit.t("Paste the key…", "Pega la clave…");
-        edited(t) => {
-            root.draft = t;
-        }
-        accepted(t) => {
-            if t != "" {
-                Quick.act("key", root.at, 1, t);
-                root.draft = "";
-            }
-        }
-    }
-    if !root.saved: KitTextButton {
-        text: Kit.t("Save", "Guardar");
-        enabled: root.draft != "";
-        clicked => {
-            Quick.act("key", root.at, 1, root.draft);
-            root.draft = "";
-        }
-    }
-}
-
 // Settings.svelte's provider line: the picker (with its logo), shown in the widget, its order and
 // removal; an API's Admin key under it.
 component AiProvider inherits VerticalLayout {
@@ -282,9 +239,19 @@ component AiProvider inherits VerticalLayout {
     if root.r.admin: KitRow {
         label: Kit.t("Admin API key", "Clave Admin de la API");
         hint: Kit.t("Stored in Windows Credential Manager, never shown again", "Se guarda en el Administrador de credenciales de Windows y no se vuelve a mostrar");
-        AiKey {
-            at: root.index;
+        wide: true;
+        KitSecretField {
             saved: root.r.saved;
+            placeholder: Kit.t("Paste the key…", "Pega la clave…");
+            saved-label: Kit.t("Key saved ✓", "Clave guardada ✓");
+            remove-label: Kit.t("Remove key", "Quitar clave");
+            save-label: Kit.t("Save", "Guardar");
+            save(key) => {
+                Quick.act("key", root.index, 1, key);
+            }
+            remove => {
+                Quick.act("key", root.index, 0, "");
+            }
         }
     }
 }

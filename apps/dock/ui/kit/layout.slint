@@ -8,14 +8,16 @@ import { KitPop, KitPopKind } from "overlay.slint";
 // Row.svelte: a label (and a hint under it) with its control on the right; past the width the
 // label needs (180 px, as Settings' flex-wrap) the control goes under them, left-aligned. Put the
 // control(s) inside. A rule on top separates it from the row above (KitGroup hides the first).
+// `wide`: the control always goes under them, the whole width (Settings' `flex: 1 1 260px`).
 export component KitRow inherits Rectangle {
     in property <string> label;
     in property <string> hint;
     in property <bool> warn;
     in property <bool> enabled: true;
+    in property <bool> wide;
     property <length> avail: root.width - 32px;
-    property <bool> under: ctl.preferred-width + 200px > avail;
-    property <length> cw: min(ctl.preferred-width, avail);
+    property <bool> under: root.wide || ctl.preferred-width + 200px > avail;
+    property <length> cw: root.wide ? avail : min(ctl.preferred-width, avail);
     property <length> tw: under ? avail : avail - cw - 20px;
     height: under ? 10px + txt.preferred-height + 8px + ctl.preferred-height + 10px : max(48px, max(txt.preferred-height, ctl.preferred-height) + 20px);
     opacity: enabled ? 1 : 0.45;
@@ -50,7 +52,7 @@ export component KitRow inherits Rectangle {
         width: root.cw;
         height: self.preferred-height;
         spacing: 8px;
-        alignment: start;
+        alignment: root.wide ? LayoutAlignment.stretch : LayoutAlignment.start;
         @children
     }
     // Disabled: seen, not touched.

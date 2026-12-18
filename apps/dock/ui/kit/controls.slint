@@ -274,6 +274,8 @@ export component KitSlider inherits Rectangle {
     // What the value beside it is rounded to (0.5: "2.5 px").
     in property <float> resolution: 1;
     in property <string> unit;
+    // Shown instead of a 0 ("Never").
+    in property <string> zero;
     callback moved(float);
     callback released(float);
     property <float> drag;
@@ -346,7 +348,8 @@ export component KitSlider inherits Rectangle {
             height: parent.height;
             horizontal-alignment: center;
             vertical-alignment: center;
-            text: round(root.shown * root.factor / root.resolution) * root.resolution + root.unit;
+            property <float> v: round(root.shown * root.factor / root.resolution) * root.resolution;
+            text: root.zero != "" && self.v == 0 ? root.zero : self.v + root.unit;
             font-size: Kit.small;
             color: Kit.text2;
         }
@@ -596,6 +599,57 @@ export component KitTextButton inherits Rectangle {
         enabled: root.enabled;
         clicked => {
             root.clicked();
+        }
+    }
+}
+
+// SecretField.svelte: a secret the host keeps where it can't be read back (Windows' Credential
+// Manager): write-only. Saved: says so, and `remove`; else a password field and `save` (Enter
+// too) with what's typed. Goes in a `wide` KitRow (the row gives the label and the hint).
+export component KitSecretField inherits HorizontalLayout {
+    in property <bool> saved;
+    in property <string> placeholder;
+    in property <string> saved-label;
+    in property <string> remove-label;
+    in property <string> save-label;
+    callback save(string);
+    callback remove();
+    property <string> draft;
+    spacing: 6px;
+    // The field takes the room; saved, it says so at the right.
+    alignment: root.saved ? LayoutAlignment.end : LayoutAlignment.stretch;
+    if root.saved: Text {
+        vertical-alignment: center;
+        text: root.saved-label;
+        font-size: Kit.control;
+        color: #5fd28a;
+    }
+    if root.saved: KitTextButton {
+        text: root.remove-label;
+        clicked => {
+            root.remove();
+        }
+    }
+    if !root.saved: KitTextField {
+        horizontal-stretch: 1;
+        password: true;
+        placeholder: root.placeholder;
+        edited(t) => {
+            root.draft = t;
+        }
+        accepted(t) => {
+            if t != "" {
+                root.save(t);
+                root.draft = "";
+            }
+        }
+    }
+    if !root.saved: KitTextButton {
+        text: root.save-label;
+        enabled: root.draft != "";
+        clicked => {
+            root.save(root.draft);
+            root.draft = "";
         }
     }
 }

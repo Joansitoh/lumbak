@@ -69,7 +69,7 @@ mod media;
 pub(crate) mod schema;
 /// Each type's options.json, for the dock's quick editor (popups/quick).
 pub(crate) mod schemas {
-    pub(crate) use super::{ai::schema as ai, clock::schema as clock, desktop::schema as desktop, display::schema as display, media::schema as media, peripherals::schema as peripherals, system::schema as system, weather::schema as weather};
+    pub(crate) use super::{agenda::schema as agenda, ai::schema as ai, clock::schema as clock, desktop::schema as desktop, display::schema as display, media::schema as media, peripherals::schema as peripherals, system::schema as system, weather::schema as weather};
 }
 mod stack;
 mod sound;
