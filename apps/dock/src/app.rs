@@ -929,6 +929,14 @@ pub fn run(mut app: App) {
         if crate::keyhook::take() && app.settings.start_menu != "windows" {
             app.start_key();
         }
+        // Windows' Start came up all the same (a Win the hook couldn't take, a touch gesture):
+        // shut, and lumbak's instead once it has given the focus back.
+        if apps::take_stray_start() && app.settings.start_menu != "windows" {
+            apps::dismiss_start();
+        }
+        if apps::take_start_shut() && app.settings.start_menu != "windows" && !app.start_menu.is_open() {
+            app.start_key();
+        }
         if notify::take_request() {
             app.toggle_notify();
         }

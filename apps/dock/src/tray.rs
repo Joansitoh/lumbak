@@ -1795,8 +1795,8 @@ pub fn close_quick_settings() {
     // Not twice: the press of this click already did (flyouts::press), and it may still be fading.
     if flyouts::pressed() != Some(Flyout::QuickSettings) && quick_settings_open() {
         unsafe {
-            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), lumbak_core::shell::apps::SENT);
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, lumbak_core::shell::apps::SENT);
         }
     }
 }

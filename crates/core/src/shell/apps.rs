@@ -482,8 +482,8 @@ pub fn activate(hwnd: isize) {
         if !closing {
             unsafe {
                 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
-                keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-                keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+                keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), SENT);
+                keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, SENT);
             }
         }
         thread::spawn(move || {
@@ -647,14 +647,14 @@ pub fn uninstall(name: String) {
         if !settings() {
             return;
         }
-        keybd_event(VK_CONTROL.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(b'F', 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(b'F', 0, KEYEVENTF_KEYUP, 0);
-        keybd_event(VK_CONTROL.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_CONTROL.0 as u8, 0, KEYBD_EVENT_FLAGS(0), SENT);
+        keybd_event(b'F', 0, KEYBD_EVENT_FLAGS(0), SENT);
+        keybd_event(b'F', 0, KEYEVENTF_KEYUP, SENT);
+        keybd_event(VK_CONTROL.0 as u8, 0, KEYEVENTF_KEYUP, SENT);
         thread::sleep(Duration::from_millis(250));
         let key = |c: u16, up: bool| INPUT {
             r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: Default::default(), wScan: c, dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE }, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: Default::default(), wScan: c, dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE }, time: 0, dwExtraInfo: SENT } },
         };
         let inputs: Vec<INPUT> = name.encode_utf16().flat_map(|c| [key(c, false), key(c, true)]).collect();
         SendInput(&inputs, size_of::<INPUT>() as i32);
@@ -788,9 +788,15 @@ pub fn user_name() -> String {
     std::env::var("USERNAME").unwrap_or_default()
 }
 
+/// What the keys lumbak types itself carry (`dwExtraInfo`), "LMBK". The Win key hook (the dock's
+/// keyhook.rs) lets these through untouched and takes every other key as typed, injected or not:
+/// a remote desktop program's Win is the user's, lumbak's own (a Win+D, the Win that opens
+/// Windows' Start, an Escape that closes a flyout while Ctrl is held) is not.
+pub const SENT: usize = 0x4C4D_424B;
+
 /// The taskbar's "show desktop": Win+D, as typed (minimizes everything, again brings it all
 /// back). Explorer's own toggles (the tray's WM_COMMAND 407, IShellDispatch4::ToggleDesktop)
-/// did nothing with its taskbar hidden. The Win key hook skips injected keys: no Start.
+/// did nothing with its taskbar hidden. The Win key hook skips lumbak's own keys: no Start.
 pub fn toggle_desktop() {
     win_chord(Some(b'D'));
 }
@@ -813,7 +819,7 @@ fn win_chord(key: Option<u8>) {
             f |= KEYEVENTF_EXTENDEDKEY;
         }
         let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) } as u16;
-        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: f, ..Default::default() } } }
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: f, dwExtraInfo: SENT, ..Default::default() } } }
     };
     let mut seq = vec![ev(VK_LWIN, false)];
     if let Some(k) = key {
@@ -834,6 +840,8 @@ pub fn start_menu() {
     if just_closed && !START_OPEN.load(Ordering::SeqCst) {
         return;
     }
+    // Asked for: this one may come up while lumbak's replaces it (`watch_start`).
+    *START_ASKED.lock().unwrap() = Some(Instant::now());
     // On the clicked dock's monitor (the Win key opens it on the primary while taskbars are hidden).
     if let Ok((launcher, monitor)) = immersive_here() {
         let shown = unsafe {
@@ -861,7 +869,7 @@ pub fn calendar() {
 }
 
 /// The charms bar's Search: Windows' own search (Win+S, as typed), over whatever has the focus.
-/// The Win key hook skips injected keys, so this never reaches lumbak's own Start.
+/// The Win key hook skips lumbak's own keys, so this never reaches lumbak's own Start.
 pub fn search() {
     win_chord(Some(b'S'));
 }
@@ -919,6 +927,59 @@ fn immersive_here() -> windows::core::Result<(IUnknown, IUnknown)> {
 static START_OPEN: AtomicBool = AtomicBool::new(false);
 static START_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// lumbak's Start replaces Windows' (`replace_start`).
+static REPLACES: AtomicBool = AtomicBool::new(false);
+/// When Windows' Start was last asked for (`start_menu`).
+static START_ASKED: Mutex<Option<Instant>> = Mutex::new(None);
+/// Windows' Start or one of its searches was the window in front (Windows 10's search too,
+/// another program there: Start coming back from it is the same Start).
+static START_UI: AtomicBool = AtomicBool::new(false);
+/// Windows' Start came up unasked while lumbak's replaces it (`take_stray_start`).
+static STRAY: AtomicBool = AtomicBool::new(false);
+/// When `dismiss_start` shut it; once it is out of the way, `START_GONE` (`take_start_shut`).
+static START_SHUT: Mutex<Option<Instant>> = Mutex::new(None);
+static START_GONE: AtomicBool = AtomicBool::new(false);
+
+/// lumbak's Start replaces (`on`) Windows' or doesn't. While it does, a Windows' Start nobody
+/// asked for (`start_menu`) is reported: `take_stray_start`.
+pub fn replace_start(on: bool) {
+    REPLACES.store(on, Ordering::Relaxed);
+}
+
+/// Windows' Start came to the front since the last call, though lumbak's replaces it and it
+/// wasn't asked for: a Win tap the key hook didn't get or couldn't replace (an elevated window
+/// in front, the hook not in yet), a touch gesture, a program asking Explorer for Start. For
+/// `dismiss_start`.
+pub fn take_stray_start() -> bool {
+    STRAY.swap(false, Ordering::Acquire)
+}
+
+/// Shut Windows' Start, by its launcher. False: it isn't Start that is up (its host has other
+/// windows) or it can't be told, and nothing is done. UI thread.
+pub fn dismiss_start() -> bool {
+    let Ok((launcher, _)) = immersive_here() else { return false };
+    unsafe {
+        let (l, mut visible) = (launcher.as_raw(), BOOL(0));
+        if slot::<IsVisible>(&launcher, IS_VISIBLE)(l, &mut visible).is_err() || !visible.as_bool() {
+            return false;
+        }
+        // Noted before the call: the focus may be given back (`watch_start`) while it is waited for.
+        *START_SHUT.lock().unwrap() = Some(Instant::now());
+        let shut = slot::<Call>(&launcher, DISMISS)(l).is_ok();
+        if !shut {
+            *START_SHUT.lock().unwrap() = None;
+        }
+        shut
+    }
+}
+
+/// The Start `dismiss_start` shut has given the focus back since the last call: lumbak's can
+/// open now. Opened before that, it lost the focus to the window Windows gives it back to, and
+/// closed.
+pub fn take_start_shut() -> bool {
+    START_GONE.swap(false, Ordering::Acquire)
+}
+
 /// Windows' Start or search has the focus. It draws above everything of ours (its own band), so
 /// what the dock shows over the bar (the name label) would end up under it.
 pub fn start_open() -> bool {
@@ -931,12 +992,23 @@ pub fn start_open() -> bool {
 pub fn watch_start() {
     unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
         emit(Event::Foreground(h.0 as isize));
-        let open = exe_path(h).is_some_and(|p| {
-            let p = p.to_ascii_lowercase();
-            p.ends_with("\\startmenuexperiencehost.exe") || p.ends_with("\\searchhost.exe")
-        });
+        let exe = exe_path(h).unwrap_or_default().to_ascii_lowercase();
+        let start = exe.ends_with("\\startmenuexperiencehost.exe");
+        let open = start || exe.ends_with("\\searchhost.exe");
         if START_OPEN.swap(open, Ordering::SeqCst) && !open {
             *START_CLOSED_AT.lock().unwrap() = Some(Instant::now());
+        }
+        // Windows' Start in front though lumbak's replaces it: reported, unless it was asked for
+        // or is only back from its own search.
+        let ui = open || exe.ends_with("\\searchapp.exe") || exe.ends_with("\\searchui.exe");
+        let was = START_UI.swap(ui, Ordering::SeqCst);
+        let asked = START_ASKED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(5));
+        if start && !was && !asked && REPLACES.load(Ordering::Relaxed) {
+            STRAY.store(true, Ordering::Release);
+        }
+        // The one that was shut is out of the way.
+        if !ui && START_SHUT.lock().unwrap().take().is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            START_GONE.store(true, Ordering::Release);
         }
         wake();
     }

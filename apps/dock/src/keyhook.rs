@@ -3,8 +3,16 @@
 //! watches the two Win keys: a press and release with no other key in between is ours. Windows' Start is kept shut
 //! the usual way: the real Win-up is swallowed and re-sent after a dummy key (VK 0xE8, unassigned),
 //! so the shell sees "Win + something" and does nothing. Win+<key> combos pass untouched.
-//! Injected input is ignored: our own dummy/Win-up, and `apps::start_menu()`'s synthetic Win press
-//! (the "Open Windows Start" path), which must still reach Windows.
+//! Ctrl+Esc, Windows' other key for Start, is ours the same way (swallowed whole).
+//!
+//! lumbak's own synthetic keys pass untouched: they carry `apps::SENT` (our dummy/Win-up, and
+//! `apps::start_menu()`'s Win press, the "Open Windows Start" path, which must still reach
+//! Windows). Any other injected key is somebody typing: a remote desktop program, an on-screen
+//! keyboard and a key remapper all type that way, and their Win is as much a Win as a keyboard's
+//! (taken for Windows' own, it opened Windows' Start).
+//!
+//! Where the hook doesn't get the key or can't replace it (an elevated window in front) Windows'
+//! Start does come up: `apps::take_stray_start` shuts it and lumbak's opens.
 //!
 //! The charms bar (`charms`, popups/charms.rs) adds Win+C: while that option is on, the C of a
 //! Win+C is swallowed (Windows' own Win+C never sees it) and asks for the bar; the Win-up that ends
@@ -26,7 +34,11 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LWIN, VK_RWIN};
+use lumbak_core::shell::apps::{SENT, replace_start};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    VK_SHIFT,
+};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, KillTimer, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer,
@@ -62,6 +74,9 @@ static VOL_MUTES: AtomicU32 = AtomicU32::new(0);
 /// The mute key is down (its auto-repeats aren't presses).
 static MUTE_HELD: AtomicBool = AtomicBool::new(false);
 
+/// The Esc of a Ctrl+Esc of ours is down: its repeats and its release are swallowed too.
+static ESC_HELD: AtomicBool = AtomicBool::new(false);
+
 /// The pointer is on a player: Space is ours.
 static SPACE_ON: AtomicBool = AtomicBool::new(false);
 /// A Space of ours is down: its repeats and its release are swallowed too.
@@ -69,6 +84,7 @@ static SPACE_HELD: AtomicBool = AtomicBool::new(false);
 /// Space was pressed on a player: the loop plays or pauses it (`take_space`).
 static SPACE_ASKED: AtomicBool = AtomicBool::new(false);
 
+const VK_ESCAPE: u32 = 0x1B;
 const VK_SPACE: u32 = 0x20;
 const VK_C: u32 = 0x43;
 const VK_VOLUME_MUTE: u32 = 0xAD;
@@ -80,7 +96,27 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     if vk == VK_LWIN || vk == VK_RWIN {
         f = f | KEYEVENTF_EXTENDEDKEY;
     }
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: f, ..Default::default() } } }
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: f, dwExtraInfo: SENT, ..Default::default() } } }
+}
+
+/// `vk` is down, as Windows has it: inside the hook, every key but the one it is called for.
+fn down(vk: VIRTUAL_KEY) -> bool {
+    let state = unsafe { GetAsyncKeyState(vk.0 as i32) };
+    state < 0
+}
+
+/// A Win key is held. Its release may never have come (Win+L: it goes to the lock screen), which
+/// left `WIN` set: the next Win tap passed for a combo and opened Windows' Start. So Windows is
+/// asked too, and a `WIN` it denies is dropped.
+fn win_held() -> bool {
+    if !WIN.load(Ordering::Relaxed) {
+        return false;
+    }
+    let held = down(VK_LWIN) || down(VK_RWIN);
+    if !held {
+        WIN.store(false, Ordering::Relaxed);
+    }
+    held
 }
 
 unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -103,12 +139,15 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         }
         return LRESULT(1);
     }
-    if code >= 0 && k.flags.0 & LLKHF_INJECTED.0 == 0 {
+    let injected = k.flags.0 & LLKHF_INJECTED.0 != 0;
+    // lumbak's own keys pass untouched; any other is somebody typing, injected or not (the header).
+    if code >= 0 && !(injected && k.dwExtraInfo == SENT) {
         let up = k.flags.0 & LLKHF_UP.0 != 0;
         let win = k.vkCode == VK_LWIN.0 as u32 || k.vkCode == VK_RWIN.0 as u32;
-        // Space on a player (not Win+Space, Windows' keyboard switch).
-        if k.vkCode == VK_SPACE {
-            if !up && !WIN.load(Ordering::Relaxed) && (SPACE_ON.load(Ordering::Relaxed) || SPACE_HELD.load(Ordering::Relaxed)) {
+        // Space on a player (not Win+Space, Windows' keyboard switch). A keyboard's only: a
+        // program typing text for the user (dictation, an expander) keeps its spaces.
+        if k.vkCode == VK_SPACE && !injected {
+            if !up && (SPACE_ON.load(Ordering::Relaxed) || SPACE_HELD.load(Ordering::Relaxed)) && !win_held() {
                 if !SPACE_HELD.swap(true, Ordering::Relaxed) {
                     SPACE_ASKED.store(true, Ordering::Release);
                     _ = slint::invoke_from_event_loop(|| {}); // wake the loop
@@ -122,7 +161,7 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         // The C of Win+C (charms bar): swallowed down (and while it repeats) and up. Win released
         // first, C still held: its repeats are still ours, else they'd type "c" into the app.
         if k.vkCode == VK_C {
-            if !up && CHARMS_ON.load(Ordering::Relaxed) && (WIN.load(Ordering::Relaxed) || C_HELD.load(Ordering::Relaxed)) {
+            if !up && CHARMS_ON.load(Ordering::Relaxed) && (win_held() || C_HELD.load(Ordering::Relaxed)) {
                 COMBO.store(true, Ordering::Relaxed);
                 CHARMED.store(true, Ordering::Relaxed);
                 if !C_HELD.swap(true, Ordering::Relaxed) {
@@ -135,10 +174,28 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 return LRESULT(1);
             }
         }
+        // Ctrl+Esc, Windows' other key for Start: ours with a lumbak Start style, swallowed whole
+        // (down, repeats, up) so Windows' never sees it. Not Ctrl+Shift+Esc (Task Manager), nor
+        // with Alt or Win.
+        if k.vkCode == VK_ESCAPE {
+            let ours = ESC_HELD.load(Ordering::Relaxed) || (START_ON.load(Ordering::Relaxed) && down(VK_CONTROL) && !down(VK_SHIFT) && !down(VK_MENU) && !win_held());
+            if !up && ours {
+                if !ESC_HELD.swap(true, Ordering::Relaxed) {
+                    TAPPED.store(true, Ordering::Release);
+                    _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+                }
+                return LRESULT(1);
+            }
+            if up && ESC_HELD.swap(false, Ordering::Relaxed) {
+                return LRESULT(1);
+            }
+        }
         match (win, up) {
             (true, false) => {
-                if !WIN.swap(true, Ordering::Relaxed) {
-                    COMBO.store(false, Ordering::Relaxed); // a fresh press (not auto-repeat)
+                // A fresh press, not an auto-repeat: `WIN` wasn't set, or was left set by a
+                // release that never came (`win_held`; Windows has the key up until this press).
+                if !WIN.swap(true, Ordering::Relaxed) || !(down(VK_LWIN) || down(VK_RWIN)) {
+                    COMBO.store(false, Ordering::Relaxed);
                     // A C still repeating after its Win went up set this with no Win to match it:
                     // it must not make this Win's release look like a Win+C.
                     CHARMED.store(false, Ordering::Relaxed);
@@ -165,17 +222,19 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     }
                 }
             }
-            (false, false) if WIN.load(Ordering::Relaxed) => COMBO.store(true, Ordering::Relaxed),
+            (false, false) if win_held() => COMBO.store(true, Ordering::Relaxed),
             _ => {}
         }
     }
     unsafe { CallNextHookEx(None, code, wp, lp) }
 }
 
-/// A lumbak Start style is (`on`) or isn't selected: the Win key alone is ours, or Windows'.
-/// Idempotent; UI thread only.
+/// A lumbak Start style is (`on`) or isn't selected: the Win key alone is ours, or Windows'
+/// (and Windows' Start, should it come up all the same, is shut for lumbak's). Idempotent; UI
+/// thread only.
 pub fn set(on: bool) {
     START_ON.store(on, Ordering::Relaxed);
+    replace_start(on);
     sync();
 }
 
@@ -253,6 +312,7 @@ fn sync() {
         CHARMED.store(false, Ordering::Relaxed);
         MUTE_HELD.store(false, Ordering::Relaxed);
         SPACE_HELD.store(false, Ordering::Relaxed);
+        ESC_HELD.store(false, Ordering::Relaxed);
     }
 }
 

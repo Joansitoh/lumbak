@@ -58,8 +58,8 @@ pub fn press() {
     *PRESSED.lock().unwrap() = open.map(|f| (f, Instant::now()));
     if open.is_some() {
         unsafe {
-            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), apps::SENT);
+            keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, apps::SENT);
         }
     }
 }
