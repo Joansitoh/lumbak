@@ -1187,7 +1187,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h ou indéfiniment",
  "Until a time": "Jusqu'à une heure",
  "A time you choose, in half-hour steps": "Une heure de votre choix, par pas d'une demi-heure",
- "A switch to let the screen turn off as usual while the PC stays awake": "Un interrupteur pour laisser l'écran s'éteindre normalement pendant que le PC reste éveillé",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Désactivé, l'écran s'éteint comme d'habitude et le PC reste éveillé",
  "Link to Power & battery settings": "Lien vers les paramètres d'alimentation et de batterie",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "Sur la barre, c'est l'icône du Presse-papiers. Ce que vous copiez (texte et fichiers) apparaît dans son panneau, sauf ce que les gestionnaires de mots de passe marquent comme privé.",
  "Title and Clear all": "Titre et Tout effacer",
@@ -1254,5 +1254,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "Empêche le PC de se mettre en veille pendant un moment, jusqu'à une heure ou jusqu'à ce que vous le désactiviez",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Indique quand une application utilise votre microphone ou votre caméra, et coupe le microphone en un clic",
  "What you've copied, to pin it and paste it again, also as plain text": "Ce que vous avez copié, pour l'épingler et le recoller, aussi en texte brut",
- "The output of a command or script of yours, refreshed every few seconds": "La sortie d'une commande ou d'un script à vous, actualisée régulièrement"
+ "The output of a command or script of yours, refreshed every few seconds": "La sortie d'une commande ou d'un script à vous, actualisée régulièrement",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Pour les commandes cmd comme echo ou dir, ou pour utiliser | et >, choisissez Invite de commandes"
 }

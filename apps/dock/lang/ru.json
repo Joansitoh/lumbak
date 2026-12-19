@@ -1215,7 +1215,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h или бессрочно",
  "Until a time": "До определённого времени",
  "A time you choose, in half-hour steps": "Время на ваш выбор, с шагом в полчаса",
- "A switch to let the screen turn off as usual while the PC stays awake": "Переключатель, чтобы экран выключался как обычно, пока ПК не засыпает",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Если он выключен, экран гаснет как обычно, а компьютер по-прежнему не уходит в сон",
  "Link to Power & battery settings": "Ссылка на параметры питания и батареи",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "На панели это значок буфера обмена. То, что вы копируете (текст и файлы), появляется в его панели, кроме того, что менеджеры паролей помечают как личное.",
  "Title and Clear all": "Название и «Очистить всё»",
@@ -1284,5 +1284,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "Не даёт ПК уснуть на время, до определённого часа или пока вы это не выключите",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Показывает, когда приложение использует микрофон или камеру, и выключает микрофон одним щелчком",
  "What you've copied, to pin it and paste it again, also as plain text": "То, что вы скопировали: закрепить и вставить снова, в том числе как обычный текст",
- "The output of a command or script of yours, refreshed every few seconds": "Вывод вашей команды или скрипта, обновляется каждые несколько секунд"
+ "The output of a command or script of yours, refreshed every few seconds": "Вывод вашей команды или скрипта, обновляется каждые несколько секунд",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Для команд cmd, таких как echo или dir, или чтобы использовать | и >, выберите Командную строку"
 }

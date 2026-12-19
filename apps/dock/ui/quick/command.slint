@@ -63,8 +63,9 @@ export component CommandWidget inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("Run with", "Ejecutar con");
+            hint: root.d.shell == 0 ? Kit.t("For cmd commands such as echo or dir, or to use | and >, pick Command Prompt", "Para órdenes de cmd como echo o dir, o para usar | y >, elige Símbolo del sistema") : "";
             KitSelect {
-                options: [Kit.t("Command Prompt", "Símbolo del sistema"), "Windows PowerShell", Kit.t("The program directly", "El programa directamente")];
+                options: [Kit.t("The program directly", "El programa directamente"), Kit.t("Command Prompt", "Símbolo del sistema"), "Windows PowerShell"];
                 current: root.d.shell;
                 picked(i) => {
                     Quick.act("shell", i, 0, "");

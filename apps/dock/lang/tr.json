@@ -1206,7 +1206,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h veya süresiz",
  "Until a time": "Belirli bir saate kadar",
  "A time you choose, in half-hour steps": "Seçtiğin bir saat, yarım saatlik adımlarla",
- "A switch to let the screen turn off as usual while the PC stays awake": "PC uyanık kalırken ekranın her zamanki gibi kapanmasına izin veren bir anahtar",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Kapalıyken ekran her zamanki gibi kapanır ve bilgisayar yine uyku moduna geçmez",
  "Link to Power & battery settings": "Güç ve pil ayarlarına bağlantı",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "Çubukta pano simgesidir. Kopyaladıkların (metin ve dosyalar) panelinde görünür; parola yöneticilerinin özel olarak işaretledikleri hariç.",
  "Title and Clear all": "Başlık ve Tümünü temizle",
@@ -1275,5 +1275,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "PC'nin bir süreliğine, belirli bir saate kadar ya da sen kapatana kadar uyku moduna geçmesini engeller",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Bir uygulama mikrofonunu veya kameranı kullandığında gösterir ve mikrofonu tek tıklamayla sessize alır",
  "What you've copied, to pin it and paste it again, also as plain text": "Kopyaladıkların; sabitlemek ve yeniden yapıştırmak için, düz metin olarak da",
- "The output of a command or script of yours, refreshed every few seconds": "Kendi komutunun veya betiğinin çıktısı, birkaç saniyede bir yenilenir"
+ "The output of a command or script of yours, refreshed every few seconds": "Kendi komutunun veya betiğinin çıktısı, birkaç saniyede bir yenilenir",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo veya dir gibi cmd komutları ya da | ve > kullanmak için Komut İstemi'ni seçin"
 }

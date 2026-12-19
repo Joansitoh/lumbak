@@ -101,7 +101,7 @@ export component AwakePanel inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("Keep the screen on", "Mantener la pantalla encendida");
-            hint: Kit.t("A switch to let the screen turn off as usual while the PC stays awake", "Un interruptor para dejar que la pantalla se apague como siempre mientras el PC sigue sin suspenderse");
+            hint: Kit.t("With it off, the screen turns off as usual and the PC still stays awake", "Con él apagado, la pantalla se apaga como siempre y el PC sigue sin suspenderse");
             KitSwitch {
                 checked: root.d.screen;
                 toggled(on) => {

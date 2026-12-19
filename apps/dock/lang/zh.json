@@ -1212,7 +1212,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min、1 h、2 h、4 h 或无限期",
  "Until a time": "直到某个时间",
  "A time you choose, in half-hour steps": "你选择的时间，以半小时为单位",
- "A switch to let the screen turn off as usual while the PC stays awake": "一个开关，让屏幕照常关闭，而电脑保持唤醒",
+ "With it off, the screen turns off as usual and the PC still stays awake": "关闭时，屏幕照常关闭，电脑仍保持唤醒",
  "Link to Power & battery settings": "电源和电池设置链接",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "在任务栏上它是剪贴板图标。你复制的内容（文本和文件）会显示在其面板中，密码管理器标记为私密的内容除外。",
  "Title and Clear all": "标题和“全部清除”",
@@ -1281,5 +1281,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "让电脑在一段时间内、到某个时间或在你关闭之前不进入睡眠",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "显示何时有应用在使用你的麦克风或相机，并可一键将麦克风静音",
  "What you've copied, to pin it and paste it again, also as plain text": "你复制过的内容，可固定并再次粘贴，也可粘贴为纯文本",
- "The output of a command or script of yours, refreshed every few seconds": "你自己的命令或脚本的输出，每隔几秒刷新"
+ "The output of a command or script of yours, refreshed every few seconds": "你自己的命令或脚本的输出，每隔几秒刷新",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "要使用 echo 或 dir 等 cmd 命令，或使用 | 和 >，请选择命令提示符"
 }

@@ -1170,7 +1170,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h of onbeperkt",
  "Until a time": "Tot een tijdstip",
  "A time you choose, in half-hour steps": "Een tijdstip naar keuze, in stappen van een half uur",
- "A switch to let the screen turn off as usual while the PC stays awake": "Een schakelaar om het scherm zoals gewoonlijk uit te laten gaan terwijl de pc wakker blijft",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Als het uit staat, gaat het scherm zoals gewoonlijk uit en blijft de pc wakker",
  "Link to Power & battery settings": "Link naar energie- en batterij-instellingen",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "Op de balk is het het klembordpictogram. Wat je kopieert (tekst en bestanden) verschijnt in het paneel, behalve wat wachtwoordbeheerders als privé markeren.",
  "Title and Clear all": "Titel en Alles wissen",
@@ -1239,5 +1239,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "Voorkomt dat de pc in slaapstand gaat: een tijdje, tot een tijdstip of tot je het uitzet",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Laat zien wanneer een app je microfoon of camera gebruikt, en dempt de microfoon met één klik",
  "What you've copied, to pin it and paste it again, also as plain text": "Wat je hebt gekopieerd, om vast te maken en opnieuw te plakken, ook als platte tekst",
- "The output of a command or script of yours, refreshed every few seconds": "De uitvoer van een eigen opdracht of script, om de paar seconden vernieuwd"
+ "The output of a command or script of yours, refreshed every few seconds": "De uitvoer van een eigen opdracht of script, om de paar seconden vernieuwd",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Kies Opdrachtprompt voor cmd-opdrachten zoals echo of dir, of om | en > te gebruiken"
 }

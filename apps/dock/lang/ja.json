@@ -1210,7 +1210,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min、1 h、2 h、4 h、または無期限",
  "Until a time": "指定時刻まで",
  "A time you choose, in half-hour steps": "30 分刻みで選べる時刻",
- "A switch to let the screen turn off as usual while the PC stays awake": "PC はスリープさせずに、画面は通常どおりオフにできるスイッチ",
+ "With it off, the screen turns off as usual and the PC still stays awake": "オフにすると、PC はスリープしないまま、画面はいつもどおりオフになります",
  "Link to Power & battery settings": "電源とバッテリーの設定へのリンク",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "バーではクリップボードのアイコンです。コピーしたもの (テキストとファイル) がパネルに表示されます。パスワード マネージャーがプライベートとしてマークしたものは除きます。",
  "Title and Clear all": "タイトルと「すべてクリア」",
@@ -1279,5 +1279,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "一定時間、指定時刻まで、またはオフにするまで PC をスリープさせません",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "アプリがマイクやカメラを使用しているときに表示し、ワンクリックでマイクをミュートします",
  "What you've copied, to pin it and paste it again, also as plain text": "コピーしたものをピン留めしたり、もう一度貼り付けたりできます (書式なしテキストとしても)",
- "The output of a command or script of yours, refreshed every few seconds": "自分のコマンドやスクリプトの出力を、数秒ごとに更新して表示します"
+ "The output of a command or script of yours, refreshed every few seconds": "自分のコマンドやスクリプトの出力を、数秒ごとに更新して表示します",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo や dir などの cmd のコマンドや、| や > を使うには、コマンド プロンプトを選んでください"
 }

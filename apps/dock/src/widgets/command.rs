@@ -151,10 +151,12 @@ fn parse(v: &Value) -> Opts {
     let h = o.obj("hover");
     Opts {
         command: o.str("command").to_owned(),
-        shell: match o.pick("shell") {
-            1 => Shell::PowerShell,
-            2 => Shell::Direct,
-            _ => Shell::Cmd,
+        // The program directly by default: no hidden cmd.exe every few seconds, a pattern
+        // antivirus heuristics dislike.
+        shell: match o.str("shell") {
+            "cmd" => Shell::Cmd,
+            "powershell" => Shell::PowerShell,
+            _ => Shell::Direct,
         },
         shell_key: o.str("shell").to_owned(),
         trust: o.str("trust").to_owned(),
@@ -1029,7 +1031,7 @@ mod tests {
     #[test]
     fn schema_defaults() {
         let o = parse(&Value::Null);
-        assert_eq!((o.command.as_str(), o.shell, o.interval, o.timeout, o.max_chars, o.click), ("", Shell::Cmd, 30, 10, 40, Click::Run));
+        assert_eq!((o.command.as_str(), o.shell, o.interval, o.timeout, o.max_chars, o.click), ("", Shell::Direct, 30, 10, 40, Click::Run));
         assert!(o.icon && o.output && o.status && o.run && o.trust.is_empty() && o.open.is_empty());
         let o = parse(&json!({ "shell": "direct", "click": "custom", "open": " https://example.com ", "interval": -3, "maxChars": 1000 }));
         assert_eq!((o.shell, o.click, o.open.as_str(), o.interval, o.max_chars), (Shell::Direct, Click::Open, "https://example.com", 0, 120));

@@ -1213,7 +1213,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h або безстроково",
  "Until a time": "До певного часу",
  "A time you choose, in half-hour steps": "Час на ваш вибір, із кроком у пів години",
- "A switch to let the screen turn off as usual while the PC stays awake": "Перемикач, щоб екран вимикався як завжди, поки ПК не засинає",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Якщо його вимкнено, екран вимикається як зазвичай, а комп'ютер і далі не переходить у сон",
  "Link to Power & battery settings": "Посилання на параметри живлення й акумулятора",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "На панелі це значок буфера обміну. Те, що ви копіюєте (текст і файли), з'являється в його панелі, крім того, що менеджери паролів позначають як приватне.",
  "Title and Clear all": "Назва і «Очистити все»",
@@ -1282,5 +1282,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "Не дає ПК заснути на певний час, до певної години або поки ви це не вимкнете",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Показує, коли застосунок використовує мікрофон або камеру, і вимикає мікрофон одним клацанням",
  "What you've copied, to pin it and paste it again, also as plain text": "Те, що ви скопіювали: закріпити й вставити знову, зокрема як звичайний текст",
- "The output of a command or script of yours, refreshed every few seconds": "Вивід вашої команди або скрипта, оновлюється кожні кілька секунд"
+ "The output of a command or script of yours, refreshed every few seconds": "Вивід вашої команди або скрипта, оновлюється кожні кілька секунд",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Для команд cmd, як-от echo чи dir, або щоб використовувати | і >, виберіть Командний рядок"
 }

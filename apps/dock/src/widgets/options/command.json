@@ -1,6 +1,6 @@
 {
   "command": { "type": "string", "default": "", "max": 2000 },
-  "shell": { "type": "enum", "default": "cmd", "values": ["cmd", "powershell", "direct"] },
+  "shell": { "type": "enum", "default": "direct", "values": ["direct", "cmd", "powershell"] },
   "trust": { "type": "string", "default": "", "max": 32, "hidden": true },
   "interval": { "type": "number", "default": 30, "min": 0, "max": 86400, "int": true, "unit": "s" },
   "timeout": { "type": "number", "default": 10, "min": 1, "max": 600, "int": true, "unit": "s" },

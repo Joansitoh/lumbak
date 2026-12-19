@@ -1195,7 +1195,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h ou indefinidamente",
  "Until a time": "Até um horário",
  "A time you choose, in half-hour steps": "Um horário à sua escolha, de meia em meia hora",
- "A switch to let the screen turn off as usual while the PC stays awake": "Uma chave para deixar a tela desligar normalmente enquanto o PC continua acordado",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Desligado, a tela se apaga como sempre e o PC continua sem suspender",
  "Link to Power & battery settings": "Link para as configurações de energia e bateria",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "Na barra, é o ícone da área de transferência. O que você copia (texto e arquivos) aparece no painel dele, exceto o que os gerenciadores de senhas marcam como privado.",
  "Title and Clear all": "Título e Limpar tudo",
@@ -1264,5 +1264,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "Impede o PC de entrar em suspensão por um tempo, até um horário ou até você desativar",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Mostra quando um aplicativo usa seu microfone ou câmera e silencia o microfone com um clique",
  "What you've copied, to pin it and paste it again, also as plain text": "O que você copiou, para fixar e colar de novo, também como texto sem formatação",
- "The output of a command or script of yours, refreshed every few seconds": "A saída de um comando ou script seu, atualizada a cada poucos segundos"
+ "The output of a command or script of yours, refreshed every few seconds": "A saída de um comando ou script seu, atualizada a cada poucos segundos",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Para comandos do cmd como echo ou dir, ou para usar | e >, escolha Prompt de Comando"
 }

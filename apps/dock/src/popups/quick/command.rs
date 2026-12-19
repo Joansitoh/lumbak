@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(opts["command"], "echo hi!");
         assert_eq!(opts["trust"], "0123456789abcdef");
         let o = schema.read(&opts);
-        assert_eq!(act(&mut opts, &o, "shell", 1, 0, "", &mut ()), Some(true));
+        assert_eq!(act(&mut opts, &o, "shell", 2, 0, "", &mut ()), Some(true));
         assert_eq!((opts["shell"].as_str(), opts["trust"].as_str()), (Some("powershell"), Some("0123456789abcdef")));
         // Not one of its values: nothing.
         let o = schema.read(&opts);

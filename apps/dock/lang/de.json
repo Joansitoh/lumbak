@@ -1175,7 +1175,7 @@
  "30 min, 1 h, 2 h, 4 h or indefinitely": "30 min, 1 h, 2 h, 4 h oder unbegrenzt",
  "Until a time": "Bis zu einer Uhrzeit",
  "A time you choose, in half-hour steps": "Eine Uhrzeit deiner Wahl, in Halbstundenschritten",
- "A switch to let the screen turn off as usual while the PC stays awake": "Ein Schalter, damit sich der Bildschirm wie gewohnt ausschaltet, während der PC wach bleibt",
+ "With it off, the screen turns off as usual and the PC still stays awake": "Ist er aus, schaltet sich der Bildschirm wie gewohnt aus und der PC bleibt trotzdem wach",
  "Link to Power & battery settings": "Link zu den Energie- und Akkueinstellungen",
  "On the bar it's the clipboard icon. What you copy (text and files) shows in its panel, except what password managers mark as private.": "In der Leiste ist es das Zwischenablage-Symbol. Was du kopierst (Text und Dateien), erscheint in seinem Panel, außer was Passwort-Manager als privat markieren.",
  "Title and Clear all": "Titel und Alle löschen",
@@ -1243,5 +1243,6 @@
  "Keeps the PC from sleeping for a while, until a time or until you turn it off": "Verhindert, dass der PC in den Energiesparmodus wechselt: für eine Weile, bis zu einer Uhrzeit oder bis du es ausschaltest",
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Zeigt, wann eine App dein Mikrofon oder deine Kamera verwendet, und schaltet das Mikrofon mit einem Klick stumm",
  "What you've copied, to pin it and paste it again, also as plain text": "Was du kopiert hast, zum Anheften und erneuten Einfügen, auch als Nur-Text",
- "The output of a command or script of yours, refreshed every few seconds": "Die Ausgabe eines eigenen Befehls oder Skripts, alle paar Sekunden aktualisiert"
+ "The output of a command or script of yours, refreshed every few seconds": "Die Ausgabe eines eigenen Befehls oder Skripts, alle paar Sekunden aktualisiert",
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Für cmd-Befehle wie echo oder dir oder um | und > zu verwenden, wähle Eingabeaufforderung"
 }
