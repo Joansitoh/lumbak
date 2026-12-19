@@ -1,10 +1,17 @@
-// Privacy's pages of the quick widget editor (popups/quick/privacy.rs fills `PrivacyData`): its Widget and
-// Panel tabs (sheet.slint).
+// Privacy's pages of the quick widget editor (popups/quick/privacy.rs fills `PrivacyData`): its
+// Widget and Panel tabs (sheet.slint).
 import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 export struct PrivacyData {
-    text: string,
+    // What it watches: on the card and in the panel.
+    mic: bool,
+    camera: bool,
+    always: bool,
+    // The panel's parts (`opts.hover`).
+    h-mic: bool,
+    h-camera: bool,
+    link: bool,
 }
 
 // The Widget tab: only the bar card.
@@ -13,12 +20,87 @@ export component PrivacyWidget inherits VerticalLayout {
     spacing: 4px;
 
     KitGroup {
-        title: Kit.t("Privacy", "Privacidad");
+        title: Kit.t("Content", "Contenido");
+        KitRow {
+            label: Kit.t("Show the microphone", "Mostrar el micrófono");
+            hint: Kit.t("Clicking the widget mutes or unmutes it", "El clic en el widget lo silencia o lo activa");
+            KitSwitch {
+                checked: root.d.mic;
+                toggled(on) => {
+                    Quick.flag("mic", on);
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Show the camera", "Mostrar la cámara");
+            hint: Kit.t("As Windows records it: some apps may not show", "Según lo que registra Windows: puede que alguna app no aparezca");
+            KitSwitch {
+                checked: root.d.camera;
+                toggled(on) => {
+                    Quick.flag("camera", on);
+                }
+            }
+        }
+        if root.d.mic || root.d.camera: KitRow {
+            label: Kit.t("Always show", "Mostrar siempre");
+            hint: Kit.t("Dimmed while no app uses them", "Atenuado mientras ninguna app los usa");
+            KitSwitch {
+                checked: root.d.always;
+                toggled(on) => {
+                    Quick.flag("always", on);
+                }
+            }
+        }
+        // Nothing watched: the widget isn't on the bar at all; it says so before it looks broken.
+        if !root.d.mic && !root.d.camera: HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 4px;
+            padding-bottom: 12px;
+            Text {
+                text: Kit.t("Without the microphone or the camera, the widget isn't on the bar.", "Sin el micrófono ni la cámara, el widget no aparece en la barra.");
+                font-size: Kit.small;
+                color: Kit.text2;
+                wrap: word-wrap;
+            }
+        }
     }
 }
 
-// The Panel tab: only the hover panel.
+// The Panel tab: only the hover panel. A part shows only for what the widget watches.
 export component PrivacyPanel inherits VerticalLayout {
     in property <PrivacyData> d;
     spacing: 4px;
+
+    if root.d.mic || root.d.camera: KitGroup {
+        title: Kit.t("Panel", "Panel");
+        if root.d.mic: KitRow {
+            label: Kit.t("Apps using the microphone", "Apps que usan el micrófono");
+            hint: Kit.t("With the switch to mute it", "Con el interruptor para silenciarlo");
+            KitSwitch {
+                checked: root.d.h-mic;
+                toggled(on) => {
+                    Quick.flag("hover.mic", on);
+                }
+            }
+        }
+        if root.d.camera: KitRow {
+            label: Kit.t("Apps using the camera", "Apps que usan la cámara");
+            KitSwitch {
+                checked: root.d.h-camera;
+                toggled(on) => {
+                    Quick.flag("hover.camera", on);
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Link to privacy settings", "Enlace a la configuración de privacidad");
+            KitSwitch {
+                checked: root.d.link;
+                toggled(on) => {
+                    Quick.flag("hover.link", on);
+                }
+            }
+        }
+    }
 }

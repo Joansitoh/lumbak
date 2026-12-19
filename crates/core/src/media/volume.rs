@@ -169,6 +169,12 @@ fn label(path: &str) -> String {
     l
 }
 
+/// An exe's name for people, as the microphone's users get it (`Sound::mic_apps`): the privacy
+/// widget names the camera's desktop apps the same way. Cached; needs COM.
+pub fn exe_label(path: &str) -> String {
+    label(path)
+}
+
 /// The exe's System.FileDescription (its version info's FileDescription).
 fn description(path: &str) -> Option<String> {
     unsafe {
