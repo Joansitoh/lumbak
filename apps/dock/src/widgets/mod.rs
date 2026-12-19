@@ -107,7 +107,8 @@ mod desktop;
 mod clipboard;
 mod awake;
 mod privacy;
-mod command;
+/// Public for its quick editor: the presets and the confirmation of a command.
+pub(crate) mod command;
 // new-widget: mods end
 
 pub trait Widget {
