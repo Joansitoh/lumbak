@@ -24,7 +24,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 
-/// Gap between the bar and the screen edge (logical px). Also an approach zone.
+/// Gap between the bar and the screen edge (logical px).
 pub const EDGE_GAP: f32 = 10.0;
 /// Room above the magnified icons for the hovered app's label.
 const LABEL_ROOM: f32 = 34.0;
@@ -306,7 +306,7 @@ pub struct Dock {
     floating: bool,
     /// Single bar with `align: "left"`: the row starts at the bar's left edge, the tray sits at its right end.
     left: bool,
-    /// Left and right end of all the bubbles at rest (the approach ramp is measured from them).
+    /// Left and right end of all the bubbles at rest (the window's hit area spans them).
     group: (f32, f32),
     row_w: f32,
     /// Width reserved before the first tile in the main row. Zero when Start is split off.
@@ -315,11 +315,9 @@ pub struct Dock {
     before_dx: f32,
     /// Centre of the tile row (window x).
     row_cx: f32,
-    /// The pointer has been fully inside: the ramp stays at 1 until it leaves.
-    reached: bool,
     /// How far the main bubble is grown left / right for the magnifier now: up to the row's
     /// reach (`magnify::reach`, cached with the centres it was measured for) while the pointer is
-    /// over it, eased like the icons, so it doesn't resize while the pointer moves along them.
+    /// over it, as far as the icons have zoomed in, so it doesn't resize while the pointer moves along them.
     grow: (f32, f32),
     reach: (Vec<f32>, f32, (f32, f32)),
     // Glass: the window in virtual-screen px, what was last baked, newest bake.
@@ -462,7 +460,6 @@ impl Dock {
             before_w: 0.0,
             before_dx: 0.0,
             row_cx: 0.0,
-            reached: false,
             grow: (0.0, 0.0),
             reach: (Vec::new(), 0.0, (0.0, 0.0)),
             win_rect: RECT::default(),
@@ -1102,39 +1099,26 @@ impl Dock {
         if self.slide.is_some() || self.ts.fading() || scrolling {
             self.relayout(); // the next frame of the bubbles' glide / of the slots opening or closing / of the scroll
         }
-        // Approach ramp: from the zone around the bubbles inwards the magnification builds up with
-        // closeness instead of jumping to full size at the first touch. A dragged tile lets the others rest.
-        let (x, amp) = match (sweep, self.pointer) {
-            _ if self.ts.drag.is_some() => (None, 1.0),
-            (Some(f), _) => (Some(f * self.row_w / 2.0), 1.0),
-            (None, Some(p)) => {
-                let ramp = crate::bar::magnify::ramp(p, (self.group.0, self.bar_y, self.group.1, self.bar_y + self.bar_h), EDGE_GAP, self.tile);
-                self.reached |= ramp >= 1.0;
-                (Some(p.0 - self.row_cx), if self.reached { 1.0 } else { ramp })
-            }
-            _ => {
-                self.reached = false;
-                (None, 1.0)
-            }
+        // On only with the pointer over the icons (`over_row`); a dragged tile lets the others
+        // rest, and nothing moves under a drag while arranging.
+        let x = match (sweep, self.pointer) {
+            _ if self.ts.drag.is_some() || self.arr.is_some() => None,
+            (Some(f), _) => Some(f * self.row_w / 2.0),
+            (None, Some(p)) if self.over_row(p) => Some(p.0 - self.row_cx),
+            _ => None,
         };
         // A split-off Start is outside the row: its own `smag` with max 1.0, so it never grows
         // (and in the row's chain the growth of the apps before the pointer would slide it).
         let s = self.start_split() as usize;
         let n = self.centers.len();
-        // No magnifier while arranging: nothing moves under a drag.
-        let max = if self.arr.is_some() { 1.0 } else { 1.0 + (self.max_scale - 1.0) * amp };
-        let mut moving = self.mag.step(&self.centers[s..], x, self.tile, max, dt) | self.smag.step(&self.centers[..s], x, self.tile, 1.0, dt) | self.ts.step(dt);
-        // The bubble's room for the magnified row: all of it once the pointer is over the row
-        // (as much as the approach ramp has built), none once it's gone; eased as the icons are.
+        let moving = self.mag.step(&self.centers[s..], x, self.tile, self.max_scale, dt) | self.smag.step(&self.centers[..s], x, self.tile, 1.0, dt) | self.ts.step(dt);
+        // The bubble's room for the magnified row: all of it as far as the icons have zoomed in,
+        // so it doesn't resize while the pointer moves along them.
         if self.reach.0 != self.centers[s..] || self.reach.1 != self.tile {
             self.reach = (self.centers[s..].to_vec(), self.tile, crate::bar::magnify::reach(&self.centers[s..], self.tile));
         }
-        let room_to = if x.is_some() && self.scroll_max == 0.0 { ((max - 1.0) * self.reach.2.0, (max - 1.0) * self.reach.2.1) } else { (0.0, 0.0) };
-        let ease = 1.0 - 0.6f32.powf(dt * 60.0);
-        let toward = |g: f32, t: f32| if (t - g).abs() < 0.05 { t } else { g + (t - g) * ease };
-        let grow = (toward(self.grow.0, room_to.0), toward(self.grow.1, room_to.1));
-        moving |= grow != room_to;
-        self.grow = grow;
+        let g = if self.scroll_max == 0.0 { (self.max_scale - 1.0) * self.mag.amount() } else { 0.0 };
+        self.grow = (g * self.reach.2.0, g * self.reach.2.1);
         let m = self.placed[self.main];
         let k = self.mon.scale;
         // The bubble widens to hold every tile of its row, magnified or just pushed aside by
@@ -1382,6 +1366,24 @@ impl Dock {
             m if m < 0 => -self.push.0,
             _ => self.push.1,
         }
+    }
+
+    /// The magnifier is on for pointer `p` (logical, bar axes): over the row's icons
+    /// (`magnify::over_row`), not over the bar's empty stretches, widgets or tray. Magnified, the
+    /// icons as drawn count: risen out of the bar and spread past the row's ends.
+    fn over_row(&self, p: (f32, f32)) -> bool {
+        let s = self.start_split() as usize;
+        let n = self.centers.len();
+        if n <= s {
+            return false;
+        }
+        let (l, mut r) = (self.row_cx + self.centers[s] - self.tile / 2.0, self.row_cx + self.centers[n - 1] + self.tile / 2.0);
+        let (vx, vw) = self.view;
+        if vw > 0.0 {
+            r = r.min(vx + vw); // scrolled: the apps past the stretch are hidden
+        }
+        let on = (self.mag.amount() > 0.0).then(|| (self.icon * (self.max_scale - 1.0) * self.mag.amount(), self.grow));
+        crate::bar::magnify::over_row(p, (l, r), (self.bar_y, self.bar_y + self.bar_h), self.top, on)
     }
 
     /// Row tile `i` as the magnifier lays it out (left edge, size); a split Start has its own.

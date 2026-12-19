@@ -1,18 +1,26 @@
 //! The magnifier. Pure math, no UI: dock.rs feeds it the pointer and the tiles' rest centres
-//! every animation frame and lays out what it returns: approach ramp (vertical zone), label,
-//! several bubbles.
+//! every animation frame and lays out what it returns.
+//!
+//! As docks with a magnifier do it (macOS, Plank): it is on only while the pointer is over the
+//! icons themselves (`over_row`), not anywhere on the bar; each icon's size follows the pointer
+//! directly, frame by frame; and turning it on or off is an animation in time (`ZOOM_IN`,
+//! `ZOOM_OUT`), never a function of where the pointer happens to be, so it always ends fully in
+//! or fully out however fast the pointer moved.
 
-/// Approach zone left/right of the bubbles (logical px).
-pub const SIDE_ZONE: f32 = 40.0;
+/// Seconds to zoom fully in once the pointer is over the icons, and back out once it leaves them.
+const ZOOM_IN: f32 = 0.15;
+const ZOOM_OUT: f32 = 0.2;
 
-/// Approach ramp: 0 at the outer edge of the zone around the bubbles
-/// (`edge_gap` above and below, SIDE_ZONE left and right), 1 a bit inside them; the smallest of the
-/// four edges, i.e. the one the pointer comes through. `bar`: (left, top, right, bottom) at rest.
-pub fn ramp(p: (f32, f32), bar: (f32, f32, f32, f32), edge_gap: f32, tile: f32) -> f32 {
-    let (l, t, r, b) = bar;
-    let (v, h) = (edge_gap + (b - t) * 0.5, SIDE_ZONE + tile * 0.5);
-    let c = |x: f32| x.clamp(0.0, 1.0);
-    c((p.1 - (t - edge_gap)) / v).min(c((b + edge_gap - p.1) / v)).min(c((p.0 - (l - SIDE_ZONE)) / h)).min(c((r + SIDE_ZONE - p.0) / h))
+/// The pointer (along, across the bar) is over the icon row: `row` its ends along the bar, `bar`
+/// the bar's near and far edge across it (y down; `top`: the bar hugs the low end, so the screen
+/// edge is beyond `bar.0`). Everything between the bar and the screen edge counts (the pointer
+/// thrown against the edge stays on the icons), nothing on the open side of the bar. While
+/// magnified (`on`), the icons as drawn count too: `rise` px past the bar where they grow out of
+/// it, `spread` (left, right) past the row's ends where they push out.
+pub fn over_row(p: (f32, f32), row: (f32, f32), bar: (f32, f32), top: bool, on: Option<(f32, (f32, f32))>) -> bool {
+    let (rise, spread) = on.unwrap_or((0.0, (0.0, 0.0)));
+    let along = p.0 >= row.0 - spread.0 && p.0 < row.1 + spread.1;
+    along && if top { p.1 < bar.1 + rise } else { p.1 >= bar.0 - rise }
 }
 
 /// How far a tile `d` px from the pointer grows, 0..1 of the full magnification (cosine falloff
@@ -51,13 +59,15 @@ pub struct Magnifier {
     pub scales: Vec<f32>,
     /// Px each tile slides so the point under the pointer stays put.
     pub offsets: Vec<f32>,
-    /// Pointer x while magnifying, kept so the offsets ease out with the scales.
+    /// Pointer x while magnifying, kept so the icons zoom out around where it left.
     last_x: Option<f32>,
+    /// How far zoomed in, 0..1, linear in time (`amount` eases it).
+    t: f32,
 }
 
 impl Magnifier {
     pub fn new() -> Self {
-        Magnifier { scales: Vec::new(), offsets: Vec::new(), last_x: None }
+        Magnifier { scales: Vec::new(), offsets: Vec::new(), last_x: None, t: 0.0 }
     }
 
     /// Nothing to animate: pointer gone and every tile back at rest.
@@ -66,33 +76,37 @@ impl Magnifier {
         self.last_x.is_none()
     }
 
+    /// How far zoomed in now, 0..1 (eased in and out).
+    pub fn amount(&self) -> f32 {
+        let t = self.t;
+        t * t * (3.0 - 2.0 * t)
+    }
+
     /// One frame. `centers`: rest centre of each tile relative to the row's centre; `x`: pointer
-    /// in the same coords (None: not over the dock); `tile`: icon + 10; `max_scale` 1 disables it.
-    /// Fills `scales`/`offsets`; true while still moving.
+    /// in the same coords (None: not over the icons); `tile`: icon + 10; `max_scale` 1 disables it.
+    /// Fills `scales`/`offsets`; true while still zooming in or out.
     pub fn step(&mut self, centers: &[f32], x: Option<f32>, tile: f32, max_scale: f32, dt: f32) -> bool {
         let n = centers.len();
         if self.scales.len() != n {
             self.scales = vec![1.0; n];
             self.offsets = vec![0.0; n];
         }
-        let k = 1.0 - 0.6f32.powf(dt * 60.0); // EASE 0.4 per 60 Hz frame, frame-rate independent
-        let mut moving = false;
-        for (s, c) in self.scales.iter_mut().zip(centers) {
-            let t = x.map_or(1.0, |x| 1.0 + (max_scale - 1.0) * falloff(x - c, tile));
-            *s += (t - *s) * k;
-            if (t - *s).abs() < 0.002 {
-                *s = t
-            } else {
-                moving = true
-            }
-        }
         if x.is_some() {
             self.last_x = x
         }
-        let Some(lx) = self.last_x else {
+        let (to, t) = if x.is_some() { (1.0, (self.t + dt / ZOOM_IN).min(1.0)) } else { (0.0, (self.t - dt / ZOOM_OUT).max(0.0)) };
+        self.t = t;
+        let a = self.amount();
+        let Some(lx) = self.last_x.filter(|_| t > 0.0) else {
+            self.last_x = None;
+            self.scales.fill(1.0);
             self.offsets.fill(0.0);
-            return moving;
+            return false;
         };
+        // Straight from the pointer: no lag behind it, however fast it moves.
+        for (s, c) in self.scales.iter_mut().zip(centers) {
+            *s = 1.0 + (max_scale - 1.0) * a * falloff(lx - c, tile);
+        }
         let before: f32 = centers.iter().zip(&self.scales).map(|(c, s)| tile * (s - 1.0) * ((lx - (c - tile / 2.0)) / tile).clamp(0.0, 1.0)).sum();
         let mut left = 0.0;
         for (o, s) in self.offsets.iter_mut().zip(&self.scales) {
@@ -100,10 +114,7 @@ impl Magnifier {
             *o = left + g / 2.0 - before;
             left += g;
         }
-        if !moving && x.is_none() {
-            self.last_x = None
-        }
-        moving
+        t != to
     }
 }
 
@@ -142,5 +153,35 @@ mod tests {
             frames += 1;
         }
         assert!(frames < 60 && m.idle() && m.scales.iter().all(|&s| s == 1.0));
+    }
+
+    #[test]
+    fn a_single_jump_onto_the_icons_still_zooms_all_the_way() {
+        // The pointer thrown straight to the screen edge: one sample, never anywhere in between.
+        let centers = [-54.0, 0.0, 54.0];
+        let mut m = Magnifier::new();
+        let mut frames = 0;
+        while m.step(&centers, Some(0.0), 50.0, 1.6, 1.0 / 60.0) {
+            frames += 1;
+        }
+        assert!(frames < 20 && (m.scales[1] - 1.6).abs() < 1e-6, "{frames} {:?}", m.scales);
+        // Followed without lag: one frame after the pointer moves, the icon under it is the largest.
+        m.step(&centers, Some(54.0), 50.0, 1.6, 1.0 / 60.0);
+        assert!((m.scales[2] - 1.6).abs() < 1e-6 && m.scales[1] < 1.6);
+    }
+
+    #[test]
+    fn only_the_icons_turn_it_on() {
+        // Bottom bar from y 100 to 150, screen edge at 160; icons from x 200 to 400.
+        let (row, bar) = ((200.0, 400.0), (100.0, 150.0));
+        let at = |x, y, on| over_row((x, y), row, bar, false, on);
+        assert!(at(300.0, 120.0, None) && at(300.0, 159.0, None), "on the bar or past it, against the screen edge");
+        assert!(!at(150.0, 120.0, None) && !at(450.0, 120.0, None), "the bar's empty stretch beside the icons");
+        assert!(!at(300.0, 95.0, None), "above the bar");
+        let on = Some((30.0, (40.0, 40.0)));
+        assert!(at(300.0, 75.0, on) && at(430.0, 120.0, on), "magnified: over the icons as they are drawn");
+        assert!(!at(300.0, 65.0, on) && !at(450.0, 120.0, on));
+        // A top bar mirrors it.
+        assert!(over_row((300.0, 0.0), row, (10.0, 60.0), true, None) && !over_row((300.0, 65.0), row, (10.0, 60.0), true, None));
     }
 }
