@@ -59,7 +59,7 @@ use lumbak_core::sources::{battery, bluetooth, keyboard, network, notifications,
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
@@ -352,6 +352,8 @@ pub struct Tray {
     pinned: Vec<usize>,
     row: Vec<Slot>,
     slots: Rc<VecModel<TraySlot>>,
+    /// Which icon each row of `slots` is (its id; "" the chevron), to change only what changed.
+    slot_keys: RefCell<Vec<String>>,
     /// The row's length along the bar, and what the docks were last told.
     width: f32,
     sent: f32,
@@ -474,6 +476,7 @@ impl Tray {
             pinned: Vec::new(),
             row: Vec::new(),
             slots: Rc::new(VecModel::default()),
+            slot_keys: RefCell::default(),
             width: 0.0,
             sent: 0.0,
             col: None,
@@ -1210,13 +1213,28 @@ impl Tray {
                 }
             })
             .collect();
-        if self.slots.row_count() == rows.len() {
-            for (i, r) in rows.into_iter().enumerate() {
-                self.slots.set_row_data(i, r); // same elements: x glides
+        let keys: Vec<String> = (0..=np).map(|m| self.pinned.get(m).map_or_else(String::new, |&i| self.items[i].id.clone())).collect();
+        let mut old = self.slot_keys.borrow_mut();
+        match patch(&old, &keys) {
+            // The icons that stay keep their elements (their x glides); only one that comes is
+            // made (tray.slint fades it in) and only one that goes is dropped. Replacing the whole
+            // model instead made every icon again: the whole tray flashed for one new icon.
+            Some(ops) => {
+                for op in ops {
+                    match op {
+                        Patch::Remove(i) => _ = self.slots.remove(i),
+                        Patch::Insert(i) => self.slots.insert(i, rows[i].clone()),
+                    }
+                }
+                for (i, r) in rows.into_iter().enumerate() {
+                    if self.slots.row_data(i).as_ref() != Some(&r) {
+                        self.slots.set_row_data(i, r);
+                    }
+                }
             }
-        } else {
-            self.slots.set_vec(rows);
+            None => self.slots.set_vec(rows),
         }
+        *old = keys;
     }
 
     fn slot_at(&self, x: f32) -> Option<&Slot> {
@@ -2257,6 +2275,46 @@ fn hook(on: bool) {
     }
 }
 
+/// A step turning a row of icons into another ([`patch`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Patch {
+    Remove(usize),
+    Insert(usize),
+}
+
+/// The removals then insertions (indices as they are when each is applied) that turn the row
+/// `old` into `new`, keeping the icons in both. Icons that stay in the same order but are
+/// reordered among themselves (a drag) need none: their rows are only rewritten. None: neither
+/// works (the row must be made again).
+fn patch(old: &[String], new: &[String]) -> Option<Vec<Patch>> {
+    let mut ops = Vec::new();
+    let mut now: Vec<&String> = Vec::with_capacity(old.len());
+    for (i, k) in old.iter().enumerate().rev() {
+        if !new.contains(k) {
+            ops.push(Patch::Remove(i));
+        }
+    }
+    for k in old {
+        if new.contains(k) {
+            now.push(k);
+        }
+    }
+    if now.len() == new.len() {
+        return Some(ops); // the same icons (maybe in another order): rewritten in place
+    }
+    // Insert where they go, if the icons that stay kept their order.
+    if !new.iter().filter(|k| now.contains(k)).eq(now.iter().copied()) {
+        return None;
+    }
+    for (i, k) in new.iter().enumerate() {
+        if now.get(i) != Some(&k) {
+            ops.push(Patch::Insert(i));
+            now.insert(i, k);
+        }
+    }
+    Some(ops)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2285,6 +2343,23 @@ mod tests {
         assert_eq!(bell_tip(NotifyNow { count: Some(2), dnd: true }, true), "No molestar activado · 2 notificaciones");
         assert_eq!(bell_tip(NotifyNow { count: None, dnd: true }, false), "Do not disturb is on");
         assert_eq!(bell_tip(NotifyNow { count: None, dnd: false }, true), "Centro de notificaciones");
+    }
+
+    #[test]
+    fn the_row_changes_only_what_changed() {
+        let k = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // One icon comes: only it is made.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["a", "dnd", "b", ""])), Some(vec![Patch::Insert(1)]));
+        // One goes: only it is dropped.
+        assert_eq!(patch(&k(&["a", "dnd", "b", ""]), &k(&["a", "b", ""])), Some(vec![Patch::Remove(1)]));
+        // One goes and another comes.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["b", "c", ""])), Some(vec![Patch::Remove(0), Patch::Insert(1)]));
+        // A drag: the same icons, rewritten in place.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["b", "a", ""])), Some(vec![]));
+        // Reordered while one comes: made again.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["b", "a", "c", ""])), None);
+        // The first time: everything comes.
+        assert_eq!(patch(&[], &k(&["a", ""])), Some(vec![Patch::Insert(0), Patch::Insert(1)]));
     }
 
     #[test]

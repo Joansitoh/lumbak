@@ -151,7 +151,14 @@ export component TrayRow inherits Rectangle {
         y: vert ? s.x : 0px;
         width: s.w;
         height: vert ? s.a : 32px;
-        opacity: s.ghost ? 0.3 : 1;
+        // A slot is made only for an icon that comes (tray.rs `patch`): it fades in while the
+        // others glide aside.
+        property <float> born: 0;
+        init => {
+            self.born = 1;
+        }
+        animate born { duration: 180ms; easing: ease-out; }
+        opacity: (s.ghost ? 0.3 : 1) * self.born;
         animate x, y { duration: 180ms; easing: ease-out; }
         // Windows 10's / 8.1's flat hover spans the bar's thickness: its height, a vertical bar's width.
         Rectangle {
