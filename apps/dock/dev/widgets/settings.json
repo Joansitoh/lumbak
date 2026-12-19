@@ -20,7 +20,7 @@
       "id": "privacy-dev",
       "type": "privacy",
       "place": "bubble",
-      "opts": {}
+      "opts": { "always": true }
     },
     {
       "id": "awake-dev",
