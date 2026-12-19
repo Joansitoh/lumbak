@@ -1213,10 +1213,10 @@ pub fn unwatch_fullscreen(dock: isize) {
 unsafe fn fullscreen_in_front(dock: HWND) -> bool {
     unsafe {
         // Topmost window on the dock's monitor, not the foreground one: focus may be on another
-        // monitor. Owned ones count (`shown`): a slideshow, a player's fullscreen view. Not:
-        // - an always-on-top one that doesn't cover the monitor (picture in picture, a pinned note,
-        //   a game's FPS counter): it floats over whatever is under it, a fullscreen game
-        //   included, and used to keep the bar up over it;
+        // monitor. Owned and always-on-top ones count only while they cover the monitor (a
+        // slideshow, a player's fullscreen view); else they float over whatever is under it, a
+        // fullscreen game included, and used to keep the bar up over it: a browser's bubble over
+        // its F11 view, a game's dialog, picture in picture, a pinned note, an FPS counter. Not:
         // - a see-through overlay (layered and click-through or never activated: a screen tint,
         //   a recorder's frame), which covers the monitor while showing nothing;
         // - one its app marked "NonRudeHWND", Windows' own "never fullscreen" mark (the desktop).
@@ -1231,7 +1231,7 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
                 && unsafe { !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == q.mon }
                 && !matches!(class(h).as_str(), "Progman" | "WorkerW")
                 && unsafe { GetPropW(h, w!("NonRudeHWND")) }.0.is_null()
-                && (ex & WS_EX_TOPMOST.0 == 0 || covers(h, q.area))
+                && ((ex & WS_EX_TOPMOST.0 == 0 && is_app_window(h)) || covers(h, q.area))
             {
                 q.top = h;
                 return false.into();
