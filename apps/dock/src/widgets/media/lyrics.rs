@@ -386,19 +386,19 @@ impl Lyr {
             }
             St::Loading => {
                 head[13] = 0.0;
-                msg(if es { "Buscando la letra…" } else { "Looking for the lyrics…" }, "", s);
+                msg(if es { "Buscando la letra…" } else { crate::lang::en("Looking for the lyrics…") }, "", s);
             }
             St::Missing => {
                 head[13] = 1.0;
-                msg(if es { "No hay letra para esta canción" } else { "No lyrics for this song" }, if es { "Puede que sea instrumental o que LRCLIB no la tenga." } else { "It may be instrumental, or LRCLIB doesn't have it yet." }, s);
+                msg(if es { "No hay letra para esta canción" } else { crate::lang::en("No lyrics for this song") }, if es { "Puede que sea instrumental o que LRCLIB no la tenga." } else { crate::lang::en("It may be instrumental, or LRCLIB doesn't have it yet.") }, s);
             }
             St::Instrumental => {
                 head[13] = 1.0;
-                msg(if es { "Canción instrumental" } else { "Instrumental" }, if es { "Esta canción no tiene letra." } else { "This song has no lyrics." }, s);
+                msg(if es { "Canción instrumental" } else { crate::lang::en("Instrumental") }, if es { "Esta canción no tiene letra." } else { crate::lang::en("This song has no lyrics.") }, s);
             }
             St::Failed | St::Idle => {
                 head[13] = 1.0;
-                msg(if es { "No se pudo buscar la letra" } else { "Couldn't look up the lyrics" }, if es { "LRCLIB no responde. Se volverá a intentar con la próxima canción." } else { "LRCLIB isn't answering. It's tried again with the next song." }, s);
+                msg(if es { "No se pudo buscar la letra" } else { crate::lang::en("Couldn't look up the lyrics") }, if es { "LRCLIB no responde. Se volverá a intentar con la próxima canción." } else { crate::lang::en("LRCLIB isn't answering. It's tried again with the next song.") }, s);
             }
         }
         head[0] = 3.0;

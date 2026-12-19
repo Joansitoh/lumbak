@@ -779,7 +779,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let card_of = |w: &WidgetInstance| -> Vec<&WidgetInstance> {
         s.widgets.iter().filter(|x| if w.place == Place::Bubble { x.place == Place::Bubble && card_key(x) == card_key(w) } else { x.id == w.id }).collect()
     };
-    let name = |w: &WidgetInstance| widget_type(&w.kind).map_or("", |d| if es { d.es } else { d.en });
+    let name = |w: &WidgetInstance| widget_type(&w.kind).map_or("", |d| if es { d.es } else { crate::lang::en(d.en) });
     let edit = || Cmd::Settings("widgets", Some(w.id.clone()));
     let card = card_of(w);
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
@@ -793,7 +793,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_type(&w.kind).map_or("", |d| d.icon), logo: false },
         Item::Sep,
         row(t("Configure widget…", "Configurar widget…"), icon::SLIDERS, Cmd::Quick(w.id.clone())),
-        Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { en }).into(), w.place == p, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect()),
+        Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { crate::lang::en(en) }).into(), w.place == p, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect()),
         Item::Sep,
     ];
     if card.len() > 1 {

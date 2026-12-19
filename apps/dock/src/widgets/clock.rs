@@ -393,11 +393,11 @@ impl Widget for Clock {
         }
         let mut info = vec![];
         if h.week {
-            info.push(format!("{} {}", if es { "Semana" } else { "Week" }, iso_week(t.wYear, t.wMonth, t.wDay)));
+            info.push(format!("{} {}", if es { "Semana" } else { crate::lang::en("Week") }, iso_week(t.wYear, t.wMonth, t.wDay)));
         }
         if h.day_of_year {
             let (doy, len) = (ordinal(t.wYear, t.wMonth, t.wDay), if days_in(t.wYear, 2) == 29 { 366 } else { 365 });
-            info.push(format!("{} {doy}/{len}", if es { "Día" } else { "Day" }));
+            info.push(format!("{} {doy}/{len}", if es { "Día" } else { crate::lang::en("Day") }));
         }
         if !info.is_empty() {
             s[10] = info.join(" · ");

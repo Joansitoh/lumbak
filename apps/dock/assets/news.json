@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-19.1",
+    "items": [
+      {
+        "icon": "general",
+        "go": "general",
+        "es": ["lumbak en 14 idiomas", "Además de español e inglés: alemán, francés, italiano, portugués, neerlandés, polaco, turco, ruso, ucraniano, japonés, chino y coreano. Elígelo en General > Idioma, o deja Automático y sigue el de Windows."],
+        "en": ["lumbak in 14 languages", "Besides English and Spanish: German, French, Italian, Portuguese, Dutch, Polish, Turkish, Russian, Ukrainian, Japanese, Chinese and Korean. Pick it in General > Language, or leave Automatic to follow Windows."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-18.4",
     "items": [
       {

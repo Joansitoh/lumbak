@@ -210,7 +210,7 @@ fn head(n: &NetNow, wifi: Option<bool>, es: bool) -> (String, String) {
                 (None, true) => "Conecta un cable de red",
                 (None, false) => "Plug in a network cable",
             };
-            ((if es { "Sin conexión" } else { "Not connected" }).into(), why.into())
+            ((if es { "Sin conexión" } else { crate::lang::en("Not connected") }).into(), why.into())
         }
         Net::Wifi => {
             let name = if n.name.is_empty() { "Wi-Fi".to_string() } else { n.name.clone() };
@@ -219,7 +219,7 @@ fn head(n: &NetNow, wifi: Option<bool>, es: bool) -> (String, String) {
         }
         Net::Wired => {
             let name = if n.name.is_empty() { "Ethernet".to_string() } else { n.name.clone() };
-            (name, format!("{} · {state}", if es { "Por cable" } else { "Wired" }))
+            (name, format!("{} · {state}", if es { "Por cable" } else { crate::lang::en("Wired") }))
         }
     }
 }
@@ -249,12 +249,12 @@ impl NetW {
         let mut v = Vec::new();
         let Some(n) = self.n.as_ref().filter(|n| n.kind != Net::Off) else { return v };
         if h.ip {
-            v.push(((if es { "Dirección IPv4" } else { "IPv4 address" }).into(), n.ipv4.clone().unwrap_or_else(|| "—".into())));
+            v.push(((if es { "Dirección IPv4" } else { crate::lang::en("IPv4 address") }).into(), n.ipv4.clone().unwrap_or_else(|| "—".into())));
         }
         if h.speed {
             let r = |x: Option<f64>| x.map_or_else(|| "…".to_string(), |b| rate(b, es));
-            v.push(((if es { "Descarga" } else { "Download" }).into(), r(self.down)));
-            v.push(((if es { "Subida" } else { "Upload" }).into(), r(self.up)));
+            v.push(((if es { "Descarga" } else { crate::lang::en("Download") }).into(), r(self.down)));
+            v.push(((if es { "Subida" } else { crate::lang::en("Upload") }).into(), r(self.up)));
         }
         v
     }
@@ -350,8 +350,8 @@ impl Widget for NetW {
             title,
             sub,
             "Wi-Fi".into(),
-            (if es { "Redes Wi-Fi" } else { "Wi-Fi networks" }).into(),
-            (if es { "Configuración de red e Internet" } else { "Network & Internet settings" }).into(),
+            (if es { "Redes Wi-Fi" } else { crate::lang::en("Wi-Fi networks") }).into(),
+            (if es { "Configuración de red e Internet" } else { crate::lang::en("Network & Internet settings") }).into(),
         ];
         for (l, v) in &rows {
             s.push(l.clone());

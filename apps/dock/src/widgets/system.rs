@@ -788,7 +788,7 @@ impl System {
                 "cores" => {
                     t.cores = s.cores.clone();
                     if let Some(top) = s.cores.iter().copied().reduce(f64::max) {
-                        t.note = Some((format!("{} {}", if self.es { "máx." } else { "max" }, f.pct(top)), h.look.color(Kind::Use, top)));
+                        t.note = Some((format!("{} {}", if self.es { "máx." } else { crate::lang::en("max") }, f.pct(top)), h.look.color(Kind::Use, top)));
                     }
                 }
                 "gpu" => t.note = temp_note(s.gpu_temp),
@@ -798,7 +798,7 @@ impl System {
                 "disk" => {
                     t.note = match (h.det_disk, ratio(s.disk_used, s.disk_total), s.disk_used, s.disk_total) {
                         (0, Some(c), _, _) => Some((format!("C: {}%", c.round()), NONE)),
-                        (1, _, Some(u), Some(tot)) if tot > 0 => Some((format!("{} GB {}", gb(tot.saturating_sub(u)), if self.es { "libres" } else { "free" }), NONE)),
+                        (1, _, Some(u), Some(tot)) if tot > 0 => Some((format!("{} GB {}", gb(tot.saturating_sub(u)), if self.es { "libres" } else { crate::lang::en("free") }), NONE)),
                         _ => None,
                     }
                 }
@@ -828,10 +828,10 @@ impl System {
             .iter()
             .flat_map(|&k| match FOOTER[k] {
                 "gpuName" => s.gpu_name.iter().cloned().collect(),
-                "uptime" => vec![format!("{} {}", if es { "Encendido" } else { "Up" }, uptime(s.uptime))],
+                "uptime" => vec![format!("{} {}", if es { "Encendido" } else { crate::lang::en("Up") }, uptime(s.uptime))],
                 "ram" => vec![format!("RAM {}/{} GB", gb(s.ram_used), gb(s.ram_total))],
                 // Every fixed drive's free space, each its own text.
-                "disk" => s.drives.iter().map(|d| format!("{} {} GB {}", d.root, gb(d.total.saturating_sub(d.used)), if es { "libres" } else { "free" })).collect(),
+                "disk" => s.drives.iter().map(|d| format!("{} {} GB {}", d.root, gb(d.total.saturating_sub(d.used)), if es { "libres" } else { crate::lang::en("free") })).collect(),
                 _ => s.net_down.map(|d| format!("↓{}  ↑{}", f.rate(d), f.rate(s.net_up.unwrap_or(0.0)))).into_iter().collect::<Vec<_>>(),
             })
             .collect();
@@ -882,7 +882,7 @@ impl Widget for System {
         if self.demo
             && let Some(l) = &mut self.last
         {
-            l.gpu_name = Some(String::from(if self.es { "Tarjeta gráfica" } else { "Graphics card" }));
+            l.gpu_name = Some(String::from(if self.es { "Tarjeta gráfica" } else { crate::lang::en("Graphics card") }));
         }
         self.build();
     }
@@ -929,7 +929,7 @@ impl Widget for System {
             return None;
         }
         let Some(s) = &self.last else {
-            let d = data(0.0, &["", "", "", if self.es { "Cargando…" } else { "Loading…" }], &[0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+            let d = data(0.0, &["", "", "", if self.es { "Cargando…" } else { crate::lang::en("Loading…") }], &[0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
             return Some(PopView { d, w: 292.0, h: 13.0 });
         };
         let tiles = self.tiles(s);

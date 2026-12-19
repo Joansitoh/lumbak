@@ -72,7 +72,7 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
     if !st.lists {
         st.lists = true;
         let names: Vec<SharedString> = ZONES.iter().map(|z| city(z).into()).collect();
-        let none: SharedString = (if es { "Ninguna" } else { "None" }).into();
+        let none: SharedString = (if es { "Ninguna" } else { crate::lang::en("None") }).into();
         ui.set_tz2_zones(ModelRc::new(VecModel::from(std::iter::once(none).chain(names.iter().cloned()).collect::<Vec<_>>())));
         ui.set_zones(ModelRc::new(VecModel::from(names)));
     }

@@ -100,17 +100,17 @@ fn desc(kind: &str) -> Option<(&'static str, &'static str)> {
 
 /// English or Spanish.
 fn tr(es: bool, en: &str, sp: &str) -> SharedString {
-    (if es { sp } else { en }).into()
+    (if es { sp } else { crate::lang::en(en) }).into()
 }
 
 /// A type's name (its type when it's unknown: a newer lumbak's).
 fn type_name(kind: &str, es: bool) -> String {
-    widget_type(kind).map_or(kind.to_owned(), |t| (if es { t.es } else { t.en }).to_owned())
+    widget_type(kind).map_or(kind.to_owned(), |t| (if es { t.es } else { crate::lang::en(t.en) }).to_owned())
 }
 
 /// A type's line, "" when it has none.
 fn type_desc(kind: &str, es: bool) -> &'static str {
-    desc(kind).map_or("", |(en, sp)| if es { sp } else { en })
+    desc(kind).map_or("", |(en, sp)| if es { sp } else { crate::lang::en(en) })
 }
 
 fn glyph(kind: &str) -> SharedString {
@@ -123,7 +123,7 @@ fn cat_name(c: &str, es: bool) -> String {
     match c {
         "all" => tr(es, "All", "Todos").into(),
         "unused" => tr(es, "Not added", "Sin añadir").into(),
-        _ => CATS.iter().find(|x| x.0 == c).map_or(c.to_owned(), |x| (if es { x.2 } else { x.1 }).to_owned()),
+        _ => CATS.iter().find(|x| x.0 == c).map_or(c.to_owned(), |x| (if es { x.2 } else { crate::lang::en(x.1) }).to_owned()),
     }
 }
 

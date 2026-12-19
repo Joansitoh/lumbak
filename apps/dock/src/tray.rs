@@ -544,7 +544,7 @@ impl Tray {
     /// tray.slint).
     pub fn set_style(&mut self, s: &Settings) {
         self.es = crate::lang::is_es(&s.lang);
-        self.link = if self.es { "Personalizar..." } else { "Customize..." };
+        self.link = if self.es { "Personalizar..." } else { crate::lang::en("Customize...") };
         self.movable = s.tray_movable;
         // Windows 7's style is its clock flyout only: the bell opens Windows' center.
         // Windows 7's and 8.1's flyouts are the calendar alone: the bell opens Windows' center.
@@ -727,7 +727,7 @@ impl Tray {
             Some(System::Network) if self.net_look.text != IconText::None => {
                 use sysicons::Net;
                 let name = match self.net.as_ref().map_or(Net::Off, |((k, _), _)| *k) {
-                    Net::Off => (if self.es { "Sin conexión" } else { "Not connected" }).to_string(),
+                    Net::Off => (if self.es { "Sin conexión" } else { crate::lang::en("Not connected") }).to_string(),
                     k => NET_NOW.lock().unwrap().as_ref().filter(|d| d.kind == k && !d.name.is_empty()).map_or_else(|| (if k == Net::Wifi { "Wi-Fi" } else { "Ethernet" }).to_string(), |d| d.name.clone()),
                 };
                 (name, false, (0.0, 0.0))
@@ -894,7 +894,7 @@ impl Tray {
             out.push(status(MIC, icon, &mic_tip(self.mic_muted, &self.mic_apps, self.es)));
         }
         if crate::awake::on() {
-            out.push(status(AWAKE, &*AWAKE_ICON, if self.es { "No suspender: activado · clic para desactivarlo" } else { "Keep awake: on · click to turn it off" }));
+            out.push(status(AWAKE, &*AWAKE_ICON, if self.es { "No suspender: activado · clic para desactivarlo" } else { crate::lang::en("Keep awake: on · click to turn it off") }));
         }
         out
     }
@@ -1863,7 +1863,7 @@ fn bell_tip(n: notifications::NotifyNow, es: bool) -> String {
         (Some(c), true) => format!("{c} notificaciones"),
         (Some(c), false) => format!("{c} notifications"),
     };
-    let dnd = if es { "No molestar activado" } else { "Do not disturb is on" };
+    let dnd = if es { "No molestar activado" } else { crate::lang::en("Do not disturb is on") };
     match (n.dnd, n.count) {
         (true, Some(c)) if c > 0 => format!("{dnd} · {count}"),
         (true, _) => dnd.to_string(),
@@ -2047,7 +2047,7 @@ fn net_tip(kind: sysicons::Net, d: Option<&network::NetNow>, es: bool) -> String
     use sysicons::Net;
     let d = d.filter(|d| d.kind == kind);
     let line = match (kind, d.and_then(|d| d.bars), es) {
-        (Net::Off, ..) => return (if es { "Sin conexión" } else { "Not connected" }).into(),
+        (Net::Off, ..) => return (if es { "Sin conexión" } else { crate::lang::en("Not connected") }).into(),
         (Net::Wifi, Some(b), true) => format!("Wi-Fi, señal {}", signal(b, true)),
         (Net::Wifi, Some(b), false) => format!("Wi-Fi, {} signal", signal(b, false)),
         (Net::Wifi, None, true) => "Conectado por Wi-Fi".to_string(),
@@ -2060,7 +2060,7 @@ fn net_tip(kind: sysicons::Net, d: Option<&network::NetNow>, es: bool) -> String
         None => line,
     };
     if d.and_then(|d| d.internet) == Some(false) {
-        s.push_str(if es { "\nSin acceso a Internet" } else { "\nNo Internet access" });
+        s.push_str(if es { "\nSin acceso a Internet" } else { crate::lang::en("\nNo Internet access") });
     }
     s
 }
@@ -2081,9 +2081,9 @@ fn volume_tip(pct: Option<u8>, muted: bool, es: bool) -> String {
 
 fn battery_tip(b: &sysicons::BatteryNow, es: bool) -> String {
     let state = match (b.charging, b.plugged, b.left) {
-        (true, ..) => (if es { " (cargando)" } else { " (charging)" }).to_string(),
-        (false, true, _) if b.pct >= 99 => (if es { " (cargada)" } else { " (fully charged)" }).to_string(),
-        (false, true, _) => (if es { " (enchufada, sin cargar)" } else { " (plugged in, not charging)" }).to_string(),
+        (true, ..) => (if es { " (cargando)" } else { crate::lang::en(" (charging)") }).to_string(),
+        (false, true, _) if b.pct >= 99 => (if es { " (cargada)" } else { crate::lang::en(" (fully charged)") }).to_string(),
+        (false, true, _) => (if es { " (enchufada, sin cargar)" } else { crate::lang::en(" (plugged in, not charging)") }).to_string(),
         (false, false, Some(s)) if es => format!(", quedan {}", hours(s)),
         (false, false, Some(s)) => format!(", {} left", hours(s)),
         _ => String::new(),
@@ -2093,7 +2093,7 @@ fn battery_tip(b: &sysicons::BatteryNow, es: bool) -> String {
         (true, true) => " · ahorro de energía",
         (true, false) => " · energy saver",
     };
-    format!("{}: {}%{state}{saver}", if es { "Batería" } else { "Battery" }, b.pct)
+    format!("{}: {}%{state}{saver}", if es { "Batería" } else { crate::lang::en("Battery") }, b.pct)
 }
 
 /// "3 h 20 min", "45 min".

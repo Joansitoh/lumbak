@@ -115,7 +115,7 @@ export component NewsSheet inherits KitSheet {
                                 News.go(it.go);
                             }
                             label := Text {
-                                text: Kit.t("Open ", "Abrir ") + (Kit.es ? it.go-es : it.go-en);
+                                text: Kit.t("Open ", "Abrir ") + Kit.t(it.go-en, it.go-es);
                                 font-size: 13px;
                                 font-weight: 600;
                                 color: link.has-hover ? Kit.accent.brighter(0.2) : Kit.accent;

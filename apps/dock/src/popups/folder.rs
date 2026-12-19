@@ -92,7 +92,7 @@ impl FolderPanel {
         let n = apps.len();
         ui.set_heading(title.into());
         ui.set_sub(match n {
-            0 => (if es { "Vacía" } else { "Empty" }).into(),
+            0 => (if es { "Vacía" } else { crate::lang::en("Empty") }).into(),
             1 => "1 app".into(),
             _ => format!("{n} apps").into(),
         });

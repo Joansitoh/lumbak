@@ -402,7 +402,7 @@ struct Entry {
 
 /// Every page as itself, then its index. `pages`: (id, name, line).
 fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
-    let t = |en: &'static str, sp: &'static str| if es { sp } else { en }.to_string();
+    let t = |en: &'static str, sp: &'static str| if es { sp } else { crate::lang::en(en) }.to_string();
     let mut out = Vec::new();
     for (page, (id, name, sub)) in pages.iter().enumerate() {
         out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), more: String::new(), whole: true });
@@ -515,7 +515,7 @@ impl Finder {
             .global::<Nav>()
             .get_pages()
             .iter()
-            .map(|p| (p.id.to_string(), if es { p.es } else { p.en }.to_string(), if es { p.sub_es } else { p.sub_en }.to_string()))
+            .map(|p| (p.id.to_string(), if es { &*p.es } else { crate::lang::en(&p.en) }.to_string(), if es { &*p.sub_es } else { crate::lang::en(&p.sub_en) }.to_string()))
             .collect();
         let query = self.query.borrow().clone();
         let hits = find(&entries(&pages, es), &pages, &query);

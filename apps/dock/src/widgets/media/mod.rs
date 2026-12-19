@@ -583,7 +583,7 @@ impl Media {
     /// levels (for the options' bands and gain).
     fn sample(&mut self) {
         let es = self.es;
-        let t = |en: &str, sp: &str| String::from(if es { sp } else { en });
+        let t = |en: &str, sp: &str| String::from(if es { sp } else { crate::lang::en(en) });
         let m = MediaNow {
             title: t("Sample song", "Canción de ejemplo"),
             artist: "The Examples".into(),
@@ -1209,7 +1209,7 @@ impl Media {
 
     fn pop_view(&self) -> PopView {
         let h = &self.o.hover;
-        let nothing = if self.es { "No suena nada" } else { "Nothing playing" };
+        let nothing = if self.es { "No suena nada" } else { crate::lang::en("Nothing playing") };
         let (Some(m), Some(g)) = (self.m.as_ref(), self.pop_geom()) else {
             let d = data(0.0, &["", "", "", "", "", nothing], &[0.0; 4]);
             // Floating, it keeps room for its pin and × at the top right.

@@ -201,8 +201,7 @@ export global Tray {
     // What a left click does, by name.
     public pure function click-label(ic: TrayIconDef) -> string {
         ic.fixed-en != "" ? Kit.t(ic.fixed-en, ic.fixed-es)
-            : Kit.es ? ic.clicks-es[max(0, Cfg.pick("traySystem." + ic.k + ".click", ic.clicks))]
-            : ic.clicks-en[max(0, Cfg.pick("traySystem." + ic.k + ".click", ic.clicks))]
+            : Kit.tl(ic.clicks-en, ic.clicks-es)[max(0, Cfg.pick("traySystem." + ic.k + ".click", ic.clicks))]
     }
     // "On the bar · Hover: Panel · Click: Quick settings": when it shows (the status icons, the
     // keyboard), where it is (those that can leave the tray), what hovering and a click do.
@@ -622,7 +621,7 @@ component TrayEditor inherits VerticalLayout {
                         color: Kit.text2;
                     }
                     if !root.fixed: KitSelect {
-                        options: Kit.es ? root.ic.clicks-es : root.ic.clicks-en;
+                        options: Kit.tl(root.ic.clicks-en, root.ic.clicks-es);
                         current: Cfg.pick(root.key + ".click", root.ic.clicks);
                         picked(i) => {
                             Cfg.write-str(root.key + ".click", root.ic.clicks[i]);

@@ -257,7 +257,7 @@ impl Lay {
 /// the header are blocks (a slider, a picker, HDR) that flow into two columns when stacked they'd
 /// make the panel too tall (cols.rs `flow`); the header then spans both.
 fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay {
-    let tr = |en: &'static str, sp: &'static str| if es { sp } else { en };
+    let tr = |en: &'static str, sp: &'static str| if es { sp } else { crate::lang::en(en) };
     let mut l = Lay::default();
     let mut y = 0.0;
     let name = |i: usize, m: &Monitor| match (m.name.is_empty(), m.internal) {

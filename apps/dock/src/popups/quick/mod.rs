@@ -594,7 +594,7 @@ impl Session {
         let o = schema.read(&raw);
         let def = widget_type(&w.kind);
         q.set_kind(w.kind.as_str().into());
-        q.set_name(def.map_or(w.kind.as_str(), |t| if es { t.es } else { t.en }).into());
+        q.set_name(def.map_or(w.kind.as_str(), |t| if es { t.es } else { crate::lang::en(t.en) }).into());
         q.set_glyph(def.map_or("", |t| t.icon).into());
         q.set_place(PLACES.iter().position(|&p| p == w.place).unwrap_or(2) as i32);
         let (labels, cards, card) = cards(s, w, es);
@@ -623,7 +623,7 @@ impl Session {
 /// "Group with": a bubble of its own; the bubble it shares, if
 /// any; each other bubble, by the widgets in it. Their labels, what they do, the picked one.
 fn cards(s: &Settings, w: &WidgetInstance, es: bool) -> (Vec<SharedString>, Vec<Card>, i32) {
-    let name = |x: &WidgetInstance| widget_type(&x.kind).map_or(x.kind.clone(), |t| (if es { t.es } else { t.en }).to_owned());
+    let name = |x: &WidgetInstance| widget_type(&x.kind).map_or(x.kind.clone(), |t| (if es { t.es } else { crate::lang::en(t.en) }).to_owned());
     let card_of = |x: &WidgetInstance| -> Vec<&WidgetInstance> {
         if x.place == Place::Bubble {
             s.widgets.iter().filter(|y| y.place == Place::Bubble && card_key(y) == card_key(x)).collect()
@@ -642,7 +642,7 @@ fn cards(s: &Settings, w: &WidgetInstance, es: bool) -> (Vec<SharedString>, Vec<
             None => others.push((k, x)),
         }
     }
-    let mut labels: Vec<SharedString> = vec![(if es { "Ninguno (solo)" } else { "Nothing (alone)" }).into()];
+    let mut labels: Vec<SharedString> = vec![(if es { "Ninguno (solo)" } else { crate::lang::en("Nothing (alone)") }).into()];
     let mut acts = vec![Card::Alone];
     if !mates.is_empty() {
         labels.push(names(mates.clone()).into());

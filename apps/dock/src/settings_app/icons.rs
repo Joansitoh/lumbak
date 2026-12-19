@@ -363,7 +363,7 @@ impl IconsPage {
         let Some(app) = self.editing() else { return };
         let (inbox, owner, es) = (self.image.clone(), platform::framed_hwnd(), self.es());
         std::thread::spawn(move || {
-            let filter = Filter { name: if es { "Imágenes" } else { "Images" }, spec: picture::FILTER };
+            let filter = Filter { name: if es { "Imágenes" } else { crate::lang::en("Images") }, spec: picture::FILTER };
             let Some(path) = dialogs::open_file(owner, "", &filter) else { return };
             inbox.put((app, picture::icon_url(std::path::Path::new(&path))));
         });
@@ -483,9 +483,9 @@ impl IconsPage {
         let es = self.es();
         let name = self.name(app);
         let note = if all {
-            if es { "Lo toman todas las apps a las que no des un aspecto propio." } else { "Every app you don't give a look of its own takes it." }
+            if es { "Lo toman todas las apps a las que no des un aspecto propio." } else { crate::lang::en("Every app you don't give a look of its own takes it.") }
         } else if catalog::follows_global(looks, app) {
-            if es { "Tiene el aspecto global: cámbialo aquí para darle uno propio." } else { "It has the global look: change it here to give it its own." }
+            if es { "Tiene el aspecto global: cámbialo aquí para darle uno propio." } else { crate::lang::en("It has the global look: change it here to give it its own.") }
         } else {
             ""
         };

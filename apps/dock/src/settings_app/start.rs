@@ -91,7 +91,7 @@ impl StartPage {
     fn pick_image(&self) {
         let (inbox, owner, es) = (self.image.clone(), platform::framed_hwnd(), self.es());
         std::thread::spawn(move || {
-            let filter = Filter { name: if es { "Imágenes" } else { "Images" }, spec: picture::FILTER };
+            let filter = Filter { name: if es { "Imágenes" } else { crate::lang::en("Images") }, spec: picture::FILTER };
             let Some(path) = dialogs::open_file(owner, "", &filter) else { return };
             inbox.put(picture::icon_url(std::path::Path::new(&path)));
         });

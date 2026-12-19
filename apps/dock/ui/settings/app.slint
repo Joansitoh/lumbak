@@ -146,7 +146,7 @@ component NavLines inherits Rectangle {
             if l.page < 0: NavButton {
                 y: 0;
                 icon: Nav.groups[l.group].icon;
-                text: Kit.es ? Nav.groups[l.group].es : Nav.groups[l.group].en;
+                text: Kit.t(Nav.groups[l.group].en, Nav.groups[l.group].es);
                 head: true;
                 open: Nav.open[l.group];
                 on: !Nav.open[l.group] && Nav.current.group == l.group;
@@ -157,7 +157,7 @@ component NavLines inherits Rectangle {
             if l.page >= 0: NavButton {
                 y: 0;
                 icon: Nav.pages[l.page].icon;
-                text: Kit.es ? Nav.pages[l.page].es : Nav.pages[l.page].en;
+                text: Kit.t(Nav.pages[l.page].en, Nav.pages[l.page].es);
                 kid: l.group >= 0;
                 on: l.page == Nav.page;
                 clicked => {
@@ -415,7 +415,7 @@ export component SettingsUi inherits Window {
                 }
                 if !Search.active: VerticalLayout {
                     Text {
-                        text: Kit.es ? Nav.current.es : Nav.current.en;
+                        text: Kit.t(Nav.current.en, Nav.current.es);
                         font-family: "Segoe UI Variable Display";
                         font-size: 24px;
                         font-weight: 600;
@@ -426,7 +426,7 @@ export component SettingsUi inherits Window {
                         padding-top: 4px;
                         padding-bottom: 18px;
                         Text {
-                            text: Kit.es ? Nav.current.sub-es : Nav.current.sub-en;
+                            text: Kit.t(Nav.current.sub-en, Nav.current.sub-es);
                             font-size: Kit.body;
                             color: Kit.text2;
                             wrap: word-wrap;

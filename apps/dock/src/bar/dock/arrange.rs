@@ -276,11 +276,11 @@ impl Dock {
         self.ui.set_whot(-1);
         self.ui.set_sd_hot(false);
         let pill_w = |s: &SharedString| (crate::widgets::text_w(s, 13.0, 600) + 46.0).ceil();
-        let label: SharedString = if es { "Listo" } else { "Done" }.into();
-        let mut prev_label: SharedString = if es { "Mantén para previsualizar" } else { "Hold to preview" }.into();
+        let label: SharedString = if es { "Listo" } else { crate::lang::en("Done") }.into();
+        let mut prev_label: SharedString = if es { "Mantén para previsualizar" } else { crate::lang::en("Hold to preview") }.into();
         // Beside a vertical bar the pills have the room its window keeps beside it (`LABEL_ROOM_V`).
         if self.vert && pill_w(&prev_label) > self.win_h - self.bar_h - self.gap - DONE_GAP - 4.0 {
-            prev_label = if es { "Vista previa" } else { "Preview" }.into();
+            prev_label = if es { "Vista previa" } else { crate::lang::en("Preview") }.into();
         }
         let (done_w, prev_w) = (pill_w(&label), pill_w(&prev_label));
         let c = self.ui.get_accent();

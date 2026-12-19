@@ -7,7 +7,7 @@
 //! click cancels it, as does Esc (the picker closes: `KitPop.close`). Nothing runs while it's off.
 use crate::ui::{Kit, KitOrderRow, KitPop};
 use lumbak_core::settings::Settings;
-use slint::{Color, ComponentHandle, Global};
+use slint::{Color, ComponentHandle, Global, Model, ModelRc, SharedString, VecModel};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
@@ -64,6 +64,12 @@ where
     k.set_accent(accent);
     k.set_on_accent(on_accent(accent));
     k.set_es(crate::lang::is_es(&s.lang));
+    k.set_lang(crate::lang::other().into());
+    k.on_tr(|_, s| crate::lang::lookup(&s).map_or(s, Into::into));
+    k.on_tr_list(|_, l| {
+        let v: Vec<SharedString> = l.iter().map(|s| crate::lang::lookup(&s).map_or(s, Into::into)).collect();
+        ModelRc::new(VecModel::from(v))
+    });
     k.set_still(!crate::bar::arrange::animations());
     let p = ui.global::<KitPop>();
     p.on_parse_hex(|t| parse_hex(&t).unwrap_or(Color::from_argb_u8(0, 0, 0, 0)));

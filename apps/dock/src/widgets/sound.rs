@@ -64,8 +64,8 @@ fn sample(es: bool) -> Sound {
         muted: false,
         mic_muted: Some(false),
         mic_apps: Vec::new(),
-        devices: vec![dev("speakers", if es { "Altavoces" } else { "Speakers" }, true), dev("headphones", if es { "Auriculares" } else { "Headphones" }, false)],
-        apps: vec![app("browser", if es { "Navegador" } else { "Browser" }, 0.8), app("music", if es { "Música" } else { "Music" }, 0.45), app("", "", 1.0)],
+        devices: vec![dev("speakers", if es { "Altavoces" } else { crate::lang::en("Speakers") }, true), dev("headphones", if es { "Auriculares" } else { crate::lang::en("Headphones") }, false)],
+        apps: vec![app("browser", if es { "Navegador" } else { crate::lang::en("Browser") }, 0.8), app("music", if es { "Música" } else { crate::lang::en("Music") }, 0.45), app("", "", 1.0)],
     }
 }
 
@@ -463,7 +463,7 @@ impl Widget for SoundW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
-        self.system = if self.es { "Sonidos del sistema" } else { "System sounds" };
+        self.system = if self.es { "Sonidos del sistema" } else { crate::lang::en("System sounds") };
         if self.demo {
             let n = sample(self.es);
             // As the tray's (`sound_changed`, `label_of`): the waves and the volume beside it.
@@ -587,10 +587,10 @@ impl Widget for SoundW {
         let mut st: Vec<&str> = vec![cur.map_or("", |i| &s.devices[i].name)];
         st.extend(s.devices.iter().map(|d| d.name.as_str()));
         st.extend(names);
-        st.push(if es { "Micrófono" } else { "Microphone" });
-        st.push(if es { "Mezclador de volumen" } else { "Volume mixer" });
-        st.push(if es { "Dispositivo de salida" } else { "Output device" });
-        st.push(if es { "Más opciones de configuración del volumen" } else { "More volume settings" });
+        st.push(if es { "Micrófono" } else { crate::lang::en("Microphone") });
+        st.push(if es { "Mezclador de volumen" } else { crate::lang::en("Volume mixer") });
+        st.push(if es { "Dispositivo de salida" } else { crate::lang::en("Output device") });
+        st.push(if es { "Más opciones de configuración del volumen" } else { crate::lang::en("More volume settings") });
         let b = |v: bool| v as u8 as f32;
         let mut n = vec![
             s.volume,

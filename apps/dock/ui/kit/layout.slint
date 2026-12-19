@@ -371,7 +371,7 @@ export component KitIn inherits Rectangle {
 // A "More options" line at the bottom of a group that unfolds its rows
 // (put them inside); the chevron turns over.
 export component KitMore inherits Rectangle {
-    in property <string> label: Kit.es ? "Más opciones" : "More options";
+    in property <string> label: Kit.t("More options", "Más opciones");
     in-out property <bool> open;
     // A search result folded in it: it opens to show it.
     property <bool> asked: KitFind.more != "" && KitFind.more == root.label;

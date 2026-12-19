@@ -2,7 +2,7 @@
 // welcome; your setups (backup.slint); the app itself (restart, reinstall, reset, quit). Rust:
 // settings_app/general.rs.
 import { Kit, KitGroup, KitRow, KitSegmented, KitSwitch, KitButton, KitVariant } from "../kit/kit.slint";
-import { Cfg } from "cfg.slint";
+import { Cfg, CfgSelect } from "cfg.slint";
 import { Updates } from "updates.slint";
 import { BackupGroup } from "backup.slint";
 
@@ -25,19 +25,17 @@ export global General {
 
 export component GeneralPage inherits VerticalLayout {
     spacing: 22px;
-    property <[string]> langs: ["auto", "en", "es"];
     property <[string]> channels: ["stable", "all"];
 
     KitGroup {
         KitRow {
             label: Kit.t("Language", "Idioma");
             hint: Kit.t("Automatic uses the Windows one", "Automático usa el de Windows");
-            KitSegmented {
-                options: [Kit.t("Automatic", "Automático"), "English", "Español"];
-                current: Cfg.pick("lang", root.langs);
-                picked(i) => {
-                    Cfg.write-str("lang", root.langs[i]);
-                }
+            // Each language by its own name, as Windows lists them (src/lang.rs LANGS).
+            CfgSelect {
+                key: "lang";
+                values: ["auto", "en", "es", "de", "fr", "it", "pt", "nl", "pl", "tr", "ru", "uk", "ja", "zh", "ko"];
+                options: [Kit.t("Automatic", "Automático"), "English", "Español", "Deutsch", "Français", "Italiano", "Português (Brasil)", "Nederlands", "Polski", "Türkçe", "Русский", "Українська", "日本語", "中文(简体)", "한국어"];
             }
         }
         KitRow {

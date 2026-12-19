@@ -556,7 +556,7 @@ impl Apps {
                 let band = Band::of(ws.iter().filter_map(|w| bands.get(&w.hwnd)));
                 let app = intern(&mut self.meta, &mut self.next_id, a);
                 let id = self.meta[&app].id;
-                let name: Rc<str> = if f.name.trim().is_empty() { (if es { "Carpeta" } else { "Folder" }).into() } else { f.name.as_str().into() };
+                let name: Rc<str> = if f.name.trim().is_empty() { (if es { "Carpeta" } else { crate::lang::en("Folder") }).into() } else { f.name.as_str().into() };
                 tiles.push(AppTile {
                     id,
                     app,
@@ -878,7 +878,7 @@ impl Apps {
             }
             None => {
                 let id = new_folder_id();
-                let name = if self.es { "Nueva carpeta" } else { "New folder" };
+                let name = if self.es { "Nueva carpeta" } else { crate::lang::en("New folder") };
                 self.folders.push(Folder { id: id.clone(), name: name.into(), apps: vec![other.clone(), app.clone()], ..Default::default() });
                 let fkey = format!("{}{id}", folder::KEY);
                 for l in std::iter::once(&mut self.state.layout).chain(self.state.layouts.values_mut()) {
@@ -939,7 +939,7 @@ impl Apps {
                     None => {
                         // A new folder with only this app, where the app was.
                         let id = new_folder_id();
-                        let name = if self.es { "Nueva carpeta" } else { "New folder" };
+                        let name = if self.es { "Nueva carpeta" } else { crate::lang::en("New folder") };
                         self.folders.push(Folder { id: id.clone(), name: name.into(), apps: vec![app.clone()], ..Default::default() });
                         let fkey = format!("{}{id}", folder::KEY);
                         for l in std::iter::once(&mut self.state.layout).chain(self.state.layouts.values_mut()) {
@@ -971,7 +971,7 @@ impl Apps {
 
     /// The folders, for menus: (id, name).
     pub fn folder_list(&self) -> Vec<(String, String)> {
-        let unnamed = if self.es { "Carpeta" } else { "Folder" };
+        let unnamed = if self.es { "Carpeta" } else { crate::lang::en("Folder") };
         self.folders.iter().map(|f| (f.id.clone(), if f.name.trim().is_empty() { unnamed.to_string() } else { f.name.clone() })).collect()
     }
 

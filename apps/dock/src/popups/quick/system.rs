@@ -36,7 +36,7 @@ const CARDS: [&str; 9] = ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery
 const OK: &str = "#4cd277";
 
 fn tr(es: bool, en: &'static str, sp: &'static str) -> &'static str {
-    if es { sp } else { en }
+    if es { sp } else { crate::lang::en(en) }
 }
 
 /// A metric's name.

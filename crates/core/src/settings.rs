@@ -426,7 +426,7 @@ pub struct Settings {
     pub charms_items: Vec<String>,
     /// How opaque menus and panels are (0.8–1: there's no blur behind them).
     pub panel_opacity: f32,
-    /// "auto" (follows Windows) | "en" | "es".
+    /// "auto" (follows Windows) | "en" | "es" | a language of the dock's lang.rs (LANGS).
     pub lang: String,
     /// Updates offered in Settings: "all" (nightlies too) | "stable" (official releases only).
     pub updates: String,

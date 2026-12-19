@@ -40,7 +40,7 @@ const ICON_SIZE: i32 = 30;
 const TEXT_SIZE: i32 = 13;
 
 fn tr(es: bool, en: &'static str, sp: &'static str) -> &'static str {
-    if es { sp } else { en }
+    if es { sp } else { crate::lang::en(en) }
 }
 
 /// A core error code (`ics_http:404`…) in words.

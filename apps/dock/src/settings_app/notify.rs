@@ -53,7 +53,7 @@ fn name(path: &str) -> String {
 /// The list for `current` (the setting) and `mine` (the uploads): its values and items. An upload
 /// kept elsewhere (a moved profile...) that's set still shows.
 fn list(current: &str, mine: &[String], es: bool) -> (Vec<String>, Vec<KitItem>) {
-    let t = |en: &str, sp: &str| SharedString::from(if es { sp } else { en });
+    let t = |en: &str, sp: &str| SharedString::from(if es { sp } else { crate::lang::en(en) });
     let item = |label: SharedString, group: SharedString| KitItem { label, group, ..Default::default() };
     let mut values = vec![String::new()];
     let mut items = vec![item(t("Windows default", "Predeterminado de Windows"), SharedString::new())];
@@ -115,7 +115,7 @@ impl NotifyPage {
             let (inbox, owner) = (self.uploaded.clone(), platform::framed_hwnd());
             let es = self.ui.upgrade().is_some_and(|ui| ui.global::<Kit>().get_es());
             std::thread::spawn(move || {
-                let filter = Filter { name: if es { "Sonido WAV" } else { "WAV sound" }, spec: "*.wav" };
+                let filter = Filter { name: if es { "Sonido WAV" } else { crate::lang::en("WAV sound") }, spec: "*.wav" };
                 let Some(path) = dialogs::open_file(owner, "", &filter) else { return };
                 let kept = std::fs::read(&path).ok().and_then(|data| sounds::add(&path, &data).ok());
                 inbox.put(kept);

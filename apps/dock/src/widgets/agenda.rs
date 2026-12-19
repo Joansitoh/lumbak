@@ -65,7 +65,7 @@ pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
 
 /// The preview's meetings around `now` (12:45).
 fn sample(es: bool, now: i64) -> Agenda {
-    let t = |a: &'static str, b: &'static str| if es { a } else { b };
+    let t = |a: &'static str, b: &'static str| if es { a } else { crate::lang::en(b) };
     let m = |title: &str, from: i64, mins: i64, location: &str, join: &str| Meeting {
         title: title.into(),
         start: now + from * 60,
@@ -224,7 +224,7 @@ enum State {
 
 impl AgendaW {
     fn tr<'a>(&self, es: &'a str, en: &'a str) -> &'a str {
-        if self.es { es } else { en }
+        if self.es { es } else { crate::lang::en(en) }
     }
 
     /// Read the calendars on a worker (unless a reading is already out).

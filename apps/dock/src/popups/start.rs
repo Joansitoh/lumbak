@@ -1963,7 +1963,7 @@ impl Start {
                 }
             }
             Kind::Tiles | Kind::Grid => {
-                o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded, &self.recent, if o.es { "Agregadas recientemente" } else { "Recently added" }) } else { Vec::new() };
+                o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded, &self.recent, if o.es { "Agregadas recientemente" } else { crate::lang::en("Recently added") }) } else { Vec::new() };
                 // A folder opening keeps the selection on it (`filter` sends it to the top first).
                 o.sel = o.sel.min(o.lines.len().saturating_sub(1));
                 o.skip_heads(true);
@@ -1988,14 +1988,14 @@ impl Start {
         if matches!(o.g.kind, Kind::Tiles | Kind::Grid) {
             // The grid's sit in a row (start.slint places them by index); the rail's at their y.
             let y = |k: usize| if o.g.kind == Kind::Tiles { rail_y(k + 1) } else { G_PLACES_Y };
-            let rail = launchers(o.g.kind).iter().enumerate().map(|(k, p)| StartPlace { y: y(k), label: if o.es { p.1 } else { p.0 }.into(), icon: p.2.into() });
+            let rail = launchers(o.g.kind).iter().enumerate().map(|(k, p)| StartPlace { y: y(k), label: if o.es { p.1 } else { crate::lang::en(p.0) }.into(), icon: p.2.into() });
             o.ui.set_places(ModelRc::new(VecModel::from(rail.collect::<Vec<_>>())));
             return;
         }
         if o.g.kind != Kind::Classic {
             return;
         }
-        let places: Vec<StartPlace> = PLACES.iter().enumerate().map(|(j, p)| StartPlace { y: place_y(j), label: if j == 0 { name.as_str() } else if o.es { p.1 } else { p.0 }.into(), icon: "".into() }).collect();
+        let places: Vec<StartPlace> = PLACES.iter().enumerate().map(|(j, p)| StartPlace { y: place_y(j), label: if j == 0 { name.as_str() } else if o.es { p.1 } else { crate::lang::en(p.0) }.into(), icon: "".into() }).collect();
         o.ui.set_places(ModelRc::new(VecModel::from(places)));
     }
 

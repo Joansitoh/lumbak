@@ -144,7 +144,7 @@ fn count_text(n: usize, es: bool) -> String {
 }
 
 fn new_name(es: bool) -> &'static str {
-    if es { "Nueva carpeta" } else { "New folder" }
+    if es { "Nueva carpeta" } else { crate::lang::en("New folder") }
 }
 
 /// A demo app: a rounded square (as the dock's tiles, 28 %) in a 135° gradient, `n` px.
@@ -399,7 +399,7 @@ impl FoldersPage {
         let Some(id) = self.editing() else { return };
         let (inbox, owner, es) = (self.icon_in.clone(), platform::framed_hwnd(), self.es());
         std::thread::spawn(move || {
-            let filter = Filter { name: if es { "Imágenes" } else { "Images" }, spec: picture::FILTER };
+            let filter = Filter { name: if es { "Imágenes" } else { crate::lang::en("Images") }, spec: picture::FILTER };
             let Some(path) = dialogs::open_file(owner, "", &filter) else { return };
             inbox.put((id, picture::icon_url(std::path::Path::new(&path))));
         });

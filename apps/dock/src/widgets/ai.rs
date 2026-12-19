@@ -797,7 +797,7 @@ fn label_of(m: &Meter, es: bool) -> String {
         "cursor_api" => ("API", "API"),
         _ => return m.label.clone(),
     };
-    (if es { sp } else { en }).into()
+    (if es { sp } else { crate::lang::en(en) }).into()
 }
 
 fn pct_text(v: f64) -> String {
@@ -830,7 +830,7 @@ fn compact(v: f64, es: bool) -> String {
         a if a >= 1e3 => (1e3, "K", " mil"),
         _ => (1.0, "", ""),
     };
-    format!("{}{}", dec(v / d, es), if es { sp } else { en })
+    format!("{}{}", dec(v / d, es), if es { sp } else { crate::lang::en(en) })
 }
 
 /// USD like Intl: $1,234.56 / 1234,56 US$ (es groups from 5 digits).

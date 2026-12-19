@@ -10,8 +10,12 @@ export global Kit {
     // dark one (popups/quick/kit.rs `on_accent`).
     in property <color> accent: #4f9dff;
     in property <color> on-accent: #ffffff;
-    // Spanish texts (settings `lang`), else English.
+    // Spanish texts (settings `lang`), else English, or the language `lang` when there's one
+    // besides English and Spanish: `tr` gives an English text in it (src/lang.rs).
     in property <bool> es: true;
+    in property <string> lang;
+    pure callback tr(string, string) -> string;
+    pure callback tr-list(string, [string]) -> [string];
     // Windows' "Animation effects" off (SPI_GETCLIENTAREAANIMATION): nothing animates.
     in property <bool> still: false;
 
@@ -38,7 +42,11 @@ export global Kit {
 
     // The text in the current language: English, Spanish.
     public pure function t(en: string, sp: string) -> string {
-        es ? sp : en
+        es ? sp : lang == "" ? en : tr(lang, en)
+    }
+    // The same for a list: English items, Spanish items.
+    public pure function tl(en: [string], sp: [string]) -> [string] {
+        es ? sp : lang == "" ? en : tr-list(lang, en)
     }
 
     // A duration, or none while animations are off.

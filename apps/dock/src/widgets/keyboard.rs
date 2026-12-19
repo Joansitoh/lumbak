@@ -96,7 +96,7 @@ pub fn tip(l: &Layout, next_on_click: bool, es: bool) -> String {
     }
     if next_on_click {
         t.push('\n');
-        t.push_str(if es { "Clic para cambiar de distribución" } else { "Click to switch layout" });
+        t.push_str(if es { "Clic para cambiar de distribución" } else { crate::lang::en("Click to switch layout") });
     }
     t
 }
@@ -177,7 +177,7 @@ impl Widget for KbdW {
         let rows_h = all.len() as f32 * (row_h + ROW_GAP) - ROW_GAP;
         let link_y = if self.o.link { rows_h + GAP } else { -1.0 };
         let h = if self.o.link { link_y + super::FOOT_H } else { rows_h };
-        let link = if self.es { "Más opciones de teclado" } else { "More keyboard settings" };
+        let link = if self.es { "Más opciones de teclado" } else { crate::lang::en("More keyboard settings") };
         let at = all.iter().position(|l| l.id == cur).map_or(-1.0, |i| i as f32);
         let mut s: Vec<String> = vec![link.into()];
         for l in &all {

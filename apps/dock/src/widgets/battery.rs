@@ -289,12 +289,12 @@ fn colour(b: &Battery, o: &Opts) -> u8 {
 /// The line under the percentage.
 fn status(b: &Battery, es: bool) -> String {
     match (b.charging, b.plugged, b.to_full, b.left) {
-        (true, _, Some(s), _) => format!("{} · {}", if es { "Cargando" } else { "Charging" }, if es { format!("llena en {}", dur(s)) } else { format!("full in {}", dur(s)) }),
-        (true, ..) => (if es { "Cargando" } else { "Charging" }).into(),
-        (false, true, ..) if b.pct >= 99 => (if es { "Cargada" } else { "Fully charged" }).into(),
-        (false, true, ..) => (if es { "Enchufada, sin cargar" } else { "Plugged in, not charging" }).into(),
+        (true, _, Some(s), _) => format!("{} · {}", if es { "Cargando" } else { crate::lang::en("Charging") }, if es { format!("llena en {}", dur(s)) } else { format!("full in {}", dur(s)) }),
+        (true, ..) => (if es { "Cargando" } else { crate::lang::en("Charging") }).into(),
+        (false, true, ..) if b.pct >= 99 => (if es { "Cargada" } else { crate::lang::en("Fully charged") }).into(),
+        (false, true, ..) => (if es { "Enchufada, sin cargar" } else { crate::lang::en("Plugged in, not charging") }).into(),
         (false, false, _, Some(s)) => if es { format!("Quedan {}", dur(s)) } else { format!("{} left", dur(s)) },
-        _ => (if es { "Con batería" } else { "On battery" }).into(),
+        _ => (if es { "Con batería" } else { crate::lang::en("On battery") }).into(),
     }
 }
 
@@ -392,14 +392,14 @@ impl BatteryW {
         let mut v = Vec::new();
         if h.time {
             match (b.charging, b.to_full, b.plugged, b.left) {
-                (true, Some(s), ..) => v.push(((if es { "Hasta cargar" } else { "Until full" }).into(), dur(s))),
-                (false, _, false, Some(s)) => v.push(((if es { "Tiempo restante" } else { "Time left" }).into(), dur(s))),
-                (false, _, false, None) => v.push(((if es { "Tiempo restante" } else { "Time left" }).into(), (if es { "Calculando…" } else { "Estimating…" }).into())),
+                (true, Some(s), ..) => v.push(((if es { "Hasta cargar" } else { crate::lang::en("Until full") }).into(), dur(s))),
+                (false, _, false, Some(s)) => v.push(((if es { "Tiempo restante" } else { crate::lang::en("Time left") }).into(), dur(s))),
+                (false, _, false, None) => v.push(((if es { "Tiempo restante" } else { crate::lang::en("Time left") }).into(), (if es { "Calculando…" } else { crate::lang::en("Estimating…") }).into())),
                 _ => {}
             }
         }
         if h.power && b.rate != 0 {
-            let label = if b.rate > 0 { if es { "Cargando a" } else { "Charging at" } } else if es { "Consumo" } else { "Drawing" };
+            let label = if b.rate > 0 { if es { "Cargando a" } else { crate::lang::en("Charging at") } } else if es { "Consumo" } else { crate::lang::en("Drawing") };
             v.push((label.into(), watts(b.rate, es)));
         }
         if h.saver {
@@ -409,10 +409,10 @@ impl BatteryW {
                 (false, true) => "Desactivado",
                 (false, false) => "Off",
             };
-            v.push(((if es { "Ahorro de energía" } else { "Energy saver" }).into(), on.into()));
+            v.push(((if es { "Ahorro de energía" } else { crate::lang::en("Energy saver") }).into(), on.into()));
         }
         if h.uptime {
-            v.push(((if es { "Tiempo encendido" } else { "Up for" }).into(), uptime(b.uptime)));
+            v.push(((if es { "Tiempo encendido" } else { crate::lang::en("Up for") }).into(), uptime(b.uptime)));
         }
         v
     }
@@ -426,7 +426,7 @@ impl Widget for BatteryW {
             // Its programs, named in the settings' language.
             let es = self.es;
             let app = |name: &str, cpu| App { name: name.into(), path: None, cpu };
-            self.apps = Some(vec![app(if es { "Navegador" } else { "Browser" }, 12.4), app(if es { "Música" } else { "Music" }, 3.1), app(if es { "Correo" } else { "Mail" }, 0.6)]);
+            self.apps = Some(vec![app(if es { "Navegador" } else { crate::lang::en("Browser") }, 12.4), app(if es { "Música" } else { crate::lang::en("Music") }, 3.1), app(if es { "Correo" } else { crate::lang::en("Mail") }, 0.6)]);
             // As the tray's (`made`, `label_of`): the icon in its colours, its text on it or beside it.
             let b = &self.b;
             let now = sysicons::BatteryNow { pct: b.pct, plugged: b.plugged, charging: b.charging, saver: b.saver, left: b.left };
@@ -549,13 +549,13 @@ impl Widget for BatteryW {
         let mut s: Vec<String> = vec![
             pct,
             st,
-            (if es { "Modo de energía" } else { "Power mode" }).into(),
+            (if es { "Modo de energía" } else { crate::lang::en("Power mode") }).into(),
             names[0].into(),
             names[1].into(),
             names[2].into(),
-            (if es { "Programas que más CPU usan" } else { "Programs using the most CPU" }).into(),
-            (if es { "Nada destacable ahora mismo" } else { "Nothing much right now" }).into(),
-            (if es { "Configuración de batería" } else { "Battery settings" }).into(),
+            (if es { "Programas que más CPU usan" } else { crate::lang::en("Programs using the most CPU") }).into(),
+            (if es { "Nada destacable ahora mismo" } else { crate::lang::en("Nothing much right now") }).into(),
+            (if es { "Configuración de batería" } else { crate::lang::en("Battery settings") }).into(),
         ];
         for (l, v) in &rows {
             s.push(l.clone());

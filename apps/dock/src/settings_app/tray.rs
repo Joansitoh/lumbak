@@ -137,7 +137,7 @@ impl TrayPage {
             return None;
         }
         let es = ui.global::<Kit>().get_es();
-        Some(if es { ic.es } else { ic.en }.to_string())
+        Some(if es { &*ic.es } else { crate::lang::en(&ic.en) }.to_string())
     }
 
     /// The threads' answers: the layouts read (none: they couldn't be). The open editor's preview.

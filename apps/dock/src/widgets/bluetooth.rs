@@ -202,7 +202,7 @@ impl BtW {
                 let right = match (d.connected, d.battery.filter(|_| h.battery)) {
                     (true, Some(b)) => format!("{b}%"),
                     (true, None) => String::new(),
-                    (false, _) => (if es { "Emparejado" } else { "Paired" }).into(),
+                    (false, _) => (if es { "Emparejado" } else { crate::lang::en("Paired") }).into(),
                 };
                 (d.name.clone(), right, kind_n(d.kind), if d.connected { 1.0 } else { 0.0 })
             })
@@ -228,9 +228,9 @@ impl Widget for BtW {
             let es = self.es;
             let dev = |name: &str, kind, connected, battery| BtDevice { name: name.into(), connected, kind, battery, charging: false, approx: false };
             self.devices = vec![
-                dev(if es { "Ratón inalámbrico" } else { "Wireless mouse" }, BtKind::Mouse, true, Some(80)),
-                dev(if es { "Auriculares" } else { "Headphones" }, BtKind::Audio, true, Some(55)),
-                dev(if es { "Teclado" } else { "Keyboard" }, BtKind::Keyboard, false, None),
+                dev(if es { "Ratón inalámbrico" } else { crate::lang::en("Wireless mouse") }, BtKind::Mouse, true, Some(80)),
+                dev(if es { "Auriculares" } else { crate::lang::en("Headphones") }, BtKind::Audio, true, Some(55)),
+                dev(if es { "Teclado" } else { crate::lang::en("Keyboard") }, BtKind::Keyboard, false, None),
             ];
             // As the tray's (`made`): on, with devices connected.
             self.card = crate::tray::sample_card(s, "bluetooth", sysicons::bluetooth_icon(sysicons::Bt::Connected), (String::new(), false, (0.0, 0.0)));
@@ -307,7 +307,7 @@ impl Widget for BtW {
         let on = self.radio.unwrap_or(false);
         let connected = self.devices.iter().filter(|d| d.connected).count() as u32;
         let sub = if self.got { first_up(&status(on, connected, es)) } else { "…".into() };
-        let mut s: Vec<String> = vec!["Bluetooth".into(), sub, (if es { "Configuración de Bluetooth y dispositivos" } else { "Bluetooth & devices settings" }).into()];
+        let mut s: Vec<String> = vec!["Bluetooth".into(), sub, (if es { "Configuración de Bluetooth y dispositivos" } else { crate::lang::en("Bluetooth & devices settings") }).into()];
         let glyph = match (on, connected) {
             (false, _) => 0.0,
             (true, 0) => 1.0,
