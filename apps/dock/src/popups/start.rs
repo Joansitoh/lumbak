@@ -1709,7 +1709,10 @@ impl Start {
                     refilter = true;
                 } else if in_apps && n > 0 && (is(VK_DOWN) || is(VK_UP) || sideways) {
                     let by = if sideways { g.rows } else { 1 };
-                    o.sel = if is(VK_DOWN) || is(VK_RIGHT) { (o.sel + by).min(n - 1) } else { o.sel.saturating_sub(by) };
+                    // Nothing marked yet: the first arrow marks the app, the next ones move.
+                    if o.marked() {
+                        o.sel = if is(VK_DOWN) || is(VK_RIGHT) { (o.sel + by).min(n - 1) } else { o.sel.saturating_sub(by) };
+                    }
                     o.picked = true;
                     o.reveal_app();
                     moved = true;
@@ -1768,8 +1771,12 @@ impl Start {
                     };
                 } else if (is(VK_DOWN) || is(VK_UP) || side) && o.total() > 0 {
                     let by = if side { 1 } else { g.cols };
-                    // Classic's search header isn't a stop.
-                    o.sel = if is(VK_DOWN) || is(VK_RIGHT) { (o.sel + by).min(o.total() - 1) } else { o.sel.saturating_sub(by).max(o.head()) };
+                    // Nothing marked yet (Windows 10's and the grid's own list): the first arrow
+                    // marks the cell Enter opens, the next ones move. Classic's search header
+                    // isn't a stop.
+                    if o.marked() {
+                        o.sel = if is(VK_DOWN) || is(VK_RIGHT) { (o.sel + by).min(o.total() - 1) } else { o.sel.saturating_sub(by).max(o.head()) };
+                    }
                     o.skip_heads(is(VK_DOWN) || is(VK_RIGHT));
                     o.picked = true;
                     let r = o.sel / g.cols;
@@ -2412,6 +2419,14 @@ impl Open {
         self.retile();
     }
 
+    /// The list marks the cell Enter opens: classic's and the full one's always; the others'
+    /// while searching (the first result, as Windows' Start marks its best match: unmarked, the
+    /// first arrow down went to the second), their own lists once the pointer or the keys
+    /// picked a cell.
+    fn marked(&self) -> bool {
+        self.picked || !matches!(self.g.kind, Kind::Tiles | Kind::Grid | Kind::Win8) || !self.q.is_empty()
+    }
+
     /// Nothing typed (all but the full one): the list is `lines`, not search results.
     fn listing(&self) -> bool {
         !matches!(self.g.kind, Kind::Full | Kind::Win8) && self.q.is_empty()
@@ -2543,7 +2558,7 @@ impl Open {
         let n = |v: Option<usize>| v.map_or(-1, |v| v as i32);
         // Classic: the right column (pointer or keyboard) takes the selection off the list.
         let col = matches!(self.hot, Some(Hot::Place(_) | Hot::Power(_) | Hot::Arrow | Hot::More)) && self.g.kind == Kind::Classic;
-        let lit = self.sel.checked_sub(self.first).filter(|&r| r < self.g.cols * (self.g.rows + 1) && self.sel < self.total() && !col && (!matches!(self.g.kind, Kind::Tiles | Kind::Grid) || self.picked));
+        let lit = self.sel.checked_sub(self.first).filter(|&r| r < self.g.cols * (self.g.rows + 1) && self.sel < self.total() && !col && self.marked());
         self.ui.set_tile_lit(n(match self.hot {
             Some(Hot::Tile(i)) => Some(i),
             _ => None,
@@ -2583,7 +2598,7 @@ impl Open {
         self.ui.set_power_lit(n(pw));
         self.ui.set_power_label(pw.map_or("", |k| if self.es { POWER[k].1 } else { POWER[k].0 }).into());
         // Windows 8.1: the arrow and the sort button light up; the picked app (Apps view) is lit
-        // once the pointer or the keys reached it.
+        // once the pointer or the keys reached it, and the first one found while searching.
         if self.g.kind == Kind::Win8 {
             self.ui.set_arrow_lit(self.hot == Some(Hot::Apps));
             self.ui.set_more_lit(self.hot == Some(Hot::Sort));
@@ -2594,7 +2609,7 @@ impl Open {
                 _ if self.sub => 1,
                 _ => 0,
             });
-            let lit = (self.view == View::Apps && self.picked && self.sel < self.total()).then(|| self.sel.checked_sub(self.first)).flatten();
+            let lit = (self.view == View::Apps && self.marked() && self.sel < self.total()).then(|| self.sel.checked_sub(self.first)).flatten();
             self.ui.set_lit(n(lit));
         }
     }
