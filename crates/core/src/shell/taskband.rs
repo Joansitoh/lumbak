@@ -68,6 +68,8 @@ pub struct Button {
     /// An overlay is set (`overlay` is None when its icon couldn't be read: draw a dot).
     pub badge: bool,
     pub overlay: Option<Rgba>,
+    /// The number on a badge read from Explorer's taskbar (stuck.rs; "" for a dot).
+    pub label: String,
     /// Asked for attention (FlashWindowEx) and not activated since.
     pub flash: bool,
 }
@@ -82,9 +84,24 @@ static BUTTONS: Mutex<BTreeMap<isize, Button>> = Mutex::new(BTreeMap::new());
 static BAND: AtomicIsize = AtomicIsize::new(0);
 static SHELLHOOK: AtomicU32 = AtomicU32::new(0);
 
-/// Every window with something to show.
+/// Every window with something to show: what reached us, and badges apps left on Explorer's
+/// taskband (stuck.rs) where ours has none.
 pub fn buttons() -> Vec<(isize, Button)> {
-    BUTTONS.lock().unwrap().iter().map(|(h, b)| (*h, b.clone())).collect()
+    let mut map = BUTTONS.lock().unwrap().clone();
+    for (h, help) in super::stuck::badges() {
+        let b = map.entry(h).or_default();
+        let label = super::stuck::number(&help);
+        // Without a number it may only be Explorer's word for a flashing button.
+        if !b.badge && !(b.flash && label.is_empty()) {
+            (b.badge, b.label) = (true, label);
+        }
+    }
+    map.into_iter().collect()
+}
+
+/// Our taskband is up.
+pub(crate) fn running() -> bool {
+    BAND.load(Ordering::Relaxed) != 0
 }
 
 /// A change to window `hwnd`'s button. Pure but for `overlay`, which reads the icon only when the
@@ -218,6 +235,7 @@ pub(crate) fn start(tray: HWND) {
     }
     claim();
     nudge();
+    super::stuck::start();
 }
 
 /// Give the calls back (tray.rs `stop`, before destroying `tray`; `nudge` once it is gone).

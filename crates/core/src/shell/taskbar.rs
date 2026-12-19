@@ -45,7 +45,7 @@ pub fn explorer_tray() -> Option<HWND> {
 }
 
 /// Main taskbar plus one secondary taskbar per extra monitor.
-fn taskbars() -> Vec<HWND> {
+pub(crate) fn taskbars() -> Vec<HWND> {
     let mut out: Vec<HWND> = explorer_tray().into_iter().collect();
     unsafe {
         let mut prev = None;

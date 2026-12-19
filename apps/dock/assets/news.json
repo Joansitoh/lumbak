@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-19.3",
+    "items": [
+      {
+        "icon": "dock",
+        "go": "dock",
+        "es": ["Números en los iconos", "El número de avisos de una app (los mensajes sin leer de Discord, por ejemplo) sale en su icono, también en las apps que ya estaban abiertas antes que lumbak."],
+        "en": ["Counts on the icons", "An app's notification count (Discord's unread messages, for example) shows on its icon, also for apps that were already open before lumbak."]
+      },
+      {
+        "icon": "folders",
+        "go": "folders",
+        "es": ["Carpetas con los efectos de los iconos", "El contorno, el resplandor o la sombra que pones a todos los iconos también rodea las carpetas, y en pila y abanico sus apps se ven a tamaño completo."],
+        "en": ["Folders with the icons' effects", "The outline, glow or shadow you give all icons goes around folders too, and in stack and fan their apps show at full size."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-19.2",
     "items": [
       {

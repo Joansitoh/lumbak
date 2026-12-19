@@ -88,6 +88,8 @@ pub struct Band {
     /// An overlay is set; `overlay` is empty when its icon couldn't be read (the tile draws a dot).
     pub badge: bool,
     pub overlay: Image,
+    /// The number on the badge (core `Button::label`; "": the overlay, or a dot).
+    pub label: String,
     pub flash: bool,
 }
 
@@ -99,7 +101,7 @@ impl Band {
             (t.state, t.progress) = (b.state, b.progress);
         }
         if let Some(b) = wins.clone().find(|b| b.badge) {
-            (t.badge, t.overlay) = (true, b.overlay.clone());
+            (t.badge, t.overlay, t.label) = (true, b.overlay.clone(), b.label.clone());
         }
         t
     }
@@ -409,7 +411,7 @@ impl Apps {
         let image = |i: Rgba| Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&i.px, i.w, i.h));
         self.bands = taskband::buttons()
             .into_iter()
-            .map(|(h, b)| (h, Band { state: b.state, progress: b.progress, badge: b.badge, overlay: b.overlay.map(image).unwrap_or_default(), flash: b.flash }))
+            .map(|(h, b)| (h, Band { state: b.state, progress: b.progress, badge: b.badge, overlay: b.overlay.map(image).unwrap_or_default(), label: b.label, flash: b.flash }))
             .collect();
         self.rebuild()
     }
@@ -524,10 +526,14 @@ impl Apps {
                         request(x, px, drawn_look(looks, x).as_ref(), accent);
                     }
                     std::hash::Hash::hash(&(m.id, m.rev), &mut sig);
-                    minis.push(m.img.clone());
+                    // The icon itself: the folder's face gets the effects as a whole.
+                    minis.push(inner(m.img.clone(), m.room));
                 }
                 let look = if f.look.is_empty() { fc.look } else { folder::Look::parse(&f.look) };
-                std::hash::Hash::hash(&(look, &f.color, accent, &f.icon, px), &mut sig);
+                // The look for all apps' outline, glow and shadow go around folders too.
+                let all = looks.get(settings::ALL_APPS);
+                let fx = all.map(|g| (&g.outline, g.outline_width.to_bits(), &g.glow, g.glow_size.to_bits(), g.shadow));
+                std::hash::Hash::hash(&(look, &f.color, accent, &f.icon, px, fx), &mut sig);
                 let sig = std::hash::Hasher::finish(&sig);
                 let made = self.faces.get(&f.id).filter(|(s, _)| *s == sig).map(|(_, img)| img.clone());
                 let img = match made {
@@ -544,7 +550,10 @@ impl Apps {
                                 img
                             }
                         };
-                        let img = folder::compose(&folder::Face { look, minis: &minis, icon: icon.as_ref(), tint }, px.max(16) as u32);
+                        let n = px.clamp(16, 512) as u32;
+                        let img = folder::compose(&folder::Face { look, minis: &minis, icon: icon.as_ref(), tint }, n);
+                        let lit = all.zip(img.to_rgba8()).and_then(|(g, b)| lumbak_core::shell::applook::effects(&(b.width(), b.height(), b.as_bytes().to_vec()), g, n, accent));
+                        let img = lit.map_or(img, |(w, h, p)| Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&p, w, h)));
                         self.faces.insert(f.id.clone(), (sig, img.clone()));
                         img
                     }
@@ -561,8 +570,8 @@ impl Apps {
                     id,
                     app,
                     name,
+                    room: img.size().width as f32 / px.clamp(16, 512) as f32,
                     img,
-                    room: 1.0,
                     rev: sig as u32,
                     wins: ws,
                     recent,
@@ -1007,20 +1016,7 @@ impl Apps {
     /// at the edge. For small icons drawn into a box (menu and notification headings).
     pub fn icon(&mut self, app: &str) -> Image {
         let (img, room) = self.canvas(app);
-        let n = img.size().width;
-        let s = (n as f32 / room).round() as u32;
-        match img.to_rgba8().filter(|_| room > 1.0 && s > 0 && s < n) {
-            Some(b) => {
-                let o = ((n - s) / 2) as usize;
-                let (n, s) = (n as usize, s as usize);
-                let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(s as u32, s as u32);
-                for y in 0..s {
-                    out.make_mut_slice()[y * s..(y + 1) * s].copy_from_slice(&b.as_slice()[(y + o) * n + o..(y + o) * n + o + s]);
-                }
-                Image::from_rgba8(out)
-            }
-            None => img,
-        }
+        inner(img, room)
     }
 
     /// `app`'s icon resampled for a `px` box, to draw 1:1 centred on it: a styled one with
@@ -1166,6 +1162,24 @@ fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
         tx
     });
     _ = tx.send((app.to_string(), px, look.filter(|l| l.draws()).cloned(), accent.to_string()));
+}
+
+/// A styled icon without the room its effects are drawn in (`room`: how much bigger it is).
+fn inner(img: Image, room: f32) -> Image {
+    let n = img.size().width;
+    let s = (n as f32 / room).round() as u32;
+    match img.to_rgba8().filter(|_| room > 1.0 && s > 0 && s < n) {
+        Some(b) => {
+            let o = ((n - s) / 2) as usize;
+            let (n, s) = (n as usize, s as usize);
+            let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(s as u32, s as u32);
+            for y in 0..s {
+                out.make_mut_slice()[y * s..(y + 1) * s].copy_from_slice(&b.as_slice()[(y + o) * n + o..(y + o) * n + o + s]);
+            }
+            Image::from_rgba8(out)
+        }
+        None => img,
+    }
 }
 
 /// The app's own icon, or drawn as the user styled it.

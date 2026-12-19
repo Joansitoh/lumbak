@@ -105,6 +105,7 @@ impl Tiles {
                     glow: glow(&t.img),
                     overlay: t.band.overlay.clone(),
                     badge: t.band.badge,
+                    blabel: t.band.label.as_str().into(),
                     pstate: t.band.state as i32,
                     progress: t.band.progress,
                     flash: t.band.flash,

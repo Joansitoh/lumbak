@@ -15,6 +15,7 @@ pub mod picture;
 pub mod startdata;
 pub mod sysicons;
 pub mod taskband;
+pub mod stuck;
 pub mod taskbar;
 pub mod tray;
 pub mod winsettings;

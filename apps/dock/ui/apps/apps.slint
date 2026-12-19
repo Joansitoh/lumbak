@@ -33,6 +33,8 @@ export struct Tile {
     // 2 normal, 4 error, 8 paused; `progress` 0..1) and a request for attention (FlashWindowEx).
     overlay: image,
     badge: bool,
+    // The number on a badge read off Explorer's taskbar ("": the overlay, or the dot).
+    blabel: string,
     pstate: int,
     progress: float,
     flash: bool,
@@ -233,7 +235,25 @@ export component TileView inherits Rectangle {
         source: t.overlay;
         image-rendering: smooth;
     }
-    if t.kind == 0 && t.badge && t.overlay.width == 0: Rectangle {
+    if t.kind == 0 && t.badge && t.overlay.width == 0 && t.blabel != "": Rectangle {
+        height: max(15px, round(root.height * 0.38 / 1px) * 1px);
+        width: max(self.height, blabel-t.preferred-width + 6px);
+        x: root.width - self.width * 0.8;
+        y: ind-button || ind-flat ? root.height - self.height * 0.9 : 0px;
+        border-radius: self.height / 2;
+        background: #d13438;
+        border-width: 1px;
+        border-color: #ffffffd0;
+        blabel-t := Text {
+            text: t.blabel;
+            font-size: round(parent.height * 0.7 / 1px) * 1px;
+            font-weight: 700;
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    if t.kind == 0 && t.badge && t.overlay.width == 0 && t.blabel == "": Rectangle {
         x: root.width - 12px;
         y: 0px;
         width: 12px;

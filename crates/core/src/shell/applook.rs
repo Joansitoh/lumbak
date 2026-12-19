@@ -17,6 +17,13 @@ pub fn icon(app: &str, look: &AppLook, px: i32, accent: &str) -> Option<Rgba> {
     Some(draw(&base, look, px.max(1) as u32, accent))
 }
 
+/// `base`, `px` square, with only `look`'s outline, glow and shadow around it (a folder's face
+/// under the look for all apps). None when `look` has none of them.
+pub fn effects(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Option<Rgba> {
+    let only = AppLook { outline: look.outline.clone(), outline_width: look.outline_width, glow: look.glow.clone(), glow_size: look.glow_size, shadow: look.shadow, ..AppLook::default() };
+    only.draws().then(|| draw(base, &only, px.max(1), accent))
+}
+
 /// The same as a PNG data URL (Settings' preview).
 pub fn icon_url(app: &str, look: &AppLook, px: i32, accent: &str) -> Option<String> {
     let (w, h, p) = icon(app, look, px, accent)?;
