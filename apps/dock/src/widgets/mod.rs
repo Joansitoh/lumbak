@@ -1214,7 +1214,17 @@ impl Registry {
         self.close_t.stop();
         if let Some(p) = self.pop.take() {
             p.ui.set_shown(false); // fades out, then `frame` drops it
+            let slot = p.slot;
             self.closing = Some((p, Instant::now()));
+            self.pop_left(slot);
+        }
+    }
+
+    /// Slot `slot`'s panel went away, maybe under the pointer: its widget hears the pointer leave
+    /// (no window is left to say so). Else it stayed "hovered": the player's took every Space.
+    fn pop_left(&mut self, slot: usize) {
+        if slot < self.count() && self.ent_mut(slot).w.pop_input(WIn::Leave) {
+            self.refresh(slot);
         }
     }
 
@@ -1305,6 +1315,7 @@ impl Registry {
             f.ui.set_shown(false);
             if let Some(s) = self.slot_of(&f.id) {
                 self.list[s].w.set_float(false);
+                self.pop_left(s);
             }
             self.floats_closing.push((f, Instant::now()));
             gone = true;
@@ -1343,6 +1354,7 @@ impl Registry {
         self.save_floats();
         if let Some(s) = slot {
             self.list[s].w.set_float(false);
+            self.pop_left(s);
             self.refresh(s);
         }
     }

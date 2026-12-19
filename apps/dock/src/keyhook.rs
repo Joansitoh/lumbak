@@ -148,7 +148,9 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         // Space on a player (not Win+Space, Windows' keyboard switch). A keyboard's only: a
         // program typing text for the user (dictation, an expander) keeps its spaces.
         if k.vkCode == VK_SPACE && !injected {
-            if !up && (SPACE_ON.load(Ordering::Relaxed) || SPACE_HELD.load(Ordering::Relaxed)) && !win_held() {
+            // The pointer is looked at again here, at the press: the loop may not have run since
+            // it left (SPACE_ON is a turn late), and Space only ever goes to a player under it.
+            if !up && (SPACE_HELD.load(Ordering::Relaxed) || (SPACE_ON.load(Ordering::Relaxed) && pointer_on_lumbak())) && !win_held() {
                 if !SPACE_HELD.swap(true, Ordering::Relaxed) {
                     SPACE_ASKED.store(true, Ordering::Release);
                     _ = slint::invoke_from_event_loop(|| {}); // wake the loop
@@ -265,6 +267,16 @@ pub fn set_space(on: bool) {
     if SPACE_ON.swap(on, Ordering::Relaxed) != on {
         sync();
     }
+}
+
+/// The window under the pointer is one of lumbak's (a dock, a preview, a panel). Cheap: no
+/// message to any window, fine inside the hook.
+pub fn pointer_on_lumbak() -> bool {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowThreadProcessId, WindowFromPoint};
+    let mut p = POINT::default();
+    let mut pid = 0;
+    unsafe { GetCursorPos(&mut p).is_ok() && GetWindowThreadProcessId(WindowFromPoint(p), Some(&mut pid)) != 0 && pid == std::process::id() }
 }
 
 /// Space was pressed on a player since the last call.
