@@ -670,6 +670,14 @@ impl Dock {
         }
     }
 
+    /// The displays changed back: its strip asked for again (the same one: no ABM_REMOVE, so the
+    /// maximized windows aren't resized twice) and the work area put back.
+    pub fn reserve_same(&mut self) {
+        if let Some((at, px)) = self.reserved {
+            taskbar::reserve(self.hwnd(), self.mon.rect, at, px);
+        }
+    }
+
     /// Explorer restarted: its appbar list is gone, register again.
     pub fn reserve_again(&mut self) {
         if let Some((at, px)) = self.reserved {

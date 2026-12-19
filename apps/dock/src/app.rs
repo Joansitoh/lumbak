@@ -146,16 +146,29 @@ impl App {
         mons
     }
 
-    /// The display changes have settled: the docks again only if their monitors changed (a game
-    /// leaving fullscreen usually puts back the very same ones). When to look again otherwise.
+    /// The display changes have settled (as RetroBar / ManagedShell do): new docks only if their
+    /// monitors changed; the very same ones (a game leaving fullscreen puts them back) are put in
+    /// place again instead, no window recreated: a mode change drops the appbars' strips from the
+    /// work areas and Explorer may show its taskbar again. When to look again otherwise.
     fn settle_displays(&mut self) -> Option<Duration> {
         const SETTLE: Duration = Duration::from_millis(500);
         let left = SETTLE.checked_sub(self.displays?.elapsed()).filter(|d| !d.is_zero());
-        if left.is_none() {
-            self.displays = None;
-            self.rebuild |= !self.wanted_monitors().iter().eq(self.docks.iter().map(|d| &d.mon));
+        if left.is_some() {
+            return left;
         }
-        left
+        self.displays = None;
+        if !self.wanted_monitors().iter().eq(self.docks.iter().map(|d| &d.mon)) {
+            self.rebuild = true;
+            return None;
+        }
+        for d in &mut self.docks {
+            d.configure(&self.settings); // its window where it belongs, laid out again
+            d.reserve_same();
+        }
+        if self.args.shell {
+            taskbar::explorer_restarted(); // hidden again, our tray in front
+        }
+        None
     }
 
     /// One dock per monitor (the primary's only with `monitors: "primary"`), from scratch (startup, monitors plugged / unplugged / rescaled).
