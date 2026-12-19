@@ -10,7 +10,7 @@ use std::{ffi::c_void, ptr::null_mut};
 use windows::Win32::Foundation::{CloseHandle, E_POINTER, HWND, LPARAM, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
+    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, ClientToScreen, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
     DeleteObject, GetDIBits, GetMonitorInfoW, GetObjectW, HBITMAP, HGDIOBJ, MONITOR_DEFAULTTONEAREST,
     HMONITOR, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
@@ -31,9 +31,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE,
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
-    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
+    GetClientRect, GetPropW, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
     IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, WindowFromPoint, SW_SHOWNORMAL,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
@@ -56,6 +56,13 @@ pub struct Snapshot {
 
 /// Same rules the real taskbar uses to decide a window gets a button.
 pub fn is_app_window(h: HWND) -> bool {
+    shown(h, false)
+}
+
+/// A window the user sees as an app's: `is_app_window`, or with `owned` also one another window
+/// owns (no button of its own, but it can be what fills the screen: a slideshow, a player's
+/// fullscreen view).
+fn shown(h: HWND, owned: bool) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() {
             return false;
@@ -64,7 +71,7 @@ pub fn is_app_window(h: HWND) -> bool {
         // An owned window (dialogs, tool palettes) has no button of its own... unless it asks for one
         // with WS_EX_APPWINDOW: Delphi apps (MobaXterm) own their main form by a hidden TApplication
         // window and mark the form like that, and the real taskbar lists it.
-        if ex & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+        if !owned && ex & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
             return false;
         }
         // Never list the dock itself (the only no-activate window we own); Settings does get an icon.
@@ -1205,13 +1212,26 @@ pub fn unwatch_fullscreen(dock: isize) {
 
 unsafe fn fullscreen_in_front(dock: HWND) -> bool {
     unsafe {
-        // Topmost window on the dock's monitor, not the foreground one: focus may be on another monitor.
-        struct Q { mon: HMONITOR, top: HWND }
+        // Topmost window on the dock's monitor, not the foreground one: focus may be on another
+        // monitor. Owned ones count (`shown`): a slideshow, a player's fullscreen view. Not:
+        // - an always-on-top one that doesn't cover the monitor (picture in picture, a pinned note,
+        //   a game's FPS counter): it floats over whatever is under it, a fullscreen game
+        //   included, and used to keep the bar up over it;
+        // - a see-through overlay (layered and click-through or never activated: a screen tint,
+        //   a recorder's frame), which covers the monitor while showing nothing;
+        // - one its app marked "NonRudeHWND", Windows' own "never fullscreen" mark (the desktop).
+        // The last two as ManagedShell (RetroBar's) does.
+        struct Q { mon: HMONITOR, area: RECT, top: HWND }
         unsafe extern "system" fn each(h: HWND, q: LPARAM) -> BOOL {
             let q = unsafe { &mut *(q.0 as *mut Q) };
-            if is_app_window(h)
+            let ex = unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32;
+            let overlay = ex & WS_EX_LAYERED.0 != 0 && ex & (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0;
+            if shown(h, true)
+                && !overlay
                 && unsafe { !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == q.mon }
                 && !matches!(class(h).as_str(), "Progman" | "WorkerW")
+                && unsafe { GetPropW(h, w!("NonRudeHWND")) }.0.is_null()
+                && (ex & WS_EX_TOPMOST.0 == 0 || covers(h, q.area))
             {
                 q.top = h;
                 return false.into();
@@ -1219,6 +1239,11 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
             true.into()
         }
         let mon = MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(mon, &mut mi).as_bool() {
+            return false;
+        }
+        let m = mi.rcMonitor;
         // The shell has the focus on this monitor (our Start or a bar menu, Windows' Start or
         // search, the taskbar): the bar shows over the fullscreen app, as Windows' taskbar does when
         // Win is pressed in a game. The app taking the focus back hides it again, once the pointer
@@ -1240,19 +1265,13 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
                 return false; // re-checked when the pointer leaves (app.rs, Msg::Leave)
             }
         }
-        let mut q = Q { mon, top: HWND::default() };
+        let mut q = Q { mon, area: m, top: HWND::default() };
         _ = EnumWindows(Some(each), LPARAM(&mut q as *mut _ as isize));
         let fg = q.top;
-        if fg.is_invalid() {
-            return false;
-        }
-        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let mut r = RECT::default();
-        if !GetMonitorInfoW(mon, &mut mi).as_bool() || GetWindowRect(fg, &mut r).is_err() {
+        if fg.is_invalid() || GetWindowRect(fg, &mut r).is_err() {
             return false;
         }
-        let m = mi.rcMonitor;
-        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
         // A maximized window with a frame is never fullscreen, even when it covers the whole
         // monitor: games and F11 aren't maximized (borderless popups sized to the monitor), and one
         // that is has no caption nor frame. It's one that went over the bar: pulled back off it.
@@ -1262,7 +1281,30 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
             fit_maximized(dock, fg, m, mi.rcWork, r);
             return false;
         }
-        covers
+        covers(fg, m)
+    }
+}
+
+/// Window `h` covers all of `m` (a monitor's rectangle). One with a title bar only by what's inside
+/// its frame (ManagedShell's rule), or when the window is exactly the monitor: a window merely
+/// dragged to fill the screen spills its invisible resize borders past the monitor and isn't
+/// fullscreen; a game that pushes its title bar off the top is, and so is one whose own display
+/// mode keeps its frame but sizes it to the monitor. Any other by the whole window.
+fn covers(h: HWND, m: RECT) -> bool {
+    let fills = |r: RECT| r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+    let mut r = RECT::default();
+    unsafe {
+        if GetWindowRect(h, &mut r).is_err() || !fills(r) {
+            return false;
+        }
+        if r == m || GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION.0 != WS_CAPTION.0 {
+            return true;
+        }
+        let mut o = POINT::default();
+        if GetClientRect(h, &mut r).is_err() || !ClientToScreen(h, &mut o).as_bool() {
+            return false;
+        }
+        fills(RECT { left: r.left + o.x, top: r.top + o.y, right: r.right + o.x, bottom: r.bottom + o.y })
     }
 }
 
