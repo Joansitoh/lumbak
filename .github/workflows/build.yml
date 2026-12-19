@@ -168,7 +168,8 @@ jobs:
           body_path: notes.md
 
       # Keeps the 10 newest nightlies and every stable release, so the stable ones stay among the
-      # newest releases: update.rs reads the 30 newest, Rustyard's cooldown the 20 newest.
+      # newest releases: update.rs reads the 30 newest, Rustyard's cooldown the 20 newest. Their tags
+      # go with them (--cleanup-tag): a tag is only kept while its release is.
       - name: Prune old nightlies
         shell: bash
         env:
@@ -176,4 +177,4 @@ jobs:
         run: |
           gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isPrerelease \
             -q '[.[] | select(.isPrerelease)] | .[10:] | .[].tagName' |
-            xargs -r -n1 gh release delete -R "$GITHUB_REPOSITORY" --yes
+            xargs -r -n1 gh release delete -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
