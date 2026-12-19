@@ -8,9 +8,9 @@ export struct ClipboardData {
     // The history: unpinned items kept, kept across restarts.
     keep: float,
     remember: bool,
-    // A click on an item: 0 pastes it, 1 copies it (`click`).
-    click: int,
-    // The panel's parts (`opts.hover`) and the items' rows per column.
+    // A click on an item: 0 pastes it, 1 copies it (`itemClick`).
+    item-click: int,
+    // The panel's parts (`opts.hover`; the title only with the items) and the items' rows per column.
     clear: bool,
     items: bool,
     rows: float,
@@ -62,17 +62,7 @@ export component ClipboardPanel inherits VerticalLayout {
     spacing: 4px;
 
     KitGroup {
-        title: Kit.t("Panel", "Panel");
-        KitRow {
-            label: Kit.t("Title and Clear all", "Título y Borrar todo");
-            hint: Kit.t("Clear all keeps the pinned items", "Borrar todo conserva los elementos anclados");
-            KitSwitch {
-                checked: root.d.clear;
-                toggled(on) => {
-                    Quick.flag("hover.clear", on);
-                }
-            }
-        }
+        title: Kit.t("Content", "Contenido");
         KitRow {
             label: Kit.t("Copied items", "Elementos copiados");
             KitSwitch {
@@ -82,25 +72,36 @@ export component ClipboardPanel inherits VerticalLayout {
                 }
             }
         }
+        // The title and the rest only go with the items.
         KitFold {
             shown: root.d.items;
             KitRow {
+                label: Kit.t("Title and Clear all", "Título y Borrar todo");
+                hint: Kit.t("Clear all keeps the pinned items", "Borrar todo conserva los elementos anclados");
+                KitSwitch {
+                    checked: root.d.clear;
+                    toggled(on) => {
+                        Quick.flag("hover.clear", on);
+                    }
+                }
+            }
+            KitRow {
                 label: Kit.t("Clicking an item", "Al hacer clic en un elemento");
-                hint: root.d.click == 0 ? Kit.t("It's pasted in the window you were typing in", "Se pega en la ventana en la que estabas escribiendo") : Kit.t("It's put on the clipboard for you to paste it", "Se pone en el portapapeles para que lo pegues tú");
+                hint: root.d.item-click == 0 ? Kit.t("It's pasted in the window you were typing in", "Se pega en la ventana en la que estabas escribiendo") : Kit.t("It's put on the clipboard for you to paste it", "Se pone en el portapapeles para que lo pegues tú");
                 KitSegmented {
                     options: [Kit.t("Paste it", "Pegarlo"), Kit.t("Copy it", "Copiarlo")];
-                    current: root.d.click;
+                    current: root.d.item-click;
                     picked(i) => {
-                        Quick.choice("click", i);
+                        Quick.choice("itemClick", i);
                     }
                 }
             }
             ClipboardSlider {
                 label: Kit.t("Rows per column", "Filas por columna");
-                hint: Kit.t("More go on in another column beside them", "Las demás siguen en otra columna al lado");
+                hint: Kit.t("More go on in columns beside them, up to 3", "Los demás siguen en columnas al lado, hasta 3");
                 value: root.d.rows;
                 path: "hover.itemRows";
-                minimum: 3;
+                minimum: 5;
                 maximum: 8;
             }
         }
@@ -124,7 +125,7 @@ export component ClipboardPanel inherits VerticalLayout {
             value: root.d.keep;
             path: "keep";
             minimum: 5;
-            maximum: 40;
+            maximum: 25;
             step: 5;
         }
         KitRow {

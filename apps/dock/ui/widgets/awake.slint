@@ -1,7 +1,8 @@
 // Keep awake ("No suspender"): a cup on the bar, in the accent and steaming while the PC is kept
 // awake, dim while not; and its panel. Rust (widgets/awake.rs) reads the state (crate::awake) and
 // lays card and panel out; this only draws, the panel with Windows 11's flyout look (fluent.slint).
-//   card: s = [the time left or the end time ("": none)]
+//   card: s = [the time left or the end time ("": none; always none down a vertical bar, where
+//              the card is the cup alone)]
 //         n = [0 cup px, 1 font px, 2 on (0/1), 3 text x (-1: no text)]
 //   pop:  s = [0 title, 1 state line, 2 link, 3..6 the durations' labels (30 min, 1 h, 2 h, 4 h),
 //              7 "indefinitely", 8 "until <time>", 9 "keep the screen on"]
@@ -68,10 +69,8 @@ export component AwakeView inherits Rectangle {
     in property <bool> hot; // the pointer is over the card
     in property <bool> button; // hoverStyle "button" (not drawn)
     property <length> sz: d.n[0] * 1px;
-    // Down a vertical bar the card is a column narrower than the cup and its text (widgets/stack.rs
-    // keeps a type's own view): the cup alone, centred. Wider than its content: centred too.
-    property <bool> narrow: root.width < root.d.w - 0.5px;
-    property <length> x0: root.narrow ? (root.width - root.sz) / 2 - 2px : max(0px, (root.width - root.d.w) / 2);
+    // Wider than its content (Settings' stage): centred.
+    property <length> x0: max(0px, (root.width - root.d.w) / 2);
     Cup {
         x: root.x0 + 2px;
         y: (root.height - root.sz) / 2;
@@ -81,7 +80,7 @@ export component AwakeView inherits Rectangle {
         ink: root.fg.with-alpha(root.hot ? 0.9 : 0.6);
         accent: root.accent;
     }
-    if root.d.n[3] >= 0 && !root.narrow: Text {
+    if root.d.n[3] >= 0: Text {
         x: root.x0 + root.d.n[3] * 1px;
         y: 0;
         height: root.height;

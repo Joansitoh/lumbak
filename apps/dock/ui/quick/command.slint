@@ -30,7 +30,8 @@ export struct CommandData {
 // The Widget tab: only the bar card (what runs, what it shows, its click).
 export component CommandWidget inherits VerticalLayout {
     in property <CommandData> d;
-    // Seconds of the "Refresh" and "Time limit" items (command.rs INTERVALS, TIMEOUTS).
+    // Seconds of the "Refresh" and "Time limit" items: command.rs INTERVALS, TIMEOUTS hold the same
+    // (its test `presets_match_the_editor` checks); change both, and the items' labels below.
     property <[float]> intervals: [0, 5, 10, 30, 60, 300, 900, 3600];
     property <[float]> timeouts: [5, 10, 30, 60, 300];
     spacing: 4px;
@@ -142,14 +143,14 @@ export component CommandWidget inherits VerticalLayout {
         }
         KitNote {
             at: KitNoteAt.bottom;
-            text: Kit.t("The bar shows the first line it writes. If it writes a JSON object such as {\"text\": \"…\", \"tooltip\": \"…\", \"color\": \"#3fb950\"}, the bar shows its text in that colour and the panel its tooltip. If it writes nothing, it takes no room on the bar.", "La barra muestra la primera línea que escriba. Si escribe un objeto JSON como {\"text\": \"…\", \"tooltip\": \"…\", \"color\": \"#3fb950\"}, la barra muestra su texto en ese color y el panel su tooltip. Si no escribe nada, no ocupa sitio en la barra.");
+            text: Kit.t("The bar shows the first line it writes. If it writes a JSON object such as {\"text\": \"…\", \"tooltip\": \"…\", \"color\": \"#3fb950\"}, the bar shows its text in that colour and the panel its tooltip. If it writes nothing, the bar shows only its icon, or nothing with the icon off.", "La barra muestra la primera línea que escriba. Si escribe un objeto JSON como {\"text\": \"…\", \"tooltip\": \"…\", \"color\": \"#3fb950\"}, la barra muestra su texto en ese color y el panel su tooltip. Si no escribe nada, la barra muestra solo su icono, o nada con el icono desactivado.");
         }
     }
 
-    KitGroup {
+    // Else its click opens its panel (the Panel tab).
+    if !root.d.pop-click: KitGroup {
         title: Kit.t("Actions", "Acciones");
-        // Else its click opens its panel (the Panel tab).
-        if !root.d.pop-click: KitRow {
+        KitRow {
             label: Kit.t("On click", "Al hacer clic");
             KitSelect {
                 options: [Kit.t("Run it again", "Ejecutarlo de nuevo"), Kit.t("Nothing", "Nada"), Kit.t("Open a program or link…", "Abrir un programa o enlace…")];
@@ -159,11 +160,8 @@ export component CommandWidget inherits VerticalLayout {
                 }
             }
         }
-        if root.d.pop-click: KitNote {
-            text: Kit.t("A click opens its panel (Panel tab).", "Un clic abre su panel (pestaña Panel).");
-        }
         KitFold {
-            shown: !root.d.pop-click && root.d.click == 2;
+            shown: root.d.click == 2;
             KitRow {
                 label: Kit.t("Program or link", "Programa o enlace");
                 KitTextField {
@@ -184,7 +182,7 @@ export component CommandPanel inherits VerticalLayout {
     spacing: 4px;
 
     KitGroup {
-        title: Kit.t("Panel", "Panel");
+        title: Kit.t("Content", "Contenido");
         KitRow {
             label: Kit.t("Command output", "Salida del comando");
             hint: Kit.t("Its last lines, or its JSON's tooltip; its errors when it fails", "Sus últimas líneas, o el tooltip de su JSON; sus errores si falla");

@@ -1,7 +1,10 @@
 //! Privacy (options/privacy.json): which apps are using the microphone and the camera, as macOS's
 //! dot or Windows' own "X is using your microphone". The card takes no room while nothing uses
 //! either (or, with `always`, shows both dimmed); while in use, a microphone (slashed while muted)
-//! and / or a camera. Its click mutes or unmutes the microphone in use, the same way as the tray's
+//! and / or a camera; a muted microphone no app uses shows too (slashed and dimmed), as the tray's
+//! microphone icon does, which steps aside for this card (tray.rs `by_widgets`): a mute never goes
+//! unseen. Down a vertical bar the glyphs share the bar's column, closer together and smaller if
+//! need be ([`card`]). Its click mutes or unmutes the microphone in use, the same way as the tray's
 //! microphone icon and the volume panel's switch (`volume::sound_set(Target::Mic)`: every
 //! microphone an app captures from, else the default one). The panel: the apps using the microphone
 //! (with the mute switch), the apps using the camera, a link to Windows' privacy settings; each part
@@ -12,9 +15,11 @@
 //! registry; less certain, see its notes: nothing here ever says the camera is off, only that no app
 //! was detected), through an `Inbox`. Nothing is polled.
 //! Those records are only kept on some Windows versions (25H2 moved them where only administrators
-//! read). The microphone tells: once an app has used it for [`PROBE`], if no microphone record says
-//! so too (`privacy::records_kept`), Windows doesn't keep them here, and until lumbak restarts the
-//! camera leaves the card and its section says Windows doesn't tell ([`PrivacyW::blind`]).
+//! read). The microphone tells: once an app has used it for [`PROBE`], is there a microphone record
+//! saying so too (`privacy::records_kept`)? Checked once per microphone session (from no app using
+//! it to some); a pass ends the checks. After [`MISSES`] sessions without a record Windows doesn't
+//! keep them here, and until lumbak restarts the camera leaves the card and its section says
+//! Windows doesn't tell ([`PrivacyW::blind`]). One miss alone could be a record written late.
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, scale};
 use crate::lang::{is_es, tr};
@@ -42,9 +47,11 @@ pub(crate) fn schema() -> &'static Schema {
 const MIC_SETTINGS: &str = "ms-settings:privacy-microphone";
 const CAM_SETTINGS: &str = "ms-settings:privacy-webcam";
 
-/// The card: its glyphs' padding at both ends and the gap between them, logical px.
+/// The card: its glyphs' padding at both ends and the gap between them, logical px; down a
+/// vertical bar, the gap (the glyphs centred in the column).
 const PAD: f32 = 8.0;
 const SPACE: f32 = 8.0;
+const SPACE_V: f32 = 4.0;
 
 /// Panel layout, logical px (the Bluetooth panel's width): a section's title row, an app's row,
 /// the gap between sections.
@@ -59,6 +66,8 @@ const FRESH: Duration = Duration::from_secs(5);
 /// How long an app must have used the microphone before Windows' records are checked against it
 /// (Windows writes its record when the use starts; this leaves it time).
 const PROBE: Duration = Duration::from_secs(5);
+/// Microphone sessions without a record before the camera is taken as untold.
+const MISSES: u8 = 2;
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(PrivacyW::make(false)))
@@ -110,23 +119,40 @@ struct Now {
     cam_apps: Vec<String>,
 }
 
-/// The card's items: (kind 0 microphone / 1 camera, x, muted 0/1, idle 0/1: dimmed), and the
-/// width it needs (0: nothing to show). `sz`: a glyph's size.
-fn card(now: &Now, o: Opts, sz: f32) -> (Vec<[f32; 4]>, f32) {
+/// The microphone is on the card: watched, and in use, muted (as the tray's icon) or `always`.
+fn mic_shown(now: &Now, o: Opts) -> bool {
+    o.mic && (o.always || !now.mic_apps.is_empty() || now.mic_muted == Some(true))
+}
+
+/// The card's items: (kind 0 microphone / 1 camera, x, muted 0/1, idle 0/1: dimmed while no app
+/// uses it), the width it needs (0: nothing to show) and the glyphs' size. `sz`: a glyph's size;
+/// `col`: down a vertical bar, the column's width (widgets::column): the card is that wide, its
+/// glyphs centred SPACE_V apart and shrunk to fit.
+fn card(now: &Now, o: Opts, sz: f32, col: Option<f32>) -> (Vec<[f32; 4]>, f32, f32) {
     let b = |v: bool| f32::from(u8::from(v));
     let (mic, cam) = (!now.mic_apps.is_empty(), !now.cam_apps.is_empty());
     let mut items = Vec::new();
-    let mut x = PAD;
-    if o.mic && (mic || o.always) {
-        items.push([0.0, x, b(now.mic_muted == Some(true)), b(!mic)]);
-        x += sz + SPACE;
+    if mic_shown(now, o) {
+        items.push([0.0, 0.0, b(now.mic_muted == Some(true)), b(!mic)]);
     }
     if o.camera && (cam || o.always) {
-        items.push([1.0, x, 0.0, b(!cam)]);
-        x += sz + SPACE;
+        items.push([1.0, 0.0, 0.0, b(!cam)]);
     }
-    let w = if items.is_empty() { 0.0 } else { x - SPACE + PAD };
-    (items, w)
+    if items.is_empty() {
+        return (items, 0.0, sz);
+    }
+    let k = items.len() as f32;
+    let (sz, space, pad, w) = match col {
+        Some(c) => {
+            let g = sz.min(((c - SPACE_V * (k - 1.0)) / k).floor()).max(1.0);
+            (g, SPACE_V, ((c - k * g - SPACE_V * (k - 1.0)) / 2.0).max(0.0), c)
+        }
+        None => (sz, SPACE, PAD, 2.0 * PAD + k * sz + SPACE * (k - 1.0)),
+    };
+    for (i, it) in items.iter_mut().enumerate() {
+        it[1] = pad + i as f32 * (sz + space);
+    }
+    (items, w, sz)
 }
 
 /// The panel's sections' y (-1: not shown) and its height (0: no panel).
@@ -164,6 +190,8 @@ struct PrivacyW {
     es: bool,
     /// The card's glyph size.
     sz: f32,
+    /// Down a vertical bar: its column's width (widgets::column).
+    col: Option<f32>,
     now: Now,
     /// The first reading of the sound was asked for (`first`).
     asked: bool,
@@ -179,9 +207,13 @@ struct PrivacyW {
     probe_at: Option<Instant>,
     /// That check's answer, from a worker.
     probe: Inbox<bool>,
-    /// The check passed: Windows keeps the records here (no more checks).
+    /// This microphone session (from no app using it to some) was checked already.
+    probed: bool,
+    /// Sessions whose check found no record.
+    misses: u8,
+    /// A check passed: Windows keeps the records here (no more checks).
     kept: bool,
-    /// The check failed: Windows doesn't keep them here, so the camera can't be told.
+    /// [`MISSES`] checks failed: Windows doesn't keep them here, so the camera can't be told.
     blind: bool,
     view: WData,
     /// Settings' preview ([`demo`]): its state is `sample`'s.
@@ -194,6 +226,7 @@ impl PrivacyW {
             o: Opts::default(),
             es: false,
             sz: 16.0,
+            col: None,
             now: Now::default(),
             asked: false,
             heard: false,
@@ -203,6 +236,8 @@ impl PrivacyW {
             poked: None,
             probe_at: None,
             probe: Inbox::new(),
+            probed: false,
+            misses: 0,
             kept: false,
             blind: false,
             view: data(0.0, &[], &[]),
@@ -216,18 +251,20 @@ impl PrivacyW {
     }
 
     /// The microphone's users changed: wait to check Windows' records while it's in use, if they
-    /// still need checking (the camera is watched and nothing is known yet).
+    /// still need checking (the camera is watched, nothing is known yet, and this session wasn't
+    /// checked). No app using it any more ends the session.
     fn mic_changed(&mut self) {
         if self.now.mic_apps.is_empty() {
             self.probe_at = None;
-        } else if self.probe_at.is_none() && self.cam.is_some() && !self.kept && !self.blind {
+            self.probed = false;
+        } else if self.probe_at.is_none() && !self.probed && self.cam.is_some() && !self.kept && !self.blind {
             self.probe_at = Some(Instant::now() + PROBE);
         }
     }
 
     fn build(&mut self) {
-        let (items, w) = card(&self.now, self.shown(), self.sz);
-        let mut n = vec![self.sz, items.len() as f32];
+        let (items, w, sz) = card(&self.now, self.shown(), self.sz, self.col);
+        let mut n = vec![sz, items.len() as f32];
         for it in &items {
             n.extend_from_slice(it);
         }
@@ -236,7 +273,7 @@ impl PrivacyW {
 
     /// The microphone is on the card: its click mutes / unmutes it.
     fn mic_on_card(&self) -> bool {
-        self.o.mic && (self.o.always || !self.now.mic_apps.is_empty()) && self.now.mic_muted.is_some()
+        mic_shown(&self.now, self.o) && self.now.mic_muted.is_some()
     }
 
     /// Mute or unmute the microphone in use (else the default), as the tray's microphone icon does:
@@ -281,6 +318,7 @@ impl Widget for PrivacyW {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
         self.sz = (scale(s) * 0.5).round();
+        self.col = super::column(s);
         if self.demo {
             self.now = sample(self.es);
         } else {
@@ -345,14 +383,19 @@ impl Widget for PrivacyW {
         if self.probe_at.is_some_and(|t| t <= Instant::now()) {
             self.probe_at = None;
             if !self.now.mic_apps.is_empty() && self.cam.is_some() {
+                self.probed = true;
                 let probe = self.probe.clone();
                 std::thread::spawn(move || probe.put(privacy::records_kept()));
             }
         }
+        // A pass settles it; a miss counts, and enough of them (each its own session) go blind.
         if let Some(kept) = self.probe.take() {
             if kept {
                 self.kept = true;
-            } else if !self.blind {
+            } else if !self.kept && !self.blind {
+                self.misses = self.misses.saturating_add(1);
+            }
+            if !self.kept && !self.blind && self.misses >= MISSES {
                 self.blind = true;
                 self.cam = None;
                 self.now.cam_apps.clear();
@@ -458,20 +501,39 @@ mod tests {
     #[test]
     fn card_layout() {
         let o = parse(&serde_json::Value::Null);
+        let c = |n: &Now, o: Opts| card(n, o, 16.0, None);
         // Nothing in use: no room, as Windows' own indicator.
-        assert_eq!(card(&now(&[], Some(false), &[]), o, 16.0), (Vec::<[f32; 4]>::new(), 0.0));
+        assert_eq!(c(&now(&[], Some(false), &[]), o), (Vec::<[f32; 4]>::new(), 0.0, 16.0));
         // The microphone in use, muted: 8 + 16 + 8.
-        assert_eq!(card(&now(&["Video call"], Some(true), &[]), o, 16.0), (vec![[0.0, 8.0, 1.0, 0.0]], 32.0));
+        assert_eq!(c(&now(&["Video call"], Some(true), &[]), o), (vec![[0.0, 8.0, 1.0, 0.0]], 32.0, 16.0));
+        // Muted with no app using it: still shown (the tray's icon steps aside for the card), dimmed.
+        assert_eq!(c(&now(&[], Some(true), &[]), o), (vec![[0.0, 8.0, 1.0, 1.0]], 32.0, 16.0));
         // Both: the camera 8 px past the microphone.
         let both = now(&["Video call"], Some(false), &["Video call"]);
-        assert_eq!(card(&both, o, 16.0), (vec![[0.0, 8.0, 0.0, 0.0], [1.0, 32.0, 0.0, 0.0]], 56.0));
+        assert_eq!(c(&both, o), (vec![[0.0, 8.0, 0.0, 0.0], [1.0, 32.0, 0.0, 0.0]], 56.0, 16.0));
         // The camera not watched: only the microphone.
-        assert_eq!(card(&both, Opts { camera: false, ..o }, 16.0).1, 32.0);
+        assert_eq!(c(&both, Opts { camera: false, ..o }).1, 32.0);
         // Always shown: both, dimmed while idle; the default microphone's mute still shows.
         let always = Opts { always: true, ..o };
-        assert_eq!(card(&now(&[], Some(true), &[]), always, 16.0), (vec![[0.0, 8.0, 1.0, 1.0], [1.0, 32.0, 0.0, 1.0]], 56.0));
-        // Nothing watched: nothing, even always.
-        assert_eq!(card(&both, Opts { mic: false, camera: false, ..always }, 16.0).1, 0.0);
+        assert_eq!(c(&now(&[], Some(true), &[]), always), (vec![[0.0, 8.0, 1.0, 1.0], [1.0, 32.0, 0.0, 1.0]], 56.0, 16.0));
+        assert_eq!(c(&now(&[], Some(false), &[]), always).0[0], [0.0, 8.0, 0.0, 1.0]);
+        // Nothing watched: nothing, even always or muted.
+        assert_eq!(c(&now(&[], Some(true), &[]), Opts { mic: false, camera: false, ..always }).1, 0.0);
+        assert_eq!(c(&now(&[], Some(true), &[]), Opts { mic: false, ..o }).1, 0.0);
+    }
+
+    #[test]
+    fn card_down_a_vertical_bar() {
+        let o = parse(&serde_json::Value::Null);
+        let both = now(&["Video call"], Some(false), &["Video call"]);
+        // A 40 px column: both 16 px glyphs fit, 4 px apart, centred (2 + 16 + 4 + 16 + 2).
+        assert_eq!(card(&both, o, 16.0, Some(40.0)), (vec![[0.0, 2.0, 0.0, 0.0], [1.0, 22.0, 0.0, 0.0]], 40.0, 16.0));
+        // A 31 px column: they shrink to 13 px (0.5 + 13 + 4 + 13 + 0.5).
+        assert_eq!(card(&both, o, 16.0, Some(31.0)), (vec![[0.0, 0.5, 0.0, 0.0], [1.0, 17.5, 0.0, 0.0]], 31.0, 13.0));
+        // One glyph keeps its size, centred.
+        assert_eq!(card(&now(&["Video call"], Some(true), &[]), o, 16.0, Some(40.0)), (vec![[0.0, 12.0, 1.0, 0.0]], 40.0, 16.0));
+        // Nothing to show still takes no room.
+        assert_eq!(card(&now(&[], Some(false), &[]), o, 16.0, Some(40.0)).1, 0.0);
     }
 
     #[test]

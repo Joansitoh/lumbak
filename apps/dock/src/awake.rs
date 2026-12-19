@@ -9,7 +9,9 @@
 //!   a time of day ([`keep_until`]), and says whether the screen may turn off meanwhile
 //!   ([`set_screen`]).
 //!
-//! Each on / off shows the on-screen indicator (popups/osd.rs, `osdToggles`).
+//! Each on / off shows the on-screen indicator (popups/osd.rs, `osdToggles`), except one made from
+//! the widget's own card or panel ([`quietly`]): those already show it (osd.rs's rule). A timed one
+//! ending by itself shows it, whoever turned it on.
 //!
 //! Who hears a change: every change bumps [`version`]. The tray compares it in its `frame` (which runs
 //! after every message and timer the loop wakes for) and redraws its cup; the widget folds a
@@ -67,6 +69,8 @@ thread_local! {
     static GEN: Cell<u32> = const { Cell::new(0) };
     /// The latest arming of the end's timer: an earlier one that fires does nothing.
     static ARMED: Cell<u32> = const { Cell::new(0) };
+    /// Inside [`quietly`]: no on-screen indicator.
+    static QUIET: Cell<bool> = const { Cell::new(false) };
 }
 
 /// How it's on now (always `Off` off the UI thread).
@@ -133,6 +137,16 @@ pub fn set_screen(on: bool) {
     put(s.mode, s.end, on);
 }
 
+/// Runs `f`, whose changes show no on-screen indicator: for the widget's card and panel, which
+/// show the change themselves. Everything else (the bar's menu, the tray's cup, the battery's
+/// click) calls the functions above directly and shows it.
+pub fn quietly<R>(f: impl FnOnce() -> R) -> R {
+    let was = QUIET.replace(true);
+    let r = f();
+    QUIET.set(was);
+    r
+}
+
 /// Ends it if its time has come by the wall clock (a resume, a clock change, a late timer).
 /// Cheap: the tray calls it every frame.
 pub fn check() {
@@ -179,7 +193,7 @@ fn put(mode: Mode, end: Option<SystemTime>, screen: bool) {
     if end != was.end {
         arm(end);
     }
-    if on != was_on {
+    if on != was_on && !QUIET.get() {
         osd::post(osd::Note::Toggle(osd::Kind::Awake, on));
     }
 }

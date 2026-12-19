@@ -68,7 +68,7 @@ export component AwakePanel inherits VerticalLayout {
     spacing: 4px;
 
     KitGroup {
-        title: Kit.t("Panel", "Panel");
+        title: Kit.t("Content", "Contenido");
         KitRow {
             label: Kit.t("State", "Estado");
             hint: Kit.t("Until when, with a switch to turn it on or off", "Hasta cuándo, con un interruptor para activarlo o desactivarlo");
@@ -100,7 +100,7 @@ export component AwakePanel inherits VerticalLayout {
             }
         }
         KitRow {
-            label: Kit.t("Keep the screen on", "Mantener la pantalla encendida");
+            label: Kit.t("Screen switch", "Interruptor de la pantalla");
             hint: Kit.t("With it off, the screen turns off as usual and the PC still stays awake", "Con él apagado, la pantalla se apaga como siempre y el PC sigue sin suspenderse");
             KitSwitch {
                 checked: root.d.screen;

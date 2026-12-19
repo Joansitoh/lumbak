@@ -19,9 +19,17 @@ pub(super) const PORT: Port = Port {
     pop_opts: true,
 };
 
-fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
     let h = o.obj("hover");
-    ui.set_privacy(PrivacyData { mic: o.flag("mic"), camera: o.flag("camera"), always: o.flag("always"), h_mic: h.flag("mic"), h_camera: h.flag("camera"), link: h.flag("link") });
+    ui.set_privacy(PrivacyData {
+        mic: o.flag("mic"),
+        camera: o.flag("camera"),
+        always: o.flag("always"),
+        pop_click: raw.get("popClick").and_then(Value::as_bool) == Some(true),
+        h_mic: h.flag("mic"),
+        h_camera: h.flag("camera"),
+        link: h.flag("link"),
+    });
 }
 
 /// No part of the panel shows: a section of what isn't watched doesn't, and nothing watched shows

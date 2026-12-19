@@ -1,11 +1,13 @@
 //! The clipboard widget (options/clipboard.json): a history of what's been copied, like Maccy or
 //! KDE's Klipper (Windows' own Win+V has no plain-text paste and lives in a corner of its own).
 //! The card is the clipboard icon. Its panel lists the latest items, pinned ones first (a text's
-//! first two lines, files by name), in columns of `itemRows` (widgets/cols.rs `Grid`): a click
-//! pastes the item into the window the user was typing in (`click`: "copy" only puts it on the
-//! clipboard), and on the pointer each row shows its buttons: paste as plain text (formatted text
-//! only), pin / unpin, delete. Above them the title and "Clear all" (the pinned items stay), under
-//! them the link to Windows' clipboard settings. Every part can be hidden (`hover`).
+//! first two lines, files by name), in columns of `itemRows` (widgets/cols.rs `Grid`), at most
+//! [`MAX_COLS`] of them: what doesn't fit (the oldest unpinned items, as many pins push them out)
+//! isn't listed, so the panel never runs off the screen; a click pastes the item into the window
+//! the user was typing in (`itemClick`: "copy" only puts it on the clipboard), and on the pointer
+//! each row shows its buttons: paste as plain text (formatted text only), pin / unpin, delete.
+//! Above them the title and "Clear all" (the pinned items stay; only with the items), under them
+//! the link to Windows' clipboard settings. Every part can be hidden (`hover`).
 //!
 //! The history is lumbak_core::sources::clipboard's: one listener for every instance, which wakes
 //! this one through an `Inbox` when something is copied (no polling). This only reads it, asks
@@ -51,14 +53,17 @@ const ROW_H: f32 = 44.0;
 const GAP: f32 = 10.0;
 /// What the open panel keeps (cols.rs `Room`): the items' columns.
 const K_ROWS: usize = 0;
+/// The most columns of items: `itemRows` × this many are listed.
+const MAX_COLS: usize = 3;
 
 /// Options (options/clipboard.json): the history's at the top level, the panel's parts in `hover`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Opts {
     keep: usize,
     remember: bool,
-    /// A click pastes the item (else it only copies it).
+    /// A click on an item pastes it (else it only copies it).
     paste: bool,
+    /// The title and "Clear all" (only with the items).
     clear: bool,
     items: bool,
     rows: usize,
@@ -73,8 +78,8 @@ fn parse(opts: &Value) -> Opts {
     Opts {
         keep: o.num("keep") as usize,
         remember: o.flag("remember"),
-        paste: o.pick("click") == 0,
-        clear: h.flag("clear"),
+        paste: o.pick("itemClick") == 0,
+        clear: h.flag("clear") && h.flag("items"),
         items: h.flag("items"),
         rows: h.num("itemRows") as usize,
         link: h.flag("link"),
@@ -182,6 +187,12 @@ fn lines(it: &Item, es: bool) -> (String, String) {
     }
 }
 
+/// How many of `n` items the panel lists: at most `MAX_COLS` columns of `rows` (the first ones:
+/// pinned, then newest).
+fn listed(n: usize, rows: usize) -> usize {
+    n.min(rows.max(1) * MAX_COLS)
+}
+
 fn bit(b: bool) -> f32 {
     f32::from(u8::from(b))
 }
@@ -238,7 +249,7 @@ impl Widget for ClipW {
             return None;
         }
         let (o, t) = (&self.o, tr(self.es));
-        let count = if o.items { self.items.len() } else { 0 };
+        let count = if o.items { listed(self.items.len(), o.rows) } else { 0 };
         // `itemRows` to a column; with nothing copied yet its note takes one row.
         let grid = room.grid(K_ROWS, count.max(1), o.rows.max(1));
         let w = if o.items { grid.width(COL_W) } else { COL_W };
@@ -320,9 +331,16 @@ mod tests {
         assert!(!o.remember && o.paste && o.clear && o.items && o.link && o.shown);
         assert_eq!(want(&o), Want { keep: 15, remember: false, on: true });
         // Its panel never shows: nothing new is taken in.
-        let o = parse(&json!({ "pop": false, "click": "copy", "keep": 500 }));
+        let o = parse(&json!({ "pop": false, "itemClick": "copy", "keep": 500, "hover": { "itemRows": 1 } }));
         assert!(!o.paste && !want(&o).on);
-        assert_eq!(o.keep, 40);
+        assert_eq!((o.keep, o.rows), (25, 5));
+        // The title and "Clear all" go with the items.
+        assert!(!parse(&json!({ "hover": { "items": false } })).clear);
+    }
+
+    #[test]
+    fn at_most_three_columns() {
+        assert_eq!((listed(4, 5), listed(15, 5), listed(30, 5), listed(30, 8)), (4, 15, 15, 24));
     }
 
     #[test]

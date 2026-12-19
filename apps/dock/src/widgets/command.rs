@@ -2,7 +2,8 @@
 //! the bar, as Waybar's custom modules or SwiftBar do. Its view is ui/widgets/command.slint.
 //!
 //! - The card: its icon (optional) and the first non-empty line of what the command writes to
-//!   stdout, trimmed and cut to `maxChars`. Nothing written: the card takes no room. A failure
+//!   stdout, trimmed and cut to `maxChars`. Nothing written: the icon alone (the panel and "Run
+//!   now" stay in reach), or without the icon no room at all. A failure
 //!   (exit code other than 0, past the timeout, couldn't start) adds a red mark and keeps the last
 //!   good text. A click runs it again (or opens a program or link, or nothing).
 //! - stdout may be one JSON object instead (Waybar's format, the small part of it):
@@ -15,7 +16,9 @@
 //! Running: on one worker thread per widget, made on the first run (`worker`), one run at a time
 //! (`busy`): never two of the same widget at once. No console window (`CREATE_NO_WINDOW`); the
 //! process goes into a job object, so the timeout (or the widget going away) ends it with everything
-//! it started. The result comes back through an `Inbox`. Timed by `next_wake`: at start, then every
+//! it started; once it exits, whatever it left running ends too (it would hold the output's pipes
+//! open), and the job is killed when closed, so lumbak exiting or crashing mid-run ends it as well.
+//! The result comes back through an `Inbox`. Timed by `next_wake`: at start, then every
 //! `interval` seconds after the last run ended (0: only at start, on a click and "Run now"), only
 //! while a dock is seen; a command being typed in the editor runs once it settles (`SETTLE`).
 //!
@@ -43,7 +46,9 @@ use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Globalization::{MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
-use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_LIMIT_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
+};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::{CREATE_NO_WINDOW, WaitForSingleObject};
 use windows::core::PCWSTR;
@@ -60,9 +65,10 @@ pub(crate) fn schema() -> &'static Schema {
     &OPTS
 }
 
-/// The editor's "Refresh" items, seconds (0: only at start and on demand).
+/// The editor's "Refresh" items, seconds (0: only at start and on demand). ui/quick/command.slint
+/// lists them too (`intervals`, and its items' labels): keep both in step (a test checks).
 pub(crate) const INTERVALS: [u32; 8] = [0, 5, 10, 30, 60, 300, 900, 3600];
-/// The editor's "Time limit" items, seconds.
+/// The editor's "Time limit" items, seconds; ui/quick/command.slint's `timeouts` and labels too.
 pub(crate) const TIMEOUTS: [u32; 5] = [5, 10, 30, 60, 300];
 
 /// A command that changed (typed in the editor) runs this long after the last change.
@@ -94,25 +100,31 @@ pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
 }
 
 /// Settings' preview: an invented output ("main ✓ 3", a repository's branch and the commits ahead),
-/// whatever command is saved. Nothing runs, no thread starts and the Credential Manager isn't read.
+/// whatever command is saved, its panel's lines in the UI's language ([`demo_out`], set by
+/// `configure`). Nothing runs, no thread starts and the Credential Manager isn't read.
 pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
     let mut w = CommandW::blank();
     w.demo = true;
     w.trusted = true;
-    w.good = Some(Out { text: "main ✓ 3".into(), lines: vec!["Branch main, 3 commits ahead of origin".into(), "Nothing to commit".into()], color: None });
-    w.lines = w.good.as_ref().map(|o| o.lines.clone()).unwrap_or_default();
     w.end = Some(End::Ok);
     w.at = Some("12:40".into());
     Box::new(w)
 }
 
+/// The preview's output, in Spanish or not.
+fn demo_out(es: bool) -> Out {
+    let t = tr(es);
+    Out { text: "main ✓ 3".into(), lines: vec![t("Branch main, 3 commits ahead of origin", "Rama main, 3 commits por delante de origin").into(), t("Nothing to commit", "Nada para hacer commit").into()], color: None }
+}
+
 /// How the command is run (`shell`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Shell {
-    /// cmd.exe /C (the default: it starts fastest).
+    /// cmd.exe /C.
     Cmd,
     PowerShell,
-    /// The program itself: the first word (or the "quoted" path) with the rest as its arguments.
+    /// The program itself (the default: see `parse`): the first word (or the "quoted" path) with
+    /// the rest as its arguments.
     Direct,
 }
 
@@ -397,8 +409,17 @@ fn run(job: &Job, live: &Live, comspec: &str, ps: &str) -> (String, String, End)
         Err(e) => return (String::new(), String::new(), End::Fail(e.to_string())),
     };
     let ph = HANDLE(child.as_raw_handle());
-    // Its job: ending it ends what the command started too (a shell's children).
+    // Its job: ending it ends what the command started too (a shell's children). Killed when its
+    // last handle closes: lumbak exiting (or crashing) mid-run doesn't leave the command running.
     let job_h = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.ok();
+    if let Some(j) = job_h {
+        let lim = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+            BasicLimitInformation: JOBOBJECT_BASIC_LIMIT_INFORMATION { LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, ..Default::default() },
+            ..Default::default()
+        };
+        let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        unsafe { _ = SetInformationJobObject(j, JobObjectExtendedLimitInformation, std::ptr::from_ref(&lim).cast(), size) };
+    }
     let jh = job_h.filter(|&j| unsafe { AssignProcessToJobObject(j, ph) }.is_ok());
     if let Some(j) = jh {
         *live.job.lock().unwrap() = Some(j.0 as isize);
@@ -409,15 +430,16 @@ fn run(job: &Job, live: &Live, comspec: &str, ps: &str) -> (String, String, End)
     let gone = job.seq <= live.gone.load(Ordering::SeqCst);
     let ms = u32::try_from(job.timeout.as_millis()).unwrap_or(u32::MAX - 1);
     let exited = !gone && unsafe { WaitForSingleObject(ph, ms) } == WAIT_OBJECT_0;
-    if !exited {
-        match jh {
-            Some(j) => unsafe {
-                _ = TerminateJobObject(j, 1);
-            },
-            None => {
-                _ = child.kill();
-            }
+    // Ended (or over): its job too, with whatever it left running, which would otherwise hold the
+    // output's pipes open (and their reader threads alive).
+    match jh {
+        Some(j) => unsafe {
+            _ = TerminateJobObject(j, 1);
+        },
+        None if !exited => {
+            _ = child.kill();
         }
+        None => {}
     }
     let code = child.wait().ok().and_then(|s| s.code());
     *live.job.lock().unwrap() = None;
@@ -825,8 +847,8 @@ impl CommandW {
         let tw = if text.is_empty() { 0.0 } else { text_w(&text, self.fs, 400) };
         let mk = if mark { (self.fs * 0.85).round() } else { 0.0 };
         let (tx, mx, w) = card_layout(sz, tw, mk);
-        // Nothing written (and nothing wrong): no card.
-        let w = if text.is_empty() && !mark { 0.0 } else { w };
+        // Nothing written (and nothing wrong): the icon alone, else no card.
+        let w = if text.is_empty() && !mark && sz <= 0.0 { 0.0 } else { w };
         let c = color.unwrap_or(0);
         let rgb = [((c >> 16) & 0xff) as f32, ((c >> 8) & 0xff) as f32, (c & 0xff) as f32];
         let n = [sz, tx, self.fs, tw, f32::from(u8::from(dim)), f32::from(u8::from(color.is_some())), rgb[0], rgb[1], rgb[2], mk, mx];
@@ -894,6 +916,9 @@ impl Widget for CommandW {
         self.o = o;
         self.trusted = trusted;
         if self.demo {
+            let out = demo_out(self.es);
+            self.lines = out.lines.clone();
+            self.good = Some(out);
             self.build();
             return;
         }
@@ -1097,6 +1122,28 @@ mod tests {
         // The command waiting for "Allow", in lines of 5.
         assert_eq!(chunks("abcdefghijkl", 5, 6), ["abcde", "fghij", "kl"]);
         assert_eq!(chunks("abcdefghijkl\nxy", 5, 2), ["abcde", "fghi…"]);
+    }
+
+    #[test]
+    fn presets_match_the_editor() {
+        // The editor's lists (ui/quick/command.slint) hold the same seconds, in the same order.
+        let ui = include_str!("../../ui/quick/command.slint");
+        let list = |v: &[u32]| v.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+        assert!(ui.contains(&format!("intervals: [{}];", list(&INTERVALS))));
+        assert!(ui.contains(&format!("timeouts: [{}];", list(&TIMEOUTS))));
+    }
+
+    #[test]
+    fn icon_alone_without_output() {
+        let mut w = CommandW::blank();
+        (w.trusted, w.end, w.good) = (true, Some(End::Ok), Some(Out::default()));
+        w.o.command = "whoami".into();
+        w.build();
+        // The icon (12 px at the default size) with its padding: the panel stays in reach.
+        assert_eq!(w.view.w, 24.0);
+        w.o.icon = false;
+        w.build();
+        assert_eq!(w.view.w, 0.0);
     }
 
     #[test]

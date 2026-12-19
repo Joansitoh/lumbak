@@ -4,12 +4,15 @@
 //! ui/widgets/awake.slint.
 //! - The card: a cup, in the accent and steaming while it's on, dim while off; beside it while it
 //!   ends by itself, the time left or the end time (`time`). A click turns it off, or on for the
-//!   time its `click` says (until it's turned off by default, as the menu does).
+//!   time its `click` says (until it's turned off by default, as the menu does). Down a vertical
+//!   bar the cup alone (its text doesn't fit across the bar; the panel says it), as media's cover.
 //! - The panel, each part hideable (`hover`): the state with a switch (on: until it's turned off),
 //!   quick durations (30 min, 1 h, 2 h, 4 h, indefinitely; the one running is lit and
 //!   turns it off), "until" a time of day (‹ › move it by half hours), whether the screen is kept on
 //!   too, and the link to Windows' power settings in the footer.
 //!
+//! Its own changes (card and panel) show no on-screen indicator (`awake::quietly`): the card and
+//! the panel already show them.
 //! It follows changes made anywhere through `awake::version`, folded into `next_wake` as due at once
 //! (no event, no poll). While it ends by itself it wakes when the minutes left change (its text and
 //! panel say them), and on a clock jump it asks `awake::check` to end one whose time came.
@@ -119,6 +122,8 @@ struct AwakeW {
     /// The card's cup and text sizes.
     sz: f32,
     fs: f32,
+    /// Down a vertical bar (widgets::column): the cup alone.
+    vertical: bool,
     now: Now,
     /// `awake::version` when `now` was read.
     version: u32,
@@ -203,6 +208,7 @@ impl AwakeW {
             es: false,
             sz: 16.0,
             fs: 12.0,
+            vertical: false,
             now: if demo { DEMO } else { Now { mode: Mode::Off, left_min: None, end_min: None, screen: true } },
             version: 0,
             pick: None,
@@ -252,6 +258,7 @@ impl AwakeW {
     fn build(&mut self) {
         let on = self.now.mode != Mode::Off;
         let (text, room) = match (self.o.time, self.now.left_min) {
+            _ if self.vertical => (String::new(), ""),
             (Time::Left, Some(m)) => (self.left_text().unwrap_or_default(), reserve(m)),
             (Time::End, Some(_)) => (self.end_text().unwrap_or_default(), ""),
             _ => (String::new(), ""),
@@ -281,6 +288,7 @@ impl Widget for AwakeW {
         let k = super::scale(s);
         self.sz = (k * 0.55).round();
         self.fs = super::text_px(k);
+        self.vertical = super::column(s).is_some();
         self.read();
         self.build();
     }
@@ -311,11 +319,7 @@ impl Widget for AwakeW {
     fn input(&mut self, ev: WIn) -> bool {
         match (ev, self.o.click) {
             (WIn::Up(Button::Left, ..), Some(d)) if !self.demo => {
-                if keep::on() {
-                    keep::set(false);
-                } else {
-                    keep::keep_for(d);
-                }
+                keep::quietly(|| if keep::on() { keep::set(false) } else { keep::keep_for(d) });
                 self.changed()
             }
             _ => false,
@@ -373,6 +377,14 @@ impl Widget for AwakeW {
         if self.demo {
             return false;
         }
+        // The panel shows the change itself: no on-screen indicator (osd.rs).
+        keep::quietly(|| self.act(id, v)) && self.changed()
+    }
+}
+
+impl AwakeW {
+    /// The panel's action `id` (`v`: a duration's index). True: the state may have changed.
+    fn act(&mut self, id: &str, v: f32) -> bool {
         let mode = keep::mode();
         match id {
             // The state's switch: on until it's turned off, as the bar's menu does.
@@ -403,7 +415,7 @@ impl Widget for AwakeW {
             }
             _ => return false,
         }
-        self.changed()
+        true
     }
 }
 

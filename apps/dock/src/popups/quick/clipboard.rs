@@ -25,7 +25,7 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
     ui.set_clipboard(ClipboardData {
         keep: o.num("keep"),
         remember: o.flag("remember"),
-        click: o.pick("click") as i32,
+        item_click: o.pick("itemClick") as i32,
         clear: h.flag("clear"),
         items: h.flag("items"),
         rows: h.num("itemRows"),
@@ -33,10 +33,10 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
     });
 }
 
-/// Every part off: no panel.
+/// Every part off: no panel. The title and "Clear all" only show with the items.
 fn pop_empty(o: &Opts) -> bool {
     let h = o.obj("hover");
-    !h.flag("clear") && !h.flag("items") && !h.flag("link")
+    !h.flag("items") && !h.flag("link")
 }
 
 #[cfg(test)]
@@ -50,5 +50,7 @@ mod tests {
         assert!(!pop_empty(&schema.read(&json!({}))));
         assert!(!pop_empty(&schema.read(&json!({ "hover": { "clear": false, "link": false } }))));
         assert!(pop_empty(&schema.read(&json!({ "hover": { "clear": false, "items": false, "link": false } }))));
+        // The title alone isn't shown without the items.
+        assert!(pop_empty(&schema.read(&json!({ "hover": { "items": false, "link": false } }))));
     }
 }
