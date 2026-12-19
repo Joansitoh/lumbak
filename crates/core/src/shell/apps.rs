@@ -625,39 +625,47 @@ pub fn launch_admin(path: String) {
     }
 }
 
-/// "Uninstall": Settings' Installed apps, filtered to `name` like Windows' own Start does (its
-/// search box takes Ctrl+F and the typed text).
-// ponytail: types into whatever Settings window shows up within 6 s; UI Automation would be exact.
+/// "Uninstall": Settings' Installed apps with its list filtered to `name`, as Windows' own
+/// Start leaves it. The list's search box gets the name through UI Automation, whichever window
+/// has the focus by then: nothing is typed (typed as keys, a slow Settings got them late, or
+/// another window got them).
 pub fn uninstall(name: String) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_UNICODE, SendInput, VK_CONTROL};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoUninitialize};
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationValuePattern, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_ValuePatternId};
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    use windows::core::BSTR;
+    /// The search box of the apps' list (Settings' own id for it).
+    const BOX: &str = "SystemSettings_StorageSense_AppSizesListFilter_DisplayStringValue";
     launch("ms-settings:appsfeatures".into());
-    std::thread::spawn(move || unsafe {
-        let settings = || {
-            let mut cls = [0u16; 64];
-            let n = GetClassNameW(GetForegroundWindow(), &mut cls);
-            String::from_utf16_lossy(&cls[..n.max(0) as usize]) == "ApplicationFrameWindow"
-        };
-        for _ in 0..30 {
-            if settings() {
-                break;
+    thread::spawn(move || unsafe {
+        let com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let filter = || -> windows::core::Result<()> {
+            let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let is_box = uia.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(BOX))?;
+            // Settings starts and its list loads: looked for during 10 s, in Settings' window
+            // (every app of its kind has a frame of this class; another's, suspended, would keep
+            // the question waiting). Not there by then (a Windows whose page is another): the
+            // page stays as it opened.
+            for _ in 0..40 {
+                thread::sleep(Duration::from_millis(250));
+                let mut frame = None;
+                while let Ok(h) = FindWindowExW(None, frame, w!("ApplicationFrameWindow"), None) {
+                    frame = Some(h);
+                    if !window_app(h).is_some_and(|w| w.id.to_ascii_lowercase().starts_with("windows.immersivecontrolpanel")) {
+                        continue;
+                    }
+                    if let Ok(found) = uia.ElementFromHandle(h).and_then(|e| e.FindFirst(TreeScope_Descendants, &is_box)) {
+                        return found.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?.SetValue(&BSTR::from(name.as_str()));
+                    }
+                }
             }
-            thread::sleep(Duration::from_millis(200));
-        }
-        thread::sleep(Duration::from_millis(900)); // the page loads
-        if !settings() {
-            return;
-        }
-        keybd_event(VK_CONTROL.0 as u8, 0, KEYBD_EVENT_FLAGS(0), SENT);
-        keybd_event(b'F', 0, KEYBD_EVENT_FLAGS(0), SENT);
-        keybd_event(b'F', 0, KEYEVENTF_KEYUP, SENT);
-        keybd_event(VK_CONTROL.0 as u8, 0, KEYEVENTF_KEYUP, SENT);
-        thread::sleep(Duration::from_millis(250));
-        let key = |c: u16, up: bool| INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: Default::default(), wScan: c, dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE }, time: 0, dwExtraInfo: SENT } },
+            Ok(())
         };
-        let inputs: Vec<INPUT> = name.encode_utf16().flat_map(|c| [key(c, false), key(c, true)]).collect();
-        SendInput(&inputs, size_of::<INPUT>() as i32);
+        _ = filter();
+        if com {
+            CoUninitialize();
+        }
     });
 }
 
@@ -931,9 +939,6 @@ static START_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static REPLACES: AtomicBool = AtomicBool::new(false);
 /// When Windows' Start was last asked for (`start_menu`).
 static START_ASKED: Mutex<Option<Instant>> = Mutex::new(None);
-/// Windows' Start or one of its searches was the window in front (Windows 10's search too,
-/// another program there: Start coming back from it is the same Start).
-static START_UI: AtomicBool = AtomicBool::new(false);
 /// Windows' Start came up unasked while lumbak's replaces it (`take_stray_start`).
 static STRAY: AtomicBool = AtomicBool::new(false);
 /// When `dismiss_start` shut it; once it is out of the way, `START_GONE` (`take_start_shut`).
@@ -994,20 +999,20 @@ pub fn watch_start() {
         emit(Event::Foreground(h.0 as isize));
         let exe = exe_path(h).unwrap_or_default().to_ascii_lowercase();
         let start = exe.ends_with("\\startmenuexperiencehost.exe");
-        let open = start || exe.ends_with("\\searchhost.exe");
-        if START_OPEN.swap(open, Ordering::SeqCst) && !open {
+        // Windows' search too: Windows 11's host, Windows 10's two (SearchUI before 2004).
+        let open = start || ["\\searchhost.exe", "\\searchapp.exe", "\\searchui.exe"].iter().any(|s| exe.ends_with(*s));
+        let was = START_OPEN.swap(open, Ordering::SeqCst);
+        if was && !open {
             *START_CLOSED_AT.lock().unwrap() = Some(Instant::now());
         }
         // Windows' Start in front though lumbak's replaces it: reported, unless it was asked for
         // or is only back from its own search.
-        let ui = open || exe.ends_with("\\searchapp.exe") || exe.ends_with("\\searchui.exe");
-        let was = START_UI.swap(ui, Ordering::SeqCst);
         let asked = START_ASKED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(5));
         if start && !was && !asked && REPLACES.load(Ordering::Relaxed) {
             STRAY.store(true, Ordering::Release);
         }
         // The one that was shut is out of the way.
-        if !ui && START_SHUT.lock().unwrap().take().is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+        if !open && START_SHUT.lock().unwrap().take().is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
             START_GONE.store(true, Ordering::Release);
         }
         wake();

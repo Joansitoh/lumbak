@@ -47,7 +47,7 @@ fn of(class: &str, exe: &str) -> Option<Flyout> {
     match exe.as_str() {
         // The host has other windows (toasts): only its flyouts take the focus as a core window.
         "shellexperiencehost.exe" if class == "Windows.UI.Core.CoreWindow" => Some(Flyout::Notifications),
-        "startmenuexperiencehost.exe" | "searchhost.exe" | "searchapp.exe" => Some(Flyout::Start),
+        "startmenuexperiencehost.exe" | "searchhost.exe" | "searchapp.exe" | "searchui.exe" => Some(Flyout::Start),
         _ => None,
     }
 }

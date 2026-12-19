@@ -1087,6 +1087,8 @@ struct Open {
     nsub: usize,
     /// First cell on screen (a multiple of `g.cols`); the cell Enter launches.
     top: usize,
+    /// Wheel turned that doesn't make a row yet (a touchpad sends a notch in small parts).
+    wheel: i32,
     /// The scroll as drawn, in rows: glides to `top`'s row (`frame`); the first cell of `rows`
     /// (the row `pos` is in); the last glide step.
     pos: f32,
@@ -1489,7 +1491,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -1659,11 +1661,14 @@ impl Start {
                 o.sx_to = (o.sx_to - d as f32 / 120.0 * W8_NOTCH).clamp(0.0, o.max_sx);
             }
             Msg::Wheel(d, ..) => {
-                // The lists: 3 rows a notch; the full one's grid: 1.
-                // ponytail: no remainder kept, so touchpad deltas under a notch / 3 don't scroll.
+                // The lists: 3 rows a notch; the full one's grid: 1. What doesn't make a row yet is
+                // kept for the next turn: a touchpad's small parts of a notch scrolled nothing.
                 let step = if g.kind == Kind::Full { 1 } else { 3 };
                 let max = o.total().div_ceil(g.cols).saturating_sub(g.rows) as i32;
-                o.top = ((o.top / g.cols) as i32 - d * step / 120).clamp(0, max) as usize * g.cols;
+                o.wheel += d * step;
+                let rows = o.wheel / 120;
+                o.wheel -= rows * 120;
+                o.top = ((o.top / g.cols) as i32 - rows).clamp(0, max) as usize * g.cols;
                 moved = true;
             }
             // Windows 8.1: Left / Right scroll the tiles or walk the apps, Down / Up go between the
@@ -1876,9 +1881,12 @@ impl Start {
                 winsettings::open(&s.open);
             }
             match power {
-                // What Windows' "Switch user" runs (disconnects to the sign-in screen).
-                // ponytail: tsdiscon.exe is missing on Home editions: nothing happens there.
-                Some("switch") => core::launch("tsdiscon.exe".into()),
+                // What Windows' "Switch user" runs (disconnects to the sign-in screen). Home
+                // editions don't have it: the lock screen, where another user signs in.
+                Some("switch") => {
+                    let exe = format!(r"{}\System32\tsdiscon.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()));
+                    if std::path::Path::new(&exe).exists() { core::launch(exe) } else { core::power("lock") }
+                }
                 Some("hibernate") => startdata::hibernate(),
                 Some(p) => core::power(p),
                 None => {}
