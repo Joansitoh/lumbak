@@ -646,10 +646,11 @@ impl Registry {
                 Some(c) => c.hover == "panel" || sys.is_some_and(|n| on_click(n, c)),
                 None => inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false),
             };
-            // A tray icon's click opens its panel by its `click`; any other widget's by `popClick`.
+            // A tray icon's click opens its panel by its `click`; any other widget's by `popClick`,
+            // if its type has a panel (else the click would be withheld for nothing: Show desktop).
             let click = match (&icon, sys) {
                 (Some(c), Some(n)) => on_click(n, c),
-                _ => pop && inst.opts.get("popClick").and_then(serde_json::Value::as_bool) == Some(true),
+                _ => pop && crate::popups::quick::has_panel(&inst.kind) && inst.opts.get("popClick").and_then(serde_json::Value::as_bool) == Some(true),
             };
             let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, click, sys, warned, w };
             match at {

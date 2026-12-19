@@ -43,6 +43,8 @@ export struct AgendaData {
     text-size: float,
     progress: bool,
     click-join: bool,
+    // Its click opens its panel (the Panel tab): it doesn't join.
+    pop-click: bool,
     // The panel (the Panel tab, `opts.hover`).
     tomorrow: bool,
     past: bool,
@@ -366,7 +368,8 @@ export component AgendaWidget inherits VerticalLayout {
         }
     }
 
-    KitGroup {
+    // Else its click opens its panel (the Panel tab).
+    if !root.d.pop-click: KitGroup {
         title: Kit.t("Actions", "Acciones");
         AgendaSwitch {
             label: Kit.t("Click to join the meeting", "Clic para unirse a la reunión");

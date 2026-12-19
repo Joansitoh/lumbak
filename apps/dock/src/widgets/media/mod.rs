@@ -406,6 +406,10 @@ impl Widget for Media {
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
+        // Everything in it off: no panel over the bar (floating, it keeps its pin and ×).
+        if self.o.hover.empty() && !self.floating {
+            return None;
+        }
         Some(self.pop_view())
     }
 

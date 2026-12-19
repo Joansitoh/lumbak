@@ -32,7 +32,7 @@ export global QuickSheet {
     in property <[string]> cards;
     in property <int> card;
     // "Show its panel": 0 on hover, 1 on click, 2 never; every part of the panel off (it won't show);
-    // the type has panel options (pages of its own in the Panel tab).
+    // the type has a panel (its options in the Panel tab; without one the tab only says so).
     in property <int> pop;
     in property <bool> pop-empty;
     in property <bool> pop-opts: true;
@@ -169,7 +169,7 @@ export component QuickPages inherits VerticalLayout {
             height: self.preferred-height;
             spacing: 4px;
             // Everything in it off: it says so first, where the eye lands.
-            if QuickSheet.pop != 2 && QuickSheet.pop-empty: VerticalLayout {
+            if QuickSheet.pop-opts && QuickSheet.pop != 2 && QuickSheet.pop-empty: VerticalLayout {
                 padding-top: 2px;
                 padding-bottom: 14px;
                 KitNote {
@@ -178,7 +178,8 @@ export component QuickPages inherits VerticalLayout {
                     text: Kit.t("Nothing selected: the panel won't show.", "No hay nada marcado: el panel no se mostrará.");
                 }
             }
-            KitGroup {
+            // A type without a panel (Show desktop): nothing to choose, it says so.
+            if QuickSheet.pop-opts: KitGroup {
                 KitRow {
                     label: Kit.t("Show its panel", "Mostrar su panel");
                     hint: QuickSheet.pop == 1 ? Kit.t("Clicking the widget opens and closes its panel instead of doing its own action.", "El clic en el widget abre y cierra su panel en lugar de hacer su acción.") : "";
@@ -228,11 +229,11 @@ export component QuickPages inherits VerticalLayout {
             if QuickSheet.pop != 2 && QuickSheet.kind == "command": CommandPanel {
                 d: QuickSheet.command;
             }
-            if QuickSheet.pop != 2 && !QuickSheet.pop-opts: HorizontalLayout {
-                padding-top: 14px;
+            if !QuickSheet.pop-opts: HorizontalLayout {
+                padding-top: 2px;
                 padding-left: 4px;
                 Text {
-                    text: Kit.t("This widget has no other panel options.", "Este widget no tiene más opciones del panel.");
+                    text: Kit.t("This widget has no panel.", "Este widget no tiene panel.");
                     font-size: Kit.control;
                     color: Kit.text3;
                     wrap: word-wrap;

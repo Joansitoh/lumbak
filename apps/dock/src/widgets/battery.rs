@@ -189,9 +189,12 @@ struct Opts {
     hover: Hover,
 }
 
-/// The icon's colours (options `colors`: auto, level, mono; `warn`, `crit`).
+/// The icon's colours (options `colors`: auto, level, mono; `warn`, `crit`). Amber set under red
+/// counts as red's level (else the "level" colours went green down to amber's level, red only
+/// under it, and never amber).
 fn tint(o: &schema::Opts) -> Tint {
-    Tint { mode: o.pick("colors").min(2) as u8, warn: o.num("warn").clamp(0.0, 100.0) as u8, crit: o.num("crit").clamp(0.0, 100.0) as u8 }
+    let crit = o.num("crit").clamp(0.0, 100.0);
+    Tint { mode: o.pick("colors").min(2) as u8, warn: o.num("warn").clamp(0.0, 100.0).max(crit) as u8, crit: crit as u8 }
 }
 
 /// The battery icon's look (tray.rs draws it, in the tray and taken out): options `text` (none,
@@ -671,6 +674,9 @@ mod tests {
         assert_eq!(colour(&bat(25, false, false), &o), 2);
         assert_eq!(colour(&bat(10, false, false), &o), 3);
         assert_eq!(colour(&bat(10, true, true), &o), 1);
+        // Amber set under red: red from its own level (25 % red, not green), green above it.
+        let o = parse(&serde_json::json!({ "colors": "level", "warn": 10, "crit": 30 }));
+        assert_eq!((colour(&bat(25, false, false), &o), colour(&bat(35, false, false), &o)), (3, 1));
         let st = parse(&serde_json::json!({ "crit": 15 }));
         assert_eq!(colour(&bat(80, false, false), &st), 0);
         assert_eq!(colour(&Battery { saver: true, ..bat(80, false, false) }, &st), 2);

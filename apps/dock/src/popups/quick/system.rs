@@ -133,7 +133,7 @@ fn look(o: &Opts) -> SysLook {
     }
 }
 
-fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     let sensors = st.sensors;
     let missing = move |k: &str| sensors.as_ref().map_or("", |s| why(k, s, es));
@@ -181,6 +181,7 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
         pop_temp_unit: h.pick("tempUnit") as i32,
         pop_net_unit: h.pick("netUnit") as i32,
         pop_look: look(&h),
+        pop_click: raw.get("popClick").and_then(Value::as_bool) == Some(true),
     });
 }
 

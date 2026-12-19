@@ -80,7 +80,8 @@ pub(super) struct Port {
     pub tick: fn(&mut dyn Any, Instant) -> (bool, Option<Instant>),
     /// Every part of its panel is off: the Panel tab says it won't show ([`never`]: no such state).
     pub pop_empty: fn(&Opts) -> bool,
-    /// It has panel options of its own (else the Panel tab says it has none).
+    /// It has a panel, with options of its own (else the Panel tab only says it has none, and a
+    /// saved `popClick` is ignored: the bar never withholds its click).
     pub pop_opts: bool,
 }
 
