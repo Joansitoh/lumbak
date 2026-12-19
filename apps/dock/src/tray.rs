@@ -21,7 +21,7 @@
 //!   Windows does with its own: the microphone while an app uses it or it's muted (`Event::Sound`,
 //!   through app.rs: the mute button Windows 11's taskbar shows during calls; a click mutes or
 //!   unmutes it) and keep awake (awake.rs: a click turns it off; its tooltip says until when, and
-//!   `frame` follows its changes from anywhere through `awake::gen`). On the bar the first time they show.
+//!   `frame` follows its changes from anywhere through `awake::version`). On the bar the first time they show.
 //! - Bluetooth and the notifications bell: Windows 11 draws them inside its own taskbar, so they are
 //!   made here too, from core's watchers (sources::bluetooth / sources::notifications `watch`: no
 //!   polling, their threads wake on Windows' events and hand the state over through `BT_NOW` /
@@ -443,7 +443,7 @@ pub struct Tray {
     kbd: Option<(String, core::Rgba)>,
     /// The bell's look (its options: the number on it, shown with nothing to tell).
     bell_look: BellLook,
-    /// Keep awake's `gen` the cup was drawn for (`frame`: a change from anywhere redraws it).
+    /// Keep awake's `version` the cup was drawn for (`frame`: a change from anywhere redraws it).
     awake_gen: u32,
 }
 
@@ -521,7 +521,7 @@ impl Tray {
             bell: None,
             kbd: None,
             bell_look: BellLook::default(),
-            awake_gen: crate::awake::gen(),
+            awake_gen: crate::awake::version(),
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -926,9 +926,9 @@ impl Tray {
     }
 
     /// Keep awake was turned on or off (app.rs, after the bar's menu): its icon comes or goes.
-    /// (`frame` also sees any change through `awake::gen`.)
+    /// (`frame` also sees any change through `awake::version`.)
     pub fn awake_changed(&mut self) {
-        self.awake_gen = crate::awake::gen();
+        self.awake_gen = crate::awake::version();
         self.on_changed();
     }
 
@@ -991,7 +991,7 @@ impl Tray {
         // Keep awake: a timed one whose time came ends, and a change from anywhere (the bar's menu,
         // the widget, its timer) brings the cup, takes it away or changes its tooltip.
         crate::awake::check();
-        let g = crate::awake::gen();
+        let g = crate::awake::version();
         let awake = g != std::mem::replace(&mut self.awake_gen, g);
         if self.flags.virt.take() || new || awake {
             self.on_changed();

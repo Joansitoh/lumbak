@@ -11,9 +11,9 @@
 //!
 //! Each on / off shows the on-screen indicator (popups/osd.rs, `osdToggles`).
 //!
-//! Who hears a change: every change bumps [`gen`]. The tray compares it in its `frame` (which runs
+//! Who hears a change: every change bumps [`version`]. The tray compares it in its `frame` (which runs
 //! after every message and timer the loop wakes for) and redraws its cup; the widget folds a
-//! changed `gen` into its `next_wake` as due at once (as an `Inbox` does), so the registry asks
+//! changed `version` into its `next_wake` as due at once (as an `Inbox` does), so the registry asks
 //! its view again. Nothing polls: a change made anywhere on the UI thread is followed by a frame.
 //!
 //! A timed one ends by itself: a one-shot `slint::Timer` at its end wakes the loop (the loop
@@ -89,7 +89,7 @@ pub fn screen() -> bool {
 }
 
 /// Bumped on every change (mode, end, screen): the tray and the widget compare it.
-pub fn gen() -> u32 {
+pub fn version() -> u32 {
     GEN.get()
 }
 

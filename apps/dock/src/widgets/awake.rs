@@ -10,7 +10,7 @@
 //!   turns it off), "until" a time of day (‹ › move it by half hours), whether the screen is kept on
 //!   too, and the link to Windows' power settings in the footer.
 //!
-//! It follows changes made anywhere through `awake::gen`, folded into `next_wake` as due at once
+//! It follows changes made anywhere through `awake::version`, folded into `next_wake` as due at once
 //! (no event, no poll). While it ends by itself it wakes when the minutes left change (its text and
 //! panel say them), and on a clock jump it asks `awake::check` to end one whose time came.
 use super::schema::Schema;
@@ -120,8 +120,8 @@ struct AwakeW {
     sz: f32,
     fs: f32,
     now: Now,
-    /// `awake::gen` when `now` was read.
-    gen: u32,
+    /// `awake::version` when `now` was read.
+    version: u32,
     /// The "until" time being picked (minutes since midnight; None: the default). Forgotten when
     /// the pointer leaves the panel.
     pick: Option<u32>,
@@ -204,7 +204,7 @@ impl AwakeW {
             sz: 16.0,
             fs: 12.0,
             now: if demo { DEMO } else { Now { mode: Mode::Off, left_min: None, end_min: None, screen: true } },
-            gen: 0,
+            version: 0,
             pick: None,
             tick: None,
             born: Instant::now(),
@@ -219,7 +219,7 @@ impl AwakeW {
             return false;
         }
         keep::check();
-        self.gen = keep::gen();
+        self.version = keep::version();
         let left = keep::left();
         let now = Now { mode: keep::mode(), left_min: left.map(|l| l.as_secs().div_ceil(60).max(1)), end_min: keep::end().map(keep::min_of_day), screen: keep::screen() };
         self.tick = left.map(|l| Instant::now() + next_tick(l));
@@ -294,7 +294,7 @@ impl Widget for AwakeW {
             return None;
         }
         // Changed elsewhere (the menu, the tray, its timer): at once.
-        if keep::gen() != self.gen {
+        if keep::version() != self.version {
             return Some(self.born);
         }
         self.tick
