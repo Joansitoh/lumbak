@@ -140,6 +140,7 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         return LRESULT(1);
     }
     let injected = k.flags.0 & LLKHF_INJECTED.0 != 0;
+    let mut win_down = false;
     // lumbak's own keys pass untouched; any other is somebody typing, injected or not (the header).
     if code >= 0 && !(injected && k.dwExtraInfo == SENT) {
         let up = k.flags.0 & LLKHF_UP.0 != 0;
@@ -192,6 +193,7 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         }
         match (win, up) {
             (true, false) => {
+                win_down = true;
                 // A fresh press, not an auto-repeat: `WIN` wasn't set, or was left set by a
                 // release that never came (`win_held`; Windows has the key up until this press).
                 if !WIN.swap(true, Ordering::Relaxed) || !(down(VK_LWIN) || down(VK_RWIN)) {
@@ -226,7 +228,14 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             _ => {}
         }
     }
-    unsafe { CallNextHookEx(None, code, wp, lp) }
+    let next = unsafe { CallNextHookEx(None, code, wp, lp) };
+    // A hook after ours took this Win press: a remote desktop or a virtual machine that has the
+    // keyboard (in full screen), a program that turns the key off. Windows never has it held, and
+    // its release is no tap of ours: lumbak's Start opened over the remote one.
+    if win_down && next.0 != 0 {
+        WIN.store(false, Ordering::Relaxed);
+    }
+    next
 }
 
 /// A lumbak Start style is (`on`) or isn't selected: the Win key alone is ours, or Windows'

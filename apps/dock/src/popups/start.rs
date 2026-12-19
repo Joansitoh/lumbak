@@ -2044,10 +2044,13 @@ impl Start {
             let index = Index::new(list.iter().map(|(p, n)| (n.as_str(), p.as_str(), "")));
             index.search(&q, |i| 30 - i.min(30) as i32).into_iter().take(FILES).map(|i| list[i].clone()).collect()
         };
-        let sel = o.sel;
+        // The selection stays on its cell, wherever that is now: the files bring headings in
+        // above it (Windows 10's and the grid's have none while there are only apps), and kept
+        // by its place it moved to the cell before, which Enter then opened.
+        let (sel, kept) = (o.sel, o.res.get(o.sel).cloned());
         self.results();
         let Some(o) = &mut self.open else { return };
-        o.sel = sel.min(o.total().saturating_sub(1));
+        o.sel = kept.and_then(|k| o.res.iter().position(|r| *r == k)).unwrap_or(sel).min(o.total().saturating_sub(1));
         o.skip_heads(true);
         self.rows(apps);
     }
