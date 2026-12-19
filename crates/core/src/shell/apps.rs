@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
     IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, WindowFromPoint, SW_SHOWNORMAL,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_THICKFRAME,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
 
@@ -56,13 +56,6 @@ pub struct Snapshot {
 
 /// Same rules the real taskbar uses to decide a window gets a button.
 pub fn is_app_window(h: HWND) -> bool {
-    shown(h, false)
-}
-
-/// A window the user sees as an app's: `is_app_window`, or with `owned` also one another window
-/// owns (no button of its own, but it can be what fills the screen: a slideshow, a player's
-/// fullscreen view).
-fn shown(h: HWND, owned: bool) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() {
             return false;
@@ -71,7 +64,7 @@ fn shown(h: HWND, owned: bool) -> bool {
         // An owned window (dialogs, tool palettes) has no button of its own... unless it asks for one
         // with WS_EX_APPWINDOW: Delphi apps (MobaXterm) own their main form by a hidden TApplication
         // window and mark the form like that, and the real taskbar lists it.
-        if !owned && ex & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+        if ex & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
             return false;
         }
         // Never list the dock itself (the only no-activate window we own); Settings does get an icon.
@@ -1212,17 +1205,13 @@ pub fn unwatch_fullscreen(dock: isize) {
 
 unsafe fn fullscreen_in_front(dock: HWND) -> bool {
     unsafe {
-        // Topmost window on the dock's monitor, not the foreground one: focus may be on another
-        // monitor. Owned ones count (`shown`). An always-on-top one that doesn't cover the monitor
-        // doesn't (picture in picture, a pinned note, a game's FPS counter): it floats over
-        // whatever is under it, a fullscreen game included, and used to keep the bar up over it.
-        struct Q { mon: HMONITOR, area: RECT, top: HWND }
+        // Topmost window on the dock's monitor, not the foreground one: focus may be on another monitor.
+        struct Q { mon: HMONITOR, top: HWND }
         unsafe extern "system" fn each(h: HWND, q: LPARAM) -> BOOL {
             let q = unsafe { &mut *(q.0 as *mut Q) };
-            if shown(h, true)
+            if is_app_window(h)
                 && unsafe { !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == q.mon }
                 && !matches!(class(h).as_str(), "Progman" | "WorkerW")
-                && (unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 } & WS_EX_TOPMOST.0 == 0 || covers(h, q.area))
             {
                 q.top = h;
                 return false.into();
@@ -1230,11 +1219,6 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
             true.into()
         }
         let mon = MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST);
-        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if !GetMonitorInfoW(mon, &mut mi).as_bool() {
-            return false;
-        }
-        let m = mi.rcMonitor;
         // The shell has the focus on this monitor (our Start or a bar menu, Windows' Start or
         // search, the taskbar): the bar shows over the fullscreen app, as Windows' taskbar does when
         // Win is pressed in a game. The app taking the focus back hides it again, once the pointer
@@ -1256,13 +1240,19 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
                 return false; // re-checked when the pointer leaves (app.rs, Msg::Leave)
             }
         }
-        let mut q = Q { mon, area: m, top: HWND::default() };
+        let mut q = Q { mon, top: HWND::default() };
         _ = EnumWindows(Some(each), LPARAM(&mut q as *mut _ as isize));
         let fg = q.top;
-        let mut r = RECT::default();
-        if fg.is_invalid() || GetWindowRect(fg, &mut r).is_err() {
+        if fg.is_invalid() {
             return false;
         }
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut r = RECT::default();
+        if !GetMonitorInfoW(mon, &mut mi).as_bool() || GetWindowRect(fg, &mut r).is_err() {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
         // A maximized window with a frame is never fullscreen, even when it covers the whole
         // monitor: games and F11 aren't maximized (borderless popups sized to the monitor), and one
         // that is has no caption nor frame. It's one that went over the bar: pulled back off it.
@@ -1272,14 +1262,8 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
             fit_maximized(dock, fg, m, mi.rcWork, r);
             return false;
         }
-        covers(fg, m)
+        covers
     }
-}
-
-/// Window `h` covers all of `m` (a monitor's rectangle).
-fn covers(h: HWND, m: RECT) -> bool {
-    let mut r = RECT::default();
-    unsafe { GetWindowRect(h, &mut r) }.is_ok() && r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
 }
 
 /// Last window `fit_maximized` moved, when and how many times in a row: an app that keeps

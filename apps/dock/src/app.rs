@@ -175,9 +175,6 @@ impl App {
         if self.args.shell {
             taskbar::explorer_restarted(); // hidden again, our tray in front
         }
-        // A game going fullscreen in its own mode: its window was checked against the monitor's
-        // old size and didn't cover it, and nothing else would look again.
-        apps::wake();
         None
     }
 
