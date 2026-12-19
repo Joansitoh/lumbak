@@ -351,6 +351,10 @@ impl App {
                 self.widgets.on_event(&Event::Power);
                 self.sync_widgets();
             }
+            // Our own broadcast (tray.rs, so apps re-add their icons) reaches the docks too: Explorer
+            // didn't restart and still has our appbars. Re-registering them would free each strip
+            // for a moment: maximized windows grew under the bar and Explorer showed its taskbar.
+            Msg::TaskbarCreated if lumbak_core::shell::tray::broadcast_within(Duration::from_secs(3)) => {}
             Msg::TaskbarCreated => {
                 if self.args.shell {
                     taskbar::explorer_restarted();

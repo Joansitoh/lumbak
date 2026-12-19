@@ -5,15 +5,15 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf, sync::Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
     ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EVENT_OBJECT_SHOW, FindWindowExW, GetMessageW, MSG, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SPI_SETWORKAREA,
-    SPIF_SENDCHANGE, SW_HIDE, SW_SHOW, ShowWindow, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT, WM_USER,
+    DispatchMessageW, EVENT_OBJECT_SHOW, FindWindowExW, GetMessageW, GetWindowRect, MSG, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SPI_SETWORKAREA,
+    SPIF_SENDCHANGE, SW_HIDE, SW_SHOW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT, WM_USER,
 };
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::w;
@@ -69,9 +69,31 @@ fn appbar(msg: u32, state: u32) -> u32 {
 
 fn show_all(cmd: windows::Win32::UI::WindowsAndMessaging::SHOW_WINDOW_CMD) {
     for h in taskbars() {
-        // Only touch it when needed so Explorer doesn't flicker.
-        if unsafe { IsWindowVisible(h).as_bool() } != (cmd == SW_SHOW) {
+        if cmd == SW_HIDE {
+            tuck(h);
+        } else if !unsafe { IsWindowVisible(h).as_bool() } {
+            // Only touch it when needed so Explorer doesn't flicker.
             unsafe { _ = ShowWindow(h, cmd) };
+        }
+    }
+}
+
+/// Hide a taskbar, where auto-hide parks it, 2 px left on screen at its edge. Explorer shows it
+/// again on every work-area or appbar change, and a secondary taskbar came back in full, over the
+/// dock, until our hide got through (Explorer busy: up to 200 ms). Parked, a show has nothing to
+/// show; Explorer lays it out again itself when auto-hide is turned off (`restore`).
+fn tuck(h: HWND) {
+    unsafe {
+        let mut rc = RECT::default();
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetWindowRect(h, &mut rc).is_err() || !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return;
+        }
+        let m = mi.rcMonitor;
+        // ponytail: top and bottom only, the edges Windows 11 puts its taskbar at.
+        let y = if rc.top + rc.bottom > m.top + m.bottom { m.bottom - 2 } else { m.top + 2 - (rc.bottom - rc.top) };
+        if rc.top != y || IsWindowVisible(h).as_bool() {
+            _ = SetWindowPos(h, None, rc.left, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
         }
     }
 }
@@ -129,7 +151,7 @@ unsafe extern "system" fn on_show(
     // Explorer). Waiting there would deadlock the dock; skipping is right (restore wants it shown,
     // hide is hiding it anyway).
     if id_object == OBJID_WINDOW.0 && HIDDEN.try_lock().is_ok_and(|h| *h) && taskbars().contains(&hwnd) {
-        unsafe { _ = ShowWindow(hwnd, SW_HIDE) };
+        tuck(hwnd);
     }
 }
 
