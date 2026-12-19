@@ -208,7 +208,7 @@ export component TrayPanel inherits Window {
     in property <length> glyph: 20px; // the icons' size
     in property <int> shape; // 0 soft, 1 square, 2 circle, 3 none
     property <length> step: win7 || win10 || win8 ? cell : cell + 4px; // tray.rs `Look::cell_gap`
-    // Windows 7's look: a white panel in a glass window frame, "Customize..." in its footer.
+    // Windows 7's look: a white panel in a glass window frame, "Customize…" in its footer.
     in property <bool> win7;
     // Windows 10's look: square, on the bar, cells side by side and flat, no hint line; it rises
     // a few px as it fades in.
@@ -217,7 +217,7 @@ export component TrayPanel inherits Window {
     // fades in, like Windows 7's.
     in property <bool> win8;
     in property <color> tint: #3b5f8ff2;
-    in property <string> link: "Customize...";
+    in property <string> link: "Customize…";
     // Opening / closing: a scale (0.92 -> 1) with a fade (140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
     // card grows from its bottom-right corner while it fades in. Windows 7's only fades.

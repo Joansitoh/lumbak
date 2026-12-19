@@ -25,7 +25,8 @@ export global General {
 
 export component GeneralPage inherits VerticalLayout {
     spacing: 22px;
-    property <[string]> channels: ["stable", "all"];
+    // Stored by key (`updates`): the default, previews too, first.
+    property <[string]> channels: ["all", "stable"];
 
     KitGroup {
         KitRow {
@@ -54,12 +55,12 @@ export component GeneralPage inherits VerticalLayout {
         KitRow {
             label: Kit.t("Updates", "Actualizaciones");
             hint: Updates.checking ? Kit.t("Checking…", "Buscando…")
-                : !Updates.done ? Kit.t("Preview builds bring every change as soon as it lands; stable ones are the tested releases", "Las nightly traen cada cambio en cuanto sale; las estables son las probadas")
+                : !Updates.done ? Kit.t("Preview builds bring every change as soon as it lands; stable ones are the tested releases", "Las preliminares traen cada cambio en cuanto sale; las estables son las probadas")
                 : Updates.failed ? Kit.t("Couldn't reach GitHub. Try again later.", "No se pudo conectar con GitHub. Inténtalo más tarde.")
                 : Updates.found != "" ? Kit.t("lumbak " + Updates.found + " is available: update from the sidebar", "lumbak " + Updates.found + " disponible: actualiza desde la barra lateral")
                 : Kit.t("You have the latest version (" + Updates.version + ")", "Tienes la última versión (" + Updates.version + ")");
             KitSegmented {
-                options: [Kit.t("Stable", "Estables"), Kit.t("Preview", "Nightly")];
+                options: [Kit.t("Preview", "Preliminares"), Kit.t("Stable", "Estables")];
                 current: Cfg.pick("updates", root.channels);
                 picked(i) => {
                     Cfg.write-str("updates", root.channels[i]);

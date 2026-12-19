@@ -18,7 +18,8 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows::core::HSTRING;
 
-/// Every knob of the glass.
+/// Every knob of the glass. Older files' `refract`, `aberration` and `bevel` (never read) are
+/// ignored on load, as any unknown key.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Glass {
@@ -27,10 +28,6 @@ pub struct Glass {
     /// Mip level, 0–6.
     pub blur: f32,
     pub sat: f32,
-    /// Rim refraction, logical px.
-    pub refract: f32,
-    pub aberration: f32,
-    pub bevel: f32,
     pub glow: f32,
     pub edge: f32,
     /// Neon, 0–1: the bubbles' edge lit in the accent, glowing out around them (the gaming
@@ -49,7 +46,7 @@ impl Glass {
             "white" => ("#f7f7fa", 0.62, 3.2, 1.1, 1.0),
             _ => ("#ffffff", 0.04, 1.2, 1.4, 1.0),
         };
-        Glass { tint: tint.into(), tint_alpha, blur, sat, refract: 26.0, aberration: 4.0, bevel: 18.0, glow, edge: 0.22, neon: 0.0 }
+        Glass { tint: tint.into(), tint_alpha, blur, sat, glow, edge: 0.22, neon: 0.0 }
     }
 }
 
@@ -428,7 +425,8 @@ pub struct Settings {
     pub panel_opacity: f32,
     /// "auto" (follows Windows) | "en" | "es" | a language of the dock's lang.rs (LANGS).
     pub lang: String,
-    /// Updates offered in Settings: "all" (nightlies too) | "stable" (official releases only).
+    /// Updates offered in Settings: "all" (previews, the nightly builds, too) | "stable" (official
+    /// releases only). Anything else loads as "all" (`parse`); read it with [`Settings::nightly`].
     pub updates: String,
     pub widgets: Vec<WidgetInstance>,
     /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
@@ -542,11 +540,17 @@ impl Default for Settings {
 pub const SCHEMA: u32 = 3;
 
 impl Settings {
+    /// Previews (nightly builds) are offered as updates, not only stable releases.
+    pub fn nightly(&self) -> bool {
+        self.updates != "stable"
+    }
+
     /// Tray icon `name` ([`TRAY_ICONS`]) taken out onto the bar: its widget instance (None: it's in
-    /// the tray, or can't leave it).
+    /// the tray, or can't leave it). One next to the tray (`Place::Tray`) isn't out: that's where
+    /// the icon already is (`parse` puts it back, `back_in_tray`).
     pub fn taken_out(&self, name: &str) -> Option<&WidgetInstance> {
         let kind = kind_of(name)?;
-        self.widgets.iter().find(|w| w.kind == kind)
+        self.widgets.iter().find(|w| w.kind == kind && w.place != Place::Tray)
     }
 }
 
@@ -559,6 +563,8 @@ pub fn take_out(s: &mut Settings, name: &str) {
     if s.taken_out(name).is_some() {
         return;
     }
+    // One left next to the tray (`back_in_tray` takes it on load) only held a place: this replaces it.
+    remove_widgets(s, kind);
     let at = s.bubble_order.iter().position(|k| k == "tray").or_else(|| s.bubble_order.iter().position(|k| k == "main").map(|i| i + 1));
     let id = add_widget(s, kind, Place::Bubble, json!({}));
     if let Some(i) = at {
@@ -566,7 +572,8 @@ pub fn take_out(s: &mut Settings, name: &str) {
     }
 }
 
-/// Put tray icon `name` back in the tray: its widget instance goes, with its bubble.
+/// Put tray icon `name` back in the tray: its widget instance goes, with its bubble. It held only
+/// where it was on the bar: the icon's options stay in `traySystem.<name>`.
 pub fn put_back(s: &mut Settings, name: &str) {
     if let Some(kind) = kind_of(name) {
         remove_widgets(s, kind);
@@ -640,6 +647,10 @@ pub fn parse(text: Option<&str>) -> Settings {
     }
     let mut s: Settings = serde_json::from_value(Value::Object(base)).unwrap_or_default();
     forget_cards(&mut s, &dropped);
+    // The update channel is one of two: anything else is the default.
+    if s.updates != "stable" {
+        s.updates = "all".into();
+    }
     // 0.3.134 had a switch for the Windows 10 panel; it's a style now.
     if saved.get("notifyAttached") == Some(&Value::Bool(true)) {
         s.notify_style = "win10".into();
@@ -655,6 +666,7 @@ pub fn parse(text: Option<&str>) -> Settings {
     if !(schema >= 3.0) {
         s.folder_close_on_launch = false;
     }
+    back_in_tray(&mut s);
     one_per_icon(&mut s);
     s.schema = s.schema.max(SCHEMA);
     // Older settings had only a style name: start its glass from that preset.
@@ -769,6 +781,15 @@ fn tray_opts(name: &str, old: &Value, saved: &Map<String, Value>) -> Value {
         }
     }
     Value::Object(m)
+}
+
+/// A tray icon's widget next to the tray (`Place::Tray`: Settings' welcome added the battery
+/// there, a widget there before schema 2 stayed) is the icon in the tray: the instance goes, as
+/// `put_back` does. It held only its place; its options are the icon's (`traySystem.<name>`).
+fn back_in_tray(s: &mut Settings) {
+    let gone: Vec<WidgetInstance> = s.widgets.iter().filter(|w| w.place == Place::Tray && icon_of(&w.kind).is_some()).cloned().collect();
+    s.widgets.retain(|w| !(w.place == Place::Tray && icon_of(&w.kind).is_some()));
+    forget_cards(s, &gone);
 }
 
 /// One widget per tray icon at most (it is the icon on the bar): the first stays, the rest go with
@@ -1056,6 +1077,21 @@ mod tests {
         assert_eq!(DockState::default().start_tile_sizes.len(), 0);
     }
     #[test]
+    fn old_glass_knobs_are_ignored() {
+        let s = parse(Some(r##"{"glass":{"tint":"#102030","blur":2,"refract":26,"aberration":4,"bevel":18}}"##));
+        assert_eq!((s.glass.tint.as_str(), s.glass.blur), ("#102030", 2.0));
+        assert!(serde_json::to_value(&s.glass).unwrap().get("refract").is_none());
+    }
+    #[test]
+    fn update_channel_is_one_of_two() {
+        let ch = |t: &str| parse(Some(t)).updates;
+        assert_eq!([ch("{}"), ch(r#"{"updates":"stable"}"#), ch(r#"{"updates":"none"}"#), ch(r#"{"updates":"beta"}"#)], ["all", "stable", "all", "all"]);
+        assert!(parse(Some("{}")).nightly() && !parse(Some(r#"{"updates":"stable"}"#)).nightly());
+        // Loaded again, the same.
+        let s = parse(Some(r#"{"updates":"none"}"#));
+        assert_eq!(parse(Some(&serde_json::to_string(&s).unwrap())).updates, "all");
+    }
+    #[test]
     fn loads_like_settings_ts() {
         let fresh = parse(None);
         assert_eq!(fresh.widgets, vec![tray_clock()]);
@@ -1129,10 +1165,12 @@ mod tests {
         let p = &s.tray_system["power"];
         assert!(p.show && p.click == "mode" && p.hover == "panel");
         assert_eq!(p.opts, json!({ "text": "time", "colors": "mono", "warn": 40, "hover": { "mode": false } }));
-        // The first sound widget (its panel off: nothing on hover; its "settings" click was the
-        // mixer); the second goes with its bubble.
-        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["c", "b", "s1"]);
-        assert_eq!(s.bubble_order.join(" "), "main g:g1 w:n1");
+        // The first sound widget gives the icon its look (its panel off: nothing on hover; its
+        // "settings" click was the mixer); it was next to the tray, where the icon is: it goes
+        // (`back_in_tray`), and the second, in a bubble, is the icon out on the bar.
+        assert_eq!(s.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["c", "b", "s2"]);
+        assert_eq!(s.bubble_order.join(" "), "main g:g1 w:s2 w:n1");
+        assert_eq!(s.taken_out("volume").map(|w| w.id.as_str()), Some("s2"));
         let v = &s.tray_system["volume"];
         assert!(v.hover == "none" && v.click == "mixer");
         assert_eq!(v.opts, json!({ "text": "none", "wheelStep": 5 }));
@@ -1186,6 +1224,15 @@ mod tests {
         // Only one per icon, whatever a file says.
         let two = parse(Some(r#"{"schema":2,"widgets":[{"id":"a","type":"network","place":"dock"},{"id":"b","type":"network","place":"bubble"}],"bubbleOrder":["main","w:b"]}"#));
         assert_eq!((two.widgets.len(), two.widgets[0].id.as_str(), two.bubble_order.join(" ")), (1, "a", "main".into()));
+        // One next to the tray is the icon in the tray: not out, and gone on load (its options are
+        // the icon's, untouched); taking it out then makes one of its own.
+        let mut v = Settings { widgets: vec![WidgetInstance { id: "p".into(), kind: "battery".into(), place: Place::Tray, group: None, opts: json!({}) }], ..Default::default() };
+        assert!(v.taken_out("power").is_none());
+        take_out(&mut v, "power");
+        assert!(v.widgets.len() == 1 && v.widgets[0].place == Place::Bubble && v.taken_out("power").is_some());
+        let tray = parse(Some(r#"{"schema":3,"traySystem":{"power":{"show":true,"opts":{"text":"beside"}}},"widgets":[{"id":"p","type":"battery","place":"tray"},{"id":"w","type":"weather","place":"tray"}]}"#));
+        assert_eq!(tray.widgets.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(), ["w"]);
+        assert_eq!(tray.tray_system["power"].opts, json!({ "text": "beside" }));
     }
 
     #[test]

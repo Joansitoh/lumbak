@@ -436,7 +436,7 @@ component TrayList inherits VerticalLayout {
         }
         KitNote {
             at: KitNoteAt.under;
-            text: Kit.t("Sizes of the icons on the bar and the look of the hidden-icons menu (the arrow). Drag an icon between the menu and the bar to pin or hide it.", "Tamaño de los iconos en la barra y aspecto del menú de iconos ocultos (la flecha). Arrastra un icono entre el menú y la barra para fijarlo u ocultarlo.");
+            text: Kit.t("How the icons on the bar are spaced and lit, and the look of the hidden-icons menu (the arrow).", "Separación y resalte de los iconos en la barra, y aspecto del menú de iconos ocultos (la flecha).");
         }
     }
     KitGroup {
@@ -459,15 +459,18 @@ component TrayList inherits VerticalLayout {
                 zero: Kit.t("Auto", "Auto");
             }
         }
-        // Windows 7's buttons and the flat boxes of Windows 8.1 and 10 have their own hover.
+        // Only where the bar draws it: Windows 7's buttons (Taskbar's Highlight: Button, which the
+        // magnifier drops) and the flat boxes of Windows 8.1 and 10 (their tray styles, or Open
+        // apps: Line or Box) have their own hover (bar/dock.rs `set_hover_button`, `Bar.flat`).
         KitFold {
-            shown: Cfg.s("trayStyle") != "win10" && Cfg.s("trayStyle") != "win8" && Cfg.s("indicator") != "line" && Cfg.s("hoverStyle") != "button";
+            shown: Cfg.s("trayStyle") != "win10" && Cfg.s("trayStyle") != "win8" && Cfg.s("indicator") != "line" && Cfg.s("indicator") != "flat"
+                && (Cfg.s("hoverStyle") != "button" || Cfg.b("magnify"));
             KitRow {
                 label: Kit.t("Hover highlight", "Resalte al pasar el ratón");
                 CfgSegmented {
                     key: "trayHover";
                     values: ["soft", "square", "circle", "none"];
-                    options: [Kit.t("Soft", "Suave"), Kit.t("Square", "Cuadrado"), Kit.t("Circle", "Círculo"), Kit.t("None", "Ninguna")];
+                    options: [Kit.t("Soft", "Suave"), Kit.t("Square", "Cuadrado"), Kit.t("Circle", "Círculo"), Kit.t("None", "Ninguno")];
                 }
             }
         }
@@ -482,7 +485,7 @@ component TrayList inherits VerticalLayout {
     KitGroup {
         title: Kit.t("System icons", "Iconos del sistema");
         KitNote {
-            text: Kit.t("Show or hide them, choose what a click and the pointer resting on them do, and take volume, network, battery, Bluetooth or notifications out onto the bar. The microphone appears only while it's in use or muted, and Keep awake only while it's on.", "Muéstralos u ocúltalos, elige qué hace un clic y qué aparece al dejar el ratón encima, y saca a la barra el volumen, la red, la batería, el Bluetooth o las notificaciones. El micrófono solo aparece mientras se usa o está silenciado, y No suspender, mientras está activado.");
+            text: Kit.t("Show or hide them, choose what a click and the pointer resting on them do, and take volume, network, battery, Bluetooth, notifications or the keyboard layout out onto the bar. The microphone appears only while it's in use or muted, and Keep awake only while it's on.", "Muéstralos u ocúltalos, elige qué hace un clic y qué aparece al dejar el ratón encima, y saca a la barra el volumen, la red, la batería, el Bluetooth, las notificaciones o la distribución del teclado. El micrófono solo aparece mientras se usa o está silenciado, y No suspender, mientras está activado.");
         }
         for ic[i] in Tray.icons: IconRow {
             ic: ic;
@@ -583,7 +586,7 @@ component TrayEditor inherits VerticalLayout {
                     shown: root.shown && root.hosted;
                     KitRow {
                         label: Kit.t("Where", "Ubicación");
-                        hint: Kit.t("On the bar it stands on its own: move it and group it with Arrange the bar. It looks the same in both.", "En la barra va por su cuenta: muévelo y agrúpalo con Organizar la barra. Se ve igual en los dos sitios.");
+                        hint: Kit.t("On the bar it stands on its own: move it and group it with Arrange the bar (right-click the bar). It looks the same in both.", "En la barra va por su cuenta: muévelo y agrúpalo con Organizar la barra (clic derecho en la barra). Se ve igual en los dos sitios.");
                         KitSegmented {
                             options: [Kit.t("In the tray", "En la bandeja"), Kit.t("On the bar", "En la barra")];
                             current: Tray.out(root.ic.k) ? 1 : 0;

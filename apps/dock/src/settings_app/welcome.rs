@@ -83,14 +83,26 @@ impl WelcomeSheet {
     }
 }
 
-/// Whether `s` has a widget of each of `QUICK`'s types.
+/// Whether `s` has a widget of each of `QUICK`'s types. The battery is the tray's icon
+/// (core's `TRAY_ICONS`): whether it's shown.
 fn has(s: &Settings) -> Vec<bool> {
-    QUICK.iter().map(|k| s.widgets.iter().any(|w| w.kind == *k)).collect()
+    QUICK
+        .iter()
+        .map(|k| match settings::icon_of(k) {
+            Some(n) => s.tray_system.get(n).is_none_or(|c| c.show),
+            None => s.widgets.iter().any(|w| w.kind == *k),
+        })
+        .collect()
 }
 
-/// `s` with its widgets of type `kind` gone, or (none) a new one in the tray with `opts`.
+/// `s` with its widgets of type `kind` gone, or (none) a new one in the tray with `opts`. A tray
+/// icon's type (the battery) shows or hides the icon instead: a widget of it next to the tray
+/// would only be the icon again.
 fn flip(s: &mut Settings, kind: &str, opts: Value) {
-    if s.widgets.iter().any(|w| w.kind == kind) {
+    if let Some(n) = settings::icon_of(kind) {
+        let icon = s.tray_system.entry(n.to_string()).or_default();
+        icon.show = !icon.show;
+    } else if s.widgets.iter().any(|w| w.kind == kind) {
         settings::remove_widgets(s, kind);
     } else {
         settings::add_widget(s, kind, Place::Tray, opts);
@@ -113,5 +125,11 @@ mod tests {
         assert!(has(&s)[1]);
         flip(&mut s, "weather", json!({}));
         assert!(!has(&s)[1] && s.widgets.iter().all(|w| w.kind != "weather"));
+        // The battery is the tray's icon: shown out of the box; hidden and shown again, no widget.
+        assert!(has(&s)[2]);
+        flip(&mut s, "battery", json!({ "text": "beside" }));
+        assert!(!has(&s)[2] && !s.tray_system["power"].show);
+        flip(&mut s, "battery", json!({}));
+        assert!(has(&s)[2] && s.widgets.iter().all(|w| w.kind != "battery"));
     }
 }

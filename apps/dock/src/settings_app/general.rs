@@ -139,7 +139,7 @@ impl GeneralPage {
         });
         let me = p.clone_parts();
         u.on_reinstall(move || {
-            let nightly = me.store.current().updates == "all";
+            let nightly = me.store.current().nightly();
             me.install("reinstall", move || update::reinstall_url(VERSION, nightly));
         });
 
@@ -164,7 +164,7 @@ impl GeneralPage {
 
     /// Ask GitHub Releases for a newer lumbak on the chosen channel.
     fn check(&self) {
-        let nightly = self.store.current().updates != "stable";
+        let nightly = self.store.current().nightly();
         self.st.borrow_mut().nightly = Some(nightly);
         if let Some(ui) = self.ui.upgrade() {
             ui.global::<Updates>().set_checking(true);
@@ -212,7 +212,7 @@ impl GeneralPage {
 
     /// The settings changed: a new channel is checked again.
     pub fn changed(&self, s: &Settings) {
-        let nightly = s.updates != "stable";
+        let nightly = s.nightly();
         let asked = self.st.borrow().nightly;
         if asked.is_some_and(|n| n != nightly) && !cfg!(debug_assertions) {
             self.check();
