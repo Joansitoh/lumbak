@@ -1,5 +1,34 @@
 [
   {
+    "id": "2026-12-19.2",
+    "items": [
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["Portapapeles", "Un widget que guarda lo que copias: vuelve a pegarlo, ánclalo o pégalo como texto sin formato."],
+        "en": ["Clipboard", "A widget that keeps what you copy: paste it again, pin it or paste it as plain text."]
+      },
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["No suspender", "Evita que el PC se suspenda 30 min, unas horas, hasta una hora concreta o hasta que lo desactives, con la pantalla encendida o no."],
+        "en": ["Keep awake", "Keeps the PC from sleeping for 30 min, a few hours, until a time or until you turn it off, with the screen on or not."]
+      },
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["Privacidad", "Aparece mientras una app usa el micrófono o la cámara, dice cuál y silencia el micrófono con un clic."],
+        "en": ["Privacy", "Shows up while an app uses the microphone or the camera, says which one and mutes the microphone with a click."]
+      },
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["Comando", "La salida de un comando o script tuyo en la barra, actualizada cada pocos segundos."],
+        "en": ["Command", "The output of a command or script of yours on the bar, updated every few seconds."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-19.1",
     "items": [
       {
