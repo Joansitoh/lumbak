@@ -135,7 +135,10 @@ fn menu(h: HWND) {
         _ = DestroyMenu(m);
         match cmd.0 as usize {
             ID_SETTINGS => open_settings(None),
-            ID_QUIT => PostQuitMessage(0),
+            ID_QUIT => {
+                lumbak_core::shell::taskband::give_back(); // for good: Explorer's taskbar gets its badges back
+                PostQuitMessage(0)
+            }
             _ => {}
         }
     }

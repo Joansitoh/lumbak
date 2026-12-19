@@ -279,7 +279,10 @@ impl Cmd {
             }
             Cmd::Arrange | Cmd::Quick(_) => {}
             Cmd::Folder(c) => return apps.folder_cmd(dock, c),
-            Cmd::Quit => unsafe { PostQuitMessage(0) },
+            Cmd::Quit => {
+                lumbak_core::shell::taskband::give_back(); // for good: Explorer's taskbar gets its badges back
+                unsafe { PostQuitMessage(0) }
+            }
         }
         false
     }

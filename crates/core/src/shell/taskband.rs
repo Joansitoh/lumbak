@@ -13,6 +13,13 @@
 //! app that called `HrInit` before we took the tray may still hold Explorer's taskband: `start`,
 //! and tray.rs once its window is gone, send that message to every app window, as Explorer does
 //! when it restarts, so apps that follow the docs (re-init on it) reach whoever owns the tray now.
+//!
+//! An app's ITaskbarList looks the taskband up once, at `HrInit`, and keeps it; it looks again
+//! only when that window is gone. Asked while lumbak wasn't running (it restarting, an update), it
+//! got Explorer's, which never goes: its badge and progress reached Explorer's hidden taskbar for
+//! good (Discord's unread count). So Explorer's tray names ours too (`claim`), and keeps naming it
+//! once lumbak is gone: an app asking meanwhile gets a dead window and asks again on its next call,
+//! by then of lumbak. Only "Quit lumbak" and uninstalling give Explorer its own back (`give_back`).
 use crate::shell::tray::{Rgba, icon_rgba};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -20,7 +27,7 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, EnumWindows, GetForegroundWindow, GetPropW, HICON,
+    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, EnumWindows, FindWindowExW, GetForegroundWindow, HICON,
     RegisterClassExW, RegisterShellHookWindow, RegisterWindowMessageW, RemovePropW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     SendNotifyMessageW, SetPropW, WM_APP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
@@ -164,16 +171,36 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
 
+/// Explorer's own taskband, by where it sits (its tray's property names ours: `claim`).
+fn explorer_band() -> Option<(HWND, HWND)> {
+    let tray = crate::shell::taskbar::explorer_tray()?;
+    let rebar = unsafe { FindWindowExW(Some(tray), None, w!("ReBarWindow32"), None) }.ok()?;
+    let band = unsafe { FindWindowExW(Some(rebar), None, w!("MSTaskSwWClass"), None) }.ok()?;
+    Some((tray, band))
+}
+
 /// Hand a call on to Explorer's taskband (looked up each time: it changes when Explorer restarts).
 fn forward(msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    let Some(tray) = crate::shell::taskbar::explorer_tray() else { return LRESULT(0) };
-    let band = unsafe { GetPropW(tray, w!("TaskbandHWND")) };
-    if band.is_invalid() {
-        return LRESULT(0);
-    }
+    let Some((_, band)) = explorer_band() else { return LRESULT(0) };
     let mut result = 0usize;
-    unsafe { SendMessageTimeoutW(HWND(band.0), msg, wp, lp, SMTO_ABORTIFHUNG, 2000, Some(&mut result)) };
+    unsafe { SendMessageTimeoutW(band, msg, wp, lp, SMTO_ABORTIFHUNG, 2000, Some(&mut result)) };
     LRESULT(result as isize)
+}
+
+/// Explorer's tray names our taskband too (`start`, Explorer restarted). See the header.
+pub fn claim() {
+    let ours = BAND.load(Ordering::Relaxed);
+    if let (Some(tray), true) = (crate::shell::taskbar::explorer_tray(), ours != 0) {
+        unsafe { _ = SetPropW(tray, w!("TaskbandHWND"), Some(windows::Win32::Foundation::HANDLE(ours as _))) };
+    }
+}
+
+/// Explorer's tray names its own taskband again: lumbak is leaving for good ("Quit lumbak",
+/// uninstalling: `--restore-taskband`). Any process may call it.
+pub fn give_back() {
+    if let Some((tray, band)) = explorer_band() {
+        unsafe { _ = SetPropW(tray, w!("TaskbandHWND"), Some(windows::Win32::Foundation::HANDLE(band.0))) };
+    }
 }
 
 /// Take the taskband calls of our tray window `tray` (tray.rs `start`, main thread).
@@ -189,10 +216,12 @@ pub(crate) fn start(tray: HWND) {
         _ = RegisterShellHookWindow(h);
         _ = SetPropW(tray, w!("TaskbandHWND"), Some(windows::Win32::Foundation::HANDLE(h.0)));
     }
+    claim();
     nudge();
 }
 
 /// Give the calls back (tray.rs `stop`, before destroying `tray`; `nudge` once it is gone).
+/// Explorer's tray still names ours (`give_back` is for leaving for good): see the header.
 pub(crate) fn stop(tray: HWND) {
     let h = HWND(BAND.swap(0, Ordering::Relaxed) as _);
     if h.is_invalid() {

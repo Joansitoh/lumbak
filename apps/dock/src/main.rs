@@ -5,6 +5,7 @@
 //!   --dev-overlay        don't touch the shell: no taskbar hiding, no appbar strip, no tray,
 //!                        nothing restored on exit (run it next to the installed lumbak)
 //!   --restore-taskbar    give the taskbar (and Windows' notification banners) back (after a crash / kill) and exit
+//!   --restore-taskband   Explorer's taskbar gets the apps' badges and progress back (uninstall) and exit
 //!   --autostart          started by Windows: wait for Explorer first
 //!   --updated            started by the installer after an update asked from Settings: Settings
 //!                        opens again (on what's new, or General: intro.rs)
@@ -55,6 +56,11 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--settings") {
         let mut rest = args[i + 1..].iter().filter(|a| !a.starts_with("--")).cloned();
         settings_app::run(rest.next(), rest.next());
+        return;
+    }
+    // Uninstalling: Explorer's taskbar gets the apps' badges and progress back (taskband.rs).
+    if has("--restore-taskband") {
+        lumbak_core::shell::taskband::give_back();
         return;
     }
     if has("--restore-taskbar") {

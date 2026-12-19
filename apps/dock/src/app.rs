@@ -357,6 +357,7 @@ impl App {
             Msg::TaskbarCreated if lumbak_core::shell::tray::broadcast_within(Duration::from_secs(3)) => {}
             Msg::TaskbarCreated => {
                 if self.args.shell {
+                    lumbak_core::shell::taskband::claim(); // its new tray names its own taskband
                     taskbar::explorer_restarted();
                     for d in &mut self.docks {
                         d.reserve_again();

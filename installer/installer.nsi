@@ -362,6 +362,8 @@ FunctionEnd
 
 Section Uninstall
   !insertmacro LUMBAK_CLOSE
+  ; lumbak is leaving for good: Explorer's taskbar gets the apps' badges and progress back.
+  ExecWait '"$INSTDIR\lumbak.exe" --restore-taskband'
 
   Delete "$INSTDIR\lumbak.exe"
   Delete "$INSTDIR\lumbak-settings.exe"

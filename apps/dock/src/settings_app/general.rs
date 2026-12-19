@@ -125,6 +125,7 @@ impl GeneralPage {
         g.on_quit(move || {
             store.flush(true);
             dock::close();
+            lumbak_core::shell::taskband::give_back(); // for good: Explorer's taskbar gets its badges back
             std::process::exit(0);
         });
 
