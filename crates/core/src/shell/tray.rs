@@ -227,7 +227,8 @@ const RESYNC_EVERY: Duration = Duration::from_secs(30);
 /// When we last broadcast TaskbarCreated (our own comes back to our window too).
 static BROADCAST: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn broadcast_within(d: Duration) -> bool {
+/// We broadcast TaskbarCreated less than `d` ago: one arriving now is most likely our own.
+pub fn broadcast_within(d: Duration) -> bool {
     BROADCAST.lock().is_ok_and(|b| b.is_some_and(|t| t.elapsed() < d))
 }
 
