@@ -214,7 +214,7 @@ fn head(n: &NetNow, wifi: Option<bool>, es: bool) -> (String, String) {
         }
         Net::Wifi => {
             let name = if n.name.is_empty() { "Wi-Fi".to_string() } else { n.name.clone() };
-            let sig = n.bars.map(|b| if es { format!("Señal {}", signal(b, true)) } else { format!("{} signal", capitalize(signal(b, false))) });
+            let sig = n.bars.map(|b| if es { format!("Señal {}", signal(b, true)) } else { capitalize(&crate::lang::en("{signal} signal").replace("{signal}", crate::lang::en(signal(b, false)))) });
             (name, sig.map_or_else(|| state.to_string(), |s| format!("{s} · {state}")))
         }
         Net::Wired => {

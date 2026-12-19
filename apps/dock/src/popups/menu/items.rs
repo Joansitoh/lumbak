@@ -744,7 +744,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
         row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
-        row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
+        row(t("Widgets…", "Widgets…"), icon::WIDGETS, Cmd::Settings("widgets", None)),
         row(arrange, grip, Cmd::Arrange),
         Item::Sep,
         Item::Choices(vec![
