@@ -89,16 +89,24 @@ export component StartGlyph inherits Rectangle {
             border-radius: root.width * 0.2266;
             background: @linear-gradient(135deg, #9b5cff 0%, #4f7dff 50%, #1fd1e6 100%);
         }
+        // An L whose foot is a dock's icons (assets/app-icon.svg).
         Path {
             width: root.width;
             height: root.height;
             viewbox-width: 1024;
             viewbox-height: 1024;
             stroke: white;
-            stroke-width: root.width * 150 / 1024;
+            stroke-width: root.width * 140 / 1024;
             stroke-line-cap: round;
-            stroke-line-join: round;
-            commands: "M382 302 L382 722 L642 722";
+            commands: "M332 322 L332 672";
+        }
+        for a[i] in [1, 0.85, 0.7]: Rectangle {
+            x: root.width * (262 + i * 180) / 1024;
+            y: root.height * 632 / 1024;
+            width: root.width * 140 / 1024;
+            height: self.width;
+            border-radius: root.width * 44 / 1024;
+            background: white.with-alpha(a);
         }
     }
     if icon == "custom": Image {

@@ -2,6 +2,8 @@
 
 <img src="docs/media/banner.svg" alt="lumbak: taskbar, Start and notifications, rebuilt your way" width="100%">
 
+**Every Windows taskbar. And a dock. And the Start menu, tray and notifications to go with it.**
+
 lumbak replaces Windows' taskbar, Start menu, tray and notification banners with its own, and
 every piece of them is yours to change: how it looks, what's on the bar, what Start finds.
 
@@ -11,7 +13,7 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[**Install**](#install) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source)
+[**Install**](#install) · [Why lumbak](#why-lumbak) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source)
 
 <img src="docs/media/shots/templates.jpg" alt="Seven of the designs: Windows 7, 10 and 11, Dock, Bar, Grid and Minimal" width="100%">
 
@@ -62,6 +64,31 @@ the maintainer kept.
 Then right-click the bar → **Settings** to pick a design. lumbak tells you when a new version is
 out and updates itself in one click.
 
+## Why lumbak
+
+- **Every Windows, not a macOS clone.** Windows 7, 8.1, 10 and 11 as they were, plus a floating
+  dock, a full bar, a grid and a minimal one. One click switches; then change any piece.
+- **The whole shell, not just the bar.** Its own Start menus, tray, notification banners and
+  charms bar, so every piece matches the design you picked.
+- **Light and native.** One exe in Rust + Slint: no web view, ~11 MB of memory, 0 % CPU when
+  nothing moves.
+- **Free and open.** MIT licensed, no accounts, no telemetry, every release built in the open.
+
+| | lumbak | StartAllBack | Start11 | Windows 11 |
+| --- | :---: | :---: | :---: | :---: |
+| Price | **Free, open source** | Paid | Paid | Included |
+| Runs on | Windows 10 and 11 | Windows 11 | Windows 10 and 11 | |
+| Taskbar designs | Windows 7, 8.1, 10, 11, dock, bar, minimal | Windows 7 / 10 style | Windows' own, tweaked | Its own |
+| Start menus | Windows 7, 10, 8.1's Start screen, grid, full screen | Windows 7 style | Several styles | Its own |
+| Floating dock with a magnifier | ✅ | | | |
+| Folders on the taskbar | ✅ | | | |
+| Its own notification banners, with quick reply | ✅ | | | |
+| Widgets on the bar | ✅ 15 | | | Weather |
+| Saved setups you can share | ✅ | | | |
+| Restyles File Explorer and context menus | | ✅ | | |
+
+<sub>From each product's own page, December 2026. Something out of date? Open an issue.</sub>
+
 ## Features
 
 <img src="docs/media/shots/hero.jpg" alt="A floating glass dock with magnified icons and widget bubbles on a Windows desktop" width="100%">
@@ -83,12 +110,10 @@ out and updates itself in one click.
 - **Optimizer.** While lumbak runs, the parts of Windows it replaces sit in efficiency mode and
   give their memory back.
 - **Saved setups.** Save, switch, export and share your whole configuration as a `.lumbak` file.
-- **English and Spanish.**
+- **14 languages.** English, Español, Deutsch, Français, Italiano, Português, Nederlands,
+  Polski, Türkçe, Русский, Українська, 日本語, 中文 and 한국어.
 
-<details>
-<summary><b>Designs</b></summary>
-
-<br>
+### Designs
 
 | Design | What you get |
 | --- | --- |
@@ -107,8 +132,6 @@ with an outline, glow, shadow, background or one colour, and a global look gives
 to every app at once (the ones you change apart keep theirs).
 
 <img src="docs/media/shots/styles.jpg" alt="The same dock in the six styles" width="100%">
-
-</details>
 
 <details>
 <summary><b>Apps on the bar</b></summary>
@@ -199,7 +222,7 @@ beside it.
 
 </details>
 
-<img src="docs/media/shots/settings.jpg" alt="lumbak Settings showing the design cards" width="100%">
+<img src="docs/media/shots/settings.jpg" alt="lumbak Settings on the Templates page: Windows 7, 8.1, 10 and 11" width="100%">
 
 ## Light on your PC
 
@@ -293,7 +316,7 @@ cargo run -p lumbak-dock --profile quick -- --dev-overlay   # the bar, without t
 cargo run -p lumbak-dock --profile quick -- --settings      # Settings
 cargo test -p lumbak-core -p lumbak-dock                    # tests
 cargo build --release -p lumbak-dock                        # then the installer:
-makensis -DVERSION=0.3.0 installer\installer.nsi           # target/release/bundle/nsis/lumbak_0.3.0_x64-setup.exe
+makensis -DVERSION=0.4.0 installer\installer.nsi           # target/release/bundle/nsis/lumbak_0.4.0_x64-setup.exe
 ```
 
 | Folder | |
@@ -303,7 +326,9 @@ makensis -DVERSION=0.3.0 installer\installer.nsi           # target/release/bund
 | [`installer`](installer) | The NSIS installer, and [`install.ps1`](install.ps1) the one-line install |
 
 How it all fits together: [docs/architecture.md](docs/architecture.md) (Spanish). Want to help?
-Read [CONTRIBUTING.md](CONTRIBUTING.md); `scripts\new-widget.ps1` scaffolds a widget.
+Read [CONTRIBUTING.md](CONTRIBUTING.md); `scripts\new-widget.ps1` scaffolds a widget. Translations
+live in [`apps/dock/lang`](apps/dock/lang): one JSON file per language, English text → translation;
+`node scripts/i18n-extract.mjs` lists every text. Fixes from native speakers are very welcome.
 
 ## License
 
