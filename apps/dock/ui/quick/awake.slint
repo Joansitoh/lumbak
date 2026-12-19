@@ -27,7 +27,7 @@ export component AwakeWidget inherits VerticalLayout {
         title: Kit.t("Content", "Contenido");
         KitRow {
             label: Kit.t("Show next to the icon", "Mostrar junto al icono");
-            hint: Kit.t("Only while it's on for a while or until a time", "Solo mientras está activado por un tiempo o hasta una hora");
+            hint: Kit.t("Only while it's on for a while or until a time", "Solo mientras está activado por un tiempo o hasta una hora concreta");
             KitSegmented {
                 options: [Kit.t("Time left", "Tiempo restante"), Kit.t("End time", "Hora de fin"), Kit.t("Nothing", "Nada")];
                 current: root.d.time;

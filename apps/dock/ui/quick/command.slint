@@ -125,14 +125,13 @@ export component CommandWidget inherits VerticalLayout {
             }
         }
         KitRow {
-            label: Kit.t("Maximum length", "Longitud máxima");
+            label: Kit.t("Maximum characters", "Máximo de caracteres");
             hint: Kit.t("Longer text is cut short with …", "Lo que pase de ahí se corta con …");
             KitSlider {
                 value: root.d.max-chars;
                 minimum: 5;
                 maximum: 120;
                 step: 5;
-                unit: Kit.t(" characters", " caracteres");
                 moved(v) => {
                     Quick.number("maxChars", v, false);
                 }

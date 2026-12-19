@@ -90,7 +90,7 @@ fn desc(kind: &str) -> Option<(&'static str, &'static str)> {
             "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico",
         ),
         "desktop" => ("Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
-        "awake" => ("Keeps the PC from sleeping for a while, until a time or until you turn it off", "Evita que el PC se suspenda un rato, hasta una hora o hasta que lo desactives"),
+        "awake" => ("Keeps the PC from sleeping for a while, until a time or until you turn it off", "Evita que el PC se suspenda un rato, hasta una hora concreta o hasta que lo desactives"),
         "privacy" => ("Shows when an app uses your microphone or camera, and mutes the microphone in one click", "Avisa cuando una app usa el micrófono o la cámara, y silencia el micrófono con un clic"),
         "clipboard" => ("What you've copied, to pin it and paste it again, also as plain text", "Lo que has copiado, para anclarlo y volver a pegarlo, también como texto sin formato"),
         "command" => ("The output of a command or script of yours, refreshed every few seconds", "La salida de un comando o script tuyo, actualizada cada pocos segundos"),

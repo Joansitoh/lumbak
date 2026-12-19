@@ -443,12 +443,12 @@ impl Widget for PrivacyW {
             t("Microphone", "Micrófono"),
             t("Camera", "Cámara"),
             page,
-            t("No app is using the microphone", "Ninguna app está usando el micrófono"),
+            t("Not in use", "No se está usando"),
             // Never "the camera is off": what Windows records can miss an app (sources::privacy).
             if self.blind {
-                t("Windows doesn't tell which apps use the camera on this PC", "Windows no indica qué apps usan la cámara en este equipo")
+                t("Windows doesn't report its use", "Windows no informa de su uso")
             } else {
-                t("No app detected using the camera", "No se ha detectado ninguna app usando la cámara")
+                t("No app detected", "No se ha detectado ninguna app")
             },
         ];
         s.extend(mic_apps.iter().map(String::as_str));
