@@ -1022,6 +1022,7 @@ pub fn watch_start() {
         if !open && START_SHUT.lock().unwrap().take().is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
             START_GONE.store(true, Ordering::Release);
         }
+        URGENT.store(true, Ordering::Release);
         wake();
     }
     /// Windows appearing, closing, retitling, (un)minimizing, moving between monitors or desktops.
@@ -1158,6 +1159,9 @@ static DOCKS: Mutex<Vec<(isize, bool)>> = Mutex::new(Vec::new());
 /// Set by the window-event hooks (watch_start); wakes the watcher thread.
 static DIRTY: Mutex<bool> = Mutex::new(false);
 static WAKE: Condvar = Condvar::new();
+/// The foreground changed (on_foreground): the watcher doesn't wait out its coalescing pause, so
+/// the Win key in a game brings the bar up at once even while the game retitles constantly.
+static URGENT: AtomicBool = AtomicBool::new(false);
 
 /// Re-check the docks now (window hooks call it; so can the frontend, e.g. on the appbar's
 /// ABN_FULLSCREENAPP notification).
@@ -1179,6 +1183,13 @@ pub fn watch_fullscreen(dock: isize) {
             let mut dirty = WAKE.wait_while(DIRTY.lock().unwrap(), |d| !*d).unwrap();
             let changed = std::mem::take(&mut *dirty);
             drop(dirty);
+            // The shell took the focus on a hidden dock's monitor (Win pressed in a game, a click on
+            // the bar's edge): it shows now. That's the user asking for it, nothing to wait out.
+            URGENT.store(false, Ordering::Release);
+            for (dock, hidden) in DOCKS.lock().unwrap().iter_mut().filter(|(d, hidden)| *hidden && unsafe { shell_focus(HWND(*d as _)) }) {
+                *hidden = false;
+                emit(Event::Fullscreen { dock: *dock, full: false });
+            }
             crate::shell::taskbar::keep_work_areas();
             // A dock hides or shows only if it still should a moment later: a game opening or
             // closing passes through windows that cover the monitor for an instant (its own on the
@@ -1197,9 +1208,10 @@ pub fn watch_fullscreen(dock: isize) {
             if changed {
                 emit(Event::Windows);
             }
-            // Coalesce bursts: opening a window fires a dozen events, some apps retitle constantly.
+            // Coalesce bursts: opening a window fires a dozen events, some apps retitle constantly
+            // (a game's title with its fps). A change of foreground cuts it short.
             if changed {
-                thread::sleep(Duration::from_millis(200));
+                drop(WAKE.wait_timeout_while(DIRTY.lock().unwrap(), Duration::from_millis(200), |_| !URGENT.load(Ordering::Acquire)));
             }
         }
     }); });
@@ -1208,6 +1220,20 @@ pub fn watch_fullscreen(dock: isize) {
 /// A dock window is going away (monitor unplugged, docks rebuilt).
 pub fn unwatch_fullscreen(dock: isize) {
     DOCKS.lock().unwrap().retain(|d| d.0 != dock);
+}
+
+/// The shell has the focus on dock `dock`'s monitor: lumbak (its Start, a bar menu), Windows'
+/// Start or search, the taskbar.
+unsafe fn shell_focus(dock: HWND) -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() || MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST) {
+            return false;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        pid == std::process::id() || START_OPEN.load(Ordering::SeqCst) || class(fg) == "Shell_TrayWnd"
+    }
 }
 
 unsafe fn fullscreen_in_front(dock: HWND) -> bool {
@@ -1249,13 +1275,8 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
         // Win is pressed in a game. The app taking the focus back hides it again, once the pointer
         // is off lumbak: a press on the bar closes Windows' Start (flyouts::press), which hands the
         // focus back to the app while the pointer is still on the bar or on one of its panels.
-        let fg = GetForegroundWindow();
-        if !fg.is_invalid() && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) == mon {
-            let mut pid = 0;
-            GetWindowThreadProcessId(fg, Some(&mut pid));
-            if pid == std::process::id() || START_OPEN.load(Ordering::SeqCst) || class(fg) == "Shell_TrayWnd" {
-                return false;
-            }
+        if shell_focus(dock) {
+            return false;
         }
         let mut p = POINT::default();
         if GetCursorPos(&mut p).is_ok() && MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) == mon {
