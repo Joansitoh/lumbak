@@ -157,13 +157,19 @@ impl App {
             return left;
         }
         self.displays = None;
-        if !self.wanted_monitors().iter().eq(self.docks.iter().map(|d| &d.mon)) {
+        // The same monitors (keys and scale): each dock keeps its window, only resized to its
+        // monitor's new mode. Monitors that came, went or were rescaled: new docks.
+        let mons = self.wanted_monitors();
+        let same = mons.len() == self.docks.len() && mons.iter().zip(&self.docks).all(|(m, d)| m.key == d.mon.key && m.scale == d.mon.scale);
+        if !same {
             self.rebuild = true;
             return None;
         }
-        for d in &mut self.docks {
+        for (d, m) in self.docks.iter_mut().zip(mons) {
+            d.mon = m;
             d.configure(&self.settings); // its window where it belongs, laid out again
             d.reserve_same();
+            d.set_tiles(&self.apps);
         }
         if self.args.shell {
             taskbar::explorer_restarted(); // hidden again, our tray in front

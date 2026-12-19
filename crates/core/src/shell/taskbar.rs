@@ -12,7 +12,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_SHOW, FindWindowExW, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SPI_SETWORKAREA,
+    DispatchMessageW, EVENT_OBJECT_SHOW, FindWindowExW, GetMessageW, MSG, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SPI_SETWORKAREA,
     SPIF_SENDCHANGE, SW_HIDE, SW_SHOW, ShowWindow, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT, WM_USER,
 };
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -90,20 +90,20 @@ pub fn hide() {
     show_all(SW_HIDE);
     *hidden = true;
 
-    // Explorer re-shows the taskbar on hover at the screen edge and on the Win key:
-    // hide it the instant it appears. Runs on this (main, message-pumping) thread, which must be
-    // the one that calls `hide`.
-    unsafe {
-        SetWinEventHook(
-            EVENT_OBJECT_SHOW,
-            EVENT_OBJECT_SHOW,
-            None,
-            Some(on_show),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT,
-        );
-    }
+    // Explorer re-shows the taskbar on hover at the screen edge, on the Win key and after every
+    // display change: hide it the instant it appears. On a thread of its own that only pumps this
+    // hook: on the UI thread its events waited for whatever it was busy with (the docks laid out
+    // again after a display change), and the taskbar stayed on screen meanwhile.
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        _ = std::thread::Builder::new().name("taskbar".into()).spawn(|| unsafe {
+            SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(on_show), 0, 0, WINEVENT_OUTOFCONTEXT);
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).as_bool() {
+                DispatchMessageW(&m);
+            }
+        });
+    });
 }
 
 /// Explorer (re)started ("TaskbarCreated"): hide its new taskbars. Its appbar list is gone too:
