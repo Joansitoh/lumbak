@@ -12,6 +12,7 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 [![Downloads](https://img.shields.io/github/downloads/Joansitoh/lumbak/total?color=2ea44f)](https://github.com/Joansitoh/lumbak/releases)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lumbak/)
 
 [**Install**](#install) · [Why lumbak](#why-lumbak) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source)
 
