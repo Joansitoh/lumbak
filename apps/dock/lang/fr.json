@@ -1067,7 +1067,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "Panneau : si elle est activée, avec un interrupteur, et les appareils connectés avec leur batterie. Ses options sont ci-dessous.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "La cloche de Windows 11 : combien de notifications attendent, et Ne pas déranger",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "Son info-bulle indique combien de notifications attendent, ou que Ne pas déranger est activé (cette icône n'a pas de panneau).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "Apparaît pendant qu'une application utilise le microphone (un appel) ou s'il est coupé ; un clic le coupe ou le réactive",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "Apparaît pendant qu'une application utilise le microphone (un appel) ou s'il est coupé ; un clic le coupe ou le réactive. Avec le widget Confidentialité sur la barre, il s'affiche là à la place",
  "Mute / unmute the microphone": "Couper / réactiver le microphone",
  "Only while in use or muted": "Seulement pendant l'utilisation ou lorsqu'il est coupé",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "N'apparaît que lorsque Empêcher la mise en veille est activé ; un clic le désactive. Activez-le par un clic droit sur la barre.",
@@ -1237,7 +1237,7 @@
  "Show the microphone": "Afficher le microphone",
  "Clicking the widget mutes or unmutes it": "Cliquer sur le widget le coupe ou le réactive",
  "Show the camera": "Afficher la caméra",
- "As Windows records it: some apps may not show": "Tel que Windows l'enregistre : certaines applications peuvent ne pas apparaître",
+ "Only where Windows tells which apps use it: some versions no longer do": "Seulement là où Windows indique quelles applications l'utilisent : certaines versions ne le font plus",
  "Always show": "Toujours afficher",
  "Dimmed while no app uses them": "Estompés tant qu'aucune application ne les utilise",
  "Without the microphone or the camera, the widget isn't on the bar.": "Sans le microphone ni la caméra, le widget n'est pas sur la barre.",
@@ -1245,7 +1245,7 @@
  "With the switch to mute it": "Avec l'interrupteur pour le couper",
  "Apps using the camera": "Applications qui utilisent la caméra",
  "Link to privacy settings": "Lien vers les paramètres de confidentialité",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "N'apparaît que lorsque Empêcher la mise en veille est activé ; un clic le désactive. Activez-le par un clic droit sur la barre ou avec le widget Empêcher la mise en veille.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "N'apparaît que lorsque Empêcher la mise en veille est activé ; un clic le désactive. Activez-le par un clic droit sur la barre ou avec le widget Empêcher la mise en veille. Avec ce widget sur la barre, il s'affiche là à la place.",
  "Until": "Jusqu'à",
  "Keep awake: on until": "Empêcher la mise en veille : activé jusqu'à",
  "click to turn it off": "cliquez pour le désactiver",
@@ -1255,5 +1255,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Indique quand une application utilise votre microphone ou votre caméra, et coupe le microphone en un clic",
  "What you've copied, to pin it and paste it again, also as plain text": "Ce que vous avez copié, pour l'épingler et le recoller, aussi en texte brut",
  "The output of a command or script of yours, refreshed every few seconds": "La sortie d'une commande ou d'un script à vous, actualisée régulièrement",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Pour les commandes cmd comme echo ou dir, ou pour utiliser | et >, choisissez Invite de commandes"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Pour les commandes cmd comme echo ou dir, ou pour utiliser | et >, choisissez Invite de commandes",
+ "Windows doesn't tell which apps use the camera on this PC": "Windows n'indique pas quelles applications utilisent la caméra sur ce PC"
 }

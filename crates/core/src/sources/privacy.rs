@@ -32,6 +32,8 @@ use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 /// The camera's records (see the module's notes).
 const WEBCAM: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam";
+/// The microphone's records, laid out as the camera's: only read by [`records_kept`].
+const MICROPHONE: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
 /// The desktop apps' records, under [`WEBCAM`].
 const NON_PACKAGED: &str = "NonPackaged";
 /// A package's apps (their ids are its subkeys), by package full name.
@@ -178,6 +180,17 @@ fn camera_users(webcam: HKEY, names: &mut HashMap<String, String>) -> Vec<String
     out.sort_by_key(|n| n.to_lowercase());
     out.dedup();
     out
+}
+
+/// Whether Windows still keeps these records on this PC, asked while an app is known to be using
+/// the microphone (it holds an active capture session): true if a microphone record says so too.
+/// False means Windows no longer writes them (seen on Windows 11 25H2, whose usage history moved
+/// to a database only administrators can read), so the camera's can't be trusted either: the
+/// privacy widget then stops showing the camera instead of always saying no app uses it.
+/// Blocks (registry): a worker thread.
+pub fn records_kept() -> bool {
+    let Some(mic) = open(HKEY_CURRENT_USER, MICROPHONE) else { return false };
+    !using(mic.0).is_empty() || open(mic.0, NON_PACKAGED).is_some_and(|np| !using(np.0).is_empty())
 }
 
 struct Shared {

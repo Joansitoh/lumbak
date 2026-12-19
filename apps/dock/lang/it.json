@@ -1073,7 +1073,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "Pannello: se è attivo, con un interruttore, e i dispositivi collegati con la loro batteria. Le sue opzioni sono qui sotto.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "La campanella di Windows 11: quante notifiche sono in attesa, e Non disturbare",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "La sua descrizione comando dice quante notifiche sono in attesa, o che Non disturbare è attivo (questa icona non ha un pannello).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "Compare mentre un'app usa il microfono (una chiamata) o è disattivato; un clic lo disattiva o lo attiva",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "Compare mentre un'app usa il microfono (una chiamata) o è disattivato; un clic lo disattiva o lo attiva. Con il widget Privacy sulla barra, viene mostrato lì al suo posto",
  "Mute / unmute the microphone": "Disattiva / attiva il microfono",
  "Only while in use or muted": "Solo mentre in uso o disattivato",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "Compare solo mentre Non sospendere è attivo; un clic lo disattiva. Si attiva con il clic destro sulla barra.",
@@ -1244,7 +1244,7 @@
  "Show the microphone": "Mostra il microfono",
  "Clicking the widget mutes or unmutes it": "Il clic sul widget lo disattiva o lo riattiva",
  "Show the camera": "Mostra la fotocamera",
- "As Windows records it: some apps may not show": "Come lo registra Windows: alcune app potrebbero non comparire",
+ "Only where Windows tells which apps use it: some versions no longer do": "Solo dove Windows indica quali app la usano: alcune versioni non lo fanno più",
  "Always show": "Mostra sempre",
  "Dimmed while no app uses them": "Attenuati finché nessuna app li usa",
  "Without the microphone or the camera, the widget isn't on the bar.": "Senza il microfono né la fotocamera, il widget non è sulla barra.",
@@ -1252,7 +1252,7 @@
  "With the switch to mute it": "Con l'interruttore per disattivarlo",
  "Apps using the camera": "App che usano la fotocamera",
  "Link to privacy settings": "Link alle impostazioni di privacy",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "Compare solo mentre Non sospendere è attivo; un clic lo disattiva. Si attiva con il clic destro sulla barra o con il widget Non sospendere.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "Compare solo mentre Non sospendere è attivo; un clic lo disattiva. Si attiva con il clic destro sulla barra o con il widget Non sospendere. Con quel widget sulla barra, viene mostrato lì al suo posto.",
  "Until": "Fino alle",
  "Keep awake: on until": "Non sospendere: attivato fino alle",
  "click to turn it off": "clic per disattivarlo",
@@ -1262,5 +1262,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Mostra quando un'app usa il microfono o la fotocamera e disattiva il microfono con un clic",
  "What you've copied, to pin it and paste it again, also as plain text": "Ciò che hai copiato, per fissarlo e incollarlo di nuovo, anche come testo semplice",
  "The output of a command or script of yours, refreshed every few seconds": "L'output di un tuo comando o script, aggiornato ogni pochi secondi",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Per i comandi di cmd come echo o dir, o per usare | e >, scegli Prompt dei comandi"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Per i comandi di cmd come echo o dir, o per usare | e >, scegli Prompt dei comandi",
+ "Windows doesn't tell which apps use the camera on this PC": "Windows non indica quali app usano la fotocamera su questo PC"
 }

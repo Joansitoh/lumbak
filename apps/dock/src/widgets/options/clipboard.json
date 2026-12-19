@@ -1,5 +1,5 @@
 {
-  "keep": { "type": "number", "default": 20, "min": 5, "max": 40, "int": true, "step": 5 },
+  "keep": { "type": "number", "default": 15, "min": 5, "max": 40, "int": true, "step": 5 },
   "remember": { "type": "bool", "default": false },
   "click": { "type": "enum", "default": "paste", "values": ["paste", "copy"] },
   "hover": {

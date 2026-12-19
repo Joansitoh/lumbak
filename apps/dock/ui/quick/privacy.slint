@@ -33,7 +33,7 @@ export component PrivacyWidget inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("Show the camera", "Mostrar la cámara");
-            hint: Kit.t("As Windows records it: some apps may not show", "Según lo que registra Windows: puede que alguna app no aparezca");
+            hint: Kit.t("Only where Windows tells which apps use it: some versions no longer do", "Solo donde Windows indica qué apps la usan: algunas versiones ya no lo hacen");
             KitSwitch {
                 checked: root.d.camera;
                 toggled(on) => {

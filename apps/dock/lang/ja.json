@@ -1090,7 +1090,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "パネル: オンかどうか（スイッチ付き）、接続中のデバイスとそのバッテリー。オプションは下にあります。",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "Windows 11 のベル: 保留中の通知の数と集中モード",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "ツールチップに、保留中の通知の数、または集中モードがオンであることを表示します（このアイコンにはパネルがありません）。",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "アプリがマイクを使用中（通話など）またはミュート中に表示されます。クリックでミュートまたはミュート解除します",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "アプリがマイクを使用中（通話など）またはミュート中に表示されます。クリックでミュートまたはミュート解除します。バーにプライバシー ウィジェットがある場合は、代わりにそこに表示されます",
  "Mute / unmute the microphone": "マイクのミュート / ミュート解除",
  "Only while in use or muted": "使用中またはミュート中のみ",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "スリープさせないがオンの間のみ表示されます。クリックでオフになります。バーを右クリックするとオンにできます。",
@@ -1262,7 +1262,7 @@
  "Show the microphone": "マイクを表示",
  "Clicking the widget mutes or unmutes it": "ウィジェットをクリックするとミュート / ミュート解除します",
  "Show the camera": "カメラを表示",
- "As Windows records it: some apps may not show": "Windows の記録に基づきます。表示されないアプリもあります",
+ "Only where Windows tells which apps use it: some versions no longer do": "Windows がカメラを使っているアプリを示す場合のみ: 一部のバージョンでは示されなくなりました",
  "Always show": "常に表示",
  "Dimmed while no app uses them": "使用しているアプリがない間は淡色表示",
  "Without the microphone or the camera, the widget isn't on the bar.": "マイクもカメラも表示しない場合、ウィジェットはバーに表示されません。",
@@ -1270,7 +1270,7 @@
  "With the switch to mute it": "ミュート用のスイッチ付き",
  "Apps using the camera": "カメラを使用しているアプリ",
  "Link to privacy settings": "プライバシーの設定へのリンク",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "スリープさせないがオンの間のみ表示されます。クリックでオフになります。バーを右クリックするか、スリープさせないウィジェットでオンにできます。",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "スリープさせないがオンの間のみ表示されます。クリックでオフになります。バーを右クリックするか、スリープさせないウィジェットでオンにできます。バーにそのウィジェットがある場合は、代わりにそこに表示されます。",
  "Until": "終了時刻",
  "Keep awake: on until": "スリープさせない: オン、終了時刻",
  "click to turn it off": "クリックでオフ",
@@ -1280,5 +1280,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "アプリがマイクやカメラを使用しているときに表示し、ワンクリックでマイクをミュートします",
  "What you've copied, to pin it and paste it again, also as plain text": "コピーしたものをピン留めしたり、もう一度貼り付けたりできます (書式なしテキストとしても)",
  "The output of a command or script of yours, refreshed every few seconds": "自分のコマンドやスクリプトの出力を、数秒ごとに更新して表示します",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo や dir などの cmd のコマンドや、| や > を使うには、コマンド プロンプトを選んでください"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo や dir などの cmd のコマンドや、| や > を使うには、コマンド プロンプトを選んでください",
+ "Windows doesn't tell which apps use the camera on this PC": "この PC では、カメラを使っているアプリを Windows が示しません"
 }

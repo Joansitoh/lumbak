@@ -11,6 +11,10 @@
 //! lumbak_core::sources::privacy `watch_camera` (Windows' records of camera use, watched in the
 //! registry; less certain, see its notes: nothing here ever says the camera is off, only that no app
 //! was detected), through an `Inbox`. Nothing is polled.
+//! Those records are only kept on some Windows versions (25H2 moved them where only administrators
+//! read). The microphone tells: once an app has used it for [`PROBE`], if no microphone record says
+//! so too (`privacy::records_kept`), Windows doesn't keep them here, and until lumbak restarts the
+//! camera leaves the card and its section says Windows doesn't tell ([`PrivacyW::blind`]).
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, scale};
 use crate::lang::{is_es, tr};
@@ -52,6 +56,9 @@ const GAP: f32 = 10.0;
 /// The pointer coming onto the card or the panel reads the camera's records again (a record left
 /// "in use" by an app that crashed goes), unless it did this recently.
 const FRESH: Duration = Duration::from_secs(5);
+/// How long an app must have used the microphone before Windows' records are checked against it
+/// (Windows writes its record when the use starts; this leaves it time).
+const PROBE: Duration = Duration::from_secs(5);
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     Some(Box::new(PrivacyW::make(false)))
@@ -168,6 +175,14 @@ struct PrivacyW {
     cam: Option<CameraWatch>,
     /// When the camera's records were last read again for the pointer.
     poked: Option<Instant>,
+    /// When to check that Windows records the microphone's use now going on (None: not waiting).
+    probe_at: Option<Instant>,
+    /// That check's answer, from a worker.
+    probe: Inbox<bool>,
+    /// The check passed: Windows keeps the records here (no more checks).
+    kept: bool,
+    /// The check failed: Windows doesn't keep them here, so the camera can't be told.
+    blind: bool,
     view: WData,
     /// Settings' preview ([`demo`]): its state is `sample`'s.
     demo: bool,
@@ -186,13 +201,32 @@ impl PrivacyW {
             cams: Inbox::new(),
             cam: None,
             poked: None,
+            probe_at: None,
+            probe: Inbox::new(),
+            kept: false,
+            blind: false,
             view: data(0.0, &[], &[]),
             demo,
         }
     }
 
+    /// The options as the card and panel use them: no camera where Windows doesn't tell.
+    fn shown(&self) -> Opts {
+        Opts { camera: self.o.camera && !self.blind, ..self.o }
+    }
+
+    /// The microphone's users changed: wait to check Windows' records while it's in use, if they
+    /// still need checking (the camera is watched and nothing is known yet).
+    fn mic_changed(&mut self) {
+        if self.now.mic_apps.is_empty() {
+            self.probe_at = None;
+        } else if self.probe_at.is_none() && self.cam.is_some() && !self.kept && !self.blind {
+            self.probe_at = Some(Instant::now() + PROBE);
+        }
+    }
+
     fn build(&mut self) {
-        let (items, w) = card(&self.now, self.o, self.sz);
+        let (items, w) = card(&self.now, self.shown(), self.sz);
         let mut n = vec![self.sz, items.len() as f32];
         for it in &items {
             n.extend_from_slice(it);
@@ -230,6 +264,7 @@ impl PrivacyW {
 
     /// The panel's microphone and camera sections are shown.
     fn parts(&self) -> (bool, bool) {
+        // The camera's section stays where Windows doesn't tell, to say so.
         (self.o.mic && self.o.h_mic, self.o.camera && self.o.h_camera)
     }
 
@@ -260,7 +295,7 @@ impl Widget for PrivacyW {
                     }
                 });
             }
-            if !self.o.camera {
+            if !self.o.camera || self.blind {
                 self.cam = None;
                 self.now.cam_apps.clear();
             } else if self.cam.is_none() {
@@ -286,12 +321,13 @@ impl Widget for PrivacyW {
         }
         self.now.mic_apps = n.mic_apps.clone();
         self.now.mic_muted = n.mic_muted;
+        self.mic_changed();
         self.build();
         true
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        [self.first.due(), self.cams.due()].into_iter().flatten().min()
+        [self.first.due(), self.cams.due(), self.probe.due(), self.probe_at].into_iter().flatten().min()
     }
 
     fn on_wake(&mut self) -> bool {
@@ -302,7 +338,26 @@ impl Widget for PrivacyW {
         {
             self.now.mic_apps = s.mic_apps;
             self.now.mic_muted = s.mic_muted;
+            self.mic_changed();
             changed = true;
+        }
+        // An app has used the microphone long enough: does Windows record it?
+        if self.probe_at.is_some_and(|t| t <= Instant::now()) {
+            self.probe_at = None;
+            if !self.now.mic_apps.is_empty() && self.cam.is_some() {
+                let probe = self.probe.clone();
+                std::thread::spawn(move || probe.put(privacy::records_kept()));
+            }
+        }
+        if let Some(kept) = self.probe.take() {
+            if kept {
+                self.kept = true;
+            } else if !self.blind {
+                self.blind = true;
+                self.cam = None;
+                self.now.cam_apps.clear();
+                changed = true;
+            }
         }
         // A late one from a watch since dropped (camera turned off) is ignored.
         if let Some(apps) = self.cams.take()
@@ -347,7 +402,11 @@ impl Widget for PrivacyW {
             page,
             t("No app is using the microphone", "Ninguna app está usando el micrófono"),
             // Never "the camera is off": what Windows records can miss an app (sources::privacy).
-            t("No app detected using the camera", "No se ha detectado ninguna app usando la cámara"),
+            if self.blind {
+                t("Windows doesn't tell which apps use the camera on this PC", "Windows no indica qué apps usan la cámara en este equipo")
+            } else {
+                t("No app detected using the camera", "No se ha detectado ninguna app usando la cámara")
+            },
         ];
         s.extend(mic_apps.iter().map(String::as_str));
         s.extend(cam_apps.iter().map(String::as_str));

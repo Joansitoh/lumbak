@@ -422,6 +422,9 @@ pub struct Tray {
     /// Those of them taken out onto the bar (their `traySystem` names), and their items: made like
     /// the others, in neither the row nor the panel.
     outs: Vec<&'static str>,
+    /// A widget on the bar already shows the microphone in use (privacy) / Keep awake (awake): its
+    /// status icon steps aside, as an icon taken out does.
+    by_widgets: (bool, bool),
     out: Vec<Item>,
     /// `out` changed since app.rs took their pictures (`take_glyphs`).
     glyphs_new: bool,
@@ -510,6 +513,7 @@ impl Tray {
             vol_muted: false,
             vol_icon: None,
             outs: Vec::new(),
+            by_widgets: (false, false),
             out: Vec::new(),
             glyphs_new: false,
             out_hot: None,
@@ -563,7 +567,12 @@ impl Tray {
         let looks = (look("volume"), look("network"), look("power"));
         let outs: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| s.taken_out(n).is_some()).collect();
         let bell_look = crate::widgets::notifications::look(&s.tray_system.get("notifications").map(|c| c.opts.clone()).unwrap_or_default());
-        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look;
+        let by_widgets = (
+            s.widgets.iter().any(|w| w.kind == "privacy" && w.opts.get("mic").and_then(|v| v.as_bool()) != Some(false)),
+            s.widgets.iter().any(|w| w.kind == "awake"),
+        );
+        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look || by_widgets != self.by_widgets;
+        self.by_widgets = by_widgets;
         (self.vol_look, self.net_look, self.bat_look) = looks;
         self.bell_look = bell_look;
         self.outs = outs;
@@ -893,11 +902,11 @@ impl Tray {
         }
         // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
         let status = |id: &str, icon: &core::Rgba, tip: &str| core::RawItem { key: id.into(), id: id.into(), tip: tip.into(), icon: icon.clone() };
-        if self.mic_muted || !self.mic_apps.is_empty() {
+        if (self.mic_muted || !self.mic_apps.is_empty()) && !self.by_widgets.0 {
             let icon = if self.mic_muted { &*MIC_ICON } else { &*MIC_ON_ICON };
             out.push(status(MIC, icon, &mic_tip(self.mic_muted, &self.mic_apps, self.es)));
         }
-        if crate::awake::on() {
+        if crate::awake::on() && !self.by_widgets.1 {
             out.push(status(AWAKE, &*AWAKE_ICON, &crate::awake::tip(self.es))); // until when, if it ends by itself
         }
         out

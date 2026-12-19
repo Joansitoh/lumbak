@@ -26,7 +26,7 @@
 //! thread's, which lives as long as the dock, and it ends with it.
 use crate::popups::osd;
 use lumbak_core::sources::toggles;
-use slint::{Timer, TimerMode};
+use slint::Timer;
 use std::cell::Cell;
 use std::time::{Duration, SystemTime};
 use windows::Win32::Foundation::SYSTEMTIME;
@@ -65,7 +65,8 @@ struct State {
 thread_local! {
     static ST: Cell<State> = const { Cell::new(State { mode: Mode::Off, end: None, screen: true }) };
     static GEN: Cell<u32> = const { Cell::new(0) };
-    static TIMER: Timer = Timer::default();
+    /// The latest arming of the end's timer: an earlier one that fires does nothing.
+    static ARMED: Cell<u32> = const { Cell::new(0) };
 }
 
 /// How it's on now (always `Off` off the UI thread).
@@ -140,10 +141,23 @@ pub fn check() {
     }
 }
 
-/// Its timer fired: over, or (the wall clock was moved back) wait for the rest.
-fn fire() {
+/// Wakes the loop at `end` (None: at no time). Each call makes the earlier ones do nothing, so
+/// no timer is restarted or stopped from inside its own callback.
+fn arm(end: Option<SystemTime>) {
+    let id = ARMED.get().wrapping_add(1);
+    ARMED.set(id);
+    if let Some(e) = end {
+        Timer::single_shot(e.duration_since(SystemTime::now()).unwrap_or_default(), move || fire(id));
+    }
+}
+
+/// Arming `id` fired: over, or (the wall clock was moved back) wait for the rest.
+fn fire(id: u32) {
+    if ARMED.get() != id {
+        return;
+    }
     match left() {
-        Some(l) if l > SLACK => TIMER.with(|t| t.start(TimerMode::SingleShot, l, fire)),
+        Some(l) if l > SLACK => arm(ST.get().end),
         Some(_) => put(Mode::Off, None, screen()),
         None => {}
     }
@@ -163,10 +177,7 @@ fn put(mode: Mode, end: Option<SystemTime>, screen: bool) {
         toggles::keep_awake(on, screen);
     }
     if end != was.end {
-        TIMER.with(|t| match end {
-            Some(e) => t.start(TimerMode::SingleShot, e.duration_since(SystemTime::now()).unwrap_or_default(), fire),
-            None => t.stop(),
-        });
+        arm(end);
     }
     if on != was_on {
         osd::post(osd::Note::Toggle(osd::Kind::Awake, on));

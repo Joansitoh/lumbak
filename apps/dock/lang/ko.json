@@ -1092,7 +1092,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "패널: 켜짐 여부(스위치), 배터리가 있는 연결된 장치. 옵션은 아래에 있습니다.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "Windows 11 종: 대기 중인 알림 수와 방해 금지",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "툴팁에 대기 중인 알림 수 또는 방해 금지가 켜져 있음이 표시됩니다(이 아이콘에는 패널이 없습니다).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "앱이 마이크를 사용(통화)하거나 음소거일 때 나타납니다. 클릭하면 음소거 또는 해제합니다",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "앱이 마이크를 사용(통화)하거나 음소거일 때 나타납니다. 클릭하면 음소거 또는 해제합니다. 바에 개인 정보 위젯이 있으면 대신 거기에 표시됩니다",
  "Mute / unmute the microphone": "마이크 음소거 / 해제",
  "Only while in use or muted": "사용 중이거나 음소거일 때만",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "절전 방지가 켜져 있을 때만 나타납니다. 클릭하면 끕니다. 바에서 오른쪽 클릭으로 켭니다.",
@@ -1264,7 +1264,7 @@
  "Show the microphone": "마이크 표시",
  "Clicking the widget mutes or unmutes it": "위젯을 클릭하면 음소거하거나 해제합니다",
  "Show the camera": "카메라 표시",
- "As Windows records it: some apps may not show": "Windows 기록 기준이며 일부 앱은 표시되지 않을 수 있습니다",
+ "Only where Windows tells which apps use it: some versions no longer do": "Windows가 사용 중인 앱을 알려 주는 경우에만: 일부 버전은 더 이상 알려 주지 않습니다",
  "Always show": "항상 표시",
  "Dimmed while no app uses them": "사용하는 앱이 없을 때는 흐리게 표시",
  "Without the microphone or the camera, the widget isn't on the bar.": "마이크와 카메라를 모두 표시하지 않으면 위젯이 바에 나타나지 않습니다.",
@@ -1272,7 +1272,7 @@
  "With the switch to mute it": "음소거 스위치 포함",
  "Apps using the camera": "카메라를 사용하는 앱",
  "Link to privacy settings": "개인 정보 설정 링크",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "절전 방지가 켜져 있을 때만 나타납니다. 클릭하면 끕니다. 바에서 오른쪽 클릭하거나 절전 방지 위젯으로 켭니다.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "절전 방지가 켜져 있을 때만 나타납니다. 클릭하면 끕니다. 바에서 오른쪽 클릭하거나 절전 방지 위젯으로 켭니다. 바에 해당 위젯이 있으면 대신 거기에 표시됩니다.",
  "Until": "종료 시각",
  "Keep awake: on until": "절전 방지: 켜짐, 종료 시각",
  "click to turn it off": "클릭하여 끄기",
@@ -1282,5 +1282,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "앱이 마이크나 카메라를 사용할 때 알려 주고, 클릭 한 번으로 마이크를 음소거합니다",
  "What you've copied, to pin it and paste it again, also as plain text": "복사한 항목을 고정하고 다시 붙여 넣습니다. 일반 텍스트로도 가능합니다",
  "The output of a command or script of yours, refreshed every few seconds": "내 명령이나 스크립트의 출력을 몇 초마다 새로 고쳐 표시합니다",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo나 dir 같은 cmd 명령이나 | 및 >를 사용하려면 명령 프롬프트를 선택하세요"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo나 dir 같은 cmd 명령이나 | 및 >를 사용하려면 명령 프롬프트를 선택하세요",
+ "Windows doesn't tell which apps use the camera on this PC": "이 PC에서는 Windows가 카메라를 사용하는 앱을 알려 주지 않습니다"
 }

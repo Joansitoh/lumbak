@@ -1052,7 +1052,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "Paneel: of het aan staat, met een schakelaar, en de verbonden apparaten met hun batterij. De opties ervan staan hieronder.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "De bel van Windows 11: hoeveel meldingen er wachten, en Niet storen",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "De infotekst ervan zegt hoeveel meldingen er wachten, of dat Niet storen aan staat (dit pictogram heeft geen paneel).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "Verschijnt terwijl een app de microfoon gebruikt (een gesprek) of hij gedempt is; een klik dempt of activeert hem",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "Verschijnt terwijl een app de microfoon gebruikt (een gesprek) of hij gedempt is; een klik dempt of activeert hem. Met de widget Privacy op de balk wordt het daar weergegeven",
  "Mute / unmute the microphone": "Microfoon dempen / dempen opheffen",
  "Only while in use or muted": "Alleen terwijl in gebruik of gedempt",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "Verschijnt alleen terwijl Wakker houden aan staat; een klik zet het uit. Zet het aan door met de rechtermuisknop op de balk te klikken.",
@@ -1222,7 +1222,7 @@
  "Show the microphone": "Microfoon tonen",
  "Clicking the widget mutes or unmutes it": "Klikken op de widget dempt de microfoon of heft het dempen op",
  "Show the camera": "Camera tonen",
- "As Windows records it: some apps may not show": "Zoals Windows het vastlegt: sommige apps verschijnen mogelijk niet",
+ "Only where Windows tells which apps use it: some versions no longer do": "Alleen waar Windows aangeeft welke apps hem gebruiken: sommige versies doen dat niet meer",
  "Always show": "Altijd tonen",
  "Dimmed while no app uses them": "Gedimd zolang geen app ze gebruikt",
  "Without the microphone or the camera, the widget isn't on the bar.": "Zonder de microfoon of de camera staat de widget niet op de balk.",
@@ -1230,7 +1230,7 @@
  "With the switch to mute it": "Met de schakelaar om die te dempen",
  "Apps using the camera": "Apps die de camera gebruiken",
  "Link to privacy settings": "Link naar privacyinstellingen",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "Verschijnt alleen terwijl Wakker houden aan staat; een klik zet het uit. Zet het aan door met de rechtermuisknop op de balk te klikken of met de widget Wakker houden.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "Verschijnt alleen terwijl Wakker houden aan staat; een klik zet het uit. Zet het aan door met de rechtermuisknop op de balk te klikken of met de widget Wakker houden. Met die widget op de balk wordt het daar weergegeven.",
  "Until": "Tot",
  "Keep awake: on until": "Wakker houden: aan tot",
  "click to turn it off": "klik om uit te zetten",
@@ -1240,5 +1240,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Laat zien wanneer een app je microfoon of camera gebruikt, en dempt de microfoon met één klik",
  "What you've copied, to pin it and paste it again, also as plain text": "Wat je hebt gekopieerd, om vast te maken en opnieuw te plakken, ook als platte tekst",
  "The output of a command or script of yours, refreshed every few seconds": "De uitvoer van een eigen opdracht of script, om de paar seconden vernieuwd",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Kies Opdrachtprompt voor cmd-opdrachten zoals echo of dir, of om | en > te gebruiken"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Kies Opdrachtprompt voor cmd-opdrachten zoals echo of dir, of om | en > te gebruiken",
+ "Windows doesn't tell which apps use the camera on this PC": "Windows geeft op deze pc niet aan welke apps de camera gebruiken"
 }

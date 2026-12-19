@@ -1055,7 +1055,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "Panel: ob es an ist, mit einem Schalter, und die verbundenen Geräte mit ihrem Akku. Ihre Optionen stehen unten.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "Die Glocke von Windows 11: wie viele Benachrichtigungen warten, und Nicht stören",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "Sein Tooltip sagt, wie viele Benachrichtigungen warten oder dass Nicht stören an ist (dieses Symbol hat kein Panel).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "Erscheint, während eine App das Mikrofon nutzt (ein Anruf) oder es stummgeschaltet ist; ein Klick schaltet es stumm oder aktiviert es",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "Erscheint, während eine App das Mikrofon nutzt (ein Anruf) oder es stummgeschaltet ist; ein Klick schaltet es stumm oder aktiviert es. Mit dem Widget Datenschutz auf der Leiste wird es stattdessen dort angezeigt",
  "Mute / unmute the microphone": "Mikrofon stummschalten / aktivieren",
  "Only while in use or muted": "Nur während der Nutzung oder bei Stummschaltung",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "Erscheint nur, solange Wach halten an ist; ein Klick schaltet es aus. Einschalten per Rechtsklick auf die Leiste.",
@@ -1227,7 +1227,7 @@
  "Show the microphone": "Mikrofon anzeigen",
  "Clicking the widget mutes or unmutes it": "Ein Klick auf das Widget schaltet es stumm oder wieder ein",
  "Show the camera": "Kamera anzeigen",
- "As Windows records it: some apps may not show": "So, wie Windows es erfasst: Manche Apps erscheinen vielleicht nicht",
+ "Only where Windows tells which apps use it: some versions no longer do": "Nur wo Windows angibt, welche Apps sie verwenden: Manche Versionen tun das nicht mehr",
  "Always show": "Immer anzeigen",
  "Dimmed while no app uses them": "Abgeblendet, solange keine App sie verwendet",
  "Without the microphone or the camera, the widget isn't on the bar.": "Ohne Mikrofon und Kamera ist das Widget nicht in der Leiste.",
@@ -1235,7 +1235,7 @@
  "With the switch to mute it": "Mit dem Schalter zum Stummschalten",
  "Apps using the camera": "Apps, die die Kamera verwenden",
  "Link to privacy settings": "Link zu den Datenschutzeinstellungen",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "Erscheint nur, solange Wach halten an ist; ein Klick schaltet es aus. Einschalten per Rechtsklick auf die Leiste oder mit dem Widget Wach halten.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "Erscheint nur, solange Wach halten an ist; ein Klick schaltet es aus. Einschalten per Rechtsklick auf die Leiste oder mit dem Widget Wach halten. Mit diesem Widget auf der Leiste wird es stattdessen dort angezeigt.",
  "Until": "Bis",
  "Keep awake: on until": "Wach halten: an bis",
  "click to turn it off": "zum Ausschalten klicken",
@@ -1244,5 +1244,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Zeigt, wann eine App dein Mikrofon oder deine Kamera verwendet, und schaltet das Mikrofon mit einem Klick stumm",
  "What you've copied, to pin it and paste it again, also as plain text": "Was du kopiert hast, zum Anheften und erneuten Einfügen, auch als Nur-Text",
  "The output of a command or script of yours, refreshed every few seconds": "Die Ausgabe eines eigenen Befehls oder Skripts, alle paar Sekunden aktualisiert",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Für cmd-Befehle wie echo oder dir oder um | und > zu verwenden, wähle Eingabeaufforderung"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Für cmd-Befehle wie echo oder dir oder um | und > zu verwenden, wähle Eingabeaufforderung",
+ "Windows doesn't tell which apps use the camera on this PC": "Windows gibt auf diesem PC nicht an, welche Apps die Kamera verwenden"
 }

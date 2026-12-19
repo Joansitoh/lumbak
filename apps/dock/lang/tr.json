@@ -1086,7 +1086,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "Panel: açık olup olmadığı, bir anahtarla, ve bağlı aygıtlar pilleriyle. Seçenekleri aşağıda.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "Windows 11'in zili: kaç bildirim bekliyor ve Rahatsız etmeyin",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "Açıklama balonu kaç bildirim beklediğini veya Rahatsız etmeyin'in açık olduğunu söyler (bu simgenin paneli yok).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "Bir uygulama mikrofonu kullanırken (bir çağrı) veya sessizdeyken görünür; tıklamak sessize alır veya açar",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "Bir uygulama mikrofonu kullanırken (bir çağrı) veya sessizdeyken görünür; tıklamak sessize alır veya açar. Çubukta Gizlilik pencere öğesi varsa bunun yerine orada gösterilir",
  "Mute / unmute the microphone": "Mikrofonu sessize al / sesini aç",
  "Only while in use or muted": "Yalnızca kullanılırken veya sessizdeyken",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "Yalnızca Uyanık tut açıkken görünür; tıklamak kapatır. Çubuğa sağ tıklayarak açılır.",
@@ -1258,7 +1258,7 @@
  "Show the microphone": "Mikrofonu göster",
  "Clicking the widget mutes or unmutes it": "Widget'a tıklamak mikrofonu sessize alır veya sesini açar",
  "Show the camera": "Kamerayı göster",
- "As Windows records it: some apps may not show": "Windows'un kaydettiği şekilde: bazı uygulamalar görünmeyebilir",
+ "Only where Windows tells which apps use it: some versions no longer do": "Yalnızca Windows'un onu hangi uygulamaların kullandığını bildirdiği yerde: bazı sürümler artık bildirmiyor",
  "Always show": "Her zaman göster",
  "Dimmed while no app uses them": "Hiçbir uygulama kullanmazken soluk",
  "Without the microphone or the camera, the widget isn't on the bar.": "Mikrofon veya kamera olmadan widget çubukta görünmez.",
@@ -1266,7 +1266,7 @@
  "With the switch to mute it": "Sessize almak için anahtarla",
  "Apps using the camera": "Kamerayı kullanan uygulamalar",
  "Link to privacy settings": "Gizlilik ayarlarına bağlantı",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "Yalnızca Uyanık tut açıkken görünür; tıklamak kapatır. Çubuğa sağ tıklayarak veya Uyanık tut widget'ıyla açılır.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "Yalnızca Uyanık tut açıkken görünür; tıklamak kapatır. Çubuğa sağ tıklayarak veya Uyanık tut widget'ıyla açılır. Bu pencere öğesi çubuktaysa bunun yerine orada gösterilir.",
  "Until": "Bitiş:",
  "Keep awake: on until": "Uyanık tutma: açık, bitiş saati",
  "click to turn it off": "kapatmak için tıkla",
@@ -1276,5 +1276,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Bir uygulama mikrofonunu veya kameranı kullandığında gösterir ve mikrofonu tek tıklamayla sessize alır",
  "What you've copied, to pin it and paste it again, also as plain text": "Kopyaladıkların; sabitlemek ve yeniden yapıştırmak için, düz metin olarak da",
  "The output of a command or script of yours, refreshed every few seconds": "Kendi komutunun veya betiğinin çıktısı, birkaç saniyede bir yenilenir",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo veya dir gibi cmd komutları ya da | ve > kullanmak için Komut İstemi'ni seçin"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "echo veya dir gibi cmd komutları ya da | ve > kullanmak için Komut İstemi'ni seçin",
+ "Windows doesn't tell which apps use the camera on this PC": "Windows bu bilgisayarda kamerayı hangi uygulamaların kullandığını bildirmiyor"
 }

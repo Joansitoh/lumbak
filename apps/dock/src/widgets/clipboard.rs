@@ -316,9 +316,9 @@ mod tests {
     #[test]
     fn schema_defaults() {
         let o = parse(&Value::Null);
-        assert_eq!((o.keep, o.rows), (20, 8));
+        assert_eq!((o.keep, o.rows), (15, 8));
         assert!(!o.remember && o.paste && o.clear && o.items && o.link && o.shown);
-        assert_eq!(want(&o), Want { keep: 20, remember: false, on: true });
+        assert_eq!(want(&o), Want { keep: 15, remember: false, on: true });
         // Its panel never shows: nothing new is taken in.
         let o = parse(&json!({ "pop": false, "click": "copy", "keep": 500 }));
         assert!(!o.paste && !want(&o).on);

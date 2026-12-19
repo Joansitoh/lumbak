@@ -1082,7 +1082,7 @@
  "Panel: whether it's on, with a switch, and the connected devices with their battery. Its options are below.": "Panel: czy jest włączony, z przełącznikiem, oraz podłączone urządzenia z ich baterią. Jego opcje są poniżej.",
  "Windows 11's bell: how many notifications wait, and Do not disturb": "Dzwonek Windows 11: ile powiadomień czeka i Nie przeszkadzaj",
  "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).": "Jej podpowiedź mówi, ile powiadomień czeka albo że Nie przeszkadzaj jest włączone (ta ikona nie ma panelu).",
- "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it": "Pojawia się, gdy aplikacja używa mikrofonu (połączenie) lub jest wyciszony; kliknięcie wycisza lub włącza mikrofon",
+ "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead": "Pojawia się, gdy aplikacja używa mikrofonu (połączenie) lub jest wyciszony; kliknięcie wycisza lub włącza mikrofon. Gdy na pasku jest widżet Prywatność, jest pokazywany w nim zamiast tego",
  "Mute / unmute the microphone": "Wycisz / włącz mikrofon",
  "Only while in use or muted": "Tylko podczas użycia lub wyciszenia",
  "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar.": "Pojawia się tylko, gdy Nie usypiaj jest włączone; kliknięcie je wyłącza. Włącza się prawym przyciskiem na pasku.",
@@ -1254,7 +1254,7 @@
  "Show the microphone": "Pokaż mikrofon",
  "Clicking the widget mutes or unmutes it": "Kliknięcie widżetu wycisza go lub włącza",
  "Show the camera": "Pokaż kamerę",
- "As Windows records it: some apps may not show": "Tak, jak zapisuje to Windows: niektóre aplikacje mogą się nie pojawić",
+ "Only where Windows tells which apps use it: some versions no longer do": "Tylko tam, gdzie Windows podaje, które aplikacje jej używają: niektóre wersje już tego nie robią",
  "Always show": "Zawsze pokazuj",
  "Dimmed while no app uses them": "Przygaszone, gdy żadna aplikacja ich nie używa",
  "Without the microphone or the camera, the widget isn't on the bar.": "Bez mikrofonu i kamery widżetu nie ma na pasku.",
@@ -1262,7 +1262,7 @@
  "With the switch to mute it": "Z przełącznikiem do wyciszania",
  "Apps using the camera": "Aplikacje używające kamery",
  "Link to privacy settings": "Link do ustawień prywatności",
- "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget.": "Pojawia się tylko, gdy Nie usypiaj jest włączone; kliknięcie je wyłącza. Włącza się prawym przyciskiem na pasku lub widżetem Nie usypiaj.",
+ "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.": "Pojawia się tylko, gdy Nie usypiaj jest włączone; kliknięcie je wyłącza. Włącza się prawym przyciskiem na pasku lub widżetem Nie usypiaj. Gdy ten widżet jest na pasku, jest pokazywany w nim zamiast tego.",
  "Until": "Do",
  "Keep awake: on until": "Nie usypiaj: włączone do",
  "click to turn it off": "kliknij, aby wyłączyć",
@@ -1272,5 +1272,6 @@
  "Shows when an app uses your microphone or camera, and mutes the microphone in one click": "Pokazuje, kiedy aplikacja używa mikrofonu lub kamery, i wycisza mikrofon jednym kliknięciem",
  "What you've copied, to pin it and paste it again, also as plain text": "To, co skopiowano, do przypięcia i ponownego wklejenia, także jako zwykły tekst",
  "The output of a command or script of yours, refreshed every few seconds": "Wynik twojego polecenia lub skryptu, odświeżany co kilka sekund",
- "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Dla poleceń cmd, takich jak echo czy dir, albo aby użyć | i >, wybierz Wiersz polecenia"
+ "For cmd commands such as echo or dir, or to use | and >, pick Command Prompt": "Dla poleceń cmd, takich jak echo czy dir, albo aby użyć | i >, wybierz Wiersz polecenia",
+ "Windows doesn't tell which apps use the camera on this PC": "Windows nie podaje na tym komputerze, które aplikacje używają kamery"
 }
