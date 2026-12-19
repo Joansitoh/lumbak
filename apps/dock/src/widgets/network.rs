@@ -9,7 +9,6 @@
 //! answer through an `Inbox`: every `LIVE` while the pointer is on the icon or its panel. Nothing
 //! runs otherwise (the registry never makes it `seen`: the tray draws the icon).
 use super::schema::Schema;
-use super::util::capitalize;
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
 use crate::ui::WData;
@@ -159,6 +158,13 @@ struct NetW {
     card: WData,
 }
 
+/// `s` with its first letter in upper case, the rest as it is ("Excellent signal": `capitalize`
+/// would make each word's).
+fn first_up(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 /// The Wi-Fi's signal in a word (lower case), from 0 to 4 bars. The tray's tooltip says it too.
 pub fn signal(bars: u8, es: bool) -> &'static str {
     let i = match bars {
@@ -214,7 +220,7 @@ fn head(n: &NetNow, wifi: Option<bool>, es: bool) -> (String, String) {
         }
         Net::Wifi => {
             let name = if n.name.is_empty() { "Wi-Fi".to_string() } else { n.name.clone() };
-            let sig = n.bars.map(|b| if es { format!("Señal {}", signal(b, true)) } else { format!("{} signal", capitalize(signal(b, false))) });
+            let sig = n.bars.map(|b| if es { format!("Señal {}", signal(b, true)) } else { first_up(&crate::lang::en("{signal} signal").replace("{signal}", crate::lang::en(signal(b, false)))) });
             (name, sig.map_or_else(|| state.to_string(), |s| format!("{s} · {state}")))
         }
         Net::Wired => {

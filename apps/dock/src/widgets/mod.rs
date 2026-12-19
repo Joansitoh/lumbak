@@ -70,6 +70,7 @@ pub(crate) mod schema;
 /// Each type's options.json, for the dock's quick editor (popups/quick) and Settings.
 pub(crate) mod schemas {
     pub(crate) use super::{agenda::schema as agenda, ai::schema as ai, clock::schema as clock, desktop::schema as desktop, display::schema as display, media::schema as media, peripherals::schema as peripherals, system::schema as system, weather::schema as weather};
+    pub(crate) use super::{awake::schema as awake, clipboard::schema as clipboard, command::schema as command, privacy::schema as privacy};
 
     /// The options.json of a type that is one of Windows' tray icons ([`super::HOSTED`]), by
     /// type: Settings' Tray page edits them (None: not one of them).
@@ -103,6 +104,11 @@ mod peripherals;
 /// Public for the tray: the input language indicator's text and tooltip (`keyboard::label`).
 pub mod keyboard;
 mod desktop;
+mod clipboard;
+mod awake;
+mod privacy;
+/// Public for its quick editor: the presets and the confirmation of a command.
+pub(crate) mod command;
 // new-widget: mods end
 
 pub trait Widget {
@@ -341,6 +347,10 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "peripherals", en: "Peripheral battery", es: "Batería de periféricos", icon: "M12 3a5 5 0 0 1 5 5v8a5 5 0 0 1-10 0V8a5 5 0 0 1 5-5z M12 7v3", new: peripherals::new, demo: peripherals::demo },
     WidgetType { kind: "keyboard", en: "Keyboard layout", es: "Distribución del teclado", icon: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8", new: keyboard::new, demo: keyboard::demo },
     WidgetType { kind: "desktop", en: "Show desktop", es: "Mostrar escritorio", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", new: desktop::new, demo: desktop::demo },
+    WidgetType { kind: "clipboard", en: "Clipboard", es: "Portapapeles", icon: clipboard::ICON, new: clipboard::new, demo: clipboard::demo },
+    WidgetType { kind: "awake", en: "Keep awake", es: "No suspender", icon: awake::ICON, new: awake::new, demo: awake::demo },
+    WidgetType { kind: "privacy", en: "Privacy", es: "Privacidad", icon: privacy::ICON, new: privacy::new, demo: privacy::demo },
+    WidgetType { kind: "command", en: "Command", es: "Comando", icon: command::ICON, new: command::new, demo: command::demo },
     // new-widget: TYPES end
 ];
 
@@ -636,10 +646,11 @@ impl Registry {
                 Some(c) => c.hover == "panel" || sys.is_some_and(|n| on_click(n, c)),
                 None => inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false),
             };
-            // A tray icon's click opens its panel by its `click`; any other widget's by `popClick`.
+            // A tray icon's click opens its panel by its `click`; any other widget's by `popClick`,
+            // if its type has a panel (else the click would be withheld for nothing: Show desktop).
             let click = match (&icon, sys) {
                 (Some(c), Some(n)) => on_click(n, c),
-                _ => pop && inst.opts.get("popClick").and_then(serde_json::Value::as_bool) == Some(true),
+                _ => pop && crate::popups::quick::has_panel(&inst.kind) && inst.opts.get("popClick").and_then(serde_json::Value::as_bool) == Some(true),
             };
             let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, click, sys, warned, w };
             match at {
@@ -855,8 +866,9 @@ impl Registry {
             }
         }
         if self.pop.as_ref().is_some_and(|p| p.slot == i) {
+            let gone = self.pinned.is_none() && self.no_card(i);
             let room = &self.pop.as_ref().unwrap().room;
-            match self.ent(i).w.pop(room) {
+            match self.ent(i).w.pop(room).filter(|_| !gone) {
                 Some(pv) => {
                     let kind = self.ent(i).kind.clone();
                     self.pop.as_mut().unwrap().set(pv, kind);
@@ -1169,8 +1181,8 @@ impl Registry {
         if self.pinned.is_some() && self.pinned_slot() != Some(slot) {
             return;
         }
-        // Its panel floats on the desktop already.
-        if self.floating(slot) {
+        // Its panel floats on the desktop already, or its card left the bar while it was about to open.
+        if self.floating(slot) || (self.pinned.is_none() && self.no_card(slot)) {
             return;
         }
         let room = Room::default();
@@ -1220,6 +1232,13 @@ impl Registry {
     /// Card `slot`'s panel floats on the desktop.
     fn floating(&self, slot: usize) -> bool {
         slot < self.list.len() && self.floats.iter().any(|f| f.id == self.list[slot].id)
+    }
+
+    /// Card `slot` left the bar (Privacy once nothing uses the microphone, even while the pointer
+    /// was on it): its panel neither opens nor stays, with nothing on the bar to hover. Not a tray
+    /// icon's (no card of its own).
+    fn no_card(&self, slot: usize) -> bool {
+        slot < self.list.len() && self.list[slot].sys.is_none() && self.data.row_data(slot).is_some_and(|d| d.w <= 0.0)
     }
 
     /// The open popover becomes a floating panel where it is (its `float:detach`): the same window,

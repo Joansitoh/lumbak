@@ -151,7 +151,14 @@ export component TrayRow inherits Rectangle {
         y: vert ? s.x : 0px;
         width: s.w;
         height: vert ? s.a : 32px;
-        opacity: s.ghost ? 0.3 : 1;
+        // A slot is made only for an icon that comes (tray.rs `patch`): it fades in while the
+        // others glide aside.
+        property <float> born: 0;
+        init => {
+            self.born = 1;
+        }
+        animate born { duration: 180ms; easing: ease-out; }
+        opacity: (s.ghost ? 0.3 : 1) * self.born;
         animate x, y { duration: 180ms; easing: ease-out; }
         // Windows 10's / 8.1's flat hover spans the bar's thickness: its height, a vertical bar's width.
         Rectangle {
@@ -208,7 +215,7 @@ export component TrayPanel inherits Window {
     in property <length> glyph: 20px; // the icons' size
     in property <int> shape; // 0 soft, 1 square, 2 circle, 3 none
     property <length> step: win7 || win10 || win8 ? cell : cell + 4px; // tray.rs `Look::cell_gap`
-    // Windows 7's look: a white panel in a glass window frame, "Customize..." in its footer.
+    // Windows 7's look: a white panel in a glass window frame, "Customize…" in its footer.
     in property <bool> win7;
     // Windows 10's look: square, on the bar, cells side by side and flat, no hint line; it rises
     // a few px as it fades in.
@@ -217,7 +224,7 @@ export component TrayPanel inherits Window {
     // fades in, like Windows 7's.
     in property <bool> win8;
     in property <color> tint: #3b5f8ff2;
-    in property <string> link: "Customize...";
+    in property <string> link: "Customize…";
     // Opening / closing: a scale (0.92 -> 1) with a fade (140 ms,
     // cubicOut, from the bottom right). The software renderer has no scale transform, so the
     // card grows from its bottom-right corner while it fades in. Windows 7's only fades.

@@ -114,7 +114,7 @@ fn state() -> Box<dyn Any> {
     })
 }
 
-fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
     st.es = es;
     let sources = o.strings("sources");
@@ -159,6 +159,7 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
         text_size: o.num("textSize"),
         progress: o.flag("progress"),
         click_join: o.flag("clickJoin"),
+        pop_click: raw.get("popClick").and_then(Value::as_bool) == Some(true),
         tomorrow: h.flag("tomorrow"),
         past: h.flag("past"),
         location: h.flag("location"),

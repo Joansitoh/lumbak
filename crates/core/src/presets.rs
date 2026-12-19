@@ -477,7 +477,8 @@ mod tests {
         let fresh = parse(None);
         let s = apply(&fresh, template("win81").unwrap());
         assert_eq!((s.style.as_str(), s.glass.tint.as_str(), s.glass.blur, s.glass.glow), ("custom", "#4617b4", 0.0, 0.0));
-        assert_eq!(s.glass.refract, Glass::preset("clear").refract);
+        // What the template doesn't set is its base preset's.
+        assert_eq!(s.glass.neon, Glass::preset("clear").neon);
         assert_eq!(apply(&fresh, template("win10").unwrap()).glass, Glass::preset("black"));
         // lumbak's own leave the style alone.
         let mut mine = fresh.clone();
@@ -543,13 +544,13 @@ mod tests {
     fn a_theme_keeps_what_is_the_users() {
         let mut s = parse(None);
         s.lang = "es".into();
-        s.updates = "none".into();
+        s.updates = "stable".into();
         s.start_image = "data:image/png;base64,AA==".into();
         s.notify_banners = "off".into();
         s.onboarded = true;
         s.icon_size = 50.0;
         let out = apply_theme(&s, theme("focus").unwrap(), None, &defaults);
-        assert_eq!((out.lang.as_str(), out.updates.as_str(), out.start_image.as_str(), out.notify_banners.as_str()), ("es", "none", s.start_image.as_str(), "off"));
+        assert_eq!((out.lang.as_str(), out.updates.as_str(), out.start_image.as_str(), out.notify_banners.as_str()), ("es", "stable", s.start_image.as_str(), "off"));
         assert!(out.onboarded);
         // The rest is the template's.
         assert_eq!((out.icon_size, out.style.as_str(), out.accent.as_str()), (22.0, "frosted", "#8b9cff"));

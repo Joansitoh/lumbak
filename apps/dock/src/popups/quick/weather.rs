@@ -18,7 +18,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 pub(super) const PORT: Port =
-    Port { kind: "weather", schema: crate::widgets::schemas::weather, migrate, state, fill, act, tick, pop_empty: super::never, pop_opts: true };
+    Port { kind: "weather", schema: crate::widgets::schemas::weather, migrate, state, fill, act, tick, pop_empty, pop_opts: true };
 
 /// The wait after the last key before searching.
 const WAIT: Duration = Duration::from_millis(350);
@@ -182,9 +182,23 @@ fn tick(st: &mut dyn Any, now: Instant) -> (bool, Option<Instant>) {
     (refill, st.query.as_ref().map(|q| q.1))
 }
 
+/// Every part of the panel is off (widgets/weather.rs `Hover::empty`): it won't show.
+fn pop_empty(o: &Opts) -> bool {
+    let h = o.obj("hover");
+    !h.flag("city") && !h.flag("current") && !h.flag("hourly") && !h.flag("updated")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_panel() {
+        let read = |v: Value| crate::widgets::schemas::weather().read(&v);
+        assert!(!pop_empty(&read(json!({}))));
+        assert!(pop_empty(&read(json!({ "hover": { "city": false, "current": false, "hourly": false } }))));
+        assert!(!pop_empty(&read(json!({ "hover": { "city": false, "current": false, "hourly": false, "updated": true } }))));
+    }
 
     #[test]
     fn old_saves_as_settings_migrates_them() {

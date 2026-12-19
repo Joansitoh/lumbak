@@ -1,4 +1,4 @@
-//! "Show desktop" in the quick editor (ui/quick/desktop.slint): its look. It has no panel options.
+//! "Show desktop" in the quick editor (ui/quick/desktop.slint): its look. It has no panel (`pop_opts` false).
 use super::Port;
 use crate::ui::QuickSheet;
 use crate::widgets::schema::Opts;

@@ -19,7 +19,7 @@ pub(super) const PORT: Port = Port {
     fill,
     act,
     tick: super::idle,
-    pop_empty: super::never,
+    pop_empty,
     pop_opts: true,
 };
 
@@ -159,6 +159,15 @@ fn migrate(v: &mut Value) {
     o.remove("waveStyle");
 }
 
+/// Every part of the panel is off (widgets/media/opts.rs `Hover::empty`): it won't show. Read
+/// after `migrate`, which gives the panel its own `viz`.
+fn pop_empty(o: &Opts) -> bool {
+    let h = o.obj("hover");
+    let b = h.obj("buttons");
+    let parts = ["cover", "title", "artist", "album", "app", "progress", "time", "lyrics", "detach"];
+    !parts.iter().any(|k| h.flag(k)) && !["prev", "play", "next"].iter().any(|k| b.flag(k)) && !h.obj("viz").flag("on")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,6 +208,19 @@ mod tests {
         assert_eq!((v["viz"]["on"].as_bool(), v["viz"]["place"].as_str()), (Some(false), Some("beside")));
         // As the old Settings did, the panel's copy was taken before: on, as the card's switch was.
         assert_eq!(v["hover"]["viz"]["on"], json!(true));
+    }
+
+    #[test]
+    fn empty_panel() {
+        let read = |v: Value| crate::widgets::schemas::media().read(&migrated(v));
+        assert!(!pop_empty(&read(json!(null))));
+        let off = json!({"hover": {"cover": false, "title": false, "artist": false, "album": false, "app": false, "progress": false, "time": false,
+            "buttons": {"prev": false, "play": false, "next": false}, "lyrics": false, "detach": false, "viz": {"on": false}}});
+        assert!(pop_empty(&read(off.clone())));
+        // The panel's waves follow the card's when it has none of its own.
+        let mut waves = off;
+        waves["hover"].as_object_mut().unwrap().remove("viz");
+        assert!(!pop_empty(&read(waves)));
     }
 
     #[test]

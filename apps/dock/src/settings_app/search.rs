@@ -6,11 +6,19 @@
 //!
 //! The labels here are the rows' own texts (ui/settings/<page>.slint): a row is found by its
 //! label, so the two change together. Every page is also a result itself (its name and line).
-use crate::ui::{Kit, KitFind, Nav, Search, SearchHit, SettingsUi};
+//! What lights nothing of its own (an option of a segmented, a template's card, a button) lights
+//! its group's title ([`E::Part`]); a row the page shows only sometimes lights, while hidden, what
+//! shows it ([`E::When`]); a widget type opens the gallery on it ([`E::Kind`]).
+use crate::ui::{Cfg, Kit, KitFind, Nav, Search, SearchHit, SettingsUi, WidgetsOpts};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, VecModel, Weak};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
+
+/// Whether a row is on its page now (it's in a KitFold or an `if`), read from the settings as the
+/// page reads them (Cfg): None, it is; else what lights instead (en, es): the row or the group
+/// title that shows it.
+type Hidden = fn(&SettingsUi) -> Option<(&'static str, &'static str)>;
 
 /// One line of a page's index, in English and Spanish.
 enum E {
@@ -23,8 +31,69 @@ enum E {
     More(&'static str, &'static str),
     /// A row: its label and its hint.
     Row(&'static str, &'static str, &'static str, &'static str),
+    /// A row (or a group's title) the page shows only sometimes.
+    When(Hidden, &'static E),
+    /// Something on the page that lights nothing itself (an option of a segmented, a template's
+    /// card, a button), as a row: found, its group's title lights.
+    Part(&'static str, &'static str, &'static str, &'static str),
+    /// "Add widget": the widget gallery, which it opens; the group of the types after it.
+    Gallery(&'static str, &'static str),
+    /// A widget type, as a row: found, the gallery opens searched for it.
+    Kind(&'static str, &'static str, &'static str, &'static str),
 }
 use E::*;
+
+/// Setting `k` as the pages read it (Cfg).
+fn s(ui: &SettingsUi, k: &str) -> String {
+    ui.global::<Cfg>().invoke_read_str(k.into()).to_string()
+}
+fn b(ui: &SettingsUi, k: &str) -> bool {
+    ui.global::<Cfg>().invoke_read_bool(k.into())
+}
+/// How many items list setting `k` has.
+fn n(ui: &SettingsUi, k: &str) -> usize {
+    ui.global::<Cfg>().invoke_read_list(k.into()).row_count()
+}
+
+// What lights instead of a hidden row: the row or group title that shows it.
+const SHAPE: (&str, &str) = ("Shape", "Forma");
+const MAGNIFY: (&str, &str) = ("Magnification", "Efecto lupa");
+const THUMBS: (&str, &str) = ("Window thumbnails", "Miniaturas de ventanas");
+const MENU: (&str, &str) = ("Menu", "Menú");
+const FOLDERS: (&str, &str) = ("Folders lumbak searches", "Carpetas que busca lumbak");
+const CONTENT: (&str, &str) = ("Search inside files", "Buscar dentro de los archivos");
+const START_ICON: (&str, &str) = ("Icon", "Icono");
+const PANEL: (&str, &str) = ("Panel", "Panel");
+const BANNERS: (&str, &str) = ("Notification banners", "Banners de notificación");
+const TRAY_SIZES: (&str, &str) = ("Size and layout", "Tamaño y disposición");
+const OPTIMIZATIONS: (&str, &str) = ("Optimizations", "Optimizaciones");
+
+/// dock.slint: the bubbles only on the centred and spread out shapes.
+fn no_bubbles(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "floating") || b(u, "fullWidth")).then_some(SHAPE)
+}
+/// dock.slint: a bar at the left or right edge has a width, not a height.
+fn side(u: &SettingsUi) -> bool {
+    matches!(s(u, "position").as_str(), "left" | "right")
+}
+/// start.slint: Windows' own Start has no search of lumbak's.
+fn windows_start(u: &SettingsUi) -> bool {
+    s(u, "startMenu") == "windows"
+}
+/// start.slint: the rows of lumbak's own folders (only with one).
+fn no_folders(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    if windows_start(u) { Some(MENU) } else { (n(u, "searchFolders") == 0).then_some(FOLDERS) }
+}
+/// notify.slint: the panel's look, as the page names it.
+fn panel(u: &SettingsUi) -> String {
+    if s(u, "notifyPanel") == "windows" {
+        return "windows".into();
+    }
+    match s(u, "notifyStyle").as_str() {
+        "modern" => "lumbak".into(),
+        k => k.into(),
+    }
+}
 
 /// Per page (its id), its rows as they appear on it.
 const INDEX: &[(&str, &[E])] = &[
@@ -32,22 +101,23 @@ const INDEX: &[(&str, &[E])] = &[
         "themes",
         &[
             Group("Templates", "Plantillas"),
-            Row("Windows natives", "Nativos de Windows", "", ""),
-            Row("For each use", "Para cada uso", "", ""),
-            Row("For gaming", "Para jugar", "", ""),
-            Row("Programming", "Programación", "Dense dark bar, CPU and RAM in text, 24-hour clock with seconds.", "Barra oscura y compacta, CPU y RAM en texto, reloj de 24 horas con segundos."),
-            Row("Studio", "Estudio", "Floating dock with a big magnifier, separate bubbles and the playing cover.", "Dock flotante con lupa grande, burbujas separadas y la portada de lo que suena."),
-            Row("Focus", "Concentración", "Small frosted dock, no labels or thumbnails, just the time.", "Dock pequeño y esmerilado, sin nombres ni miniaturas, solo la hora."),
-            Row("Neon", "Neón", "", ""),
-            Row("Synthwave", "Synthwave", "", ""),
-            Row("Arena", "Arena", "", ""),
-            Row("Stealth", "Sigilo", "", ""),
+            Part("Windows natives", "Nativos de Windows", "", ""),
+            Part("For each use", "Para cada uso", "", ""),
+            Part("For gaming", "Para jugar", "", ""),
+            Part("Programming", "Programación", "Dense dark bar, CPU and RAM in text, 24-hour clock with seconds.", "Barra oscura y compacta, CPU y RAM en texto, reloj de 24 horas con segundos."),
+            Part("Studio", "Estudio", "Floating dock with a big magnifier, separate bubbles and the playing cover.", "Dock flotante con lupa grande, burbujas separadas y la portada de lo que suena."),
+            Part("Focus", "Concentración", "Small frosted dock, no labels or thumbnails, just the time.", "Dock pequeño y esmerilado, sin nombres ni miniaturas, solo la hora."),
+            Part("Neon", "Neón", "", ""),
+            Part("Synthwave", "Synthwave", "", ""),
+            Part("Arena", "Arena", "", ""),
+            Part("Stealth", "Sigilo", "", ""),
         ],
     ),
     (
         "look",
         &[
-            Group("Style", "Estilo"),
+            // A custom style's title says so ("Style · Custom"): its first card lights then.
+            When(|u| (s(u, "style") == "custom").then_some(("Liquid Glass", "Cristal líquido")), &Group("Style", "Estilo")),
             Row("Liquid Glass", "Cristal líquido", "", ""),
             Row("Clear", "Transparente", "", ""),
             Row("Frosted", "Esmerilado", "", ""),
@@ -83,9 +153,9 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Global look", "Aspecto global", "Every app you don't give a look of its own takes it.", "Lo toman todas las apps a las que no des un aspecto propio."),
             Group("Customized", "Personalizadas"),
             Group("Add an app", "Añadir una app"),
-            Row("On the bar", "En la barra", "", ""),
-            Row("Open now", "Abiertas ahora", "", ""),
-            Row("All apps", "Todas las apps", "", ""),
+            Part("On the bar", "En la barra", "", ""),
+            Part("Open now", "Abiertas ahora", "", ""),
+            Part("All apps", "Todas las apps", "", ""),
             Row("From a file", "Desde un archivo", "Any program (.exe) or shortcut (.lnk), even one Start doesn't list.", "Cualquier programa (.exe) o acceso directo (.lnk), aunque Inicio no lo liste."),
         ],
     ),
@@ -101,38 +171,45 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Bar", "Barra", "", ""),
             Row("Grid", "Cuadrícula", "", ""),
             Row("Minimal", "Mínimo", "", ""),
-            Group("Shape", "Forma"),
+            Group("Layout", "Disposición"),
             Row("Position", "Posición", "", ""),
             Row("Shape", "Forma", "Like the Windows taskbar: side to side, no margins or corners", "Como la barra de Windows: de lado a lado, sin márgenes ni esquinas"),
             Row("Open apps", "Apps abiertas", "Not available while the magnifier is on", "No disponible con la lupa activada"),
             Row("Show desktop", "Mostrar escritorio", "A strip at the end of the bar, as in Windows: click it to minimize everything.", "Una franja al final de la barra, como en Windows: al pulsarla se minimiza todo."),
             Row("Icon size", "Tamaño de los iconos", "", ""),
-            Row("Bar height", "Alto de la barra", "Icons keep their size", "Los iconos mantienen su tamaño"),
+            // One row, named for the bar's direction.
+            When(|u| side(u).then_some(("Bar width", "Ancho de la barra")), &Row("Bar height", "Alto de la barra", "Icons keep their size", "Los iconos mantienen su tamaño")),
+            When(|u| (!side(u)).then_some(("Bar height", "Alto de la barra")), &Row("Bar width", "Ancho de la barra", "Icons keep their size", "Los iconos mantienen su tamaño")),
             Row("Corners", "Esquinas", "The edge-to-edge bar is always square", "La barra pegada siempre es recta"),
-            Group("Bubbles", "Burbujas"),
-            Row("Start apart", "Inicio aparte", "The Start button in its own bubble", "El botón Inicio en su propia burbuja"),
-            Row("Tray and clock apart", "Bandeja y reloj aparte", "", ""),
+            When(no_bubbles, &Group("Bubbles", "Burbujas")),
+            When(no_bubbles, &Row("Start apart", "Inicio aparte", "The Start button in its own bubble", "El botón Inicio en su propia burbuja")),
+            When(no_bubbles, &Row("Tray and clock apart", "Bandeja y reloj aparte", "", "")),
             Group("When pointing", "Al pasar el ratón"),
-            Row("Magnify effect", "Efecto lupa", "Icons grow under the pointer", "Los iconos crecen bajo el puntero"),
-            Row("Magnify size", "Tamaño de la lupa", "", ""),
-            Row("Highlight", "Resaltado", "Button: the app under the pointer lights up like on Windows 7", "Botón: la app bajo el ratón se ilumina como en Windows 7"),
+            Row("Magnification", "Efecto lupa", "Icons grow under the pointer", "Los iconos crecen bajo el puntero"),
+            When(|u| (!b(u, "magnify")).then_some(MAGNIFY), &Row("Magnify size", "Tamaño de la lupa", "", "")),
+            // Not with the magnifier, nor with Windows 8.1's boxes (Open apps: Box).
+            When(
+                |u| if b(u, "magnify") { Some(MAGNIFY) } else { (s(u, "indicator") == "flat").then_some(("Open apps", "Apps abiertas")) },
+                &Row("Highlight", "Resaltado", "Button: the app under the pointer lights up like on Windows 7", "Botón: la app bajo el ratón se ilumina como en Windows 7"),
+            ),
             Row("Name on hover", "Nombre al pasar", "", ""),
             Row("Window thumbnails", "Miniaturas de ventanas", "Rest the pointer on an open app to see its windows", "Deja el ratón sobre una app abierta para ver sus ventanas"),
-            Row("Peek", "Vistazo", "Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa"),
-            Row(
-                "Media controls in thumbnails",
-                "Controles multimedia en las miniaturas",
-                "Previous, play or pause and next under apps that are playing something",
-                "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo",
+            When(|u| (!b(u, "previews")).then_some(THUMBS), &Row("Peek", "Vistazo", "Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa")),
+            When(
+                |u| (!b(u, "previews")).then_some(THUMBS),
+                &Row(
+                    "Media controls in thumbnails",
+                    "Controles multimedia en las miniaturas",
+                    "Previous, play or pause and next under apps that are playing something",
+                    "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo",
+                ),
             ),
-            Row(
-                "Volume in thumbnails",
-                "Volumen en las miniaturas",
-                "A slider for each app with sound, like the Volume mixer's",
-                "Un control deslizante para cada app con sonido, como el del Mezclador de volumen",
+            When(
+                |u| (!b(u, "previews")).then_some(THUMBS),
+                &Row("Volume in thumbnails", "Volumen en las miniaturas", "A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen"),
             ),
             More("More options", "Más opciones"),
-            Row("Wait before thumbnails", "Espera antes de las miniaturas", "", ""),
+            When(|u| (!b(u, "previews")).then_some(THUMBS), &Row("Wait before thumbnails", "Espera antes de las miniaturas", "", "")),
             Group("Context menu", "Menú contextual"),
             Row("End task", "Finalizar tarea", "Closes the app without asking", "Cierra la app sin preguntar"),
             Row("Properties", "Propiedades", "", ""),
@@ -157,63 +234,103 @@ const INDEX: &[(&str, &[E])] = &[
             Row("One folder open at a time", "Solo una carpeta abierta a la vez", "", ""),
             Row("Close when an app is opened", "Cerrar al abrir una app", "", ""),
             Group("Your folders", "Tus carpetas"),
-            Row("New folder", "Nueva carpeta", "", ""),
+            Part("New folder", "Nueva carpeta", "", ""),
         ],
     ),
     (
         "start",
         &[
             Group("Menu", "Menú"),
+            Row("Windows", "Windows", "", ""),
             Row("Windows 7", "Windows 7", "", ""),
             Row("Windows 8.1", "Windows 8.1", "", ""),
             Row("Windows 10", "Windows 10", "", ""),
-            Row("Windows", "Windows", "", ""),
             Row("Grid", "Cuadrícula", "", ""),
             Row("Full screen", "Pantalla completa", "", ""),
-            Row("Where it opens", "Dónde se abre", "", ""),
-            Row("Show most used apps", "Mostrar las aplicaciones más usadas", "", ""),
-            Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", ""),
-            Group("Search", "Búsqueda"),
-            Row(
-                "Search with the Windows index",
-                "Buscar con el índice de Windows",
-                "What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.",
-                "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.",
+            // Only the menus that are a box over the bar.
+            When(|u| (!matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid")).then_some(MENU), &Row("Where it opens", "Dónde se abre", "", "")),
+            // Only the menus that have a most used list.
+            When(
+                |u| (!matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid" | "win8")).then_some(MENU),
+                &Row("Show most used apps", "Mostrar las aplicaciones más usadas", "", ""),
             ),
-            Row(
-                "Folders lumbak searches",
-                "Carpetas que busca lumbak",
-                "lumbak reads them itself, even if Windows doesn't index them, and keeps up as their files change.",
-                "lumbak las lee por su cuenta, aunque Windows no las indexe, y se actualizan solas cuando cambian sus archivos.",
+            When(|u| windows_start(u).then_some(MENU), &Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", "")),
+            // lumbak's own menus' search: Windows' Start has its own.
+            When(|u| windows_start(u).then_some(MENU), &Group("Search", "Búsqueda")),
+            When(
+                |u| windows_start(u).then_some(MENU),
+                &Row(
+                    "Search with the Windows index",
+                    "Buscar con el índice de Windows",
+                    "What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.",
+                    "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.",
+                ),
             ),
-            Row("Search inside files", "Buscar dentro de los archivos", "", ""),
+            When(
+                |u| windows_start(u).then_some(MENU),
+                &Row(
+                    "Folders lumbak searches",
+                    "Carpetas que busca lumbak",
+                    "lumbak reads them itself, even if Windows doesn't index them, and keeps up as their files change.",
+                    "lumbak las lee por su cuenta, aunque Windows no las indexe, y se actualizan solas cuando cambian sus archivos.",
+                ),
+            ),
+            When(
+                no_folders,
+                &Row(
+                    "Leave out",
+                    "Excluir",
+                    "Names or paths in lumbak's folders, separated by commas; * matches anything (*.tmp).",
+                    "Nombres o rutas de las carpetas de lumbak, separados por comas; * vale por cualquier texto (*.tmp).",
+                ),
+            ),
+            When(no_folders, &Row("Include hidden and system files", "Incluir archivos ocultos y del sistema", "", "")),
+            When(|u| windows_start(u).then_some(MENU), &Row("Search inside files", "Buscar dentro de los archivos", "", "")),
+            When(|u| if windows_start(u) { Some(MENU) } else { (!b(u, "searchContent")).then_some(CONTENT) }, &Row("Prefix", "Prefijo", "", "")),
+            When(
+                |u| no_folders(u).or_else(|| (!b(u, "searchContent")).then_some(CONTENT)),
+                &Row("Largest file to read", "Tamaño máximo por archivo", "In lumbak's folders; Windows' index already read its own.", "En las carpetas de lumbak; el índice de Windows ya leyó las suyas."),
+            ),
             Group("Button", "Botón"),
             Row("Icon", "Icono", "Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)"),
-            Row("Icon color", "Color del icono", "", ""),
+            // lumbak's icon and your own image keep their colors.
+            When(|u| matches!(s(u, "startIcon").as_str(), "lumbak" | "custom").then_some(START_ICON), &Row("Icon color", "Color del icono", "", "")),
             Row("Line after Start", "Línea tras Inicio", "Separates the Start button from the apps", "Separa el botón Inicio de las apps"),
         ],
     ),
     (
         "widgets",
         &[
+            // The list's sections, while they hold widgets.
             NoGroup,
             Row("In bubbles", "En burbujas", "", ""),
             Row("Before Start", "Antes de Inicio", "", ""),
             Row("After the apps", "Después de las apps", "", ""),
             Row("In the tray", "En la bandeja", "", ""),
-            Row("Placement", "Ubicación", "", ""),
-            Row("Group with", "Agrupar con", "A group shares one bubble. On the bar: drag a widget onto another, or right-click it", "Un grupo comparte una burbuja. En la barra: arrastra un widget encima de otro, o clic derecho"),
-            Row("Show its panel", "Mostrar su panel", "", ""),
-            Group("Add widget", "Añadir widget"),
-            Row("AI usage", "Uso de IA", "Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
-            Row("Clock", "Reloj", "Time and date, with an optional second time zone", "Hora y fecha, con una segunda zona horaria opcional"),
-            Row("Now playing", "Reproduciendo", "What's playing in Spotify, your browser or any media app, with controls", "Lo que suena en Spotify, el navegador o cualquier app, con controles"),
-            Row("Weather", "Tiempo", "Current weather and the next hours (Open-Meteo)", "El tiempo actual y las próximas horas (Open-Meteo)"),
-            Row("System", "Sistema", "CPU, GPU, temperatures, memory, disk, network and battery at a glance", "CPU, GPU, temperaturas, memoria, disco, red y batería de un vistazo"),
-            Row("Display", "Pantalla", "Brightness, contrast, input, refresh rate and HDR of every monitor", "Brillo, contraste, entrada, frecuencia y HDR de cada monitor"),
-            Row("Meetings", "Reuniones", "Your next meeting with a countdown, today's agenda and one-click Join (Outlook, Microsoft 365, Google...)", "Tu próxima reunión con cuenta atrás, la agenda del día y Unirse con un clic (Outlook, Microsoft 365, Google...)"),
-            Row("Peripheral battery", "Batería de periféricos", "The battery of your mouse, keyboard, headset or controller: Bluetooth, USB or its wireless receiver", "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico"),
-            Row("Show desktop", "Mostrar escritorio", "Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
+            Gallery("Add widget", "Añadir widget"),
+            Kind("AI usage", "Uso de IA", "Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
+            Kind("Clock", "Reloj", "Time and date, with an optional second time zone", "Hora y fecha, con una segunda zona horaria opcional"),
+            Kind("Now playing", "Reproduciendo", "What's playing in Spotify, your browser or any media app, with controls", "Lo que suena en Spotify, el navegador o cualquier app, con controles"),
+            Kind("Weather", "Tiempo", "Current weather and the next hours (Open-Meteo)", "El tiempo actual y las próximas horas (Open-Meteo)"),
+            Kind("System", "Sistema", "CPU, GPU, temperatures, memory, disk, network and battery at a glance", "CPU, GPU, temperaturas, memoria, disco, red y batería de un vistazo"),
+            Kind("Display", "Pantalla", "Brightness, contrast, input, refresh rate and HDR of every monitor", "Brillo, contraste, entrada, frecuencia y HDR de cada monitor"),
+            Kind(
+                "Meetings",
+                "Reuniones",
+                "Your next meeting with a countdown, today's agenda and one-click Join (Outlook, Microsoft 365, Google...)",
+                "Tu próxima reunión con cuenta atrás, la agenda del día y Unirse con un clic (Outlook, Microsoft 365, Google...)",
+            ),
+            Kind(
+                "Peripheral battery",
+                "Batería de periféricos",
+                "The battery of your mouse, keyboard, headset or controller: Bluetooth, USB or its wireless receiver",
+                "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico",
+            ),
+            Kind("Show desktop", "Mostrar escritorio", "Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
+            Kind("Keep awake", "No suspender", "Keeps the PC from sleeping for a while, until a time or until you turn it off", "Evita que el PC se suspenda un rato, hasta una hora concreta o hasta que lo desactives"),
+            Kind("Privacy", "Privacidad", "Shows when an app uses your microphone or camera, and mutes the microphone in one click", "Avisa cuando una app usa el micrófono o la cámara, y silencia el micrófono con un clic"),
+            Kind("Clipboard", "Portapapeles", "What you've copied, to pin it and paste it again, also as plain text", "Lo que has copiado, para anclarlo y volver a pegarlo, también como texto sin formato"),
+            Kind("Command", "Comando", "The output of a command or script of yours, refreshed every few seconds", "La salida de un comando o script tuyo, actualizada cada pocos segundos"),
         ],
     ),
     (
@@ -239,7 +356,7 @@ const INDEX: &[(&str, &[E])] = &[
                 "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
                 "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú",
             ),
-            Group("Media controls with the mouse", "Controles multimedia con el ratón"),
+            Group("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena"),
             Row(
                 "Space plays or pauses",
                 "Espacio reproduce o pausa",
@@ -265,7 +382,16 @@ const INDEX: &[(&str, &[E])] = &[
             Group("Size and layout", "Tamaño y disposición"),
             Row("Icon size", "Tamaño de los iconos", "", ""),
             Row("Columns of the hidden-icons menu", "Columnas del menú de iconos ocultos", "", ""),
-            Row("Hover highlight", "Resalte al pasar el ratón", "", ""),
+            // Not where the bar draws its own hover (tray.slint's condition).
+            When(
+                |u| {
+                    let own = matches!(s(u, "trayStyle").as_str(), "win10" | "win8")
+                        || matches!(s(u, "indicator").as_str(), "line" | "flat")
+                        || (s(u, "hoverStyle") == "button" && !b(u, "magnify"));
+                    own.then_some(TRAY_SIZES)
+                },
+                &Row("Hover highlight", "Resalte al pasar el ratón", "", ""),
+            ),
             Row(
                 "Icons can be moved",
                 "Los iconos se pueden mover",
@@ -289,20 +415,29 @@ const INDEX: &[(&str, &[E])] = &[
         &[
             Group("Panel", "Panel"),
             Row("Windows", "Windows", "", ""),
-            Row("lumbak", "lumbak", "", ""),
             Row("Windows 7", "Windows 7", "", ""),
+            Row("Windows 8.1", "Windows 8.1", "", ""),
             Row("Windows 10", "Windows 10", "", ""),
-            Row("Side", "Lado", "", ""),
-            Row("Opening animation", "Animación al abrir", "", ""),
-            Row("Show calendar", "Mostrar calendario", "", ""),
-            Row(
-                "Quick actions",
-                "Acciones rápidas",
-                "The ones in Windows 10's notification panel. The first four always show; the rest when you click Expand.",
-                "Las del panel de notificaciones de Windows 10. Las cuatro primeras se ven siempre; el resto, al pulsar Expandir.",
+            Row("lumbak", "lumbak", "", ""),
+            // lumbak's panel and Windows 10's (whose animation is its own); its quick actions.
+            When(|u| (!matches!(panel(u).as_str(), "lumbak" | "win10")).then_some(PANEL), &Row("Side", "Lado", "", "")),
+            When(|u| (panel(u) != "lumbak").then_some(PANEL), &Row("Opening animation", "Animación al abrir", "", "")),
+            When(|u| (!matches!(panel(u).as_str(), "lumbak" | "win10")).then_some(PANEL), &Row("Show calendar", "Mostrar calendario", "", "")),
+            When(
+                |u| (panel(u) != "win10").then_some(PANEL),
+                &Row(
+                    "Quick actions",
+                    "Acciones rápidas",
+                    "The ones in Windows 10's notification panel. The first four always show; the rest when you click Expand.",
+                    "Las del panel de notificaciones de Windows 10. Las cuatro primeras se ven siempre; el resto, al pulsar Expandir.",
+                ),
             ),
             Group("Notification banners", "Banners de notificación"),
-            Row("Position", "Posición", "", ""),
+            // Only lumbak's own banners take a corner.
+            When(
+                |u| (s(u, "notifyBanners") == "windows" || s(u, "notifyBannerStyle") != "modern").then_some(BANNERS),
+                &Row("Position", "Posición", "", ""),
+            ),
             Row("Test notification", "Notificación de prueba", "", ""),
             Row("Notification sound", "Sonido de notificación", "While lumbak is running.", "Mientras lumbak está abierto."),
         ],
@@ -311,7 +446,11 @@ const INDEX: &[(&str, &[E])] = &[
         "debloat",
         &[
             Group("Optimizations", "Optimizaciones"),
-            Row("Optimize Windows Start", "Optimizar el Inicio de Windows", "You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria."),
+            // Only with lumbak's Start (debloat.slint `offered`).
+            When(
+                |u| windows_start(u).then_some(OPTIMIZATIONS),
+                &Row("Optimize Windows Start", "Optimizar el Inicio de Windows", "You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria."),
+            ),
             Row("Optimize Windows Search", "Optimizar la búsqueda de Windows", "Win + S still opens it; the first time takes a little longer.", "Win + S la sigue abriendo; la primera vez tarda un poco más."),
             Row("Optimize Windows Widgets", "Optimizar los widgets de Windows", "The news and weather board on Win + W.", "El panel de noticias y tiempo de Win + W."),
             Row("Optimize Copilot", "Optimizar Copilot", "Still works if you open it.", "Sigue funcionando si lo abres."),
@@ -332,7 +471,7 @@ const INDEX: &[(&str, &[E])] = &[
                 "Updates",
                 "Actualizaciones",
                 "Preview builds bring every change as soon as it lands; stable ones are the tested releases",
-                "Las nightly traen cada cambio en cuanto sale; las estables son las probadas",
+                "Las preliminares traen cada cambio en cuanto sale; las estables son las probadas",
             ),
             Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
             Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
@@ -386,8 +525,21 @@ pub fn fold(s: &str) -> String {
         .collect()
 }
 
+/// What picking a result lights up on its page.
+#[derive(Clone, Copy)]
+enum Land {
+    /// Its own label (a row, a group's title, a card).
+    Own,
+    /// Its group's title.
+    Group,
+    /// Its own label while it's shown, else what `Hidden` names.
+    When(Hidden),
+    /// The widget gallery, searched for its label (`true`) or from the top.
+    Gallery(bool),
+}
+
 /// A searchable thing, in the language shown.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 struct Entry {
     /// Its page's index in `Nav.pages`.
     page: usize,
@@ -398,6 +550,7 @@ struct Entry {
     more: String,
     /// The page itself (no row to light up).
     whole: bool,
+    land: Land,
 }
 
 /// Every page as itself, then its index. `pages`: (id, name, line).
@@ -405,22 +558,32 @@ fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
     let t = |en: &'static str, sp: &'static str| if es { sp } else { crate::lang::en(en) }.to_string();
     let mut out = Vec::new();
     for (page, (id, name, sub)) in pages.iter().enumerate() {
-        out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), more: String::new(), whole: true });
+        out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), more: String::new(), whole: true, land: Land::Own });
         let Some((_, index)) = INDEX.iter().find(|(p, _)| p == id) else { continue };
         let (mut group, mut more) = (String::new(), String::new());
         for e in index.iter() {
+            let (e, land) = match e {
+                When(hidden, e) => (*e, Land::When(*hidden)),
+                e => (e, Land::Own),
+            };
+            let row = |label: String, hint: String, group: &str, more: &str, land: Land| Entry { page, label, hint, group: group.into(), more: more.into(), whole: false, land };
             match *e {
-                Group(en, sp) => {
+                Group(en, sp) | Gallery(en, sp) => {
                     group = t(en, sp);
                     more.clear();
-                    out.push(Entry { page, label: group.clone(), hint: String::new(), group: String::new(), more: String::new(), whole: false });
+                    let land = if matches!(e, Gallery(..)) { Land::Gallery(false) } else { land };
+                    out.push(row(group.clone(), String::new(), "", "", land));
                 }
                 NoGroup => {
                     group.clear();
                     more.clear();
                 }
                 More(en, sp) => more = t(en, sp),
-                Row(en, sp, hen, hsp) => out.push(Entry { page, label: t(en, sp), hint: t(hen, hsp), group: group.clone(), more: more.clone(), whole: false }),
+                Row(en, sp, hen, hsp) => out.push(row(t(en, sp), t(hen, hsp), &group, &more, land)),
+                Part(en, sp, hen, hsp) => out.push(row(t(en, sp), t(hen, hsp), &group, &more, Land::Group)),
+                Kind(en, sp, hen, hsp) => out.push(row(t(en, sp), t(hen, hsp), &group, &more, Land::Gallery(true))),
+                // Not nested.
+                When(..) => {}
             }
         }
     }
@@ -491,8 +654,28 @@ impl Finder {
         s.on_pick(move |i| {
             let Some(e) = me.hits.borrow().get(i as usize).cloned() else { return };
             go(e.page as i32);
-            if !e.whole {
-                me.light(e.label, e.group, e.more);
+            if e.whole {
+                return;
+            }
+            let Some(ui) = me.ui.upgrade() else { return };
+            match e.land {
+                Land::Own => me.light(e.label, e.group, e.more),
+                Land::Group => me.light(e.group.clone(), e.group, String::new()),
+                Land::When(hidden) => match hidden(&ui) {
+                    None => me.light(e.label, e.group, e.more),
+                    Some((en, sp)) => {
+                        let to = if me.es.get() { sp } else { crate::lang::en(en) };
+                        me.light(to.into(), e.group, String::new());
+                    }
+                },
+                // The page shows its list (`go`): the gallery over it.
+                Land::Gallery(by) => {
+                    let w = ui.global::<WidgetsOpts>();
+                    w.invoke_gallery();
+                    if by {
+                        w.invoke_find(e.label.as_str().into());
+                    }
+                }
             }
         });
         f
@@ -601,6 +784,26 @@ mod tests {
         assert_eq!((e.group.as_str(), e.more.as_str()), ("Al pasar el ratón", "Más opciones"));
         // The next group isn't folded.
         assert!(at("Finalizar tarea").more.is_empty() && at("Menú contextual").more.is_empty());
+    }
+
+    #[test]
+    fn what_lights_nothing_lands_elsewhere() {
+        let p: Vec<(String, String, String)> =
+            vec![("themes".into(), "Plantillas".into(), String::new()), ("widgets".into(), "Widgets".into(), String::new()), ("start".into(), "Inicio".into(), String::new())];
+        let all = entries(&p, true);
+        let at = |l: &str| all.iter().find(|e| e.label == l).cloned().unwrap();
+        // A template's card: its group's title.
+        let e = at("Estudio");
+        assert!(matches!(e.land, Land::Group) && e.group == "Plantillas");
+        // A widget type: the gallery on it; "Add widget": the gallery.
+        assert!(matches!(at("Portapapeles").land, Land::Gallery(true)) && matches!(at("Añadir widget").land, Land::Gallery(false)));
+        // The widget editor's rows aren't on the page.
+        assert!(!all.iter().any(|e| e.label == "Ubicación" || e.label == "Mostrar su panel"));
+        // Rows Start hides with some menus, and the ones it had none for.
+        for l in ["Dónde se abre", "Búsqueda", "Prefijo", "Excluir", "Incluir archivos ocultos y del sistema", "Tamaño máximo por archivo"] {
+            assert!(matches!(at(l).land, Land::When(_)), "{l}");
+        }
+        assert!(matches!(at("Windows").land, Land::Own));
     }
 
     #[test]

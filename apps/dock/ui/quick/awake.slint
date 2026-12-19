@@ -1,0 +1,122 @@
+// Keep awake's pages of the quick widget editor (popups/quick/awake.rs fills `AwakeData`): its
+// Widget and Panel tabs (sheet.slint).
+import { Kit, KitGroup, KitRow, KitSelect, KitSegmented, KitSwitch } from "../kit/kit.slint";
+import { Quick } from "shared.slint";
+
+export struct AwakeData {
+    // The card (the Widget tab): beside the cup (`time`: 0 time left, 1 end time, 2 nothing) and its
+    // click (`click`: 0 on indefinitely, 1..4 on for 30 min / 1 h / 2 h / 4 h, 5 nothing).
+    time: int,
+    click: int,
+    // Its click opens the panel (the Panel tab's "On click"): no click action of its own.
+    pop-click: bool,
+    // The panel's parts (`opts.hover`), top to bottom.
+    status: bool,
+    durations: bool,
+    until: bool,
+    screen: bool,
+    link: bool,
+}
+
+// The Widget tab: only the bar card.
+export component AwakeWidget inherits VerticalLayout {
+    in property <AwakeData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Content", "Contenido");
+        KitRow {
+            label: Kit.t("Show next to the icon", "Mostrar junto al icono");
+            hint: Kit.t("Only while it's on for a while or until a time", "Solo mientras está activado por un tiempo o hasta una hora concreta");
+            KitSegmented {
+                options: [Kit.t("Time left", "Tiempo restante"), Kit.t("End time", "Hora de fin"), Kit.t("Nothing", "Nada")];
+                current: root.d.time;
+                picked(i) => {
+                    Quick.choice("time", i);
+                }
+            }
+        }
+    }
+
+    // Else its click opens its panel (the Panel tab).
+    if !root.d.pop-click: KitGroup {
+        title: Kit.t("Actions", "Acciones");
+        KitRow {
+            label: Kit.t("On click", "Al hacer clic");
+            hint: root.d.click != 5 ? Kit.t("If it's already on, it turns it off", "Si ya está activado, lo desactiva") : "";
+            KitSelect {
+                options: [
+                    Kit.t("Turn on indefinitely", "Activar indefinidamente"),
+                    Kit.t("Turn on for 30 minutes", "Activar 30 minutos"),
+                    Kit.t("Turn on for 1 hour", "Activar 1 hora"),
+                    Kit.t("Turn on for 2 hours", "Activar 2 horas"),
+                    Kit.t("Turn on for 4 hours", "Activar 4 horas"),
+                    Kit.t("Nothing", "Nada"),
+                ];
+                current: root.d.click;
+                picked(i) => {
+                    Quick.choice("click", i);
+                }
+            }
+        }
+    }
+}
+
+// The Panel tab: only the hover panel, its parts in their order.
+export component AwakePanel inherits VerticalLayout {
+    in property <AwakeData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Content", "Contenido");
+        KitRow {
+            label: Kit.t("State", "Estado");
+            hint: Kit.t("Until when, with a switch to turn it on or off", "Hasta cuándo, con un interruptor para activarlo o desactivarlo");
+            KitSwitch {
+                checked: root.d.status;
+                toggled(on) => {
+                    Quick.flag("hover.status", on);
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Durations", "Duraciones");
+            hint: Kit.t("30 min, 1 h, 2 h, 4 h or indefinitely", "30 min, 1 h, 2 h, 4 h o indefinidamente");
+            KitSwitch {
+                checked: root.d.durations;
+                toggled(on) => {
+                    Quick.flag("hover.durations", on);
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Until a time", "Hasta una hora");
+            hint: Kit.t("A time you choose, in half-hour steps", "La que elijas, de media en media hora");
+            KitSwitch {
+                checked: root.d.until;
+                toggled(on) => {
+                    Quick.flag("hover.until", on);
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Screen switch", "Interruptor de la pantalla");
+            hint: Kit.t("With it off, the screen turns off as usual and the PC still stays awake", "Con él apagado, la pantalla se apaga como siempre y el PC sigue sin suspenderse");
+            KitSwitch {
+                checked: root.d.screen;
+                toggled(on) => {
+                    Quick.flag("hover.screen", on);
+                }
+            }
+        }
+        KitRow {
+            label: Kit.t("Link to Power & battery settings", "Enlace a la configuración de energía y batería");
+            KitSwitch {
+                checked: root.d.link;
+                toggled(on) => {
+                    Quick.flag("hover.link", on);
+                }
+            }
+        }
+    }
+}

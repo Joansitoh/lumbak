@@ -65,7 +65,7 @@ pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
 
 /// The preview's meetings around `now` (12:45).
 fn sample(es: bool, now: i64) -> Agenda {
-    let t = |a: &'static str, b: &'static str| if es { a } else { crate::lang::en(b) };
+    let t = |en: &'static str, es_: &'static str| if es { es_ } else { crate::lang::en(en) };
     let m = |title: &str, from: i64, mins: i64, location: &str, join: &str| Meeting {
         title: title.into(),
         start: now + from * 60,
@@ -77,10 +77,10 @@ fn sample(es: bool, now: i64) -> Agenda {
         source: "outlook",
     };
     let meetings = vec![
-        m(t("Reunión semanal", "Weekly sync"), -195, 30, "", ""),
-        m(t("(ACME) Revisión de diseño", "(ACME) Design review"), 25, 45, t("Sala 4", "Room 4"), "https://example.com/join/design"),
-        m(t("1:1 con Jane Doe", "1:1 with Jane Doe"), 195, 30, "", "https://example.com/join/jane"),
-        m(t("Planificación", "Planning"), 1275, 60, t("Sala 2", "Room 2"), ""),
+        m(t("Weekly sync", "Reunión semanal"), -195, 30, "", ""),
+        m(t("(ACME) Design review", "(ACME) Revisión de diseño"), 25, 45, t("Room 4", "Sala 4"), "https://example.com/join/design"),
+        m(t("1:1 with Jane Doe", "1:1 con Jane Doe"), 195, 30, "", "https://example.com/join/jane"),
+        m(t("Planning", "Planificación"), 1275, 60, t("Room 2", "Sala 2"), ""),
     ];
     Agenda { meetings, errors: Vec::new() }
 }
@@ -223,7 +223,7 @@ enum State {
 }
 
 impl AgendaW {
-    fn tr<'a>(&self, es: &'a str, en: &'a str) -> &'a str {
+    fn t<'a>(&self, en: &'a str, es: &'a str) -> &'a str {
         if self.es { es } else { crate::lang::en(en) }
     }
 
@@ -249,10 +249,10 @@ impl AgendaW {
 
     fn title(&self, m: &Meeting) -> String {
         if !self.o.titles {
-            return self.tr("Reunión", "Meeting").to_string();
+            return self.t("Meeting", "Reunión").to_string();
         }
         let t = if self.o.clean { strip_tags(&m.title) } else { m.title.trim() };
-        let t = if t.is_empty() { self.tr("(Sin título)", "(No title)") } else { t };
+        let t = if t.is_empty() { self.t("(No title)", "(Sin título)") } else { t };
         elide(t, self.o.max_title)
     }
 
@@ -292,13 +292,13 @@ impl AgendaW {
     fn when(&self, m: &Meeting, now: i64, today_end: i64) -> String {
         let mins = (m.start - now + 59).div_euclid(60);
         if mins <= 0 {
-            self.tr("ahora", "now").to_string()
+            self.t("now", "ahora").to_string()
         } else if mins < 60 {
-            format!("{} {mins} min", self.tr("en", "in"))
+            format!("{} {mins} min", self.t("in", "en"))
         } else if m.start < today_end {
-            format!("{} {}", self.tr("a las", "at"), self.time(m.start))
+            format!("{} {}", self.t("at", "a las"), self.time(m.start))
         } else {
-            format!("{} {}", self.tr("mañana", "tomorrow"), self.time(m.start))
+            format!("{} {}", self.t("tomorrow", "mañana"), self.time(m.start))
         }
     }
 
@@ -321,9 +321,9 @@ impl AgendaW {
         // In a call: the meeting on now, or one starting within the lobby's time.
         let joined = if self.call.is_empty() { None } else { current.or(next.filter(|m| m.start - now <= JOIN_EARLY)) };
         let (state, title, sub, progress, join): (State, String, String, f32, Option<&Meeting>) = if self.o.sources.is_empty() {
-            (State::Problem, self.tr("Reuniones", "Meetings").into(), self.tr("Elige un calendario", "Pick a calendar").into(), -1.0, None)
+            (State::Problem, self.t("Meetings", "Reuniones").into(), self.t("Pick a calendar", "Elige un calendario").into(), -1.0, None)
         } else if let Some(m) = joined {
-            let inside = self.tr("En la reunión", "In the meeting");
+            let inside = self.t("In the meeting", "En la reunión");
             let (sub, p) = if m.start <= now {
                 let left = (m.end - now + 59).div_euclid(60);
                 let p = ((now - m.start) as f32 / (m.end - m.start).max(1) as f32).clamp(0.0, 1.0);
@@ -347,16 +347,16 @@ impl AgendaW {
             let st = if self.o.soon > 0 && soon(m) { State::Soon } else { State::Next };
             (st, self.title(m), self.when(m, now, tomorrow), -1.0, Some(m).filter(|m| m.start - now <= JOIN_EARLY))
         } else if let Some((_, e)) = self.agenda.as_ref().filter(|a| a.meetings.is_empty()).and_then(|a| a.errors.first()) {
-            (State::Problem, self.tr("Reuniones", "Meetings").into(), self.error(e), -1.0, None)
+            (State::Problem, self.t("Meetings", "Reuniones").into(), self.error(e), -1.0, None)
         } else if self.agenda.is_none() || self.o.idle == "hide" {
             (State::Idle, String::new(), String::new(), -1.0, None)
         } else {
             let sub = match next {
-                Some(m) if m.start < tomorrow => format!("{} {}", self.tr("hasta las", "until"), self.time(m.start)),
+                Some(m) if m.start < tomorrow => format!("{} {}", self.t("until", "hasta las"), self.time(m.start)),
                 Some(m) => self.when(m, now, tomorrow),
-                None => self.tr("Sin más reuniones", "No more meetings").into(),
+                None => self.t("No more meetings", "Sin más reuniones").into(),
             };
-            (State::Idle, self.tr("Libre", "Free").into(), sub, -1.0, None)
+            (State::Idle, self.t("Free", "Libre").into(), sub, -1.0, None)
         };
         self.now_join = join.filter(|m| !m.join.is_empty()).map(|m| m.join.clone());
         // The texts as the layout puts them: (first, second, first's width, both's width).
@@ -413,7 +413,7 @@ impl AgendaW {
             self.pop = None;
             return;
         };
-        let join_label = self.tr("Unirse", "Join").to_string();
+        let join_label = self.t("Join", "Unirse").to_string();
         let mut texts: Vec<String> = vec![join_label];
         let mut nums: Vec<f32> = vec![POP_W, 0.0];
         let mut links = Vec::new();
@@ -428,17 +428,17 @@ impl AgendaW {
         let count = |nums: &Vec<f32>| (nums.len() - 2) / 6;
         // Each section's first row: the days, then the errors.
         let mut blocks: Vec<usize> = Vec::new();
-        let days: Vec<(&str, i64, i64)> = [(self.tr("Hoy", "Today"), today, tomorrow), (self.tr("Mañana", "Tomorrow"), tomorrow, after)].into_iter().take(if self.o.tomorrow { 2 } else { 1 }).collect();
+        let days: Vec<(&str, i64, i64)> = [(self.t("Today", "Hoy"), today, tomorrow), (self.t("Tomorrow", "Mañana"), tomorrow, after)].into_iter().take(if self.o.tomorrow { 2 } else { 1 }).collect();
         for (label, from, to) in days {
             blocks.push(count(&nums));
             row(&mut texts, &mut nums, [label.to_string(), String::new(), String::new(), String::new()], 0.0, 0.0, "", -1.0, HEAD_H);
             let day: Vec<&Meeting> = a.meetings.iter().filter(|m| m.start < to && m.end > from && (self.o.past || m.end > now || m.all_day)).collect();
             if day.is_empty() {
-                let none = if from == today { self.tr("No quedan reuniones hoy", "No more meetings today") } else { self.tr("Sin reuniones", "No meetings") };
+                let none = if from == today { self.t("No more meetings today", "No quedan reuniones hoy") } else { self.t("No meetings", "Sin reuniones") };
                 row(&mut texts, &mut nums, [none.to_string(), String::new(), String::new(), String::new()], 2.0, 0.0, "", -1.0, NOTE_H);
             }
             for m in day.iter().take(MAX_ROWS) {
-                let (t1, t2) = if m.all_day { (self.tr("Todo el día", "All day").to_string(), String::new()) } else { (self.time(m.start), self.time(m.end)) };
+                let (t1, t2) = if m.all_day { (self.t("All day", "Todo el día").to_string(), String::new()) } else { (self.time(m.start), self.time(m.end)) };
                 let sub = if self.o.location && !m.location.is_empty() && m.location != m.join { m.location.clone() } else { String::new() };
                 let on = m.start <= now && now < m.end && !m.all_day;
                 let state = if on { 1.0 } else if m.end <= now { 2.0 } else if m.free { 3.0 } else { 0.0 };
@@ -543,6 +543,19 @@ fn window() -> (i64, i64) {
     (today, after)
 }
 
+/// When `next_wake` must come back for the calendars: while a reading is out, only when it
+/// counts as hung (`read_at` stays old until it's delivered, so `read_at + REFRESH` would be past
+/// and the loop would spin); otherwise `REFRESH` after the last reading, while the card is seen.
+fn refresh_at(read_at: Option<Instant>, asked: Option<Instant>, seen: bool, any: bool) -> Option<Instant> {
+    if !any {
+        return None;
+    }
+    match asked {
+        Some(t) => Some(t + HUNG),
+        None => read_at.map(|t| t + REFRESH).filter(|_| seen),
+    }
+}
+
 impl Widget for AgendaW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         let mut o = Opts::parse(&inst.opts);
@@ -592,7 +605,7 @@ impl Widget for AgendaW {
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        let refresh = self.read_at.map(|t| t + REFRESH).filter(|_| self.seen && !self.o.sources.is_empty());
+        let refresh = refresh_at(self.read_at, self.asked, self.seen, !self.o.sources.is_empty());
         [self.inbox.due(), Some(self.tick), refresh].into_iter().flatten().min()
     }
 
@@ -602,7 +615,16 @@ impl Widget for AgendaW {
             self.asked = None;
             self.read_at = Some(Instant::now());
         }
-        if self.read_at.is_some_and(|t| t.elapsed() >= REFRESH) && self.seen {
+        // A reading out for too long is given up on; asked again below while the card is seen.
+        if self.asked.is_some_and(|t| t.elapsed() >= HUNG) {
+            self.asked = None;
+        }
+        // Due again, or the first reading hung (never in the preview: it has its sample agenda).
+        let due = match self.read_at {
+            Some(t) => t.elapsed() >= REFRESH,
+            None => self.agenda.is_none(),
+        };
+        if self.seen && self.asked.is_none() && due {
             self.fetch();
         }
         // Wake again just after the next minute starts.
@@ -675,6 +697,19 @@ mod tests {
         assert_eq!(elide("Daily standup", 40), "Daily standup");
         assert_eq!(elide("Planificación trimestral", 10), "Planifica…");
         assert!(o.show_icon && o.progress && o.clean && o.layout == 0 && o.icon_size == 0.0);
+    }
+
+    #[test]
+    fn refresh_never_past_while_reading() {
+        let old = Instant::now();
+        let now = old + REFRESH + Duration::from_secs(30);
+        // Read long ago and a reading is out: wait for it (or for it to count as hung), not "now".
+        assert_eq!(refresh_at(Some(old), Some(now), true, true), Some(now + HUNG));
+        // Nothing out: the next reading REFRESH after the last one, only while seen.
+        assert_eq!(refresh_at(Some(old), None, true, true), Some(old + REFRESH));
+        assert_eq!(refresh_at(Some(old), None, false, true), None);
+        // No calendar picked: nothing to read.
+        assert_eq!(refresh_at(Some(old), Some(now), true, false), None);
     }
 
     #[test]

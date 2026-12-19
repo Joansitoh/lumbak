@@ -6,12 +6,16 @@ pub mod agenda;
 pub mod ai;
 pub mod battery;
 pub mod bluetooth;
+/// What has been copied: the clipboard's history for the clipboard widget.
+pub mod clipboard;
 pub mod display;
 pub mod ghub;
 pub mod idb;
 pub mod keyboard;
 pub mod network;
 pub mod notifications;
+/// Which apps are using the microphone and the camera (the privacy widget).
+pub mod privacy;
 /// USB peripherals (wired or on their 2.4 GHz receiver) and Xbox controllers, with their battery
 /// asked to the device.
 pub mod receiver;

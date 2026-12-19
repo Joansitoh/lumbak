@@ -124,6 +124,15 @@ pub(super) struct Hover {
     pub(super) detach: bool,
 }
 
+impl Hover {
+    /// Every part of the panel is off (the backdrop alone is no content): it doesn't open over the
+    /// bar (the editor says so: quick/media.rs `pop_empty`).
+    pub(super) fn empty(&self) -> bool {
+        let parts = [self.cover, self.title, self.artist, self.album, self.app, self.progress, self.time, self.lyrics, self.detach, self.viz.on];
+        !parts.iter().chain(&self.buttons).any(|&on| on)
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Opts {
     pub(super) format: Format,
@@ -323,5 +332,16 @@ mod tests {
         // A card place "none" stays (the dock hides it); the hover's "behind" reads as such.
         assert_eq!(parse(&json!({"viz": {"place": "none"}})).viz.place, Place::None);
         assert_eq!(parse(&json!({"hover": {"viz": {"place": "behind"}}})).hover.viz_place, HPlace::Behind);
+    }
+
+    #[test]
+    fn empty_panel() {
+        assert!(!parse(&json!({})).hover.empty());
+        let off = json!({"hover": {"cover": false, "title": false, "artist": false, "album": false, "app": false, "progress": false, "time": false,
+            "buttons": {"prev": false, "play": false, "next": false}, "lyrics": false, "detach": false, "viz": {"on": false}}});
+        assert!(parse(&off).hover.empty());
+        let mut one = off.clone();
+        one["hover"]["buttons"]["play"] = json!(true);
+        assert!(!parse(&one).hover.empty());
     }
 }

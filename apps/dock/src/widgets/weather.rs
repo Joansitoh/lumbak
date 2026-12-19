@@ -115,6 +115,14 @@ impl Default for Hover {
     }
 }
 
+impl Hover {
+    /// Every part of the panel is off: it doesn't open (the editor says so: quick/weather.rs
+    /// `pop_empty`).
+    fn empty(&self) -> bool {
+        !self.city && !self.current && !self.hourly && !self.updated
+    }
+}
+
 impl Default for Opts {
     fn default() -> Self {
         Opts { place: None, fahrenheit: false, decimals: 0, icon: true, mono: false, temp: true, feels: false, text: false, hilo: false, city: false, hover: Hover::default() }
@@ -320,7 +328,7 @@ impl WeatherW {
         let mut n = vec![o.icon as u8 as f32, sz, kind as f32, day as u8 as f32, tf, hf, tw, lw, wx.is_none() as u8 as f32, o.mono as u8 as f32, lines.len() as f32];
         n.extend(lines.iter().map(|(_, d)| *d as u8 as f32));
         self.view = Some(data(w, &s, &n));
-        self.pop = Some(self.build_pop());
+        self.pop = (!self.opts.hover.empty()).then(|| self.build_pop());
     }
 
     fn build_pop(&self) -> (WData, f32, f32) {
@@ -510,6 +518,10 @@ mod tests {
         // Hover units: its own when valid, else the card's.
         assert!(parse(&json!({"units": "f", "hover": {"units": "x"}})).hover.fahrenheit);
         assert!(parse(&json!({"hover": {"units": "f"}})).hover.fahrenheit);
+        // Every part of the panel off: no panel.
+        assert!(!Hover::default().empty());
+        assert!(parse(&json!({"hover": {"city": false, "current": false, "hourly": false, "updated": false}})).hover.empty());
+        assert!(!parse(&json!({"hover": {"city": false, "current": false, "hourly": false, "updated": true}})).hover.empty());
         // The icon kinds.
         let k: Vec<u8> = [0, 1, 2, 3, 45, 53, 61, 66, 73, 80, 85, 95, 99].map(kind).into();
         assert_eq!(k, [0, 1, 1, 2, 3, 4, 5, 5, 6, 5, 6, 7, 7]);

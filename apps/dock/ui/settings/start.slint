@@ -245,8 +245,10 @@ component IconChoice inherits Rectangle {
 }
 
 export component StartPage inherits VerticalLayout {
-    property <[string]> natives: ["classic", "win8", "win10"];
-    property <[string]> own: ["windows", "grid", "full"];
+    // Windows' own Start (the default) first, as the Notifications page puts Windows' panel; then
+    // its older menus, then lumbak's.
+    property <[string]> natives: ["windows", "classic", "win8", "win10"];
+    property <[string]> own: ["grid", "full"];
     property <[string]> icons: ["grid", "win11", "win10", "win8", "dots", "orb", "lumbak", "custom"];
     property <string> menu: Cfg.s("startMenu");
     // Beside a bar at the left or right edge the menu's places run down the screen.
@@ -284,6 +286,7 @@ export component StartPage inherits VerticalLayout {
                 height: natives.tall;
                 name: root.menu-name(m);
                 on: root.menu == m;
+                tags: m == "windows" ? [Kit.t("System's own", "Del sistema")] : [];
                 clicked => {
                     Cfg.write-str("startMenu", m);
                 }
@@ -304,7 +307,6 @@ export component StartPage inherits VerticalLayout {
                 height: own.tall;
                 name: root.menu-name(m);
                 on: root.menu == m;
-                tags: m == "windows" ? [Kit.t("System's own", "Del sistema")] : [];
                 clicked => {
                     Cfg.write-str("startMenu", m);
                 }

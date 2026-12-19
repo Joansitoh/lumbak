@@ -6,8 +6,10 @@
 //!
 //! The cells come from the data the card's own view gets (each type documents it at the top of
 //! its .slint file), so a type needs nothing of its own here, only its line in [`cells`]. Media
-//! keeps its own view (its cover alone, as narrow as the bar: media/mod.rs), and so does a type
-//! this doesn't know (`Registry::row`).
+//! keeps its own view (its cover alone, as narrow as the bar: media/mod.rs), and so do Keep awake
+//! (its cup alone: awake.rs) and Privacy (its glyphs in the column's width: privacy.rs), each
+//! narrowing itself from `widgets::column`; so do a command that wrote nothing (its icon alone)
+//! and a type this doesn't know (`Registry::row`).
 //!
 //!   card (kind "stack"): s = per cell [text, sub text, text on the picture]
 //!     n = [cells, sub text px, then per cell (`CELL` each): look, y, h, picture px, value, tint,
@@ -189,6 +191,12 @@ fn cells(kind: &str, d: &WData) -> Option<Vec<Cell>> {
             let text = if temp.is_empty() && pic == Pic::None { txt(d, 1) } else { temp };
             vec![Cell::new(pic).text(&text).dim(num(d, 8) > 0.5)]
         }
+        // Nothing written: its icon alone, its own view (as narrow as the bar), or a red "!" when
+        // it failed (its own view would be the icon and the mark, too wide).
+        "command" if txt(d, 0).is_empty() && num(d, 9) > 0.0 => vec![Cell::new(Pic::None).text("!").tint(RED)],
+        "command" if txt(d, 0).is_empty() => return None,
+        // The command's text (dimmed while a placeholder): red when it failed, else its JSON colour.
+        "command" => vec![Cell::new(Pic::None).text(&txt(d, 0)).tint(if num(d, 9) > 0.0 { RED } else if num(d, 5) > 0.5 { num(d, 6) * 65536.0 + num(d, 7) * 256.0 + num(d, 8) } else { FG }).dim(num(d, 4) > 0.5)],
         "display" => vec![Cell::new(Pic::Sun).text(&if num(d, 3) >= 0.0 { txt(d, 0) } else { String::new() }).dim(num(d, 4) < 0.0)],
         // Per device its glyph over its charge: red when low, green while charging.
         "peripherals" => (0..num(d, 3).max(0.0) as usize)
@@ -205,6 +213,7 @@ fn cells(kind: &str, d: &WData) -> Option<Vec<Cell>> {
             let pic = Pic::Tray { size: num(d, 0), aspect: num(d, 1), inside, l: num(d, 4), w: num(d, 5) };
             vec![if inside { Cell::new(pic).on(&label) } else { Cell::new(pic).text(&label) }]
         }
+        // Media, awake, privacy: their own view, made narrow by themselves (see the top).
         _ => return None,
     };
     Some(c)

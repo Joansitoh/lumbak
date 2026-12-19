@@ -83,7 +83,8 @@ pub enum Switch {
     Icons,
     /// Keep awake (awake.rs).
     Awake,
-    /// The default microphone muted (its status icon's menu).
+    /// The microphones muted: every one in use (a call's), else the default one (its status
+    /// icon's menu).
     Mic,
 }
 
@@ -136,7 +137,13 @@ impl Edit {
             // As when Settings picks a style: the preset's glass comes along.
             Edit::Style(k) => (s.style, s.glass) = ((*k).into(), Glass::preset(k)),
             Edit::Shape(f, fw, sp) => (s.floating, s.full_width, s.spread) = (*f, *fw, *sp),
-            Edit::Magnify => s.magnify ^= true,
+            // As in Settings: button tiles and the magnifier don't mix, so turning it on drops them.
+            Edit::Magnify => {
+                s.magnify ^= true;
+                if s.magnify {
+                    s.indicator = "dots".into();
+                }
+            }
             Edit::StartSeparator => s.start_separator ^= true,
             Edit::Place(id, p) => s.widgets.iter_mut().filter(|w| w.id == *id).for_each(|w| w.place = *p),
             Edit::Remove(id) => s.widgets.retain(|w| w.id != *id),
@@ -629,9 +636,9 @@ pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item
             row(t("Notification settings", "Configuración de notificaciones"), icon::SETTINGS, launch("ms-settings:notifications")),
         ],
     };
-    // lumbak's own: volume, network, battery, Bluetooth and the bell can leave the tray for a place
-    // of their own on the bar (arranged like a widget) and come back; then its options (Settings'
-    // Tray page opens its editor).
+    // lumbak's own: volume, network, battery, Bluetooth, the bell and the keyboard layout can leave
+    // the tray for a place of their own on the bar (arranged like a widget) and come back; then its
+    // options (Settings' Tray page opens its editor).
     m.push(Item::Sep);
     if cfg::kind_of(s.name()).is_some() {
         m.push(if out {
@@ -732,12 +739,12 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         (t("Arrange the bar", "Organizar la barra"), icon::GRIP)
     };
     // The four shapes of Settings' Bar page.
-    let shapes = [(true, false, false, t("Centred", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
+    let shapes = [(true, false, false, t("Centered", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
     let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
         row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
-        row("Widgets…", icon::WIDGETS, Cmd::Settings("widgets", None)),
+        row(t("Widgets…", "Widgets…"), icon::WIDGETS, Cmd::Settings("widgets", None)),
         row(arrange, grip, Cmd::Arrange),
         Item::Sep,
         Item::Choices(vec![
