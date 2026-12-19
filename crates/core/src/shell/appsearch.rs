@@ -4,10 +4,11 @@
 //! An app is found by its name and by keywords it carries: its program file's name ("code" for
 //! Visual Studio Code, "cmd" for "Símbolo del sistema"), the words of its id (the package's English
 //! name: "WindowsCalculator" for "Calculadora") and a few well-known aliases ("vscode", "calc").
-//! Each query word has to be found, the best way it can: the whole name, its start, a word's start,
-//! the initials ("vsc"), anywhere, the letters in order with their word starts ("vscode"), or one
-//! typo away ("visaul"). Ties go to what the user picked before for that query, then to the most
-//! used, then A–Z. Scoring after fzf's (bonuses for word starts and runs, a small cost per gap).
+//! Each query word has to be found, the best way it can: the whole name, its start, a word's start
+//! (its words run together too: "wifi" for "Wi-Fi"), the initials ("vsc"), anywhere, the letters in
+//! order with their word starts ("vscode"), or one typo away ("visaul"). Ties go to what the user
+//! picked before for that query, then to the most used, then A–Z. Scoring after fzf's (bonuses
+//! for word starts and runs, a small cost per gap).
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -101,6 +102,9 @@ struct Entry {
     name: Field,
     keys: Vec<Field>,
     alias: Vec<Field>,
+    /// The phrases a setting is also found by (`Index::with_phrases`), folded, a line each; empty
+    /// for an app.
+    phrases: String,
 }
 
 /// Starting fresh for a query: what the shared buffers of `fuzzy` hold.
@@ -112,8 +116,36 @@ struct Scratch {
 
 const NONE: i32 = i32::MIN / 4;
 /// A word's start or better (`score`); below `WEAK`, scattered letters or a typo.
-const STRONG: i32 = 700;
+pub const STRONG: i32 = 700;
 const WEAK: i32 = 450;
+
+/// A query word in an entry's phrases (folded, a line each): a whole phrase, a phrase's start or
+/// a word's start in one. Nothing looser: a setting carries dozens of them, and letters scattered
+/// over those find everything. All below a word's start in the name, which shows, and close to
+/// each other: which of its phrases has the word says little about the setting.
+fn phrase_score(t: &str, phrases: &str) -> i32 {
+    if t.is_empty() || phrases.len() < t.len() {
+        return 0;
+    }
+    let b = phrases.as_bytes();
+    let mut best = 0;
+    for (i, _) in phrases.match_indices(t) {
+        let before = if i == 0 { b'\n' } else { b[i - 1] };
+        let after = b.get(i + t.len()).copied().unwrap_or(b'\n');
+        let s = match before {
+            b'\n' if after == b'\n' => 730,
+            b'\n' => 720,
+            // After a letter or a digit (a byte of a letter beyond ASCII too): inside a word.
+            c if c.is_ascii_alphanumeric() || c >= 0x80 => continue,
+            _ => 710,
+        };
+        best = best.max(s);
+        if best == 730 {
+            break;
+        }
+    }
+    best
+}
 
 /// Score of query word `t` in `f`, 0 when it isn't there.
 fn score(t: &[char], f: &Field, sc: &mut Scratch) -> i32 {
@@ -132,6 +164,8 @@ fn score(t: &[char], f: &Field, sc: &mut Scratch) -> i32 {
         if txt[s..].starts_with(t) {
             let whole = e - s == m;
             best = best.max(800 - 6 * wi.min(6) as i32 + if whole { 40 } else { 0 });
+        } else if glued(t, &txt[s..]) {
+            best = best.max(790 - 6 * wi.min(6) as i32);
         }
     }
     if m >= 2 && f.initials.starts_with(t) {
@@ -154,6 +188,23 @@ fn score(t: &[char], f: &Field, sc: &mut Scratch) -> i32 {
         return 300;
     }
     0
+}
+
+/// `t` is how `txt` starts with what separates its words left out: "wifi" for "Wi-Fi", "7zip"
+/// for "7-Zip", "controlpanel" for "Control Panel".
+fn glued(t: &[char], txt: &[char]) -> bool {
+    let mut i = 0;
+    for &c in txt {
+        if i == t.len() {
+            break;
+        }
+        if c == t[i] {
+            i += 1;
+        } else if c.is_alphanumeric() {
+            return false;
+        }
+    }
+    i == t.len()
 }
 
 /// The letters of `t` in order in `f`, each one at a word's start or right after the one before
@@ -359,16 +410,30 @@ impl Index {
             .map(|(n, k, t)| {
                 let (keys, alias) = keywords(n, k, t);
                 let fields = |v: Vec<String>| -> Vec<Field> { v.iter().map(|s| Field::new(s)).collect() };
-                Entry { name: Field::new(n), keys: fields(keys), alias: fields(alias) }
+                Entry { name: Field::new(n), keys: fields(keys), alias: fields(alias), phrases: String::new() }
             })
             .collect();
         Index { entries }
     }
 
-    /// Things that aren't apps (Settings pages): (name, other words they're found by, as good as
-    /// the name), in their list's order.
-    pub fn with_words<'a>(items: impl IntoIterator<Item = (&'a str, String)>) -> Index {
-        let entries = items.into_iter().map(|(n, w)| Entry { name: Field::new(n), keys: Vec::new(), alias: vec![Field::new(&w)] }).collect();
+    /// Things that aren't apps (Windows' settings): (name, the phrases they're also found by, a
+    /// line each), in their list's order. The phrases are kept as one folded text, not a `Field`
+    /// each: a thousand settings carry some fifteen thousand of them.
+    pub fn with_phrases<'a>(items: impl IntoIterator<Item = (&'a str, &'a str)>) -> Index {
+        let entries = items
+            .into_iter()
+            .map(|(n, w)| {
+                let name = fold(n);
+                let mut phrases = String::with_capacity(w.len());
+                for p in w.lines().map(|p| fold(p.trim())).filter(|p| !p.is_empty() && *p != name) {
+                    if !phrases.is_empty() {
+                        phrases.push('\n');
+                    }
+                    phrases.push_str(&p);
+                }
+                Entry { name: Field::new(n), keys: Vec::new(), alias: Vec::new(), phrases }
+            })
+            .collect();
         Index { entries }
     }
 
@@ -384,13 +449,19 @@ impl Index {
     /// match's score (what the user picked for this query before, the most used); an empty query
     /// is every app, in order.
     pub fn search(&self, q: &str, boost: impl Fn(usize) -> i32) -> Vec<usize> {
+        self.search_scored(q, boost).into_iter().map(|(i, _)| i).collect()
+    }
+
+    /// `search`, each match with how well it matches (`STRONG`: a word typed, not just letters
+    /// of it), without its boost; 0 for every one when the query is empty.
+    pub fn search_scored(&self, q: &str, boost: impl Fn(usize) -> i32) -> Vec<(usize, i32)> {
         let q = fold(q);
-        let tokens: Vec<Vec<char>> = q.split_whitespace().map(|w| w.chars().collect()).collect();
+        let tokens: Vec<Token> = q.split_whitespace().map(Token::new).collect();
         if tokens.is_empty() {
-            return (0..self.entries.len()).collect();
+            return (0..self.entries.len()).map(|i| (i, 0)).collect();
         }
-        let joined: Vec<char> = tokens.concat();
-        let phrase: Vec<char> = q.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+        let joined = Token::new(&q.split_whitespace().collect::<String>());
+        let phrase = Token::new(&q.split_whitespace().collect::<Vec<_>>().join(" "));
         let mut sc = Scratch::default();
         let mut hits: Vec<(i32, i32, usize)> = Vec::new();
         for (i, e) in self.entries.iter().enumerate() {
@@ -406,20 +477,33 @@ impl Index {
         }
         // Best first; equal ones keep the list's order (A–Z).
         hits.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
-        hits.into_iter().map(|(.., i)| i).collect()
+        hits.into_iter().map(|(s, _, i)| (i, s)).collect()
+    }
+}
+
+/// A word of the query (or its words together), folded: as characters for the names, as text
+/// for the phrases.
+struct Token {
+    chars: Vec<char>,
+    text: String,
+}
+
+impl Token {
+    fn new(s: &str) -> Token {
+        Token { chars: s.chars().collect(), text: s.to_string() }
     }
 }
 
 /// A query word in an app: the best of its name's score, its aliases' (as good: they're names
-/// people use) and its keywords' (a little less: the name it shows wins a tie).
-fn word_score(e: &Entry, t: &[char], sc: &mut Scratch) -> i32 {
-    let name = score(t, &e.name, sc);
-    let alias = e.alias.iter().map(|k| score(t, k, sc)).max().unwrap_or(0);
-    let keys = e.keys.iter().map(|k| score(t, k, sc)).max().unwrap_or(0) * 9 / 10;
-    name.max(alias).max(keys)
+/// people use), its keywords' (a little less: the name it shows wins a tie) and its phrases'.
+fn word_score(e: &Entry, t: &Token, sc: &mut Scratch) -> i32 {
+    let name = score(&t.chars, &e.name, sc);
+    let alias = e.alias.iter().map(|k| score(&t.chars, k, sc)).max().unwrap_or(0);
+    let keys = e.keys.iter().map(|k| score(&t.chars, k, sc)).max().unwrap_or(0) * 9 / 10;
+    name.max(alias).max(keys).max(phrase_score(&t.text, &e.phrases))
 }
 
-fn entry_score(e: &Entry, tokens: &[Vec<char>], joined: &[char], phrase: &[char], sc: &mut Scratch) -> i32 {
+fn entry_score(e: &Entry, tokens: &[Token], joined: &Token, phrase: &Token, sc: &mut Scratch) -> i32 {
     // Every word found (in any order), averaged; the phrase as typed in the name counts extra.
     let mut sum = 0;
     let mut all = true;
@@ -433,11 +517,13 @@ fn entry_score(e: &Entry, tokens: &[Vec<char>], joined: &[char], phrase: &[char]
     }
     let mut best = if all { sum / tokens.len() as i32 } else { 0 };
     if all && tokens.len() > 1 {
-        let name = &e.name.text;
-        if name.starts_with(phrase) {
+        let (name, typed) = (&e.name.text, &phrase.chars);
+        if name.starts_with(typed) {
             best += 100;
-        } else if name.windows(phrase.len()).any(|w| w == phrase) {
+        } else if name.windows(typed.len()).any(|w| w == typed.as_slice()) {
             best += 50;
+        } else if phrase_score(&phrase.text, &e.phrases) > 0 {
+            best += 40; // one of its phrases, as typed ("ahorro de bateria")
         }
     }
     // Typed apart what is one word ("vs code" for "VSCode", "power shell"): the words together.
@@ -474,16 +560,28 @@ impl Picks {
     /// The bonus of `key` for query `q` (folded): picked for exactly this, or for a longer query
     /// that starts with it (the user is on the way to typing it).
     pub fn bonus(&self, q: &str, key: &str) -> i32 {
-        let mut b = 0;
+        self.for_query(q).get(key).copied().unwrap_or(0)
+    }
+
+    /// Every key's `bonus` for query `q` (folded), worked out once for a search: the keys picked
+    /// for it. Asked key by key, each match of a search went through every query kept.
+    pub fn for_query(&self, q: &str) -> HashMap<&str, i32> {
+        let mut out: HashMap<&str, i32> = HashMap::new();
+        if q.is_empty() {
+            return out;
+        }
         for (pq, m) in &self.0 {
-            let Some(&n) = m.get(key) else { continue };
-            if pq == q {
-                b = b.max((120 + 60 * n as i32).min(300));
-            } else if pq.starts_with(q) {
-                b = b.max((60 + 30 * n as i32).min(150));
+            let exact = pq == q;
+            if !exact && !pq.starts_with(q) {
+                continue;
+            }
+            for (key, &n) in m {
+                let b = if exact { (120 + 60 * n as i32).min(300) } else { (60 + 30 * n as i32).min(150) };
+                let e = out.entry(key.as_str()).or_insert(0);
+                *e = (*e).max(b);
             }
         }
-        b
+        out
     }
 }
 
@@ -561,6 +659,58 @@ mod tests {
         let vs = APPS.iter().position(|a| a.0 == "Visual Studio 2022").unwrap();
         let r = i.search("visual studio", |k| if k == vs { 200 } else { 0 });
         assert_eq!(r[0], vs);
+    }
+
+    // Invented settings in the shape Windows gives: a title, the phrases it is also found by.
+    const SETTINGS: &[(&str, &str)] = &[
+        ("Agregar o quitar programas", "aplicaciones\nprogramas\ndesinstalar\nuninstall"),
+        ("Configuración del dispositivo de teclado", "teclados\nconfiguración de escritura\nrepetición de caracteres"),
+        ("Teclado", "velocidad del cursor\nkeyboard"),
+        ("Ahorro de energía", "baterías\nahorro de batería\nbattery saver settings"),
+        ("Configuración de pantalla", "monitor\nresolución\nbrillo"),
+        ("Configuración de Wi-Fi", "red inalámbrica\nwireless"),
+        ("Modo avión", "wifi\nbluetooth"),
+    ];
+
+    fn found(q: &str) -> Vec<&'static str> {
+        Index::with_phrases(SETTINGS.iter().copied()).search(q, |_| 0).into_iter().map(|i| SETTINGS[i].0).collect()
+    }
+
+    #[test]
+    fn settings_found_by_title_and_phrases() {
+        assert_eq!(found("agregar o quitar programas")[0], "Agregar o quitar programas");
+        assert_eq!(found("quitar prog")[0], "Agregar o quitar programas");
+        assert_eq!(found("desinstalar"), ["Agregar o quitar programas"]);
+        // The title before a phrase: the one called that, then the one that has the word, then
+        // the one only found by a phrase.
+        assert_eq!(found("teclado"), ["Teclado", "Configuración del dispositivo de teclado"]);
+        assert_eq!(found("keyboard"), ["Teclado"]);
+        assert_eq!(found("resolucion"), ["Configuración de pantalla"]);
+        assert_eq!(found("ahorro de bateria"), ["Ahorro de energía"]);
+        assert_eq!(found("battery saver")[0], "Ahorro de energía");
+        // A word's start in a phrase, never its middle nor scattered letters of it.
+        assert_eq!(phrase_score("bat", "baterias\nahorro de bateria"), 720);
+        assert_eq!(phrase_score("bateria", "baterias\nahorro de bateria"), 720);
+        assert_eq!(phrase_score("de", "baterias\nahorro de bateria"), 710);
+        assert_eq!(phrase_score("monitor", "monitor\nbrillo"), 730);
+        assert_eq!(phrase_score("terias", "baterias\nahorro de bateria"), 0);
+        assert!(found("brlo").is_empty() && found("onitor").is_empty());
+        // Its name, words run together, before another one's phrase.
+        assert_eq!(found("wifi"), ["Configuración de Wi-Fi", "Modo avión"]);
+        assert!(glued(&['7', 'z', 'i', 'p'], &['7', '-', 'z', 'i', 'p']) && !glued(&['z', 'p'], &['z', 'i', 'p']));
+    }
+
+    #[test]
+    fn a_search_gets_its_picks_at_once() {
+        let mut p = Picks::default();
+        p.record("tec", "A");
+        p.record("teclado", "B");
+        p.record("teclado", "B");
+        let m = p.for_query("tec");
+        assert_eq!((m.get("A"), m.get("B")), (Some(&180), Some(&120)));
+        assert_eq!(p.for_query("teclado").get("B"), Some(&240));
+        assert!(p.for_query("x").is_empty() && p.for_query("").is_empty());
+        assert_eq!(p.bonus("tec", "B"), 120);
     }
 
     #[test]

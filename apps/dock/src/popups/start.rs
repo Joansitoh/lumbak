@@ -36,13 +36,14 @@ use crate::popups::menu::{self, icon};
 use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
 use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
-use lumbak_core::shell::appsearch::{Index, Picks, fold};
-use lumbak_core::shell::{crawl, finder};
+use lumbak_core::shell::appsearch::{Index, Picks, STRONG, fold};
+use lumbak_core::shell::winsettings::{self, Catalog, Setting};
+use lumbak_core::shell::{applook, crawl, finder};
 use lumbak_core::shell::startdata::{self, Node, Prog};
 use std::rc::Rc;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Mutex;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
@@ -941,12 +942,12 @@ pub enum Ctx {
     File(String, String),
 }
 
-/// A cell of the search's results, as Windows' Start groups them: apps, Settings pages, files.
+/// A cell of the search's results, as Windows' Start groups them: apps, settings, files.
 #[derive(Clone, Debug, PartialEq)]
 enum Res {
     /// A group's heading (not a stop).
     Head(String),
-    /// Indexes into `Start::apps`, `Start::pages`, `Open::files`.
+    /// Indexes into `Start::apps`, `Start::sets`' list, `Open::files`.
     App(usize),
     Page(usize),
     File(usize),
@@ -954,9 +955,50 @@ enum Res {
     More,
 }
 
-/// How many Settings pages and files the results show (Windows' Start shows a few of each).
-const PAGES: usize = 3;
+/// How many settings and files the results show (Windows' Start shows a few of each); more
+/// settings when no app matches: they are what was asked for.
+const SETS: usize = 4;
+const SETS_ALONE: usize = 8;
 const FILES: usize = 8;
+
+/// Control Panel in the Apps folder: the icon of its items' results.
+const PANEL_APP: &str = r"shell:AppsFolder\Microsoft.Windows.ControlPanel";
+
+/// The settings the search finds (`Start::load_sets`), and the language the table was made for.
+struct Sets {
+    es: bool,
+    cat: Arc<Catalog>,
+}
+
+/// What a setting picked from the search is remembered by (`Picks`), apart from the apps' keys.
+fn set_key(name: &str) -> String {
+    format!("setting:{name}")
+}
+
+/// A setting's icon for a `px` box: its own glyph in the rows' text colour `fg` (kept in
+/// `glyphs` once drawn: (font, glyph and size, px, colour)), else Control Panel's or the
+/// Settings app's. `small`: the box is a 16 px one (classic's results), which the glyph nearly
+/// fills; in a bigger one it is 5/8 of it, as in Windows' own results.
+fn set_icon(s: &Setting, px: u32, small: bool, fg: slint::Color, glyphs: &mut HashMap<(String, u32, u32), Image>, apps: &mut Apps) -> Image {
+    let (glyph, font) = match &s.icon {
+        winsettings::Icon::Glyph(glyph, font) => (glyph, font),
+        winsettings::Icon::Panel => return apps.icon_at(PANEL_APP, px),
+        winsettings::Icon::Settings => return apps.icon_at(finder::SETTINGS_APP, px),
+    };
+    let fill = if small { 0.875 } else { 0.625 };
+    let key = (format!("{font}\n{glyph}\n{fill}"), px, fg.as_argb_encoded());
+    if let Some(img) = glyphs.get(&key) {
+        return img.clone();
+    }
+    match applook::glyph_rgba(glyph, font, px, fill, (fg.red(), fg.green(), fg.blue())) {
+        Some(rgba) => {
+            let img = Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&rgba, px, px));
+            glyphs.insert(key, img.clone());
+            img
+        }
+        None => apps.icon_at(finder::SETTINGS_APP, px),
+    }
+}
 
 fn line(p: &Prog) -> Line {
     Line { name: p.name.clone(), key: p.key.clone(), depth: 0, folder: None, sep: false, head: false }
@@ -1026,6 +1068,9 @@ struct Open {
     q: String,
     /// Indexes into `Start::apps` matching `q`, best first.
     hits: Vec<usize>,
+    /// How well the best of `hits` matches (`appsearch::STRONG`: a word typed): settings that
+    /// match better than every app go before the apps.
+    app_score: i32,
     /// The list's cells while searching (and Windows 8.1's / the full one's always): `results`.
     res: Vec<Res>,
     /// Files, folders and programs the Windows Search index found for (about) `q`: (path, name),
@@ -1091,9 +1136,11 @@ pub struct Start {
     index: Index,
     /// What was picked from the search for each query (search.json), for its ranking.
     picks: Picks,
-    /// The Settings pages the search finds, in the language they were made for: (es, (name,
-    /// link), their index).
-    pages: Option<(bool, Vec<(String, String)>, Index)>,
+    /// The settings the search finds: Windows' own once they are read (winsettings.rs); until
+    /// then, and on a Windows that keeps none, finder.rs' short table.
+    sets: Option<Sets>,
+    /// The settings' glyphs drawn so far (`set_icon`).
+    glyphs: HashMap<(String, u32, u32), Image>,
     /// How the file search goes (the settings).
     search: Search,
     /// Classic's, kept between opens too: pins, frequent programs, All Programs, the user's
@@ -1333,9 +1380,11 @@ impl Start {
         ui.set_colors(menu::colors(kind == Kind::Grid && crate::bar::glass::is_light(&s.glass), accent));
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
-        if self.pages.as_ref().is_none_or(|p| p.0 != es) {
-            let (list, index) = finder::pages(es);
-            self.pages = Some((es, list, index));
+        // Windows' settings: read again if they changed (on a thread; here by the first keys).
+        winsettings::refresh();
+        self.load_sets(es);
+        if self.glyphs.len() > 256 {
+            self.glyphs.clear();
         }
         self.search = Search::new(s);
         ui.set_hint(if kind == Kind::Classic { t("Search programs and files", "Buscar programas y archivos") } else { t("Type to search", "Escribe para buscar") }.into());
@@ -1440,7 +1489,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -1780,6 +1829,19 @@ impl Start {
             }
             _ => {}
         }
+        // A setting opens its own way (winsettings.rs); picked for this query, it goes first
+        // for it next time, as an app does.
+        let setting = match go {
+            Some(Hot::Row(i)) if !o.listing() => match o.res.get(i) {
+                Some(&Res::Page(p)) => self.sets.as_ref().and_then(|s| s.cat.list.get(p)).cloned(),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(s) = setting.as_ref().filter(|_| !o.q.trim().is_empty()) {
+            self.picks.record(&o.q, &set_key(&s.name));
+            startdata::save_search_picks(self.picks.clone());
+        }
         let (launch, power) = match go {
             Some(Hot::Row(i)) if o.listing() => (Some(o.lines[i].key.clone()), None),
             Some(Hot::Row(i)) => match o.res.get(i) {
@@ -1791,7 +1853,7 @@ impl Start {
                     }
                     (Some(self.apps[a].1.clone()), None)
                 }
-                Some(&Res::Page(p)) => (self.pages.as_ref().map(|s| s.1[p].1.clone()), None),
+                Some(&Res::Page(_)) => (None, None), // `setting`
                 Some(&Res::File(f)) => (Some(o.files[f].0.clone()), None),
                 _ => (Some(more_url(&self.search, &o.q)), None),
             },
@@ -1805,10 +1867,13 @@ impl Start {
             Some(Hot::Sub(k)) => (None, Some(SUB[k].2)),
             _ => (None, None),
         };
-        if close || launch.is_some() || power.is_some() {
+        if close || launch.is_some() || power.is_some() || setting.is_some() {
             self.close();
             if let Some(a) = launch {
                 core::launch(a);
+            }
+            if let Some(s) = setting {
+                winsettings::open(&s.open);
             }
             match power {
                 // What Windows' "Switch user" runs (disconnects to the sign-in screen).
@@ -1850,14 +1915,17 @@ impl Start {
         if inside != o.inside {
             (o.inside, o.files) = (inside, Vec::new());
         }
-        o.hits = if inside {
+        let found = if inside {
             Vec::new()
         } else {
-            self.index.search(&o.q, |i| {
+            let picked = picks.for_query(&q);
+            self.index.search_scored(&o.q, |i| {
                 let freq = used.iter().position(|f| *f == list[i].2).map_or(0, |p| 100 - 3 * p.min(30) as i32);
-                picks.bonus(&q, &list[i].1) + freq
+                picked.get(list[i].1.as_str()).copied().unwrap_or(0) + freq
             })
         };
+        o.app_score = found.iter().map(|h| h.1).max().unwrap_or(0);
+        o.hits = found.into_iter().map(|h| h.0).collect();
         if o.g.kind == Kind::Win8 {
             // Typing goes to the Apps view; its list is every app, by name or the most used first
             // (then the rest A–Z), and it starts from its left edge.
@@ -1882,12 +1950,28 @@ impl Start {
         self.rows(apps);
     }
 
-    /// The search's cells: the apps found, the Settings pages, the files (`Open::files`), each
+    /// The settings to search: Windows' own once they are read, else the table in `es`'s language.
+    fn load_sets(&mut self, es: bool) {
+        match winsettings::current() {
+            Some(cat) if self.sets.as_ref().is_some_and(|s| Arc::ptr_eq(&s.cat, &cat)) => {}
+            Some(cat) => self.sets = Some(Sets { es, cat }),
+            None if self.sets.as_ref().is_some_and(|s| s.es == es) => {}
+            None => self.sets = Some(Sets { es, cat: Arc::new(Catalog::new(finder::pages(es))) }),
+        }
+    }
+
+    /// The search's cells: the apps found, the settings, the files (`Open::files`), each
     /// group under its heading where the list has them (classic always, as Windows 7's
     /// "Programs (N)"; Windows 10's and the grid's once there is more than apps), then "Search
     /// files for …" (not on classic, whose "See more results" is that, nor Windows 8.1's).
-    /// Nothing typed: every app (the full one's and Windows 8.1's lists).
+    /// The settings before the apps when one of them is what was typed (a word of it) and no
+    /// app is (letters of it at most): "Add or remove programs" isn't under an app that merely
+    /// has those letters. Nothing typed: every app (the full one's and Windows 8.1's lists).
     fn results(&mut self) {
+        // Windows' settings may have been read since the menu opened.
+        if let Some(es) = self.open.as_ref().map(|o| o.es) {
+            self.load_sets(es);
+        }
         let Some(o) = &mut self.open else { return };
         o.res.clear();
         if o.q.trim().is_empty() {
@@ -1895,14 +1979,31 @@ impl Start {
             return;
         }
         let t = crate::lang::tr(o.es);
-        let pages: Vec<usize> = if o.inside { Vec::new() } else { self.pages.as_ref().map_or_else(Vec::new, |p| p.2.search(&o.q, |_| 0).into_iter().take(PAGES).collect()) };
+        // A whole page before a setting inside one, among equals; what was picked for this
+        // query before, first.
+        let found: Vec<(usize, i32)> = match &self.sets {
+            Some(s) if !o.inside => {
+                let picked = self.picks.for_query(&fold(o.q.trim()));
+                let list = &s.cat.list;
+                s.cat.index.search_scored(&o.q, |i| {
+                    let pick = if picked.is_empty() { 0 } else { picked.get(set_key(&list[i].name).as_str()).copied().unwrap_or(0) };
+                    pick + if list[i].page { 25 } else { 0 }
+                })
+            }
+            _ => Vec::new(),
+        };
+        let first = found.iter().map(|f| f.1).max().unwrap_or(0) >= STRONG && o.app_score < STRONG;
+        let pages: Vec<usize> = found.into_iter().take(if o.hits.is_empty() { SETS_ALONE } else { SETS }).map(|f| f.0).collect();
         let classic = o.g.kind == Kind::Classic;
         let heads = classic || (matches!(o.g.kind, Kind::Tiles | Kind::Grid) && (!pages.is_empty() || !o.files.is_empty()));
-        let groups: [(&str, Vec<Res>); 3] = [
+        let mut groups: [(&str, Vec<Res>); 3] = [
             (if classic { t("Programs", "Programas") } else { t("Apps", "Aplicaciones") }, o.hits.iter().map(|&a| Res::App(a)).collect()),
             (t("Settings", "Configuración"), pages.into_iter().map(Res::Page).collect()),
             (t("Files", "Archivos"), (0..o.files.len()).map(Res::File).collect()),
         ];
+        if first {
+            groups.swap(0, 1);
+        }
         for (name, cells) in groups {
             if cells.is_empty() {
                 continue;
@@ -2016,7 +2117,10 @@ impl Start {
             (None, true) => format!("Buscar archivos: “{}”", o.q),
             (None, false) => format!("Search files for “{}”", o.q),
         };
-        let (list, pages) = (&self.apps, self.pages.as_ref().map(|p| &p.1));
+        let (list, sets, glyphs) = (&self.apps, self.sets.as_ref().map(|s| &s.cat.list), &mut self.glyphs);
+        // A setting's glyph, in the rows' text colour: black on classic's white pane.
+        let fg = if g.kind == Kind::Classic { slint::Color::from_rgb_u8(0, 0, 0) } else { o.ui.get_colors().fg };
+        let small = g.icon <= 20.0;
         let is_new = |k: &str| self.recent.iter().any(|p| p.key == k); // "Recently added"
         // From the row `pos` is in, one more than fit: while gliding the next one comes in (the
         // list is clipped to its rows in start.slint).
@@ -2035,8 +2139,11 @@ impl Start {
                 match &o.res[i] {
                     Res::Head(h) => StartRow { head: true, ..row(h, Image::default()) },
                     &Res::App(a) => StartRow { recent: is_new(&list[a].1), ..row(&list[a].0, apps.icon_at(&list[a].1, px)) },
-                    // A page: the Settings app's icon (an ms-settings: link has its handler's).
-                    &Res::Page(p) => row(pages.map_or("", |l| l[p].0.as_str()), apps.icon_at(finder::SETTINGS_APP, px)),
+                    // A setting: its own glyph, as Windows shows it (`set_icon`).
+                    &Res::Page(p) => match sets.and_then(|l| l.get(p)) {
+                        Some(s) => row(&s.name, set_icon(s, px, small, fg, glyphs, apps)),
+                        None => row("", Image::default()),
+                    },
                     &Res::File(f) => row(&o.files[f].1, apps.icon_at(&o.files[f].0, px)),
                     Res::More => StartRow { search: true, ..row(&search, Image::default()) },
                 }
@@ -2129,19 +2236,27 @@ impl Start {
             let last = n.min(first + ((g.w / pitch).ceil() as usize + 2) * g.rows);
             o.first = first;
             let px = (W8_APP_ICON * sc).round() as u32;
-            let (list, pages) = (&self.apps, self.pages.as_ref().map(|p| &p.1));
-        let is_new = |k: &str| self.recent.iter().any(|p| p.key == k); // "Recently added"
+            let (list, sets, glyphs) = (&self.apps, self.sets.as_ref().map(|s| &s.cat.list), &mut self.glyphs);
+            let fg = slint::Color::from_rgb_u8(255, 255, 255); // on the accent: white, as the names
+            let is_new = |k: &str| self.recent.iter().any(|p| p.key == k); // "Recently added"
             let v: Vec<StartRow> = (first..last)
                 .filter_map(|i| {
-                    // No headings nor "search files" cell here: apps, pages and files in a row.
-                    let (label, key) = match *o.res.get(i)? {
-                        Res::App(a) => (list[a].0.as_str(), list[a].1.as_str()),
-                        Res::Page(p) => (pages?[p].0.as_str(), finder::SETTINGS_APP),
-                        Res::File(f) => (o.files[f].1.as_str(), o.files[f].0.as_str()),
+                    // No headings nor "search files" cell here: apps, settings and files in a row.
+                    let (label, key, setting) = match *o.res.get(i)? {
+                        Res::App(a) => (list[a].0.as_str(), list[a].1.as_str(), None),
+                        Res::Page(p) => {
+                            let s = sets?.get(p)?;
+                            (s.name.as_str(), "", Some(s))
+                        }
+                        Res::File(f) => (o.files[f].1.as_str(), o.files[f].0.as_str(), None),
                         _ => return None,
                     };
+                    let img = match setting {
+                        Some(s) => set_icon(s, px, false, fg, glyphs, apps),
+                        None => apps.icon_at(key, px),
+                    };
                     let (x, y) = (W8_LEFT + (i / g.rows) as f32 * pitch - o.sx, g.list_y + (i % g.rows) as f32 * g.cell_h);
-                    Some(StartRow { x, y, indent: 0.0, label: label.into(), img: apps.icon_at(key, px), search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
+                    Some(StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
                 })
                 .collect();
             o.ui.set_rows(ModelRc::new(VecModel::from(v)));

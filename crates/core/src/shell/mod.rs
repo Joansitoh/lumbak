@@ -17,3 +17,4 @@ pub mod sysicons;
 pub mod taskband;
 pub mod taskbar;
 pub mod tray;
+pub mod winsettings;

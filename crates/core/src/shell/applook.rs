@@ -128,6 +128,30 @@ pub fn emoji_url(emoji: &str) -> Option<String> {
 /// metrics (Segoe UI Emoji sits low in its em box: centred as text, it came out low and cut at the
 /// bottom). None: nothing drawn (not an emoji this PC has).
 pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
+    if n == 0 {
+        return None;
+    }
+    // Drawn on twice the room, so none of it is cut, then trimmed to its ink. 100 px in a 128 px
+    // square, as Settings' canvas.
+    let m = n * 2;
+    Some(fit_ink(&text_rgba(emoji, "Segoe UI Emoji", m, n as f32 * 100.0 / 128.0)?, m, n, 0.92))
+}
+
+/// A glyph of one of Windows' icon fonts (a setting's, winsettings.rs) drawn `n` px square in
+/// `rgb`, straight RGBA: centred as the font has it, `fill` of the box tall (a symbol beside a
+/// name: lighter than an app's icon, which fills it). None: nothing drawn.
+pub fn glyph_rgba(glyph: &str, font: &str, n: u32, fill: f32, rgb: (u8, u8, u8)) -> Option<Vec<u8>> {
+    let mut px = text_rgba(glyph, font, n, n as f32 * fill)?;
+    for p in px.chunks_exact_mut(4) {
+        (p[0], p[1], p[2]) = rgb;
+    }
+    Some(px)
+}
+
+/// `text` in `font` at `size` px, centred on an `m` px square: straight RGBA, white where the
+/// font has no colours of its own. None: nothing drawn. Blocks (COM): off the UI thread for
+/// more than a glyph or two.
+fn text_rgba(text: &str, font: &str, m: u32, size: f32) -> Option<Vec<u8>> {
     use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
     use windows::Win32::Graphics::Direct2D::{
         D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1CreateFactory, ID2D1Brush,
@@ -140,13 +164,11 @@ pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
     use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
     use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapCacheOnLoad};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
-    use windows::core::{Interface, w};
-    let text: Vec<u16> = emoji.trim().encode_utf16().collect();
-    if text.is_empty() || n == 0 {
+    use windows::core::{HSTRING, Interface, w};
+    let text: Vec<u16> = text.trim().encode_utf16().collect();
+    if text.is_empty() || m == 0 {
         return None;
     }
-    // Drawn on twice the room, so none of it is cut, then trimmed to its ink.
-    let m = n * 2;
     let s = m as f32;
     let mut px = vec![0u8; (m * m * 4) as usize];
     unsafe {
@@ -161,9 +183,8 @@ pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
         };
         let rt = d2d.CreateWicBitmapRenderTarget(&bmp, &props).ok()?;
         let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
-        // 100 px in a 128 px square, as Settings' canvas.
         let format = dw
-            .CreateTextFormat(w!("Segoe UI Emoji"), None::<&IDWriteFontCollection>, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, n as f32 * 100.0 / 128.0, w!(""))
+            .CreateTextFormat(&HSTRING::from(font), None::<&IDWriteFontCollection>, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))
             .ok()?;
         format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER).ok()?;
         format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER).ok()?;
@@ -189,7 +210,7 @@ pub fn emoji_rgba(emoji: &str, n: u32) -> Option<Vec<u8>> {
         p[1] = g;
         p[2] = b;
     }
-    Some(fit_ink(&px, m, n, 0.92))
+    Some(px)
 }
 
 /// `px` (`m` px square, straight RGBA) trimmed to its ink, fitted to `fill` of an `n` px square

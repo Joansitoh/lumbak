@@ -1,9 +1,10 @@
-//! What Start's search finds besides apps, as Windows' Start does: Settings pages (a table of
-//! `ms-settings:` links) and files, folders and loose programs from the Windows Search index (the
-//! one Explorer and Windows' Start search: the user's folders by default, plus whatever the user
-//! added to it in Settings > Privacy > Searching Windows).
+//! What Start's search finds besides apps, as Windows' Start does: Windows' settings
+//! (winsettings.rs: the ones Windows itself searches; here, the short table of `ms-settings:`
+//! links for a Windows that keeps none) and files, folders and loose programs from the Windows
+//! Search index (the one Explorer and Windows' Start search: the user's folders by default, plus
+//! whatever the user added to it in Settings > Privacy > Searching Windows).
 
-use super::appsearch::Index;
+use super::winsettings::{Icon, Open, Setting};
 use std::mem::ManuallyDrop;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::Search::*;
@@ -68,12 +69,18 @@ const PAGES: &[(&str, &str, &str, &str)] = &[
     ("For developers", "Para programadores", "developer developers desarrolladores programadores", "ms-settings:developers"),
 ];
 
-/// The Settings pages as Start lists them: (name, link) in `es`'s language, and their search
-/// index (found by their name, the other language's and the words people type).
-pub fn pages(es: bool) -> (Vec<(String, String)>, Index) {
-    let list = PAGES.iter().map(|p| ((if es { p.1 } else { p.0 }).to_string(), p.3.to_string())).collect();
-    let index = Index::with_words(PAGES.iter().map(|p| (if es { p.1 } else { p.0 }, [if es { p.0 } else { p.1 }, p.2].join(" "))));
-    (list, index)
+/// The Settings pages of the table, named in `es`'s language and found by that name, the other
+/// language's and the words people type: what Start's search has until Windows' own settings
+/// are read (winsettings.rs), and all it has on a Windows that keeps none.
+pub fn pages(es: bool) -> Vec<Setting> {
+    PAGES
+        .iter()
+        .map(|p| {
+            let (name, other) = if es { (p.1, p.0) } else { (p.0, p.1) };
+            let words = std::iter::once(other).chain(p.2.split_whitespace()).collect::<Vec<_>>().join("\n");
+            Setting { name: name.to_string(), words, open: Open::Link(p.3.to_string()), icon: Icon::Settings, page: true }
+        })
+        .collect()
 }
 
 /// CLSID_CollatorDataSource ("Search.CollatorDSO"), DBGUID_DEFAULT: not in the windows crate.
@@ -288,13 +295,17 @@ mod tests {
 
     #[test]
     fn pages_found_in_both_languages() {
-        let (list, idx) = pages(true);
-        let top = |q: &str| idx.search(q, |_| 0).first().map(|&i| list[i].1.as_str()).unwrap_or("");
+        let c = super::super::winsettings::Catalog::new(pages(true));
+        let top = |q: &str| match c.index.search(q, |_| 0).first().map(|&i| &c.list[i].open) {
+            Some(Open::Link(l)) => l.as_str(),
+            _ => "",
+        };
         assert_eq!(top("bluetooth"), "ms-settings:bluetooth");
         assert_eq!(top("pantalla"), "ms-settings:display");
         assert_eq!(top("display"), "ms-settings:display");
         assert_eq!(top("wallpaper"), "ms-settings:personalization-background");
         assert_eq!(top("desinstalar"), "ms-settings:appsfeatures");
+        assert_eq!(top("teclado"), "ms-settings:regionlanguage");
     }
 
     /// The real index (`cargo test -p lumbak-core finder -- --ignored --nocapture`).
