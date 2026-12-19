@@ -66,8 +66,7 @@ export component DisplayWidget inherits VerticalLayout {
             }
         }
         KitRow {
-            label: Kit.t("Scroll changes the brightness", "La rueda cambia el brillo");
-            hint: Kit.t("Over the widget", "Sobre el widget");
+            label: Kit.t("Scrolling on the widget changes the brightness", "La rueda sobre el widget cambia el brillo");
             KitSwitch {
                 checked: root.d.wheel;
                 toggled(on) => {
@@ -149,7 +148,8 @@ export component DisplayPanel inherits VerticalLayout {
             }
         }
         KitRow {
-            label: Kit.t("Scroll changes the brightness", "La rueda cambia el brillo");
+            label: Kit.t("Scrolling on the panel changes the brightness", "La rueda sobre el panel cambia el brillo");
+            hint: Kit.t("Of the display it shows", "De la pantalla que muestra");
             KitSwitch {
                 checked: root.d.pop-wheel;
                 toggled(on) => {

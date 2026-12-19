@@ -553,8 +553,8 @@ component IconEditor inherits VerticalLayout {
         KitGroup {
             title: Kit.t("Effects", "Efectos");
             KitRow {
-                label: Kit.t("One colour", "Un solo color");
-                hint: Kit.t("The icon in one colour, its shading kept.", "El icono en un color, con sus sombras.");
+                label: Kit.t("One color", "Un solo color");
+                hint: Kit.t("The icon in one color, its shading kept.", "El icono en un color, con sus sombras.");
                 LookColor {
                     field: "tint";
                     mode: root.v.tint;
@@ -564,8 +564,8 @@ component IconEditor inherits VerticalLayout {
             KitFold {
                 shown: root.v.tint > 0;
                 KitRow {
-                    label: Kit.t("Colour strength", "Intensidad del color");
-                    hint: Kit.t("Lower lets the icon's own colours show through.", "Menos deja ver los colores propios del icono.");
+                    label: Kit.t("Color strength", "Intensidad del color");
+                    hint: Kit.t("Lower lets the icon's own colors show through.", "Menos deja ver los colores propios del icono.");
                     LookSlider {
                         field: "tintStrength";
                         value: root.v.tint-strength;
@@ -577,7 +577,7 @@ component IconEditor inherits VerticalLayout {
                     }
                 }
                 KitRow {
-                    label: Kit.t("Only the coloured parts", "Solo las partes de color");
+                    label: Kit.t("Only the colored parts", "Solo las partes de color");
                     hint: Kit.t("The icon's white, black and greys stay as they are.", "El blanco, el negro y los grises del icono se quedan como están.");
                     KitSwitch {
                         checked: root.v.tint-colors-only;

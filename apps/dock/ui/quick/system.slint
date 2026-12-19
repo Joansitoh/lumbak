@@ -3,7 +3,7 @@
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). The lists'
 // rows (labels, and why a metric can't show on this PC) come from Rust.
-import { Kit, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // A metric's own format: 0 the one above, else 1 + its index in `format`'s values.
@@ -60,6 +60,8 @@ export struct SystemData {
     pop-temp-unit: int,
     pop-net-unit: int,
     pop-look: SysLook,
+    // Its click opens its panel (the Panel tab's "On click"), not Task Manager.
+    pop-click: bool,
 }
 
 // A metric list (the kit's KitOrder) on the option at path `list`.
@@ -337,6 +339,15 @@ export component SystemWidget inherits VerticalLayout {
     SysLookGroup {
         look: root.d.look;
         prefix: "";
+    }
+
+    // Its click (system.rs `input`), which has no options; else it opens its panel.
+    if !root.d.pop-click: VerticalLayout {
+        padding-top: 10px;
+        KitNote {
+            at: KitNoteAt.free;
+            text: Kit.t("Clicking the widget opens Task Manager.", "El clic en el widget abre el Administrador de tareas.");
+        }
     }
 }
 

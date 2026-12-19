@@ -22,12 +22,16 @@
 //! margin wider than the card for its shadow.
 mod agenda;
 mod ai;
+mod awake;
+mod clipboard;
 mod clock;
+mod command;
 mod desktop;
 mod display;
 pub mod kit;
 mod media;
 mod peripherals;
+mod privacy;
 mod system;
 mod weather;
 
@@ -76,11 +80,12 @@ pub(super) struct Port {
     pub tick: fn(&mut dyn Any, Instant) -> (bool, Option<Instant>),
     /// Every part of its panel is off: the Panel tab says it won't show ([`never`]: no such state).
     pub pop_empty: fn(&Opts) -> bool,
-    /// It has panel options of its own (else the Panel tab says it has none).
+    /// It has a panel, with options of its own (else the Panel tab only says it has none, and a
+    /// saved `popClick` is ignored: the bar never withholds its click).
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT, agenda::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT, agenda::PORT, awake::PORT, privacy::PORT, clipboard::PORT, command::PORT];
 
 /// `m` holds `rows` now, changing only the rows that differ: a row's controls stay as they are
 /// (a switch slides, a field keeps what's being typed) instead of being made again. Settings'
@@ -757,7 +762,7 @@ mod tests {
 
     #[test]
     fn only_ported_types() {
-        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai", "agenda"] {
+        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai", "agenda", "awake", "privacy", "clipboard", "command"] {
             assert!(ported(k), "{k}");
         }
         // Tray icons: taken out, they show the system's menu, not an editor.

@@ -132,18 +132,13 @@ struct BtW {
 /// "activado · 2 dispositivos conectados", "desactivado" (lower case: the tray's tooltip puts
 /// "Bluetooth: " before it; the panel capitalizes it).
 pub fn status(on: bool, connected: u32, es: bool) -> String {
-    let state = match (on, es) {
-        (false, true) => "desactivado",
-        (false, false) => "off",
-        (true, true) => "activado",
-        (true, false) => "on",
-    };
-    match (on, connected, es) {
-        (false, ..) | (true, 0, _) => state.to_string(),
-        (true, 1, true) => format!("{state} · 1 dispositivo conectado"),
-        (true, 1, false) => format!("{state} · 1 device connected"),
-        (true, n, true) => format!("{state} · {n} dispositivos conectados"),
-        (true, n, false) => format!("{state} · {n} devices connected"),
+    // Through the translations (lang::tr): placeholders filled after the lookup.
+    let t = crate::lang::tr(es);
+    let state = if on { t("on", "activado") } else { t("off", "desactivado") };
+    match (on, connected) {
+        (false, _) | (true, 0) => state.to_string(),
+        (true, 1) => t("{state} · 1 device connected", "{state} · 1 dispositivo conectado").replace("{state}", state),
+        (true, n) => t("{state} · {n} devices connected", "{state} · {n} dispositivos conectados").replace("{state}", state).replace("{n}", &n.to_string()),
     }
 }
 

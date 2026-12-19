@@ -3,7 +3,7 @@
 // the show desktop strip, the sizes), its bubbles, what pointing does (magnifier, thumbnails),
 // the app menu's rows and several screens. Rust: settings_app/dock.rs (the designs, the show
 // desktop widget).
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitMore, KitSwitch, KitSegmented, KitSlider, KitButton } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitMore, KitFold, KitSwitch, KitSegmented, KitSlider, KitButton } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 
 // A design's card (lumbak-core's presets): what its sketch draws, from the settings it would
@@ -288,7 +288,7 @@ export component DockPage inherits VerticalLayout {
     DockDesigns { }
 
     KitGroup {
-        title: Kit.t("Shape", "Forma");
+        title: Kit.t("Layout", "Disposición");
         KitRow {
             label: Kit.t("Position", "Posición");
             CfgSegmented {
@@ -329,7 +329,7 @@ export component DockPage inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("Show desktop", "Mostrar escritorio");
-            hint: DockOpts.desktop-at == "widget" ? Kit.t("A widget, after the clock: move it with Arrange the bar, or change its look in Widgets.", "Un widget, tras el reloj: muévelo con Organizar la barra o cambia su aspecto en Widgets.")
+            hint: DockOpts.desktop-at == "widget" ? Kit.t("A widget, after the clock: move it with Arrange the bar (right-click the bar), or change its look in Widgets.", "Un widget, tras el reloj: muévelo con Organizar la barra (clic derecho en la barra) o cambia su aspecto en Widgets.")
                 : DockOpts.desktop-at == "end" ? Kit.t("A strip at the end of the bar, as in Windows: click it to minimize everything.", "Una franja al final de la barra, como en Windows: al pulsarla se minimiza todo.")
                 : Kit.t("Win+D still shows the desktop.", "Win+D sigue mostrando el escritorio.");
             KitSegmented {
@@ -401,7 +401,7 @@ export component DockPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("When pointing", "Al pasar el ratón");
         KitRow {
-            label: Kit.t("Magnify effect", "Efecto lupa");
+            label: Kit.t("Magnification", "Efecto lupa");
             hint: Kit.t("Icons grow under the pointer", "Los iconos crecen bajo el puntero");
             KitSwitch {
                 checked: root.magnify;
@@ -425,7 +425,9 @@ export component DockPage inherits VerticalLayout {
                 unit: "%";
             }
         }
-        if !root.magnify: KitRow {
+        // Only where the dock draws it: the magnifier drops the button hover, and Windows 8.1's boxes
+        // (Open apps: Box) light up as such (bar/dock.rs `set_hover_button`).
+        if !root.magnify && root.indicator != "flat": KitRow {
             label: Kit.t("Highlight", "Resaltado");
             hint: Kit.t("Button: the app under the pointer lights up like on Windows 7", "Botón: la app bajo el ratón se ilumina como en Windows 7");
             CfgSegmented {
@@ -447,42 +449,39 @@ export component DockPage inherits VerticalLayout {
                 key: "previews";
             }
         }
-        KitRow {
-            label: Kit.t("Peek", "Vistazo");
-            hint: Kit.t("Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa");
-            enabled: root.previews;
-            CfgSwitch {
-                key: "peek";
-                enabled: root.previews;
-            }
-        }
-        KitRow {
-            label: Kit.t("Media controls in thumbnails", "Controles multimedia en las miniaturas");
-            hint: Kit.t("Previous, play or pause and next under apps that are playing something", "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo");
-            enabled: root.previews;
-            CfgSwitch {
-                key: "previewMedia";
-                enabled: root.previews;
-            }
-        }
-        KitRow {
-            label: Kit.t("Volume in thumbnails", "Volumen en las miniaturas");
-            hint: Kit.t("A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen");
-            enabled: root.previews;
-            CfgSwitch {
-                key: "previewVolume";
-                enabled: root.previews;
-            }
-        }
-        KitMore {
+        // What the thumbnails show: only with them on.
+        KitFold {
+            shown: root.previews;
             KitRow {
-                label: Kit.t("Wait before thumbnails", "Espera antes de las miniaturas");
-                enabled: root.previews;
-                CfgSlider {
-                    key: "previewDelay";
-                    maximum: 1500;
-                    step: 50;
-                    unit: " ms";
+                label: Kit.t("Peek", "Vistazo");
+                hint: Kit.t("Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa");
+                CfgSwitch {
+                    key: "peek";
+                }
+            }
+            KitRow {
+                label: Kit.t("Media controls in thumbnails", "Controles multimedia en las miniaturas");
+                hint: Kit.t("Previous, play or pause and next under apps that are playing something", "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo");
+                CfgSwitch {
+                    key: "previewMedia";
+                }
+            }
+            KitRow {
+                label: Kit.t("Volume in thumbnails", "Volumen en las miniaturas");
+                hint: Kit.t("A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen");
+                CfgSwitch {
+                    key: "previewVolume";
+                }
+            }
+            KitMore {
+                KitRow {
+                    label: Kit.t("Wait before thumbnails", "Espera antes de las miniaturas");
+                    CfgSlider {
+                        key: "previewDelay";
+                        maximum: 1500;
+                        step: 50;
+                        unit: " ms";
+                    }
                 }
             }
         }

@@ -531,8 +531,9 @@ component FolderEditor inherits VerticalLayout {
                     }
                 }
             }
+            // The page's "Look" (Aspecto), for this folder alone.
             KitRow {
-                label: Kit.t("Style", "Estilo");
+                label: Kit.t("Look", "Aspecto");
                 KitSelect {
                     property <string> same: Cfg.s("folderLook") == "stack" ? Kit.t("Stack", "Pila") : Cfg.s("folderLook") == "fan" ? Kit.t("Fan", "Abanico") : Cfg.s("folderLook") == "icon" ? Kit.t("Icon", "Icono") : Kit.t("Grid", "Cuadrícula");
                     options: [Kit.t("Like the others (" + self.same + ")", "Como las demás (" + self.same + ")"), Kit.t("Grid", "Cuadrícula"), Kit.t("Stack", "Pila"), Kit.t("Fan", "Abanico"), Kit.t("Icon", "Icono")];

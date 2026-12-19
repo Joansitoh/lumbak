@@ -61,7 +61,7 @@ function Add-Before([string]$text, [string]$anchor, [string]$line) {
 $rs = { param($s) $s.Replace('\', '\\').Replace('"', '\"') }
 $icon = 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z'
 $viewArgs = 'width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button;'
-$popArgs = 'x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); }'
+$popArgs = 'x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); }'
 
 $patches = @(
     @{

@@ -363,7 +363,9 @@ export component FeaturesPage inherits VerticalLayout {
     }
     Feature {
         demo: "media";
-        name: Kit.t("Media controls with the mouse", "Controles multimedia con el ratón");
+        // Keys over what's playing, not the thumbnails' own buttons and slider (Taskbar › When
+        // pointing: "Media controls in thumbnails", "Volume in thumbnails").
+        name: Kit.t("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena");
         text: Kit.t("With the pointer over the thumbnail of an app that's playing something, or over the Now playing widget.", "Con el puntero sobre la miniatura de una app que reproduce algo o sobre el widget Reproduciendo.");
         on: root.media;
         toggled(v) => {

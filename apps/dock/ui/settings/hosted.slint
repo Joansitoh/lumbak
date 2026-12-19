@@ -72,7 +72,7 @@ export component SoundLook inherits KitGroup {
     }
     Flag {
         key: root.at + ".wheel";
-        label: Kit.t("Scroll changes the volume", "La rueda cambia el volumen");
+        label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
         hint: Kit.t("With the pointer on the icon", "Con el ratón sobre el icono");
     }
     KitFold {
@@ -127,7 +127,7 @@ export component SoundPanel inherits VerticalLayout {
         }
         Flag {
             key: root.h + ".wheel";
-            label: Kit.t("Scroll changes the volume", "La rueda cambia el volumen");
+            label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
             hint: Kit.t("Over the panel, except on the mixer while it scrolls", "Sobre el panel, salvo en el mezclador cuando se desplaza");
         }
         KitFold {
@@ -180,7 +180,7 @@ export component SoundPanel inherits VerticalLayout {
         }
         Flag {
             key: root.h + ".link";
-            label: Kit.t("Link to volume settings", "Enlace a la configuración de volumen");
+            label: Kit.t("Link to more volume settings", "Enlace a más opciones de configuración del volumen");
         }
     }
 }
@@ -231,7 +231,7 @@ export component NetworkPanel inherits KitGroup {
     }
     Flag {
         key: root.h + ".link";
-        label: Kit.t("Link to network settings", "Enlace a la configuración de red");
+        label: Kit.t("Link to Network & Internet settings", "Enlace a la configuración de red e Internet");
     }
 }
 
@@ -250,7 +250,7 @@ export component BatteryLook inherits KitGroup {
         }
     }
     KitRow {
-        label: Kit.t("Colour", "Color");
+        label: Kit.t("Color", "Color");
         hint: root.colors == "level" ? Kit.t("Green, then amber and red as it drains. A bolt shows while it's plugged in.", "Verde, y ámbar y rojo según se gasta. Con el cargador conectado sale un rayo.")
             : root.colors == "mono" ? Kit.t("Always white. A bolt shows while it's plugged in.", "Siempre blanco. Con el cargador conectado sale un rayo.")
             : Kit.t("Green plugged in, red when low, amber with energy saver on. A bolt shows while it's plugged in.", "Verde con el cargador, rojo con poca carga, ámbar con el ahorro de energía. Con el cargador conectado sale un rayo.");
@@ -392,7 +392,7 @@ export component BluetoothPanel inherits KitGroup {
     }
     Flag {
         key: root.h + ".link";
-        label: Kit.t("Link to Bluetooth settings", "Enlace a la configuración de Bluetooth");
+        label: Kit.t("Link to Bluetooth & devices settings", "Enlace a la configuración de Bluetooth y dispositivos");
     }
 }
 
@@ -439,7 +439,7 @@ export component KeyboardPanel inherits KitGroup {
     }
     Flag {
         key: root.h + ".link";
-        label: Kit.t("Link to Language & region settings", "Enlace a la configuración de idioma y región");
+        label: Kit.t("Link to more keyboard settings", "Enlace a más opciones de teclado");
     }
 }
 

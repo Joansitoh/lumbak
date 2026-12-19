@@ -546,8 +546,9 @@ impl Dock {
         self.ui.set_magnify(s.magnify);
         self.ui.set_hover_label(s.hover_label);
         // Windows 8.1's boxes (`indicator` "flat") light up as such whatever `hoverStyle` says; the
-        // Windows 7 glass button would only reach the tray and the clock, which are flat there.
-        self.ui.set_hover_button(s.hover_style == "button" && s.indicator != "flat");
+        // Windows 7 glass button would only reach the tray and the clock, which are flat there. The
+        // magnifier drops it everywhere, as Settings hides the choice while it's on.
+        self.ui.set_hover_button(s.hover_style == "button" && s.indicator != "flat" && !s.magnify);
         self.ui.set_ind_button(s.indicator == "button");
         self.ui.set_ind_line(s.indicator == "line");
         self.ui.set_ind_flat(s.indicator == "flat");

@@ -60,11 +60,12 @@ fn label_text(text: &str) -> String {
     text.trim().chars().take(LABEL_MAX).collect()
 }
 
-/// Icon `k` is out on the bar: a widget of its type is (core's `Settings::taken_out`), in the
-/// settings as JSON.
+/// Icon `k` is out on the bar: a widget of its type is, anywhere but next to the tray (core's
+/// `Settings::taken_out`), in the settings as JSON.
 fn taken_out(json: Option<Value>, k: &str) -> bool {
     let Some(kind) = settings::kind_of(k) else { return false };
-    json.as_ref().and_then(Value::as_array).is_some_and(|ws| ws.iter().any(|w| w.get("type").and_then(Value::as_str) == Some(kind)))
+    let out = |w: &Value| w.get("type").and_then(Value::as_str) == Some(kind) && w.get("place").and_then(Value::as_str) != Some("tray");
+    json.as_ref().and_then(Value::as_array).is_some_and(|ws| ws.iter().any(out))
 }
 
 #[derive(Clone)]
@@ -217,8 +218,9 @@ mod tests {
         assert_eq!(layout(&l).auto.as_str(), "ESP INTL");
         assert_eq!(label_text("  ñandúes "), "ñandú");
         assert_eq!(label_text("   "), "");
-        let widgets = Some(json!([{ "id": "sound-1", "type": "sound" }]));
+        let widgets = Some(json!([{ "id": "sound-1", "type": "sound" }, { "id": "power-1", "type": "battery", "place": "tray" }]));
         assert!(taken_out(widgets.clone(), "volume"));
+        assert!(!taken_out(widgets.clone(), "power"));
         assert!(!taken_out(widgets, "network"));
         assert!(!taken_out(None, "mic"));
     }

@@ -1,6 +1,6 @@
-//! Quick switches the dock flips: the microphone and speaker mutes, keep awake, dark mode, the
-//! Wi-Fi and Bluetooth radios and the desktop icons (the bar's menu, the tray's icons and clicks,
-//! the network widget's Wi-Fi button). Only switches Windows has a stable way to flip (no
+//! Quick switches the dock flips: the microphone's mute, dark mode, the Wi-Fi and Bluetooth radios
+//! and the desktop icons (the bar's menu, the tray's icons and clicks, the network and Bluetooth
+//! widgets' buttons), and keep awake ([`keep_awake`]). Only switches Windows has a stable way to flip (no
 //! undocumented state: night light and Do not disturb are left out on purpose; sources::notifications
 //! only reads Do not disturb).
 //! Reads and writes block (COM audio, WinRT radios, a broadcast): call them from a worker thread,
@@ -18,12 +18,8 @@ use windows::core::w;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Toggle {
-    /// The default microphone muted.
+    /// The microphones muted: every one in use (a call's), else the default one.
     Mic,
-    /// The default output muted.
-    Mute,
-    /// The PC (and the screen) kept from sleeping.
-    Awake,
     /// Windows and apps in dark mode.
     Dark,
     Wifi,
@@ -33,74 +29,16 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    pub const ALL: [Toggle; 7] = [Toggle::Mic, Toggle::Mute, Toggle::Awake, Toggle::Dark, Toggle::Wifi, Toggle::Bluetooth, Toggle::Desktop];
-
-    /// Its short name ([`Toggle::from_id`] reads it back), for logs.
+    /// Its short name, for logs.
     pub fn id(self) -> &'static str {
         match self {
             Toggle::Mic => "mic",
-            Toggle::Mute => "mute",
-            Toggle::Awake => "awake",
             Toggle::Dark => "dark",
             Toggle::Wifi => "wifi",
             Toggle::Bluetooth => "bluetooth",
             Toggle::Desktop => "desktop",
         }
     }
-
-    pub fn from_id(id: &str) -> Option<Toggle> {
-        Toggle::ALL.into_iter().find(|t| t.id() == id)
-    }
-}
-
-/// Each toggle's state: Some(on), None when this PC lacks it (no microphone, no Bluetooth radio)
-/// or it couldn't be read. "On" is what the toggle turns on: muted for Mic / Mute, icons hidden
-/// for Desktop. Awake isn't here: whoever calls [`keep_awake`] knows it.
-#[derive(Clone, Copy, Default, PartialEq, Debug)]
-pub struct States {
-    pub mic: Option<bool>,
-    pub mute: Option<bool>,
-    pub dark: Option<bool>,
-    pub wifi: Option<bool>,
-    pub bluetooth: Option<bool>,
-    pub desktop: Option<bool>,
-}
-
-impl States {
-    pub fn get(&self, t: Toggle) -> Option<bool> {
-        match t {
-            Toggle::Mic => self.mic,
-            Toggle::Mute => self.mute,
-            Toggle::Dark => self.dark,
-            Toggle::Wifi => self.wifi,
-            Toggle::Bluetooth => self.bluetooth,
-            Toggle::Desktop => self.desktop,
-            Toggle::Awake => None,
-        }
-    }
-
-    /// What a successful `toggle_set` leaves, before the next read confirms it.
-    pub fn set(&mut self, t: Toggle, on: bool) {
-        let slot = match t {
-            Toggle::Mic => &mut self.mic,
-            Toggle::Mute => &mut self.mute,
-            Toggle::Dark => &mut self.dark,
-            Toggle::Wifi => &mut self.wifi,
-            Toggle::Bluetooth => &mut self.bluetooth,
-            Toggle::Desktop => &mut self.desktop,
-            Toggle::Awake => return,
-        };
-        if slot.is_some() {
-            *slot = Some(on);
-        }
-    }
-}
-
-/// Every state at once. Blocks (audio endpoints, the radios): a worker thread.
-pub fn toggles_state() -> States {
-    let sound = volume::sound_state(false);
-    let (wifi, bluetooth) = radios();
-    States { mic: sound.as_ref().and_then(|s| s.mic_muted), mute: sound.as_ref().map(|s| s.muted), dark: dark(), wifi, bluetooth, desktop: desktop_hidden() }
 }
 
 /// The Wi-Fi radio alone (no audio): on, off, or None without one. Blocks (WinRT): a worker thread.
@@ -114,16 +52,15 @@ pub fn bluetooth_radio() -> Option<bool> {
     radios().1
 }
 
-/// Turn `t` on or off. Blocks: a worker thread (Awake: see [`keep_awake`], not this).
+/// Turn `t` on or off ("on" is what it turns on: muted for Mic, icons hidden for Desktop).
+/// Blocks: a worker thread.
 pub fn toggle_set(t: Toggle, on: bool) -> Result<(), String> {
     match t {
         Toggle::Mic => volume::sound_set(Target::Mic, None, None, Some(on)),
-        Toggle::Mute => volume::sound_set(Target::Output, None, None, Some(on)),
         Toggle::Dark => set_dark(on)?,
         Toggle::Wifi => set_radio(RadioKind::WiFi, on)?,
         Toggle::Bluetooth => set_radio(RadioKind::Bluetooth, on)?,
         Toggle::Desktop => set_desktop_hidden(on)?,
-        Toggle::Awake => return Err("keep_awake runs on the caller's thread".into()),
     }
     Ok(())
 }
@@ -247,21 +184,4 @@ fn set_desktop_hidden(on: bool) -> Result<(), String> {
     }
     let view = desktop_view().ok_or("No desktop window")?;
     unsafe { PostMessageW(Some(view), WM_COMMAND, WPARAM(0x7402), LPARAM(0)) }.map_err(|e| e.message())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ids_round_trip() {
-        for t in Toggle::ALL {
-            assert_eq!(Toggle::from_id(t.id()), Some(t));
-        }
-        assert_eq!(Toggle::from_id("nope"), None);
-        let mut s = States { mic: Some(false), ..Default::default() };
-        s.set(Toggle::Mic, true);
-        s.set(Toggle::Wifi, true); // no Wi-Fi radio: stays unknown
-        assert_eq!((s.get(Toggle::Mic), s.get(Toggle::Wifi)), (Some(true), None));
-    }
 }

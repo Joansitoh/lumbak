@@ -254,7 +254,17 @@ export component ClockPanel inherits VerticalLayout {
         KitRow {
             label: Kit.t("Date line", "Línea de fecha");
             KitSelect {
-                options: [Kit.t("None", "Ninguna"), Kit.t("Short", "Corto"), Kit.t("Long", "Largo"), Kit.t("Numeric", "Numérico")];
+                // options.json's order; "Line" is feminine in Spanish ("Línea"), the card's
+                // "Format" masculine.
+                options: [
+                    Kit.t("None", "Ninguna"),
+                    Kit.t("Short", "Corta"),
+                    Kit.t("Long", "Larga"),
+                    Kit.t("Numeric", "Numérica"),
+                    Kit.t("Day and month", "Día y mes"),
+                    Kit.t("Day and month (numbers)", "Día y mes (números)"),
+                    Kit.t("Day only", "Solo el día"),
+                ];
                 current: root.d.date-line;
                 picked(i) => {
                     Quick.choice("hover.dateLine", i);

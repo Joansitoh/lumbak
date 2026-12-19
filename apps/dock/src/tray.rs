@@ -20,7 +20,8 @@
 //! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
 //!   Windows does with its own: the microphone while an app uses it or it's muted (`Event::Sound`,
 //!   through app.rs: the mute button Windows 11's taskbar shows during calls; a click mutes or
-//!   unmutes it) and keep awake (awake.rs: a click turns it off). On the bar the first time they show.
+//!   unmutes it) and keep awake (awake.rs: a click turns it off; its tooltip says until when, and
+//!   `frame` follows its changes from anywhere through `awake::version`). On the bar the first time they show.
 //! - Bluetooth and the notifications bell: Windows 11 draws them inside its own taskbar, so they are
 //!   made here too, from core's watchers (sources::bluetooth / sources::notifications `watch`: no
 //!   polling, their threads wake on Windows' events and hand the state over through `BT_NOW` /
@@ -58,7 +59,7 @@ use lumbak_core::sources::{battery, bluetooth, keyboard, network, notifications,
 use std::collections::BTreeMap;
 use lumbak_core::shell::tray as core;
 use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
@@ -351,6 +352,8 @@ pub struct Tray {
     pinned: Vec<usize>,
     row: Vec<Slot>,
     slots: Rc<VecModel<TraySlot>>,
+    /// Which icon each row of `slots` is (its id; "" the chevron), to change only what changed.
+    slot_keys: RefCell<Vec<String>>,
     /// The row's length along the bar, and what the docks were last told.
     width: f32,
     sent: f32,
@@ -421,6 +424,9 @@ pub struct Tray {
     /// Those of them taken out onto the bar (their `traySystem` names), and their items: made like
     /// the others, in neither the row nor the panel.
     outs: Vec<&'static str>,
+    /// A widget on the bar already shows the microphone in use (privacy) / Keep awake (awake): its
+    /// status icon steps aside, as an icon taken out does.
+    by_widgets: (bool, bool),
     out: Vec<Item>,
     /// `out` changed since app.rs took their pictures (`take_glyphs`).
     glyphs_new: bool,
@@ -442,6 +448,8 @@ pub struct Tray {
     kbd: Option<(String, core::Rgba)>,
     /// The bell's look (its options: the number on it, shown with nothing to tell).
     bell_look: BellLook,
+    /// Keep awake's `version` the cup was drawn for (`frame`: a change from anywhere redraws it).
+    awake_gen: u32,
 }
 
 impl Tray {
@@ -468,13 +476,14 @@ impl Tray {
             pinned: Vec::new(),
             row: Vec::new(),
             slots: Rc::new(VecModel::default()),
+            slot_keys: RefCell::default(),
             width: 0.0,
             sent: 0.0,
             col: None,
             scale,
             chev: [chevron(false, scale), chevron(true, scale)],
             look: Look::MODERN,
-            link: "Customize...",
+            link: "Customize…",
             panel: None,
             closing: None,
             press: None,
@@ -507,6 +516,7 @@ impl Tray {
             vol_muted: false,
             vol_icon: None,
             outs: Vec::new(),
+            by_widgets: (false, false),
             out: Vec::new(),
             glyphs_new: false,
             out_hot: None,
@@ -518,6 +528,7 @@ impl Tray {
             bell: None,
             kbd: None,
             bell_look: BellLook::default(),
+            awake_gen: crate::awake::version(),
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -544,7 +555,7 @@ impl Tray {
     /// tray.slint).
     pub fn set_style(&mut self, s: &Settings) {
         self.es = crate::lang::is_es(&s.lang);
-        self.link = if self.es { "Personalizar..." } else { crate::lang::en("Customize...") };
+        self.link = crate::lang::tr(self.es)("Customize…", "Personalizar…");
         self.movable = s.tray_movable;
         // Windows 7's style is its clock flyout only: the bell opens Windows' center.
         // Windows 7's and 8.1's flyouts are the calendar alone: the bell opens Windows' center.
@@ -559,7 +570,12 @@ impl Tray {
         let looks = (look("volume"), look("network"), look("power"));
         let outs: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| s.taken_out(n).is_some()).collect();
         let bell_look = crate::widgets::notifications::look(&s.tray_system.get("notifications").map(|c| c.opts.clone()).unwrap_or_default());
-        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look;
+        let by_widgets = (
+            s.widgets.iter().any(|w| w.kind == "privacy" && w.opts.get("mic").and_then(|v| v.as_bool()) != Some(false)),
+            s.widgets.iter().any(|w| w.kind == "awake"),
+        );
+        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look || by_widgets != self.by_widgets;
+        self.by_widgets = by_widgets;
         (self.vol_look, self.net_look, self.bat_look) = looks;
         self.bell_look = bell_look;
         self.outs = outs;
@@ -889,12 +905,12 @@ impl Tray {
         }
         // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
         let status = |id: &str, icon: &core::Rgba, tip: &str| core::RawItem { key: id.into(), id: id.into(), tip: tip.into(), icon: icon.clone() };
-        if self.mic_muted || !self.mic_apps.is_empty() {
+        if (self.mic_muted || !self.mic_apps.is_empty()) && !self.by_widgets.0 {
             let icon = if self.mic_muted { &*MIC_ICON } else { &*MIC_ON_ICON };
             out.push(status(MIC, icon, &mic_tip(self.mic_muted, &self.mic_apps, self.es)));
         }
-        if crate::awake::on() {
-            out.push(status(AWAKE, &*AWAKE_ICON, if self.es { "No suspender: activado · clic para desactivarlo" } else { crate::lang::en("Keep awake: on · click to turn it off") }));
+        if crate::awake::on() && !self.by_widgets.1 {
+            out.push(status(AWAKE, &*AWAKE_ICON, &crate::awake::tip(self.es))); // until when, if it ends by itself
         }
         out
     }
@@ -922,7 +938,9 @@ impl Tray {
     }
 
     /// Keep awake was turned on or off (app.rs, after the bar's menu): its icon comes or goes.
+    /// (`frame` also sees any change through `awake::version`.)
     pub fn awake_changed(&mut self) {
+        self.awake_gen = crate::awake::version();
         self.on_changed();
     }
 
@@ -982,7 +1000,12 @@ impl Tray {
         }
         // `|`, not `||`: every flag is taken.
         let new = NET_NEW.swap(false, Ordering::Acquire) | BT_NEW.swap(false, Ordering::Acquire) | NOTE_NEW.swap(false, Ordering::Acquire);
-        if self.flags.virt.take() || new {
+        // Keep awake: a timed one whose time came ends, and a change from anywhere (the bar's menu,
+        // the widget, its timer) brings the cup, takes it away or changes its tooltip.
+        crate::awake::check();
+        let g = crate::awake::version();
+        let awake = g != std::mem::replace(&mut self.awake_gen, g);
+        if self.flags.virt.take() || new || awake {
             self.on_changed();
         }
         if self.flags.close.take() {
@@ -1190,13 +1213,28 @@ impl Tray {
                 }
             })
             .collect();
-        if self.slots.row_count() == rows.len() {
-            for (i, r) in rows.into_iter().enumerate() {
-                self.slots.set_row_data(i, r); // same elements: x glides
+        let keys: Vec<String> = (0..=np).map(|m| self.pinned.get(m).map_or_else(String::new, |&i| self.items[i].id.clone())).collect();
+        let mut old = self.slot_keys.borrow_mut();
+        match patch(&old, &keys) {
+            // The icons that stay keep their elements (their x glides); only one that comes is
+            // made (tray.slint fades it in) and only one that goes is dropped. Replacing the whole
+            // model instead made every icon again: the whole tray flashed for one new icon.
+            Some(ops) => {
+                for op in ops {
+                    match op {
+                        Patch::Remove(i) => _ = self.slots.remove(i),
+                        Patch::Insert(i) => self.slots.insert(i, rows[i].clone()),
+                    }
+                }
+                for (i, r) in rows.into_iter().enumerate() {
+                    if self.slots.row_data(i).as_ref() != Some(&r) {
+                        self.slots.set_row_data(i, r);
+                    }
+                }
             }
-        } else {
-            self.slots.set_vec(rows);
+            None => self.slots.set_vec(rows),
         }
+        *old = keys;
     }
 
     fn slot_at(&self, x: f32) -> Option<&Slot> {
@@ -1554,7 +1592,12 @@ impl Tray {
             "mixer" => open("ms-settings:apps-volume"),
             // Quick Settings' sound outputs page; a second click closes it (see below).
             "outputs" if !qs_closed => open("ms-controlcenter:volume"),
-            "custom" if !command.trim().is_empty() => open(command.trim()),
+            // A program or link; none typed yet: nothing (not the default click).
+            "custom" => {
+                if !command.trim().is_empty() {
+                    open(command.trim());
+                }
+            }
             "battery" => open("ms-settings:batterysaver"),
             "mode" => {
                 // The next power mode (efficiency → balanced → performance → ...), like Windows' slider.
@@ -1853,17 +1896,14 @@ fn note_changed(n: notifications::NotifyNow) {
 /// The bell's tooltip: "3 notificaciones", "No hay notificaciones", "No molestar activado · 2
 /// notificaciones"; "Centro de notificaciones" when Windows doesn't let lumbak count them.
 fn bell_tip(n: notifications::NotifyNow, es: bool) -> String {
-    let count = match (n.count, es) {
-        (None, true) => "Centro de notificaciones".to_string(),
-        (None, false) => "Notification center".to_string(),
-        (Some(0), true) => "No hay notificaciones".to_string(),
-        (Some(0), false) => "No notifications".to_string(),
-        (Some(1), true) => "1 notificación".to_string(),
-        (Some(1), false) => "1 notification".to_string(),
-        (Some(c), true) => format!("{c} notificaciones"),
-        (Some(c), false) => format!("{c} notifications"),
+    let t = crate::lang::tr(es);
+    let count = match n.count {
+        None => t("Notification center", "Centro de notificaciones").to_string(),
+        Some(0) => t("No notifications", "No hay notificaciones").to_string(),
+        Some(1) => t("1 notification", "1 notificación").to_string(),
+        Some(c) => t("{n} notifications", "{n} notificaciones").replace("{n}", &c.to_string()),
     };
-    let dnd = if es { "No molestar activado" } else { crate::lang::en("Do not disturb is on") };
+    let dnd = t("Do not disturb is on", "No molestar activado");
     match (n.dnd, n.count) {
         (true, Some(c)) if c > 0 => format!("{dnd} · {count}"),
         (true, _) => dnd.to_string(),
@@ -1882,15 +1922,13 @@ const SYS_IDS: [(&str, &str); 9] =
 
 /// The microphone icon's tooltip: who uses it, whether it's muted, what a click does.
 fn mic_tip(muted: bool, apps: &[String], es: bool) -> String {
-    let who = apps.join(", ");
-    match (muted, apps.is_empty(), es) {
-        (true, true, true) => "Micrófono silenciado · clic para activarlo".into(),
-        (true, true, false) => "Microphone muted · click to unmute".into(),
-        (true, false, true) => format!("Micrófono silenciado ({who}) · clic para activarlo"),
-        (true, false, false) => format!("Microphone muted ({who}) · click to unmute"),
-        (false, _, true) => format!("{who} está usando el micrófono · clic para silenciarlo"),
-        (false, _, false) => format!("{who} is using your microphone · click to mute"),
-    }
+    let t = crate::lang::tr(es);
+    let text = match (muted, apps.is_empty()) {
+        (true, true) => t("Microphone muted · click to unmute", "Micrófono silenciado · clic para activarlo"),
+        (true, false) => t("Microphone muted ({who}) · click to unmute", "Micrófono silenciado ({who}) · clic para activarlo"),
+        (false, _) => t("{who} is using your microphone · click to mute", "{who} está usando el micrófono · clic para silenciarlo"),
+    };
+    text.replace("{who}", &apps.join(", "))
 }
 
 /// Mute or unmute the microphone in use (a call's, else the default), off the UI thread (COM);
@@ -2045,22 +2083,22 @@ static NET_BUSY: AtomicBool = AtomicBool::new(false);
 fn net_tip(kind: sysicons::Net, d: Option<&network::NetNow>, es: bool) -> String {
     use crate::widgets::network::signal;
     use sysicons::Net;
+    let t = crate::lang::tr(es);
     let d = d.filter(|d| d.kind == kind);
-    let line = match (kind, d.and_then(|d| d.bars), es) {
-        (Net::Off, ..) => return (if es { "Sin conexión" } else { crate::lang::en("Not connected") }).into(),
-        (Net::Wifi, Some(b), true) => format!("Wi-Fi, señal {}", signal(b, true)),
-        (Net::Wifi, Some(b), false) => format!("Wi-Fi, {} signal", signal(b, false)),
-        (Net::Wifi, None, true) => "Conectado por Wi-Fi".to_string(),
-        (Net::Wifi, None, false) => "Connected over Wi-Fi".to_string(),
-        (Net::Wired, _, true) => "Conectado por cable".to_string(),
-        (Net::Wired, _, false) => "Connected by cable".to_string(),
+    let line = match (kind, d.and_then(|d| d.bars)) {
+        (Net::Off, _) => return t("Not connected", "Sin conexión").into(),
+        // The signal's word: "excellent", "excelente" (its English one translated here).
+        (Net::Wifi, Some(b)) => t("Wi-Fi, {signal} signal", "Wi-Fi, señal {signal}").replace("{signal}", if es { signal(b, true) } else { crate::lang::en(signal(b, false)) }),
+        (Net::Wifi, None) => t("Connected over Wi-Fi", "Conectado por Wi-Fi").to_string(),
+        (Net::Wired, _) => t("Connected by cable", "Conectado por cable").to_string(),
     };
     let mut s = match d.map(|d| d.name.as_str()).filter(|n| !n.is_empty()) {
         Some(name) => format!("{name}\n{line}"),
         None => line,
     };
     if d.and_then(|d| d.internet) == Some(false) {
-        s.push_str(if es { "\nSin acceso a Internet" } else { crate::lang::en("\nNo Internet access") });
+        s.push('\n');
+        s.push_str(t("No Internet access", "Sin acceso a Internet"));
     }
     s
 }
@@ -2069,31 +2107,25 @@ fn net_tip(kind: sysicons::Net, d: Option<&network::NetNow>, es: bool) -> String
 /// saver when it's on (it turns the icon amber). Same words as the battery panel's status line.
 /// The volume icon's tooltip (when lumbak makes it): "Volumen: 45%", "Volumen: silenciado".
 fn volume_tip(pct: Option<u8>, muted: bool, es: bool) -> String {
-    match (pct, muted, es) {
-        (_, true, true) => "Volumen: silenciado".into(),
-        (_, true, false) => "Volume: muted".into(),
-        (Some(p), false, true) => format!("Volumen: {p}%"),
-        (Some(p), false, false) => format!("Volume: {p}%"),
-        (None, false, true) => "Volumen".into(),
-        (None, false, false) => "Volume".into(),
+    let t = crate::lang::tr(es);
+    match (pct, muted) {
+        (_, true) => t("Volume: muted", "Volumen: silenciado").into(),
+        (Some(p), false) => t("Volume: {n}%", "Volumen: {n}%").replace("{n}", &p.to_string()),
+        (None, false) => t("Volume", "Volumen").into(),
     }
 }
 
 fn battery_tip(b: &sysicons::BatteryNow, es: bool) -> String {
+    let t = crate::lang::tr(es);
     let state = match (b.charging, b.plugged, b.left) {
-        (true, ..) => (if es { " (cargando)" } else { crate::lang::en(" (charging)") }).to_string(),
-        (false, true, _) if b.pct >= 99 => (if es { " (cargada)" } else { crate::lang::en(" (fully charged)") }).to_string(),
-        (false, true, _) => (if es { " (enchufada, sin cargar)" } else { crate::lang::en(" (plugged in, not charging)") }).to_string(),
-        (false, false, Some(s)) if es => format!(", quedan {}", hours(s)),
-        (false, false, Some(s)) => format!(", {} left", hours(s)),
+        (true, ..) => t(" (charging)", " (cargando)").to_string(),
+        (false, true, _) if b.pct >= 99 => t(" (fully charged)", " (cargada)").to_string(),
+        (false, true, _) => t(" (plugged in, not charging)", " (enchufada, sin cargar)").to_string(),
+        (false, false, Some(s)) => t(", {t} left", ", quedan {t}").replace("{t}", &hours(s)),
         _ => String::new(),
     };
-    let saver = match (b.saver, es) {
-        (false, _) => "",
-        (true, true) => " · ahorro de energía",
-        (true, false) => " · energy saver",
-    };
-    format!("{}: {}%{state}{saver}", if es { "Batería" } else { crate::lang::en("Battery") }, b.pct)
+    let saver = if b.saver { t(" · energy saver", " · ahorro de energía") } else { "" };
+    format!("{}: {}%{state}{saver}", t("Battery", "Batería"), b.pct)
 }
 
 /// "3 h 20 min", "45 min".
@@ -2243,6 +2275,46 @@ fn hook(on: bool) {
     }
 }
 
+/// A step turning a row of icons into another ([`patch`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Patch {
+    Remove(usize),
+    Insert(usize),
+}
+
+/// The removals then insertions (indices as they are when each is applied) that turn the row
+/// `old` into `new`, keeping the icons in both. Icons that stay in the same order but are
+/// reordered among themselves (a drag) need none: their rows are only rewritten. None: neither
+/// works (the row must be made again).
+fn patch(old: &[String], new: &[String]) -> Option<Vec<Patch>> {
+    let mut ops = Vec::new();
+    let mut now: Vec<&String> = Vec::with_capacity(old.len());
+    for (i, k) in old.iter().enumerate().rev() {
+        if !new.contains(k) {
+            ops.push(Patch::Remove(i));
+        }
+    }
+    for k in old {
+        if new.contains(k) {
+            now.push(k);
+        }
+    }
+    if now.len() == new.len() {
+        return Some(ops); // the same icons (maybe in another order): rewritten in place
+    }
+    // Insert where they go, if the icons that stay kept their order.
+    if !new.iter().filter(|k| now.contains(k)).eq(now.iter().copied()) {
+        return None;
+    }
+    for (i, k) in new.iter().enumerate() {
+        if now.get(i) != Some(&k) {
+            ops.push(Patch::Insert(i));
+            now.insert(i, k);
+        }
+    }
+    Some(ops)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2271,6 +2343,23 @@ mod tests {
         assert_eq!(bell_tip(NotifyNow { count: Some(2), dnd: true }, true), "No molestar activado · 2 notificaciones");
         assert_eq!(bell_tip(NotifyNow { count: None, dnd: true }, false), "Do not disturb is on");
         assert_eq!(bell_tip(NotifyNow { count: None, dnd: false }, true), "Centro de notificaciones");
+    }
+
+    #[test]
+    fn the_row_changes_only_what_changed() {
+        let k = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // One icon comes: only it is made.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["a", "dnd", "b", ""])), Some(vec![Patch::Insert(1)]));
+        // One goes: only it is dropped.
+        assert_eq!(patch(&k(&["a", "dnd", "b", ""]), &k(&["a", "b", ""])), Some(vec![Patch::Remove(1)]));
+        // One goes and another comes.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["b", "c", ""])), Some(vec![Patch::Remove(0), Patch::Insert(1)]));
+        // A drag: the same icons, rewritten in place.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["b", "a", ""])), Some(vec![]));
+        // Reordered while one comes: made again.
+        assert_eq!(patch(&k(&["a", "b", ""]), &k(&["b", "a", "c", ""])), None);
+        // The first time: everything comes.
+        assert_eq!(patch(&[], &k(&["a", ""])), Some(vec![Patch::Insert(0), Patch::Insert(1)]));
     }
 
     #[test]
