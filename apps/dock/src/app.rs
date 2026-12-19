@@ -228,9 +228,10 @@ impl App {
                 if let Some((key, fid)) = self.apps.take_panel() {
                     let i = self.apps.view(&key).iter().position(|t| t.folder.as_deref() == Some(fid.as_str()));
                     if let Some(i) = i.filter(|_| !self.folder_pop.is_open_for(&fid)) {
-                        self.folder_panel(key, i, fid);
+                        self.folder_panel(key, i, fid, true);
                     }
                 }
+                self.folder_pop.gone();
             }
             Event::Fullscreen { dock, full } => {
                 if let Some(d) = self.docks.iter_mut().find(|d| d.hwnd().0 as isize == dock) {
@@ -474,7 +475,7 @@ impl App {
                         let folder = self.apps.view(&d.mon.key).get(i).and_then(|t| t.folder.clone()).filter(|_| self.apps.folder_panel());
                         if let Some(fid) = folder {
                             let key = d.mon.key.clone();
-                            self.folder_panel(key, i, fid.to_string());
+                            self.folder_panel(key, i, fid.to_string(), false);
                         } else if self.apps.click(&d.mon.key, i) {
                             self.refresh_tiles();
                         }
@@ -499,10 +500,10 @@ impl App {
                         let items = match on {
                             MenuAt::App(i) => self.apps.view(&d.mon.key).get(i).filter(|t| !t.leaving).map_or_else(Vec::new, |t| {
                                 if let Some(f) = t.folder.as_deref().and_then(|id| self.apps.folder(id)) {
-                                    return menu::folder_items(es, f, &t.name, t.img.clone(), t.open, self.apps.folder_panel());
+                                    return menu::folder_items(es, f, &t.name, crate::apps::inner(t.img.clone(), t.room), t.open, self.apps.folder_panel());
                                 }
                                 let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
-                                let mut m = menu::app_items(es, &t.app, &t.name, t.img.clone(), self.apps.is_pinned(&t.app), &wins, &self.settings);
+                                let mut m = menu::app_items(es, &t.app, &t.name, crate::apps::inner(t.img.clone(), t.room), self.apps.is_pinned(&t.app), &wins, &self.settings);
                                 // Into a folder or out of it, with the pin rows: after Start's.
                                 let at = m.iter().position(|it| matches!(it, menu::Item::Row(r) if matches!(r.cmd, Some(menu::Cmd::StartPin(..))))).map_or(m.len(), |k| k + 1);
                                 let rows = menu::folder_app_rows(es, &t.app, t.inside.is_some() || self.apps.in_folder(&t.app), &self.apps.folder_list());
@@ -803,8 +804,9 @@ impl App {
     }
 
     /// A click on folder `fid` (app tile `i` of dock `key`) when folders open as a panel: open it
-    /// over the folder, or close it.
-    fn folder_panel(&mut self, key: String, i: usize, fid: String) {
+    /// over the folder, or close it. `hover`: the pointer rested on it instead (it opens, as a
+    /// hover panel).
+    fn folder_panel(&mut self, key: String, i: usize, fid: String, hover: bool) {
         if self.folder_pop.is_open_for(&fid) {
             return self.folder_pop.close();
         }
@@ -817,7 +819,7 @@ impl App {
         let list = self.apps.folder_apps(&key, &fid, (crate::popups::folder::ICON * at.scale).round() as u32);
         self.preview.hide();
         self.menu.close();
-        self.folder_pop.show(&fid, &title, tint, list, anchor, &at, crate::lang::is_es(&self.settings.lang));
+        self.folder_pop.show(&fid, &title, tint, list, anchor, &at, crate::lang::is_es(&self.settings.lang), hover);
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).

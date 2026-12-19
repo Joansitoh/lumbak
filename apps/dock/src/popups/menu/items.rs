@@ -444,6 +444,8 @@ pub fn folder_items(es: bool, f: &cfg::Folder, name: &str, img: Image, open: boo
     if !panel {
         m.push(if open { row(t("Close", "Cerrar"), icon::CLOSE, Cmd::Folder(F::Toggle(id()))) } else { row(t("Open", "Abrir"), icon::OPEN, Cmd::Folder(F::Toggle(id()))) });
     }
+    // Its page in Settings, where its app list takes more.
+    m.push(row(t("Add apps…", "Añadir apps…"), icon::PLUS, Cmd::Settings("folders", Some(id()))));
     let tick = |on: bool| if on { icon::CHECK } else { "" };
     let colours = [
         ("", t("No color", "Sin color")),

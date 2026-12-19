@@ -148,6 +148,7 @@ fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
                 }
                 Item::Row(it) => {
                     (r.label, r.icon, r.danger, r.more) = (it.label.as_str().into(), it.icon.into(), it.danger, !it.sub.is_empty());
+                    r.tone = tone(it.icon);
                     r.check = it.check.map_or(-1, |c| c as i32);
                 }
             }
@@ -155,6 +156,20 @@ fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
         })
         .collect();
     ModelRc::new(VecModel::from(v))
+}
+
+/// The colour a row's icon takes by what it does (menu.slint `tone`): pins in the accent, the
+/// administrator's shield and folders amber as Windows draws them, adding green, unpinning and
+/// emptying red, styling purple; the rest the text's.
+fn tone(i: &str) -> i32 {
+    match i {
+        _ if [icon::PIN, icon::NEW_WINDOW, icon::OPEN].contains(&i) => 1,
+        _ if [icon::SHIELD, icon::FOLDER].contains(&i) => 2,
+        _ if i == icon::PLUS => 3,
+        _ if [icon::UNPIN, icon::TRASH].contains(&i) => 4,
+        _ if [icon::SLIDERS, icon::PALETTE].contains(&i) => 5,
+        _ => 0,
+    }
 }
 
 pub fn colors(light: bool, accent: Color) -> MenuColors {

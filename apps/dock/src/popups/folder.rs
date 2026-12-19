@@ -4,15 +4,18 @@
 //!
 //! Same life as the charms bar (charms.rs): one `Layered` window made on open, dropped after its
 //! fade out; it takes the focus (so Esc and `Msg::Deactivate` reach it). Nothing runs while closed.
+//! Opened by resting the pointer on the folder (`folderHover`) it is a hover panel instead: it
+//! leaves the focus where it was and closes once the pointer has left it and its tile a moment.
 use crate::platform::{self, Layered, Msg};
 use crate::popups::menu;
 use crate::ui::{FolderApp, FolderUi};
 use lumbak_core::settings::Position;
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, POINT, SIZE};
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
 /// folder.slint's measures (logical px).
@@ -25,6 +28,8 @@ const CELL_H: f32 = 80.0;
 const COLS: usize = 5;
 /// How long a closed panel's window stays for its fade out.
 const OUT: Duration = Duration::from_millis(200);
+/// How long the pointer may be off a hover panel and its tile before it closes.
+const LEAVE: Duration = Duration::from_millis(400);
 
 /// One app of the folder: (app key, name, icon, its windows, front-most first: (hwnd, title)).
 pub type Entry = (String, String, Image, Vec<(isize, String)>);
@@ -62,6 +67,9 @@ struct Open {
     scale: f32,
     hz: u32,
     fresh: bool,
+    /// Opened by hovering: watches the pointer (`left` once it has gone).
+    _watch: Option<slint::Timer>,
+    left: Rc<Cell<bool>>,
 }
 
 /// An app's icon in the panel (folder.slint draws it 1:1, centred on this box).
@@ -82,8 +90,9 @@ impl FolderPanel {
         self.open.as_ref().is_some_and(|o| o.id == id)
     }
 
-    /// Open folder `id` (named `title`, coloured `tint`: alpha 0 none) with `apps`, over its tile.
-    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, anchor: POINT, at: &menu::At, es: bool) {
+    /// Open folder `id` (named `title`, coloured `tint`: alpha 0 none) with `apps`, over its tile;
+    /// `hover`: the pointer resting on it opened it.
+    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, anchor: POINT, at: &menu::At, es: bool, hover: bool) {
         self.close();
         self.dying = None;
         let (ui, win) = platform::create(|| FolderUi::new().unwrap());
@@ -109,8 +118,37 @@ impl FolderPanel {
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y }, SIZE { cx, cy }, at.scale);
         layer.show(true);
-        layer.take_focus();
-        self.open = Some(Open { ui, layer, id: id.to_string(), apps, picked, scale: at.scale, hz: at.hz, fresh: true });
+        let left: Rc<Cell<bool>> = Default::default();
+        let watch = if hover {
+            // Kept while the pointer is on the panel or between it and the bar's edge (its tile).
+            let m = at.mon;
+            let keep = match at.edge {
+                Position::Bottom => RECT { left: x, top: y, right: x + cx, bottom: m.bottom },
+                Position::Top => RECT { left: x, top: m.top, right: x + cx, bottom: y + cy },
+                Position::Left => RECT { left: m.left, top: y, right: x + cx, bottom: y + cy },
+                Position::Right => RECT { left: x, top: y, right: m.right, bottom: y + cy },
+            };
+            let (flag, since) = (left.clone(), Cell::new(None::<Instant>));
+            let t = slint::Timer::default();
+            t.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
+                let mut p = POINT::default();
+                _ = unsafe { GetCursorPos(&mut p) };
+                let inside = p.x >= keep.left && p.x < keep.right && p.y >= keep.top && p.y < keep.bottom;
+                if inside {
+                    return since.set(None);
+                }
+                let t0 = since.get().unwrap_or_else(Instant::now);
+                since.set(Some(t0));
+                if t0.elapsed() >= LEAVE && !flag.replace(true) {
+                    lumbak_core::bus::emit(lumbak_core::bus::Event::Windows); // app.rs closes it: `gone`
+                }
+            });
+            Some(t)
+        } else {
+            layer.take_focus();
+            None
+        };
+        self.open = Some(Open { ui, layer, id: id.to_string(), apps, picked, scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
     }
 
     /// Icons that arrived since it opened (`Apps::icon`).
@@ -128,6 +166,13 @@ impl FolderPanel {
                     }
                 }
             }
+        }
+    }
+
+    /// A hover panel the pointer has left: close it.
+    pub fn gone(&mut self) {
+        if self.open.as_ref().is_some_and(|o| o.left.get()) {
+            self.close();
         }
     }
 

@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-19.4",
+    "items": [
+      {
+        "icon": "dock",
+        "go": "dock",
+        "es": ["Menús con color", "En el menú de un icono de la barra, cada opción lleva su color: el escudo de Ejecutar como administrador, las carpetas, anclar y desanclar."],
+        "en": ["Menus in colour", "In a bar icon's menu, each option has its colour: Run as administrator's shield, folders, pinning and unpinning."]
+      },
+      {
+        "icon": "folders",
+        "go": "folders",
+        "es": ["Añadir apps a una carpeta", "Clic derecho en una carpeta de la barra > Añadir apps… abre esa carpeta en Configuración para elegir las que quieras."],
+        "en": ["Add apps to a folder", "Right-click a folder on the bar > Add apps… opens that folder in Settings to pick the ones you want."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-19.3",
     "items": [
       {

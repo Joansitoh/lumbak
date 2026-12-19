@@ -22,6 +22,7 @@ export struct MenuRow {
     logo: bool, // header: the lumbak logo
     check: int, // -1: no switch, 0 off, 1 on
     danger: bool,
+    tone: int, // the icon's colour (window.rs `tone`): 0 the text's, 1 accent, 2 amber, 3 green, 4 red, 5 purple
     more: bool, // has a submenu
     opts: [MenuChoice],
     sel-x: length, // choices: the picked cell (its pill slides there)
@@ -175,7 +176,13 @@ component Box inherits Rectangle {
                 width: Panel.flat ? 16px : 17px;
                 height: Panel.flat ? 16px : 17px;
                 d: r.icon;
-                tint: row-ink;
+                property <bool> light: c.bg.red > 128;
+                tint: r.danger || r.tone == 0 ? row-ink
+                    : r.tone == 1 ? c.accent
+                    : r.tone == 2 ? (light ? #b7791f : #f5c242)
+                    : r.tone == 3 ? (light ? #15803d : #4ade80)
+                    : r.tone == 4 ? (light ? #c2410c : #ff8f70)
+                    : (light ? #7e22ce : #c4a1ff);
             }
             Text {
                 x: Panel.flat ? 32px : 36px;

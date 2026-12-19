@@ -1165,7 +1165,7 @@ fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
 }
 
 /// A styled icon without the room its effects are drawn in (`room`: how much bigger it is).
-fn inner(img: Image, room: f32) -> Image {
+pub fn inner(img: Image, room: f32) -> Image {
     let n = img.size().width;
     let s = (n as f32 / room).round() as u32;
     match img.to_rgba8().filter(|_| room > 1.0 && s > 0 && s < n) {
