@@ -44,6 +44,10 @@ pub const PAUSED: u32 = 8;
 const WINDOW_DESTROYED: usize = 2;
 const WINDOW_ACTIVATED: usize = 4;
 const LANGUAGE: usize = 8;
+const MONITOR_CHANGED: usize = 16;
+// Undocumented, Windows 8 on (ManagedShell's HSHELL enum): a window went fullscreen / left it.
+const FULLSCREEN_ENTER: usize = 0x35;
+const FULLSCREEN_EXIT: usize = 0x36;
 const RUDE_APP_ACTIVATED: usize = 0x8004;
 const FLASH: usize = 0x8006;
 
@@ -137,6 +141,10 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             WINDOW_DESTROYED => change(win, Change::Gone, 0),
             // The keyboard layout changed: the tray's language indicator reads it again.
             LANGUAGE => crate::bus::emit(crate::bus::Event::Tray),
+            // Windows' own word that a window took or left a whole monitor (a borderless game
+            // sizing itself to it, browser F11), or a window moved to another monitor: none of
+            // them a window event the fullscreen watcher hears. It looks again, by its own rules.
+            FULLSCREEN_ENTER | FULLSCREEN_EXIT | MONITOR_CHANGED => crate::shell::apps::wake(),
             _ => {}
         }
         return LRESULT(0);
