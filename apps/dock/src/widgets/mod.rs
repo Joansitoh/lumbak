@@ -866,8 +866,9 @@ impl Registry {
             }
         }
         if self.pop.as_ref().is_some_and(|p| p.slot == i) {
+            let gone = self.pinned.is_none() && self.no_card(i);
             let room = &self.pop.as_ref().unwrap().room;
-            match self.ent(i).w.pop(room) {
+            match self.ent(i).w.pop(room).filter(|_| !gone) {
                 Some(pv) => {
                     let kind = self.ent(i).kind.clone();
                     self.pop.as_mut().unwrap().set(pv, kind);
@@ -1180,8 +1181,8 @@ impl Registry {
         if self.pinned.is_some() && self.pinned_slot() != Some(slot) {
             return;
         }
-        // Its panel floats on the desktop already.
-        if self.floating(slot) {
+        // Its panel floats on the desktop already, or its card left the bar while it was about to open.
+        if self.floating(slot) || (self.pinned.is_none() && self.no_card(slot)) {
             return;
         }
         let room = Room::default();
@@ -1231,6 +1232,13 @@ impl Registry {
     /// Card `slot`'s panel floats on the desktop.
     fn floating(&self, slot: usize) -> bool {
         slot < self.list.len() && self.floats.iter().any(|f| f.id == self.list[slot].id)
+    }
+
+    /// Card `slot` left the bar (Privacy once nothing uses the microphone, even while the pointer
+    /// was on it): its panel neither opens nor stays, with nothing on the bar to hover. Not a tray
+    /// icon's (no card of its own).
+    fn no_card(&self, slot: usize) -> bool {
+        slot < self.list.len() && self.list[slot].sys.is_none() && self.data.row_data(slot).is_some_and(|d| d.w <= 0.0)
     }
 
     /// The open popover becomes a floating panel where it is (its `float:detach`): the same window,
