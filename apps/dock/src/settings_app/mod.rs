@@ -11,7 +11,7 @@ mod cfg;
 mod debloat;
 mod dock;
 mod folders;
-mod general;
+pub(crate) mod general;
 mod icons;
 mod look;
 mod news;

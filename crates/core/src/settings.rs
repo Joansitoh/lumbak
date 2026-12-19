@@ -361,6 +361,8 @@ pub struct Settings {
     /// (dock: intro.rs).
     pub news_seen: String,
     pub savings_told: bool,
+    /// The newest update a notification told of, so each is told once (dock: intro.rs).
+    pub update_told: String,
     /// Tray icons + clock in their own bubble.
     pub split_tray: bool,
     /// Off: an attached Windows-style taskbar (full width, flush with the edge, square, one bar).
@@ -499,6 +501,7 @@ impl Default for Settings {
             onboarded: false,
             news_seen: String::new(),
             savings_told: false,
+            update_told: String::new(),
             split_tray: false,
             floating: true,
             start_icon: "grid".into(),

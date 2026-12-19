@@ -529,7 +529,11 @@ impl App {
                             self.preview.drag_hover(&self.apps, &self.settings, d, on);
                         }
                     }
-                    Some(Action::Tray(t)) => {
+                    Some(Action::Tray(mut t)) => {
+                        // With a menu up, hovering wakes nothing under it (tooltips, panels), as on Windows.
+                        if self.menu.is_open() && matches!(t.what, TrayWhat::Move) {
+                            t.what = TrayWhat::Out;
+                        }
                         let press = matches!(t.what, TrayWhat::Down(_));
                         let menu = self.tray.input(d, t);
                         // Volume / battery: their popover is a widget's (widgets/mod.rs `HOSTED`).
@@ -551,6 +555,7 @@ impl App {
                         }
                     }
                     Some(Action::Widget(slot, ev)) => {
+                        let ev = if self.menu.is_open() && matches!(ev, WIn::Move(..)) { WIn::Leave } else { ev };
                         let a = slot.and_then(|s| d.widget_anchor(s));
                         self.widgets.input(d.hwnd(), slot, a, ev);
                         // A tray icon taken out onto the bar: its tooltip, clicks, wheel and menu are

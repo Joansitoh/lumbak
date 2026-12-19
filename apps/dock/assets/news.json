@@ -13,6 +13,12 @@
         "go": "folders",
         "es": ["Añadir apps a una carpeta", "Clic derecho en una carpeta de la barra > Añadir apps… abre esa carpeta en Configuración para elegir las que quieras."],
         "en": ["Add apps to a folder", "Right-click a folder on the bar > Add apps… opens that folder in Settings to pick the ones you want."]
+      },
+      {
+        "icon": "download",
+        "go": "general",
+        "es": ["Aviso de actualizaciones", "Al iniciarse, lumbak te avisa con una notificación cuando hay una versión nueva. Actualizar la instala desde General."],
+        "en": ["Update notice", "When it starts, lumbak tells you with a notification when there's a new version. Update installs it from General."]
       }
     ]
   },

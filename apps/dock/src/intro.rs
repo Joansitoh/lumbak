@@ -5,6 +5,8 @@
 //!   what's new if it wasn't told yet, else on General, where the update was asked.
 //! - News (apps/dock/assets/news.json) newer than the last told: a notification from lumbak,
 //!   "See what's new", a few seconds in.
+//! - A newer lumbak on the chosen channel (Settings > General > updates): a notification from
+//!   lumbak, "Update" opening General, where it installs. Once per version.
 //! - Debloat's savings, once, a few minutes in (their memory out of RAM by then): what lumbak frees,
 //!   or could free with its switches on. Not told while too small to matter: asked again next start.
 //!
@@ -58,11 +60,28 @@ pub fn start(updated: bool) {
                 _ = settings::update(|s| s.news_seen = latest.clone());
             }
         }
+        // Not a dev build's: it's always behind.
+        if !cfg!(debug_assertions) {
+            update(es, s.nightly());
+        }
         if !s.savings_told {
             std::thread::sleep(Duration::from_secs(180));
             savings(es);
         }
     });
+}
+
+/// Tell of a newer lumbak, once per version.
+fn update(es: bool, nightly: bool) {
+    let t = tr(es);
+    let Ok(Some(u)) = lumbak_core::update::check(crate::settings_app::general::VERSION, nightly) else { return };
+    if settings::get().update_told == u.version {
+        return;
+    }
+    let body = if es { format!("lumbak {} está lista para instalarse.", u.version) } else { format!("lumbak {} is ready to install.", u.version) };
+    if notifications::post(t("lumbak update available", "Actualización de lumbak disponible"), &body, Some((t("Update", "Actualizar"), "lumbak:general"))).is_ok() {
+        _ = settings::update(|s| s.update_told = u.version.clone());
+    }
 }
 
 fn savings(es: bool) {
