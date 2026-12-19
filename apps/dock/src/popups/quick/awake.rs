@@ -15,10 +15,40 @@ pub(super) const PORT: Port = Port {
     fill,
     act: super::no_act,
     tick: super::idle,
-    pop_empty: super::never,
+    pop_empty,
     pop_opts: true,
 };
 
-fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, _st: &mut dyn Any) {
-    ui.set_awake(AwakeData { text: o.str("text").into() });
+fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
+    let h = o.obj("hover");
+    ui.set_awake(AwakeData {
+        time: o.pick("time") as i32,
+        click: o.pick("click") as i32,
+        pop_click: raw.get("popClick").and_then(Value::as_bool) == Some(true),
+        status: h.flag("status"),
+        durations: h.flag("durations"),
+        until: h.flag("until"),
+        screen: h.flag("screen"),
+        link: h.flag("link"),
+    });
+}
+
+/// Every part off: no panel.
+fn pop_empty(o: &Opts) -> bool {
+    let h = o.obj("hover");
+    !["status", "durations", "until", "screen", "link"].iter().any(|k| h.flag(k))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn empty_panel() {
+        let schema = crate::widgets::schemas::awake();
+        assert!(!pop_empty(&schema.read(&json!({}))));
+        assert!(!pop_empty(&schema.read(&json!({ "hover": { "status": false, "durations": false, "until": false, "screen": false } }))));
+        assert!(pop_empty(&schema.read(&json!({ "hover": { "status": false, "durations": false, "until": false, "screen": false, "link": false } }))));
+    }
 }

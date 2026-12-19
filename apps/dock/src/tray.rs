@@ -20,7 +20,8 @@
 //! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
 //!   Windows does with its own: the microphone while an app uses it or it's muted (`Event::Sound`,
 //!   through app.rs: the mute button Windows 11's taskbar shows during calls; a click mutes or
-//!   unmutes it) and keep awake (awake.rs: a click turns it off). On the bar the first time they show.
+//!   unmutes it) and keep awake (awake.rs: a click turns it off; its tooltip says until when, and
+//!   `frame` follows its changes from anywhere through `awake::gen`). On the bar the first time they show.
 //! - Bluetooth and the notifications bell: Windows 11 draws them inside its own taskbar, so they are
 //!   made here too, from core's watchers (sources::bluetooth / sources::notifications `watch`: no
 //!   polling, their threads wake on Windows' events and hand the state over through `BT_NOW` /
@@ -442,6 +443,8 @@ pub struct Tray {
     kbd: Option<(String, core::Rgba)>,
     /// The bell's look (its options: the number on it, shown with nothing to tell).
     bell_look: BellLook,
+    /// Keep awake's `gen` the cup was drawn for (`frame`: a change from anywhere redraws it).
+    awake_gen: u32,
 }
 
 impl Tray {
@@ -518,6 +521,7 @@ impl Tray {
             bell: None,
             kbd: None,
             bell_look: BellLook::default(),
+            awake_gen: crate::awake::gen(),
         };
         // Network and battery are made here (nothing registers them): look again every so often.
         let f = t.flags.clone();
@@ -894,7 +898,7 @@ impl Tray {
             out.push(status(MIC, icon, &mic_tip(self.mic_muted, &self.mic_apps, self.es)));
         }
         if crate::awake::on() {
-            out.push(status(AWAKE, &*AWAKE_ICON, if self.es { "No suspender: activado · clic para desactivarlo" } else { crate::lang::en("Keep awake: on · click to turn it off") }));
+            out.push(status(AWAKE, &*AWAKE_ICON, &crate::awake::tip(self.es))); // until when, if it ends by itself
         }
         out
     }
@@ -922,7 +926,9 @@ impl Tray {
     }
 
     /// Keep awake was turned on or off (app.rs, after the bar's menu): its icon comes or goes.
+    /// (`frame` also sees any change through `awake::gen`.)
     pub fn awake_changed(&mut self) {
+        self.awake_gen = crate::awake::gen();
         self.on_changed();
     }
 
@@ -982,7 +988,12 @@ impl Tray {
         }
         // `|`, not `||`: every flag is taken.
         let new = NET_NEW.swap(false, Ordering::Acquire) | BT_NEW.swap(false, Ordering::Acquire) | NOTE_NEW.swap(false, Ordering::Acquire);
-        if self.flags.virt.take() || new {
+        // Keep awake: a timed one whose time came ends, and a change from anywhere (the bar's menu,
+        // the widget, its timer) brings the cup, takes it away or changes its tooltip.
+        crate::awake::check();
+        let g = crate::awake::gen();
+        let awake = g != std::mem::replace(&mut self.awake_gen, g);
+        if self.flags.virt.take() || new || awake {
             self.on_changed();
         }
         if self.flags.close.take() {
