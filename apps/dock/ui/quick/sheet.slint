@@ -14,6 +14,10 @@ import { SystemData, SystemWidget, SystemPanel } from "system.slint";
 import { MediaData, MediaWidget, MediaPanel } from "media.slint";
 import { AiData, AiWidget, AiPanel } from "ai.slint";
 import { AgendaData, AgendaWidget, AgendaPanel } from "agenda.slint";
+import { ClipboardData, ClipboardWidget, ClipboardPanel } from "clipboard.slint";
+import { AwakeData, AwakeWidget, AwakePanel } from "awake.slint";
+import { PrivacyData, PrivacyWidget, PrivacyPanel } from "privacy.slint";
+import { CommandData, CommandWidget, CommandPanel } from "command.slint";
 
 // The widget being edited, as its pages show it.
 export global QuickSheet {
@@ -54,6 +58,14 @@ export global QuickSheet {
     in property <AiData> ai;
     // "Meetings"' pages.
     in property <AgendaData> agenda;
+    // "Clipboard"'s pages.
+    in property <ClipboardData> clipboard;
+    // "Keep awake"'s pages.
+    in property <AwakeData> awake;
+    // "Privacy"'s pages.
+    in property <PrivacyData> privacy;
+    // "Command"'s pages.
+    in property <CommandData> command;
 }
 
 // The tab `tab` (0 Widget, 1 Panel) of the widget in QuickSheet. Both tabs stay built (what's
@@ -130,6 +142,18 @@ export component QuickPages inherits VerticalLayout {
             if QuickSheet.kind == "agenda": AgendaWidget {
                 d: QuickSheet.agenda;
             }
+            if QuickSheet.kind == "clipboard": ClipboardWidget {
+                d: QuickSheet.clipboard;
+            }
+            if QuickSheet.kind == "awake": AwakeWidget {
+                d: QuickSheet.awake;
+            }
+            if QuickSheet.kind == "privacy": PrivacyWidget {
+                d: QuickSheet.privacy;
+            }
+            if QuickSheet.kind == "command": CommandWidget {
+                d: QuickSheet.command;
+            }
         }
     }
 
@@ -191,6 +215,18 @@ export component QuickPages inherits VerticalLayout {
             }
             if QuickSheet.pop != 2 && QuickSheet.kind == "agenda": AgendaPanel {
                 d: QuickSheet.agenda;
+            }
+            if QuickSheet.pop != 2 && QuickSheet.kind == "clipboard": ClipboardPanel {
+                d: QuickSheet.clipboard;
+            }
+            if QuickSheet.pop != 2 && QuickSheet.kind == "awake": AwakePanel {
+                d: QuickSheet.awake;
+            }
+            if QuickSheet.pop != 2 && QuickSheet.kind == "privacy": PrivacyPanel {
+                d: QuickSheet.privacy;
+            }
+            if QuickSheet.pop != 2 && QuickSheet.kind == "command": CommandPanel {
+                d: QuickSheet.command;
             }
             if QuickSheet.pop != 2 && !QuickSheet.pop-opts: HorizontalLayout {
                 padding-top: 14px;

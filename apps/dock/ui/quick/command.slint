@@ -1,0 +1,24 @@
+// Command's pages of the quick widget editor (popups/quick/command.rs fills `CommandData`): its Widget and
+// Panel tabs (sheet.slint).
+import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
+import { Quick } from "shared.slint";
+
+export struct CommandData {
+    text: string,
+}
+
+// The Widget tab: only the bar card.
+export component CommandWidget inherits VerticalLayout {
+    in property <CommandData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Command", "Comando");
+    }
+}
+
+// The Panel tab: only the hover panel.
+export component CommandPanel inherits VerticalLayout {
+    in property <CommandData> d;
+    spacing: 4px;
+}

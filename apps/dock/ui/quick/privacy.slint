@@ -1,0 +1,24 @@
+// Privacy's pages of the quick widget editor (popups/quick/privacy.rs fills `PrivacyData`): its Widget and
+// Panel tabs (sheet.slint).
+import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
+import { Quick } from "shared.slint";
+
+export struct PrivacyData {
+    text: string,
+}
+
+// The Widget tab: only the bar card.
+export component PrivacyWidget inherits VerticalLayout {
+    in property <PrivacyData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Privacy", "Privacidad");
+    }
+}
+
+// The Panel tab: only the hover panel.
+export component PrivacyPanel inherits VerticalLayout {
+    in property <PrivacyData> d;
+    spacing: 4px;
+}

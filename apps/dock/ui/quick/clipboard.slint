@@ -1,0 +1,24 @@
+// Clipboard's pages of the quick widget editor (popups/quick/clipboard.rs fills `ClipboardData`): its Widget and
+// Panel tabs (sheet.slint).
+import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
+import { Quick } from "shared.slint";
+
+export struct ClipboardData {
+    text: string,
+}
+
+// The Widget tab: only the bar card.
+export component ClipboardWidget inherits VerticalLayout {
+    in property <ClipboardData> d;
+    spacing: 4px;
+
+    KitGroup {
+        title: Kit.t("Clipboard", "Portapapeles");
+    }
+}
+
+// The Panel tab: only the hover panel.
+export component ClipboardPanel inherits VerticalLayout {
+    in property <ClipboardData> d;
+    spacing: 4px;
+}

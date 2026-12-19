@@ -21,6 +21,10 @@ import { KeyboardPop } from "keyboard.slint";
 // Any card down a vertical bar (widgets/stack.rs).
 import { StackView } from "stack.slint";
 import { DesktopView, DesktopPop } from "desktop.slint";
+import { ClipboardView, ClipboardPop } from "clipboard.slint";
+import { AwakeView, AwakePop } from "awake.slint";
+import { PrivacyView, PrivacyPop } from "privacy.slint";
+import { CommandView, CommandPop } from "command.slint";
 // new-widget: imports end
 
 // One card's content, drawn inside the dock (x / width: its content box; height: the bar).
@@ -48,6 +52,10 @@ export component WidgetView inherits Rectangle {
     if d.kind == "peripherals": PeripheralsView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "keyboard": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "desktop": DesktopView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "clipboard": ClipboardView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "awake": AwakeView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "privacy": PrivacyView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "command": CommandView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     // new-widget: views end
     if d.kind == "stack": StackView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
 }
@@ -84,7 +92,11 @@ export component WidgetPanel inherits Rectangle {
     if d.kind == "notifications": NotificationsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
     if d.kind == "peripherals": PeripheralsPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
     if d.kind == "keyboard": KeyboardPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
-    if d.kind == "desktop": DesktopPop { x: 13px; y: 11px; width: root.width - 26px; height: root.height - 22px; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "desktop": DesktopPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "clipboard": ClipboardPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "awake": AwakePop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "privacy": PrivacyPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
+    if d.kind == "command": CommandPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
     // new-widget: pops end
 }
 

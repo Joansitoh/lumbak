@@ -214,6 +214,10 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Meetings", "Reuniones", "Your next meeting with a countdown, today's agenda and one-click Join (Outlook, Microsoft 365, Google...)", "Tu próxima reunión con cuenta atrás, la agenda del día y Unirse con un clic (Outlook, Microsoft 365, Google...)"),
             Row("Peripheral battery", "Batería de periféricos", "The battery of your mouse, keyboard, headset or controller: Bluetooth, USB or its wireless receiver", "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico"),
             Row("Show desktop", "Mostrar escritorio", "Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
+            Row("Keep awake", "No suspender", "Keeps the PC from sleeping for a while, until a time or while an app is open", "Evita que el PC se suspenda un rato, hasta una hora o mientras una app esté abierta"),
+            Row("Privacy", "Privacidad", "Shows when an app uses your microphone or camera, and mutes the microphone in one click", "Avisa cuando una app usa el micrófono o la cámara, y silencia el micrófono con un clic"),
+            Row("Clipboard", "Portapapeles", "What you've copied, to search it, pin it and paste it again, also as plain text", "Lo que has copiado, para buscarlo, fijarlo y volver a pegarlo, también como texto sin formato"),
+            Row("Command", "Comando", "The output of a command or script of yours, refreshed every few seconds", "La salida de un comando o script tuyo, actualizada cada pocos segundos"),
         ],
     ),
     (

@@ -165,11 +165,15 @@ pub(super) fn defaults(kind: &str) -> Value {
     let schema = match kind {
         "agenda" => schemas::agenda(),
         "ai" => schemas::ai(),
+        "awake" => schemas::awake(),
+        "clipboard" => schemas::clipboard(),
         "clock" => schemas::clock(),
+        "command" => schemas::command(),
         "desktop" => schemas::desktop(),
         "display" => schemas::display(),
         "media" => schemas::media(),
         "peripherals" => schemas::peripherals(),
+        "privacy" => schemas::privacy(),
         "system" => schemas::system(),
         "weather" => schemas::weather(),
         k => match schemas::hosted(k) {

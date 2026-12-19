@@ -11,6 +11,30 @@
   "bubbleOrder": [],
   "widgets": [
     {
+      "id": "command-dev",
+      "type": "command",
+      "place": "bubble",
+      "opts": {}
+    },
+    {
+      "id": "privacy-dev",
+      "type": "privacy",
+      "place": "bubble",
+      "opts": {}
+    },
+    {
+      "id": "awake-dev",
+      "type": "awake",
+      "place": "bubble",
+      "opts": {}
+    },
+    {
+      "id": "clipboard-dev",
+      "type": "clipboard",
+      "place": "bubble",
+      "opts": {}
+    },
+    {
       "id": "ai-dev",
       "type": "ai",
       "place": "bubble",

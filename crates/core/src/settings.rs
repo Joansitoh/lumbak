@@ -115,7 +115,7 @@ pub struct WidgetInstance {
 /// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
 /// "network", "battery", "bluetooth", "notifications" and "keyboard" aren't widgets of their own:
 /// they are the tray's icons taken out onto the bar ([`TRAY_ICONS`]).
-pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard", "desktop"];
+pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard", "desktop", "clipboard", "awake", "privacy", "command"];
 
 /// Windows' tray icons that can be taken out of the tray onto the bar: (`traySystem` name, widget
 /// type). Taken out, the icon is an instance of that type in `widgets` (one at most), which holds
