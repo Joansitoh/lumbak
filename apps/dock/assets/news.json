@@ -1,16 +1,5 @@
 [
   {
-    "id": "2026-12-20.1",
-    "items": [
-      {
-        "icon": "play",
-        "go": "dock",
-        "es": ["Alt+Tab desde un juego", "Al salir de un juego a pantalla completa con Alt+Tab, la barra vuelve al momento, sin tener que pulsar la tecla Windows. Al volver al juego se oculta otra vez."],
-        "en": ["Alt+Tab out of a game", "When you Alt+Tab out of a fullscreen game, the bar comes back right away, no need to press the Windows key. Going back to the game hides it again."]
-      }
-    ]
-  },
-  {
     "id": "2026-12-19.4",
     "items": [
       {

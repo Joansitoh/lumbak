@@ -1238,8 +1238,8 @@ unsafe fn shell_focus(dock: HWND) -> bool {
 
 unsafe fn fullscreen_in_front(dock: HWND) -> bool {
     unsafe {
-        // Topmost window on the dock's monitor, not the foreground one: focus may be on another
-        // monitor. Owned and always-on-top ones count only while they cover the monitor (a
+        // With no app in focus (see below): the topmost window on the dock's monitor. Owned and
+        // always-on-top ones count only while they cover the monitor (a
         // slideshow, a player's fullscreen view); else they float over whatever is under it, a
         // fullscreen game included, and used to keep the bar up over it: a browser's bubble over
         // its F11 view, a game's dialog, picture in picture, a pinned note, an FPS counter. Not:
@@ -1286,19 +1286,22 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
                 return false; // re-checked when the pointer leaves (app.rs, Msg::Leave)
             }
         }
-        // An app with the focus on this monitor is the one in front, as for Windows' taskbar: Alt+Tab
-        // from a game to another app shows the bar, though the game (often always on top and covering
-        // the monitor) stays first in the z-order. A dialog of the game's isn't an app window: the
-        // z-order decides, as with the focus elsewhere (another monitor, the Alt+Tab switcher).
+        // A fullscreen app hides the bar only while it has the focus, as for Windows' taskbar: Alt+Tab
+        // from a game to another app shows the bar, on the game's monitor too when that app is on
+        // another one, though the game (not minimized, maybe always on top) still covers its monitor.
+        // The app with the focus on this monitor is the one in front. A dialog of the game's isn't an
+        // app window, nor is the Alt+Tab switcher: then the z-order on this monitor decides.
         let mut q = Q { mon, area: m, top: HWND::default() };
         let fg = GetForegroundWindow();
         if !fg.is_invalid()
             && is_app_window(fg)
             && !IsIconic(fg).as_bool()
-            && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) == mon
             && !matches!(class(fg).as_str(), "Progman" | "WorkerW")
-            && GetPropW(fg, w!("NonRudeHWND")).0.is_null()
         {
+            // "NonRudeHWND" (Discord sets it) says the app is never fullscreen, not that it has no focus.
+            if MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != mon || !GetPropW(fg, w!("NonRudeHWND")).0.is_null() {
+                return false;
+            }
             q.top = fg;
         } else {
             _ = EnumWindows(Some(each), LPARAM(&mut q as *mut _ as isize));
