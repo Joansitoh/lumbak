@@ -87,7 +87,9 @@ export component StartGlyph inherits Rectangle {
             width: root.width * 0.875;
             height: root.height * 0.875;
             border-radius: root.width * 0.2266;
-            background: @linear-gradient(135deg, #9b5cff 0%, #4f7dff 50%, #1fd1e6 100%);
+            background: @linear-gradient(135deg, #3a404a 0%, #1e2228 50%, #0b0d10 100%);
+            border-width: max(1px, root.width * 6 / 1024);
+            border-color: #ffffff24;
         }
         // An L whose foot is a dock's icons (assets/app-icon.svg).
         Path {
