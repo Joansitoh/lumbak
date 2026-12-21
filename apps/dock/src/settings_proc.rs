@@ -12,6 +12,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification};
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
@@ -52,6 +53,7 @@ impl NotifyIcon {
             let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: lumbak_core::shell::dock::CLASS, ..Default::default() };
             RegisterClassW(&wc);
             let h = CreateWindowExW(WS_EX_TOOLWINDOW, lumbak_core::shell::dock::CLASS, w!("lumbak"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None).ok()?;
+            _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
             _ = Shell_NotifyIconW(NIM_ADD, &data(h));
             Some(NotifyIcon(h))
         }
@@ -61,6 +63,7 @@ impl NotifyIcon {
 impl Drop for NotifyIcon {
     fn drop(&mut self) {
         unsafe {
+            _ = WTSUnRegisterSessionNotification(self.0);
             _ = Shell_NotifyIconW(NIM_DELETE, &data(self.0));
             _ = DestroyWindow(self.0);
         }
@@ -111,7 +114,17 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_RBUTTONUP => menu(h),
             _ => {}
         },
-        m if m == created => unsafe { _ = Shell_NotifyIconW(NIM_ADD, &data(h)) },
+        // One top-level listener for the entire process. Every dock, popup and floating
+        // panel also receives these broadcasts. A DPI change can send TaskbarCreated too.
+        m if m == created => {
+            unsafe { _ = Shell_NotifyIconW(NIM_ADD, &data(h)) };
+            crate::platform::push(h, crate::platform::Msg::TaskbarCreated);
+        }
+        WM_DISPLAYCHANGE => crate::platform::push(h, crate::platform::Msg::Displays),
+        WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => crate::platform::push(h, crate::platform::Msg::Displays),
+        WM_WTSSESSION_CHANGE if matches!(wp.0 as u32, WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT | WTS_REMOTE_DISCONNECT | WTS_SESSION_UNLOCK) => {
+            crate::platform::push(h, crate::platform::Msg::Displays);
+        }
         // "Quit lumbak" in Settings, `taskkill`: quit cleanly instead of losing just this window.
         WM_CLOSE => unsafe { PostQuitMessage(0) },
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },
@@ -146,6 +159,20 @@ fn menu(h: HWND) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn reconnect_and_display_broadcasts_queue_layout_checks() {
+        let h = HWND::default();
+        for code in [WTS_REMOTE_CONNECT, WTS_REMOTE_DISCONNECT, WTS_CONSOLE_CONNECT, WTS_SESSION_UNLOCK] {
+            unsafe { proc(h, WM_WTSSESSION_CHANGE, WPARAM(code as usize), LPARAM(0)) };
+        }
+        unsafe { proc(h, WM_DISPLAYCHANGE, WPARAM(32), LPARAM(0)) };
+        let events = crate::platform::take_msgs();
+        assert_eq!(events.len(), 5);
+        assert!(events.iter().all(|(_, msg)| matches!(msg, crate::platform::Msg::Displays)));
+    }
+
     #[test]
     fn logo_loads() {
         assert_ne!(super::logo(), 0);

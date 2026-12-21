@@ -2,10 +2,11 @@
 //! We only flip auto-hide and window visibility; Windows files and the registry are untouched.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf, sync::Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
     ABS_ALWAYSONTOP, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage,
@@ -91,10 +92,26 @@ fn tuck(h: HWND) {
         }
         let m = mi.rcMonitor;
         // ponytail: top and bottom only, the edges Windows 11 puts its taskbar at.
-        let y = if rc.top + rc.bottom > m.top + m.bottom { m.bottom - 2 } else { m.top + 2 - (rc.bottom - rc.top) };
+        let (mut y, outside) = parking_area(rc, m);
+        // A monitor above or below this one can occupy the "off-screen" strip. Moving
+        // Explorer there would make MonitorFromWindow pick that other monitor next time.
+        if !MonitorFromRect(&outside, MONITOR_DEFAULTTONULL).is_invalid() {
+            y = rc.top;
+        }
         if rc.top != y || IsWindowVisible(h).as_bool() {
             _ = SetWindowPos(h, None, rc.left, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
         }
+    }
+}
+
+fn parking_area(rc: RECT, m: RECT) -> (i32, RECT) {
+    let height = rc.bottom - rc.top;
+    if rc.top + rc.bottom > m.top + m.bottom {
+        let y = m.bottom - 2;
+        (y, RECT { top: m.bottom, bottom: y + height, ..rc })
+    } else {
+        let y = m.top + 2 - height;
+        (y, RECT { top: y, bottom: m.top, ..rc })
     }
 }
 
@@ -128,9 +145,18 @@ pub fn hide() {
     });
 }
 
-/// Explorer (re)started ("TaskbarCreated"): hide its new taskbars. Its appbar list is gone too:
-/// the caller registers its docks again (`unreserve` + `reserve`).
-pub fn explorer_restarted() {
+/// A recreated tray may have lost the appbars. Forget registrations locally: removing them
+/// from the new Explorer would release working strips during a DPI change.
+pub fn sync_explorer(recreated: bool) {
+    if recreated {
+        BARS.lock().unwrap().clear();
+        crate::shell::taskband::claim();
+        crate::shell::tray::bypass(|| {
+            if appbar(ABM_GETSTATE, 0) & ABS_AUTOHIDE == 0 {
+                appbar(ABM_SETSTATE, ABS_AUTOHIDE);
+            }
+        });
+    }
     crate::shell::tray::raise(); // its new Shell_TrayWnd may sit above ours
     if HIDDEN.try_lock().is_ok_and(|h| *h) {
         show_all(SW_HIDE);
@@ -174,6 +200,19 @@ struct Work {
 }
 static WORK: Mutex<BTreeMap<isize, Work>> = Mutex::new(BTreeMap::new());
 
+// During a mode switch the old windows can temporarily all be on the primary display.
+// Neither the watcher nor a half-finished batch of appbars should resize anything then.
+static CHANGING: AtomicBool = AtomicBool::new(false);
+
+pub fn begin_display_change() {
+    CHANGING.store(true, Ordering::Release);
+}
+
+pub fn end_display_change() {
+    CHANGING.store(false, Ordering::Release);
+    keep_work_areas();
+}
+
 /// Explorer doesn't always shrink a monitor's work area for an appbar: on some PCs a secondary
 /// monitor's stays the whole monitor, and windows maximize under the bar (Chromium even grows
 /// back to it when moved). There lumbak sets the work area itself, and again when something (a
@@ -181,6 +220,9 @@ static WORK: Mutex<BTreeMap<isize, Work>> = Mutex::new(BTreeMap::new());
 /// minute, no fight. Cheap: one GetMonitorInfo per dock. Called after every reserve and on the
 /// window watcher's wakes (apps.rs).
 pub fn keep_work_areas() {
+    if CHANGING.load(Ordering::Acquire) {
+        return;
+    }
     let mut set = Vec::new();
     if let Ok(mut work) = WORK.lock() {
         for w in work.values_mut() {
@@ -219,7 +261,7 @@ fn give_back_work_area(dock: isize) {
     }
     unsafe {
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if !GetMonitorInfoW(MonitorFromRect(&w.monitor, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+        if !GetMonitorInfoW(MonitorFromRect(&w.monitor, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() || mi.rcMonitor != w.monitor {
             return;
         }
         let mut rc = mi.rcWork;
@@ -301,7 +343,9 @@ pub fn reserve(dock: HWND, monitor: RECT, at: Position, thickness: i32) {
         Position::Right => monitor.right - thickness,
     };
     if let Ok(mut work) = WORK.lock() {
-        let (forced, tries) = work.get(&(dock.0 as isize)).map_or((None, 0), |w| (w.forced, w.tries));
+        let (forced, tries) = work.get(&(dock.0 as isize))
+            .filter(|w| w.monitor == monitor && w.at == at && w.edge == edge)
+            .map_or((None, 0), |w| (w.forced, w.tries));
         work.insert(dock.0 as isize, Work { monitor, at, edge, forced, tries });
     }
     keep_work_areas();
@@ -309,10 +353,13 @@ pub fn reserve(dock: HWND, monitor: RECT, at: Position, thickness: i32) {
 
 /// The strip a dock reserved: (its edge, thickness px), or None when it reserves none.
 pub fn strip(dock: HWND) -> Option<(Position, i32)> {
+    if CHANGING.load(Ordering::Acquire) {
+        return None;
+    }
     BARS.lock().ok()?.get(&(dock.0 as isize)).copied()
 }
 
-/// Drop one dock's appbar (its window is going away, or Explorer restarted and it re-registers).
+/// Drop one dock's appbar when its window is going away.
 pub fn unreserve(dock: HWND) {
     if BARS.lock().unwrap().remove(&(dock.0 as isize)).is_some() {
         let mut data = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: dock, ..Default::default() };
@@ -338,4 +385,39 @@ pub fn restore() {
     show_all(SW_SHOW);
     _ = fs::remove_file(state_file());
     *hidden = false;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parking_checks_the_space_beyond_the_edge_in_virtual_coordinates() {
+        let m = RECT { left: -2560, top: -1440, right: 0, bottom: 0 };
+        let bottom = RECT { top: -72, ..m };
+        assert_eq!(parking_area(bottom, m), (-2, RECT { top: 0, bottom: 70, ..m }));
+        let top = RECT { bottom: -1368, ..m };
+        assert_eq!(parking_area(top, m), (-1510, RECT { top: -1510, bottom: -1440, ..m }));
+    }
+
+    #[test]
+    fn work_area_respects_each_display_and_other_appbars() {
+        let m = RECT { left: -3840, top: -1080, right: 0, bottom: 1080 };
+        for at in [Position::Left, Position::Right, Position::Top, Position::Bottom] {
+            let strip = strip_of(m, at, 99); // 66 logical px at 150%
+            let edge = match at {
+                Position::Left => strip.right,
+                Position::Right => strip.left,
+                Position::Top => strip.bottom,
+                Position::Bottom => strip.top,
+            };
+            let mut work = m;
+            assert!(shrink(&mut work, at, edge));
+            assert!(!shrink(&mut work, at, edge));
+            let room = |r: RECT| (r.right - r.left) * (r.bottom - r.top);
+            assert_eq!(room(work) + room(strip), room(m));
+            let mut smaller = RECT { left: -3650, top: -900, right: -200, bottom: 900 };
+            assert!(!shrink(&mut smaller, at, edge));
+        }
+    }
 }

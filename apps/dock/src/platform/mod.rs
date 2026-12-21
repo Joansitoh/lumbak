@@ -243,9 +243,10 @@ pub enum Msg {
     Up(Button, i32, i32),
     /// Wheel delta (120 per notch), at x, y.
     Wheel(i32, i32, i32),
-    /// Monitors or their scale changed (WM_DISPLAYCHANGE / WM_DPICHANGED).
+    /// Display topology, session or mode changed.
     Displays,
-    /// Explorer (re)started: its taskbar and appbar list are new.
+    /// Only this window's DPI changed (also fires when a popup crosses monitors).
+    Dpi(u32),
     TaskbarCreated,
     /// `taskbar::APPBAR_MSG`: its ABN_* code.
     Appbar(u32),
@@ -293,9 +294,6 @@ pub(crate) fn push(h: HWND, m: Msg) {
 }
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
-
-/// Shell broadcast sent when Explorer (re)creates the taskbar.
-static TASKBAR_CREATED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
 /// Set when the app owns the taskbar (not --dev-overlay): logoff/shutdown gives it back.
 pub static SHELL: AtomicBool = AtomicBool::new(false);
@@ -385,7 +383,7 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 (wp.x, wp.y) = (p.x, p.y);
             }
         }
-        WM_DISPLAYCHANGE | WM_DPICHANGED => push(h, Msg::Displays),
+        WM_DPICHANGED => push(h, Msg::Dpi(wp.0 as u32 & 0xffff)),
         WM_TIMECHANGE => push(h, Msg::TimeChanged),
         WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => push(h, Msg::TimeChanged),
         // PBT_APMPOWERSTATUSCHANGE (every dock gets it: a few in a row, each cheap).
@@ -405,7 +403,6 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
         }
         m if m == lumbak_core::shell::taskbar::APPBAR_MSG => push(h, Msg::Appbar(wp.0 as u32)),
-        m if Some(&m) == TASKBAR_CREATED.get() => push(h, Msg::TaskbarCreated),
         _ => {}
     }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
@@ -440,7 +437,6 @@ pub fn init() {
         let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("lumbak-msg"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(inst.into()), None).unwrap();
         MSG_HWND.store(h.0 as isize, Ordering::Release);
         lumbak_core::shell::sysicons::watch_power(h);
-        _ = TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     }
     slint::platform::set_platform(Box::new(Plat)).unwrap();
     lumbak_core::bus::set_sink(BusSink);
@@ -604,6 +600,7 @@ impl Layered {
         if scale != self.scale {
             self.scale = scale;
             self.win.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
+            self.full = true;
         }
         if size != self.size || self.dib.is_none() {
             let bmi = BITMAPINFO {

@@ -258,8 +258,8 @@ pub struct Dock {
     moving: bool,
     shell: bool,
     lift: f32,
-    /// What the appbar was last reserved with: (edge, thickness px).
-    reserved: Option<(Position, i32)>,
+    /// What the appbar was last reserved with: monitor bounds, edge, thickness px.
+    reserved: Option<(RECT, Position, i32)>,
     /// Shell mode: the strip it reserves, window y from..to (logical px). It all counts as the
     /// dock, empty or not: clicks there must not fall through to the desktop.
     strip: (f32, f32),
@@ -618,9 +618,9 @@ impl Dock {
             self.strip = if self.top { (0.0, th) } else { (self.win_h - th, self.win_h) };
             self.ui.set_strip_y(self.strip.0);
             self.ui.set_strip_h(th);
-            let want = (self.pos, (th * k).round() as i32);
+            let want = (self.mon.rect, self.pos, (th * k).round() as i32);
             if self.reserved != Some(want) {
-                taskbar::reserve(self.hwnd(), self.mon.rect, want.0, want.1);
+                taskbar::reserve(self.hwnd(), want.0, want.1, want.2);
                 self.reserved = Some(want);
             }
         }
@@ -669,19 +669,18 @@ impl Dock {
         }
     }
 
-    /// The displays changed back: its strip asked for again (the same one: no ABM_REMOVE, so the
-    /// maximized windows aren't resized twice) and the work area put back.
-    pub fn reserve_same(&mut self) {
-        if let Some((at, px)) = self.reserved {
-            taskbar::reserve(self.hwnd(), self.mon.rect, at, px);
+    /// Keep the HWND, its fullscreen state and its strip through display changes. Only
+    /// a new Explorer needs a fresh registration when the geometry is unchanged.
+    pub fn update_monitor(&mut self, mon: Monitor, s: &Settings, recreated: bool) {
+        let resize = self.mon.rect != mon.rect || self.mon.scale != mon.scale;
+        self.mon = mon;
+        if recreated {
+            self.reserved = None;
         }
-    }
-
-    /// Explorer restarted: its appbar list is gone, register again.
-    pub fn reserve_again(&mut self) {
-        if let Some((at, px)) = self.reserved {
-            taskbar::unreserve(self.hwnd());
-            taskbar::reserve(self.hwnd(), self.mon.rect, at, px);
+        if resize {
+            self.configure(s);
+        } else if recreated {
+            self.fit_cross();
         }
     }
 

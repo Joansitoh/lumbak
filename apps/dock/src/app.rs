@@ -63,18 +63,30 @@ pub struct App {
     osd: osd::Osd,
     last: Instant,
     animating: bool,
-    /// Monitors changed: rebuild the docks after this round of messages.
-    rebuild: bool,
-    /// When the last WM_DISPLAYCHANGE / WM_DPICHANGED came: once they've stopped for `SETTLE` the
-    /// docks are rebuilt if the monitors really changed. A game leaving fullscreen restores the
-    /// mode, the rate, HDR in steps, each with its own message (and the monitors as they are midway).
-    displays: Option<Instant>,
+    displays: Option<DisplayChange>,
+    /// Explorer's own window. TaskbarCreated alone is also sent on DPI changes.
+    explorer: Option<HWND>,
     /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
     arranging: bool,
     /// The quick editor ([`App::editor`]) is open: (widget id, the dock its panel is held open on).
     quick: Option<(String, String)>,
     /// The quick widget editor (popups/quick).
     editor: quick::QuickEditor,
+}
+
+/// Windows can report a mode switch in steps. Wait for a quiet moment, with a deadline
+/// so a continuous stream of notifications can't leave the docks at the old resolution.
+struct DisplayChange {
+    first: Instant,
+    last: Instant,
+    retries: u8,
+}
+
+impl DisplayChange {
+    fn wait(&self, now: Instant) -> Duration {
+        let quiet = self.last + Duration::from_millis(250 << self.retries);
+        quiet.min(self.first + Duration::from_secs(1)).saturating_duration_since(now)
+    }
 }
 
 impl App {
@@ -86,8 +98,11 @@ impl App {
         wallpaper::watch();
         let mut widgets = widgets::Registry::default();
         widgets.sync(&s);
+        let mons = dock::monitors();
+        let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
         let mut app = App {
-            tray: tray::Tray::new(args.shell),
+            explorer: if args.shell { taskbar::explorer_tray() } else { None },
+            tray: tray::Tray::new(args.shell, scale),
             args,
             start: Instant::now(),
             apps: Apps::new(icon_px(&s, 1.0)),
@@ -104,7 +119,6 @@ impl App {
             osd: Default::default(),
             last: Instant::now(),
             animating: false,
-            rebuild: false,
             displays: None,
             arranging: false,
             quick: None,
@@ -125,7 +139,7 @@ impl App {
             app.banners.set(&app.settings);
             banners::set_sound(&app.settings);
         }
-        app.rebuild_docks();
+        app.sync_docks(mons);
         crate::keyhook::set(app.settings.start_menu != "windows");
         if app.settings.start_menu != "windows" {
             lumbak_core::shell::startdata::watch_windows_pins(); // "Pin to Start" on a desktop icon
@@ -137,74 +151,98 @@ impl App {
         app
     }
 
-    /// The monitors that get a dock: all, or the main one only with `monitors: "primary"` (all if
-    /// Windows reports no primary).
-    fn wanted_monitors(&self) -> Vec<dock::Monitor> {
-        let mut mons = dock::monitors();
-        if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
-            mons.retain(|m| m.key == "main");
+    fn display_changed(&mut self) {
+        let now = Instant::now();
+        self.displays.get_or_insert(DisplayChange { first: now, last: now, retries: 0 }).last = now;
+        if self.args.shell {
+            taskbar::begin_display_change();
         }
-        mons
     }
 
-    /// The display changes have settled (as RetroBar / ManagedShell do): new docks only if their
-    /// monitors changed; the very same ones (a game leaving fullscreen puts them back) are put in
-    /// place again instead, no window recreated: a mode change drops the appbars' strips from the
-    /// work areas and Explorer may show its taskbar again. When to look again otherwise.
     fn settle_displays(&mut self) -> Option<Duration> {
-        const SETTLE: Duration = Duration::from_millis(500);
-        let left = SETTLE.checked_sub(self.displays?.elapsed()).filter(|d| !d.is_zero());
-        if left.is_some() {
-            return left;
+        let wait = self.displays.as_ref()?.wait(Instant::now());
+        if !wait.is_zero() {
+            return Some(wait);
         }
-        self.displays = None;
-        // The same monitors (keys and scale): each dock keeps its window, only resized to its
-        // monitor's new mode. Monitors that came, went or were rescaled: new docks.
-        let mons = self.wanted_monitors();
-        let same = mons.len() == self.docks.len() && mons.iter().zip(&self.docks).all(|(m, d)| m.key == d.mon.key && m.scale == d.mon.scale);
-        if !same {
-            self.rebuild = true;
+        let retries = self.displays.take()?.retries;
+        self.sync_docks(dock::monitors());
+        if let Some(change) = &mut self.displays {
+            // A disconnected session can stay headless. After a few attempts the next
+            // display or reconnect notification will wake us even with no dock windows.
+            if retries < 2 {
+                change.retries = retries + 1;
+                return Some(change.wait(Instant::now()));
+            }
+            self.displays = None;
+            if self.args.shell {
+                taskbar::end_display_change();
+            }
             return None;
         }
-        for (d, m) in self.docks.iter_mut().zip(mons) {
-            d.mon = m;
-            d.configure(&self.settings); // its window where it belongs, laid out again
-            d.reserve_same();
-            d.set_tiles(&self.apps);
-        }
-        if self.args.shell {
-            taskbar::explorer_restarted(); // hidden again, our tray in front
-        }
-        // A game going fullscreen in its own mode: its window was checked against the monitor's
-        // old size and didn't cover it, and nothing else would look again.
-        apps::wake();
+        // Once per batch, after every work area is in place (also used by floating panels).
+        self.widgets.on_event(&Event::Displays);
+        self.sync_widgets();
         None
     }
 
-    /// One dock per monitor (the primary's only with `monitors: "primary"`), from scratch (startup, monitors plugged / unplugged / rescaled).
-    fn rebuild_docks(&mut self) {
-        self.arrange(false); // the docks it was on are going
-        self.docks.clear(); // drops their appbars and fullscreen watches
-        self.tray.close(); // its panel hangs off a dock
-        self.widgets.close(); // so does a widget's popover
-        self.close_popups();
-        self.tray.set_scale(dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max)); // what the tray draws for
-        let mons = self.wanted_monitors();
-        let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
-        self.apps.set_docks(&mons);
-        self.apps.set_icon_px(icon_px(&self.settings, scale));
-        for m in mons {
-            let mut d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
-            // No poll: as appbars the docks get ABN_FULLSCREENAPP (see on_msg).
-            // ponytail: with --dev-overlay (no appbar) a browser's F11 isn't seen until the next window event.
-            apps::watch_fullscreen(d.hwnd().0 as isize);
-            self.widgets.apply(&d.ui); // the shared content model, then where each card goes
-            d.set_widgets(self.widgets.layout());
-            self.tray.apply(&d.ui);
-            d.set_tray_width(self.tray.width());
-            self.docks.push(d);
+    /// Reconcile one snapshot, keeping existing windows even on a DPI change. The primary
+    /// keeps its role, secondary windows can move when another display changes resolution.
+    fn sync_docks(&mut self, mut mons: Vec<dock::Monitor>) {
+        if mons.is_empty() {
+            // A remote adapter can briefly leave no usable monitors. Keep the last good layout.
+            self.display_changed();
+            return;
         }
-        apps::wake(); // a fullscreen app may already be up
+        let mut recreated = false;
+        if self.args.shell {
+            taskbar::begin_display_change();
+            if let Some(tray) = taskbar::explorer_tray() {
+                recreated = self.explorer.replace(tray) != Some(tray);
+                taskbar::sync_explorer(recreated);
+            }
+        }
+        self.tray.set_scale(mons.iter().map(|m| m.scale).fold(1.0, f32::max));
+        if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
+            mons.retain(|m| m.key == "main");
+        }
+        let views_changed = mons.len() != self.docks.len() || mons.iter().zip(&self.docks).any(|(m, d)| m.key != d.mon.key);
+        let resized = mons.iter().zip(&self.docks).any(|(m, d)| m.rect != d.mon.rect || m.scale != d.mon.scale);
+        if views_changed || resized {
+            self.arrange(false);
+            self.tray.close();
+            self.widgets.close();
+            self.close_popups();
+            let scale = mons.iter().map(|m| m.scale).fold(1.0, f32::max);
+            self.apps.set_icon_px(icon_px(&self.settings, scale));
+            if views_changed {
+                self.apps.set_docks(&mons);
+            }
+        }
+        let mut old = std::mem::take(&mut self.docks);
+        for m in mons {
+            if let Some(i) = old.iter().position(|d| m.matches(&d.mon)) {
+                let mut d = old.remove(i);
+                d.update_monitor(m, &self.settings, recreated);
+                if views_changed || resized {
+                    d.set_tiles(&self.apps);
+                }
+                self.docks.push(d);
+            } else {
+                let mut d = Dock::new(m, &self.settings, &self.apps, self.args.shell, self.args.lift);
+                apps::watch_fullscreen(d.hwnd().0 as isize);
+                self.widgets.apply(&d.ui);
+                d.set_widgets(self.widgets.layout());
+                self.tray.apply(&d.ui);
+                d.set_tray_width(self.tray.width());
+                self.docks.push(d);
+            }
+        }
+        drop(old); // only unplugged monitors relinquish their appbars and fullscreen watches
+        if self.args.shell {
+            taskbar::end_display_change();
+        }
+        self.widgets.set_seen(self.docks.iter().any(|d| !d.hidden));
+        apps::wake(); // check fullscreen against the new bounds
     }
 
     pub fn on_event(&mut self, e: Event) {
@@ -247,7 +285,9 @@ impl App {
                 // Previews are built from the old settings. The menu stays: its quick toggles
                 // (menu.rs `Cmd::Set`) are what changed them, and it already shows the new state.
                 self.preview.hide();
-                self.rebuild |= self.settings.monitors != s.monitors; // docks come and go: from scratch
+                if self.settings.monitors != s.monitors {
+                    self.display_changed();
+                }
                 self.settings = s;
                 crate::ui::set_panel_look(&self.settings);
                 if self.settings.start_menu == "windows" {
@@ -342,28 +382,24 @@ impl App {
             apps::wake();
         }
         match m {
-            Msg::Displays => {
-                self.displays = Some(Instant::now());
-                self.widgets.on_event(&Event::Displays); // the display widget re-reads its monitors
+            Msg::Displays => self.display_changed(),
+            Msg::TaskbarCreated => {
+                // Our own tray asks apps to resend their icons with the very same message.
+                // Check the actual window even during startup, when our broadcasts overlap.
+                if self.args.shell && taskbar::explorer_tray() != self.explorer {
+                    self.display_changed();
+                }
+            }
+            Msg::Dpi(dpi) => {
+                if self.docks.iter().any(|d| d.hwnd() == h && (d.mon.scale * 96.0).round() as u32 != dpi) {
+                    self.display_changed();
+                }
             }
             Msg::Power => {
                 self.tray.power_changed(); // the battery icon: plugged in, the bolt, its level
                 self.sync_tray();
                 self.widgets.on_event(&Event::Power);
                 self.sync_widgets();
-            }
-            // Our own broadcast (tray.rs, so apps re-add their icons) reaches the docks too: Explorer
-            // didn't restart and still has our appbars. Re-registering them would free each strip
-            // for a moment: maximized windows grew under the bar and Explorer showed its taskbar.
-            Msg::TaskbarCreated if lumbak_core::shell::tray::broadcast_within(Duration::from_secs(3)) => {}
-            Msg::TaskbarCreated => {
-                if self.args.shell {
-                    lumbak_core::shell::taskband::claim(); // its new tray names its own taskband
-                    taskbar::explorer_restarted();
-                    for d in &mut self.docks {
-                        d.reserve_again();
-                    }
-                }
             }
             // A fullscreen app opened / closed on this appbar's monitor (also browser F11, which
             // window events miss): re-check now.
@@ -982,11 +1018,87 @@ pub fn run(mut app: App) {
             app.refresh_tiles(); // icons the worker finished
         }
         let settle = app.settle_displays();
-        if std::mem::take(&mut app.rebuild) {
-            app.rebuild_docks();
-        }
         let wait = app.frame();
         let wait = settle.map_or(wait, |s| Some(wait.map_or(s, |w| w.min(s))));
         sleeper.sleep(wait);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn display_bursts_settle_even_if_messages_keep_arriving() {
+        let first = Instant::now();
+        let mut change = DisplayChange { first, last: first, retries: 0 };
+        assert_eq!(change.wait(first), Duration::from_millis(250));
+        change.last += Duration::from_millis(180);
+        assert_eq!(change.wait(first + Duration::from_millis(430)), Duration::ZERO);
+        change.last = first + Duration::from_millis(980);
+        assert_eq!(change.wait(change.last), Duration::from_millis(20));
+        assert_eq!(change.wait(first + Duration::from_secs(1)), Duration::ZERO);
+    }
+
+    /// Run alone on an interactive desktop. Real layered windows, simulated monitor snapshots,
+    /// no shell ownership or changes to the machine's display settings.
+    #[test]
+    #[ignore = "opens overlay windows and initializes the process-wide Slint platform"]
+    fn mixed_dpi_overlay() {
+        let dir = std::env::temp_dir().join(format!("lumbak-display-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        settings::set_dir(dir.clone());
+        std::fs::write(settings::path(), r#"{"osdVolume":false,"mediaSpace":false,"startMenu":"windows","widgets":[]}"#).unwrap();
+        unsafe {
+            use windows::Win32::UI::HiDpi::*;
+            _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            windows::Win32::System::Ole::OleInitialize(None).unwrap();
+        }
+        platform::init();
+        let mut app = App::new(Args { shell: false, lift: 0.0, sweep_after: None, sweep_secs: 0.0, quit_after: Some(5.0) });
+        let mut main = dock::Monitor {
+            rect: RECT { left: 0, top: 0, right: 1920, bottom: 1080 },
+            key: "main".into(), device: "a".into(), scale: 1.0, hz: 144,
+        };
+        let mut side = dock::Monitor {
+            rect: RECT { left: -2560, top: -360, right: 0, bottom: 1080 },
+            key: "dock:-2560:-360".into(), device: "b".into(), scale: 1.5, hz: 60,
+        };
+        app.sync_docks(vec![main.clone(), side.clone()]);
+        let ids = |app: &App| app.docks.iter().map(Dock::hwnd).collect::<Vec<_>>();
+        let original = ids(&app);
+        let check = |app: &mut App| {
+            app.frame();
+            for d in &app.docks {
+                let mut r = RECT::default();
+                unsafe { GetWindowRect(d.hwnd(), &mut r).unwrap() };
+                let m = d.mon.rect;
+                assert_eq!((r.left, r.right, r.bottom), (m.left, m.right, m.bottom));
+                assert!(r.top >= m.top && r.top < m.bottom);
+            }
+        };
+        check(&mut app);
+        app.on_msg(HWND::default(), Msg::Dpi(144)); // an unrelated popup
+        app.on_msg(original[1], Msg::Dpi(144)); // already placed at this scale
+        assert!(app.displays.is_none());
+        app.sync_docks(Vec::new());
+        assert_eq!(ids(&app), original);
+        main.rect = RECT { left: 0, top: 0, right: 1280, bottom: 720 };
+        main.scale = 1.25;
+        side.rect = RECT { left: 1280, top: 0, right: 5120, bottom: 2160 };
+        side.scale = 2.0;
+        side.key = "dock:1280:0".into();
+        app.sync_docks(vec![main.clone(), side.clone()]);
+        check(&mut app);
+        assert_eq!(ids(&app), original);
+        app.sync_docks(vec![main.clone()]);
+        assert_eq!(ids(&app), [original[0]]);
+        app.sync_docks(vec![main, side]);
+        assert_eq!(ids(&app)[0], original[0]);
+        check(&mut app);
+        drop(app);
+        // Discovering running apps can also cache shortcuts in this test's links folder.
+        _ = std::fs::remove_dir_all(dir);
     }
 }

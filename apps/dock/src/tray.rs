@@ -453,7 +453,7 @@ pub struct Tray {
 }
 
 impl Tray {
-    pub fn new(shell: bool) -> Self {
+    pub fn new(shell: bool, scale: f32) -> Self {
         if shell {
             core::start();
             // Chromium / Electron apps (Discord, Steam, Edge...) miss the TaskbarCreated that start()
@@ -466,7 +466,6 @@ impl Tray {
             });
         }
         let st = load_state();
-        let scale = crate::bar::dock::monitors().iter().map(|m| m.scale).fold(1.0, f32::max);
         let mut t = Tray {
             live: shell,
             items: Vec::new(),
