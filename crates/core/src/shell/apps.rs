@@ -438,6 +438,65 @@ fn manifest_app(xml: &str, name: &str, rel: &str) -> Option<String> {
     found.iter().find(|(id, _)| id == name).or_else(|| found.iter().find(|(_, ft)| *ft)).or(found.first()).map(|(id, _)| id.clone())
 }
 
+/// Fallback grouping key for a window whose `app_key` returned `None` (e.g. an anti-cheat game,
+/// protected process, or transient access-denied error on `OpenProcess`), so the window is never
+/// dropped from the taskbar.
+pub fn fallback_key(h: HWND) -> String {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    process_name(pid).map_or_else(|| format!("hwnd:{}", h.0 as isize), |n| format!("proc:{n}"))
+}
+
+/// The executable filename (`szExeFile`) of `pid` from Toolhelp32, which works even when
+/// `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` is denied (PPL / anti-cheat processes).
+fn process_name(pid: u32) -> Option<String> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = None;
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            if e.th32ProcessID == pid {
+                let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                let name = String::from_utf16_lossy(&e.szExeFile[..len]);
+                if !name.is_empty() {
+                    found = Some(name);
+                }
+                break;
+            }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        _ = CloseHandle(snap);
+        found
+    }
+}
+
+/// Whether a window with an empty title still represents an open app window for the taskbar.
+/// Skips desktop/taskbar chrome, see-through overlays, and zero-sized helper windows.
+fn show_without_title(h: HWND) -> bool {
+    if matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        return false;
+    }
+    unsafe {
+        if IsIconic(h).as_bool() {
+            return true;
+        }
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+        if ex & WS_EX_APPWINDOW.0 != 0 {
+            return true;
+        }
+        if ex & WS_EX_LAYERED.0 != 0 && ex & (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0 {
+            return false;
+        }
+        let mut r = RECT::default();
+        GetWindowRect(h, &mut r).is_ok() && r.right > r.left && r.bottom > r.top
+    }
+}
+
 /// The windows the taskbar would show, with the app key lookup supplied (a per-HWND cache of
 /// `app_key`).
 pub fn list_windows_with(mut key: impl FnMut(HWND) -> Option<String>) -> Snapshot {
@@ -455,7 +514,9 @@ pub fn list_windows_with(mut key: impl FnMut(HWND) -> Option<String>) -> Snapsho
         .into_iter()
         .filter_map(|h| {
             let title = text(h);
-            (!title.is_empty()).then_some(())?;
+            if title.is_empty() && !show_without_title(h) {
+                return None;
+            }
             Some(Win {
                 hwnd: h.0 as isize,
                 app: key(h)?,
@@ -1222,17 +1283,39 @@ pub fn unwatch_fullscreen(dock: isize) {
     DOCKS.lock().unwrap().retain(|d| d.0 != dock);
 }
 
-/// The shell has the focus on dock `dock`'s monitor: lumbak (its Start, a bar menu), Windows'
-/// Start or search, the taskbar.
+/// Windows' Alt+Tab switcher, Task View (Win+Tab), or Snap Assist overlay.
+fn is_task_switcher(cls: &str) -> bool {
+    matches!(
+        cls,
+        "XamlExplorerHostIslandWindow"
+            | "MultitaskingViewFrame"
+            | "TaskSwitcherWnd"
+            | "TaskSwitcherOverlayWnd"
+    )
+}
+
+/// The shell has the focus: Alt+Tab / Task View anywhere, or on dock `dock`'s monitor: lumbak
+/// (its Start, a bar menu or panel), Windows' Start / search / Quick Settings / notifications, or
+/// Explorer's taskbar.
 unsafe fn shell_focus(dock: HWND) -> bool {
     unsafe {
         let fg = GetForegroundWindow();
-        if fg.is_invalid() || MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST) {
+        if fg.is_invalid() {
+            return false;
+        }
+        let cls = class(fg);
+        if is_task_switcher(&cls) {
+            return true;
+        }
+        if MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST) {
             return false;
         }
         let mut pid = 0;
         GetWindowThreadProcessId(fg, Some(&mut pid));
-        pid == std::process::id() || START_OPEN.load(Ordering::SeqCst) || class(fg) == "Shell_TrayWnd"
+        pid == std::process::id()
+            || START_OPEN.load(Ordering::SeqCst)
+            || matches!(cls.as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+            || flyouts::in_front().is_some()
     }
 }
 
@@ -1286,20 +1369,22 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
                 return false; // re-checked when the pointer leaves (app.rs, Msg::Leave)
             }
         }
-        // A fullscreen app hides the bar only while it has the focus, as for Windows' taskbar: Alt+Tab
-        // from a game to another app shows the bar, on the game's monitor too when that app is on
-        // another one, though the game (not minimized, maybe always on top) still covers its monitor.
-        // The app with the focus on this monitor is the one in front. A dialog of the game's isn't an
-        // app window, nor is the Alt+Tab switcher: then the z-order on this monitor decides.
+        // An app with the focus on this monitor is the one in front, as for Windows' taskbar:
+        // switching from a fullscreen game on this monitor to another app on this monitor shows the
+        // bar, though the game (often always on top and covering the monitor) stays first in the
+        // z-order. When the focus is on another monitor, this monitor's z-order decides so a
+        // fullscreen video or game here keeps hiding its bar while you work on the other screen.
+        // A dialog of the game's isn't an app window: the z-order decides for it too.
         let mut q = Q { mon, area: m, top: HWND::default() };
         let fg = GetForegroundWindow();
         if !fg.is_invalid()
             && is_app_window(fg)
             && !IsIconic(fg).as_bool()
+            && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) == mon
             && !matches!(class(fg).as_str(), "Progman" | "WorkerW")
         {
             // "NonRudeHWND" (Discord sets it) says the app is never fullscreen, not that it has no focus.
-            if MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != mon || !GetPropW(fg, w!("NonRudeHWND")).0.is_null() {
+            if !GetPropW(fg, w!("NonRudeHWND")).0.is_null() {
                 return false;
             }
             q.top = fg;
@@ -1480,5 +1565,15 @@ mod tests {
         assert!(hidden("Node.js website", "https://nodejs.org/"));
         assert!(!hidden("Call of Duty", "steam://rungameid/1938090"));
         assert!(!hidden("Microsoft Edge", "MSEdge"));
+    }
+
+    #[test]
+    fn task_switcher_classes() {
+        assert!(super::is_task_switcher("XamlExplorerHostIslandWindow"));
+        assert!(super::is_task_switcher("MultitaskingViewFrame"));
+        assert!(super::is_task_switcher("TaskSwitcherWnd"));
+        assert!(super::is_task_switcher("TaskSwitcherOverlayWnd"));
+        assert!(!super::is_task_switcher("Chrome_WidgetWin_1"));
+        assert!(!super::is_task_switcher("Shell_TrayWnd"));
     }
 }

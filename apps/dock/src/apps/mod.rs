@@ -153,6 +153,8 @@ pub struct Apps {
     icon_px: i32,
     /// HWND → app key: the AUMID lookup costs ~ms per window, the list is re-read on every title change.
     keys: HashMap<isize, String>,
+    /// HWND → fallback key when `app_key` returned `None` (avoids re-running Toolhelp32 on every title change).
+    fallbacks: HashMap<isize, String>,
     /// Re-reads the list once the first leaving tile is due.
     timer: Timer,
     /// HWND → its taskbar button state (only windows that have one).
@@ -199,6 +201,7 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 fn basename(app: &str) -> &str {
+    let app = app.strip_prefix("proc:").unwrap_or(app);
     let f = app.rsplit(['\\', '/']).next().unwrap_or(app);
     f.strip_suffix(".exe").or_else(|| f.strip_suffix(".EXE")).unwrap_or(f)
 }
@@ -216,6 +219,7 @@ impl Apps {
             next_id: 0,
             icon_px,
             keys: HashMap::new(),
+            fallbacks: HashMap::new(),
             timer: Timer::default(),
             bands: HashMap::new(),
             looks: BTreeMap::new(),
@@ -239,6 +243,23 @@ impl Apps {
     pub fn set_docks(&mut self, mons: &[Monitor]) {
         self.views = mons.iter().map(|m| View { key: m.key.clone(), origin: (m.rect.left, m.rect.top), tiles: Vec::new(), leaving: Vec::new() }).collect();
         self.refresh();
+    }
+
+    /// Keep each view's monitor origin in sync when a monitor's bounds change without its key changing.
+    pub fn update_origins(&mut self, mons: &[Monitor]) {
+        let mut changed = false;
+        for m in mons {
+            if let Some(v) = self.views.iter_mut().find(|v| v.key == m.key) {
+                let origin = (m.rect.left, m.rect.top);
+                if v.origin != origin {
+                    v.origin = origin;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.rebuild();
+        }
     }
 
     /// New icon size (settings / DPI changed): extract again when it grows (old ones stay until then).
@@ -367,16 +388,21 @@ impl Apps {
             }
         }
         let keys = &mut self.keys;
+        let fallbacks = &mut self.fallbacks;
         let snap = apps::list_windows_with(|h| {
             let k = h.0 as isize;
             if let Some(s) = keys.get(&k) {
                 return Some(s.clone());
             }
-            let s = apps::app_key(h)?;
-            keys.insert(k, s.clone());
-            Some(s)
+            if let Some(s) = apps::app_key(h) {
+                fallbacks.remove(&k);
+                keys.insert(k, s.clone());
+                return Some(s);
+            }
+            Some(fallbacks.entry(k).or_insert_with(|| apps::fallback_key(h)).clone())
         });
         keys.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
+        fallbacks.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
         self.active = snap.active;
         self.wins = snap.windows.into_iter().map(|w: Win| (intern(&mut self.meta, &mut self.next_id, &w.app), Wn { hwnd: w.hwnd, minimized: w.minimized, title: w.title, mon: w.monitor })).collect();
         self.link_windows();
@@ -420,7 +446,7 @@ impl Apps {
     /// order is only persisted when the user changes it.
     fn rebuild(&mut self) -> bool {
         let now = Instant::now();
-        let (per, px) = (self.per_monitor, self.icon_px);
+        let (per, px) = (self.per_monitor && self.views.len() > 1, self.icon_px);
         let mut changed = false;
         // Folders whose apps finished shrinking back in.
         self.closing.retain(|c| now.duration_since(c.2) < LEAVE);
@@ -989,7 +1015,7 @@ impl Apps {
         let Some(f) = self.folders.iter().find(|f| f.id == fid) else { return Vec::new() };
         let apps = f.apps.clone();
         let origin = self.views.iter().find(|v| v.key == key).map(|v| v.origin);
-        let per = self.per_monitor;
+        let per = self.per_monitor && self.views.len() > 1;
         apps.iter()
             .map(|a| {
                 let img = self.icon_at(a, px);

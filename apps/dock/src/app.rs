@@ -216,6 +216,8 @@ impl App {
             self.apps.set_icon_px(icon_px(&self.settings, scale));
             if views_changed {
                 self.apps.set_docks(&mons);
+            } else {
+                self.apps.update_origins(&mons);
             }
         }
         let mut old = std::mem::take(&mut self.docks);
@@ -277,7 +279,7 @@ impl App {
                 }
                 let seen = self.docks.iter().any(|d| !d.hidden);
                 self.widgets.set_seen(seen);
-                if full {
+                if full && (!seen || !own_popup_elsewhere(dock)) {
                     self.close_popups();
                 }
             }
@@ -1021,6 +1023,22 @@ pub fn run(mut app: App) {
         let wait = app.frame();
         let wait = settle.map_or(wait, |s| Some(wait.map_or(s, |w| w.min(s))));
         sleeper.sleep(wait);
+    }
+}
+
+/// True when the foreground window is one of lumbak's own popups on a different monitor from `dock`.
+fn own_popup_elsewhere(dock: isize) -> bool {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_invalid() {
+            return false;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        pid == std::process::id()
+            && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST)
+                != MonitorFromWindow(HWND(dock as _), MONITOR_DEFAULTTONEAREST)
     }
 }
 
