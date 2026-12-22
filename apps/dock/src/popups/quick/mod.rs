@@ -301,7 +301,10 @@ impl QuickEditor {
                 self.close();
                 return Some(Out::Closed);
             }
-            Msg::Key(k) => o.layer.key(k, true),
+            Msg::Key(k) => {
+                o.layer.refocus();
+                o.layer.key(k, true);
+            }
             Msg::KeyUp(k) => o.layer.key(k, false),
             Msg::Char(u) => o.layer.char_unit(u),
             _ => o.layer.forward(m, o.scale),

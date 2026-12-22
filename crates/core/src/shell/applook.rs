@@ -24,6 +24,11 @@ pub fn effects(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Option<Rgb
     only.draws().then(|| draw(base, &only, px.max(1), accent))
 }
 
+/// An image in hand as `look` draws it at `px` (Settings' sample apps): `icon` without the loading.
+pub fn styled(base: &Rgba, look: &AppLook, px: u32, accent: &str) -> Rgba {
+    draw(base, look, px.max(1), accent)
+}
+
 /// The same as a PNG data URL (Settings' preview).
 pub fn icon_url(app: &str, look: &AppLook, px: i32, accent: &str) -> Option<String> {
     let (w, h, p) = icon(app, look, px, accent)?;

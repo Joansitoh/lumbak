@@ -25,7 +25,7 @@ export global Kit {
     out property <color> line: #ffffff13; // 0.075
     out property <color> text: #f2f3f6;
     out property <color> text2: #f2f3f69e; // 0.62
-    out property <color> text3: #f2f3f666; // 0.4
+    out property <color> text3: #f2f3f685; // 0.52: 4.5:1 on `bg`, the least that reads well
     out property <color> warn: #f0b44c;
     // Controls: a field's fill at rest and under the pointer, its border; the sunken tracks
     // (segmented, text fields); the floating lists' and popovers' background.
@@ -34,6 +34,9 @@ export global Kit {
     out property <color> stroke: #ffffff1a; // 0.1
     out property <color> sunken: #00000040; // rgb(0 0 0 / 0.25)
     out property <color> popup: #24252cfa; // rgb(36 37 44 / 0.98)
+    // The wallpaper under every preview and thumbnail: grey, so what's on it (the user's style,
+    // their colours, a widget) is the only thing with colour.
+    out property <brush> wall: @linear-gradient(160deg, #59606d 0%, #363b45 100%);
 
     // Type: body 13 px, controls 12.5 px, hints 12 px, group titles 12 px semibold.
     out property <length> body: 13px;

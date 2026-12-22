@@ -6,7 +6,7 @@
 // here takes it out of another). Where a folder sits on the bar is the dock's (state.json): one
 // made here goes after the pinned apps. Every face is the dock's own drawing (apps/folder.rs
 // `compose`). Rust: settings_app/folders.rs (and catalog.rs: the lists, the icons).
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitSegmented, KitSelect, KitTextField, KitButton, KitVariant, KitBack, KitIconButton, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitSelect, KitTextField, KitButton, KitVariant, KitBack, KitIconButton, KitIn } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { PickRow, Marks, AppIcon, AppPicker, Stage, ColorMode } from "applook.slint";
@@ -155,6 +155,11 @@ component FolderLine inherits Rectangle {
             FolderOpts.edit(root.it.id);
         }
     }
+    KitFocus {
+        press => {
+            FolderOpts.edit(root.it.id);
+        }
+    }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -190,8 +195,6 @@ component FolderLine inherits Rectangle {
             stroke-width: 2.2px * 14 / 24;
             stroke-line-cap: round;
             stroke-line-join: round;
-            opacity: ta.has-hover ? 1 : 0;
-            animate opacity { duration: Kit.ms(120ms); easing: ease-out; }
         }
     }
 }
@@ -204,8 +207,7 @@ component FolderList inherits VerticalLayout {
         title: Kit.t("Look", "Aspecto");
         cards := KitCards {
             count: 4;
-            // No tags under the names.
-            tall: 6px + 58px + 8px + 17px + 10px;
+            tags: false;
             for l[i] in root.looks: KitCard {
                 x: cards.cx(i);
                 y: cards.cy(i);
@@ -361,6 +363,15 @@ component MemberLine inherits Rectangle {
     in property <int> index;
     in property <int> total;
     in-out property <string> drag;
+    // The app the arrows move: the focus goes with it to its new line.
+    in-out property <string> carried;
+    property <bool> carry: root.carried != "" && root.carried == root.it.key;
+    changed carry => {
+        if self.carry {
+            root.carried = "";
+            focus.focus();
+        }
+    }
     property <bool> dragging: root.drag == root.it.key;
     height: 40px;
     background: root.dragging ? Kit.accent.with-alpha(0.14) : ta.has-hover ? #ffffff0a : transparent;
@@ -382,6 +393,13 @@ component MemberLine inherits Rectangle {
             if self.pressed && root.drag != "" {
                 FolderOpts.place(root.drag, max(0, min(root.total - 1, root.from + round((self.mouse-y - self.pressed-y) / root.height))));
             }
+        }
+    }
+    focus := KitFocus {
+        steps: true;
+        step(by) => {
+            root.carried = root.it.key;
+            FolderOpts.place(root.it.key, max(0, min(root.total - 1, root.index + by)));
         }
     }
     HorizontalLayout {
@@ -445,6 +463,11 @@ component EmojiPicks inherits Rectangle {
                 FolderOpts.icon-emoji(i);
             }
         }
+        KitFocus {
+            press => {
+                FolderOpts.icon-emoji(i);
+            }
+        }
         Image {
             property <float> k: eta.pressed ? 0.92 : eta.has-hover ? 1.08 : 1;
             animate k { duration: Kit.ms(200ms); easing: cubic-bezier(0.3, 1.6, 0.5, 1); }
@@ -477,6 +500,7 @@ component EmojiPicks inherits Rectangle {
 component FolderEditor inherits VerticalLayout {
     property <FolderView> v: FolderOpts.view;
     property <string> drag;
+    property <string> carried;
     HorizontalLayout {
         padding-bottom: 14px;
         alignment: start;
@@ -576,6 +600,7 @@ component FolderEditor inherits VerticalLayout {
                     index: i;
                     total: FolderOpts.members.length;
                     drag <=> root.drag;
+                    carried <=> root.carried;
                 }
                 if FolderOpts.members.length == 0: HorizontalLayout {
                     padding: 8px;

@@ -17,7 +17,7 @@ pub fn bind(ui: &SettingsUi) {
 
 /// One optimization's figures as the page reads them.
 fn row(u: &Use) -> DebloatUse {
-    DebloatUse { running: u.running, rested: u.rested, full: u.full.min(i32::MAX as u32) as i32, ram: u.ram.min(i32::MAX as u32) as i32 }
+    DebloatUse { running: u.running, rested: u.rested, before: u.before.min(i32::MAX as u32) as i32, ram: u.ram.min(i32::MAX as u32) as i32 }
 }
 
 #[cfg(test)]
@@ -26,8 +26,8 @@ mod tests {
 
     #[test]
     fn figures_as_read() {
-        let r = row(&Use { running: true, rested: true, full: 420, ram: 35 });
-        assert!(r.running && r.rested && (r.full, r.ram) == (420, 35));
-        assert_eq!(row(&Use::default()).full, 0);
+        let r = row(&Use { running: true, rested: true, before: 420, ram: 35 });
+        assert!(r.running && r.rested && (r.before, r.ram) == (420, 35));
+        assert_eq!(row(&Use::default()).before, 0);
     }
 }

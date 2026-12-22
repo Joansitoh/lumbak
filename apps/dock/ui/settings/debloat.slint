@@ -1,17 +1,18 @@
 // Optimizer: each switch on = lumbak
 // optimizes that part of Windows while it runs (lumbak-core's shell/debloat.rs): in efficiency
-// mode, out of RAM, still there if opened; all back on quitting. On top, what that frees now, as
-// two bars (Task Manager's own figures); beside each switch, what its part does now. The figures
-// are read every 3 s while the page shows (Rust: settings_app/debloat.rs), never otherwise.
-import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
+// mode, out of RAM, still there if opened; all back on quitting. On top, what those parts take in
+// RAM now, and before resting; beside each switch, what its part does now. The figures are read
+// every 3 s while the page shows (Rust: settings_app/debloat.rs), never otherwise.
+import { Kit, KitGroup, KitRow, KitNote, KitNoteAt } from "../kit/kit.slint";
 import { Cfg, CfgSwitch } from "cfg.slint";
 
-// One optimization's processes now, MB as Task Manager shows them: `full`, what they'd take in RAM
-// awake ("Commit size"); `ram`, what they take now ("Memory"); `rested`: lumbak optimized them.
+// One optimization's processes now, MB of RAM as Task Manager shows them ("Memory"): `before`,
+// what they took just before lumbak rested them (measured then); `ram`, what they take now;
+// `rested`: lumbak optimized them.
 export struct DebloatUse {
     running: bool,
     rested: bool,
-    full: int,
+    before: int,
     ram: int,
 }
 
@@ -30,155 +31,21 @@ export global Debloat {
     public pure function wanted(i: int) -> bool {
         offered(i) && Cfg.b(keys[i])
     }
-    // Optimization `i`'s share of the totals: 0 what lumbak frees now, 1 what its processes would
-    // take without it, 2 what they take now, 3 what turning it on would free.
+    public pure function open(i: int) -> bool {
+        offered(i) && usage[i].running
+    }
+    public pure function any-open() -> bool {
+        open(0) || open(1) || open(2) || open(3)
+    }
+    // Optimization `i`'s share of the totals: 0 what its processes take now, 1 what they took before
+    // resting (the same if they aren't), 2 what they take without being optimized.
     public pure function part(i: int, what: int) -> float {
-        !usage[i].running || !offered(i) ? 0
-            : wanted(i) && usage[i].rested ? (what == 0 ? max(0, usage[i].full - usage[i].ram) : what == 1 ? usage[i].full : what == 2 ? usage[i].ram : 0)
-            : !wanted(i) && what == 3 ? usage[i].ram : 0
+        !open(i) ? 0
+            : what == 1 ? (wanted(i) && usage[i].rested ? max(usage[i].before, usage[i].ram) : usage[i].ram)
+            : what == 0 || !wanted(i) ? usage[i].ram : 0
     }
     public pure function total(what: int) -> float {
         part(0, what) + part(1, what) + part(2, what) + part(3, what)
-    }
-}
-
-// One of the summary's bars: a track, filled to `share` of it (sliding there).
-component Track inherits Rectangle {
-    in property <float> share;
-    in property <brush> fill;
-    horizontal-stretch: 1;
-    min-width: 40px;
-    Rectangle {
-        y: (parent.height - 8px) / 2;
-        height: 8px;
-        border-radius: 4px;
-        background: #ffffff0f;
-        clip: true;
-        Rectangle {
-            x: 0;
-            width: parent.width * root.share;
-            animate width { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
-            border-radius: 4px;
-            background: root.fill;
-        }
-    }
-}
-
-// The savings: the big figure (counting to each new value), what it is, and the two bars.
-component Savings inherits Rectangle {
-    property <float> freed: Debloat.total(0);
-    property <float> before: Debloat.total(1);
-    property <float> now: Debloat.total(2);
-    property <float> could: Debloat.total(3);
-    // The figures shown, sliding to the new ones.
-    property <float> big: root.before > 0 ? root.freed : root.could;
-    property <float> big-shown: root.big;
-    animate big-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
-    property <float> before-shown: root.before;
-    animate before-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
-    property <float> now-shown: root.now;
-    animate now-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
-    // What it says: 0 not read yet, 1 freed, 2 could free, 3 nothing open.
-    property <int> state: Debloat.usage.length == 0 ? 0 : root.before > 0 ? 1 : root.could > 0 ? 2 : 3;
-    height: body.preferred-height;
-    border-radius: 14px;
-    border-width: 1px;
-    border-color: Kit.line;
-    background: Kit.surface;
-    clip: true;
-    // The accent's glow from the top left corner (radial-gradient(120% 140% at 0% 0%)): a circle
-    // as wide as the card, stretched to its height.
-    Rectangle {
-        x: -root.width * 1.2;
-        y: -root.height * 1.4;
-        width: root.width * 2.4;
-        height: root.height * 2.8;
-        background: @radial-gradient(circle, Kit.accent.with-alpha(0.22) 0%, Kit.accent.with-alpha(0) 60%);
-    }
-    body := VerticalLayout {
-        padding-top: 20px;
-        padding-right: 22px;
-        padding-bottom: 18px;
-        padding-left: 22px;
-        spacing: 4px;
-        if root.state == 0: Text {
-            text: "—";
-            font-family: "Segoe UI Variable Display";
-            font-size: 40px;
-            font-weight: 600;
-            color: Kit.text3;
-        }
-        if root.state == 1 || root.state == 2: Text {
-            text: (root.state == 1 ? "−" : "") + round(root.big-shown) + " MB";
-            font-family: "Segoe UI Variable Display";
-            font-size: 40px;
-            font-weight: 600;
-            letter-spacing: -0.8px;
-            color: Kit.text;
-        }
-        if root.state != 0: Text {
-            text: root.state == 1 ? Kit.t("of RAM freed right now", "de RAM liberada ahora mismo")
-                : root.state == 2 ? Kit.t("you could free by turning on the optimizations below", "que podrías liberar activando las optimizaciones de abajo")
-                : Kit.t("Nothing to optimize right now: these parts of Windows aren't open.", "Ahora no hay nada que optimizar: estas partes de Windows no están abiertas.");
-            font-size: Kit.body;
-            color: Kit.text2;
-            wrap: word-wrap;
-        }
-        if root.state == 1: GridLayout {
-            padding-top: 12px;
-            spacing-horizontal: 12px;
-            spacing-vertical: 8px;
-            Row {
-                Text {
-                    text: Kit.t("Without lumbak", "Sin lumbak");
-                    font-size: Kit.small;
-                    color: Kit.text2;
-                    vertical-alignment: center;
-                }
-                Track {
-                    share: 1;
-                    fill: #ffffff47;
-                }
-                Text {
-                    min-width: 56px;
-                    text: round(root.before-shown) + " MB";
-                    font-size: Kit.small;
-                    color: Kit.text2;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                }
-            }
-            Row {
-                Text {
-                    text: Kit.t("Now", "Ahora");
-                    font-size: Kit.small;
-                    color: Kit.text2;
-                    vertical-alignment: center;
-                }
-                Track {
-                    // Never quite empty: a sliver still shows what's left.
-                    share: max(0.015, root.now / max(1, root.before));
-                    fill: Kit.accent;
-                }
-                Text {
-                    min-width: 56px;
-                    text: round(root.now-shown) + " MB";
-                    font-size: Kit.small;
-                    color: Kit.text2;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                }
-            }
-        }
-        if root.state == 1: VerticalLayout {
-            padding-top: 10px;
-            Text {
-                text: Kit.t("The same figures you'll see in Task Manager.", "Las mismas cifras que verás en el Administrador de tareas.");
-                font-size: 11.5px;
-                color: Kit.text3;
-                wrap: word-wrap;
-            }
-        }
     }
 }
 
@@ -231,7 +98,7 @@ component Optimization inherits KitRow {
             y: (parent.height - self.height) / 2;
             kind: root.kind;
             text: root.kind == 3 ? Kit.t("Not open", "No está abierto")
-                : root.kind == 0 ? root.u.full + " → " + root.u.ram + " MB"
+                : root.kind == 0 ? (root.u.before > root.u.ram ? root.u.before + " → " : "") + root.u.ram + " MB"
                 : root.kind == 1 ? Kit.t("Optimizing…", "Optimizando…")
                 : Kit.t("Takes ", "Ocupa ") + root.u.ram + " MB";
         }
@@ -242,7 +109,9 @@ component Optimization inherits KitRow {
 }
 
 export component DebloatPage inherits VerticalLayout {
-    spacing: 18px;
+    property <float> now: Debloat.total(0);
+    property <float> before: Debloat.total(1);
+    spacing: 22px;
     init => {
         Debloat.read();
     }
@@ -253,19 +122,28 @@ export component DebloatPage inherits VerticalLayout {
         }
     }
 
-    Savings { }
-    VerticalLayout {
-        padding-left: 4px;
-        padding-right: 4px;
-        Text {
-            text: Kit.t("Each optimization you turn on puts that part of Windows to rest while lumbak runs: it stops taking RAM and CPU, but still works if you open it. When lumbak closes, everything goes back to normal.", "Cada optimización que actives deja esa parte de Windows en reposo mientras lumbak está abierto: deja de ocupar RAM y CPU, pero sigue funcionando si la abres. Al cerrar lumbak, todo vuelve a la normalidad.");
-            font-size: Kit.body;
-            color: Kit.text2;
-            wrap: word-wrap;
+    KitGroup {
+        KitRow {
+            label: Kit.t("RAM these parts of Windows take now", "RAM que ocupan ahora estas partes de Windows");
+            hint: Debloat.usage.length == 0 ? ""
+                : !Debloat.any-open() ? Kit.t("None of them is open.", "Ninguna está abierta.")
+                : root.before > root.now ? Kit.t("Before resting: ", "Antes del reposo: ") + root.before + " MB"
+                : Debloat.total(2) > 0 ? Kit.t("Turn on the optimizations below and they'll take less.", "Activa las optimizaciones de abajo y ocuparán menos.") : "";
+            if Debloat.any-open(): Text {
+                text: root.now + " MB";
+                font-size: 18px;
+                font-weight: 600;
+                color: Kit.text;
+                vertical-alignment: center;
+            }
         }
     }
     KitGroup {
         title: Kit.t("Optimizations", "Optimizaciones");
+        KitNote {
+            at: KitNoteAt.lead;
+            text: Kit.t("Each one puts that part of Windows to rest while lumbak runs: it takes less RAM and CPU, and still works if you open it. When lumbak closes, everything goes back to normal.", "Cada una deja esa parte de Windows en reposo mientras lumbak está abierto: ocupa menos RAM y CPU, y sigue funcionando si la abres. Al cerrar lumbak, todo vuelve a la normalidad.");
+        }
         if Debloat.offered(0): Optimization {
             label: Kit.t("Optimize Windows Start", "Optimizar el Inicio de Windows");
             hint: Kit.t("You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria.");

@@ -103,7 +103,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
+      # Its errors (what is surely wrong) fail the build. Warnings don't: a new stable brings new ones.
+      - run: cargo clippy --workspace --all-targets
       - run: cargo test -p lumbak-core -p lumbak-dock
 
   publish:

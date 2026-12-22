@@ -2,7 +2,7 @@
 // the list of apps to pick from (the bar's, the ones open now or every app Start lists, searched),
 // the dark stage an editor shows its icon on, and a colour option (off, the accent or one of its
 // own). Rust: settings_app/catalog.rs (the lists and the icons).
-import { Kit, KitSegmented, KitTextField, KitSwatch } from "../kit/kit.slint";
+import { KitFocus, Kit, KitSegmented, KitTextField, KitSwatch } from "../kit/kit.slint";
 
 // A row of the list to pick from: the app's own icon (`has-icon`: read yet), its name, a tick when
 // it's done (given the format, in the folder) and a tag ("In "Work"").
@@ -105,6 +105,11 @@ component PickLine inherits Rectangle {
     animate background { duration: Kit.ms(120ms); easing: ease-out; }
     ta := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        press => {
             root.clicked();
         }
     }
@@ -241,34 +246,15 @@ export component AppPicker inherits VerticalLayout {
     }
 }
 
-// The dark stage an editor shows its icon on: two soft lights
-// (the accent's at the top left, a violet one at the bottom right), the name over the icon as the
-// bar shows it on hover, then the icon(s) and a line. Put the icons inside.
+// The bit of wallpaper an editor shows its icon on: the name over the icon as the bar shows it on
+// hover, then the icon(s) and a line. Put the icons inside.
 export component Stage inherits Rectangle {
     in property <string> label;
     in property <string> note;
     border-radius: 14px;
     clip: true;
-    background: #17181d;
+    background: Kit.wall;
     height: body.preferred-height;
-    // CSS's `circle at x y` (farthest corner, the light fading out by 60 %): a square centred
-    // there, as far to its own corner.
-    Rectangle {
-        property <length> r: sqrt(pow(parent.width * 0.8 / 1px, 2) + pow(parent.height * 0.9 / 1px, 2)) * 1px / sqrt(2);
-        x: parent.width * 0.2 - self.r;
-        y: parent.height * 0.1 - self.r;
-        width: 2 * self.r;
-        height: 2 * self.r;
-        background: @radial-gradient(circle, Kit.accent.with-alpha(0.45) 0%, Kit.accent.with-alpha(0) 60%);
-    }
-    Rectangle {
-        property <length> r: sqrt(pow(parent.width * 0.85 / 1px, 2) + pow(parent.height / 1px, 2)) * 1px / sqrt(2);
-        x: parent.width * 0.85 - self.r;
-        y: parent.height - self.r;
-        width: 2 * self.r;
-        height: 2 * self.r;
-        background: @radial-gradient(circle, #8a5cff59 0%, #8a5cff00 60%);
-    }
     body := VerticalLayout {
         padding-top: 18px;
         padding-bottom: 22px;
@@ -320,7 +306,7 @@ export component ColorMode inherits HorizontalLayout {
     callback edited(color);
     spacing: 8px;
     KitSegmented {
-        options: [Kit.t("Off", "No"), Kit.t("Accent", "Acento"), Kit.t("Other", "Otro")];
+        options: [Kit.t("Off", "No"), Kit.t("Accent", "Énfasis"), Kit.t("Other", "Otro")];
         current: root.mode;
         picked(i) => {
             root.mode-picked(i);

@@ -6,10 +6,12 @@
 //!
 //! The labels here are the rows' own texts (ui/settings/<page>.slint): a row is found by its
 //! label, so the two change together. Every page is also a result itself (its name and line).
-//! What lights nothing of its own (an option of a segmented, a template's card, a button) lights
+//! What lights nothing of its own (an option of a segmented, a button) lights
 //! its group's title ([`E::Part`]); a row the page shows only sometimes lights, while hidden, what
 //! shows it ([`E::When`]); a widget type opens the gallery on it ([`E::Kind`]).
-use crate::ui::{Cfg, Kit, KitFind, Nav, Search, SearchHit, SettingsUi, WidgetsOpts};
+use super::themes::section_name;
+use crate::ui::{Cfg, Kit, KitFind, Nav, Search, SearchHit, SettingsUi, Themes, WidgetsOpts};
+use lumbak_core::presets::{Section, THEMES};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, VecModel, Weak};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,8 +35,8 @@ enum E {
     Row(&'static str, &'static str, &'static str, &'static str),
     /// A row (or a group's title) the page shows only sometimes.
     When(Hidden, &'static E),
-    /// Something on the page that lights nothing itself (an option of a segmented, a template's
-    /// card, a button), as a row: found, its group's title lights.
+    /// Something on the page that lights nothing itself (an option of a segmented, a button), as a
+    /// row: found, its group's title lights.
     Part(&'static str, &'static str, &'static str, &'static str),
     /// "Add widget": the widget gallery, which it opens; the group of the types after it.
     Gallery(&'static str, &'static str),
@@ -58,7 +60,7 @@ fn n(ui: &SettingsUi, k: &str) -> usize {
 // What lights instead of a hidden row: the row or group title that shows it.
 const SHAPE: (&str, &str) = ("Shape", "Forma");
 const MAGNIFY: (&str, &str) = ("Magnification", "Efecto lupa");
-const THUMBS: (&str, &str) = ("Window thumbnails", "Miniaturas de ventanas");
+const THUMBS: (&str, &str) = ("Show on hover", "Mostrar al pasar el ratón");
 const MENU: (&str, &str) = ("Menu", "Menú");
 const FOLDERS: (&str, &str) = ("Folders lumbak searches", "Carpetas que busca lumbak");
 const CONTENT: (&str, &str) = ("Search inside files", "Buscar dentro de los archivos");
@@ -66,6 +68,7 @@ const START_ICON: (&str, &str) = ("Icon", "Icono");
 const PANEL: (&str, &str) = ("Panel", "Panel");
 const BANNERS: (&str, &str) = ("Notification banners", "Banners de notificación");
 const TRAY_SIZES: (&str, &str) = ("Size and layout", "Tamaño y disposición");
+const CHARMS: (&str, &str) = ("Charms bar", "Barra de accesos");
 const OPTIMIZATIONS: (&str, &str) = ("Optimizations", "Optimizaciones");
 
 /// dock.slint: the bubbles only on the centred and spread out shapes.
@@ -84,6 +87,10 @@ fn windows_start(u: &SettingsUi) -> bool {
 fn no_folders(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
     if windows_start(u) { Some(MENU) } else { (n(u, "searchFolders") == 0).then_some(FOLDERS) }
 }
+/// start.slint: the charms, only with their bar on.
+fn no_charms(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "charms")).then_some(CHARMS)
+}
 /// notify.slint: the panel's look, as the page names it.
 fn panel(u: &SettingsUi) -> String {
     if s(u, "notifyPanel") == "windows" {
@@ -95,24 +102,10 @@ fn panel(u: &SettingsUi) -> String {
     }
 }
 
-/// Per page (its id), its rows as they appear on it.
+/// Per page (its id), its rows as they appear on it. The Templates page's are the templates
+/// themselves ([`entries`]).
 const INDEX: &[(&str, &[E])] = &[
-    (
-        "themes",
-        &[
-            Group("Templates", "Plantillas"),
-            Part("Windows natives", "Nativos de Windows", "", ""),
-            Part("For each use", "Para cada uso", "", ""),
-            Part("For gaming", "Para jugar", "", ""),
-            Part("Programming", "Programación", "Dense dark bar, CPU and RAM in text, 24-hour clock with seconds.", "Barra oscura y compacta, CPU y RAM en texto, reloj de 24 horas con segundos."),
-            Part("Studio", "Estudio", "Floating dock with a big magnifier, separate bubbles and the playing cover.", "Dock flotante con lupa grande, burbujas separadas y la portada de lo que suena."),
-            Part("Focus", "Concentración", "Small frosted dock, no labels or thumbnails, just the time.", "Dock pequeño y esmerilado, sin nombres ni miniaturas, solo la hora."),
-            Part("Neon", "Neón", "", ""),
-            Part("Synthwave", "Synthwave", "", ""),
-            Part("Arena", "Arena", "", ""),
-            Part("Stealth", "Sigilo", "", ""),
-        ],
-    ),
+
     (
         "look",
         &[
@@ -126,7 +119,7 @@ const INDEX: &[(&str, &[E])] = &[
             Row("White", "Blanco", "", ""),
             Row(
                 "Accent color",
-                "Color de acento",
+                "Color de énfasis",
                 "Open-app dots, highlights, menus and the edge's neon (Adjust this style → Neon)",
                 "Puntos de apps abiertas, resaltados, menús y el neón del borde (Ajustar este estilo → Neón)",
             ),
@@ -137,7 +130,7 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Background vividness", "Viveza del fondo", "", ""),
             Row("Top highlight", "Brillo superior", "Light along the top edge", "Luz en el borde de arriba"),
             Row("Edge line", "Línea de borde", "The thin 1 px rim", "El filo fino de 1 px"),
-            Row("Neon", "Neón", "The edge lights up in the accent color and glows around the bar", "El borde se ilumina en el color de acento y brilla alrededor de la barra"),
+            Row("Neon", "Neón", "The edge lights up in the accent color and glows around the bar", "El borde se ilumina en el color de énfasis y brilla alrededor de la barra"),
             Group("Menus and panels", "Menús y paneles"),
             Row(
                 "Opacity",
@@ -163,10 +156,6 @@ const INDEX: &[(&str, &[E])] = &[
         "dock",
         &[
             Group("Designs", "Diseños"),
-            Row("Windows 7", "Windows 7", "", ""),
-            Row("Windows 8.1", "Windows 8.1", "", ""),
-            Row("Windows 10", "Windows 10", "", ""),
-            Row("Windows 11", "Windows 11", "", ""),
             Row("Dock", "Dock", "", ""),
             Row("Bar", "Barra", "", ""),
             Row("Grid", "Cuadrícula", "", ""),
@@ -185,7 +174,7 @@ const INDEX: &[(&str, &[E])] = &[
             When(no_bubbles, &Row("Start apart", "Inicio aparte", "The Start button in its own bubble", "El botón Inicio en su propia burbuja")),
             When(no_bubbles, &Row("Tray and clock apart", "Bandeja y reloj aparte", "", "")),
             Group("When pointing", "Al pasar el ratón"),
-            Row("Magnification", "Efecto lupa", "Icons grow under the pointer", "Los iconos crecen bajo el puntero"),
+            Row("Magnification", "Efecto lupa", "Icons grow under the pointer", "Los iconos crecen bajo el ratón"),
             When(|u| (!b(u, "magnify")).then_some(MAGNIFY), &Row("Magnify size", "Tamaño de la lupa", "", "")),
             // Not with the magnifier, nor with Windows 8.1's boxes (Open apps: Box).
             When(
@@ -193,29 +182,37 @@ const INDEX: &[(&str, &[E])] = &[
                 &Row("Highlight", "Resaltado", "Button: the app under the pointer lights up like on Windows 7", "Botón: la app bajo el ratón se ilumina como en Windows 7"),
             ),
             Row("Name on hover", "Nombre al pasar", "", ""),
-            Row("Window thumbnails", "Miniaturas de ventanas", "Rest the pointer on an open app to see its windows", "Deja el ratón sobre una app abierta para ver sus ventanas"),
+            Group("Thumbnails", "Miniaturas"),
+            Row("Show on hover", "Mostrar al pasar el ratón", "Rest the pointer on an open app to see its windows", "Deja el ratón sobre una app abierta para ver sus ventanas"),
+            When(|u| (!b(u, "previews")).then_some(THUMBS), &Row("Wait before showing", "Espera antes de mostrarlas", "", "")),
             When(|u| (!b(u, "previews")).then_some(THUMBS), &Row("Peek", "Vistazo", "Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa")),
             When(
                 |u| (!b(u, "previews")).then_some(THUMBS),
                 &Row(
-                    "Media controls in thumbnails",
-                    "Controles multimedia en las miniaturas",
+                    "Media controls",
+                    "Controles multimedia",
                     "Previous, play or pause and next under apps that are playing something",
                     "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo",
                 ),
             ),
             When(
                 |u| (!b(u, "previews")).then_some(THUMBS),
-                &Row("Volume in thumbnails", "Volumen en las miniaturas", "A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen"),
+                &Row("Volume", "Volumen", "A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen"),
             ),
-            More("More options", "Más opciones"),
-            When(|u| (!b(u, "previews")).then_some(THUMBS), &Row("Wait before thumbnails", "Espera antes de las miniaturas", "", "")),
+            Row("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena", "", ""),
+            Row(
+                "Space plays or pauses",
+                "Espacio reproduce o pausa",
+                "Only while the pointer is over it; anywhere else Space types as always",
+                "Solo con el ratón encima; en el resto, Espacio escribe como siempre",
+            ),
+            Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen"),
             Group("Context menu", "Menú contextual"),
             Row("End task", "Finalizar tarea", "Closes the app without asking", "Cierra la app sin preguntar"),
             Row("Properties", "Propiedades", "", ""),
             Group("Several screens", "Varias pantallas"),
             Row("Show the bar on", "Mostrar la barra en", "", ""),
-            Row("Each screen, its own windows", "Cada pantalla, sus ventanas", "Pinned apps show on all", "Las apps fijadas salen en todas"),
+            Row("Each screen, its own windows", "Cada pantalla, sus ventanas", "Pinned apps show on all", "Las apps ancladas salen en todas"),
         ],
     ),
     (
@@ -256,7 +253,7 @@ const INDEX: &[(&str, &[E])] = &[
             ),
             When(|u| windows_start(u).then_some(MENU), &Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", "")),
             // lumbak's own menus' search: Windows' Start has its own.
-            When(|u| windows_start(u).then_some(MENU), &Group("Search", "Búsqueda")),
+            When(|u| windows_start(u).then_some(MENU), &Group("Start search", "Búsqueda")),
             When(
                 |u| windows_start(u).then_some(MENU),
                 &Row(
@@ -296,6 +293,12 @@ const INDEX: &[(&str, &[E])] = &[
             // lumbak's icon and your own image keep their colors.
             When(|u| matches!(s(u, "startIcon").as_str(), "lumbak" | "custom").then_some(START_ICON), &Row("Icon color", "Color del icono", "", "")),
             Row("Line after Start", "Línea tras Inicio", "Separates the Start button from the apps", "Separa el botón Inicio de las apps"),
+            // Its group has no title: its first row is what lights.
+            Group("Charms bar", "Barra de accesos"),
+            When(no_charms, &Row("Search", "Buscar", "Opens Windows' search.", "Abre la búsqueda de Windows.")),
+            When(no_charms, &Row("Start", "Inicio", "", "")),
+            When(no_charms, &Row("Devices", "Dispositivos", "Opens Bluetooth & devices in Windows' Settings.", "Abre Bluetooth y dispositivos, en la Configuración de Windows.")),
+            When(no_charms, &Row("Settings", "Configuración", "", "")),
         ],
     ),
     (
@@ -331,44 +334,6 @@ const INDEX: &[(&str, &[E])] = &[
             Kind("Privacy", "Privacidad", "Shows when an app uses your microphone or camera, and mutes the microphone in one click", "Avisa cuando una app usa el micrófono o la cámara, y silencia el micrófono con un clic"),
             Kind("Clipboard", "Portapapeles", "What you've copied, to pin it and paste it again, also as plain text", "Lo que has copiado, para anclarlo y volver a pegarlo, también como texto sin formato"),
             Kind("Command", "Comando", "The output of a command or script of yours, refreshed every few seconds", "La salida de un comando o script tuyo, actualizada cada pocos segundos"),
-        ],
-    ),
-    (
-        "features",
-        &[
-            // Each feature's card is the group of its options (lit instead while they're folded).
-            Group("On-screen indicator", "Indicador en pantalla"),
-            Row(
-                "When the volume changes",
-                "Al cambiar el volumen",
-                "lumbak takes the volume keys and shows its indicator instead of Windows'",
-                "lumbak responde a las teclas de volumen y muestra su indicador en lugar del de Windows",
-            ),
-            Row(
-                "When the microphone is muted or unmuted",
-                "Al silenciar o activar el micrófono",
-                "From anywhere: its icon, a key, the sound panel",
-                "Desde cualquier sitio: su icono, una tecla, el panel de sonido",
-            ),
-            Row(
-                "When something is turned on or off",
-                "Al activar o desactivar algo",
-                "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
-                "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú",
-            ),
-            Group("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena"),
-            Row(
-                "Space plays or pauses",
-                "Espacio reproduce o pausa",
-                "Only while the pointer is over it; anywhere else Space types as always",
-                "Solo con el puntero encima; en el resto, Espacio escribe como siempre",
-            ),
-            Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen"),
-            Group("Charms bar", "Barra de accesos"),
-            Row("Search", "Buscar", "Opens Windows' search.", "Abre la búsqueda de Windows."),
-            Row("Start", "Inicio", "", ""),
-            Row("Devices", "Dispositivos", "Opens Bluetooth & devices in Windows' Settings.", "Abre Bluetooth y dispositivos, en la Configuración de Windows."),
-            Row("Settings", "Configuración", "", ""),
         ],
     ),
     (
@@ -440,11 +405,31 @@ const INDEX: &[(&str, &[E])] = &[
             ),
             Row("Test notification", "Notificación de prueba", "", ""),
             Row("Notification sound", "Sonido de notificación", "While lumbak is running.", "Mientras lumbak está abierto."),
+            Group("On-screen indicator", "Indicador en pantalla"),
+            Row(
+                "When the volume changes",
+                "Al cambiar el volumen",
+                "lumbak takes the volume keys and shows its indicator instead of Windows'",
+                "lumbak responde a las teclas de volumen y muestra su indicador en lugar del de Windows",
+            ),
+            Row(
+                "When the microphone is muted or unmuted",
+                "Al silenciar o activar el micrófono",
+                "From anywhere: its icon, a key, the sound panel",
+                "Desde cualquier sitio: su icono, una tecla, el panel de sonido",
+            ),
+            Row(
+                "When something is turned on or off",
+                "Al activar o desactivar algo",
+                "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
+                "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú",
+            ),
         ],
     ),
     (
         "debloat",
         &[
+            Row("RAM these parts of Windows take now", "RAM que ocupan ahora estas partes de Windows", "", ""),
             Group("Optimizations", "Optimizaciones"),
             // Only with lumbak's Start (debloat.slint `offered`).
             When(
@@ -470,8 +455,8 @@ const INDEX: &[(&str, &[E])] = &[
             Row(
                 "Updates",
                 "Actualizaciones",
-                "Preview builds bring every change as soon as it lands; stable ones are the tested releases",
-                "Las preliminares traen cada cambio en cuanto sale; las estables son las probadas",
+                "Stable versions are the tested ones; previews bring every change as soon as it lands",
+                "Las estables son las probadas; las preliminares traen cada cambio en cuanto sale",
             ),
             Row("What's new", "Novedades", "What each version brings.", "Lo que trae cada versión."),
             Row("Welcome tour", "Bienvenida", "The first-time tour: the basics and Optimizer.", "El recorrido de la primera vez: lo básico y Optimizer."),
@@ -501,7 +486,7 @@ const INDEX: &[(&str, &[E])] = &[
                 "Downloads this version again and installs it over the current one. Your settings are kept",
                 "Descarga de nuevo esta versión y la instala encima de la actual. Tus ajustes se conservan",
             ),
-            Row("Reset settings", "Restablecer ajustes", "Back to factory defaults, widgets included", "Vuelve a los valores de fábrica, widgets incluidos"),
+            Row("Reset settings", "Restablecer ajustes", "Back to factory defaults, widgets included. What you have now is kept in Your setups", "Vuelve a los valores de fábrica, widgets incluidos. Lo que tienes ahora se guarda en Tus configuraciones"),
             Row("Quit lumbak", "Salir de lumbak", "The Windows taskbar comes back", "Vuelve la barra de tareas de Windows"),
         ],
     ),
@@ -536,6 +521,8 @@ enum Land {
     When(Hidden),
     /// The widget gallery, searched for its label (`true`) or from the top.
     Gallery(bool),
+    /// A template (or their section): its section shown, its card lit.
+    Theme(i32),
 }
 
 /// A searchable thing, in the language shown.
@@ -559,6 +546,14 @@ fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
     let mut out = Vec::new();
     for (page, (id, name, sub)) in pages.iter().enumerate() {
         out.push(Entry { page, label: name.clone(), hint: sub.clone(), group: String::new(), more: String::new(), whole: true, land: Land::Own });
+        if id == "themes" {
+            for (i, &sec) in Section::ALL.iter().enumerate() {
+                let group = section_name(sec, es).to_string();
+                let row = |label: String, hint: String, group: String| Entry { page, label, hint, group, more: String::new(), whole: false, land: Land::Theme(i as i32) };
+                out.push(row(group.clone(), String::new(), String::new()));
+                out.extend(THEMES.iter().filter(|th| th.section == sec).map(|th| row(t(th.words.0, th.words.1), t(th.words.2, th.words.3), group.clone())));
+            }
+        }
         let Some((_, index)) = INDEX.iter().find(|(p, _)| p == id) else { continue };
         let (mut group, mut more) = (String::new(), String::new());
         for e in index.iter() {
@@ -659,15 +654,19 @@ impl Finder {
             }
             let Some(ui) = me.ui.upgrade() else { return };
             match e.land {
-                Land::Own => me.light(e.label, e.group, e.more),
-                Land::Group => me.light(e.group.clone(), e.group, String::new()),
+                Land::Own => me.light(e.label, e.more),
+                Land::Group => me.light(e.group, String::new()),
                 Land::When(hidden) => match hidden(&ui) {
-                    None => me.light(e.label, e.group, e.more),
+                    None => me.light(e.label, e.more),
                     Some((en, sp)) => {
                         let to = if me.es.get() { sp } else { crate::lang::en(en) };
-                        me.light(to.into(), e.group, String::new());
+                        me.light(to.into(), String::new());
                     }
                 },
+                Land::Theme(i) => {
+                    ui.global::<Themes>().invoke_show(i + 1); // after the recommended ones
+                    me.light(e.label, String::new());
+                }
                 // The page shows its list (`go`): the gallery over it.
                 Land::Gallery(by) => {
                     let w = ui.global::<WidgetsOpts>();
@@ -722,21 +721,18 @@ impl Finder {
     }
 
     /// The row (or group title) `label` on the page just shown: lit once the page is laid out,
-    /// fading after a moment. `group`: the one it's in, lit instead while folded
-    /// away (a feature's card that's off); `more`: the folded line it's under, opened.
-    pub fn light(&self, label: String, group: String, more: String) {
+    /// fading after a moment. `more`: the folded line it's under, opened.
+    pub fn light(&self, label: String, more: String) {
         let weak = self.ui.clone();
         let timer = self.timer.clone();
         Timer::single_shot(Duration::from_millis(60), move || {
             let Some(ui) = weak.upgrade() else { return };
             ui.global::<KitFind>().set_more(more.into());
-            ui.global::<KitFind>().set_group(group.into());
             ui.global::<KitFind>().set_label(label.into());
             let weak = weak.clone();
             timer.start(slint::TimerMode::SingleShot, Duration::from_millis(900), move || {
                 if let Some(ui) = weak.upgrade() {
                     ui.global::<KitFind>().set_label(SharedString::new());
-                    ui.global::<KitFind>().set_group(SharedString::new());
                     ui.global::<KitFind>().set_more(SharedString::new());
                 }
             });
@@ -777,13 +773,13 @@ mod tests {
 
     #[test]
     fn folded_rows_name_their_fold() {
-        let p: Vec<(String, String, String)> = vec![("dock".into(), "Barra de tareas".into(), String::new())];
+        let p: Vec<(String, String, String)> = vec![("look".into(), "Apariencia".into(), String::new())];
         let all = entries(&p, true);
         let at = |l: &str| all.iter().find(|e| e.label == l).cloned().unwrap();
-        let e = at("Espera antes de las miniaturas");
-        assert_eq!((e.group.as_str(), e.more.as_str()), ("Al pasar el ratón", "Más opciones"));
+        let e = at("Desenfoque");
+        assert_eq!((e.group.as_str(), e.more.as_str()), ("Estilo", "Ajustar este estilo"));
         // The next group isn't folded.
-        assert!(at("Finalizar tarea").more.is_empty() && at("Menú contextual").more.is_empty());
+        assert!(at("Opacidad").more.is_empty() && at("Menús y paneles").more.is_empty());
     }
 
     #[test]
@@ -792,9 +788,10 @@ mod tests {
             vec![("themes".into(), "Plantillas".into(), String::new()), ("widgets".into(), "Widgets".into(), String::new()), ("start".into(), "Inicio".into(), String::new())];
         let all = entries(&p, true);
         let at = |l: &str| all.iter().find(|e| e.label == l).cloned().unwrap();
-        // A template's card: its group's title.
-        let e = at("Estudio");
-        assert!(matches!(e.land, Land::Group) && e.group == "Plantillas");
+        // Every template, on its section.
+        let e = at("Dracula");
+        assert!(matches!(e.land, Land::Theme(i) if Section::ALL[i as usize] == Section::Palettes) && e.group == "Paletas de color");
+        assert!(THEMES.iter().all(|th| all.iter().any(|e| e.label == th.words.1 && matches!(e.land, Land::Theme(_)))));
         // A widget type: the gallery on it; "Add widget": the gallery.
         assert!(matches!(at("Portapapeles").land, Land::Gallery(true)) && matches!(at("Añadir widget").land, Land::Gallery(false)));
         // The widget editor's rows aren't on the page.
@@ -803,7 +800,8 @@ mod tests {
         for l in ["Dónde se abre", "Búsqueda", "Prefijo", "Excluir", "Incluir archivos ocultos y del sistema", "Tamaño máximo por archivo"] {
             assert!(matches!(at(l).land, Land::When(_)), "{l}");
         }
-        assert!(matches!(at("Windows").land, Land::Own));
+        // Start's own (a section of the templates has that name too).
+        assert!(all.iter().any(|e| e.page == 2 && e.label == "Windows" && matches!(e.land, Land::Own)));
     }
 
     #[test]

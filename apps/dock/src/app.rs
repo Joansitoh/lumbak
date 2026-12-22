@@ -24,7 +24,6 @@ use lumbak_core::sources::wallpaper;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Shell::ABN_FULLSCREENAPP;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub struct Args {
@@ -404,9 +403,8 @@ impl App {
                 self.sync_widgets();
             }
             // A fullscreen app opened / closed on this appbar's monitor (also browser F11, which
-            // window events miss): re-check now.
-            Msg::Appbar(code) if code == ABN_FULLSCREENAPP => apps::wake(),
-            Msg::Appbar(_) => {}
+            // window events miss), or another bar moved or left (`taskbar::unstack`): re-check now.
+            Msg::Appbar => apps::wake(),
             // Resume from sleep / clock changed: the clock re-reads the time now.
             Msg::TimeChanged => {
                 self.widgets.wake_due(Instant::now(), true);
@@ -917,18 +915,21 @@ impl App {
         self.sync_tray();
         for d in &mut self.docks {
             d.render();
-            if d.animating() {
-                hz = hz.max(d.mon.hz);
-            }
+            hz = hz.max(d.animating().unwrap_or(0));
         }
         self.animating = hz > 0;
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it): a refresh period slept after drawing came late by the drawing's time, every frame.
-        if hz > 0 {
+        // What asks for less than the display's rate sleeps until its own next frame instead.
+        let mut wait = if hz >= fastest {
             unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
-        }
-        let mut wait = if hz > 0 { Some(Duration::ZERO) } else { slint::platform::duration_until_next_timer_update() };
+            Some(Duration::ZERO)
+        } else if hz > 0 {
+            Some(Duration::from_secs_f32(1.0 / hz as f32).saturating_sub(now.elapsed()))
+        } else {
+            slint::platform::duration_until_next_timer_update()
+        };
         let mut until = |d: Option<Duration>| {
             if let Some(d) = d {
                 wait = Some(wait.map_or(d, |w| w.min(d)));

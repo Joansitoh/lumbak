@@ -1,8 +1,9 @@
 //! Updates from GitHub Releases. Every push to main publishes a nightly: a pre-release tagged
 //! `v<major.minor.commits>` (.github/workflows/build.yml). An official release is a nightly the
 //! maintainer un-marks as pre-release, so both channels share one version line.
-//! ponytail: the installer isn't signed; we trust GitHub's HTTPS and only download from this
-//! repo's release URLs. Sign it (and check the signature) if that stops being enough.
+//! ponytail: the installer isn't signed; we trust GitHub's HTTPS, only download from this repo's
+//! release URLs and check the SHA-256 GitHub lists for the file (as install.ps1 does). Sign it (and
+//! check the signature) if that stops being enough.
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
@@ -12,6 +13,9 @@ use std::path::{Path, PathBuf};
 const RELEASES: &str = "https://api.github.com/repos/Joansitoh/lumbak/releases?per_page=30";
 const DOWNLOADS: &str = "https://github.com/Joansitoh/lumbak/releases/download/";
 
+/// [`download`]'s error when the file isn't the one GitHub lists.
+pub const DAMAGED: &str = "The download doesn't match the release's SHA-256";
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Update {
     pub version: String,
@@ -19,6 +23,21 @@ pub struct Update {
     pub nightly: bool,
     /// The release's `*-setup.exe`.
     pub url: String,
+    /// Its SHA-256 as GitHub lists it, lowercase hex (None: it lists none).
+    pub sha256: Option<String>,
+}
+
+impl Update {
+    /// Release `r` of GitHub's list, if it has an installer.
+    fn of(r: &Value) -> Option<Update> {
+        let asset = r["assets"].as_array()?.iter().find(|a| a["browser_download_url"].as_str().is_some_and(|u| u.ends_with("-setup.exe")))?;
+        Some(Update {
+            version: r["tag_name"].as_str()?.trim_start_matches('v').to_string(),
+            nightly: r["prerelease"] == true,
+            url: asset["browser_download_url"].as_str()?.into(),
+            sha256: asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase),
+        })
+    }
 }
 
 /// The newest release above `current` (nightlies too with `nightly`), or None if up to date.
@@ -28,10 +47,10 @@ pub fn check(current: &str, nightly: bool) -> Result<Option<Update>, String> {
 
 /// The installer to reinstall with: `current`'s own, or the newest on the channel when GitHub no
 /// longer lists it (a dev build, an old nightly).
-pub fn reinstall_url(current: &str, nightly: bool) -> Result<String, String> {
+pub fn reinstall(current: &str, nightly: bool) -> Result<Update, String> {
     let list = releases()?;
     same(&list, current)
-        .or_else(|| newest(&list, "0.0.0", nightly).map(|u| u.url))
+        .or_else(|| newest(&list, "0.0.0", nightly))
         .ok_or_else(|| "No lumbak release to install".into())
 }
 
@@ -46,18 +65,24 @@ fn releases() -> Result<Value, String> {
         .map_err(|_| "Unexpected GitHub response".to_string())
 }
 
-/// `version`'s `*-setup.exe`, if GitHub lists that release.
-fn same(list: &Value, version: &str) -> Option<String> {
-    let r = list.as_array()?.iter().find(|r| r["draft"] != true && r["tag_name"].as_str().is_some_and(|t| t.trim_start_matches('v') == version))?;
-    let url = r["assets"].as_array()?.iter().filter_map(|a| a["browser_download_url"].as_str()).find(|u| u.ends_with("-setup.exe"))?;
-    Some(url.into())
+/// `version`'s release, if GitHub lists it.
+fn same(list: &Value, version: &str) -> Option<Update> {
+    list.as_array()?.iter().filter(|r| r["draft"] != true).filter_map(Update::of).find(|u| u.version == version)
 }
 
-/// Download `url`'s installer to the temp folder, telling `progress` (bytes so far, the total
+/// Whether `data` has the SHA-256 `hex` (lowercase).
+fn hashes_to(data: &[u8], hex: &str) -> bool {
+    use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
+    let mut hash = [0u8; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut hash) }.is_ok() && hash.iter().map(|b| format!("{b:02x}")).collect::<String>() == hex
+}
+
+/// Download `u`'s installer to the temp folder, telling `progress` (bytes so far, the total
 /// when the server says it) after every chunk. Written to a `.part` file first and renamed once it
-/// is all there, so a cut download is never run.
-pub fn download(url: &str, mut progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
-    // The URL comes from the page: only this repo's release assets.
+/// is all there and has the release's SHA-256, so a cut or altered download is never run.
+pub fn download(u: &Update, mut progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
+    let url = u.url.as_str();
+    // Only this repo's release assets.
     if !url.starts_with(DOWNLOADS) || !url.ends_with("-setup.exe") {
         return Err("Not a lumbak release".into());
     }
@@ -84,6 +109,12 @@ pub fn download(url: &str, mut progress: impl FnMut(u64, Option<u64>)) -> Result
         _ = fs::remove_file(&part);
         return Err("Download incomplete".into());
     }
+    if let Some(sha) = &u.sha256
+        && !hashes_to(&fs::read(&part).map_err(|e| fail(&e))?, sha)
+    {
+        _ = fs::remove_file(&part);
+        return Err(DAMAGED.into());
+    }
     fs::rename(&part, &path).map_err(|e| fail(&e))?;
     Ok(path)
 }
@@ -102,12 +133,8 @@ fn newest(list: &Value, current: &str, nightly: bool) -> Option<Update> {
     list.as_array()?
         .iter()
         .filter(|r| r["draft"] != true && (nightly || r["prerelease"] != true))
-        .filter_map(|r| {
-            let version = r["tag_name"].as_str()?.trim_start_matches('v').to_string();
-            let v = semver(&version).filter(|v| *v > cur)?;
-            let url = r["assets"].as_array()?.iter().filter_map(|a| a["browser_download_url"].as_str()).find(|u| u.ends_with("-setup.exe"))?;
-            Some((v, Update { version, nightly: r["prerelease"] == true, url: url.into() }))
-        })
+        .filter_map(Update::of)
+        .filter_map(|u| Some((semver(&u.version).filter(|v| *v > cur)?, u)))
         .max_by_key(|(v, _)| *v)
         .map(|(_, u)| u)
 }
@@ -143,7 +170,18 @@ mod tests {
     #[test]
     fn reinstalls_its_own_version() {
         let list = json!([rel("v0.2.71", true), rel("v0.2.65", false)]);
-        assert_eq!(same(&list, "0.2.65").as_deref(), Some(format!("{DOWNLOADS}v0.2.65/lumbak_x64-setup.exe").as_str()));
+        assert_eq!(same(&list, "0.2.65").unwrap().url, format!("{DOWNLOADS}v0.2.65/lumbak_x64-setup.exe"));
         assert_eq!(same(&list, "0.2.60"), None);
+    }
+
+    #[test]
+    fn checks_the_hash_github_lists() {
+        const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(hashes_to(b"abc", ABC));
+        assert!(!hashes_to(b"abd", ABC));
+        let mut r = rel("v0.2.71", true);
+        assert_eq!(Update::of(&r).unwrap().sha256, None);
+        r["assets"][0]["digest"] = json!(format!("sha256:{}", ABC.to_uppercase()));
+        assert_eq!(Update::of(&r).unwrap().sha256.as_deref(), Some(ABC));
     }
 }

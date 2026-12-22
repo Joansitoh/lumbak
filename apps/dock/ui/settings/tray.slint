@@ -3,7 +3,7 @@
 // as a view of the page (Nav.view: the icon's key): shown or not, in the tray or taken out onto
 // the bar, its type's look, what a left click does, and what resting the pointer on it shows
 // (its panel and the panel's parts, its tooltip or nothing). Rust: settings_app/tray.rs.
-import { Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitBack, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitBack, KitIn } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook } from "hosted.slint";
@@ -203,17 +203,17 @@ export global Tray {
         ic.fixed-en != "" ? Kit.t(ic.fixed-en, ic.fixed-es)
             : Kit.tl(ic.clicks-en, ic.clicks-es)[max(0, Cfg.pick("traySystem." + ic.k + ".click", ic.clicks))]
     }
-    // "On the bar · Hover: Panel · Click: Quick settings": when it shows (the status icons, the
-    // keyboard), where it is (those that can leave the tray), what hovering and a click do.
-    public pure function summary(ic: TrayIconDef) -> string {
-        Kit.t("Hover: ", "Al pasar: ")
-            + (hover-of(ic) == "panel" ? Kit.t("Panel", "Panel") : hover-of(ic) == "tip" ? Kit.t("Tooltip", "Texto emergente") : Kit.t("Nothing", "Nada"))
-            + Kit.t(" · Click: ", " · Clic: ") + click-label(ic)
+    pure function join(a: string, b: string) -> string {
+        a == "" ? b : b == "" ? a : a + " · " + b
     }
+    // "On the bar · Hover: Nothing · Click: Volume mixer": when it shows (the status icons, the
+    // keyboard), then only what isn't as it comes ("": all of it is): out on the bar, another
+    // hover than its panel (or its tooltip, with none), another click than Windows'.
     public pure function line(ic: TrayIconDef) -> string {
-        (ic.while-en != "" ? Kit.t(ic.while-en, ic.while-es) + " · " : "")
-            + (ic.kind != "" ? (out(ic.k) ? Kit.t("On the bar", "En la barra") : Kit.t("In the tray", "En la bandeja")) + " · " : "")
-            + summary(ic)
+        join(join(ic.while-en != "" ? Kit.t(ic.while-en, ic.while-es) : "", ic.kind != "" && out(ic.k) ? Kit.t("On the bar", "En la barra") : ""),
+            join(hover-of(ic) == "none" ? Kit.t("Hover: ", "Al pasar: ") + Kit.t("Nothing", "Nada")
+                    : hover-of(ic) == "tip" && has-panel(ic) && !panel-on-click(ic) ? Kit.t("Hover: ", "Al pasar: ") + Kit.t("Tooltip", "Texto emergente") : "",
+                ic.fixed-en == "" && Cfg.pick("traySystem." + ic.k + ".click", ic.clicks) > 0 ? Kit.t("Click: ", "Clic: ") + click-label(ic) : ""))
     }
 }
 
@@ -305,7 +305,7 @@ component Glyph inherits Rectangle {
     }
 }
 
-// One of the system icons in the list: its glyph, its name and what it does (or
+// One of the system icons in the list: its glyph, its name and what of it was changed (or
 // "Hidden"), its switch, and the way into its editor. Lit when found or asked for.
 component IconRow inherits Rectangle {
     in property <TrayIconDef> ic;
@@ -313,6 +313,7 @@ component IconRow inherits Rectangle {
     property <string> name: Kit.t(root.ic.en, root.ic.es);
     property <bool> editable: Tray.editable(root.ic);
     property <bool> shown: Cfg.b("traySystem." + root.ic.k + ".show");
+    property <string> line: root.shown ? Tray.line(root.ic) : Kit.t("Hidden", "Oculto");
     property <bool> hit: KitFind.label != "" && KitFind.label == root.name;
     property <float> lit: hit ? 1 : 0;
     animate lit { duration: Kit.ms(root.hit ? 0ms : 800ms); easing: ease-out; }
@@ -348,6 +349,11 @@ component IconRow inherits Rectangle {
             Tray.open(root.ic.k);
         }
     }
+    if root.editable: KitFocus {
+        press => {
+            Tray.open(root.ic.k);
+        }
+    }
     Glyph {
         x: 16px;
         y: (parent.height - self.height) / 2;
@@ -358,7 +364,7 @@ component IconRow inherits Rectangle {
     text := VerticalLayout {
         x: 16px + 30px + 12px;
         y: (parent.height - self.preferred-height) / 2;
-        width: parent.width - self.x - 12px - 40px - 12px - (root.editable ? 28px + 12px : 0px);
+        width: parent.width - self.x - 12px - 40px - 12px - 28px - 12px;
         height: self.preferred-height;
         spacing: 1px;
         Text {
@@ -368,15 +374,16 @@ component IconRow inherits Rectangle {
             color: Kit.text;
             overflow: elide;
         }
-        if root.editable: Text {
-            text: root.shown ? Tray.line(root.ic) : Kit.t("Hidden", "Oculto");
+        if root.editable && root.line != "": Text {
+            text: root.line;
             font-size: Kit.small;
             color: Kit.text2;
             overflow: elide;
         }
     }
     KitSwitch {
-        x: parent.width - 12px - (root.editable ? 28px + 12px : 0px) - self.width;
+        // In one column, with or without the arrow beside it.
+        x: parent.width - 12px - 28px - 12px - self.width;
         y: (parent.height - self.height) / 2;
         checked: root.shown;
         toggled(on) => {
@@ -419,6 +426,7 @@ component TrayList inherits VerticalLayout {
         title: Kit.t("Style", "Estilo");
         grid := KitCards {
             count: root.styles.length;
+            tags: false;
             for st[i] in root.styles: KitCard {
                 x: grid.cx(i);
                 y: grid.cy(i);
@@ -484,9 +492,6 @@ component TrayList inherits VerticalLayout {
     }
     KitGroup {
         title: Kit.t("System icons", "Iconos del sistema");
-        KitNote {
-            text: Kit.t("Show or hide them, choose what a click and the pointer resting on them do, and take volume, network, battery, Bluetooth, notifications or the keyboard layout out onto the bar. The microphone appears only while it's in use or muted, and Keep awake only while it's on.", "Muéstralos u ocúltalos, elige qué hace un clic y qué aparece al dejar el ratón encima, y saca a la barra el volumen, la red, la batería, el Bluetooth, las notificaciones o la distribución del teclado. El micrófono solo aparece mientras se usa o está silenciado, y No suspender, mientras está activado.");
-        }
         for ic[i] in Tray.icons: IconRow {
             ic: ic;
             first: i == 0;

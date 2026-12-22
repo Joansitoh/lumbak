@@ -71,7 +71,7 @@ out and updates itself in one click.
   dock, a full bar, a grid and a minimal one. One click switches; then change any piece.
 - **The whole shell, not just the bar.** Its own Start menus, tray, notification banners and
   charms bar, so every piece matches the design you picked.
-- **Light and native.** One exe in Rust + Slint: no web view, ~11 MB of memory, 0 % CPU when
+- **Light and native.** One exe in Rust + Slint: no web view, ~26 MB of memory, 0 % CPU when
   nothing moves.
 - **Free and open.** MIT licensed, no accounts, no telemetry, every release built in the open.
 
@@ -232,7 +232,7 @@ instead of polling.
 
 | Private memory | CPU, nothing moving | CPU, every widget live |
 | :---: | :---: | :---: |
-| ~11 MB | 0 % | ~0.2 % |
+| ~26 MB | 0 % | ~0.2 % |
 
 <sub>Measured on the maintainer's PC. Settings only runs while its window is open.</sub>
 

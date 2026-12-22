@@ -4,7 +4,7 @@
 // options at hand, what Optimizer frees now (its switches too), done. Skippable at any step;
 // shown once counts (`onboarded`, Rust: settings_app/welcome.rs). The arrows move between steps
 // (the window's keys), Escape closes it.
-import { Kit, KitButton, KitVariant, KitSegmented, KitScroll } from "../kit/kit.slint";
+import { KitFocus, Kit, KitButton, KitVariant, KitSegmented, KitScroll } from "../kit/kit.slint";
 import { KitSheet, KitSheets } from "../kit/sheet.slint";
 import { StartGlyph } from "../apps/start.slint";
 import { Cfg, CfgSwitch } from "cfg.slint";
@@ -94,6 +94,12 @@ component OrLink inherits Rectangle {
     animate background { duration: Kit.ms(150ms); easing: ease-out; }
     ta := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        radius: 14.5px;
+        press => {
             root.clicked();
         }
     }
@@ -217,6 +223,12 @@ component Edge inherits Rectangle {
             Cfg.write-str("position", root.at);
         }
     }
+    KitFocus {
+        radius: 5px;
+        press => {
+            Cfg.write-str("position", root.at);
+        }
+    }
     Rectangle {
         x: root.flat ? 5px : root.at == "left" ? 4px : root.width - 7px;
         y: !root.flat ? 4px : root.at == "top" ? 4px : root.height - 7px;
@@ -242,6 +254,12 @@ component Chip inherits Rectangle {
     animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
     ta := TouchArea {
         clicked => {
+            Welcome.flip(root.kind);
+        }
+    }
+    KitFocus {
+        radius: 12px;
+        press => {
             Welcome.flip(root.kind);
         }
     }
@@ -431,7 +449,7 @@ component SearchDemo inherits Demo {
     }
 }
 
-// The ring: what lumbak frees of what those parts of Windows would take (`share`, 0..1).
+// The ring: what lumbak frees of what those parts of Windows took before resting (`share`, 0..1).
 component Ring inherits Rectangle {
     in property <float> share;
     property <length> sw: 10px * 200 / 120;
@@ -516,8 +534,8 @@ component Part inherits Rectangle {
             Text {
                 text: !root.read ? " "
                     : !root.u.running ? Kit.t("Not open", "No está abierto")
-                    : root.on && root.u.rested ? root.u.full + " → " + root.u.ram + " MB"
-                    : root.on ? Kit.t("Optimizing…", "Optimizando…")
+                    : root.on && root.u.rested && root.u.before > root.u.ram ? root.u.before + " → " + root.u.ram + " MB"
+                    : root.on && !root.u.rested ? Kit.t("Optimizing…", "Optimizando…")
                     : Kit.t("Takes ", "Ocupa ") + root.u.ram + " MB";
                 font-size: Kit.small;
                 color: Kit.text2;
@@ -534,14 +552,16 @@ component Part inherits Rectangle {
 
 // Step 3: the ring beside the parts.
 component Lighter inherits Rectangle {
-    property <float> freed: Debloat.total(0);
+    property <float> now: Debloat.total(0);
     property <float> before: Debloat.total(1);
-    property <float> could: Debloat.total(3);
+    property <float> freed: root.before - root.now;
+    property <float> could: Debloat.total(2);
+    property <bool> open: Debloat.any-open();
     // The ring and the figure slide to each new value, from nothing as the step comes in.
     property <float> target: root.before > 0 ? root.freed / root.before : 0;
     property <float> share;
     animate share { duration: Kit.ms(900ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
-    property <float> big: root.before > 0 ? root.freed : root.could;
+    property <float> big: root.freed > 0 ? root.freed : root.could > 0 ? root.could : root.now;
     property <float> big-shown;
     animate big-shown { duration: Kit.ms(900ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
     init => {
@@ -586,19 +606,19 @@ component Lighter inherits Rectangle {
                         alignment: center;
                         spacing: 6px;
                         Text {
-                            text: root.before > 0 || root.could > 0 ? "" + round(root.big-shown) : "—";
+                            text: root.open ? "" + round(root.big-shown) : "—";
                             font-family: "Segoe UI Variable Display";
                             font-size: 44px;
                             font-weight: 650;
                             letter-spacing: -0.9px;
-                            color: root.before > 0 ? Kit.text : Kit.text2;
+                            color: root.freed > 0 ? Kit.text : Kit.text2;
                             horizontal-alignment: center;
                         }
-                        if root.before > 0 || root.could > 0: HorizontalLayout {
+                        if root.open: HorizontalLayout {
                             alignment: center;
                             Text {
                                 max-width: 130px;
-                                text: root.before > 0 ? Kit.t("MB freed right now", "MB liberados ahora mismo") : Kit.t("MB you could free", "MB que podrías liberar");
+                                text: root.freed > 0 ? Kit.t("MB freed right now", "MB liberados ahora mismo") : root.could > 0 ? Kit.t("MB they take without optimizing", "MB que ocupan sin optimizar") : Kit.t("MB they take now", "MB que ocupan ahora");
                                 font-size: Kit.small;
                                 color: Kit.text2;
                                 wrap: word-wrap;
@@ -790,7 +810,9 @@ export component WelcomeSheet inherits KitSheet {
             KitScroll {
                 vertical-stretch: 1;
                 pad-bottom: 12px;
-                if !Welcome.whole: DockDesigns { }
+                if !Welcome.whole: DockDesigns {
+                    natives: true;
+                }
                 if Welcome.whole: ThemesPage {
                     bare: true;
                 }

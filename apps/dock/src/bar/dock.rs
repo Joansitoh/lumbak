@@ -787,7 +787,7 @@ impl Dock {
         let flush = |last: Option<&WLay>, alone: bool| !alone && self.grip_room == 0.0 && last.is_some_and(|l| l.edge);
         let tray_end = if shown(Place::Tray).next().is_none() {
             0.0
-        } else if flush(shown(Place::Tray).last().map(|(_, l)| l), self.tray_w == 0.0 && shown(Place::Tray).count() == 1) {
+        } else if flush(shown(Place::Tray).next_back().map(|(_, l)| l), self.tray_w == 0.0 && shown(Place::Tray).count() == 1) {
             -WPAD
         } else {
             TRAY_WPAD
@@ -1333,8 +1333,18 @@ impl Dock {
         }
     }
 
-    pub fn animating(&self) -> bool {
-        self.moving || self.layer.win.has_active_animations()
+    /// The refresh rate to draw at (None: still). The monitor's while the bar itself moves or the
+    /// pointer is on it; what animates by itself (a widget's ring gliding to its next sample)
+    /// looks the same at 60 and costs a fraction of 144 or 240. Hidden (a fullscreen app has the
+    /// monitor) it isn't drawn, so an animation cut halfway would never end: still.
+    pub fn animating(&self) -> Option<u32> {
+        if self.hidden {
+            return None;
+        }
+        if self.moving || (self.pointer.is_some() && self.layer.win.has_active_animations()) {
+            return Some(self.mon.hz);
+        }
+        self.layer.win.has_active_animations().then_some(self.mon.hz.min(60))
     }
 
     /// A fullscreen app took / left this monitor.

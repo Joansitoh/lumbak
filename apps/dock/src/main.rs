@@ -25,6 +25,7 @@
 mod app; // the loop: docks, events, frames
 mod apps; // app icons: the list, its tiles
 mod intro; // told once: the welcome, what's new, Debloat's savings
+mod crash; // what a panic leaves behind: crash.log
 mod awake; // keep awake: the session's request to stay on
 mod keyhook; // the Win key alone opens lumbak's Start menu
 mod lang; // UI language of the dock's own strings
@@ -53,6 +54,7 @@ fn main() {
         let d = std::path::PathBuf::from(d);
         lumbak_core::settings::set_dir(if d.is_absolute() { d } else { std::env::current_dir().unwrap_or_default().join(d) });
     }
+    crash::log_panics();
     if let Some(i) = args.iter().position(|a| a == "--settings") {
         let mut rest = args[i + 1..].iter().filter(|a| !a.starts_with("--")).cloned();
         settings_app::run(rest.next(), rest.next());
@@ -88,6 +90,8 @@ fn main() {
         _ = OleInitialize(None); // COM (apartment) plus what takes files dragged onto the bar
     }
     platform::init();
+    // A template held on the bar when Settings died (a crash, a power cut): the user's setup again.
+    lumbak_core::presets::recover_peek();
     if shell {
         platform::SHELL.store(true, Ordering::Relaxed);
         // Give the taskbar back even if we crash.

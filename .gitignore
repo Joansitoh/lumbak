@@ -8,6 +8,9 @@ target/
 
 # promo video sources: local only (licensed music and images)
 /assets/promo/
+/kinetic/
+/promo/
+/showcase/
 
 # Local research notes and reference captures
 /docs/*-research/

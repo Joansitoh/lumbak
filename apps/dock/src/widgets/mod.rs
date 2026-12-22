@@ -1361,10 +1361,9 @@ impl Registry {
 
     /// Where the floating panels are, for the next start.
     fn save_floats(&self) {
-        let mut st = cfg::load_state();
-        st.widget_floats = self.floats.iter().map(|f| (f.id.clone(), WidgetFloat { x: f.at.x, y: f.at.y, pinned: f.pinned })).collect();
+        let floats = self.floats.iter().map(|f| (f.id.clone(), WidgetFloat { x: f.at.x, y: f.at.y, pinned: f.pinned })).collect();
         // ponytail: sync write on the UI thread, a few bytes once per drop / pin / close
-        _ = cfg::save_state(&st);
+        _ = cfg::update_state(|st| st.widget_floats = floats);
     }
 
     /// Input on floating panel `i`: a press off its controls that moves drags it; the rest is its

@@ -7,16 +7,20 @@
 //!
 //! One thread waits on the processes it lightened (no polling): when one ends (Explorer
 //! restarted, an update), it looks again 3 s later and lightens the new one.
+//!
+//! What it saves is measured, not guessed: each process's memory in RAM is read just before it's
+//! lightened and noted in a small file ([`rest_file`]), which Settings reads too.
 
 use std::sync::Mutex;
 use std::time::Duration;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, REG_DWORD};
 use windows::Win32::System::Threading::{
-    CreateEventW, IDLE_PRIORITY_CLASS, INFINITE, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_NORMAL, MEMORY_PRIORITY_VERY_LOW,
+    CreateEventW, GetPriorityClass, GetProcessTimes, IDLE_PRIORITY_CLASS, INFINITE, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_NORMAL, MEMORY_PRIORITY_VERY_LOW,
     NORMAL_PRIORITY_CLASS, OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-    PROCESS_POWER_THROTTLING_STATE, PROCESS_SET_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE, ProcessMemoryPriority,
+    PROCESS_POWER_THROTTLING_STATE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE, ProcessMemoryPriority,
     ProcessPowerThrottling, SetEvent, SetPriorityClass, SetProcessInformation, SetProcessWorkingSetSize, PROCESS_SYNCHRONIZE,
     TerminateProcess, WaitForMultipleObjects,
 };
@@ -83,7 +87,11 @@ fn watch() {
         let mut roots = Vec::new();
         for (i, g) in GROUPS.iter().enumerate() {
             if want[i] || was[i] {
-                for pid in pids(g) {
+                let pids = pids(g);
+                if want[i] {
+                    note_awake(&pids);
+                }
+                for pid in pids {
                     lighten(pid, want[i]);
                 }
             }
@@ -154,45 +162,113 @@ fn lighten(pid: u32, on: bool) {
     }
 }
 
-/// One switch's processes now, in MB, as Task Manager shows them: `full`, their private memory
-/// (its "Commit size": what they'd take in RAM, awake); `ram`, what of it is in RAM ("Memory").
-/// `rested`: lumbak has them in efficiency mode (then `full - ram` is what it freed).
+/* ---------------- What it saves ---------------- */
+
+/// A process as it is now: when it started, its own memory in RAM in MB (Task Manager's "Memory"),
+/// and whether it's in efficiency mode already.
+struct Now {
+    start: u64,
+    ram: u32,
+    rested: bool,
+}
+
+fn now(pid: u32) -> Option<Now> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut m = PROCESS_MEMORY_COUNTERS_EX2 { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32, ..Default::default() };
+        let (mut start, mut a, mut b, mut c) = <(FILETIME, FILETIME, FILETIME, FILETIME)>::default();
+        let ok = GetProcessMemoryInfo(h, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, m.cb).is_ok()
+            && GetProcessTimes(h, &mut start, &mut a, &mut b, &mut c).is_ok();
+        let rested = GetPriorityClass(h) == IDLE_PRIORITY_CLASS.0;
+        _ = CloseHandle(h);
+        let start = (start.dwHighDateTime as u64) << 32 | start.dwLowDateTime as u64;
+        ok.then_some(Now { start, ram: (m.PrivateWorkingSetSize >> 20) as u32, rested })
+    }
+}
+
+/// What a process took awake, in MB, just before lumbak put it to rest. It's that process only
+/// while it started when this says (Windows reuses pids).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Awake {
+    pid: u32,
+    start: u64,
+    mb: u32,
+}
+
+/// The dock writes it, Settings (another process) reads it: a line "pid start mb" each.
+fn rest_file() -> std::path::PathBuf {
+    std::env::temp_dir().join("lumbak-rest-state")
+}
+
+fn read_awake(text: &str) -> Vec<Awake> {
+    let line = |l: &str| {
+        let mut w = l.split(' ');
+        Some(Awake { pid: w.next()?.parse().ok()?, start: w.next()?.parse().ok()?, mb: w.next()?.parse().ok()? })
+    };
+    text.lines().filter_map(line).collect()
+}
+
+/// `new` among the noted. The same process measured again (lumbak restarted: its memory is only
+/// coming back) keeps the most it took.
+fn note(all: &mut Vec<Awake>, new: Awake) {
+    let mb = all.iter().find(|a| (a.pid, a.start) == (new.pid, new.start)).map_or(0, |a| a.mb);
+    all.retain(|a| a.pid != new.pid);
+    all.push(Awake { mb: new.mb.max(mb), ..new });
+}
+
+/// What `pid` took awake, if it was measured; never less than `now`.
+fn awake_mb(all: &[Awake], pid: u32, now: &Now) -> u32 {
+    all.iter().find(|a| (a.pid, a.start) == (pid, now.start)).map_or(now.ram, |a| a.mb.max(now.ram))
+}
+
+/// About to rest `pids`: note what they take, those not resting yet.
+fn note_awake(pids: &[u32]) {
+    let awake: Vec<Awake> = pids.iter().filter_map(|&pid| now(pid).filter(|n| !n.rested).map(|n| Awake { pid, start: n.start, mb: n.ram })).collect();
+    if awake.is_empty() {
+        return;
+    }
+    let mut all = read_awake(&std::fs::read_to_string(rest_file()).unwrap_or_default());
+    let alive = procs();
+    all.retain(|a| alive.iter().any(|p| p.0 == a.pid));
+    for a in awake {
+        note(&mut all, a);
+    }
+    let text: String = all.iter().map(|a| format!("{} {} {}\n", a.pid, a.start, a.mb)).collect();
+    _ = std::fs::write(rest_file(), text); // not written: only the figures miss it
+}
+
+/// One switch's processes now, in MB of RAM as Task Manager shows them: `ram`, what they take;
+/// `before`, what they took when lumbak put them to rest (the same, not measured).
+/// `rested`: lumbak has them in efficiency mode.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 pub struct Use {
     pub running: bool,
     pub rested: bool,
-    pub full: u32,
+    pub before: u32,
     pub ram: u32,
 }
 
 impl Use {
     /// What lumbak frees now.
     pub fn freed(&self) -> u32 {
-        if self.rested { self.full.saturating_sub(self.ram) } else { 0 }
+        if self.rested { self.before.saturating_sub(self.ram) } else { 0 }
     }
 }
 
 /// Each switch's processes now (`Opts`' order: Start, search, widgets, Copilot). ~1 ms.
 pub fn usage() -> [Use; 4] {
-    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
-    use windows::Win32::System::Threading::{GetPriorityClass, PROCESS_QUERY_LIMITED_INFORMATION};
+    let awake = read_awake(&std::fs::read_to_string(rest_file()).unwrap_or_default());
     GROUPS.map(|g| {
         let mut u = Use::default();
         for pid in pids(g) {
-            unsafe {
-                let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { continue };
-                let mut m = PROCESS_MEMORY_COUNTERS_EX2 { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32, ..Default::default() };
-                if GetProcessMemoryInfo(h, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, m.cb).is_ok() {
-                    // The group's own process decides (its web views inherit its priority).
-                    if !u.running {
-                        u.rested = GetPriorityClass(h) == IDLE_PRIORITY_CLASS.0;
-                    }
-                    u.running = true;
-                    u.full += (m.PrivateUsage >> 20) as u32;
-                    u.ram += (m.PrivateWorkingSetSize >> 20) as u32;
-                }
-                _ = CloseHandle(h);
+            let Some(n) = now(pid) else { continue };
+            // The group's own process decides (its web views inherit its priority).
+            if !u.running {
+                u.rested = n.rested;
             }
+            u.running = true;
+            u.before += awake_mb(&awake, pid, &n);
+            u.ram += n.ram;
         }
         u
     })
@@ -268,6 +344,21 @@ fn bing(off: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_process_took_awake() {
+        let mut all = read_awake("10 111 300\nnonsense\n20 222\n30 333 40\n");
+        assert_eq!(all, [Awake { pid: 10, start: 111, mb: 300 }, Awake { pid: 30, start: 333, mb: 40 }]);
+        // Measured again, half awake: the most it took stays. Another process with its pid: its own.
+        note(&mut all, Awake { pid: 10, start: 111, mb: 25 });
+        note(&mut all, Awake { pid: 30, start: 999, mb: 12 });
+        let now = |start, ram| Now { start, ram, rested: true };
+        assert_eq!((awake_mb(&all, 10, &now(111, 35)), awake_mb(&all, 30, &now(999, 5))), (300, 12));
+        // Not measured, or taking more since (opened): what it takes now, nothing freed.
+        assert_eq!((awake_mb(&all, 40, &now(1, 7)), awake_mb(&all, 30, &now(999, 50))), (7, 50));
+        assert_eq!(Use { running: true, rested: true, before: 312, ram: 40 }.freed(), 272);
+        assert_eq!(Use { running: true, rested: false, before: 312, ram: 40 }.freed(), 0);
+    }
 
     /// Lightens this machine's Windows search for a moment and puts it back. `cargo test -p lumbak-core debloat -- --ignored --nocapture`
     #[test]

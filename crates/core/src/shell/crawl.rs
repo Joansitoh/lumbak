@@ -516,11 +516,16 @@ pub fn configure(o: Opts) {
                     continue;
                 }
                 let w = unsafe { WaitForMultipleObjects(&handles, false, 1000) };
-                if w != WAIT_TIMEOUT && w.0 >= WAIT_OBJECT_0.0 && ((w.0 - WAIT_OBJECT_0.0) as usize) < n {
-                    let i = (w.0 - WAIT_OBJECT_0.0) as usize;
+                let i = w.0.wrapping_sub(WAIT_OBJECT_0.0) as usize;
+                let mut heard = w == WAIT_TIMEOUT;
+                if i < n {
                     dirty[i] = true;
                     quiet = Instant::now();
-                    unsafe { _ = FindNextChangeNotification(handles[i]) };
+                    heard = unsafe { FindNextChangeNotification(handles[i]) }.is_ok();
+                }
+                // A folder that went away answers every wait at once: not a busy loop.
+                if !heard {
+                    std::thread::sleep(Duration::from_millis(1000));
                 }
             }
             for h in handles {

@@ -3,13 +3,14 @@
 //! temp file and rename it over, so a reader never sees half a file); the dock reads it with
 //! [`get`] and follows changes with [`watch`] (`Event::Settings`).
 //! Dock-owned state (pins, icon order, tray pins...) lives next to it in state.json ([`DockState`]),
-//! written only by the dock.
+//! written only by the dock, always through [`update_state`].
 use crate::bus::{Event, emit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Once, OnceLock, RwLock};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, RwLock};
 use std::{fs, io, thread, time::Duration};
 use windows::Win32::Foundation::WAIT_OBJECT_0;
 use windows::Win32::Storage::FileSystem::{
@@ -446,7 +447,7 @@ impl Default for Settings {
             glass: Glass::default(),
             icon_size: 28.0,
             bar_size: 0.0,
-            magnify: true,
+            magnify: false,
             magnify_scale: 1.6,
             position: Position::Bottom,
             full_width: false,
@@ -526,7 +527,7 @@ impl Default for Settings {
             charms_items: ["search", "start", "devices", "settings"].map(String::from).to_vec(),
             panel_opacity: 1.0,
             lang: "auto".into(),
-            updates: "all".into(),
+            updates: "stable".into(),
             widgets: Vec::new(),
             bubble_order: Vec::new(),
             radius: 22.0,
@@ -625,6 +626,9 @@ pub fn parse(text: Option<&str>) -> Settings {
     };
     // Installed before the welcome existed: not shown it.
     saved.entry("onboarded").or_insert(Value::Bool(true));
+    // Defaults a fresh install no longer has: a file from before keeps what it was running with.
+    saved.entry("magnify").or_insert(Value::Bool(true));
+    saved.entry("updates").or_insert("all".into());
     // Bad or unknown widgets are dropped one by one, not the whole list.
     let mut dropped = Vec::new();
     if let Some(Value::Array(ws)) = saved.get_mut("widgets") {
@@ -650,7 +654,7 @@ pub fn parse(text: Option<&str>) -> Settings {
     }
     let mut s: Settings = serde_json::from_value(Value::Object(base)).unwrap_or_default();
     forget_cards(&mut s, &dropped);
-    // The update channel is one of two: anything else is the default.
+    // The update channel is one of two: anything else (a retired one) was the previews.
     if s.updates != "stable" {
         s.updates = "all".into();
     }
@@ -847,31 +851,66 @@ static CURRENT: RwLock<Option<Arc<Settings>>> = RwLock::new(None);
 
 /// settings.json as it is on disk now (no cache; see `get`).
 pub fn load() -> Settings {
-    parse(read_whole(&path()).ok().flatten().as_deref())
+    parse(read_saved(&path()).ok().flatten().as_deref())
+}
+
+/// Why one of our files couldn't be read.
+#[derive(Debug)]
+enum Unread {
+    /// Windows doesn't let us for now (another program has it): what's in it is still good.
+    Busy(io::Error),
+    /// It isn't one of our files any more: cut short, or not JSON.
+    Garbage,
 }
 
 /// One of our JSON files, whole. Ok(None): there's none (a first run). A read that fails (an
 /// antivirus scanning it, a writer's rename under way) or finds half a file is tried again for a
 /// moment, then Err: never taken for "none", which means the defaults (Windows' Start instead of
 /// lumbak's, until the next change) and that the next save writes them over the user's.
-fn read_whole(p: &std::path::Path) -> Result<Option<String>, ()> {
+fn read_whole(p: &Path) -> Result<Option<String>, Unread> {
+    let mut why = Unread::Garbage;
     for i in 0..10 {
-        match fs::read_to_string(p) {
-            Ok(t) if serde_json::from_str::<Value>(&t).is_ok_and(|v| v.is_object()) => return Ok(Some(t)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            _ if i < 9 => thread::sleep(Duration::from_millis(50)),
-            _ => {}
+        if i > 0 {
+            thread::sleep(Duration::from_millis(50));
         }
+        why = match fs::read_to_string(p) {
+            Ok(t) if serde_json::from_str::<Value>(&t).is_ok_and(|v| v.is_object()) => return Ok(Some(t)),
+            Ok(_) => Unread::Garbage,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => Unread::Garbage, // not UTF-8
+            Err(e) => Unread::Busy(e),
+        };
     }
-    Err(())
+    Err(why)
 }
+
+/// `read_whole` to start from: a broken file counts as none, once it's kept aside ([`keep_bad`]).
+/// Err: it's there but can't be read now. Nothing may be written over it.
+fn read_saved(p: &Path) -> io::Result<Option<String>> {
+    match read_whole(p) {
+        Ok(t) => Ok(t),
+        Err(Unread::Garbage) => keep_bad(p).map(|()| None),
+        Err(Unread::Busy(e)) => Err(e),
+    }
+}
+
+/// A copy of a file we can't make sense of (all of it, or a key), as `<name>.bad`, before ours goes over it.
+fn keep_bad(p: &Path) -> io::Result<()> {
+    fs::copy(p, p.with_extension("json.bad")).map(|_| ())
+}
+
+/// settings.json was there but couldn't be read when `get` first asked: what we have is the
+/// defaults, not the user's. `update` reads it again before it writes anything.
+static UNREAD: AtomicBool = AtomicBool::new(false);
 
 /// The current settings (read from disk on the first call). Cheap: clone of an Arc.
 pub fn get() -> Arc<Settings> {
     if let Some(s) = CURRENT.read().unwrap().clone() {
         return s;
     }
-    let s = Arc::new(load());
+    let text = read_saved(&path());
+    UNREAD.store(text.is_err(), Ordering::Release);
+    let s = Arc::new(parse(text.ok().flatten().as_deref()));
     CURRENT.write().unwrap().get_or_insert(s).clone()
 }
 
@@ -900,6 +939,7 @@ pub fn watch() {
                 }
                 let s = Arc::new(parse(now.as_deref()));
                 last = now;
+                UNREAD.store(false, Ordering::Release);
                 if *s != *get() {
                     *CURRENT.write().unwrap() = Some(s.clone());
                     emit(Event::Settings(s));
@@ -978,9 +1018,76 @@ impl Default for DockState {
     }
 }
 
+fn state_path() -> PathBuf {
+    dir().join("state.json")
+}
+
+/// Held while state.json is read, changed and written: several threads do.
+static STATE: Mutex<()> = Mutex::new(());
+
+/// state.json was there but couldn't be read by [`load_state`]: whoever asked keeps an empty state
+/// (no pins...) for the session, and must not write it over the user's.
+static STATE_UNREAD: AtomicBool = AtomicBool::new(false);
+
+fn lock_state() -> MutexGuard<'static, ()> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()) // guards the file, no data of its own
+}
+
+/// state.json as it is now, to read. To change it: [`update_state`].
 pub fn load_state() -> DockState {
-    let s: DockState = read_whole(&dir().join("state.json")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    s.canonical()
+    let _one = lock_state();
+    match read_state(&state_path()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("state.json: {e}");
+            STATE_UNREAD.store(true, Ordering::Release);
+            DockState::default()
+        }
+    }
+}
+
+fn read_state(p: &Path) -> io::Result<DockState> {
+    let Some(text) = read_saved(p)? else { return Ok(DockState::default()) };
+    let (s, whole) = parse_state(&text);
+    if !whole {
+        keep_bad(p)?;
+    }
+    Ok(s.canonical())
+}
+
+/// The saved state, and whether all of it was understood: a bad value keeps its default, as in
+/// [`parse`], instead of taking the pins and everything else with it.
+fn parse_state(text: &str) -> (DockState, bool) {
+    if let Ok(s) = serde_json::from_str(text) {
+        return (s, true);
+    }
+    let Ok(Value::Object(saved)) = serde_json::from_str(text) else { return (DockState::default(), false) };
+    let mut good = Map::new();
+    for (k, v) in saved {
+        let one = Map::from_iter([(k.clone(), v.clone())]);
+        if serde_json::from_value::<DockState>(Value::Object(one)).is_ok() {
+            good.insert(k, v);
+        }
+    }
+    (serde_json::from_value(Value::Object(good)).unwrap_or_default(), false)
+}
+
+/// Change state.json: read it, `f`, write it, one caller at a time, so each part of the dock can
+/// keep its own fields there. Nothing is written when it can't be read (now, or by whoever loaded
+/// it before) nor when `f` changes nothing. `f` mustn't come back here.
+pub fn update_state(f: impl FnOnce(&mut DockState)) -> io::Result<()> {
+    let _one = lock_state();
+    if STATE_UNREAD.load(Ordering::Acquire) {
+        return Err(io::Error::other("it couldn't be read before: left as it is until lumbak restarts"));
+    }
+    change_state(&state_path(), f)
+}
+
+fn change_state(p: &Path, f: impl FnOnce(&mut DockState)) -> io::Result<()> {
+    let was = read_state(p)?;
+    let mut s = was.clone();
+    f(&mut s);
+    if s == was { Ok(()) } else { write_atomic(p, &s) }
 }
 
 impl DockState {
@@ -1025,18 +1132,21 @@ fn dedup(v: Vec<String>, f: impl Fn(&str) -> String) -> Vec<String> {
     out
 }
 
-/// Write %APPDATA%\lumbak\`name` atomically (temp file + rename), so a reader (the other
-/// process, its watcher) never sees half a file.
-fn write_atomic<T: Serialize>(name: &str, v: &T) -> io::Result<()> {
-    fs::create_dir_all(dir())?;
-    let tmp = dir().join(format!("{name}.tmp"));
+/// Write `p` atomically (temp file + rename), so a reader (the other process, its watcher) never
+/// sees half a file. The temp file is this process' own: the dock and Settings may write at once.
+fn write_atomic<T: Serialize>(p: &Path, v: &T) -> io::Result<()> {
+    if let Some(d) = p.parent() {
+        fs::create_dir_all(d)?;
+    }
+    let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
-    fs::rename(tmp, dir().join(name))
+    fs::rename(&tmp, p).inspect_err(|_| _ = fs::remove_file(&tmp))
 }
 
-/// Call it when something changed, not per frame.
+/// Replace all of it (an import, with the dock stopped). A change to it: [`update_state`].
 pub fn save_state(s: &DockState) -> io::Result<()> {
-    write_atomic("state.json", s)
+    let _one = lock_state();
+    write_atomic(&state_path(), s)
 }
 
 /// The dock's quick toggles (its context menu): change, write and apply at once, without
@@ -1044,6 +1154,15 @@ pub fn save_state(s: &DockState) -> io::Result<()> {
 /// its window gets the focus back.
 pub fn update(f: impl FnOnce(&mut Settings)) -> io::Result<()> {
     let mut s = (*get()).clone();
+    if UNREAD.load(Ordering::Acquire) {
+        // `s` is the defaults: the user's now, if they can be read, and this change isn't made (it
+        // may replace all of them: Settings' `flush`).
+        let s = Arc::new(parse(read_saved(&path())?.as_deref()));
+        UNREAD.store(false, Ordering::Release);
+        *CURRENT.write().unwrap() = Some(s.clone());
+        emit(Event::Settings(s));
+        return Err(io::Error::other("it couldn't be read before: read again, nothing changed"));
+    }
     f(&mut s);
     save(&s)?;
     let s = Arc::new(s);
@@ -1054,7 +1173,7 @@ pub fn update(f: impl FnOnce(&mut Settings)) -> io::Result<()> {
 
 /// For the Settings process (and `update`).
 pub fn save(s: &Settings) -> io::Result<()> {
-    write_atomic("settings.json", s)
+    write_atomic(&path(), s)
 }
 
 #[cfg(test)]
@@ -1066,6 +1185,46 @@ mod tests {
         assert_eq!(dedup(vec!["A".into(), "b".into(), "a".into()], |s| s.to_string()), ["A", "b"]);
         let s = DockState { tray_pins: vec![r"C:\x\app.exe:3".into(), "7820AE73-23E3-4229-82C1-E41CB67D5B9C".into()], ..Default::default() }.canonical();
         assert_eq!(s.tray_pins, [r"C:\x\app.exe:3", "7820AE73-23E3-4229-82C1-E41CB67D5B9C"]);
+    }
+    /// A folder of its own for a test's state.json.
+    fn state_file(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lumbak-state-{name}-{}", std::process::id()));
+        _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d.join("state.json")
+    }
+    #[test]
+    fn one_bad_value_does_not_take_the_pins() {
+        let p = state_file("bad-value");
+        let text = r#"{"pins":[{"app":"a.exe","name":"A"}],"chevronAt":"two","startPins":["b.exe"]}"#;
+        fs::write(&p, text).unwrap();
+        change_state(&p, |s| s.tray_pins.push("t".into())).unwrap();
+        let s = read_state(&p).unwrap();
+        assert_eq!((s.pins.len(), s.start_pins.len(), s.chevron_at, s.tray_pins.len()), (1, 1, -1, 1));
+        assert_eq!(fs::read_to_string(p.with_extension("json.bad")).unwrap(), text); // as it was
+        _ = fs::remove_dir_all(p.parent().unwrap());
+    }
+    #[test]
+    fn a_broken_state_is_kept_aside_and_a_busy_one_left_alone() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let p = state_file("broken");
+        fs::write(&p, r#"{"pins":[{"app":"#).unwrap();
+        change_state(&p, |s| s.chevron_at = 3).unwrap();
+        assert_eq!(read_state(&p).unwrap().chevron_at, 3);
+        assert_eq!(fs::read_to_string(p.with_extension("json.bad")).unwrap(), r#"{"pins":[{"app":"#);
+        // Another program has it open for itself alone: no defaults over it.
+        let theirs = fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
+        assert!(change_state(&p, |s| s.chevron_at = 9).is_err());
+        drop(theirs);
+        assert_eq!(read_state(&p).unwrap().chevron_at, 3);
+        _ = fs::remove_dir_all(p.parent().unwrap());
+    }
+    #[test]
+    fn an_unchanged_state_is_not_written() {
+        let p = state_file("same");
+        change_state(&p, |_| {}).unwrap();
+        assert!(!p.exists());
+        _ = fs::remove_dir_all(p.parent().unwrap());
     }
     #[test]
     fn start_tile_sizes_migrate_to_nothing() {
@@ -1093,15 +1252,18 @@ mod tests {
         // Loaded again, the same.
         let s = parse(Some(r#"{"updates":"none"}"#));
         assert_eq!(parse(Some(&serde_json::to_string(&s).unwrap())).updates, "all");
+        // A fresh install gets the stable ones, without the magnifier; an older file keeps its own.
+        assert!(!parse(None).nightly() && !parse(None).magnify && parse(Some("{}")).magnify);
+        assert!(!parse(Some(r#"{"magnify":false}"#)).magnify);
     }
     #[test]
     fn loads_like_settings_ts() {
         let fresh = parse(None);
         assert_eq!(fresh.widgets, vec![tray_clock()]);
         assert_eq!((fresh.icon_size, fresh.radius, fresh.magnify_scale), (28.0, 22.0, 1.6));
-        // The "Dock" template's layout (presets.rs): centred, floating, nothing split off.
+        // The "Dock" design's layout (presets.rs), without its magnifier: centred, floating, nothing split off.
         assert!(fresh.floating && !fresh.full_width && !fresh.spread && !fresh.split_start && !fresh.split_tray);
-        assert!(fresh.magnify && fresh.start_separator && fresh.start_icon == "grid" && fresh.start_menu == "windows");
+        assert!(!fresh.magnify && fresh.start_separator && fresh.start_icon == "grid" && fresh.start_menu == "windows");
         assert_eq!((fresh.monitors.as_str(), fresh.align.as_str()), ("all", "center"));
         assert_eq!(parse(Some(r#"{"schema":1,"align":"left"}"#)).align, "left");
         // The welcome: a fresh install only, not one from before it.

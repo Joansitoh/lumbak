@@ -5,6 +5,7 @@
 use super::cfg::Store;
 use crate::ui::{General, SettingsUi, Updates};
 use crate::widgets::Inbox;
+use lumbak_core::backup::{self, PREVIOUS};
 use lumbak_core::settings::{self, Settings};
 use lumbak_core::shell::{autostart, dock};
 use lumbak_core::update::{self, Update};
@@ -17,6 +18,19 @@ use std::time::Duration;
 /// This build's version (build.rs: the one CI stamps, as the installer's).
 pub const VERSION: &str = env!("LUMBAK_VERSION");
 
+/// The settings a reset leaves: a fresh install's (the defaults plus the tray clock), in the same
+/// language, without the first-time welcome and the news already told.
+fn factory(now: &Settings) -> Settings {
+    Settings {
+        lang: now.lang.clone(),
+        onboarded: now.onboarded,
+        news_seen: now.news_seen.clone(),
+        savings_told: now.savings_told,
+        update_told: now.update_told.clone(),
+        ..settings::parse(None)
+    }
+}
+
 /// How an install goes, from its thread.
 enum Install {
     /// Bytes so far, of this many (None: unknown).
@@ -24,7 +38,8 @@ enum Install {
     Installing,
     /// The installer is done: lumbak and Settings start again on the new version.
     Done,
-    Failed,
+    /// Why (updates.slint `why`): "net", "damaged", or "" when the installer itself failed.
+    Failed(&'static str),
 }
 
 #[derive(Default)]
@@ -102,9 +117,12 @@ impl GeneralPage {
             let g = ui.global::<General>();
             let armed = st.borrow_mut().reset_t.take().is_some();
             if armed {
-                // A fresh install's (the defaults plus the tray clock), in the same language.
-                let lang = store.current().lang;
-                store.replace(Settings { lang, ..settings::parse(None) });
+                // What there was is kept as "Before the last change" (Your setups shows it).
+                store.flush(true);
+                if let Err(e) = backup::save(PREVIOUS, None) {
+                    eprintln!("settings: couldn't keep the previous setup: {e}");
+                }
+                store.replace(factory(&store.current()));
                 g.set_armed(false);
                 return;
             }
@@ -133,15 +151,15 @@ impl GeneralPage {
         u.on_check(move || me.check());
         let me = p.clone_parts();
         u.on_update(move || {
-            let url = me.st.borrow().found.as_ref().map(|f| f.url.clone());
-            if let Some(url) = url {
-                me.install("update", move || Ok(url));
+            let found = me.st.borrow().found.clone();
+            if let Some(u) = found {
+                me.install("update", move || Ok(u));
             }
         });
         let me = p.clone_parts();
         u.on_reinstall(move || {
             let nightly = me.store.current().nightly();
-            me.install("reinstall", move || update::reinstall_url(VERSION, nightly));
+            me.install("reinstall", move || update::reinstall(VERSION, nightly));
         });
 
         // Checked when Settings opens (not a dev build's: it's always behind).
@@ -174,9 +192,9 @@ impl GeneralPage {
         std::thread::spawn(move || inbox.put((nightly, update::check(VERSION, nightly))));
     }
 
-    /// Download the installer `url` gives (the button fills), then run it with no window: it
+    /// Download the installer of the release `which` gives (the button fills), then run it with no window: it
     /// closes lumbak and Settings, installs, and starts them again.
-    fn install(&self, who: &str, url: impl FnOnce() -> Result<String, String> + Send + 'static) {
+    fn install(&self, who: &str, which: impl FnOnce() -> Result<Update, String> + Send + 'static) {
         let Some(ui) = self.ui.upgrade() else { return };
         let u = ui.global::<Updates>();
         if u.invoke_running() {
@@ -188,25 +206,34 @@ impl GeneralPage {
         u.set_share(0.0);
         let inbox = self.install.clone();
         std::thread::spawn(move || {
-            let run = || -> Result<bool, String> {
-                let url = url()?;
+            let why = |e: String| {
+                eprintln!("settings: update: {e}");
+                if e == update::DAMAGED { "damaged" } else { "net" }
+            };
+            let run = || -> Result<(), &'static str> {
+                let release = which().map_err(why)?;
                 // One message per percent (per 256 KB with no total): the button redraws, no more.
                 let mut last = u64::MAX;
-                let path = update::download(&url, |done, total| {
+                let path = update::download(&release, |done, total| {
                     let step = total.map_or(done >> 18, |t| done * 100 / t.max(1));
                     if step != last {
                         last = step;
                         inbox.put(Install::Download(done, total));
                     }
-                })?;
+                })
+                .map_err(why)?;
                 inbox.put(Install::Installing);
-                let status = update::run_installer(&path)?.wait().map_err(|e| e.to_string())?;
-                Ok(status.success())
+                let end = update::run_installer(&path).and_then(|mut c| c.wait().map_err(|e| e.to_string()));
+                if end.as_ref().is_ok_and(|s| s.success()) {
+                    return Ok(());
+                }
+                eprintln!("settings: update: the installer failed: {end:?}");
+                Err("")
             };
             inbox.put(match run() {
                 // Still alive: the installer didn't close us (a dev build): done anyway.
-                Ok(true) => Install::Done,
-                Ok(false) | Err(_) => Install::Failed,
+                Ok(()) => Install::Done,
+                Err(why) => Install::Failed(why),
             });
         });
     }
@@ -249,7 +276,8 @@ impl GeneralPage {
                 Install::Download(done, total) => u.set_share(total.map_or(-1.0, |t| (done as f32 / t.max(1) as f32).min(1.0))),
                 Install::Installing => u.set_phase("install".into()),
                 Install::Done => std::process::exit(0),
-                Install::Failed => {
+                Install::Failed(why) => {
+                    u.set_why(why.into());
                     u.set_phase("failed".into());
                     u.set_share(-1.0);
                 }

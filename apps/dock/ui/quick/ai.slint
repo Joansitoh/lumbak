@@ -315,7 +315,7 @@ component AiColors inherits KitGroup {
         label: Kit.t("Meter color", "Color de los medidores");
         hint: root.hint;
         KitSegmented {
-            options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Acento"), Kit.t("Provider", "Proveedor")];
+            options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Énfasis"), Kit.t("Provider", "Proveedor")];
             current: root.look.color;
             picked(i) => {
                 Quick.choice(root.prefix + "color", i);
@@ -421,7 +421,7 @@ export component AiWidget inherits VerticalLayout {
 
     AiColors {
         look: root.d.card;
-        hint: Kit.t("By usage level, always the accent, or each provider's own color", "Según el nivel de uso, siempre el acento, o el color de cada proveedor");
+        hint: Kit.t("By usage level, always the accent, or each provider's own color", "Según el nivel de uso, siempre el color de énfasis, o el color de cada proveedor");
     }
 }
 

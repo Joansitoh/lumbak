@@ -4,11 +4,15 @@
 //! whichever's `matches` keys equal the settings: nothing extra is stored, and tweaking the icon
 //! size or the corners keeps it picked.
 //!
-//! The full templates ([`THEMES`], Settings' Templates page) set every lumbak setting at once, from
-//! a fresh install's: a design, then their own look, Start, notifications and widgets.
-use crate::settings::{self, Glass, Place, Settings, WidgetInstance};
+//! The full templates ([`THEMES`], Settings' Templates page) set how lumbak looks at once: a design,
+//! then their own glass, icon look, Start, notifications and widgets, keeping what is the user's
+//! ([`kept`]). Each is one entry in presets/catalog.rs.
+use crate::settings::{self, AppLook, Glass, Place, Settings, WidgetInstance};
 use serde_json::{Map, Value, json};
+use std::path::PathBuf;
 use std::sync::LazyLock;
+
+mod catalog;
 
 pub struct Template {
     pub id: &'static str,
@@ -219,169 +223,235 @@ pub struct ThemeWidget {
     pub opts: Value,
 }
 
+/// A template's texts: its name in English and in Spanish, then what it is in one line, the same.
+/// The dock translates the English ones to its other languages (lang.rs).
+pub struct Words(pub &'static str, pub &'static str, pub &'static str, pub &'static str);
+
+/// What the Templates page files a template under.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    Windows,
+    Systems,
+    Uses,
+    Gaming,
+    Minimal,
+    Palettes,
+    Nature,
+    Glassy,
+}
+
+impl Section {
+    /// In the order the page offers them.
+    pub const ALL: [Section; 8] = [Section::Windows, Section::Systems, Section::Uses, Section::Gaming, Section::Minimal, Section::Palettes, Section::Nature, Section::Glassy];
+}
+
 /// A full template (one of [`THEMES`]).
 pub struct Theme {
     pub id: &'static str,
-    /// A Windows version's setup; listed with the designs' natives.
-    pub native: bool,
-    /// Listed under "For gaming".
-    pub gaming: bool,
+    pub section: Section,
+    pub words: Words,
     /// The neon colours its card offers (the first is the default): the one picked becomes the
-    /// accent, which lights the bar's neon and the widgets set to it.
+    /// accent, which lights the bar's neon, the icons and the widgets set to it.
     pub colors: &'static [&'static str],
     /// The design it starts from ([`TEMPLATES`]).
     pub base: &'static str,
     pub set: Map<String, Value>,
+    /// The look of every app's icon (`appLooks["*"]`; None: the apps' own).
+    pub icons: Option<Value>,
     /// Over every clock's options (None: the design's stay).
     pub clock: Option<Map<String, Value>>,
     pub widgets: Vec<ThemeWidget>,
 }
 
-/// In the order Settings lists them: the natives, the ones for each use, the gaming ones.
-pub static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
-    // The gaming bars: dark glass (the neon needs the dark to glow), lit by the accent.
-    let neon_glass = |tint: &str, tint_alpha: f64, neon: f64| glass("black", json!({ "tint": tint, "tintAlpha": tint_alpha, "glow": 0.3, "edge": 0, "neon": neon }));
-    // Their widgets: the hardware as rings in the accent, the peripherals' battery, the music only
-    // while it plays.
-    let rigs = |show: &[&str]| ThemeWidget {
-        kind: "system",
-        group: Some("rig"),
-        opts: json!({ "show": show, "format": "rings", "colors": "accent", "spacing": "compact", "hover": { "colors": "accent" } }),
-    };
-    let pads = |only_low: bool| ThemeWidget { kind: "peripherals", group: Some("rig"), opts: json!({ "onlyLow": only_low }) };
-    let music = |style: &str| ThemeWidget {
-        kind: "media",
-        group: None,
-        opts: json!({ "idle": "hide", "maxWidth": 170, "viz": { "on": true, "style": style, "color": "accent" } }),
-    };
-    let th = |id: &'static str, base: &'static str, set: Value| Theme { id, native: false, gaming: false, colors: &[], base, set: obj(set), clock: None, widgets: Vec::new() };
-    vec![
-        Theme { native: true, ..th("win7", "win7", json!({ "accent": "#3a8ee6", "notifyPanel": "lumbak", "notifyStyle": "win7", "notifyBannerStyle": "win7" })) },
-        // 8.1: accent #4617B4, its Start screen's default colour. Its clock flyout rises from the bar
-        // over the clock, with no Action Center. The toasts' corner and banners stay the user's.
-        Theme {
-            native: true,
-            ..th(
-                "win81",
-                "win81",
-                json!({ "accent": "#4617b4", "notifyPanel": "lumbak", "notifyStyle": "win8", "notifyBannerStyle": "win8", "notifySide": "right", "notifyFrom": "bar" }),
-            )
-        },
-        Theme {
-            native: true,
-            ..th("win10", "win10", json!({ "accent": "#0078d7", "notifyPanel": "lumbak", "notifyStyle": "win10", "notifySide": "right", "notifyCalendar": false }))
-        },
-        Theme { native: true, ..th("win11", "win11", json!({ "accent": "#4cc2ff", "previewDelay": 400 })) },
-        Theme {
-            clock: Some(obj(json!({ "hours": "24", "seconds": true, "dateStyle": "numeric", "weekday": false }))),
-            widgets: vec![
-                ThemeWidget { kind: "system", group: None, opts: json!({ "show": ["cpu", "ram"], "format": "text", "spacing": "compact" }) },
-                ThemeWidget { kind: "media", group: None, opts: json!({ "idle": "hide", "maxWidth": 160, "viz": { "on": false } }) },
-            ],
-            ..th(
-                "code",
-                "win10",
-                json!({ "style": "black", "accent": "#4ec9b0", "iconSize": 22, "startMenu": "grid", "startIcon": "grid", "indicator": "line", "hoverLabel": true,
-                        "peek": false, "previewDelay": 300, "notifyPanel": "lumbak", "panelOpacity": 0.92 }),
-            )
-        },
-        Theme {
-            widgets: vec![ThemeWidget { kind: "media", group: None, opts: json!({ "format": "cover", "buttons": { "on": true } }) }],
-            ..th(
-                "studio",
-                "dock",
-                json!({ "style": "clear", "accent": "#ff7a59", "iconSize": 34, "magnifyScale": 1.8, "splitStart": true, "splitTray": true, "startMenu": "full", "notifyPanel": "lumbak" }),
-            )
-        },
-        Theme {
-            clock: Some(obj(json!({ "show": "time", "weekday": false }))),
-            ..th(
-                "focus",
-                "minimal",
-                json!({ "style": "frosted", "accent": "#8b9cff", "iconSize": 22, "hoverLabel": false, "previews": false, "peek": false, "notifyPanel": "lumbak", "notifyCalendar": false }),
-            )
-        },
-        // For gaming: neon bars, each with its own colours to pick from.
-        // A floating pill in black glass, its edge a neon tube; full-screen Start.
-        Theme {
-            gaming: true,
-            colors: &["#00e5ff", "#ff2bd6", "#39ff14", "#a259ff", "#ff6a00", "#ff1744"],
-            clock: Some(obj(json!({ "show": "time", "hours": "24", "weekday": false }))),
-            widgets: vec![rigs(&["cpu", "gpu"]), pads(false), music("bars")],
-            ..th(
-                "neon",
-                "minimal",
-                json!({ "style": "custom", "glass": neon_glass("#040409", 0.9, 1.0), "iconSize": 26, "radius": 18, "startIcon": "grid", "startMenu": "full",
-                        "previews": true, "peek": false, "notifyPanel": "lumbak", "panelOpacity": 0.94 }),
-            )
-        },
-        // An attached bar of deep violet glass with a glowing top edge, like an 80s skyline.
-        Theme {
-            gaming: true,
-            colors: &["#ff2bd6", "#b026ff", "#ff7b00", "#00e5ff", "#ff3864", "#ffd319"],
-            clock: Some(obj(json!({ "show": "both", "hours": "24", "dateStyle": "numeric", "weekday": false, "layout": "stack", "align": "right", "weight": "normal", "scale": 1 }))),
-            widgets: vec![music("wave"), rigs(&["cpu", "gpu", "ram"]), pads(false)],
-            ..th(
-                "synthwave",
-                "bar",
-                json!({ "style": "custom", "glass": neon_glass("#1a0636", 0.78, 0.85), "iconSize": 24, "startIcon": "grid", "startMenu": "full", "indicator": "line",
-                        "previews": true, "peek": false, "notifyPanel": "lumbak" }),
-            )
-        },
-        // Esports: Start and the apps in one neon bubble, the tray in another, no magnifier.
-        Theme {
-            gaming: true,
-            colors: &["#ff1744", "#ff6a00", "#ffc400", "#00e676", "#2979ff", "#d500f9"],
-            clock: Some(obj(json!({ "show": "time", "hours": "24" }))),
-            widgets: vec![rigs(&["cpu", "gpu", "ram"]), pads(false)],
-            ..th(
-                "arena",
-                "dock",
-                json!({ "style": "custom", "glass": neon_glass("#07080f", 0.86, 0.7), "iconSize": 26, "radius": 12, "magnify": false, "splitStart": false, "splitTray": true,
-                        "startIcon": "grid", "startMenu": "full", "previews": false, "peek": false }),
-            )
-        },
-        // Almost nothing: a small black pill with a faint thread of neon; the peripherals only when
-        // one runs low.
-        Theme {
-            gaming: true,
-            colors: &["#39ff14", "#00e5ff", "#ff1744", "#ffc400", "#a259ff", "#ffffff"],
-            clock: Some(obj(json!({ "show": "time", "hours": "24", "weekday": false }))),
-            widgets: vec![rigs(&["cpu", "gpu"]), pads(true)],
-            ..th(
-                "stealth",
-                "minimal",
-                json!({ "style": "custom", "glass": neon_glass("#000000", 0.95, 0.35), "iconSize": 22, "radius": 12, "hoverLabel": false, "previews": false, "peek": false,
-                        "startIcon": "dots", "notifyPanel": "lumbak", "notifyCalendar": false }),
-            )
-        },
-    ]
-});
+impl Theme {
+    fn new(id: &'static str, section: Section, base: &'static str, words: Words) -> Theme {
+        Theme { id, section, words, colors: &[], base, set: Map::new(), icons: None, clock: None, widgets: Vec::new() }
+    }
+
+    /// More of its settings, over those it already sets.
+    fn set(mut self, v: Value) -> Theme {
+        self.set.extend(obj(v));
+        self
+    }
+
+    fn colors(mut self, colors: &'static [&'static str]) -> Theme {
+        self.colors = colors;
+        self
+    }
+
+    fn icons(mut self, look: Value) -> Theme {
+        self.icons = Some(look);
+        self
+    }
+
+    fn clock(mut self, v: Value) -> Theme {
+        self.clock = Some(obj(v));
+        self
+    }
+
+    fn widgets(mut self, widgets: Vec<ThemeWidget>) -> Theme {
+        self.widgets = widgets;
+        self
+    }
+}
+
+/// Section by section, as Settings lists them.
+pub static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(catalog::all);
+
+/// The ones the page opens on: well known, legible and each of its own kind (no side bars nor
+/// colours to pick, which make a section's cards taller).
+pub const RECOMMENDED: [&str; 6] = ["win11", "win10", "mac-dock", "liquid", "focus", "nord"];
 
 /// The full template by its id.
 pub fn theme(id: &str) -> Option<&'static Theme> {
     THEMES.iter().find(|t| t.id == id)
 }
 
-/// The settings after full template `th`: a fresh install's, its design, then its own keys;
-/// `color` (one of its `colors`, or any; None: its first) as the accent. Kept from `s`: the
-/// language, updates, the Start image, the banners and their sound (they rewrite Windows' per-app
-/// registry: previewing mustn't flip them), the bar's folders (their apps are pinned by being in
-/// them, as the dock's pins, which state.json keeps) and whether the welcome was done. `defaults`:
-/// a widget type's default options (its options.json), under the template's.
-pub fn apply_theme(s: &Settings, th: &Theme, color: Option<&str>, defaults: &dyn Fn(&str) -> Value) -> Settings {
-    let fresh = settings::parse(None);
-    let mut out = Settings {
-        lang: s.lang.clone(),
-        updates: s.updates.clone(),
+/// What every full template starts from: a fresh install's looks, with everything of `s` that is
+/// the user's function, content or state rather than design. Written without `..`: a new setting
+/// doesn't compile until it's put on one side or the other.
+pub fn kept(s: &Settings) -> Settings {
+    let d = settings::parse(None);
+    // Their own Start picture, in use, is content: it stays, as with the designs.
+    let own_start = s.start_icon == "custom" && !s.start_image.is_empty();
+    Settings {
+        // Looks: the template's (a fresh install's where it says nothing).
+        style: d.style,
+        glass: d.glass,
+        icon_size: d.icon_size,
+        bar_size: d.bar_size,
+        magnify: d.magnify,
+        magnify_scale: d.magnify_scale,
+        position: d.position,
+        full_width: d.full_width,
+        align: d.align,
+        spread: d.spread,
+        previews: d.previews,
+        preview_delay: d.preview_delay,
+        peek: d.peek,
+        hover_label: d.hover_label,
+        hover_style: d.hover_style,
+        indicator: d.indicator,
+        show_desktop: d.show_desktop,
+        folder_look: d.folder_look,
+        folder_count: d.folder_count,
+        tray_style: d.tray_style,
+        tray_icon_size: d.tray_icon_size,
+        tray_cols: d.tray_cols,
+        tray_hover: d.tray_hover,
+        split_start: d.split_start,
+        start_separator: d.start_separator,
+        split_tray: d.split_tray,
+        floating: d.floating,
+        start_icon: if own_start { s.start_icon.clone() } else { d.start_icon },
+        start_color: d.start_color,
+        start_menu: d.start_menu,
+        start_position: d.start_position,
+        notify_panel: d.notify_panel,
+        notify_calendar: d.notify_calendar,
+        notify_side: d.notify_side,
+        notify_from: d.notify_from,
+        notify_style: d.notify_style,
+        notify_banner_style: d.notify_banner_style,
+        panel_opacity: d.panel_opacity,
+        widgets: d.widgets,
+        bubble_order: d.bubble_order,
+        radius: d.radius,
+        accent: d.accent,
+        // The user's: how it behaves, what they put in it and what it remembers.
+        // Each app's own name, picture and effects; the look for all apps is the template's.
+        app_looks: s.app_looks.iter().filter(|(k, _)| *k != settings::ALL_APPS).map(|(k, v)| (k.clone(), v.clone())).collect(),
+        per_monitor: s.per_monitor,
+        monitors: s.monitors.clone(),
+        preview_media: s.preview_media,
+        preview_volume: s.preview_volume,
+        menu_end_task: s.menu_end_task,
+        menu_properties: s.menu_properties,
+        folders: s.folders.clone(),
+        folder_open: s.folder_open.clone(),
+        folder_hover: s.folder_hover,
+        folder_single: s.folder_single,
+        folder_close_on_launch: s.folder_close_on_launch,
+        folder_running: s.folder_running.clone(),
+        media_space: s.media_space,
+        media_wheel: s.media_wheel,
+        tray_movable: s.tray_movable,
+        tray_system: s.tray_system.clone(),
+        start_frequent: s.start_frequent,
+        start_recent: s.start_recent,
+        search_index: s.search_index,
+        search_folders: s.search_folders.clone(),
+        search_exclude: s.search_exclude.clone(),
+        search_hidden: s.search_hidden,
+        search_content: s.search_content,
+        search_prefix: s.search_prefix.clone(),
+        search_content_mb: s.search_content_mb,
+        debloat_start: s.debloat_start,
+        debloat_search: s.debloat_search,
+        debloat_widgets: s.debloat_widgets,
+        debloat_copilot: s.debloat_copilot,
+        debloat_bing: s.debloat_bing,
+        onboarded: s.onboarded,
+        news_seen: s.news_seen.clone(),
+        savings_told: s.savings_told,
+        update_told: s.update_told.clone(),
         start_image: s.start_image.clone(),
+        notify_actions: s.notify_actions.clone(),
+        // These rewrite Windows' own per-app settings: previewing mustn't flip them.
         notify_banners: s.notify_banners.clone(),
         notify_corner: s.notify_corner.clone(),
         notify_sound: s.notify_sound.clone(),
-        folders: s.folders.clone(),
-        onboarded: s.onboarded,
-        ..fresh
-    };
+        charms: s.charms,
+        charms_items: s.charms_items.clone(),
+        osd_volume: s.osd_volume,
+        osd_mic: s.osd_mic,
+        osd_toggles: s.osd_toggles,
+        lang: s.lang.clone(),
+        updates: s.updates.clone(),
+        schema: s.schema,
+    }
+}
+
+/// Widget options that are the user's content (a place, their accounts, time zones, a command) or
+/// their units, not the template's design: (widget type, option paths).
+const CONTENT: &[(&str, &[&str])] = &[
+    ("agenda", &["sources", "graphClient", "graphTenant"]),
+    ("awake", &["click"]),
+    ("clipboard", &["keep", "remember", "itemClick"]),
+    ("clock", &["tz2", "tz2Label", "click", "hover.zones", "hover.firstDay"]),
+    ("command", &["command", "shell", "trust", "open", "interval", "timeout", "click"]),
+    ("system", &["tempUnit", "netUnit", "hover.tempUnit", "hover.netUnit"]),
+    ("weather", &["place", "units", "hover.units"]),
+];
+
+/// The user's content options (`CONTENT`) from their widgets `from` into the new ones of the same
+/// type: the first that has each, the one next to the tray before the others.
+fn carry_content(from: &[WidgetInstance], to: &mut [WidgetInstance]) {
+    for w in to {
+        let Some((_, paths)) = CONTENT.iter().find(|(k, _)| *k == w.kind) else { continue };
+        for path in *paths {
+            let at = |u: &WidgetInstance| {
+                let v = path.split('.').try_fold(&u.opts, |v, k| v.get(k))?;
+                let empty = v.is_null() || v.as_str() == Some("") || v.as_array().is_some_and(Vec::is_empty);
+                (!empty).then(|| v.clone())
+            };
+            let same = || from.iter().filter(|u| u.kind == w.kind);
+            let found = same().filter(|u| u.place == Place::Tray).find_map(at).or_else(|| same().find_map(at));
+            if let Some(v) = found {
+                let nested = path.rsplit('.').fold(v, |v, k| Value::Object(Map::from_iter([(k.to_owned(), v)])));
+                w.opts = deep(&w.opts, &nested);
+            }
+        }
+    }
+}
+
+/// The settings after full template `th`: [`kept`]'s, its design, then its own keys, icon look and
+/// widgets (which replace the user's, their content options kept); `color` (one of its `colors`,
+/// or any; None: its first) as the accent. `defaults`: a widget type's default options (its
+/// options.json), under the template's.
+pub fn apply_theme(s: &Settings, th: &Theme, color: Option<&str>, defaults: &dyn Fn(&str) -> Value) -> Settings {
+    let mut out = kept(s);
+    let own_start = out.start_icon == "custom";
     if let Some(tp) = template(th.base) {
         out = apply(&out, tp);
     }
@@ -397,6 +467,12 @@ pub fn apply_theme(s: &Settings, th: &Theme, color: Option<&str>, defaults: &dyn
     }
     if let Ok(x) = serde_json::from_value::<Settings>(v) {
         out = x;
+    }
+    if own_start {
+        out.start_icon = "custom".into();
+    }
+    if let Some(look) = th.icons.as_ref().and_then(|l| serde_json::from_value::<AppLook>(l.clone()).ok()) {
+        out.app_looks.insert(settings::ALL_APPS.into(), look);
     }
     if let Some(c) = color.or(th.colors.first().copied()) {
         out.accent = c.to_owned();
@@ -418,7 +494,53 @@ pub fn apply_theme(s: &Settings, th: &Theme, color: Option<&str>, defaults: &dyn
             opts: deep(&defaults(tw.kind), &tw.opts),
         });
     }
+    carry_content(&s.widgets, &mut out.widgets);
     out
+}
+
+/* ---- a template held on the bar ---- */
+
+// Holding a card's eye writes the template to settings.json (the bar follows that file). Should
+// Settings die meanwhile, this note beside it says what to put back.
+
+fn peek_file() -> PathBuf {
+    settings::dir().join("template-peek.json")
+}
+
+/// Before `peeked` is written over `before`: note both.
+pub fn hold_peek(before: &Settings, peeked: &Settings) -> std::io::Result<()> {
+    std::fs::create_dir_all(settings::dir())?;
+    std::fs::write(peek_file(), serde_json::to_vec(&json!({ "before": before, "peeked": peeked }))?)
+}
+
+/// A template left on the bar (the eye was held when Settings closed or died): put the user's back.
+/// Nothing without the note. Also the normal end of a peek, once theirs is written, which clears it.
+pub fn recover_peek() {
+    let Ok(note) = std::fs::read_to_string(peek_file()) else { return };
+    // Unreadable for now: the note stays for next time.
+    let Ok(now) = std::fs::read_to_string(settings::path()) else { return };
+    if let Some(s) = to_restore(&note, &settings::parse(Some(&now)))
+        && let Err(e) = settings::save(&s)
+    {
+        eprintln!("settings: couldn't put the setup back after a preview: {e}");
+        return;
+    }
+    _ = std::fs::remove_file(peek_file());
+}
+
+/// The settings to write: the note's "before", when `now` is still the template it put on the bar
+/// (what the bar itself notes down meanwhile aside, which is kept). None: theirs are back already,
+/// or they've changed something since and that stays.
+fn to_restore(note: &str, now: &Settings) -> Option<Settings> {
+    let note: Value = serde_json::from_str(note).ok()?;
+    let read = |k: &str| note.get(k).map(|v| settings::parse(Some(&v.to_string())));
+    let (mut before, mut peeked) = (read("before")?, read("peeked")?);
+    for s in [&mut before, &mut peeked] {
+        s.news_seen.clone_from(&now.news_seen);
+        s.update_told.clone_from(&now.update_told);
+        (s.savings_told, s.onboarded) = (now.savings_told, now.onboarded);
+    }
+    (*now == peeked && *now != before).then_some(before)
 }
 
 /// `b` over `a`, objects merged key by key (a widget's nested options keep their other defaults).
@@ -453,7 +575,7 @@ mod tests {
     #[test]
     fn each_design_is_recognized_once_applied() {
         let fresh = parse(None);
-        // A fresh install is the Dock design (the default settings are its layout).
+        // A fresh install is the Dock design (the default settings are its layout, without its magnifier).
         assert_eq!(active(&fresh).map(|t| t.id), Some("dock"));
         for tp in TEMPLATES.iter() {
             let s = apply(&fresh, tp);
@@ -508,54 +630,212 @@ mod tests {
     /// A widget type's defaults, as options.json would give them (invented for the tests).
     fn defaults(kind: &str) -> Value {
         match kind {
-            "system" => json!({ "show": ["cpu"], "format": "text", "colors": "auto", "hover": { "colors": "auto", "rows": 3 } }),
+            "system" => json!({ "show": ["cpu"], "format": "text", "colors": "auto", "tempUnit": "c", "hover": { "colors": "auto", "rows": 3 } }),
             "media" => json!({ "idle": "show", "maxWidth": 200, "viz": { "on": false, "style": "bars", "color": "auto" } }),
             _ => json!({}),
         }
     }
 
+    fn applied(th: &Theme) -> Settings {
+        apply_theme(&parse(None), th, None, &defaults)
+    }
+
+    #[test]
+    fn templates_are_many_and_each_its_own() {
+        assert!(THEMES.len() >= 60);
+        // The ids users may have applied stay.
+        for id in ["win7", "win81", "win10", "win11", "code", "studio", "focus", "neon", "synthwave", "arena", "stealth"] {
+            assert!(theme(id).is_some(), "{id}");
+        }
+        for (i, a) in THEMES.iter().enumerate() {
+            let w = &a.words;
+            assert!([w.0, w.1, w.2, w.3].iter().all(|t| !t.trim().is_empty()), "{}", a.id);
+            for b in &THEMES[i + 1..] {
+                assert!(a.id != b.id, "{}", a.id);
+                assert!(a.words.0 != b.words.0 && a.words.1 != b.words.1, "{} {}: same name", a.id, b.id);
+                // Not the same with other ids or colours: everything but the accent differs somewhere.
+                let look = |th: &Theme| {
+                    let mut s = applied(th);
+                    s.accent.clear();
+                    for w in &mut s.widgets {
+                        w.id.clear();
+                        w.group = None;
+                    }
+                    s
+                };
+                assert!(look(a) != look(b), "{} and {} give the same settings", a.id, b.id);
+            }
+        }
+        for section in Section::ALL {
+            assert!(THEMES.iter().any(|t| t.section == section), "{section:?}");
+        }
+        for id in RECOMMENDED {
+            assert!(theme(id).is_some_and(|t| t.colors.is_empty()), "{id}");
+        }
+        // Around half style the icons.
+        let styled = THEMES.iter().filter(|t| t.icons.is_some()).count();
+        assert!(styled * 2 >= THEMES.len(), "{styled} of {}", THEMES.len());
+    }
+
     #[test]
     fn each_theme_sets_what_it_says() {
-        let fresh = parse(None);
         for th in THEMES.iter() {
-            let s = apply_theme(&fresh, th, None, &defaults);
+            let s = applied(th);
             let v = serde_json::to_value(&s).unwrap();
-            // Every key it sets is one the settings have.
+            // Every key it sets is one the settings have, with a value they take.
             for (k, x) in &th.set {
                 assert!(v.get(k).is_some_and(|y| same(x, y)), "{}: {k}", th.id);
             }
-            // Its design, unless it changes the keys that tell it.
-            let tp = template(th.base).unwrap();
-            if !tp.matches.keys().any(|k| th.set.contains_key(k)) {
-                assert_eq!(active(&s).map(|t| t.id), Some(th.base), "{}", th.id);
+            // The icon look too, and it draws something.
+            if let Some(look) = &th.icons {
+                let got = serde_json::to_value(&s.app_looks[settings::ALL_APPS]).unwrap();
+                assert!(same(look, &got), "{}: {look}", th.id);
+                let l = &s.app_looks[settings::ALL_APPS];
+                assert!(l.draws() && l.name.is_empty() && l.image.is_empty(), "{}", th.id);
+            } else {
+                assert!(s.app_looks.is_empty(), "{}", th.id);
             }
-            // A preset style brings its glass; a custom one the template's.
-            match th.set.get("style").and_then(Value::as_str) {
-                Some("custom") => assert!(s.glass.neon > 0.0 && s.style == "custom", "{}", th.id),
-                Some(st) => assert_eq!(s.glass, Glass::preset(st), "{}", th.id),
-                None => {}
+            assert!(template(th.base).is_some(), "{}", th.id);
+            // A preset style brings its glass.
+            if let Some(st) = th.set.get("style").and_then(Value::as_str).filter(|st| *st != "custom") {
+                assert_eq!(s.glass, Glass::preset(st), "{}", th.id);
             }
-            // Applied twice, the same: its widgets have fixed ids.
-            assert_eq!(apply_theme(&s, th, None, &defaults).widgets, s.widgets, "{}", th.id);
+            if th.set.contains_key("glass") {
+                assert_eq!(s.style, "custom", "{}", th.id);
+            }
+            for w in &th.widgets {
+                assert!(settings::WIDGET_TYPES.contains(&w.kind), "{}: {}", th.id, w.kind);
+                // One of each, and no second clock: their ids are the type and the template's.
+                assert_eq!(th.widgets.iter().filter(|x| x.kind == w.kind).count(), 1, "{}: {}", th.id, w.kind);
+                assert!(w.kind != "clock", "{}", th.id);
+            }
+            // It survives being saved and loaded, and applying it again changes nothing.
+            assert_eq!(parse(Some(&serde_json::to_string(&s).unwrap())), s, "{}", th.id);
+            assert_eq!(apply_theme(&s, th, None, &defaults), s, "{}", th.id);
+        }
+    }
+
+    #[test]
+    fn theme_numbers_and_choices_are_ones_settings_offers() {
+        let colour = |c: &str| c.strip_prefix('#').is_some_and(|h| matches!(h.len(), 6 | 8) && u32::from_str_radix(h, 16).is_ok());
+        for th in THEMES.iter() {
+            let s = applied(th);
+            let id = th.id;
+            assert!((18.0..=64.0).contains(&s.icon_size), "{id}: iconSize");
+            assert!((1.2..=2.0).contains(&s.magnify_scale), "{id}: magnifyScale");
+            assert!((0.0..=32.0).contains(&s.radius), "{id}: radius");
+            assert!(s.bar_size == 0.0 || (18.0..=240.0).contains(&s.bar_size), "{id}: barSize");
+            assert!((0.0..=1500.0).contains(&s.preview_delay), "{id}: previewDelay");
+            assert!((0.8..=1.0).contains(&s.panel_opacity), "{id}: panelOpacity");
+            assert!((0.0..=28.0).contains(&s.tray_icon_size) && s.tray_cols <= 8, "{id}: tray");
+            let g = &s.glass;
+            assert!((0.0..=1.0).contains(&g.tint_alpha) && (0.0..=6.0).contains(&g.blur) && (0.0..=2.0).contains(&g.sat), "{id}: glass");
+            assert!((0.0..=1.5).contains(&g.glow) && (0.0..=1.0).contains(&g.edge) && (0.0..=1.0).contains(&g.neon), "{id}: glass");
+            assert!(colour(&g.tint) && colour(&s.accent) && th.colors.iter().all(|c| colour(c)), "{id}: colours");
+            assert!(s.start_color == "auto" || s.start_color == "accent" || colour(&s.start_color), "{id}: startColor");
+            if let Some(l) = s.app_looks.get(settings::ALL_APPS) {
+                assert!([&l.tint, &l.plate, &l.outline, &l.glow].iter().all(|c| c.is_empty() || *c == "accent" || colour(c)), "{id}: icon colours");
+                assert!((0.1..=1.0).contains(&l.tint_strength) && (1.0..=8.0).contains(&l.outline_width), "{id}: icons");
+                assert!((2.0..=16.0).contains(&l.glow_size) && (0.5..=1.0).contains(&l.scale), "{id}: icons");
+            }
+            let one_of = |v: &str, all: &[&str]| assert!(all.contains(&v), "{id}: {v}");
+            one_of(&s.style, &["glass", "clear", "frosted", "midnight", "black", "white", "custom"]);
+            one_of(&s.align, &["center", "left", "right"]);
+            one_of(&s.hover_style, &["slide", "button"]);
+            one_of(&s.indicator, &["dots", "button", "line", "flat"]);
+            one_of(&s.tray_style, &["modern", "win7", "win8", "win10"]);
+            one_of(&s.tray_hover, &["soft", "square", "circle", "none"]);
+            one_of(&s.start_menu, &["windows", "classic", "grid", "full", "win10", "win8"]);
+            one_of(&s.start_icon, &["grid", "win11", "win10", "win8", "dots", "orb", "lumbak"]);
+            one_of(&s.start_position, &["", "button", "left", "center", "right"]);
+            one_of(&s.notify_panel, &["windows", "lumbak"]);
+            one_of(&s.notify_style, &["modern", "win7", "win8", "win10"]);
+            one_of(&s.notify_banner_style, &["modern", "win7", "win8"]);
+            one_of(&s.notify_side, &["right", "left"]);
+            one_of(&s.notify_from, &["bar", "edge"]);
+            // Bubbles apart only exist on the floating pill.
+            if s.split_start || s.split_tray || s.spread {
+                assert!(s.floating && !s.full_width, "{id}: split without a pill");
+            }
+            // The framed marks replace the dots only without the magnifier (the preview's rule too).
+            if s.indicator != "dots" {
+                assert!(!s.magnify, "{id}: {} with the magnifier", s.indicator);
+            }
         }
     }
 
     #[test]
     fn a_theme_keeps_what_is_the_users() {
+        let own = AppLook { name: "Notes".into(), shadow: true, ..AppLook::default() };
         let mut s = parse(None);
-        s.lang = "es".into();
-        s.updates = "stable".into();
-        s.start_image = "data:image/png;base64,AA==".into();
-        s.notify_banners = "off".into();
-        s.onboarded = true;
+        (s.lang, s.updates, s.start_image, s.notify_banners) = ("es".into(), "stable".into(), "data:image/png;base64,AA==".into(), "lumbak".into());
+        (s.news_seen, s.savings_told, s.update_told, s.onboarded) = ("2026-01-01".into(), true, "9.9.9".into(), true);
+        (s.search_prefix, s.search_hidden, s.search_folders) = ("?".into(), true, vec![r"C:\Work".into()]);
+        (s.menu_end_task, s.menu_properties, s.monitors, s.per_monitor) = (true, true, "primary".into(), true);
+        (s.media_space, s.media_wheel, s.preview_media, s.preview_volume) = (false, false, false, false);
+        (s.debloat_start, s.debloat_bing, s.osd_volume, s.charms) = (false, true, false, true);
+        s.charms_items = vec!["search".into()];
+        s.notify_actions = vec!["vpn".into()];
+        (s.folder_open, s.folder_hover, s.folder_single, s.folder_close_on_launch, s.folder_running) = ("panel".into(), true, false, true, "out".into());
+        (s.start_frequent, s.start_recent, s.tray_movable) = (false, false, false);
+        s.tray_system.insert("volume".into(), settings::SysIcon { show: false, click: "mixer".into(), ..Default::default() });
+        s.folders.push(settings::Folder { id: "f1".into(), ..Default::default() });
+        s.app_looks.insert("a.exe".into(), own.clone());
+        s.app_looks.insert(settings::ALL_APPS.into(), AppLook { plate: "#ff0000".into(), ..AppLook::default() });
         s.icon_size = 50.0;
         let out = apply_theme(&s, theme("focus").unwrap(), None, &defaults);
-        assert_eq!((out.lang.as_str(), out.updates.as_str(), out.start_image.as_str(), out.notify_banners.as_str()), ("es", "stable", s.start_image.as_str(), "off"));
-        assert!(out.onboarded);
+        // All of it, at once: what differs from theirs is only the looks.
+        let looks = kept(&out);
+        assert_eq!(looks, kept(&s));
+        assert_eq!((out.news_seen.as_str(), out.update_told.as_str(), out.savings_told), ("2026-01-01", "9.9.9", true));
+        assert_eq!((out.monitors.as_str(), out.menu_end_task, out.preview_volume, out.tray_system["volume"].show), ("primary", true, false, false));
+        // Their app keeps its look; the look for all apps is the template's.
+        assert_eq!(out.app_looks["a.exe"], own);
+        assert!(out.app_looks[settings::ALL_APPS].plate.is_empty() && !out.app_looks[settings::ALL_APPS].tint.is_empty());
+        // None of its own: the user's look for all apps goes.
+        assert!(!apply_theme(&s, theme("win11").unwrap(), None, &defaults).app_looks.contains_key(settings::ALL_APPS));
         // The rest is the template's.
         assert_eq!((out.icon_size, out.style.as_str(), out.accent.as_str()), (22.0, "frosted", "#8b9cff"));
         let clock = out.widgets.iter().find(|w| w.kind == "clock").unwrap();
         assert_eq!((clock.opts["show"].as_str(), clock.opts["weekday"].as_bool()), (Some("time"), Some(false)));
+        // Their own Start picture, in use, stays in use.
+        s.start_icon = "custom".into();
+        assert_eq!(apply_theme(&s, theme("neon").unwrap(), None, &defaults).start_icon, "custom");
+    }
+
+    #[test]
+    fn widgets_keep_their_content() {
+        let mut s = parse(None);
+        let w = |id: &str, kind: &str, place, opts| WidgetInstance { id: id.into(), kind: kind.into(), place, group: None, opts };
+        s.widgets.push(w("s1", "system", Place::Bubble, json!({ "tempUnit": "f", "format": "graph", "hover": { "netUnit": "bits" } })));
+        s.widgets[0].opts["tz2"] = json!("Asia/Tokyo");
+        s.widgets.push(w("c2", "clock", Place::Bubble, json!({ "hover": { "zones": ["UTC"] } })));
+        let out = apply_theme(&s, theme("monitor").unwrap(), None, &defaults);
+        let system = out.widgets.iter().find(|w| w.kind == "system").unwrap();
+        // Their units; the template's design.
+        assert_eq!((system.opts["tempUnit"].as_str(), system.opts["format"].as_str(), system.opts["hover"]["netUnit"].as_str()), (Some("f"), Some("graph"), Some("bits")));
+        let clock = out.widgets.iter().find(|w| w.kind == "clock").unwrap();
+        assert_eq!((clock.opts["tz2"].as_str(), &clock.opts["hover"]["zones"]), (Some("Asia/Tokyo"), &json!(["UTC"])));
+        assert_eq!(clock.opts["seconds"], json!(true));
+    }
+
+    #[test]
+    fn a_peek_left_behind_is_put_back() {
+        let mut before = parse(None);
+        before.icon_size = 40.0;
+        let peeked = apply_theme(&before, theme("neon").unwrap(), None, &defaults);
+        let note = json!({ "before": before, "peeked": peeked }).to_string();
+        assert_eq!(to_restore(&note, &peeked), Some(before.clone()));
+        // What the bar notes down meanwhile is kept.
+        let mut told = peeked.clone();
+        told.news_seen = "2030-01-01".into();
+        let back = to_restore(&note, &told).unwrap();
+        assert_eq!((back.news_seen.as_str(), back.icon_size), ("2030-01-01", 40.0));
+        // Theirs already, or changed since: left alone. A broken note: nothing.
+        assert_eq!(to_restore(&note, &before), None);
+        told.icon_size = 19.0;
+        assert_eq!(to_restore(&note, &told), None);
+        assert_eq!(to_restore("{", &peeked), None);
     }
 
     #[test]

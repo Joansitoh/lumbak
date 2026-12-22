@@ -230,7 +230,7 @@ export component ClockWidget inherits VerticalLayout {
         title: Kit.t("Actions", "Acciones");
         KitRow {
             label: Kit.t("Click the clock to open the calendar", "Clic en el reloj para abrir el calendario");
-            hint: Kit.t("The calendar and notifications (Dock > Notifications picks Windows' or lumbak's)", "El calendario y las notificaciones (Dock > Notificaciones elige el de Windows o el de lumbak)");
+            hint: Kit.t("The calendar and notifications (Bar and Start > Notifications picks Windows' or lumbak's)", "El calendario y las notificaciones (Barra e Inicio > Notificaciones elige el de Windows o el de lumbak)");
             KitSwitch {
                 checked: root.d.click;
                 toggled(on) => {
@@ -356,7 +356,7 @@ export component ClockPanel inherits VerticalLayout {
             if root.d.highlight-today: KitRow {
                 label: Kit.t("Today's color", "Color de hoy");
                 KitSegmented {
-                    options: [Kit.t("Accent", "Acento"), Kit.t("Custom", "Personalizado")];
+                    options: [Kit.t("Accent", "Énfasis"), Kit.t("Custom", "Personalizado")];
                     current: root.d.today-custom ? 1 : 0;
                     picked(i) => {
                         Quick.act("today", 0, i, "");

@@ -12,6 +12,8 @@ mod debloat;
 mod dock;
 mod folders;
 pub(crate) mod general;
+#[cfg(test)]
+mod headless;
 mod icons;
 mod look;
 mod news;
@@ -60,6 +62,8 @@ pub fn run(page: Option<String>, item: Option<String>) {
         _ = OleInitialize(None); // COM (apartment): file dialogs, the startup task
     }
     platform::init();
+    // A template held on the bar when Settings last ended: the user's setup first.
+    lumbak_core::presets::recover_peek();
     settings::watch();
     let s = settings::get();
 
@@ -118,7 +122,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
         match (parts.next(), parts.next().filter(|i| !i.is_empty())) {
             (Some("tray"), Some(item)) => {
                 if let Some(label) = tray.focus(item) {
-                    finder.light(label, String::new(), String::new());
+                    finder.light(label, String::new());
                 }
             }
             // An app's look and a folder open in their editors (the bar's menus).
@@ -185,6 +189,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
             break;
         }
         general.frame();
+        themes.frame();
         setups.frame();
         notify.frame();
         tray.frame();
@@ -216,6 +221,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
         }
         sleeper.sleep(wait);
     }
+    themes.unpeek();
     widgets.flush();
     store.flush(true);
     drop(frame);

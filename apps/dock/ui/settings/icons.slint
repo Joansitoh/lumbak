@@ -7,7 +7,7 @@
 // too ("Customize icon and name…": `--settings icons <app>`). A copied format is painted onto
 // other icons with a click each, as Office's format painter, until "Done" or Escape.
 // Rust: settings_app/icons.rs (and catalog.rs: the lists, the icons, the looks' logic).
-import { Kit, KitPop, KitFind, KitGroup, KitRow, KitFold, KitSwitch, KitSlider, KitTextField, KitButton, KitVariant, KitBack, KitCards, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitPop, KitFind, KitGroup, KitRow, KitFold, KitSwitch, KitSlider, KitTextField, KitButton, KitVariant, KitBack, KitCards, KitIn } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { PickRow, Marks, AppIcon, Tick, AppPicker, Stage, ColorMode, IconRow } from "applook.slint";
 
@@ -122,6 +122,12 @@ component LookCell inherits Rectangle {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
+        }
+    }
+    KitFocus {
+        radius: 10px;
+        press => {
+            IconOpts.click(root.it.key);
         }
     }
     VerticalLayout {
@@ -333,12 +339,18 @@ component IconList inherits VerticalLayout {
                     }
                 }
             }
+            KitFocus {
+                radius: 11px;
+                press => {
+                    IconOpts.click("*");
+                }
+            }
             glob := HorizontalLayout {
                 padding: 12px;
                 padding-left: 16px;
                 padding-right: 16px;
                 spacing: 14px;
-                IconRow {
+                if IconOpts.global-icons.length > 0: IconRow {
                     y: (parent.height - self.height) / 2;
                     icons: IconOpts.global-icons;
                     px: IconOpts.global-on ? 64 : 0;
@@ -376,8 +388,6 @@ component IconList inherits VerticalLayout {
                     stroke-width: 2.2px * 14 / 24;
                     stroke-line-cap: round;
                     stroke-line-join: round;
-                    opacity: IconOpts.painting || gta.has-hover ? 1 : 0;
-                    animate opacity { duration: Kit.ms(120ms); easing: ease-out; }
                 }
             }
         }

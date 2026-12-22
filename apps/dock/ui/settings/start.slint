@@ -3,8 +3,8 @@
 // what lumbak's menus search besides apps; and the button: its icon (or the user's image), its
 // colour and the line after it. Rust: settings_app/start.rs (the folder and image pickers, the
 // exclusions as typed, the prefix).
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitButton, KitVariant, KitTextField, KitSwatch } from "../kit/kit.slint";
-import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitButton, KitVariant, KitTextField, KitSwatch } from "../kit/kit.slint";
+import { Cfg, CfgSwitch } from "cfg.slint";
 import { StartGlyph } from "../apps/start.slint";
 
 export global StartOpts {
@@ -221,6 +221,12 @@ component IconChoice inherits Rectangle {
             root.clicked();
         }
     }
+    KitFocus {
+        radius: 10px;
+        press => {
+            root.clicked();
+        }
+    }
     if root.icon != "custom" || StartOpts.has-image: StartGlyph {
         x: 8px;
         y: 8px;
@@ -249,6 +255,8 @@ export component StartPage inherits VerticalLayout {
     // its older menus, then lumbak's.
     property <[string]> natives: ["windows", "classic", "win8", "win10"];
     property <[string]> own: ["grid", "full"];
+    // The charms bar's charms (popups/charms.rs `CHARMS`), in Windows' order.
+    property <[string]> charms: ["search", "start", "devices", "settings"];
     property <[string]> icons: ["grid", "win11", "win10", "win8", "dots", "orb", "lumbak", "custom"];
     property <string> menu: Cfg.s("startMenu");
     // Beside a bar at the left or right edge the menu's places run down the screen.
@@ -300,6 +308,7 @@ export component StartPage inherits VerticalLayout {
         }
         own := KitCards {
             count: root.own.length;
+            tags: false;
             for m[i] in root.own: KitCard {
                 x: own.cx(i);
                 y: own.cy(i);
@@ -318,8 +327,8 @@ export component StartPage inherits VerticalLayout {
         KitNote {
             at: KitNoteAt.under;
             text: root.menu == "windows" ? Kit.t("Opens the Windows Start.", "Abre el Inicio de Windows.")
-                : root.menu == "classic" ? Kit.t("Like the Windows 7 menu: pinned and frequent apps, All programs in folders, shortcuts to your folders and Shut down.", "Como el menú de Windows 7: apps fijadas y frecuentes, Todos los programas en carpetas, accesos a tus carpetas y Apagar.")
-                : root.menu == "win8" ? Kit.t("Like Windows 8.1's Start screen: it covers the whole screen, the bar too (move the pointer to the screen's edge on the bar's side to bring it up), with tiles in several sizes, the Apps view and the Win+X menu on right-clicking Start. Windows shortcuts (Win+E, Win+R…) keep working.", "Como la pantalla de Inicio de Windows 8.1: ocupa toda la pantalla, también la barra (lleva el puntero al borde de la pantalla del lado de la barra para que aparezca), con baldosas en varios tamaños, vista Aplicaciones y el menú de Windows+X al hacer clic derecho en Inicio. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.")
+                : root.menu == "classic" ? Kit.t("Like the Windows 7 menu: pinned and frequent apps, All programs in folders, shortcuts to your folders and Shut down.", "Como el menú de Windows 7: apps ancladas y frecuentes, Todos los programas en carpetas, accesos a tus carpetas y Apagar.")
+                : root.menu == "win8" ? Kit.t("Like Windows 8.1's Start screen: it covers the whole screen, the bar too (move the pointer to the screen's edge on the bar's side to bring it up), with tiles in several sizes, the Apps view and the Win+X menu on right-clicking Start. Windows shortcuts (Win+E, Win+R…) keep working.", "Como la pantalla de Inicio de Windows 8.1: ocupa toda la pantalla, también la barra (lleva el ratón al borde de la pantalla del lado de la barra para que aparezca), con baldosas en varios tamaños, vista Aplicaciones y el menú de Windows+X al hacer clic derecho en Inicio. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.")
                 : Kit.t("The Start button and the Windows key open this menu on the mouse's screen. Windows shortcuts (Win+E, Win+R…) keep working.", "El botón Inicio y la tecla Windows abren este menú en la pantalla del ratón. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.");
         }
         // Only the menus that are a box over the bar: the full screen ones and Windows' have no
@@ -366,7 +375,7 @@ export component StartPage inherits VerticalLayout {
     // What lumbak's own menus' search finds besides apps and Settings pages (Windows' Start has
     // its own).
     if root.menu != "windows": KitGroup {
-        title: Kit.t("Search", "Búsqueda");
+        title: Kit.t("Start search", "Búsqueda");
         KitRow {
             label: Kit.t("Search with the Windows index", "Buscar con el índice de Windows");
             hint: Kit.t("What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.", "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.");
@@ -474,7 +483,7 @@ export component StartPage inherits VerticalLayout {
             KitRow {
                 label: Kit.t("Icon color", "Color del icono");
                 KitSegmented {
-                    options: [Kit.t("Auto", "Auto"), Kit.t("Accent", "Acento"), Kit.t("Other", "Otro")];
+                    options: [Kit.t("Auto", "Auto"), Kit.t("Accent", "Énfasis"), Kit.t("Other", "Otro")];
                     current: root.color == "auto" ? 0 : root.color == "accent" ? 1 : 2;
                     picked(i) => {
                         Cfg.write-str("startColor", i == 0 ? "auto" : i == 1 ? "accent" : "#0078d4");
@@ -499,6 +508,35 @@ export component StartPage inherits VerticalLayout {
                 toggled(on) => {
                     Cfg.write-bool("startSeparator", on);
                 }
+            }
+        }
+    }
+
+    // Windows 8.1's side bar, apart from the menu picked above.
+    KitGroup {
+        KitRow {
+            label: Kit.t("Charms bar", "Barra de accesos");
+            hint: Kit.t("Windows 8.1's side bar. Win+C opens it, in place of whatever Windows opens with that shortcut.", "La barra lateral de Windows 8.1. Win+C la abre, en lugar de lo que Windows abra con ese atajo.");
+            CfgSwitch {
+                key: "charms";
+            }
+        }
+        KitFold {
+            shown: Cfg.b("charms");
+            for c in root.charms: KitRow {
+                label: c == "search" ? Kit.t("Search", "Buscar") : c == "start" ? Kit.t("Start", "Inicio") : c == "devices" ? Kit.t("Devices", "Dispositivos") : Kit.t("Settings", "Configuración");
+                // Search and Devices say where they go; Start and Settings say it all.
+                hint: c == "search" ? Kit.t("Opens Windows' search.", "Abre la búsqueda de Windows.") : c == "devices" ? Kit.t("Opens Bluetooth & devices in Windows' Settings.", "Abre Bluetooth y dispositivos, en la Configuración de Windows.") : "";
+                KitSwitch {
+                    checked: Cfg.has("charmsItems", c);
+                    toggled(on) => {
+                        Cfg.write-set("charmsItems", c, on, root.charms);
+                    }
+                }
+            }
+            if !Cfg.has("charmsItems", "search") && !Cfg.has("charmsItems", "start") && !Cfg.has("charmsItems", "devices") && !Cfg.has("charmsItems", "settings"): KitNote {
+                at: KitNoteAt.bottom;
+                text: Kit.t("The charms bar won't show.", "La barra de accesos no se mostrará.");
             }
         }
     }

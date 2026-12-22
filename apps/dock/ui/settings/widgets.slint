@@ -8,7 +8,7 @@
 //
 // The previews (a row's, the gallery's, the detail's, the editor's) are the bar's own drawings of
 // the widget on sample data (stage.slint; Rust: widgets/mod.rs `Sample`).
-import { Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
 import { WidgetCard, CardStage, PanelStage } from "stage.slint";
@@ -20,8 +20,8 @@ import { WData } from "../widgets/card.slint";
 //   section, "a bubble of its own"), 4 nothing matches the search.
 // - `id`: a widget's id; a bubble's key. `home`: its box as a drop target ("card:<key>",
 //   "place:<place>", "own"; "" none).
-// - `title`: the section's, the header's, the widget's name, the hint's text; `caps` the section's
-//   in capitals; `count` "· 3". `line` a widget's line under its name, `bad` it failed, `glyph`
+// - `title`: the section's, the header's, the widget's name, the hint's text;
+//   `count` "· 3". `line` a widget's line under its name, `bad` it failed, `glyph`
 //   its icon, `card` its card as the bar draws it (sample data).
 // - `first`, `last`: its box starts or ends with it; `sep`: a rule above it (a widget after
 //   another); `gap`: room above it. `left`, `right`: a bubble can move that way.
@@ -30,7 +30,6 @@ export struct WLine {
     id: string,
     home: string,
     title: string,
-    caps: string,
     count: string,
     line: string,
     glyph: string,
@@ -87,7 +86,7 @@ export struct WCat {
     n: int,
 }
 
-// A section of the gallery: its category in capitals ("": one grid, no title), its tint, its types.
+// A section of the gallery: its category ("": one grid, no title), its tint, its types.
 export struct WSection {
     title: string,
     tint: color,
@@ -139,6 +138,8 @@ export global WidgetsOpts {
     in-out property <length> map-at;
     in-out property <length> map-grab;
     in-out property <length> map-w;
+    // The row or the bubble the arrows move (its id, its key): the focus goes with it.
+    in-out property <string> carried;
 
     // ---- The gallery ----
     in property <[WCat]> cats;
@@ -243,6 +244,13 @@ component Nudge inherits Rectangle {
             root.clicked();
         }
     }
+    KitFocus {
+        enabled: root.enabled;
+        radius: 6px;
+        press => {
+            root.clicked();
+        }
+    }
     KitIcon {
         x: (parent.width - 13px) / 2;
         y: (parent.height - 13px) / 2;
@@ -265,6 +273,13 @@ component Bubble inherits Rectangle {
     in property <int> i;
     in property <bool> ghost;
     property <bool> movable: WidgetsOpts.bubbles.length > 1;
+    property <bool> carry: !root.ghost && WidgetsOpts.carried != "" && WidgetsOpts.carried == root.b.key;
+    changed carry => {
+        if self.carry {
+            WidgetsOpts.carried = "";
+            focus.focus();
+        }
+    }
     property <bool> lifted: !root.ghost && WidgetsOpts.map-moved && WidgetsOpts.map-drag == root.b.key;
     property <length> mid: root.absolute-position.x + root.width / 2;
     property <length> swing: WidgetsOpts.map-at - WidgetsOpts.map-grab + WidgetsOpts.map-w / 2;
@@ -327,6 +342,15 @@ component Bubble inherits Rectangle {
                 if self.pressed {
                     root.drag(self.absolute-position.x + self.mouse-x);
                 }
+            }
+        }
+        focus := KitFocus {
+            enabled: root.movable && !root.ghost;
+            radius: 13px;
+            steps: true;
+            step(by) => {
+                WidgetsOpts.carried = root.b.key;
+                WidgetsOpts.move-bubble(root.b.key, by);
             }
         }
         if !root.lifted: Rectangle {
@@ -442,7 +466,7 @@ component Map inherits VerticalLayout {
             overflow: elide;
         }
         Text {
-            text: WidgetsOpts.count + " widgets";
+            text: Kit.t("Widgets", "Widgets") + ": " + WidgetsOpts.count;
             font-size: 11.5px;
             color: Kit.text3;
         }
@@ -517,6 +541,20 @@ component Map inherits VerticalLayout {
     in property <length> top;
     in property <float> lit;
     in property <bool> ghost;
+    property <bool> carry: !root.ghost && WidgetsOpts.carried != "" && WidgetsOpts.carried == root.l.id;
+    changed carry => {
+        if self.carry {
+            WidgetsOpts.carried = "";
+            focus.focus();
+        }
+    }
+    // The arrows on its grip: one place up or down among its own.
+    function step(to: int) {
+        if WidgetsOpts.lines[to].kind == 2 && WidgetsOpts.lines[to].home == root.l.home {
+            WidgetsOpts.carried = root.l.id;
+            WidgetsOpts.swap(root.l.id, WidgetsOpts.lines[to].id);
+        }
+    }
     border-radius: 13px;
     background: root.ghost ? #26272d : Kit.accent.with-alpha(0.16 * root.lit);
     border-width: root.ghost ? 1px : 0px;
@@ -559,6 +597,14 @@ drop-shadow-color: #00000073;
                 border-radius: 6px;
                 background: grip.has-hover ? #ffffff0f : transparent;
             }
+            focus := KitFocus {
+                enabled: !root.ghost;
+                radius: 6px;
+                steps: true;
+                step(by) => {
+                    root.step(root.i + by);
+                }
+            }
             KitIcon {
                 x: 4px;
                 y: (parent.height - 16px) / 2;
@@ -572,6 +618,13 @@ drop-shadow-color: #00000073;
             min-width: 0px;
             clicked => {
                 WidgetsOpts.open(root.l.id);
+            }
+            KitFocus {
+                enabled: !root.ghost;
+                radius: 10px;
+                press => {
+                    WidgetsOpts.open(root.l.id);
+                }
             }
             Rectangle {
                 border-radius: 10px;
@@ -714,26 +767,25 @@ component Line inherits Rectangle {
     }
     height: root.l.gap + root.h;
 
-    // A section's title: in capitals, its count beside it.
+    // A section's title, its count beside it.
     if root.l.kind == 0: Rectangle {
         y: root.l.gap;
         height: 15px;
-        width: caps.preferred-width + 6px + count.preferred-width + 4px;
+        width: name.preferred-width + 6px + count.preferred-width + 4px;
         x: 0;
         border-radius: 5px;
         background: Kit.accent.with-alpha(0.24 * root.lit);
-        caps := Text {
+        name := Text {
             x: 2px;
-            text: root.l.caps;
-            font-size: 11.5px;
+            text: root.l.title;
+            font-size: Kit.small;
             font-weight: 600;
-            letter-spacing: 0.35px;
             color: Kit.text2;
         }
         count := Text {
-            x: 2px + caps.preferred-width + 6px;
+            x: 2px + name.preferred-width + 6px;
             text: root.l.count;
-            font-size: 11.5px;
+            font-size: Kit.small;
             font-weight: 500;
             color: Kit.text3;
         }
@@ -896,12 +948,7 @@ component Empty inherits Rectangle {
                 width: 84px;
                 height: 84px;
                 border-radius: 24px;
-                background: @linear-gradient(135deg, Kit.accent.with-alpha(0.55) 0%, #ffffff24 45%, #ffffff08 100%);
-                border-width: 1px;
-                border-color: #ffffff1f;
-                drop-shadow-blur: 30px;
-                drop-shadow-offset-y: 10px;
-                drop-shadow-color: Kit.accent.with-alpha(0.25);
+                background: #ffffff12;
                 KitIcon {
                     x: 22px;
                     y: 22px;
@@ -985,6 +1032,11 @@ export component WidgetsToast inherits Rectangle {
                     border-radius: 8px;
                     background: undo.has-hover ? #ffffff14 : transparent;
                 }
+                KitFocus {
+                    press => {
+                        WidgetsOpts.undo();
+                    }
+                }
                 word := Text {
                     x: 12px;
                     height: parent.height;
@@ -1015,6 +1067,12 @@ component CatChip inherits Rectangle {
     animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
     ta := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        radius: 13px;
+        press => {
             root.clicked();
         }
     }
@@ -1057,6 +1115,12 @@ component TypeCard inherits Rectangle {
         drop-shadow-offset-y: root.hot ? 10px : 1px;
         drop-shadow-color: root.hot ? #0000004d : #0000001f;
         clip: true;
+        KitFocus {
+            radius: 14px;
+            press => {
+                ta.clicked();
+            }
+        }
         ta := TouchArea {
             clicked => {
                 WidgetsOpts.place = 2;
@@ -1070,7 +1134,6 @@ component TypeCard inherits Rectangle {
                 width: parent.width;
                 height: 96px;
                 radius: 0px;
-                glow: root.t.tint.with-alpha(0.42);
                 card: root.t.card;
                 icon: 28px;
             }
@@ -1222,14 +1285,13 @@ component Gallery inherits VerticalLayout {
             }
             Text {
                 text: s.title;
-                font-size: 11.5px;
+                font-size: Kit.small;
                 font-weight: 600;
-                letter-spacing: 0.35px;
                 color: Kit.text2;
             }
             Text {
                 text: "· " + s.types.length;
-                font-size: 11.5px;
+                font-size: Kit.small;
                 font-weight: 500;
                 color: Kit.text3;
             }
@@ -1322,14 +1384,12 @@ export component WidgetSheet inherits KitSheet {
                 padding-left: 20px;
                 padding-right: 20px;
                 if root.t.pops: PanelStage {
-                    glow: root.t.tint.with-alpha(0.42);
                     card: root.t.big;
                     panel: root.t.panel;
                     panel-w: root.t.panel-w;
                     panel-h: root.t.panel-h;
                 }
                 if !root.t.pops: CardStage {
-                    glow: root.t.tint.with-alpha(0.42);
                     card: root.t.big;
                 }
             }

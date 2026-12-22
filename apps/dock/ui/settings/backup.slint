@@ -1,7 +1,7 @@
 // "Your setups", in General: save the whole config under a name, the saved
 // ones as cards (apply, export, delete), and a file to back up or share. Applying or importing
 // keeps what it replaces as "Before the last change". Rust: settings_app/backup.rs.
-import { Kit, KitGroup, KitRow, KitCards, KitButton, KitVariant, KitTextField } from "../kit/kit.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitButton, KitVariant, KitTextField } from "../kit/kit.slint";
 import { DockPreview, PreviewLook } from "preview.slint";
 
 // A saved setup: its name and the bar it gives (`has-pv` false: its file couldn't be read).
@@ -49,6 +49,13 @@ component CardButton inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        enabled: root.enabled;
+        radius: 6px;
+        press => {
             root.clicked();
         }
     }
@@ -117,9 +124,15 @@ component SetupCard inherits Rectangle {
                 clicked => {
                     Backup.apply(root.name);
                 }
+                KitFocus {
+                    enabled: !Backup.busy;
+                    press => {
+                        Backup.apply(root.name);
+                    }
+                }
                 Rectangle {
                     border-radius: 8px;
-                    background: #2b3350;
+                    background: Kit.wall;
                     clip: true;
                     if root.setup.has-pv: DockPreview {
                         l: root.setup.pv;

@@ -73,45 +73,45 @@ fn read() {
 /// Gives Windows its banners and its notification sound back (lumbak is stopping, or stopped
 /// without doing it). Cheap when there's nothing to give back.
 pub fn give_back() {
-    let mut st = settings::load_state();
+    let st = settings::load_state();
     if st.banners_off.is_empty() && !st.sound_taken {
         return;
     }
     notifications::show_banners(&st.banners_off);
-    st.banners_off.clear();
-    if std::mem::take(&mut st.sound_taken) {
-        notifications::set_sound(st.sound_was.take().as_deref());
+    if st.sound_taken {
+        notifications::set_sound(st.sound_was.as_deref());
     }
-    _ = settings::save_state(&st);
+    _ = settings::update_state(|s| {
+        s.banners_off.retain(|a| !st.banners_off.contains(a));
+        (s.sound_taken, s.sound_was) = (false, None);
+    });
 }
 
 /// The notification sound from the settings (at start and on every change): Windows' own value,
 /// which it reads as each notification plays; nothing of lumbak's runs for it.
 pub fn set_sound(s: &Settings) {
-    let mut st = settings::load_state();
+    let st = settings::load_state();
     let want = match s.notify_sound.as_str() {
         "" => {
-            if std::mem::take(&mut st.sound_taken) {
-                notifications::set_sound(st.sound_was.take().as_deref());
-                _ = settings::save_state(&st);
+            if st.sound_taken {
+                notifications::set_sound(st.sound_was.as_deref());
+                _ = settings::update_state(|s| (s.sound_taken, s.sound_was) = (false, None));
             }
             return;
         }
         "none" => String::new(),
         f => f.to_string(),
     };
-    if !st.sound_taken {
-        st.sound_was = notifications::sound();
-        st.sound_taken = true;
-        _ = settings::save_state(&st);
+    // Not remembered, not taken: Windows' couldn't be given back.
+    if !st.sound_taken && settings::update_state(|s| (s.sound_taken, s.sound_was) = (true, notifications::sound())).is_err() {
+        return;
     }
     if notifications::sound().as_deref() != Some(want.as_str()) {
         notifications::set_sound(Some(&want));
     }
 }
 
-/// Apps whose banners a worker turned off, for the main thread to remember (state.json is only
-/// written there).
+/// Apps whose banners a worker turned off, for the main thread to remember.
 static TAKEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Windows' banners off for every app with notification settings and every app Start lists (one
@@ -137,13 +137,13 @@ fn remember(changed: Vec<String>) {
     if changed.is_empty() {
         return;
     }
-    let mut st = settings::load_state();
-    for a in changed {
-        if !st.banners_off.contains(&a) {
-            st.banners_off.push(a);
+    _ = settings::update_state(|st| {
+        for a in changed {
+            if !st.banners_off.contains(&a) {
+                st.banners_off.push(a);
+            }
         }
-    }
-    _ = settings::save_state(&st);
+    });
 }
 
 /// Windows would hold a banner back now: Do not disturb, a fullscreen app (`full`: the bar hid for

@@ -16,6 +16,9 @@ export global Updates {
     in property <string> who;
     in property <string> phase;
     in property <float> share: -1;
+    // Why it failed: "net" (couldn't download it), "damaged" (the file isn't the release's), "" the
+    // installer itself.
+    in property <string> why;
     callback check();
     callback update();
     callback reinstall();
@@ -30,6 +33,12 @@ export global Updates {
             : phase == "download" ? (share < 0 ? Kit.t("Downloading…", "Descargando…") : Kit.t("Downloading… ", "Descargando… ") + round(share * 100) + " %")
             : phase == "install" ? Kit.t("Installing…", "Instalando…")
             : idle
+    }
+    // What to tell when it failed (`other`: the installer itself).
+    public pure function reason(other: string) -> string {
+        why == "net" ? Kit.t("Couldn't download it. Check your Internet connection and try again.", "No se pudo descargar. Comprueba la conexión a Internet e inténtalo de nuevo.")
+            : why == "damaged" ? Kit.t("The download arrived damaged, so it wasn't installed. Try again.", "La descarga llegó dañada y no se ha instalado. Inténtalo de nuevo.")
+            : other
     }
     public pure function running() -> bool {
         phase == "download" || phase == "install"
@@ -81,7 +90,7 @@ export component UpdateCard inherits Rectangle {
                 }
             }
             if Updates.who == "update" && Updates.phase == "failed": Text {
-                text: Kit.t("Couldn't update. Try again later.", "No se pudo actualizar. Inténtalo más tarde.");
+                text: Updates.reason(Kit.t("Couldn't update. Try again later.", "No se pudo actualizar. Inténtalo más tarde."));
                 font-size: Kit.small;
                 color: #ff7a7a;
                 wrap: word-wrap;

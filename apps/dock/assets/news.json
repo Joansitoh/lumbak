@@ -1,5 +1,28 @@
 [
   {
+    "id": "2026-12-22.1",
+    "items": [
+      {
+        "icon": "themes",
+        "go": "themes",
+        "es": ["75 plantillas", "Plantillas trae muchas más, por secciones: otros sistemas, paletas de color, para jugar, cristal… Muchas cambian también el aspecto de los iconos de tus apps, y el ojo te deja probarlas antes. Empieza por las recomendadas."],
+        "en": ["75 templates", "Templates has many more, in sections: other systems, color palettes, gaming, glass… Many also change how your app icons look, and the eye lets you try them first. Start with the recommended ones."]
+      },
+      {
+        "icon": "dock",
+        "go": "dock",
+        "es": ["Configuración, más ordenada", "Widgets está junto a la barra y las miniaturas tienen su propio grupo. El indicador de volumen pasa a Notificaciones y la barra de accesos, a Menú Inicio."],
+        "en": ["Tidier Settings", "Widgets sits next to the bar and thumbnails have a group of their own. The volume indicator moves to Notifications and the charms bar to Start menu."]
+      },
+      {
+        "icon": "debloat",
+        "go": "debloat",
+        "es": ["Optimizer, con cifras medidas", "Ves la RAM que ocupa ahora cada parte de Windows y la que ocupaba justo antes de ponerla en reposo."],
+        "en": ["Optimizer, with measured figures", "See the RAM each part of Windows takes now, and what it took just before it was put to rest."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-19.4",
     "items": [
       {
@@ -157,7 +180,7 @@
       },
       {
         "icon": "features",
-        "go": "features",
+        "go": "notify",
         "es": ["Nueva página Funciones", "En Extras: el indicador en pantalla, los controles multimedia con el ratón y la barra de accesos, juntos en un solo sitio."],
         "en": ["New Features page", "Under Extras: the on-screen indicator, media controls with the mouse and the Charms bar, together in one place."]
       }
@@ -168,7 +191,7 @@
     "items": [
       {
         "icon": "play",
-        "go": "features",
+        "go": "dock",
         "es": ["Controla la música sin abrir nada", "Con el ratón sobre la miniatura de una app que suena o sobre el widget de música: Espacio pausa o reanuda, y la rueda sube o baja su volumen."],
         "en": ["Control music without opening anything", "With the pointer on the thumbnail of an app playing sound, or on the media widget: Space plays or pauses, and the wheel turns its volume up or down."]
       },

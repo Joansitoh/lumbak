@@ -5,10 +5,12 @@ use serde::Serialize;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
+use std::time::Instant;
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
     CurrentSessionChangedEventArgs, MediaPropertiesChangedEventArgs, PlaybackInfoChangedEventArgs,
     TimelinePropertiesChangedEventArgs,
+    GlobalSystemMediaTransportControlsSessionMediaProperties as Properties,
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
@@ -52,8 +54,8 @@ fn session() -> windows::core::Result<Session> {
     Manager::RequestAsync()?.join()?.GetCurrentSession()
 }
 
-fn read_cover(s: &Session) -> windows::core::Result<String> {
-    let stream = s.TryGetMediaPropertiesAsync()?.join()?.Thumbnail()?.OpenReadAsync()?.join()?;
+fn read_cover(p: &Properties) -> windows::core::Result<String> {
+    let stream = p.Thumbnail()?.OpenReadAsync()?.join()?;
     let size = stream.Size()? as u32;
     let reader = DataReader::CreateDataReader(&stream)?;
     reader.LoadAsync(size)?.join()?;
@@ -68,8 +70,13 @@ fn read_cover(s: &Session) -> windows::core::Result<String> {
 
 fn now() -> windows::core::Result<MediaNow> {
     let s = session()?;
-    let p = s.TryGetMediaPropertiesAsync()?.join()?;
-    let (title, artist) = (p.Title()?.to_string(), p.Artist()?.to_string());
+    let mut m = track(&s)?;
+    times(&s, &mut m)?;
+    Ok(m)
+}
+
+/// The cheap half, what changes while a track plays: whether it plays, and where it is.
+fn times(s: &Session, m: &mut MediaNow) -> windows::core::Result<()> {
     let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
     let (mut position, mut duration) = (None, None);
     if let Ok(t) = s.GetTimelineProperties() {
@@ -86,13 +93,21 @@ fn now() -> windows::core::Result<MediaNow> {
             position = Some((pos.min(end) as f64 / 1e7).max(0.));
         }
     }
+    (m.playing, m.position, m.duration) = (playing, position, duration);
+    Ok(())
+}
+
+/// What stays the same for a whole track: its tags and its cover (`times` fills in the rest).
+fn track(s: &Session) -> windows::core::Result<MediaNow> {
+    let p = s.TryGetMediaPropertiesAsync()?.join()?;
+    let (title, artist) = (p.Title()?.to_string(), p.Artist()?.to_string());
     let key = (title.clone(), artist.clone());
     let mut cache = COVER.lock().unwrap();
     let cover = match &*cache {
         Some((k, c)) if *k == key => c.clone(),
         _ => {
             // Only a cover that was read is kept: browsers send the artwork a moment after the title.
-            let c = read_cover(&s).ok();
+            let c = read_cover(&p).ok();
             if c.is_some() {
                 *cache = Some((key, c.clone()));
             }
@@ -106,18 +121,50 @@ fn now() -> windows::core::Result<MediaNow> {
         album: p.AlbumTitle()?.to_string(),
         app: app_name(&source),
         source,
-        playing,
+        playing: false,
         cover,
-        position,
-        duration,
+        position: None,
+        duration: None,
     })
 }
 
-/// A handler that wakes the watch thread; `session`: the current session changed (re-hook).
-fn ping<S: RuntimeType + 'static, A: RuntimeType + 'static>(tx: &Sender<bool>, session: bool) -> TypedEventHandler<S, A> {
+/// Nothing to tell since `last` was, `secs` ago: the same track in the same state, where playing on
+/// has taken it. Browsers report their timeline several times a second; whoever shows the position
+/// counts on from the last one told, so only a jump (a seek, a stall) is news.
+fn as_expected(last: &MediaNow, now: &MediaNow, secs: f64) -> bool {
+    let there = match (last.position, now.position) {
+        (Some(from), Some(at)) => {
+            let to = if last.playing { from + secs } else { from };
+            (to.min(last.duration.unwrap_or(f64::MAX)) - at).abs() < 0.25
+        }
+        (a, b) => a == b,
+    };
+    fn rest(m: &MediaNow) -> ([&str; 4], bool, Option<f64>, &Option<String>) {
+        ([&m.title, &m.artist, &m.album, &m.source], m.playing, m.duration, &m.cover)
+    }
+    there && rest(last) == rest(now)
+}
+
+/// A command went to a player: whoever sent it already shows its effect, so what Windows says next
+/// is told even if it's what was expected before (a player that ignored it).
+static ASKED: AtomicBool = AtomicBool::new(false);
+
+/// Why the watch thread wakes.
+#[derive(Clone, Copy, PartialEq)]
+enum Ping {
+    /// Another current session: hook that one.
+    Session,
+    /// Its track, or its cover.
+    Track,
+    /// Playback or timeline.
+    Times,
+}
+
+/// A handler that wakes the watch thread.
+fn ping<S: RuntimeType + 'static, A: RuntimeType + 'static>(tx: &Sender<Ping>, why: Ping) -> TypedEventHandler<S, A> {
     let tx = tx.clone();
     TypedEventHandler::new(move |_, _| {
-        _ = tx.send(session);
+        _ = tx.send(why);
         Ok(())
     })
 }
@@ -134,9 +181,12 @@ pub fn watch() {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
             let manager = Manager::RequestAsync()?.join()?;
             let (tx, rx) = channel();
-            manager.CurrentSessionChanged(&ping::<Manager, CurrentSessionChangedEventArgs>(&tx, true))?;
+            manager.CurrentSessionChanged(&ping::<Manager, CurrentSessionChangedEventArgs>(&tx, Ping::Session))?;
             let mut hooked: Option<(Session, [i64; 3])> = None;
-            let (mut rehook, mut last): (bool, Option<Option<MediaNow>>) = (true, None);
+            let (mut rehook, mut retrack) = (true, true);
+            let mut m: Option<MediaNow> = None;
+            let mut told: Option<(Option<MediaNow>, Instant)> = None;
+            let mut since = Instant::now(); // this track
             loop {
                 if rehook {
                     if let Some((s, [a, b, c])) = hooked.take() {
@@ -146,24 +196,45 @@ pub fn watch() {
                     }
                     if let Ok(s) = manager.GetCurrentSession()
                         && let (Ok(a), Ok(b), Ok(c)) = (
-                            s.MediaPropertiesChanged(&ping::<Session, MediaPropertiesChangedEventArgs>(&tx, false)),
-                            s.PlaybackInfoChanged(&ping::<Session, PlaybackInfoChangedEventArgs>(&tx, false)),
-                            s.TimelinePropertiesChanged(&ping::<Session, TimelinePropertiesChangedEventArgs>(&tx, false)),
+                            s.MediaPropertiesChanged(&ping::<Session, MediaPropertiesChangedEventArgs>(&tx, Ping::Track)),
+                            s.PlaybackInfoChanged(&ping::<Session, PlaybackInfoChangedEventArgs>(&tx, Ping::Times)),
+                            s.TimelinePropertiesChanged(&ping::<Session, TimelinePropertiesChangedEventArgs>(&tx, Ping::Times)),
                         )
                     {
                         hooked = Some((s, [a, b, c]));
                     }
                 }
-                let m = now().ok();
-                if last.as_ref() != Some(&m) {
+                if rehook || retrack {
+                    since = Instant::now();
+                }
+                let s = hooked.as_ref().map(|h| &h.0);
+                // The tags only when they changed; and while a new track has no cover yet, which
+                // can take a moment to be readable.
+                if rehook || retrack || m.as_ref().is_none_or(|m| m.cover.is_none() && since.elapsed().as_secs() < 10) {
+                    m = s.and_then(|s| track(s).ok());
+                }
+                if let (Some(s), Some(now)) = (s, &mut m)
+                    && times(s, now).is_err()
+                {
+                    m = None;
+                }
+                let asked = ASKED.swap(false, Relaxed);
+                let news = asked || match (&told, &m) {
+                    (Some((Some(last), at)), Some(now)) => !as_expected(last, now, at.elapsed().as_secs_f64()),
+                    (Some((None, _)), None) => false,
+                    _ => true,
+                };
+                if news {
                     crate::bus::emit(crate::bus::Event::Media(m.clone()));
-                    last = Some(m);
+                    told = Some((m.clone(), Instant::now()));
                 }
                 // Asleep until the next event; a new track fires a burst of them: coalesced.
-                rehook = rx.recv().unwrap_or(false);
+                let first = rx.recv().unwrap_or(Ping::Times);
                 std::thread::sleep(std::time::Duration::from_millis(150));
-                while let Ok(r) = rx.try_recv() {
-                    rehook |= r;
+                (rehook, retrack) = (false, false);
+                for why in std::iter::once(first).chain(rx.try_iter()) {
+                    rehook |= why == Ping::Session;
+                    retrack |= why == Ping::Track;
                 }
             }
         };
@@ -246,7 +317,7 @@ pub fn app_control(source: &str, action: MediaAction) -> Result<(), String> {
         let list = Manager::RequestAsync()?.join()?.GetSessions()?;
         for i in 0..list.Size()? {
             let s = list.GetAt(i)?;
-            if s.SourceAppUserModelId()?.to_string() != source {
+            if s.SourceAppUserModelId()? != source {
                 continue;
             }
             return match action {
@@ -259,7 +330,9 @@ pub fn app_control(source: &str, action: MediaAction) -> Result<(), String> {
         }
         Ok(false)
     };
-    match run() {
+    let done = run();
+    ASKED.store(true, Relaxed);
+    match done {
         Ok(true) => Ok(()),
         Ok(false) => Err("no such session, or command rejected".into()),
         Err(e) => Err(e.message()),
@@ -284,14 +357,38 @@ pub fn media_control(action: MediaAction) -> Result<(), String> {
         MediaAction::Previous => s.TrySkipPreviousAsync(),
         MediaAction::Seek(pos) => s.TryChangePlaybackPositionAsync((pos * 1e7) as i64),
     }
-    .and_then(|a| a.join())
-    .map_err(|e| e.message())?;
+    .and_then(|a| a.join());
+    ASKED.store(true, Relaxed);
+    let ok = ok.map_err(|e| e.message())?;
     if ok { Ok(()) } else { Err("command rejected".into()) }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{app_name, source_matches};
+    use super::{MediaNow, app_name, as_expected, source_matches};
+    #[test]
+    fn only_a_jump_is_news() {
+        let at = |position, playing| MediaNow {
+            title: "Song".into(),
+            artist: "Band".into(),
+            album: String::new(),
+            app: "Edge".into(),
+            source: "MSEdge".into(),
+            playing,
+            cover: None,
+            position: Some(position),
+            duration: Some(200.),
+        };
+        assert!(as_expected(&at(10., true), &at(12.1, true), 2.)); // played on
+        assert!(!as_expected(&at(10., true), &at(60., true), 2.)); // a seek
+        assert!(!as_expected(&at(10., true), &at(10., true), 2.)); // stalled
+        assert!(!as_expected(&at(10., true), &at(12., false), 2.)); // paused
+        assert!(as_expected(&at(10., false), &at(10., false), 60.)); // still paused
+        assert!(as_expected(&at(199., true), &at(200., true), 30.)); // waits at its end
+        let mut other = at(12., true);
+        other.title = "Next".into();
+        assert!(!as_expected(&at(10., true), &other, 2.));
+    }
     #[test]
     fn sources_to_apps() {
         let spotify = r"C:\Users\Jane\AppData\Roaming\Spotify\Spotify.exe";

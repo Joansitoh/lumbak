@@ -27,3 +27,8 @@ incremental = true
 # re-apply the change.
 [patch.crates-io]
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
+
+# What clippy is run for (CI too): code that is wrong, suspicious or slow. Not its taste in style.
+[workspace.lints.clippy]
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }

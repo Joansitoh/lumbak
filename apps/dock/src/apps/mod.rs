@@ -11,7 +11,7 @@ use crate::bar::dock::Monitor;
 use lumbak_core::shell::apps::{self, Win};
 use lumbak_core::shell::{flyouts, taskband, tray::Rgba};
 use lumbak_core::bus::{Event, emit};
-use lumbak_core::settings::{self, AppLook, DockState, Folder, Pin, Settings, load_state, save_state};
+use lumbak_core::settings::{self, AppLook, DockState, Folder, Pin, Settings, load_state, update_state};
 use std::collections::BTreeMap;
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::collections::HashMap;
@@ -277,7 +277,9 @@ impl Apps {
     pub fn set_settings(&mut self, s: &Settings) {
         let accent = hex(&s.accent).unwrap_or(self.start.accent);
         let color = match s.start_color.as_str() {
-            "auto" => Color::from_argb_u8(0xeb, 255, 255, 255), // ponytail: glass::is_light could pick a dark text colour here
+            // The bar's text colour, so it's seen on a light glass too.
+            "auto" if crate::bar::glass::is_light(&s.glass) => Color::from_argb_u8(0xeb, 0x15, 0x17, 0x1c),
+            "auto" => Color::from_argb_u8(0xeb, 255, 255, 255),
             "accent" => accent,
             c => hex(c).unwrap_or(accent),
         };
@@ -777,11 +779,11 @@ impl Apps {
 
     /// The drag ended: persist the order (state.json) and the folders (settings.json) if they changed.
     pub fn save(&self) {
-        // Re-read first: the tray keeps its own fields in the same file.
-        let mut s = load_state();
-        (s.pins, s.layout, s.layouts) = (self.state.pins.clone(), self.state.layout.clone(), self.state.layouts.clone());
+        // Only its own fields: the tray keeps others in the same file.
         // ponytail: sync write on the UI thread, a few hundred bytes once per drop / pin
-        _ = save_state(&s);
+        if let Err(e) = update_state(|s| (s.pins, s.layout, s.layouts) = (self.state.pins.clone(), self.state.layout.clone(), self.state.layouts.clone())) {
+            eprintln!("state.json: {e}");
+        }
         if settings::get().folders != self.folders {
             let f = self.folders.clone();
             if let Err(e) = settings::update(move |s| s.folders = f) {

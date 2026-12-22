@@ -7,7 +7,7 @@ El dock (`apps/dock/`, Slint 1.19.1, software renderer en ventanas layered) mide
 ## Decisiones
 - **Procesos**: `lumbak-dock.exe` (instalado como `lumbak.exe`) es la UI Slint más el backend, con su propio bucle de mensajes Win32. Ajustes es el mismo exe con `--settings` (`src/settings_app/`, Slint sobre el kit `ui/kit/`) como proceso aparte: se abre bajo demanda y termina al cerrarse.
 - **Renderer**: el software renderer de Slint pinta en un DIB de 32 bits, que pasa a `UpdateLayeredWindowIndirect` solo con el rect sucio. No hay GPU ni winit. Los píxeles con alpha 0 dejan pasar el clic, y una zona de hover con alpha 1 sustituye a `set_hover`/`clip_dock`/`SetWindowRgn`.
-- **Ritmo**: un timer de alta resolución a la frecuencia del monitor, y solo mientras algo se anima. En reposo, `MsgWaitForMultipleObjectsEx(INFINITE)`.
+- **Ritmo** (`App::frame`): a la frecuencia del monitor (`DwmFlush`) mientras la barra se mueve, el puntero está encima o hay un popup animándose. Lo que se anima solo (el anillo de un widget hacia su siguiente muestra) va como mucho a 60 fps, con un timer de alta resolución. Un dock oculto por una app a pantalla completa no se dibuja ni cuenta como animado. En reposo, `MsgWaitForMultipleObjectsEx(INFINITE)`.
 - **Glass**: recorte del wallpaper detrás de cada dock (WIC, desenfoque, saturación y tinte una vez por cambio) dibujado como `Image` dentro de un `Rectangle { border-radius; clip }`. Se descarta el backdrop de DWM (siempre "inactivo" en ventanas NOACTIVATE y no funciona en layered).
 - **Popovers**: el panel del tray, los popovers de widgets, los menús, el Inicio propio y las previews son **ventanas `platform::Layered` aparte**. La ventana del dock no crece por ellos; mide `barH + ceil(icon·(scale−1)) + 6 + 34 + EDGE_GAP`.
 
@@ -18,7 +18,9 @@ Cargo.toml                 workspace: un Cargo.lock y un target/ para los dos cr
 crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajustes)
   src/bus.rs               Event + trait Sink + emit()/alive()
   src/settings.rs          Settings, parse/load/get/watch,
-                           DockState (state.json); escritura atómica
+                           DockState (state.json); escritura atómica. state.json solo se
+                           cambia con `update_state` (relee, cambia y guarda bajo un cerrojo);
+                           un JSON ilegible se guarda aparte como `<nombre>.json.bad`
   src/watch.rs, secrets.rs suscripciones a productores; API keys en el Credential Manager
   src/update.rs            actualizaciones desde GitHub Releases (nightly / estable)
   src/shell/               apps (ventanas, iconos, activar/lanzar, Inicio de Windows, energía, hooks,
@@ -29,7 +31,8 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            pinta dentro de su barra), flyouts (los flyouts de Windows: Configuración rápida, centro
                            de notificaciones…), dragdrop (destino OLE), dock (el dock en marcha visto desde Ajustes:
                            cerrarlo / pararlo)
-  src/media/               now_playing (sesión de medios), levels (niveles de audio, las ondas), volume (mezclador)
+  src/media/               now_playing (sesión de medios: las etiquetas y la carátula se leen al cambiar de
+                           pista; que la posición avance como se esperaba no es noticia), levels (niveles de audio, las ondas), volume (mezclador)
   src/sources/             agenda (Outlook clásico por COM, la copia sin conexión del Outlook nuevo, enlaces iCal
                            con sus recurrencias, Microsoft Graph), ai, battery (carga, tiempos, potencia, modo
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
@@ -47,6 +50,7 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
   src/ui.rs                slint! { export … from "../ui/**/*.slint" }
+  src/crash.rs             cada panic, a `%APPDATA%\lumbak\crash.log`
   src/lang.rs              idioma de los textos propios del dock (is_es, tr, locale)
   src/awake.rs             «No suspender»: estado de la sesión (menú de la barra, clic en la batería, su icono de estado)
   src/keyhook.rs           hook LL de teclado: la tecla Windows sola abre el Inicio propio; Win+C, los charms;
@@ -61,7 +65,8 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
                            core `shell/dragdrop.rs`, que `Layered::accept_files` registra en cada dock)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek; un arrastre sostenido sobre una app, una miniatura o
-                           "mostrar escritorio" trae esa ventana o el escritorio: `drag_hover`), start (el Inicio propio: classic, grid, full, win10, win8),
+                           "mostrar escritorio" trae esa ventana o el escritorio: `drag_hover`), start (el Inicio propio: classic, grid, full, win10, win8;
+                           start/: layout, lists, search, input, view),
                            notify (el panel de notificaciones propio), banners (los avisos propios),
                            osd (el indicador de volumen, micrófono e interruptores), charms (la barra de
                            Windows 8.1)
@@ -71,9 +76,12 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
                            la barra: son entonces una instancia de su tipo, que la bandeja dibuja igual
                            (`take_glyphs`), opciones en `traySystem`; dibujos propios de lo que Windows 11 pinta en su
                            barra: red, batería, Bluetooth, idioma del teclado, la campana; iconos de estado propios: micrófono
-                           silenciado, no suspender)
+                           silenciado, no suspender); tray/: look, system (esos iconos propios), input, panel,
+                           draw, clicks
   src/settings_proc.rs     lanzar Ajustes (el mismo exe con --settings) + el icono propio del dock en la bandeja
-  src/settings_app/        Ajustes: una página por archivo (ui/settings/), sobre el kit ui/kit/
+  src/settings_app/        Ajustes: una página por archivo (ui/settings/), sobre el kit ui/kit/. Todo control
+                           lleva un `KitFocus` (Tab llega a él, Enter o Espacio lo pulsan); headless.rs lo
+                           dibuja en memoria, sin ventana: la prueba del teclado y `shots`, sus páginas en PNG
   src/popups/quick/        el editor de un widget (la barra y Ajustes): un archivo por tipo + ui/quick/
   assets/                  icon.ico, news.json (Novedades)
   dev/widgets/             fixture de settings.json con un widget de cada tipo (--config-dir apps/dock/dev/widgets)

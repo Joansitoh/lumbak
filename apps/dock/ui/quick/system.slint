@@ -131,7 +131,7 @@ component SysLookGroup inherits KitGroup {
         label: Kit.t("Colors", "Colores");
         hint: Kit.t("By level: amber and red when a value gets high", "Según el nivel: ámbar y rojo cuando un valor sube");
         KitSegmented {
-            options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Acento")];
+            options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Énfasis")];
             current: root.look.colors;
             picked(i) => {
                 Quick.choice(root.prefix + "colors", i);
@@ -140,7 +140,7 @@ component SysLookGroup inherits KitGroup {
     }
     KitRow {
         label: Kit.t("Normal color", "Color normal");
-        hint: Kit.t("Off: the accent color (green for temperature and battery)", "Apagado: el color de acento (verde en temperatura y batería)");
+        hint: Kit.t("Off: the accent color (green for temperature and battery)", "Apagado: el color de énfasis (verde en temperatura y batería)");
         KitSwitch {
             checked: root.look.ok;
             toggled(on) => {

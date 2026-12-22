@@ -1,18 +1,22 @@
-// Templates: every setting at once (lumbak-core's presets `THEMES`), one
-// section at a time (the Windows natives, one for each use, the gaming ones). The eye, held, puts
-// a template on the real bar and lets go of it on release; Apply keeps it, and keeps what it
-// replaced as "Before the last change" in General › Your setups, with an undo here. The gaming
-// ones offer their neon colours (any other from the rainbow dot): the card, the eye and Apply use
-// the one picked. Rust: settings_app/themes.rs.
+// Templates: how lumbak looks, all at once (lumbak-core's presets `THEMES`), a few recommended ones
+// first, then one section at a time (its chip). The eye, held, puts a template on the real bar and lets go of it on release; Apply
+// keeps it, and keeps what it replaced as "Before the last change" in General › Your setups, with
+// an undo floating over the page (in the welcome, a row under the cards). The card of the one in
+// use is marked. Some offer neon colours (any other from the rainbow dot): the card, the eye and
+// Apply use the one picked. Rust: settings_app/themes.rs.
 //
 // Each card's picture is the bar's preview (DockPreview, at half size) of the settings it gives.
-import { Kit, KitGroup, KitRow, KitCards, KitNote, KitNoteAt, KitSegmented, KitButton, KitVariant, KitPop, KitPopKind } from "../kit/kit.slint";
+import { Kit, KitFind, KitGroup, KitRow, KitCards, KitNote, KitNoteAt, KitButton, KitVariant, KitFocus, KitPop, KitPopKind } from "../kit/kit.slint";
 import { DockPreview, PreviewLook } from "preview.slint";
 
-// A template's card: what it is, its colours, and what its picture and tags show, from the
-// settings it would give.
+// A template's card: what it is, its colours and what its picture shows, from the settings it
+// would give.
 export struct ThemeCard {
     id: string,
+    name: string,
+    line: string,
+    // What sets it apart in its section, three at most.
+    tags: [string],
     // The neon colours it offers (none: it offers none), the one picked (-1: another, from the
     // picker) and the colour itself.
     colors: [color],
@@ -20,70 +24,79 @@ export struct ThemeCard {
     accent: color,
     // The bar it gives, as the preview draws it.
     pv: PreviewLook,
-    // What its tags say: its shape, the magnifier, the neon (0: none), widgets beside the bar.
-    floating: bool,
-    full-width: bool,
-    split-start: bool,
-    split-tray: bool,
-    magnify: bool,
-    neon: float,
-    widgets: bool,
+    // As big as its bar fits in the card.
+    zoom: float,
+    // The settings are exactly what it gives: the one in use.
+    on: bool,
 }
 
 export global Themes {
-    in property <[ThemeCard]> natives;
-    in property <[ThemeCard]> uses;
-    in property <[ThemeCard]> gaming;
-    // The one on the bar while its eye is held, and the one applied last while it can be undone
-    // ("": none).
+    // The cards of the section shown, and the sections' names and counts (0: the recommended ones).
+    in property <[ThemeCard]> cards;
+    in property <[string]> chip-names;
+    in property <[int]> chip-counts;
+    in property <int> section;
+    // The pictures' height (a section with side bars is taller) and whether a card has colours.
+    in property <length> stage: 76px;
+    in property <bool> dots;
+    // The one on the bar while its eye is held ("": none), and what the undo says ("": nothing to).
     in property <string> peeking;
     in property <string> applied;
+    // The cards came to be: theirs are to be worked out.
+    callback shown();
+    callback show(int);
     callback peek(string);
     callback unpeek();
     callback apply(string);
     callback undo();
+    callback dismiss();
     // A card's colour: one of its own (by index), or any from the picker.
     callback pick(string, int);
     callback other(string, color);
 }
 
-// The cards' names and lines.
-global ThemeText {
-    public pure function name(id: string) -> string {
-        id == "win7" ? "Windows 7" : id == "win81" ? "Windows 8.1" : id == "win10" ? "Windows 10" : id == "win11" ? "Windows 11"
-            : id == "code" ? Kit.t("Programming", "Programación") : id == "studio" ? Kit.t("Studio", "Estudio") : id == "focus" ? Kit.t("Focus", "Concentración")
-            : id == "neon" ? Kit.t("Neon", "Neón") : id == "synthwave" ? "Synthwave" : id == "arena" ? "Arena" : Kit.t("Stealth", "Sigilo")
+// A section's chip: its name and how many it holds; the one shown in the accent.
+component Chip inherits Rectangle {
+    in property <string> name;
+    in property <int> n;
+    in property <bool> on;
+    callback clicked();
+    height: 28px;
+    border-radius: 14px;
+    background: root.on ? Kit.accent.with-alpha(0.2) : ta.has-hover ? #ffffff1a : #ffffff0f;
+    border-width: 1px;
+    border-color: root.on ? Kit.accent.with-alpha(0.55) : transparent;
+    animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
     }
-    public pure function line(id: string) -> string {
-        id == "win7" ? Kit.t("Aero glass, big buttons, classic Start and the Windows 7 tray.", "Cristal Aero, botones grandes, Inicio clásico y la bandeja de Windows 7.")
-            : id == "win81" ? Kit.t("Flat purple bar on the left with boxed buttons, the Start screen and the Windows 8.1 tray. It doesn't change windows or the desktop.", "Barra plana morada a la izquierda con botones en caja, la pantalla Inicio y la bandeja de Windows 8.1. No cambia las ventanas ni el escritorio.")
-            : id == "win10" ? Kit.t("Black bar on the left, Start with tiles and a side notification panel.", "Barra negra a la izquierda, Inicio con iconos dinámicos y panel de notificaciones lateral.")
-            : id == "win11" ? Kit.t("Centered icons and Windows' own Start, like a fresh Windows 11.", "Iconos centrados y el Inicio de Windows, como un Windows 11 recién instalado.")
-            : id == "code" ? Kit.t("Dense dark bar, CPU and RAM in text, 24-hour clock with seconds.", "Barra oscura y compacta, CPU y RAM en texto, reloj de 24 horas con segundos.")
-            : id == "studio" ? Kit.t("Floating dock with a big magnifier, separate bubbles and the playing cover.", "Dock flotante con lupa grande, burbujas separadas y la portada de lo que suena.")
-            : id == "focus" ? Kit.t("Small frosted dock, no labels or thumbnails, just the time.", "Dock pequeño y esmerilado, sin nombres ni miniaturas, solo la hora.")
-            : id == "neon" ? Kit.t("Floating black pill with a neon edge, CPU and GPU rings, peripheral battery and the music with a visualizer.", "Píldora negra flotante con borde de neón, anillos de CPU y GPU, batería de periféricos y la música con visualizador.")
-            : id == "synthwave" ? Kit.t("Attached violet glass bar with a glowing edge, the music as a wave, CPU, GPU and RAM rings and peripheral battery.", "Barra pegada de cristal violeta con el borde brillante, la música en onda, anillos de CPU, GPU y RAM y batería de periféricos.")
-            : id == "arena" ? Kit.t("Neon bubbles for Start with the apps and for the tray, CPU, GPU and RAM rings, peripheral battery and no thumbnails.", "Burbujas de neón para Inicio con las apps y para la bandeja, anillos de CPU, GPU y RAM, batería de periféricos y sin miniaturas.")
-            : Kit.t("Small black pill with a thread of neon, CPU and GPU rings; peripherals only when one runs low.", "Píldora negra pequeña con un hilo de neón, anillos de CPU y GPU; los periféricos solo cuando a alguno le queda poca batería.")
+    KitFocus {
+        radius: 14px;
+        press => {
+            root.clicked();
+        }
     }
-    // What a template brings, at a glance (the Designs' words, then its own).
-    public pure function tags(c: ThemeCard) -> [string] {
-        let m = c.magnify;
-        let e = !c.floating;
-        let b = c.floating && !c.full-width && (c.split-start || c.split-tray);
-        let w = c.widgets;
-        let n = c.neon > 0;
-        let mag = Kit.t("Magnify", "Lupa");
-        let edge = Kit.t("Edge", "Pegada");
-        let bub = Kit.t("Bubbles", "Burbujas");
-        let wid = Kit.t("Widgets", "Widgets");
-        let neo = Kit.t("Neon", "Neón");
-        // At most three of them come together in a template: the first three that apply.
-        m ? (e ? (w ? [mag, edge, wid] : [mag, edge]) : b ? (w ? [mag, bub, wid] : [mag, bub]) : w ? [mag, wid] : [mag])
-            : e ? (w ? (n ? [edge, wid, neo] : [edge, wid]) : n ? [edge, neo] : [edge])
-            : b ? (w ? (n ? [bub, wid, neo] : [bub, wid]) : n ? [bub, neo] : [bub])
-            : w ? (n ? [wid, neo] : [wid]) : n ? [neo] : []
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+        alignment: center;
+        Text {
+            vertical-alignment: center;
+            text: root.name;
+            font-size: Kit.small;
+            color: root.on || ta.has-hover ? Kit.text : Kit.text2;
+            overflow: elide;
+        }
+        Text {
+            vertical-alignment: center;
+            text: root.n;
+            font-size: Kit.small;
+            font-weight: 600;
+            color: root.on ? Kit.text2 : Kit.text3;
+        }
     }
 }
 
@@ -121,6 +134,12 @@ component NeonDot inherits Rectangle {
     }
     ta := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        radius: 8px;
+        press => {
             root.clicked();
         }
     }
@@ -162,26 +181,43 @@ component NeonDots inherits HorizontalLayout {
     }
 }
 
-// A card's words: its name, its tags and what it is (measured too, for the cards' height).
+// A card's words: its name (with a check on the one in use), its tags and what it is (measured
+// too, for the cards' height).
 component Words inherits VerticalLayout {
     in property <ThemeCard> c;
     padding-left: 4px;
     padding-right: 4px;
     spacing: 2px;
-    Text {
-        text: ThemeText.name(root.c.id);
-        font-size: 12.5px;
-        font-weight: 600;
-        color: Kit.text;
-        overflow: elide;
-    }
     HorizontalLayout {
+        spacing: 5px;
+        alignment: start;
+        Text {
+            text: root.c.name;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: Kit.text;
+            overflow: elide;
+        }
+        if root.c.on: Path {
+            y: (parent.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M5 12.5l4.5 4.5L19 7";
+            stroke: Kit.accent;
+            stroke-width: 2.4px * 14 / 24;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+    }
+    if root.c.tags.length > 0: HorizontalLayout {
+        height: 20px;
         padding-top: 2px;
         padding-bottom: 2px;
         spacing: 4px;
         alignment: start;
-        for t in ThemeText.tags(root.c): Rectangle {
-            height: 16px;
+        for t in root.c.tags: Rectangle {
             width: tag.preferred-width + 14px;
             border-radius: 8px;
             background: #ffffff14;
@@ -193,18 +229,19 @@ component Words inherits VerticalLayout {
         }
     }
     Text {
-        text: ThemeText.line(root.c.id);
+        text: root.c.line;
         font-size: 11.5px;
         color: Kit.text2;
         wrap: word-wrap;
     }
 }
 
-// The eye: held, the template is on the bar.
+// The eye: held, the template is on the bar. From the keyboard, a press puts it there and another
+// (or leaving it) takes it off.
 component Eye inherits Rectangle {
     in property <string> id;
     property <bool> on: Themes.peeking == root.id;
-    width: 30px;
+    width: row.preferred-width;
     height: 28px;
     border-radius: 6px;
     background: root.on ? Kit.accent : ta.has-hover ? #ffffff14 : transparent;
@@ -218,33 +255,71 @@ component Eye inherits Rectangle {
             }
         }
     }
-    Path {
-        x: (parent.width - 16px) / 2;
-        y: (parent.height - 16px) / 2;
-        width: 16px;
-        height: 16px;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        commands: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z";
-        stroke: root.on ? Kit.on-accent : ta.has-hover ? Kit.text : Kit.text2;
-        stroke-width: 1.8px * 16 / 24;
-        stroke-line-cap: round;
-        stroke-line-join: round;
+    focus := KitFocus {
+        radius: 6px;
+        press => {
+            if root.on {
+                Themes.unpeek();
+            } else {
+                Themes.peek(root.id);
+            }
+        }
+    }
+    property <bool> focused: focus.has-focus;
+    changed focused => {
+        if !self.focused && root.on {
+            Themes.unpeek();
+        }
+    }
+    row := HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 9px;
+        spacing: 6px;
+        Rectangle {
+            width: 16px;
+            Path {
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z";
+                stroke: root.on ? Kit.on-accent : ta.has-hover ? Kit.text : Kit.text2;
+                stroke-width: 1.8px * 16 / 24;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+            }
+        }
+        Text {
+            vertical-alignment: center;
+            text: Kit.t("Try", "Probar");
+            font-size: Kit.small;
+            color: root.on ? Kit.on-accent : ta.has-hover ? Kit.text : Kit.text2;
+        }
     }
 }
 
-// A template's card: its picture, its colours, its words, and at its bottom the eye
-// and Apply. While its eye is held: an accent ring.
+// A template's card: its picture, its colours, its words, and at its bottom the eye and Apply. An
+// accent ring on the one in use and on the one held on the bar.
 component Card inherits Rectangle {
     in property <ThemeCard> c;
     property <bool> peek: Themes.peeking == root.c.id;
+    property <bool> marked: root.peek || root.c.on;
+    // Found by the search (by its name): lit, then fading.
+    property <bool> hit: KitFind.label != "" && KitFind.label == root.c.name;
+    property <float> lit: hit ? 1 : 0;
+    animate lit { duration: Kit.ms(root.hit ? 0ms : 800ms); easing: ease-out; }
+    changed hit => {
+        if self.hit {
+            KitFind.reveal(self.absolute-position.y, self.height);
+        }
+    }
     border-radius: 12px;
     border-width: 1px;
-    border-color: root.peek ? Kit.accent : Kit.line;
+    border-color: root.marked ? Kit.accent : Kit.line;
     background: ta.has-hover ? #ffffff0f : #ffffff08;
     animate background, border-color { duration: Kit.ms(150ms); easing: ease-out; }
-    ta := TouchArea { }
-    if root.peek: Rectangle {
+    if root.marked: Rectangle {
         x: -1px;
         y: -1px;
         width: parent.width + 2px;
@@ -253,47 +328,61 @@ component Card inherits Rectangle {
         border-width: 1px;
         border-color: Kit.accent;
     }
-    VerticalLayout {
-        y: 0;
-        height: self.preferred-height;
-        padding: 6px;
-        spacing: 8px;
-        alignment: start;
-        DockPreview {
-            l: root.c.pv;
-            mini: true;
-        }
-        if root.c.colors.length > 0: NeonDots {
-            height: 16px;
-            c: root.c;
-        }
-        Words {
-            c: root.c;
-        }
+    if root.lit > 0: Rectangle {
+        border-radius: 12px;
+        background: Kit.accent.with-alpha(0.24 * root.lit);
     }
-    // At the bottom whatever the words' length (the cards are as tall as the tallest).
-    HorizontalLayout {
-        x: 6px + 4px;
-        y: root.height - 8px - 30px;
-        width: root.width - 12px - 6px;
-        height: 30px;
-        alignment: space-between;
-        Eye {
-            id: root.c.id;
+    // Everything inside it, so the pointer over a button still counts as over the card.
+    ta := TouchArea {
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            padding: 6px;
+            spacing: 8px;
+            alignment: start;
+            DockPreview {
+                l: root.c.pv;
+                mini: true;
+                zoom: root.c.zoom;
+                height: Themes.stage;
+            }
+            if root.c.colors.length > 0: NeonDots {
+                height: 16px;
+                c: root.c;
+            }
+            Words {
+                c: root.c;
+            }
         }
-        KitButton {
-            text: Kit.t("Apply", "Aplicar");
-            variant: KitVariant.accent;
-            clicked => {
-                Themes.apply(root.c.id);
+        // At the bottom whatever the words' length (the cards are as tall as the tallest).
+        HorizontalLayout {
+            x: 6px;
+            y: parent.height - 8px - 30px;
+            width: parent.width - 6px - 8px;
+            height: 30px;
+            alignment: space-between;
+            VerticalLayout {
+                alignment: center;
+                Eye {
+                    id: root.c.id;
+                }
+            }
+            // Only the card under the pointer has a primary button.
+            KitButton {
+                text: Kit.t("Apply", "Aplicar");
+                variant: ta.has-hover ? KitVariant.accent : KitVariant.normal;
+                clicked => {
+                    Themes.apply(root.c.id);
+                }
             }
         }
     }
 }
 
-// The cards of one section, as tall as the one with the most to say.
+// The cards of the section, as tall as the one with the most to say.
 component Section inherits KitCards {
-    in property <[ThemeCard]> cards;
     // The words' height for the card's width, the longest of them (in a box of its own, so its
     // width doesn't reach the grid's).
     Rectangle {
@@ -301,17 +390,16 @@ component Section inherits KitCards {
         height: 1px;
         visible: false;
         measure := HorizontalLayout {
-            for c in root.cards: Words {
+            for c in Themes.cards: Words {
                 width: root.cw - 12px;
                 c: c;
             }
         }
     }
-    property <bool> dots: root.cards.length > 0 && root.cards[0].colors.length > 0;
-    min: 190px;
-    count: root.cards.length;
-    tall: 6px + 62px + 8px + (root.dots ? 16px + 8px : 0px) + measure.preferred-height + 8px + 30px + 8px;
-    for c[i] in root.cards: Card {
+    min: 220px;
+    count: Themes.cards.length;
+    tall: 6px + Themes.stage + 8px + (Themes.dots ? 16px + 8px : 0px) + measure.preferred-height + 8px + 30px + 8px;
+    for c[i] in Themes.cards: Card {
         x: root.cx(i);
         y: root.cy(i);
         width: root.cw;
@@ -320,36 +408,92 @@ component Section inherits KitCards {
     }
 }
 
-export component ThemesPage inherits VerticalLayout {
-    // No title nor note (the welcome, whose heading says them).
-    in property <bool> bare;
-    // One section at a time.
-    property <int> tab;
-    spacing: 22px;
-
-    KitGroup {
-        title: root.bare ? "" : Kit.t("Templates", "Plantillas");
-        if !root.bare: KitNote {
-            at: KitNoteAt.lead;
-            text: Kit.t("Hold the eye to try one on your bar; let go and yours comes back. Applying replaces your widgets too; the previous setup stays in General › Your setups.", "Mantén pulsado el ojo para probar una en tu barra; al soltar vuelve la tuya. Aplicar también cambia tus widgets; la configuración anterior queda en General › Tus configuraciones.");
-        }
-        HorizontalLayout {
-            padding-top: 12px;
-            padding-bottom: 4px;
-            alignment: center;
-            KitSegmented {
-                options: [Kit.t("Windows natives", "Nativos de Windows"), Kit.t("For each use", "Para cada uso"), Kit.t("For gaming", "Para jugar")];
-                current: root.tab;
-                picked(i) => {
-                    root.tab = i;
+// "Template … applied" with Undo, floating where the user is (app.slint places it over the page).
+export component ThemesToast inherits Rectangle {
+    property <float> k;
+    init => {
+        self.k = 1;
+    }
+    animate k { duration: Kit.ms(200ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    width: row.preferred-width;
+    height: 44px;
+    Rectangle {
+        y: (1 - root.k) * 16px;
+        opacity: root.k;
+        border-radius: 12px;
+        background: #2e2f36;
+        border-width: 1px;
+        border-color: #ffffff1a;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000073;
+        row := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 8px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 10px;
+            Text {
+                vertical-alignment: center;
+                text: Themes.applied;
+                font-size: Kit.body;
+                color: Kit.text;
+            }
+            KitButton {
+                text: Kit.t("Undo", "Deshacer");
+                variant: KitVariant.ghost;
+                clicked => {
+                    Themes.undo();
+                }
+            }
+            KitButton {
+                text: Kit.t("Close", "Cerrar");
+                variant: KitVariant.ghost;
+                clicked => {
+                    Themes.dismiss();
                 }
             }
         }
-        Section {
-            cards: root.tab == 0 ? Themes.natives : root.tab == 1 ? Themes.uses : Themes.gaming;
+    }
+}
+
+export component ThemesPage inherits VerticalLayout {
+    // No lead (the welcome, whose heading says it), and the undo in a row of its own.
+    in property <bool> bare;
+    spacing: 14px;
+    init => {
+        Themes.shown();
+    }
+
+    // What the eye does, then the sections: on the page itself, with the cards alone in a box
+    // (inside it they sat stuck to its rules).
+    if !root.bare: KitNote {
+        at: KitNoteAt.free;
+        text: Kit.t("Hold the eye to try one on your bar; let go and yours comes back. Applying replaces your widgets too; the previous setup stays in General › Your setups.", "Mantén pulsado el ojo para probar una en tu barra; al soltar vuelve la tuya. Aplicar también cambia tus widgets; la configuración anterior queda en General › Tus configuraciones.");
+    }
+    // The sections, as many across as fit, all as wide.
+    chips := Rectangle {
+        property <int> n: Themes.chip-names.length;
+        property <int> cols: max(1, floor((self.width + 8px) / (132px + 8px)));
+        property <length> cw: (self.width - (self.cols - 1) * 8px) / self.cols;
+        property <int> rows: ceil(self.n / self.cols);
+        height: self.rows * 36px - 8px;
+        for name[i] in Themes.chip-names: Chip {
+            x: mod(i, chips.cols) * (chips.cw + 8px);
+            y: floor(i / chips.cols) * 36px;
+            width: chips.cw;
+            name: name;
+            n: Themes.chip-counts[i];
+            on: i == Themes.section;
+            clicked => {
+                Themes.show(i);
+            }
         }
-        if Themes.applied != "": KitRow {
-            label: Kit.t("Design “" + ThemeText.name(Themes.applied) + "” applied", "Diseño «" + ThemeText.name(Themes.applied) + "» aplicado");
+    }
+    KitGroup {
+        Section { }
+        if root.bare && Themes.applied != "": KitRow {
+            label: Themes.applied;
             KitButton {
                 text: Kit.t("Undo", "Deshacer");
                 clicked => {
@@ -357,5 +501,9 @@ export component ThemesPage inherits VerticalLayout {
                 }
             }
         }
+    }
+    // Room under the last cards for the undo floating over the page.
+    if !root.bare && Themes.applied != "": Rectangle {
+        height: 40px;
     }
 }

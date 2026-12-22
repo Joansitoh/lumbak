@@ -4,14 +4,13 @@
 // a scrolling page with Settings' thin scrollbar; the keys of a window that uses the kit.
 import { Kit } from "theme.slint";
 import { KitPop, KitPopKind } from "overlay.slint";
+import { KitFocus } from "focus.slint";
 
 // A search result being shown (the search's pick): the row or group titled
 // `label` on the page lights up for a moment (Rust clears `label`), and the page scrolls it into
 // view (`reveal`: its window position and height; KitScroll `follow` answers).
 export global KitFind {
     in-out property <string> label;
-    // The group the row is in (a feature's card): something folded away lights that instead.
-    in-out property <string> group;
     // The KitMore it's folded under, by its label: it opens.
     in-out property <string> more;
     out property <length> at;
@@ -154,11 +153,13 @@ export component KitGroup inherits VerticalLayout {
 // columns of at least `min` as fit the width, `gap` between them and 12 px around; each card
 // `tall`. Put the cards inside, each at `x: grid.cx(i); y: grid.cy(i); width: grid.cw;` (they can
 // animate x and y: a card moving to another place slides there). A rule on top, like a row's.
+// `tags`: some card has tags under its name (none: no room for them).
 export component KitCards inherits Rectangle {
     in property <int> count;
     in property <length> min: 130px;
+    in property <bool> tags: true;
     // A KitCard's height by default.
-    in property <length> tall: 6px + 58px + 8px + 17px + 8px + 16px + 8px;
+    in property <length> tall: 6px + 58px + 8px + 17px + (root.tags ? 8px + 16px + 8px : 10px);
     in property <length> gap: 10px;
     property <length> pad: 12px;
     out property <int> cols: max(1, floor((root.width - 2 * root.pad + root.gap) / (root.min + root.gap)));
@@ -225,7 +226,14 @@ export component KitCard inherits Rectangle {
                 root.clicked();
             }
         }
-        // A tiny wallpaper: two soft lights on blue.
+        KitFocus {
+            enabled: root.enabled;
+            radius: 12px;
+            press => {
+                root.clicked();
+            }
+        }
+        // A tiny wallpaper.
         Rectangle {
             x: 6px;
             y: 6px;
@@ -233,25 +241,7 @@ export component KitCard inherits Rectangle {
             height: 58px;
             border-radius: 8px;
             clip: true;
-            background: #2b3350;
-            // CSS's `circle at x y` (farthest corner): a square centred there, whose own farthest
-            // corner is as far.
-            Rectangle {
-                property <length> r: sqrt(pow(parent.width * 0.8 / 1px, 2) + pow(parent.height * 0.7 / 1px, 2)) * 1px / sqrt(2);
-                x: parent.width * 0.8 - self.r;
-                y: parent.height * 0.7 - self.r;
-                width: 2 * self.r;
-                height: 2 * self.r;
-                background: @radial-gradient(circle, #5c7cff 0%, #5c7cff00 50%);
-            }
-            Rectangle {
-                property <length> r: sqrt(pow(parent.width * 0.7 / 1px, 2) + pow(parent.height * 0.8 / 1px, 2)) * 1px / sqrt(2);
-                x: parent.width * 0.3 - self.r;
-                y: parent.height * 0.2 - self.r;
-                width: 2 * self.r;
-                height: 2 * self.r;
-                background: @radial-gradient(circle, #ff8a5c 0%, #ff8a5c00 55%);
-            }
+            background: Kit.wall;
             @children
         }
         HorizontalLayout {
@@ -298,8 +288,7 @@ export component KitCard inherits Rectangle {
     }
 }
 
-// A small title over part of a group (cards, a list), upper case, with a rule
-// over it.
+// A small title over part of a group (cards, a list), with a rule over it.
 export component KitSub inherits Rectangle {
     in property <string> text;
     property <bool> hit: KitFind.label != "" && KitFind.label == root.text;
@@ -310,7 +299,7 @@ export component KitSub inherits Rectangle {
             KitFind.reveal(self.absolute-position.y, self.height);
         }
     }
-    height: 12px + label.preferred-height;
+    height: 12px + label.preferred-height + 8px;
     background: Kit.accent.with-alpha(0.24 * root.lit);
     Rectangle {
         y: 0;
@@ -320,10 +309,9 @@ export component KitSub inherits Rectangle {
     label := Text {
         x: 16px;
         y: 12px;
-        text: root.text.to-uppercase();
-        font-size: 10.5px;
+        text: root.text;
+        font-size: Kit.small;
         font-weight: 600;
-        letter-spacing: 0.63px;
         color: Kit.text2;
     }
 }
@@ -420,6 +408,13 @@ export component KitMore inherits Rectangle {
             stroke-line-join: round;
         }
     }
+    KitFocus {
+        y: 0;
+        height: 44px;
+        press => {
+            root.open = !root.open;
+        }
+    }
     rows := VerticalLayout {
         y: 44px;
         width: parent.width;
@@ -432,7 +427,7 @@ export enum KitNoteAt { top, bottom, free, under, lead }
 
 // A short paragraph of help; at the `top` of a group (a rule under it), its `bottom`
 // (a rule over it), `under` a grid of cards or a KitSub (no rule, close to it), the `lead` of a
-// group whose KitSub follows (no rule: the sub draws one), or `free` outside
+// group whose KitSub or cards follow (no rule: they draw one), or `free` outside
 // any group. `warn`: amber, with ⚠ in front.
 export component KitNote inherits Rectangle {
     in property <string> text;
@@ -441,8 +436,7 @@ export component KitNote inherits Rectangle {
     property <length> pad-x: at == KitNoteAt.free ? 4px : 16px;
     property <length> pad-y: at == KitNoteAt.free ? 0px : 12px;
     property <length> pad-top: at == KitNoteAt.under ? 0px : pad-y;
-    property <length> pad-bottom: at == KitNoteAt.lead ? 0px : pad-y;
-    height: body.preferred-height + pad-top + pad-bottom;
+    height: body.preferred-height + pad-top + pad-y;
     if root.at == KitNoteAt.bottom: Rectangle {
         y: 0;
         height: 1px;
@@ -503,6 +497,11 @@ export component KitTabs inherits Rectangle {
                 height: 2px;
                 border-radius: 1px;
                 background: Kit.accent;
+            }
+            KitFocus {
+                press => {
+                    root.picked(i);
+                }
             }
         }
     }
@@ -611,6 +610,10 @@ export component KitKeys inherits FocusScope {
             if e.text == Key.Return || e.text == " " {
                 KitPop.pick(KitPop.hot);
                 return accept;
+            }
+            // Tab leaves the list, for the control after its opener.
+            if e.text == Key.Tab || e.text == Key.Backtab {
+                KitPop.close();
             }
         }
         if KitPop.kind == KitPopKind.none && root.keys(e) {

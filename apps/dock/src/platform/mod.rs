@@ -25,7 +25,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS};
 use windows::Win32::System::DataExchange::{COPYDATASTRUCT, CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -71,15 +71,20 @@ pub fn tick_ms() -> i64 {
     EPOCH.elapsed().as_millis() as i64
 }
 
+/// The window of the component being built, for [`create`].
+pub(crate) fn new_window() -> Rc<MinimalSoftwareWindow> {
+    let w = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+    CREATED.set(Some(w.clone()));
+    w
+}
+
 struct Plat;
 impl Platform for Plat {
     fn duration_since_start(&self) -> Duration {
         EPOCH.elapsed()
     }
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-        let w = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
-        CREATED.set(Some(w.clone()));
-        Ok(w)
+        Ok(new_window())
     }
     fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
         Some(Box::new(Proxy))
@@ -248,8 +253,8 @@ pub enum Msg {
     /// Only this window's DPI changed (also fires when a popup crosses monitors).
     Dpi(u32),
     TaskbarCreated,
-    /// `taskbar::APPBAR_MSG`: its ABN_* code.
-    Appbar(u32),
+    /// `taskbar::APPBAR_MSG`: Explorer about this window's appbar.
+    Appbar,
     /// The wall clock jumped: resume from sleep (WM_POWERBROADCAST) or WM_TIMECHANGE.
     TimeChanged,
     /// The power status changed: plugged in or out, the battery's charge (WM_POWERBROADCAST).
@@ -402,7 +407,7 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 lumbak_core::shell::debloat::restore();
             }
         }
-        m if m == lumbak_core::shell::taskbar::APPBAR_MSG => push(h, Msg::Appbar(wp.0 as u32)),
+        m if m == lumbak_core::shell::taskbar::APPBAR_MSG => push(h, Msg::Appbar),
         _ => {}
     }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
@@ -470,9 +475,19 @@ fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
     win.dispatch_event(ev);
 }
 
+/// The keys go somewhere: what had the focus may be gone (its page changed), and Slint would drop
+/// them, Esc and Ctrl+K too. Then the window's first stop takes them, its `KitKeys`.
+pub(crate) fn refocus(win: &MinimalSoftwareWindow) {
+    let inner = i_slint_core::window::WindowInner::from_pub(win.window());
+    let gone = inner.focus_item.borrow().upgrade().is_none();
+    if gone {
+        inner.focus_next_item();
+    }
+}
+
 /// Give Slint's focused text field a key (virtual-key code): the editing keys, the modifiers
 /// and Ctrl+letter shortcuts. Typed characters come through [`text`].
-fn key(win: &MinimalSoftwareWindow, vk: u32, down: bool) {
+pub(crate) fn key(win: &MinimalSoftwareWindow, vk: u32, down: bool) {
     let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
     let special = match VIRTUAL_KEY(vk as u16) {
         VK_BACK => Some(Key::Backspace),
@@ -485,6 +500,7 @@ fn key(win: &MinimalSoftwareWindow, vk: u32, down: bool) {
         VK_END => Some(Key::End),
         VK_RETURN => Some(Key::Return),
         VK_ESCAPE => Some(Key::Escape),
+        VK_TAB => Some(Key::Tab), // Slint goes to the next control (Shift held: the previous one)
         VK_SHIFT => Some(Key::Shift),
         VK_CONTROL => Some(Key::Control),
         VK_MENU => Some(Key::Alt),
@@ -502,7 +518,7 @@ fn key(win: &MinimalSoftwareWindow, vk: u32, down: bool) {
 }
 
 /// A typed character to the focused text field.
-fn text(win: &MinimalSoftwareWindow, c: char) {
+pub(crate) fn text(win: &MinimalSoftwareWindow, c: char) {
     let text: slint::SharedString = c.to_string().into();
     let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
     // AltGr (Ctrl+Alt) types: Slint ignores text typed while Control is held, so lift it.
@@ -566,6 +582,11 @@ impl Layered {
     /// A typed character to the focused text field.
     pub fn text(&self, c: char) {
         text(&self.win, c);
+    }
+
+    /// Before a key, in a window built on the kit: see [`refocus`].
+    pub fn refocus(&self) {
+        refocus(&self.win);
     }
 
     /// A `Msg::Char` to the focused text field: a surrogate pair (an emoji) makes one character;
@@ -1063,6 +1084,7 @@ impl Framed {
 
     /// A key to Slint's focused element.
     pub fn key(&self, vk: u32, down: bool) {
+        refocus(&self.win);
         key(&self.win, vk, down);
     }
 

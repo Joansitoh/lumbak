@@ -23,6 +23,8 @@ export struct PreviewFolder {
     dots: int,
     // Its colour (alpha 0: none, the glass').
     tint: color,
+    // The face's size against the tile: more with the icons' outline or glow around it.
+    room: float,
 }
 
 export struct PreviewLook {
@@ -32,7 +34,8 @@ export struct PreviewLook {
     // Floating and not full width: the pill, the only shape with bubbles apart.
     centred: bool,
     spread: bool,
-    // Spread: where the main bar sits, "left" | "center" | "right".
+    // Where the main bar sits spread out, or its icons on a bar across the screen (there only
+    // "left" sends the tray to the far end; else it all goes centred): "left" | "center" | "right".
     at: string,
     split-start: bool,
     split-tray: bool,
@@ -77,6 +80,10 @@ export struct PreviewLook {
     folder-panel: bool,
     folder-hover: bool,
     folder-close: bool,
+    // The sample apps with the look for all apps' icons, `swatch-room` times the tile (none: their
+    // plain gradients).
+    swatches: [image],
+    swatch-room: float,
 }
 
 export global Preview {
@@ -95,23 +102,6 @@ global Swatches {
         @linear-gradient(135deg, #c47dff 0%, #7a4dff 100%),
     ];
     out property <[color]> tray: [#5aa9ff, #3fd68a, #ff7a59];
-}
-
-// CSS's `radial-gradient(circle at x y, c, transparent p)` (farthest corner) on its parent: a
-// square centred there, whose own farthest corner is as far.
-component Light inherits Rectangle {
-    in property <float> fx;
-    in property <float> fy;
-    in property <color> c;
-    in property <float> stop;
-    in property <length> w;
-    in property <length> h;
-    property <length> r: sqrt(pow(max(root.fx, 1 - root.fx) * root.w / 1px, 2) + pow(max(root.fy, 1 - root.fy) * root.h / 1px, 2)) * 1px / sqrt(2);
-    x: root.w * root.fx - self.r;
-    y: root.h * root.fy - self.r;
-    width: 2 * self.r;
-    height: 2 * self.r;
-    background: @radial-gradient(circle, root.c 0%, root.c.transparentize(100%) root.stop * 100%);
 }
 
 // One open app's frame behind its icon, as the indicator draws it.
@@ -445,6 +435,7 @@ component Slot inherits Rectangle {
     // the bar, the tile is the capsule's close head.
     in property <bool> folder;
     in property <image> face;
+    in property <float> face-room: 1;
     in property <int> count: -1;
     in property <int> dots;
     in property <bool> head;
@@ -471,11 +462,20 @@ component Slot inherits Rectangle {
         width: self.s;
         height: self.s;
         border-radius: self.s * 0.28;
-        background: root.app >= 0 && !root.folder ? Swatches.apps[root.app] : transparent;
+        background: root.app >= 0 && !root.folder && root.l.swatches.length == 0 ? Swatches.apps[root.app] : transparent;
         animate s { duration: 200ms; easing: ease-out; }
+        if root.app >= 0 && !root.folder && root.l.swatches.length > 0: Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: parent.width * root.l.swatch-room;
+            height: parent.height * root.l.swatch-room;
+            source: root.l.swatches[root.app];
+        }
         if root.folder: Image {
-            width: parent.width;
-            height: parent.height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: parent.width * root.face-room;
+            height: parent.height * root.face-room;
             source: root.face;
             opacity: root.head ? 0 : 1;
             animate opacity { duration: 200ms; easing: ease-out; }
@@ -635,6 +635,7 @@ component FolderGroup inherits Rectangle {
                 top: root.top;
                 folder: true;
                 face: root.f.face;
+                face-room: root.f.room;
                 count: root.l.folder-count ? root.f.count : -1;
                 dots: root.f.dots;
                 run: root.f.dots > 0 && !root.on-bar;
@@ -676,6 +677,7 @@ component FolderGroup inherits Rectangle {
                     left: root.left;
                     folder: true;
                     face: root.f.face;
+                    face-room: root.f.room;
                     count: root.l.folder-count ? root.f.count : -1;
                     dots: root.f.dots;
                     run: root.f.dots > 0 && !root.on-bar;
@@ -776,7 +778,14 @@ component FolderGroup inherits Rectangle {
                     width: fp.cell;
                     height: self.width;
                     border-radius: self.width * 0.28;
-                    background: Swatches.apps[a];
+                    background: root.l.swatches.length == 0 ? Swatches.apps[a] : transparent;
+                    if root.l.swatches.length > 0: Image {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width * root.l.swatch-room;
+                        height: parent.height * root.l.swatch-room;
+                        source: root.l.swatches[a];
+                    }
                     TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
@@ -811,6 +820,8 @@ component Bub inherits Rectangle {
     property <length> pad-across: root.l.framed ? (root.l.vp + root.l.xp) * root.k : (5px + root.l.xp) * root.k;
     property <length> gap: root.l.framed ? 0px : 5px * root.k;
     property <bool> neon: root.l.neon > 0;
+    // Across the screen and not at the left: Start, the apps and the tray together in the middle.
+    property <bool> mid: root.role == 1 && !root.l.centred && root.l.at != "left";
     // The menu on the button only for the menus that open there.
     property <bool> menu-here: root.start-open && root.l.start-at == "button" && (root.l.start-menu == "classic" || root.l.start-menu == "grid" || root.l.start-menu == "win10");
     min-width: root.side ? col.min-width : row.min-width;
@@ -867,6 +878,9 @@ component Bub inherits Rectangle {
         padding-top: root.pad-across;
         padding-bottom: root.pad-across;
         spacing: root.gap;
+        if root.mid: Rectangle {
+            horizontal-stretch: 1;
+        }
         if root.role == 0 || (root.role == 1 && !root.l.split-start): Slot {
             l: root.l;
             k: root.k;
@@ -892,8 +906,8 @@ component Bub inherits Rectangle {
                 live: root.live;
             }
         }
-        // Across the screen the tray goes to the far end.
-        if root.role == 1: Rectangle {
+        // Across the screen, from the left, the tray goes to the far end.
+        if root.role == 1 && !root.mid: Rectangle {
             horizontal-stretch: 1;
         }
         if root.role == 2 || (root.role == 1 && !root.l.split-tray): HorizontalLayout {
@@ -905,6 +919,9 @@ component Bub inherits Rectangle {
                 open: root.tray-open;
             }
         }
+        if root.mid: Rectangle {
+            horizontal-stretch: 1;
+        }
     }
     col := VerticalLayout {
         visible: root.side;
@@ -913,6 +930,9 @@ component Bub inherits Rectangle {
         padding-left: root.pad-across;
         padding-right: root.pad-across;
         spacing: root.gap;
+        if root.mid: Rectangle {
+            vertical-stretch: 1;
+        }
         if root.role == 0 || (root.role == 1 && !root.l.split-start): HorizontalLayout {
             alignment: center;
             Slot {
@@ -950,7 +970,7 @@ component Bub inherits Rectangle {
                 }
             }
         }
-        if root.role == 1: Rectangle {
+        if root.role == 1 && !root.mid: Rectangle {
             vertical-stretch: 1;
         }
         if root.role == 2 || (root.role == 1 && !root.l.split-tray): HorizontalLayout {
@@ -963,6 +983,9 @@ component Bub inherits Rectangle {
                 open: root.tray-open;
             }
         }
+        if root.mid: Rectangle {
+            vertical-stretch: 1;
+        }
     }
 }
 
@@ -971,11 +994,13 @@ export component DockPreview inherits Rectangle {
     in property <PreviewLook> l: Preview.live;
     // Half size, no frame (a card's: the stage drawn at twice its size and zoomed to half).
     in property <bool> mini;
+    // A card's size against this preview's.
+    in property <float> zoom: 0.5;
     in property <bool> tray-open;
     in property <bool> start-open;
     // On the Folders page: sample folders while the user has none.
     in property <bool> folders-page;
-    property <float> k: root.mini ? 0.5 : 1;
+    property <float> k: root.mini ? root.zoom : 1;
     property <[PreviewFolder]> folders: root.l.folders.length > 0 ? root.l.folders : root.folders-page && !root.mini ? root.l.demo : [];
     // A folder open in a panel: the stage grows for it, as for Start.
     property <bool> pane: !root.mini && root.l.folder-panel && Preview.open-folder != "";
@@ -990,31 +1015,7 @@ export component DockPreview inherits Rectangle {
     animate height { duration: 250ms; easing: ease-out; }
     border-radius: (root.mini ? 16px : 14px) * root.k;
     clip: true;
-    background: #26304d;
-    Light {
-        w: root.width;
-        h: root.height;
-        fx: 0.18;
-        fy: 0.3;
-        c: #ff8a5c;
-        stop: 0.45;
-    }
-    Light {
-        w: root.width;
-        h: root.height;
-        fx: 0.78;
-        fy: 0.75;
-        c: #5c7cff;
-        stop: 0.5;
-    }
-    Light {
-        w: root.width;
-        h: root.height;
-        fx: 0.55;
-        fy: 0.1;
-        c: #c06bff;
-        stop: 0.4;
-    }
+    background: Kit.wall;
     // Full screen Start: the whole wallpaper dimmed, the apps in a grid (under the bar).
     if root.menu && root.l.start-menu == "full": Rectangle {
         background: #0a0c1473;

@@ -21,6 +21,20 @@ export component KitSheet inherits Rectangle {
         self.k = 1;
     }
     animate k { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    // The keyboard comes to it and Tab goes round inside, never to the page under it.
+    top := FocusScope {
+        width: 1px;
+        height: 1px;
+        init => {
+            self.focus();
+        }
+        key-pressed(e) => {
+            if e.text == Key.Backtab || (e.text == Key.Tab && e.modifiers.shift) {
+                return accept;
+            }
+            reject
+        }
+    }
     TouchArea {
         clicked => {
             root.close();
@@ -57,6 +71,14 @@ export component KitSheet inherits Rectangle {
             box := VerticalLayout {
                 @children
             }
+        }
+    }
+    FocusScope {
+        width: 1px;
+        height: 1px;
+        focus-on-click: false;
+        focus-gained => {
+            top.focus();
         }
     }
 }

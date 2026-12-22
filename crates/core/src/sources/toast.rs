@@ -279,6 +279,7 @@ struct Sqlite {
 }
 
 /// Windows' SQLite, from System32 only (None: this Windows hasn't it).
+#[allow(clippy::missing_transmute_annotations)] // each to its field's type in `Sqlite`
 fn sqlite() -> Option<&'static Sqlite> {
     static S: OnceLock<Option<Sqlite>> = OnceLock::new();
     S.get_or_init(|| unsafe {

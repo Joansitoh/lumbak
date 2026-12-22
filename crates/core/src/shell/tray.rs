@@ -137,7 +137,9 @@ fn handle(v: u32) -> isize {
     v as i32 as isize
 }
 
-fn update(msg: u32, nid: &NotifyIconData32) -> bool {
+/// (whether we took it: what the app is told, whether anything the dock shows or uses changed:
+/// some apps send the same icon again several times a second).
+fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
     let guid = (nid.flags & NIF_GUID != 0 && nid.guid != GUID::zeroed()).then_some(nid.guid);
     let (hwnd, uid) = (handle(nid.hwnd), nid.uid);
     let mut icons = ICONS.lock().unwrap();
@@ -151,9 +153,11 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             Some(p) => {
                 icons.remove(p);
             }
-            None => return false,
+            None => return (false, false),
         },
         NIM_ADD | NIM_MODIFY | NIM_SETVERSION => {
+            let state = |i: &Icon| (i.callback, i.version, i.hidden, i.tip.clone(), i.rgba.as_ref().map(|r| Arc::as_ptr(&r.px) as *const u8 as usize));
+            let before = pos.map(|p| state(&icons[p]));
             let i = match pos {
                 Some(p) => &mut icons[p],
                 // A modify with its picture for one we never saw added counts as the add: its
@@ -164,7 +168,7 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
                     icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, rect: None });
                     icons.last_mut().unwrap()
                 }
-                None => return false,
+                None => return (false, false),
             };
             if msg == NIM_SETVERSION {
                 i.version = nid.version;
@@ -193,10 +197,12 @@ fn update(msg: u32, nid: &NotifyIconData32) -> bool {
             if nid.flags & NIF_STATE != 0 && nid.state_mask & NIS_HIDDEN != 0 {
                 i.hidden = nid.state & NIS_HIDDEN != 0;
             }
+            // One with no picture yet is always news: `visible` tries to read it again.
+            return (true, i.rgba.is_none() || before != Some(state(i)));
         }
-        _ => return false,
+        _ => return (false, false),
     }
-    true
+    (true, true)
 }
 
 /// One of our own messages to the tray window, registered (nothing else sends it by chance).
@@ -289,8 +295,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             let mut data: ShellTrayData = unsafe { std::mem::zeroed() };
             let n = (cds.cbData as usize).min(size_of::<ShellTrayData>());
             unsafe { std::ptr::copy_nonoverlapping(cds.lpData as *const u8, &mut data as *mut _ as *mut u8, n) };
-            let applied = update(data.message, &data.nid);
-            if applied {
+            let (applied, changed) = update(data.message, &data.nid);
+            if changed {
                 crate::bus::emit(crate::bus::Event::Tray);
             }
             if matches!(data.message, NIM_ADD | NIM_MODIFY | NIM_DELETE | NIM_SETVERSION) {

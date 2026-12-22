@@ -7,7 +7,7 @@
 //!   "See what's new", a few seconds in.
 //! - A newer lumbak on the chosen channel (Settings > General > updates): a notification from
 //!   lumbak, "Update" opening General, where it installs. Once per version.
-//! - Debloat's savings, once, a few minutes in (their memory out of RAM by then): what lumbak frees,
+//! - Debloat's savings, once, a few minutes in (their memory out of RAM by then): what lumbak freed,
 //!   or could free with its switches on. Not told while too small to matter: asked again next start.
 //!
 //! The notifications open Settings through `lumbak:<page>`, registered here for this user (HKCU;
@@ -100,7 +100,7 @@ fn savings(es: bool) {
         )
     } else if could >= 20 {
         (
-            if es { format!("Podrías liberar {could} MB de RAM") } else { format!("You could free {could} MB of RAM") },
+            if es { format!("Podrías liberar hasta {could} MB de RAM") } else { format!("You could free up to {could} MB of RAM") },
             t("Turn on the optimizations in Optimizer: the parts of Windows lumbak replaces stop taking memory.", "Activa las optimizaciones de Optimizer: las partes de Windows que lumbak sustituye dejan de ocupar memoria."),
         )
     } else {

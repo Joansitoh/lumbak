@@ -1,9 +1,8 @@
-// Bar: the designs that set the bar in one go (Windows 7 to
-// 11's, lumbak's own) with an undo, then the bar's shape (where, how wide, how open apps show,
-// the show desktop strip, the sizes), its bubbles, what pointing does (magnifier, thumbnails),
-// the app menu's rows and several screens. Rust: settings_app/dock.rs (the designs, the show
+// Bar: the designs that set the bar's shape in one go, with an undo, then the bar's shape (where, how wide, how open apps show,
+// the show desktop strip, the sizes), its bubbles, what pointing does (magnifier, names), the
+// windows' thumbnails and the keys over what's playing, the app menu's rows and several screens. Rust: settings_app/dock.rs (the designs, the show
 // desktop widget).
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitMore, KitFold, KitSwitch, KitSegmented, KitSlider, KitButton } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitSlider, KitButton } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 
 // A design's card (lumbak-core's presets): what its sketch draws, from the settings it would
@@ -240,20 +239,23 @@ component Designs inherits KitCards {
     }
 }
 
-// The designs, applied with a click (with Undo): here and in the welcome.
+// The designs, applied with a click (with Undo): here only lumbak's, which change the shape and
+// nothing else (a Windows version's whole look is a template), and in the welcome all of them.
 export component DockDesigns inherits KitGroup {
+    in property <bool> natives;
     title: Kit.t("Designs", "Diseños");
     KitNote {
         at: KitNoteAt.lead;
-        text: Kit.t("Sets the shape, icons, Start and clock in one go. The Windows natives imitate that version's bar, style included. The lumbak ones only change the shape.", "Aplica forma, iconos, Inicio y reloj de una vez. Los nativos imitan la barra de esa versión de Windows, también su estilo. Los de lumbak solo cambian la forma.");
+        text: !root.natives ? Kit.t("They only change the bar's shape. For a whole look, Windows 7 to 11 included, go to Templates.", "Solo cambian la forma de la barra. Para un aspecto completo, también los de Windows 7 a 11, ve a Plantillas.")
+            : Kit.t("Sets the shape, icons, Start and clock in one go. The Windows natives imitate that version's bar, style included. The lumbak ones only change the shape.", "Aplica forma, iconos, Inicio y reloj de una vez. Los nativos imitan la barra de esa versión de Windows, también su estilo. Los de lumbak solo cambian la forma.");
     }
-    KitSub {
+    if root.natives: KitSub {
         text: Kit.t("Windows natives", "Nativos de Windows");
     }
-    Designs {
+    if root.natives: Designs {
         designs: DockOpts.natives;
     }
-    KitSub {
+    if root.natives: KitSub {
         text: "lumbak";
     }
     Designs {
@@ -277,7 +279,6 @@ export component DockPage inherits VerticalLayout {
     // At the left or right edge the bar runs down the screen: "full width" is its whole height.
     property <bool> side: Cfg.s("position") == "left" || Cfg.s("position") == "right";
     property <bool> magnify: Cfg.b("magnify");
-    property <bool> previews: Cfg.b("previews");
     // The thickness its icons need (Auto, stored as 0): the icon and its padding, which depends
     // on how open apps show (bar/dock.rs `icon_thickness`).
     property <string> indicator: Cfg.s("indicator");
@@ -318,7 +319,6 @@ export component DockPage inherits VerticalLayout {
         KitRow {
             label: Kit.t("Open apps", "Apps abiertas");
             hint: root.magnify ? Kit.t("Not available while the magnifier is on", "No disponible con la lupa activada") : "";
-            warn: true;
             CfgSegmented {
                 key: "indicator";
                 values: ["dots", "button", "line", "flat"];
@@ -402,7 +402,7 @@ export component DockPage inherits VerticalLayout {
         title: Kit.t("When pointing", "Al pasar el ratón");
         KitRow {
             label: Kit.t("Magnification", "Efecto lupa");
-            hint: Kit.t("Icons grow under the pointer", "Los iconos crecen bajo el puntero");
+            hint: Kit.t("Icons grow under the pointer", "Los iconos crecen bajo el ratón");
             KitSwitch {
                 checked: root.magnify;
                 toggled(on) => {
@@ -442,8 +442,12 @@ export component DockPage inherits VerticalLayout {
                 key: "hoverLabel";
             }
         }
+    }
+
+    KitGroup {
+        title: Kit.t("Thumbnails", "Miniaturas");
         KitRow {
-            label: Kit.t("Window thumbnails", "Miniaturas de ventanas");
+            label: Kit.t("Show on hover", "Mostrar al pasar el ratón");
             hint: Kit.t("Rest the pointer on an open app to see its windows", "Deja el ratón sobre una app abierta para ver sus ventanas");
             CfgSwitch {
                 key: "previews";
@@ -451,7 +455,16 @@ export component DockPage inherits VerticalLayout {
         }
         // What the thumbnails show: only with them on.
         KitFold {
-            shown: root.previews;
+            shown: Cfg.b("previews");
+            KitRow {
+                label: Kit.t("Wait before showing", "Espera antes de mostrarlas");
+                CfgSlider {
+                    key: "previewDelay";
+                    maximum: 1500;
+                    step: 50;
+                    unit: " ms";
+                }
+            }
             KitRow {
                 label: Kit.t("Peek", "Vistazo");
                 hint: Kit.t("Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa");
@@ -460,29 +473,41 @@ export component DockPage inherits VerticalLayout {
                 }
             }
             KitRow {
-                label: Kit.t("Media controls in thumbnails", "Controles multimedia en las miniaturas");
+                label: Kit.t("Media controls", "Controles multimedia");
                 hint: Kit.t("Previous, play or pause and next under apps that are playing something", "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo");
                 CfgSwitch {
                     key: "previewMedia";
                 }
             }
             KitRow {
-                label: Kit.t("Volume in thumbnails", "Volumen en las miniaturas");
+                label: Kit.t("Volume", "Volumen");
                 hint: Kit.t("A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen");
                 CfgSwitch {
                     key: "previewVolume";
                 }
             }
-            KitMore {
-                KitRow {
-                    label: Kit.t("Wait before thumbnails", "Espera antes de las miniaturas");
-                    CfgSlider {
-                        key: "previewDelay";
-                        maximum: 1500;
-                        step: 50;
-                        unit: " ms";
-                    }
-                }
+        }
+        // Keys over what's playing, not buttons on it: the Now playing widget's too, so they stay
+        // with the thumbnails off.
+        KitSub {
+            text: Kit.t("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena");
+        }
+        KitNote {
+            at: KitNoteAt.under;
+            text: Kit.t("With the pointer over the thumbnail of an app that's playing something, or over the Now playing widget.", "Con el ratón sobre la miniatura de una app que reproduce algo o sobre el widget Reproduciendo.");
+        }
+        KitRow {
+            label: Kit.t("Space plays or pauses", "Espacio reproduce o pausa");
+            hint: Kit.t("Only while the pointer is over it; anywhere else Space types as always", "Solo con el ratón encima; en el resto, Espacio escribe como siempre");
+            CfgSwitch {
+                key: "mediaSpace";
+            }
+        }
+        KitRow {
+            label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
+            hint: Kit.t("That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen");
+            CfgSwitch {
+                key: "mediaWheel";
             }
         }
     }
@@ -521,7 +546,7 @@ export component DockPage inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("Each screen, its own windows", "Cada pantalla, sus ventanas");
-            hint: Kit.t("Pinned apps show on all", "Las apps fijadas salen en todas");
+            hint: Kit.t("Pinned apps show on all", "Las apps ancladas salen en todas");
             enabled: Cfg.s("monitors") != "primary";
             CfgSwitch {
                 key: "perMonitor";

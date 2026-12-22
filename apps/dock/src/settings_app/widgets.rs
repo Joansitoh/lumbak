@@ -251,7 +251,7 @@ fn row(s: &Settings, w: &WidgetInstance, es: bool) -> WLine {
 /// A section's title ("In bubbles · 3"): room above it unless it's the first line.
 fn head(out: &mut Vec<WLine>, title: SharedString, n: usize) {
     let gap = if out.is_empty() { 0.0 } else { SECTION_GAP };
-    out.push(WLine { kind: 0, caps: title.to_uppercase().into(), title, count: format!("· {n}").into(), gap, ..Default::default() });
+    out.push(WLine { kind: 0, title, count: format!("· {n}").into(), gap, ..Default::default() });
 }
 
 /// Widgets `ws` in box `home`, a rule between two; `opens`: the first one opens the box (no
@@ -475,7 +475,7 @@ fn gallery(s: &Settings, cat: usize, q: &str, es: bool) -> (Vec<WCat>, Vec<WSect
         CATS.iter()
             .filter_map(|(id, ..)| {
                 let gs: Vec<&&Gal> = shown.iter().filter(|g| g.cat == *id).collect();
-                (!gs.is_empty()).then(|| WSection { title: cat_name(id, es).to_uppercase().into(), tint: tint(id), types: model(gs) })
+                (!gs.is_empty()).then(|| WSection { title: cat_name(id, es).into(), tint: tint(id), types: model(gs) })
             })
             .collect()
     } else {
@@ -1056,7 +1056,7 @@ mod tests {
                 (2, "fromthefuture".into()),
             ]
         );
-        assert_eq!((l[0].caps.as_str(), l[0].count.as_str()), ("EN BURBUJAS", "· 2"));
+        assert_eq!((l[0].title.as_str(), l[0].count.as_str()), ("En burbujas", "· 2"));
         // A box: its header first, a rule between two widgets, the last closes it.
         assert!(l[1].first && !l[2].first && !l[2].sep && l[3].sep && l[3].last);
         assert_eq!((l[1].left, l[1].right, l[4].left, l[4].right), (false, true, true, false));
@@ -1177,7 +1177,7 @@ mod tests {
         let chips: Vec<(String, i32)> = cats.iter().map(|c| (c.id.to_string(), c.n)).collect();
         assert_eq!(chips, [("all".into(), 13), ("time".into(), 3), ("media".into(), 1), ("system".into(), 6), ("ai".into(), 1), ("tools".into(), 2), ("unused".into(), 12)]);
         let titles: Vec<String> = sections.iter().map(|s| s.title.to_string()).collect();
-        assert_eq!(titles, ["FECHA Y TIEMPO", "MULTIMEDIA", "SISTEMA", "IA", "HERRAMIENTAS"]);
+        assert_eq!(titles, ["Fecha y tiempo", "Multimedia", "Sistema", "IA", "Herramientas"]);
         assert!(!show);
         let time: Vec<WType> = sections[0].types.iter().collect();
         assert_eq!(time.iter().map(|t| t.kind.to_string()).collect::<Vec<_>>(), ["clock", "weather", "agenda"]);

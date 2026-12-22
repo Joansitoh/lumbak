@@ -471,13 +471,13 @@ impl Widget for Media {
         }
         // Its button: the lyrics instead of the waves, or back. Kept for the next start.
         self.lyr_on = !self.lyr_on;
-        let mut st = lumbak_core::settings::load_state();
-        st.lyrics_view.retain(|x| x != &self.id);
-        if self.lyr_on {
-            st.lyrics_view.push(self.id.clone());
-        }
         // ponytail: sync write on the UI thread, a few bytes per click
-        _ = lumbak_core::settings::save_state(&st);
+        _ = lumbak_core::settings::update_state(|st| {
+            st.lyrics_view.retain(|x| x != &self.id);
+            if self.lyr_on {
+                st.lyrics_view.push(self.id.clone());
+            }
+        });
         self.lyr.get_mut().snap = true;
         self.refresh_all();
         true

@@ -2,15 +2,17 @@
 //! out from settings as a `PreviewLook` in the preview's own scale (0.55 of the dock's sizes). The
 //! live one above the pages follows the settings as they change (a slider's drag too); `look`
 //! gives any settings' (a design's, a saved setup's) for a card. Folders show as the dock's own
-//! faces (`folder::compose`), their apps as the sample colours.
+//! faces (`folder::compose`), their apps as the sample colours. The look for all apps' icons
+//! (`appLooks["*"]`) is drawn on the sample apps as the bar draws it (`applook`).
 use super::catalog;
 use super::cfg::Store;
-use crate::apps::data_url_image;
 use crate::apps::folder::{self, Face, Look};
+use crate::apps::{data_url_image, inner};
 use crate::popups::quick::kit::parse_hex;
 use crate::ui::{Preview, PreviewFolder, PreviewLook, SettingsUi};
-use lumbak_core::settings::Settings;
-use slint::{Color, ComponentHandle, Image, ModelRc, VecModel, Weak};
+use lumbak_core::settings::{ALL_APPS, AppLook, Settings};
+use lumbak_core::shell::applook;
+use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, Weak};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -36,8 +38,13 @@ const APPS: [([u8; 3], [u8; 3]); 5] = [
 /// A folder's face, px square: sharp on the biggest tile (magnified).
 const FACE_PX: u32 = 64;
 
-/// A folder's face as drawn: its look, its first apps' colours, its colour, its picture (a hash).
+/// A folder's face as drawn: its look, its first apps' colours, its colour, its picture and the
+/// icons' look (a hash).
 type FaceKey = (Look, Vec<i32>, u32, u64);
+
+/// The sample apps drawn with an icon look: their images, and how much bigger than the icon they
+/// are (the room for its effects).
+type Styled = (ModelRc<Image>, f32);
 
 #[derive(Clone)]
 pub struct Previewer {
@@ -48,6 +55,8 @@ pub struct Previewer {
     /// Folder faces already composed, and the sample folder's emoji (drawn once).
     faces: Rc<RefCell<HashMap<FaceKey, Image>>>,
     emoji: Rc<RefCell<Option<Option<Image>>>>,
+    /// The sample apps per icon look and accent: the cards share them, and drawing is work.
+    styled: Rc<RefCell<HashMap<String, Styled>>>,
 }
 
 /// A folder as the preview shows it, before its face is drawn.
@@ -65,7 +74,7 @@ struct Sample<'a> {
 
 impl Previewer {
     pub fn new(ui: &SettingsUi, store: &Store) -> Self {
-        let p = Previewer { ui: ui.as_weak(), store: store.clone(), image: Default::default(), faces: Default::default(), emoji: Default::default() };
+        let p = Previewer { ui: ui.as_weak(), store: store.clone(), image: Default::default(), faces: Default::default(), emoji: Default::default(), styled: Default::default() };
         let me = p.clone();
         store.watch(move || me.refresh());
         p.refresh();
@@ -82,6 +91,9 @@ impl Previewer {
     pub fn look(&self, s: &Settings) -> PreviewLook {
         let image = self.image(&s.start_image);
         let mut l = look(s, image);
+        if let Some(g) = icon_look(s).filter(|g| g.draws()) {
+            (l.swatches, l.swatch_room) = self.swatches(g, &s.accent);
+        }
         let base = Look::parse(&s.folder_look);
         let own: Vec<PreviewFolder> = s
             .folders
@@ -113,22 +125,57 @@ impl Previewer {
         l
     }
 
+    /// The five sample apps with look `g`, drawn once per look and accent.
+    fn swatches(&self, g: &AppLook, accent: &str) -> Styled {
+        let key = format!("{}{accent}", serde_json::to_string(g).unwrap_or_default());
+        let mut cache = self.styled.borrow_mut();
+        // A slider dragged on the Icons page makes a new one per step.
+        if cache.len() > 96 {
+            cache.clear();
+        }
+        cache
+            .entry(key)
+            .or_insert_with(|| {
+                let images: Vec<Image> = (0..APPS.len() as i32).map(|i| styled_tile(i, g, accent)).collect();
+                let room = images[0].size().width as f32 / FACE_PX as f32;
+                (ModelRc::new(VecModel::from(images)), room)
+            })
+            .clone()
+    }
+
     /// Folder `f` as the bar shows it: its face (composed once), its apps in it and out of it.
     fn folder(&self, f: &Sample, s: &Settings) -> PreviewFolder {
         let tint = folder::tint(f.color, &s.accent);
         let out = s.folder_running == "out";
         let mut hash = DefaultHasher::new();
         f.icon.hash(&mut hash);
+        let all = icon_look(s);
+        if let Some(g) = all {
+            serde_json::to_string(g).unwrap_or_default().hash(&mut hash);
+            s.accent.hash(&mut hash);
+        }
         let key: FaceKey = (f.look, f.apps.iter().take(4).copied().collect(), tint.as_argb_encoded(), hash.finish());
         let cached = self.faces.borrow().get(&key).cloned();
         let face = cached.unwrap_or_else(|| {
-            let minis: Vec<Image> = f.apps.iter().take(4).map(|&a| swatch_tile(a, FACE_PX)).collect();
+            // As the dock's: its apps' icons with their look (without the room), then the look's
+            // outline, glow and shadow around the face as a whole.
+            let mini = |a: i32| match all.filter(|g| g.draws()) {
+                Some(g) => {
+                    let img = styled_tile(a, g, &s.accent);
+                    let room = img.size().width as f32 / FACE_PX as f32;
+                    inner(img, room)
+                }
+                None => swatch_tile(a, FACE_PX),
+            };
+            let minis: Vec<Image> = f.apps.iter().take(4).map(|&a| mini(a)).collect();
             let icon = match f.icon {
                 "" => None,
                 "emoji" => self.emoji(),
                 url => data_url_image(url),
             };
             let face = folder::compose(&Face { look: f.look, minis: &minis, icon: icon.as_ref(), tint }, FACE_PX);
+            let lit = all.zip(face.to_rgba8()).and_then(|(g, b)| applook::effects(&(b.width(), b.height(), b.as_bytes().to_vec()), g, FACE_PX, &s.accent));
+            let face = lit.map_or(face, |r| image(&r));
             let mut faces = self.faces.borrow_mut();
             if faces.len() > 64 {
                 faces.clear();
@@ -141,6 +188,7 @@ impl Previewer {
         PreviewFolder {
             id: f.id.into(),
             name: f.name.into(),
+            room: face.size().width as f32 / FACE_PX as f32,
             face,
             count: f.apps.len() as i32,
             inner: ModelRc::new(VecModel::from(inner.iter().map(|&i| f.apps[i]).collect::<Vec<_>>())),
@@ -198,6 +246,22 @@ fn swatch_tile(i: i32, n: u32) -> Image {
     catalog::image(n, n, &px)
 }
 
+/// The look for all apps' icons, if there's one.
+fn icon_look(s: &Settings) -> Option<&AppLook> {
+    s.app_looks.get(ALL_APPS)
+}
+
+fn image((w, h, px): &applook::Rgba) -> Image {
+    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(px, *w, *h))
+}
+
+/// Sample app `i` with look `g`, as the dock draws an app's icon.
+fn styled_tile(i: i32, g: &AppLook, accent: &str) -> Image {
+    let tile = swatch_tile(i, FACE_PX);
+    let Some(b) = tile.to_rgba8() else { return tile };
+    image(&applook::styled(&(FACE_PX, FACE_PX, b.as_bytes().to_vec()), g, FACE_PX, accent))
+}
+
 /// The dock's padding above and below an icon for a way of showing open apps (dock.rs `vpad`).
 fn vpad(indicator: &str) -> Option<f32> {
     match indicator {
@@ -248,6 +312,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
     let has_image = image.size().width > 0;
     let icon = if s.start_icon == "custom" && !has_image { "lumbak" } else { s.start_icon.as_str() };
     let start_color = match s.start_color.as_str() {
+        "auto" if is_light(tint, g.tint_alpha) => Color::from_argb_u8(0xeb, 0x15, 0x17, 0x1c),
         "auto" => Color::from_argb_u8(0xeb, 255, 255, 255),
         "accent" => accent,
         c => parse_hex(c).unwrap_or(accent),
@@ -263,7 +328,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         floating: s.floating,
         centred,
         spread,
-        at: if spread { s.align.as_str().into() } else { "center".into() },
+        at: if centred && !spread { "center".into() } else { s.align.as_str().into() },
         split_start: centred && s.split_start,
         split_tray: centred && s.split_tray,
         tile,
@@ -294,6 +359,9 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         // The folders themselves: Previewer::look (they need its faces).
         folders: Default::default(),
         demo: Default::default(),
+        // The icons' look: Previewer::look (drawn once per look).
+        swatches: Default::default(),
+        swatch_room: 1.0,
         folder_count: s.folder_count,
         folder_panel: s.folder_open == "panel",
         folder_hover: s.folder_hover,
@@ -308,6 +376,7 @@ mod tests {
     #[test]
     fn sizes_follow_the_dock() {
         let mut s = lumbak_core::settings::parse(None);
+        s.magnify = true;
         let l = look(&s, Image::default());
         // 28 px icons: 15 px tiles; 22 px corners: 12.1, under half a tile and a little.
         assert_eq!((l.tile, l.mag, l.framed, l.ind.as_str()), (15.0, s.magnify_scale, false, "dots"));
@@ -315,6 +384,9 @@ mod tests {
         s.radius = 40.0;
         assert_eq!(look(&s, Image::default()).radius, 12.5);
         assert_eq!((l.position.as_str(), l.centred, l.start_at.as_str()), ("bottom", true, "button"));
+        // Across the screen the icons sit where the dock puts them; the pill is always centred.
+        let at = |id: &str| look(&lumbak_core::presets::apply(&s, lumbak_core::presets::template(id).unwrap()), Image::default()).at;
+        assert_eq!((at("win11").as_str(), at("win10").as_str(), at("dock").as_str()), ("center", "left", "center"));
         // Windows 10's buttons: framed, its padding, a bar made thicker.
         s.magnify = false;
         s.indicator = "line".into();
@@ -337,6 +409,18 @@ mod tests {
         let s = lumbak_core::settings::parse(None);
         let l = look(&s, Image::default());
         assert_eq!((l.folder_count, l.folder_panel), (s.folder_count, s.folder_open == "panel"));
+    }
+
+    #[test]
+    fn icon_looks_draw_as_the_dock_does() {
+        // A plate keeps the tile's size; a glow needs room around it.
+        let plate = AppLook { plate: "#ffffff".into(), ..AppLook::default() };
+        assert_eq!(styled_tile(0, &plate, "#000000").size().width, FACE_PX);
+        let glow = AppLook { glow: "accent".into(), ..AppLook::default() };
+        assert_eq!(styled_tile(0, &glow, "#ff0000").size().width, (FACE_PX as f32 * applook::ROOM) as u32);
+        // No look: the preview keeps its plain gradients.
+        let l = look(&lumbak_core::settings::parse(None), Image::default());
+        assert_eq!((slint::Model::row_count(&l.swatches), l.swatch_room), (0, 1.0));
     }
 
     #[test]

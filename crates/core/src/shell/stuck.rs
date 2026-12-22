@@ -157,6 +157,11 @@ unsafe fn read(u: &Uia, ids: &mut HashMap<isize, String>) -> Vec<(isize, String)
                 }
             }
         }
+        // No badge (most of the time): no window to look for.
+        if by_app.is_empty() {
+            ids.clear();
+            return Vec::new();
+        }
         let mut wins: Vec<HWND> = Vec::new();
         unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
             if crate::shell::apps::is_app_window(h) {
@@ -166,9 +171,6 @@ unsafe fn read(u: &Uia, ids: &mut HashMap<isize, String>) -> Vec<(isize, String)
         }
         _ = EnumWindows(Some(each), LPARAM(&mut wins as *mut _ as isize));
         ids.retain(|h, _| wins.iter().any(|w| w.0 as isize == *h));
-        if by_app.is_empty() {
-            return Vec::new();
-        }
         wins.iter()
             .filter_map(|&h| {
                 let id = ids.entry(h.0 as isize).or_insert_with(|| app_id(&u.resolver, h));

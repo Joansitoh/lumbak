@@ -3,6 +3,7 @@
 // (`toggled`, `picked`, `moved`...): the host writes it and gives the new value back.
 import { Kit } from "theme.slint";
 import { KitPop, KitPopKind, KitItem } from "overlay.slint";
+import { KitFocus } from "focus.slint";
 
 // A switch: 40 x 24, a white knob that overshoots a little as it slides and stretches toward
 // where it's going while pressed.
@@ -39,6 +40,13 @@ export component KitSwitch inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         clicked => {
+            root.toggled(!root.checked);
+        }
+    }
+    KitFocus {
+        enabled: root.enabled;
+        radius: 12px;
+        press => {
             root.toggled(!root.checked);
         }
     }
@@ -102,6 +110,12 @@ export component KitButton inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled && !root.busy;
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        enabled: root.enabled && !root.busy;
+        press => {
             root.clicked();
         }
     }
@@ -178,6 +192,18 @@ export component KitSegmented inherits Rectangle {
             overflow: elide;
             opacity: root.off[i] ? 0.3 : i == root.current || ta.has-hover ? 1 : 0.65;
             animate opacity { duration: Kit.ms(150ms); easing: ease-out; }
+        }
+    }
+    // The arrows pick the option beside (past the ones that can't be picked).
+    KitFocus {
+        radius: 9px;
+        steps: true;
+        step(d) => {
+            let a = root.current + d;
+            let b = a >= 0 && a < root.options.length && root.off[a] ? a + d : a;
+            if b >= 0 && b < root.options.length && !root.off[b] {
+                root.picked(b);
+            }
         }
     }
 }
@@ -261,17 +287,30 @@ export component KitSelect inherits Rectangle {
         stroke-line-cap: round;
         stroke-line-join: round;
     }
+    function flip() {
+        if root.open {
+            KitPop.close();
+        } else {
+            if root.rich {
+                root.ticket = KitPop.open-rich(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.items, root.current);
+            } else {
+                root.ticket = KitPop.open-list(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.options, root.current);
+            }
+        }
+    }
     ta := TouchArea {
         clicked => {
-            if root.open {
-                KitPop.close();
-            } else {
-                if root.rich {
-                    root.ticket = KitPop.open-rich(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.items, root.current);
-                } else {
-                    root.ticket = KitPop.open-list(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.options, root.current);
-                }
-            }
+            root.flip();
+        }
+    }
+    // The open list has the arrows and Enter (KitKeys); closed, they open it.
+    KitFocus {
+        steps: true;
+        press => {
+            root.flip();
+        }
+        step(d) => {
+            root.flip();
         }
     }
     // A pick in the list (overlay.slint): ours if it carries our ticket.
@@ -303,10 +342,17 @@ export component KitSlider inherits Rectangle {
     property <float> drag;
     property <float> shown: ta.pressed ? drag : value;
     property <float> t: max(0, min(1, (shown - minimum) / max(0.000001, maximum - minimum)));
-    min-width: 228px;
-    preferred-width: 228px;
+    // Room for its longest value ("1500 ms"): the track stays put while dragging.
+    property <length> room: max(48px, longest.preferred-width + 12px);
+    min-width: 180px + root.room;
+    preferred-width: 180px + root.room;
     horizontal-stretch: 0;
     height: 22px;
+    longest := Text {
+        visible: false;
+        text: round(root.maximum * root.factor) + root.unit;
+        font-size: Kit.small;
+    }
     pure function at(x: length) -> float {
         root.minimum + round(max(0, min(1, x / track.width)) * (root.maximum - root.minimum) / root.step) * root.step
     }
@@ -358,9 +404,22 @@ export component KitSlider inherits Rectangle {
             }
         }
     }
+    KitFocus {
+        x: -10px;
+        width: track.width + 20px;
+        radius: 11px;
+        steps: true;
+        step(d) => {
+            let v = max(root.minimum, min(root.maximum, root.value + d * root.step));
+            if v != root.value {
+                root.moved(v);
+                root.released(v);
+            }
+        }
+    }
     Rectangle {
         x: track.width + 12px;
-        width: max(48px, out.preferred-width + 12px);
+        width: max(root.room, out.preferred-width + 12px);
         height: 20px;
         y: (parent.height - self.height) / 2;
         border-radius: 6px;
@@ -531,13 +590,21 @@ export component KitSwatch inherits Rectangle {
         border-width: 1px;
         border-color: #ffffff33;
     }
+    function flip() {
+        if root.open {
+            KitPop.close();
+        } else {
+            root.ticket = KitPop.open-color(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.value);
+        }
+    }
     ta := TouchArea {
         clicked => {
-            if root.open {
-                KitPop.close();
-            } else {
-                root.ticket = KitPop.open-color(root.absolute-position.x, root.absolute-position.y, root.width, root.height, root.value);
-            }
+            root.flip();
+        }
+    }
+    KitFocus {
+        press => {
+            root.flip();
         }
     }
     property <int> colors: KitPop.colors;
@@ -580,6 +647,16 @@ component Dot inherits Rectangle {
     }
     ta := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        radius: self.width / 2;
+        press => {
             root.clicked();
         }
     }
@@ -637,6 +714,13 @@ export component KitIconButton inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        enabled: root.enabled;
+        radius: 7px;
+        press => {
             root.clicked();
         }
     }
@@ -711,6 +795,13 @@ export component KitTextButton inherits Rectangle {
     TouchArea {
         enabled: root.enabled;
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        enabled: root.enabled;
+        radius: 7px;
+        press => {
             root.clicked();
         }
     }
@@ -793,6 +884,11 @@ export component KitBack inherits Rectangle {
     animate background { duration: Kit.ms(150ms); easing: ease-out; }
     ta := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+    KitFocus {
+        press => {
             root.clicked();
         }
     }

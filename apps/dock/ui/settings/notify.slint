@@ -1,9 +1,9 @@
 // Notifications: what a click on the clock or the bell opens (Windows'
 // panel, or lumbak's in its own look or Windows 7's, 8.1's or 10's) and who shows a notification
 // as it arrives (Windows' banners or lumbak's), as cards like the Start menu's; the test
-// notification and the sound. Rust: settings_app/notify.rs.
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitSub, KitFold, KitOrder, KitSegmented, KitSwitch, KitSelect, KitButton, KitItem } from "../kit/kit.slint";
-import { Cfg } from "cfg.slint";
+// notification and the sound; and lumbak's on-screen indicator. Rust: settings_app/notify.rs.
+import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitSub, KitFold, KitOrder, KitSegmented, KitSwitch, KitSelect, KitButton, KitItem } from "../kit/kit.slint";
+import { Cfg, CfgSwitch } from "cfg.slint";
 
 export global Notify {
     // The sound list (Windows' sounds, "None", the user's under "Your sounds", "Upload…") and
@@ -478,6 +478,12 @@ export component NotifyPage inherits VerticalLayout {
                 clicked => {
                     Notify.play();
                 }
+                KitFocus {
+                    enabled: play.can;
+                    press => {
+                        Notify.play();
+                    }
+                }
                 Rectangle {
                     border-radius: 8px;
                     border-width: 1px;
@@ -505,6 +511,35 @@ export component NotifyPage inherits VerticalLayout {
                 picked(i) => {
                     Notify.pick-sound(i);
                 }
+            }
+        }
+    }
+
+    KitGroup {
+        title: Kit.t("On-screen indicator", "Indicador en pantalla");
+        KitNote {
+            at: KitNoteAt.lead;
+            text: Kit.t("A small box over the bar shows the volume, the microphone or what you just turned on or off.", "Un pequeño cuadro sobre la barra muestra el volumen, el micrófono o lo que acabas de activar o desactivar.");
+        }
+        KitRow {
+            label: Kit.t("When the volume changes", "Al cambiar el volumen");
+            hint: Kit.t("lumbak takes the volume keys and shows its indicator instead of Windows'", "lumbak responde a las teclas de volumen y muestra su indicador en lugar del de Windows");
+            CfgSwitch {
+                key: "osdVolume";
+            }
+        }
+        KitRow {
+            label: Kit.t("When the microphone is muted or unmuted", "Al silenciar o activar el micrófono");
+            hint: Kit.t("From anywhere: its icon, a key, the sound panel", "Desde cualquier sitio: su icono, una tecla, el panel de sonido");
+            CfgSwitch {
+                key: "osdMic";
+            }
+        }
+        KitRow {
+            label: Kit.t("When something is turned on or off", "Al activar o desactivar algo");
+            hint: Kit.t("Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu", "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú");
+            CfgSwitch {
+                key: "osdToggles";
             }
         }
     }

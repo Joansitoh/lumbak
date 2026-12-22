@@ -467,16 +467,15 @@ pub fn start_pins(all: &[(String, String)]) -> Vec<Prog> {
 
 /// Pin (to the end) / unpin `key`. Only the key is stored; `start_pins` finds the name again.
 pub fn set_start_pin(key: &str, _name: &str, on: bool) {
-    // Re-read: the dock and the tray keep their own fields in the same file.
-    let mut s = settings::load_state();
-    s.start_pins.retain(|k| k != key);
-    if on {
-        s.start_pins.push(key.into());
-    } else {
-        // An unpinned tile forgets its size: pinned again, it comes back medium.
-        s.start_tile_sizes.retain(|k, _| !k.eq_ignore_ascii_case(key));
-    }
-    _ = settings::save_state(&s);
+    _ = settings::update_state(|s| {
+        s.start_pins.retain(|k| k != key);
+        if on {
+            s.start_pins.push(key.into());
+        } else {
+            // An unpinned tile forgets its size: pinned again, it comes back medium.
+            s.start_tile_sizes.retain(|k, _| !k.eq_ignore_ascii_case(key));
+        }
+    });
 }
 
 /* ---------------- Windows' own Start pins ---------------- */
@@ -514,19 +513,16 @@ fn parse_layout(text: &str) -> Option<Vec<String>> {
 /// was pinned there before isn't brought over. Blocks: not on a UI thread.
 pub fn import_windows_pins() {
     let Some(now) = windows_pins() else { return };
-    let mut s = settings::load_state();
-    if s.win_start_pins.as_ref() == Some(&now) {
-        return;
-    }
-    if let Some(seen) = &s.win_start_pins {
-        for k in now.iter().filter(|k| !seen.contains(k)) {
-            if !s.start_pins.iter().any(|p| p.eq_ignore_ascii_case(k)) {
-                s.start_pins.push(k.clone());
+    _ = settings::update_state(|s| {
+        if let Some(seen) = &s.win_start_pins {
+            for k in now.iter().filter(|k| !seen.contains(k)) {
+                if !s.start_pins.iter().any(|p| p.eq_ignore_ascii_case(k)) {
+                    s.start_pins.push(k.clone());
+                }
             }
         }
-    }
-    s.win_start_pins = Some(now);
-    _ = settings::save_state(&s);
+        s.win_start_pins = Some(now);
+    });
 }
 
 /// Import Windows' Start pins now and each time they change, from then on (while lumbak's Start is
@@ -587,12 +583,12 @@ pub fn tile_sizes() -> std::collections::BTreeMap<String, String> {
 
 /// Give pin `key` this size. "medium" stores nothing (it's what no entry means).
 pub fn set_tile_size(key: &str, size: &str) {
-    let mut s = settings::load_state();
-    s.start_tile_sizes.retain(|k, _| !k.eq_ignore_ascii_case(key));
-    if matches!(size, "small" | "wide" | "large") {
-        s.start_tile_sizes.insert(key.into(), size.into());
-    }
-    _ = settings::save_state(&s);
+    _ = settings::update_state(|s| {
+        s.start_tile_sizes.retain(|k, _| !k.eq_ignore_ascii_case(key));
+        if matches!(size, "small" | "wide" | "large") {
+            s.start_tile_sizes.insert(key.into(), size.into());
+        }
+    });
 }
 
 /* ---------------- power ---------------- */

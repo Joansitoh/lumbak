@@ -577,12 +577,24 @@ pub fn close_window(hwnd: isize) {
     unsafe { _ = PostMessageW(Some(HWND(hwnd as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
 }
 
-/// "End task": kill the process that owns the window (never ourselves).
+/// "End task": kill the process that owns the window (never ourselves). A Store app's frame
+/// belongs to ApplicationFrameHost, which holds every Store app's: the app itself is the process of
+/// the CoreWindow inside it. Suspended, that one is out of the frame: the frame is asked to close.
 pub fn end_task(hwnd: isize) {
     use windows::Win32::System::Threading::{PROCESS_TERMINATE, TerminateProcess};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetClassNameW};
     unsafe {
+        let mut h = HWND(hwnd as _);
+        let mut class = [0u16; 64];
+        let n = GetClassNameW(h, &mut class) as usize;
+        if String::from_utf16_lossy(&class[..n]) == "ApplicationFrameWindow" {
+            match FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) {
+                Ok(app) => h = app,
+                Err(_) => return close_window(hwnd),
+            }
+        }
         let mut pid = 0;
-        GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid));
+        GetWindowThreadProcessId(h, Some(&mut pid));
         if pid == 0 || pid == GetCurrentProcessId() {
             return;
         }

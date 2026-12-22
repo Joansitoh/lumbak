@@ -205,7 +205,7 @@ mod tests {
         let all = releases();
         assert!(!all.is_empty(), "news.json parses");
         // Every link is to a page Settings has, every icon is one it draws.
-        let pages = ["themes", "look", "icons", "dock", "folders", "start", "tray", "notify", "widgets", "features", "debloat", "general"];
+        let pages = ["themes", "look", "icons", "dock", "folders", "start", "tray", "notify", "widgets", "debloat", "general"];
         for it in all.iter().flat_map(|r| r.items.iter()) {
             assert!(it.go.is_empty() || pages.contains(&it.go.as_str()), "{}", it.go);
             assert!(it.icon == "plus" || icon(&it.icon) != icon("plus"), "{}", it.icon);

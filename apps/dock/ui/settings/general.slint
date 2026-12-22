@@ -25,8 +25,8 @@ export global General {
 
 export component GeneralPage inherits VerticalLayout {
     spacing: 22px;
-    // Stored by key (`updates`): the default, previews too, first.
-    property <[string]> channels: ["all", "stable"];
+    // Stored by key (`updates`): the default first; "all", previews too.
+    property <[string]> channels: ["stable", "all"];
 
     KitGroup {
         KitRow {
@@ -55,12 +55,12 @@ export component GeneralPage inherits VerticalLayout {
         KitRow {
             label: Kit.t("Updates", "Actualizaciones");
             hint: Updates.checking ? Kit.t("Checking…", "Buscando…")
-                : !Updates.done ? Kit.t("Preview builds bring every change as soon as it lands; stable ones are the tested releases", "Las preliminares traen cada cambio en cuanto sale; las estables son las probadas")
+                : !Updates.done ? Kit.t("Stable versions are the tested ones; previews bring every change as soon as it lands", "Las estables son las probadas; las preliminares traen cada cambio en cuanto sale")
                 : Updates.failed ? Kit.t("Couldn't reach GitHub. Try again later.", "No se pudo conectar con GitHub. Inténtalo más tarde.")
                 : Updates.found != "" ? Kit.t("lumbak " + Updates.found + " is available: update from the sidebar", "lumbak " + Updates.found + " disponible: actualiza desde la barra lateral")
                 : Kit.t("You have the latest version (" + Updates.version + ")", "Tienes la última versión (" + Updates.version + ")");
             KitSegmented {
-                options: [Kit.t("Preview", "Preliminares"), Kit.t("Stable", "Estables")];
+                options: [Kit.t("Stable", "Estables"), Kit.t("Preview", "Preliminares")];
                 current: Cfg.pick("updates", root.channels);
                 picked(i) => {
                     Cfg.write-str("updates", root.channels[i]);
@@ -117,7 +117,7 @@ export component GeneralPage inherits VerticalLayout {
         KitRow {
             label: Kit.t("Reinstall lumbak", "Reinstalar lumbak");
             hint: General.dev ? Kit.t("Only in the installed app", "Solo en la app instalada")
-                : Updates.who == "reinstall" && Updates.phase == "failed" ? Kit.t("Couldn't update. Try again later.", "No se pudo actualizar. Inténtalo más tarde.")
+                : Updates.who == "reinstall" && Updates.phase == "failed" ? Updates.reason(Kit.t("Couldn't reinstall. The app you have is untouched: try again later.", "No se pudo reinstalar. La app que tienes sigue intacta: inténtalo más tarde."))
                 : Kit.t("Downloads this version again and installs it over the current one. Your settings are kept", "Descarga de nuevo esta versión y la instala encima de la actual. Tus ajustes se conservan");
             enabled: !General.dev;
             KitButton {
@@ -132,7 +132,7 @@ export component GeneralPage inherits VerticalLayout {
         KitRow {
             label: Kit.t("Reset settings", "Restablecer ajustes");
             hint: General.armed ? Kit.t("Click again to confirm", "Pulsa otra vez para confirmar")
-                : Kit.t("Back to factory defaults, widgets included", "Vuelve a los valores de fábrica, widgets incluidos");
+                : Kit.t("Back to factory defaults, widgets included. What you have now is kept in Your setups", "Vuelve a los valores de fábrica, widgets incluidos. Lo que tienes ahora se guarda en Tus configuraciones");
             KitButton {
                 text: Kit.t("Reset", "Restablecer");
                 variant: General.armed ? KitVariant.danger : KitVariant.normal;
@@ -146,7 +146,6 @@ export component GeneralPage inherits VerticalLayout {
             hint: Kit.t("The Windows taskbar comes back", "Vuelve la barra de tareas de Windows");
             KitButton {
                 text: Kit.t("Quit", "Salir");
-                variant: KitVariant.danger;
                 clicked => {
                     General.quit();
                 }

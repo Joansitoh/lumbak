@@ -134,8 +134,7 @@ export component MediaView inherits Rectangle {
                 x: 0;
                 width: parent.width * d.n[13];
                 border-radius: 1.5px;
-                background: fg;
-                animate width { duration: 700ms; easing: ease-out; }
+                background: fg; // no tween: a second of a song moves it less than a pixel
             }
         }
         // Hover circle of the transport button under the pointer.

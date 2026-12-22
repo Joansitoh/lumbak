@@ -189,12 +189,14 @@ pub const APPBAR_MSG: u32 = WM_USER + 1;
 static BARS: Mutex<BTreeMap<isize, (Position, i32)>> = Mutex::new(BTreeMap::new());
 
 /// Per dock: its monitor, the work-area edge its strip needs (x px at the left or right, y px at
-/// the top or bottom), which edge of the screen the strip is at, and when lumbak last set that
-/// monitor's work area itself and how many times in a row (`keep_work_areas`).
+/// the top or bottom), which edge of the screen the strip is at, the strip Explorer gave it
+/// (`unstack`), and when lumbak last set that monitor's work area itself and how many times in a
+/// row (`keep_work_areas`).
 struct Work {
     monitor: RECT,
     at: Position,
     edge: i32,
+    strip: RECT,
     forced: Option<Instant>,
     tries: u32,
 }
@@ -223,6 +225,7 @@ pub fn keep_work_areas() {
     if CHANGING.load(Ordering::Acquire) {
         return;
     }
+    unstack();
     let mut set = Vec::new();
     if let Ok(mut work) = WORK.lock() {
         for w in work.values_mut() {
@@ -249,6 +252,52 @@ pub fn keep_work_areas() {
     // Outside the lock: SPIF_SENDCHANGE sends WM_SETTINGCHANGE to every window, the docks too.
     for mut rc in set {
         unsafe { _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut rc).cast()), SPIF_SENDCHANGE) };
+    }
+}
+
+/// How far strip `r` is from side `at` of monitor `m`: 0 flush with the screen's edge, more when
+/// stacked over another bar.
+fn gap(r: RECT, m: RECT, at: Position) -> i32 {
+    match at {
+        Position::Top => r.top - m.top,
+        Position::Bottom => m.bottom - r.bottom,
+        Position::Left => r.left - m.left,
+        Position::Right => m.right - r.right,
+    }
+}
+
+/// A strip reserved while another bar held the edge stays stacked over it after that one leaves,
+/// with an empty band between maximized windows and the dock: Windows' taskbar, back for a moment
+/// while lumbak restarts (an update). Explorer never moves an appbar by itself, so a dock off its
+/// edge asks again, and registers anew when there is room further out (only ever closer to the
+/// edge: it ends).
+fn unstack() {
+    let stacked: Vec<(isize, RECT, Position, RECT)> = WORK.lock().map_or_else(
+        |_| Vec::new(),
+        |w| w.iter().filter(|(_, w)| gap(w.strip, w.monitor, w.at) > 0).map(|(&dock, w)| (dock, w.monitor, w.at, w.strip)).collect(),
+    );
+    // Outside the locks: the appbar messages go to Explorer, which may send back to the docks.
+    for (dock, monitor, at, strip) in stacked {
+        let Some((_, thickness)) = BARS.lock().ok().and_then(|b| b.get(&dock).copied()) else { continue };
+        let hwnd = HWND(dock as _);
+        let mut data = dock_bar(hwnd, monitor, at, thickness);
+        let mut moved = false;
+        crate::shell::tray::bypass(|| unsafe {
+            SHAppBarMessage(ABM_QUERYPOS, &mut data);
+            if gap(strip_of(data.rc, at, thickness), monitor, at) >= gap(strip, monitor, at) {
+                return;
+            }
+            SHAppBarMessage(ABM_REMOVE, &mut data);
+            data = dock_bar(hwnd, monitor, at, thickness);
+            SHAppBarMessage(ABM_NEW, &mut data);
+            SHAppBarMessage(ABM_QUERYPOS, &mut data);
+            data.rc = strip_of(data.rc, at, thickness);
+            SHAppBarMessage(ABM_SETPOS, &mut data);
+            moved = true;
+        });
+        if moved && let Some(w) = WORK.lock().ok().as_mut().and_then(|w| w.get_mut(&dock)) {
+            w.strip = data.rc;
+        }
     }
 }
 
@@ -346,7 +395,7 @@ pub fn reserve(dock: HWND, monitor: RECT, at: Position, thickness: i32) {
         let (forced, tries) = work.get(&(dock.0 as isize))
             .filter(|w| w.monitor == monitor && w.at == at && w.edge == edge)
             .map_or((None, 0), |w| (w.forced, w.tries));
-        work.insert(dock.0 as isize, Work { monitor, at, edge, forced, tries });
+        work.insert(dock.0 as isize, Work { monitor, at, edge, strip: data.rc, forced, tries });
     }
     keep_work_areas();
 }
@@ -398,6 +447,24 @@ mod tests {
         assert_eq!(parking_area(bottom, m), (-2, RECT { top: 0, bottom: 70, ..m }));
         let top = RECT { bottom: -1368, ..m };
         assert_eq!(parking_area(top, m), (-1510, RECT { top: -1510, bottom: -1440, ..m }));
+    }
+
+    #[test]
+    fn a_strip_stacked_over_another_bar_is_told_apart_from_a_flush_one() {
+        let m = RECT { left: 1280, top: 0, right: 3200, bottom: 1080 };
+        for at in [Position::Left, Position::Right, Position::Top, Position::Bottom] {
+            let flush = strip_of(m, at, 66);
+            assert_eq!(gap(flush, m, at), 0);
+            // Reserved while a 48 px taskbar held the edge.
+            let mut above = m;
+            match at {
+                Position::Left => above.left += 48,
+                Position::Right => above.right -= 48,
+                Position::Top => above.top += 48,
+                Position::Bottom => above.bottom -= 48,
+            }
+            assert_eq!(gap(strip_of(above, at, 66), m, at), 48);
+        }
     }
 
     #[test]
