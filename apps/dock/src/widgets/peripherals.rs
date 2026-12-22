@@ -14,6 +14,8 @@
 //! `POLL` while seen. Windows sends no event when a battery changes (Bluetooth's is a PnP device
 //! property no WinRT watcher filter can select; a receiver's device only answers when asked), so
 //! it's polled, slowly: a battery moves a percent in minutes.
+//! A few headsets only tell it with their receiver in another mode (receiver `switched`): nothing is
+//! changed on a device unless asked to, so they need an option on, `modeSwitch`.
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::{is_es, tr};
@@ -21,8 +23,9 @@ use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
 use lumbak_core::sources::bluetooth::{self, BtKind};
 use lumbak_core::sources::receiver;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
@@ -54,9 +57,10 @@ const GAP: f32 = 10.0;
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
     let (tx, rx) = channel();
     let inbox = Inbox::new();
-    let i = inbox.clone();
-    std::thread::spawn(move || worker(rx, i));
-    Some(Box::new(PeriW::make(receiver::watch(tx.clone()), tx, inbox)))
+    let w = PeriW::make(receiver::watch(tx.clone()), tx, inbox.clone());
+    let switch = w.switch.clone();
+    std::thread::spawn(move || worker(rx, inbox, switch));
+    Some(Box::new(w))
 }
 
 /// Settings' preview: invented devices (`sample`), in the UI's language. No worker, no USB watch,
@@ -87,14 +91,14 @@ struct Dev {
 }
 
 /// Ends when the widget (its Sender and its `receiver::watch`) is dropped. A burst of requests (a
-/// device's collections arriving one by one) is one reading.
-fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>) {
+/// device's collections arriving one by one) is one reading. `switch`: the option `modeSwitch`.
+fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>, switch: Arc<AtomicBool>) {
     unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) }; // WinRT: devices
     while rx.recv().is_ok() {
         std::thread::sleep(Duration::from_millis(300));
         while rx.try_recv().is_ok() {}
         let mut all = bluetooth::devices(false, true);
-        all.extend(receiver::devices());
+        all.extend(receiver::devices(switch.load(Ordering::Relaxed)));
         receiver::pads(&mut all);
         let mut devs: Vec<Dev> = all
             .into_iter()
@@ -113,6 +117,7 @@ fn worker(rx: Receiver<()>, inbox: Inbox<Vec<Dev>>) {
 struct Opts {
     show_value: bool,
     only_low: bool,
+    mode_switch: bool,
     devices: bool,
     link: bool,
 }
@@ -120,7 +125,7 @@ struct Opts {
 fn parse(opts: &serde_json::Value) -> Opts {
     let o = OPTS.read(opts);
     let h = o.obj("hover");
-    Opts { show_value: o.flag("showValue"), only_low: o.flag("onlyLow"), devices: h.flag("devices"), link: h.flag("link") }
+    Opts { show_value: o.flag("showValue"), only_low: o.flag("onlyLow"), mode_switch: o.flag("modeSwitch"), devices: h.flag("devices"), link: h.flag("link") }
 }
 
 struct PeriW {
@@ -138,6 +143,8 @@ struct PeriW {
     _plugged: Option<receiver::Watch>,
     tx: Sender<()>,
     inbox: Inbox<Vec<Dev>>,
+    /// `o.mode_switch`, for the worker.
+    switch: Arc<AtomicBool>,
     seen: bool,
     /// The next poll (None: not seen).
     next: Option<Instant>,
@@ -240,6 +247,7 @@ impl PeriW {
             _plugged: plugged,
             tx,
             inbox,
+            switch: Arc::default(),
             seen: false,
             next: None,
             asked: None,
@@ -289,6 +297,10 @@ impl PeriW {
 impl Widget for PeriW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
+        // Turned on or off with the widget there: read again at once.
+        if self.switch.swap(self.o.mode_switch, Ordering::Relaxed) != self.o.mode_switch && self.seen {
+            self.fetch();
+        }
         self.es = is_es(&s.lang);
         self.light = crate::bar::glass::is_light(&s.glass);
         let k = super::scale(s);
@@ -400,13 +412,13 @@ mod tests {
     #[test]
     fn schema_defaults() {
         let o = parse(&serde_json::Value::Null);
-        assert!(o.show_value && !o.only_low && o.devices && o.link);
+        assert!(o.show_value && !o.only_low && !o.mode_switch && o.devices && o.link);
     }
 
     #[test]
     fn card_layout() {
         let tw = |t: &str| t.len() as f32 * 6.0;
-        let o = Opts { show_value: true, only_low: false, devices: true, link: true };
+        let o = Opts { show_value: true, only_low: false, mode_switch: false, devices: true, link: true };
         // The keyboard reports no battery: not on the card.
         let devs = [dev("ACME Mouse", BtKind::Mouse, Some(80)), dev("ACME Keys", BtKind::Keyboard, None), dev("ACME Buds", BtKind::Audio, Some(15))];
         let (items, texts, w) = card(&devs, o, false, 16.0, &tw);

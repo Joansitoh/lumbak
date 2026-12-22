@@ -539,6 +539,8 @@
  "Independent from the waves on the bar": "Niezależne od fal na pasku",
  "Only when the battery is low": "Tylko przy niskim poziomie baterii",
  "Shows only when a device is at 20% or less": "Pokazuje się tylko wtedy, gdy któreś urządzenie ma 20 % lub mniej",
+ "Show these headphones' battery": "Pokazuj baterię tych słuchawek",
+ "To read it, lumbak changes their receiver's mode every few minutes": "Aby ją odczytać, lumbak co kilka minut zmienia tryb ich odbiornika",
  "The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.": "Poziom baterii jest odczytywany przez Bluetooth oraz z myszy, klawiatur, słuchawek i padów USB wielu marek. Jeśli nie da się go odczytać z żadnego urządzenia, widać tylko ich ikony.",
  "Devices and their battery": "Urządzenia i ich bateria",
  "The connected ones, with their battery when it can be read": "Podłączone, z baterią, gdy można ją odczytać",

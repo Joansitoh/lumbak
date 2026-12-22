@@ -543,6 +543,8 @@
  "Independent from the waves on the bar": "Незалежні від хвиль на панелі",
  "Only when the battery is low": "Лише коли акумулятор майже розряджений",
  "Shows only when a device is at 20% or less": "Показується лише тоді, коли в якогось пристрою 20 % або менше",
+ "Show these headphones' battery": "Показувати заряд цих навушників",
+ "To read it, lumbak changes their receiver's mode every few minutes": "Щоб його прочитати, lumbak раз на кілька хвилин змінює режим їхнього приймача",
  "The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.": "Заряд читається через Bluetooth, а також з USB-мишей, клавіатур, гарнітур і контролерів багатьох марок. Якщо його не можна прочитати з жодного пристрою, видно лише їхні значки.",
  "Devices and their battery": "Пристрої та їхній акумулятор",
  "The connected ones, with their battery when it can be read": "Підключені, з їхнім акумулятором, якщо його можна прочитати",

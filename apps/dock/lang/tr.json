@@ -539,6 +539,8 @@
  "Independent from the waves on the bar": "Çubuktaki dalgalardan bağımsız",
  "Only when the battery is low": "Yalnızca pil azken",
  "Shows only when a device is at 20% or less": "Yalnızca bir aygıtın pili %20 veya daha az olduğunda görünür",
+ "Show these headphones' battery": "Bu kulaklığın pilini göster",
+ "To read it, lumbak changes their receiver's mode every few minutes": "Okumak için lumbak birkaç dakikada bir alıcısının modunu değiştirir",
  "The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.": "Pil durumu Bluetooth üzerinden ve birçok markanın USB fare, klavye, kulaklık ve denetleyicilerinden okunur. Hiçbirinden okunamazsa yalnızca simgeleri görünür.",
  "Devices and their battery": "Aygıtlar ve pilleri",
  "The connected ones, with their battery when it can be read": "Bağlı olanlar, pili okunabildiğinde onunla birlikte",

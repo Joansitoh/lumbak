@@ -6,6 +6,10 @@ import { Quick } from "shared.slint";
 export struct PeripheralsData {
     show-value: bool,
     only-low: bool,
+    // Read the battery of the headsets whose receiver has to change mode for it, and the names of
+    // those plugged in ("": none).
+    mode-switch: bool,
+    headsets: string,
     // The panel's parts (`opts.hover`).
     devices: bool,
     link: bool,
@@ -33,6 +37,17 @@ export component PeripheralsWidget inherits VerticalLayout {
                 checked: root.d.only-low;
                 toggled(on) => {
                     Quick.flag("onlyLow", on);
+                }
+            }
+        }
+        // Only with one of them plugged in (or left on, to turn it off).
+        if root.d.headsets != "" || root.d.mode-switch: KitRow {
+            label: Kit.t("Show these headphones' battery", "Mostrar la batería de estos auriculares");
+            hint: (root.d.headsets == "" ? "" : root.d.headsets + ". ") + Kit.t("To read it, lumbak changes their receiver's mode every few minutes", "Para leerla, lumbak cambia el modo de su receptor cada pocos minutos");
+            KitSwitch {
+                checked: root.d.mode-switch;
+                toggled(on) => {
+                    Quick.flag("modeSwitch", on);
                 }
             }
         }

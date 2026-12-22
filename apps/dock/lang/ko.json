@@ -542,6 +542,8 @@
  "Independent from the waves on the bar": "바의 파형과 별도",
  "Only when the battery is low": "배터리가 부족할 때만",
  "Shows only when a device is at 20% or less": "장치 배터리가 20% 이하일 때만 표시",
+ "Show these headphones' battery": "이 헤드폰의 배터리 표시",
+ "To read it, lumbak changes their receiver's mode every few minutes": "배터리를 읽기 위해 lumbak이 몇 분마다 수신기의 모드를 바꿉니다",
  "The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.": "배터리는 Bluetooth와 여러 제조사의 USB 마우스, 키보드, 헤드셋, 컨트롤러에서 읽습니다. 어느 장치에서도 읽을 수 없으면 아이콘만 표시됩니다.",
  "Devices and their battery": "장치와 배터리",
  "The connected ones, with their battery when it can be read": "연결된 장치와, 배터리를 읽을 수 있으면 그 배터리",
