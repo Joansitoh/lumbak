@@ -6,7 +6,7 @@ pub mod agenda;
 pub mod ai;
 pub mod battery;
 pub mod bluetooth;
-/// The battery of the peripherals of every maker but Logitech and RK (those are receiver's).
+/// The battery of USB peripherals: a file per maker or chip.
 mod brands;
 /// What has been copied: the clipboard's history for the clipboard widget.
 pub mod clipboard;

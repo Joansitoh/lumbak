@@ -40,9 +40,11 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            eventos), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),
                            network (la conexión: nombre del Wi-Fi, señal, Internet, IPv4, bytes), receiver (los
                            periféricos USB, con cable o con receptor de 2,4 GHz, y los mandos de Xbox: su batería con
-                           HID++ de Logitech, el protocolo de RK, el de cada marca (brands: Razer, SteelSeries, Corsair,
-                           HyperX, ASUS...; hid: el E/S HID), la batería HID estándar o XInput; `watch` sigue su
-                           conexión), ghub (la lectura de batería de G HUB por su API local, 127.0.0.1:9010),
+                           HID++ de Logitech, el protocolo de RK, el de cada marca (brands/: un archivo por marca o
+                           chip; hid: el E/S HID), la batería HID estándar, Windows.Gaming.Input o XInput; también la
+                           de los mandos Bluetooth que Windows no da; solo consultas de lectura, salvo los receptores
+                           que cambian de modo para darla (`SWITCH`), que piden la opción `modeSwitch`; `watch` sigue
+                           su conexión), ghub (la lectura de batería de G HUB por su API local, 127.0.0.1:9010),
                            keyboard (distribuciones de teclado, el indicador de idioma), notifications
                            (las del centro de notificaciones y No molestar; sus cambios llegan por WNF), toast (lo que
                            lleva un toast además del texto: imagen, botones, respuesta rápida y su activador

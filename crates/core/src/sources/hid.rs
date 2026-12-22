@@ -4,7 +4,7 @@
 //! program (G HUB, Synapse, a game). Everything blocks, at most the milliseconds it's given.
 use std::time::{Duration, Instant};
 use windows::Win32::Devices::HumanInterfaceDevice::*;
-use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile, WriteFile};
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
@@ -102,18 +102,21 @@ impl Io {
         self.out_len
     }
 
-    /// Waits for the overlapped I/O in flight (`done`: it completed at once); cancels it (and
-    /// waits for that) on timeout.
-    fn wait(h: &H, ov: &mut OVERLAPPED, done: bool, ms: u32) -> Option<usize> {
-        let mut n = 0;
-        if !done && unsafe { WaitForSingleObject(ov.hEvent, ms) } != WAIT_OBJECT_0 {
-            unsafe {
-                _ = CancelIoEx(h.0, Some(ov));
-                _ = GetOverlappedResult(h.0, ov, &mut n, true);
+    /// Waits for the overlapped I/O just started (`started`: what starting it returned); cancels it
+    /// (and waits for that) on timeout. Err: whether it was refused, not just late.
+    fn wait(h: &H, ov: &mut OVERLAPPED, started: windows::core::Result<()>, ms: u32) -> Result<usize, bool> {
+        let (mut n, mut late) = (0, false);
+        if let Err(e) = started {
+            if e.code() != ERROR_IO_PENDING.to_hresult() {
+                return Err(true);
             }
-            return None;
+            late = unsafe { WaitForSingleObject(ov.hEvent, ms) } != WAIT_OBJECT_0;
+            if late {
+                // A report that came just before the cancel isn't lost: it's what is read below.
+                unsafe { _ = CancelIoEx(h.0, Some(ov)) };
+            }
         }
-        unsafe { GetOverlappedResult(h.0, ov, &mut n, false) }.ok().map(|_| n as usize)
+        unsafe { GetOverlappedResult(h.0, ov, &mut n, true) }.map(|_| n as usize).map_err(|_| !late)
     }
 
     /// An output report, zero-padded to the collection's length; `b[0]` is its report id (0 on a
@@ -128,8 +131,13 @@ impl Io {
         buf[..n].copy_from_slice(&b[..n]);
         unsafe { _ = ResetEvent(ev.0) };
         let mut ov = OVERLAPPED { hEvent: ev.0, ..Default::default() };
-        let done = unsafe { WriteFile(h.0, Some(&buf), None, Some(&mut ov)) }.is_ok();
-        Self::wait(h, &mut ov, done, 300).map(|_| ())
+        let started = unsafe { WriteFile(h.0, Some(&buf), None, Some(&mut ov)) };
+        match Self::wait(h, &mut ov, started, 300) {
+            Ok(_) => Some(()),
+            // Some receivers only take it as a set report.
+            Err(true) => unsafe { HidD_SetOutputReport(self.quiet.0, buf.as_ptr().cast(), buf.len() as u32) }.then_some(()),
+            Err(false) => None,
+        }
     }
 
     /// The next input report, None without one in `ms`. On a collection without report ids their
@@ -142,8 +150,8 @@ impl Io {
         let mut buf = vec![0u8; self.in_len];
         unsafe { _ = ResetEvent(ev.0) };
         let mut ov = OVERLAPPED { hEvent: ev.0, ..Default::default() };
-        let done = unsafe { ReadFile(h.0, Some(&mut buf), None, Some(&mut ov)) }.is_ok();
-        let n = Self::wait(h, &mut ov, done, ms)?;
+        let started = unsafe { ReadFile(h.0, Some(&mut buf), None, Some(&mut ov)) };
+        let n = Self::wait(h, &mut ov, started, ms).ok()?;
         if n == 0 {
             return None;
         }

@@ -46,7 +46,7 @@ pub struct BtDevice {
     /// Its battery (%), when the device reports it to Windows (connected ones only), or answers
     /// sources::receiver.
     pub battery: Option<u8>,
-    /// On its charger (Windows doesn't say it for Bluetooth: false).
+    /// On its charger (Windows doesn't say it for Bluetooth, only some game controllers do).
     pub charging: bool,
     /// `battery` is only a level (XInput's empty, low, medium, full), not the device's figure.
     pub approx: bool,
@@ -120,7 +120,7 @@ pub fn now() -> BtNow {
 }
 
 /// Connected devices (and with `paired`, the paired ones that aren't), connected first, by name;
-/// with `battery`, their battery when Windows has it. Blocks (one query per connected device for
+/// with `battery`, their battery when Windows or a game controller itself has it. Blocks (one query per connected device for
 /// its battery): only while the panel is open.
 pub fn devices(paired: bool, battery: bool) -> Vec<BtDevice> {
     let keys = [IS_CONNECTED, CONTAINER, COD_MAJOR, COD_MINOR, LE_CATEGORY, LE_SUB];
@@ -130,7 +130,10 @@ pub fn devices(paired: bool, battery: bool) -> Vec<BtDevice> {
         .map(|(d, c, on)| {
             let n = |k: &str| prop(&d, k).and_then(|v| num(&v));
             let kind = kind(n(COD_MAJOR), n(COD_MINOR), n(LE_CATEGORY), n(LE_SUB));
-            BtDevice { name: d.Name().map(|s| s.to_string()).unwrap_or_default(), connected: on, kind, battery: c.filter(|_| on && battery).and_then(battery_of), charging: false, approx: false }
+            // Windows', else a game controller's own.
+            let b = c.filter(|_| on && battery).and_then(|c| battery_of(c).map(|p| (p, false, false)).or_else(|| super::receiver::bt_battery(c)));
+            let (battery, charging, approx) = b.map_or((None, false, false), |b| (Some(b.0), b.1, b.2));
+            BtDevice { name: d.Name().map(|s| s.to_string()).unwrap_or_default(), connected: on, kind, battery, charging, approx }
         })
         .collect();
     v.sort_by(|a, b| b.connected.cmp(&a.connected).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));

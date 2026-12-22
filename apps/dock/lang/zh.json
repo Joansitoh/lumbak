@@ -542,6 +542,8 @@
  "Independent from the waves on the bar": "与任务栏上的波形无关",
  "Only when the battery is low": "仅在电量低时",
  "Shows only when a device is at 20% or less": "仅在某个设备电量为 20% 或以下时显示",
+ "Show these headphones' battery": "显示此耳机的电量",
+ "To read it, lumbak changes their receiver's mode every few minutes": "为读取电量，lumbak 每隔几分钟会切换其接收器的模式",
  "The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.": "电量通过蓝牙读取，也可从众多品牌的 USB 鼠标、键盘、耳机和手柄读取。若都无法读取，则只显示它们的图标。",
  "Devices and their battery": "设备及其电池",
  "The connected ones, with their battery when it can be read": "已连接的设备，能读取时显示其电量",

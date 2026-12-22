@@ -542,6 +542,8 @@
  "Independent from the waves on the bar": "バーの波とは独立",
  "Only when the battery is low": "バッテリー残量が少ないときのみ",
  "Shows only when a device is at 20% or less": "機器のバッテリーが 20% 以下のときのみ表示",
+ "Show these headphones' battery": "このヘッドホンのバッテリーを表示",
+ "To read it, lumbak changes their receiver's mode every few minutes": "読み取るために、lumbak が数分ごとにレシーバーのモードを切り替えます",
  "The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.": "バッテリーは Bluetooth のほか、多くのメーカーの USB マウス、キーボード、ヘッドセット、コントローラーから読み取ります。どれからも読み取れない場合は、アイコンだけが表示されます。",
  "Devices and their battery": "デバイスとそのバッテリー",
  "The connected ones, with their battery when it can be read": "接続済みの機器を、読み取れる場合はバッテリーとともに表示",
