@@ -17,10 +17,10 @@
 //!   battery), or for Windows' volume, network and battery icons a widget's popover (setting
 //!   `traySystem.<icon>.hover`): the tray says which icon is hovered (`take_hover`) and app.rs
 //!   hands it to the widget registry, which owns those popovers (widgets/mod.rs `HOSTED`).
-//! - Status icons: lumbak's own, made here (`made`) and shown only while their state is on, as
-//!   Windows does with its own: the microphone while an app uses it or it's muted (`Event::Sound`,
+//! - Status icons: lumbak's own, made here (`made`), always there or (`SysIcon::always` off) only
+//!   while their state is on, as Windows does with its own: the microphone while an app uses it or it's muted (`Event::Sound`,
 //!   through app.rs: the mute button Windows 11's taskbar shows during calls; a click mutes or
-//!   unmutes it) and keep awake (awake.rs: a click turns it off; its tooltip says until when, and
+//!   unmutes it) and keep awake (awake.rs: a click turns it on or off; its tooltip says until when, and
 //!   `frame` follows its changes from anywhere through `awake::version`). On the bar the first time they show.
 //! - Bluetooth and the notifications bell: Windows 11 draws them inside its own taskbar, so they are
 //!   made here too, from core's watchers (sources::bluetooth / sources::notifications `watch`: no
@@ -325,9 +325,9 @@ pub struct Tray {
     /// Those of them taken out onto the bar (their `traySystem` names), and their items: made like
     /// the others, in neither the row nor the panel.
     outs: Vec<&'static str>,
-    /// A widget on the bar already shows the microphone in use (privacy) / Keep awake (awake): its
-    /// status icon steps aside, as an icon taken out does.
-    by_widgets: (bool, bool),
+    /// The Privacy widget on the bar already shows the microphone in use: its status icon steps
+    /// aside, unless it's set to show always.
+    by_privacy: bool,
     out: Vec<Item>,
     /// `out` changed since app.rs took their pictures (`take_glyphs`).
     glyphs_new: bool,
@@ -416,7 +416,7 @@ impl Tray {
             vol_muted: false,
             vol_icon: None,
             outs: Vec::new(),
-            by_widgets: (false, false),
+            by_privacy: false,
             out: Vec::new(),
             glyphs_new: false,
             out_hot: None,
@@ -463,19 +463,17 @@ impl Tray {
         self.shape = s.tray_hover.clone();
         let hidden = |m: &BTreeMap<String, SysIcon>| m.iter().filter(|(_, c)| !c.show).map(|(k, _)| k.clone()).collect::<Vec<_>>();
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
-        // The language indicator's texts or click (its tooltip says what a click does).
-        let kbd_changed = self.sys.get("keyboard") != s.tray_system.get("keyboard");
+        // The language indicator's texts or click (its tooltip says what a click does), when the
+        // status icons show, and what goes beside keep awake's.
+        let own_changed = ["keyboard", "mic", "awake"].iter().any(|n| self.sys.get(*n) != s.tray_system.get(*n));
         self.sys = s.tray_system.clone();
         let look = |n: &str| icon_look(n, &s.tray_system.get(n).map(|c| c.opts.clone()).unwrap_or_default());
         let looks = (look("volume"), look("network"), look("power"));
         let outs: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| s.taken_out(n).is_some()).collect();
         let bell_look = crate::widgets::notifications::look(&s.tray_system.get("notifications").map(|c| c.opts.clone()).unwrap_or_default());
-        let by_widgets = (
-            s.widgets.iter().any(|w| w.kind == "privacy" && w.opts.get("mic").and_then(|v| v.as_bool()) != Some(false)),
-            s.widgets.iter().any(|w| w.kind == "awake"),
-        );
-        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look || by_widgets != self.by_widgets;
-        self.by_widgets = by_widgets;
+        let by_privacy = s.widgets.iter().any(|w| w.kind == "privacy" && w.opts.get("mic").and_then(|v| v.as_bool()) != Some(false));
+        let hide_changed = hide_changed || looks != (self.vol_look, self.net_look, self.bat_look) || outs != self.outs || bell_look != self.bell_look || by_privacy != self.by_privacy;
+        self.by_privacy = by_privacy;
         (self.vol_look, self.net_look, self.bat_look) = looks;
         self.bell_look = bell_look;
         self.outs = outs;
@@ -505,8 +503,8 @@ impl Tray {
             self.build_row();
         }
         if look == self.look && !hide_changed {
-            if kbd_changed {
-                self.on_changed(); // redrawn with its new text
+            if own_changed {
+                self.on_changed(); // redrawn with its new text, come or gone
             }
             return;
         }
@@ -614,6 +612,17 @@ impl Tray {
         self.sys.get(name).is_none_or(|c| c.show)
     }
 
+    /// Status icon `name` shows with its state off too: it's set to, or it's out on the bar (a
+    /// card there doesn't come and go).
+    fn always(&self, name: &str) -> bool {
+        self.outs.contains(&name) || self.sys.get(name).is_some_and(|c| c.always)
+    }
+
+    /// Icon `name`'s options (none saved: its type's defaults).
+    fn opts(&self, name: &str) -> &serde_json::Value {
+        self.sys.get(name).map_or(&serde_json::Value::Null, |c| &c.opts)
+    }
+
     /// One of Windows' icons taken out onto the bar: its card shows it, not the tray.
     fn is_out(&self, id: &str) -> bool {
         sys_name(id).is_some_and(|n| self.outs.contains(&n))
@@ -640,6 +649,8 @@ impl Tray {
                     None => none,
                 }
             }
+            // Keep awake: the time left or its end, while it ends by itself.
+            Some(System::Awake) => (crate::widgets::awake::beside(self.opts("awake"), self.es), false, (0.0, 0.0)),
             Some(System::Network) if self.net_look.text != IconText::None => {
                 use sysicons::Net;
                 let name = match self.net.as_ref().map_or(Net::Off, |((k, _), _)| *k) {
@@ -837,8 +848,8 @@ impl Tray {
         self.bar_hot = id;
     }
 
-    /// Which of Windows' icons shows a popover on hover: volume, network, battery, Bluetooth and
-    /// the language, unless set otherwise (or their click opens it instead).
+    /// Which of Windows' icons shows a popover on hover: volume, network, battery, Bluetooth,
+    /// the language and keep awake, unless set otherwise (or their click opens it instead).
     fn panel_of(&self, id: &str) -> Option<&'static str> {
         let n = System::of(id)?.name();
         let on = self.sys.get(n).is_none_or(|c| c.hover == "panel");

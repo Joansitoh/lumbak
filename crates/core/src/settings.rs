@@ -111,7 +111,7 @@ pub struct WidgetInstance {
 
 /// Widget types the dock knows; instances of others are dropped on load (so are those of retired
 /// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
-/// "network", "battery", "bluetooth", "notifications" and "keyboard" aren't widgets of their own:
+/// "network", "battery", "bluetooth", "notifications", "keyboard" and "awake" aren't widgets of their own:
 /// they are the tray's icons taken out onto the bar ([`TRAY_ICONS`]).
 pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system", "sound", "display", "agenda", "battery", "network", "bluetooth", "notifications", "peripherals", "keyboard", "desktop", "clipboard", "awake", "privacy", "command"];
 
@@ -123,7 +123,7 @@ pub const WIDGET_TYPES: &[&str] = &["ai", "clock", "media", "weather", "system",
 /// indicator are lumbak's own drawings (Windows 11 draws its own inside its taskbar); the bell's
 /// type has no panel (its hover is its tooltip). New entries need no migration: a missing
 /// `traySystem.<name>` is `SysIcon::default()`.
-pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery"), ("bluetooth", "bluetooth"), ("notifications", "notifications"), ("keyboard", "keyboard")];
+pub const TRAY_ICONS: &[(&str, &str)] = &[("volume", "sound"), ("network", "network"), ("power", "battery"), ("bluetooth", "bluetooth"), ("notifications", "notifications"), ("keyboard", "keyboard"), ("awake", "awake")];
 
 /// The tray icons that were widgets of their own before schema 2 (`take_out_widgets`).
 const SCHEMA2_ICONS: [&str; 3] = ["volume", "network", "power"];
@@ -138,15 +138,16 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
     TRAY_ICONS.iter().find(|(n, _)| *n == name).map(|&(_, k)| k)
 }
 
-/// One of Windows' own tray icons, or one of lumbak's status icons ("mic": the microphone is muted,
-/// "awake": keep awake is on; shown only meanwhile, their click fixed: only `show` and `hover`
-/// apply). `show`: shown at all (in the tray, or on the bar if taken out). `click`: "flyout"
+/// One of Windows' own tray icons, or one of lumbak's status icons ("mic": the microphone in use or
+/// muted, its click fixed; "awake": keep awake). `show`: shown at all (in the tray, or on the bar
+/// if taken out). `always`: a status icon shown with its state off too, not only meanwhile (the
+/// bell has its own, in `opts`). `click`: "flyout"
 /// (Windows' Quick Settings) | "settings" (its page in Windows' Settings) | "mute" / "micmute" /
 /// "mixer" / "outputs" (volume) | "networks" (Windows' Wi-Fi list) / "wifi" (Wi-Fi on / off) /
 /// "wifisettings" (network) | "battery" / "mode" / "awake" (power: its settings page / the next
 /// power mode / keep awake on or off) | "add" (Windows' "Add a device") / "bluetooth" (Bluetooth on
 /// / off) (bluetooth, whose "flyout" is Quick Settings on its Bluetooth page) | (notifications:
-/// "flyout" is the notification center) | (keyboard: "flyout" moves to the next layout) | "panel"
+/// "flyout" is the notification center) | (keyboard: "flyout" moves to the next layout) | (awake: "flyout" turns it on, for its options' `click`, or off) | "dnd" (the bell: Do not disturb on or off) | "panel"
 /// (an icon with a panel: the click opens it, hovering doesn't) | "none" | "custom" (runs
 /// `command`: a path, URL or URI).
 /// `hover`: "panel" (its widget type's popover, [`TRAY_ICONS`]) | "tip" | "none".
@@ -157,6 +158,7 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
 #[serde(default, rename_all = "camelCase")]
 pub struct SysIcon {
     pub show: bool,
+    pub always: bool,
     pub click: String,
     pub command: String,
     pub hover: String,
@@ -166,7 +168,7 @@ pub struct SysIcon {
 
 impl Default for SysIcon {
     fn default() -> Self {
-        SysIcon { show: true, click: "flyout".into(), command: String::new(), hover: "panel".into(), opts: Value::Null }
+        SysIcon { show: true, always: false, click: "flyout".into(), command: String::new(), hover: "panel".into(), opts: Value::Null }
     }
 }
 
@@ -540,8 +542,9 @@ impl Default for Settings {
 /// The settings' format now (the `schema` field); `parse` migrates older files.
 /// 1: the tray clock is a widget. 2: the sound, network and battery widgets are the tray's icons
 /// taken out onto the bar (`take_out_widgets`). 3: an app started from a folder leaves it open
-/// (`folder_close_on_launch` was on by default for its first hours).
-pub const SCHEMA: u32 = 3;
+/// (`folder_close_on_launch` was on by default for its first hours). 4: the Keep awake widget is its
+/// tray icon taken out onto the bar (`awake_icon`).
+pub const SCHEMA: u32 = 4;
 
 impl Settings {
     /// Previews (nightly builds) are offered as updates, not only stable releases.
@@ -673,6 +676,9 @@ pub fn parse(text: Option<&str>) -> Settings {
     if !(schema >= 3.0) {
         s.folder_close_on_launch = false;
     }
+    if !(schema >= 4.0) {
+        awake_icon(&mut s);
+    }
     back_in_tray(&mut s);
     one_per_icon(&mut s);
     s.schema = s.schema.max(SCHEMA);
@@ -711,6 +717,21 @@ fn take_out_widgets(s: &mut Settings, saved: &Map<String, Value>) {
             None => tray_opts(name, &old, saved),
         };
     }
+}
+
+/// Schema 4. The Keep awake widget and the cup its state brought to the tray were two of the same
+/// thing. Now the widget is that icon taken out (as schema 2 did for the others), with what it
+/// showed and did; one next to the tray goes back into it (`back_in_tray`), always in sight.
+fn awake_icon(s: &mut Settings) {
+    let Some(w) = s.widgets.iter_mut().find(|w| w.kind == "awake") else { return };
+    let mut o = std::mem::replace(&mut w.opts, json!({}));
+    let is = |k: &str, v: Value| o.get(k) == Some(&v);
+    let click = if is("popClick", json!(true)) { "panel" } else if is("click", json!("none")) { "none" } else { "flyout" };
+    let hover = if is("pop", json!(false)) { "none" } else { "panel" };
+    if let Some(o) = o.as_object_mut() {
+        o.retain(|k, _| matches!(k.as_str(), "time" | "click" | "hover"));
+    }
+    s.tray_system.insert("awake".into(), SysIcon { always: true, click: click.into(), hover: hover.into(), opts: o, ..Default::default() });
 }
 
 /// A widget's click as its tray icon's (`SysIcon::click`); the widget's default when it saved none.
@@ -1347,6 +1368,25 @@ mod tests {
         // Saved again it stays as it is (schema 2: no second migration).
         let again = parse(Some(&serde_json::to_string(&s).unwrap()));
         assert_eq!(again, s);
+    }
+
+    #[test]
+    fn keep_awake_widget_becomes_its_icon() {
+        let s = parse(Some(
+            r#"{"schema":3,"bubbleOrder":["main","w:a"],"widgets":[{"id":"a","type":"awake","place":"bubble","opts":{"time":"end","click":"60","pop":true,"hover":{"until":false}}},{"id":"b","type":"awake","place":"dock"}]}"#,
+        ));
+        let a = &s.tray_system["awake"];
+        assert!(a.show && a.always);
+        assert_eq!((a.click.as_str(), a.hover.as_str()), ("flyout", "panel"));
+        assert_eq!(a.opts, json!({ "time": "end", "click": "60", "hover": { "until": false } }));
+        // Where it was, once.
+        assert_eq!((s.widgets.len(), s.taken_out("awake").map(|w| w.id.as_str()), s.bubble_order.join(" ")), (1, Some("a"), "main w:a".into()));
+        // Next to the tray: in it. Its click and panel as they were.
+        let s = parse(Some(r#"{"schema":3,"widgets":[{"id":"a","type":"awake","place":"tray","opts":{"click":"none","pop":false}}]}"#));
+        assert!(s.widgets.is_empty() && s.tray_system["awake"].always);
+        assert_eq!((s.tray_system["awake"].click.as_str(), s.tray_system["awake"].hover.as_str()), ("none", "none"));
+        // Without the widget nothing changes: the cup only while it's on.
+        assert_eq!(parse(Some(r#"{"schema":3}"#)).tray_system.get("awake"), None);
     }
 
     #[test]

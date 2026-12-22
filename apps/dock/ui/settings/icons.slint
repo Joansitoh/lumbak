@@ -660,7 +660,8 @@ component IconEditor inherits VerticalLayout {
                 }
             }
         }
-        HorizontalLayout {
+        // On a second line what doesn't fit in one.
+        FlexboxLayout {
             alignment: end;
             spacing: 8px;
             if root.v.can-paste: KitButton {

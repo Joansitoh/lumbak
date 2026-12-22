@@ -999,7 +999,8 @@ export component WidgetsToast inherits Rectangle {
         self.k = 1;
     }
     animate k { duration: Kit.ms(200ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
-    width: row.preferred-width;
+    // As wide as it asks; the window caps it, and then the words give way.
+    preferred-width: row.preferred-width;
     height: 44px;
     Rectangle {
         y: (1 - root.k) * 16px;
@@ -1022,6 +1023,7 @@ export component WidgetsToast inherits Rectangle {
                 text: Kit.t(WidgetsOpts.removed + " removed", "Se quitó " + WidgetsOpts.removed);
                 font-size: Kit.body;
                 color: Kit.text;
+                overflow: elide;
             }
             undo := TouchArea {
                 width: word.preferred-width + 24px;
@@ -1237,6 +1239,8 @@ component Grid inherits Rectangle {
 
 // "Add widget": back and the search, the categories, the types by category.
 component Gallery inherits VerticalLayout {
+    // Which way the category picked lies (-1 left, 1 right): its types come from there.
+    property <int> dir;
     HorizontalLayout {
         spacing: 10px;
         KitBack {
@@ -1254,7 +1258,8 @@ component Gallery inherits VerticalLayout {
             }
         }
     }
-    HorizontalLayout {
+    // On a second line what doesn't fit in one.
+    FlexboxLayout {
         padding-top: 12px;
         padding-bottom: 16px;
         spacing: 6px;
@@ -1263,51 +1268,58 @@ component Gallery inherits VerticalLayout {
             c: c;
             on: i == WidgetsOpts.cat;
             clicked => {
+                root.dir = i < WidgetsOpts.cat ? -1 : 1;
                 WidgetsOpts.pick-cat(i);
             }
         }
     }
-    for s[n] in WidgetsOpts.sections: VerticalLayout {
-        padding-top: n == 0 ? 0px : 20px;
-        if s.title != "": HorizontalLayout {
-            padding-left: 2px;
-            padding-bottom: 8px;
-            spacing: 7px;
-            alignment: start;
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 7px;
-                    height: 7px;
-                    border-radius: 3.5px;
-                    background: s.tint;
+    // A list of one, new with each category: what's in it is made again, and so comes in.
+    for c in [WidgetsOpts.cat]: KitIn {
+        from-x: root.dir * 24px;
+        VerticalLayout {
+            for s[n] in WidgetsOpts.sections: VerticalLayout {
+                padding-top: n == 0 ? 0px : 20px;
+                if s.title != "": HorizontalLayout {
+                    padding-left: 2px;
+                    padding-bottom: 8px;
+                    spacing: 7px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 3.5px;
+                            background: s.tint;
+                        }
+                    }
+                    Text {
+                        text: s.title;
+                        font-size: Kit.small;
+                        font-weight: 600;
+                        color: Kit.text2;
+                    }
+                    Text {
+                        text: "· " + s.types.length;
+                        font-size: Kit.small;
+                        font-weight: 500;
+                        color: Kit.text3;
+                    }
+                }
+                Grid {
+                    types: s.types;
+                    show-cat: WidgetsOpts.show-cat;
                 }
             }
-            Text {
-                text: s.title;
-                font-size: Kit.small;
-                font-weight: 600;
+            if WidgetsOpts.sections.length == 0: Text {
+                min-height: 80px;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                text: Kit.t("Nothing matches “" + WidgetsOpts.query + "”.", "Nada coincide con «" + WidgetsOpts.query + "».");
+                font-size: Kit.body;
                 color: Kit.text2;
             }
-            Text {
-                text: "· " + s.types.length;
-                font-size: Kit.small;
-                font-weight: 500;
-                color: Kit.text3;
-            }
         }
-        Grid {
-            types: s.types;
-            show-cat: WidgetsOpts.show-cat;
-        }
-    }
-    if WidgetsOpts.sections.length == 0: Text {
-        min-height: 80px;
-        vertical-alignment: center;
-        horizontal-alignment: center;
-        text: Kit.t("Nothing matches “" + WidgetsOpts.query + "”.", "Nada coincide con «" + WidgetsOpts.query + "».");
-        font-size: Kit.body;
-        color: Kit.text2;
     }
 }
 
@@ -1427,13 +1439,13 @@ export component WidgetSheet inherits KitSheet {
         padding-right: 20px;
         padding-bottom: WidgetsOpts.place == 3 ? 8px : 16px;
         padding-left: 20px;
-        spacing: 20px;
-        HorizontalLayout {
-            spacing: 10px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 0;
+            spacing: 6px;
             Text {
-                vertical-alignment: center;
                 text: Kit.t("Placement", "Ubicación");
-                font-size: Kit.control;
+                font-size: Kit.small;
                 color: Kit.text2;
             }
             KitSelect {
@@ -1449,12 +1461,12 @@ export component WidgetSheet inherits KitSheet {
                 }
             }
         }
-        if WidgetsOpts.place == 2 && WidgetsOpts.mates.length > 1: HorizontalLayout {
-            spacing: 10px;
+        if WidgetsOpts.place == 2 && WidgetsOpts.mates.length > 1: VerticalLayout {
+            horizontal-stretch: 0;
+            spacing: 6px;
             Text {
-                vertical-alignment: center;
                 text: Kit.t("Group with", "Agrupar con");
-                font-size: Kit.control;
+                font-size: Kit.small;
                 color: Kit.text2;
             }
             KitSelect {
@@ -1468,12 +1480,17 @@ export component WidgetSheet inherits KitSheet {
         Rectangle {
             horizontal-stretch: 1;
         }
-        KitButton {
-            text: Kit.t("Add ", "Añadir ") + root.t.name;
-            variant: KitVariant.accent;
-            clicked => {
-                WidgetsOpts.add(root.t.kind, WidgetsOpts.place, WidgetsOpts.place == 2 ? WidgetsOpts.mate : 0);
-                KitSheets.open = "";
+        // Without the widget's name (the sheet's title says it): a long one ran off the edge.
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: end;
+            KitButton {
+                text: Kit.t("Add", "Añadir");
+                variant: KitVariant.accent;
+                clicked => {
+                    WidgetsOpts.add(root.t.kind, WidgetsOpts.place, WidgetsOpts.place == 2 ? WidgetsOpts.mate : 0);
+                    KitSheets.open = "";
+                }
             }
         }
     }
@@ -1496,6 +1513,8 @@ export component WidgetSheet inherits KitSheet {
 // tabs with the bar's quick editor's pages (QuickPages: where it goes, its options; when its panel
 // shows, the panel's options), removal at the bottom. A type that didn't load: why, and removal.
 component Editor inherits VerticalLayout {
+    // Which way the tab picked lies (-1 left, 1 right): what it shows comes from there.
+    property <int> dir;
     HorizontalLayout {
         padding-bottom: 14px;
         alignment: start;
@@ -1541,6 +1560,7 @@ component Editor inherits VerticalLayout {
             tabs: [Kit.t("Widget", "Widget"), Kit.t("Panel", "Panel")];
             current: WidgetsOpts.tab;
             picked(i) => {
+                root.dir = i < WidgetsOpts.tab ? -1 : 1;
                 WidgetsOpts.tab = i;
             }
         }
@@ -1548,32 +1568,41 @@ component Editor inherits VerticalLayout {
             padding-top: 18px;
             // Its card on a bit of wallpaper; on the Panel tab its panel open over it, while it
             // shows (when nothing is marked, the pages say so first).
-            if WidgetsOpts.tab == 0: VerticalLayout {
-                padding-bottom: 18px;
-                CardStage {
-                    card: WidgetsOpts.card;
+            if WidgetsOpts.tab == 0: KitIn {
+                from-x: root.dir * 24px;
+                VerticalLayout {
+                    padding-bottom: 18px;
+                    CardStage {
+                        card: WidgetsOpts.card;
+                    }
                 }
             }
-            if WidgetsOpts.tab == 1 && WidgetsOpts.pops && QuickSheet.pop != 2 && !QuickSheet.pop-empty: VerticalLayout {
-                padding-bottom: 18px;
-                PanelStage {
-                    card: WidgetsOpts.card;
-                    panel: WidgetsOpts.panel;
-                    panel-w: WidgetsOpts.panel-w;
-                    panel-h: WidgetsOpts.panel-h;
+            if WidgetsOpts.tab == 1 && WidgetsOpts.pops && QuickSheet.pop != 2 && !QuickSheet.pop-empty: KitIn {
+                from-x: root.dir * 24px;
+                VerticalLayout {
+                    padding-bottom: 18px;
+                    PanelStage {
+                        card: WidgetsOpts.card;
+                        panel: WidgetsOpts.panel;
+                        panel-w: WidgetsOpts.panel-w;
+                        panel-h: WidgetsOpts.panel-h;
+                    }
                 }
             }
             QuickPages {
                 tab: WidgetsOpts.tab;
             }
-            if WidgetsOpts.tab == 0: HorizontalLayout {
-                padding-top: 22px;
-                alignment: end;
-                KitButton {
-                    text: Kit.t("Remove widget", "Quitar widget");
-                    variant: KitVariant.danger;
-                    clicked => {
-                        WidgetsOpts.remove();
+            if WidgetsOpts.tab == 0: KitIn {
+                from-x: root.dir * 24px;
+                HorizontalLayout {
+                    padding-top: 22px;
+                    alignment: end;
+                    KitButton {
+                        text: Kit.t("Remove widget", "Quitar widget");
+                        variant: KitVariant.danger;
+                        clicked => {
+                            WidgetsOpts.remove();
+                        }
                     }
                 }
             }

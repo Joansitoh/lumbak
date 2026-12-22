@@ -1,7 +1,7 @@
 //! The menu window: layout, keyboard / pointer handling and its submenus.
 use super::items::*;
 use crate::platform::{self, Button, Layered, Msg};
-use crate::ui::{MenuChoice, MenuColors, MenuRow, MenuUi};
+use crate::ui::{MenuColors, MenuRow, MenuUi};
 use crate::widgets::text_w;
 use lumbak_core::settings::{self as cfg, Settings};
 use slint::{Color, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -40,7 +40,7 @@ const EDGE: f32 = 6.0;
 
 /// Windows 8.1's flat menus (ui.rs `flat`; set as a menu opens, read by the layout below): 22 px
 /// rows, 7 px separators, 3 px of border and padding around the rows (as measured in 8.1's Win+X
-/// menu, `docs/win81-research/flyouts` section 6; its headers and choices keep their height).
+/// menu, `docs/win81-research/flyouts` section 6; its headers keep their height).
 static FLAT: AtomicBool = AtomicBool::new(false);
 const EDGE_FLAT: f32 = 3.0;
 
@@ -58,7 +58,6 @@ fn height(it: &Item) -> f32 {
     match it {
         Item::Sep => if flat { 7.0 } else { 9.0 },
         Item::Header { .. } => 44.0,
-        Item::Choices(_) => 34.0,
         Item::Row(_) => if flat { 22.0 } else { 32.0 },
     }
 }
@@ -72,7 +71,6 @@ fn box_w(items: &[Item]) -> f32 {
     let need = items.iter().map(|it| match it {
         Item::Sep => 0.0,
         Item::Header { title, sub, .. } => 52.0 + text_w(title, 13.0, 600).max(text_w(sub, 11.5, 400)),
-        Item::Choices(c) => 10.0 + c.iter().map(|c| text_w(&c.0, 12.0, 600) + 22.0).fold(0.0, f32::max) * c.len() as f32,
         Item::Row(r) => 46.0 + text_w(&r.label, 13.0, 400) + if r.check.is_some() { 36.0 } else { 0.0 } + if r.sub.is_empty() { 0.0 } else { 24.0 },
     });
     (need.fold(0.0, f32::max) + 2.0 * edge()).ceil().clamp(MIN_W, MAX_W)
@@ -88,42 +86,27 @@ fn place(at: POINT, size: SIZE, side: i32, up: bool, mon: RECT) -> (POINT, bool)
     (POINT { x: if flip { (x - side).max(mon.left) } else { x }, y }, flip)
 }
 
-/// The entry at `y` (box coords): rows and choices only.
+/// The entry at `y` (box coords): rows only.
 fn hit(items: &[Item], y: f32) -> Option<usize> {
     let mut top = edge();
     for (i, it) in items.iter().enumerate() {
         let h = height(it);
         if y >= top && y < top + h {
-            return matches!(it, Item::Row(_) | Item::Choices(_)).then_some(i);
+            return matches!(it, Item::Row(_)).then_some(i);
         }
         top += h;
     }
     None
 }
 
-/// `n` choices in a box `w` wide: (x, width) of each inside the group (which starts `edge() + 3` in).
-fn choice_cells(n: usize, w: f32) -> impl Iterator<Item = (f32, f32)> {
-    let cell = (w - 2.0 * edge() - 6.0 - 4.0 - 2.0 * (n as f32 - 1.0)) / n as f32;
-    (0..n).map(move |j| (2.0 + j as f32 * (cell + 2.0), cell))
-}
-
-fn choice_at(n: usize, w: f32, x: f32) -> Option<usize> {
-    let local = x - edge() - 3.0;
-    choice_cells(n, w).position(|(cx, cw)| local >= cx && local < cx + cw)
-}
-
 /// Next / previous pickable row, wrapping without allocating on key repeat.
 fn step(items: &[Item], from: Option<usize>, by: isize) -> Option<usize> {
     let n = items.len() as isize;
     let start = from.map_or(if by > 0 { -1 } else { 0 }, |i| i as isize);
-    (1..=n).map(|d| (start + by * d).rem_euclid(n) as usize).find(|&i| match &items[i] {
-        Item::Row(_) => true,
-        Item::Choices(c) => !c.is_empty(),
-        _ => false,
-    })
+    (1..=n).map(|d| (start + by * d).rem_euclid(n) as usize).find(|&i| matches!(items[i], Item::Row(_)))
 }
 
-fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
+fn rows(items: &[Item], scale: f32) -> ModelRc<MenuRow> {
     let mut y = edge();
     let v: Vec<MenuRow> = items
         .iter()
@@ -137,14 +120,6 @@ fn rows(items: &[Item], w: f32, scale: f32) -> ModelRc<MenuRow> {
                     r.kind = 2;
                     (r.label, r.sub, r.icon, r.logo) = (title.into(), sub.into(), (*icon).into(), *logo);
                     r.img = crate::platform::resample::square(img, (26.0 * scale).round() as u32);
-                }
-                Item::Choices(c) => {
-                    r.kind = 3;
-                    let v: Vec<MenuChoice> = c.iter().zip(choice_cells(c.len(), w)).map(|(c, (x, w))| MenuChoice { label: c.0.as_str().into(), x, w, on: c.1 }).collect();
-                    if let Some(on) = v.iter().find(|o| o.on) {
-                        (r.sel_x, r.sel_w) = (on.x, on.w);
-                    }
-                    r.opts = ModelRc::new(VecModel::from(v));
                 }
                 Item::Row(it) => {
                     (r.label, r.icon, r.danger, r.more) = (it.label.as_str().into(), it.icon.into(), it.danger, !it.sub.is_empty());
@@ -167,7 +142,7 @@ fn tone(i: &str) -> i32 {
         _ if [icon::SHIELD, icon::FOLDER].contains(&i) => 2,
         _ if i == icon::PLUS => 3,
         _ if [icon::UNPIN, icon::TRASH].contains(&i) => 4,
-        _ if [icon::SLIDERS, icon::PALETTE].contains(&i) => 5,
+        _ if [icon::BRUSH, icon::PALETTE].contains(&i) => 5,
         _ => 0,
     }
 }
@@ -260,7 +235,6 @@ struct Open {
     /// Submenus open to the left.
     flip: bool,
     focus: Option<usize>,
-    choice: Option<usize>,
     sub_focus: Option<usize>,
     /// The row whose submenu opens (or closes) when `sub_t` fires.
     pending: Option<usize>,
@@ -310,7 +284,7 @@ impl Menu {
         let (pos, flip) = place(p, size, px(side), at.up, at.mon);
         // An upward menu hangs from the pointer: bottom of the (maybe taller) window.
         let root = [PAD + if flip { side } else { 0.0 }, PAD + if at.up { tall - h } else { 0.0 }, w, h];
-        ui.set_rows(rows(&items, w, k));
+        ui.set_rows(rows(&items, k));
         ui.set_root_x(root[0]);
         ui.set_root_y(root[1]);
         ui.set_root_w(w);
@@ -319,7 +293,7 @@ impl Menu {
         layer.place(pos, SIZE { cx: px(w + side + 2.0 * PAD), cy: px(tall + 2.0 * PAD) }, k);
         layer.show(true);
         layer.take_focus();
-        self.open = Some(Open { ui, layer, items, at, root, sub: None, sub_start: 0, sub_len: 0, flip, focus: None, choice: None, sub_focus: None, pending: None, fresh: true });
+        self.open = Some(Open { ui, layer, items, at, root, sub: None, sub_start: 0, sub_len: 0, flip, focus: None, sub_focus: None, pending: None, fresh: true });
     }
 
     pub fn close(&mut self) {
@@ -355,15 +329,10 @@ impl Menu {
                     self.sub_t.stop();
                     o.pending = None;
                     o.focus = Some(at);
-                    o.choice = None;
                     o.sub_focus = o.sub_hit(at, y - b[1]);
                 } else {
                     o.sub_focus = None;
                     let i = inside(o.root, x, y).then(|| hit(&o.items, y - o.root[1])).flatten();
-                    o.choice = i.and_then(|i| match &o.items[i] {
-                        Item::Choices(c) => choice_at(c.len(), o.root[2], x - o.root[0]),
-                        _ => None,
-                    });
                     if i != o.focus {
                         self.sub_t.stop();
                         self.due.set(false);
@@ -390,7 +359,6 @@ impl Menu {
             Msg::Leave => {
                 o.sub_focus = None;
                 o.focus = None;
-                o.choice = None;
             }
             // The transparent room around the boxes is outside.
             Msg::Down(_, x, y) => {
@@ -418,7 +386,6 @@ impl Menu {
                             o.open_sub(i);
                         }
                         Item::Row(r) => pick = r.cmd.clone(),
-                        Item::Choices(c) => pick = choice_at(c.len(), o.root[2], x - o.root[0]).map(|j| c[j].2.clone()),
                         _ => {}
                     }
                 }
@@ -440,22 +407,8 @@ impl Menu {
                         }
                         o.sub_focus = next;
                     } else {
-                        o.choice = next.and_then(|i| match &items[i] {
-                            Item::Choices(c) => c.iter().position(|v| v.1).or(Some(0)),
-                            _ => None,
-                        });
                         o.focus = next;
                         o.close_sub();
-                    }
-                } else if let Some(Item::Choices(c)) = cur.and_then(|i| items.get(i))
-                    && !c.is_empty() && (is(VK_LEFT) || is(VK_RIGHT) || is(VK_RETURN) || is(VK_SPACE))
-                {
-                    let by = if is(VK_LEFT) { -1 } else if is(VK_RIGHT) { 1 } else { 0 };
-                    let start = o.choice.or_else(|| c.iter().position(|v| v.1)).unwrap_or(0);
-                    let j = (start as isize + by).rem_euclid(c.len() as isize) as usize;
-                    o.choice = Some(j);
-                    if by == 0 {
-                        pick = Some(c[j].2.clone());
                     }
                 } else if is(VK_RETURN) || is(VK_SPACE) || (is(VK_RIGHT) && row.is_some_and(|r| !r.1.sub.is_empty())) {
                     if let Some((i, r)) = row {
@@ -561,7 +514,7 @@ impl Open {
         let sub = sub_of(&self.items, at);
         let end = (start + self.sub_len).min(sub.len());
         self.sub_start = start;
-        self.ui.set_sub_rows(rows(&sub[start..end], SUB_W, self.at.scale));
+        self.ui.set_sub_rows(rows(&sub[start..end], self.at.scale));
         self.ui.set_page(if sub.len() > self.sub_len {
             format!("{}–{} / {}", start + 1, end, sub.len()).into()
         } else {
@@ -594,7 +547,7 @@ impl Open {
         }
     }
 
-    /// `e` was picked: show the settings it leads to in place (every switch, choice and style
+    /// `e` was picked: show the settings it leads to in place (every switch and
     /// tick, since one change can flip another), so they slide while the menu stays up.
     fn mark(&mut self, e: &Edit) {
         let mut s = (*cfg::get()).clone();
@@ -606,13 +559,6 @@ impl Open {
         let k = self.at.scale;
         for i in 0..self.items.len() {
             let changed = match &mut self.items[i] {
-                Item::Choices(c) => c.iter_mut().fold(false, |ch, c| match set(&Some(c.2.clone())) {
-                    Some(v) if v != c.1 => {
-                        c.1 = v;
-                        true
-                    }
-                    _ => ch,
-                }),
                 Item::Row(r) => {
                     let mut sub = false;
                     for x in &mut r.sub {
@@ -625,7 +571,7 @@ impl Open {
                         }
                     }
                     if sub && self.sub.is_some_and(|s| s.0 == i) {
-                        self.ui.set_sub_rows(rows(&r.sub, SUB_W, k));
+                        self.ui.set_sub_rows(rows(&r.sub, k));
                     }
                     match (set(&r.cmd), r.check) {
                         (Some(v), Some(c)) if v != c => {
@@ -637,7 +583,7 @@ impl Open {
                 }
                 _ => false,
             };
-            if changed && let Some(row) = rows(&self.items[i..=i], self.root[2], k).row_data(0) {
+            if changed && let Some(row) = rows(&self.items[i..=i], k).row_data(0) {
                 let old = self.ui.get_rows().row_data(i).unwrap_or_default();
                 // Same row instance, new data: Slint animates the knob / the pill.
                 self.ui.get_rows().set_row_data(i, MenuRow { y: old.y, ..row });
@@ -653,7 +599,7 @@ impl Open {
         if let Item::Row(r) = &mut self.items[i] {
             (r.check, r.cmd) = (Some(on), Some(Cmd::Switch(w, !on)));
         }
-        if let Some(row) = rows(&self.items[i..=i], self.root[2], k).row_data(0) {
+        if let Some(row) = rows(&self.items[i..=i], k).row_data(0) {
             let old = self.ui.get_rows().row_data(i).unwrap_or_default();
             // Same row instance, new data: Slint animates the knob.
             self.ui.get_rows().set_row_data(i, MenuRow { y: old.y, ..row });
@@ -672,7 +618,6 @@ impl Open {
         let n = |v: Option<usize>| v.map_or(-1, |v| v as i32);
         // The row whose submenu is up stays lit.
         self.ui.set_lit(n(self.focus.or(self.sub.map(|s| s.0))));
-        self.ui.set_choice(n(self.choice));
         self.ui.set_sub_lit(n(self.sub_focus.and_then(|i| i.checked_sub(self.sub_start))));
     }
 }
@@ -688,7 +633,6 @@ mod tests {
             .map(|i| match i {
                 Item::Sep => "-",
                 Item::Header { title, .. } => title,
-                Item::Choices(_) => "(choices)",
                 Item::Row(r) => &r.label,
             })
             .collect()
@@ -710,10 +654,12 @@ mod tests {
         let s = Settings { widgets: vec![w("a", "clock", Place::Bubble, Some("g")), w("b", "weather", Place::Bubble, Some("g")), w("c", "media", Place::Tray, None)], ..Default::default() };
         assert_eq!(
             labels(&widget_items(false, &s, "a")),
-            ["Clock", "-", "Configure widget…", "(choices)", "-", "Move right in the group", "Take out of the group", "Group with", "-", "Add widget…", "-", "Remove widget"]
+            ["Clock", "-", "Customize widget…", "Placement", "-", "Move right in the group", "Take out of the group", "Group with", "-", "Remove widget"]
         );
-        // Alone in the tray: it can join the card of the other two.
+        // Alone in the tray: its place ticked, and it can join the card of the other two.
         let menu = widget_items(false, &s, "c");
+        assert_eq!(labels(sub_of(&menu, 3)), ["Before Start", "After the apps", "In a bubble", "In the tray"]);
+        assert!(matches!(&sub_of(&menu, 3)[3], Item::Row(r) if r.icon == icon::CHECK));
         assert_eq!(labels(sub_of(&menu, 5)), ["Clock + Weather"]);
         assert!(widget_items(false, &s, "nope").is_empty());
         // Group edits (join / leave a card), applied in place.
@@ -739,10 +685,16 @@ mod tests {
         // Our Start menu: "Open Start" opens it, plus a way to Windows' one.
         let classic = start_items(false, &Settings { start_menu: "classic".into(), ..Default::default() });
         assert!(matches!(&classic[..2], [Item::Row(a), Item::Row(b)] if a.cmd == Some(Cmd::Classic) && b.cmd == Some(Cmd::Start)));
+        // Where the bar is, ticked among the four edges.
+        let top = dock_items(false, &Settings { position: cfg::Position::Top, ..Default::default() }, Quick::default());
+        let i = labels(&top).iter().position(|&l| l == "Bar position").unwrap();
+        assert_eq!(labels(sub_of(&top, i)), ["Bottom", "Top", "Left", "Right"]);
+        let ticked = |r: &Item| matches!(r, Item::Row(r) if r.icon == icon::CHECK);
+        assert_eq!(sub_of(&top, i).iter().map(ticked).collect::<Vec<_>>(), [false, true, false, false]);
         // The bar's switches: those it could read, each set to turn its state around.
         let m = dock_items(false, &Settings::default(), Quick { dark: Some(true), icons: None, awake: false });
         let l = labels(&m);
-        assert!(l.contains(&"Dark mode") && l.contains(&"Keep awake") && !l.contains(&"Show desktop icons"));
+        assert!(l.contains(&"Windows dark mode") && l.contains(&"Keep awake") && !l.contains(&"Show desktop icons"));
         assert!(m.iter().any(|i| matches!(i, Item::Row(r) if r.check == Some(true) && r.cmd == Some(Cmd::Switch(Switch::Dark, false)))));
     }
 
@@ -785,18 +737,6 @@ mod tests {
         }
         s.widgets.truncate(1);
         assert!(!labels(&widget_items(true, &s, "0")).contains(&"Agrupar con"));
-    }
-
-    #[test]
-    fn choices_are_reachable_and_hit_only_inside_cells() {
-        let m = dock_items(false, &Settings::default(), Quick { dark: None, icons: None, awake: false });
-        let i = m.iter().position(|r| matches!(r, Item::Choices(_))).unwrap();
-        assert_eq!(step(&m, Some(i - 2), 1), Some(i));
-        assert_eq!(step(&m, Some(i + 1), -1), Some(i));
-        assert_eq!(choice_at(2, 240.0, 120.0), None);
-        assert_eq!(choice_at(2, 240.0, 60.0), Some(0));
-        assert_eq!(choice_at(2, 240.0, 180.0), Some(1));
-        assert_eq!(step(&[], None, 1), None);
     }
 
     #[test]

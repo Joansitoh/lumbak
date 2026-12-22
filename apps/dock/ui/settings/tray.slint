@@ -4,9 +4,9 @@
 // the bar, its type's look, what a left click does, and what resting the pointer on it shows
 // (its panel and the panel's parts, its tooltip or nothing). Rust: settings_app/tray.rs.
 import { KitFocus, Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitBack, KitIn } from "../kit/kit.slint";
-import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
+import { Cfg, CfgSwitch, CfgSlider, CfgSegmented, CfgSelect } from "cfg.slint";
 import { Nav } from "nav.slint";
-import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook } from "hosted.slint";
+import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook, AwakeLook, AwakePanel } from "hosted.slint";
 import { CardStage, PanelStage } from "stage.slint";
 import { WData } from "../widgets/card.slint";
 
@@ -16,8 +16,9 @@ import { WData } from "../widgets/card.slint";
 //   nothing and a command last; tray.rs `run_click` does them), and their names.
 // - `kind`: the widget type that draws its panel and takes it out onto the bar (core's
 //   `TRAY_ICONS`; "": it stays in the tray, tooltip only). `nopanel`: that type has no panel.
-// - `fixed-*`: one of lumbak's status icons, whose click always does this.
-// - `while-*`: it shows only meanwhile (the microphone, keep awake, several layouts).
+// - `fixed-*`: its click always does this (the microphone).
+// - `while-*`: it shows only meanwhile (the microphone, keep awake, several layouts, a device to
+//   remove). `state`: or always, as the user prefers (`Tray.whens`).
 // - `hov-*`: what its panel holds (the hover row's line).
 export struct TrayIconDef {
     k: string,
@@ -35,6 +36,7 @@ export struct TrayIconDef {
     fixed-es: string,
     while-en: string,
     while-es: string,
+    state: bool,
     hov-en: string,
     hov-es: string,
 }
@@ -49,6 +51,9 @@ export global Tray {
     public pure function out(k: string) -> bool {
         Cfg.rev >= 0 && read-out(k)
     }
+    // The open editor's tab: 0 the icon and its click, 1 its hover (its panel). Rust's too: the
+    // icon's menu and the search open either.
+    in-out property <int> tab;
     // The icon whose editor was open last: back on the list, its row is scrolled into view.
     in-out property <string> last;
     // The open editor's icon as the bar draws it, and its panel as it opens (`pops`: there's one
@@ -98,7 +103,7 @@ export global Tray {
             desc-es: "Carga, tiempo restante, modo de energía y lo que más gasta",
             clicks: ["flyout", "panel", "mode", "awake", "settings", "battery", "none", "custom"],
             clicks-en: ["Quick settings", "Open its panel", "Next power mode", "Keep awake (on / off)", "Power settings", "Battery settings", "Nothing", "Open a program or link…"],
-            clicks-es: ["Configuración rápida", "Abrir su panel", "Siguiente modo de energía", "No suspender (activar / desactivar)", "Configuración de energía", "Configuración de batería", "Nada", "Abrir un programa o enlace…"],
+            clicks-es: ["Configuración rápida", "Abrir su panel", "Siguiente modo de energía", "No suspender el PC (activar / desactivar)", "Configuración de energía", "Configuración de batería", "Nada", "Abrir un programa o enlace…"],
             kind: "battery",
             hov-en: "Panel: the charge, the time left, the power mode and what drains it. Its options are below.",
             hov-es: "Panel: la carga, el tiempo restante, el modo de energía y lo que más gasta. Sus opciones, debajo.",
@@ -124,9 +129,9 @@ export global Tray {
             es: "Notificaciones",
             desc-en: "Windows 11's bell: how many notifications wait, and Do not disturb",
             desc-es: "La campana de Windows 11: cuántas notificaciones hay y No molestar",
-            clicks: ["flyout", "settings", "none", "custom"],
-            clicks-en: ["Notification center", "Notification settings", "Nothing", "Open a program or link…"],
-            clicks-es: ["Centro de notificaciones", "Configuración de notificaciones", "Nada", "Abrir un programa o enlace…"],
+            clicks: ["flyout", "dnd", "settings", "none", "custom"],
+            clicks-en: ["Notification center", "Turn Do not disturb on / off", "Notification settings", "Nothing", "Open a program or link…"],
+            clicks-es: ["Centro de notificaciones", "Activar / desactivar No molestar", "Configuración de notificaciones", "Nada", "Abrir un programa o enlace…"],
             kind: "notifications",
             nopanel: true,
             hov-en: "Its tooltip says how many notifications wait, or that Do not disturb is on (this icon has no panel).",
@@ -137,24 +142,30 @@ export global Tray {
             d: "M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20 M9 20h6",
             en: "Microphone",
             es: "Micrófono",
-            desc-en: "Appears while an app uses the microphone (a call) or it's muted; a click mutes or unmutes it. With the Privacy widget on the bar, it shows there instead",
-            desc-es: "Aparece mientras una aplicación usa el micrófono (una llamada) o está silenciado; un clic lo silencia o lo activa. Con el widget Privacidad en la barra, se muestra en él en su lugar",
+            desc-en: "A click mutes or unmutes it; its tooltip says which app is using it",
+            desc-es: "Un clic lo silencia o lo activa; su texto emergente dice qué aplicación lo usa",
             fixed-en: "Mute / unmute the microphone",
             fixed-es: "Silenciar / activar el micrófono",
             while-en: "Only while in use or muted",
             while-es: "Solo mientras se usa o está silenciado",
+            state: true,
         },
         {
             k: "awake",
             d: "M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 11h1.5a2.5 2.5 0 0 1 0 5H16 M9 3.5c0 1.5 1.5 1.5 1.5 3.5 M12.5 3.5c0 1.5 1.5 1.5 1.5 3.5",
             en: "Keep awake",
-            es: "No suspender",
-            desc-en: "Appears only while Keep awake is on; a click turns it off. Turn it on by right-clicking the bar or with the Keep awake widget. With that widget on the bar, it shows there instead.",
-            desc-es: "Solo aparece mientras No suspender está activado; un clic lo desactiva. Se activa con clic derecho en la barra o con el widget No suspender. Con ese widget en la barra, se muestra en él en su lugar.",
-            fixed-en: "Turn off Keep awake",
-            fixed-es: "Desactivar No suspender",
+            es: "No suspender el PC",
+            desc-en: "Keeps the PC from sleeping for a while, until a time or until you turn it off",
+            desc-es: "Evita que el PC se suspenda un rato, hasta una hora concreta o hasta que lo desactives",
+            clicks: ["flyout", "panel", "settings", "none", "custom"],
+            clicks-en: ["Turn on / off", "Open its panel", "Power settings", "Nothing", "Open a program or link…"],
+            clicks-es: ["Activar / desactivar", "Abrir su panel", "Configuración de energía", "Nada", "Abrir un programa o enlace…"],
+            kind: "awake",
             while-en: "Only while it's on",
             while-es: "Solo mientras está activado",
+            state: true,
+            hov-en: "Panel: turn it on for a while, until a time or until you turn it off. Its options are below.",
+            hov-es: "Panel: activarlo un rato, hasta una hora o hasta que lo desactives. Sus opciones, debajo.",
         },
         {
             k: "keyboard",
@@ -172,7 +183,7 @@ export global Tray {
             hov-en: "Panel: the installed layouts, to switch to another. Its options are below.",
             hov-es: "Panel: las distribuciones instaladas, para cambiar a otra. Sus opciones, debajo.",
         },
-        { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", en: "Safely remove hardware", es: "Quitar hardware de forma segura" },
+        { k: "hardware", d: "M9 3v5 M15 3v5 M7 8h10v4a5 5 0 0 1-10 0z M12 17v4", en: "Safely remove hardware", es: "Quitar hardware de forma segura", while-en: "Only with a device to remove", while-es: "Solo con un dispositivo que quitar" },
     ];
 
     // Its index in `icons` (-1: none).
@@ -203,14 +214,44 @@ export global Tray {
         ic.fixed-en != "" ? Kit.t(ic.fixed-en, ic.fixed-es)
             : Kit.tl(ic.clicks-en, ic.clicks-es)[max(0, Cfg.pick("traySystem." + ic.k + ".click", ic.clicks))]
     }
+    // When an icon that can come and go shows (`when-of` picks one), by name; [] for the others.
+    // The bell's keys are in its options, the status icons' is their `always`.
+    public pure function whens(ic: TrayIconDef) -> [string] {
+        ic.k == "notifications" ? [Kit.t("Always", "Siempre"), Kit.t("With notifications or Do not disturb", "Con notificaciones o No molestar"), Kit.t("Only with Do not disturb", "Solo con No molestar")]
+            : ic.state ? [Kit.t("Always", "Siempre"), Kit.t(ic.while-en, ic.while-es)] : []
+    }
+    // (On the bar a status icon doesn't come and go: always.)
+    public pure function when-of(ic: TrayIconDef) -> int {
+        ic.k == "notifications" ? (Cfg.b("traySystem.notifications.opts.dndOnly") ? 2 : Cfg.b("traySystem.notifications.opts.always") ? 0 : 1)
+            : Cfg.b("traySystem." + ic.k + ".always") || out(ic.k) ? 0 : 1
+    }
+    public function set-when(ic: TrayIconDef, i: int) {
+        if ic.k == "notifications" {
+            Cfg.write-bool("traySystem.notifications.opts.dndOnly", i == 2);
+            Cfg.write-bool("traySystem.notifications.opts.always", i == 0);
+        } else {
+            Cfg.write-bool("traySystem." + ic.k + ".always", i == 0);
+        }
+    }
+    // Icon `ic` shown or hidden by the user. Shown, it's there: always, until they say otherwise.
+    public function show(ic: TrayIconDef, on: bool) {
+        if on && whens(ic).length > 0 {
+            set-when(ic, 0);
+        }
+        Cfg.write-bool("traySystem." + ic.k + ".show", on);
+    }
+    // When it shows, if not always ("": always).
+    pure function when-line(ic: TrayIconDef) -> string {
+        whens(ic).length > 0 ? (when-of(ic) > 0 ? whens(ic)[when-of(ic)] : "") : ic.while-en != "" ? Kit.t(ic.while-en, ic.while-es) : ""
+    }
     pure function join(a: string, b: string) -> string {
         a == "" ? b : b == "" ? a : a + " · " + b
     }
-    // "On the bar · Hover: Nothing · Click: Volume mixer": when it shows (the status icons, the
-    // keyboard), then only what isn't as it comes ("": all of it is): out on the bar, another
+    // "On the bar · Hover: Nothing · Click: Volume mixer": when it shows (the bell, the status
+    // icons, the keyboard), then only what isn't as it comes ("": all of it is): out on the bar, another
     // hover than its panel (or its tooltip, with none), another click than Windows'.
     public pure function line(ic: TrayIconDef) -> string {
-        join(join(ic.while-en != "" ? Kit.t(ic.while-en, ic.while-es) : "", ic.kind != "" && out(ic.k) ? Kit.t("On the bar", "En la barra") : ""),
+        join(join(when-line(ic), ic.kind != "" && out(ic.k) ? Kit.t("On the bar", "En la barra") : ""),
             join(hover-of(ic) == "none" ? Kit.t("Hover: ", "Al pasar: ") + Kit.t("Nothing", "Nada")
                     : hover-of(ic) == "tip" && has-panel(ic) && !panel-on-click(ic) ? Kit.t("Hover: ", "Al pasar: ") + Kit.t("Tooltip", "Texto emergente") : "",
                 ic.fixed-en == "" && Cfg.pick("traySystem." + ic.k + ".click", ic.clicks) > 0 ? Kit.t("Click: ", "Clic: ") + click-label(ic) : ""))
@@ -374,7 +415,7 @@ component IconRow inherits Rectangle {
             color: Kit.text;
             overflow: elide;
         }
-        if root.editable && root.line != "": Text {
+        if root.line != "": Text {
             text: root.line;
             font-size: Kit.small;
             color: Kit.text2;
@@ -387,7 +428,7 @@ component IconRow inherits Rectangle {
         y: (parent.height - self.height) / 2;
         checked: root.shown;
         toggled(on) => {
-            Cfg.write-bool("traySystem." + root.ic.k + ".show", on);
+            Tray.show(root.ic, on);
         }
     }
     if root.editable: go := TouchArea {
@@ -499,21 +540,19 @@ component TrayList inherits VerticalLayout {
     }
 }
 
-// A tab's content, fading in (`in:fade`).
-component Pane inherits VerticalLayout {
-    property <float> k;
-    init => {
-        self.k = 1;
+// A tab's content, easing in.
+component Pane inherits KitIn {
+    VerticalLayout {
+        spacing: 22px;
+        @children
     }
-    animate k { duration: Kit.ms(140ms); easing: ease-out; }
-    opacity: k;
-    spacing: 22px;
 }
 
 // An icon's editor: back to the list, its name and line, and its two tabs.
 component TrayEditor inherits VerticalLayout {
     in property <TrayIconDef> ic;
-    in-out property <int> tab;
+    // Which way the tab picked lies (-1 left, 1 right): what it shows comes from there.
+    property <int> dir;
     property <string> key: "traySystem." + root.ic.k;
     property <string> at: root.key + ".opts";
     property <bool> shown: Cfg.b(root.key + ".show");
@@ -566,15 +605,17 @@ component TrayEditor inherits VerticalLayout {
         }
     }
     KitTabs {
-        tabs: [Kit.t("Icon & click", "Icono y clic"), Kit.t("On hover", "Al pasar el ratón")];
-        current: root.tab;
+        tabs: [Kit.t("Icon & click", "Icono y clic"), root.panel ? Kit.t("Panel", "Panel") : Kit.t("On hover", "Al pasar el ratón")];
+        current: Tray.tab;
         picked(i) => {
-            root.tab = i;
+            root.dir = i < Tray.tab ? -1 : 1;
+            Tray.tab = i;
         }
     }
     VerticalLayout {
         padding-top: 18px;
-        if root.tab == 0: Pane {
+        if Tray.tab == 0: Pane {
+            from-x: root.dir * 24px;
             // The icon as the bar draws it, in the tray and on the bar alike (sample data).
             if root.shown && root.hosted: CardStage {
                 card: Tray.card;
@@ -583,8 +624,26 @@ component TrayEditor inherits VerticalLayout {
                 KitRow {
                     label: Kit.t("Show the icon", "Mostrar el icono");
                     hint: Kit.t("Turn it off to remove it from the bar and from the hidden icons.", "Si lo desactivas, desaparece de la barra y de los iconos ocultos.");
-                    CfgSwitch {
-                        key: root.key + ".show";
+                    KitSwitch {
+                        checked: root.shown;
+                        toggled(on) => {
+                            Tray.show(root.ic, on);
+                        }
+                    }
+                }
+                // On the bar a status icon is always there.
+                KitFold {
+                    shown: root.shown && Tray.whens(root.ic).length > 0 && (!root.ic.state || !Tray.out(root.ic.k));
+                    KitRow {
+                        label: Kit.t("When it shows", "Cuándo aparece");
+                        hint: root.ic.k == "mic" && Tray.when-of(root.ic) == 1 ? Kit.t("With the Privacy widget on the bar, it shows there instead", "Con el widget Privacidad en la barra, se muestra en él en su lugar") : "";
+                        KitSelect {
+                            options: Tray.whens(root.ic);
+                            current: Tray.when-of(root.ic);
+                            picked(i) => {
+                                Tray.set-when(root.ic, i);
+                            }
+                        }
                     }
                 }
                 KitFold {
@@ -614,7 +673,11 @@ component TrayEditor inherits VerticalLayout {
             if root.shown && root.ic.kind == "keyboard": KeyboardLook {
                 at: root.at;
             }
-            if root.shown && root.ic.kind == "notifications": NotificationsLook {
+            // With Do not disturb the bell has no number.
+            if root.shown && root.ic.kind == "notifications" && Tray.when-of(root.ic) != 2: NotificationsLook {
+                at: root.at;
+            }
+            if root.shown && root.ic.kind == "awake": AwakeLook {
                 at: root.at;
             }
             if root.shown: KitGroup {
@@ -637,6 +700,23 @@ component TrayEditor inherits VerticalLayout {
                     }
                 }
                 KitFold {
+                    shown: root.ic.kind == "awake" && Cfg.pick(root.key + ".click", root.ic.clicks) == 0;
+                    KitRow {
+                        label: Kit.t("When you turn it on", "Al activarlo");
+                        CfgSelect {
+                            key: root.at + ".click";
+                            values: ["forever", "30", "60", "120", "240"];
+                            options: [
+                                Kit.t("Turn on indefinitely", "Activar indefinidamente"),
+                                Kit.t("Turn on for 30 minutes", "Activar 30 minutos"),
+                                Kit.t("Turn on for 1 hour", "Activar 1 hora"),
+                                Kit.t("Turn on for 2 hours", "Activar 2 horas"),
+                                Kit.t("Turn on for 4 hours", "Activar 4 horas"),
+                            ];
+                        }
+                    }
+                }
+                KitFold {
                     shown: !root.fixed && Cfg.s(root.key + ".click") == "custom";
                     KitRow {
                         label: Kit.t("Program or link", "Programa o enlace");
@@ -651,7 +731,8 @@ component TrayEditor inherits VerticalLayout {
                 }
             }
         }
-        if root.tab == 1: Pane {
+        if Tray.tab == 1: Pane {
+            from-x: root.dir * 24px;
             // The panel as the bar shows it over the icon, open (sample data); in its place, when
             // nothing is marked, the warning.
             if root.shown && root.shows && root.hosted && Tray.pops && !Hosted.empty(root.ic.kind, root.at): PanelStage {
@@ -700,6 +781,9 @@ component TrayEditor inherits VerticalLayout {
                 at: root.at;
             }
             if root.shown && root.shows && root.ic.kind == "keyboard": KeyboardPanel {
+                at: root.at;
+            }
+            if root.shown && root.shows && root.ic.kind == "awake": AwakePanel {
                 at: root.at;
             }
         }

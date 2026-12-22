@@ -28,8 +28,8 @@
 //! on the card brings it to the front.
 //!
 //! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network, battery, bluetooth,
-//! notifications and keyboard types aren't widgets of their own but the volume, network, battery,
-//! Bluetooth, notifications and input language icons (the bell without a panel: [`has_panel`]).
+//! notifications, keyboard and awake types aren't widgets of their own but the volume, network, battery,
+//! Bluetooth, notifications, input language and keep awake icons (the bell without a panel: [`has_panel`]).
 //! An icon set to open its panel with its click ([`on_click`]) opens it from that click instead
 //! of hovering ([`Registry::toggle`] in the tray; taken out, its card's click), and it closes the
 //! same way as a hovered one. Their options are the
@@ -70,7 +70,7 @@ pub(crate) mod schema;
 /// Each type's options.json, for the dock's quick editor (popups/quick) and Settings.
 pub(crate) mod schemas {
     pub(crate) use super::{agenda::schema as agenda, ai::schema as ai, clock::schema as clock, desktop::schema as desktop, display::schema as display, media::schema as media, peripherals::schema as peripherals, system::schema as system, weather::schema as weather};
-    pub(crate) use super::{awake::schema as awake, clipboard::schema as clipboard, command::schema as command, privacy::schema as privacy};
+    pub(crate) use super::{clipboard::schema as clipboard, command::schema as command, privacy::schema as privacy};
 
     /// The options.json of a type that is one of Windows' tray icons ([`super::HOSTED`]), by
     /// type: Settings' Tray page edits them (None: not one of them).
@@ -82,6 +82,7 @@ pub(crate) mod schemas {
             "bluetooth" => super::bluetooth::schema(),
             "keyboard" => super::keyboard::schema(),
             "notifications" => super::notifications::schema(),
+            "awake" => super::awake::schema(),
             _ => return None,
         })
     }
@@ -105,7 +106,8 @@ mod peripherals;
 pub mod keyboard;
 mod desktop;
 mod clipboard;
-mod awake;
+/// Public for the tray: what goes beside its cup, and what its click does.
+pub mod awake;
 mod privacy;
 /// Public for its quick editor: the presets and the confirmation of a command.
 pub(crate) mod command;
@@ -348,7 +350,7 @@ pub const TYPES: &[WidgetType] = &[
     WidgetType { kind: "keyboard", en: "Keyboard layout", es: "Distribución del teclado", icon: "M3 7.5h18v9H3z M6.5 10.5h.01 M9.5 10.5h.01 M12.5 10.5h.01 M15.5 10.5h.01 M17.5 13.5h.01 M7 13.5h8", new: keyboard::new, demo: keyboard::demo },
     WidgetType { kind: "desktop", en: "Show desktop", es: "Mostrar escritorio", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", new: desktop::new, demo: desktop::demo },
     WidgetType { kind: "clipboard", en: "Clipboard", es: "Portapapeles", icon: clipboard::ICON, new: clipboard::new, demo: clipboard::demo },
-    WidgetType { kind: "awake", en: "Keep awake", es: "No suspender", icon: awake::ICON, new: awake::new, demo: awake::demo },
+    WidgetType { kind: "awake", en: "Keep awake", es: "No suspender el PC", icon: awake::ICON, new: awake::new, demo: awake::demo },
     WidgetType { kind: "privacy", en: "Privacy", es: "Privacidad", icon: privacy::ICON, new: privacy::new, demo: privacy::demo },
     WidgetType { kind: "command", en: "Command", es: "Comando", icon: command::ICON, new: command::new, demo: command::demo },
     // new-widget: TYPES end

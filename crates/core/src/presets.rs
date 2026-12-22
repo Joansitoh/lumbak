@@ -416,7 +416,6 @@ pub fn kept(s: &Settings) -> Settings {
 /// their units, not the template's design: (widget type, option paths).
 const CONTENT: &[(&str, &[&str])] = &[
     ("agenda", &["sources", "graphClient", "graphTenant"]),
-    ("awake", &["click"]),
     ("clipboard", &["keep", "remember", "itemClick"]),
     ("clock", &["tz2", "tz2Label", "click", "hover.zones", "hover.firstDay"]),
     ("command", &["command", "shell", "trust", "open", "interval", "timeout", "click"]),
@@ -505,6 +504,11 @@ pub fn apply_theme(s: &Settings, th: &Theme, color: Option<&str>, defaults: &dyn
 
 fn peek_file() -> PathBuf {
     settings::dir().join("template-peek.json")
+}
+
+/// A template is held on the bar: only its look, what it changes in Windows can wait for Apply.
+pub fn peeking() -> bool {
+    peek_file().exists()
 }
 
 /// Before `peeked` is written over `before`: note both.
@@ -722,6 +726,8 @@ mod tests {
             let s = applied(th);
             let id = th.id;
             assert!((18.0..=64.0).contains(&s.icon_size), "{id}: iconSize");
+            // A bar like Windows' (24 px icons), a little more under plates; bigger only where that's its point.
+            assert!(s.icon_size <= 28.0 || ["bigeasy", "win81"].contains(&id), "{id}: icons too big");
             assert!((1.2..=2.0).contains(&s.magnify_scale), "{id}: magnifyScale");
             assert!((0.0..=32.0).contains(&s.radius), "{id}: radius");
             assert!(s.bar_size == 0.0 || (18.0..=240.0).contains(&s.bar_size), "{id}: barSize");
@@ -735,6 +741,7 @@ mod tests {
             assert!(s.start_color == "auto" || s.start_color == "accent" || colour(&s.start_color), "{id}: startColor");
             if let Some(l) = s.app_looks.get(settings::ALL_APPS) {
                 assert!([&l.tint, &l.plate, &l.outline, &l.glow].iter().all(|c| c.is_empty() || *c == "accent" || colour(c)), "{id}: icon colours");
+                assert!(l.tint.is_empty() || l.tint_colors_only, "{id}: a tint takes only the icons' coloured parts");
                 assert!((0.1..=1.0).contains(&l.tint_strength) && (1.0..=8.0).contains(&l.outline_width), "{id}: icons");
                 assert!((2.0..=16.0).contains(&l.glow_size) && (0.5..=1.0).contains(&l.scale), "{id}: icons");
             }

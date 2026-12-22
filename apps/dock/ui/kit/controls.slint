@@ -65,7 +65,7 @@ export component KitButton inherits Rectangle {
     in property <float> progress: -1;
     callback clicked();
     min-width: label.preferred-width + 30px;
-    preferred-width: self.min-width;
+    preferred-width: label.preferred-width + 30px;
     horizontal-stretch: 0;
     height: 30px;
     border-radius: 8px;

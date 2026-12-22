@@ -1,28 +1,27 @@
-//! Keep awake ("No suspender", options/awake.json): the session's keep-awake request (crate::awake,
-//! the same one the bar's menu, the battery icon's click and the tray's cup turn on and off) on a
-//! card and in a panel, as PowerToys Awake's tray menu and Amphetamine do. Its view is
-//! ui/widgets/awake.slint.
-//! - The card: a cup, in the accent and steaming while it's on, dim while off; beside it while it
-//!   ends by itself, the time left or the end time (`time`). A click turns it off, or on for the
-//!   time its `click` says (until it's turned off by default, as the menu does). Down a vertical
-//!   bar the cup alone (its text doesn't fit across the bar; the panel says it), as media's cover.
+//! Keep awake ("No suspender el PC", options/awake.json): not a widget of its own but the tray's
+//! cup (widgets/mod.rs `HOSTED`; its options are `traySystem.awake.opts`), here so it has a panel
+//! and can be taken out onto the bar like the other system icons. It turns the session's
+//! keep-awake request on and off (crate::awake, the same one the bar's menu and the battery icon's
+//! click do), as PowerToys Awake's tray menu and Amphetamine do.
+//! - The icon, in the tray or taken out, is the tray's drawing (sysicons.rs `awake_icon`); beside
+//!   it while it ends by itself, the time left or the end time ([`beside`]). Its click turns it
+//!   off, or on for the time its options say ([`click_for`]).
 //! - The panel, each part hideable (`hover`): the state with a switch (on: until it's turned off),
 //!   quick durations (30 min, 1 h, 2 h, 4 h, indefinitely; the one running is lit and
 //!   turns it off), "until" a time of day (‹ › move it by half hours), whether the screen is kept on
 //!   too, and the link to Windows' power settings in the footer.
 //!
-//! Its own changes (card and panel) show no on-screen indicator (`awake::quietly`): the card and
-//! the panel already show them.
-//! It follows changes made anywhere through `awake::version`, folded into `next_wake` as due at once
-//! (no event, no poll). While it ends by itself it wakes when the minutes left change (its text and
-//! panel say them), and on a clock jump it asks `awake::check` to end one whose time came.
+//! The panel's changes show no on-screen indicator (`awake::quietly`): it already shows them. Its
+//! view is ui/widgets/awake.slint (`AwakePop`).
+//! It follows changes made anywhere, the minutes left too, through `awake::version`, folded into
+//! `next_wake` as due at once (no event, no poll).
 use super::schema::Schema;
-use super::{PopView, Room, WIn, Widget, data, text_w};
+use super::{PopView, Room, WIn, Widget, data};
 use crate::awake::{self as keep, DURATIONS, Mode};
 use crate::lang::{is_es, tr};
-use crate::platform::Button;
 use crate::ui::WData;
 use lumbak_core::settings::{Settings, WidgetInstance};
+use lumbak_core::shell::sysicons;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -33,7 +32,7 @@ static OPTS: LazyLock<Schema> = LazyLock::new(|| Schema::parse(include_str!("opt
 /// cup the tray and the menu show (popups/osd.rs `CUP`).
 pub const ICON: &str = "M4.5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.5 M8 3.5v2.5 M11 3.5v2.5 M14 3.5v2.5";
 
-/// This type's options.json (the quick editor checks its edits against it).
+/// This type's options.json (Settings' Tray page fills an icon's options in with it).
 pub(crate) fn schema() -> &'static Schema {
     &OPTS
 }
@@ -68,7 +67,7 @@ pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
     Box::new(AwakeW::make(true))
 }
 
-/// The card's text beside the cup while it ends by itself.
+/// The text beside the cup while it ends by itself.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Time {
     Left,
@@ -76,13 +75,12 @@ enum Time {
     None,
 }
 
-/// Options (options/awake.json): the card's at the top level, the panel's in `hover`.
+/// Options (options/awake.json): the icon's at the top level, the panel's in `hover`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Opts {
     time: Time,
-    /// The card's click: None does nothing; Some(None) turns it on until it's turned off,
-    /// Some(Some(min)) for that long (on: off).
-    click: Option<Option<u32>>,
+    /// How long the icon's click turns it on for, minutes (None: until it's turned off).
+    click: Option<u32>,
     status: bool,
     durations: bool,
     until: bool,
@@ -99,11 +97,25 @@ fn parse(opts: &serde_json::Value) -> Opts {
         _ => Time::None,
     };
     let click = match o.pick("click") {
-        0 => Some(None),
-        i @ 1..=4 => Some(Some(DURATIONS[i - 1])),
-        _ => None,
+        0 => None,
+        i => DURATIONS.get(i - 1).copied(),
     };
     Opts { time, click, status: h.flag("status"), durations: h.flag("durations"), until: h.flag("until"), screen: h.flag("screen"), link: h.flag("link") }
+}
+
+/// The text beside the icon now, as options `opts` say (tray.rs `label_of`): "" while it doesn't
+/// end by itself.
+pub(crate) fn beside(opts: &serde_json::Value, es: bool) -> String {
+    match parse(opts).time {
+        Time::Left => keep::left().map(keep::span_text).unwrap_or_default(),
+        Time::End => keep::end_text(es).unwrap_or_default(),
+        Time::None => String::new(),
+    }
+}
+
+/// How long a click on the icon turns it on for, minutes (None: until it's turned off).
+pub(crate) fn click_for(opts: &serde_json::Value) -> Option<u32> {
+    parse(opts).click
 }
 
 /// The state as shown: how it's on, the minutes left (rounded up) and its end (minutes since
@@ -119,30 +131,17 @@ struct Now {
 struct AwakeW {
     o: Opts,
     es: bool,
-    /// The card's cup and text sizes.
-    sz: f32,
-    fs: f32,
-    /// Down a vertical bar (widgets::column): the cup alone.
-    vertical: bool,
     now: Now,
     /// `awake::version` when `now` was read.
     version: u32,
     /// The "until" time being picked (minutes since midnight; None: the default). Forgotten when
     /// the pointer leaves the panel.
     pick: Option<u32>,
-    /// When the minutes left next change (only while it ends by itself).
-    tick: Option<Instant>,
     /// Earlier than any frame's `now`: "due at once" (a change made elsewhere).
     born: Instant,
+    /// Settings' preview ([`demo`]): its card is the tray's icon.
     demo: bool,
-    view: WData,
-}
-
-/// Until the minutes left (rounded up) change, from `left`: to the next whole minute left, and a
-/// hair past it.
-fn next_tick(left: Duration) -> Duration {
-    let ms = (left.as_millis() % 60_000) as u64;
-    Duration::from_millis((if ms == 0 { 60_000 } else { ms }) + 10)
+    card: WData,
 }
 
 /// Minutes from `now` to `at` (both minutes since midnight), 0..1440.
@@ -192,30 +191,17 @@ fn layout(on: [bool; 5]) -> Option<([f32; 5], f32)> {
     (y > 0.0).then_some((ys, y))
 }
 
-/// The card's room for the time left, so it doesn't jump each minute.
-fn reserve(left_min: u64) -> &'static str {
-    match left_min {
-        0..60 => "00 min",
-        60..600 => "0 h 00 min",
-        _ => "00 h 00 min",
-    }
-}
-
 impl AwakeW {
     fn make(demo: bool) -> AwakeW {
         AwakeW {
             o: parse(&serde_json::Value::Null),
             es: false,
-            sz: 16.0,
-            fs: 12.0,
-            vertical: false,
             now: if demo { DEMO } else { Now { mode: Mode::Off, left_min: None, end_min: None, screen: true } },
             version: 0,
             pick: None,
-            tick: None,
             born: Instant::now(),
             demo,
-            view: data(0.0, &[], &[]),
+            card: data(0.0, &[], &[]),
         }
     }
 
@@ -228,7 +214,6 @@ impl AwakeW {
         self.version = keep::version();
         let left = keep::left();
         let now = Now { mode: keep::mode(), left_min: left.map(|l| l.as_secs().div_ceil(60).max(1)), end_min: keep::end().map(keep::min_of_day), screen: keep::screen() };
-        self.tick = left.map(|l| Instant::now() + next_tick(l));
         let changed = now != self.now;
         self.now = now;
         changed
@@ -255,28 +240,9 @@ impl AwakeW {
         self.now.end_min.map(|m| keep::hm_text(m, self.es))
     }
 
-    fn build(&mut self) {
-        let on = self.now.mode != Mode::Off;
-        let (text, room) = match (self.o.time, self.now.left_min) {
-            _ if self.vertical => (String::new(), ""),
-            (Time::Left, Some(m)) => (self.left_text().unwrap_or_default(), reserve(m)),
-            (Time::End, Some(_)) => (self.end_text().unwrap_or_default(), ""),
-            _ => (String::new(), ""),
-        };
-        // The cup 2 px in; its text 4 px past it, as wide as its widest minute.
-        let (w, tx) = if text.is_empty() {
-            (self.sz + 4.0, -1.0)
-        } else {
-            let tx = 2.0 + self.sz + 4.0;
-            (tx + text_w(&text, self.fs, 400).max(text_w(room, self.fs, 400)) + 2.0, tx)
-        };
-        self.view = data(w, &[&text], &[self.sz, self.fs, f32::from(u8::from(on)), tx]);
-    }
-
-    /// Something changed it here: read it back and draw.
+    /// Something changed it here: read it back.
     fn changed(&mut self) -> bool {
         self.read();
-        self.build();
         true
     }
 }
@@ -285,45 +251,30 @@ impl Widget for AwakeW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
-        let k = super::scale(s);
-        self.sz = (k * 0.55).round();
-        self.fs = super::text_px(k);
-        self.vertical = super::column(s).is_some();
+        if self.demo {
+            // As the tray's (`made`, `label_of`): on, with its text.
+            let text = match self.o.time {
+                Time::Left => self.left_text(),
+                Time::End => self.end_text(),
+                Time::None => None,
+            };
+            self.card = crate::tray::sample_card(s, "awake", sysicons::awake_icon(true), (text.unwrap_or_default(), false, (0.0, 0.0)));
+        }
         self.read();
-        self.build();
     }
 
+    /// No card of its own: the tray draws the icon (Settings' preview: its picture, [`demo`]).
     fn view(&self) -> WData {
-        self.view.clone()
+        self.card.clone()
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        if self.demo {
-            return None;
-        }
         // Changed elsewhere (the menu, the tray, its timer): at once.
-        if keep::version() != self.version {
-            return Some(self.born);
-        }
-        self.tick
+        (!self.demo && keep::version() != self.version).then_some(self.born)
     }
 
     fn on_wake(&mut self) -> bool {
-        let changed = self.read();
-        if changed {
-            self.build();
-        }
-        changed
-    }
-
-    fn input(&mut self, ev: WIn) -> bool {
-        match (ev, self.o.click) {
-            (WIn::Up(Button::Left, ..), Some(d)) if !self.demo => {
-                keep::quietly(|| if keep::on() { keep::set(false) } else { keep::keep_for(d) });
-                self.changed()
-            }
-            _ => false,
-        }
+        self.read()
     }
 
     fn pop(&self, _room: &Room) -> Option<PopView> {
@@ -340,7 +291,7 @@ impl Widget for AwakeW {
             _ => -1.0,
         };
         let mut s: Vec<String> = vec![
-            t("Keep awake", "No suspender").into(),
+            t("Keep awake", "No suspender el PC").into(),
             state,
             t("Power & battery settings", "Configuración de energía y batería").into(),
         ];
@@ -427,18 +378,11 @@ mod tests {
     #[test]
     fn options() {
         let o = parse(&serde_json::Value::Null);
-        assert_eq!((o.time, o.click), (Time::Left, Some(None)));
+        assert_eq!((o.time, o.click), (Time::Left, None));
         assert!(o.status && o.durations && o.until && o.screen && o.link);
         let o = parse(&json!({ "time": "end", "click": "60", "hover": { "until": false } }));
-        assert_eq!((o.time, o.click, o.until, o.link), (Time::End, Some(Some(60)), false, true));
-        assert_eq!(parse(&json!({ "click": "none", "time": "none" })).click, None);
-    }
-
-    #[test]
-    fn ticks() {
-        // 30:00 left: the next change is a minute away; 29:59.5: half a second.
-        assert_eq!(next_tick(Duration::from_secs(1800)), Duration::from_millis(60_010));
-        assert_eq!(next_tick(Duration::from_millis(1_799_500)), Duration::from_millis(59_510));
+        assert_eq!((o.time, o.click, o.until, o.link), (Time::End, Some(60), false, true));
+        assert_eq!(click_for(&json!({ "click": "240" })), Some(240));
     }
 
     #[test]

@@ -68,10 +68,11 @@ impl Tray {
                 out.push(core::RawItem { key: BLUETOOTH.into(), id: BLUETOOTH.into(), tip, icon: icon.clone() });
             }
         }
-        // The bell: always (unless set otherwise), and whenever something waits or Do not disturb is on.
+        // The bell: always (unless set otherwise), or while something waits or Do not disturb is on, or
+        // only with Do not disturb.
         let n = NOTE_NOW.lock().unwrap().unwrap_or_default();
         let waiting = n.count.is_some_and(|c| c > 0);
-        if self.bell_look.always || waiting || n.dnd {
+        if n.dnd || (!self.bell_look.dnd_only && (self.bell_look.always || waiting)) {
             use sysicons::Bell;
             let st = if n.dnd {
                 Bell::Dnd
@@ -104,14 +105,18 @@ impl Tray {
             }
             None => self.kbd = None,
         }
-        // lumbak's status icons, only while their state is on (the same pixels each time: nothing redraws).
+        // lumbak's status icons, while their state is on or always, as set (the same pixels each
+        // time: nothing redraws).
         let status = |id: &str, icon: &core::Rgba, tip: &str| core::RawItem { key: id.into(), id: id.into(), tip: tip.into(), icon: icon.clone() };
-        if (self.mic_muted || !self.mic_apps.is_empty()) && !self.by_widgets.0 {
+        if self.always("mic") || ((self.mic_muted || !self.mic_apps.is_empty()) && !self.by_privacy) {
             let icon = if self.mic_muted { &*MIC_ICON } else { &*MIC_ON_ICON };
             out.push(status(MIC, icon, &mic_tip(self.mic_muted, &self.mic_apps, self.es)));
         }
-        if crate::awake::on() && !self.by_widgets.1 {
-            out.push(status(AWAKE, &*AWAKE_ICON, &crate::awake::tip(self.es))); // until when, if it ends by itself
+        let awake = crate::awake::on();
+        if awake || self.always("awake") {
+            // Until when, if it ends by itself; what a click does, if it turns it on or off.
+            let click = self.sys.get("awake").is_none_or(|c| c.click == "flyout");
+            out.push(status(AWAKE, if awake { &*AWAKE_ICON } else { &*AWAKE_OFF_ICON }, &crate::awake::tip(click, self.es)));
         }
         out
     }
@@ -133,9 +138,15 @@ impl Tray {
         }
     }
 
-    /// The microphone's icon reads muted now (its menu's first row unmutes, else mutes).
-    pub fn mic_muted(&self) -> bool {
-        self.mic_muted
+    /// What icon `s`'s menu turns on or off, as it is now: the microphone muted, keep awake on, Do
+    /// not disturb on.
+    pub fn state_on(&self, s: System) -> bool {
+        match s {
+            System::Mic => self.mic_muted,
+            System::Awake => crate::awake::on(),
+            System::Notifications => notifications::dnd().unwrap_or(false),
+            _ => false,
+        }
     }
 
     /// Keep awake was turned on or off (app.rs, after the bar's menu): its icon comes or goes.
@@ -187,7 +198,8 @@ pub(super) const NOTIFY: &str = "lumbak.notifications";
 pub(super) const KEYBOARD: &str = "lumbak.keyboard";
 pub(super) static MIC_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::mic_muted_icon);
 pub(super) static MIC_ON_ICON: LazyLock<core::Rgba> = LazyLock::new(|| sysicons::mic_icon(false));
-pub(super) static AWAKE_ICON: LazyLock<core::Rgba> = LazyLock::new(sysicons::awake_icon);
+pub(super) static AWAKE_ICON: LazyLock<core::Rgba> = LazyLock::new(|| sysicons::awake_icon(true));
+pub(super) static AWAKE_OFF_ICON: LazyLock<core::Rgba> = LazyLock::new(|| sysicons::awake_icon(false));
 
 /// Bluetooth's state and the notifications, from core's watcher threads (`bt_changed`,
 /// `note_changed`): the last one, and a newer one waiting for `frame`.
@@ -241,7 +253,8 @@ pub(super) fn mic_tip(muted: bool, apps: &[String], es: bool) -> String {
     let text = match (muted, apps.is_empty()) {
         (true, true) => t("Microphone muted · click to unmute", "Micrófono silenciado · clic para activarlo"),
         (true, false) => t("Microphone muted ({who}) · click to unmute", "Micrófono silenciado ({who}) · clic para activarlo"),
-        (false, _) => t("{who} is using your microphone · click to mute", "{who} está usando el micrófono · clic para silenciarlo"),
+        (false, true) => t("Microphone on · click to mute", "Micrófono activado · clic para silenciarlo"),
+        (false, false) => t("{who} is using your microphone · click to mute", "{who} está usando el micrófono · clic para silenciarlo"),
     };
     text.replace("{who}", &apps.join(", "))
 }
@@ -265,9 +278,9 @@ pub fn shape(s: &str) -> i32 {
 /// Explorer's own icons (their GUIDs are the same on every Windows). Windows 11's taskbar handles
 /// their clicks itself (a right click forwarded to Explorer's icon does nothing), so lumbak does
 /// what Windows 11 does: its flyouts by URI (no synthesized keystrokes) and its menus.
-/// Plus lumbak's status icons, made here and shown only while their state is on, as Windows shows
-/// its own (the microphone in use or muted: a click mutes / unmutes it; keep awake: a click turns
-/// it off); their menu is lumbak's too.
+/// Plus lumbak's status icons, made here and shown while their state is on, as Windows shows its
+/// own, or always (the microphone in use or muted: a click mutes / unmutes it; keep awake: a click
+/// turns it on or off, and it has a panel); their menu is lumbak's too.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum System {
     Volume,

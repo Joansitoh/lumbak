@@ -137,7 +137,7 @@ fn menu(h: HWND) {
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return };
         let t = crate::lang::tr(crate::lang::is_es(&lumbak_core::settings::get().lang));
-        _ = AppendMenuW(m, MF_STRING, ID_SETTINGS, &HSTRING::from(t("Settings", "Ajustes")));
+        _ = AppendMenuW(m, MF_STRING, ID_SETTINGS, &HSTRING::from(t("lumbak settings", "Ajustes de lumbak")));
         _ = AppendMenuW(m, MF_STRING, ID_QUIT, &HSTRING::from(t("Quit lumbak", "Salir de lumbak")));
         let mut p = POINT::default();
         _ = GetCursorPos(&mut p);

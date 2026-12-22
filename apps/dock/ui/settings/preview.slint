@@ -55,11 +55,9 @@ export struct PreviewLook {
     tint: color,
     glow: color,
     edge: color,
-    // Neon (0 off): the edge a lit tube, a glow round it and a little inside.
+    // Neon (0 off): a glow round it.
     neon: float,
-    neon-line: color,
     neon-glow: color,
-    neon-in: color,
     neon-blur: length,
     // Text and marks on the glass (dark on a light one).
     fg: color,
@@ -834,7 +832,9 @@ component Bub inherits Rectangle {
     // The glow round a neon bubble.
     if root.neon: Rectangle {
         border-radius: root.r;
-        background: root.l.tint;
+        // Cast by a ring that doesn't show, as the bar's (bar/dock.slint).
+        border-width: 0.7 * root.l.neon-blur * root.k;
+        border-color: @linear-gradient(90deg, #00000001 0%, #00000002 100%);
         drop-shadow-blur: root.l.neon-blur * root.k;
         drop-shadow-color: root.l.neon-glow;
     }
@@ -842,25 +842,15 @@ component Bub inherits Rectangle {
         border-radius: root.r;
         background: root.l.tint;
         border-width: root.flush ? 0px : 1px;
-        border-color: root.neon ? root.l.neon-line : root.l.edge;
+        border-color: root.l.edge;
         animate border-radius { duration: 200ms; easing: ease-out; }
         // Lit along the top (floating, or attached at the bottom or the right).
-        if !root.neon && (!root.flush || (!root.top && !(root.side && root.left))): Rectangle {
+        if !root.flush || (!root.top && !(root.side && root.left)): Rectangle {
             x: root.flush && root.side ? 0px : root.r / 2;
             y: 0px;
             width: root.flush && root.side ? 1px : parent.width - root.r;
             height: root.flush && root.side ? parent.height : 1px;
             background: root.l.glow;
-        }
-        // Neon: a little of its light inside.
-        if root.neon && !root.flush: Rectangle {
-            x: 1px;
-            y: 1px;
-            width: parent.width - 2px;
-            height: parent.height - 2px;
-            border-radius: max(0px, root.r - 1px);
-            border-width: 2px * root.k;
-            border-color: root.l.neon-in;
         }
         // Attached: the edge facing the screen.
         if root.flush: Rectangle {
@@ -868,7 +858,7 @@ component Bub inherits Rectangle {
             y: !root.side && root.top ? parent.height - 1px : 0px;
             width: root.side ? 1px : parent.width;
             height: root.side ? parent.height : 1px;
-            background: root.neon ? root.l.neon-line : root.l.edge;
+            background: root.l.edge;
         }
     }
     row := HorizontalLayout {

@@ -1,5 +1,5 @@
 // The options of the widget types that are Windows' tray icons (widgets/mod.rs `HOSTED`: sound,
-// network, battery, bluetooth, keyboard, notifications), in the tray and taken out onto the bar
+// network, battery, bluetooth, keyboard, notifications, awake), in the tray and taken out onto the bar
 // alike: each type's look (a widget editor's Widget tab, ui/quick/sheet.slint) and its panel
 // (its Panel tab), bound by key under `at` (the icon's `traySystem.<icon>.opts`; the Tray
 // page's editor shows them). The dock reads them with the type's options.json
@@ -30,6 +30,7 @@ export global Hosted {
             : kind == "network" ? !(Cfg.b(at + ".hover.status") || Cfg.b(at + ".hover.ip") || Cfg.b(at + ".hover.speed") || Cfg.b(at + ".hover.wifi") || Cfg.b(at + ".hover.networks") || Cfg.b(at + ".hover.link"))
             : kind == "battery" ? !(Cfg.b(at + ".hover.status") || Cfg.b(at + ".hover.bar") || Cfg.b(at + ".hover.time") || Cfg.b(at + ".hover.power") || Cfg.b(at + ".hover.saver") || Cfg.b(at + ".hover.uptime") || Cfg.b(at + ".hover.mode") || Cfg.b(at + ".hover.top") || Cfg.b(at + ".hover.link"))
             : kind == "bluetooth" ? !(Cfg.b(at + ".hover.status") || Cfg.b(at + ".hover.devices") || Cfg.b(at + ".hover.paired") || Cfg.b(at + ".hover.link"))
+            : kind == "awake" ? !(Cfg.b(at + ".hover.status") || Cfg.b(at + ".hover.durations") || Cfg.b(at + ".hover.until") || Cfg.b(at + ".hover.screen") || Cfg.b(at + ".hover.link"))
             // The keyboard's list of layouts is the panel itself: never empty.
             : false
     }
@@ -128,7 +129,7 @@ export component SoundPanel inherits VerticalLayout {
         Flag {
             key: root.h + ".wheel";
             label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
-            hint: Kit.t("Over the panel, except on the mixer while it scrolls", "Sobre el panel, salvo en el mezclador cuando se desplaza");
+            hint: Kit.t("Over an app, that app's; on the rest of the panel, the main one", "Sobre una aplicación, el de esa aplicación; en el resto del panel, el general");
         }
         KitFold {
             shown: Cfg.b(root.h + ".wheel");
@@ -170,7 +171,7 @@ export component SoundPanel inherits VerticalLayout {
             }
             KitRow {
                 label: Kit.t("Apps in view", "Aplicaciones a la vista");
-                hint: Kit.t("The rest scroll with the wheel", "Las demás, desplazando la lista con la rueda");
+                hint: Cfg.b(root.h + ".wheel") ? Kit.t("The rest scroll with the bar beside them, or the wheel over the mixer's title", "Las demás, con la barra de al lado o la rueda sobre el título del mezclador") : Kit.t("The rest scroll with the wheel", "Las demás, desplazando la lista con la rueda");
                 CfgSlider {
                     key: root.h + ".appsRows";
                     minimum: 2;
@@ -443,7 +444,7 @@ export component KeyboardPanel inherits KitGroup {
     }
 }
 
-// The bell: the number on it, and whether it shows with nothing to tell.
+// The bell: the number on it (when it shows: tray.slint's `Tray.whens`).
 export component NotificationsLook inherits KitGroup {
     in property <string> at;
     title: Kit.t("Icon", "Icono");
@@ -452,9 +453,50 @@ export component NotificationsLook inherits KitGroup {
         label: Kit.t("Number of notifications on the bell", "Número de notificaciones en la campana");
         hint: Kit.t("Needs notification access for desktop apps (Privacy & security > Notifications); without it, the bell can't tell how many there are.", "Necesita el acceso a las notificaciones de las aplicaciones de escritorio (Privacidad y seguridad > Notificaciones); sin él, la campana no puede saber cuántas hay.");
     }
+}
+
+// Keep awake: what goes beside the cup while it ends by itself.
+export component AwakeLook inherits KitGroup {
+    in property <string> at;
+    title: Kit.t("Icon", "Icono");
+    KitRow {
+        label: Kit.t("Beside the icon", "Junto al icono");
+        hint: Kit.t("Only while it's on for a while or until a time", "Solo mientras está activado por un tiempo o hasta una hora concreta");
+        CfgSegmented {
+            key: root.at + ".time";
+            values: ["left", "end", "none"];
+            options: [Kit.t("Time left", "Tiempo restante"), Kit.t("End time", "Hora de fin"), Kit.t("Nothing", "Nada")];
+        }
+    }
+}
+
+// Keep awake's panel, in its order.
+export component AwakePanel inherits KitGroup {
+    in property <string> at;
+    property <string> h: root.at + ".hover";
+    title: Kit.t("Panel", "Panel");
     Flag {
-        key: root.at + ".always";
-        label: Kit.t("Show it when there are no notifications", "Mostrarla aunque no haya notificaciones");
-        hint: Kit.t("Off: it only appears with notifications waiting or Do not disturb on.", "Desactivado: solo aparece con notificaciones pendientes o con No molestar activado.");
+        key: root.h + ".status";
+        label: Kit.t("State and switch", "Estado e interruptor");
+        hint: Kit.t("Until when, with a switch to turn it on or off", "Hasta cuándo, con un interruptor para activarlo o desactivarlo");
+    }
+    Flag {
+        key: root.h + ".durations";
+        label: Kit.t("Durations", "Duraciones");
+        hint: Kit.t("30 min, 1 h, 2 h, 4 h or indefinitely", "30 min, 1 h, 2 h, 4 h o indefinidamente");
+    }
+    Flag {
+        key: root.h + ".until";
+        label: Kit.t("Until a time", "Hasta una hora");
+        hint: Kit.t("A time you choose, in half-hour steps", "La que elijas, de media en media hora");
+    }
+    Flag {
+        key: root.h + ".screen";
+        label: Kit.t("Screen switch", "Interruptor de la pantalla");
+        hint: Kit.t("With it off, the screen turns off as usual and the PC still stays awake", "Con él apagado, la pantalla se apaga como siempre y el PC sigue sin suspenderse");
+    }
+    Flag {
+        key: root.h + ".link";
+        label: Kit.t("Link to Power & battery settings", "Enlace a la configuración de energía y batería");
     }
 }

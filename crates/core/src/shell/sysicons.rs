@@ -3,7 +3,7 @@
 //! here, state + a small white glyph. So the volume one too when Explorer doesn't register its own
 //! (it does on some PCs, not on others). So are Windows 11's Bluetooth state and its notifications
 //! bell (next to its clock). Also lumbak's own status
-//! icons, shown only while their state is on: the microphone (in use or muted), keep awake.
+//! icons, by default only while their state is on: the microphone (in use or muted), keep awake.
 use crate::shell::tray::Rgba;
 use std::sync::Arc;
 use windows::Win32::NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
@@ -444,15 +444,17 @@ pub fn text_icon(top: &str, bottom: &str) -> Rgba {
     }
 }
 
-/// Keep awake: a steaming cup on its saucer, as PowerToys Awake shows it.
-pub fn awake_icon() -> Rgba {
-    paint(N, |x, y| {
+/// Keep awake: a steaming cup on its saucer, as PowerToys Awake shows it; off, the empty cup's
+/// outline without its steam.
+pub fn awake_icon(on: bool) -> Rgba {
+    paint(N, move |x, y| {
         // The body: square at the rim, round at the bottom.
         let (l, t, r, b, rad) = (5.5, 12.0, 21.5, 26.0, 5.0);
-        let body = x >= l && x <= r && y >= t && y <= b && (y <= b - rad || (x - x.clamp(l + rad, r - rad)).hypot(y - (b - rad)) <= rad);
+        let cup = |k: f32| x >= l + k && x <= r - k && y >= t + k && y <= b - k && (y <= b - rad || (x - x.clamp(l + rad, r - rad)).hypot(y - (b - rad)) <= rad - k);
+        let body = cup(0.0) && (on || !cup(2.0));
         let handle = x >= r - 0.5 && ((x - 21.5).hypot(y - 17.0) - 3.6).abs() <= 1.1;
         let saucer = seg(x, y, (3.5, 28.5), (24.5, 28.5)) <= 1.0;
-        let steam = (3.0..=9.5).contains(&y) && [10.5, 16.0].iter().any(|c| (x - (c + 1.2 * (y - 3.0).sin())).abs() <= 1.0);
+        let steam = on && (3.0..=9.5).contains(&y) && [10.5, 16.0].iter().any(|c| (x - (c + 1.2 * (y - 3.0).sin())).abs() <= 1.0);
         (body || handle || saucer || steam).then_some((WHITE, 0.95))
     })
 }
@@ -595,7 +597,7 @@ mod tests {
 
     #[test]
     fn status_icons() {
-        let (m, a) = (mic_muted_icon(), awake_icon());
+        let (m, a) = (mic_muted_icon(), awake_icon(true));
         assert_eq!((m.w, m.h, a.w, a.h), (32, 32, 32, 32));
         let at = |i: &Rgba, x: usize, y: usize| -> [u8; 4] {
             let p = (y * 32 + x) * 4;
@@ -605,6 +607,7 @@ mod tests {
         assert_eq!([mid[0], mid[1], mid[2]], [255, 90, 90]); // the slash crosses the middle
         assert_eq!(at(&mic_icon(false), 16, 16)[3], 0); // in use, not muted: no slash (the capsule's hollow)
         assert!(at(&a, 12, 20)[3] > 200 && at(&a, 1, 1)[3] == 0); // the cup's body, not the corner
+        assert_eq!(at(&awake_icon(false), 12, 20)[3], 0); // off: empty
     }
 
     #[test]

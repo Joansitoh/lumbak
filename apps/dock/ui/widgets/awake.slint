@@ -1,9 +1,6 @@
-// Keep awake ("No suspender"): a cup on the bar, in the accent and steaming while the PC is kept
-// awake, dim while not; and its panel. Rust (widgets/awake.rs) reads the state (crate::awake) and
-// lays card and panel out; this only draws, the panel with Windows 11's flyout look (fluent.slint).
-//   card: s = [the time left or the end time ("": none; always none down a vertical bar, where
-//              the card is the cup alone)]
-//         n = [0 cup px, 1 font px, 2 on (0/1), 3 text x (-1: no text)]
+// Keep awake ("No suspender el PC"): its panel. The icon itself, in the tray or on the bar, is the
+// tray's drawing (sysicon.slint). Rust (widgets/awake.rs) reads the state (crate::awake) and lays
+// the panel out; this only draws, with Windows 11's flyout look (fluent.slint).
 //   pop:  s = [0 title, 1 state line, 2 link, 3..6 the durations' labels (30 min, 1 h, 2 h, 4 h),
 //              7 "indefinitely", 8 "until <time>", 9 "keep the screen on"]
 //         n = [0 state y, 1 on (0/1), 2 durations y, 3 the duration running (0..3, 4: until it's
@@ -57,37 +54,6 @@ component Cup inherits Rectangle {
         stroke-line-cap: round;
         opacity: root.on ? 1 : 0;
         animate opacity { duration: 150ms; }
-    }
-}
-
-export component AwakeView inherits Rectangle {
-    in property <WData> d;
-    in property <color> fg; // dock text colour
-    in property <color> accent;
-    in property <length> icon; // the dock's icon size
-    in property <bool> top; // dock on the top edge
-    in property <bool> hot; // the pointer is over the card
-    in property <bool> button; // hoverStyle "button" (not drawn)
-    property <length> sz: d.n[0] * 1px;
-    // Wider than its content (Settings' stage): centred.
-    property <length> x0: max(0px, (root.width - root.d.w) / 2);
-    Cup {
-        x: root.x0 + 2px;
-        y: (root.height - root.sz) / 2;
-        width: root.sz;
-        height: root.sz;
-        on: root.d.n[2] > 0.5;
-        ink: root.fg.with-alpha(root.hot ? 0.9 : 0.6);
-        accent: root.accent;
-    }
-    if root.d.n[3] >= 0: Text {
-        x: root.x0 + root.d.n[3] * 1px;
-        y: 0;
-        height: root.height;
-        vertical-alignment: center;
-        text: root.d.s[0];
-        font-size: root.d.n[1] * 1px;
-        color: root.fg;
     }
 }
 

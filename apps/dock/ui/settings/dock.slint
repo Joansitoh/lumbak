@@ -401,8 +401,8 @@ export component DockPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("When pointing", "Al pasar el ratón");
         KitRow {
-            label: Kit.t("Magnification", "Efecto lupa");
-            hint: Kit.t("Icons grow under the pointer", "Los iconos crecen bajo el ratón");
+            label: Kit.t("Enlarge icons on hover", "Agrandar iconos al pasar el ratón");
+            hint: Kit.t("Magnification", "Efecto lupa");
             KitSwitch {
                 checked: root.magnify;
                 toggled(on) => {
@@ -505,7 +505,7 @@ export component DockPage inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
-            hint: Kit.t("That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen");
+            hint: Kit.t("That app's own volume, as in the Volume mixer. With its thumbnail open, over its icon on the bar too", "El volumen de esa app, como en el Mezclador de volumen. Con su miniatura abierta, también sobre su icono en la barra");
             CfgSwitch {
                 key: "mediaWheel";
             }
@@ -530,7 +530,7 @@ export component DockPage inherits VerticalLayout {
         // The bar's own menu has Windows' switches (popups/menu/items.rs `dock_items`).
         KitNote {
             at: KitNoteAt.bottom;
-            text: Kit.t("Right-click an empty spot on the bar for Dark mode, Show desktop icons and Keep awake.", "Con clic derecho en un hueco libre de la barra tienes Modo oscuro, Mostrar iconos del escritorio y No suspender.");
+            text: Kit.t("Right-click an empty spot on the bar for Dark mode, Show desktop icons and Keep awake.", "Con clic derecho en un hueco libre de la barra tienes Modo oscuro de Windows, Mostrar iconos del escritorio y No suspender el PC.");
         }
     }
 

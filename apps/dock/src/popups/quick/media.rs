@@ -91,6 +91,7 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, _es: bool, _st: &mut dyn Any) {
         lyrics_size: h.num("lyricsSize"),
         lyrics_glow: h.num("lyricsGlow"),
         lyrics_jump: h.num("lyricsJump"),
+        lyrics_offset: h.num("lyricsOffset"),
         backdrop: h.flag("backdrop"),
         backdrop_opacity: h.num("backdropOpacity"),
         pop_viz: viz(&h.obj("viz")),

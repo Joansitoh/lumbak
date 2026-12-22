@@ -184,7 +184,8 @@ location*, *Copy as path*, *Properties* and more. *Pin to Start* from the deskto
   Bluetooth, input language, the bell). Drag the ones you want onto the bar.
 - Windows' icons are yours to set up: on hover, Sound, Network or Battery panels; on click, mute,
   Wi-Fi, power mode or anything else.
-- Status icons only while they matter: a muted microphone, *Keep awake*.
+- The microphone and *Keep awake* as icons of their own, always there or only while they matter;
+  the bell turns Do not disturb on and off.
 - lumbak's own notification panel and banners, in your design's look, with Do not disturb,
   a calendar and quick reply.
 - A volume indicator over the bar, and Windows 8.1's charms bar on Win+C.

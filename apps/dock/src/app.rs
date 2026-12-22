@@ -297,7 +297,8 @@ impl App {
                 if self.settings.notify_panel != "lumbak" {
                     self.notify.close();
                 }
-                if self.args.shell {
+                // Not for a template held on the bar: Windows' banners and Start would go and come back.
+                if self.args.shell && !lumbak_core::presets::peeking() {
                     self.banners.set(&self.settings);
                     debloat::set(debloat::opts(&self.settings));
                     banners::set_sound(&self.settings);
@@ -494,6 +495,13 @@ impl App {
                     self.close_popups();
                 }
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
+                // Over an app's icon with its previews open, the wheel is theirs (its volume).
+                if let Msg::Wheel(delta, x, y) = m
+                    && let Some(i) = d.app_at(x, y)
+                    && self.preview.wheel_on_tile(&self.apps, d, i, delta)
+                {
+                    return;
+                }
                 let at = at_for(d, &self.settings);
                 let act = d.on_msg(m);
                 // The dock raises itself when the pointer enters it, over the part of the Start menu
@@ -629,7 +637,7 @@ impl App {
         }
     }
 
-    /// "Configure widget…": the quick editor of widget `id` (popups/quick), beside its panel, which
+    /// "Customize widget…": the quick editor of widget `id` (popups/quick), beside its panel, which
     /// dock `dock` holds open until the editor closes. A type without one (none has today), or a
     /// widget not on that bar: Settings' page of it instead.
     fn quick_edit(&mut self, id: String, dock: String) {
@@ -828,7 +836,7 @@ impl App {
     /// The menu of one of Explorer's tray icons (tray.rs `System`); `out`: it's taken out onto the bar.
     fn system_menu(&mut self, s: crate::tray::System, at: menu::At, out: bool) {
         self.preview.hide();
-        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out, self.tray.mic_muted()), at, &self.settings);
+        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out, self.tray.state_on(s)), at, &self.settings);
     }
 
     /// The context menu, the previews and the peek, our Start menu, the quick editor.

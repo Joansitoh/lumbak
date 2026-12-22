@@ -963,12 +963,15 @@ export component WelcomeSheet inherits KitSheet {
     // Skip (until the last step), where it is (centred: both ends as wide), and the way on.
     HorizontalLayout {
         property <length> side: max(skip.preferred-width, way.preferred-width);
+        // What's left for Skip beside the dots (74 px) and the way on: on a narrow window it gives
+        // way first, and the dots go off centre.
+        property <length> room: min(root.widest, root.width - 40px) - 2px - 40px - 74px - way.preferred-width;
         padding-top: 14px;
         padding-right: 20px;
         padding-bottom: 14px;
         padding-left: 20px;
         skip := HorizontalLayout {
-            width: parent.side;
+            width: min(parent.side, max(self.preferred-width, parent.room));
             alignment: start;
             if Welcome.step < 4: KitButton {
                 text: Kit.t("Skip", "Saltar");

@@ -3,14 +3,7 @@
 import { StartGlyph } from "../apps/start.slint";
 import { Panel } from "../panel.slint";
 
-export struct MenuChoice {
-    label: string,
-    x: length,
-    w: length,
-    on: bool,
-}
-
-// One entry. kind: 0 row, 1 separator, 2 header, 3 choices (`opts`).
+// One entry. kind: 0 row, 1 separator, 2 header.
 export struct MenuRow {
     kind: int,
     y: length, // inside its box
@@ -24,9 +17,6 @@ export struct MenuRow {
     danger: bool,
     tone: int, // the icon's colour (window.rs `tone`): 0 the text's, 1 accent, 2 amber, 3 green, 4 red, 5 purple
     more: bool, // has a submenu
-    opts: [MenuChoice],
-    sel-x: length, // choices: the picked cell (its pill slides there)
-    sel-w: length,
 }
 
 export struct MenuColors {
@@ -55,7 +45,6 @@ component Box inherits Rectangle {
     in property <[MenuRow]> rows;
     in property <MenuColors> c;
     in property <int> lit: -1; // highlighted row
-    in property <int> choice: -1; // highlighted choice of the focused row
     // Panel.flat (Windows 8.1): square, a small hard shadow to the right and below.
     border-radius: Panel.flat ? 0px : min(12px, Panel.radius);
     background: c.bg;
@@ -124,44 +113,6 @@ component Box inherits Rectangle {
                 color: c.dim;
                 font-size: 11.5px;
                 overflow: elide;
-            }
-        }
-        if r.kind == 3: Rectangle {
-            x: 3px;
-            y: 2px;
-            width: parent.width - 6px;
-            height: 30px;
-            border-radius: Panel.flat ? 0px : 8px;
-            background: c.line;
-            if r.sel-w > 0: Rectangle {
-                x: r.sel-x;
-                y: 2px;
-                width: r.sel-w;
-                height: 26px;
-                border-radius: Panel.flat ? 0px : 6px;
-                background: c.accent;
-                animate x, width { duration: 200ms; easing: ease-out; }
-            }
-            for o[j] in r.opts: Rectangle {
-                x: o.x;
-                y: 2px;
-                width: o.w;
-                height: 26px;
-                border-radius: Panel.flat ? 0px : 6px;
-                border-width: hot && j == choice ? 1px : 0px;
-                border-color: o.on ? Panel.on-accent.with-alpha(0.65) : c.fg.with-alpha(0.55);
-                background: !o.on && hot && j == choice ? c.hover : transparent;
-                Text {
-                    width: 100%;
-                    height: 100%;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    text: o.label;
-                    color: o.on ? Panel.on-accent : c.fg;
-                    overflow: elide;
-                    font-size: 12px;
-                    font-weight: o.on ? 600 : 400;
-                }
             }
         }
         if r.kind == 0: Rectangle {
@@ -237,7 +188,6 @@ export component MenuUi inherits Window {
     in property <length> root-w;
     in property <length> root-h;
     in property <int> lit: -1;
-    in property <int> choice: -1;
     in property <[MenuRow]> sub-rows; // empty: no submenu on screen
     in property <length> sub-x;
     in property <length> sub-y;
@@ -261,7 +211,6 @@ export component MenuUi inherits Window {
             rows: root.rows;
             c: colors;
             lit: root.lit;
-            choice: root.choice;
         }
         if sub-rows.length > 0: Box {
             x: sub-x;

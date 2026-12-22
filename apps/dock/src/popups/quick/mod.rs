@@ -22,7 +22,6 @@
 //! margin wider than the card for its shadow.
 mod agenda;
 mod ai;
-mod awake;
 mod clipboard;
 mod clock;
 mod command;
@@ -85,7 +84,7 @@ pub(super) struct Port {
     pub pop_opts: bool,
 }
 
-static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT, agenda::PORT, awake::PORT, privacy::PORT, clipboard::PORT, command::PORT];
+static PORTS: &[Port] = &[clock::PORT, weather::PORT, display::PORT, desktop::PORT, peripherals::PORT, system::PORT, media::PORT, ai::PORT, agenda::PORT, privacy::PORT, clipboard::PORT, command::PORT];
 
 /// `m` holds `rows` now, changing only the rows that differ: a row's controls stay as they are
 /// (a switch slides, a field keeps what's being typed) instead of being made again. Settings'
@@ -765,11 +764,11 @@ mod tests {
 
     #[test]
     fn only_ported_types() {
-        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai", "agenda", "awake", "privacy", "clipboard", "command"] {
+        for k in ["clock", "weather", "display", "desktop", "peripherals", "system", "media", "ai", "agenda", "privacy", "clipboard", "command"] {
             assert!(ported(k), "{k}");
         }
         // Tray icons: taken out, they show the system's menu, not an editor.
-        assert!(!ported("sound"));
+        assert!(!ported("sound") && !ported("awake"));
         assert!(!ported(""));
     }
 }

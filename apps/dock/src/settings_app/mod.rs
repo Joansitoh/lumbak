@@ -32,8 +32,7 @@ use crate::popups::quick::kit;
 use crate::ui::{General, Nav, SettingsUi};
 use lumbak_core::bus::Event;
 use lumbak_core::settings;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
-use std::rc::Rc;
+use slint::{ComponentHandle, Model};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Ole::OleInitialize;
@@ -227,15 +226,13 @@ pub fn run(page: Option<String>, item: Option<String>) {
     drop(frame);
 }
 
-/// Which page shows, and the sidebar: its groups fold (remembered between runs, in
-/// settings-nav.json), and the one holding the page shown opens by itself.
+/// Which page shows, and whether the preview does (remembered between runs, in settings-nav.json).
 #[derive(Clone)]
 struct Navigation {
     ui: slint::Weak<SettingsUi>,
-    open: Rc<VecModel<bool>>,
 }
 
-/// Where the folded groups are kept: Settings' own, not a setting.
+/// Where the hidden preview is kept: Settings' own, not a setting.
 fn nav_file() -> std::path::PathBuf {
     settings::dir().join("settings-nav.json")
 }
@@ -243,66 +240,38 @@ fn nav_file() -> std::path::PathBuf {
 impl Navigation {
     fn new(ui: &SettingsUi) -> Self {
         let nav = ui.global::<Nav>();
-        let folded: Vec<String> = std::fs::read_to_string(nav_file())
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .and_then(|v| serde_json::from_value(v.get("folded")?.clone()).ok())
-            .unwrap_or_default();
-        let open = Rc::new(VecModel::from(nav.get_groups().iter().map(|g| !folded.iter().any(|f| f == g.id.as_str())).collect::<Vec<_>>()));
-        nav.set_open(ModelRc::from(open.clone()));
-        let n = Navigation { ui: ui.as_weak(), open };
+        let kept: serde_json::Value = std::fs::read_to_string(nav_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        nav.set_preview(kept["preview"].as_bool().unwrap_or(true));
+        let n = Navigation { ui: ui.as_weak() };
         let me = n.clone();
         nav.on_go(move |i| me.go(i));
         let me = n.clone();
-        nav.on_toggle(move |g| me.toggle(g as usize));
-        n.place();
+        nav.on_toggle_preview(move || {
+            let Some(ui) = me.ui.upgrade() else { return };
+            let nav = ui.global::<Nav>();
+            nav.set_preview(!nav.get_preview());
+            me.keep();
+        });
         n
     }
 
-    /// Show page `i` (its list: a view open on it closes); its group unfolds if folded (for now:
-    /// what's kept is the user's folding).
+    /// Show page `i` (its list: a view open on it closes).
     fn go(&self, i: i32) {
         let Some(ui) = self.ui.upgrade() else { return };
         let nav = ui.global::<Nav>();
-        let Some(p) = nav.get_pages().row_data(i as usize) else { return };
+        if i < 0 || i as usize >= nav.get_pages().row_count() {
+            return;
+        }
         nav.set_view(Default::default());
         nav.set_page(i);
-        if p.group >= 0 && self.open.row_data(p.group as usize) == Some(false) {
-            self.open.set_row_data(p.group as usize, true);
-        }
-        self.place();
     }
 
-    /// Fold or unfold group `g`, and keep it so.
-    fn toggle(&self, g: usize) {
-        let Some(on) = self.open.row_data(g) else { return };
-        self.open.set_row_data(g, !on);
-        self.place();
+    fn keep(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let groups = ui.global::<Nav>().get_groups();
-        let folded: Vec<String> = groups.iter().enumerate().filter(|(i, _)| self.open.row_data(*i) == Some(false)).map(|(_, g)| g.id.to_string()).collect();
-        let text = serde_json::json!({ "folded": folded }).to_string();
+        let text = serde_json::json!({ "preview": ui.global::<Nav>().get_preview() }).to_string();
         if let Err(e) = std::fs::write(nav_file(), text) {
-            eprintln!("settings: keep the sidebar's groups: {e}");
+            eprintln!("settings: keep the preview: {e}");
         }
-    }
-
-    /// The highlight: on the page's line, or on its group's header while the group is folded
-    /// (lines of folded groups don't count).
-    fn place(&self) {
-        let Some(ui) = self.ui.upgrade() else { return };
-        let nav = ui.global::<Nav>();
-        let page = nav.get_page();
-        let group = nav.get_pages().row_data(page as usize).map_or(-1, |p| p.group);
-        let shown = |g: i32| g < 0 || self.open.row_data(g as usize).unwrap_or(true);
-        let mut at = 0;
-        for (n, l) in nav.get_lines().iter().filter(|l| l.page < 0 || shown(l.group)).enumerate() {
-            if l.page == page || (l.page < 0 && l.group == group && !shown(group)) {
-                at = n as i32;
-                break;
-            }
-        }
-        nav.set_line(at);
     }
 
     /// "page\titem" (a launch's, a second launch's): that page, if there's one by that id.

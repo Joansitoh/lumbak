@@ -6,8 +6,8 @@
 //!
 //! The cells come from the data the card's own view gets (each type documents it at the top of
 //! its .slint file), so a type needs nothing of its own here, only its line in [`cells`]. Media
-//! keeps its own view (its cover alone, as narrow as the bar: media/mod.rs), and so do Keep awake
-//! (its cup alone: awake.rs) and Privacy (its glyphs in the column's width: privacy.rs), each
+//! keeps its own view (its cover alone, as narrow as the bar: media/mod.rs), and so does Privacy
+//! (its glyphs in the column's width: privacy.rs), each
 //! narrowing itself from `widgets::column`; so do a command that wrote nothing (its icon alone)
 //! and a type this doesn't know (`Registry::row`).
 //!
@@ -213,7 +213,7 @@ fn cells(kind: &str, d: &WData) -> Option<Vec<Cell>> {
             let pic = Pic::Tray { size: num(d, 0), aspect: num(d, 1), inside, l: num(d, 4), w: num(d, 5) };
             vec![if inside { Cell::new(pic).on(&label) } else { Cell::new(pic).text(&label) }]
         }
-        // Media, awake, privacy: their own view, made narrow by themselves (see the top).
+        // Media, privacy: their own view, made narrow by themselves (see the top).
         _ => return None,
     };
     Some(c)

@@ -135,7 +135,7 @@ fn as_expected(last: &MediaNow, now: &MediaNow, secs: f64) -> bool {
     let there = match (last.position, now.position) {
         (Some(from), Some(at)) => {
             let to = if last.playing { from + secs } else { from };
-            (to.min(last.duration.unwrap_or(f64::MAX)) - at).abs() < 0.25
+            (to.min(last.duration.unwrap_or(f64::MAX)) - at).abs() < 0.08
         }
         (a, b) => a == b,
     };
@@ -379,7 +379,8 @@ mod tests {
             position: Some(position),
             duration: Some(200.),
         };
-        assert!(as_expected(&at(10., true), &at(12.1, true), 2.)); // played on
+        assert!(as_expected(&at(10., true), &at(12.05, true), 2.)); // played on
+        assert!(!as_expected(&at(10., true), &at(12.2, true), 2.)); // off enough for the lyrics to show it
         assert!(!as_expected(&at(10., true), &at(60., true), 2.)); // a seek
         assert!(!as_expected(&at(10., true), &at(10., true), 2.)); // stalled
         assert!(!as_expected(&at(10., true), &at(12., false), 2.)); // paused

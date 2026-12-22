@@ -52,7 +52,7 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/ui.rs                slint! { export … from "../ui/**/*.slint" }
   src/crash.rs             cada panic, a `%APPDATA%\lumbak\crash.log`
   src/lang.rs              idioma de los textos propios del dock (is_es, tr, locale)
-  src/awake.rs             «No suspender»: estado de la sesión (menú de la barra, clic en la batería, su icono de estado)
+  src/awake.rs             «No suspender»: estado de la sesión (menú de la barra, clic en la batería, su icono en la bandeja y el panel de este)
   src/keyhook.rs           hook LL de teclado: la tecla Windows sola abre el Inicio propio; Win+C, los charms;
                            las teclas de volumen, el indicador propio (osd)
   src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;

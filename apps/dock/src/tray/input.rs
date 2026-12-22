@@ -325,15 +325,10 @@ impl Tray {
 
     /// A left click on one of Windows' icons (or one taken out): what the user set for it (Windows'
     /// panel by default).
-    /// lumbak's status icons: the microphone's mutes or unmutes it, keep awake's turns it off.
+    /// The microphone's always mutes or unmutes it.
     pub(super) fn system_click(&mut self, s: System) {
-        match s {
-            System::Mic => return set_mic_muted(!self.mic_muted),
-            System::Awake => {
-                crate::awake::set(false);
-                return self.on_changed();
-            }
-            _ => {}
+        if s == System::Mic {
+            return set_mic_muted(!self.mic_muted);
         }
         let c = self.sys.get(s.name()).cloned().unwrap_or_default();
         self.run_click(s, &c.click, &c.command);
@@ -351,6 +346,19 @@ impl Tray {
             "panel" => {}
             // The language: the next layout, as Alt+Shift.
             "flyout" if s == System::Keyboard => keyboard::next(),
+            // Keep awake: off, or on for the time its options say.
+            "flyout" if s == System::Awake => {
+                if crate::awake::on() {
+                    crate::awake::set(false);
+                } else {
+                    crate::awake::keep_for(crate::widgets::awake::click_for(self.opts("awake")));
+                }
+                self.on_changed();
+            }
+            // Do not disturb, Windows' own: the bell follows it (`note_changed`).
+            "dnd" => {
+                std::thread::spawn(|| notifications::set_dnd(!notifications::dnd().unwrap_or(false)));
+            }
             "settings" => open(s.settings()),
             "mixer" => open("ms-settings:apps-volume"),
             // Quick Settings' sound outputs page; a second click closes it (see below).

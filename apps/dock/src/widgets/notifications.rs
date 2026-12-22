@@ -26,6 +26,8 @@ pub struct BellLook {
     pub count: bool,
     /// Shown with no notifications and Do not disturb off too (option `always`), as Windows 11 does.
     pub always: bool,
+    /// Shown only with Do not disturb on, whatever waits (option `dndOnly`).
+    pub dnd_only: bool,
 }
 
 impl Default for BellLook {
@@ -36,7 +38,7 @@ impl Default for BellLook {
 
 pub fn look(opts: &serde_json::Value) -> BellLook {
     let o = OPTS.read(opts);
-    BellLook { count: o.flag("count"), always: o.flag("always") }
+    BellLook { count: o.flag("count"), always: o.flag("always"), dnd_only: o.flag("dndOnly") }
 }
 
 pub fn new(_inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
@@ -82,7 +84,7 @@ mod tests {
     #[test]
     fn defaults() {
         // As Windows 11 shows it out of the box: always there, with the number of notifications.
-        assert_eq!(BellLook::default(), BellLook { count: true, always: true });
+        assert_eq!(BellLook::default(), BellLook { count: true, always: true, dnd_only: false });
         assert!(!look(&serde_json::json!({ "always": false })).always);
     }
 }

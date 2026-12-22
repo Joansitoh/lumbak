@@ -134,7 +134,7 @@ fn look(n: Note, es: bool) -> (&'static str, bool, &'static str) {
         Note::Mic(false) => (MIC, false, t("Microphone on", "Micrófono activado")),
         Note::Toggle(Kind::Wifi, on) => (WIFI, !on, if on { t("Wi-Fi on", "Wi-Fi activado") } else { t("Wi-Fi off", "Wi-Fi desactivado") }),
         Note::Toggle(Kind::Bluetooth, on) => (BT, !on, if on { t("Bluetooth on", "Bluetooth activado") } else { t("Bluetooth off", "Bluetooth desactivado") }),
-        Note::Toggle(Kind::Awake, on) => (CUP, !on, if on { t("Keep awake: on", "No suspender: activado") } else { t("Keep awake: off", "No suspender: desactivado") }),
+        Note::Toggle(Kind::Awake, on) => (CUP, !on, if on { t("Keep awake: on", "No suspender el PC: activado") } else { t("Keep awake: off", "No suspender el PC: desactivado") }),
         Note::Toggle(Kind::Dark, true) => (MOON, false, t("Dark mode on", "Modo oscuro activado")),
         Note::Toggle(Kind::Dark, false) => (SUN, false, t("Dark mode off", "Modo oscuro desactivado")),
         Note::Toggle(Kind::Icons, on) => (DESKTOP, !on, if on { t("Desktop icons shown", "Iconos del escritorio visibles") } else { t("Desktop icons hidden", "Iconos del escritorio ocultos") }),

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf, sync::Mutex};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect, MonitorFromWindow};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE,
@@ -13,8 +13,9 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EVENT_OBJECT_SHOW, FindWindowExW, GetMessageW, GetWindowRect, MSG, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SPI_SETWORKAREA,
-    SPIF_SENDCHANGE, SW_HIDE, SW_SHOW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT, WM_USER,
+    DispatchMessageW, EVENT_OBJECT_SHOW, FindWindowExW, GWL_EXSTYLE, GetLayeredWindowAttributes, GetMessageW, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, LWA_ALPHA,
+    MSG, OBJID_WINDOW, SPI_SETWORKAREA, SPIF_SENDCHANGE, SW_HIDE, SW_SHOW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT, WM_USER, WS_EX_LAYERED,
 };
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::core::w;
@@ -112,6 +113,58 @@ fn parking_area(rc: RECT, m: RECT) -> (i32, RECT) {
     } else {
         let y = m.top + 2 - height;
         (y, RECT { top: y, bottom: m.top, ..rc })
+    }
+}
+
+/// Until when Windows' taskbars are see-through (`veil`).
+static VEIL: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// About to move a reserved strip: Explorer answers by showing its taskbar again and again for
+/// about a second, a secondary one sliding up whole over the dock before `tuck` gets through. See-
+/// through meanwhile, there's nothing to see. Only for a moment: were lumbak killed, a taskbar left
+/// like that would be there and not show.
+fn veil() {
+    if !HIDDEN.try_lock().is_ok_and(|h| *h) {
+        return;
+    }
+    // The lock never held over a call to Explorer: it may be waiting on the thread that wants it.
+    let Ok(running) = VEIL.lock().map(|mut u| u.replace(Instant::now() + Duration::from_secs(3)).is_some()) else { return };
+    for h in taskbars() {
+        see_through(h, true);
+    }
+    if running {
+        return; // its thread waits the new time
+    }
+    std::thread::spawn(|| {
+        loop {
+            let Ok(mut until) = VEIL.lock() else { return };
+            let Some(left) = until.map(|t| t.saturating_duration_since(Instant::now())) else { return };
+            if left.is_zero() {
+                *until = None;
+                break;
+            }
+            drop(until);
+            std::thread::sleep(left);
+        }
+        for h in taskbars() {
+            see_through(h, false);
+        }
+    });
+}
+
+/// One already layered isn't ours to touch (another tool's), unless it's fully see-through: `veil`'s.
+fn see_through(h: HWND, on: bool) {
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let bit = WS_EX_LAYERED.0 as isize;
+        let mut alpha = 255u8;
+        if on && ex & bit == 0 {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | bit);
+            _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
+        } else if !on && ex & bit != 0 && GetLayeredWindowAttributes(h, None, Some(&mut alpha), None).is_ok() && alpha == 0 {
+            _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !bit);
+        }
     }
 }
 
@@ -249,6 +302,9 @@ pub fn keep_work_areas() {
             set.push(rc);
         }
     }
+    if !set.is_empty() {
+        veil();
+    }
     // Outside the lock: SPIF_SENDCHANGE sends WM_SETTINGCHANGE to every window, the docks too.
     for mut rc in set {
         unsafe { _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut rc).cast()), SPIF_SENDCHANGE) };
@@ -287,6 +343,7 @@ fn unstack() {
             if gap(strip_of(data.rc, at, thickness), monitor, at) >= gap(strip, monitor, at) {
                 return;
             }
+            veil();
             SHAppBarMessage(ABM_REMOVE, &mut data);
             data = dock_bar(hwnd, monitor, at, thickness);
             SHAppBarMessage(ABM_NEW, &mut data);
@@ -371,6 +428,9 @@ pub fn reserve(dock: HWND, monitor: RECT, at: Position, thickness: i32) {
     let last = bars.insert(dock.0 as isize, (at, thickness));
     let first = last.is_none();
     let changed = last != Some((at, thickness));
+    if first || changed {
+        veil();
+    }
     let mut data = dock_bar(dock, monitor, at, thickness);
     crate::shell::tray::bypass(|| unsafe {
         // Explorer ignores a SETPOS that changes an appbar's size or edge: re-register it.
@@ -424,6 +484,13 @@ pub fn restore() {
         let mut data = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: HWND(dock as _), ..Default::default() };
         crate::shell::tray::bypass(|| unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) });
         give_back_work_area(dock);
+    }
+    // try_lock: a panic's hook comes here too, maybe with it held.
+    if let Ok(mut until) = VEIL.try_lock() {
+        *until = None;
+    }
+    for h in taskbars() {
+        see_through(h, false);
     }
     let Ok(mut hidden) = HIDDEN.lock() else { return };
     let state = fs::read_to_string(state_file())

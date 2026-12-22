@@ -329,7 +329,6 @@ pub(super) fn defaults(kind: &str) -> Value {
     let schema = match kind {
         "agenda" => schemas::agenda(),
         "ai" => schemas::ai(),
-        "awake" => schemas::awake(),
         "clipboard" => schemas::clipboard(),
         "clock" => schemas::clock(),
         "command" => schemas::command(),
@@ -468,7 +467,7 @@ mod tests {
         let metrics: Vec<&str> = metrics.as_array().unwrap().iter().filter_map(Value::as_str).collect();
         let schema = |kind: &str, opts: &Value| {
             let schema = match kind {
-                "awake" => schemas::awake(),
+                "awake" => schemas::hosted("awake").unwrap(),
                 "clock" => schemas::clock(),
                 "media" => schemas::media(),
                 "peripherals" => schemas::peripherals(),

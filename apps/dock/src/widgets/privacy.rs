@@ -2,7 +2,7 @@
 //! dot or Windows' own "X is using your microphone". The card takes no room while nothing uses
 //! either (or, with `always`, shows both dimmed); while in use, a microphone (slashed while muted)
 //! and / or a camera; a muted microphone no app uses shows too (slashed and dimmed), as the tray's
-//! microphone icon does, which steps aside for this card (tray.rs `by_widgets`): a mute never goes
+//! microphone icon does, which steps aside for this card (tray.rs `by_privacy`): a mute never goes
 //! unseen. Down a vertical bar the glyphs share the bar's column, closer together and smaller if
 //! need be ([`card`]). Its click mutes or unmutes the microphone in use, the same way as the tray's
 //! microphone icon and the volume panel's switch (`volume::sound_set(Target::Mic)`: every

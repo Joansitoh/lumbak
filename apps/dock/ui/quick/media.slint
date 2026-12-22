@@ -70,6 +70,7 @@ export struct MediaData {
     lyrics-size: float,
     lyrics-glow: float,
     lyrics-jump: float,
+    lyrics-offset: float,
     backdrop: bool,
     backdrop-opacity: float,
     pop-viz: MediaViz,
@@ -598,7 +599,7 @@ export component MediaPanel inherits VerticalLayout {
         title: Kit.t("Lyrics", "Letra");
         MediaSwitch {
             label: Kit.t("Lyrics button", "Botón de letra");
-            hint: Kit.t("Shows the song's lyrics, animated letter by letter as they're sung. They're looked up on LRCLIB by title, artist and length", "Muestra la letra de la canción, animada letra a letra según se canta. Se busca en LRCLIB por título, artista y duración");
+            hint: Kit.t("Shows the song's lyrics as they're sung: word by word when the song has those times, else line by line. They're looked up on LRCLIB by title, artist and length", "Muestra la letra de la canción según se canta: palabra a palabra si la canción trae esos tiempos; si no, línea a línea. Se busca en LRCLIB por título, artista y duración");
             checked: root.d.lyrics;
             path: "hover.lyrics";
         }
@@ -620,7 +621,19 @@ export component MediaPanel inherits VerticalLayout {
             unit: " px";
         }
         if root.d.lyrics: MediaSlider {
+            label: Kit.t("Move the lyrics ahead", "Adelantar la letra");
+            hint: Kit.t("If they lag behind the song, raise it; if they run ahead, lower it", "Si va por detrás de la canción, súbelo; si va por delante, bájalo");
+            value: root.d.lyrics-offset;
+            path: "hover.lyricsOffset";
+            minimum: -3;
+            maximum: 3;
+            step: 0.1;
+            resolution: 0.1;
+            unit: " s";
+        }
+        if root.d.lyrics: MediaSlider {
             label: Kit.t("Glow as it's sung", "Brillo al cantarse");
+            hint: Kit.t("In songs timed word by word", "En las canciones con tiempos por palabra");
             value: root.d.lyrics-glow;
             path: "hover.lyricsGlow";
             minimum: 0;
@@ -630,7 +643,7 @@ export component MediaPanel inherits VerticalLayout {
         }
         if root.d.lyrics: MediaSlider {
             label: Kit.t("Bounce as it's sung", "Salto al cantarse");
-            hint: Kit.t("Held words bounce twice as high", "Las palabras sostenidas saltan el doble");
+            hint: Kit.t("In songs timed word by word", "En las canciones con tiempos por palabra");
             value: root.d.lyrics-jump;
             path: "hover.lyricsJump";
             minimum: 0;

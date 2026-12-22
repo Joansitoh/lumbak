@@ -15,7 +15,6 @@ import { MediaData, MediaWidget, MediaPanel } from "media.slint";
 import { AiData, AiWidget, AiPanel } from "ai.slint";
 import { AgendaData, AgendaWidget, AgendaPanel } from "agenda.slint";
 import { ClipboardData, ClipboardWidget, ClipboardPanel } from "clipboard.slint";
-import { AwakeData, AwakeWidget, AwakePanel } from "awake.slint";
 import { PrivacyData, PrivacyWidget, PrivacyPanel } from "privacy.slint";
 import { CommandData, CommandWidget, CommandPanel } from "command.slint";
 
@@ -60,8 +59,6 @@ export global QuickSheet {
     in property <AgendaData> agenda;
     // "Clipboard"'s pages.
     in property <ClipboardData> clipboard;
-    // "Keep awake"'s pages.
-    in property <AwakeData> awake;
     // "Privacy"'s pages.
     in property <PrivacyData> privacy;
     // "Command"'s pages.
@@ -69,7 +66,7 @@ export global QuickSheet {
 }
 
 // The tab `tab` (0 Widget, 1 Panel) of the widget in QuickSheet. Both tabs stay built (what's
-// unfolded stays so); the one shown fades in.
+// unfolded stays so); the one shown eases in from its side, as KitIn does.
 export component QuickPages inherits VerticalLayout {
     in property <int> tab;
 
@@ -79,9 +76,12 @@ export component QuickPages inherits VerticalLayout {
         visible: root.tab == 0;
         clip: true;
         opacity: root.tab == 0 ? 1 : 0;
-        animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
+        animate opacity { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
         widget := VerticalLayout {
+            x: root.tab == 0 ? 0px : -24px;
+            animate x { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
             y: 0;
+            width: parent.width;
             height: self.preferred-height;
             spacing: 4px;
             KitGroup {
@@ -145,9 +145,6 @@ export component QuickPages inherits VerticalLayout {
             if QuickSheet.kind == "clipboard": ClipboardWidget {
                 d: QuickSheet.clipboard;
             }
-            if QuickSheet.kind == "awake": AwakeWidget {
-                d: QuickSheet.awake;
-            }
             if QuickSheet.kind == "privacy": PrivacyWidget {
                 d: QuickSheet.privacy;
             }
@@ -163,9 +160,12 @@ export component QuickPages inherits VerticalLayout {
         visible: root.tab == 1;
         clip: true;
         opacity: root.tab == 1 ? 1 : 0;
-        animate opacity { duration: Kit.ms(140ms); easing: ease-out; }
+        animate opacity { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
         panel := VerticalLayout {
+            x: root.tab == 1 ? 0px : 24px;
+            animate x { duration: Kit.ms(240ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
             y: 0;
+            width: parent.width;
             height: self.preferred-height;
             spacing: 4px;
             // Everything in it off: it says so first, where the eye lands.
@@ -219,9 +219,6 @@ export component QuickPages inherits VerticalLayout {
             }
             if QuickSheet.pop != 2 && QuickSheet.kind == "clipboard": ClipboardPanel {
                 d: QuickSheet.clipboard;
-            }
-            if QuickSheet.pop != 2 && QuickSheet.kind == "awake": AwakePanel {
-                d: QuickSheet.awake;
             }
             if QuickSheet.pop != 2 && QuickSheet.kind == "privacy": PrivacyPanel {
                 d: QuickSheet.privacy;

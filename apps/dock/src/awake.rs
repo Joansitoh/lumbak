@@ -1,25 +1,26 @@
-//! Keep awake ("No suspender"): the PC kept from sleeping (and, unless asked otherwise, the screen
+//! Keep awake ("No suspender el PC"): the PC kept from sleeping (and, unless asked otherwise, the screen
 //! from turning off), as PowerToys Awake does. Session state the dock owns, not a setting: every
 //! run starts with it off, like Windows' own requests. One state for everything that shows or
 //! changes it:
 //! - the bar's menu (`Cmd::Switch`) and the battery icon's "awake" click turn it on until it's
-//!   turned off ([`set`], [`toggle`]); while on, the tray shows its cup (tray.rs), whose click turns
-//!   it off and whose tooltip says until when;
-//! - the Keep awake widget (widgets/awake.rs) also turns it on for a while ([`keep_for`]) or until
+//!   turned off ([`set`], [`toggle`]);
+//! - its tray icon (tray.rs), a cup, turns it on or off with a click, and its tooltip says until when;
+//! - that icon's panel (widgets/awake.rs) also turns it on for a while ([`keep_for`]) or until
 //!   a time of day ([`keep_until`]), and says whether the screen may turn off meanwhile
 //!   ([`set_screen`]).
 //!
 //! Each on / off shows the on-screen indicator (popups/osd.rs, `osdToggles`), except one made from
-//! the widget's own card or panel ([`quietly`]): those already show it (osd.rs's rule). A timed one
+//! the panel ([`quietly`]): it already shows it (osd.rs's rule). A timed one
 //! ending by itself shows it, whoever turned it on.
 //!
 //! Who hears a change: every change bumps [`version`]. The tray compares it in its `frame` (which runs
-//! after every message and timer the loop wakes for) and redraws its cup; the widget folds a
+//! after every message and timer the loop wakes for) and redraws its cup; the panel's widget folds a
 //! changed `version` into its `next_wake` as due at once (as an `Inbox` does), so the registry asks
 //! its view again. Nothing polls: a change made anywhere on the UI thread is followed by a frame.
 //!
 //! A timed one ends by itself: a one-shot `slint::Timer` at its end wakes the loop (the loop
-//! sleeps until Slint's next timer). The end is wall-clock time (`SystemTime`), so "until 15:30"
+//! sleeps until Slint's next timer), and before it at each minute left, a change too: the cup and
+//! the panel say them. The end is wall-clock time (`SystemTime`), so "until 15:30"
 //! stays 15:30 across a resume from sleep or a clock change: [`check`] (each tray frame, the
 //! widget's wakes) ends it when the clock is past it even if the timer, which counts the loop's
 //! monotonic time, hasn't fired yet.
@@ -49,7 +50,7 @@ pub enum Mode {
     Until,
 }
 
-/// The widget's quick choices, minutes (its panel's buttons and its click's durations).
+/// The quick choices, minutes (the panel's buttons and the icon's click's durations).
 pub const DURATIONS: [u32; 4] = [30, 60, 120, 240];
 
 /// A timer that fires this close to the end (wall clock vs. the loop's clock) ends it.
@@ -93,7 +94,7 @@ pub fn screen() -> bool {
     ST.get().screen
 }
 
-/// Bumped on every change (mode, end, screen): the tray and the widget compare it.
+/// Bumped on every change (mode, end, screen): the tray and the panel compare it.
 pub fn version() -> u32 {
     GEN.get()
 }
@@ -137,8 +138,8 @@ pub fn set_screen(on: bool) {
     put(s.mode, s.end, on);
 }
 
-/// Runs `f`, whose changes show no on-screen indicator: for the widget's card and panel, which
-/// show the change themselves. Everything else (the bar's menu, the tray's cup, the battery's
+/// Runs `f`, whose changes show no on-screen indicator: for the icon's panel, which shows the
+/// change itself. Everything else (the bar's menu, the tray's cup, the battery's
 /// click) calls the functions above directly and shows it.
 pub fn quietly<R>(f: impl FnOnce() -> R) -> R {
     let was = QUIET.replace(true);
@@ -155,23 +156,33 @@ pub fn check() {
     }
 }
 
-/// Wakes the loop at `end` (None: at no time). Each call makes the earlier ones do nothing, so
+/// Until the minutes left (rounded up) change, from `left`: to the next whole minute left, and a
+/// hair past it; at the end at the latest.
+fn next_tick(left: Duration) -> Duration {
+    let ms = (left.as_millis() % 60_000) as u64;
+    Duration::from_millis((if ms == 0 { 60_000 } else { ms }) + 10).min(left)
+}
+
+/// Wakes the loop when the minutes left until `end` change, and at it (None: at no time). Each call makes the earlier ones do nothing, so
 /// no timer is restarted or stopped from inside its own callback.
 fn arm(end: Option<SystemTime>) {
     let id = ARMED.get().wrapping_add(1);
     ARMED.set(id);
     if let Some(e) = end {
-        Timer::single_shot(e.duration_since(SystemTime::now()).unwrap_or_default(), move || fire(id));
+        Timer::single_shot(next_tick(e.duration_since(SystemTime::now()).unwrap_or_default()), move || fire(id));
     }
 }
 
-/// Arming `id` fired: over, or (the wall clock was moved back) wait for the rest.
+/// Arming `id` fired: over, or a minute less left (or the wall clock was moved back).
 fn fire(id: u32) {
     if ARMED.get() != id {
         return;
     }
     match left() {
-        Some(l) if l > SLACK => arm(ST.get().end),
+        Some(l) if l > SLACK => {
+            GEN.set(GEN.get().wrapping_add(1));
+            arm(ST.get().end);
+        }
         Some(_) => put(Mode::Off, None, screen()),
         None => {}
     }
@@ -287,13 +298,20 @@ pub fn state_line(mode: Mode, end: Option<&str>, left: Option<&str>, es: bool) -
     }
 }
 
-/// The tray cup's tooltip: on, until when, and what its click does.
-pub fn tip(es: bool) -> String {
-    match (end_text(es), es) {
-        (Some(e), true) => format!("No suspender: activado hasta {} {e} · clic para desactivarlo", las(&e)),
-        (Some(e), false) => format!("{} {e} · {}", crate::lang::en("Keep awake: on until"), crate::lang::en("click to turn it off")),
-        (None, true) => "No suspender: activado · clic para desactivarlo".into(),
-        (None, false) => crate::lang::en("Keep awake: on · click to turn it off").into(),
+/// The tray cup's tooltip: whether it's on, until when, and what its click does, if it's to turn it
+/// on or off (`click`).
+pub fn tip(click: bool, es: bool) -> String {
+    let t = crate::lang::tr(es);
+    let state = match (on(), end_text(es)) {
+        (false, _) => t("Keep awake: off", "No suspender el PC: desactivado").to_string(),
+        (true, None) => t("Keep awake: on", "No suspender el PC: activado").to_string(),
+        (true, Some(e)) if es => format!("No suspender el PC: activado hasta {} {e}", las(&e)),
+        (true, Some(e)) => format!("{} {e}", crate::lang::en("Keep awake: on until")),
+    };
+    match (click, on()) {
+        (false, _) => state,
+        (true, true) => format!("{state} · {}", t("click to turn it off", "clic para desactivarlo")),
+        (true, false) => format!("{state} · {}", t("click to turn it on", "clic para activarlo")),
     }
 }
 
@@ -321,6 +339,14 @@ mod tests {
         // Across midnight, and back.
         assert_eq!(end_hm(23 * 3600 + 50 * 60, 3600), (0, 50));
         assert_eq!(end_hm(10 * 60, -20 * 60), (23, 50));
+    }
+
+    #[test]
+    fn ticks() {
+        // 30:00 left: the next change is a minute away; 29:59.5: half a second less. Never past the end.
+        assert_eq!(next_tick(Duration::from_secs(1800)), Duration::from_millis(60_010));
+        assert_eq!(next_tick(Duration::from_millis(1_799_500)), Duration::from_millis(59_510));
+        assert_eq!(next_tick(Duration::from_secs(20)), Duration::from_secs(20));
     }
 
     #[test]

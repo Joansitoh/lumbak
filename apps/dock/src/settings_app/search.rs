@@ -8,9 +8,10 @@
 //! label, so the two change together. Every page is also a result itself (its name and line).
 //! What lights nothing of its own (an option of a segmented, a button) lights
 //! its group's title ([`E::Part`]); a row the page shows only sometimes lights, while hidden, what
-//! shows it ([`E::When`]); a widget type opens the gallery on it ([`E::Kind`]).
+//! shows it ([`E::When`]); a widget type opens the gallery on it ([`E::Kind`]); a tray icon's option
+//! opens its editor on it ([`E::Editor`]).
 use super::themes::section_name;
-use crate::ui::{Cfg, Kit, KitFind, Nav, Search, SearchHit, SettingsUi, Themes, WidgetsOpts};
+use crate::ui::{Cfg, Kit, KitFind, Nav, Search, SearchHit, SettingsUi, Themes, Tray, WidgetsOpts};
 use lumbak_core::presets::{Section, THEMES};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, VecModel, Weak};
 use std::cell::RefCell;
@@ -42,6 +43,9 @@ enum E {
     Gallery(&'static str, &'static str),
     /// A widget type, as a row: found, the gallery opens searched for it.
     Kind(&'static str, &'static str, &'static str, &'static str),
+    /// Tray icon (its `traySystem` key, its name): the rows after it, to the next one, are in its
+    /// editor, on this tab (tray.slint `Tray.tab`). The last of the page's.
+    Editor(&'static str, i32, &'static str, &'static str),
 }
 use E::*;
 
@@ -59,7 +63,7 @@ fn n(ui: &SettingsUi, k: &str) -> usize {
 
 // What lights instead of a hidden row: the row or group title that shows it.
 const SHAPE: (&str, &str) = ("Shape", "Forma");
-const MAGNIFY: (&str, &str) = ("Magnification", "Efecto lupa");
+const MAGNIFY: (&str, &str) = ("Enlarge icons on hover", "Agrandar iconos al pasar el ratón");
 const THUMBS: (&str, &str) = ("Show on hover", "Mostrar al pasar el ratón");
 const MENU: (&str, &str) = ("Menu", "Menú");
 const FOLDERS: (&str, &str) = ("Folders lumbak searches", "Carpetas que busca lumbak");
@@ -68,6 +72,7 @@ const START_ICON: (&str, &str) = ("Icon", "Icono");
 const PANEL: (&str, &str) = ("Panel", "Panel");
 const BANNERS: (&str, &str) = ("Notification banners", "Banners de notificación");
 const TRAY_SIZES: (&str, &str) = ("Size and layout", "Tamaño y disposición");
+const WHEEL: (&str, &str) = ("The wheel changes the volume", "La rueda cambia el volumen");
 const CHARMS: (&str, &str) = ("Charms bar", "Barra de accesos");
 const OPTIMIZATIONS: (&str, &str) = ("Optimizations", "Optimizaciones");
 
@@ -90,6 +95,34 @@ fn no_folders(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
 /// start.slint: the charms, only with their bar on.
 fn no_charms(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
     (!b(u, "charms")).then_some(CHARMS)
+}
+/// hosted.slint: a volume wheel's step, only with that wheel on (the icon's, the panel's).
+fn no_wheel(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "traySystem.volume.opts.wheel")).then_some(WHEEL)
+}
+fn no_panel_wheel(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "traySystem.volume.opts.hover.wheel")).then_some(WHEEL)
+}
+/// hosted.slint: the volume mixer's rows, only with it on.
+fn no_mixer(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "traySystem.volume.opts.hover.apps")).then_some(("Volume mixer", "Mezclador de volumen"))
+}
+/// hosted.slint: the battery panel's programs, only with their list on.
+fn no_programs(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "traySystem.power.opts.hover.top")).then_some(("Programs using the most CPU", "Programas que más CPU usan"))
+}
+/// hosted.slint: Bluetooth's device rows, only with a list of them on.
+fn no_devices(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    let on = |k: &str| b(u, &format!("traySystem.bluetooth.opts.hover.{k}"));
+    (!on("devices") && !on("paired")).then_some(("Connected devices", "Dispositivos conectados"))
+}
+/// tray.slint: with Do not disturb the bell has no number.
+fn dnd_only(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    b(u, "traySystem.notifications.opts.dndOnly").then_some(("When it shows", "Cuándo aparece"))
+}
+/// tray.slint: out on the bar, keep awake's icon is always there.
+fn awake_out(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    u.global::<Tray>().invoke_read_out("awake".into()).then_some(("Where", "Ubicación"))
 }
 /// notify.slint: the panel's look, as the page names it.
 fn panel(u: &SettingsUi) -> String {
@@ -120,8 +153,8 @@ const INDEX: &[(&str, &[E])] = &[
             Row(
                 "Accent color",
                 "Color de énfasis",
-                "Open-app dots, highlights, menus and the edge's neon (Adjust this style → Neon)",
-                "Puntos de apps abiertas, resaltados, menús y el neón del borde (Ajustar este estilo → Neón)",
+                "Open-app dots, highlights, menus and the neon (Adjust this style → Neon)",
+                "Puntos de apps abiertas, resaltados, menús y el neón (Ajustar este estilo → Neón)",
             ),
             More("Adjust this style", "Ajustar este estilo"),
             Row("Tint color", "Color del tinte", "", ""),
@@ -130,7 +163,7 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Background vividness", "Viveza del fondo", "", ""),
             Row("Top highlight", "Brillo superior", "Light along the top edge", "Luz en el borde de arriba"),
             Row("Edge line", "Línea de borde", "The thin 1 px rim", "El filo fino de 1 px"),
-            Row("Neon", "Neón", "The edge lights up in the accent color and glows around the bar", "El borde se ilumina en el color de énfasis y brilla alrededor de la barra"),
+            Row("Neon", "Neón", "A glow around the bar in the accent color", "Un brillo alrededor de la barra en el color de énfasis"),
             Group("Menus and panels", "Menús y paneles"),
             Row(
                 "Opacity",
@@ -174,7 +207,7 @@ const INDEX: &[(&str, &[E])] = &[
             When(no_bubbles, &Row("Start apart", "Inicio aparte", "The Start button in its own bubble", "El botón Inicio en su propia burbuja")),
             When(no_bubbles, &Row("Tray and clock apart", "Bandeja y reloj aparte", "", "")),
             Group("When pointing", "Al pasar el ratón"),
-            Row("Magnification", "Efecto lupa", "Icons grow under the pointer", "Los iconos crecen bajo el ratón"),
+            Row("Enlarge icons on hover", "Agrandar iconos al pasar el ratón", "Magnification", "Efecto lupa"),
             When(|u| (!b(u, "magnify")).then_some(MAGNIFY), &Row("Magnify size", "Tamaño de la lupa", "", "")),
             // Not with the magnifier, nor with Windows 8.1's boxes (Open apps: Box).
             When(
@@ -206,7 +239,7 @@ const INDEX: &[(&str, &[E])] = &[
                 "Only while the pointer is over it; anywhere else Space types as always",
                 "Solo con el ratón encima; en el resto, Espacio escribe como siempre",
             ),
-            Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer", "El volumen de esa app, como en el Mezclador de volumen"),
+            Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer. With its thumbnail open, over its icon on the bar too", "El volumen de esa app, como en el Mezclador de volumen. Con su miniatura abierta, también sobre su icono en la barra"),
             Group("Context menu", "Menú contextual"),
             Row("End task", "Finalizar tarea", "Closes the app without asking", "Cierra la app sin preguntar"),
             Row("Properties", "Propiedades", "", ""),
@@ -330,7 +363,6 @@ const INDEX: &[(&str, &[E])] = &[
                 "La batería de tu ratón, teclado, auriculares o mando: por Bluetooth, USB o su receptor inalámbrico",
             ),
             Kind("Show desktop", "Mostrar escritorio", "Windows' button to show the desktop, wherever you want it", "El botón de Windows para ver el escritorio, donde quieras"),
-            Kind("Keep awake", "No suspender", "Keeps the PC from sleeping for a while, until a time or until you turn it off", "Evita que el PC se suspenda un rato, hasta una hora concreta o hasta que lo desactives"),
             Kind("Privacy", "Privacidad", "Shows when an app uses your microphone or camera, and mutes the microphone in one click", "Avisa cuando una app usa el micrófono o la cámara, y silencia el micrófono con un clic"),
             Kind("Clipboard", "Portapapeles", "What you've copied, to pin it and paste it again, also as plain text", "Lo que has copiado, para anclarlo y volver a pegarlo, también como texto sin formato"),
             Kind("Command", "Comando", "The output of a command or script of yours, refreshed every few seconds", "La salida de un comando o script tuyo, actualizada cada pocos segundos"),
@@ -369,10 +401,78 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Battery", "Batería", "Charge, time left, power mode and what drains it", "Carga, tiempo restante, modo de energía y lo que más gasta"),
             Row("Bluetooth", "Bluetooth", "On or off, the connected devices and their battery", "Activado o no, los dispositivos conectados y su batería"),
             Row("Notifications", "Notificaciones", "Windows 11's bell: how many notifications wait, and Do not disturb", "La campana de Windows 11: cuántas notificaciones hay y No molestar"),
-            Row("Microphone", "Micrófono", "Appears while an app uses the microphone (a call) or it's muted", "Aparece mientras una aplicación usa el micrófono (una llamada) o está silenciado"),
-            Row("Keep awake", "No suspender", "Appears only while Keep awake is on", "Solo aparece mientras No suspender está activado"),
+            Row("Microphone", "Micrófono", "A click mutes or unmutes it; its tooltip says which app is using it", "Un clic lo silencia o lo activa; su texto emergente dice qué aplicación lo usa"),
+            Row("Keep awake", "No suspender el PC", "Keeps the PC from sleeping for a while, until a time or until you turn it off", "Evita que el PC se suspenda un rato, hasta una hora concreta o hasta que lo desactives"),
             Row("Keyboard layout", "Distribución del teclado", "The language of the keyboard layout in use", "El idioma de la distribución del teclado en uso"),
             Row("Safely remove hardware", "Quitar hardware de forma segura", "", ""),
+            // The icons' editors (hosted.slint's rows).
+            Editor("volume", 0, "Volume", "Volumen"),
+            Row("Beside the icon", "Junto al icono", "", ""),
+            Row("The wheel changes the volume", "La rueda cambia el volumen", "Scroll the mouse wheel over the icon", "Haz scroll con la rueda del ratón sobre el icono"),
+            When(no_wheel, &Row("Step per notch", "Paso por muesca", "With the pointer on the icon", "Con el ratón sobre el icono")),
+            Editor("volume", 1, "Volume · Panel", "Volumen · Panel"),
+            Row("Choose the output in the panel", "Elegir la salida en el panel", "", ""),
+            Row("Device in use", "Dispositivo en uso", "", ""),
+            Row("Click the speaker to mute", "Clic en el altavoz para silenciar", "", ""),
+            Row("Percentage", "Porcentaje", "", ""),
+            Row("Slider", "Control deslizante", "", ""),
+            Row("Microphone switch", "Interruptor del micrófono", "", ""),
+            Row(
+                "The wheel changes the volume",
+                "La rueda cambia el volumen",
+                "Scroll the mouse wheel over the panel; over an app, its volume",
+                "Haz scroll con la rueda del ratón sobre el panel; encima de una aplicación, su volumen",
+            ),
+            When(no_panel_wheel, &Row("Step per notch", "Paso por muesca", "", "")),
+            Row("Volume mixer", "Mezclador de volumen", "", ""),
+            When(no_mixer, &Row("Click an app's icon to mute it", "Clic en el icono de una aplicación para silenciarla", "", "")),
+            When(no_mixer, &Row("Percentages", "Porcentajes", "", "")),
+            When(no_mixer, &Row("Apps shown", "Aplicaciones mostradas", "", "")),
+            When(no_mixer, &Row("Apps in view", "Aplicaciones a la vista", "", "")),
+            Row("Link to more volume settings", "Enlace a más opciones de configuración del volumen", "", ""),
+            Editor("network", 1, "Network · Panel", "Red · Panel"),
+            Row("Connection and signal", "Conexión y señal", "", ""),
+            Row("IPv4 address", "Dirección IPv4", "", ""),
+            Row("Speed", "Velocidad", "Download and upload, live while the panel is open", "Descarga y subida, en directo mientras el panel está abierto"),
+            Row("Wi-Fi on / off button", "Botón para activar o desactivar el Wi-Fi", "", ""),
+            Row("Wi-Fi networks button", "Botón de redes Wi-Fi", "", ""),
+            Row("Link to Network & Internet settings", "Enlace a la configuración de red e Internet", "", ""),
+            Editor("power", 1, "Battery · Panel", "Batería · Panel"),
+            Row("Charge and state", "Carga y estado", "", ""),
+            Row("Level bar", "Barra de nivel", "", ""),
+            Row("Time left / until full", "Tiempo restante / hasta cargar", "", ""),
+            Row("Power", "Potencia", "Watts it charges or draws at", "Los vatios a los que carga o consume"),
+            Row("Energy saver", "Ahorro de energía", "", ""),
+            Row("Time on", "Tiempo encendido", "Since Windows started", "Desde que arrancó Windows"),
+            Row("Power mode", "Modo de energía", "", ""),
+            Row("Programs using the most CPU", "Programas que más CPU usan", "", ""),
+            When(no_programs, &Row("Programs shown", "Programas mostrados", "", "")),
+            When(no_programs, &Row("Programs in view", "Programas a la vista", "", "")),
+            Row("Link to battery settings", "Enlace a la configuración de batería", "", ""),
+            Editor("bluetooth", 1, "Bluetooth · Panel", "Bluetooth · Panel"),
+            Row("State and switch", "Estado e interruptor", "", ""),
+            Row("Connected devices", "Dispositivos conectados", "", ""),
+            Row("Paired devices", "Dispositivos emparejados", "", ""),
+            When(no_devices, &Row("Battery of each device", "Batería de cada dispositivo", "", "")),
+            When(no_devices, &Row("Rows per column", "Filas por columna", "", "")),
+            Row("Link to Bluetooth & devices settings", "Enlace a la configuración de Bluetooth y dispositivos", "", ""),
+            Editor("keyboard", 1, "Keyboard layout · Panel", "Distribución del teclado · Panel"),
+            Row("Keyboard of each layout", "Teclado de cada distribución", "", ""),
+            Row("Link to more keyboard settings", "Enlace a más opciones de teclado", "", ""),
+            Editor("notifications", 0, "Notifications", "Notificaciones"),
+            Row("When it shows", "Cuándo aparece", "Only with Do not disturb", "Solo con No molestar"),
+            When(dnd_only, &Row("Number of notifications on the bell", "Número de notificaciones en la campana", "", "")),
+            Editor("mic", 0, "Microphone", "Micrófono"),
+            Row("When it shows", "Cuándo aparece", "Only while in use or muted", "Solo mientras se usa o está silenciado"),
+            Editor("awake", 0, "Keep awake", "No suspender el PC"),
+            When(awake_out, &Row("When it shows", "Cuándo aparece", "Only while it's on", "Solo mientras está activado")),
+            Row("Beside the icon", "Junto al icono", "Only while it's on for a while or until a time", "Solo mientras está activado por un tiempo o hasta una hora concreta"),
+            Editor("awake", 1, "Keep awake · Panel", "No suspender el PC · Panel"),
+            Row("State and switch", "Estado e interruptor", "", ""),
+            Row("Durations", "Duraciones", "30 min, 1 h, 2 h, 4 h or indefinitely", "30 min, 1 h, 2 h, 4 h o indefinidamente"),
+            Row("Until a time", "Hasta una hora", "", ""),
+            Row("Screen switch", "Interruptor de la pantalla", "", ""),
+            Row("Link to Power & battery settings", "Enlace a la configuración de energía y batería", "", ""),
         ],
     ),
     (
@@ -422,7 +522,7 @@ const INDEX: &[(&str, &[E])] = &[
                 "When something is turned on or off",
                 "Al activar o desactivar algo",
                 "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
-                "Wi-Fi, Bluetooth, No suspender, modo oscuro e iconos del escritorio, desde la barra o su menú",
+                "Wi-Fi, Bluetooth, No suspender el PC, modo oscuro e iconos del escritorio, desde la barra o su menú",
             ),
         ],
     ),
@@ -523,6 +623,8 @@ enum Land {
     Gallery(bool),
     /// A template (or their section): its section shown, its card lit.
     Theme(i32),
+    /// In tray icon `.0`'s editor, on tab `.1`: its own label, or what `Hidden` names.
+    Icon(&'static str, i32, Option<Hidden>),
 }
 
 /// A searchable thing, in the language shown.
@@ -556,10 +658,16 @@ fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
         }
         let Some((_, index)) = INDEX.iter().find(|(p, _)| p == id) else { continue };
         let (mut group, mut more) = (String::new(), String::new());
+        let mut editor: Option<(&'static str, i32)> = None;
         for e in index.iter() {
-            let (e, land) = match e {
-                When(hidden, e) => (*e, Land::When(*hidden)),
-                e => (e, Land::Own),
+            let (e, hidden) = match e {
+                When(hidden, e) => (*e, Some(*hidden)),
+                e => (e, None),
+            };
+            let land = match (editor, hidden) {
+                (Some((k, tab)), h) => Land::Icon(k, tab, h),
+                (None, Some(h)) => Land::When(h),
+                (None, None) => Land::Own,
             };
             let row = |label: String, hint: String, group: &str, more: &str, land: Land| Entry { page, label, hint, group: group.into(), more: more.into(), whole: false, land };
             match *e {
@@ -577,6 +685,11 @@ fn entries(pages: &[(String, String, String)], es: bool) -> Vec<Entry> {
                 Row(en, sp, hen, hsp) => out.push(row(t(en, sp), t(hen, hsp), &group, &more, land)),
                 Part(en, sp, hen, hsp) => out.push(row(t(en, sp), t(hen, hsp), &group, &more, Land::Group)),
                 Kind(en, sp, hen, hsp) => out.push(row(t(en, sp), t(hen, hsp), &group, &more, Land::Gallery(true))),
+                Editor(k, tab, en, sp) => {
+                    editor = Some((k, tab));
+                    group = t(en, sp);
+                    more.clear();
+                }
                 // Not nested.
                 When(..) => {}
             }
@@ -635,7 +748,7 @@ pub struct Finder {
 }
 
 impl Finder {
-    /// `go`: show a page (the sidebar's own way, so it unfolds its group).
+    /// `go`: show a page (the sidebar's own way).
     pub fn new(ui: &SettingsUi, go: impl Fn(i32) + 'static) -> Self {
         let es = Rc::new(std::cell::Cell::new(ui.global::<Kit>().get_es()));
         let f = Finder { ui: ui.as_weak(), query: Default::default(), hits: Default::default(), timer: Default::default(), es };
@@ -666,6 +779,17 @@ impl Finder {
                 Land::Theme(i) => {
                     ui.global::<Themes>().invoke_show(i + 1); // after the recommended ones
                     me.light(e.label, String::new());
+                }
+                Land::Icon(k, tab, hidden) => {
+                    let tray = ui.global::<Tray>();
+                    tray.invoke_open(k.into());
+                    tray.set_tab(tab);
+                    let to = match hidden.and_then(|h| h(&ui)) {
+                        None => e.label,
+                        Some((_, sp)) if me.es.get() => sp.to_string(),
+                        Some((en, _)) => crate::lang::en(en).to_string(),
+                    };
+                    me.light(to, String::new());
                 }
                 // The page shows its list (`go`): the gallery over it.
                 Land::Gallery(by) => {
@@ -768,6 +892,10 @@ mod tests {
         assert_eq!(labels("lumbak reiniciar"), ["Reiniciar lumbak"]);
         assert_eq!(labels("ACTUALIZACION"), ["Actualizaciones"]);
         assert!(labels("bandeja").contains(&"Bandeja".to_string()));
+        // The options in a tray icon's editor: the volume's wheel, on the icon and on its panel.
+        let wheel: Vec<_> = find(&all, &p, "rueda scroll").into_iter().filter(|e| e.label == "La rueda cambia el volumen").map(|e| e.land).collect();
+        assert!(matches!(wheel[..], [Land::Icon("volume", 0, None), Land::Icon("volume", 1, None)]));
+        assert_eq!(labels("rueda")[0], "La rueda cambia el volumen");
         assert!(labels("   ").is_empty() && labels("zzz").is_empty());
     }
 

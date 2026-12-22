@@ -19,11 +19,10 @@ import { MediaData, MediaViz } from "media.slint";
 import { AiData, AiRow, AiProv, AiLook } from "ai.slint";
 import { AgendaData } from "agenda.slint";
 import { ClipboardData } from "clipboard.slint";
-import { AwakeData } from "awake.slint";
 import { PrivacyData } from "privacy.slint";
 import { CommandData } from "command.slint";
 
-export { Kit, KitPop, Quick, QuickSheet, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData, ClipboardData, AwakeData, PrivacyData, CommandData }
+export { Kit, KitPop, Quick, QuickSheet, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData, ClipboardData, PrivacyData, CommandData }
 
 export component QuickUi inherits Window {
     background: transparent;
@@ -153,6 +152,8 @@ export component QuickUi inherits Window {
                         KitButton {
                             variant: KitVariant.ghost;
                             text: Kit.t("Open in Settings", "Abrir en Ajustes");
+                            // The one to give way (elided) if a language's three don't fit.
+                            min-width: 60px;
                             clicked => {
                                 Quick.more();
                             }

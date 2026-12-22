@@ -10,8 +10,9 @@
 //!
 //! Under the cards, an app with a media session (Spotify, a browser playing a video) gets its
 //! previous / play-pause / next buttons (`previewMedia`), and an app with sound its volume mixer row
-//! (`previewVolume`): the speaker mutes it, the slider and the wheel (anywhere on the popup) set
-//! it, and Space plays or pauses while the pointer is on it (keyhook.rs). Both are the app's, not a
+//! (`previewVolume`): the speaker mutes it, the slider and the wheel (anywhere on the popup, or on
+//! the app's icon while it's open) set it, and Space plays or pauses while the pointer
+//! is on the popup (keyhook.rs). Both are the app's, not a
 //! window's (Windows doesn't say which window plays). They're read on a worker thread (WinRT and
 //! COM block) when the pointer comes onto the tile, so they are usually known by the time the popup
 //! opens; the last reading of each app is kept, so the popup opens at its final size, and grows or
@@ -735,13 +736,24 @@ impl Preview {
                 }
             }
             // Anywhere on the popup, as on the media widget (settings `mediaWheel`).
-            Msg::Wheel(d, ..) if lumbak_core::settings::get().media_wheel => {
-                if let Some(v) = p.live.vol.as_ref().map(|v| v.1) {
-                    self.set_volume(v + d as f32 / 120.0 * WHEEL_STEP);
-                }
-            }
+            Msg::Wheel(d, ..) => _ = self.wheel(d),
             _ => {}
         }
+    }
+
+    /// The wheel turned by `d` over the popup, or over its app's icon: the app's volume. False: the
+    /// option is off, or its volume row doesn't show.
+    fn wheel(&mut self, d: i32) -> bool {
+        let Some(v) = self.pop.as_ref().and_then(|p| p.live.vol.as_ref()).map(|v| v.1).filter(|_| lumbak_core::settings::get().media_wheel) else { return false };
+        self.set_volume(v + d as f32 / 120.0 * WHEEL_STEP);
+        true
+    }
+
+    /// The wheel over app tile `i` of dock `d`, whose previews are open: as over them. False: they
+    /// aren't (or `wheel` has nothing to do), and the wheel is the bar's.
+    pub fn wheel_on_tile(&mut self, apps: &Apps, d: &Dock, i: usize, delta: i32) -> bool {
+        let on = apps.view(&d.mon.key).get(i).is_some_and(|t| self.pop.as_ref().is_some_and(|p| p.of.dock == d.hwnd() && p.of.app == t.app));
+        on && self.wheel(delta)
     }
 
     /// The apps changed (windows closed, retitled, opened): the open popup follows.

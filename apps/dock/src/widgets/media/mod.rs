@@ -11,7 +11,7 @@
 //! rate, and a short decay (own wakes) settles it to zero once paused. Nothing runs while idle.
 //!
 //! Lyrics (`hover.lyrics`, lyrics.rs): a button beside the transport swaps the waves for the song's
-//! lyrics, animated letter by letter as they're sung; asked from LRCLIB only while that view is on. The panel can also be
+//! lyrics, animated as they're sung; asked from LRCLIB only while that view is on. The panel can also be
 //! taken off the bar (`hover.detach`): the registry floats it (widgets/mod.rs `Float`), and while
 //! it floats it's open all the time (`floating`).
 //!
@@ -368,7 +368,7 @@ impl Widget for Media {
         }
         // The lyrics came, or the next line starts: the view scrolls to it.
         let shown = self.lyr_shown();
-        let (pos, playing, dur) = (if shown { self.pos() } else { None }, self.playing(), self.m.as_ref().and_then(|m| m.duration));
+        let (pos, playing, dur) = (if shown { self.lyr_pos() } else { None }, self.playing(), self.m.as_ref().and_then(|m| m.duration));
         changed |= self.lyr.get_mut().on_wake(pos, playing, dur) && shown;
         changed
     }
@@ -443,7 +443,7 @@ impl Widget for Media {
                 self.press(b);
             } else if let Some(t) = line {
                 self.lyr.get_mut().release();
-                self.seek(t);
+                self.seek((t - self.o.hover.lyrics_offset).max(0.0));
                 changed = true;
             } else if let Some(r) = self.pop_bar()
                 && x >= r.x
@@ -553,9 +553,14 @@ impl Media {
         self.o.hover.lyrics && self.lyr_on && self.m.is_some()
     }
 
+    /// The song's time as the lyrics count it: the user's own correction added (`lyricsOffset`).
+    fn lyr_pos(&self) -> Option<f64> {
+        self.pos().map(|p| p + self.o.hover.lyrics_offset)
+    }
+
     /// Ask for this song's lyrics while they're shown, and follow its lines; nothing otherwise.
     fn lyr_sync(&mut self) {
-        let (shown, pos, playing) = (self.lyr_shown(), self.pos(), self.playing());
+        let (shown, pos, playing) = (self.lyr_shown(), self.lyr_pos(), self.playing());
         let lyr = self.lyr.get_mut();
         match &self.m {
             Some(m) if shown => {
@@ -761,7 +766,7 @@ impl Media {
         self.at = Instant::now();
         control(MediaAction::Seek(to));
         self.dirty();
-        let (pos, playing) = (if self.lyr_shown() { self.pos() } else { None }, self.playing());
+        let (pos, playing) = (if self.lyr_shown() { self.lyr_pos() } else { None }, self.playing());
         self.lyr.get_mut().retime(pos, playing);
     }
 
@@ -1285,7 +1290,7 @@ impl Media {
         if let Some(area) = g.lyr {
             // After the sprites: its header, then its words (lyrics.rs `view`, media.slint LyrWord).
             let sty = lyrics::Style { fs: h.lyrics_size, glow: h.lyrics_glow, jump: h.lyrics_jump };
-            let lb = self.lyr.borrow_mut().view(area, sty, pos, m.playing, self.es, &mut n, &mut s);
+            let lb = self.lyr.borrow_mut().view(area, sty, pos + h.lyrics_offset, m.playing, self.es, &mut n, &mut s);
             n[37] = lb as f32;
         }
         let strs: Vec<&str> = s.iter().map(String::as_str).collect();

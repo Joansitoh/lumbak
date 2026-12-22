@@ -86,6 +86,8 @@ pub enum Switch {
     /// The microphones muted: every one in use (a call's), else the default one (its status
     /// icon's menu).
     Mic,
+    /// Windows' Do not disturb (the bell's menu).
+    Dnd,
 }
 
 /// Their states when the menu opens (None: unknown, the row is left out). Cheap reads.
@@ -195,7 +197,7 @@ impl Edit {
         matches!(self, Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..) | Edit::TakeOut(_) | Edit::PutBack(_))
     }
 
-    /// Whether this item reads as on (checked switch, picked choice, ticked style) in `s`.
+    /// Whether this item reads as on (checked switch, ticked option) in `s`.
     pub(super) fn on(&self, s: &Settings) -> bool {
         match self {
             Edit::Position(p) => s.position == *p,
@@ -254,13 +256,17 @@ impl Cmd {
             }
             // app.rs tells the tray, whose cup shows meanwhile.
             Cmd::Switch(Switch::Awake, on) => crate::awake::set(on),
+            // The bell follows it: no on-screen indicator.
+            Cmd::Switch(Switch::Dnd, on) => {
+                std::thread::spawn(move || lumbak_core::sources::notifications::set_dnd(on));
+            }
             // Windows' own: they block (a broadcast to every window, audio COM), so on a worker.
             Cmd::Switch(w, on) => {
                 let (t, v) = match w {
                     Switch::Dark => (Toggle::Dark, on),
                     Switch::Icons => (Toggle::Desktop, !on), // Desktop: hidden
                     Switch::Mic => (Toggle::Mic, on),
-                    Switch::Awake => return false, // the arm above
+                    Switch::Awake | Switch::Dnd => return false, // the arms above
                 };
                 // The on-screen indicator says it (the microphone's comes from `Event::Sound`).
                 let kind = match w {
@@ -291,8 +297,6 @@ impl Cmd {
 pub enum Item {
     Sep,
     Header { title: String, sub: String, img: Image, icon: &'static str, logo: bool },
-    /// A row of mutually exclusive options: (label, on, what picking it does).
-    Choices(Vec<(String, bool, Cmd)>),
     Row(Row),
 }
 
@@ -328,6 +332,12 @@ pub mod icon {
     pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
     pub const SETTINGS: &str = "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
     pub const SLIDERS: &str = "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12 M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M8 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
+    /// A brush: every row that opens lumbak's own options (Settings' Personalization).
+    pub const BRUSH: &str = "M20 4l-8.5 8.5M9.5 10.5l4 4M9.5 10.5c-2.4-.3-4.5 1.3-4.5 4c0 1.9-.6 3.4-2 4.5c3.9.6 9.2-.4 10.5-4.5";
+    pub const INFO: &str = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 11v5.5 M12 7.5h.01";
+    pub const STOP: &str = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M5.6 5.6l12.8 12.8";
+    /// The bar along a screen's edge: where on it something goes.
+    pub const BAR: &str = "M3.5 4.5h17v15h-17z M3.5 15h17 M7 17.25h4";
     pub const HELP: &str = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M9.6 9.6a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6 M12 17h.01";
     pub const PIN: &str = "M12 17v5M8 3h8l-1 6 3 4H6l3-4z";
     pub const UNPIN: &str = "M12 17v5M8 3h8l-1 6 3 4H6l3-4zM3 3l18 18";
@@ -348,6 +358,7 @@ pub mod icon {
     pub const PATH: &str = "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
     pub const APPS: &str = "M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z";
     pub const FOLDER: &str ="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z";
+    pub const FOLDER_ADD: &str = "M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z M12 11.5v5 M9.5 14h5";
     pub const RUN: &str = "M5 6l6 6-6 6M13 18h6";
     pub const MOON: &str = "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z";
     pub const DESKTOP: &str = "M3.5 4.5h17v11.5h-17z M9 20h6 M12 16v4 M7 8h2 M7 11h2 M11 8h2";
@@ -402,7 +413,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
     // ponytail: reads state.json per menu open (tiny); a caller-passed flag if it ever shows.
     m.push(start_pin_row(es, app, name));
     m.push(Item::Sep);
-    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::SLIDERS, Cmd::Settings("icons", Some(app.into()))));
+    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::BRUSH, Cmd::Settings("icons", Some(app.into()))));
     // Store apps have no exe key: use the first window's process.
     let target = if app.starts_with("shell:") {
         wins.first().and_then(|w| core::exe_path(windows::Win32::Foundation::HWND(w.0 as _)))
@@ -410,7 +421,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
         Some(app.to_string())
     };
     if let (true, Some(p)) = (s.menu_properties, target) {
-        m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
+        m.push(row(t("Properties", "Propiedades"), icon::INFO, Cmd::Properties(p)));
     }
     // Closing last, End task just above it, as on Windows' taskbar.
     if n > 0 {
@@ -419,7 +430,7 @@ pub fn app_items(es: bool, app: &str, name: &str, img: Image, pinned: bool, wins
             m.push(row(t("Minimize all", "Minimizar todas"), icon::MINIMIZE, Cmd::Minimize(all())));
         }
         if s.menu_end_task {
-            m.push(danger(t("End task", "Finalizar tarea"), icon::CLOSE, Cmd::EndTask(all())));
+            m.push(danger(t("End task", "Finalizar tarea"), icon::STOP, Cmd::EndTask(all())));
         }
         let label = if n > 1 { t("Close all windows", "Cerrar todas las ventanas") } else { t("Close window", "Cerrar ventana") };
         m.push(danger(label, icon::CLOSE, Cmd::Close(all())));
@@ -468,7 +479,7 @@ pub fn folder_items(es: bool, f: &cfg::Folder, name: &str, img: Image, open: boo
         cmd: None,
         ..entry(t("Look", "Aspecto"), icon::APPS, Cmd::Start)
     }));
-    m.push(row(t("Name and icon…", "Nombre e icono…"), icon::SLIDERS, Cmd::Settings("folders", Some(id()))));
+    m.push(row(t("Customize icon and name…", "Personalizar icono y nombre…"), icon::BRUSH, Cmd::Settings("folders", Some(id()))));
     m.push(Item::Sep);
     m.push(row(t("Ungroup", "Desagrupar"), icon::TRAY_OUT, Cmd::Folder(F::Ungroup(id()))));
     m.push(danger(t("Remove from the taskbar", "Quitar de la barra de tareas"), icon::UNPIN, Cmd::Folder(F::Remove(id()))));
@@ -488,7 +499,7 @@ pub fn folder_app_rows(es: bool, app: &str, in_folder: bool, folders: &[(String,
         sub.push(Item::Sep);
     }
     sub.push(row(t("New folder", "Nueva carpeta"), icon::PLUS, Cmd::Folder(F::AddTo(app.into(), None))));
-    vec![Item::Row(Row { sub, cmd: None, ..entry(t("Add to a folder", "Añadir a una carpeta"), icon::FOLDER, Cmd::Start) })]
+    vec![Item::Row(Row { sub, cmd: None, ..entry(t("Add to a folder", "Añadir a una carpeta"), icon::FOLDER_ADD, Cmd::Start) })]
 }
 
 /// "Resize ▸" for pinned tile `key` (Windows 8.1's Start screen): its four sizes, the current one
@@ -538,7 +549,7 @@ pub fn start_app_items(es: bool, key: &str, name: &str, img: Image, apps: &Apps)
     }
     m.push(taskbar_pin_row(es, apps.is_pinned(&dock_key), Cmd::PinApp(dock_key, name.into())));
     if let Some(p) = path.or_else(|| doc.then(|| key.to_string())) {
-        m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(p)));
+        m.push(row(t("Properties", "Propiedades"), icon::INFO, Cmd::Properties(p)));
     }
     // Not an app (the Recycle Bin, This PC, a document): nothing to uninstall.
     if !item.starts_with("::{") && !doc {
@@ -596,30 +607,30 @@ pub fn start_file_items(es: bool, path: &str, name: &str, img: Image, pins: Opti
     m.push(row(t("Copy", "Copiar"), icon::COPY, Cmd::Copy(path.into())));
     m.push(row(t("Copy as path", "Copiar como ruta de acceso"), icon::PATH, Cmd::CopyPath(path.into())));
     m.push(Item::Sep);
-    m.push(row(t("Properties", "Propiedades"), icon::SLIDERS, Cmd::Properties(path.into())));
+    m.push(row(t("Properties", "Propiedades"), icon::INFO, Cmd::Properties(path.into())));
     m
 }
 
-/// The menu of one of Explorer's tray icons, as Windows 11's (the URIs its own icons open), or of
-/// one of lumbak's status icons. `out`: the icon is taken out onto the bar (its card's menu).
-/// `mic_muted`: the microphone's icon reads muted (its first row unmutes, else mutes).
-pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item> {
+/// The menu of one of Explorer's tray icons, with Windows 11's rows (the URIs its own icons open),
+/// the most used first, or of one of lumbak's status icons; then lumbak's rows about the icon. `out`: the icon is taken out onto the bar (its card's menu).
+/// `on`: its state now (the microphone muted, keep awake or Do not disturb on), for the row that turns it.
+pub fn system_items(es: bool, s: System, out: bool, on: bool) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
     let mut m = match s {
         System::Volume => vec![
-            row(t("Troubleshoot sound problems", "Solucionar problemas de sonido"), icon::HELP, launch("ms-contact-support://windows-speaker-icon//?Product=Windows&SearchKey=Audio%20Issues")),
             row(t("Open volume mixer", "Abrir el mezclador de volumen"), icon::SLIDERS, launch("ms-settings:apps-volume")),
             row(t("Sound settings", "Configuración de sonido"), icon::SETTINGS, launch("ms-settings:sound")),
+            row(t("Troubleshoot sound problems", "Solucionar problemas de sonido"), icon::HELP, launch("ms-contact-support://windows-speaker-icon//?Product=Windows&SearchKey=Audio%20Issues")),
         ],
         System::Network => vec![
-            row(t("Diagnose network problems", "Diagnosticar problemas de red"), icon::HELP, launch("ms-contact-support://?ActivationType=NetworkDiagnostics&invoker=NetworkConnections")),
             row(t("Network and Internet settings", "Configuración de red e Internet"), icon::SETTINGS, launch("ms-settings:network")),
+            row(t("Diagnose network problems", "Diagnosticar problemas de red"), icon::HELP, launch("ms-contact-support://?ActivationType=NetworkDiagnostics&invoker=NetworkConnections")),
         ],
         System::Power => vec![row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep"))],
         // lumbak's status icons: what a click does, then where the thing lives in Windows.
         System::Mic => vec![
-            if mic_muted {
+            if on {
                 row(t("Unmute the microphone", "Activar el micrófono"), icon::MIC, Cmd::Switch(Switch::Mic, false))
             } else {
                 row(t("Mute the microphone", "Silenciar el micrófono"), icon::MIC, Cmd::Switch(Switch::Mic, true))
@@ -627,7 +638,7 @@ pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item
             row(t("Sound settings", "Configuración de sonido"), icon::SETTINGS, launch("ms-settings:sound")),
         ],
         System::Awake => vec![
-            row(t("Turn off Keep awake", "Desactivar No suspender"), icon::CUP, Cmd::Switch(Switch::Awake, false)),
+            switch(t("Keep awake", "No suspender el PC"), icon::CUP, on, Cmd::Switch(Switch::Awake, !on)),
             row(t("Power & battery settings", "Configuración de energía y batería"), icon::SETTINGS, launch("ms-settings:powersleep")),
         ],
         // Windows' own Bluetooth icon's first and last rows.
@@ -638,21 +649,25 @@ pub fn system_items(es: bool, s: System, out: bool, mic_muted: bool) -> Vec<Item
         System::Keyboard => vec![row(t("Language & region settings", "Configuración de idioma y región"), icon::SETTINGS, launch("ms-settings:regionlanguage"))],
         System::Notifications => vec![
             row(t("Open notification center", "Abrir el centro de notificaciones"), icon::OPEN, launch("ms-actioncenter:")),
+            switch(t("Do not disturb", "No molestar"), icon::MOON, on, Cmd::Switch(Switch::Dnd, !on)),
             row(t("Notification settings", "Configuración de notificaciones"), icon::SETTINGS, launch("ms-settings:notifications")),
         ],
     };
-    // lumbak's own: volume, network, battery, Bluetooth, the bell and the keyboard layout can leave
-    // the tray for a place of their own on the bar (arranged like a widget) and come back; then its
-    // options (Settings' Tray page opens its editor).
+    // lumbak's own: its options in Settings' Tray page (the icon's, and its panel's: the editor's
+    // two tabs); then all but the microphone can
+    // leave the tray for a place of their own on the bar (arranged like a widget) and come back.
     m.push(Item::Sep);
+    m.push(row(t("Customize icon…", "Personalizar icono…"), icon::BRUSH, Cmd::Settings("tray", Some(s.name().into()))));
+    if crate::widgets::has_panel(s.name()) {
+        m.push(row(t("Customize panel…", "Personalizar panel…"), icon::WINDOW, Cmd::Settings("tray", Some(format!("{}#panel", s.name())))));
+    }
     if cfg::kind_of(s.name()).is_some() {
         m.push(if out {
-            row(t("Put back in the tray", "Devolver a la bandeja"), icon::TRAY_IN, Cmd::Set(Edit::PutBack(s.name())))
+            row(t("Move to the tray", "Mover a la bandeja"), icon::TRAY_IN, Cmd::Set(Edit::PutBack(s.name())))
         } else {
-            row(t("Take out of the tray", "Sacar de la bandeja"), icon::TRAY_OUT, Cmd::Set(Edit::TakeOut(s.name())))
+            row(t("Move to the bar", "Mover a la barra"), icon::TRAY_OUT, Cmd::Set(Edit::TakeOut(s.name())))
         });
     }
-    m.push(row(t("Customize this icon…", "Personalizar este icono…"), icon::SLIDERS, Cmd::Settings("tray", Some(s.name().into()))));
     m
 }
 
@@ -705,8 +720,10 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     }
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
-    let mut m = vec![row(t("Open Start", "Abrir Inicio"), icon::WINDOWS, if s.start_menu != "windows" { Cmd::Classic } else { Cmd::Start })];
-    if s.start_menu != "windows" {
+    let own = s.start_menu != "windows";
+    // Windows' logo on Windows' own Start.
+    let mut m = vec![if own { row(t("Open Start", "Abrir Inicio"), icon::APPS, Cmd::Classic) } else { row(t("Open Start", "Abrir Inicio"), icon::WINDOWS, Cmd::Start) }];
+    if own {
         m.push(row(t("Open Windows Start", "Abrir Inicio de Windows"), icon::WINDOWS, Cmd::Start));
     }
     m.extend([
@@ -721,11 +738,12 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     if !(s.split_start && s.floating && !s.full_width) {
         m.push(switch(t("Separator after Start", "Separador tras Inicio"), "", s.start_separator, Cmd::Set(Edit::StartSeparator)));
     }
-    m.push(row(t("Customize this button…", "Personalizar este botón…"), icon::SLIDERS, Cmd::Settings("start", None)));
+    m.push(row(t("Customize Start…", "Personalizar Inicio…"), icon::BRUSH, Cmd::Settings("start", None)));
     m
 }
 
-/// The bar's own menu (its background). `q`: the states of its Windows / session switches.
+/// The bar's own menu (its background): what's on it, its look, Windows' switches, and last, as on
+/// Windows 11's taskbar, Task Manager and the settings. `q`: the states of its Windows / session switches.
 pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
     let t = tr(es);
     let look = || Cmd::Settings("look", None);
@@ -743,42 +761,52 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
     } else {
         (t("Arrange the bar", "Organizar la barra"), icon::GRIP)
     };
+    let positions = [
+        (Position::Bottom, t("Bottom", "Abajo")),
+        (Position::Top, t("Top", "Arriba")),
+        (Position::Left, t("Left", "Izquierda")),
+        (Position::Right, t("Right", "Derecha")),
+    ];
     // The four shapes of Settings' Bar page.
     let shapes = [(true, false, false, t("Centered", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
     let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
-        row(t("lumbak settings…", "Ajustes de lumbak…"), icon::SETTINGS, dock()),
-        row(t("Widgets…", "Widgets…"), icon::WIDGETS, Cmd::Settings("widgets", None)),
         row(arrange, grip, Cmd::Arrange),
+        row(t("Add or remove widgets…", "Añadir o quitar widgets…"), icon::WIDGETS, Cmd::Settings("widgets", None)),
         Item::Sep,
-        Item::Choices(vec![
-            (t("Bottom", "Abajo").into(), s.position == Position::Bottom, Cmd::Set(Edit::Position(Position::Bottom))),
-            (t("Top", "Arriba").into(), s.position == Position::Top, Cmd::Set(Edit::Position(Position::Top))),
-            (t("Left", "Izquierda").into(), s.position == Position::Left, Cmd::Set(Edit::Position(Position::Left))),
-            (t("Right", "Derecha").into(), s.position == Position::Right, Cmd::Set(Edit::Position(Position::Right))),
-        ]),
+        Item::Row(Row {
+            sub: positions.iter().map(|&(p, name)| row(name, if s.position == p { icon::CHECK } else { "" }, Cmd::Set(Edit::Position(p)))).collect(),
+            cmd: None,
+            ..entry(t("Bar position", "Posición de la barra"), icon::BAR, dock())
+        }),
         Item::Row(Row {
             sub: styles.iter().map(|&(k, name)| row(name, if s.style == k { icon::CHECK } else { "" }, Cmd::Set(Edit::Style(k)))).collect(),
             cmd: None,
-            ..entry(t("Style", "Estilo"), icon::PALETTE, look())
+            ..entry(t("Bar style", "Estilo de la barra"), icon::PALETTE, look())
         }),
         Item::Row(Row {
             sub: shapes.iter().map(|&(f, fw, sp, name)| row(name, if Edit::Shape(f, fw, sp).on(s) { icon::CHECK } else { "" }, Cmd::Set(Edit::Shape(f, fw, sp)))).collect(),
             cmd: None,
-            ..entry(t("Shape", "Forma"), icon::WIDTH, dock())
+            ..entry(t("Bar shape", "Forma de la barra"), icon::WIDTH, dock())
         }),
-        switch(t("Magnification", "Efecto lupa"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
+        switch(t("Enlarge icons on hover", "Agrandar iconos al pasar el ratón"), icon::MAGNIFY, s.magnify, Cmd::Set(Edit::Magnify)),
         Item::Sep,
     ];
     // Windows' and the session's own switches (`Cmd::Switch`, not settings); one it can't read is left out.
     let switches = [
-        (q.dark, t("Dark mode", "Modo oscuro"), icon::MOON, Switch::Dark),
+        (q.dark, t("Windows dark mode", "Modo oscuro de Windows"), icon::MOON, Switch::Dark),
         (q.icons, t("Show desktop icons", "Mostrar iconos del escritorio"), icon::DESKTOP, Switch::Icons),
-        (Some(q.awake), t("Keep awake", "No suspender"), icon::CUP, Switch::Awake),
+        (Some(q.awake), t("Keep awake", "No suspender el PC"), icon::CUP, Switch::Awake),
     ];
     m.extend(switches.into_iter().filter_map(|(on, label, ic, w)| on.map(|on| switch(label, ic, on, Cmd::Switch(w, !on)))));
-    m.extend([Item::Sep, danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit)]);
+    m.extend([
+        Item::Sep,
+        row(t("Task Manager", "Administrador de tareas"), icon::GAUGE, Cmd::Launch("taskmgr.exe".into())),
+        row(t("lumbak settings", "Ajustes de lumbak"), icon::SETTINGS, dock()),
+        Item::Sep,
+        danger(t("Quit lumbak", "Salir de lumbak"), icon::POWER, Cmd::Quit),
+    ]);
     m
 }
 
@@ -795,27 +823,32 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     let edit = || Cmd::Settings("widgets", Some(w.id.clone()));
     let card = card_of(w);
     let at = card.iter().position(|x| x.id == w.id).unwrap_or(0);
+    // Settings' names for them (ui/quick/sheet.slint).
     let places = [
-        (Place::BeforeStart, "← Start", "← Inicio"),
-        (Place::Dock, "Apps →", "Apps →"),
-        (Place::Bubble, "Bubble", "Burbuja"),
-        (Place::Tray, "Tray", "Bandeja"),
+        (Place::BeforeStart, t("Before Start", "Antes de Inicio")),
+        (Place::Dock, t("After the apps", "Después de las apps")),
+        (Place::Bubble, t("In a bubble", "En una burbuja")),
+        (Place::Tray, t("In the tray", "En la bandeja")),
     ];
     let mut m = vec![
         Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_type(&w.kind).map_or("", |d| d.icon), logo: false },
         Item::Sep,
-        row(t("Configure widget…", "Configurar widget…"), icon::SLIDERS, Cmd::Quick(w.id.clone())),
-        Item::Choices(places.iter().map(|&(p, en, sp)| ((if es { sp } else { crate::lang::en(en) }).into(), w.place == p, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect()),
+        row(t("Customize widget…", "Personalizar widget…"), icon::BRUSH, Cmd::Quick(w.id.clone())),
+        Item::Row(Row {
+            sub: places.iter().map(|&(p, name)| row(name, if w.place == p { icon::CHECK } else { "" }, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect(),
+            cmd: None,
+            ..entry(t("Placement", "Ubicación"), icon::BAR, edit())
+        }),
         Item::Sep,
     ];
     if card.len() > 1 {
         if at > 0 {
-            m.push(row(t("Move left in the group", "Mover a la izquierda"), "M20 12H4m7-7-7 7 7 7", Cmd::Set(Edit::Move(w.id.clone(), false))));
+            m.push(row(t("Move left in the group", "Mover a la izquierda en el grupo"), "M20 12H4m7-7-7 7 7 7", Cmd::Set(Edit::Move(w.id.clone(), false))));
         }
         if at + 1 < card.len() {
-            m.push(row(t("Move right in the group", "Mover a la derecha"), "M4 12h16m-7-7 7 7-7 7", Cmd::Set(Edit::Move(w.id.clone(), true))));
+            m.push(row(t("Move right in the group", "Mover a la derecha en el grupo"), "M4 12h16m-7-7 7 7-7 7", Cmd::Set(Edit::Move(w.id.clone(), true))));
         }
-        m.push(row(t("Take out of the group", "Sacar del grupo"), icon::UNPIN, Cmd::Set(Edit::Leave(w.id.clone()))));
+        m.push(row(t("Take out of the group", "Sacar del grupo"), icon::TRAY_OUT, Cmd::Set(Edit::Leave(w.id.clone()))));
     }
     // Every other group (or lone widget) this one could join.
     let mut targets: Vec<(String, &WidgetInstance)> = Vec::new();
@@ -848,11 +881,7 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
     if !matches!(m.last(), Some(Item::Sep)) {
         m.push(Item::Sep);
     }
-    m.extend([
-        row(t("Add widget…", "Añadir widget…"), icon::PLUS, Cmd::Settings("widgets", None)),
-        Item::Sep,
-        danger(t("Remove widget", "Quitar widget"), icon::TRASH, Cmd::Set(Edit::Remove(w.id.clone()))),
-    ]);
+    m.push(danger(t("Remove widget", "Quitar widget"), icon::TRASH, Cmd::Set(Edit::Remove(w.id.clone()))));
     m
 }
 
@@ -865,7 +894,6 @@ mod tests {
             .map(|i| match i {
                 Item::Sep => "-",
                 Item::Header { title, .. } => title,
-                Item::Choices(_) => "(choices)",
                 Item::Row(r) => &r.label,
             })
             .collect()
@@ -883,6 +911,26 @@ mod tests {
         );
         let m = start_file_items(false, r"C:\x\notes.txt", "notes.txt", Image::default(), None);
         assert!(labels(&m).contains(&"Open with…") && !labels(&m).contains(&"Run as administrator"));
+    }
+
+    #[test]
+    fn tray_icon_menus() {
+        let m = system_items(true, System::Volume, false, false);
+        assert_eq!(labels(&m), ["Abrir el mezclador de volumen", "Configuración de sonido", "Solucionar problemas de sonido", "-", "Personalizar icono…", "Personalizar panel…", "Mover a la barra"]);
+        assert!(matches!(&m[5], Item::Row(r) if r.cmd == Some(Cmd::Settings("tray", Some("volume#panel".into())))));
+        // Out on the bar: back. The bell has no panel; the microphone's icon stays in the tray.
+        let l = system_items(true, System::Notifications, true, false);
+        assert!(labels(&l).contains(&"Mover a la bandeja") && !labels(&l).contains(&"Personalizar panel…"));
+        assert_eq!(labels(&system_items(true, System::Mic, false, false)).last(), Some(&"Personalizar icono…"));
+        // Windows' Do not disturb, as it is: a switch that keeps the menu up.
+        let l = system_items(true, System::Notifications, false, true);
+        assert!(l.iter().any(|i| matches!(i, Item::Row(r) if r.label == "No molestar" && r.check == Some(true) && r.cmd == Some(Cmd::Switch(Switch::Dnd, false)))));
+        // An icon says one thing: no two rows of a menu share one.
+        for s in [System::Volume, System::Network, System::Power, System::Bluetooth, System::Notifications, System::Mic, System::Awake, System::Keyboard] {
+            let m = system_items(false, s, false, false);
+            let icons: Vec<&str> = m.iter().filter_map(|i| if let Item::Row(r) = i { Some(r.icon) } else { None }).collect();
+            assert_eq!(icons.iter().collect::<std::collections::HashSet<_>>().len(), icons.len(), "{:?}", labels(&m));
+        }
     }
 
     #[test]

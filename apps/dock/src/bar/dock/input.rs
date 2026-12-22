@@ -143,6 +143,17 @@ impl Dock {
         Action::Tray(TrayIn { what, x: lx - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
     }
 
+    /// The app tile (Start is not one) under window px (x, y), for the wheel (app.rs): not on the
+    /// tray row or a widget card, nor while the bar is being arranged.
+    pub fn app_at(&self, x: i32, y: i32) -> Option<usize> {
+        let k = self.mon.scale;
+        let (x, y) = if self.vert { (y as f32 / k, x as f32 / k) } else { (x as f32 / k, y as f32 / k) };
+        if self.arr.is_some() || self.off_bar(x, y) || self.widget_at(x, y).is_some() || self.tray_hit(x, y) {
+            return None;
+        }
+        self.tile_at(x)?.checked_sub(1)
+    }
+
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
     pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
         // Arranging the bar: the pointer only arranges (arrange.rs).

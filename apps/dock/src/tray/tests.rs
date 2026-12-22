@@ -49,6 +49,8 @@ fn mic_tips() {
     assert_eq!(mic_tip(false, &call, true), "Contoso Meet está usando el micrófono · clic para silenciarlo");
     assert_eq!(mic_tip(true, &call, false), "Microphone muted (Contoso Meet) · click to unmute");
     assert_eq!(mic_tip(true, &[], true), "Micrófono silenciado · clic para activarlo");
+    // Shown always: nobody uses it.
+    assert_eq!(mic_tip(false, &[], true), "Micrófono activado · clic para silenciarlo");
 }
 
 #[test]

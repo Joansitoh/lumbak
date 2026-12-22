@@ -113,13 +113,14 @@ pub(super) struct Hover {
     pub(super) backdrop_op: f32,
     pub(super) viz_place: HPlace,
     pub(super) viz: Viz,
-    /// The lyrics button (media/lyrics.rs), the view's height and letter size in px, the letters'
-    /// glow 0..1 and jump in px.
+    /// The lyrics button (media/lyrics.rs), the view's height and letter size in px, the words'
+    /// glow 0..1 and hop in px, and how much sooner (s) the lyrics run than the song.
     pub(super) lyrics: bool,
     pub(super) lyrics_h: f32,
     pub(super) lyrics_size: f32,
     pub(super) lyrics_glow: f32,
     pub(super) lyrics_jump: f32,
+    pub(super) lyrics_offset: f64,
     /// The button that takes the panel off the bar to float on the desktop.
     pub(super) detach: bool,
 }
@@ -241,6 +242,7 @@ pub(super) fn parse(opts: &Value) -> Opts {
         lyrics_size: hz.num("lyricsSize"),
         lyrics_glow: hz.num("lyricsGlow") / 100.0,
         lyrics_jump: hz.num("lyricsJump"),
+        lyrics_offset: hz.num("lyricsOffset") as f64,
         detach: hz.flag("detach"),
     };
     Opts {

@@ -3,7 +3,7 @@
 //! gallery and a type's detail, adding one (its options.json's defaults), removing one (with
 //! Undo), and a widget's editor: the bar's quick editor's own [`Session`] on these settings
 //! ([`Kept`]), so both edit a widget the same way. A tray icon taken out onto the bar opens the
-//! Tray page's editor. The dock's "Configure widget…" for a type without pages of its own, and
+//! Tray page's editor. The dock's "Customize widget…" for a type without pages of its own, and
 //! `--settings widgets <id>`, open on the widget ([`WidgetsPage::focus`]).
 //!
 //! Everything shown follows the store (`Cfg.rev`): the bar's menu, another page or a template
@@ -47,7 +47,7 @@ struct Gal {
 }
 
 /// The gallery's order.
-const GALLERY: [Gal; 13] = [
+const GALLERY: [Gal; 12] = [
     Gal { kind: "ai", cat: "ai" },
     Gal { kind: "clock", cat: "time" },
     Gal { kind: "media", cat: "media" },
@@ -57,7 +57,6 @@ const GALLERY: [Gal; 13] = [
     Gal { kind: "agenda", cat: "time" },
     Gal { kind: "peripherals", cat: "system" },
     Gal { kind: "desktop", cat: "system" },
-    Gal { kind: "awake", cat: "system" },
     Gal { kind: "privacy", cat: "system" },
     Gal { kind: "clipboard", cat: "tools" },
     Gal { kind: "command", cat: "tools" },
@@ -664,7 +663,7 @@ impl WidgetsPage {
         WidgetsPage(p)
     }
 
-    /// "page\titem" for this page (`--settings widgets <id>`, "Configure widget…" of a type
+    /// "page\titem" for this page (`--settings widgets <id>`, "Customize widget…" of a type
     /// without pages of its own): widget `id`'s editor.
     pub fn focus(&self, id: &str) {
         self.0.open(id);
@@ -1175,7 +1174,7 @@ mod tests {
         let s = Settings { widgets: vec![w("c", "clock", Place::Bubble, None), w("c2", "clock", Place::Tray, None)], ..Default::default() };
         let (cats, sections, show) = gallery(&s, 0, "", true);
         let chips: Vec<(String, i32)> = cats.iter().map(|c| (c.id.to_string(), c.n)).collect();
-        assert_eq!(chips, [("all".into(), 13), ("time".into(), 3), ("media".into(), 1), ("system".into(), 6), ("ai".into(), 1), ("tools".into(), 2), ("unused".into(), 12)]);
+        assert_eq!(chips, [("all".into(), 12), ("time".into(), 3), ("media".into(), 1), ("system".into(), 5), ("ai".into(), 1), ("tools".into(), 2), ("unused".into(), 11)]);
         let titles: Vec<String> = sections.iter().map(|s| s.title.to_string()).collect();
         assert_eq!(titles, ["Fecha y tiempo", "Multimedia", "Sistema", "IA", "Herramientas"]);
         assert!(!show);
@@ -1187,7 +1186,7 @@ mod tests {
         assert!(!card(&s, &GALLERY[8], true).pops);
         // Not added: one grid naming the category.
         let (_, sections, show) = gallery(&s, 6, "", true);
-        assert_eq!((sections.len(), sections[0].types.row_count(), show), (1, 12, true));
+        assert_eq!((sections.len(), sections[0].types.row_count(), show), (1, 11, true));
         // A search, by name, line or category.
         let (_, sections, _) = gallery(&s, 0, "multimedia", true);
         assert_eq!(sections[0].types.iter().map(|t| t.kind.to_string()).collect::<Vec<_>>(), ["media"]);

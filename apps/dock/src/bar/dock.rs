@@ -15,6 +15,7 @@ use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
 use crate::ui::{Bubble, Cap, DockUi, Tile, WPos};
 use crate::widgets::{Anchor, WIn, WLay};
+use lumbak_core::presets;
 use lumbak_core::settings::{Glass, Place, Position, Settings};
 use lumbak_core::shell::{apps, taskbar};
 use slint::{Color, ComponentHandle, Model, VecModel};
@@ -296,6 +297,9 @@ pub struct Dock {
     /// split off or merge back.
     target: Vec<Placed>,
     slide: Option<Slide>,
+    /// Until then the bubbles go straight to their places: another edge, or one bar turned into
+    /// bubbles or back, has nothing to glide from (the cards crossed over each other).
+    snap_until: Option<Instant>,
     /// Index of the main bubble in `placed`, and how far it may grow left / right before it
     /// pushes its neighbours (the free gap to them, or to 4 px from the window edge).
     main: usize,
@@ -450,6 +454,7 @@ impl Dock {
             placed: Vec::new(),
             target: Vec::new(),
             slide: None,
+            snap_until: None,
             main: 0,
             room: (0.0, 0.0),
             push: (0.0, 0.0),
@@ -522,6 +527,7 @@ impl Dock {
         let k = self.mon.scale;
         let r = self.mon.rect;
         self.icon = s.icon_size;
+        let was = (self.pos, self.shape == Shape::Full);
         // Windows 7 buttons (`indicator` "button"): 1.5 times the bar's height wide (60 in its
         // 40 px bar), side by side; lumbak's tiles: the icon + 10 px, 12 px inside the bar.
         // Windows 10's (`indicator` "line"): 1.2 times (48 in its 40 px bar), a flat button with a line under it.
@@ -565,6 +571,9 @@ impl Dock {
         // Start, tray and widget cards all merged in (`relayout`).
         let bubbles = s.floating && !s.full_width;
         self.shape = if !bubbles { Shape::Full } else if s.spread { Shape::Spread } else { Shape::Pill };
+        if was != (self.pos, self.shape == Shape::Full) {
+            self.snap_until = Some(Instant::now() + SLIDE); // the widgets' new widths come just after
+        }
         self.left = !bubbles && s.align == "left";
         self.main_at = main_side(&s.align);
         self.saved_order = s.bubble_order.clone();
@@ -619,7 +628,9 @@ impl Dock {
             self.ui.set_strip_y(self.strip.0);
             self.ui.set_strip_h(th);
             let want = (self.mon.rect, self.pos, (th * k).round() as i32);
-            if self.reserved != Some(want) {
+            // A template held on the bar leaves the strip as it is: moving it resizes every
+            // maximized window and wakes Windows' taskbar, and then again on letting go.
+            if self.reserved != Some(want) && (self.reserved.is_none() || !presets::peeking()) {
                 taskbar::reserve(self.hwnd(), want.0, want.1, want.2);
                 self.reserved = Some(want);
             }
@@ -890,7 +901,7 @@ impl Dock {
         // A newly visible widget has no previous position. Also avoid matching a card by its
         // numeric slot after an insertion or removal assigned that slot to a different card.
         let reassigned = self.cards.iter().zip(&cards).any(|(old, new)| old != new.0);
-        let snap_widgets = self.placed.is_empty() || widget_appeared(&wl, &self.wbox) || reassigned;
+        let snap_widgets = self.placed.is_empty() || widget_appeared(&wl, &self.wbox) || reassigned || self.snap_until.is_some_and(|t| Instant::now() < t);
         self.ui.set_snap_widgets(snap_widgets);
         if snap_widgets {
             self.slide = None;

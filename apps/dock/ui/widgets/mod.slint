@@ -14,7 +14,7 @@ import { BatteryPop } from "battery.slint";
 import { NetworkPop } from "network.slint";
 import { BluetoothPop } from "bluetooth.slint";
 import { NotificationsPop } from "notifications.slint";
-// Windows' tray icons (sound, network, battery, bluetooth, notifications, keyboard: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
+// Windows' tray icons (sound, network, battery, bluetooth, notifications, keyboard, awake: widgets/mod.rs `HOSTED`) on the bar are the icon as the tray draws it.
 import { SysIconView } from "sysicon.slint";
 import { PeripheralsView, PeripheralsPop } from "peripherals.slint";
 import { KeyboardPop } from "keyboard.slint";
@@ -22,7 +22,7 @@ import { KeyboardPop } from "keyboard.slint";
 import { StackView } from "stack.slint";
 import { DesktopView, DesktopPop } from "desktop.slint";
 import { ClipboardView, ClipboardPop } from "clipboard.slint";
-import { AwakeView, AwakePop } from "awake.slint";
+import { AwakePop } from "awake.slint";
 import { PrivacyView, PrivacyPop } from "privacy.slint";
 import { CommandView, CommandPop } from "command.slint";
 // new-widget: imports end
@@ -53,7 +53,7 @@ export component WidgetView inherits Rectangle {
     if d.kind == "keyboard": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "desktop": DesktopView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "clipboard": ClipboardView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
-    if d.kind == "awake": AwakeView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
+    if d.kind == "awake": SysIconView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "privacy": PrivacyView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     if d.kind == "command": CommandView { width: root.width; height: root.height; d: root.d; fg: root.fg; accent: root.accent; icon: root.icon; top: root.top; hot: root.hot; button: root.button; }
     // new-widget: views end

@@ -67,6 +67,7 @@
       "lyricsSize": { "type": "number", "default": 16, "min": 12, "max": 24, "int": true, "step": 1, "unit": "px" },
       "lyricsGlow": { "type": "number", "default": 30, "min": 0, "max": 100, "int": true, "step": 5, "unit": "%" },
       "lyricsJump": { "type": "number", "default": 2, "min": 0, "max": 6, "step": 0.5, "unit": "px" },
+      "lyricsOffset": { "type": "number", "default": 0, "min": -3, "max": 3, "step": 0.1, "unit": "s" },
       "detach": { "type": "bool", "default": true },
       "viz": {
         "type": "object",

@@ -6,7 +6,7 @@
 // Apply use the one picked. Rust: settings_app/themes.rs.
 //
 // Each card's picture is the bar's preview (DockPreview, at half size) of the settings it gives.
-import { Kit, KitFind, KitGroup, KitRow, KitCards, KitNote, KitNoteAt, KitButton, KitVariant, KitFocus, KitPop, KitPopKind } from "../kit/kit.slint";
+import { Kit, KitFind, KitGroup, KitRow, KitCards, KitIn, KitNote, KitNoteAt, KitButton, KitVariant, KitFocus, KitPop, KitPopKind } from "../kit/kit.slint";
 import { DockPreview, PreviewLook } from "preview.slint";
 
 // A template's card: what it is, its colours and what its picture shows, from the settings it
@@ -415,7 +415,8 @@ export component ThemesToast inherits Rectangle {
         self.k = 1;
     }
     animate k { duration: Kit.ms(200ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
-    width: row.preferred-width;
+    // As wide as it asks; the window caps it, and then the words give way.
+    preferred-width: row.preferred-width;
     height: 44px;
     Rectangle {
         y: (1 - root.k) * 16px;
@@ -438,6 +439,7 @@ export component ThemesToast inherits Rectangle {
                 text: Themes.applied;
                 font-size: Kit.body;
                 color: Kit.text;
+                overflow: elide;
             }
             KitButton {
                 text: Kit.t("Undo", "Deshacer");
@@ -460,6 +462,8 @@ export component ThemesToast inherits Rectangle {
 export component ThemesPage inherits VerticalLayout {
     // No lead (the welcome, whose heading says it), and the undo in a row of its own.
     in property <bool> bare;
+    // Which way the section picked lies (-1 left, 1 right): its cards come from there. 0: none was.
+    property <int> dir;
     spacing: 14px;
     init => {
         Themes.shown();
@@ -486,12 +490,32 @@ export component ThemesPage inherits VerticalLayout {
             n: Themes.chip-counts[i];
             on: i == Themes.section;
             clicked => {
+                root.dir = i < Themes.section ? -1 : 1;
                 Themes.show(i);
             }
         }
     }
     KitGroup {
-        Section { }
+        // A section's cards ease in where the last one's were, and the box grows or shrinks to them
+        // (only then: opening the page or resizing the window, it's as tall as they are at once).
+        Rectangle {
+            property <length> tall: cards.preferred-height;
+            animate tall { duration: Kit.ms(root.dir != 0 ? 240ms : 0ms); easing: cubic-bezier(0.33, 1, 0.68, 1); }
+            height: self.tall;
+            clip: true;
+            changed width => {
+                root.dir = 0;
+            }
+            cards := VerticalLayout {
+                y: 0;
+                height: self.preferred-height;
+                // A list of one, new with each section: what's in it is made again, and so comes in.
+                for s in [Themes.section]: KitIn {
+                    from-x: root.dir * 24px;
+                    Section { }
+                }
+            }
+        }
         if root.bare && Themes.applied != "": KitRow {
             label: Themes.applied;
             KitButton {

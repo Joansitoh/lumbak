@@ -3,8 +3,11 @@
 use super::{Navigation, preview, themes};
 use crate::platform;
 use crate::popups::quick::kit;
-use crate::ui::{Cfg, KitSheets, Search, SettingsUi, Themes};
-use lumbak_core::settings::Settings;
+use crate::ui::{Cfg, Kit, KitSheets, Search, SettingsUi, Themes, Welcome, WidgetsOpts};
+use i_slint_core::item_tree::ItemRc;
+use i_slint_core::items::{ComplexText, Flickable, Orientation, SimpleText, TextHorizontalAlignment, TextOverflow, TextWrap};
+use i_slint_core::window::WindowInner;
+use lumbak_core::settings::{self, Place, Settings, WidgetInstance};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, Model, PhysicalSize};
@@ -64,9 +67,67 @@ impl Page {
 
     /// Where the focused element starts, from the window's left.
     fn focus_x(&self) -> f32 {
-        let inner = i_slint_core::window::WindowInner::from_pub(self.win.window());
+        let inner = WindowInner::from_pub(self.win.window());
         let item = inner.focus_item.borrow().upgrade();
         item.map_or(-1.0, |i| i.map_to_window(i.geometry().origin).x)
+    }
+
+    /// The texts on screen that run past what shows them (their box's clip, or the window), left
+    /// or right. One that ends in "…" on purpose, or wraps, only counts if its box runs past.
+    fn cut(&self) -> Vec<String> {
+        // Its entrance and the `changed` handlers it sets off.
+        self.draw();
+        self.draw();
+        let mut out = Vec::new();
+        let root = ItemRc::new_root(WindowInner::from_pub(self.win.window()).component());
+        self.walk(&root, (0.0, self.w as f32), &mut out);
+        out
+    }
+
+    fn walk(&self, item: &ItemRc, clip: (f32, f32), out: &mut Vec<String>) {
+        let g = item.geometry();
+        let x = item.map_to_window(g.origin).x;
+        let mut inside = clip;
+        if item.borrow().as_ref().clips_children() {
+            inside = (clip.0.max(x), clip.1.min(x + g.size.width));
+            // Nothing of it shows (hidden, folded).
+            if inside.1 <= inside.0 || g.size.height <= 0.0 {
+                return;
+            }
+            // What scrolls sideways is meant to run past.
+            if item.downcast::<Flickable>().is_some_and(|f| f.as_pin_ref().content_width().get() > g.size.width + 1.0) {
+                inside = (f32::MIN, f32::MAX);
+            }
+        }
+        // Text, its size and alignment, and whether it gives way (elides or wraps).
+        let text = if let Some(t) = item.downcast::<SimpleText>() {
+            let t = t.as_pin_ref();
+            Some((t.text(), t.font_size().get(), t.horizontal_alignment(), false))
+        } else if let Some(t) = item.downcast::<ComplexText>() {
+            let t = t.as_pin_ref();
+            Some((t.text(), t.font_size().get(), t.horizontal_alignment(), t.wrap() != TextWrap::NoWrap || t.overflow() == TextOverflow::Elide))
+        } else {
+            None
+        };
+        // Under 9 px: the words in the little bars drawn as previews, cut like the bar itself.
+        if let Some((text, _, align, gives)) = text.filter(|t| !t.0.is_empty() && !(0.1..9.0).contains(&t.1)) {
+            let window = WindowInner::from_pub(self.win.window()).window_adapter();
+            let wants = item.borrow().as_ref().layout_info(Orientation::Horizontal, -1.0, &window, item).preferred;
+            let w = if gives { wants.min(g.size.width) } else { wants };
+            let at = x + match align {
+                TextHorizontalAlignment::Center => (g.size.width - w) / 2.0,
+                TextHorizontalAlignment::Right | TextHorizontalAlignment::End => g.size.width - w,
+                _ => 0.0,
+            };
+            if at < clip.0 - 1.0 || at + w > clip.1 + 1.0 {
+                out.push(format!("\"{text}\" at {at:.0}..{:.0}, seen {:.0}..{:.0}", at + w, clip.0, clip.1));
+            }
+        }
+        let mut child = item.first_child();
+        while let Some(c) = child {
+            self.walk(&c, inside, out);
+            child = c.next_sibling();
+        }
     }
 }
 
@@ -127,6 +188,87 @@ fn templates_fill_when_settings_opens_on_them() {
     let _themes = themes::ThemesPage::new(&p.ui, &store, &preview);
     p.draw();
     assert!(p.ui.global::<Themes>().get_cards().row_count() > 0);
+}
+
+/// No text or button runs off an edge, in any language, at the narrowest window and at the one it
+/// opens with: every page, widget (its sheet and its editor) and step of the welcome.
+/// By itself (`cargo test -p lumbak-dock nothing_is_cut -- --ignored`): the language is the
+/// process's, and the tests beside it would read it.
+#[test]
+#[ignore = "switches the process's language: run by itself"]
+fn nothing_is_cut() {
+    settings::set_dir(std::env::temp_dir().join("lumbak-test-cut"));
+    let mut cut = Vec::new();
+    for lang in ["es", "en", "de", "fr", "it", "pt", "nl", "pl", "tr", "ru", "uk", "ja", "zh", "ko"] {
+        // A thread each: Slint's platform is set once per thread.
+        for t in [640, 1040].map(|w| std::thread::spawn(move || cut_in(lang, w))) {
+            cut.extend(t.join().unwrap());
+        }
+    }
+    assert!(cut.is_empty(), "{} cut:\n{}", cut.len(), cut.join("\n"));
+}
+
+fn cut_in(lang: &str, w: u32) -> Vec<String> {
+    let widgets = settings::WIDGET_TYPES.iter().map(|k| WidgetInstance { id: format!("{k}-1"), kind: k.to_string(), place: Place::Bubble, group: None, opts: themes::defaults(k) });
+    let s = Settings { lang: lang.into(), widgets: widgets.collect(), ..settings::parse(None) };
+    let p = Page::new(&s, w, 760);
+    p.ui.global::<Kit>().set_still(true);
+    let store = super::cfg::Store::new(&p.ui, &s);
+    let nav = Navigation::new(&p.ui);
+    let preview = preview::Previewer::new(&p.ui, &store);
+    let _general = super::general::GeneralPage::new(&p.ui, &store);
+    let _setups = super::backup::BackupGroup::new(&p.ui, &store, &preview);
+    let _notify = super::notify::NotifyPage::new(&p.ui, &store);
+    let _tray = super::tray::TrayPage::new(&p.ui, &store);
+    let _start = super::start::StartPage::new(&p.ui, &store);
+    let _dock = super::dock::DockPage::new(&p.ui, &store);
+    let catalog = super::catalog::Catalog::new();
+    let _icons = super::icons::IconsPage::new(&p.ui, &store, &catalog);
+    let _folders = super::folders::FoldersPage::new(&p.ui, &store, &catalog);
+    let _widgets = super::widgets::WidgetsPage::new(&p.ui, &store);
+    super::look::bind(&p.ui, &store);
+    super::debloat::bind(&p.ui);
+    let _themes = themes::ThemesPage::new(&p.ui, &store, &preview);
+    let _welcome = super::welcome::WelcomeSheet::new(&p.ui, &store, |_| {});
+
+    let mut out = Vec::new();
+    let mut look = |at: String| out.extend(p.cut().into_iter().map(|c| format!("{lang} {w} {at}: {c}")));
+    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "debloat", "general"] {
+        nav.open(id);
+        // The bar's strip there scrolls sideways by the wheel: running past its box is its way.
+        if id == "widgets" {
+            p.ui.global::<WidgetsOpts>().set_bubbles(Default::default());
+        }
+        look(id.into());
+    }
+    let sheet = |name: &str| p.ui.global::<KitSheets>().set_open(name.into());
+    let o = p.ui.global::<WidgetsOpts>();
+    nav.open("widgets");
+    o.invoke_gallery();
+    look("gallery".into());
+    for kind in settings::WIDGET_TYPES {
+        o.invoke_detail((*kind).into());
+        sheet("widget");
+        // In a bubble it asks which one too.
+        for place in [2, 3] {
+            o.set_place(place);
+            look(format!("{kind}'s sheet, place {place}"));
+        }
+        sheet("");
+        nav.open("widgets");
+        o.invoke_open(format!("{kind}-1").into());
+        for tab in [0, 1] {
+            o.set_tab(tab);
+            look(format!("{kind}'s editor, tab {tab}"));
+        }
+    }
+    nav.open("general");
+    sheet("welcome");
+    for step in 0..5 {
+        p.ui.global::<Welcome>().set_step(step);
+        look(format!("welcome {step}"));
+    }
+    out
 }
 
 /// Every page as a PNG in the folder `LUMBAK_SHOTS`, to look at a change without opening Settings:

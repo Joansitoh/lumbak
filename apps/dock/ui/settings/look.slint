@@ -86,7 +86,7 @@ export component LookPage inherits VerticalLayout {
         }
         KitRow {
             label: Kit.t("Accent color", "Color de énfasis");
-            hint: Kit.t("Open-app dots, highlights, menus and the edge's neon (Adjust this style → Neon)", "Puntos de apps abiertas, resaltados, menús y el neón del borde (Ajustar este estilo → Neón)");
+            hint: Kit.t("Open-app dots, highlights, menus and the neon (Adjust this style → Neon)", "Puntos de apps abiertas, resaltados, menús y el neón (Ajustar este estilo → Neón)");
             KitDots {
                 colors: [#4f9dff, #a970ff, #ff5fa2, #ff6b4a, #ffb02e, #3ecf6e, #2ec4d6, #9aa3b2];
                 current: Cfg.pick("accent", root.accents);
@@ -169,7 +169,7 @@ export component LookPage inherits VerticalLayout {
             }
             KitRow {
                 label: Kit.t("Neon", "Neón");
-                hint: Kit.t("The edge lights up in the accent color and glows around the bar", "El borde se ilumina en el color de énfasis y brilla alrededor de la barra");
+                hint: Kit.t("A glow around the bar in the accent color", "Un brillo alrededor de la barra en el color de énfasis");
                 Knob {
                     key: "neon";
                     maximum: 1;

@@ -8,7 +8,7 @@
 //! bubble of its own). A widget alone in its card moves with its card, and can join others the same
 //! way. Windows' tray icons taken out onto the bar (volume, network, battery) are widgets here;
 //! dropped onto the tray they go back in it (bar/arrange.rs `Dest::Tray`). The icons in the tray
-//! have no grip: "Sacar de la bandeja" in their menu takes one out. On a spread-out bar the main bar goes to whichever of its three places (left edge, centre,
+//! have no grip: "Mover a la barra" in their menu takes one out. On a spread-out bar the main bar goes to whichever of its three places (left edge, centre,
 //! right edge: `align`) is nearest to where it's held; the other bubbles stay put. Meanwhile the
 //! pointer only arranges: no popovers, clicks, magnifier or previews.
 //!

@@ -1,5 +1,40 @@
 [
   {
+    "id": "2026-12-22.2",
+    "items": [
+      {
+        "icon": "tray",
+        "go": "tray",
+        "es": ["Iconos de la bandeja, cuando tú quieras", "Si marcas uno, aparece siempre; en Cuándo aparece eliges que salga solo mientras está activo. No suspender el PC ya no es un widget: es un icono más, con su panel. Y No molestar se activa desde la campana."],
+        "en": ["Tray icons, when you want them", "Tick one and it's always there; in When it shows you can have it only while it's active. Keep awake is no longer a widget: it's one more icon, with its panel. And Do not disturb turns on from the bell."]
+      },
+      {
+        "icon": "themes",
+        "go": "themes",
+        "es": ["Iconos a juego con la plantilla", "Las plantillas de color tiñen también los iconos de tus apps, y solo sus partes de color: el blanco, el negro y los grises se quedan. En Un solo color eliges tú cuál."],
+        "en": ["Icons that match the template", "Color templates tint your app icons too, and only their colored parts: white, black and greys stay. In One color you pick which."]
+      },
+      {
+        "icon": "widgets",
+        "go": "widgets",
+        "es": ["La letra, palabra a palabra", "En Reproduciendo, la letra se ve nítida y va con la canción. Si la oyes con retraso (auriculares Bluetooth), ajústala con Adelantar la letra."],
+        "en": ["Lyrics, word by word", "In Now playing, the lyrics are sharp and follow the song. If you hear it late (Bluetooth headphones), adjust them with Move the lyrics ahead."]
+      },
+      {
+        "icon": "tray",
+        "go": "tray",
+        "es": ["La rueda, para cada app", "Sobre una app del mezclador cambia su volumen, y también sobre su icono en la barra mientras se ve su miniatura."],
+        "en": ["The wheel, for each app", "Over an app in the mixer it changes that app's volume, and over its icon on the bar too while its thumbnail shows."]
+      },
+      {
+        "icon": "dock",
+        "go": "dock",
+        "es": ["Menús más claros", "Lo más usado arriba, y Personalizar icono o Personalizar panel te llevan justo a sus opciones. En Ajustes, la vista previa se puede ocultar arriba, junto al título."],
+        "en": ["Clearer menus", "The most used at the top, and Customize icon or Customize panel take you right to their options. In Settings, the preview can be hidden at the top, beside the title."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-22.1",
     "items": [
       {

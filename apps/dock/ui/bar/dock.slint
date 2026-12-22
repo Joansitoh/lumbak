@@ -62,9 +62,8 @@ export component DockUi inherits Window {
     in property <color> tint: #20263a99; // fill until glass-image arrives
     in property <color> rim: #ffffff38; // the 1px inner edge (glass `edge`)
     in property <float> glow: 1; // top-lit rim highlight
-    // Glass `neon` (0-1, 0 off): the bubbles' edge a lit tube in `neon-color` (the accent), a glow
-    // of it around them and a little inside (soft even at 1: a halo, not a floodlight;
-    // settings/preview.slint mirrors these numbers).
+    // Glass `neon` (0-1, 0 off): a glow of `neon-color` (the accent) around the bubbles, and only
+    // around: the line on their edge is `rim`'s (settings_app/preview.rs mirrors these numbers).
     in property <float> neon: 0;
     in property <color> neon-color: #00e5ff;
     in property <color> fg: #ffffff; // text / marks: dark on a light glass
@@ -174,10 +173,12 @@ export component DockUi inherits Window {
         width: vert ? bar-h + b.gv : b.w + b.gl + b.gr;
         height: vert ? b.w + b.gl + b.gr : bar-h + b.gv;
         border-radius: radius;
-        // Faint: a see-through glass (Synthwave's) lets this through, tinting the whole bar.
-        background: neon-color.with-alpha(0.25 * neon);
+        // What casts it is a ring along the edge, so a see-through glass isn't lit all over. A
+        // solid colour casts as much as it shows, a gradient all of it: this one shows nothing.
+        border-width: 0.7 * (4px + 10px * neon); // not self.drop-shadow-blur: that reads 0
+        border-color: @linear-gradient(90deg, #00000001 0%, #00000002 100%);
         drop-shadow-blur: 4px + 10px * neon;
-        drop-shadow-color: neon-color.with-alpha(0.12 + 0.33 * neon);
+        drop-shadow-color: neon-color.with-alpha(0.3 + 0.6 * neon);
     }
     // Glass bubbles.
     for b in bubbles: Rectangle {
@@ -189,9 +190,8 @@ export component DockUi inherits Window {
         clip: true;
         background: tint;
         // Attached bar: only the edge facing the screen (a line drawn below, over the glass).
-        // Neon: the tube, in the colour itself (stronger as neon grows).
         border-width: sd-flush ? 0 : 1px;
-        border-color: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
+        border-color: rim;
         // The part of the window-sized glass behind this bubble, 1:1 with the pixels: a growing
         // bubble only reveals more. Sized to the bubble (not the window) so a frame's dirty region
         // is the bubble, not the window's whole width.
@@ -250,43 +250,15 @@ export component DockUi inherits Window {
             x: parent.width - self.width;
             background: @linear-gradient(90deg, #ffffff00 0%, #ffffff.with-alpha(min(0.2, 0.06 * glow)) 100%);
         }
-        // Neon: the light spilling in from the tube (all round; an attached bar's from its edge).
-        if neon > 0 && !sd-flush: Rectangle {
-            width: 100%;
-            height: 100%;
-            border-radius: radius;
-            border-width: 3px;
-            border-color: neon-color.with-alpha(0.1 * neon);
-        }
-        if neon > 0 && sd-flush && !top && !vert: Rectangle {
-            height: 10px;
-            y: 0;
-            background: @linear-gradient(180deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
-        }
-        if neon > 0 && sd-flush && top && !vert: Rectangle {
-            height: 10px;
-            y: parent.height - self.height;
-            background: @linear-gradient(0deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
-        }
-        if neon > 0 && sd-flush && !top && vert: Rectangle {
-            width: 10px;
-            x: 0;
-            background: @linear-gradient(90deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
-        }
-        if neon > 0 && sd-flush && top && vert: Rectangle {
-            width: 10px;
-            x: parent.width - self.width;
-            background: @linear-gradient(270deg, neon-color.with-alpha(0.16 * neon) 0%, neon-color.with-alpha(0) 100%);
-        }
         if sd-flush && !vert: Rectangle {
             y: top ? parent.height - 1px : 0;
             height: 1px;
-            background: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
+            background: rim;
         }
         if sd-flush && vert: Rectangle {
             x: top ? parent.width - 1px : 0;
             width: 1px;
-            background: neon > 0 ? neon-color.with-alpha(0.55 + 0.45 * neon) : rim;
+            background: rim;
         }
     }
     // Separator after Start, the tiles (apps.slint) and the hovered tile's name.

@@ -199,9 +199,10 @@ component IconChoice inherits Rectangle {
     in property <string> icon;
     in property <bool> on;
     in property <color> tint;
+    in property <length> size: 38px;
     callback clicked();
-    width: 38px;
-    height: 38px;
+    width: root.size;
+    height: root.size;
     border-radius: 10px;
     background: ta.has-hover ? #ffffff1a : #ffffff0d;
     border-width: 1px;
@@ -228,8 +229,8 @@ component IconChoice inherits Rectangle {
         }
     }
     if root.icon != "custom" || StartOpts.has-image: StartGlyph {
-        x: 8px;
-        y: 8px;
+        x: (parent.width - 22px) / 2;
+        y: (parent.height - 22px) / 2;
         width: 22px;
         height: 22px;
         icon: root.icon;
@@ -237,8 +238,8 @@ component IconChoice inherits Rectangle {
         tint: root.tint;
     }
     if root.icon == "custom" && !StartOpts.has-image: Path {
-        x: 9px;
-        y: 9px;
+        x: (parent.width - 20px) / 2;
+        y: (parent.height - 20px) / 2;
         width: 20px;
         height: 20px;
         viewbox-width: 24;
@@ -455,10 +456,12 @@ export component StartPage inherits VerticalLayout {
 
     KitGroup {
         title: Kit.t("Button", "Botón");
-        KitRow {
+        pick := KitRow {
             label: Kit.t("Icon", "Icono");
             hint: Kit.t("Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)");
             for i in root.icons: IconChoice {
+                // Smaller on a narrow window, so the eight fit in the line.
+                size: max(28px, min(38px, floor((pick.width - 32px - 7 * 8px) / 8px) * 1px));
                 icon: i;
                 on: root.icon == i;
                 tint: root.color == "auto" ? white : root.color == "accent" ? Kit.accent : Cfg.c("startColor");
@@ -470,11 +473,16 @@ export component StartPage inherits VerticalLayout {
                     }
                 }
             }
-            if root.icon == "custom": KitButton {
-                y: (38px - self.height) / 2;
-                text: Kit.t("Change image…", "Cambiar imagen…");
-                clicked => {
-                    StartOpts.pick-image();
+        }
+        KitFold {
+            shown: root.icon == "custom";
+            KitRow {
+                label: Kit.t("Image", "Imagen");
+                KitButton {
+                    text: Kit.t("Change image…", "Cambiar imagen…");
+                    clicked => {
+                        StartOpts.pick-image();
+                    }
                 }
             }
         }

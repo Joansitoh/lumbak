@@ -643,8 +643,17 @@ impl Widget for SoundW {
             }
             // While the dropdown is open the wheel is its list's (and nothing else's).
             WIn::Wheel(d, _, y) if self.list_open => d != 0 && self.geo.get().is_some_and(|g| g.on_list(y)) && self.dev_scroll_by(-(d as f32) / 120.0 * DEV),
-            WIn::Wheel(d, _, y) if d != 0 && self.in_mixer(y) => self.scroll_by(-(d as f32) / 120.0 * APP_H),
-            WIn::Wheel(d, ..) if d != 0 && self.o.hover.wheel => self.step(self.o.hover.step, d),
+            // With the wheel on, over an app it's that app's volume; the list scrolls from its
+            // title and its scrollbar.
+            WIn::Wheel(d, x, y) if d != 0 => match self.app_at(x, y).filter(|_| self.o.hover.wheel) {
+                Some(i) => {
+                    let v = self.s.as_ref().and_then(|s| s.apps.get(i)).map_or(0.0, |a| a.volume);
+                    self.app_volume(i, v + self.o.hover.step * d.signum() as f32)
+                }
+                None if self.in_mixer(y) => self.scroll_by(-(d as f32) / 120.0 * APP_H),
+                None if self.o.hover.wheel => self.step(self.o.hover.step, d),
+                None => false,
+            },
             _ => false,
         }
     }
@@ -690,11 +699,22 @@ impl Widget for SoundW {
 }
 
 impl SoundW {
-    /// Whether content y `y` is on the mixer's viewport while it scrolls.
+    /// The mixer's app at content (`x`, `y`), not on the scrollbar's lane.
+    fn app_at(&self, x: f32, y: f32) -> Option<usize> {
+        let g = self.geo.get()?;
+        let (top, h) = g.view();
+        let lane = if g.max_scroll > 0.0 { LANE } else { 0.0 };
+        if g.mix < 0.0 || y < top || y >= top + h || x >= POP_W - lane {
+            return None;
+        }
+        Some(((y - top + self.scroll.get()) / APP_H) as usize).filter(|&i| i < self.napps())
+    }
+
+    /// Whether content y `y` is on the mixer (its title too) while it scrolls.
     fn in_mixer(&self, y: f32) -> bool {
         self.geo.get().is_some_and(|g| {
             let (top, h) = g.view();
-            g.max_scroll > 0.0 && g.mix >= 0.0 && y >= top && y < top + h
+            g.max_scroll > 0.0 && g.mix >= 0.0 && y >= g.mix && y < top + h
         })
     }
 

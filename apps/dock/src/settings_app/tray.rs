@@ -2,7 +2,8 @@
 //! entry completed for the page to read by key (`complete`), an icon's editor opening (the
 //! keyboard's reads this PC's layouts, on a thread), an icon taken out onto the bar or put back in
 //! the tray, the keyboard indicator's own texts, the open editor's preview (the icon and its panel
-//! as the bar draws them, on sample data), and the dock's "Customize this icon…" (`focus`).
+//! as the bar draws them, on sample data), and "Customize icon…" / "Customize panel…" of an icon's menu on
+//! the bar (`focus`).
 //! The rest of the page is bound to the settings by key (Cfg).
 use super::cfg::Store;
 use super::samples::{Samples, tray_icon};
@@ -102,6 +103,7 @@ impl TrayPage {
             let inbox = self.layouts.clone();
             std::thread::spawn(move || inbox.put(keyboard::list()));
         }
+        ui.global::<Tray>().set_tab(0);
         ui.global::<Nav>().set_view(k.into());
     }
 
@@ -128,13 +130,15 @@ impl TrayPage {
         self.store.set(LABELS, Value::Object(labels), true);
     }
 
-    /// "Customize this icon…" from the icon's menu on the bar (`--settings tray <icon>`): its
-    /// editor. The hardware icon has none: its row's name, for the page to light up.
+    /// "Customize icon…" from the icon's menu on the bar (`--settings tray <icon>`): its editor;
+    /// "Customize panel…" (`<icon>#panel`): on its panel's tab. The hardware icon has none: its row's name, for the page to light up.
     pub fn focus(&self, k: &str) -> Option<String> {
         let ui = self.ui.upgrade()?;
+        let (k, tab) = k.strip_suffix("#panel").map_or((k, 0), |k| (k, 1));
         let ic: TrayIconDef = ui.global::<Tray>().get_icons().iter().find(|ic| ic.k.as_str() == k)?;
         if ic.clicks.row_count() > 0 || !ic.fixed_en.is_empty() {
             self.open(k);
+            ui.global::<Tray>().set_tab(tab);
             return None;
         }
         let es = ui.global::<Kit>().get_es();
