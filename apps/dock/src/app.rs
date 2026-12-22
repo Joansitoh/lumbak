@@ -474,6 +474,10 @@ impl App {
             }
             _ if self.notify.owns(h) => self.notify.msg(m),
             _ if self.folder_pop.owns(h) => {
+                // Over an app with its previews open, the wheel is theirs, as over its tile.
+                if let Msg::Wheel(delta, ..) = m {
+                    self.preview.wheel_on_panel(self.folder_pop.hovered(), delta);
+                }
                 match self.folder_pop.msg(m) {
                     Some(folder::Ask::Open(_, Some(w))) => apps::activate(w),
                     Some(folder::Ask::Open(app, None)) => apps::launch_tile(app),
@@ -482,7 +486,16 @@ impl App {
                         let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) else { return };
                         let img = self.apps.icon(&app);
                         let items = app_menu(&self.apps, &self.settings, &app, &name, img, true, &wins);
+                        self.preview.hide();
                         self.menu.show(items, at, &self.settings);
+                    }
+                    // Its windows' previews, as over its tile on the bar.
+                    Some(folder::Ask::Hover(on)) => {
+                        if !self.menu.is_open()
+                            && let Some(d) = self.docks.iter().find(|d| Some(d.mon.key.as_str()) == self.folder_pop.dock())
+                        {
+                            self.preview.hover_panel(&self.settings, d, on);
+                        }
                     }
                     None => {}
                 }
@@ -751,7 +764,7 @@ impl App {
         self.start_menu.icons(&mut self.apps); // its rows' icons arrive this way too
         self.notify.icons(&mut self.apps); // and its headings'
         self.banners.icons(&mut self.apps); // and the banner's
-        self.folder_pop.icons(&mut self.apps); // and the folder panel's
+        self.folder_pop.sync(&mut self.apps); // and the folder panel's, with its apps' windows
     }
 
     /// The clock or the bell asked for our notifications panel: toggle it on the pointer's dock.
@@ -904,7 +917,12 @@ impl App {
         self.widgets.frame(); // popover timers, its window
         hz = hz.max(self.widgets.animating().unwrap_or(0));
         self.menu.frame();
+        // The previews of a folder panel's app go with the panel, which waits for them.
+        if self.preview.of_panel() && !self.folder_pop.is_open() {
+            self.preview.hide();
+        }
         self.preview.frame(&self.apps, &self.settings, &self.docks);
+        self.folder_pop.hold(self.preview.of_panel());
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
         self.charms.frame();

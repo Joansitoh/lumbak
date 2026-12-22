@@ -8,6 +8,9 @@
 //! after a short grace. Hovering a card peeks (`settings.peek`): a click-through window under the
 //! popup dims that monitor and shows the window full size where it is.
 //!
+//! An app in a folder's panel (folder.rs) has them too ([`Preview::hover_panel`]): beside the panel,
+//! so they don't cover its other apps.
+//!
 //! Under the cards, an app with a media session (Spotify, a browser playing a video) gets its
 //! previous / play-pause / next buttons (`previewMedia`), and an app with sound its volume mixer row
 //! (`previewVolume`): the speaker mutes it, the slider and the wheel (anywhere on the popup, or on
@@ -63,6 +66,9 @@ const LIFT: f32 = 6.0;
 /// Grace to cross from the icon to the previews, and after leaving the previews.
 const GRACE_DOCK: u64 = 350;
 const GRACE_POP: u64 = 300;
+/// Hover on another app of a folder's panel before the open previews switch to it: the way to them
+/// goes over the panel's other apps.
+const SWITCH_MS: u64 = 200;
 /// Hover on a card before the first peek.
 const PEEK_MS: u64 = 400;
 /// A drag held on an app tile or "show desktop", or on a card, before it brings that up.
@@ -199,6 +205,28 @@ fn position(at: POINT, size: SIZE, pad: i32, edge: Position, mon: RECT) -> POINT
         Position::Left => POINT { x: clamp_x(at.x - pad), y: clamp_y(at.y - size.cy / 2) },
         Position::Right => POINT { x: clamp_x(at.x - size.cx + pad), y: clamp_y(at.y - size.cy / 2) },
     }
+}
+
+/// Window position for an app of a folder's panel: beyond the panel, where the bar's previews would
+/// stand on the bar; without room there, at the panel's right, else at its left. `lift`: the space
+/// between them; the rest as [`position`].
+fn beside(s: &Spot, lift: i32, size: SIZE, pad: i32, edge: Position, mon: RECT) -> POINT {
+    let b = s.panel;
+    let stand = |e: Position| {
+        let at = match e {
+            Position::Bottom => POINT { x: s.at.x, y: b.top - lift },
+            Position::Top => POINT { x: s.at.x, y: b.bottom + lift },
+            Position::Left => POINT { x: b.right + lift, y: s.at.y },
+            Position::Right => POINT { x: b.left - lift, y: s.at.y },
+        };
+        position(at, size, pad, e, mon)
+    };
+    let clear = |p: &POINT| p.x + pad >= b.right || p.x + size.cx - pad <= b.left || p.y + pad >= b.bottom || p.y + size.cy - pad <= b.top;
+    let first = stand(edge);
+    if clear(&first) {
+        return first;
+    }
+    [stand(Position::Left), stand(Position::Right)].into_iter().find(clear).unwrap_or(first)
 }
 
 /// A registered DWM thumbnail, unregistered on drop.
@@ -349,12 +377,33 @@ fn worker(rx: Receiver<Job>, inbox: Inbox<(String, Live)>) {
     }
 }
 
-/// The tile the pointer asked about: its dock and app.
+/// An app of a folder's panel on screen (physical px): its icon's centre, the panel's box.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Spot {
+    pub at: POINT,
+    pub panel: RECT,
+}
+
+/// The tile the pointer asked about: its dock and app, and where it is in a folder's panel (None: on
+/// the bar).
 #[derive(Clone, PartialEq)]
 struct Target {
     dock: HWND,
     key: String,
     app: Rc<str>,
+    spot: Option<Spot>,
+}
+
+impl Target {
+    /// Its windows (hwnd, title), in the order of its cards (by HWND, as a tile's).
+    fn wins(&self, apps: &Apps) -> Vec<(isize, String)> {
+        if self.spot.is_some() {
+            let mut w = apps.wins_of(&self.key, &self.app);
+            w.sort_by_key(|w| w.0);
+            return w;
+        }
+        apps.view(&self.key).iter().find(|t| t.app == self.app).map(|t| t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect()).unwrap_or_default()
+    }
 }
 
 // Field order: the thumbnail is unregistered while its window still exists.
@@ -425,6 +474,9 @@ pub struct Preview {
     hold: Option<Hold>,
     /// The pointer is on the popup.
     inside: bool,
+    /// The last app the pointer was on is a folder panel's, not a dock's: only the window it's on
+    /// says that it left (the other's leave may come after).
+    on_panel: bool,
     flags: Rc<Flags>,
     open_t: Timer,
     close_t: Timer,
@@ -447,28 +499,51 @@ fn cancel(t: &Timer, flag: &Cell<bool>) {
 impl Preview {
     /// The pointer is over app tile `i` of dock `d` now (None: over no tile / left the dock).
     pub fn hover(&mut self, apps: &Apps, s: &Settings, d: &Dock, i: Option<usize>) {
+        let tile = i.and_then(|i| apps.view(&d.mon.key).get(i)).filter(|t| s.previews && !t.wins.is_empty() && !t.leaving && !t.is_folder()); // a folder opens instead
+        let on = tile.map(|t| (Target { dock: d.hwnd(), key: d.mon.key.clone(), app: t.app.clone(), spot: None }, t.wins.iter().map(|w| w.hwnd).collect()));
+        if on.is_some() || !self.on_panel {
+            self.over(s, on);
+        }
+    }
+
+    /// The pointer is over an app of the folder panel over dock `d` now (its key, its windows, where
+    /// it is), or over none of them.
+    pub fn hover_panel(&mut self, s: &Settings, d: &Dock, on: Option<(String, Vec<isize>, Spot)>) {
+        let on = on.filter(|(_, wins, _)| s.previews && !wins.is_empty()).map(|(app, wins, spot)| (Target { dock: d.hwnd(), key: d.mon.key.clone(), app: app.as_str().into(), spot: Some(spot) }, wins));
+        if on.is_some() || self.on_panel {
+            self.over(s, on);
+        }
+    }
+
+    /// The pointer is over that app, with these windows (None: over none).
+    fn over(&mut self, s: &Settings, on: Option<(Target, Vec<isize>)>) {
         cancel(&self.open_t, &self.flags.open);
         self.pending = None;
-        let tile = i.and_then(|i| apps.view(&d.mon.key).get(i)).filter(|t| s.previews && !t.wins.is_empty() && !t.leaving && !t.is_folder()); // a folder opens instead
-        let Some(t) = tile else {
+        let Some((target, hwnds)) = on else {
             if self.pop.is_some() {
                 after(&self.close_t, GRACE_DOCK, &self.flags, |f| &f.close);
             }
             return;
         };
+        self.on_panel = target.spot.is_some();
         cancel(&self.close_t, &self.flags.close);
-        let target = Target { dock: d.hwnd(), key: d.mon.key.clone(), app: t.app.clone() };
         if self.pop.as_ref().is_some_and(|p| p.of == target) {
             return;
         }
+        self.ask(s, &target.app, hwnds);
         self.pending = Some(target);
-        let hwnds = t.wins.iter().map(|w| w.hwnd).collect();
-        self.ask(s, &t.app, hwnds);
-        if self.pop.is_some() {
-            self.flags.open.set(true); // once up, moving to another icon switches at once
-        } else {
+        if self.pop.is_none() {
             after(&self.open_t, s.preview_delay.max(0.0) as u64, &self.flags, |f| &f.open);
+        } else if self.on_panel {
+            after(&self.open_t, SWITCH_MS, &self.flags, |f| &f.open);
+        } else {
+            self.flags.open.set(true); // once up, moving to another icon switches at once
         }
+    }
+
+    /// The previews of an app of a folder's panel are up, or about to be.
+    pub fn of_panel(&self) -> bool {
+        self.pop.iter().map(|p| &p.of).chain(self.pending.iter()).any(|t| t.spot.is_some())
     }
 
     /// A drag over dock `d` moved onto app tile `i`, onto "show desktop", or off them. The previews
@@ -610,6 +685,7 @@ impl Preview {
         self.stop_peek();
         self.pending = None;
         self.inside = false;
+        self.on_panel = false;
         self.pop = None;
     }
 
@@ -756,10 +832,18 @@ impl Preview {
         on && self.wheel(delta)
     }
 
+    /// The wheel over app `app` of the folder panel (None: over none): as over its previews, if
+    /// they are open.
+    pub fn wheel_on_panel(&mut self, app: Option<&str>, delta: i32) {
+        if self.pop.as_ref().is_some_and(|p| p.of.spot.is_some() && app == Some(&*p.of.app)) {
+            self.wheel(delta);
+        }
+    }
+
     /// The apps changed (windows closed, retitled, opened): the open popup follows.
     pub fn sync(&mut self, apps: &Apps) {
         let Some(p) = &mut self.pop else { return };
-        let wins = apps.view(&p.of.key).iter().find(|t| t.app == p.of.app).map(|t| t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect::<Vec<_>>()).unwrap_or_default();
+        let wins = p.of.wins(apps);
         if wins == p.wins {
             return;
         }
@@ -835,15 +919,22 @@ impl Preview {
             return;
         }
         let Some(d) = docks.iter().find(|d| d.hwnd() == of.dock && !d.hidden) else { return };
-        let Some((i, t)) = apps.view(&of.key).iter().enumerate().find(|(_, t)| t.app == of.app) else { return };
-        let Some(anchor) = d.tile_anchor(i, LIFT).filter(|_| !t.wins.is_empty()) else { return self.hide() };
+        let wins = of.wins(apps);
+        let at = match of.spot {
+            Some(s) => Some((apps.img(&of.app), s.at)),
+            None => {
+                let Some((i, t)) = apps.view(&of.key).iter().enumerate().find(|(_, t)| t.app == of.app) else { return };
+                d.tile_anchor(i, LIFT).map(|a| (t.img.clone(), a))
+            }
+        };
+        let Some((img, anchor)) = at.filter(|_| !wins.is_empty()) else { return self.hide() };
         self.stop_peek();
         // A new popup each time: the old one goes once this one is drawn.
         let old = self.pop.take();
         let (ui, win) = platform::create(|| PreviewUi::new().unwrap());
         ui.show().unwrap();
         let k = d.mon.scale;
-        ui.set_app_icon(crate::platform::resample::square(&t.img, (16.0 * k).round() as u32));
+        ui.set_app_icon(crate::platform::resample::square(&img, (16.0 * k).round() as u32));
         ui.set_pad(PAD);
         ui.set_radius(s.radius.min(18.0));
         // Dark smoked glass, tinted like the dock (the desktop behind can't be blurred here).
@@ -864,7 +955,6 @@ impl Preview {
         ui.set_border(if light { black(26) } else { white(41) });
         ui.set_fg(if light { Color::from_rgb_u8(0x11, 0x11, 0x11) } else { white(255) });
         ui.set_hover(if light { black(18) } else { white(31) });
-        let wins = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
         let fresh = old.is_none();
         ui.set_shown(!fresh); // switching: no fade
         ui.set_accent(crate::widgets::util::accent(s));
@@ -971,12 +1061,21 @@ impl Popup {
         self.show_live();
     }
 
+    /// Where the window goes at that size.
+    fn pos(&self, size: SIZE, k: f32) -> POINT {
+        let px = |v: f32| (v * k).round() as i32;
+        match &self.of.spot {
+            Some(s) => beside(s, px(LIFT), size, px(PAD), self.edge, self.mon),
+            None => position(self.anchor, size, px(PAD), self.edge, self.mon),
+        }
+    }
+
     /// The window to the layout's size (the cards and thumbnails stay where they are in it).
     fn resize(&mut self) {
         let k = self.layer.scale;
         let px = |v: f32| (v * k).round() as i32;
         let size = SIZE { cx: px(self.lay.w), cy: px(self.lay.h()) };
-        self.layer.place(position(self.anchor, size, px(PAD), self.edge, self.mon), size, k);
+        self.layer.place(self.pos(size, k), size, k);
     }
 
     /// The rows' geometry and state to the UI.
@@ -1034,7 +1133,7 @@ impl Popup {
         self.show_live();
         self.ui.set_card_w(self.lay.cw + 2.0 * SIDE);
         self.ui.set_card_h(self.lay.card_h());
-        self.layer.place(position(self.anchor, size, px(PAD), self.edge, self.mon), size, k);
+        self.layer.place(self.pos(size, k), size, k);
         self.thumbs.clear();
         let hwnd = self.layer.hwnd;
         self.thumbs = (0..self.wins.len())
@@ -1074,6 +1173,28 @@ mod tests {
         assert_eq!(at(990, 700, Position::Bottom).0, 700);
         assert_eq!(at(60, 400, Position::Left), (44, 300)); // beside a bar at the left edge
         assert_eq!(at(940, 400, Position::Right), (940 - 300 + 16, 300));
+    }
+
+    #[test]
+    fn beside_a_folder_panel() {
+        let mon = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+        let size = SIZE { cx: 300, cy: 200 };
+        let at = |s: &Spot, edge| {
+            let p = beside(s, 6, size, 16, edge, mon);
+            (p.x, p.y)
+        };
+        // Over a bottom bar's panel, whatever the app's row; under a top bar's; beside a side bar's.
+        let s = Spot { at: POINT { x: 900, y: 900 }, panel: RECT { left: 800, top: 700, right: 1100, bottom: 1000 } };
+        assert_eq!(at(&s, Position::Bottom), (750, 700 - 6 - 200 + 16));
+        assert_eq!(at(&s, Position::Left), (1100 + 6 - 16, 800));
+        assert_eq!(at(&s, Position::Right), (800 - 6 - 300 + 16, 800));
+        let t = Spot { at: POINT { x: 900, y: 200 }, panel: RECT { left: 800, top: 60, right: 1100, bottom: 360 } };
+        assert_eq!(at(&t, Position::Top), (750, 360 + 6 - 16));
+        // No room over it: at its right, or its left by the screen's right edge.
+        let tall = Spot { at: POINT { x: 900, y: 500 }, panel: RECT { left: 800, top: 100, right: 1100, bottom: 1000 } };
+        assert_eq!(at(&tall, Position::Bottom), (1090, 400));
+        let right = Spot { at: POINT { x: 1700, y: 500 }, panel: RECT { left: 1600, top: 100, right: 1900, bottom: 1000 } };
+        assert_eq!(at(&right, Position::Bottom), (1600 - 6 - 300 + 16, 400));
     }
 
     #[test]

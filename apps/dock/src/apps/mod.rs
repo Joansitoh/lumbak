@@ -1016,15 +1016,25 @@ impl Apps {
     pub fn folder_apps(&mut self, key: &str, fid: &str, px: u32) -> Vec<(String, String, Image, Vec<(isize, String)>)> {
         let Some(f) = self.folders.iter().find(|f| f.id == fid) else { return Vec::new() };
         let apps = f.apps.clone();
-        let origin = self.views.iter().find(|v| v.key == key).map(|v| v.origin);
-        let per = self.per_monitor && self.views.len() > 1;
         apps.iter()
             .map(|a| {
                 let img = self.icon_at(a, px);
-                let wins: Vec<(isize, String)> = self.wins.iter().filter(|(k, w)| same(k, a) && (!per || Some(w.mon) == origin)).map(|(_, w)| (w.hwnd, w.title.clone())).collect();
-                (a.clone(), self.name_of(a), img, wins)
+                (a.clone(), self.name_of(a), img, self.wins_of(key, a))
             })
             .collect()
+    }
+
+    /// `app`'s windows on dock `key`, front-most first: (hwnd, title). Also of an app without a
+    /// tile there (in a folder's panel).
+    pub fn wins_of(&self, key: &str, app: &str) -> Vec<(isize, String)> {
+        let origin = self.views.iter().find(|v| v.key == key).map(|v| v.origin);
+        let per = self.per_monitor && self.views.len() > 1;
+        self.wins.iter().filter(|(k, w)| same(k, app) && (!per || Some(w.mon) == origin)).map(|(_, w)| (w.hwnd, w.title.clone())).collect()
+    }
+
+    /// `app`'s icon as extracted, as its tile has it (empty: not extracted yet).
+    pub fn img(&self, app: &str) -> Image {
+        self.meta.get(app).map(|m| m.img.clone()).unwrap_or_default()
     }
 
     /// `app`'s icon from the tiles' cache, asked from the worker the first time (start.rs: only
