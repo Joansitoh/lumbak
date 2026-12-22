@@ -13,6 +13,7 @@ import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
 import { WidgetCard, CardStage, PanelStage } from "stage.slint";
 import { WData } from "../widgets/card.slint";
+import { Preview } from "preview.slint";
 
 // A line of the list (Rust lays them out one after another: widgets.rs `lines`):
 // - `kind`: 0 a section's title ("In bubbles · 3"), 1 a bubble's header at the top of its box (its
@@ -263,7 +264,7 @@ component Nudge inherits Rectangle {
 
 // ---------------- The map ----------------
 
-// A bubble of the map: what's in it on a glass pill; with others to swap
+// A bubble of the map: what's in it on a glass pill with the bar's corners; with others to swap
 // with, dragged sideways it follows the pointer and trades places with a neighbour once its middle
 // passes the neighbour's. A widget in it opens its editor (unless that press was a drag).
 // Dragged, its place stays as an empty outline and its `ghost` (a copy the map draws over every
@@ -273,6 +274,7 @@ component Bubble inherits Rectangle {
     in property <int> i;
     in property <bool> ghost;
     property <bool> movable: WidgetsOpts.bubbles.length > 1;
+    property <length> corner: Preview.live.corner * root.height;
     property <bool> carry: !root.ghost && WidgetsOpts.carried != "" && WidgetsOpts.carried == root.b.key;
     changed carry => {
         if self.carry {
@@ -322,7 +324,7 @@ component Bubble inherits Rectangle {
         y: root.ghost ? -1px : 0px;
         width: root.width + (root.ghost ? 6px : 0px);
         height: root.height + (root.ghost ? 2px : 0px);
-        border-radius: 13px;
+        border-radius: root.corner;
         background: root.ghost ? #2c2d34 : root.lifted ? transparent : #ffffff13;
         border-width: root.ghost || root.lifted ? 1px : 0px;
         border-color: root.ghost ? Kit.accent.with-alpha(0.7) : #ffffff1f;
@@ -346,7 +348,7 @@ component Bubble inherits Rectangle {
         }
         focus := KitFocus {
             enabled: root.movable && !root.ghost;
-            radius: 13px;
+            radius: root.corner;
             steps: true;
             step(by) => {
                 WidgetsOpts.carried = root.b.key;
@@ -354,9 +356,9 @@ component Bubble inherits Rectangle {
             }
         }
         if !root.lifted: Rectangle {
-            x: 12px;
+            x: root.corner;
             y: 1px;
-            width: parent.width - 24px;
+            width: parent.width - 2 * root.corner;
             height: 1px;
             background: #ffffff1a;
         }
@@ -369,7 +371,7 @@ component Bubble inherits Rectangle {
             // The grip: dots, lit under the pointer.
             if root.movable: Rectangle {
                 width: 18px;
-                border-radius: 6px;
+                border-radius: min(6px, root.corner);
                 background: ta.has-hover || root.ghost ? Kit.accent.with-alpha(0.12) : transparent;
                 KitIcon {
                     x: 1px;
@@ -406,7 +408,7 @@ component Bubble inherits Rectangle {
                 if c.kind == 0: Rectangle {
                     y: (parent.height - 26px) / 2;
                     height: 26px;
-                    border-radius: 9px;
+                    border-radius: min(9px, root.corner);
                     background: chip.has-hover && !root.ghost ? #ffffff14 : transparent;
                 }
                 if c.kind == 0: KitIcon {

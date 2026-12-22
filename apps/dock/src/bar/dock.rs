@@ -605,8 +605,9 @@ impl Dock {
         }
         ui.set_rim(rim);
         ui.set_glow(s.glass.glow);
-        ui.set_neon(s.glass.neon.clamp(0.0, 1.0));
-        ui.set_neon_color(crate::widgets::util::accent(s));
+        let (reach, a) = crate::bar::glass::neon(s.glass.neon);
+        ui.set_neon(reach);
+        ui.set_neon_color(crate::widgets::util::accent(s).with_alpha(a));
         ui.set_fg(if crate::bar::glass::is_light(&s.glass) { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) });
         ui.set_radius(if s.floating { s.radius } else { 0.0 });
         ui.set_top(self.top);
@@ -1446,6 +1447,14 @@ impl Drop for Dock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The neon fades out before the screen's edge, at any strength.
+    #[test]
+    fn neon_fits_the_gap() {
+        let neon = crate::bar::glass::neon;
+        assert_eq!(neon(0.0), (0.0, 0.0));
+        assert!(neon(0.3).0 < neon(1.0).0 && neon(1.0).0 < EDGE_GAP && neon(1.0).1 <= 1.0);
+    }
 
     fn with(indicator: &str, icon: f32) -> Settings {
         Settings { indicator: indicator.into(), icon_size: icon, ..Settings::default() }

@@ -33,6 +33,14 @@ fn tint(g: &Glass) -> [f32; 3] {
     [c(0), c(2), c(4)]
 }
 
+/// The neon's glow at strength `n` (0-1): how far it reaches (logical px) and its opacity. It fades
+/// out before the screen's edge (`EDGE_GAP` from the bar), which would cut it in a straight line.
+/// The dock and Settings' previews both draw it from here.
+pub fn neon(n: f32) -> (f32, f32) {
+    let n = n.clamp(0.0, 1.0);
+    if n == 0.0 { (0.0, 0.0) } else { (3.0 + 6.0 * n, 0.2 + 0.4 * n) }
+}
+
 /// Dark text on a light, opaque-ish tint.
 pub fn is_light(g: &Glass) -> bool {
     let [r, gr, b] = tint(g);

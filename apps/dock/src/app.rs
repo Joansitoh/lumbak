@@ -437,6 +437,7 @@ impl App {
                 let pin = matches!(picked, Some((menu::Cmd::StartPin(..) | menu::Cmd::PinApp(..) | menu::Cmd::TileSize(..), _)));
                 if !self.menu.is_open() {
                     self.start_menu.menu_done(picked.is_some() && !pin);
+                    self.folder_pop.menu_done(picked.is_some());
                 }
                 match picked {
                     Some((menu::Cmd::Classic, dock)) => self.open_start(&dock),
@@ -473,11 +474,17 @@ impl App {
             }
             _ if self.notify.owns(h) => self.notify.msg(m),
             _ if self.folder_pop.owns(h) => {
-                if let Some((app, front)) = self.folder_pop.msg(m) {
-                    match front {
-                        Some(w) => apps::activate(w),
-                        None => apps::launch_tile(app),
+                match self.folder_pop.msg(m) {
+                    Some(folder::Ask::Open(_, Some(w))) => apps::activate(w),
+                    Some(folder::Ask::Open(app, None)) => apps::launch_tile(app),
+                    // A right click on an app: the menu it has on the bar.
+                    Some(folder::Ask::Menu((app, name, _, wins))) => {
+                        let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) else { return };
+                        let img = self.apps.icon(&app);
+                        let items = app_menu(&self.apps, &self.settings, &app, &name, img, true, &wins);
+                        self.menu.show(items, at, &self.settings);
                     }
+                    None => {}
                 }
             }
             _ if self.charms.owns(h) => {
@@ -547,12 +554,7 @@ impl App {
                                     return menu::folder_items(es, f, &t.name, crate::apps::inner(t.img.clone(), t.room), t.open, self.apps.folder_panel());
                                 }
                                 let wins: Vec<_> = t.wins.iter().map(|w| (w.hwnd, w.title.clone())).collect();
-                                let mut m = menu::app_items(es, &t.app, &t.name, crate::apps::inner(t.img.clone(), t.room), self.apps.is_pinned(&t.app), &wins, &self.settings);
-                                // Into a folder or out of it, with the pin rows: after Start's.
-                                let at = m.iter().position(|it| matches!(it, menu::Item::Row(r) if matches!(r.cmd, Some(menu::Cmd::StartPin(..))))).map_or(m.len(), |k| k + 1);
-                                let rows = menu::folder_app_rows(es, &t.app, t.inside.is_some() || self.apps.in_folder(&t.app), &self.apps.folder_list());
-                                m.splice(at..at, rows);
-                                m
+                                app_menu(&self.apps, &self.settings, &t.app, &t.name, crate::apps::inner(t.img.clone(), t.room), t.inside.is_some(), &wins)
                             }),
                             MenuAt::Start => menu::start_items(es, &self.settings),
                             MenuAt::Bar => menu::dock_items(es, &self.settings, menu::Quick::now()),
@@ -955,6 +957,16 @@ impl App {
         }
         wait
     }
+}
+
+/// The menu of an app, on the bar or in a folder's panel (`inside`: shown in a folder).
+fn app_menu(apps: &Apps, s: &Settings, app: &str, name: &str, img: slint::Image, inside: bool, wins: &[(isize, String)]) -> Vec<menu::Item> {
+    let es = crate::lang::is_es(&s.lang);
+    let mut m = menu::app_items(es, app, name, img, apps.is_pinned(app), wins, s);
+    // Into a folder or out of it, with the pin rows: after Start's.
+    let at = m.iter().position(|it| matches!(it, menu::Item::Row(r) if matches!(r.cmd, Some(menu::Cmd::StartPin(..))))).map_or(m.len(), |k| k + 1);
+    m.splice(at..at, menu::folder_app_rows(es, app, inside || apps.in_folder(app), &apps.folder_list()));
+    m
 }
 
 /// Where dock `d`'s menus and Start open.

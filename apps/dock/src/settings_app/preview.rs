@@ -304,7 +304,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
     let g = &s.glass;
     let tint = parse_hex(&g.tint).unwrap_or(Color::from_rgb_u8(255, 255, 255));
     let accent = parse_hex(&s.accent).unwrap_or_else(default_accent);
-    let neon = g.neon.clamp(0.0, 1.0);
+    let (reach, lit) = crate::bar::glass::neon(g.neon);
     let white = Color::from_rgb_u8(255, 255, 255);
     let centred = s.floating && !s.full_width;
     let spread = centred && s.spread;
@@ -333,6 +333,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         split_tray: centred && s.split_tray,
         tile,
         radius: (s.radius * SCALE).min(tile / 2.0 + 5.0),
+        corner: if s.floating { (s.radius / s.bar_size.max(fit)).min(0.5) } else { 0.0 },
         mag: if s.magnify { s.magnify_scale } else { 1.0 },
         framed,
         ind: ind.into(),
@@ -342,9 +343,9 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         tint: alpha(tint, g.tint_alpha),
         glow: alpha(white, g.glow.min(1.0) * 0.55),
         edge: alpha(white, g.edge),
-        neon,
-        neon_glow: alpha(accent, 0.3 + 0.6 * neon),
-        neon_blur: (4.0 + 10.0 * neon) * SCALE,
+        neon: g.neon.clamp(0.0, 1.0),
+        neon_glow: alpha(accent, lit),
+        neon_blur: reach * SCALE,
         fg: if is_light(tint, g.tint_alpha) { Color::from_rgb_u8(0x1b, 0x1c, 0x20) } else { white },
         accent,
         start_icon: icon.into(),
@@ -379,8 +380,12 @@ mod tests {
         // 28 px icons: 15 px tiles; 22 px corners: 12.1, under half a tile and a little.
         assert_eq!((l.tile, l.mag, l.framed, l.ind.as_str()), (15.0, s.magnify_scale, false, "dots"));
         assert!((l.radius - 22.0 * SCALE).abs() < 1e-4);
+        assert!((l.corner - 22.0 / 52.0).abs() < 1e-4);
         s.radius = 40.0;
-        assert_eq!(look(&s, Image::default()).radius, 12.5);
+        assert_eq!((look(&s, Image::default()).radius, look(&s, Image::default()).corner), (12.5, 0.5));
+        s.floating = false;
+        assert_eq!(look(&s, Image::default()).corner, 0.0);
+        s.floating = true;
         assert_eq!((l.position.as_str(), l.centred, l.start_at.as_str()), ("bottom", true, "button"));
         // Across the screen the icons sit where the dock puts them; the pill is always centred.
         let at = |id: &str| look(&lumbak_core::presets::apply(&s, lumbak_core::presets::template(id).unwrap()), Image::default()).at;

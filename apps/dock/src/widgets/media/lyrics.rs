@@ -511,7 +511,7 @@ mod tests {
         let word = sheet(&parse_lrc("[00:01.00]<00:01.00>one <00:01.80>two\n[00:03.00]three"), None);
         assert!(word.iter().all(|l| l.timed) && word[0].words[1].1 == 1.8);
         // Laid out whole, one after the other, at the word's own start (measuring takes Slint's platform).
-        crate::platform::init();
+        crate::settings_app::headless::in_memory();
         let mut l = Lyr { st: St::Synced, sheet: word, ..Lyr::new() };
         l.layout(300.0, 16.0);
         assert_eq!(l.lay.words.iter().map(|w| (w.text.as_str(), w.t0, w.kind)).collect::<Vec<_>>(), [("one", 1.0, 0), ("two", 1.8, 0), ("three", 3.0, 0)]);

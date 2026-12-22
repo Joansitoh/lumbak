@@ -2,7 +2,8 @@
 // how many apps, then its apps in a grid (an icon over its name, a short line under the icon of
 // one that is open), on the panels' shared look (panel.slint) with a stripe of the folder's
 // colour along its top. It rises a little and fades in from the bar (`up`: a bottom bar; else it
-// comes down). Rust fills it, flips `shown` and hears `pick`; the hit tests are Slint's.
+// comes down). Rust fills it, flips `shown` and hears `pick` and `ask-menu` (a
+// right click); the hit tests are Slint's.
 import { Panel } from "../panel.slint";
 
 export struct FolderApp {
@@ -30,6 +31,7 @@ export component FolderUi inherits Window {
     in property <length> cell-h: 80px;
 
     callback pick(int);
+    callback ask-menu(int);
 
     property <length> rise: shown ? 0px : (up ? 10px : -10px);
     animate rise { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
@@ -109,6 +111,11 @@ export component FolderUi inherits Window {
             }
             ta := TouchArea {
                 clicked => { root.pick(i); }
+                pointer-event(e) => {
+                    if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                        root.ask-menu(i);
+                    }
+                }
             }
         }
     }

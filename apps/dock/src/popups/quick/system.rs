@@ -156,6 +156,9 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
         show: ModelRc::from(st.show.clone()),
         format: format as i32,
         labels: o.flag("labels"),
+        // Bars and text stack, or go on one line.
+        stacks: show.iter().filter(|k| **k != "cores" && matches!(own(k).filter(|f| FORMATS.contains(f)).unwrap_or(FORMATS[format.min(3)]), "bars" | "text")).count() > 1,
+        layout: o.pick("layout") as i32,
         spacing: o.pick("spacing") as i32,
         graph: FORMATS[format.min(3)] == "graph" || METRICS.iter().any(|k| own(k) == Some("graph")),
         history: o.num("history"),

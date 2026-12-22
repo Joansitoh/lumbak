@@ -27,6 +27,12 @@ impl Platform for Memory {
     }
 }
 
+/// Slint on this test's thread, to draw or measure. (`platform::init` works once per process: every
+/// other test calling it fails.)
+pub(crate) fn in_memory() {
+    slint::platform::set_platform(Box::new(Memory(Instant::now()))).unwrap();
+}
+
 /// Settings on a `w` x `h` picture, with settings `s`.
 struct Page {
     ui: SettingsUi,
@@ -37,7 +43,7 @@ struct Page {
 
 impl Page {
     fn new(s: &Settings, w: u32, h: u32) -> Self {
-        slint::platform::set_platform(Box::new(Memory(Instant::now()))).unwrap();
+        in_memory();
         let (ui, win) = platform::create(|| SettingsUi::new().unwrap());
         kit::apply(&ui, s);
         win.set_size(PhysicalSize::new(w, h));

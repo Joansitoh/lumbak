@@ -3,6 +3,7 @@
   "format": { "type": "enum", "default": "rings", "values": ["rings", "bars", "text", "graph"] },
   "styles": { "type": "any", "default": {} },
   "labels": { "type": "bool", "default": true },
+  "layout": { "type": "enum", "default": "stack", "values": ["stack", "inline"] },
   "units": { "type": "bool", "default": true },
   "tempUnit": { "type": "enum", "default": "c", "values": ["c", "f"] },
   "netUnit": { "type": "enum", "default": "bytes", "values": ["bytes", "bits"] },

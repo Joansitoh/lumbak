@@ -284,7 +284,7 @@ fn gaming() -> Vec<Theme> {
             .set(solid("#010801", 0.97))
             .set(json!({ "position": "top", "accent": "#33ff66", "iconSize": 20, "align": "left", "indicator": "line", "startIcon": "dots", "startColor": "accent", "hoverLabel": false, "previews": false }))
             .clock(json!({ "show": "time", "hours": "24", "seconds": true, "blink": true, "weekday": false }))
-            .widgets(vec![system(&["cpu", "ram", "net"], "text")])
+            .widgets(vec![widget("system", json!({ "show": ["cpu", "ram", "net"], "format": "text", "layout": "inline", "spacing": "wide" }))])
             .icons(hue("accent")),
         t("vaporwave", Gaming, "dock", Words("Vaporwave", "Vaporwave", "Pastel pink and cyan: milky bar, cyan outlines and a big magnifier.", "Rosa y cian pastel: barra lechosa, contornos cian y mucha lupa."))
             .set(glass("#ffd1f3", 0.72, 4.5, 1.7, 1.2, 0.6, 0.0))

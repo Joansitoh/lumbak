@@ -4,36 +4,39 @@
 // (ui/widgets/mod.slint) on sample data: widgets/mod.rs `Sample`, nothing of the user's.
 import { Kit } from "../kit/kit.slint";
 import { WData } from "../widgets/card.slint";
+import { Preview } from "preview.slint";
 import { WidgetView, WidgetPanel } from "../widgets/mod.slint";
 
 // A widget's card on a glass bubble of its own, as tall as a bar whose widgets scale from `icon`
-// (widgets::scale: the bar is that plus 14 px), its content as far in as the bar's (bar/dock.rs:
-// the bubble's 14 px and the widget's 4 px a side). `glass`: lighter,
-// no shadow, for a row with no wallpaper under it. Nothing to show (`d.w` 0): nothing.
+// (widgets::scale: the bar is that plus 14 px) and with its corners, its content as far in as the
+// bar's (bar/dock.rs: the bubble's 14 px and the widget's 4 px a side). `glass`: lighter, closer
+// around its content and no shadow, for a row with no wallpaper under it. Nothing to show (`d.w`
+// 0): nothing.
 export component WidgetCard inherits Rectangle {
     in property <WData> d;
     in property <length> icon: 34px;
     in property <bool> glass;
-    width: root.d.w > 0 ? root.d.w + 36px : 0px;
-    height: root.icon + 14px;
+    property <length> pad: root.glass ? 9px : 18px;
+    width: root.d.w > 0 ? root.d.w + 2 * root.pad : 0px;
+    height: root.icon + (root.glass ? 10px : 14px);
     visible: root.d.w > 0;
-    border-radius: min(16px, root.height / 2);
+    border-radius: Preview.live.corner * root.height;
     background: root.glass ? @linear-gradient(135deg, #ffffff24 0%, #ffffff0a 100%) : #141c1c8c;
     border-width: 1px;
     border-color: root.glass ? #ffffff14 : #ffffff1a;
     drop-shadow-blur: root.glass ? 0px : 20px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: root.glass ? transparent : #00000059;
-    clip: true;
+    clip: !root.glass; // closer than the bar: three lines of text reach its edges
     Rectangle {
-        x: 12px;
+        x: root.border-radius;
         y: 1px;
-        width: parent.width - 24px;
+        width: parent.width - 2 * root.border-radius;
         height: 1px;
         background: #ffffff2e;
     }
     WidgetView {
-        x: 18px;
+        x: root.pad;
         y: 0;
         width: root.d.w;
         height: root.height;

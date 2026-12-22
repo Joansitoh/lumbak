@@ -42,6 +42,8 @@ export struct PreviewLook {
     // In the preview's scale: an icon, the corners.
     tile: length,
     radius: length,
+    // The corners against the bar's thickness (0 square, 0.5 a pill): what a widget's preview has.
+    corner: float,
     // Hovered tiles grow this much (1: no magnifier).
     mag: float,
     // Open apps as framed buttons ("button" Windows 7, "line" 10, "flat" 8.1), else dots.

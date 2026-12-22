@@ -3,8 +3,8 @@
 //! or on USB, wired or on their 2.4 GHz receiver (with the battery lumbak_core::sources::receiver
 //! asks them for), and their battery and charging wherever it can be read. The card: each device
 //! that reports its battery, its kind and its percentage (in red at `LOW` or less), or only while
-//! one is low (`onlyLow`); with none reporting, nothing (no card, no panel: the widget takes no
-//! room). The panel: one row per connected device (its kind, name, and when known a charging bolt,
+//! one is low (`onlyLow`); with none reporting, their kinds alone; with no device, nothing (no
+//! card, no panel: the widget takes no room). The panel: one row per connected device (its kind, name, and when known a charging bolt,
 //! battery bar and percentage) and a link to Windows' Bluetooth & devices settings in the footer.
 //! Its view is ui/widgets/peripherals.slint.
 //! The devices are read by lumbak_core::sources::bluetooth `devices` (the Bluetooth widget's
@@ -181,13 +181,25 @@ fn low(d: &Dev) -> bool {
 }
 
 /// The card's items: (kind, glyph x, text x or -1, low 0/1, charging 0/1) and their texts, and the
-/// width it needs (0: nothing to show). Only the devices that report a battery; one on its charger
-/// has the bolt 2 px past its glyph (`BOLT` × its size wide). `sz`: the glyph's size; `tw`: a
-/// text's width.
+/// width it needs (0: nothing to show). Only the devices that report a battery, or with none, one
+/// glyph per kind of device; one on its charger has the bolt 2 px past its glyph (`BOLT` × its size
+/// wide). `sz`: the glyph's size; `tw`: a text's width.
 fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (Vec<[f32; 5]>, Vec<String>, f32) {
-    let devs: Vec<&Dev> = devs.iter().filter(|d| d.battery.is_some()).collect();
+    let mut kinds = Vec::new();
+    let none = devs.iter().all(|d| d.battery.is_none());
+    let devs: Vec<&Dev> = devs
+        .iter()
+        .filter(|d| {
+            if !none {
+                return d.battery.is_some();
+            }
+            let new = !kinds.contains(&d.kind);
+            kinds.push(d.kind);
+            new
+        })
+        .collect();
     if devs.is_empty() || (o.only_low && !devs.iter().any(|d| low(d))) {
-        // Nothing reports a battery (or not read yet), or none is low: nothing on the bar.
+        // No device (or not read yet), or none is low: nothing on the bar.
         return (Vec::new(), Vec::new(), 0.0);
     }
     let (mut items, mut texts) = (Vec::new(), Vec::new());
@@ -199,8 +211,8 @@ fn card(devs: &[Dev], o: Opts, es: bool, sz: f32, tw: &dyn Fn(&str) -> f32) -> (
             x += 2.0 + sz * BOLT;
         }
         let mut tx = -1.0;
-        if o.show_value {
-            let t = pct(d.battery.unwrap_or(0), d.approx, es);
+        if let Some(b) = d.battery.filter(|_| o.show_value) {
+            let t = pct(b, d.approx, es);
             x += 4.0;
             tx = x;
             // At least two digits' room: 9% → 10% doesn't move the next device.
@@ -330,8 +342,8 @@ impl Widget for PeriW {
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
-        // No device reporting its battery: no panel either (the card isn't there).
-        if self.devices.iter().all(|d| d.battery.is_none()) {
+        // No device: no panel either (the card isn't there).
+        if self.devices.is_empty() {
             return None;
         }
         let rows = self.rows();
@@ -403,12 +415,15 @@ mod tests {
         assert_eq!(items[0], [3.0, 8.0, 28.0, 0.0, 0.0]);
         assert_eq!(items[1], [1.0, 56.0, 76.0, 1.0, 0.0]);
         assert_eq!(w, 102.0);
-        // Only when low: none low takes no room; nothing reporting takes none either.
+        // Only when low: none low takes no room.
         let only = Opts { only_low: true, ..o };
         assert_eq!(card(&devs[..2], only, false, 16.0, &tw).2, 0.0);
         assert_eq!(card(&devs, only, false, 16.0, &tw).0.len(), 2);
-        let (items, _, w) = card(&devs[1..2], o, false, 16.0, &tw);
-        assert!(items.is_empty() && w == 0.0);
+        // None reports it: a glyph per kind, no percentage (nor when it waits for a low one). No device: no room.
+        let mute = [dev("ACME Keys", BtKind::Keyboard, None), dev("ACME Pad", BtKind::Keyboard, None), dev("ACME Headset", BtKind::Audio, None)];
+        let (items, _, w) = card(&mute, o, false, 16.0, &tw);
+        assert_eq!((items, w), (vec![[2.0, 8.0, -1.0, 0.0, 0.0], [1.0, 34.0, -1.0, 0.0, 0.0]], 58.0));
+        assert_eq!((card(&mute, only, false, 16.0, &tw).2, card(&[], o, false, 16.0, &tw).2), (0.0, 0.0));
         // No percentage: glyphs only.
         let (items, _, w) = card(&devs, Opts { show_value: false, ..o }, false, 16.0, &tw);
         assert_eq!((items[1][1], items[1][2], w), (34.0, -1.0, 58.0));

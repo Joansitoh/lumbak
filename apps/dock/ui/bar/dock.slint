@@ -62,9 +62,9 @@ export component DockUi inherits Window {
     in property <color> tint: #20263a99; // fill until glass-image arrives
     in property <color> rim: #ffffff38; // the 1px inner edge (glass `edge`)
     in property <float> glow: 1; // top-lit rim highlight
-    // Glass `neon` (0-1, 0 off): a glow of `neon-color` (the accent) around the bubbles, and only
-    // around: the line on their edge is `rim`'s (settings_app/preview.rs mirrors these numbers).
-    in property <float> neon: 0;
+    // Glass `neon`: how far a glow of `neon-color` (the accent) reaches around the bubbles (0 off),
+    // and only around: the line on their edge is `rim`'s (Rust: glass.rs `neon`).
+    in property <length> neon: 0px;
     in property <color> neon-color: #00e5ff;
     in property <color> fg: #ffffff; // text / marks: dark on a light glass
     in property <image> glass-image; // blurred wallpaper behind the window (empty = tint only)
@@ -167,7 +167,7 @@ export component DockUi inherits Window {
     // Neon: each bubble's glow, drawn under it (its opaque glass covers the inside). The window
     // has room around the bar for it: the label strip above, the floating gap below.
     for b in bubbles: Rectangle {
-        visible: neon > 0;
+        visible: neon > 0px;
         x: vert ? (top ? bar-y : bar-y - b.gv) : b.x - b.gl;
         y: vert ? b.x - b.gl : (top ? bar-y : bar-y - b.gv);
         width: vert ? bar-h + b.gv : b.w + b.gl + b.gr;
@@ -175,10 +175,10 @@ export component DockUi inherits Window {
         border-radius: radius;
         // What casts it is a ring along the edge, so a see-through glass isn't lit all over. A
         // solid colour casts as much as it shows, a gradient all of it: this one shows nothing.
-        border-width: 0.7 * (4px + 10px * neon); // not self.drop-shadow-blur: that reads 0
+        border-width: 0.7 * neon; // not self.drop-shadow-blur: that reads 0
         border-color: @linear-gradient(90deg, #00000001 0%, #00000002 100%);
-        drop-shadow-blur: 4px + 10px * neon;
-        drop-shadow-color: neon-color.with-alpha(0.3 + 0.6 * neon);
+        drop-shadow-blur: neon;
+        drop-shadow-color: neon-color;
     }
     // Glass bubbles.
     for b in bubbles: Rectangle {

@@ -240,6 +240,8 @@ struct Card {
     labels: bool,
     fmt: Fmt,
     net_dir: usize, // 0 down, 1 up, 2 total
+    /// Bars and text one beside another, not in columns of three.
+    inline: bool,
     spacing: f32,
     history: usize,
     look: Look,
@@ -320,6 +322,7 @@ impl Card {
             labels: o.flag("labels"),
             fmt: Fmt::parse(&o),
             net_dir: o.pick("netDir"),
+            inline: o.pick("layout") == 1,
             spacing: [0.5, 1.0, 1.6][o.pick("spacing")],
             history: history(&o),
             look: Look::parse(&o),
@@ -598,6 +601,17 @@ impl System {
         }
     }
 
+    /// The room a value keeps on one line, so what follows stays put as its digits come and go.
+    fn text_room(&self, k: usize, text: &str, fs: f32) -> f32 {
+        let f = &self.card.fmt;
+        let usual = match kind_of(k) {
+            Kind::Net => self.card_text(k, if f.bits { 111_000.0 } else { 888.0 * 1024.0 }).0,
+            Kind::Temp => f.pct(88.0).replace('%', if f.fahrenheit { "°F" } else { "°" }),
+            _ => f.pct(88.0),
+        };
+        text_w(text, fs, 400).max(text_w(&usual, fs, 400))
+    }
+
     fn items(&self) -> Vec<Item> {
         let c = &self.card;
         let mut out = Vec::new();
@@ -661,12 +675,12 @@ impl System {
         let mut idx = 0;
         while idx < items.len() {
             if items[idx].fmt.stacks() {
-                // A run of bars / text items: columns of up to 3 rows.
+                // A run of bars / text items: columns of up to 3 rows (one `inline`).
                 let mut j = idx;
                 while j < items.len() && items[j].fmt.stacks() {
                     j += 1;
                 }
-                let rows = (j - idx).min(3);
+                let rows = if c.inline { 1 } else { (j - idx).min(3) };
                 let bh = rows as f32 * rowh + (rows - 1) as f32 * rowgap;
                 for a in (idx..j).step_by(rows) {
                     if !first {
@@ -682,7 +696,8 @@ impl System {
                             (lw + if has { 6.0 } else { 0.0 } + barw + 6.0 + vw, lw, vw)
                         } else {
                             let lw = if has { text_w(&it.label, fs, 400) } else { 0.0 };
-                            (lw + if has { fs * 0.28 } else { 0.0 } + text_w(&it.text, fs, 400), lw, 0.0)
+                            let vw = if c.inline { self.text_room(it.k, &it.text, fs) } else { text_w(&it.text, fs, 400) };
+                            (lw + if has { fs * 0.28 } else { 0.0 } + vw, lw, 0.0)
                         };
                         col_w = col_w.max(w);
                         ss.extend([it.label.clone(), it.text.clone(), String::new(), String::new()]);
@@ -1127,6 +1142,27 @@ mod tests {
         assert_eq!(t, "M0.0 0h2.0v10.0h-2.0ZM3.0 0h2.0v10.0h-2.0Z");
         assert_eq!(v, "M0.0 9.0h2.0v1.0h-2.0ZM3.0 0.0h2.0v10.0h-2.0Z");
         assert_eq!(columns(&[], 2, 2.0, 1.0, 10.0).0, "");
+    }
+
+    #[test]
+    fn one_line() {
+        crate::settings_app::headless::in_memory();
+        let xs = |layout: &str, cpu: f64| {
+            let mut w = parsed(serde_json::json!({ "show": ["cpu", "ram", "net"], "format": "text", "layout": layout }));
+            w.last = Some(SystemStats { cpu, ram_total: 100, ram_used: 39, net_down: Some(86.0 * 1024.0), ..Default::default() });
+            w.net_peak = NET_MIN;
+            w.build();
+            let v = w.view();
+            let n: Vec<f32> = slint::Model::iter(&v.n).collect();
+            (0..3).map(|i| (n[12 + 9 * i], n[17 + 9 * i])).collect::<Vec<_>>()
+        };
+        // Stacked: one x, three heights. On one line: one height, each past the one before.
+        let s = xs("stack", 13.0);
+        assert!(s[0].0 == s[2].0 && s[0].1 < s[1].1 && s[1].1 < s[2].1);
+        let l = xs("inline", 13.0);
+        assert!(l[0].0 < l[1].0 && l[1].0 < l[2].0 && l.iter().all(|p| p.1 == 0.0));
+        // A digit less moves nothing.
+        assert_eq!(l, xs("inline", 9.0));
     }
 
     #[test]

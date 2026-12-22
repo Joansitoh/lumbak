@@ -36,15 +36,14 @@ export component PeripheralsWidget inherits VerticalLayout {
                 }
             }
         }
-        // With nothing to read the widget isn't on the bar at all: it says why before it looks
-        // broken.
+        // Icons without a percentage look broken: it says why.
         HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
             padding-top: 4px;
             padding-bottom: 12px;
             Text {
-                text: Kit.t("The battery is read from Bluetooth devices that report it to Windows, Logitech devices (Lightspeed, Unifying and Bolt receivers, G headsets), Royal Kludge mice, Xbox controllers and any device that reports it the standard HID way. With none reporting it, the widget isn't on the bar.", "La batería se lee de los dispositivos Bluetooth que se la indican a Windows, de los Logitech (receptores Lightspeed, Unifying y Bolt, auriculares G), de los ratones Royal Kludge, de los mandos de Xbox y de cualquiera que la indique con el estándar HID. Si ninguno la indica, el widget no aparece en la barra.");
+                text: Kit.t("The battery is read over Bluetooth and from the USB mice, keyboards, headsets and controllers of many makers. When it can't be read from any, only their icons show.", "La batería se lee por Bluetooth y de los ratones, teclados, auriculares y mandos USB de muchas marcas. Si no se puede leer de ninguno, se ven solo sus iconos.");
                 font-size: Kit.small;
                 color: Kit.text2;
                 wrap: word-wrap;

@@ -13,7 +13,7 @@ mod dock;
 mod folders;
 pub(crate) mod general;
 #[cfg(test)]
-mod headless;
+pub(crate) mod headless;
 mod icons;
 mod look;
 mod news;

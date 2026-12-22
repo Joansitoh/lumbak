@@ -1,6 +1,7 @@
 //! A folder of the bar opened as a panel (`folderOpen: "panel"`): a grid of its apps over its tile,
 //! on the panels' look (folder.slint). A click on the folder opens or closes it; a pick starts the
-//! app or brings its front-most window up, and closes it; Esc or a click elsewhere closes it.
+//! app or brings its front-most window up, and closes it; Esc or a click elsewhere closes it. A
+//! right click on an app asks for its menu (app.rs), which the panel waits for under it.
 //!
 //! Same life as the charms bar (charms.rs): one `Layered` window made on open, dropped after its
 //! fade out; it takes the focus (so Esc and `Msg::Deactivate` reach it). Nothing runs while closed.
@@ -34,6 +35,14 @@ const LEAVE: Duration = Duration::from_millis(400);
 /// One app of the folder: (app key, name, icon, its windows, front-most first: (hwnd, title)).
 pub type Entry = (String, String, Image, Vec<(isize, String)>);
 
+/// What input on the panel asks of app.rs.
+pub enum Ask {
+    /// An app picked: its key, its front-most window.
+    Open(String, Option<isize>),
+    /// A right click on an app: its menu.
+    Menu(Entry),
+}
+
 /// Columns and rows for `n` apps: as square as it gets, `COLS` wide at most.
 fn grid(n: usize) -> (usize, usize) {
     let n = n.max(1);
@@ -64,6 +73,10 @@ struct Open {
     id: String,
     apps: Vec<Entry>,
     picked: Rc<RefCell<Option<usize>>>,
+    /// The app right-clicked.
+    asked: Rc<Cell<Option<usize>>>,
+    /// An app's menu is up over it (it has the focus, and may reach out of the panel): stay open.
+    ctx: Rc<Cell<bool>>,
     scale: f32,
     hz: u32,
     fresh: bool,
@@ -114,6 +127,9 @@ impl FolderPanel {
         let picked: Rc<RefCell<Option<usize>>> = Default::default();
         let q = picked.clone();
         ui.on_pick(move |i| *q.borrow_mut() = usize::try_from(i).ok());
+        let (asked, ctx): (Rc<Cell<Option<usize>>>, Rc<Cell<bool>>) = Default::default();
+        let q = asked.clone();
+        ui.on_ask_menu(move |i| q.set(usize::try_from(i).ok()));
         let (x, y, cx, cy) = geometry(n, anchor, at);
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y }, SIZE { cx, cy }, at.scale);
@@ -128,13 +144,13 @@ impl FolderPanel {
                 Position::Left => RECT { left: m.left, top: y, right: x + cx, bottom: y + cy },
                 Position::Right => RECT { left: x, top: y, right: m.right, bottom: y + cy },
             };
-            let (flag, since) = (left.clone(), Cell::new(None::<Instant>));
+            let (flag, held, since) = (left.clone(), ctx.clone(), Cell::new(None::<Instant>));
             let t = slint::Timer::default();
             t.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
                 let mut p = POINT::default();
                 _ = unsafe { GetCursorPos(&mut p) };
                 let inside = p.x >= keep.left && p.x < keep.right && p.y >= keep.top && p.y < keep.bottom;
-                if inside {
+                if inside || held.get() {
                     return since.set(None);
                 }
                 let t0 = since.get().unwrap_or_else(Instant::now);
@@ -148,7 +164,7 @@ impl FolderPanel {
             layer.take_focus();
             None
         };
-        self.open = Some(Open { ui, layer, id: id.to_string(), apps, picked, scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
+        self.open = Some(Open { ui, layer, id: id.to_string(), apps, picked, asked, ctx, scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
     }
 
     /// Icons that arrived since it opened (`Apps::icon`).
@@ -194,19 +210,50 @@ impl FolderPanel {
         self.open.as_ref().is_some_and(|o| o.layer.hwnd == h)
     }
 
-    /// Input on its window. A pick closes it and is returned: (app key, its front-most window).
-    pub fn msg(&mut self, m: Msg) -> Option<(String, Option<isize>)> {
+    /// Input on its window. A pick closes it and is returned.
+    pub fn msg(&mut self, m: Msg) -> Option<Ask> {
         let o = self.open.as_mut()?;
-        let mut close = matches!(m, Msg::Deactivate);
+        let mut close = matches!(m, Msg::Deactivate) && !o.ctx.get();
+        // The menu has the focus and a click here doesn't take it: take it, so the menu closes.
+        if matches!(m, Msg::Down(..)) && o.ctx.get() {
+            o.layer.take_focus();
+        }
         match m {
             Msg::Key(k) if k == VK_ESCAPE.0 as u32 => close = true,
             _ => o.layer.forward(m, o.scale),
         }
-        let picked = o.picked.borrow_mut().take().and_then(|i| o.apps.get(i)).map(|(app, _, _, wins)| (app.clone(), wins.first().map(|w| w.0)));
+        if let Some(e) = o.asked.take().and_then(|i| o.apps.get(i)) {
+            o.ctx.set(true);
+            return Some(Ask::Menu(e.clone()));
+        }
+        let picked = o.picked.borrow_mut().take().and_then(|i| o.apps.get(i)).map(|(app, _, _, wins)| Ask::Open(app.clone(), wins.first().map(|w| w.0)));
         if close || picked.is_some() {
             self.close();
         }
         picked
+    }
+
+    /// The app menu it asked for is gone: closed after a pick (it may have changed the folder) or a
+    /// click elsewhere; by Esc or a click on the panel, it stays (as start.rs `menu_done`).
+    pub fn menu_done(&mut self, picked: bool) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        let Some(o) = self.open.as_ref().filter(|o| o.ctx.replace(false)) else { return };
+        let mut p = POINT::default();
+        _ = unsafe { GetCursorPos(&mut p) };
+        let (x, y) = (p.x - o.layer.pos.x, p.y - o.layer.pos.y);
+        let on_panel = x >= 0 && x < o.layer.size.cx && y >= 0 && y < o.layer.size.cy;
+        let esc = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } != 0;
+        if picked || !(on_panel || esc) {
+            return self.close();
+        }
+        // A hover panel never had the focus: its timer closes it.
+        if o._watch.is_none() {
+            o.layer.take_focus();
+            if unsafe { GetForegroundWindow() } != o.layer.hwnd {
+                self.close();
+            }
+        }
     }
 
     pub fn frame(&mut self) {

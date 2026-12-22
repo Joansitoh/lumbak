@@ -33,6 +33,9 @@ export struct SystemData {
     show: [KitOrderRow],
     format: int,
     labels: bool,
+    // Several metrics are bars or text: whether they stack shows.
+    stacks: bool,
+    layout: int,
     spacing: int,
     // Some metric draws a graph: its history's length shows.
     graph: bool,
@@ -245,6 +248,17 @@ export component SystemWidget inherits VerticalLayout {
                 current: root.d.format;
                 picked(i) => {
                     Quick.choice("format", i);
+                }
+            }
+        }
+        if root.d.stacks: KitRow {
+            label: Kit.t("Layout", "Disposición");
+            hint: Kit.t("How bars and texts are arranged", "Cómo se colocan las barras y los textos");
+            KitSegmented {
+                options: [Kit.t("Stacked", "Apilada"), Kit.t("One line", "Una línea")];
+                current: root.d.layout;
+                picked(i) => {
+                    Quick.choice("layout", i);
                 }
             }
         }
