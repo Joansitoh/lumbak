@@ -8,7 +8,8 @@
 //!
 //! Accounts: a provider can be listed again for another one, as `<id>#2`, `<id>#3`... ([`source`]
 //! finds it all the same). The first uses the sign-in its app keeps on this PC; the others ([`own`])
-//! have a folder of their own that only lumbak uses, or a key of their own.
+//! have a folder of their own that only lumbak uses, or a key of their own. switch.rs makes another
+//! one the first.
 //!
 //! Rules: a sign-in another app keeps is only read, never refreshed (refresh tokens rotate: doing
 //! it behind its back would sign it out; [`renew`] is for [`own`] ones); no browser cookies; a pasted key lives in Windows'
@@ -21,6 +22,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod login;
+pub mod switch;
 
 mod amp;
 mod anthropic;
@@ -259,10 +261,15 @@ fn answer(id: &str, r: Got) -> Provider {
 
 fn one(id: &str) -> Provider {
     let Some(src) = source(id) else { return answer(id, Err(Fail::SignedOut)) };
+    // Cut short, and another program is in the way of putting it back: in a moment.
+    if switch::switches(id) && !switch::settle(src.id) {
+        return answer(id, Err(Fail::Offline));
+    }
+    let who = (src.account)(id);
     if let Some((at, p)) = CACHE.lock().unwrap().get_or_insert_default().get(id)
         && at.elapsed() < Duration::from_secs(src.every)
         // Signed in to another account meanwhile (here, in its app or in Settings): asked at once.
-        && p.account == (src.account)(id)
+        && p.account == who
     {
         return p.clone();
     }
@@ -275,6 +282,10 @@ fn one(id: &str) -> Provider {
     // the network says is, errors too: a 429 backs off as well.
     let keep = !matches!(r, Err(Fail::SignedOut | Fail::NoKey));
     let p = answer(id, r);
+    // Switched while it was being asked: those are the other account's numbers.
+    if switch::switches(id) && p.account != who {
+        return one(id);
+    }
     if keep && src.every > 0 {
         CACHE.lock().unwrap().get_or_insert_default().insert(id.into(), (Instant::now(), p.clone()));
     }

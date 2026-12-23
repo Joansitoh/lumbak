@@ -17,9 +17,9 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
+use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-use windows::core::w;
+use windows::core::{HSTRING, PCWSTR, w};
 
 /// A provider's command-line app.
 pub struct Cli {
@@ -393,8 +393,20 @@ fn find(name: &str) -> Option<PathBuf> {
 
 /// The user's PATH in the registry (its %variables% expanded).
 fn user_path() -> Option<OsString> {
+    set_in(HKEY_CURRENT_USER, w!("Environment"), "Path")
+}
+
+/// Environment variable `name` as a program started now would get it (lumbak's own are from when it
+/// started): the user's, else the PC's.
+pub(super) fn env_var(name: &str) -> Option<OsString> {
+    let of_pc = w!(r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment");
+    set_in(HKEY_CURRENT_USER, w!("Environment"), name).or_else(|| set_in(HKEY_LOCAL_MACHINE, of_pc, name)).filter(|v| !v.is_empty())
+}
+
+fn set_in(root: HKEY, at: PCWSTR, name: &str) -> Option<OsString> {
     use std::os::windows::ffi::OsStringExt;
-    let read = |buf: Option<*mut core::ffi::c_void>, n: &mut u32| unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Environment"), w!("Path"), RRF_RT_REG_SZ, None, buf, Some(n)) }.ok().ok();
+    let name = HSTRING::from(name);
+    let read = |buf: Option<*mut core::ffi::c_void>, n: &mut u32| unsafe { RegGetValueW(root, at, &name, RRF_RT_REG_SZ, None, buf, Some(n)) }.ok().ok();
     let mut n = 0u32;
     read(None, &mut n)?;
     let mut buf = vec![0u16; n as usize / 2 + 1];
@@ -461,6 +473,7 @@ mod tests {
 
     #[test]
     fn commands_are_found_and_asked() {
+        assert!(env_var("Path").is_some() && env_var("NO_SUCH_VARIABLE").is_none());
         assert!(find("no-such-command").is_none() && find("where").is_some_and(|p: PathBuf| p.is_file()));
         assert!(ask(quiet("where").arg("where"), Duration::from_secs(10)).is_some_and(|s| s.contains("where.exe")));
     }

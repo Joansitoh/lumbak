@@ -1608,5 +1608,11 @@
  "Show recent files": "Recente bestanden tonen",
  "A box in the middle of the screen: start typing to find apps, settings and files.": "Een vak midden op het scherm: typ om apps, instellingen en bestanden te vinden.",
  "Your pinned apps beside the clock, the calendar, your folders and your recent files.": "Je vastgemaakte apps naast de klok, de agenda, je mappen en je recente bestanden.",
- "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Een paneel langs de zijkant van het scherm: je vastgemaakte apps en daaronder alle apps van A tot Z."
+ "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Een paneel langs de zijkant van het scherm: je vastgemaakte apps en daaronder alle apps van A tot Z.",
+ "Switching…": "Wisselen…",
+ "Use this account": "Dit account gebruiken",
+ "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Start apps die al open zijn (terminal, VS Code, T3 Code) opnieuw, zodat ze dit account gebruiken",
+ "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} gebruikt dit account nog steeds niet: de omgevingsvariabele {var} is ingesteld in Windows en gaat voor. Verwijder die",
+ "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} bewaart de aanmelding in Windows Referentiebeheer: wissel van account in {app}",
+ "Couldn't switch account: {app} keeps the one it had. Try again": "Kan niet van account wisselen: {app} houdt het account dat het had. Probeer het opnieuw"
 }

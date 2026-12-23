@@ -38,6 +38,9 @@ pub enum Event {
     MediaLevels { to: String, levels: HashMap<usize, Vec<f32>> },
     /// settings.json changed (see `settings::watch`); also readable with `settings::get()`.
     Settings(Arc<Settings>),
+    /// Another account is the one an AI provider's app uses, switched here or in Settings
+    /// (`sources::ai::switch`): ask for its usage again.
+    Account,
 }
 
 pub trait Sink: Send + Sync {

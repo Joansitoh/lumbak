@@ -22,11 +22,13 @@ export struct AiRow {
     good: bool,
     // Whose it is: its address and plan, or its key's end ("": unknown).
     account: string,
-    // Under it: what's missing or going on, its button (Rust knows what it does), "Sign out"
+    // Under it: what's missing or going on, its button (Rust knows what it does); "Sign out"
     // ("": it can't be) and "Cancel".
     note: string,
     warn: bool,
     button: string,
+    // "Use this account": its app will, instead of the one it uses ("": it can't be, or it's that one).
+    switch-to: string,
     out: string,
     cancel: bool,
     // Signing in: a code to type in its page, a code its page gives to paste here.
@@ -122,7 +124,7 @@ component AiProvider inherits Rectangle {
     in property <int> index;
     // The texts' left edge: the logo's room.
     property <length> lead: 16px + 18px + 12px;
-    property <bool> buttons: root.r.button != "" || root.r.out != "" || root.r.cancel;
+    property <bool> buttons: root.r.switch-to != "" || root.r.button != "" || root.r.out != "" || root.r.cancel;
     property <bool> more: root.r.note != "" || root.r.key > 0 || root.buttons;
     height: 52px + (root.more ? under.preferred-height : 0px);
     Rectangle {
@@ -252,6 +254,12 @@ component AiProvider inherits Rectangle {
         if root.buttons: HorizontalLayout {
             spacing: 6px;
             alignment: start;
+            if root.r.switch-to != "": KitTextButton {
+                text: root.r.switch-to;
+                clicked => {
+                    Quick.act("use", root.index, 0, "");
+                }
+            }
             if root.r.button != "": KitTextButton {
                 text: root.r.button;
                 clicked => {

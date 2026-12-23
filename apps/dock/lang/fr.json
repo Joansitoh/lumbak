@@ -1627,5 +1627,11 @@
  "Show recent files": "Afficher les fichiers récents",
  "A box in the middle of the screen: start typing to find apps, settings and files.": "Un cadre au centre de l’écran : tapez pour trouver applications, paramètres et fichiers.",
  "Your pinned apps beside the clock, the calendar, your folders and your recent files.": "Vos applications épinglées à côté de l’horloge, du calendrier, de vos dossiers et de vos fichiers récents.",
- "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Un panneau sur toute la hauteur de l’écran : vos applications épinglées et, en dessous, toutes les applications de A à Z."
+ "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Un panneau sur toute la hauteur de l’écran : vos applications épinglées et, en dessous, toutes les applications de A à Z.",
+ "Switching…": "Changement…",
+ "Use this account": "Utiliser ce compte",
+ "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Redémarre les applis déjà ouvertes (terminal, VS Code, T3 Code) pour qu'elles utilisent ce compte",
+ "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} n'utilisera toujours pas ce compte : la variable d'environnement {var} est définie dans Windows et passe avant. Supprime-la",
+ "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} garde sa session dans le Gestionnaire d'identification de Windows : change de compte dans {app}",
+ "Couldn't switch account: {app} keeps the one it had. Try again": "Impossible de changer de compte : {app} garde celui qu'il avait. Réessaie"
 }

@@ -14,6 +14,8 @@ use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::lang::{is_es, tr};
 use crate::ui::WData;
+use lumbak_core::bus::Event;
+use lumbak_core::sources::ai::switch::{Stuck, switch, switches};
 use lumbak_core::sources::ai::{Auth, Fail, Meter, Provider, ai_usage, forget, named, own, source};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
@@ -253,7 +255,21 @@ struct Ai {
     btn_x: Cell<f32>,
     /// Settings' preview: its fixed "now" (unix ms); the data are `sample`s, nothing is fetched.
     demo: Option<f64>,
+    /// The account being put in use (the panel's "Use this account"), and how it went.
+    using: Option<String>,
+    used: Inbox<Switched>,
+    /// How the last one went, under its provider for a while.
+    said: Option<(String, Switched, Instant)>,
 }
+
+/// The height of an error or note (kind 2) in a column `w` wide.
+fn note_h(s: &str, w: f32) -> f32 {
+    // ponytail: wrap estimate, one line off at worst
+    (text_w(s, 11.0, 400) / ((w - 21.0) * 0.92)).ceil().max(1.0) * 15.0
+}
+
+/// How long the panel says how a switch of account went.
+const SAID_FOR: Duration = Duration::from_secs(60);
 
 impl<T: Send + 'static> Default for Inbox<T> {
     fn default() -> Self {
@@ -300,12 +316,19 @@ impl Widget for Ai {
     fn next_wake(&self) -> Option<Instant> {
         // Nothing runs while every dock is hidden.
         let timed = if self.seen { [self.next_fetch, self.tick] } else { [None, None] };
-        [self.inbox.due(), timed[0], timed[1]].into_iter().flatten().min()
+        [self.inbox.due(), self.used.due(), timed[0], timed[1]].into_iter().flatten().min()
     }
 
     fn on_wake(&mut self) -> bool {
         let now = Instant::now();
         let mut changed = false;
+        if let Some(r) = self.used.take()
+            && let Some(id) = self.using.take()
+        {
+            // Its new numbers come with `Event::Account`.
+            self.said = Some((told_at(&id, &r, &self.all).into(), r, now));
+            changed = true;
+        }
         if let Some((g, v)) = self.inbox.take()
             && g == self.epoch
         {
@@ -340,6 +363,29 @@ impl Widget for Ai {
             self.build();
         }
         changed
+    }
+
+    fn on_event(&mut self, ev: &Event) -> bool {
+        // Another account in use: whose is each, and its numbers.
+        if !matches!(ev, Event::Account) || self.demo.is_some() || !self.sources.iter().any(|s| switches(s)) {
+            return false;
+        }
+        self.epoch += 1;
+        self.busy = false;
+        self.next_fetch = None;
+        if self.seen {
+            self.fetch();
+        }
+        true
+    }
+
+    fn pop_action(&mut self, id: &str, v: f32) -> bool {
+        let Some(id) = self.all.get(v as usize).filter(|_| id == "use" && self.demo.is_none() && self.using.is_none()).cloned() else { return false };
+        self.said = None;
+        self.using = Some(id.clone());
+        let to = self.used.clone();
+        std::thread::spawn(move || to.put(switch(&id)));
+        true
     }
 
     fn pop(&self, room: &super::Room) -> Option<PopView> {
@@ -536,17 +582,32 @@ impl Ai {
                 it.put(1, y, 20.0, if l.names { &p.name } else { "" }, mark, ink, 0.0);
                 y += if o.compact { 26.0 } else { 30.0 };
             }
-            // Whose it is, close under the name (a key's end is only of use in Settings).
-            if let Some(a) = p.account.as_deref().filter(|_| o.account && !source(&p.source).is_some_and(|s| matches!(s.auth, Auth::Key(_)))) {
+            // Whose it is, close under the name (a key's end is only of use in Settings); at its
+            // right, whether it's the one its app uses or the click that makes it so.
+            let who = p.account.as_deref().filter(|_| o.account && !source(&p.source).is_some_and(|s| matches!(s.auth, Auth::Key(_)))).unwrap_or_default();
+            let (used, at) = match role(&p.source, p.error, &self.all) {
+                _ if self.data.is_none() => ("", -1.0),
+                Some(Role::InUse) => (t("In use", "En uso"), -1.0),
+                Some(Role::Usable) if self.using.as_ref() == Some(&p.source) => (t("Switching…", "Cambiando…"), -1.0),
+                Some(Role::Usable) => (t("Use this account", "Usar esta cuenta"), self.all.iter().position(|s| *s == p.source).map_or(-1.0, |i| i as f32)),
+                None => ("", -1.0),
+            };
+            if !who.is_empty() || !used.is_empty() {
                 y = (y - 8.0).max(0.0);
-                it.put(3, y, 14.0, a, "", 0.0, 0.0);
+                it.put(3, y, 14.0, who, used, if used.is_empty() { 0.0 } else { text_w(used, 11.0, 600) + 10.0 }, at);
                 y += 20.0;
+            }
+            if let Some((_, r, _)) = self.said.as_ref().filter(|s| s.0 == p.source && s.2.elapsed() < SAID_FOR) {
+                let s = used_text(&p.source, r, self.es);
+                let h = note_h(&s, w);
+                it.put(2, y, h, &s, "", 0.0, 0.0);
+                y += h + 6.0;
             }
             if let Some(e) = p.error.filter(|_| o.errors) {
                 let e = fail_text(&p.source, e, self.es);
-                let lines = (text_w(&e, 11.0, 400) / ((w - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
-                it.put(2, y, lines * 14.0, &e, "", 0.0, 0.0);
-                y += lines * 14.0;
+                let h = note_h(&e, w);
+                it.put(2, y, h, &e, "", 0.0, 0.0);
+                y += h;
             } else if p.meters.is_empty() && p.error.is_none() {
                 it.put(3, y, 14.0, if self.data.is_some() { t("No data yet", "Aún no hay datos") } else { t("Loading…", "Cargando…") }, "", 0.0, 0.0);
                 y += 14.0;
@@ -784,7 +845,8 @@ const TALL: f32 = 560.0;
 const ITEM: usize = 6;
 
 /// Popover items, 6 numbers each: [kind, x, y, h, a, b], and 2 texts. A column wide.
-///   kinds: 0 divider, 1 logo (the 2nd text, in ink a) + name, 2 error, 3 muted line,
+///   kinds: 0 divider, 1 logo (the 2nd text, in ink a) + name, 2 error or note, 3 muted line (the
+///          2nd text at its right, in a px: b -1 a mark, else a link, `action("use", b)`),
 ///          4 label + value (a: room kept right of the value, px; b: colour code, -2 the text's),
 ///          5 bar (a shown %, b colour), 6 reset line, 7 mark (a shown %), 8 pace warning (b colour),
 ///          10 header right: text = "updated", a = refresh button (0 idle, 1 hover, 2 busy),
@@ -861,6 +923,51 @@ pub(crate) fn fail_text(id: &str, f: Fail, es: bool) -> String {
         (Fail::Empty, _) => t("This account has no limits or spend to show", "Esta cuenta no tiene límites ni gasto que mostrar"),
     };
     text.replace("{app}", app).replace("{name}", s.name).replace("{n}", &n.to_string())
+}
+
+/// How putting an account in use went (`switch`).
+pub(crate) type Switched = Result<Option<&'static str>, Stuck>;
+
+/// An account's part in what its app uses, when it has several.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Role {
+    InUse,
+    /// Another, that could be.
+    Usable,
+}
+
+/// Account `id`'s, of the ones `listed`; `fail`: why it has no numbers. None: it's signed out, or
+/// there's nothing to choose.
+pub(crate) fn role(id: &str, fail: Option<Fail>, listed: &[impl AsRef<str>]) -> Option<Role> {
+    if !switches(id) || fail == Some(Fail::SignedOut) {
+        return None;
+    }
+    if own(id) {
+        // lumbak couldn't renew it: the app couldn't either.
+        return (fail != Some(Fail::Expired)).then_some(Role::Usable);
+    }
+    let more = |s: &str| s.strip_prefix(id).is_some_and(|n| n.starts_with('#'));
+    listed.iter().any(|s| more(s.as_ref())).then_some(Role::InUse)
+}
+
+/// Which of the `listed` says how putting `id` in use went: done, the one in use, where it is now.
+pub(crate) fn told_at<'a>(id: &'a str, r: &Switched, listed: &[impl AsRef<str>]) -> &'a str {
+    let first = id.split('#').next().unwrap_or(id);
+    if r.is_ok() && listed.iter().any(|s| s.as_ref() == first) { first } else { id }
+}
+
+/// What's said of it, under that account.
+pub(crate) fn used_text(id: &str, r: &Switched, es: bool) -> String {
+    let t = tr(es);
+    let app = source(id).map_or("", |s| if let Auth::Cli(c) = &s.auth { c.app } else { s.name });
+    match r {
+        Ok(None) => t("Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account", "Reinicia las apps que ya tengas abiertas (terminal, VS Code, T3 Code) para que usen esta cuenta").into(),
+        Ok(Some(var)) => t("{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it", "{app} seguirá sin usar esta cuenta: la variable de entorno {var} está definida en Windows y tiene prioridad. Quítala").replace("{var}", var),
+        Err(Stuck::Expired) => return fail_text(id, Fail::Expired, es),
+        Err(Stuck::Keyring) => t("{app} keeps its sign-in in Windows Credential Manager: switch account in {app}", "{app} guarda su sesión en el Administrador de credenciales de Windows: cambia de cuenta en {app}").into(),
+        Err(Stuck::Failed) => t("Couldn't switch account: {app} keeps the one it had. Try again", "No se pudo cambiar de cuenta: {app} sigue con la que tenía. Inténtalo de nuevo").into(),
+    }
+    .replace("{app}", app)
 }
 
 fn label_of(m: &Meter, es: bool) -> String {
@@ -1072,6 +1179,26 @@ mod tests {
         // Another account of it.
         assert_eq!((name_of("codex_local#2").as_str(), logo_of("codex_local#2"), sample("codex_local#2", 0.0).meters.len()), ("Codex 2", logo_of("codex_local"), 2));
         assert_eq!(fail_text("claude_cli#2", Fail::Expired, true), "Sesión caducada: vuelve a iniciarla");
+    }
+
+    /// The panel marks the account in use; the others have the click, which says which one it's for.
+    #[test]
+    fn the_panel_offers_the_other_accounts() {
+        use slint::Model;
+        crate::settings_app::headless::in_memory();
+        let inst = WidgetInstance { id: "ai-1".into(), kind: "ai".into(), place: lumbak_core::settings::Place::Bubble, group: None, opts: serde_json::json!({ "sources": ["codex_local", "claude_cli", "claude_cli#2"] }) };
+        let mut w = Ai { demo: Some(now_ms()), ..Ai::default() };
+        w.configure(&inst, &lumbak_core::settings::Settings { lang: "es".into(), ..lumbak_core::settings::parse(None) });
+        let lines = |w: &Ai| {
+            let d = w.pop(&Default::default()).unwrap().d;
+            let (n, s): (Vec<f32>, Vec<String>) = (d.n.iter().collect(), d.s.iter().map(|s| s.to_string()).collect());
+            n[2..].chunks(ITEM).zip(s.chunks(2)).filter(|(n, _)| n[0] == 2.0 || n[0] == 3.0).map(|(n, s)| (s[0].clone(), s[1].clone(), n[5])).collect::<Vec<_>>()
+        };
+        let l = lines(&w);
+        assert_eq!((l[0].1.as_str(), l[1].1.as_str(), l[2].1.as_str(), l[2].2), ("", "En uso", "Usar esta cuenta", 2.0));
+        assert!(!w.pop_action("use", 2.0), "a preview switches nothing");
+        w.said = Some(("claude_cli".into(), Ok(None), Instant::now()));
+        assert!(lines(&w)[2].0.contains("Reinicia"));
     }
 
     #[test]

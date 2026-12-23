@@ -5,6 +5,7 @@
 //! Dock-owned state (pins, icon order, tray pins...) lives next to it in state.json ([`DockState`]),
 //! written only by the dock, always through [`update_state`].
 use crate::bus::{Event, emit};
+use crate::sources::ai::switch::switched;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -948,6 +949,7 @@ pub fn watch() {
         thread::spawn(|| unsafe {
             _ = fs::create_dir_all(dir());
             let mut last = read_whole(&path()).ok().flatten();
+            let mut account = switched();
             get();
             let flags = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE;
             let Ok(h) = FindFirstChangeNotificationW(&HSTRING::from(dir().as_os_str()), false, flags) else { return };
@@ -956,6 +958,10 @@ pub fn watch() {
                 thread::sleep(Duration::from_millis(40));
                 if FindNextChangeNotification(h).is_err() {
                     return;
+                }
+                if switched() != account {
+                    account = switched();
+                    emit(Event::Account);
                 }
                 // Also wakes for state.json and temp files: only settings.json's bytes matter.
                 // Unreadable for now: keep what we have (the next change reads it again).

@@ -1,5 +1,6 @@
 //! Codex: the account's usage API with the sign-in Codex keeps, else the limits its CLI writes in
 //! its session logs (stale if only the Codex app is used: it writes none).
+use super::switch::{Part, Places, Stuck};
 use super::*;
 
 pub static SOURCE: Source = Source {
@@ -60,12 +61,50 @@ fn stale(auth: &Value) -> bool {
     c.and_then(|c| c["exp"].as_f64()).is_some_and(|e| e * 1000.0 < now_ms() + 60_000.0)
 }
 
+/// It's signed in some other way than with a plan (an API key): there's nothing to ask.
+fn by_key(auth: &Value) -> bool {
+    ["OPENAI_API_KEY", "personal_access_token", "agent_identity"].iter().any(|k| !auth[k].is_null())
+}
+
+/// Account `id` ready to be the one Codex uses: renewed if it had to be.
+pub(super) fn ready(id: &str) -> Result<Places, Stuck> {
+    if std::fs::read_to_string(CLI.home(SOURCE.id).join("config.toml")).is_ok_and(|t| elsewhere(&t)) {
+        return Err(Stuck::Keyring);
+    }
+    let auth = renew(&file(id), stale, renewed).map_err(|_| Stuck::Expired)?;
+    let on = auth["tokens"]["access_token"].is_string() || by_key(&auth);
+    if on { Ok(places_of(id)) } else { Err(Stuck::Expired) }
+}
+
+pub(super) fn places_of(id: &str) -> Places {
+    places(&CLI.home(SOURCE.id), &CLI.home(id))
+}
+
+/// auth.json is all the account's. Its lock is Codex's own (and `renew`'s): the account's first,
+/// it may be renewing.
+pub(super) fn places(usual: &Path, own: &Path) -> Places {
+    Places {
+        parts: vec![Part { usual: usual.join("auth.json"), own: own.join("auth.json"), keys: &[] }],
+        locks: vec![own.join("auth.lock"), usual.join("auth.lock")],
+        dirs: vec![],
+        // Not OPENAI_API_KEY: Codex only offers it when signing in.
+        env: &["CODEX_ACCESS_TOKEN", "CODEX_API_KEY"],
+    }
+}
+
+/// Its config.toml has the sign-in kept somewhere other than auth.json (which it is by default).
+fn elsewhere(config: &str) -> bool {
+    // Up to the first table: it's one of the options outside them.
+    let mut top = config.lines().map(str::trim).take_while(|l| !l.starts_with('[')).filter_map(|l| l.split_once('='));
+    top.any(|(k, v)| k.trim() == "cli_auth_credentials_store" && !v.trim().trim_start_matches(['"', '\'']).starts_with("file"))
+}
+
 fn api(id: &str) -> Got {
     let mut auth = json_file(&file(id)).ok_or(Fail::SignedOut)?;
     if own(id) && stale(&auth) {
         auth = renew(&file(id), stale, renewed)?;
     }
-    let token = format!("Bearer {}", auth["tokens"]["access_token"].as_str().ok_or(Fail::SignedOut)?);
+    let token = format!("Bearer {}", auth["tokens"]["access_token"].as_str().ok_or(if by_key(&auth) { Fail::Empty } else { Fail::SignedOut })?);
     let mut headers = vec![("Authorization", token.as_str())];
     if let Some(id) = auth["tokens"]["account_id"].as_str() {
         headers.push(("ChatGPT-Account-Id", id));
@@ -152,4 +191,11 @@ fn usage_api() {
     let m = meters(&body, 1000.0);
     assert_eq!((m[0].label.as_str(), m[0].percent, m[0].resets), ("5h", Some(0.0), Some(1797638729000.0)));
     assert_eq!((m[1].label.as_str(), m[1].percent, m[1].resets), ("Weekly", Some(100.0), Some(1000.0 + 108256000.0)));
+}
+
+#[test]
+fn where_the_sign_in_is() {
+    assert!(!elsewhere("") && !elsewhere("model = \"x\"\ncli_auth_credentials_store = 'file' # the default\n"));
+    assert!(elsewhere("cli_auth_credentials_store=\"keyring\"") && elsewhere("  cli_auth_credentials_store = \"auto\"\n[tui]\n"));
+    assert!(!elsewhere("[x]\ncli_auth_credentials_store = \"keyring\"\n"));
 }

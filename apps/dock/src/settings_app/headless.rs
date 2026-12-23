@@ -216,7 +216,9 @@ fn nothing_is_cut() {
 
 fn cut_in(lang: &str, w: u32) -> Vec<String> {
     let widgets = settings::WIDGET_TYPES.iter().map(|k| WidgetInstance { id: format!("{k}-1"), kind: k.to_string(), place: Place::Bubble, group: None, opts: themes::defaults(k) });
-    let s = Settings { lang: lang.into(), widgets: widgets.collect(), ..settings::parse(None) };
+    let mut s = Settings { lang: lang.into(), widgets: widgets.collect(), ..settings::parse(None) };
+    // Two accounts of one provider: their rows have the most buttons.
+    s.widgets.iter_mut().filter(|w| w.kind == "ai").for_each(|w| w.opts["sources"] = serde_json::json!(["claude_cli", "claude_cli#2"]));
     let p = Page::new(&s, w, 760);
     p.ui.global::<Kit>().set_still(true);
     let store = super::cfg::Store::new(&p.ui, &s);
@@ -231,7 +233,7 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
     let catalog = super::catalog::Catalog::new();
     let _icons = super::icons::IconsPage::new(&p.ui, &store, &catalog);
     let _folders = super::folders::FoldersPage::new(&p.ui, &store, &catalog);
-    let _widgets = super::widgets::WidgetsPage::new(&p.ui, &store);
+    let widgets = super::widgets::WidgetsPage::new(&p.ui, &store);
     super::look::bind(&p.ui, &store);
     super::debloat::bind(&p.ui);
     let _themes = themes::ThemesPage::new(&p.ui, &store, &preview);
@@ -263,6 +265,9 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
         sheet("");
         nav.open("widgets");
         o.invoke_open(format!("{kind}-1").into());
+        if *kind == "ai" {
+            widgets.frame(); // its accounts' answers
+        }
         for tab in [0, 1] {
             o.set_tab(tab);
             look(format!("{kind}'s editor, tab {tab}"));

@@ -1656,5 +1656,11 @@
  "Show recent files": "Son dosyaları göster",
  "A box in the middle of the screen: start typing to find apps, settings and files.": "Ekranın ortasında bir kutu: uygulamaları, ayarları ve dosyaları bulmak için yazmaya başla.",
  "Your pinned apps beside the clock, the calendar, your folders and your recent files.": "Sabitlenen uygulamaların; saat, takvim, klasörlerin ve son dosyalarının yanında.",
- "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Ekranın kenarı boyunca bir panel: sabitlenen uygulamaların ve altında A'dan Z'ye tüm uygulamalar."
+ "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Ekranın kenarı boyunca bir panel: sabitlenen uygulamaların ve altında A'dan Z'ye tüm uygulamalar.",
+ "Switching…": "Değiştiriliyor…",
+ "Use this account": "Bu hesabı kullan",
+ "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Bu hesabı kullanmaları için açık olan uygulamaları (terminal, VS Code, T3 Code) yeniden başlat",
+ "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} yine de bu hesabı kullanmayacak: {var} ortam değişkeni Windows'ta tanımlı ve önceliği var. Onu kaldır",
+ "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} oturumunu Windows Kimlik Bilgileri Yöneticisi'nde tutuyor: hesabı {app} içinde değiştir",
+ "Couldn't switch account: {app} keeps the one it had. Try again": "Hesap değiştirilemedi: {app} önceki hesapla devam ediyor. Yeniden dene"
 }

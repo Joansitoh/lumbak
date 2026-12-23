@@ -10,11 +10,12 @@ use super::{Port, sync};
 use crate::lang::tr;
 use crate::ui::{AiData, AiLook, AiProv, AiRow, KitItem, QuickSheet};
 use crate::widgets::Inbox;
-use crate::widgets::ai::{fail_text, logo_of, long_name};
+use crate::widgets::ai::{Role, Switched, fail_text, logo_of, long_name, role, told_at, used_text};
 use crate::widgets::schema::Opts;
 use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
 use lumbak_core::secrets::{secret_has, secret_set};
 use lumbak_core::sources::ai::login::{self, Step, Why};
+use lumbak_core::sources::ai::switch::{switch, switched, switches};
 use lumbak_core::sources::ai::{Auth, Fail, SOURCES, Source, ai_usage, next_id, own, source};
 use serde_json::{Map, Value, json};
 use slint::{Brush, Color, ModelRc, VecModel};
@@ -66,6 +67,11 @@ struct State {
     /// The one whose sign-in is about to change in its app too (true: signing out), until it's
     /// confirmed.
     sure: Option<(String, bool)>,
+    /// The account being put in use; how it went, and which one says it.
+    using: Option<(String, Inbox<Switched>)>,
+    used: Option<(String, Switched)>,
+    /// When one was last switched, here or from the panel: their rows are asked again.
+    switched: Option<std::time::SystemTime>,
     /// Whether each one's key is saved, asked once (the key itself never comes back).
     saved: HashMap<String, bool>,
     /// The lists' rows, updated in place (a key being typed stays as the rest changes).
@@ -83,6 +89,9 @@ fn state() -> Box<dyn Any> {
         asked: HashMap::new(),
         steps: HashMap::new(),
         sure: None,
+        using: None,
+        used: None,
+        switched: switched(),
         saved: HashMap::new(),
         rows: Rc::new(VecModel::default()),
         more: Rc::new(VecModel::default()),
@@ -264,6 +273,26 @@ fn row(id: &str, said: Option<&Said>, step: Option<&Step>, sure: bool, saved: bo
     r
 }
 
+/// Its line `r`, with several accounts its app could use: whether it's the one, the button that
+/// makes it so (`going`: pressed), and how that `went`.
+fn in_use(r: &mut AiRow, fail: Option<Fail>, listed: &[&str], going: bool, went: Option<&Switched>, es: bool) {
+    let t = tr(es);
+    match role(&r.src, fail, listed) {
+        Some(Role::InUse) if r.good => r.state = t("In use", "En uso").into(),
+        Some(Role::Usable) if going => {
+            r.state = t("Switching…", "Cambiando…").into();
+            (r.good, r.button, r.out) = (false, Default::default(), Default::default());
+        }
+        // Instead of the button to sign in there with another: side by side they read the same.
+        Some(Role::Usable) => (r.switch_to, r.button) = (t("Use this account", "Usar esta cuenta").into(), Default::default()),
+        _ => {}
+    }
+    if let Some(w) = went {
+        r.note = used_text(&r.src, w, es).into();
+        r.warn = *w != Ok(None);
+    }
+}
+
 /// This provider shows what is left.
 fn is_left(l: &Opts, src: &str) -> bool {
     (l.str("emphasis") == "remaining") != l.strings("flip").contains(&src)
@@ -320,7 +349,13 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
         let saved = *st.saved.entry((*s).to_owned()).or_insert_with(|| source(s).is_some_and(|x| matches!(x.auth, Auth::Key(_) | Auth::GitHub)) && secret_has((*s).to_owned()));
         let said = if let Some(Ask::Said(x)) = st.asked.get(*s) { Some(x) } else { None };
         let sure = st.sure.as_ref().is_some_and(|x| x.0 == *s);
-        rows.push(AiRow { shown: !hide.contains(s), first: i == 0, last: Some(i) == last, ..row(s, said, st.steps.get(*s), sure, saved, es) });
+        let mut r = row(s, said, st.steps.get(*s), sure, saved, es);
+        if said.is_some() && !sure && !st.steps.contains_key(*s) {
+            let going = st.using.as_ref().is_some_and(|u| u.0 == *s);
+            let went = st.used.as_ref().filter(|u| u.0 == *s).map(|u| &u.1);
+            in_use(&mut r, said.and_then(|x| x.fail), &sources, going, went, es);
+        }
+        rows.push(AiRow { shown: !hide.contains(s), first: i == 0, last: Some(i) == last, ..r });
     }
     sync(&st.rows, rows);
     let t = tr(es);
@@ -376,8 +411,17 @@ fn ask(id: &str) -> Ask {
 
 /// The providers' answers, those not asked yet, and their sign-ins under way.
 fn tick(st: &mut dyn Any, now: Instant) -> (bool, Option<Instant>) {
-    let Some(State { list, asked, steps, saved, .. }) = st.downcast_mut::<State>() else { return (false, None) };
+    let Some(State { list, asked, steps, saved, using, used, switched: last, .. }) = st.downcast_mut::<State>() else { return (false, None) };
     let (mut refill, mut busy) = (false, false);
+    if let Some((id, r)) = using.as_ref().and_then(|(id, inbox)| Some((id.clone(), inbox.take()?))) {
+        *used = Some((told_at(&id, &r, list).into(), r));
+        *using = None;
+        refill = true;
+    }
+    if using.is_none() && switched() != *last {
+        *last = switched();
+        asked.retain(|id, _| !switches(id));
+    }
     for id in list.iter() {
         match login::step(id) {
             Some(Step::Done) => {
@@ -451,6 +495,7 @@ fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, l
 ///   "left": provider `text` shows what's left (`i` 1) or used, there;
 /// - "key": provider `i`'s key saved (`v` 1, the key in `text`) or removed (`v` 0): Windows'
 ///   Credential Manager, not the options (nothing to write);
+/// - "use": provider `i`'s account is the one its app uses from now on;
 /// - "go": provider `i`'s button ([`go`]); "out": signing out of it; "code": the code its page gave
 ///   (`text`); "cancel": its sign-in (or what it asked) given up.
 fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &mut dyn Any) -> Option<bool> {
@@ -512,6 +557,15 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
                 return None;
             }
             set_secret(id, key, st);
+            return None;
+        }
+        "use" => {
+            let id = sources.get(at?)?;
+            if st.using.is_none() {
+                let (inbox, id) = (Inbox::new(), id.to_owned());
+                (st.using, st.used) = (Some((id.clone(), inbox.clone())), None);
+                std::thread::spawn(move || inbox.put(switch(&id)));
+            }
             return None;
         }
         "go" => {
@@ -639,6 +693,7 @@ fn migrate(v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumbak_core::sources::ai::switch::Stuck;
 
     fn migrated(mut v: Value) -> Value {
         migrate(&mut v);
@@ -804,6 +859,44 @@ mod tests {
         assert_eq!(run("cancel", 0), (None, 0));
         let r = row("claude_cli", Some(&Said { installed: true, ..Said::default() }), None, true, false, true);
         assert!(r.warn && r.cancel && r.out.is_empty() && r.button == "Continuar" && r.note.contains("Claude Code"));
+    }
+
+    /// Which account its app uses, the click that changes it, and how that went.
+    #[test]
+    fn one_account_is_the_one_in_use() {
+        let listed = ["claude_cli", "claude_cli#2", "codex_local", "antigravity#2"];
+        let row = |id: &str, fail, listed: &[&str], going, went: Option<Switched>| {
+            let mut r = row(id, Some(&Said { fail, installed: true, account: None }), None, false, false, true);
+            in_use(&mut r, fail, listed, going, went.as_ref(), true);
+            (r.state.to_string(), r.switch_to.to_string(), r.note.to_string(), r.warn)
+        };
+        let is = |id, state: &str, button: &str| {
+            let r = row(id, None, &listed, false, None);
+            assert_eq!((r.0.as_str(), r.1.as_str()), (state, button), "{id}");
+        };
+        is("claude_cli", "En uso", "");
+        is("claude_cli#2", "Conectado", "Usar esta cuenta");
+        let mut r = AiRow { src: "claude_cli#2".into(), button: "Cambiar de cuenta".into(), out: "Cerrar sesión".into(), ..Default::default() };
+        in_use(&mut r, None, &listed, false, None, true);
+        assert!(r.button.is_empty() && !r.out.is_empty());
+        // One account, or an app it can't be done with: nothing to choose.
+        is("codex_local", "Conectado", "");
+        is("antigravity#2", "Conectado", "");
+        // A sign-in that's over would leave the app signed out.
+        for f in [Fail::SignedOut, Fail::Expired] {
+            assert_eq!(row("claude_cli#2", Some(f), &listed, false, None).1, "");
+        }
+        assert_eq!(row("claude_cli#2", None, &listed, true, None).0, "Cambiando…");
+        // Done: said where it is now, and that a variable is in the way.
+        assert_eq!((told_at("claude_cli#2", &Ok(None), &listed), told_at("claude_cli#2", &Err(Stuck::Failed), &listed), told_at("claude_cli#2", &Ok(None), &["claude_cli#2"])), ("claude_cli", "claude_cli#2", "claude_cli#2"));
+        let r = row("claude_cli", None, &listed, false, Some(Ok(None)));
+        assert!(r.2.contains("Reinicia") && !r.3);
+        let r = row("claude_cli", None, &listed, false, Some(Ok(Some("ANTHROPIC_API_KEY"))));
+        assert!(r.2.contains("Claude Code") && r.2.contains("ANTHROPIC_API_KEY") && r.3);
+        for s in [Stuck::Expired, Stuck::Keyring, Stuck::Failed] {
+            let r = row("codex_local#2", None, &listed, false, Some(Err(s)));
+            assert!(r.3 && !r.2.is_empty() && !r.2.contains('{'), "{}", r.2);
+        }
     }
 
     #[test]

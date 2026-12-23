@@ -11,7 +11,8 @@
 //         s = per provider (7 each): [name, value (a), dim text (reset), b value, c value, logo (an SVG
 //              path, 24 × 24, even-odd), its name even if not drawn (the group's card)]  ("" = not drawn)
 //   pop:  n = [items, column w, then per item (6 each): kind, x, y, h, a, b]   s = per item (2 each): [text, value]
-//         kinds: 0 divider, 1 logo (the value, in ink a) + name, 2 error, 3 muted line,
+//         kinds: 0 divider, 1 logo (the value, in ink a) + name, 2 error or note, 3 muted line (the value
+//                at its right, in a px: b -1 a mark, else a link, action("use", b)),
 //                4 label + value (a: room right of the value, px; b tint, -2 the text colour),
 //                5 bar (a shown %, b tint), 6 reset line, 7 mark (a shown %), 8 pace warning (b tint),
 //                10 header right: time text + refresh button (a: 0 idle, 1 hover, 2 fetching),
@@ -382,7 +383,22 @@ export component AiPop inherits Rectangle {
             Text { x: 0; width: parent.width; height: parent.height; text: "!"; color: Fl.text2; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
         if k == 2: Text { x: 21px; width: root.column - 21px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
-        if k == 3: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
+        if k == 3: Text { x: 0; width: root.column - d.n[b + 4] * 1px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; overflow: elide; }
+        if k == 3 && d.s[i * 2 + 1] != "": Rectangle {
+            x: root.column - self.width;
+            width: d.n[b + 4] * 1px;
+            // Taller than its text, to be easy to hit.
+            y: -6px;
+            height: parent.height + 12px;
+            Text { x: 0; width: parent.width; height: parent.height; text: d.s[i * 2 + 1]; color: d.n[b + 5] < 0 ? Fl.text2 : link.has-hover ? accent.brighter(0.2) : accent; font-size: 11px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+            link := TouchArea {
+                enabled: d.n[b + 5] >= 0;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.action("use", d.n[b + 5]);
+                }
+            }
+        }
         if k == 4: Rectangle {
             x: 0;
             width: root.column - d.n[b + 4] * 1px;

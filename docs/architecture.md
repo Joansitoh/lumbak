@@ -37,7 +37,8 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
                            con sus recurrencias, Microsoft Graph), ai (ai/: un archivo por proveedor, con su `Source`
                            y cómo se le pregunta; mod.rs tiene la lista `SOURCES` y lo común, login.rs instala e
                            inicia o cierra sesión en la app de un proveedor; una segunda cuenta es `<id>#2` y su
-                           sesión vive en %APPDATA%\lumbak\accounts), battery (carga, tiempos, potencia, modo
+                           sesión vive en %APPDATA%\lumbak\accounts hasta que switch.rs la intercambia con la que
+                           usa la app), battery (carga, tiempos, potencia, modo
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
                            monitor), bluetooth (la radio, los dispositivos conectados y su batería; `watch` sigue sus
                            eventos), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),

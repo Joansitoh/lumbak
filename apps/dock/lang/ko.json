@@ -1661,5 +1661,11 @@
  "Show recent files": "최근 파일 표시",
  "A box in the middle of the screen: start typing to find apps, settings and files.": "화면 가운데의 상자: 입력하면 앱, 설정, 파일을 바로 찾습니다.",
  "Your pinned apps beside the clock, the calendar, your folders and your recent files.": "고정된 앱 옆에 시계, 캘린더, 폴더, 최근 파일을 함께 보여 줍니다.",
- "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "화면 옆면 전체 높이의 패널: 고정된 앱과 그 아래에 모든 앱을 이름순으로 보여 줍니다."
+ "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "화면 옆면 전체 높이의 패널: 고정된 앱과 그 아래에 모든 앱을 이름순으로 보여 줍니다.",
+ "Switching…": "전환 중…",
+ "Use this account": "이 계정 사용",
+ "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "이미 열려 있는 앱(터미널, VS Code, T3 Code)을 다시 시작해야 이 계정을 사용합니다",
+ "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app}은(는) 여전히 이 계정을 사용하지 않습니다. Windows에 설정된 환경 변수 {var}이(가) 우선합니다. 삭제하세요",
+ "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app}은(는) 로그인을 Windows 자격 증명 관리자에 보관합니다. {app}에서 계정을 전환하세요",
+ "Couldn't switch account: {app} keeps the one it had. Try again": "계정을 전환하지 못했습니다. {app}은(는) 기존 계정을 유지합니다. 다시 시도하세요"
 }
