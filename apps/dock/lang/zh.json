@@ -1668,5 +1668,6 @@
  "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "请重启已打开的应用（终端、VS Code、T3 Code），它们才会使用此帐户",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} 仍不会使用此帐户：Windows 中设置了环境变量 {var}，它的优先级更高。请将其删除",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} 将登录信息保存在 Windows 凭据管理器中：请在 {app} 中切换帐户",
- "Couldn't switch account: {app} keeps the one it had. Try again": "无法切换帐户：{app} 仍使用原来的帐户。请重试"
+ "Couldn't switch account: {app} keeps the one it had. Try again": "无法切换帐户：{app} 仍使用原来的帐户。请重试",
+ "Use": "使用"
 }

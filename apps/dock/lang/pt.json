@@ -1647,5 +1647,6 @@
  "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Reinicie os apps que já estão abertos (terminal, VS Code, T3 Code) para que usem esta conta",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "O {app} continuará sem usar esta conta: a variável de ambiente {var} está definida no Windows e tem prioridade. Remova-a",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "O {app} guarda a sessão no Gerenciador de Credenciais do Windows: troque de conta no {app}",
- "Couldn't switch account: {app} keeps the one it had. Try again": "Não foi possível trocar de conta: o {app} continua com a que tinha. Tente de novo"
+ "Couldn't switch account: {app} keeps the one it had. Try again": "Não foi possível trocar de conta: o {app} continua com a que tinha. Tente de novo",
+ "Use": "Usar"
 }

@@ -11,7 +11,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **AI usage: 46 providers.** Plans, APIs and balances, with a search to find yours.
 - **Sign in to AI providers from lumbak.** It opens the provider's page and, for those that need one, installs its command-line app.
 - **Several accounts of the same AI provider.** Each row shows its account and plan, and you can switch account or sign out there.
-- **Change the account Claude Code or Codex uses, in one click.** When one runs out, "Use this account" in the AI usage panel or its settings makes another the one used in the terminal, VS Code and the rest of your PC. Your settings, history and projects stay as they are.
+- **Change the account Claude Code or Codex uses, in one click.** When one runs out, pick another in the AI usage panel, which shows how much of each is used, and it's the one used in the terminal, VS Code and the rest of your PC. Your settings, history and projects stay as they are.
 - **Window previews inside folders.** Point at an open app in a folder's panel to see its windows, as on the bar.
 - **Drag apps out of a folder.** In a folder that opens as a panel, drag an app onto the bar, into another folder, or to another place in the panel.
 - **Battery of many more peripherals.** More mice, keyboards, headsets and controllers, including Sony, Nintendo, 8BitDo and HORI controllers over Bluetooth.

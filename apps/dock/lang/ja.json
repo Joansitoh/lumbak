@@ -1667,5 +1667,6 @@
  "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "すでに開いているアプリ（ターミナル、VS Code、T3 Code）は、再起動するとこのアカウントを使います",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} は引き続きこのアカウントを使いません。Windows に設定されている環境変数 {var} が優先されます。削除してください",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} はサインインを Windows の資格情報マネージャーに保存しています。{app} でアカウントを切り替えてください",
- "Couldn't switch account: {app} keeps the one it had. Try again": "アカウントを切り替えられませんでした。{app} は元のアカウントのままです。もう一度お試しください"
+ "Couldn't switch account: {app} keeps the one it had. Try again": "アカウントを切り替えられませんでした。{app} は元のアカウントのままです。もう一度お試しください",
+ "Use": "使う"
 }

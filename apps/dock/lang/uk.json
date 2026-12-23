@@ -1669,5 +1669,6 @@
  "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Перезапустіть уже відкриті застосунки (термінал, VS Code, T3 Code), щоб вони використовували цей акаунт",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} усе одно не використовуватиме цей акаунт: у Windows задано змінну середовища {var}, і вона має пріоритет. Видаліть її",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} зберігає вхід у диспетчері облікових даних Windows: змініть акаунт у {app}",
- "Couldn't switch account: {app} keeps the one it had. Try again": "Не вдалося змінити акаунт: у {app} лишився попередній. Спробуйте ще раз"
+ "Couldn't switch account: {app} keeps the one it had. Try again": "Не вдалося змінити акаунт: у {app} лишився попередній. Спробуйте ще раз",
+ "Use": "Вибрати"
 }

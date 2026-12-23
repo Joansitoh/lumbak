@@ -1662,5 +1662,6 @@
  "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Bu hesabı kullanmaları için açık olan uygulamaları (terminal, VS Code, T3 Code) yeniden başlat",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} yine de bu hesabı kullanmayacak: {var} ortam değişkeni Windows'ta tanımlı ve önceliği var. Onu kaldır",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} oturumunu Windows Kimlik Bilgileri Yöneticisi'nde tutuyor: hesabı {app} içinde değiştir",
- "Couldn't switch account: {app} keeps the one it had. Try again": "Hesap değiştirilemedi: {app} önceki hesapla devam ediyor. Yeniden dene"
+ "Couldn't switch account: {app} keeps the one it had. Try again": "Hesap değiştirilemedi: {app} önceki hesapla devam ediyor. Yeniden dene",
+ "Use": "Kullan"
 }

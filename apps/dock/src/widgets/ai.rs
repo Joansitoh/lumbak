@@ -57,11 +57,10 @@ fn sample(id: &str, now: f64) -> Provider {
         _ if source(id).is_some_and(|s| !s.plan) => vec![sum("balance", "Balance", 24.6, "usd")],
         _ => vec![pc("five_hour", "5h", 42.0, 1.7), pc("seven_day", "Weekly", 30.0, 120.0)],
     };
-    // Another account, another address.
-    let account = match id.split_once('#') {
-        Some((_, n)) => format!("jane{n}@example.com"),
-        None => "jane@example.com".into(),
-    };
+    // Another account, another address and less of it used.
+    let n = id.split_once('#').and_then(|(_, n)| n.parse::<u8>().ok()).unwrap_or(1);
+    let account = if n > 1 { format!("jane{n}@example.com") } else { "jane@example.com".into() };
+    let meters = meters.into_iter().map(|m| Meter { percent: m.percent.map(|p| (p / n as f64).round()), ..m }).collect();
     Provider { source: id.into(), name: name_of(id), account: Some(account), meters, error: None }
 }
 
@@ -574,10 +573,14 @@ impl Ai {
         // Per provider: header (logo + name), then each meter as a label / "33% used" line,
         // its bar with the expected-usage mark, and the reset line (with the pace warning when
         // it runs out before the reset).
-        for (k, p) in list.iter().enumerate() {
+        // The accounts its app could use instead go under the one it uses, a line each.
+        let usable = |p: &Provider| role(&p.source, p.error, &self.all) == Some(Role::Usable);
+        let first = |p: &Provider| p.source.split('#').next().unwrap_or_default().to_owned();
+        let under = |p: &Provider| usable(p) && list.iter().any(|f| f.source == first(p) && role(&f.source, f.error, &self.all) == Some(Role::InUse));
+        for p in list.iter().filter(|p| !under(p)) {
             let mut it = Items::default();
             let mut y = 0.0f32;
-            if l.names || l.logo || k == 0 {
+            if l.names || l.logo || parts.is_empty() {
                 let (mark, ink) = if l.logo { logo_of(&p.source) } else { ("", 0.0) };
                 it.put(1, y, 20.0, if l.names { &p.name } else { "" }, mark, ink, 0.0);
                 y += if o.compact { 26.0 } else { 30.0 };
@@ -681,6 +684,14 @@ impl Ai {
                     y += 14.0;
                 }
             }
+            for (j, a) in list.iter().filter(|a| under(a) && first(a) == p.source).enumerate() {
+                if j == 0 {
+                    y += between + 2.0;
+                    it.put(3, y, 14.0, t("Switch account", "Cambiar de cuenta"), "", 0.0, 0.0);
+                    y += 18.0;
+                }
+                y = self.other(&mut it, a, o, y, now);
+            }
             parts.push((it, Sec::new(true, w, y.max(1.0), div * 2.0 + 1.0)));
         }
         // Too tall for one column: two, for as long as the panel stays open.
@@ -734,6 +745,47 @@ impl Ai {
         n.extend(&it.n);
         // ponytail: two columns taller than the screen are cut, not scrolled; needs some 25 meters.
         PopView { d: data(0.0, &refs, &n), w: total, h: y.max(1.0) }
+    }
+
+    /// Another account its app could use, at `y`: whose it is, what's used of it and the click that
+    /// makes it the one. Returns where it ends.
+    fn other(&self, it: &mut Items, p: &Provider, o: &Opts, mut y: f32, now: f64) -> f32 {
+        let (l, t) = (&o.pop, tr(self.es));
+        let who = p.account.as_deref().filter(|_| o.account).unwrap_or(&p.name);
+        let ms = p.meters.iter().filter(|m| m.percent.is_some());
+        let ms: Vec<&Meter> = match l.sel {
+            Sel::First => ms.take(1).collect(),
+            Sel::Second if ms.clone().count() > 1 => ms.skip(1).take(1).collect(),
+            _ => ms.take(2).collect(),
+        };
+        let used = |m: &Meter| m.percent.unwrap_or_default();
+        let code = |m: &&Meter| l.code_p(used(m), &p.source, pace(m, used(m), now, l.crit, self.es).map(|p| p.state));
+        let warn = [RED, AMBER].into_iter().find(|c| l.tint == Tint::Threshold && ms.iter().any(|m| code(m) == *c));
+        let said = if let Some(e) = p.error {
+            fail_text(&p.source, e, self.es)
+        } else if self.data.is_none() {
+            t("Loading…", "Cargando…").into()
+        } else if ms.is_empty() {
+            t("No data yet", "Aún no hay datos").into()
+        } else {
+            let each: Vec<String> = ms.iter().map(|m| format!("{} {}", label_of(m, self.es), pct_text(l.shown(used(m), &p.source)))).collect();
+            format!("{} {}", each.join(" · "), if l.rem(&p.source) { t("left", "restante") } else { t("used", "usado") })
+        };
+        let going = self.using.as_ref() == Some(&p.source);
+        let button = if going { t("Switching…", "Cambiando…") } else { t("Use", "Usar") };
+        let room = text_w(button, 12.0, 600) + 22.0;
+        // One at a time.
+        let at = self.all.iter().position(|s| *s == p.source).filter(|_| self.data.is_some() && self.using.is_none());
+        it.put(12, y, OTHER, who, button, room, at.map_or(-1.0, |i| i as f32));
+        it.put(13, y, OTHER, &said, &who.chars().take(1).collect::<String>().to_uppercase(), room, warn.unwrap_or(-2.0));
+        y += OTHER + 2.0;
+        if let Some((_, r, _)) = self.said.as_ref().filter(|s| s.0 == p.source && s.2.elapsed() < SAID_FOR) {
+            let s = used_text(&p.source, r, self.es);
+            let h = note_h(&s, o.width);
+            it.put(2, y, h, &s, "", 0.0, 0.0);
+            y += h + 6.0;
+        }
+        y
     }
 
     /// "hace 3 min" / "3 min ago" for the source's last answer with data ("" if it never had any).
@@ -841,6 +893,9 @@ fn clock_text(at: f64, now: f64, off: f64, es: bool) -> String {
 /// providers don't leave half of a second column empty. It still fits lumbak's smallest work areas.
 const TALL: f32 = 560.0;
 
+/// The height of another account's line.
+const OTHER: f32 = 40.0;
+
 /// Numbers per popover item.
 const ITEM: usize = 6;
 
@@ -850,7 +905,9 @@ const ITEM: usize = 6;
 ///          4 label + value (a: room kept right of the value, px; b: colour code, -2 the text's),
 ///          5 bar (a shown %, b colour), 6 reset line, 7 mark (a shown %), 8 pace warning (b colour),
 ///          10 header right: text = "updated", a = refresh button (0 idle, 1 hover, 2 busy),
-///          11 "used" / "left" right of the value
+///          11 "used" / "left" right of the value, 12 another account + its button (a: the
+///          button's px; b: `action("use", b)`, -1 not now), 13 over it: what's used of it (b its
+///          colour, -2 the text's) + its initial
 #[derive(Default)]
 struct Items {
     n: Vec<f32>,
@@ -1192,13 +1249,55 @@ mod tests {
         let lines = |w: &Ai| {
             let d = w.pop(&Default::default()).unwrap().d;
             let (n, s): (Vec<f32>, Vec<String>) = (d.n.iter().collect(), d.s.iter().map(|s| s.to_string()).collect());
-            n[2..].chunks(ITEM).zip(s.chunks(2)).filter(|(n, _)| n[0] == 2.0 || n[0] == 3.0).map(|(n, s)| (s[0].clone(), s[1].clone(), n[5])).collect::<Vec<_>>()
+            n[2..].chunks(ITEM).zip(s.chunks(2)).filter(|(n, _)| [1.0, 2.0, 3.0, 12.0, 13.0].contains(&n[0])).map(|(n, s)| (s[0].clone(), if n[0] == 1.0 { String::new() } else { s[1].clone() }, n[5])).collect::<Vec<_>>()
         };
+        let is = |l: &(String, String, f32), a: &str, b: &str| assert_eq!((l.0.as_str(), l.1.as_str()), (a, b));
+        // Codex; Claude, once, and its other account under it.
         let l = lines(&w);
-        assert_eq!((l[0].1.as_str(), l[1].1.as_str(), l[2].1.as_str(), l[2].2), ("", "En uso", "Usar esta cuenta", 2.0));
+        assert_eq!(l.len(), 7, "{l:?}");
+        is(&l[3], "jane@example.com", "En uso");
+        is(&l[4], "Cambiar de cuenta", "");
+        is(&l[5], "jane2@example.com", "Usar");
+        is(&l[6], "5 horas 21% · Semana 32% usado", "J");
+        assert_eq!(l[5].2, 2.0);
         assert!(!w.pop_action("use", 2.0), "a preview switches nothing");
         w.said = Some(("claude_cli".into(), Ok(None), Instant::now()));
-        assert!(lines(&w)[2].0.contains("Reinicia"));
+        assert!(lines(&w)[4].0.contains("Reinicia"));
+        // One being switched: no other click meanwhile.
+        w.using = Some("claude_cli#2".into());
+        assert_eq!((lines(&w)[6].1.as_str(), lines(&w)[6].2), ("Cambiando…", -1.0));
+        // The one in use isn't in the panel: the other is shown whole, with its click.
+        w.using = None;
+        w.o.as_mut().unwrap().pop.hide = vec!["claude_cli".into()];
+        let l = lines(&w);
+        is(l.last().unwrap(), "jane2@example.com", "Usar esta cuenta");
+    }
+
+    /// The whole line of another account is the click, not only its button.
+    #[test]
+    fn a_click_on_another_account_uses_it() {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize};
+        crate::settings_app::headless::in_memory();
+        let inst = WidgetInstance { id: "ai-1".into(), kind: "ai".into(), place: lumbak_core::settings::Place::Bubble, group: None, opts: serde_json::json!({ "sources": ["claude_cli", "claude_cli#2", "claude_cli#3", "codex_local", "codex_local#2"] }) };
+        let mut w = demo(&inst);
+        w.configure(&inst, &lumbak_core::settings::Settings { lang: "es".into(), ..lumbak_core::settings::parse(None) });
+        let pv = w.pop(&Default::default()).unwrap();
+        let n: Vec<f32> = pv.d.n.iter().collect();
+        let (ui, win) = crate::platform::create(|| crate::ui::WidgetPop::new().unwrap());
+        ui.set_d(WData { kind: "ai".into(), ..pv.d });
+        win.set_size(PhysicalSize::new(pv.w as u32 + 14, pv.h as u32 + 12));
+        ui.show().unwrap();
+        let used = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+        let to = used.clone();
+        ui.on_action(move |id, v| to.borrow_mut().push((id.to_string(), v)));
+        for i in n[2..].chunks(ITEM).filter(|i| i[0] == 12.0) {
+            let position = LogicalPosition::new(i[1] + 7.0 + 60.0, i[2] + 6.0 + OTHER / 2.0);
+            win.dispatch_event(WindowEvent::PointerMoved { position });
+            win.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+            win.dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        }
+        assert_eq!(*used.borrow(), [1.0, 2.0, 4.0].map(|v| ("use".to_string(), v)));
     }
 
     #[test]
@@ -1211,7 +1310,7 @@ mod tests {
             w.pop(&Default::default()).unwrap().h
         };
         // The third goes under the first, not under the taller second.
-        let four = tall(&["codex_local", "claude_cli", "codex_local#2", "openai_admin"]);
+        let four = tall(&["codex_local", "claude_cli", "cursor", "openai_admin"]);
         assert!(four < tall(&["claude_cli", "codex_local"]), "{four}");
     }
 
