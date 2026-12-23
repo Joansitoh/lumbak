@@ -7,6 +7,9 @@
 lumbak replaces Windows' taskbar, Start menu, tray and notification banners with its own, and
 every piece of them is yours to change: how it looks, what's on the bar, what Start finds.
 
+<a href="https://github.com/Joansitoh/lumbak/releases/latest"><img src="docs/media/button-download.svg" alt="Download for Windows" height="48"></a>&nbsp;&nbsp;
+<a href="https://buymeacoffee.com/joancabrera"><img src="docs/media/button-coffee.svg" alt="Buy me a coffee" height="48"></a>
+
 [![Latest release](https://img.shields.io/github/v/release/Joansitoh/lumbak?include_prereleases&label=release&color=0078D4)](https://github.com/Joansitoh/lumbak/releases)
 [![Build](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml/badge.svg)](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml)
 [![Downloads](https://img.shields.io/github/downloads/Joansitoh/lumbak/total?color=2ea44f)](https://github.com/Joansitoh/lumbak/releases)
