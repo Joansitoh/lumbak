@@ -167,9 +167,47 @@ pub fn place(win_w: f32, shape: Shape, side: i32, items: &[(Seg, f32)]) -> Vec<P
     items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
 }
 
+/// How far each of `bubbles` (at rest, left to right) moves for bubble `i` to be `l`..`r` wide:
+/// outwards, and only what keeps [`BUBBLE_GAP`] between them, so the free room goes first. The
+/// ones the screen has no room for run off it.
+pub(super) fn part(bubbles: &[Placed], i: usize, l: f32, r: f32) -> Vec<f32> {
+    let mut out = vec![0.0; bubbles.len()];
+    let mut end = l;
+    for j in (0..i).rev() {
+        let p = bubbles[j];
+        out[j] = (end - BUBBLE_GAP - p.w - p.x).min(0.0);
+        end = p.x + out[j];
+    }
+    let mut end = r;
+    for j in i + 1..bubbles.len() {
+        let p = bubbles[j];
+        out[j] = (end + BUBBLE_GAP - p.x).max(0.0);
+        end = p.x + out[j] + p.w;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_others_make_room() {
+        let b = |x: f32, w: f32| Placed { seg: Seg::Main, x, w };
+        // Centred, together: each side moves as a whole, the grown one stays.
+        let row = [b(300.0, 60.0), b(368.0, 200.0), b(576.0, 100.0), b(684.0, 100.0)];
+        assert_eq!(part(&row, 2, 476.0, 776.0), [-100.0, -100.0, 0.0, 100.0]);
+        // At rest (its own width): nothing moves.
+        assert_eq!(part(&row, 2, 576.0, 676.0), [0.0; 4]);
+        // Spread out: the free room goes first, the far ones stay.
+        let row = [b(10.0, 60.0), b(400.0, 200.0), b(700.0, 100.0), b(890.0, 100.0)];
+        assert_eq!(part(&row, 1, 350.0, 720.0), [0.0, 0.0, 28.0, 0.0]);
+        // Against an edge: the panel is moved in, the push goes to the other side, as far as it reaches.
+        assert_eq!(part(&row, 3, 692.0, 992.0), [0.0, -24.0, -116.0, 0.0]);
+        // Wider than what's free: the ones at the ends run off the screen.
+        let far = part(&row, 1, 50.0, 950.0);
+        assert!(10.0 + far[0] + 60.0 <= 50.0 - 8.0 && 700.0 + far[2] == 958.0 && 890.0 + far[3] == 1066.0);
+    }
 
     #[test]
     fn the_islands_design_takes_every_widget_out() {

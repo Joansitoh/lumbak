@@ -32,6 +32,8 @@ export struct Bubble {
     gl: length,
     gr: length,
     gv: length,
+    // Grown into its widget's panel (0..1), which is behind this window: its glass gives way to it.
+    up: float,
 }
 
 export component DockUi inherits Window {
@@ -168,6 +170,7 @@ export component DockUi inherits Window {
     // has room around the bar for it: the label strip above, the floating gap below.
     for b in bubbles: Rectangle {
         visible: neon > 0px;
+        opacity: 1 - b.up;
         x: vert ? (top ? bar-y : bar-y - b.gv) : b.x - b.gl;
         y: vert ? b.x - b.gl : (top ? bar-y : bar-y - b.gv);
         width: vert ? bar-h + b.gv : b.w + b.gl + b.gr;
@@ -187,6 +190,7 @@ export component DockUi inherits Window {
         width: vert ? bar-h + b.gv : b.w + b.gl + b.gr;
         height: vert ? b.w + b.gl + b.gr : bar-h + b.gv;
         border-radius: radius;
+        opacity: 1 - b.up;
         clip: true;
         background: tint;
         // Attached bar: only the edge facing the screen (a line drawn below, over the glass).
@@ -492,7 +496,17 @@ export component DockUi inherits Window {
         y: vert ? sx.x + root.dx(sx.mv) : bar-y + bar-h / 4;
         width: vert ? bar-h / 2 : 1px;
         height: vert ? 1px : bar-h / 2;
-        background: fg.with-alpha(0.22);
+        background: fg.mix(white, 1 - sx.up).with-alpha(0.22);
+    }
+    // The one of a group whose panel is open.
+    for p in wpos: Rectangle {
+        visible: p.picked;
+        x: p.x - 6px;
+        y: bar-y + 6px;
+        width: p.w + 12px;
+        height: bar-h - 12px;
+        border-radius: min(radius, 10px);
+        background: white.with-alpha(0.12 * p.up);
     }
     for d[i] in wdata: WidgetView {
         property <length> ax: wpos[i].x;
@@ -507,7 +521,7 @@ export component DockUi inherits Window {
         height: vert ? wpos[i].w : bar-h;
         visible: wpos[i].w > 0;
         d: d;
-        fg: fg;
+        fg: fg.mix(white, 1 - wpos[i].up); // over its panel, white as the rest of it
         accent: accent;
         icon: wicon; // widgets::scale
         top: top;

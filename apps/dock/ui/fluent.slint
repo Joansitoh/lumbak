@@ -24,7 +24,7 @@ export global Fl {
     out property <color> edge: Panel.flat ? Panel.accent : #ffffff17;
     out property <length> edge-w: Panel.flat ? 2px : 1px;
     out property <color> line: Panel.flat ? #ffffff2e : #ffffff15;
-    out property <color> foot: #00000038;
+    out property <color> foot: Panel.rim > 0px ? transparent : #00000038; // (its card follows: only the rule)
     // A control's (button, tile, list row) fill at rest / under the pointer / pressed, its stroke
     // (and the stroke's width).
     out property <color> fill: Panel.flat ? transparent : #ffffff0f;
@@ -52,9 +52,9 @@ export global Fl {
 export component FlRule inherits Rectangle {
     height: 1px;
     Rectangle {
-        x: Fl.edge-w - Fl.pad-x;
+        x: Fl.edge-w - Fl.pad-x - Panel.rim;
         y: 0;
-        width: root.width + 2 * Fl.pad-x - 2 * Fl.edge-w;
+        width: root.width + 2 * (Fl.pad-x + Panel.rim - Fl.edge-w);
         height: 1px;
         background: Fl.line;
     }
@@ -68,9 +68,9 @@ export component FlFooter inherits Rectangle {
     in property <string> text;
     callback clicked();
     Rectangle {
-        x: Fl.edge-w - Fl.pad-x;
+        x: Fl.edge-w - Fl.pad-x - Panel.rim;
         y: 0;
-        width: root.width + 2 * Fl.pad-x - 2 * Fl.edge-w;
+        width: root.width + 2 * (Fl.pad-x + Panel.rim - Fl.edge-w);
         height: root.height + Fl.pad-y - Fl.edge-w;
         background: Fl.foot;
         border-bottom-left-radius: max(0px, Fl.corner - 1px);
@@ -82,9 +82,9 @@ export component FlFooter inherits Rectangle {
         }
         // The link: a soft fill under the pointer, as Windows' footer buttons (its text 13 px in).
         Rectangle {
-            x: 6px;
+            x: 6px + Panel.rim;
             y: (parent.height - self.height) / 2;
-            width: min(lt.preferred-width + 14px, parent.width - 12px);
+            width: min(lt.preferred-width + 14px, parent.width - 12px - 2 * Panel.rim);
             height: 28px;
             border-radius: Fl.radius;
             background: lta.pressed ? Fl.fill-press : lta.has-hover ? Fl.fill-hover : transparent;

@@ -20,7 +20,8 @@
 //! the popover for a grace period (one-shot timers, no polling, no mouse hook: hover popovers
 //! can't be open without the pointer on them). One its click opens (`popClick`, or every panel's:
 //! `widgetPanelsOnClick`) stays until another click, on the bar or elsewhere, or Esc
-//! ([`Registry::held`]; bar/arrange.rs' hooks, only while it's up). Popover input reaches the widget as raw pointer
+//! ([`Registry::held`]; bar/arrange.rs' hooks, only while it's up). In the Islands design the card's
+//! bubble grows into the panel (grow.rs). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
 //! A card's panel can be taken off the bar (its `float:detach` action, media's button): it then
@@ -66,6 +67,7 @@ pub(crate) mod ai;
 pub mod clock;
 /// Hover panels that grow wide instead of tall: list columns, two-column sections, [`Room`].
 pub mod cols;
+pub mod grow;
 mod display;
 mod media;
 pub(crate) mod schema;
@@ -236,6 +238,8 @@ pub struct Anchor {
     /// The screen edge the bar is at: the popover opens on the other side of the card.
     pub edge: Position,
     pub hz: u32,
+    /// The bubble its panel grows out of (the Islands design, grow.rs).
+    pub grow: Option<grow::Origin>,
 }
 
 /// The size widgets scale from: the tile (icon + 10, dock.rs), so a card fills the bubble
@@ -555,6 +559,10 @@ struct Pop {
     born: Instant,
     /// Space to the bar (`POP_GAP`, or `POP_GAP_FLAT` in the flat look).
     gap: f32,
+    /// Its content's size (`PopView`).
+    size: (f32, f32),
+    /// Grown out of its bubble (grow.rs), instead of over it.
+    grow: Option<grow::Origin>,
 }
 
 /// A card's panel floating on the desktop (see the module's doc): the hover popover's window
@@ -620,6 +628,8 @@ pub struct Registry {
     pop: Option<Pop>,
     /// A closed popover still fading out, and since when.
     closing: Option<(Pop, Instant)>,
+    /// The bubbles grown into their panels, or on the way there or back.
+    grown: Vec<grow::Grown>,
     flags: Rc<Flags>,
     /// The open popover's Slint `action(id, v)`s, queued by its callback (which can't reach the
     /// registry: it fires inside `pop_msg`) and run by `pop_actions`.
@@ -647,6 +657,11 @@ impl Registry {
         // finds its widget again at the end.
         let keep = if self.pinned.is_some() { self.pop.take() } else { None };
         self.close();
+        // What was shrinking back is done: it goes by slot.
+        if self.closing.as_ref().is_some_and(|(p, _)| p.grow.is_some()) {
+            self.closing = None;
+        }
+        self.grown.retain(|g| keep.as_ref().is_some_and(|p| p.slot == g.slot));
         self.accent = util::accent(s);
         self.flat = crate::ui::flat(s);
         self.col = column(s).map(|c| (c, scale(s)));
@@ -710,6 +725,7 @@ impl Registry {
         if let Some(mut p) = keep {
             match self.pinned_slot().filter(|&s| self.list[s].pop) {
                 Some(s) => {
+                    self.grown.iter_mut().for_each(|g| g.slot = s);
                     p.slot = s;
                     self.pop = Some(p);
                     self.refresh(s); // its new content and size
@@ -744,6 +760,9 @@ impl Registry {
         match &mut self.pop {
             Some(p) if p.slot == slot => {
                 p.a = a;
+                if a.grow.is_none() {
+                    p.ungrow(); // another design now
+                }
                 self.refresh(slot);
             }
             _ => {
@@ -1050,9 +1069,18 @@ impl Registry {
             // A right click (the widget's menu) hides the popover until the pointer
             // leaves; so does a left click (it opens something: Windows' calendar, a player...).
             // On a card whose click opens its panel, a left click then opens it, unless it was open.
-            self.press = Some((s, self.pop.as_ref().is_some_and(|p| p.slot == s)));
+            let own = self.pop.as_ref().is_some_and(|p| p.slot == s);
+            self.press = Some((s, own));
             self.open_t.stop();
             (self.pending, self.wait) = (None, None);
+            if own || !self.grown_up() {
+                self.close();
+            }
+        } else if let WIn::Up(..) = ev
+            && self.grown_up()
+            && self.pop.as_ref().is_some_and(|p| p.slot != s)
+        {
+            // Another's grown bubble: closed on letting go, or the cards would move under the press.
             self.close();
         }
         if let (WIn::Up(Button::Left, ..), Some(a)) = (ev, a)
@@ -1098,6 +1126,50 @@ impl Registry {
     /// or Esc (app.rs).
     pub fn held(&self) -> bool {
         self.pinned.is_none() && self.pop.as_ref().is_some_and(|p| p.slot < self.count() && self.ent(p.slot).click)
+    }
+
+    /// The open panel is a grown bubble: the others stand aside for it.
+    pub fn grown_up(&self) -> bool {
+        self.pinned.is_none() && self.pop.as_ref().is_some_and(|p| p.grow.is_some())
+    }
+
+    /// A bubble is on its way to its panel, or back.
+    pub fn growing(&self) -> bool {
+        self.grown.iter().any(|g| g.moving())
+    }
+
+    /// The grown bubbles a frame further (the docks' step comes next, with [`Registry::grown`]).
+    pub fn grow(&mut self, now: Instant) {
+        self.grown.retain(|g| !g.gone());
+        for g in &mut self.grown {
+            let up = self.pop.as_ref().filter(|p| p.slot == g.slot && p.grow.is_some());
+            if let Some(p) = up {
+                g.ends = (p.layer.pos.x, p.layer.pos.x + p.layer.size.cx);
+            }
+            g.head(up.is_some() as u8 as f32);
+            g.step(now);
+        }
+    }
+
+    /// Dock `dock`'s bubbles grown into their panels: whose, the panel's ends on screen, how far.
+    pub fn grown(&self, dock: HWND) -> impl Iterator<Item = (usize, (i32, i32), f32)> + Clone + '_ {
+        self.grown.iter().filter(move |g| g.dock == dock && g.t > 0.0).map(|g| (g.slot, g.ends, g.t))
+    }
+
+    /// After dock `d`'s step: where the grown bubbles are now, and where they rest (an app that
+    /// opens moves them: the panel goes along).
+    pub fn follow(&mut self, d: &crate::bar::dock::Dock) {
+        for g in self.grown.iter_mut().filter(|g| g.dock == d.hwnd()) {
+            let Some((now, rest)) = d.bubble(g.slot) else { continue };
+            g.bubble = now;
+            if let Some(p) = self.pop.as_mut().filter(|p| p.slot == g.slot)
+                && let Some(o) = &mut p.grow
+                && o.rect != rest
+            {
+                o.rect = rest;
+                p.place();
+            }
+        }
     }
 
     /// Another app's window came to the front: a clicked panel closes, as Windows' flyouts.
@@ -1147,7 +1219,8 @@ impl Registry {
         let Some(p) = &self.pop else { return };
         let (k, slot) = (p.a.scale, p.slot);
         p.layer.forward(m, k); // Slint sees it too (TouchArea hover visuals)
-        let at = |x: i32, y: i32| (x as f32 / k - POP_PAD_X, y as f32 / k - POP_PAD_Y);
+        let (ox, oy) = p.inset();
+        let at = |x: i32, y: i32| (x as f32 / k - ox - POP_PAD_X, y as f32 / k - oy - POP_PAD_Y);
         let ev = match m {
             Msg::Move(x, y) => {
                 self.close_t.stop();
@@ -1209,13 +1282,20 @@ impl Registry {
             self.close();
         }
         crate::bar::arrange::set_panel(self.held());
+        for p in self.pop.iter_mut().chain(self.closing.as_mut().map(|c| &mut c.0)) {
+            if let Some(o) = &p.grow
+                && let Some(g) = self.grown.iter().find(|g| g.slot == p.slot)
+            {
+                grow::shape(&p.ui, o, p.a.scale, (p.layer.pos, p.layer.size), g.t, g.bubble);
+            }
+        }
         if let Some(p) = &mut self.pop {
             p.layer.render();
             if std::mem::take(&mut p.fresh) {
                 p.ui.set_shown(true);
             }
         }
-        if self.closing.as_ref().is_some_and(|(_, t)| t.elapsed() >= POP_FADE) {
+        if self.closing.as_ref().is_some_and(|(p, t)| if p.grow.is_some() { !self.grown.iter().any(|g| g.slot == p.slot && g.t > 0.0) } else { t.elapsed() >= POP_FADE }) {
             self.closing = None;
         }
         if let Some((p, _)) = &mut self.closing {
@@ -1253,6 +1333,9 @@ impl Registry {
         if let Some((p, _)) = &self.closing {
             add(p.a.hz);
         }
+        if let Some(g) = self.grown.iter().find(|g| g.moving()) {
+            add(g.hz);
+        }
         for f in &self.floats {
             if f.fresh {
                 add(f.hz);
@@ -1277,17 +1360,37 @@ impl Registry {
         }
         let room = Room::default();
         let Some(pv) = self.ent(slot).w.pop(&room).filter(|_| self.ent(slot).pop) else { return };
-        let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
-        crate::ui::panel(&ui);
-        ui.show().unwrap();
-        ui.set_accent(self.accent);
         self.acts.borrow_mut().clear(); // a closed popover's leftovers
-        let q = self.acts.clone();
-        ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
-        let gap = if self.flat { POP_GAP_FLAT } else { POP_GAP };
-        let mut p = Pop { slot, ui, layer: layer(win), a, room, fresh: true, born: Instant::now(), gap };
+        let grow = a.grow.filter(|o| !self.flat && (cfg!(test) || crate::bar::arrange::animations()) && o.window(&a, (pv.w, pv.h)).is_some());
+        // Its bubble was still shrinking back: it turns round with the same window.
+        let back = grow.and_then(|_| self.closing.take_if(|(p, _)| p.slot == slot && p.grow.is_some()));
+        let mut p = match back {
+            Some((p, _)) => Pop { a, room, born: Instant::now(), grow, ..p },
+            None => {
+                let (ui, win) = platform::create(|| WidgetPop::new().unwrap());
+                crate::ui::panel(&ui);
+                ui.show().unwrap();
+                ui.set_accent(self.accent);
+                let q = self.acts.clone();
+                ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
+                let gap = if self.flat { POP_GAP_FLAT } else { POP_GAP };
+                if let Some(o) = &grow {
+                    grow::dress(&ui, o, &a);
+                }
+                Pop { slot, ui, layer: layer(win), a, room, fresh: true, born: Instant::now(), gap, size: (0.0, 0.0), grow }
+            }
+        };
         p.set(pv, self.ent(slot).kind.clone());
-        p.layer.show(true);
+        match grow {
+            // Behind the bar, whose card stays on top.
+            Some(o) => {
+                p.layer.show_under(o.dock);
+                if !self.grown.iter().any(|g| g.slot == slot) {
+                    self.grown.push(grow::Grown::new(slot, &o, a.hz));
+                }
+            }
+            None => p.layer.show(true),
+        }
         self.pop = Some(p);
     }
 
@@ -1359,7 +1462,16 @@ impl Registry {
     fn detach(&mut self) {
         // Only a card's (a tray icon's panel has no card to come back to), not one the quick editor holds.
         let Some(slot) = self.pop.as_ref().map(|p| p.slot).filter(|&s| s < self.list.len() && self.list[s].sys.is_none() && self.pinned.is_none()) else { return };
-        let Some(Pop { ui, layer, a, room, .. }) = self.pop.take() else { return };
+        let Some(mut p) = self.pop.take() else { return };
+        // Out of its bubble, which closes without it: the window is the panel alone.
+        let mut at = POINT { x: p.layer.pos.x, y: p.layer.pos.y + p.layer.size.cy };
+        if p.grow.is_some() {
+            let (x, y) = p.inset();
+            at = POINT { x: at.x + (x * p.a.scale) as i32, y: p.layer.pos.y + ((y + p.size.1 + 2.0 * POP_PAD_Y) * p.a.scale) as i32 };
+            p.ungrow();
+            p.layer.show(true);
+        }
+        let Pop { ui, layer, a, room, .. } = p;
         self.open_t.stop();
         self.close_t.stop();
         self.pending = None;
@@ -1371,7 +1483,6 @@ impl Registry {
         ui.on_action(move |act, v| q.borrow_mut().push((fid.clone(), act, v)));
         ui.set_floating(true);
         ui.set_pinned(true);
-        let at = POINT { x: layer.pos.x, y: layer.pos.y + layer.size.cy };
         let mut f = Float { id, ui, layer, room, at, mon: a.mon, work: work_area(a.mon), k: a.scale, hz: a.hz, pinned: true, fresh: false, press: None };
         f.locate();
         self.list[slot].w.set_float(true);
@@ -1617,8 +1728,41 @@ impl Pop {
     fn set(&mut self, pv: PopView, kind: SharedString) {
         self.ui.set_d(WData { kind, ..pv.d });
         self.ui.set_clock_at(platform::tick_ms());
-        let (a, k) = (self.a, self.a.scale);
-        let size = SIZE { cx: ((pv.w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((pv.h + 2.0 * POP_PAD_Y) * k).round() as i32 };
+        self.size = (pv.w, pv.h);
+        self.place();
+    }
+
+    /// No longer out of its bubble: an ordinary panel (its bubble goes back, [`Registry::grow`]).
+    fn ungrow(&mut self) {
+        if self.grow.take().is_some() {
+            self.ui.set_grow(false);
+            self.ui.global::<crate::ui::Panel>().set_rim(0.0);
+            crate::ui::panel(&self.ui);
+        }
+    }
+
+    /// Where its content's box starts in the window (logical px).
+    fn inset(&self) -> (f32, f32) {
+        let k = self.a.scale;
+        match &self.grow {
+            Some(o) => ((self.layer.size.cx as f32 / k - self.size.0) / 2.0 - POP_PAD_X, o.top(&self.a)),
+            None => (0.0, 0.0),
+        }
+    }
+
+    fn place(&mut self) {
+        let (a, k, (w, h)) = (self.a, self.a.scale, self.size);
+        if let Some(o) = self.grow {
+            if let Some(r) = o.window(&a, self.size) {
+                self.ui.set_content_w(w + 2.0 * POP_PAD_X);
+                self.ui.set_content_h(h + 2.0 * POP_PAD_Y);
+                self.layer.place(POINT { x: r.left, y: r.top }, SIZE { cx: r.right - r.left, cy: r.bottom - r.top }, k);
+                return;
+            }
+            self.ungrow(); // it grew past the room there is
+            self.layer.raise();
+        }
+        let size = SIZE { cx: ((w + 2.0 * POP_PAD_X) * k).round() as i32, cy: ((h + 2.0 * POP_PAD_Y) * k).round() as i32 };
         let edge = (POP_EDGE * k).round() as i32;
         let gap = (self.gap * k).round() as i32;
         let work = work_area(a.mon);
@@ -1756,7 +1900,7 @@ mod tests {
 
     fn anchor() -> Anchor {
         let r = |left, top, right, bottom| RECT { left, top, right, bottom };
-        Anchor { card: r(500, 1000, 550, 1040), mon: r(0, 0, 1920, 1080), scale: 1.0, edge: Position::Bottom, hz: 60 }
+        Anchor { card: r(500, 1000, 550, 1040), mon: r(0, 0, 1920, 1080), scale: 1.0, edge: Position::Bottom, hz: 60, grow: None }
     }
 
     /// Cards with a panel each: `clicks[i]`, card i opens its own with a click.

@@ -7,14 +7,14 @@ pub use arrange::Arranged;
 
 pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
 pub use super::monitors::{Monitor, monitors};
-use super::layout::{BUBBLE_GAP, Slide, laid_out, tucked};
+use super::layout::{BUBBLE_GAP, Slide, laid_out, part, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
 use crate::ui::{Bubble, Cap, DockUi, Tile, WPos};
-use crate::widgets::{Anchor, WIn, WLay};
+use crate::widgets::{Anchor, WIn, WLay, grow::Origin};
 use lumbak_core::presets;
 use lumbak_core::settings::{Glass, Place, Position, Settings};
 use lumbak_core::shell::{apps, taskbar};
@@ -296,7 +296,14 @@ pub struct Dock {
     /// Content widths of the start / tray bubbles (logical px).
     seg_w: [f32; 2],
     bubbles: Rc<VecModel<Bubble>>,
+    /// Where the bubbles are; `rest`, without the room they make for a grown one (`part`).
     placed: Vec<Placed>,
+    rest: Vec<Placed>,
+    /// The widgets whose bubbles are grown into their panels (widgets/grow.rs): which, the panel's
+    /// ends on screen, how far (0 its bubble, 1 the panel).
+    grown: Vec<(usize, (i32, i32), f32)>,
+    /// A press landed on a bubble on its way: its release is nothing either (`passing`).
+    deaf: bool,
     /// Where the bubbles are headed; `placed` glides there (`Slide`) when they move, resize,
     /// split off or merge back.
     target: Vec<Placed>,
@@ -393,6 +400,16 @@ const HOLD_MERGE: Duration = Duration::from_millis(380);
 /// ...and on a closed folder this long, the folder opens to take it anywhere among its apps.
 const HOLD_SPRING: Duration = Duration::from_millis(1000);
 
+/// How near the screen's edge the bubbles that run off it start to fade.
+const EDGE_FADE: f32 = 32.0;
+
+/// The bubble (index in `placed`) of the card widget `slot` is in (None: it isn't in one).
+fn bubble_of<'a>(wl: &[WLay], mut cards: impl Iterator<Item = &'a str>, placed: &[Placed], slot: usize) -> Option<usize> {
+    let l = wl.get(slot).filter(|l| l.w > 0.0 && l.place == Place::Bubble)?;
+    let n = cards.position(|c| c == l.card)?;
+    placed.iter().position(|p| p.seg == Seg::Card(n))
+}
+
 /// Spread: where `align` puts the main bar (`place`'s `side`).
 fn main_side(align: &str) -> i32 {
     match align {
@@ -406,6 +423,20 @@ impl Dock {
     /// `shell`: reserve the appbar strip (off with --dev-overlay). `lift`: logical px away from
     /// the edge (to sit above the installed dock while developing).
     pub fn new(mon: Monitor, s: &Settings, apps: &Apps, shell: bool, lift: f32) -> Self {
+        let mut d = Self::with(Layered::new, mon, s, shell, lift);
+        d.set_tiles(apps);
+        d.layer.accept_files(true);
+        d.layer.show(true);
+        d
+    }
+
+    /// One drawn in memory only, without apps.
+    #[cfg(test)]
+    pub fn headless(mon: Monitor, s: &Settings) -> Self {
+        Self::with(Layered::headless, mon, s, false, 0.0)
+    }
+
+    fn with(layer: fn(Rc<slint::platform::software_renderer::MinimalSoftwareWindow>) -> Layered, mon: Monitor, s: &Settings, shell: bool, lift: f32) -> Self {
         let (ui, win) = crate::platform::create(|| DockUi::new().unwrap());
         ui.show().unwrap();
         let tiles = Rc::new(VecModel::default());
@@ -415,7 +446,7 @@ impl Dock {
         let mut d = Dock {
             mon,
             ui,
-            layer: Layered::new(win),
+            layer: layer(win),
             tiles,
             caps,
             hold: None,
@@ -458,6 +489,9 @@ impl Dock {
             seg_w: [0.0; 2],
             bubbles: Rc::new(VecModel::default()),
             placed: Vec::new(),
+            rest: Vec::new(),
+            grown: Vec::new(),
+            deaf: false,
             target: Vec::new(),
             slide: None,
             snap_until: None,
@@ -512,9 +546,6 @@ impl Dock {
         d.ui.set_wpos(d.wpos.clone().into());
         d.ui.set_wseps(d.wseps.clone().into());
         d.configure(s);
-        d.set_tiles(apps);
-        d.layer.accept_files(true);
-        d.layer.show(true);
         d
     }
 
@@ -670,6 +701,9 @@ impl Dock {
         let key = (self.win_rect, self.glass.clone());
         if !force && self.baked.as_ref() == Some(&key) {
             return;
+        }
+        if cfg!(test) {
+            return; // it's made of this PC's wallpaper
         }
         let mine = self.glass_seq.fetch_add(1, Ordering::Relaxed) + 1;
         crate::bar::glass::bake(self.win_rect, self.mon.rect, self.glass.clone(), self.glass_seq.clone(), mine, self.ui.as_weak());
@@ -915,7 +949,7 @@ impl Dock {
         if snap_widgets {
             self.slide = None;
         } else if !same || (self.target != to && !self.ts.fading()) {
-            let old = self.placed.clone();
+            let old = self.rest.clone();
             let (om, nm) = (main_of(&old).unwrap_or(to[0]), main_of(&to).unwrap_or(to[0]));
             let mut from = old.clone();
             from.extend(to.iter().filter(|p| !old.iter().any(|q| q.seg == p.seg)).map(|p| tucked(p, &om)));
@@ -939,6 +973,21 @@ impl Dock {
                 to
             }
         };
+        // The bubbles make room for a grown one; two on the way (one closes, another opens) add up.
+        self.rest = self.placed.clone();
+        let mut up = vec![0f32; self.rest.len()];
+        for &(slot, ends, t) in &self.grown {
+            let Some(i) = bubble_of(&wl, cards.iter().map(|c| c.0), &self.rest, slot) else { continue };
+            let end = |x: i32| (x - self.win_rect.left) as f32 / k;
+            for (p, d) in self.placed.iter_mut().zip(part(&self.rest, i, end(ends.0), end(ends.1))) {
+                p.x = snap(p.x + d * t);
+            }
+            up[i] = up[i].max((t * 2.5).min(1.0)); // its glass is gone early: no pill inside the panel
+        }
+        // What runs off the screen fades out by its edge.
+        let off = |i: usize, free: f32| if free < EDGE_FADE { ((self.placed[i].x - self.rest[i].x).abs() / EDGE_FADE).min(1.0) } else { 0.0 };
+        let last = self.placed.len() - 1;
+        self.layer.fade = (EDGE_FADE * k, off(0, self.placed[0].x), off(last, self.win_w - self.placed[last].x - self.placed[last].w));
         self.main = self.placed.iter().position(|p| p.seg == Seg::Main).unwrap_or(0);
         let m = self.placed[self.main];
         (self.bar_x, self.bar_w) = (m.x, m.w);
@@ -953,7 +1002,7 @@ impl Dock {
             self.main.checked_sub(1).map_or(m.x - 4.0, |i| m.x - self.placed[i].x - self.placed[i].w - BUBBLE_GAP).max(0.0),
             self.placed.get(self.main + 1).map_or(self.win_w - m.x - m.w - 4.0, |p| p.x - m.x - m.w - BUBBLE_GAP).max(0.0),
         );
-        let bubbles = self.placed.iter().map(|p| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0 });
+        let bubbles = self.placed.iter().zip(&up).map(|(p, &up)| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0, up });
         if self.bubbles.row_count() == self.placed.len() {
             bubbles.enumerate().for_each(|(i, b)| self.bubbles.set_row_data(i, b)); // no reset mid-slide
         } else {
@@ -1000,12 +1049,12 @@ impl Dock {
         for (i, l) in shown(Place::BeforeStart) {
             wbox[i] = (at, bw(l), before_mv);
             at += bw(l) + WSEP;
-            seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: before_mv });
+            seps.push(WPos { x: at - GAP - 7.0, mv: before_mv, ..Default::default() });
         }
         let mut at = row_x + self.tile_origin() + tiles_w;
         for (i, l) in shown(Place::Dock) {
             at += WSEP;
-            seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv: 0 });
+            seps.push(WPos { x: at - GAP - 7.0, ..Default::default() });
             wbox[i] = (at, bw(l), 0);
             at += bw(l);
         }
@@ -1025,19 +1074,29 @@ impl Dock {
             wbox[i] = (at, bw(l), self.tray_mv);
             at += bw(l);
         }
+        // How far each widget's bubble is grown, and which one of a group's it is for.
+        let mut wup = vec![(0f32, false); wl.len()];
         for (n, c) in cards.iter().enumerate() {
             let mut at = content(Seg::Card(n));
             let mv = self.side(Seg::Card(n));
+            let up = self.placed.iter().position(|p| p.seg == Seg::Card(n)).map_or(0.0, |i| up[i]);
+            let shared = shown(Place::Bubble).filter(|(_, l)| l.card == c.0).count() > 1;
             for (j, (i, l)) in shown(Place::Bubble).filter(|(_, l)| l.card == c.0).enumerate() {
                 if j > 0 {
                     at += WSEP;
-                    seps.push(WPos { x: at - GAP - 7.0, w: 0.0, mv });
+                    seps.push(WPos { x: at - GAP - 7.0, mv, up, ..Default::default() });
                 }
+                wup[i] = (up, shared && self.grown.iter().any(|g| g.0 == i));
                 wbox[i] = (at, bw(l), mv);
                 at += bw(l);
             }
         }
-        let wpos: Vec<WPos> = wbox.iter().zip(&wl).map(|(&(x, w, mv), l)| WPos { x: x + room(l) + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv }).collect();
+        let wpos: Vec<WPos> = wbox
+            .iter()
+            .zip(&wl)
+            .zip(wup)
+            .map(|((&(x, w, mv), l), (up, picked))| WPos { x: x + room(l) + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv, up, picked })
+            .collect();
         if !self.wpos.iter().eq(wpos.iter().cloned()) {
             self.wpos.set_vec(wpos);
         }
@@ -1065,6 +1124,37 @@ impl Dock {
         self.ui.set_sep_on(self.ts.sep > 0.0 && !start_split);
         self.ui.set_sep_x(row_x + self.slot(1) - GAP - 7.0);
         self.moving = true;
+    }
+
+    /// The widgets whose bubbles are grown into their panels, or on the way (`Registry::grown`): the
+    /// others make room and their glass gives way to the panel behind.
+    pub fn part(&mut self, by: impl Iterator<Item = (usize, (i32, i32), f32)> + Clone) {
+        if !self.grown.iter().copied().eq(by.clone()) {
+            self.grown = by.collect();
+            self.relayout();
+        }
+    }
+
+    /// Widget `slot`'s bubble on screen: as drawn now, and at rest.
+    pub fn bubble(&self, slot: usize) -> Option<(RECT, RECT)> {
+        let i = bubble_of(&self.wl, self.cards.iter().map(String::as_str), &self.rest, slot)?;
+        let on = |p: &Placed| self.screen_rect(p.x, self.bar_y, p.x + p.w, self.bar_y + self.bar_h);
+        Some((on(&self.placed[i]), on(&self.rest[i])))
+    }
+
+    /// Message `m` is a press (or its release) while the bubbles make room, on one going past: it
+    /// would do what happens to be there. Only the growing one's counts, to turn it back.
+    pub fn passing(&mut self, m: Msg) -> bool {
+        match m {
+            Msg::Down(_, x, _) => {
+                let x = x as f32 / self.mon.scale;
+                let on = |g: &(usize, (i32, i32), f32)| bubble_of(&self.wl, self.cards.iter().map(String::as_str), &self.placed, g.0).is_some_and(|i| x >= self.placed[i].x && x < self.placed[i].x + self.placed[i].w);
+                self.deaf = self.grown.iter().any(|g| g.2 < 1.0) && !self.grown.iter().any(on);
+                self.deaf
+            }
+            Msg::Up(..) => std::mem::take(&mut self.deaf),
+            _ => false,
+        }
     }
 
     /// The tray row's length along the bar changed (0: no tray).
@@ -1123,7 +1213,7 @@ impl Dock {
         // On only with the pointer over the icons (`over_row`); a dragged tile lets the others
         // rest, and nothing moves under a drag while arranging.
         let x = match (sweep, self.pointer) {
-            _ if self.ts.drag.is_some() || self.arr.is_some() => None,
+            _ if self.ts.drag.is_some() || self.arr.is_some() || !self.grown.is_empty() => None,
             (Some(f), _) => Some(f * self.row_w / 2.0),
             (None, Some(p)) if self.over_row(p) => Some(p.0 - self.row_cx),
             _ => None,
@@ -1247,7 +1337,7 @@ impl Dock {
                 self.ui.set_sep_x(sx);
             }
         }
-        self.ui.set_hover(self.pointer.is_some() || sweep.is_some());
+        self.ui.set_hover((self.pointer.is_some() || sweep.is_some()) && self.grown.is_empty()); // (else the panel's pointer)
         let hov = match self.hovered {
             Some(h) if self.pointer.is_some() && self.ts.drag.is_none() && !self.no_label && !apps::start_open() => h as i32,
             _ => -1,
@@ -1460,12 +1550,17 @@ impl Dock {
     /// Where widget `i`'s card is on screen, for its popover.
     pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
         let (x, w) = Some(i).filter(|&i| i < self.wbox.len()).map(|i| self.wx(i)).filter(|b| b.1 > 0.0)?;
-        Some(self.anchor_at(self.screen_rect(x, self.bar_y, x + w, self.bar_y + self.bar_h)))
+        let grow = Some(()).filter(|_| self.apart && !self.vert).and_then(|_| self.bubble(i)).map(|(_, rect)| {
+            let o = self.win_rect;
+            let at = RECT { left: rect.left - o.left, top: rect.top - o.top, right: rect.right - o.left, bottom: rect.bottom - o.top };
+            Origin { dock: self.hwnd(), rect, radius: self.ui.get_radius(), bg: crate::bar::glass::surface(&self.glass, &self.ui.get_glass_image(), at) }
+        });
+        Some(Anchor { grow, ..self.anchor_at(self.screen_rect(x, self.bar_y, x + w, self.bar_y + self.bar_h)) })
     }
 
     /// A popover anchor on this dock over `card` (screen px): a tray icon's (widgets.rs `HOSTED`).
     pub fn anchor_at(&self, card: RECT) -> Anchor {
-        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, edge: self.pos, hz: self.mon.hz }
+        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, edge: self.pos, hz: self.mon.hz, grow: None }
     }
 
 }

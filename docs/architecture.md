@@ -94,7 +94,8 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   dev/widgets/             fixture de settings.json con un widget de cada tipo (--config-dir apps/dock/dev/widgets)
   src/widgets/             mod.rs (trait Widget, TYPES, Registry, layout, popovers), schema.rs (lee
                            `options/<tipo>.json`: `Schema`, `OPTS.read`), util.rs (color, acento, hora), cols.rs (paneles que crecen a lo ancho:
-                           listas en columnas, secciones en dos columnas, `Room`), un módulo por tipo
+                           listas en columnas, secciones en dos columnas, `Room`), grow.rs (la burbuja que crece hasta
+                           ser su panel, en el diseño Islands), un módulo por tipo
                            (media/ en tres)
   ui/                      los .slint con las mismas carpetas (bar/, apps/, popups/, widgets/, tray.slint);
                            panel.slint (el aspecto común de menús y paneles), fluent.slint (el de los
@@ -118,7 +119,7 @@ Para probar: `cargo run -p lumbak-dock --profile quick -- --dev-overlay` (la bar
 - **Ajustes**: `lumbak_core::settings::get()` → `Arc<Settings>`, leído desde `%APPDATA%\lumbak\settings.json`. `settings::watch()` (`FindFirstChangeNotificationW` en el directorio, sin polling) compara los bytes, reparsea y emite `Event::Settings(Arc<Settings>)`; `App` llama a `Dock::configure` y a `widgets.sync`. El parseo (`settings::parse`; `settings::load()` lee el archivo sin caché) pone los valores sobre los defaults **clave a clave** (un valor erróneo conserva su default), widgets erróneos o de tipo desconocido (o retirado: `toggles`) descartados uno a uno, con sus burbujas en `bubbleOrder`, migración de schema<1 (reloj del tray) y glass ausente → preset del estilo. `settings.json` lo escriben Ajustes (`settings::save`: tmp + rename) y los interruptores rápidos del menú del dock (`settings::update`: guarda, actualiza `get()` y emite `Event::Settings` sin esperar al watcher). Ajustes guarda con debounce y relee el archivo cuando la barra lo cambia. Lo que es del dock (pins, layout(s), trayPins, trayOrder, chevronAt) va en `state.json` (`DockState`, `load_state`/`save_state`).
 
 ### Flags de native
-`--dev-overlay`, `--settings [página] [id]` (abre Ajustes; si la barra ya corre, un `lumbak.exe` sin flags también), `--updated` (tras una actualización: Ajustes en Novedades), `--restore-taskbar`, `--autostart`, `--logon` (lo lanza la tarea "al iniciar sesión": sale si Iniciar con Windows está apagado), `--config-dir <ruta>` (settings.json y state.json en esa carpeta en lugar de `%APPDATA%\lumbak`), `--lift <px>` (separa el dock del borde), `--sweep-after <s> --sweep-secs <s>` (hover sintético en el dock primario, para medir), `--quit-after <s>`.
+`--dev-overlay`, `--settings [página] [id]` (abre Ajustes; si la barra ya corre, un `lumbak.exe` sin flags también), `--updated` (tras una actualización: Ajustes en Novedades), `--restore-taskbar`, `--autostart`, `--logon` (lo lanza la tarea "al iniciar sesión": sale si Iniciar con Windows está apagado), `--config-dir <ruta>` (settings.json y state.json en esa carpeta en lugar de `%APPDATA%\lumbak`), `--lift <px>` (separa el dock del borde), `--sweep-after <s> --sweep-secs <s>` (hover sintético en el dock primario, para medir), `--frame-times` (escribe en stderr lo que tarda cada fotograma mientras una burbuja crece), `--quit-after <s>`.
 
 ### Reglas
 - Nada bloqueante en el hilo de UI (red, WinRT, `system_stats`, extracción masiva de iconos): usa un hilo worker y vuelve con `slint::invoke_from_event_loop` o con un `Event`.

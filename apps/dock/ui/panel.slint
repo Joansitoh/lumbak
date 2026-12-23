@@ -6,6 +6,8 @@ export global Panel {
     in property <color> bg: #2b2b2b; // Windows 11's dark flyout
     in property <float> alpha: 1; // its opacity (menus apply it to their own colors)
     in property <length> radius: 14px;
+    // Room around its content box besides the padding (a bubble grown into it, widgets/grow.rs).
+    in property <length> rim;
     // Text and glyphs on an accent fill: dark on a light accent (Windows' own, dark theme), white on
     // a dark one (ui.rs `on_accent`).
     in property <color> on-accent: #000000e4;

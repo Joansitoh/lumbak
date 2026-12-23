@@ -34,6 +34,8 @@ pub struct Args {
     /// --sweep-after <s> --sweep-secs <s>: synthetic hover back and forth, for measuring.
     pub sweep_after: Option<f32>,
     pub sweep_secs: f32,
+    /// --frame-times: print what the frames of a growing bubble took.
+    pub frame_times: bool,
     /// --quit-after <s>: exit by itself (tests).
     pub quit_after: Option<f32>,
 }
@@ -62,6 +64,8 @@ pub struct App {
     osd: osd::Osd,
     last: Instant,
     animating: bool,
+    /// The frames come every other refresh (a growing bubble too heavy for each).
+    halved: bool,
     displays: Option<DisplayChange>,
     /// Explorer's own window. TaskbarCreated alone is also sent on DPI changes.
     explorer: Option<HWND>,
@@ -118,6 +122,7 @@ impl App {
             osd: Default::default(),
             last: Instant::now(),
             animating: false,
+            halved: false,
             displays: None,
             arranging: false,
             quick: None,
@@ -530,9 +535,15 @@ impl App {
                 {
                     return;
                 }
+                if d.passing(m) {
+                    self.widgets.pressed();
+                    return;
+                }
                 let at = at_for(d, &self.settings);
                 let act = d.on_msg(m);
-                if matches!(m, Msg::Down(..)) && !matches!(act, Some(Action::Widget(Some(_), _))) {
+                // With a bubble grown, on letting go: closing it moves what's under the press.
+                let press = if self.widgets.grown_up() { matches!(m, Msg::Up(..)) } else { matches!(m, Msg::Down(..)) };
+                if press && !matches!(act, Some(Action::Widget(Some(_), _))) {
                     self.widgets.pressed();
                 }
                 // The dock raises itself when the pointer enters it, over the part of the Start menu
@@ -964,12 +975,15 @@ impl App {
         self.sync_widgets();
         let mut hz = 0;
         let start_open = self.start_menu.is_open();
+        self.widgets.grow(now);
         for d in &mut self.docks {
             d.set_start_open(start_open);
+            d.part(self.widgets.grown(d.hwnd()));
             // The synthetic hover is on the primary dock only, like a real pointer.
             if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
                 hz = hz.max(d.mon.hz);
             }
+            self.widgets.follow(d);
         }
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // timer / mouse-hook flags, popups
@@ -1008,13 +1022,23 @@ impl App {
             d.render();
             hz = hz.max(d.animating().unwrap_or(0));
         }
+        if self.args.frame_times && self.widgets.growing() {
+            eprintln!("{:.2} ms of work, {:.2} ms since the last frame", now.elapsed().as_secs_f32() * 1000.0, dt * 1000.0);
+        }
         self.animating = hz > 0;
+        // A bubble growing on a fast display (the whole bar moves with it, every pixel drawn here)
+        // whose frame doesn't fit with some to spare: every other refresh until it arrives, even,
+        // instead of missing one now and then.
+        self.halved = self.widgets.growing() && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it): a refresh period slept after drawing came late by the drawing's time, every frame.
         // What asks for less than the display's rate sleeps until its own next frame instead.
         let mut wait = if hz >= fastest {
             unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
+            if self.halved {
+                unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
+            }
             Some(Duration::ZERO)
         } else if hz > 0 {
             Some(Duration::from_secs_f32(1.0 / hz as f32).saturating_sub(now.elapsed()))
@@ -1177,7 +1201,7 @@ mod tests {
             windows::Win32::System::Ole::OleInitialize(None).unwrap();
         }
         platform::init();
-        let mut app = App::new(Args { shell: false, lift: 0.0, sweep_after: None, sweep_secs: 0.0, quit_after: Some(5.0) });
+        let mut app = App::new(Args { shell: false, lift: 0.0, sweep_after: None, sweep_secs: 0.0, frame_times: false, quit_after: Some(5.0) });
         let mut main = dock::Monitor {
             rect: RECT { left: 0, top: 0, right: 1920, bottom: 1080 },
             key: "main".into(), device: "a".into(), scale: 1.0, hz: 144,

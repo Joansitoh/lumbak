@@ -47,6 +47,22 @@ pub fn is_light(g: &Glass) -> bool {
     (0.299 * r + 0.587 * gr + 0.114 * b) * g.tint_alpha > 0.4
 }
 
+/// The colour of a panel that grows out of the bubble at `at` (px of the window's `baked` glass,
+/// widgets/grow.rs): the glass's there, opaque, and at least as dark as the panels' (`Panel.bg`),
+/// since what they hold is written in white.
+pub fn surface(g: &Glass, baked: &Image, at: RECT) -> Color {
+    let mean = baked.to_rgba8_premultiplied().and_then(|img| {
+        let (w, px) = (img.width() as i32, img.as_slice());
+        let on = (at.top.max(0)..at.bottom.min(img.height() as i32)).step_by(4).flat_map(|y| (at.left.max(0)..at.right.min(w)).step_by(4).map(move |x| px[(y * w + x) as usize]));
+        let (n, sum) = on.fold((0, [0f32; 3]), |(n, s), p| (n + 1, [s[0] + p.r as f32, s[1] + p.g as f32, s[2] + p.b as f32]));
+        (n > 0).then(|| sum.map(|v| v / n as f32 / 255.0))
+    });
+    let [r, gr, b] = mean.unwrap_or_else(|| shade(NO_WALLPAPER, g));
+    let k = (0.17 / (0.299 * r + 0.587 * gr + 0.114 * b).max(0.01)).min(1.0);
+    let u = |v: f32| (v * k * 255.0).round() as u8;
+    Color::from_rgb_u8(u(r), u(gr), u(b))
+}
+
 /// Saturation, then tint over it (the fragment shader's order).
 fn shade(c: [f32; 3], g: &Glass) -> [f32; 3] {
     let l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];

@@ -16,4 +16,8 @@ export struct WPos {
     // Magnifier push: -2 before Start, 0 after the apps, -1 / 1 a
     // bubble left / right of the bar (`ldx` / `rdx`).
     mv: int,
+    // Its bubble grown into a panel (widgets/grow.rs): how far, and whether the panel is this
+    // widget's out of several there.
+    up: float,
+    picked: bool,
 }

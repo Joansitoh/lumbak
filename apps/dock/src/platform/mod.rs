@@ -572,6 +572,9 @@ pub struct Layered {
     pub scale: f32,
     /// The next update must cover the whole window (new DIB / size).
     full: bool,
+    /// The picture fades out towards the window's left and right ends: over how many px, how much
+    /// at each (0 not, 1 to nothing). For what moves past them, which is drawn again as it goes.
+    pub fade: (f32, f32, f32),
     /// A typed character's first half (a high surrogate: an emoji), waiting for its second.
     hi: std::cell::Cell<u16>,
 }
@@ -616,14 +619,14 @@ impl Layered {
             CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, hi: Default::default() }
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), hi: Default::default() }
     }
 
     /// One with no window behind it: drawn in memory only, for the tests.
     #[cfg(test)]
     pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, hi: Default::default() }
+        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), hi: Default::default() }
     }
 
     /// What was drawn: premultiplied (r, g, b, a), row by row.
@@ -679,6 +682,9 @@ impl Layered {
         let mut drawn = false;
         self.win.draw_if_needed(|r| {
             let region = r.render(buf, w as usize);
+            if (self.fade.1, self.fade.2) != (0.0, 0.0) {
+                region.iter().for_each(|(o, s)| fade_ends(buf, w, (o.x, o.y, s.width as i32, s.height as i32), self.fade));
+            }
             let (o, s) = (region.bounding_box_origin(), region.bounding_box_size());
             if s.width == 0 && !self.full {
                 return;
@@ -802,6 +808,20 @@ impl Layered {
     /// Show it just below `above` in the z-order.
     pub fn show_under(&self, above: HWND) {
         unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+    }
+}
+
+/// `Layered::fade` on box `(x, y, w, h)` of `buf`, just drawn, `width` px a row.
+fn fade_ends(buf: &mut [Bgra], width: i32, (x, y, w, h): (i32, i32, i32, i32), (px, left, right): (f32, f32, f32)) {
+    let keep = |far: i32, by: f32| 1.0 - by * (1.0 - far as f32 / px).max(0.0);
+    for cx in x..x + w {
+        let m = keep(cx, left) * keep(width - 1 - cx, right);
+        if m < 1.0 {
+            for p in (y..y + h).map(|cy| (cy * width + cx) as usize) {
+                let c = &mut buf[p];
+                [c.b, c.g, c.r, c.a] = [c.b, c.g, c.r, c.a].map(|v| (v as f32 * m) as u8);
+            }
+        }
     }
 }
 

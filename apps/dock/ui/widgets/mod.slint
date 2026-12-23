@@ -72,11 +72,13 @@ export component WidgetPanel inherits Rectangle {
     // Taken off the bar to float on the desktop (widgets/mod.rs `Float`), and kept above the windows.
     in property <bool> floating;
     in property <bool> pinned;
+    // Its content alone: who holds it draws the panel (a bubble growing, WidgetPop).
+    in property <bool> bare;
     // A type's popover asks Rust for something (id, value): Widget::pop_action.
     callback action(string, float);
     border-radius: Fl.corner;
-    background: Panel.bg;
-    border-width: Fl.edge-w; // 1 px; the flat look's (Windows 8.1) 2 px
+    background: bare ? transparent : Panel.bg;
+    border-width: bare ? 0px : Fl.edge-w; // 1 px; the flat look's (Windows 8.1) 2 px
     border-color: Fl.edge;
     if d.kind == "clock": ClockPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; action(id, v) => { root.action(id, v); } }
     if d.kind == "media": MediaPop { x: Fl.pad-x; y: Fl.pad-y; width: root.width - 2 * Fl.pad-x; height: root.height - 2 * Fl.pad-y; d: root.d; accent: root.accent; clock-at: root.clock-at; floating: root.floating; pinned: root.pinned; action(id, v) => { root.action(id, v); } }
@@ -110,19 +112,46 @@ export component WidgetPop inherits Window {
     in property <duration> clock-at;
     in property <bool> floating;
     in property <bool> pinned;
+    // Growing out of its bubble (widgets/grow.rs): the window reaches over the bubble, beside the
+    // content. What shows is a box, from the bubble's to the whole window (gx, gy, gw, gh, its
+    // corner gr); the content, where it ends up all along, comes in with `reveal`.
+    in property <bool> grow;
+    in property <length> content-y;
+    in property <length> content-w;
+    in property <length> content-h;
+    in property <length> gx;
+    in property <length> gy;
+    in property <length> gw;
+    in property <length> gh;
+    in property <length> gr;
+    in property <float> reveal;
     callback action(string, float);
-    WidgetPanel {
-        width: root.width;
-        height: root.height;
-        opacity: root.shown ? 1 : 0;
-        animate opacity { duration: 160ms; }
-        d: root.d;
-        accent: root.accent;
-        clock-at: root.clock-at;
-        floating: root.floating;
-        pinned: root.pinned;
-        action(id, v) => {
-            root.action(id, v);
+    Rectangle {
+        x: grow ? gx : 0px;
+        y: grow ? gy : 0px;
+        width: grow ? gw : root.width;
+        height: grow ? gh : root.height;
+        border-radius: grow ? gr : 0px;
+        clip: grow;
+        background: grow ? Panel.bg : transparent;
+        border-width: grow ? 1px : 0px;
+        border-color: Fl.edge;
+        WidgetPanel {
+            x: grow ? (root.width - self.width) / 2 - gx : 0px;
+            y: grow ? content-y - gy : 0px;
+            width: grow ? content-w : root.width;
+            height: grow ? content-h : root.height;
+            bare: grow;
+            opacity: grow ? reveal : root.shown ? 1 : 0;
+            animate opacity { duration: grow ? 0ms : 160ms; }
+            d: root.d;
+            accent: root.accent;
+            clock-at: root.clock-at;
+            floating: root.floating;
+            pinned: root.pinned;
+            action(id, v) => {
+                root.action(id, v);
+            }
         }
     }
 }

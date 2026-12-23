@@ -13,6 +13,7 @@
 //!                        with Start with Windows still on
 //!   --lift <px>          sit this many logical px away from the screen edge
 //!   --sweep-after <s> --sweep-secs <s>   synthetic hover, for measuring the magnifier
+//!   --frame-times        print, while a bubble grows into its panel, what each frame took (stderr)
 //!   --quit-after <s>     exit by itself
 //!   --config-dir <path>  read and write settings.json / state.json there instead of
 //!                        %APPDATA%\lumbak (dev/widgets: one of every widget)
@@ -120,6 +121,7 @@ fn main() {
         lift: num("--lift").unwrap_or(0.0),
         sweep_after: num("--sweep-after"),
         sweep_secs: num("--sweep-secs").unwrap_or(5.0),
+        frame_times: has("--frame-times"),
         quit_after: num("--quit-after"),
     });
     let icon = settings_proc::NotifyIcon::add(); // after App::new: in shell mode the tray is ours by then
