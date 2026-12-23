@@ -5,9 +5,8 @@
 //! named by the "TaskbandHWND" property of the first `Shell_TrayWnd` it finds, which is ours
 //! (tray.rs). We point that property at a window of ours, keep what we draw and forward every
 //! call to Explorer's real taskband, so Explorer behaves exactly as before (MarkFullscreenWindow
-//! drives the ABN_FULLSCREENAPP the docks hide on, thumbnail toolbars keep working...). This is
-//! ManagedShell's (RetroBar, Cairo) approach plus the forwarding. Flashing arrives as HSHELL_FLASH
-//! through RegisterShellHookWindow. No injection, no hooks in other processes, no polling.
+//! drives the ABN_FULLSCREENAPP the docks hide on, thumbnail toolbars keep working...).
+//! Flashing arrives as HSHELL_FLASH through RegisterShellHookWindow. No injection, no hooks in other processes, no polling.
 //!
 //! Apps only call ITaskbarList3 once Explorer's taskband has sent them "TaskbarButtonCreated". An
 //! app that called `HrInit` before we took the tray may still hold Explorer's taskband: `start`,
@@ -33,11 +32,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, w};
 
-// CTaskbarList's messages to the taskband (wParam: the app's HWND), as ManagedShell decodes them.
+// CTaskbarList's messages to the taskband (wParam: the app's HWND). Undocumented.
 const SET_PROGRESS_VALUE: u32 = WM_USER + 64;
 const SET_PROGRESS_STATE: u32 = WM_USER + 65;
 const SET_OVERLAY_ICON: u32 = WM_USER + 79;
-/// SetProgressValue arrives scaled to 0..=0xFFFE (RetroBar divides by 65534).
+/// SetProgressValue arrives scaled to 0..=0xFFFE.
 const PROGRESS_MAX: f32 = 65534.0;
 
 // TBPFLAG.
@@ -54,7 +53,7 @@ const WINDOW_ACTIVATED: usize = 4;
 const LANGUAGE: usize = 8;
 const WINDOW_REPLACED: usize = 13;
 const MONITOR_CHANGED: usize = 16;
-// Undocumented, Windows 8 on (ManagedShell's HSHELL enum): a window went fullscreen / left it.
+// Undocumented, Windows 8 on: a window went fullscreen / left it.
 const FULLSCREEN_ENTER: usize = 0x35;
 const FULLSCREEN_EXIT: usize = 0x36;
 const RUDE_APP_ACTIVATED: usize = 0x8004;

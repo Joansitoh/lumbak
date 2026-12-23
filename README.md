@@ -340,3 +340,5 @@ live in [`apps/dock/lang`](apps/dock/lang): one JSON file per language, English 
 ## License
 
 [MIT](LICENSE) © Joansitoh and lumbak contributors. [Third-party notices](THIRD-PARTY.md).
+
+<a href="https://slint.dev"><img src="docs/media/made-with-slint.png" alt="Made with Slint" height="64"></a>

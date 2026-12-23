@@ -938,7 +938,7 @@ pub fn start_menu() {
                 slot::<Call>(&launcher, DISMISS)(l)
             } else {
                 _ = slot::<Connect>(&launcher, CONNECT_TO_MONITOR)(l, monitor.as_raw());
-                slot::<ShowStartView>(&launcher, SHOW_START_VIEW)(l, 11, 0) // what ExplorerPatcher passes
+                slot::<ShowStartView>(&launcher, SHOW_START_VIEW)(l, 11, 0) // undocumented
             }
         };
         if shown.is_ok() {
@@ -978,9 +978,8 @@ unsafe fn slot<F>(obj: &impl Interface, i: usize) -> F {
 }
 
 /// Explorer's Start launcher and the immersive monitor under the cursor, i.e. the clicked dock's.
-/// ponytail: undocumented ImmersiveShell COM, used the way ExplorerPatcher does; if Microsoft
-/// changes these GUIDs or vtable slots this errs (or, worst case, misbehaves) and callers fall
-/// back to the Win key.
+/// ponytail: undocumented ImmersiveShell COM; if Microsoft changes these GUIDs or vtable slots
+/// this errs (or, worst case, misbehaves) and callers fall back to the Win key.
 fn immersive_here() -> windows::core::Result<(IUnknown, IUnknown)> {
     const CLSID_IMMERSIVE_SHELL: GUID = GUID::from_u128(0xc2f03a33_21f5_47fa_b4bb_156362a2f239);
     const SID_MONITOR_SERVICE: GUID = GUID::from_u128(0x47094e3a_0cf2_430f_806f_cf9e4f0f12dd);
@@ -1341,7 +1340,6 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
         // - a see-through overlay (layered and click-through or never activated: a screen tint,
         //   a recorder's frame), which covers the monitor while showing nothing;
         // - one its app marked "NonRudeHWND", Windows' own "never fullscreen" mark (the desktop).
-        // The last two as ManagedShell (RetroBar's) does.
         struct Q { mon: HMONITOR, area: RECT, top: HWND }
         unsafe extern "system" fn each(h: HWND, q: LPARAM) -> BOOL {
             let q = unsafe { &mut *(q.0 as *mut Q) };
@@ -1422,7 +1420,7 @@ unsafe fn fullscreen_in_front(dock: HWND) -> bool {
 }
 
 /// Window `h` covers all of `m` (a monitor's rectangle). One with a title bar only by what's inside
-/// its frame (ManagedShell's rule), or when the window is exactly the monitor: a window merely
+/// its frame, or when the window is exactly the monitor: a window merely
 /// dragged to fill the screen spills its invisible resize borders past the monitor and isn't
 /// fullscreen; a game that pushes its title bar off the top is, and so is one whose own display
 /// mode keeps its frame but sizes it to the monitor. Any other by the whole window.

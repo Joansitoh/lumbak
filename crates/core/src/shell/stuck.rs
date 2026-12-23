@@ -24,7 +24,7 @@ mod resolver {
     use std::ffi::c_void;
     use windows::Win32::Foundation::HWND;
     use windows::core::{BOOL, HRESULT, IUnknown, IUnknown_Vtbl, PWSTR, interface};
-    /// Explorer's AppUserModelID resolver (undocumented, Windows 8 on; the IID ManagedShell uses).
+    /// Explorer's AppUserModelID resolver (undocumented, Windows 8 on).
     #[interface("DE25675A-72DE-44b4-9373-05170450C140")]
     pub unsafe trait IApplicationResolver: IUnknown {
         fn GetAppIDForShortcut(&self, item: *mut c_void, id: *mut PWSTR) -> HRESULT;

@@ -3,7 +3,7 @@
 //! `Shell_NotifyIcon` finds the tray with `FindWindow("Shell_TrayWnd")` and sends it a
 //! WM_COPYDATA. We register a topmost window of that class so apps talk to us first, keep our
 //! own copy of their icons, and forward every message to Explorer's real tray so it stays in
-//! sync (and nothing is lost if lumbak quits or crashes). Same trick as RetroBar/ManagedShell.
+//! sync (and nothing is lost if lumbak quits or crashes).
 
 use crate::shell::apps::bitmap_bgra;
 use crate::shell::taskbar::explorer_tray;
