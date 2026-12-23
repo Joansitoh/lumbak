@@ -1,22 +1,18 @@
-//! Arranging the bar on the bar itself (the bar's menu: "Arrange the bar"). The docks draw it and
-//! hit-test the drags (bar/dock/arrange.rs); this file holds what a drop changes in the settings
-//! ([`Change`], the same edits as Settings' Widgets page and the widget menu's group items),
-//! and the app-wide mode: whether it's on (the
-//! bar's menu names its item after it), Esc and a click outside lumbak ending it, Ctrl previewing.
+//! Moving the bar's pieces on the bar itself: the docks draw it and hit-test the drags
+//! (bar/dock/arrange.rs); this file holds what a drop changes in the settings ([`Change`], the same
+//! edits as Settings' Widgets page and the widget menu's group items), and Esc and the presses
+//! elsewhere, which end a drag or a panel opened by a click.
 //!
-//! Esc, Ctrl and outside clicks: the docks never take the focus, so while arranging a low-level
-//! keyboard hook takes Esc (it doesn't reach the app in front meanwhile) and notes whether Ctrl is
-//! held (passed on: other apps still get it), and a low-level mouse hook notes every press; they
-//! only flag and wake the loop, app.rs decides. Installed only while arranging, or while a panel
-//! opened by a click is up ([`set_panel`]: Esc and a click elsewhere close it, and the app in front
-//! never loses the focus).
+//! The docks never take the focus, so meanwhile a low-level keyboard hook takes Esc (it doesn't
+//! reach the app in front) and a low-level mouse hook notes every press; they only flag and wake
+//! the loop, app.rs decides. Installed only under a drag, or while such a panel is up ([`set_panel`]).
 use super::layout::keep_order;
 use crate::widgets::card_key;
 use lumbak_core::settings::{self as cfg, Place, Settings};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_ESCAPE, VK_LCONTROL, VK_RCONTROL};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_UP, MSLLHOOKSTRUCT, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowsHookExW, SystemParametersInfoW,
     UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WindowFromPoint,
@@ -149,8 +145,8 @@ pub fn save(c: &Change) {
     }
 }
 
-/// Windows' "Animation effects" (Accessibility > Visual effects): off, the grips and the Done pill
-/// appear without fading or sliding.
+/// Windows' "Animation effects" (Accessibility > Visual effects): off, nothing
+/// fades or slides.
 pub fn animations() -> bool {
     let mut on = windows::core::BOOL(1);
     unsafe {
@@ -159,51 +155,28 @@ pub fn animations() -> bool {
     on.as_bool()
 }
 
-/* ---------------- the mode, Esc and outside clicks ---------------- */
+/* ---------------- Esc and presses elsewhere ---------------- */
 
+/// A piece of the bar is being dragged.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// A panel opened by a click is up.
 static PANEL: AtomicBool = AtomicBool::new(false);
-/// Esc is ours (arranging and no menu up, which wants it itself).
-static KEYS: AtomicBool = AtomicBool::new(false);
 static ESC: AtomicBool = AtomicBool::new(false);
 static CLICKED: AtomicBool = AtomicBool::new(false);
 static CLICK_X: AtomicI32 = AtomicI32::new(0);
 static CLICK_Y: AtomicI32 = AtomicI32::new(0);
-/// The Ctrl keys held: 1 the left one, 2 the right one.
-static CTRL: AtomicU32 = AtomicU32::new(0);
 static KHOOK: AtomicIsize = AtomicIsize::new(0);
 static MHOOK: AtomicIsize = AtomicIsize::new(0);
-
-/// Arranging now (the bar's menu reads "Done arranging").
-pub fn active() -> bool {
-    ACTIVE.load(Ordering::Relaxed)
-}
 
 unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
     let up = k.flags.0 & LLKHF_UP.0 != 0;
-    if code >= 0 && k.vkCode == VK_ESCAPE.0 as u32 && KEYS.load(Ordering::Relaxed) {
+    if code >= 0 && k.vkCode == VK_ESCAPE.0 as u32 {
         if !up {
             ESC.store(true, Ordering::Release);
             _ = slint::invoke_from_event_loop(|| {}); // wake the loop
         }
         return LRESULT(1);
-    }
-    // Ctrl held previews the bar: noted (the loop woken when it starts or stops), never taken.
-    let bit = if k.vkCode == VK_RCONTROL.0 as u32 {
-        2
-    } else if k.vkCode == VK_LCONTROL.0 as u32 || k.vkCode == VK_CONTROL.0 as u32 {
-        1
-    } else {
-        0
-    };
-    if code >= 0 && bit != 0 && ACTIVE.load(Ordering::Relaxed) {
-        let was = if up { CTRL.fetch_and(!bit, Ordering::AcqRel) } else { CTRL.fetch_or(bit, Ordering::AcqRel) };
-        let now = if up { was & !bit } else { was | bit };
-        if (was != 0) != (now != 0) {
-            _ = slint::invoke_from_event_loop(|| {});
-        }
     }
     unsafe { CallNextHookEx(None, code, wp, lp) }
 }
@@ -234,10 +207,11 @@ fn hook(slot: &AtomicIsize, on: bool, make: impl FnOnce() -> windows::core::Resu
     }
 }
 
-/// Start or end the mode (app.rs; UI thread only).
+/// A drag of the bar's pieces is on, or over (app.rs, each turn of the loop; UI thread only).
 pub fn set_active(on: bool) {
-    ACTIVE.store(on, Ordering::Relaxed);
-    listen();
+    if ACTIVE.swap(on, Ordering::Relaxed) != on {
+        listen();
+    }
 }
 
 /// A panel opened by a click is up, or gone (widgets/mod.rs; UI thread only).
@@ -250,18 +224,11 @@ pub fn set_panel(on: bool) {
 /// The hooks and their flags afresh for what's on now.
 fn listen() {
     let on = ACTIVE.load(Ordering::Relaxed) || PANEL.load(Ordering::Relaxed);
-    KEYS.store(on, Ordering::Relaxed);
     ESC.store(false, Ordering::Relaxed);
     CLICKED.store(false, Ordering::Relaxed);
-    CTRL.store(0, Ordering::Relaxed);
     let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
     hook(&KHOOK, on, || unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0) });
     hook(&MHOOK, on, || unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), Some(inst.into()), 0) });
-}
-
-/// Whether Esc is taken (off while a menu is up: Esc closes the menu first).
-pub fn set_keys(on: bool) {
-    KEYS.store(on && active(), Ordering::Relaxed);
 }
 
 /// Esc was pressed since the last call.
@@ -269,12 +236,7 @@ pub fn take_escape() -> bool {
     ESC.swap(false, Ordering::Acquire)
 }
 
-/// Ctrl is held (arranging: the bar previews meanwhile, like holding the Preview pill).
-pub fn ctrl() -> bool {
-    CTRL.load(Ordering::Acquire) != 0
-}
-
-/// The window under the last press anywhere since the last call (app.rs: not lumbak's ends it).
+/// The window under the last press anywhere since the last call (app.rs: elsewhere, it closes the panel).
 pub fn take_click() -> Option<HWND> {
     CLICKED.swap(false, Ordering::Acquire).then(|| unsafe { WindowFromPoint(POINT { x: CLICK_X.load(Ordering::Relaxed), y: CLICK_Y.load(Ordering::Relaxed) }) })
 }

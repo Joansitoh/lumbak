@@ -661,7 +661,7 @@ component TrayEditor inherits VerticalLayout {
                     KitRow {
                         icon: KitGlyph.pin;
                         label: Kit.t("Where", "Ubicación");
-                        hint: Kit.t("On the bar it stands on its own: move it and group it with Arrange the bar (right-click the bar). It looks the same in both.", "En la barra va por su cuenta: muévelo y agrúpalo con Organizar la barra (clic derecho en la barra). Se ve igual en los dos sitios.");
+                        hint: Kit.t("On the bar it stands on its own: drag it to move it or group it. It looks the same in both.", "En la barra va por su cuenta: arrástralo para moverlo o agruparlo. Se ve igual en los dos sitios.");
                         KitSegmented {
                             options: [Kit.t("In the tray", "En la bandeja"), Kit.t("On the bar", "En la barra")];
                             current: Tray.out(root.ic.k) ? 1 : 0;

@@ -136,6 +136,12 @@ export component WidgetPop inherits Window {
         background: grow ? Panel.bg : transparent;
         border-width: grow ? 1px : 0px;
         border-color: Fl.edge;
+        // It covers its bubble, whose click closes it: so does one here, on nothing else.
+        if grow: TouchArea {
+            clicked => {
+                root.action("grow:close", 0);
+            }
+        }
         WidgetPanel {
             x: grow ? (root.width - self.width) / 2 - gx : 0px;
             y: grow ? content-y - gy : 0px;

@@ -42,7 +42,10 @@ export component ClockView inherits Rectangle {
     property <length> lt: tf * 1.25;
     property <length> ld: df * 1.25;
     property <length> main-y: (root.height - (two ? lt + ld : lt)) / 2;
-    property <length> sec-y: (root.height - lt - ld) / 2;
+    // One line: the second zone's label is this wide, its time after it. Else 0.
+    property <length> sec-l: d.n[12] * 1px;
+    property <length> sec-h: sec-l > 0px ? lt : lt + ld;
+    property <length> sec-y: (root.height - sec-h) / 2;
     property <length> sec-x: pad + main-w + 12px;
     // The pill, inset from the bar's edges so the hover doesn't touch them (Windows 10: flat, the
     // bar's whole height).
@@ -85,19 +88,19 @@ export component ClockView inherits Rectangle {
         horizontal-alignment: inl ? TextHorizontalAlignment.left : ha;
         vertical-alignment: center;
     }
-    // Second zone, left-aligned after a 1 px divider: its label over its time.
+    // Second zone, left-aligned after a 1 px divider: its label over its time, or beside it.
     if sec-w > 0: Rectangle {
         x: sec-x;
         y: sec-y;
         width: 1px;
-        height: lt + ld;
+        height: sec-h;
         background: fg.with-alpha(0.2);
     }
     if sec-w > 0: Text {
         x: sec-x + 13px;
         y: sec-y;
         width: sec-w;
-        height: ld;
+        height: sec-l > 0px ? lt : ld;
         text: d.s[2];
         font-size: df;
         color: fg;
@@ -105,9 +108,9 @@ export component ClockView inherits Rectangle {
         vertical-alignment: center;
     }
     if sec-w > 0: Text {
-        x: sec-x + 13px;
-        y: sec-y + ld;
-        width: sec-w;
+        x: sec-x + 13px + sec-l;
+        y: sec-y + (sec-l > 0px ? 0px : ld);
+        width: sec-w - sec-l;
         height: lt;
         text: d.s[3];
         font-size: tf;

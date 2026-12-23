@@ -1,6 +1,6 @@
 {
   "sources": { "type": "list", "default": ["claude_cli", "codex_local"], "of": "string" },
-  "format": { "type": "enum", "default": "rings", "values": ["rings", "bars", "compact", "minimal"] },
+  "format": { "type": "enum", "default": "rings", "values": ["rings", "bars", "compact", "minimal", "line"] },
   "hide": { "type": "list", "default": [], "of": "string" },
   "emphasis": { "type": "enum", "default": "used", "values": ["used", "remaining"] },
   "flip": { "type": "list", "default": [], "of": "string" },

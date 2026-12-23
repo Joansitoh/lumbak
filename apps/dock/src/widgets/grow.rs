@@ -1,27 +1,33 @@
 //! A widget's bubble growing into its panel, and back (the Islands design, `Settings::islands`).
 //!
 //! The panel's window opens behind the bar's at its final size, over the bubble too: what grows is
-//! the box drawn in it (mod.slint `WidgetPop`), from the bubble to the whole window. The card stays
-//! the bar's, on top and in its place; its bubble's glass fades over the panel, and the others make
-//! room (bar/layout.rs `part`, bar/dock.rs `Dock::part`). Both windows draw from one progress,
-//! [`Grown::t`]; nothing runs once it arrives. Where it can't (a panel too big for the room, the
+//! the box drawn in it (mod.slint `WidgetPop`), from the bubble to the panel. The bubble turns into
+//! it: its card and its glass, the bar's, fade as the panel's content comes in, over all of the box,
+//! and the others make room (bar/layout.rs `part`, bar/dock.rs `Dock::part`). Both windows draw from
+//! one progress, [`Grown::t`], a spring that goes a little past and back; nothing runs once it
+//! arrives, and the pointer over the panel is then the panel's ([`Layered::hole`]). Where it can't (a panel too big for the room, the
 //! flat look, Windows' animations off, an edge-to-edge or vertical bar) the panel opens as usual.
+use crate::bar::dock::MELT;
 use super::{Anchor, POP_EDGE, POP_PAD_X, POP_PAD_Y, WidgetPop};
 use lumbak_core::settings::Position;
 use slint::Color;
 use std::time::Instant;
-use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 
 /// The panel's corner at most (logical px); the bubble's own if it's less round.
 const CORNER: f32 = 18.0;
-/// Between the bubble and the content, besides its padding: the bar's window keeps the pointer for
-/// itself that near the bar (its reserved strip).
-const LIFT: f32 = 4.0;
-/// Around the content on its other sides, besides its padding: the corners are rounder than an
-/// ordinary panel's.
+/// Around the content, besides its padding: the corners are rounder than an ordinary panel's.
 pub(super) const RIM: f32 = 7.0;
-const OPEN: f32 = 0.18;
-const CLOSE: f32 = 0.14;
+/// What the window has around the panel for the spring to go past it: each side, and away from the bar.
+pub(super) const SLACK: (f32, f32) = (12.0, 32.0);
+/// The springs' (speed, damping: 1 doesn't bounce), opening and closing: across the bar ahead of
+/// along it as it opens and after it as it closes, like a drop.
+const OPEN: [(f32, f32); 2] = [(20.0, 0.62), (15.5, 0.64)];
+const CLOSE: [(f32, f32); 2] = [(18.0, 0.7), (22.0, 0.8)];
+/// How much rounder it is halfway.
+const DROP: f32 = 16.0;
+/// The content comes in from this far, towards the bar.
+const RISE: f32 = 26.0;
 
 /// The bubble a panel grows out of.
 #[derive(Clone, Copy, PartialEq)]
@@ -36,24 +42,19 @@ pub struct Origin {
 }
 
 impl Origin {
-    /// The part of the window beside the content: the bubble and [`LIFT`] (logical px).
-    fn head(&self, k: f32) -> f32 {
-        (self.rect.bottom - self.rect.top) as f32 / k + LIFT
-    }
-
     /// Where the content's box starts, down the window (logical px).
     pub(super) fn top(&self, a: &Anchor) -> f32 {
-        if a.edge == Position::Top { self.head(a.scale) } else { RIM }
+        RIM + if a.edge == Position::Top { 0.0 } else { SLACK.1 }
     }
 
-    /// The window of a panel whose content is `w` x `h` (logical px): over the bubble, centred on it
+    /// The box of a panel whose content is `w` x `h` (logical px): over the bubble, centred on it
     /// and towards the inside of the screen, [`POP_EDGE`] from the monitor's sides (or as near as the
-    /// bubble is). None: it doesn't fit.
+    /// bubble is). A wider bubble shrinks to it. None: it doesn't fit.
     pub(super) fn window(&self, a: &Anchor, (w, h): (f32, f32)) -> Option<RECT> {
         let px = |v: f32| (v * a.scale).round() as i32;
         let (b, m, edge) = (self.rect, a.mon, px(POP_EDGE));
-        let cx = px(w + 2.0 * (POP_PAD_X + RIM)).max(b.right - b.left);
-        let cy = px(h + 2.0 * POP_PAD_Y + RIM + self.head(a.scale));
+        let cx = px(w + 2.0 * (POP_PAD_X + RIM));
+        let cy = px(h + 2.0 * (POP_PAD_Y + RIM)).max(b.bottom - b.top);
         let (lo, hi) = (b.left.min(m.left + edge), b.right.max(m.right - edge));
         let (top, bottom) = if a.edge == Position::Top { (b.top, b.top + cy) } else { (b.bottom - cy, b.bottom) };
         let fits = if a.edge == Position::Top { bottom <= m.bottom - edge } else { top >= m.top + edge };
@@ -65,53 +66,94 @@ impl Origin {
     }
 }
 
+/// The window for box `r`: [`SLACK`] around it, but on the bar's side; as much more on both sides as
+/// a wider bubble (`b`) sticks out.
+pub(super) fn slack(r: RECT, b: RECT, a: &Anchor) -> RECT {
+    let px = |v: f32| (v * a.scale).round() as i32;
+    let (x, y) = (px(SLACK.0) + (r.left - b.left).max(b.right - r.right).max(0), px(SLACK.1));
+    let (up, down) = if a.edge == Position::Top { (0, y) } else { (y, 0) };
+    RECT { left: r.left - x, top: r.top - up, right: r.right + x, bottom: r.bottom + down }
+}
+
+/// Something on its way from 0 to 1 or back, a little past and there.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Spring {
+    at: f32,
+    /// /s.
+    v: f32,
+}
+
+impl Spring {
+    fn step(&mut self, to: f32, (w, z): (f32, f32), dt: f32) {
+        let n = (dt / 0.001).ceil();
+        for _ in 0..n as u32 {
+            self.v += (w * w * (to - self.at) - 2.0 * z * w * self.v) * dt / n;
+            self.at += self.v * dt / n;
+        }
+        if (self.at - to).abs() < 0.002 && self.v.abs() < 0.05 {
+            *self = Spring { at: to, v: 0.0 };
+        }
+    }
+}
+
 /// A bubble grown into its panel, or on the way.
 pub struct Grown {
     pub slot: usize,
     pub dock: HWND,
     /// The panel's left and right on screen.
     pub ends: (i32, i32),
-    /// 0 the bubble, 1 the panel.
-    pub t: f32,
+    /// 0 the bubble, 1 the panel: its width, which the others make room for, and its height.
+    pub(super) wide: Spring,
+    pub(super) tall: Spring,
     pub(super) hz: u32,
     /// The bubble as the bar draws it now, making room for another too (screen px).
     pub(super) bubble: RECT,
-    /// From where to where `t` goes, and since when (None: from the next frame).
-    way: (f32, f32),
-    since: Option<Instant>,
+    /// Where `t` goes (0 or 1), and when it last moved (None: from the next frame).
+    to: f32,
+    last: Option<Instant>,
     /// Its window is drawn for the first time, the slowest frame: before starting.
     fresh: bool,
 }
 
 impl Grown {
     pub(super) fn new(slot: usize, o: &Origin, hz: u32) -> Self {
-        Grown { slot, dock: o.dock, ends: (o.rect.left, o.rect.right), t: 0.0, hz, bubble: o.rect, way: (0.0, 1.0), since: None, fresh: true }
+        Grown { slot, dock: o.dock, ends: (o.rect.left, o.rect.right), wide: Spring::default(), tall: Spring::default(), hz, bubble: o.rect, to: 1.0, last: None, fresh: true }
     }
 
-    /// Go to `to` (0 or 1) from wherever it is.
+    /// Go to `to` (0 or 1) from wherever it is, at the speed it has.
     pub(super) fn head(&mut self, to: f32) {
-        if self.way.1 != to {
-            self.way = (self.t, to);
-            self.since = None;
-        }
+        self.to = to;
     }
 
     pub(super) fn moving(&self) -> bool {
-        self.t != self.way.1
+        self.wide.at != self.to || self.tall.at != self.to
+    }
+
+    /// Along the bar.
+    pub(super) fn t(&self) -> f32 {
+        self.wide.at
+    }
+
+    /// The panel is there (it may still be settling): it takes the pointer, not the bar over it.
+    pub(super) fn open(&self) -> bool {
+        self.to == 1.0 && self.tall.at > 0.95
     }
 
     /// Back in its bubble: nothing left of it.
     pub(super) fn gone(&self) -> bool {
-        self.t == 0.0 && self.way.1 == 0.0
+        self.to == 0.0 && !self.moving()
     }
 
     pub(super) fn step(&mut self, now: Instant) {
         if std::mem::take(&mut self.fresh) || !self.moving() {
+            self.last = None;
             return;
         }
-        let (from, to) = self.way;
-        let x = (now - *self.since.get_or_insert(now)).as_secs_f32() / if to > from { OPEN } else { CLOSE };
-        self.t = if x >= 1.0 { to } else { from + (to - from) * (1.0 - (1.0 - x).powi(3)) }; // ease-out
+        // A frame that came late slows it down instead of making it jump.
+        let dt = self.last.replace(now).map_or(0.0, |t| (now - t).as_secs_f32().min(0.05));
+        let [wide, tall] = if self.to > 0.0 { OPEN } else { CLOSE };
+        self.wide.step(self.to, wide, dt);
+        self.tall.step(self.to, tall, dt);
     }
 }
 
@@ -127,17 +169,23 @@ pub(super) fn dress(ui: &WidgetPop, o: &Origin, a: &Anchor) {
     p.set_radius(0.0); // the box's corners cut what reaches them
 }
 
-/// Draw `ui`, in a window at `pos` of `size`, at progress `t` from `bubble` (screen px).
-pub(super) fn shape(ui: &WidgetPop, o: &Origin, k: f32, (pos, size): (POINT, SIZE), t: f32, bubble: RECT) {
-    let mix = |a: i32, b: i32| ((a as f32 + (b - a) as f32 * t).round()) / k; // whole pixels
-    let (l, r) = (mix(bubble.left - pos.x, 0), mix(bubble.right - pos.x, size.cx));
-    let (u, d) = (mix(bubble.top - pos.y, 0), mix(bubble.bottom - pos.y, size.cy));
-    ui.set_gx(l);
-    ui.set_gy(u);
-    ui.set_gw(r - l);
-    ui.set_gh(d - u);
-    ui.set_gr(o.radius + (o.radius.min(CORNER) - o.radius) * t);
-    ui.set_reveal(((t - 0.3) / 0.7).clamp(0.0, 1.0));
+/// Draw `ui`, whose panel is `to` in a window at `pos`, as far as `g` is (screen px). What to blur
+/// of it ([`Layered::melt`]): its content forms out of what the card melted into.
+pub(super) fn shape(ui: &WidgetPop, o: &Origin, a: &Anchor, (pos, to): (POINT, RECT), g: &Grown) -> (RECT, f32) {
+    let (t, b) = (g.tall.at, g.bubble);
+    // Whole pixels. Back past its bubble only the others are seen to bounce.
+    let mix = |from: i32, to: i32, t: f32| (from as f32 + (to - from) as f32 * t.max(0.0)).round() as i32;
+    let (l, r) = (mix(b.left, to.left, g.wide.at) - pos.x, mix(b.right, to.right, g.wide.at) - pos.x);
+    let (u, d) = (mix(b.top, to.top, t) - pos.y, mix(b.bottom, to.bottom, t) - pos.y);
+    ui.set_gx(l as f32 / a.scale);
+    ui.set_gy(u as f32 / a.scale);
+    ui.set_gw((r - l) as f32 / a.scale);
+    ui.set_gh((d - u) as f32 / a.scale);
+    let round = o.radius + (o.radius.min(CORNER) - o.radius) * t.clamp(0.0, 1.0) + DROP * (t.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
+    ui.set_gr(round.min((r - l).min(d - u) as f32 / a.scale / 2.0));
+    ui.set_content_y(o.top(a) + if a.edge == Position::Top { (t - 1.0) * RISE } else { (1.0 - t) * RISE });
+    ui.set_reveal(((t - 0.2) / 0.4).clamp(0.0, 1.0));
+    (RECT { left: l, top: u, right: r, bottom: d }, (1.0 - t).max(0.0) * 1.6 * MELT * a.scale)
 }
 
 #[cfg(test)]
@@ -215,21 +263,27 @@ mod tests {
         assert!(r.held() && r.grown_up() && r.animating().is_some());
         run(&mut d, &mut r, 10);
         let g = &r.grown[0];
-        assert!(g.t > 0.0 && g.t < 1.0, "on its way");
-        run(&mut d, &mut r, 40);
+        assert!(g.t() > 0.0 && g.tall.at < 1.0, "on its way");
+        run(&mut d, &mut r, 20);
+        assert!(r.grown[0].tall.at > 1.0, "a little past");
+        run(&mut d, &mut r, 90);
         let ends = r.grown[0].ends;
-        assert!(r.grown[0].t == 1.0 && ends.1 - ends.0 > rest[1].right - rest[1].left);
+        assert!(r.grown[0].t() == 1.0 && ends.1 - ends.0 > rest[1].right - rest[1].left);
         assert!(free(&d, 0, ends) && free(&d, 2, ends) && d.bubble(1).unwrap().0 == rest[1]);
         assert!(r.animating().is_none(), "nothing runs once it's open");
         // Straight to another's: that one opens while this one closes, and only one is left.
         click(&d, &mut r, 2);
         assert!(r.pop.as_ref().is_some_and(|p| p.slot == 2) && r.closing.is_some());
-        run(&mut d, &mut r, 60);
+        run(&mut d, &mut r, 110);
         assert!(r.grown.len() == 1 && r.closing.is_none());
         assert!(free(&d, 0, r.grown[0].ends) && free(&d, 1, r.grown[0].ends));
-        // Closed: every bubble where it was, nothing left.
-        click(&d, &mut r, 2);
-        run(&mut d, &mut r, 60);
+        // Closed, by a click on the panel itself where nothing else takes it (its rim): every bubble
+        // where it was, nothing left.
+        let ui = r.pop.as_ref().unwrap().ui.as_weak().unwrap();
+        let (position, button) = (slint::LogicalPosition::new(ui.get_gx() / 1.0 + 40.0, ui.get_gy() / 1.0 + 4.0), slint::platform::PointerEventButton::Left);
+        ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+        ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+        run(&mut d, &mut r, 110);
         assert!(r.pop.is_none() && r.closing.is_none() && r.grown.is_empty() && r.animating().is_none());
         assert!((0..3).all(|i| d.bubble(i).unwrap() == (rest[i], rest[i])));
     }
@@ -275,6 +329,108 @@ mod tests {
         }
     }
 
+    /// The bar and its panels on a `w` x `h` monitor, as a PNG.
+    fn picture(d: &Dock, r: &Registry, (w, h): (i32, i32), to: &std::path::Path) {
+        let mut px = vec![[70u8, 90, 130]; (w * h) as usize];
+        for l in r.closing.iter().map(|c| &c.0).chain(&r.pop).map(|p| &p.layer).chain([&d.layer]) {
+            for (j, c) in l.pixels().into_iter().enumerate() {
+                let (x, y) = (l.pos.x + j as i32 % l.size.cx, l.pos.y + j as i32 / l.size.cx);
+                if x >= 0 && x < w && y >= 0 && y < h {
+                    let p = &mut px[(y * w + x) as usize];
+                    *p = std::array::from_fn(|k| (c[k] as u32 + p[k] as u32 * (255 - c[3] as u32) / 255).min(255) as u8);
+                }
+            }
+        }
+        let mut e = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(to).unwrap()), w as u32, h as u32);
+        e.set_color(png::ColorType::Rgb);
+        e.write_header().unwrap().write_image_data(px.as_flattened()).unwrap();
+    }
+
+    /// A widget being dragged (to another place, onto another card), and a thin bar (its widgets on one
+    /// line), as PNGs in the folder `LUMBAK_SHOTS`.
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn bar_shots() {
+        use crate::platform::Msg;
+        let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
+        let size = (2600, 120);
+        let kinds: Vec<&str> = ["clock", "ai", "media", "system"].into_iter().chain(TYPES.iter().map(|t| t.kind).filter(|k| !["clock", "ai", "media", "system"].contains(k))).collect();
+        let (mut d, mut r) = bar(&kinds, size, 1.0);
+        let t0 = Instant::now();
+        let mut n = 0;
+        let mut run = |d: &mut Dock, r: &mut Registry| {
+            for _ in 0..40 {
+                n += 8;
+                frame(d, r, t0 + Duration::from_millis(n));
+            }
+        };
+        run(&mut d, &mut r);
+        let mid = |d: &Dock, i: usize| {
+            let b = d.bubble(i).unwrap().0;
+            ((b.left + b.right) / 2 - d.layer.pos.x, (b.top + b.bottom) / 2 - d.layer.pos.y)
+        };
+        let ((x, y), onto, past) = (mid(&d, 0), mid(&d, 1).0, mid(&d, 2).0);
+        d.on_msg(Msg::Down(Button::Left, x, y));
+        d.on_msg(Msg::Move(x + 9, y));
+        for (name, to) in [("onto", onto), ("past", past + 60)] {
+            d.on_msg(Msg::Move(to, y - 6));
+            run(&mut d, &mut r);
+            picture(&d, &r, size, &out.join(format!("bar-drag-{name}.png")));
+        }
+        d.arr_cancel();
+        let mut s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+        (s.icon_size, s.bar_size) = (18.0, 26.0);
+        for (i, kind) in kinds.iter().enumerate() {
+            let inst = WidgetInstance { id: (*kind).into(), kind: (*kind).into(), place: Place::Bubble, group: None, opts: Default::default() };
+            r.list[i].w.configure(&inst, &s);
+            slint::Model::set_row_data(&*r.data, i, r.row(&r.list[i]));
+        }
+        d.configure(&s);
+        r.relay();
+        r.apply(&d.ui);
+        d.set_widgets(r.layout());
+        run(&mut d, &mut r);
+        picture(&d, &r, size, &out.join("bar-thin.png"));
+    }
+
+    /// A bubble turning into its panel as PNGs in the folder `LUMBAK_SHOTS`, to look at a change.
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn grow_shots() {
+        let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
+        let (w, h) = (1500, 640);
+        let out = &out;
+        let draw = move |edge: Position| {
+            let mut n = 0;
+            let t0 = Instant::now();
+            let (mut d, mut r) = bar(&["clock", "ai", "media", "system"], (w, h), 1.0);
+            let mut s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+            s.position = edge;
+            // One wider than its panel.
+            let inst = WidgetInstance { id: "system".into(), kind: "system".into(), place: Place::Bubble, group: None, opts: serde_json::json!({ "show": ["cpu", "cores", "ram", "gpu", "gpuTemp", "gpuMem", "disk", "net", "battery"] }) };
+            r.list[3].w.configure(&inst, &s);
+            slint::Model::set_row_data(&*r.data, 3, r.row(&r.list[3]));
+            r.relay();
+            r.apply(&d.ui);
+            d.configure(&s);
+            d.set_widgets(r.layout());
+            for slot in [2, 1, 3] {
+                click(&d, &mut r, slot);
+                for i in 0..70 {
+                    n += 8;
+                    frame(&mut d, &mut r, t0 + Duration::from_millis(n));
+                    if ![1, 4, 7, 11, 16, 22, 69].contains(&i) {
+                        continue;
+                    }
+                    let edge = if edge == Position::Top { "top" } else { "bottom" };
+                    picture(&d, &r, (w, h), &out.join(format!("grow-{edge}-{slot}-{i:02}.png")));
+                }
+            }
+        };
+        // Slint's platform goes by thread.
+        std::thread::scope(|s| [Position::Top, Position::Bottom].map(|e| s.spawn(move || draw(e))).map(|t| t.join().unwrap()));
+    }
+
     fn at(left: i32, w: i32, edge: Position) -> (Origin, Anchor) {
         let (top, bottom) = if edge == Position::Top { (10, 62) } else { (1018, 1070) };
         let rect = RECT { left, top, right: left + w, bottom };
@@ -290,13 +446,16 @@ mod tests {
         };
         // Centred on its bubble, up from a bar at the bottom, down from one at the top.
         let size = (272.0, 293.0);
-        assert_eq!(win(900, 100, Position::Bottom, size), Some((800, 1070 - 368, 1100, 1070)));
-        assert_eq!(win(900, 100, Position::Top, size), Some((800, 10, 1100, 378)));
+        assert_eq!(win(900, 100, Position::Bottom, size), Some((800, 1070 - 319, 1100, 1070)));
+        assert_eq!(win(900, 100, Position::Top, size), Some((800, 10, 1100, 329)));
         // Near a side: 8 px from it, the bubble inside.
         assert_eq!(win(1800, 100, Position::Bottom, size).map(|r| (r.0, r.2)), Some((1612, 1912)));
         assert_eq!(win(2, 100, Position::Bottom, size).map(|r| (r.0, r.2)), Some((2, 302)));
-        // A bubble wider than its panel: as wide as it.
-        assert_eq!(win(700, 500, Position::Bottom, size).map(|r| (r.0, r.2)), Some((700, 1200)));
+        // A bubble wider than its panel shrinks to it; the window still holds all of it.
+        assert_eq!(win(700, 500, Position::Bottom, size).map(|r| (r.0, r.2)), Some((800, 1100)));
+        let (o, a) = at(700, 500, Position::Bottom);
+        let r = slack(o.window(&a, size).unwrap(), o.rect, &a);
+        assert_eq!((r.left, r.right), (688, 1212));
         // Taller or wider than the screen: an ordinary panel.
         assert!(win(900, 100, Position::Bottom, (272.0, 1100.0)).is_none() && win(900, 100, Position::Top, (1950.0, 300.0)).is_none());
     }
@@ -309,28 +468,27 @@ mod tests {
         let mut g = Grown::new(0, &o, 60);
         g.step(ms(0)); // its window's first frame: at rest
         g.step(ms(50));
-        assert!(g.t == 0.0 && g.moving() && !g.gone());
+        assert!(g.t() == 0.0 && g.moving() && !g.gone());
         g.step(ms(110));
-        let half = g.t;
-        assert!(half > 0.3 && half < 1.0);
-        // Closed on the way: from there, always down.
-        g.head(0.0);
-        g.step(ms(120));
-        assert_eq!(g.t, half);
-        g.step(ms(160));
-        let low = g.t;
-        assert!(low < half && low > 0.0);
-        // And opened again.
-        g.head(1.0);
-        g.step(ms(170));
-        assert_eq!(g.t, low);
-        g.step(ms(171));
-        assert!(g.t > low && g.t < half);
-        g.step(ms(400));
-        assert!(g.t == 1.0 && !g.moving());
-        g.head(0.0);
-        g.step(ms(400));
-        g.step(ms(600));
-        assert!(g.gone() && !g.moving());
+        let half = g.t();
+        assert!(half > 0.2 && half < 1.0);
+        // From frame to frame: never far, whichever way it turns.
+        let go = |g: &mut Grown, to: f32, from: u64, n: u64| {
+            g.head(to);
+            (from..from + n).step_by(5).fold((f32::MAX, f32::MIN), |(lo, hi), at| {
+                let was = g.t();
+                g.step(ms(at));
+                assert!((g.t() - was).abs() < 0.1);
+                (lo.min(g.t()), hi.max(g.t()))
+            })
+        };
+        go(&mut g, 0.0, 115, 130);
+        assert!(!g.gone());
+        assert!(g.t() < half);
+        // Opened again: a little past the panel (the window has room for it) and there.
+        let (_, hi) = go(&mut g, 1.0, 245, 850);
+        assert!(hi > 1.03 && hi < 1.09 && g.t() == 1.0 && g.open() && !g.moving());
+        let (lo, _) = go(&mut g, 0.0, 1100, 900);
+        assert!(lo < -0.01 && lo > -0.06 && g.gone() && !g.moving());
     }
 }

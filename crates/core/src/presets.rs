@@ -392,6 +392,7 @@ pub fn kept(s: &Settings) -> Settings {
         tray_movable: s.tray_movable,
         tray_system: s.tray_system.clone(),
         widget_panels_on_click: s.widget_panels_on_click,
+        lock_bar: s.lock_bar,
         start_frequent: s.start_frequent,
         start_recent: s.start_recent,
         start_files: s.start_files,

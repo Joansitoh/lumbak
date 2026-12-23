@@ -123,6 +123,8 @@ component Bubble inherits Rectangle {
     in property <int> kind;
     in property <bool> magnify;
     in property <bool> left;
+    // Just two apps, to leave room for what goes beside it.
+    in property <bool> few;
     property <bool> metro: root.look == "win81";
     height: 14px;
     min-width: tiles.min-width;
@@ -147,7 +149,7 @@ component Bubble inherits Rectangle {
         padding-right: self.padding-left;
         spacing: 4px;
         alignment: root.left ? LayoutAlignment.stretch : LayoutAlignment.center;
-        if root.kind != 2: Tile {
+        if root.kind != 2 && !root.few: Tile {
             look: root.look;
             flush: root.flush;
         }
@@ -162,7 +164,7 @@ component Bubble inherits Rectangle {
             flush: root.flush;
             big: root.magnify && !root.metro;
         }
-        if root.kind == 1: Tile {
+        if root.kind == 1 && !root.few: Tile {
             look: root.look;
             role: 1;
             flush: root.flush;
@@ -175,6 +177,44 @@ component Bubble inherits Rectangle {
             look: root.look;
             role: 2;
             flush: root.flush;
+        }
+    }
+}
+
+// The Islands design's: a widget's bubble grown into its panel (a cover, two lines, how far it's played).
+component Grown inherits Rectangle {
+    in property <length> r;
+    width: 50px;
+    Rectangle {
+        y: parent.height - self.height;
+        height: 36px;
+        border-radius: root.r;
+        border-width: 1px;
+        border-color: #ffffff66;
+        background: #ffffff3d;
+        Rectangle {
+            x: 6px;
+            y: 6px;
+            width: 15px;
+            height: 15px;
+            border-radius: 4px;
+            background: Kit.accent;
+        }
+        for w[i] in [17px, 11px]: Rectangle {
+            x: 25px;
+            y: 9px + i * 6px;
+            width: w;
+            height: 3px;
+            border-radius: 1.5px;
+            background: i == 0 ? #ffffffd9 : #ffffff80;
+        }
+        for w[i] in [38px, 16px]: Rectangle {
+            x: 6px;
+            y: 26px;
+            width: w;
+            height: 3px;
+            border-radius: 1.5px;
+            background: i == 0 ? #ffffff4d : #ffffffe6;
         }
     }
 }
@@ -211,36 +251,13 @@ component DesignArt inherits Rectangle {
             edge: root.flush && root.full;
             kind: 1;
             magnify: root.d.magnify;
+            few: root.expand;
             left: !root.centred && root.d.left;
             horizontal-stretch: root.full && !root.spread ? 1 : 0;
         }
-        // A widget's, grown into its panel.
-        if root.expand: Rectangle {
-            width: 28px;
-            Rectangle {
-                y: parent.height - self.height;
-                height: 38px;
-                border-radius: root.r;
-                border-width: 1px;
-                border-color: #ffffff59;
-                background: #ffffff2e;
-                for i in 3: Rectangle {
-                    x: 6px;
-                    y: 8px + i * 6px;
-                    width: i == 1 ? 11px : 16px;
-                    height: 2px;
-                    border-radius: 1px;
-                    background: #ffffff99;
-                }
-                Rectangle {
-                    x: 6px;
-                    y: parent.height - 10px;
-                    width: 6px;
-                    height: 6px;
-                    border-radius: 2px;
-                    background: Kit.accent;
-                }
-            }
+        // A widget's, grown into its panel: what's playing.
+        if root.expand: Grown {
+            r: root.r;
         }
         if root.split-tray && !root.expand: Bubble { // no room for it as well
             look: root.d.id;
@@ -311,6 +328,8 @@ export component DockPage inherits VerticalLayout {
     property <string> shape: !Cfg.b("floating") ? "attached" : Cfg.b("fullWidth") ? "full" : Cfg.b("spread") ? "spread" : "centered";
     // At the left or right edge the bar runs down the screen: "full width" is its whole height.
     property <bool> side: Cfg.s("position") == "left" || Cfg.s("position") == "right";
+    // Split Start only exists on the centred shapes: there the line after it has no place.
+    property <bool> split: Cfg.b("floating") && !Cfg.b("fullWidth") && Cfg.b("splitStart");
     property <bool> magnify: Cfg.b("magnify");
     // The thickness its icons need (Auto, stored as 0): the icon and its padding, which depends
     // on how open apps show (bar/dock.rs `icon_thickness`).
@@ -323,6 +342,14 @@ export component DockPage inherits VerticalLayout {
 
     KitGroup {
         title: Kit.t("Layout", "Disposición");
+        KitRow {
+            icon: KitGlyph.lock;
+            label: Kit.t("Lock the bar", "Bloquear la barra");
+            hint: Kit.t("Unlocked, drag a widget or a bubble along the bar to move it", "Desbloqueada, arrastra un widget o una burbuja por la barra para moverlos");
+            CfgSwitch {
+                key: "lockBar";
+            }
+        }
         KitRow {
             icon: KitGlyph.move;
             label: Kit.t("Position", "Posición");
@@ -352,6 +379,20 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.divider;
+            label: Kit.t("Line after Start", "Línea tras Inicio");
+            hint: root.split ? Kit.t("Not available with Start apart", "No disponible con Inicio aparte") : Kit.t("Separates the Start button from the apps", "Separa el botón Inicio de las apps");
+            warn: root.split;
+            enabled: !root.split;
+            KitSwitch {
+                checked: Cfg.b("startSeparator");
+                enabled: !root.split;
+                toggled(on) => {
+                    Cfg.write-bool("startSeparator", on);
+                }
+            }
+        }
+        KitRow {
             icon: KitGlyph.windows;
             label: Kit.t("Open apps", "Apps abiertas");
             hint: root.magnify ? Kit.t("Not available while the magnifier is on", "No disponible con la lupa activada") : "";
@@ -367,7 +408,7 @@ export component DockPage inherits VerticalLayout {
         KitRow {
             icon: KitGlyph.display;
             label: Kit.t("Show desktop", "Mostrar escritorio");
-            hint: DockOpts.desktop-at == "widget" ? Kit.t("A widget, after the clock: move it with Arrange the bar (right-click the bar), or change its look in Widgets.", "Un widget, tras el reloj: muévelo con Organizar la barra (clic derecho en la barra) o cambia su aspecto en Widgets.")
+            hint: DockOpts.desktop-at == "widget" ? Kit.t("A widget, after the clock: drag it along the bar to move it, or change its look in Widgets.", "Un widget, tras el reloj: arrástralo por la barra para moverlo o cambia su aspecto en Widgets.")
                 : DockOpts.desktop-at == "end" ? Kit.t("A strip at the end of the bar, as in Windows: click it to minimize everything.", "Una franja al final de la barra, como en Windows: al pulsarla se minimiza todo.")
                 : Kit.t("Win+D still shows the desktop.", "Win+D sigue mostrando el escritorio.");
             KitSegmented {
@@ -383,7 +424,7 @@ export component DockPage inherits VerticalLayout {
             label: Kit.t("Icon size", "Tamaño de los iconos");
             CfgSlider {
                 key: "iconSize";
-                minimum: 18;
+                minimum: 16;
                 maximum: 64;
                 step: 2;
                 unit: " px";
@@ -393,19 +434,18 @@ export component DockPage inherits VerticalLayout {
             icon: KitGlyph.ruler;
             label: root.side ? Kit.t("Bar width", "Ancho de la barra") : Kit.t("Bar height", "Alto de la barra");
             hint: Kit.t("Icons keep their size", "Los iconos mantienen su tamaño");
-            // From what the icons need (Auto, kept as 0) up.
+            // What the icons need (Auto) is kept as 0; under it, only their padding shrinks.
             KitSlider {
-                value: max(Cfg.n("barSize"), root.fit);
-                minimum: root.fit;
-                maximum: 240;
+                value: Cfg.n("barSize") == 0 ? root.fit : max(Cfg.n("barSize"), Cfg.n("iconSize") + 8);
+                minimum: Cfg.n("iconSize") + 8;
+                maximum: root.side ? 240 : 120;
                 step: 2;
                 unit: " px";
-                least: Kit.t("Auto", "Auto");
                 moved(v) => {
-                    Cfg.write-num("barSize", v <= root.fit ? 0 : v, false);
+                    Cfg.write-num("barSize", v == root.fit ? 0 : v, false);
                 }
                 released(v) => {
-                    Cfg.write-num("barSize", v <= root.fit ? 0 : v, true);
+                    Cfg.write-num("barSize", v == root.fit ? 0 : v, true);
                 }
             }
         }

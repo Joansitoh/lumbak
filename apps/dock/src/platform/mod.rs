@@ -280,6 +280,8 @@ thread_local! {
     /// Where each layered window belongs: anyone moving it elsewhere is overruled.
     static HOMES: RefCell<Vec<(isize, POINT)>> = const { RefCell::new(Vec::new()) };
     static HOVERED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
+    /// Where on screen a layered window leaves the pointer to lumbak's window behind it.
+    static HOLES: RefCell<Vec<(isize, RECT)>> = const { RefCell::new(Vec::new()) };
     /// The paths of the last drop (`Msg::Dropped`).
     static DROPPED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -306,8 +308,7 @@ pub static SHELL: AtomicBool = AtomicBool::new(false);
 /// The pointer's shape over lumbak's windows, from `set_cursor` (0: the class's arrow).
 static CURSOR: AtomicIsize = AtomicIsize::new(0);
 
-/// Show cursor `id` (an IDC_*) over lumbak's windows from now on; None: the arrow again. Arranging
-/// the bar shows what a press would do (bar/dock/arrange.rs).
+/// Show cursor `id` (an IDC_*) over lumbak's windows from now on; None: the arrow again (bar/dock/arrange.rs).
 pub fn set_cursor(id: Option<PCWSTR>) {
     let c = match id {
         Some(id) => unsafe { LoadCursorW(None, id) }.ok(),
@@ -373,6 +374,12 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     }
     match msg {
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        WM_NCHITTEST => {
+            let (x, y) = ((lp.0 & 0xffff) as i16 as i32, ((lp.0 >> 16) & 0xffff) as i16 as i32);
+            if HOLES.with_borrow(|v| v.iter().any(|(w, r)| *w == h.0 as isize && x >= r.left && x < r.right && y >= r.top && y < r.bottom)) {
+                return LRESULT(HTTRANSPARENT as isize);
+            }
+        }
         // `set_cursor`'s shape over the content (else DefWindowProc: the class's arrow).
         WM_SETCURSOR if lp.0 & 0xffff == HTCLIENT as isize && CURSOR.load(Ordering::Relaxed) != 0 => {
             unsafe { _ = SetCursor(Some(HCURSOR(CURSOR.load(Ordering::Relaxed) as _))) };
@@ -575,6 +582,13 @@ pub struct Layered {
     /// The picture fades out towards the window's left and right ends: over how many px, how much
     /// at each (0 not, 1 to nothing). For what moves past them, which is drawn again as it goes.
     pub fade: (f32, f32, f32),
+    /// Parts drawn blurred (window px, how much in px), within their own outline: a bubble melting
+    /// into its panel. What's in them has to be drawn again every frame meanwhile, or `whole`.
+    pub melt: Vec<(RECT, f32)>,
+    /// Draw all of it again while something melts, and once more after.
+    pub whole: bool,
+    melted: bool,
+    tmp: Vec<Bgra>,
     /// A typed character's first half (a high surrogate: an emoji), waiting for its second.
     hi: std::cell::Cell<u16>,
 }
@@ -619,14 +633,14 @@ impl Layered {
             CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), hi: Default::default() }
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// One with no window behind it: drawn in memory only, for the tests.
     #[cfg(test)]
     pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), hi: Default::default() }
+        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// What was drawn: premultiplied (r, g, b, a), row by row.
@@ -680,8 +694,18 @@ impl Layered {
         // The DIB lives as long as `self.dib`; nothing else writes to it.
         let buf = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * h) as usize) };
         let mut drawn = false;
+        self.melt.retain(|m| m.1 >= 1.0);
+        let again = self.whole && (!self.melt.is_empty() || self.melted);
+        self.melted = !self.melt.is_empty();
+        if again {
+            self.win.request_redraw();
+        }
         self.win.draw_if_needed(|r| {
+            r.set_repaint_buffer_type(if again { RepaintBufferType::NewBuffer } else { RepaintBufferType::ReusedBuffer });
             let region = r.render(buf, w as usize);
+            for (at, px) in &self.melt {
+                melt(buf, (w, h), *at, *px as i32, &mut self.tmp);
+            }
             if (self.fade.1, self.fade.2) != (0.0, 0.0) {
                 region.iter().for_each(|(o, s)| fade_ends(buf, w, (o.x, o.y, s.width as i32, s.height as i32), self.fade));
             }
@@ -780,6 +804,15 @@ impl Layered {
         }
     }
 
+    /// Leave the pointer inside `r` (screen px) to lumbak's window behind this one; None: nowhere.
+    pub fn hole(&self, r: Option<RECT>) {
+        let h = self.hwnd.0 as isize;
+        HOLES.with_borrow_mut(|v| {
+            v.retain(|x| x.0 != h);
+            v.extend(r.map(|r| (h, r)));
+        });
+    }
+
     /// Hear drags over this window (`Msg::DragOver` / `DragLeave`) and, with `pin`, take dropped
     /// files (`Dropped`: the dock's bar pins them; the previews only follow the drag). Needs
     /// `OleInitialize` on this thread (main.rs).
@@ -825,11 +858,78 @@ fn fade_ends(buf: &mut [Bgra], width: i32, (x, y, w, h): (i32, i32, i32, i32), (
     }
 }
 
+/// Box `at` of `buf` (`w` x `h`) blurred over `r` px each way, keeping its outline (its alpha): two
+/// running sums, so it costs the same whatever `r`. `tmp`: kept from one frame to the next.
+fn melt(buf: &mut [Bgra], (w, h): (i32, i32), at: RECT, r: i32, tmp: &mut Vec<Bgra>) {
+    let (x0, y0) = (at.left.max(0) as usize, at.top.max(0) as usize);
+    let (x1, y1) = (at.right.min(w).max(0) as usize, at.bottom.min(h).max(0) as usize);
+    if x1 <= x0 || y1 <= y0 || r < 1 {
+        return;
+    }
+    let (w, bw, bh, r) = (w as usize, x1 - x0, y1 - y0, r as usize);
+    let c = |p: Bgra| [p.b as u32, p.g as u32, p.r as u32, p.a as u32];
+    let mul = (1u32 << 16) / (2 * r + 1) as u32;
+    let mean = |s: [u32; 4]| {
+        let v = s.map(|v| ((v * mul + (1 << 15)) >> 16) as u8);
+        Bgra { b: v[0], g: v[1], r: v[2], a: v[3] }
+    };
+    tmp.clear();
+    tmp.resize(bw * bh, Bgra::background());
+    for y in 0..bh {
+        let row = &buf[(y0 + y) * w + x0..][..bw];
+        let mut s = [0u32; 4];
+        for i in 0..=2 * r {
+            let p = c(row[i.saturating_sub(r).min(bw - 1)]);
+            (0..4).for_each(|k| s[k] += p[k]);
+        }
+        for (x, out) in tmp[y * bw..][..bw].iter_mut().enumerate() {
+            *out = mean(s);
+            let (add, sub) = (c(row[(x + r + 1).min(bw - 1)]), c(row[x.saturating_sub(r)]));
+            (0..4).for_each(|k| s[k] = s[k] + add[k] - sub[k]);
+        }
+    }
+    let line = |y: usize| &tmp[y * bw..][..bw];
+    let mut sums = vec![[0u32; 4]; bw];
+    for i in 0..=2 * r {
+        for (s, p) in sums.iter_mut().zip(line(i.saturating_sub(r).min(bh - 1))) {
+            let p = c(*p);
+            (0..4).for_each(|k| s[k] += p[k]);
+        }
+    }
+    for y in 0..bh {
+        let (add, sub) = (line((y + r + 1).min(bh - 1)), line(y.saturating_sub(r)));
+        for (x, out) in buf[(y0 + y) * w + x0..][..bw].iter_mut().enumerate() {
+            let (v, a) = (mean(sums[x]), out.a);
+            *out = if v.a == a || v.a == 0 {
+                Bgra { a, ..v }
+            } else {
+                let f = |c: u8| (c as u32 * a as u32 / v.a as u32).min(a as u32) as u8;
+                Bgra { b: f(v.b), g: f(v.g), r: f(v.r), a }
+            };
+            let (p, m) = (c(add[x]), c(sub[x]));
+            (0..4).for_each(|k| sums[x][k] = sums[x][k] + p[k] - m[k]);
+        }
+    }
+}
+
+#[test]
+fn melting_blurs_inside_the_outline() {
+    let px = |v: u8, a: u8| Bgra { b: v, g: v, r: v, a };
+    // A white dot on opaque black, a see-through column at the left.
+    let mut buf: Vec<Bgra> = (0..81).map(|i| if i % 9 == 0 { px(0, 0) } else { px(if i == 40 { 255 } else { 0 }, 255) }).collect();
+    melt(&mut buf, (9, 9), RECT { left: 0, top: 0, right: 9, bottom: 9 }, 1, &mut Vec::new());
+    assert!(buf[40].r > 20 && buf[40].r < 40 && buf[30].r == buf[50].r && buf[30].r > 20 && buf[42].r == 0);
+    assert!((0..81).all(|i| buf[i].a == if i % 9 == 0 { 0 } else { 255 }));
+    // Past the window's edges, only what's in it.
+    melt(&mut buf, (9, 9), RECT { left: -5, top: 6, right: 40, bottom: 90 }, 3, &mut Vec::new());
+}
+
 impl Drop for Layered {
     fn drop(&mut self) {
         let h = self.hwnd.0 as isize;
         HOMES.with_borrow_mut(|v| v.retain(|x| x.0 != h));
         HOVERED.with_borrow_mut(|v| v.retain(|&x| x != h));
+        self.hole(None);
         lumbak_core::shell::dragdrop::refuse(self.hwnd);
         unsafe {
             _ = DestroyWindow(self.hwnd);

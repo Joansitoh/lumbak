@@ -82,6 +82,7 @@ fn make(inst: &WidgetInstance) -> Media {
         label: format!("native/{}", inst.id),
         o: parse(&Value::Null),
         icon: 24.0,
+        card_h: 38.0,
         col: None,
         k: 1.0,
         es: false,
@@ -215,6 +216,7 @@ struct Media {
     label: String,
     o: Opts,
     icon: f32,
+    card_h: f32,
     /// Down a vertical bar: its column's width (widgets::column). The card is then its cover alone
     /// (with the progress ring), no wider than that: no text, buttons or waves fit across the bar.
     col: Option<f32>,
@@ -267,11 +269,17 @@ struct Media {
 impl Widget for Media {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
+        if super::slim(s) {
+            // One line: the title, or what's shown instead of it.
+            self.o.progress = false;
+            (self.o.show_artist, self.o.show_app) = (self.o.show_artist && !self.o.show_title, self.o.show_app && !self.o.show_title);
+        }
         self.id = inst.id.clone();
         if !std::mem::replace(&mut self.lyr_read, true) {
             self.lyr_on = lumbak_core::settings::load_state().lyrics_view.contains(&inst.id);
         }
         self.icon = super::scale(s);
+        self.card_h = super::card_h(s);
         self.col = super::column(s);
         self.k = (unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() } as f32 / 96.0).max(1.0);
         self.es = is_es(&s.lang);
@@ -811,7 +819,7 @@ impl Media {
 
     fn relayout(&mut self) {
         let (i, o) = (self.icon, &self.o);
-        let h = i + 14.0; // the bubble: `i` is widgets::scale (tile), bar_h = tile + 14
+        let h = self.card_h;
         let cy = h / 2.0;
         let mut l = CardLay { idle: self.m.is_none(), scroll: o.scroll, bold: true, ..Default::default() };
         if self.m.is_none() && o.idle_hide {

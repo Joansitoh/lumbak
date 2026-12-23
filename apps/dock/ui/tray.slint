@@ -89,7 +89,7 @@ export component TrayGlyph {
         height: round(root.size * 0.66 / 1px) * 1px;
         width: max(self.height, badge-t.preferred-width + 6px);
         x: pic.x + pic.width - self.width + 4px;
-        y: pic.y - 3px;
+        y: max(1px, pic.y - 3px); // on the thinnest bars
         border-radius: self.height / 2;
         background: #d13438;
         border-width: 1px;
@@ -164,8 +164,8 @@ export component TrayRow inherits Rectangle {
         Rectangle {
             x: vert && (Bar.flat || s.flat) ? -parent.x : 0px;
             width: vert && (Bar.flat || s.flat) ? root.cross : parent.width;
-            y: !vert && (Bar.flat || s.flat) ? root.bar-y : 0px;
-            height: !vert && (Bar.flat || s.flat) ? root.bar-h : parent.height;
+            y: !vert && (Bar.flat || s.flat) ? root.bar-y : (parent.height - self.height) / 2;
+            height: vert ? parent.height : Bar.flat || s.flat ? root.bar-h : min(parent.height, root.bar-h - 2px);
             border-radius: Bar.flat || s.flat || shape == 1 ? 0px : shape == 2 ? min(self.width, self.height) / 2 : 8px;
             background: !button && (Bar.flat || s.flat || shape != 3) && (i == hot || s.active) ? fg.with-alpha(s.flat ? 0.18 : 0.12) : transparent;
             animate background { duration: 83ms; }

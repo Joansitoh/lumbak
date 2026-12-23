@@ -52,6 +52,7 @@ impl WeatherW {
             es: false,
             h12: false,
             icon: 24.0,
+            slim: false,
             wx: None,
             failed: None,
             due: None,
@@ -181,6 +182,8 @@ struct WeatherW {
     es: bool,
     h12: bool,
     icon: f32,
+    /// Two lines of text don't fit the bar ([`super::slim`]).
+    slim: bool,
     wx: Option<Weather>,
     failed: Option<String>,
     /// The next refresh (idle), or the deadline of the request in flight.
@@ -209,6 +212,7 @@ impl Widget for WeatherW {
         self.opts = o;
         (self.es, self.h12) = locale(&s.lang);
         self.icon = super::scale(s);
+        self.slim = super::slim(s);
         if moved && !self.demo {
             self.seq += 1;
             self.wx = None;
@@ -313,7 +317,7 @@ impl WeatherW {
                 lines.extend([(deg(w.high, f, dec), false), (deg(w.low, f, dec), true)]);
             }
         }
-        lines.truncate(5);
+        lines.truncate(if self.slim { 2 } else { 5 });
         if lines.len() > 2 {
             hf = hf.min(i * 1.3 / (1.2 * lines.len() as f32)).max(7.0);
         }

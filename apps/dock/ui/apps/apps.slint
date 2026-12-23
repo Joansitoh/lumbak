@@ -329,8 +329,9 @@ export component TileView inherits Rectangle {
     // Window dots at the bar's edge: the window in front gets a long, accent-coloured one.
     // Three fixed dots instead of a repeater + layout: `t` changes every animation frame, and a
     // `for` over `t.dots` would be re-run (and the layout redone) on each one.
-    // Down a vertical bar they run down its edge.
-    property <length> dot-y: (top ? bar-y + 3px : bar-y + bar-h - 7px) - (vert ? root.x : root.y);
+    // Down a vertical bar they run down its edge. In a thin one they stay out of the icon.
+    property <length> dot-m: max(0px, min(3px, vpad - 4px));
+    property <length> dot-y: (top ? bar-y + dot-m : bar-y + bar-h - 4px - dot-m) - (vert ? root.x : root.y);
     property <length> w0: (t.active == 0) ? 14px : 5px;
     property <length> w1: (t.active == 1) ? 14px : 5px;
     property <length> w2: (t.active == 2) ? 14px : 5px;

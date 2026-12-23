@@ -81,7 +81,7 @@ impl DockPage {
     }
 
     /// "Show desktop" nowhere, as the strip at the bar's end, or as the widget (which goes
-    /// anywhere a widget goes: Arrange the bar). Picking one drops the other.
+    /// anywhere a widget goes). Picking one drops the other.
     fn desktop(&self, at: &str) {
         let mut s = self.store.current();
         let had = s.widgets.iter().any(|w| w.kind == "desktop");

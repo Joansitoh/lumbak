@@ -1,6 +1,6 @@
 // The AI usage widget: plan usage per provider as rings / bars /
-// compact / minimal; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
-//   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal), providers, font px, ring px,
+// compact / minimal / line; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
+//   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal, 4 line), providers, font px, ring px,
 //              then per provider (15 each): x, w, a shown %, a used %, b shown %, b used %,
 //              c shown %, c used %, text w, value w, bad, logo's ink, a tint, b tint, c tint]
 //              (-1 = no such meter; a, b, c: the provider's first three meters)
@@ -285,9 +285,29 @@ component Prov inherits Rectangle {
             alignment: start;
             if mark != "": Logo { mark: root.mark; ink: root.ink; size: lg; mono: fg; }
             if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
-            Text { text: v1; font-size: fs; color: fg; vertical-alignment: center; }
+            if v1 != "": Text { text: v1; font-size: fs; color: fg; vertical-alignment: center; }
             if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; vertical-alignment: center; }
         }
+    }
+
+    // One line: [logo, or the name] [ring] [%].
+    if fmt == 4: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        if mark != "": Logo { mark: root.mark; ink: root.ink; size: lg; mono: fg; }
+        if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
+        if au >= 0: Rectangle {
+            width: rs;
+            Ring {
+                y: (parent.height - rs) / 2;
+                size: rs;
+                stroke: Math.max(2.5px, rs * 0.16);
+                value: d.n[b + 2];
+                tint: Meter.pc(at, accent);
+                track: root.track;
+            }
+        }
+        if v1 != "": Text { text: v1; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
     }
 }
 

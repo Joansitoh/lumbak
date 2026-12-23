@@ -16,8 +16,12 @@ export struct WPos {
     // Magnifier push: -2 before Start, 0 after the apps, -1 / 1 a
     // bubble left / right of the bar (`ldx` / `rdx`).
     mv: int,
-    // Its bubble grown into a panel (widgets/grow.rs): how far, and whether the panel is this
-    // widget's out of several there.
+    // How far its bubble is gone: grown into a panel (widgets/grow.rs), or on its way in.
     up: float,
-    picked: bool,
+}
+
+// A widget taken off the bar, fading where it was.
+export struct Leaving {
+    d: WData,
+    at: WPos,
 }

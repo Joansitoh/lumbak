@@ -91,6 +91,8 @@ pub(crate) mod schemas {
         })
     }
 }
+#[cfg(test)]
+mod audit; // every card in every way it can be set
 mod stack;
 mod sound;
 mod system;
@@ -215,6 +217,8 @@ pub struct PopView {
 /// One widget as the docks lay it out (registry order): where, which card, content width.
 #[derive(Clone, PartialEq, Debug)]
 pub struct WLay {
+    /// The widget's.
+    pub id: String,
     pub place: Place,
     /// Card key ("w:<id>" or "g:<group>"); bubble widgets with the same key share one bubble.
     pub card: String,
@@ -248,7 +252,19 @@ pub struct Anchor {
 pub fn scale(s: &Settings) -> f32 {
     // The bar's height minus 14 (lumbak's tile: the icon + 10), so a lower Windows 7 bar gets
     // smaller widgets, not ones spilling out of it.
-    crate::bar::dock::icon_thickness(s) - 14.0
+    let fit = crate::bar::dock::icon_thickness(s);
+    // In a bar thinner than that they give up their margins before their size.
+    (fit - 14.0).min(crate::bar::dock::thickness(s) - 4.0)
+}
+
+/// How tall a card is across the bar: the bar, but a thicker one's cards stay as tall as its icons need.
+pub fn card_h(s: &Settings) -> f32 {
+    crate::bar::dock::icon_thickness(s).min(crate::bar::dock::thickness(s))
+}
+
+/// A bar too thin for two lines of text: the cards that have them put what they say on one.
+pub fn slim(s: &Settings) -> bool {
+    !s.position.vertical() && crate::bar::dock::thickness(s) < 36.0
 }
 
 /// Down a vertical bar a card's column of cells (stack.rs) stands this far in from the bar's sides
@@ -474,6 +490,7 @@ impl Sample {
         if s.position.vertical() {
             s.position = Position::Bottom;
         }
+        s.bar_size = 0.0;
         s.icon_size += icon - scale(&s);
         s
     }
@@ -628,6 +645,7 @@ pub struct Registry {
     pop: Option<Pop>,
     /// A closed popover still fading out, and since when.
     closing: Option<(Pop, Instant)>,
+    left: Vec<(usize, WData)>,
     /// The bubbles grown into their panels, or on the way there or back.
     grown: Vec<grow::Grown>,
     flags: Rc<Flags>,
@@ -718,6 +736,7 @@ impl Registry {
                 self.data.set_row_data(i, r); // same elements: moved ones glide
             }
         } else {
+            self.left = before.iter().enumerate().filter(|(_, id)| !self.list.iter().any(|e| e.id == **id)).filter_map(|(i, _)| Some((i, self.data.row_data(i)?))).collect();
             self.data.set_vec(rows);
         }
         self.relay();
@@ -771,8 +790,7 @@ impl Registry {
             }
         }
         let beside = self.pop.as_ref().map_or(a.card, |p| {
-            let (pos, size) = (p.layer.pos, p.layer.size);
-            RECT { left: pos.x, top: pos.y, right: pos.x + size.cx, bottom: pos.y + size.cy }
+            p.rect()
         });
         quick_rect(&a, beside)
     }
@@ -886,13 +904,18 @@ impl Registry {
         &self.lay
     }
 
+    /// The widgets the last [`Registry::sync`] dropped, once: the slot each had, its picture.
+    pub fn take_left(&mut self) -> Vec<(usize, WData)> {
+        std::mem::take(&mut self.left)
+    }
+
     /// The layout, once, if it changed since the last call.
     pub fn take_layout(&mut self) -> Option<&[WLay]> {
         std::mem::take(&mut self.lay_new).then_some(&self.lay[..])
     }
 
     fn relay(&mut self) {
-        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| self.length(&d)), rank: e.rank, edge: self.data.row_data(i).is_some_and(|d| d.kind == "desktop" && d.n.row_data(0) == Some(0.0)) }).collect();
+        let lay: Vec<WLay> = self.list.iter().enumerate().map(|(i, e)| WLay { id: e.id.clone(), place: e.place, card: e.card.clone(), w: self.data.row_data(i).map_or(0.0, |d| self.length(&d)), rank: e.rank, edge: self.data.row_data(i).is_some_and(|d| d.kind == "desktop" && d.n.row_data(0) == Some(0.0)) }).collect();
         if lay != self.lay {
             self.lay = lay;
             self.lay_new = true;
@@ -1144,7 +1167,7 @@ impl Registry {
         for g in &mut self.grown {
             let up = self.pop.as_ref().filter(|p| p.slot == g.slot && p.grow.is_some());
             if let Some(p) = up {
-                g.ends = (p.layer.pos.x, p.layer.pos.x + p.layer.size.cx);
+                g.ends = (p.rect().left, p.rect().right);
             }
             g.head(up.is_some() as u8 as f32);
             g.step(now);
@@ -1153,13 +1176,16 @@ impl Registry {
 
     /// Dock `dock`'s bubbles grown into their panels: whose, the panel's ends on screen, how far.
     pub fn grown(&self, dock: HWND) -> impl Iterator<Item = (usize, (i32, i32), f32)> + Clone + '_ {
-        self.grown.iter().filter(move |g| g.dock == dock && g.t > 0.0).map(|g| (g.slot, g.ends, g.t))
+        self.grown.iter().filter(move |g| g.dock == dock && g.t() != 0.0).map(|g| (g.slot, g.ends, g.t()))
     }
 
     /// After dock `d`'s step: where the grown bubbles are now, and where they rest (an app that
     /// opens moves them: the panel goes along).
     pub fn follow(&mut self, d: &crate::bar::dock::Dock) {
+        let mut hole = None;
         for g in self.grown.iter_mut().filter(|g| g.dock == d.hwnd()) {
+            // Over the panel the pointer is the panel's, though the bar's window is on top.
+            hole = self.pop.as_ref().filter(|p| p.slot == g.slot && g.open()).map(Pop::rect).or(hole);
             let Some((now, rest)) = d.bubble(g.slot) else { continue };
             g.bubble = now;
             if let Some(p) = self.pop.as_mut().filter(|p| p.slot == g.slot)
@@ -1170,6 +1196,7 @@ impl Registry {
                 p.place();
             }
         }
+        d.layer.hole(hole);
     }
 
     /// Another app's window came to the front: a clicked panel closes, as Windows' flyouts.
@@ -1262,6 +1289,10 @@ impl Registry {
                 self.detach();
                 return; // the rest go nowhere: it's a floating panel now
             }
+            if id == "grow:close" {
+                self.close();
+                return;
+            }
             // An action may close it (its `pop()` gave None): the rest go nowhere.
             if self.pop.as_ref().is_some_and(|p| p.slot == slot) && self.ent_mut(slot).w.pop_action(&id, v) {
                 self.refresh(slot);
@@ -1283,10 +1314,17 @@ impl Registry {
         }
         crate::bar::arrange::set_panel(self.held());
         for p in self.pop.iter_mut().chain(self.closing.as_mut().map(|c| &mut c.0)) {
-            if let Some(o) = &p.grow
+            if let Some(o) = p.grow
                 && let Some(g) = self.grown.iter().find(|g| g.slot == p.slot)
             {
-                grow::shape(&p.ui, o, p.a.scale, (p.layer.pos, p.layer.size), g.t, g.bubble);
+                // Another on its way moves this one's bubble: its panel and its window go along.
+                let (mut to, dx) = (p.rect(), g.bubble.left - o.rect.left);
+                (to.left, to.right) = (to.left + dx, to.right + dx);
+                let x = grow::slack(p.rect(), o.rect, &p.a).left + dx;
+                if x != p.layer.pos.x {
+                    p.layer.place(POINT { x, ..p.layer.pos }, p.layer.size, p.a.scale);
+                }
+                p.layer.melt = vec![grow::shape(&p.ui, &o, &p.a, (p.layer.pos, to), g)];
             }
         }
         if let Some(p) = &mut self.pop {
@@ -1295,7 +1333,7 @@ impl Registry {
                 p.ui.set_shown(true);
             }
         }
-        if self.closing.as_ref().is_some_and(|(p, t)| if p.grow.is_some() { !self.grown.iter().any(|g| g.slot == p.slot && g.t > 0.0) } else { t.elapsed() >= POP_FADE }) {
+        if self.closing.as_ref().is_some_and(|(p, t)| if p.grow.is_some() { !self.grown.iter().any(|g| g.slot == p.slot && !g.gone()) } else { t.elapsed() >= POP_FADE }) {
             self.closing = None;
         }
         if let Some((p, _)) = &mut self.closing {
@@ -1377,7 +1415,9 @@ impl Registry {
                 if let Some(o) = &grow {
                     grow::dress(&ui, o, &a);
                 }
-                Pop { slot, ui, layer: layer(win), a, room, fresh: true, born: Instant::now(), gap, size: (0.0, 0.0), grow }
+                let mut layer = layer(win);
+                layer.whole = true;
+                Pop { slot, ui, layer, a, room, fresh: true, born: Instant::now(), gap, size: (0.0, 0.0), grow }
             }
         };
         p.set(pv, self.ent(slot).kind.clone());
@@ -1736,9 +1776,17 @@ impl Pop {
     fn ungrow(&mut self) {
         if self.grow.take().is_some() {
             self.ui.set_grow(false);
+            self.layer.melt.clear();
             self.ui.global::<crate::ui::Panel>().set_rim(0.0);
             crate::ui::panel(&self.ui);
         }
+    }
+
+    /// The panel on screen: its window, less the room it bounces in.
+    fn rect(&self) -> RECT {
+        let (pos, size) = (self.layer.pos, self.layer.size);
+        let r = RECT { left: pos.x, top: pos.y, right: pos.x + size.cx, bottom: pos.y + size.cy };
+        self.grow.and_then(|o| o.window(&self.a, self.size)).unwrap_or(r)
     }
 
     /// Where its content's box starts in the window (logical px).
@@ -1754,6 +1802,7 @@ impl Pop {
         let (a, k, (w, h)) = (self.a, self.a.scale, self.size);
         if let Some(o) = self.grow {
             if let Some(r) = o.window(&a, self.size) {
+                let r = grow::slack(r, o.rect, &a);
                 self.ui.set_content_w(w + 2.0 * POP_PAD_X);
                 self.ui.set_content_h(h + 2.0 * POP_PAD_Y);
                 self.layer.place(POINT { x: r.left, y: r.top }, SIZE { cx: r.right - r.left, cy: r.bottom - r.top }, k);

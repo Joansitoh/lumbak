@@ -9,7 +9,7 @@
 import { TrayRow, TraySlot } from "../tray.slint";
 
 import { Tile, TileView } from "../apps/apps.slint";
-import { WData, WPos } from "../widgets/card.slint";
+import { Leaving, WData, WPos } from "../widgets/card.slint";
 import { WidgetView } from "../widgets/mod.slint";
 import { ArrangeLayer, ArrState, AItem } from "arrange.slint";
 export { Tile }
@@ -90,6 +90,8 @@ export component DockUi inherits Window {
     // where each sits in this dock (same order), the separators between them and the hovered one.
     in property <[WData]> wdata;
     in property <[WPos]> wpos;
+    in property <[Leaving]> leaving;
+    in property <float> leaving-o;
     in property <bool> snap-widgets;
     in property <[WPos]> wseps;
     // How far the magnifier pushed what follows the tiles in the main row (WPos.mv 0, the in-row
@@ -277,11 +279,12 @@ export component DockUi inherits Window {
     // Without the magnifier, the hovered tile sits on a soft backdrop that glides between tiles.
     if !magnify && !hover-button && !ind-line && !ind-flat: Rectangle {
         property <Tile> h: tiles[hov >= 0 ? hov : lab];
-        property <length> c: (top ? bar-y + vpad : bar-y + bar-h - vpad - h.size) - 5px;
-        x: vert ? c : h.x - 5px;
-        y: vert ? h.x - 5px : c;
-        width: h.size + 10px;
-        height: h.size + 10px;
+        property <length> m: min(5px, vpad - 1px); // a thin bar's edge
+        property <length> c: (top ? bar-y + vpad : bar-y + bar-h - vpad - h.size) - m;
+        x: vert ? c : h.x - m;
+        y: vert ? h.x - m : c;
+        width: h.size + 2 * m;
+        height: h.size + 2 * m;
         border-radius: 10px;
         background: fg.with-alpha(0.14);
         opacity: hov >= 0 ? 1 : 0;
@@ -496,17 +499,22 @@ export component DockUi inherits Window {
         y: vert ? sx.x + root.dx(sx.mv) : bar-y + bar-h / 4;
         width: vert ? bar-h / 2 : 1px;
         height: vert ? 1px : bar-h / 2;
-        background: fg.mix(white, 1 - sx.up).with-alpha(0.22);
+        background: fg.with-alpha(0.22 * (1 - sx.up));
     }
-    // The one of a group whose panel is open.
-    for p in wpos: Rectangle {
-        visible: p.picked;
-        x: p.x - 6px;
-        y: bar-y + 6px;
-        width: p.w + 12px;
-        height: bar-h - 12px;
-        border-radius: min(radius, 10px);
-        background: white.with-alpha(0.12 * p.up);
+    for l in leaving: WidgetView {
+        property <length> cw: l.d.kind == "stack" ? bar-h - 8px : l.d.w;
+        x: vert ? bar-y + (bar-h - cw) / 2 : l.at.x + root.dx(l.at.mv);
+        y: vert ? l.at.x + root.dx(l.at.mv) : bar-y;
+        width: vert ? cw : l.at.w;
+        height: vert ? l.at.w : bar-h;
+        d: l.d;
+        fg: fg;
+        accent: accent;
+        icon: wicon;
+        top: top;
+        hot: false;
+        button: hover-button;
+        opacity: leaving-o;
     }
     for d[i] in wdata: WidgetView {
         property <length> ax: wpos[i].x;
@@ -519,19 +527,18 @@ export component DockUi inherits Window {
         y: vert ? ax + root.dx(wpos[i].mv) : bar-y;
         width: vert ? cw : wpos[i].w;
         height: vert ? wpos[i].w : bar-h;
-        visible: wpos[i].w > 0;
+        visible: wpos[i].w > 0 && wpos[i].up < 1;
         d: d;
-        fg: fg.mix(white, 1 - wpos[i].up); // over its panel, white as the rest of it
+        fg: fg;
         accent: accent;
         icon: wicon; // widgets::scale
         top: top;
         hot: i == whot;
         button: hover-button;
-        // Arranging: the dragged widget stays dimmed where it is (or will land).
-        opacity: arr.on && i == arr.held ? 0.35 : 1;
-        animate opacity { duration: 120ms; }
+        // The one being dragged stays dimmed where it is (or will land).
+        opacity: (arr.on && i == arr.held ? 0.35 : 1) * (1 - wpos[i].up);
     }
-    // Arranging the bar: on top of everything.
+    // A piece of the bar being dragged: on top of everything.
     ArrangeLayer {
         width: root.width;
         height: root.height;

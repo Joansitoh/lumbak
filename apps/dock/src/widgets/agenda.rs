@@ -93,6 +93,7 @@ impl AgendaW {
             es: false,
             loc: Vec::new(),
             i: 36.0,
+            h: 50.0,
             icon: 30.0,
             tf: 12.0,
             call: Vec::new(),
@@ -184,8 +185,9 @@ struct AgendaW {
     es: bool,
     /// Null-terminated locale name (the dock's language) for the times.
     loc: Vec<u16>,
-    /// The widgets' scale (widgets::scale): the bar's tile; the card is `i + 14` tall.
+    /// The widgets' scale (widgets::scale): the bar's tile; and how tall the card is.
     i: f32,
+    h: f32,
     /// The icon's tile and the text (both lines), px.
     icon: f32,
     tf: f32,
@@ -381,7 +383,7 @@ impl AgendaW {
         let tx = PAD + if icon > 0.0 { icon + GAP } else { 0.0 };
         let w = if title.is_empty() { 0.0 } else { tx + tw + PAD };
         let progress = if self.o.progress { progress } else { -1.0 };
-        let h = self.i + 14.0;
+        let h = self.h;
         let (y0, lh, bar_y) = stack(h, self.tf, if self.o.layout == 0 && !b.is_empty() { 2 } else { 1 }, progress >= 0.0);
         let n = [
             icon,
@@ -569,9 +571,15 @@ impl Widget for AgendaW {
         self.loc = crate::lang::locale(self.es).encode_utf16().chain([0]).collect();
         let i = scale(s);
         self.i = i;
-        self.icon = icon_size(self.o.icon_size, i);
+        self.h = super::card_h(s);
+        if self.o.layout == 0 && super::slim(s) {
+            self.o.layout = 1; // one line
+        }
+        self.icon = icon_size(self.o.icon_size, i).min(self.h - 4.0);
         // Both lines one size, the media card's (its `fs`).
         self.tf = if self.o.text_size >= 9.0 { self.o.text_size } else { (i * 0.34).clamp(10.0, 13.0) };
+        // As much as fits the bar.
+        self.tf = self.tf.min((self.h - 6.0) / if self.o.layout == 0 { 2.5 } else { 1.25 });
         if let Some(now) = self.demo {
             self.agenda = Some(sample(self.es, now));
             self.build();

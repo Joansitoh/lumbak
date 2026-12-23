@@ -66,8 +66,6 @@ pub enum Cmd {
     /// written to settings.json. Picked on a switch row the menu stays open with its check moving
     /// (`Open::flip`); on a plain row (a status icon's menu) it closes.
     Switch(Switch, bool),
-    /// Start / end arranging the bar on the bar (bar/arrange.rs); app.rs does it.
-    Arrange,
     /// The quick editor of this widget (popups/quick), beside its panel held open; app.rs does it.
     Quick(String),
     /// A folder on the bar, or an app into / out of one (apps/folder.rs; `Apps::folder_cmd`).
@@ -114,6 +112,7 @@ pub enum Edit {
     Shape(bool, bool, bool),
     Magnify,
     StartSeparator,
+    Lock,
     Place(String, Place),
     /// Widget group edits, by instance id.
     Remove(String),
@@ -148,6 +147,7 @@ impl Edit {
                 }
             }
             Edit::StartSeparator => s.start_separator ^= true,
+            Edit::Lock => s.lock_bar ^= true,
             Edit::Place(id, p) => s.widgets.iter_mut().filter(|w| w.id == *id).for_each(|w| w.place = *p),
             Edit::Remove(id) => s.widgets.retain(|w| w.id != *id),
             // joinCard: to the end of the target's group (made if needed); the group keeps its spot.
@@ -209,6 +209,7 @@ impl Edit {
             Edit::Shape(f, fw, sp) => s.floating == *f && (!*f || (s.full_width == *fw && (*fw || s.spread == *sp))),
             Edit::Magnify => s.magnify,
             Edit::StartSeparator => s.start_separator,
+            Edit::Lock => s.lock_bar,
             Edit::Place(id, p) => s.widgets.iter().any(|w| w.id == *id && w.place == *p),
             Edit::Remove(_) | Edit::Join(..) | Edit::Leave(_) | Edit::Move(..) | Edit::TakeOut(_) | Edit::PutBack(_) => false,
         }
@@ -286,7 +287,7 @@ impl Cmd {
                     }
                 });
             }
-            Cmd::Arrange | Cmd::Quick(_) => {}
+            Cmd::Quick(_) => {}
             Cmd::Folder(c) => return apps.folder_cmd(dock, c),
             Cmd::Quit => {
                 lumbak_core::shell::taskband::give_back(); // for good: Explorer's taskbar gets its badges back
@@ -371,8 +372,7 @@ pub mod icon {
     /// A tray icon out of the tray onto the bar (an arrow up out of a tray), and back in.
     pub const TRAY_OUT: &str = "M4 13.5v5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-5 M12 15V4 M8 8l4-4 4 4";
     pub const TRAY_IN: &str = "M4 13.5v5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-5 M12 4v11 M8 11l4 4 4-4";
-    /// Six dots: the grip the bar shows while it's being arranged.
-    pub const GRIP: &str = "M8.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M8.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M13.5 18a1 1 0 1 0 2 0a1 1 0 1 0-2 0";
+    pub const LOCK: &str = "M7.5 11h9A1.5 1.5 0 0 1 18 12.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 18.5v-6A1.5 1.5 0 0 1 7.5 11z M8.5 11V8a3.5 3.5 0 0 1 7 0v3";
     pub const WIDGETS: &str ="M5 3.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 9V5A1.5 1.5 0 0 1 5 3.5z M13.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M5 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-4A1.5 1.5 0 0 1 5 13.5z M15 13.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z";
 }
 
@@ -743,7 +743,7 @@ pub fn start_items(es: bool, s: &Settings) -> Vec<Item> {
     ]);
     // Only a centred dock splits Start off (dock.rs `configure`).
     if !(s.split_start && s.floating && !s.full_width) {
-        m.push(switch(t("Separator after Start", "Separador tras Inicio"), "", s.start_separator, Cmd::Set(Edit::StartSeparator)));
+        m.push(switch(t("Line after Start", "Línea tras Inicio"), "", s.start_separator, Cmd::Set(Edit::StartSeparator)));
     }
     m.push(row(t("Customize Start…", "Personalizar Inicio…"), icon::BRUSH, Cmd::Settings("start", None)));
     m
@@ -763,11 +763,6 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         ("black", t("Black", "Negro")),
         ("white", t("White", "Blanco")),
     ];
-    let (arrange, grip) = if crate::bar::arrange::active() {
-        (t("Done arranging", "Terminar de organizar"), icon::CHECK)
-    } else {
-        (t("Arrange the bar", "Organizar la barra"), icon::GRIP)
-    };
     let positions = [
         (Position::Bottom, t("Bottom", "Abajo")),
         (Position::Top, t("Top", "Arriba")),
@@ -779,7 +774,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
     let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
         Item::Sep,
-        row(arrange, grip, Cmd::Arrange),
+        switch(t("Lock the bar", "Bloquear la barra"), icon::LOCK, s.lock_bar, Cmd::Set(Edit::Lock)),
         row(t("Add or remove widgets…", "Añadir o quitar widgets…"), icon::WIDGETS, Cmd::Settings("widgets", None)),
         Item::Sep,
         Item::Row(Row {

@@ -403,8 +403,6 @@ export component StartPage inherits VerticalLayout {
     property <[int]> sizes: [1, 10, 50, 100];
     property <string> color: Cfg.s("startColor");
     property <string> icon: Cfg.s("startIcon");
-    // Split Start only exists on the centred shape (Bar page): there the line has no place.
-    property <bool> split: Cfg.b("floating") && !Cfg.b("fullWidth") && Cfg.b("splitStart");
     spacing: 22px;
 
     function menu-name(m: string) -> string {
@@ -681,19 +679,6 @@ export component StartPage inherits VerticalLayout {
                     edited(c) => {
                         Cfg.write-color("startColor", c);
                     }
-                }
-            }
-        }
-        KitRow {
-            icon: KitGlyph.divider;
-            label: Kit.t("Line after Start", "Línea tras Inicio");
-            hint: root.split ? Kit.t("Not available with Start apart", "No disponible con Inicio aparte") : Kit.t("Separates the Start button from the apps", "Separa el botón Inicio de las apps");
-            enabled: !root.split;
-            KitSwitch {
-                checked: Cfg.b("startSeparator");
-                enabled: !root.split;
-                toggled(on) => {
-                    Cfg.write-bool("startSeparator", on);
                 }
             }
         }

@@ -1,5 +1,22 @@
 [
   {
+    "id": "2026-12-24.1",
+    "items": [
+      {
+        "icon": "dock",
+        "go": "dock",
+        "es": ["Arrastra los widgets para moverlos", "Ya no hay que entrar en Organizar la barra: mantén pulsado un widget, arrástralo y verás dónde se queda. Si lo sueltas sobre otro, se juntan. Para que nada se mueva, clic derecho en la barra y Bloquear la barra."],
+        "en": ["Drag widgets to move them", "No more Arrange the bar: press a widget, drag it and you'll see where it goes. Drop it on another and they join. To keep everything in place, right-click the bar and choose Lock the bar."]
+      },
+      {
+        "icon": "widgets",
+        "go": "dock",
+        "es": ["Islands, un diseño nuevo", "Cada widget va en su propia isla. Haz clic en una y se convierte en su panel mientras las demás le hacen sitio. Lo eliges en Barra de tareas, en Diseños."],
+        "en": ["Islands, a new design", "Each widget has an island of its own. Click one and it turns into its panel while the others make room. Pick it in Taskbar, under Designs."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-22.2",
     "items": [
       {

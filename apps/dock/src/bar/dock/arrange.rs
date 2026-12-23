@@ -1,16 +1,16 @@
-//! Arranging the bar on the bar itself: a dock's side of it (the mode, the changes it saves and the
-//! hooks that end it are bar/arrange.rs'; app.rs starts and ends it on every dock).
+//! Moving the bar's pieces on the bar itself: a dock's side of it (what a drop saves, and Esc, are
+//! bar/arrange.rs'). While the bar isn't locked (`lockBar`), a press on one that travels a few px
+//! picks it up; a press that doesn't is a click as ever.
 //!
-//! Each bubble has one grip in its padding. Drag a member by its content, or use the grip
-//! to move the entire group. Inline dock and tray widgets have their own grips.
-//! Drag a bubble to reorder the bubbles; a widget to reorder it within its card / the bar / the
-//! tray, onto another card or part of the bar (they share it), or into a gap between bubbles (a
-//! bubble of its own). A widget alone in its card moves with its card, and can join others the same
-//! way. Windows' tray icons taken out onto the bar (volume, network, battery) are widgets here;
-//! dropped onto the tray they go back in it (bar/arrange.rs `Dest::Tray`). The icons in the tray
-//! have no grip: "Mover a la barra" in their menu takes one out. On a spread-out bar the main bar goes to whichever of its three places (left edge, centre,
-//! right edge: `align`) is nearest to where it's held; the other bubbles stay put. Meanwhile the
-//! pointer only arranges: no popovers, clicks, magnifier or previews.
+//! Drag a widget by its content, a bubble by its edge or its Start button: a bubble to reorder the
+//! bubbles; a widget to reorder it within its card / the bar / the tray, onto another card or part
+//! of the bar (they share it), or into a gap between bubbles (a bubble of its own). A widget alone
+//! in its card moves with its card, and can join others the same way. Windows' tray icons taken out
+//! onto the bar (volume, network, battery) are widgets here; dropped onto the tray they go back in
+//! it (bar/arrange.rs `Dest::Tray`). Apps and the tray's icons have drags of their own (tiles.rs,
+//! tray/input.rs), locked or not, as on Windows' taskbar. On a spread-out bar the main bar goes to
+//! whichever of its three places (left edge, centre, right edge: `align`) is nearest to where it's
+//! held; the other bubbles stay put.
 //!
 //! The drop is decided on a snapshot of the layout taken when the drag starts, so nothing under
 //! the pointer moves while it decides. Reorders (bubbles, a widget among its neighbours, the main
@@ -19,52 +19,27 @@
 //! follows the pointer as a ghost while its place shows dimmed. A widget headed elsewhere lights
 //! its target instead and a line shows where it lands. A drop saves one `Change`
 //! (`settings::update`, like the widget menu's group edits); the preview it showed is exactly what
-//! the saved settings lay out, so nothing jumps when they come back as `Event::Settings`.
+//! the saved settings lay out, so nothing jumps when they come back as `Event::Settings`. Esc, or
+//! letting go far from the bar, leaves it as it was.
 //!
-//! Preview (the pill beside Done, held; or Ctrl, held) shows the bar as it will be: no grips nor
-//! room for them, no outlines; a drag in progress ends, none starts.
-//!
-//! Down a vertical bar it works the same in the bar's axes (along it, across it: the dock's own
-//! layout), arrange.slint turning each piece; the pills stand upright beside the bar, one over the
-//! other.
+//! Down a vertical bar everything here is in the bar's axes (along it, across it, like the rest of the
+//! layout), arrange.slint turning each piece.
 use super::*;
 use crate::bar::arrange::{Change, Dest, Pos};
 use crate::platform::{Msg, set_cursor};
 use crate::ui::{AItem, ArrState};
 use crate::widgets::card_key;
 use lumbak_core::settings as cfg;
-use slint::SharedString;
-use windows::Win32::UI::WindowsAndMessaging::{IDC_HAND, IDC_SIZEALL};
+use windows::Win32::UI::WindowsAndMessaging::IDC_SIZEALL;
 
 /// Px the pointer travels before a press becomes a drag (tiles.rs: the same).
 const DRAG_AFTER: f32 = 6.0;
-/// The pills (Done, Preview): height (arrange.slint), how far off the bar, between them.
-const DONE_H: f32 = 28.0;
-const DONE_GAP: f32 = 8.0;
-const PILL_GAP: f32 = 4.0;
-
-/// A pill's box in the bar's axes: (along, across, length along, depth across).
-type Pill = (f32, f32, f32, f32);
-
-/// Logical (x along, y across) is on pill `p`, or within `pad` of it.
-fn on_pill(p: Pill, px: f32, py: f32, pad: f32) -> bool {
-    px >= p.0 - pad && px < p.0 + p.2 + pad && py >= p.1 - pad && py < p.1 + p.3 + pad
-}
-
-fn toolbar_left(center: f32, width: f32, screen: f32) -> f32 {
-    (center - width / 2.0).round().clamp(8.0, (screen - width - 8.0).max(8.0))
-}
-
-#[test]
-fn toolbar_stays_inside_the_monitor() {
-    assert_eq!(toolbar_left(24.0, 256.0, 800.0), 8.0);
-    assert_eq!(toolbar_left(400.0, 256.0, 800.0), 272.0);
-    assert_eq!(toolbar_left(780.0, 256.0, 800.0), 536.0);
-}
+/// What's around a widget lifted out of its card.
+const LIFT: f32 = 6.0;
 
 #[test]
 fn start_accepts_drops_before_the_button_and_keeps_app_drops_separate() {
-    let widget = |place, rank| WLay { place, rank, card: format!("w:{rank}"), w: 40.0, edge: false };
+    let widget = |place, rank: usize| WLay { id: rank.to_string(), place, rank, card: format!("w:{rank}"), w: 40.0, edge: false };
     let snap = Snap {
         bubbles: vec![("main".into(), 100.0, 400.0)],
         zones: vec![(Target::BeforeStart, 100.0, 60.0, 0.0), (Target::Row, 100.0, 400.0, 16.0)],
@@ -88,16 +63,16 @@ fn start_accepts_drops_before_the_button_and_keeps_app_drops_separate() {
 /// Dragged this far off the bar, the drop changes nothing (a way to let go).
 const AWAY: f32 = 70.0;
 
-/// What the bar did while arranging, for app.rs.
+/// A drag of the bar's pieces, for app.rs.
 pub enum Arranged {
-    /// Done: the pill, or a press on nothing that moves.
-    Done,
+    /// One started: what was open closes.
+    Start,
     /// A drop: save it.
     Save(Change),
 }
 
 #[derive(Clone, PartialEq, Debug)]
-enum Grab {
+pub(super) enum Grab {
     /// A bubble by its `bubbleOrder` key ("main", "start", "tray", "w:<id>", "g:<group>").
     Bubble(String),
     /// A widget (registry slot) sharing its card, or in the bar, or by the tray.
@@ -173,35 +148,13 @@ struct Real {
     side: i32,
 }
 
+/// A drag on its way.
 pub(super) struct Arr {
-    /// Widget ids, registry order (`wl`'s).
-    ids: Vec<String>,
     anim: bool,
-    /// A press not yet a drag: what, where.
-    press: Option<(Grab, f32, f32)>,
-    drag: Option<Drag>,
-    hot: Option<Grab>,
-    done_hot: bool,
-    done_down: bool,
-    /// The Preview pill under the pointer / held down; Ctrl held (bar/arrange.rs).
-    prev_hot: bool,
-    prev_down: bool,
-    ctrl: bool,
+    drag: Drag,
     real: Option<Real>,
-    label: SharedString,
-    done_w: f32,
-    done_fg: Color,
-    prev_label: SharedString,
-    prev_w: f32,
     bubs: Rc<VecModel<AItem>>,
     wids: Rc<VecModel<AItem>>,
-}
-
-impl Arr {
-    /// Previewing: the bar as it will be.
-    fn peek(&self) -> bool {
-        self.prev_down || self.ctrl
-    }
 }
 
 /// Which target widget `l` is in.
@@ -223,11 +176,10 @@ fn peers(s: &Snap, t: &Target, skip: Option<usize>) -> Vec<usize> {
 
 /// The bar laid out from settings `s` (a drop applied to them): each widget's place, card and rank
 /// as the registry will report them once `s` is saved; widths as they are.
-fn preview(real: &[WLay], ids: &[String], s: &Settings) -> Vec<WLay> {
+fn preview(real: &[WLay], s: &Settings) -> Vec<WLay> {
     real.iter()
-        .enumerate()
-        .map(|(i, l)| match ids.get(i).and_then(|id| s.widgets.iter().position(|w| w.id == *id)) {
-            Some(r) => WLay { place: s.widgets[r].place, card: card_key(&s.widgets[r]), w: l.w, rank: r, edge: l.edge },
+        .map(|l| match s.widgets.iter().position(|w| w.id == l.id) {
+            Some(r) => WLay { id: l.id.clone(), place: s.widgets[r].place, card: card_key(&s.widgets[r]), w: l.w, rank: r, edge: l.edge },
             None => l.clone(),
         })
         .collect()
@@ -248,84 +200,48 @@ fn gap_x(b: &[(String, f32, f32)], j: usize, px: f32) -> f32 {
 }
 
 impl Dock {
-    /// Start arranging (`Some`: the widgets' ids, registry order; again: new ids) or end it.
-    /// `es`: the pills' language.
-    pub fn set_arranging(&mut self, ids: Option<Vec<String>>, es: bool) {
-        let Some(ids) = ids else {
-            let Some(mut a) = self.arr.take() else { return };
-            a.drag = None;
-            if let Some(r) = a.real.take() {
-                self.put_back(r);
-            }
-            self.grip_room = 0.0;
-            self.relayout();
-            set_cursor(None);
-            // Fades out as it is.
-            self.ui.set_arr(ArrState { on: false, held: -1, ghost_on: false, caret_on: false, target_on: false, done_hot: false, prev_hot: false, ..self.ui.get_arr() });
-            self.moving = true;
-            return;
-        };
-        if let Some(a) = &mut self.arr {
-            a.ids = ids;
-            return;
+    /// A piece of the bar is being dragged.
+    pub fn arranging(&self) -> bool {
+        self.arr.is_some()
+    }
+
+    /// The left button went down at logical (x, y): what it may drag.
+    pub(super) fn arr_press(&mut self, px: f32, py: f32) {
+        self.grab = if self.locked || !self.grown.is_empty() { None } else { self.arr_grab_at(px, py).map(|g| (g, px, py)) };
+    }
+
+    /// The pointer moved with something pressed: past `DRAG_AFTER` it's a drag.
+    pub(super) fn arr_start(&mut self, px: f32, py: f32) -> Option<Action> {
+        let (_, x0, y0) = self.grab.as_ref()?;
+        if (px - x0).abs().max((py - y0).abs()) < DRAG_AFTER {
+            return None;
         }
-        // Whatever the pointer was doing ends here.
+        let (g, x0, _) = self.grab.take()?;
+        let drag = self.arr_begin(&g, x0)?;
+        // Whatever else the pointer was doing ends here.
         self.layer.forward(Msg::Leave, self.mon.scale);
         self.ts.release(None);
         (self.pointer, self.hovered, self.whov, self.tray_in, self.no_label, self.sd_hot) = (None, None, None, false, false, false);
         self.ui.set_whot(-1);
         self.ui.set_sd_hot(false);
-        let pill_w = |s: &SharedString| (crate::widgets::text_w(s, 13.0, 600) + 46.0).ceil();
-        let label: SharedString = if es { "Listo" } else { crate::lang::en("Done") }.into();
-        let mut prev_label: SharedString = if es { "Mantén para previsualizar" } else { crate::lang::en("Hold to preview") }.into();
-        // Beside a vertical bar the pills have the room its window keeps beside it (`LABEL_ROOM_V`).
-        if self.vert && pill_w(&prev_label) > self.win_h - self.bar_h - self.gap - DONE_GAP - 4.0 {
-            prev_label = if es { "Vista previa" } else { crate::lang::en("Preview") }.into();
-        }
-        let (done_w, prev_w) = (pill_w(&label), pill_w(&prev_label));
-        let c = self.ui.get_accent();
-        let light = crate::ui::dark_on(c.red(), c.green(), c.blue());
-        let done_fg = if light { Color::from_rgb_u8(0x15, 0x17, 0x1c) } else { Color::from_rgb_u8(255, 255, 255) };
         let (bubs, wids) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         self.ui.set_arr_bubbles(bubs.clone().into());
         self.ui.set_arr_widgets(wids.clone().into());
-        self.arr = Some(Arr {
-            ids,
-            anim: crate::bar::arrange::animations(),
-            press: None,
-            drag: None,
-            hot: None,
-            done_hot: false,
-            done_down: false,
-            prev_hot: false,
-            prev_down: false,
-            ctrl: false,
-            real: None,
-            label,
-            done_w,
-            done_fg,
-            prev_label,
-            prev_w,
-            bubs,
-            wids,
-        });
-        self.set_room(true); // the widgets make room for their grips
+        self.arr = Some(Arr { anim: crate::bar::arrange::animations(), drag, real: None, bubs, wids });
         self.moving = true;
+        set_cursor(Some(IDC_SIZEALL));
         self.arr_sync();
+        Some(Action::Arrange(Arranged::Start))
     }
 
-    /// Ctrl held or not (bar/arrange.rs' hook, every dock): held, it previews like the pill.
-    pub fn arrange_ctrl(&mut self, on: bool) {
-        let Some(mut a) = self.arr.take() else { return };
-        let changed = a.ctrl != on;
-        if changed {
-            a.ctrl = on;
-            self.arr_peek(&mut a);
+    /// The drag ends; what its preview showed goes back, unless it's `saved`.
+    fn arr_end(&mut self, mut a: Arr, saved: bool) {
+        if !saved {
+            self.arr_show(&mut a, None);
         }
-        self.arr = Some(a);
-        if changed {
-            self.arr_sync();
-        }
+        set_cursor(None);
+        self.ui.set_arr(ArrState { on: false, held: -1, ghost_on: false, caret_on: false, target_on: false, ..self.ui.get_arr() });
+        self.moving = true;
     }
 
     /// The saved layout back in place of a preview.
@@ -333,36 +249,13 @@ impl Dock {
         (self.wl, self.saved_order, self.main_at) = (r.wl, r.order, r.side);
     }
 
-    /// Room for the widgets' grips in the layout (dock.rs `GRIP_ROOM`), or none (previewing, done).
-    fn set_room(&mut self, on: bool) {
-        let r = if on { GRIP_ROOM } else { 0.0 };
-        if r != self.grip_room {
-            self.grip_room = r;
-            self.relayout();
-        }
-    }
-
-    /// Previewing or not, from the pill and Ctrl: on, a drag ends (what it showed goes back) and
-    /// the grips' room goes; off, it comes back.
-    fn arr_peek(&mut self, a: &mut Arr) {
-        let on = a.peek();
-        if on && (a.drag.is_some() || a.press.is_some() || a.hot.is_some()) {
-            if a.drag.take().is_some() {
-                self.arr_show(a, None);
-            }
-            (a.press, a.hot) = (None, None);
-            set_cursor(if a.done_hot || a.prev_hot { Some(IDC_HAND) } else { None });
-        }
-        self.set_room(!on);
-    }
-
-    /// The settings changed under a drag (Settings saved something): it ends, nothing dropped.
-    /// `configure` lays out what came.
-    pub(super) fn arr_cancel(&mut self) {
-        let Some(a) = &mut self.arr else { return };
-        (a.drag, a.press) = (None, None);
-        if let Some(r) = a.real.take() {
-            self.put_back(r);
+    /// Esc, or the settings changed under a drag: it ends, nothing dropped, and the button that
+    /// still has to come up does nothing.
+    pub fn arr_cancel(&mut self) {
+        self.grab = None;
+        if let Some(a) = self.arr.take() {
+            self.arr_end(a, false);
+            self.deaf = true;
         }
     }
 
@@ -375,147 +268,49 @@ impl Dock {
             r.wl = wl.to_vec();
         }
         if stood_in {
-            let c = a.drag.as_ref().and_then(|d| self.arr_change(&a, d));
+            let c = self.arr_change(&a.drag);
             self.arr_show(&mut a, c.as_ref());
         }
         self.arr = Some(a);
         stood_in
     }
 
-    /// Pointer input while arranging (instead of `on_msg`'s).
+    /// Pointer input under a drag (instead of `on_msg`'s). With the button down the window keeps the
+    /// pointer (platform: SetCapture).
     pub(super) fn arrange_msg(&mut self, m: Msg) -> Option<Action> {
-        let mut a = self.arr.take()?;
-        let out = self.arr_input(&mut a, m);
-        self.arr = Some(a);
-        self.arr_sync();
-        out
-    }
-
-    fn arr_input(&mut self, a: &mut Arr, m: Msg) -> Option<Action> {
         let k = self.mon.scale;
         // Window px to the bar's axes (along it, across it), as `on_msg`.
         let vert = self.vert;
         let at = |x: i32, y: i32| if vert { (y as f32 / k, x as f32 / k) } else { (x as f32 / k, y as f32 / k) };
         match m {
-            Msg::Move(x, y) => {
+            Msg::Move(x, y) | Msg::Up(Button::Left, x, y) => {
+                let mut a = self.arr.take()?;
                 let (px, py) = at(x, y);
-                if a.drag.is_none()
-                    && let Some((g, x0, y0)) = a.press.clone()
-                    && (px - x0).abs().max((py - y0).abs()) >= DRAG_AFTER
-                {
-                    a.drag = self.arr_begin(&g, x0);
-                    a.hot = None;
-                    set_cursor(Some(IDC_SIZEALL));
+                a.drag.x = px;
+                let to = self.arr_land(&a.drag, px, py);
+                if to != a.drag.to {
+                    a.drag.to = to;
+                    let c = self.arr_change(&a.drag);
+                    self.arr_show(&mut a, c.as_ref());
                 }
-                if let Some(mut d) = a.drag.take() {
-                    d.x = px;
-                    let to = self.arr_land(&d, px, py);
-                    if to != d.to {
-                        d.to = to;
-                        let c = self.arr_change(a, &d);
-                        self.arr_show(a, c.as_ref());
-                    }
-                    a.drag = Some(d);
-                    self.moving = true;
+                self.moving = true;
+                if let Msg::Move(..) = m {
+                    self.arr = Some(a);
+                    self.arr_sync();
                     return None;
                 }
-                if a.press.is_some() {
-                    return None; // pressed, not yet a drag: keep what's lit
-                }
-                let done = self.arr_on_done(a, px, py);
-                let prev = !done && self.arr_on_prev(a, px, py);
-                // Previewing: nothing to pick up.
-                let hot = if done || prev || a.peek() { None } else { self.arr_grab_at(px, py) };
-                if done != a.done_hot || prev != a.prev_hot || hot.is_some() != a.hot.is_some() {
-                    set_cursor(if done || prev { Some(IDC_HAND) } else if hot.is_some() { Some(IDC_SIZEALL) } else { None });
-                }
-                (a.done_hot, a.prev_hot, a.hot) = (done, prev, hot);
+                // What the preview shows (if any) is what the saved settings lay out.
+                let c = self.arr_change(&a.drag);
+                self.arr_end(a, c.is_some());
+                c.map(|c| Action::Arrange(Arranged::Save(c)))
             }
-            // With the button down the window keeps the pointer (platform: SetCapture).
-            Msg::Leave if a.drag.is_none() => {
-                if a.hot.is_some() || a.done_hot || a.prev_hot {
-                    set_cursor(None);
-                }
-                (a.hot, a.done_hot, a.prev_hot, a.done_down, a.press) = (None, false, false, false, None);
-                if std::mem::take(&mut a.prev_down) {
-                    self.arr_peek(a);
-                }
+            // Another button, or a press whose release went elsewhere.
+            Msg::Down(..) => {
+                self.arr_cancel();
+                None
             }
-            Msg::Down(b, x, y) => {
-                let (px, py) = at(x, y);
-                // A drag whose button-up went elsewhere: let it go.
-                if a.drag.take().is_some() {
-                    self.arr_show(a, None);
-                }
-                a.press = None;
-                if b != Button::Left {
-                    return None;
-                }
-                if self.arr_on_done(a, px, py) {
-                    a.done_down = true;
-                    return None;
-                }
-                // Preview: while it's held.
-                if self.arr_on_prev(a, px, py) {
-                    a.prev_down = true;
-                    self.arr_peek(a);
-                    return None;
-                }
-                // The toolbar's padding and gutter are not a click outside to finish.
-                let [d, p] = self.pills(a);
-                let (al, ac) = (d.0.min(p.0), d.1.min(p.1));
-                let all = (al, ac, (d.0 + d.2).max(p.0 + p.2) - al, (d.1 + d.3).max(p.1 + p.3) - ac);
-                if on_pill(all, px, py, 4.0) {
-                    return None;
-                }
-                if a.peek() {
-                    return None; // previewing with Ctrl: nothing to pick up
-                }
-                match self.arr_grab_at(px, py) {
-                    Some(g) => a.press = Some((g, px, py)),
-                    None => return Some(Action::Arrange(Arranged::Done)),
-                }
-            }
-            Msg::Up(Button::Left, x, y) => {
-                let (px, py) = at(x, y);
-                a.press = None;
-                if std::mem::take(&mut a.prev_down) {
-                    self.arr_peek(a);
-                    return None;
-                }
-                if let Some(mut d) = a.drag.take() {
-                    self.moving = true;
-                    // The release can arrive beyond the last move, including outside the bar.
-                    let to = self.arr_land(&d, px, py);
-                    if to != d.to {
-                        d.to = to;
-                        let change = self.arr_change(a, &d);
-                        self.arr_show(a, change.as_ref());
-                    }
-                    let c = self.arr_change(a, &d);
-                    a.hot = self.arr_grab_at(px, py);
-                    set_cursor(a.hot.as_ref().map(|_| IDC_SIZEALL));
-                    return match c {
-                        // What the preview shows (if any) is what the saved settings lay out.
-                        Some(c) => {
-                            a.real = None;
-                            Some(Action::Arrange(Arranged::Save(c)))
-                        }
-                        None => {
-                            self.arr_show(a, None);
-                            None
-                        }
-                    };
-                }
-                if std::mem::take(&mut a.done_down) && self.arr_on_done(a, px, py) {
-                    return Some(Action::Arrange(Arranged::Done));
-                }
-            }
-            // The bar's menu (its item reads "Done arranging" meanwhile), wherever it's clicked.
-            Msg::Up(Button::Right, ..) if a.drag.is_none() => return Some(Action::Menu(MenuAt::Bar)),
-            _ => {}
+            _ => None,
         }
-        None
     }
 
     /// The bubble order key of segment `s`.
@@ -535,9 +330,10 @@ impl Dock {
         alone.then(|| l.card.clone())
     }
 
-    /// What a press at logical (x, y) would pick up (a widget's grip is inside its box).
+    /// What a press at logical (x, y) would pick up: a widget; a bubble by anything of it but its
+    /// apps, which have a drag of their own (Start is a handle, it goes nowhere by itself).
     fn arr_grab_at(&self, px: f32, py: f32) -> Option<Grab> {
-        if py < self.bar_y || py >= self.bar_y + self.bar_h {
+        if py < self.bar_y || py >= self.bar_y + self.bar_h || self.on_sd(px) {
             return None;
         }
         if let Some(i) = self.widget_at(px, py) {
@@ -546,34 +342,10 @@ impl Dock {
                 None => Grab::Widget(i),
             });
         }
-        if self.shape == Shape::Full {
+        if self.shape == Shape::Full || self.arrow_at(px, py) != 0 || matches!(self.menu_at(px, py), Some(MenuAt::App(_))) {
             return None;
         }
         self.target.iter().find(|p| px >= p.x && px < p.x + p.w).and_then(|p| self.seg_key(p.seg)).map(Grab::Bubble)
-    }
-
-    /// The pills, Done then Preview (Windows puts the main button first), each as (along, across,
-    /// length, depth) in the bar's axes: off a horizontal bar side by side, the pair centred on the
-    /// bubbles; beside a vertical one upright, one over the other, as wide as the wider of them.
-    fn pills(&self, a: &Arr) -> [Pill; 2] {
-        let mid = (self.group.0 + self.group.1) / 2.0;
-        if self.vert {
-            let w = a.done_w.max(a.prev_w);
-            let y = toolbar_left(mid, 2.0 * DONE_H + PILL_GAP, self.win_w);
-            let x = if self.top { self.bar_y + self.bar_h + DONE_GAP } else { self.bar_y - DONE_GAP - w };
-            return [(y, x, DONE_H, w), (y + DONE_H + PILL_GAP, x, DONE_H, w)];
-        }
-        let x = toolbar_left(mid, a.done_w + PILL_GAP + a.prev_w, self.win_w);
-        let y = if self.top { self.bar_y + self.bar_h + DONE_GAP } else { self.bar_y - DONE_GAP - DONE_H };
-        [(x, y, a.done_w, DONE_H), (x + a.done_w + PILL_GAP, y, a.prev_w, DONE_H)]
-    }
-
-    fn arr_on_done(&self, a: &Arr, px: f32, py: f32) -> bool {
-        on_pill(self.pills(a)[0], px, py, 0.0)
-    }
-
-    fn arr_on_prev(&self, a: &Arr, px: f32, py: f32) -> bool {
-        on_pill(self.pills(a)[1], px, py, 0.0)
     }
 
     /// The layout as it is now, for a drag.
@@ -696,9 +468,9 @@ impl Dock {
     }
 
     /// What dropping `d` now saves (None: nothing changes).
-    fn arr_change(&self, a: &Arr, d: &Drag) -> Option<Change> {
+    fn arr_change(&self, d: &Drag) -> Option<Change> {
         let s = &d.snap;
-        let id = |i: usize| a.ids.get(i).cloned();
+        let id = |i: usize| s.wl.get(i).map(|l| l.id.clone());
         let keys = |skip: &str| -> Vec<String> { s.bubbles.iter().map(|b| b.0.clone()).filter(|b| b != skip).collect() };
         match (d.to.as_ref()?, &d.grab) {
             (Land::Side(v), _) => Some(Change::Align(
@@ -752,7 +524,7 @@ impl Dock {
                 let mut s = (*cfg::get()).clone();
                 c.apply(&mut s);
                 let s = laid_out(&s).into_owned();
-                self.wl = preview(&real.wl, &a.ids, &s);
+                self.wl = preview(&real.wl, &s);
                 self.main_at = main_side(&s.align);
                 self.saved_order = s.bubble_order;
             }
@@ -764,12 +536,11 @@ impl Dock {
         self.relayout();
     }
 
-    /// The overlay's models and state from where things are now (each input and each frame).
+    /// The overlay's models and state from where things are now (each move and each frame).
     pub(super) fn arr_sync(&mut self) {
         let Some(a) = &self.arr else { return };
         let full = self.shape == Shape::Full;
-        let drag = a.drag.as_ref();
-        let state = |held: bool, hot: bool| if held { 2 } else if hot && drag.is_none() { 1 } else { 0 };
+        let d = &a.drag;
         // Bubbles as drawn (dock.slint's glass: the bubbles model).
         let bubs: Vec<AItem> = if full {
             Vec::new()
@@ -778,22 +549,17 @@ impl Dock {
                 .iter()
                 .enumerate()
                 .map(|(i, p)| {
-                    let key = self.seg_key(p.seg).map(Grab::Bubble);
-                    let held = key.is_some() && drag.is_some_and(|d| Some(&d.grab) == key.as_ref());
-                    let hot = key.is_some() && a.hot == key;
+                    let held = matches!((&d.grab, self.seg_key(p.seg)), (Grab::Bubble(g), Some(key)) if *g == key);
                     let (x, w) = self.bubbles.row_data(i).map_or((p.x, p.w), |b| (b.x - b.gl, b.w + b.gl + b.gr));
-                    AItem { x, w, kind: 0, look: state(held, hot), ..Default::default() }
+                    AItem { x, w, held, in_ghost: false }
                 })
                 .collect()
         };
         let wids: Vec<AItem> = (0..self.wl.len())
             .map(|i| {
                 let (x, w) = if i < self.wbox.len() { self.wx(i) } else { (0.0, 0.0) };
-                let card = !full && self.wl[i].place == Place::Bubble;
-                let kind = if w <= 0.0 || self.lone(i).is_some() { 2 } else if card { 3 } else { 1 };
-                let held = drag.is_some_and(|d| d.grab == Grab::Widget(i));
-                let in_ghost = kind == 3 && drag.is_some_and(|d| matches!(&d.grab, Grab::Bubble(key) if *key == self.wl[i].card));
-                AItem { x, w, kind, in_ghost, look: state(held, a.hot == Some(Grab::Widget(i))) }
+                let mate = w > 0.0 && !full && self.wl[i].place == Place::Bubble && self.lone(i).is_none();
+                AItem { x, w, held: w > 0.0 && d.grab == Grab::Widget(i), in_ghost: mate && matches!(&d.grab, Grab::Bubble(key) if *key == self.wl[i].card) }
             })
             .collect();
         for (model, rows) in [(&a.bubs, bubs), (&a.wids, wids)] {
@@ -807,51 +573,34 @@ impl Dock {
                 model.set_vec(rows);
             }
         }
-        // The pills in window px (arrange.slint draws them upright, unturned).
-        let win = |p: Pill| if self.vert { (p.1, p.0, p.3) } else { (p.0, p.1, p.2) };
-        let [(done_x, done_y, done_w), (prev_x, prev_y, prev_w)] = self.pills(a).map(win);
-        // A solid surface matching the glass (its text colour tells dark from light): the Preview
-        // pill's fill, the veil over a dragged bubble's place.
+        // A solid surface matching the glass (its text colour tells dark from light): the veil over a
+        // dragged bubble's place.
         let surface = if self.ui.get_fg().red() > 128 { Color::from_rgb_u8(0x2b, 0x2d, 0x33) } else { Color::from_rgb_u8(0xf7, 0xf8, 0xfa) };
         let mut st = ArrState {
             on: true,
             anim: a.anim,
-            peek: a.peek(),
             held: -1,
             ghost_slot: -1,
-            done_x,
-            done_y,
-            done_w,
-            done_hot: a.done_hot,
-            done_pressed: a.done_down && a.done_hot,
-            done_label: a.label.clone(),
-            done_fg: a.done_fg,
-            prev_x,
-            prev_y,
-            prev_w,
-            prev_hot: a.prev_hot,
-            prev_label: a.prev_label.clone(),
             surface,
             ..Default::default()
         };
-        if let Some(d) = drag {
+        {
             let s = &d.snap;
             st.held = d.carry.map_or(-1, |i| i as i32);
             (st.ghost_on, st.ghost_x, st.ghost_w) = (true, d.bx + d.x - d.x0, d.bw);
             st.ghost_kind = matches!(d.grab, Grab::Widget(_)) as i32;
             // The main bar's ghost carries its app icons (their x relative to where it is now).
             (st.ghost_main, st.ghost_ox) = (d.grab.is_main(), self.bar_x);
-            if let Some(b) = a.bubs.iter().find(|b| b.look == 2) {
+            if let Some(b) = a.bubs.iter().find(|b| b.held) {
                 st.ghost_ox = b.x;
             }
             if let Some(i) = d.carry {
                 st.ghost_slot = i as i32;
-                // A member normally shares its card's grip. Give its lifted copy room for one.
-                if st.ghost_kind == 1 && !s.full && s.wl[i].place == Place::Bubble {
-                    st.ghost_x -= self.grip_room;
-                    st.ghost_w += self.grip_room;
+                if st.ghost_kind == 1 {
+                    st.ghost_x -= LIFT;
+                    st.ghost_w += 2.0 * LIFT;
                 }
-                st.ghost_cx = if st.ghost_kind == 1 { self.grip_room + WPAD } else { self.pad + WPAD };
+                st.ghost_cx = if st.ghost_kind == 1 { LIFT + WPAD } else { self.pad + WPAD };
                 st.ghost_cw = s.wl[i].w;
             }
             match &d.to {

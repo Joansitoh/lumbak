@@ -298,9 +298,9 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
     let tile = (s.icon_size * SCALE).round();
     let framed = !s.magnify && vpad(&s.indicator).is_some();
     let ind = if framed { s.indicator.as_str() } else { "dots" };
-    // A bar made thicker than its icons need (`barSize`): this much more on either side of them.
-    let fit = s.icon_size + 2.0 * vpad(&s.indicator).unwrap_or(12.0);
-    let xp = (s.bar_size - fit).max(0.0) / 2.0 * SCALE;
+    // A bar made thicker than its icons need (`barSize`): this much more on either side of them, or less.
+    let h = crate::bar::dock::thickness(s);
+    let xp = (h - crate::bar::dock::icon_thickness(s)) / 2.0 * SCALE;
     let g = &s.glass;
     let tint = parse_hex(&g.tint).unwrap_or(Color::from_rgb_u8(255, 255, 255));
     let accent = parse_hex(&s.accent).unwrap_or_else(default_accent);
@@ -333,7 +333,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         split_tray: centred && s.split_tray,
         tile,
         radius: (s.radius * SCALE).min(tile / 2.0 + 5.0),
-        corner: if s.floating { (s.radius / s.bar_size.max(fit)).min(0.5) } else { 0.0 },
+        corner: if s.floating { (s.radius / h).min(0.5) } else { 0.0 },
         mag: if s.magnify { s.magnify_scale } else { 1.0 },
         framed,
         ind: ind.into(),

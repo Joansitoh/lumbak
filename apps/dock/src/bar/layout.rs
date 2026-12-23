@@ -169,19 +169,23 @@ pub fn place(win_w: f32, shape: Shape, side: i32, items: &[(Seg, f32)]) -> Vec<P
 
 /// How far each of `bubbles` (at rest, left to right) moves for bubble `i` to be `l`..`r` wide:
 /// outwards, and only what keeps [`BUBBLE_GAP`] between them, so the free room goes first. The
-/// ones the screen has no room for run off it.
+/// ones the screen has no room for run off it. Inwards (its panel is narrower), the ones together
+/// with it.
 pub(super) fn part(bubbles: &[Placed], i: usize, l: f32, r: f32) -> Vec<f32> {
     let mut out = vec![0.0; bubbles.len()];
-    let mut end = l;
+    let me = bubbles[i];
+    let (mut end, mut near) = (l, l > me.x);
     for j in (0..i).rev() {
         let p = bubbles[j];
-        out[j] = (end - BUBBLE_GAP - p.w - p.x).min(0.0);
+        near &= bubbles[j + 1].x - p.x - p.w < BUBBLE_GAP + 1.0;
+        out[j] = if near { l - me.x } else { (end - BUBBLE_GAP - p.w - p.x).min(0.0) };
         end = p.x + out[j];
     }
-    let mut end = r;
+    let (mut end, mut near) = (r, r < me.x + me.w);
     for j in i + 1..bubbles.len() {
         let p = bubbles[j];
-        out[j] = (end + BUBBLE_GAP - p.x).max(0.0);
+        near &= p.x - bubbles[j - 1].x - bubbles[j - 1].w < BUBBLE_GAP + 1.0;
+        out[j] = if near { r - me.x - me.w } else { (end + BUBBLE_GAP - p.x).max(0.0) };
         end = p.x + out[j] + p.w;
     }
     out
@@ -197,11 +201,14 @@ mod tests {
         // Centred, together: each side moves as a whole, the grown one stays.
         let row = [b(300.0, 60.0), b(368.0, 200.0), b(576.0, 100.0), b(684.0, 100.0)];
         assert_eq!(part(&row, 2, 476.0, 776.0), [-100.0, -100.0, 0.0, 100.0]);
+        // A panel narrower than it: they close in.
+        assert_eq!(part(&row, 1, 400.0, 500.0), [32.0, 0.0, -68.0, -68.0]);
         // At rest (its own width): nothing moves.
         assert_eq!(part(&row, 2, 576.0, 676.0), [0.0; 4]);
         // Spread out: the free room goes first, the far ones stay.
         let row = [b(10.0, 60.0), b(400.0, 200.0), b(700.0, 100.0), b(890.0, 100.0)];
         assert_eq!(part(&row, 1, 350.0, 720.0), [0.0, 0.0, 28.0, 0.0]);
+        assert_eq!(part(&row, 1, 420.0, 580.0), [0.0; 4]);
         // Against an edge: the panel is moved in, the push goes to the other side, as far as it reaches.
         assert_eq!(part(&row, 3, 692.0, 992.0), [0.0, -24.0, -116.0, 0.0]);
         // Wider than what's free: the ones at the ends run off the screen.

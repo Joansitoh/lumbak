@@ -179,6 +179,7 @@ pub struct Clock {
     /// Null-terminated locale name.
     loc: Vec<u16>,
     icon: f32,
+    card_h: f32,
     /// The pill's padding on each side: 10, 6 in the tray (as the tray icons' own buttons).
     pad: f32,
     /// The pointer is over the card / the popover: the popover is (about to be) open.
@@ -216,6 +217,7 @@ impl Default for Clock {
             hover: Hover::parse(&OPTS.read(&Value::Null).obj("hover")),
             loc: Vec::new(),
             icon: 0.0,
+            card_h: 52.0,
             pad: 10.0,
             card_hot: false,
             pop_hot: false,
@@ -259,6 +261,9 @@ impl Widget for Clock {
             "bold" => 700,
             _ => 500,
         };
+        if super::slim(s) {
+            self.layout = Layout::Inline;
+        }
         self.scale = o.num("scale");
         self.highlight = o.flag("highlight");
         self.click = o.flag("click");
@@ -267,6 +272,7 @@ impl Widget for Clock {
         self.hover = Hover::parse(&o.obj("hover"));
         self.loc = locale(&s.lang);
         self.icon = super::scale(s);
+        self.card_h = super::card_h(s);
         self.pad = if inst.place == Place::Tray { 6.0 } else { 10.0 };
         self.tick();
     }
@@ -472,11 +478,13 @@ impl Clock {
 
     fn build(&mut self) {
         let i = self.icon;
-        let k = self.scale;
-        let (tf, df) = (super::text_px(i) * k, (i * 0.34).clamp(10.0, 13.0) * k);
+        // As big as it's asked to be, if the bar has room for its lines (1.25 their px).
+        let (tf, df) = (super::text_px(i), (i * 0.34).clamp(10.0, 13.0));
+        let two = self.layout != Layout::Inline && (self.show == Show::Both || !self.time2.is_empty());
+        let k = self.scale.min((self.card_h - 1.0) / (1.25 * if two { tf + df } else { tf })).max(self.scale.min(1.0));
+        let (tf, df) = (tf * k, df * k);
         let wt = self.weight;
-        // `.date` is capitalised (CSS); with show = date the date takes the time's style instead.
-        let date = if self.show == Show::Both { first_upper(&self.date) } else { self.date.clone() };
+        let date = first_upper(&self.date);
         let inline = self.show == Show::Both && self.layout == Layout::Inline;
         let tw = text_w(&self.time, tf, wt);
         let dw = text_w(&date, df, 400);
@@ -486,13 +494,14 @@ impl Clock {
             Show::Both => tw.max(dw),
             Show::Date => text_w(&date, tf, wt),
         };
-        let (label, sec_w) = match &self.zone {
+        // One line: the zone's label (`lw`) and its time side by side too.
+        let (label, lw, sec_w) = match &self.zone {
             Some((_, label)) if !self.time2.is_empty() => {
                 let label = capitalize(label);
-                let w = text_w(&label, df, 400).max(text_w(&self.time2, tf, wt));
-                (label, w)
+                let (lw, t2) = (text_w(&label, df, 400), text_w(&self.time2, tf, wt));
+                if self.layout == Layout::Inline { (label, lw + 6.0, lw + 6.0 + t2) } else { (label, 0.0, lw.max(t2)) }
             }
-            _ => (String::new(), 0.0),
+            _ => (String::new(), 0.0, 0.0),
         };
         // Pill padding + main column [+ gap 12 + divider 1 + padding 12 + second column] + padding.
         let w = 2.0 * self.pad + main_w + if sec_w > 0.0 { 25.0 + sec_w } else { 0.0 };
@@ -506,7 +515,7 @@ impl Clock {
             Layout::StackUp => 1.0,
             Layout::Inline => 2.0,
         };
-        let n = [show, main_w, sec_w, tf, df, layout, self.align, wt as f32, self.highlight as u8 as f32, tw, dw, self.pad];
+        let n = [show, main_w, sec_w, tf, df, layout, self.align, wt as f32, self.highlight as u8 as f32, tw, dw, self.pad, lw];
         self.view = Some(data(w, &[&self.shown, &date, &label, &self.time2], &n));
     }
 }

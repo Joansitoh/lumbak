@@ -10,7 +10,7 @@
 //! - awake.rs ........ the bar menu's `Cmd::Switch`, the tray's clicks
 //! - widgets/ ........ every event goes through `widgets.on_event`; `Settings::widgets`
 //! - popups/ ......... `Action::Menu`, `Action::Hover`, `Action::Start`
-//! - bar/arrange.rs .. arranging the bar: `Cmd::Arrange`, `Action::Arrange`, `arrange_poll`
+//! - bar/arrange.rs .. moving the bar's pieces: `Action::Arrange`, `arrange_poll`
 use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
@@ -69,8 +69,6 @@ pub struct App {
     displays: Option<DisplayChange>,
     /// Explorer's own window. TaskbarCreated alone is also sent on DPI changes.
     explorer: Option<HWND>,
-    /// Arranging the bar on the bar (bar/arrange.rs), on every dock.
-    arranging: bool,
     /// The quick editor ([`App::editor`]) is open: (widget id, the dock its panel is held open on).
     quick: Option<(String, String)>,
     /// The quick widget editor (popups/quick).
@@ -124,7 +122,6 @@ impl App {
             animating: false,
             halved: false,
             displays: None,
-            arranging: false,
             quick: None,
             editor: Default::default(),
         };
@@ -212,7 +209,6 @@ impl App {
         let views_changed = mons.len() != self.docks.len() || mons.iter().zip(&self.docks).any(|(m, d)| m.key != d.mon.key);
         let resized = mons.iter().zip(&self.docks).any(|(m, d)| m.rect != d.mon.rect || m.scale != d.mon.scale);
         if views_changed || resized {
-            self.arrange(false);
             self.tray.close();
             self.widgets.close();
             self.close_popups();
@@ -292,6 +288,10 @@ impl App {
                 // Previews are built from the old settings. The menu stays: its quick toggles
                 // (menu.rs `Cmd::Set`) are what changed them, and it already shows the new state.
                 self.preview.hide();
+                // The bar goes to another edge: what's open by it would stay where it was.
+                if self.settings.position != s.position {
+                    self.close_popups();
+                }
                 if self.settings.monitors != s.monitors {
                     self.display_changed();
                 }
@@ -335,9 +335,6 @@ impl App {
                     d.set_tiles(&self.apps);
                 }
                 self.sync_widgets();
-                if self.arranging {
-                    self.arrange(true); // widgets may have come or gone: their ids again
-                }
                 // The quick editor changed it: its panel follows the card (moved, wider, back on).
                 if let Some((id, dock)) = self.quick.clone() {
                     self.pin(&id, &dock);
@@ -447,7 +444,6 @@ impl App {
                 }
                 match picked {
                     Some((menu::Cmd::Classic, dock)) => self.open_start(&dock),
-                    Some((menu::Cmd::Arrange, _)) => self.arrange(!self.arranging),
                     Some((menu::Cmd::Quick(id), dock)) => self.quick_edit(id, dock),
                     Some((cmd, dock)) => {
                         let awake = matches!(cmd, menu::Cmd::Switch(menu::Switch::Awake, _));
@@ -663,8 +659,8 @@ impl App {
                             _ => {}
                         }
                     }
-                    // Arranging the bar: done, or a drop to save (the docks lay it out from `Event::Settings`).
-                    Some(Action::Arrange(dock::Arranged::Done)) => self.arrange(false),
+                    // A piece of the bar dragged: a drop to save (the docks lay it out from `Event::Settings`).
+                    Some(Action::Arrange(dock::Arranged::Start)) => self.drag_started(),
                     Some(Action::Arrange(dock::Arranged::Save(c))) => crate::bar::arrange::save(&c),
                     None => {}
                 }
@@ -712,52 +708,31 @@ impl App {
         Some(self.widgets.pin(slot, a))
     }
 
-    /// Start (again: the widgets changed) or end arranging the bar, on every dock. Meanwhile
-    /// nothing pops up: popovers, panels and previews close.
-    fn arrange(&mut self, on: bool) {
-        if !on && !self.arranging {
-            return;
-        }
-        if on && !self.arranging {
-            self.close_popups();
-            self.widgets.close();
-            self.tray.close();
-            self.tray.out_hover(None);
-        }
-        self.arranging = on;
-        crate::bar::arrange::set_active(on);
-        let es = crate::lang::is_es(&self.settings.lang);
-        let ids: Vec<String> = (0..self.widgets.layout().len()).map(|i| self.widgets.id(i).unwrap_or_default().to_string()).collect();
+    /// A piece of the bar is being dragged: nothing else stays up meanwhile.
+    fn drag_started(&mut self) {
+        self.close_popups();
         for d in &mut self.docks {
-            if on {
-                self.widgets.input(d.hwnd(), None, None, WIn::Leave);
-                self.tray.input(d, dock::TrayIn { what: TrayWhat::Out, x: 0.0, screen: Default::default() });
-            }
-            d.set_arranging(on.then(|| ids.clone()), es);
+            self.widgets.input(d.hwnd(), None, None, WIn::Leave);
+            self.tray.input(d, dock::TrayIn { what: TrayWhat::Out, x: 0.0, screen: Default::default() });
         }
+        self.widgets.close();
+        self.tray.close();
+        self.tray.out_hover(None);
     }
 
-    /// Arranging: Esc or a press outside lumbak ends it, Ctrl held previews (bar/arrange.rs' hooks
-    /// flag them).
+    /// Esc leaves a piece of the bar being dragged where it was (bar/arrange.rs' hook flags it).
     fn arrange_poll(&mut self) {
-        if !self.arranging {
-            return;
-        }
-        let ctrl = crate::bar::arrange::ctrl();
-        for d in &mut self.docks {
-            d.arrange_ctrl(ctrl);
-        }
-        crate::bar::arrange::set_keys(!self.menu.is_open()); // with a menu up, Esc is the menu's
-        let outside = crate::bar::arrange::take_click().is_some_and(|h| !self.docks.iter().any(|d| d.hwnd() == h) && !self.menu.owns(h));
-        if crate::bar::arrange::take_escape() || outside {
-            self.arrange(false);
+        let on = self.docks.iter().any(|d| d.arranging());
+        crate::bar::arrange::set_active(on);
+        if on && crate::bar::arrange::take_escape() {
+            self.docks.iter_mut().for_each(|d| d.arr_cancel());
         }
     }
 
     /// A panel opened by a click is up: Esc, or a press on anything but it and the bar (whose own
     /// presses close it, `on_msg`), closes it (bar/arrange.rs' hooks flag them).
     fn panel_poll(&mut self) {
-        if self.arranging || !self.widgets.held() {
+        if !self.widgets.held() {
             return;
         }
         let outside = crate::bar::arrange::take_click().is_some_and(|h| !self.docks.iter().any(|d| d.hwnd() == h) && !self.widgets.owns(h));
@@ -782,8 +757,10 @@ impl App {
 
     /// A widget's width (or the widget list) changed: every dock lays its cards out again.
     fn sync_widgets(&mut self) {
+        let left = self.widgets.take_left();
         if let Some(l) = self.widgets.take_layout() {
             for d in &mut self.docks {
+                d.leave(&left);
                 d.set_widgets(l);
             }
         }
@@ -1141,7 +1118,7 @@ pub fn run(mut app: App) {
             app.preview.space();
             app.widgets.space();
         }
-        app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
+        app.arrange_poll(); // Esc under a drag of the bar's pieces
         app.panel_poll(); // Esc / a press outside while a clicked panel is up
         if app.apps.take_icons() {
             app.refresh_tiles(); // icons the worker finished

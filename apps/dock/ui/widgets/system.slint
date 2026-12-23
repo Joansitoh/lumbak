@@ -1,14 +1,14 @@
 // The system widget. Rust (widgets/system.rs) computes every
 // position, text and spark path once per sample; this only draws. Colour codes: 0 accent, 1 amber,
 // 2 red, 3 green, 4 none, >= 8 a custom colour (8 + rgb / 2).
-//   card: n[1] item count, n[2] ring px, n[3] font px, n[4] 1 = no sample yet, n[7] bars bar w,
+//   card: n[1] item count, n[2] ring px, n[3] font px, n[4] 1 = no sample yet, n[5] 1 = one line (labels beside), n[7] bars bar w,
 //         n[8] graph spark h, n[9] graph caption px;
 //         item i at n[10 + 9i] = [value 0-100, colour, x, w, a, b, format, top, block h],
 //         s[4i] = [label ("" = none), value text, spark line, spark fill]
-//           format: 0 rings, 1 bars, 2 text, 3 graph, 4 per-processor columns; top: y inside the
+//           format: 0 rings, 1 bars, 2 text, 3 graph, 4 per processor; top: y inside the
 //           block, block h: height of the block it sits in (the item column or the item itself),
 //           centred in the bar
-//           a/b: rings inner font px / -; bars label w / value col w; text label w / -;
+//           a/b: rings inner font px / one line: the value's w beside it, s[4i + 2] (0: it's inside); bars label w / value col w; text label w / -;
 //           graph spark w / y of the newest point (< 0: none); columns: their w / -
 //           (columns: s = [label, -, values path, columns path], ring px tall)
 //   pop:  n[0] tile style (0 bar, 1 graph, 2 numbers), n[1] cols, n[2] tile w, n[3] tile h, n[4] tile count,
@@ -145,6 +145,17 @@ component SparkW inherits Rectangle {
     }
 }
 
+// A label under what it names, or beside it on one line.
+component Named inherits Text {
+    in property <bool> line;
+    in property <length> fs;
+    font-size: line ? fs : fs * 0.75;
+    letter-spacing: line ? 0px : fs * 0.75 * 0.04;
+    opacity: 0.6;
+    horizontal-alignment: line ? left : center;
+    vertical-alignment: line ? center : top;
+}
+
 export component SystemView inherits Rectangle {
     in property <WData> d;
     in property <color> fg;
@@ -154,6 +165,7 @@ export component SystemView inherits Rectangle {
     in property <bool> hot;
     in property <bool> button; // hoverStyle button: Windows 7 button-style hover; draw it if it fits your card
     property <length> fs: d.n[3] * 1px;
+    property <bool> line: d.n[5] > 0.5;
     opacity: d.n[4] > 0.5 ? 0.5 : 1;
     animate opacity { duration: 300ms; }
     for i in d.n[1]: Rectangle {
@@ -167,7 +179,7 @@ export component SystemView inherits Rectangle {
         // Rings: the ring over its label, centred in the cell.
         if fmt == 0: Rectangle {
             RingW {
-                x: x0 + (iw - self.width) / 2;
+                x: x0 + (line ? 0px : (iw - self.width) / 2);
                 y: y0;
                 size: d.n[2] * 1px;
                 stroke: Math.max(2.5px, d.n[2] * 1px * 0.1);
@@ -175,8 +187,8 @@ export component SystemView inherits Rectangle {
                 tint: c;
                 track: fg.with-alpha(0.22);
             }
-            Text {
-                x: x0 + (iw - d.n[2] * 1px) / 2;
+            if d.n[o + 4] > 0: Text {
+                x: x0 + (line ? 0px : (iw - d.n[2] * 1px) / 2);
                 y: y0;
                 width: d.n[2] * 1px;
                 height: d.n[2] * 1px;
@@ -187,16 +199,26 @@ export component SystemView inherits Rectangle {
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
-            Text {
-                x: x0;
-                y: y0 + d.n[2] * 1px + 1px;
-                width: iw;
+            Named {
+                x: x0 + (line ? d.n[2] * 1px + 5px : 0px);
+                y: line ? y0 : y0 + d.n[2] * 1px + 1px;
+                width: line ? self.preferred-width : iw;
+                height: line ? d.n[2] * 1px : self.preferred-height;
                 text: d.s[4 * i];
-                font-size: fs * 0.75;
-                letter-spacing: fs * 0.75 * 0.04;
+                line: root.line;
+                fs: root.fs;
                 color: fg;
-                opacity: 0.6;
-                horizontal-alignment: center;
+            }
+            if d.n[o + 5] > 0: Text {
+                x: x0 + iw - self.width;
+                y: y0;
+                width: d.n[o + 5] * 1px;
+                height: d.n[2] * 1px;
+                text: d.s[4 * i + 2];
+                font-size: fs;
+                color: fg;
+                horizontal-alignment: right;
+                vertical-alignment: center;
             }
         }
         // Bars: label, meter, value, up to three rows per column.
@@ -257,11 +279,11 @@ export component SystemView inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        // Per processor: a column each (the paths are in px of their box), the label under them.
+        // Per processor: a small ring, bar, dot or column each (the paths are in px of their box), the label under them.
         if fmt == 4: Rectangle {
             property <length> cw: d.n[o + 4] * 1px;
             Rectangle {
-                x: x0 + (iw - cw) / 2;
+                x: x0 + (line ? 0px : (iw - cw) / 2);
                 y: y0;
                 width: cw;
                 height: d.n[2] * 1px;
@@ -282,16 +304,15 @@ export component SystemView inherits Rectangle {
                     fill: c;
                 }
             }
-            Text {
-                x: x0;
-                y: y0 + d.n[2] * 1px + 1px;
-                width: iw;
+            Named {
+                x: x0 + (line ? cw + 5px : 0px);
+                y: line ? y0 : y0 + d.n[2] * 1px + 1px;
+                width: line ? self.preferred-width : iw;
+                height: line ? d.n[2] * 1px : self.preferred-height;
                 text: d.s[4 * i];
-                font-size: fs * 0.75;
-                letter-spacing: fs * 0.75 * 0.04;
+                line: root.line;
+                fs: root.fs;
                 color: fg;
-                opacity: 0.6;
-                horizontal-alignment: center;
             }
         }
         // Graph: caption (label left, value right) over the sparkline.
@@ -299,7 +320,7 @@ export component SystemView inherits Rectangle {
             property <length> cf: d.n[9] * 1px;
             Text {
                 x: x0;
-                y: y0;
+                y: line ? (root.height - self.height) / 2 : y0;
                 height: cf * 1.15;
                 text: d.s[4 * i];
                 font-size: cf;
@@ -308,8 +329,8 @@ export component SystemView inherits Rectangle {
                 vertical-alignment: center;
             }
             Text {
-                x: x0 + iw - self.preferred-width;
-                y: y0;
+                x: x0 + iw - self.preferred-width - (line ? d.n[o + 4] * 1px + 5px : 0px);
+                y: line ? (root.height - self.height) / 2 : y0;
                 height: cf * 1.15;
                 text: d.s[4 * i + 1];
                 font-size: cf;
@@ -317,8 +338,8 @@ export component SystemView inherits Rectangle {
                 vertical-alignment: center;
             }
             SparkW {
-                x: x0;
-                y: y0 + cf * 1.15 + 1px;
+                x: x0 + (line ? iw - self.width : 0px);
+                y: line ? (root.height - self.height) / 2 : y0 + cf * 1.15 + 1px;
                 width: d.n[o + 4] * 1px;
                 height: d.n[8] * 1px;
                 line: d.s[4 * i + 2];
@@ -471,6 +492,7 @@ export component SystemPop inherits Rectangle {
         y: grid-h + (count > 0 ? 8px : 0px) + j * 16px;
         height: 13px;
         Text {
+            x: 0;
             width: root.width - up.preferred-width - 10px;
             text: d.s[2 + 6 * count + 2 * j];
             font-size: 10.5px;

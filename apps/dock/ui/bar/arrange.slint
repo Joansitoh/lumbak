@@ -1,11 +1,8 @@
-// Arranging the bar (apps/dock/src/bar/dock/arrange.rs). A bubble has one grip at its left.
-// Hovering a member highlights just that widget. The dragged item keeps its place dimmed and
+// A piece of the bar being dragged (apps/dock/src/bar/dock/arrange.rs). It keeps its place dimmed and
 // follows the pointer as a ghost (the main bar's with its app icons); a widget headed elsewhere
-// lights the card / part of the bar it would join, and a line shows where it would land. Off the
-// bar, Done (an accent pill) ends it and Preview beside it, held (or Ctrl), hides all of this: the
-// bar as it will be. Down a vertical bar (`vert`) every piece is given in the bar's axes (x along it,
-// y across it, like dock.slint's) and turned here; the grips lie across it and the pills, in window
-// px, stand upright beside it.
+// lights the card / part of the bar it would join, and a line shows where it would land. Down a
+// vertical bar (`vert`) every piece is given in the bar's axes (x along it, y across it, like
+// dock.slint's) and turned here.
 import { WData } from "../widgets/card.slint";
 import { WidgetView } from "../widgets/mod.slint";
 import { Tile } from "../apps/apps.slint";
@@ -14,17 +11,13 @@ import { Tile } from "../apps/apps.slint";
 export struct AItem {
     x: length,
     w: length,
-    // 0 bubble, 1 inline widget, 2 hidden or alone, 3 member of a floating group.
-    kind: int,
-    in-ghost: bool,
-    // 0 at rest, 1 under the pointer, 2 being dragged (where it is, or where it will land).
-    look: int,
+    held: bool, // the one being dragged (where it is, or where it will land)
+    in-ghost: bool, // a widget of the card being dragged
 }
 
 export struct ArrState {
     on: bool,
     anim: bool, // Windows' animation effects: off, nothing fades or slides in
-    peek: bool, // previewing (Preview or Ctrl held): only the pills, Preview pressed
     held: int, // the dragged widget's slot (its view dims in dock.slint), -1 none
     ghost-on: bool,
     ghost-x: length,
@@ -40,35 +33,7 @@ export struct ArrState {
     target-on: bool,
     target-x: length,
     target-w: length,
-    done-x: length,
-    done-y: length, // both pills'
-    done-w: length,
-    done-hot: bool,
-    done-pressed: bool,
-    done-label: string,
-    done-fg: color, // readable on the accent
-    prev-x: length,
-    prev-y: length, // Done's own y off a horizontal bar; under Done beside a vertical one
-    prev-w: length,
-    prev-hot: bool,
-    prev-label: string,
-    surface: color, // solid, matching the glass: Preview's fill, the veil over a dragged bubble's place
-}
-
-// Six dots, 2 columns × 3 rows (3 × 2 `turned`, across a vertical bar).
-component Grip inherits Rectangle {
-    in property <color> tint;
-    in property <bool> turned;
-    width: turned ? 10px : 6px;
-    height: turned ? 6px : 10px;
-    for i in 6: Rectangle {
-        x: turned ? floor(i / 2) * 4px : mod(i, 2) * 4px;
-        y: turned ? mod(i, 2) * 4px : floor(i / 2) * 4px;
-        width: 2px;
-        height: 2px;
-        border-radius: 1px;
-        background: root.tint;
-    }
+    surface: color, // solid, matching the glass: the veil over a dragged bubble's place
 }
 
 export component ArrangeLayer inherits Rectangle {
@@ -89,242 +54,127 @@ export component ArrangeLayer inherits Rectangle {
     in property <color> accent;
     in property <color> tint;
     in property <bool> button;
-    property <duration> fade: st.anim ? 160ms : 0ms;
     property <duration> quick: st.anim ? 90ms : 0ms;
-    // The grips slide in this far from the bar's outer edge.
-    property <length> rise: st.on ? 0px : (top ? -3px : 3px);
-    animate rise {
-        duration: fade;
-        easing: ease-out;
-    }
     property <length> corner: min(radius, bar-h / 2);
-    // Both pills' box, in window px.
-    property <length> tb-x: min(st.done-x, st.prev-x);
-    property <length> tb-y: min(st.done-y, st.prev-y);
     opacity: st.on ? 1 : 0;
-    animate opacity {
-        duration: fade;
-        easing: ease-out;
-    }
+    animate opacity { duration: quick; }
     visible: self.opacity > 0;
 
-    // Everything but the pills: gone while previewing.
+    // A dragged bubble's place, veiled (what it holds follows the pointer in the ghost).
+    for b in bubbles: Rectangle {
+        x: root.vert ? bar-y : b.x;
+        y: root.vert ? b.x : bar-y;
+        width: root.vert ? bar-h : b.w;
+        height: root.vert ? b.w : bar-h;
+        visible: b.held;
+        border-radius: corner;
+        border-width: 1.5px;
+        border-color: accent;
+        background: st.surface.with-alpha(0.72);
+    }
+    // A dragged widget's.
+    for w in widgets: Rectangle {
+        property <length> ax: w.x;
+        animate ax {
+            duration: st.ghost-on && st.anim && !root.snap-widgets ? 220ms : 0ms;
+            easing: ease-out;
+        }
+        x: root.vert ? bar-y + 4px : ax;
+        y: root.vert ? ax : bar-y + 4px;
+        width: root.vert ? bar-h - 8px : w.w;
+        height: root.vert ? w.w : bar-h - 8px;
+        visible: w.held;
+        border-radius: min(8px, root.corner);
+        border-width: 1px;
+        border-color: accent;
+        background: accent.with-alpha(0.16);
+    }
+    // The card / part of the bar a widget would join.
     Rectangle {
-        width: root.width;
-        height: root.height;
-        opacity: st.peek ? 0 : 1;
+        x: root.vert ? bar-y : st.target-x;
+        y: root.vert ? st.target-x : bar-y;
+        width: root.vert ? bar-h : st.target-w;
+        height: root.vert ? st.target-w : bar-h;
+        border-radius: corner;
+        border-width: 2px;
+        border-color: accent;
+        background: accent.with-alpha(0.18);
+        opacity: st.target-on ? 1 : 0;
         animate opacity { duration: root.quick; }
         visible: self.opacity > 0;
-
-        // Bubbles: an outline over the glass, the grip in the left padding. Dragged, its place is
-        // veiled (what it holds follows the pointer in the ghost), like a dragged widget's.
-        for b in bubbles: Rectangle {
-            x: root.vert ? bar-y : b.x;
-            y: root.vert ? b.x : bar-y;
-            width: root.vert ? bar-h : b.w;
-            height: root.vert ? b.w : bar-h;
-            border-radius: corner;
-            border-width: b.look == 2 ? 1.5px : 1px;
-            border-color: b.look == 0 ? transparent : accent;
-            background: b.look == 2 ? st.surface.with-alpha(0.72) : b.look == 1 ? accent.with-alpha(0.1) : transparent;
-            animate background, border-color { duration: root.quick; }
-            Grip {
-                turned: root.vert;
-                x: root.vert ? (parent.width - self.width) / 2 + root.rise : 4px;
-                y: root.vert ? 4px : (parent.height - self.height) / 2 + root.rise;
-                tint: b.look == 0 ? fg.with-alpha(0.72) : accent;
-            }
-        }
-        // The entire widget is draggable. Only the active one gets an outline.
-        for w in widgets: Rectangle {
-            property <length> ax: w.x;
-            animate ax {
-                duration: st.ghost-on && st.anim && !root.snap-widgets ? 220ms : 0ms;
-                easing: ease-out;
-            }
-            x: root.vert ? bar-y + 4px : ax;
-            y: root.vert ? ax : bar-y + 4px;
-            width: root.vert ? bar-h - 8px : w.w;
-            height: root.vert ? w.w : bar-h - 8px;
-            visible: (w.kind == 1 || w.kind == 3) && w.w > 0;
-            border-radius: min(8px, root.corner);
-            border-width: 1px;
-            border-color: w.look == 0 ? transparent : accent;
-            background: accent.with-alpha(w.look == 2 ? 0.16 : w.look == 1 ? 0.09 : 0);
-            animate background, border-color { duration: root.quick; }
-            if w.kind == 1: Grip {
-                turned: root.vert;
-                x: root.vert ? (parent.width - self.width) / 2 + root.rise : 4px;
-                y: root.vert ? 4px : (parent.height - self.height) / 2 + root.rise;
-                tint: w.look == 2 ? accent : fg.with-alpha(w.look == 1 ? 0.95 : 0.6);
-            }
-        }
-        // The card / part of the bar a widget would join.
-        Rectangle {
-            x: root.vert ? bar-y : st.target-x;
-            y: root.vert ? st.target-x : bar-y;
-            width: root.vert ? bar-h : st.target-w;
-            height: root.vert ? st.target-w : bar-h;
-            border-radius: corner;
-            border-width: 2px;
-            border-color: accent;
-            background: accent.with-alpha(0.18);
-            opacity: st.target-on ? 1 : 0;
-            animate opacity { duration: root.quick; }
-            visible: self.opacity > 0;
-        }
-        // Where it would land.
-        if st.caret-on: Rectangle {
-            x: root.vert ? bar-y + 5px : st.caret-x - 1.5px;
-            y: root.vert ? st.caret-x - 1.5px : bar-y + 5px;
-            width: root.vert ? bar-h - 10px : 3px;
-            height: root.vert ? 3px : bar-h - 10px;
-            border-radius: 1.5px;
-            background: accent;
-        }
-        // What's being dragged, lifted off the bar.
-        if st.ghost-on: Rectangle {
-            property <length> lift: root.top ? 4px : -4px;
-            x: root.vert ? bar-y + lift : st.ghost-x;
-            y: root.vert ? st.ghost-x : bar-y + lift;
-            width: root.vert ? bar-h : st.ghost-w;
-            height: root.vert ? st.ghost-w : bar-h;
-            border-radius: st.ghost-kind == 0 ? corner : 10px;
-            background: tint.with-alpha(0.9);
-            border-width: 1.5px;
-            border-color: accent;
-            drop-shadow-blur: 14px;
-            drop-shadow-offset-x: root.vert ? (root.top ? 2px : -2px) : 0px;
-            drop-shadow-offset-y: root.vert ? 2px : (root.top ? 2px : 4px);
-            drop-shadow-color: #00000066;
-            if st.ghost-main: Rectangle {
-                width: parent.width;
-                height: parent.height;
-                border-radius: parent.border-radius;
-                clip: true;
-                for t in root.tiles: Image {
-                    // A styled icon draws bigger, its effects around the tile (apps.slint `room`).
-                    property <length> out: t.room > 1 ? (t.img.width * 1phx - t.size) / 2 : 0px;
-                    x: (root.vert ? (root.top ? root.vpad : parent.width - root.vpad - t.size) : t.x - st.ghost-ox) - self.out;
-                    y: (root.vert ? t.x - st.ghost-ox : (root.top ? root.vpad : parent.height - root.vpad - t.size)) - self.out;
-                    width: t.size + 2 * self.out;
-                    height: self.width;
-                    source: t.img;
-                }
-            }
-            // Down a vertical bar a widget is a column of cells (dock.slint's `cw`), centred across it.
-            if st.ghost-slot >= 0: WidgetView {
-                property <length> cw: root.wdata[st.ghost-slot].kind == "stack" ? root.bar-h - 8px : root.wdata[st.ghost-slot].w;
-                x: root.vert ? (root.bar-h - cw) / 2 : st.ghost-cx;
-                y: root.vert ? st.ghost-cx : 0px;
-                width: root.vert ? cw : st.ghost-cw;
-                height: root.vert ? st.ghost-cw : parent.height;
-                d: root.wdata[st.ghost-slot];
-                fg: root.fg;
-                accent: root.accent;
-                icon: root.wicon;
-                top: root.top;
-                hot: false;
-                button: root.button;
-            }
-            if st.ghost-kind == 0 && !st.ghost-main && st.ghost-slot < 0: Rectangle {
-                clip: true;
-                for member[i] in root.widgets: Rectangle {
-                    if member.in-ghost: WidgetView {
-                        property <length> cw: root.wdata[i].kind == "stack" ? root.bar-h - 8px : root.wdata[i].w;
-                        x: root.vert ? (root.bar-h - cw) / 2 : member.x - st.ghost-ox + 4px; // dock.rs WPAD
-                        y: root.vert ? member.x - st.ghost-ox + 4px : 0px;
-                        width: root.vert ? cw : max(0px, member.w - 8px);
-                        height: root.vert ? max(0px, member.w - 8px) : root.bar-h;
-                        d: root.wdata[i];
-                        fg: root.fg;
-                        accent: root.accent;
-                        icon: root.wicon;
-                        top: root.top;
-                        hot: false;
-                        button: root.button;
-                    }
-                }
-            }
-            Grip {
-                turned: root.vert;
-                x: root.vert ? (parent.width - self.width) / 2 : 4px;
-                y: root.vert ? 4px : (parent.height - self.height) / 2;
-                tint: root.accent;
-            }
-        }
     }
-    // A single surface keeps the controls readable against the desktop.
-    Rectangle {
-        x: root.tb-x - 4px + (root.vert ? root.rise : 0px);
-        y: root.tb-y - 4px + (root.vert ? 0px : root.rise);
-        width: max(st.done-x + st.done-w, st.prev-x + st.prev-w) - root.tb-x + 8px;
-        height: max(st.done-y, st.prev-y) + 28px - root.tb-y + 8px;
-        border-radius: 12px;
-        background: st.surface;
-        border-width: 1px;
-        border-color: fg.with-alpha(0.18);
-        drop-shadow-blur: 8px;
+    // Where it would land.
+    if st.caret-on: Rectangle {
+        x: root.vert ? bar-y + 5px : st.caret-x - 1.5px;
+        y: root.vert ? st.caret-x - 1.5px : bar-y + 5px;
+        width: root.vert ? bar-h - 10px : 3px;
+        height: root.vert ? 3px : bar-h - 10px;
+        border-radius: 1.5px;
+        background: accent;
+    }
+    // What's being dragged, lifted off the bar.
+    if st.ghost-on: Rectangle {
+        property <length> lift: root.top ? 4px : -4px;
+        x: root.vert ? bar-y + lift : st.ghost-x;
+        y: root.vert ? st.ghost-x : bar-y + lift;
+        width: root.vert ? bar-h : st.ghost-w;
+        height: root.vert ? st.ghost-w : bar-h;
+        border-radius: st.ghost-kind == 0 ? corner : 10px;
+        background: tint.with-alpha(0.9);
+        border-width: 1.5px;
+        border-color: accent;
+        drop-shadow-blur: 14px;
         drop-shadow-offset-x: root.vert ? (root.top ? 2px : -2px) : 0px;
-        drop-shadow-offset-y: root.vert ? 2px : (root.top ? 2px : -2px);
-        drop-shadow-color: #00000045;
-    }
-    // Done.
-    Rectangle {
-        x: st.done-x + (root.vert ? root.rise : 0px);
-        y: st.done-y + (root.vert ? 0px : root.rise);
-        width: st.done-w;
-        height: 28px;
-        border-radius: 8px;
-        background: st.done-pressed ? accent.darker(0.12) : st.done-hot ? accent.brighter(0.08) : accent;
-        animate background { duration: root.quick; }
-        Path {
-            x: 12px; y: 6px; width: 16px; height: 16px;
-            viewbox-width: 16; viewbox-height: 16;
-            commands: "M2 8l4 4 8-8";
-            stroke: st.done-fg;
-            stroke-width: 1.8px;
-            stroke-line-cap: round;
-            stroke-line-join: round;
-        }
-        Text {
-            x: 20px;
-            width: parent.width - 20px;
+        drop-shadow-offset-y: root.vert ? 2px : (root.top ? 2px : 4px);
+        drop-shadow-color: #00000066;
+        if st.ghost-main: Rectangle {
+            width: parent.width;
             height: parent.height;
-            text: st.done-label;
-            color: st.done-fg;
-            font-size: 13px;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+            border-radius: parent.border-radius;
+            clip: true;
+            for t in root.tiles: Image {
+                // A styled icon draws bigger, its effects around the tile (apps.slint `room`).
+                property <length> out: t.room > 1 ? (t.img.width * 1phx - t.size) / 2 : 0px;
+                x: (root.vert ? (root.top ? root.vpad : parent.width - root.vpad - t.size) : t.x - st.ghost-ox) - self.out;
+                y: (root.vert ? t.x - st.ghost-ox : (root.top ? root.vpad : parent.height - root.vpad - t.size)) - self.out;
+                width: t.size + 2 * self.out;
+                height: self.width;
+                source: t.img;
+            }
         }
-    }
-    // Preview: its quieter sibling, pressed while held.
-    Rectangle {
-        x: st.prev-x + (root.vert ? root.rise : 0px);
-        y: st.prev-y + (root.vert ? 0px : root.rise);
-        width: st.prev-w;
-        height: 28px;
-        border-radius: 8px;
-        background: fg.with-alpha(st.peek ? 0.18 : st.prev-hot ? 0.10 : 0);
-        animate background { duration: root.quick; }
-        Path {
-            x: 12px; y: 6px; width: 16px; height: 16px;
-            viewbox-width: 16; viewbox-height: 16;
-            commands: "M1 8Q8 -2 15 8Q8 18 1 8Z M6 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
-            stroke: root.fg;
-            stroke-width: 1.4px;
+        // Down a vertical bar a widget is a column of cells (dock.slint's `cw`), centred across it.
+        if st.ghost-slot >= 0: WidgetView {
+            property <length> cw: root.wdata[st.ghost-slot].kind == "stack" ? root.bar-h - 8px : root.wdata[st.ghost-slot].w;
+            x: root.vert ? (root.bar-h - cw) / 2 : st.ghost-cx;
+            y: root.vert ? st.ghost-cx : 0px;
+            width: root.vert ? cw : st.ghost-cw;
+            height: root.vert ? st.ghost-cw : parent.height;
+            d: root.wdata[st.ghost-slot];
+            fg: root.fg;
+            accent: root.accent;
+            icon: root.wicon;
+            top: root.top;
+            hot: false;
+            button: root.button;
         }
-        Text {
-            x: 20px;
-            width: parent.width - 20px;
-            height: parent.height;
-            text: st.prev-label;
-            color: root.fg;
-            font-size: 13px;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        if st.ghost-kind == 0 && !st.ghost-main && st.ghost-slot < 0: Rectangle {
+            clip: true;
+            for member[i] in root.widgets: Rectangle {
+                if member.in-ghost: WidgetView {
+                    property <length> cw: root.wdata[i].kind == "stack" ? root.bar-h - 8px : root.wdata[i].w;
+                    x: root.vert ? (root.bar-h - cw) / 2 : member.x - st.ghost-ox + 4px; // dock.rs WPAD
+                    y: root.vert ? member.x - st.ghost-ox + 4px : 0px;
+                    width: root.vert ? cw : max(0px, member.w - 8px);
+                    height: root.vert ? max(0px, member.w - 8px) : root.bar-h;
+                    d: root.wdata[i];
+                    fg: root.fg;
+                    accent: root.accent;
+                    icon: root.wicon;
+                    top: root.top;
+                    hot: false;
+                    button: root.button;
+                }
+            }
         }
     }
 }

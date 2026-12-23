@@ -121,9 +121,13 @@ impl Dock {
         if self.tray_w > 0.0 && x >= tx && x < tx + self.tray_w {
             return None;
         }
+        // Over a bubble grown into a narrower panel, the ones that closed in on it go first.
+        let of = |i: usize| bubble_of(&self.wl, self.cards.iter().map(String::as_str), &self.rest, i);
+        let gone: Vec<_> = self.grown.iter().filter_map(|g| of(g.0)).collect();
+        let other = self.placed.iter().enumerate().any(|(j, p)| !gone.contains(&j) && x >= p.x && x < p.x + p.w);
         (0..self.wbox.len()).find(|&i| {
             let (bx, bw) = self.wx(i);
-            bw > 0.0 && x >= bx && x < bx + bw
+            bw > 0.0 && x >= bx && x < bx + bw && !(other && of(i).is_some_and(|b| gone.contains(&b)))
         })
     }
 
@@ -144,7 +148,7 @@ impl Dock {
     }
 
     /// The app tile (Start is not one) under window px (x, y), for the wheel (app.rs): not on the
-    /// tray row or a widget card, nor while the bar is being arranged.
+    /// tray row or a widget card, nor under a drag of the bar's pieces.
     pub fn app_at(&self, x: i32, y: i32) -> Option<usize> {
         let k = self.mon.scale;
         let (x, y) = if self.vert { (y as f32 / k, x as f32 / k) } else { (x as f32 / k, y as f32 / k) };
@@ -156,7 +160,7 @@ impl Dock {
 
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
     pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
-        // Arranging the bar: the pointer only arranges (arrange.rs).
+        // A piece of the bar is being dragged (arrange.rs).
         if self.arr.is_some() {
             return self.arrange_msg(m);
         }
@@ -167,11 +171,14 @@ impl Dock {
         match m {
             // Without the magnifier only the bar is the dock (dock.slint's hit area): the name
             // label drawn above it takes the pointer, but as if it weren't there.
-            Msg::Move(x, y) if self.off_bar(at(x, y).x, at(x, y).y) => return self.on_msg(Msg::Leave),
+            Msg::Move(x, y) if self.grab.is_none() && self.off_bar(at(x, y).x, at(x, y).y) => return self.on_msg(Msg::Leave),
             Msg::Down(_, x, y) if self.off_bar(at(x, y).x, at(x, y).y) => {}
             Msg::Move(x, y) => {
                 self.layer.forward(m, k);
                 let (px, py) = (at(x, y).x, at(x, y).y);
+                if self.grab.is_some() {
+                    return self.arr_start(px, py); // pressed, not yet a drag: what's lit stays
+                }
                 if self.pointer.is_none() {
                     self.layer.raise(); // the label above the bar must not end up under a window
                 }
@@ -258,6 +265,9 @@ impl Dock {
                     return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
                 }
                 let (lx, ly) = (at(x, y).x, at(x, y).y);
+                if b == Button::Left {
+                    self.arr_press(lx, ly);
+                }
                 if let Some(w) = self.widget_at(lx, ly) {
                     return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Down(b, x, y)));
                 }
@@ -268,6 +278,7 @@ impl Dock {
                 }
             }
             Msg::Up(b, x, y) => {
+                self.grab = None;
                 self.layer.forward(m, k);
                 if b == Button::Left && self.ts.drag.is_none() && self.on_sd(at(x, y).x) {
                     self.ts.release(None);

@@ -33,7 +33,7 @@ export struct SystemData {
     show: [KitOrderRow],
     format: int,
     labels: bool,
-    // Several metrics are bars or text: whether they stack shows.
+    // Several metrics are bars or text, or there are labels: whether they stack shows.
     stacks: bool,
     layout: int,
     spacing: int,
@@ -266,7 +266,7 @@ export component SystemWidget inherits VerticalLayout {
         if root.d.stacks: KitRow {
             icon: KitGlyph.layout;
             label: Kit.t("Layout", "Disposición");
-            hint: Kit.t("How bars and texts are arranged", "Cómo se colocan las barras y los textos");
+            hint: Kit.t("On one line, each name goes beside its ring or graph", "En una línea, cada nombre va al lado de su anillo o su gráfica");
             KitSegmented {
                 options: [Kit.t("Stacked", "Apilada"), Kit.t("One line", "Una línea")];
                 current: root.d.layout;
@@ -304,14 +304,14 @@ export component SystemWidget inherits VerticalLayout {
         }
     }
 
-    // "cores" always draws its columns: it has no format to pick (Rust leaves it out).
     KitGroup {
         title: Kit.t("Format per metric", "Formato por métrica");
         for s in root.d.styles: KitRow {
             icon: KitGlyph.of(s.key);
             label: s.label;
+            hint: s.key == "cores" ? Kit.t("Text and History show the busiest one", "Texto e Historial muestran el más ocupado") : "";
             KitSelect {
-                options: [Kit.t("Same as above", "Igual que arriba"), Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial")];
+                options: s.key == "cores" ? [Kit.t("Same as above", "Igual que arriba"), Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial"), Kit.t("Columns", "Columnas"), Kit.t("Dots", "Puntos")] : [Kit.t("Same as above", "Igual que arriba"), Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial")];
                 current: s.style;
                 picked(i) => {
                     Quick.act("style", i, 0, s.key);

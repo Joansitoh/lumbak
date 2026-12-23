@@ -2,7 +2,7 @@
 //! DockPreview mirrors), the appbar strip it reserves, the pointer and the magnifier animation.
 //! It only reports what the user did ([`Action`]); app.rs decides what that means.
 mod input; // on_msg and the hit tests
-mod arrange; // arranging the bar on the bar: grips, drags, drops
+mod arrange; // moving the bar's pieces on the bar: drags, drops
 pub use arrange::Arranged;
 
 pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
@@ -13,7 +13,7 @@ use crate::bar::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
-use crate::ui::{Bubble, Cap, DockUi, Tile, WPos};
+use crate::ui::{Bubble, Cap, DockUi, Leaving, Tile, WData, WPos};
 use crate::widgets::{Anchor, WIn, WLay, grow::Origin};
 use lumbak_core::presets;
 use lumbak_core::settings::{Glass, Place, Position, Settings};
@@ -38,7 +38,7 @@ const GAP: f32 = 4.0;
 /// How far the icons stand inside the bar, top and bottom: 7 px around Windows 7's buttons'
 /// icons (a clear margin inside the button: its icons had transparent padding), 8 for Windows 10's
 /// (24 px icons in its 40 px bar), 4 for Windows 8.1's (32 px icons in its 40 px bar), lumbak's 12.
-/// The bar is the icon plus twice this, unless `barSize` makes it thicker ([`thickness`]).
+/// The bar is the icon plus twice this, unless `barSize` says otherwise ([`thickness`]).
 pub fn vpad(s: &Settings) -> f32 {
     match s.indicator.as_str() {
         "button" => 7.0,
@@ -54,10 +54,11 @@ pub fn icon_thickness(s: &Settings) -> f32 {
     s.icon_size + 2.0 * vpad(s)
 }
 
-/// The bar's thickness across it (a vertical bar's width): `barSize`, if more than its icons need
-/// (they stay their size, centred across it, like a widened Windows 10 taskbar's).
+/// The bar's thickness across it (a vertical bar's width): `barSize`, else what its icons take with
+/// their padding. The icons stay their size, centred across it: thicker, like a widened Windows 10
+/// taskbar's; thinner, down to a 4 px margin around them, with less padding everywhere.
 pub fn thickness(s: &Settings) -> f32 {
-    icon_thickness(s).max(s.bar_size)
+    if s.bar_size > 0.0 { s.bar_size.max(s.icon_size + 8.0) } else { icon_thickness(s) }
 }
 
 /// How wide a tile's slot is in bar heights, per `indicator`: Windows 7's buttons 1.5 (60 px in its
@@ -91,8 +92,22 @@ fn sd_width(s: &Settings) -> f32 {
         SD_W
     }
 }
-/// Bubbles glide to a new order or width this long.
+/// Bubbles glide to a new order or width this long; in the Islands design longer: a little past
+/// and back.
 const SLIDE: Duration = Duration::from_millis(240);
+const SLIDE_ISLANDS: Duration = Duration::from_millis(420);
+
+/// How far a glide is at `x` (0..1) of its time.
+fn glide(x: f32, bounce: bool) -> f32 {
+    let y = x - 1.0;
+    if bounce { 1.0 + 2.4 * y.powi(3) + 1.4 * y * y } else { 1.0 + y.powi(3) }
+}
+
+/// How blurred (logical px) a card is as it melts into its panel, and the panel's content before it forms.
+pub const MELT: f32 = 9.0;
+
+/// Cards that left the bar are numbered from here while they shrink: the others take their numbers.
+const GONE: usize = 1000;
 /// A widget's padding on each side (`.widget`), the extra room a tray widget keeps before the
 /// bubble's edge (`.tray-widget`, once, after the last one), and gap + separator (1 px, 6 px margins) + gap before a widget
 /// that follows the tiles or another widget of its card.
@@ -104,13 +119,11 @@ const TRAY_WPAD: f32 = 6.0;
 const WSEP: f32 = GAP + 13.0 + GAP;
 /// Motion channel for widgets to the left of an inline Start (WPos.mv in dock.slint).
 const BEFORE_START: i32 = -2;
-/// Arranging the bar: room at a widget's left for its grip (arrange.slint draws it there, where a
-/// bubble's sits in its padding: its content starts as far in as a bubble's).
-const GRIP_ROOM: f32 = PAD - WPAD;
 
-// Empty registry slots have a placeholder x near zero, unrelated to where they will appear.
-fn widget_appeared(wl: &[WLay], previous: &[(f32, f32, i32)]) -> bool {
-    wl.iter().enumerate().any(|(i, l)| l.w > 0.0 && previous.get(i).is_none_or(|b| b.1 <= 0.0))
+// Empty registry slots have a placeholder x near zero, unrelated to where they will appear. One in
+// a card of its own grows with it; inside the bar (all of them, `merge`d) there's nothing to grow.
+fn widget_appeared(wl: &[WLay], previous: &[(f32, f32, i32)], merge: bool) -> bool {
+    wl.iter().enumerate().any(|(i, l)| l.w > 0.0 && (merge || l.place != Place::Bubble) && previous.get(i).is_none_or(|b| b.1 <= 0.0))
 }
 
 /// Too many apps for the room the bar has: the arrows after their stretch (▲ back, ▼ on), this
@@ -143,7 +156,7 @@ pub enum Action {
     Tray(TrayIn),
     /// The pointer over widget card `.0` (registry slot; None: over none of them any more).
     Widget(Option<usize>, WIn),
-    /// Arranging the bar: done, or a drop to save (arrange.rs).
+    /// A piece of the bar picked up or dropped (arrange.rs).
     Arrange(Arranged),
     /// Files dropped on the bar: their paths and the app slot they landed at (0 = before the first app).
     Files(Vec<String>, usize),
@@ -228,7 +241,7 @@ impl TrayCtx {
 pub struct Dock {
     pub mon: Monitor,
     pub ui: DockUi,
-    layer: Layered,
+    pub(crate) layer: Layered,
     tiles: Rc<VecModel<Tile>>,
     /// Open folders' capsules (dock.slint `caps`), from where their tiles are drawn.
     caps: Rc<VecModel<Cap>>,
@@ -374,12 +387,15 @@ pub struct Dock {
     /// Each widget's box: x, width, and what moves it (WPos.mv, see `dx`).
     wbox: Vec<(f32, f32, i32)>,
     wpos: Rc<VecModel<WPos>>,
+    /// The widgets just taken off the bar, while they fade ([`Dock::leave`]).
+    leaving: Rc<VecModel<Leaving>>,
     wseps: Rc<VecModel<WPos>>,
     whov: Option<usize>,
-    /// Arranging the bar (arrange.rs): the pointer only arranges meanwhile.
+    /// A piece of the bar being dragged (arrange.rs), and one pressed that may be: what, where.
     arr: Option<arrange::Arr>,
-    /// Room at the left of each widget for its grip while arranging (`GRIP_ROOM`; 0: none).
-    grip_room: f32,
+    grab: Option<(arrange::Grab, f32, f32)>,
+    /// They stay put (`lockBar`).
+    locked: bool,
     /// Spread: the main bar centred (0) or next to the bubbles at its left / right edge (-1 / 1), from `align`.
     main_at: i32,
     /// Too many apps for the room the bar has: they show in a stretch of whole slots (`view`: window
@@ -433,7 +449,9 @@ impl Dock {
     /// One drawn in memory only, without apps.
     #[cfg(test)]
     pub fn headless(mon: Monitor, s: &Settings) -> Self {
-        Self::with(Layered::headless, mon, s, false, 0.0)
+        let mut d = Self::with(Layered::headless, mon, s, false, 0.0);
+        d.snap_until = Instant::now().checked_add(Duration::from_secs(3600)); // a glide runs on the real clock
+        d
     }
 
     fn with(layer: fn(Rc<slint::platform::software_renderer::MinimalSoftwareWindow>) -> Layered, mon: Monitor, s: &Settings, shell: bool, lift: f32) -> Self {
@@ -530,10 +548,12 @@ impl Dock {
             cards: Vec::new(),
             wbox: Vec::new(),
             wpos: Rc::new(VecModel::default()),
+            leaving: Rc::new(VecModel::default()),
             wseps: Rc::new(VecModel::default()),
             whov: None,
             arr: None,
-            grip_room: 0.0,
+            grab: None,
+            locked: false,
             main_at: 0,
             scroll: 0.0,
             scroll_to: 0.0,
@@ -544,6 +564,7 @@ impl Dock {
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.ui.set_wpos(d.wpos.clone().into());
+        d.ui.set_leaving(d.leaving.clone().into());
         d.ui.set_wseps(d.wseps.clone().into());
         d.configure(s);
         d
@@ -561,6 +582,7 @@ impl Dock {
     /// Apply the settings: size, edge, magnification, look; place the window and reserve the strip.
     pub fn configure(&mut self, s: &Settings) {
         self.arr_cancel(); // a drag in progress ends: what came is laid out
+        self.locked = s.lock_bar;
         let k = self.mon.scale;
         let r = self.mon.rect;
         self.icon = s.icon_size;
@@ -573,14 +595,15 @@ impl Dock {
         self.pos = s.position;
         self.vert = s.position.vertical();
         self.top = s.position.near();
-        // A thicker bar (`barSize`) keeps its icons centred across it.
+        // A thicker or thinner bar (`barSize`) keeps its icons centred across it.
         self.base_h = thickness(s);
+        let thin = (self.base_h / icon_thickness(s)).min(1.0);
         self.vpad = (self.base_h - s.icon_size) / 2.0;
         // Down a vertical bar Windows' buttons are as tall as the bar is thick across them (Windows
         // 10's vertical taskbar), so a slot is one bar thickness: the icons', a widened bar's buttons
         // span its width without growing down it.
         let fit = icon_thickness(s);
-        self.tile = if wide > 0.0 { (fit * if self.vert { 1.0 } else { wide }).round() - GAP } else { s.icon_size + 10.0 };
+        self.tile = if wide > 0.0 { (fit * if self.vert { 1.0 } else { wide }).round() - GAP } else { (s.icon_size + 10.0).min(self.base_h) };
         self.bar_h = self.base_h;
         self.ui.set_vert(self.vert);
         self.ui.set_vpad(self.vpad);
@@ -600,7 +623,7 @@ impl Dock {
         self.ui.set_tray_shape(crate::tray::shape(&s.tray_hover));
         self.ui.global::<crate::ui::Bar>().set_flat(s.indicator == "line" || s.indicator == "flat" || s.tray_style == "win10" || s.tray_style == "win8");
         self.sd_w = sd_width(s);
-        self.pad = if !s.floating && s.indicator != "dots" { 0.0 } else { PAD };
+        self.pad = if !s.floating && s.indicator != "dots" { 0.0 } else { (PAD * thin).round() };
         self.ui.set_sd_w(self.sd_w);
         // Not floating: one bar (no splits), edge to edge (`relayout`), flush with the edge, square.
         self.floating = s.floating;
@@ -710,10 +733,21 @@ impl Dock {
         self.baked = Some(key);
     }
 
+    /// Widgets taken off the bar (the slot each had, its picture): they fade where they were while
+    /// their bubble shrinks. Before [`Dock::set_widgets`].
+    pub fn leave(&mut self, gone: &[(usize, WData)]) {
+        let at = |i: usize| self.wpos.row_data(i).filter(|p| p.w > 0.0);
+        let rows: Vec<_> = gone.iter().filter_map(|(i, d)| Some(Leaving { d: d.clone(), at: at(*i)? })).collect();
+        if !rows.is_empty() {
+            self.leaving.set_vec(rows);
+            self.ui.set_leaving_o(1.0);
+        }
+    }
+
     /// The widgets changed place, card or width (`widgets::Registry::take_layout`).
     pub fn set_widgets(&mut self, wl: &[WLay]) {
         if self.arr_widgets(wl) {
-            return; // under an arranging preview (arrange.rs)
+            return; // under a drag's preview (arrange.rs)
         }
         if self.wl != wl {
             self.wl = wl.to_vec();
@@ -807,12 +841,9 @@ impl Dock {
         let mut ranked: Vec<(usize, &WLay)> = wl.iter().enumerate().filter(|(_, l)| l.w > 0.0).collect();
         ranked.sort_by_key(|(_, l)| l.rank);
         let shown = |p: Place| ranked.iter().copied().filter(move |(_, l)| (if merge && l.place == Place::Bubble { Place::Dock } else { l.place }) == p);
-        // A floating widget card has one shared grip in its padding. Its members drag by their content.
-        let room = |l: &WLay| if !merge && l.place == Place::Bubble { 0.0 } else { self.grip_room };
         // Widget boxes; an empty widget (width 0) takes no room and gets no separator. Down a
-        // vertical bar `l.w` is its length down the bar (a column of cells: widgets/stack.rs), and
-        // nothing is arranged there (no grips).
-        let bw = |l: &WLay| if l.w > 0.0 { room(l) + l.w + 2.0 * WPAD } else { 0.0 };
+        // vertical bar `l.w` is its length down the bar (a column of cells: widgets/stack.rs).
+        let bw = |l: &WLay| if l.w > 0.0 { l.w + 2.0 * WPAD } else { 0.0 };
         // The leading widgets belong to Start, whether it shares the apps' bubble or not.
         let before: f32 = shown(Place::BeforeStart).map(|(_, l)| bw(l) + WSEP).sum();
         self.before_w = if start_split { 0.0 } else { before };
@@ -823,11 +854,8 @@ impl Dock {
         // Before tray widget j: its content TRAY_WGAP after the icons' last button (the box's WPAD
         // reaches back over it); between two widgets their boxes overlap by their WPADs, so their
         // hover backgrounds sit GAP apart.
-        // While arranging each outline and grip needs its own hit area.
         let tray_gap = |j: usize| {
-            if self.grip_room > 0.0 && (j > 0 || self.tray_w > 0.0) {
-                TRAY_WGAP
-            } else if j > 0 {
+            if j > 0 {
                 GAP - 2.0 * WPAD
             } else if self.tray_w == 0.0 {
                 0.0
@@ -836,9 +864,8 @@ impl Dock {
             }
         };
         // The desktop pill (`edge`) last after something else sits where Windows' strip does, near
-        // the bubble's edge: no room after its box, its own padding given back too. Not while
-        // arranging (each grip and outline keeps its room).
-        let flush = |last: Option<&WLay>, alone: bool| !alone && self.grip_room == 0.0 && last.is_some_and(|l| l.edge);
+        // the bubble's edge: no room after its box, its own padding given back too.
+        let flush = |last: Option<&WLay>, alone: bool| !alone && last.is_some_and(|l| l.edge);
         let tray_end = if shown(Place::Tray).next().is_none() {
             0.0
         } else if flush(shown(Place::Tray).next_back().map(|(_, l)| l), self.tray_w == 0.0 && shown(Place::Tray).count() == 1) {
@@ -941,12 +968,24 @@ impl Dock {
         let main_of = |v: &[Placed]| v.iter().find(|p| p.seg == Seg::Main).copied();
         // While apps open or close the bar moves a little every frame: a running slide keeps
         // going to the live target, otherwise the bubbles follow it directly.
-        // A newly visible widget has no previous position. Also avoid matching a card by its
-        // numeric slot after an insertion or removal assigned that slot to a different card.
-        let reassigned = self.cards.iter().zip(&cards).any(|(old, new)| old != new.0);
-        let snap_widgets = self.placed.is_empty() || widget_appeared(&wl, &self.wbox) || reassigned || self.snap_until.is_some_and(|t| Instant::now() < t);
-        self.ui.set_snap_widgets(snap_widgets);
-        if snap_widgets {
+        // Cards go by number: after one came or went, where they were under the number they have now.
+        let mut same = same;
+        let reassigned = !self.cards.iter().map(String::as_str).eq(cards.iter().map(|c| c.0));
+        if reassigned {
+            let now = |p: &mut Placed| {
+                if let Seg::Card(n) = p.seg
+                    && let Some(key) = self.cards.get(n)
+                {
+                    p.seg = Seg::Card(cards.iter().position(|c| c.0 == key).unwrap_or(GONE + n));
+                }
+            };
+            self.rest.iter_mut().for_each(now);
+            same = false;
+        }
+        // A newly visible widget has no previous position.
+        let at_once = self.placed.is_empty() || widget_appeared(&wl, &self.wbox, merge) || self.snap_until.is_some_and(|t| Instant::now() < t);
+        self.ui.set_snap_widgets(at_once || reassigned);
+        if at_once {
             self.slide = None;
         } else if !same || (self.target != to && !self.ts.fading()) {
             let old = self.rest.clone();
@@ -958,31 +997,55 @@ impl Dock {
         }
         self.target = to.clone();
         let mut tray_t = None;
+        let long = if self.apart { SLIDE_ISLANDS } else { SLIDE };
+        let mut up = Vec::new(); // how far each bubble's glass is gone
         self.placed = match &self.slide {
-            Some(sl) if sl.t0.elapsed() < SLIDE => {
-                let t = 1.0 - (1.0 - sl.t0.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).powi(3); // ease-out
+            Some(sl) if sl.t0.elapsed() < long => {
+                let t = glide(sl.t0.elapsed().as_secs_f32() / long.as_secs_f32(), self.apart);
+                self.ui.set_leaving_o((1.0 - 2.0 * t).max(0.0));
                 tray_t = sl.tray_x.map(|x0| (x0, t));
-                let lerp = |f: &Placed, p: &Placed| Placed { seg: p.seg, x: snap(f.x + (p.x - f.x) * t), w: snap(f.w + (p.w - f.w) * t) };
+                let lerp = |f: &Placed, p: &Placed| Placed { seg: p.seg, x: snap(f.x + (p.x - f.x) * t), w: snap(f.w + (p.w - f.w) * t).max(0.0) };
                 let mut v: Vec<Placed> = to.iter().map(|p| lerp(sl.from.iter().find(|q| q.seg == p.seg).unwrap_or(p), p)).collect();
                 v.extend(sl.gone.iter().map(|(a, b)| lerp(a, b)));
                 v.sort_by(|a, b| (a.x + a.w / 2.0).total_cmp(&(b.x + b.w / 2.0)));
+                // A card comes and goes with its glass.
+                let card = |p: &&Placed| matches!(p.seg, Seg::Card(_));
+                up = v.iter().map(|p| if sl.gone.iter().any(|g| g.0.seg == p.seg && card(&p)) { t.min(1.0) } else if sl.from.iter().any(|q| q.seg == p.seg && q.w == 0.0) { (1.0 - t).max(0.0) } else { 0.0 }).collect();
                 v
             }
             _ => {
                 self.slide = None;
+                if self.leaving.row_count() > 0 {
+                    self.leaving.set_vec(Vec::new());
+                }
                 to
             }
         };
         // The bubbles make room for a grown one; two on the way (one closes, another opens) add up.
         self.rest = self.placed.clone();
-        let mut up = vec![0f32; self.rest.len()];
+        self.layer.melt.clear();
+        up.resize(self.rest.len(), 0f32);
+        let mut melting = Vec::new();
         for &(slot, ends, t) in &self.grown {
             let Some(i) = bubble_of(&wl, cards.iter().map(|c| c.0), &self.rest, slot) else { continue };
             let end = |x: i32| (x - self.win_rect.left) as f32 / k;
-            for (p, d) in self.placed.iter_mut().zip(part(&self.rest, i, end(ends.0), end(ends.1))) {
-                p.x = snap(p.x + d * t);
+            // The panel pushes them as it goes; back past its bubble, they close in on it a little.
+            let (l, r) = (self.rest[i].x, self.rest[i].x + self.rest[i].w);
+            let (l, r) = if t > 0.0 { (l + (end(ends.0) - l) * t, r + (end(ends.1) - r) * t) } else { (end(ends.0), end(ends.1)) };
+            for (p, d) in self.placed.iter_mut().zip(part(&self.rest, i, l, r)) {
+                p.x = snap(p.x + if t > 0.0 { d } else { (d * t).clamp(-5.0, 5.0) });
             }
-            up[i] = up[i].max((t * 2.5).min(1.0)); // its glass is gone early: no pill inside the panel
+            // Gone early, no pill nor its card in the panel: they melt into it.
+            up[i] = up[i].max((t * 2.2).clamp(0.0, 1.0));
+            if up[i] < 1.0 && !self.vert {
+                melting.push(i);
+            }
+        }
+        // Where they end up, with all of them moved.
+        for i in melting {
+            let at = |v: f32| (v * k).round() as i32;
+            let b = self.placed[i];
+            self.layer.melt.push((RECT { left: at(b.x), top: at(self.bar_y), right: at(b.x + b.w), bottom: at(self.bar_y + self.bar_h) }, up[i] * MELT * k));
         }
         // What runs off the screen fades out by its edge.
         let off = |i: usize, free: f32| if free < EDGE_FADE { ((self.placed[i].x - self.rest[i].x).abs() / EDGE_FADE).min(1.0) } else { 0.0 };
@@ -1074,19 +1137,18 @@ impl Dock {
             wbox[i] = (at, bw(l), self.tray_mv);
             at += bw(l);
         }
-        // How far each widget's bubble is grown, and which one of a group's it is for.
-        let mut wup = vec![(0f32, false); wl.len()];
+        // How far each widget's bubble is gone.
+        let mut wup = vec![0f32; wl.len()];
         for (n, c) in cards.iter().enumerate() {
             let mut at = content(Seg::Card(n));
             let mv = self.side(Seg::Card(n));
             let up = self.placed.iter().position(|p| p.seg == Seg::Card(n)).map_or(0.0, |i| up[i]);
-            let shared = shown(Place::Bubble).filter(|(_, l)| l.card == c.0).count() > 1;
             for (j, (i, l)) in shown(Place::Bubble).filter(|(_, l)| l.card == c.0).enumerate() {
                 if j > 0 {
                     at += WSEP;
                     seps.push(WPos { x: at - GAP - 7.0, mv, up, ..Default::default() });
                 }
-                wup[i] = (up, shared && self.grown.iter().any(|g| g.0 == i));
+                wup[i] = up;
                 wbox[i] = (at, bw(l), mv);
                 at += bw(l);
             }
@@ -1095,7 +1157,7 @@ impl Dock {
             .iter()
             .zip(&wl)
             .zip(wup)
-            .map(|((&(x, w, mv), l), (up, picked))| WPos { x: x + room(l) + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv, up, picked })
+            .map(|((&(x, w, mv), l), up)| WPos { x: x + WPAD, w: if w > 0.0 { l.w } else { 0.0 }, mv, up })
             .collect();
         if !self.wpos.iter().eq(wpos.iter().cloned()) {
             self.wpos.set_vec(wpos);
@@ -1149,7 +1211,7 @@ impl Dock {
             Msg::Down(_, x, _) => {
                 let x = x as f32 / self.mon.scale;
                 let on = |g: &(usize, (i32, i32), f32)| bubble_of(&self.wl, self.cards.iter().map(String::as_str), &self.placed, g.0).is_some_and(|i| x >= self.placed[i].x && x < self.placed[i].x + self.placed[i].w);
-                self.deaf = self.grown.iter().any(|g| g.2 < 1.0) && !self.grown.iter().any(on);
+                self.deaf = self.grown.iter().any(|g| g.2 < 0.95) && !self.grown.iter().any(on);
                 self.deaf
             }
             Msg::Up(..) => std::mem::take(&mut self.deaf),
@@ -1211,7 +1273,7 @@ impl Dock {
             self.relayout(); // the next frame of the bubbles' glide / of the slots opening or closing / of the scroll
         }
         // On only with the pointer over the icons (`over_row`); a dragged tile lets the others
-        // rest, and nothing moves under a drag while arranging.
+        // rest, and nothing moves under a drag of the bar's pieces.
         let x = match (sweep, self.pointer) {
             _ if self.ts.drag.is_some() || self.arr.is_some() || !self.grown.is_empty() => None,
             (Some(f), _) => Some(f * self.row_w / 2.0),
@@ -1600,20 +1662,91 @@ mod tests {
     fn a_thicker_bar_keeps_its_icons_and_widgets() {
         let mut s = with("line", 24.0);
         assert_eq!(thickness(&s), 40.0);
-        s.bar_size = 30.0; // less than the icons need
-        assert_eq!(thickness(&s), 40.0);
+        // Thinner than its icons' padding: that shrinks, to 4 px, and the widgets fill what's left.
+        s.bar_size = 34.0;
+        assert_eq!((thickness(&s), crate::widgets::scale(&s)), (34.0, 26.0));
+        s.icon_size = 18.0;
+        s.bar_size = 20.0;
+        assert_eq!((thickness(&s), crate::widgets::scale(&s)), (26.0, 20.0));
+        s.icon_size = 24.0;
         s.bar_size = 120.0;
         assert_eq!((thickness(&s), icon_thickness(&s), crate::widgets::scale(&s)), (120.0, 40.0, 26.0));
     }
 
     #[test]
+    fn a_removed_widget_shrinks_away_and_the_others_glide() {
+        crate::settings_app::headless::in_memory();
+        let s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+        let mon = Monitor { rect: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, key: "main".into(), device: String::new(), scale: 1.0, hz: 60 };
+        let mut d = Dock::headless(mon, &s);
+        let w = |id: &str, rank| WLay { id: id.into(), place: Place::Bubble, card: format!("w:{id}"), w: 80.0, rank, edge: false };
+        d.set_widgets(&[w("a", 0), w("b", 1), w("c", 2)]);
+        d.snap_until = None;
+        let was = d.bubble(2).unwrap().0;
+        d.leave(&[(0, WData { w: 80.0, ..Default::default() })]);
+        d.set_widgets(&[w("b", 0), w("c", 1)]);
+        // Its bubble is still there, and c (now card 1, before 2) starts from where it was.
+        assert!(d.placed.iter().any(|p| p.seg == Seg::Card(GONE) && p.w > 0.0) && d.leaving.row_count() == 1);
+        assert!((d.bubble(1).unwrap().0.left - was.left).abs() < 60);
+        std::thread::sleep(SLIDE_ISLANDS);
+        d.relayout();
+        assert!(d.placed.len() == d.target.len() && d.placed == d.target && d.leaving.row_count() == 0);
+        // Back: it grows from its middle.
+        d.set_widgets(&[w("b", 0), w("c", 1), w("a", 2)]);
+        let new = d.placed.iter().find(|p| p.seg == Seg::Card(2)).unwrap();
+        assert!(new.w < 60.0 && d.wpos.row_data(2).unwrap().up > 0.0);
+    }
+
+    /// A widget pressed and moved goes with the pointer and its drop is saved; pressed only, it's a
+    /// click; on a locked bar, nothing moves.
+    #[test]
+    fn dragging_moves_the_bar_s_pieces_unless_it_s_locked() {
+        use crate::bar::arrange::Change;
+        crate::settings_app::headless::in_memory();
+        let mut s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+        let mon = Monitor { rect: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, key: "main".into(), device: String::new(), scale: 1.0, hz: 60 };
+        let mut d = Dock::headless(mon, &s);
+        let w = |id: &str, rank| WLay { id: id.into(), place: Place::Bubble, card: format!("w:{id}"), w: 80.0, rank, edge: false };
+        d.set_widgets(&[w("a", 0), w("b", 1), w("c", 2)]);
+        d.snap_until = None;
+        d.placed = d.target.clone();
+        d.relayout();
+        let at = |d: &Dock, i: usize| ((d.wx(i).0 + 20.0) as i32, (d.bar_y + d.bar_h / 2.0) as i32);
+        // To c's end: beside it (on its middle, a would join its bubble).
+        let ((x, y), to) = (at(&d, 0), d.bubble(2).unwrap().1.right - d.layer.pos.x - 4);
+        // A click.
+        assert!(matches!(d.on_msg(Msg::Down(Button::Left, x, y)), Some(Action::Widget(Some(0), WIn::Down(..)))));
+        assert!(d.on_msg(Msg::Move(x + 3, y)).is_none() && !d.arranging());
+        assert!(matches!(d.on_msg(Msg::Up(Button::Left, x + 3, y)), Some(Action::Widget(Some(0), WIn::Up(..)))));
+        // A drag from the right end to between c, at the left end, and b.
+        d.on_msg(Msg::Down(Button::Left, x, y));
+        assert!(matches!(d.on_msg(Msg::Move(x + 9, y)), Some(Action::Arrange(Arranged::Start))) && d.arranging());
+        assert!(d.on_msg(Msg::Move(to, y)).is_none());
+        let Some(Action::Arrange(Arranged::Save(Change::Order(o)))) = d.on_msg(Msg::Up(Button::Left, to, y)) else { panic!("no drop") };
+        let pos = |k: &str| o.iter().position(|x| x == k).unwrap();
+        assert!(pos("w:c") + 1 == pos("w:a") && pos("w:a") < pos("w:b") && !d.arranging());
+        // Esc: nothing dropped, and the release does nothing.
+        d.configure(&s);
+        d.on_msg(Msg::Down(Button::Left, x, y));
+        d.on_msg(Msg::Move(x + 9, y));
+        d.arr_cancel();
+        assert!(!d.arranging() && d.deaf);
+        d.deaf = false;
+        // Locked.
+        s.lock_bar = true;
+        d.configure(&s);
+        d.on_msg(Msg::Down(Button::Left, x, y));
+        assert!(!matches!(d.on_msg(Msg::Move(x + 60, y)), Some(Action::Arrange(_))) && !d.arranging());
+    }
+
+    #[test]
     fn newly_visible_widgets_have_no_slide_origin() {
-        let mut widgets = [WLay { place: Place::Bubble, card: "w:media".into(), w: 0.0, rank: 0, edge: false }];
-        assert!(!widget_appeared(&widgets, &[]));
+        let mut widgets = [WLay { id: "media".into(), place: Place::Bubble, card: "w:media".into(), w: 0.0, rank: 0, edge: false }];
+        assert!(!widget_appeared(&widgets, &[], true));
         widgets[0].w = 96.0;
-        assert!(widget_appeared(&widgets, &[]));
-        assert!(widget_appeared(&widgets, &[(0.0, 0.0, 0)]));
-        assert!(!widget_appeared(&widgets, &[(0.0, 80.0, 0)]));
+        assert!(widget_appeared(&widgets, &[], true));
+        assert!(widget_appeared(&widgets, &[(0.0, 0.0, 0)], true));
+        assert!(!widget_appeared(&widgets, &[(0.0, 80.0, 0)], true));
     }
 
     #[test]

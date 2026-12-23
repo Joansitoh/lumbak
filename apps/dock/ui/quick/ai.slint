@@ -405,6 +405,7 @@ component AiColors inherits KitGroup {
 // The Widget tab: the providers (signing in to each), then the widget on the bar.
 export component AiWidget inherits VerticalLayout {
     in property <AiData> d;
+    property <bool> line: root.d.format == 4; // its logo, a ring and the percentage: the rest is in the panel
     spacing: 4px;
 
     KitGroup {
@@ -424,15 +425,27 @@ export component AiWidget inherits VerticalLayout {
             icon: KitGlyph.brush;
             label: Kit.t("Style", "Estilo");
             KitSegmented {
-                options: [Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Compact", "Compacto"), Kit.t("Minimal", "Mínimo")];
+                options: [Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Compact", "Compacto"), Kit.t("Minimal", "Mínimo"), Kit.t("One line", "En línea")];
                 current: root.d.format;
                 picked(i) => {
                     Quick.choice("format", i);
                 }
             }
         }
+        // One line draws one ring: "all" is the first there.
+        if root.line: KitRow {
+            icon: KitGlyph.gauge;
+            label: Kit.t("Meter", "Medidor");
+            KitSegmented {
+                options: [Kit.t("The first", "El primero"), Kit.t("The second", "El segundo")];
+                current: root.d.card.meters == 3 ? 1 : 0;
+                picked(i) => {
+                    Quick.choice("meters", i + 2);
+                }
+            }
+        }
         // The widget draws up to 3 meters: no "Main" (values: all, main, first, second).
-        KitRow {
+        if !root.line: KitRow {
             icon: KitGlyph.gauge;
             label: Kit.t("Meters per provider", "Medidores por proveedor");
             hint: Kit.t("All: up to 3 meters per provider (with Fable access, its weekly one too)", "Todos: hasta 3 medidores por proveedor (con Fable, también el semanal de Fable)");
@@ -461,7 +474,7 @@ export component AiWidget inherits VerticalLayout {
                 checked: root.d.card.show-logo;
                 path: "showLogo";
             }
-            AiSwitch {
+            if !root.line: AiSwitch {
                 icon: KitGlyph.text;
                 label: Kit.t("Show provider names", "Mostrar nombres");
                 checked: root.d.card.show-names;
@@ -474,7 +487,7 @@ export component AiWidget inherits VerticalLayout {
         }
     }
 
-    AiReset {
+    if !root.line: AiReset {
         look: root.d.card;
     }
 

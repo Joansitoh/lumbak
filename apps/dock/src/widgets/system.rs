@@ -82,10 +82,13 @@ const METRICS: [&str; 11] = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp",
 const FOOTER: [&str; 5] = ["gpuName", "uptime", "ram", "disk", "net"];
 /// The v1 hover list (`cards`), before card and hover were separated.
 const CARDS: [&str; 9] = ["cpu", "gpu", "ram", "gpuMem", "disk", "net", "battery", "gpuName", "uptime"];
-const FORMATS: [&str; 4] = ["rings", "bars", "text", "graph"];
+/// The last two, only for "cores".
+const FORMATS: [&str; 6] = ["rings", "bars", "text", "graph", "columns", "dots"];
 const SLOTS: usize = 60;
 const NET_MIN: f64 = 256.0 * 1024.0;
 const NI: usize = METRICS.len();
+/// From a ring, the processors' columns or a graph to the text beside it (one line).
+const SIDE: f32 = 5.0;
 const CORES: usize = 1;
 const SPACE: usize = 8;
 const NET: usize = 9;
@@ -102,7 +105,7 @@ enum Format {
     Bars,
     Text,
     Graph,
-    /// Per logical processor: a column each (the "cores" metric only; not a style to pick).
+    /// Something small per logical processor ([`cells`]: the "cores" metric only).
     Cores,
 }
 impl Format {
@@ -237,6 +240,8 @@ struct Card {
     show: Vec<usize>, // indexes into METRICS, in display order
     format: Format,
     styles: [Option<Format>; NI],
+    /// How "cores" is drawn: index into [`FORMATS`].
+    cores: usize,
     labels: bool,
     fmt: Fmt,
     net_dir: usize, // 0 down, 1 up, 2 total
@@ -310,15 +315,22 @@ impl Card {
             show.sort_unstable();
         }
         let mut styles = [None; NI];
+        let mut cores = o.pick("format");
         if let Some(st) = o.value("styles").as_object() {
             for (i, m) in METRICS.iter().enumerate() {
-                styles[i] = st.get(*m).and_then(Value::as_str).and_then(|s| FORMATS.iter().position(|f| *f == s)).map(Format::of);
+                let own = st.get(*m).and_then(Value::as_str).and_then(|s| FORMATS.iter().position(|f| *f == s));
+                if i == CORES {
+                    cores = own.unwrap_or(cores);
+                } else {
+                    styles[i] = own.filter(|f| *f < 4).map(Format::of);
+                }
             }
         }
         Card {
             show,
             format: Format::of(o.pick("format")),
             styles,
+            cores,
             labels: o.flag("labels"),
             fmt: Fmt::parse(&o),
             net_dir: o.pick("netDir"),
@@ -329,7 +341,12 @@ impl Card {
         }
     }
     fn fmt_of(&self, k: usize) -> Format {
-        if k == CORES { Format::Cores } else { self.styles[k].unwrap_or(self.format) }
+        match (k, self.cores) {
+            // The busiest one's.
+            (CORES, 2 | 3) => Format::of(self.cores),
+            (CORES, _) => Format::Cores,
+            _ => self.styles[k].unwrap_or(self.format),
+        }
     }
 }
 
@@ -375,6 +392,7 @@ struct System {
     card: Card,
     hover: Hover,
     icon: f32,
+    card_h: f32,
     es: bool,
     // State.
     last: Option<SystemStats>,
@@ -447,6 +465,66 @@ fn columns(v: &[f64], n: usize, w: f32, gap: f32, h: f32) -> (String, String) {
     (vals, track)
 }
 
+/// The card's processors in `h` px, each as `shape` ([`FORMATS`]) says: a small ring, a bar, a dot that
+/// grows, or a column (all, when they'd be too wide as something else). Their width, and the paths of the values and of what's behind them.
+fn cells(v: &[f64], n: usize, shape: usize, h: f32) -> (f32, String, String) {
+    const MOST: f32 = 130.0;
+    // Even rows, about twice as many across as down, none under `min` px.
+    let rows = |min: f32, most: f32| {
+        let mut r = most.min((h + 2.0) / (min + 2.0)).max(1.0) as usize;
+        while n % r != 0 {
+            r -= 1;
+        }
+        r
+    };
+    let (mut vals, mut track) = (String::new(), String::new());
+    let round = rows(if shape == 0 { 8.0 } else { 5.0 }, (n as f32 / 2.0).sqrt().ceil());
+    let r = rows(2.0, n as f32);
+    let bar = (h * 0.8).clamp(12.0, 24.0);
+    let d = ((h + 2.0) / round as f32 - 2.0).min(16.0);
+    let across = n.div_ceil(round);
+    if shape == 1 && n.div_ceil(r) as f32 * (bar + 4.0) <= MOST {
+        let t = ((h - 2.0 * (r - 1) as f32) / r as f32).clamp(2.0, 4.0);
+        let (w, top) = (bar, (h - r as f32 * (t + 2.0) + 2.0) / 2.0);
+        for i in 0..n {
+            let (x, y) = ((i / r) as f32 * (w + 4.0), top + (i % r) as f32 * (t + 2.0));
+            _ = write!(track, "M{x:.1} {y:.1}h{w:.1}v{t:.1}h-{w:.1}Z");
+            if let Some(p) = v.get(i) {
+                let l = (p.clamp(0.0, 100.0) as f32 / 100.0 * w).max(1.0);
+                _ = write!(vals, "M{x:.1} {y:.1}h{l:.1}v{t:.1}h-{l:.1}Z");
+            }
+        }
+        (n.div_ceil(r) as f32 * (w + 4.0) - 4.0, vals, track)
+    } else if matches!(shape, 0 | 5) && (round > 1 || n <= 4) && across as f32 * (d + 2.0) <= MOST {
+        let (o, top) = (d / 2.0, (h - round as f32 * (d + 2.0) + 2.0) / 2.0);
+        // A whole circle of radius `r`, one way or the other round (a hole).
+        let disc = |out: &mut String, x: f32, y: f32, r: f32, way: u8| {
+            _ = write!(out, "M{x:.2} {:.2}A{r:.2} {r:.2} 0 1 {way} {x:.2} {:.2}A{r:.2} {r:.2} 0 1 {way} {x:.2} {:.2}Z", y - r, y + r, y - r);
+        };
+        let inner = o - (d * 0.17).max(1.6);
+        for i in 0..n {
+            let (x, y) = ((i % across) as f32 * (d + 2.0) + o, top + (i / across) as f32 * (d + 2.0) + o);
+            disc(&mut track, x, y, o, 1);
+            if shape == 0 {
+                disc(&mut track, x, y, inner, 0);
+            }
+            let Some(p) = v.get(i).map(|p| p.clamp(0.0, 100.0) as f32 / 100.0) else { continue };
+            if shape == 5 {
+                disc(&mut vals, x, y, (o * p.sqrt()).max(0.8), 1); // its area
+            } else {
+                let (s, c) = (p.clamp(0.03, 0.998) * std::f32::consts::TAU).sin_cos();
+                let big = (p > 0.5) as u8;
+                _ = write!(vals, "M{x:.2} {:.2}A{o:.2} {o:.2} 0 {big} 1 {:.2} {:.2}L{:.2} {:.2}A{inner:.2} {inner:.2} 0 {big} 0 {x:.2} {:.2}Z", y - o, x + o * s, y - o * c, x + inner * s, y - inner * c, y - inner);
+            }
+        }
+        (across as f32 * (d + 2.0) - 2.0, vals, track)
+    } else {
+        let (w, gap) = if n <= 8 { (3.0, 1.5) } else { (2.0, 1.0) };
+        let (vals, track) = columns(v, n, w, gap, h);
+        (n as f32 * (w + gap) - gap, vals, track)
+    }
+}
+
 /// An item of the card, ready to lay out.
 struct Item {
     k: usize,
@@ -487,8 +565,8 @@ impl System {
             "cpuTemp" => p(s.cpu_temp),
             "disk" => p(s.disk),
             "diskSpace" => p(ratio(s.disk_used, s.disk_total)),
-            // Shown once Windows has two samples of each processor; coloured by the whole CPU.
-            "cores" => (!s.cores.is_empty()).then(|| Raw { value: s.cpu, raw: s.cpu }),
+            // The busiest one. Shown once Windows has two samples of each; coloured by the whole CPU.
+            "cores" => s.cores.iter().copied().reduce(f64::max).map(|top| Raw { value: top, raw: s.cpu }),
             "battery" => p(s.battery),
             "net" => s.net_down.map(|d| Raw { value: (d + s.net_up.unwrap_or(0.0)) / self.net_peak * 100.0, raw: d }),
             _ => None,
@@ -630,7 +708,9 @@ impl System {
                 }
                 continue;
             }
-            let label = named(self.short(METRICS[k]));
+            // One number for all of them: the busiest's.
+            let top = k == CORES && fmt != Format::Cores;
+            let label = if !top { named(self.short(METRICS[k])) } else if self.es { named("MÁX") } else { named(&crate::lang::en("max").to_uppercase()) };
             let (num, value, color, hist) = match &self.last {
                 // Before the first sample: empty cells.
                 None => (0.0, 0.0, NONE, k),
@@ -641,7 +721,7 @@ impl System {
                         let (n, h) = [(d, NET), (u, H_UP), (d + u, H_TOTAL)][c.net_dir];
                         (n, m.value, c.look.color(Kind::Net, 0.0), h)
                     } else {
-                        (m.raw, m.value, c.look.color(kind_of(k), m.raw), k)
+                        (if top { m.value } else { m.raw }, m.value, c.look.color(kind_of(k), m.raw), k)
                     }
                 }
             };
@@ -664,36 +744,44 @@ impl System {
         let sp = c.spacing;
         let ring = (i * 0.78).round();
         let (lf, cf) = (fs * 0.75, fs * 0.85);
-        let (lblw, barw) = (fs * 2.9, (i * 1.2).round());
+        // A label under something: its letters stand a little apart (system.slint `Named`).
+        let under = |l: &str| text_w(l, lf, 400) + l.chars().count() as f32 * lf * 0.04 + 0.5;
+        let barw = (i * 1.2).round();
         let (sw, sh) = ((i * 1.5).round(), (i * 0.5).round());
         let rowh = fs * 1.15;
-        let (gap, colgap, rowgap) = (i * 0.3 * sp, 12.0 * sp, 2.0 * sp);
+        let rowgap = 2.0 * sp;
+        // Between two items. Side by side with their texts they stand further apart than each from its own.
+        let round = |f: Format| !c.inline && matches!(f, Format::Rings | Format::Cores);
+        let gap = |a: Format, b: Format| if round(a) && round(b) { i * 0.3 * sp } else { (12.0 * sp).max(9.0) };
         let mut ss: Vec<String> = Vec::with_capacity(items.len() * 4);
         let mut ns: Vec<f32> = Vec::with_capacity(items.len() * 9);
         let mut x = 4.0f32;
-        let mut first = true;
         let mut idx = 0;
         while idx < items.len() {
             if items[idx].fmt.stacks() {
-                // A run of bars / text items: columns of up to 3 rows (one `inline`).
+                // A run of bars / text items: columns of up to 3 rows (one `inline`, where what goes over
+                // or under a ring or a graph goes beside it).
                 let mut j = idx;
                 while j < items.len() && items[j].fmt.stacks() {
                     j += 1;
                 }
-                let rows = if c.inline { 1 } else { (j - idx).min(3) };
+                let fit = ((self.card_h - 2.0 + rowgap) / (rowh + rowgap)).floor().clamp(1.0, 3.0) as usize; // as many as the bar has room for
+                let rows = if c.inline { 1 } else { (j - idx).min(fit) };
                 let bh = rows as f32 * rowh + (rows - 1) as f32 * rowgap;
                 for a in (idx..j).step_by(rows) {
-                    if !first {
-                        x += if a > idx { colgap } else { gap };
+                    if a > 0 {
+                        x += gap(items[a - 1].fmt, items[a].fmt);
                     }
-                    first = false;
+                    let col = &items[a..(a + rows).min(j)];
+                    // Its bars start and end together.
+                    let widest = |f: &dyn Fn(&Item) -> f32| col.iter().filter(|it| it.fmt == Format::Bars).map(f).fold(0.0, f32::max);
+                    let lblw = widest(&|it| if it.label.is_empty() { 0.0 } else { text_w(&it.label, fs, 400) });
+                    let valw = widest(&|it| self.text_room(it.k, &it.text, fs));
                     let mut col_w = 0.0f32;
-                    for (r, it) in items[a..(a + rows).min(j)].iter().enumerate() {
+                    for (r, it) in col.iter().enumerate() {
                         let has = !it.label.is_empty();
                         let (w, la, lb) = if it.fmt == Format::Bars {
-                            let vw = (fs * 3.4).max(text_w(&it.text, fs, 400));
-                            let lw = if has { lblw } else { 0.0 };
-                            (lw + if has { 6.0 } else { 0.0 } + barw + 6.0 + vw, lw, vw)
+                            (lblw + if has { 6.0 } else { 0.0 } + barw + 6.0 + valw, lblw, valw)
                         } else {
                             let lw = if has { text_w(&it.label, fs, 400) } else { 0.0 };
                             let vw = if c.inline { self.text_room(it.k, &it.text, fs) } else { text_w(&it.text, fs, 400) };
@@ -708,34 +796,45 @@ impl System {
                 idx = j;
             } else {
                 let it = &items[idx];
-                if !first {
-                    x += gap;
+                if idx > 0 {
+                    x += gap(items[idx - 1].fmt, it.fmt);
                 }
-                first = false;
                 let has = !it.label.is_empty();
                 if it.fmt == Format::Cores {
-                    // A column per logical processor, as tall as a ring. Until the first numbers:
-                    // as many empty ones as Windows reports, so nothing moves when they arrive.
+                    // As tall as a ring. Until the first numbers: as many empty ones as Windows
+                    // reports, so nothing moves when they arrive.
                     let n = if it.bars.is_empty() { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { it.bars.len() };
-                    let (bw, bg) = if n <= 8 { (3.0, 1.5) } else { (2.0, 1.0) };
-                    let cols_w = n as f32 * bw + (n - 1) as f32 * bg;
-                    let w = cols_w.max(text_w(&it.label, lf, 400));
-                    let (vals, track) = columns(&it.bars, n, bw, bg, ring);
+                    let (cols_w, vals, track) = cells(&it.bars, n, c.cores, ring);
+                    let w = if c.inline { cols_w + if has { SIDE + text_w(&it.label, fs, 400) } else { 0.0 } } else { cols_w.max(under(&it.label)) };
                     ss.extend([it.label.clone(), String::new(), vals, track]);
-                    ns.extend([it.value as f32, it.color, x, w, cols_w, 0.0, Format::Cores as u8 as f32, 0.0, ring + if has { 1.0 + lf * 1.15 } else { 0.0 }]);
+                    ns.extend([it.value as f32, it.color, x, w, cols_w, 0.0, Format::Cores as u8 as f32, 0.0, ring + if has && !c.inline { 1.0 + lf * 1.15 } else { 0.0 }]);
                     x += w;
                 } else if it.fmt == Format::Rings {
                     let net = kind_of(it.k) == Kind::Net;
                     let inner_px = if net { (i * 0.19).clamp(7.0, 10.0) } else { (i * 0.26).clamp(9.0, 12.0) };
-                    let w = ring.max(text_w(&it.label, lf, 400)).max(if net { text_w(&it.ring, inner_px, 600) } else { 0.0 });
+                    if c.inline {
+                        // The number in the ring if it's big enough for it, else after the label.
+                        let inside = ring >= 22.0 && text_w(&it.ring, inner_px, 600) <= ring * 0.74;
+                        let lw = if has { text_w(&it.label, fs, 400) } else { 0.0 };
+                        let vw = if inside { 0.0 } else { self.text_room(it.k, &it.text, fs) };
+                        let tw = lw + vw + if lw > 0.0 && vw > 0.0 { fs * 0.4 } else { 0.0 };
+                        let w = ring + if tw > 0.0 { SIDE + tw } else { 0.0 };
+                        ss.extend([it.label.clone(), it.ring.clone(), it.text.clone(), String::new()]);
+                        ns.extend([it.value as f32, it.color, x, w, if inside { inner_px } else { 0.0 }, vw, 0.0, 0.0, ring]);
+                        x += w;
+                        idx += 1;
+                        continue;
+                    }
+                    let w = ring.max(under(&it.label)).max(if net { text_w(&it.ring, inner_px, 600) } else { 0.0 });
                     ss.extend([it.label.clone(), it.ring.clone(), String::new(), String::new()]);
                     ns.extend([it.value as f32, it.color, x, w, inner_px, 0.0, 0.0, 0.0, ring + if has { 1.0 + lf * 1.15 } else { 0.0 }]);
                     x += w;
                 } else {
-                    let w = sw.max(if has { text_w(&it.label, cf, 400) + 6.0 } else { 0.0 } + text_w(&it.text, cf, 400));
+                    let caption = if has { text_w(&it.label, cf, 400) + 6.0 } else { 0.0 };
+                    let w = if c.inline { caption + self.text_room(it.k, &it.text, cf) + SIDE + sw } else { sw.max(caption + text_w(&it.text, cf, 400)) };
                     let (line, fill, dot) = spark(&self.tail(it.hist, c.history), self.peak(it.hist), sw, sh, c.history);
                     ss.extend([it.label.clone(), it.text.clone(), line, fill]);
-                    ns.extend([it.value as f32, it.color, x, w, sw, dot, 3.0, 0.0, cf * 1.15 + 1.0 + sh]);
+                    ns.extend([it.value as f32, it.color, x, w, sw, dot, 3.0, 0.0, if c.inline { sh.max(cf * 1.15) } else { cf * 1.15 + 1.0 + sh }]);
                     x += w;
                 }
                 idx += 1;
@@ -746,6 +845,7 @@ impl System {
         hn[2] = ring;
         hn[3] = fs;
         hn[4] = self.last.is_none() as u8 as f32;
+        hn[5] = c.inline as u8 as f32;
         hn[7] = barw;
         hn[8] = sh;
         hn[9] = cf;
@@ -887,6 +987,11 @@ impl System {
         self.card = Card::parse(&inst.opts);
         self.hover = Hover::parse(&inst.opts);
         self.icon = super::scale(s);
+        self.card_h = super::card_h(s);
+        self.card.inline |= super::slim(s);
+        if super::column(s).is_some() {
+            self.card.cores = 2; // a ring's width: the busiest one's number
+        }
         self.es = crate::lang::is_es(&s.lang);
     }
 }
@@ -1142,6 +1247,20 @@ mod tests {
         assert_eq!(t, "M0.0 0h2.0v10.0h-2.0ZM3.0 0h2.0v10.0h-2.0Z");
         assert_eq!(v, "M0.0 9.0h2.0v1.0h-2.0ZM3.0 0.0h2.0v10.0h-2.0Z");
         assert_eq!(columns(&[], 2, 2.0, 1.0, 10.0).0, "");
+        // Every shape stays within its height, in even rows; one number of all is the busiest's.
+        for n in [2, 6, 8, 12, 16, 20, 24, 32, 64] {
+            for h in [12.0, 16.0, 28.0, 50.0] {
+                for shape in [0, 1, 4, 5] {
+                    let (w, _, track) = cells(&[], n, shape, h);
+                    assert!(w > 0.0 && w <= 191.0 && track.matches('Z').count() >= n, "{n} in {h} as {shape}: {w}");
+                }
+            }
+        }
+        for f in ["text", "graph"] {
+            w.card = Card::parse(&serde_json::json!({ "show": ["cores"], "styles": { "cores": f } }));
+            let i = &w.items()[0];
+            assert_eq!((i.label.as_str(), i.text.as_str(), w.tail(i.hist, 5)), ("MAX", "90%", vec![90.0]));
+        }
     }
 
     #[test]

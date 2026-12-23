@@ -195,8 +195,10 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Grid", "Cuadrícula", "", ""),
             Row("Minimal", "Mínimo", "", ""),
             Group("Layout", "Disposición"),
+            Row("Lock the bar", "Bloquear la barra", "Unlocked, drag a widget or a bubble along the bar to move it", "Desbloqueada, arrastra un widget o una burbuja por la barra para moverlos"),
             Row("Position", "Posición", "", ""),
             Row("Shape", "Forma", "Like the Windows taskbar: side to side, no margins or corners", "Como la barra de Windows: de lado a lado, sin márgenes ni esquinas"),
+            Row("Line after Start", "Línea tras Inicio", "Separates the Start button from the apps", "Separa el botón Inicio de las apps"),
             Row("Open apps", "Apps abiertas", "Not available while the magnifier is on", "No disponible con la lupa activada"),
             Row("Show desktop", "Mostrar escritorio", "A strip at the end of the bar, as in Windows: click it to minimize everything.", "Una franja al final de la barra, como en Windows: al pulsarla se minimiza todo."),
             Row("Icon size", "Tamaño de los iconos", "", ""),
@@ -330,7 +332,6 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Icon", "Icono", "Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)"),
             // lumbak's icon and your own image keep their colors.
             When(|u| matches!(s(u, "startIcon").as_str(), "lumbak" | "custom").then_some(START_ICON), &Row("Icon color", "Color del icono", "", "")),
-            Row("Line after Start", "Línea tras Inicio", "Separates the Start button from the apps", "Separa el botón Inicio de las apps"),
             // Its group has no title: its first row is what lights.
             Group("Charms bar", "Barra de accesos"),
             When(no_charms, &Row("Search", "Buscar", "Opens Windows' search.", "Abre la búsqueda de Windows.")),

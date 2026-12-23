@@ -27,7 +27,12 @@ const METRICS: [&str; 11] = ["cpu", "cores", "cpuTemp", "ram", "gpu", "gpuTemp",
 /// The panel's lines at the bottom.
 const FOOTER: [&str; 5] = ["gpuName", "uptime", "ram", "disk", "net"];
 /// `format`'s values, and a metric's own.
-const FORMATS: [&str; 4] = ["rings", "bars", "text", "graph"];
+const FORMATS: [&str; 6] = ["rings", "bars", "text", "graph", "columns", "dots"];
+
+/// What metric `k` can look like: the last two, only the processors.
+fn formats(k: &str) -> &'static [&'static str] {
+    &FORMATS[..if k == "cores" { 6 } else { 4 }]
+}
 /// What the card shows out of the box (options.json `show`).
 const DEFAULT_SHOW: [&str; 4] = ["cpu", "ram", "gpu", "battery"];
 /// The v1 hover list (`cards`): blocks and the two footer lines in one.
@@ -147,8 +152,8 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
     sync(
         &st.styles,
         show.iter()
-            .filter(|k| **k != "cores" && METRICS.contains(*k))
-            .map(|k| SysStyle { key: (*k).into(), label: metric(k, es).into(), style: own(k).and_then(|f| FORMATS.iter().position(|x| *x == f)).map_or(0, |i| i as i32 + 1) })
+            .filter(|k| METRICS.contains(*k))
+            .map(|k| SysStyle { key: (*k).into(), label: metric(k, es).into(), style: own(k).and_then(|f| formats(k).iter().position(|x| *x == f)).map_or(0, |i| i as i32 + 1) })
             .collect(),
     );
     let format = o.pick("format");
@@ -156,8 +161,8 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
         show: ModelRc::from(st.show.clone()),
         format: format as i32,
         labels: o.flag("labels"),
-        // Bars and text stack, or go on one line.
-        stacks: show.iter().filter(|k| **k != "cores" && matches!(own(k).filter(|f| FORMATS.contains(f)).unwrap_or(FORMATS[format.min(3)]), "bars" | "text")).count() > 1,
+        // Bars and text stack, or go on one line; what a ring or a graph says goes with it, or beside it.
+        stacks: o.flag("labels") && !show.is_empty() || show.iter().filter(|k| **k != "cores" && matches!(own(k).filter(|f| FORMATS.contains(f)).unwrap_or(FORMATS[format.min(3)]), "bars" | "text")).count() > 1,
         layout: o.pick("layout") as i32,
         spacing: o.pick("spacing") as i32,
         graph: FORMATS[format.min(3)] == "graph" || METRICS.iter().any(|k| own(k) == Some("graph")),
@@ -216,7 +221,7 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, _v: i32, text: &str, _st:
             let mut styles = o.value("styles").as_object().cloned().unwrap_or_default();
             match usize::try_from(i).ok()? {
                 0 => _ = styles.remove(text),
-                f => _ = styles.insert(text.to_owned(), json!(FORMATS.get(f - 1)?)),
+                f => _ = styles.insert(text.to_owned(), json!(formats(text).get(f - 1)?)),
             }
             super::set_path(opts, "styles", Value::Object(styles));
             Some(true)
@@ -297,7 +302,7 @@ fn migrate(v: &mut Value) {
     if let Some(old) = src.get("styles").and_then(Value::as_object) {
         for k in METRICS {
             if let Some(f) = old.get(k).and_then(Value::as_str)
-                && FORMATS.contains(&f)
+                && formats(k).contains(&f)
             {
                 styles.insert(k.into(), json!(f));
             }

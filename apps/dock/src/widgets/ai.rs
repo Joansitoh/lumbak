@@ -1,5 +1,5 @@
 //! The AI usage widget (options/ai.json): plan usage per provider as rings / bars / compact /
-//! minimal, hover for every meter. Data is `lumbak_core::sources::ai::ai_usage` (network / log reads), run
+//! minimal / a ring in one line, hover for every meter. Data is `lumbak_core::sources::ai::ai_usage` (network / log reads), run
 //! on a worker thread; the result comes back through an `Inbox`. Refresh: once a minute while a
 //! dock is visible (`next_wake`), plus a 30 s tick for the reset countdowns when they are shown.
 //! Credentials stay inside core (`secrets`): nothing here reads or prints a key.
@@ -71,7 +71,15 @@ enum Format {
     Bars,
     Compact,
     Minimal,
+    /// One line: its logo (or name), a ring, the percentage. The rest is in the panel.
+    Line,
 }
+
+/// The line format's ring (widgets::scale `icon`), and what's between its parts (ai.slint).
+fn line_ring(icon: f32) -> f32 {
+    (icon * 0.62).clamp(14.0, 22.0).round()
+}
+const LINE_GAP: f32 = 6.0;
 
 /// Which meters of a provider: all of them, the first two, only the first, only the second.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -214,7 +222,7 @@ fn parse(opts: &Value) -> Opts {
     let h = ph.obj("hover");
     Opts {
         sources: o.strings("sources").into_iter().map(str::to_owned).collect(),
-        format: [Format::Rings, Format::Bars, Format::Compact, Format::Minimal][o.pick("format")],
+        format: [Format::Rings, Format::Bars, Format::Compact, Format::Minimal, Format::Line][o.pick("format")],
         card,
         pop: look(&h),
         account: h.flag("account"),
@@ -278,7 +286,10 @@ impl<T: Send + 'static> Default for Inbox<T> {
 
 impl Widget for Ai {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        let o = parse(&inst.opts);
+        let mut o = parse(&inst.opts);
+        if super::slim(s) && o.format != Format::Minimal {
+            o.format = Format::Line; // the others have two lines
+        }
         self.icon = super::scale(s);
         self.es = is_es(&s.lang);
         // Hidden in both places: no need to ask for it.
@@ -441,7 +452,7 @@ impl Ai {
         let i = self.icon;
         let fs = (i * 0.33).clamp(10.0, 13.0);
         let gap = i * 0.35;
-        let ring = (i * 0.82).round();
+        let ring = if o.format == Format::Line { line_ring(i) } else { (i * 0.82).round() };
         let f2 = fs * 0.9;
         let es = self.es;
         let mut s: Vec<String> = vec![];
@@ -470,7 +481,7 @@ impl Ai {
             let pt = |m: Option<&Meter>| m.filter(|_| c.pct).map(|m| pct_text(c.shown(m.percent.unwrap(), &p.source))).unwrap_or_default();
             let any = p.meters.iter().find_map(|m| m.resets);
             let r = if matches!(c.sel, Sel::Main | Sel::All) { any } else { a.and_then(|m| m.resets).or(any) };
-            any_reset |= c.reset && r.is_some();
+            any_reset |= c.reset && r.is_some() && o.format != Format::Line;
             let until = c.reset.then(|| r.map(|r| c.reset_text(r, now, es))).flatten();
             let val = match (a, p.meters.first()) {
                 (Some(_), _) if !c.pct => String::new(),
@@ -545,6 +556,18 @@ impl Ai {
                     let (sum, k) = parts.iter().zip(cnt).filter(|(_, c)| *c).fold((0.0, 0), |(s, k), (w, _)| (s + w, k + 1));
                     tw = sum + 5.0 * (k.max(1) - 1) as f32;
                     w = 8.0 + 7.0 + tw;
+                }
+                Format::Line => {
+                    if a.is_none() && p.meters.is_empty() {
+                        (au, ash) = (0.0, 0.0);
+                    }
+                    name = if logo { String::new() } else { p.name.clone() };
+                    v1 = val.clone();
+                    dim = String::new();
+                    tw = if logo { lg } else { text_w(&name, fs, 600) };
+                    vw = text_w(&val, fs, 600);
+                    let parts = [tw, if au >= 0.0 { line_ring(i) } else { 0.0 }, vw];
+                    w = parts.iter().sum::<f32>() + LINE_GAP * (parts.iter().filter(|w| **w > 0.0).count().max(1) - 1) as f32;
                 }
             }
             n.extend([x, w, ash, au, sh(b), used(b), sh(m3), used(m3), tw, vw, bad as u8 as f32, ink, tint(a), tint(b), tint(m3)]);

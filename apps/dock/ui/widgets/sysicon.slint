@@ -27,7 +27,7 @@ export component SysIconView inherits Rectangle {
         // As tall as the tray row's slots (tray.rs `TRAY_H`), centred on the bar.
         y: (root.height - self.height) / 2;
         width: root.width;
-        height: 32px;
+        height: min(32px, root.height);
         border-radius: root.shape == 1 ? 0px : root.shape == 2 ? min(self.width, self.height) / 2 : 8px;
         background: !root.button && root.shape != 3 && root.hot ? root.ink.with-alpha(0.12) : transparent;
         if root.button: AeroButton {
