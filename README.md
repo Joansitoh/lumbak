@@ -19,6 +19,8 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 
 [**Install**](#install) · [Why lumbak](#why-lumbak) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source)
 
+<img src="docs/media/showcase.webp" alt="lumbak in motion: the bar changes from Windows 7 to 8.1, 10, 11 and a dock, then folders, widgets, Start, search and replying from a notification" width="100%">
+
 <img src="docs/media/shots/templates.jpg" alt="Seven of the designs: Windows 7, 10 and 11, Dock, Bar, Grid and Minimal" width="100%">
 
 </div>
