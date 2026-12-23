@@ -25,7 +25,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, KEYEVENTF_K
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
-    ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE,
@@ -33,9 +32,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_SYSTEM_FOREGROUND, EnumWindows, GW_OWNER, WINEVENT_OUTOFCONTEXT, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindow,
     GetClientRect, GetPropW, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_STYLE, IsIconic,
     IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, WindowFromPoint, SW_SHOWNORMAL,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindow, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos, ShowWindowAsync, SwitchToThisWindow, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
-use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, w};
+use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, w};
 
 use crate::shell::flyouts::{self, Flyout};
 
@@ -568,9 +567,9 @@ pub fn activate(hwnd: isize) {
     }
 }
 
-/// Click on the dock button of the app in front: minimize it.
+/// Click on the dock button of the app in front: minimize it (without waiting for it: it may hang).
 pub fn minimize(hwnd: isize) {
-    unsafe { _ = ShowWindow(HWND(hwnd as _), SW_MINIMIZE) };
+    unsafe { _ = ShowWindowAsync(HWND(hwnd as _), SW_MINIMIZE) };
 }
 
 pub fn close_window(hwnd: isize) {
@@ -622,7 +621,7 @@ pub fn properties(path: String) {
 
 pub fn launch(app: String) {
     super::startdata::count_launch(&app); // programs only: Start's "Most used"
-    open(&app);
+    open(&app, &app);
 }
 
 /// A dock tile's app, started as its windows ask to be (the shortcut `app_key` kept of their
@@ -631,15 +630,94 @@ pub fn launch(app: String) {
 pub fn launch_tile(app: String) {
     let own = app.strip_prefix(r"shell:AppsFolder\").and_then(saved_link);
     super::startdata::count_launch(&app);
-    open(own.as_deref().unwrap_or(&app));
+    open(&app, own.as_deref().unwrap_or(&app));
 }
 
-fn open(what: &str) {
+/// Start `what` for `app`.
+fn open(app: &str, what: &str) {
     // A shell item without a file (the Recycle Bin, `::{GUID}`) opens through its shell: name.
     let what = if what.starts_with("::{") { format!("shell:{what}") } else { what.to_string() };
+    start(app, move || shell(w!("open"), &what, ""));
+}
+
+/// The shell's `verb` on `what`; false: it couldn't. It may take long (the app updates itself first,
+/// a slow disk, the UAC prompt): never on a UI thread.
+pub(super) fn shell(verb: PCWSTR, what: &str, args: &str) -> bool {
+    use windows::Win32::System::Com::{COINIT_DISABLE_OLE1DDE, CoUninitialize};
+    use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+    let (file, args) = (HSTRING::from(what), HSTRING::from(args));
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC, // this thread ends right after
+        lpVerb: verb,
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(args.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
     unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let ok = ShellExecuteExW(&mut info).is_ok();
+        if com {
+            CoUninitialize();
+        }
+        ok
     }
+}
+
+/// An app asked to start whose window isn't there yet.
+struct Starting {
+    app: String,
+    /// When the shell was done with it (None: it still is at it).
+    done: Option<Instant>,
+    /// A window opened since.
+    seen: bool,
+}
+
+static STARTING: Mutex<Vec<Starting>> = Mutex::new(Vec::new());
+
+/// How long an app counts as starting once the shell is done, if no window comes (it went to the tray).
+const STARTING_FOR: Duration = Duration::from_secs(10);
+
+/// Run `call` (the shell starting `app`) on a thread of its own, unless one for it is still at it.
+fn start(app: &str, call: impl FnOnce() -> bool + Send + 'static) {
+    let app = app.to_string();
+    {
+        let mut all = STARTING.lock().unwrap();
+        if all.iter().any(|s| s.done.is_none() && s.app.eq_ignore_ascii_case(&app)) {
+            return;
+        }
+        all.retain(|s| !s.app.eq_ignore_ascii_case(&app));
+        all.push(Starting { app: app.clone(), done: None, seen: false });
+    }
+    emit(Event::Windows);
+    thread::spawn(move || {
+        let ok = call();
+        STARTING.lock().unwrap().retain_mut(|s| {
+            let it = s.app == app;
+            if it {
+                s.done = Some(Instant::now());
+            }
+            !it || ok
+        });
+        emit(Event::Windows);
+    });
+}
+
+/// `app` was asked to start and nothing has opened yet: its tile says so.
+pub fn starting(app: &str) -> bool {
+    STARTING.lock().unwrap().iter().any(|s| s.app.eq_ignore_ascii_case(app))
+}
+
+/// Forget the apps that have started (`opened`: a window did just now. Any: a folder's is Explorer's)
+/// or never will; how long until the next one is given up on.
+pub fn started(opened: bool) -> Option<Duration> {
+    let mut all = STARTING.lock().unwrap();
+    all.retain_mut(|s| {
+        s.seen |= opened;
+        s.done.is_none_or(|t| !s.seen && t.elapsed() < STARTING_FOR)
+    });
+    all.iter().filter_map(|s| Some(STARTING_FOR.saturating_sub(s.done?.elapsed()) + Duration::from_millis(5))).min()
 }
 
 /// What pinning a file dragged onto the dock keeps: (app key, name), None if it isn't there. A program
@@ -691,18 +769,14 @@ pub fn shell_name(parsing: &str) -> Option<String> {
     }
 }
 
-/// "Run as administrator" (the UAC prompt comes from the shell).
 /// Windows' "Open with" dialog for a file (the shell's "openas" verb).
 pub fn open_with(path: String) {
-    unsafe {
-        ShellExecuteW(None, w!("openas"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);
-    }
+    thread::spawn(move || shell(w!("openas"), &path, ""));
 }
 
+/// "Run as administrator" (the UAC prompt comes from the shell).
 pub fn launch_admin(path: String) {
-    unsafe {
-        ShellExecuteW(None, w!("runas"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);
-    }
+    thread::spawn(move || shell(w!("runas"), &path, ""));
 }
 
 /// "Uninstall": Settings' Installed apps with its list filtered to `name`, as Windows' own
@@ -1500,6 +1574,38 @@ unsafe fn fit_maximized(dock: HWND, h: HWND, m: RECT, work: RECT, r: RECT) {
 
 #[cfg(test)]
 mod tests {
+    /// A start the shell is stuck on (an app updating itself) keeps nobody waiting.
+    #[test]
+    fn starting_an_app_waits_for_nothing() {
+        use super::{STARTING_FOR, start, started, starting};
+        use std::{sync::mpsc, thread, time::{Duration, Instant}};
+        let until = |f: &dyn Fn() -> bool| (0..200).any(|_| f() || { thread::sleep(Duration::from_millis(10)); false });
+        let (go, stuck) = mpsc::channel::<bool>();
+        let t = Instant::now();
+        start("proc:slow", move || stuck.recv().unwrap());
+        assert!(t.elapsed() < Duration::from_secs(1) && starting("PROC:slow"));
+        start("proc:slow", || panic!("asked twice"));
+        assert_eq!(started(true), None); // some window opened, but the shell isn't done
+        assert!(starting("proc:slow"));
+        go.send(true).unwrap();
+        assert!(until(&|| { started(false); !starting("proc:slow") }));
+        // No window yet: it is given up on after a while; one opens: done.
+        start("proc:quiet", || true);
+        assert!(until(&|| started(false).is_some()));
+        assert!(started(false).unwrap() <= STARTING_FOR + Duration::from_millis(5) && starting("proc:quiet"));
+        started(true);
+        assert!(!starting("proc:quiet"));
+        // It couldn't.
+        start("proc:gone", || false);
+        assert!(until(&|| !starting("proc:gone")));
+    }
+
+    /// The shell starts a program from such a thread (one without a window, that ends at once).
+    #[test]
+    fn the_shell_starts_a_program() {
+        assert!(std::thread::spawn(|| super::shell(windows::core::w!("open"), "rundll32.exe", "")).join().unwrap());
+    }
+
     use super::{canonical_app, hidden, manifest_app, pin_target, program_of, same_program, split_command};
 
     #[test]

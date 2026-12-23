@@ -4,7 +4,7 @@
 // and its rows, or the search's results while something is typed. Every page is a component of
 // its own (ui/settings/<page>.slint) built on the UI kit (ui/kit), bound to the settings by key
 // (cfg.slint).
-import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitTextField, KitFind, KitItem, KitSheets, KitIn, KitFocus, KitButton, KitVariant } from "../kit/kit.slint";
+import { Kit, KitPop, KitOverlay, KitKeys, KitScroll, KitIcon, KitBack, KitTextField, KitFind, KitItem, KitSheets, KitIn, KitFocus, KitButton, KitVariant } from "../kit/kit.slint";
 import { StartGlyph } from "../apps/start.slint";
 import { Cfg } from "cfg.slint";
 import { Updates, UpdateCard } from "updates.slint";
@@ -251,8 +251,14 @@ export component SettingsUi inherits Window {
         find.set-text("");
         Search.edited("");
     }
+    // An editor (of a widget, an icon, a folder) instead of the page: no title, and its own preview.
+    property <bool> editing: Nav.view != "" && Nav.view != "gallery";
+    function leave() {
+        Tray.last = Nav.view;
+        Nav.view = "";
+    }
     // The pages with the bar's preview at the top.
-    property <bool> with-preview: Nav.current.id == "themes" || Nav.current.id == "look" || Nav.current.id == "icons" || Nav.current.id == "dock" || Nav.current.id == "folders" || Nav.current.id == "start" || Nav.current.id == "tray";
+    property <bool> with-preview: !root.editing && (Nav.current.id == "themes" || Nav.current.id == "look" || Nav.current.id == "icons" || Nav.current.id == "dock" || Nav.current.id == "folders" || Nav.current.id == "start" || Nav.current.id == "tray");
     // A new page starts at its top.
     property <int> shown: Nav.page;
     changed shown => {
@@ -281,7 +287,7 @@ export component SettingsUi inherits Window {
             } else if FolderOpts.adding && Nav.view != "" {
                 FolderOpts.adding = false;
             } else if Nav.view != "" {
-                Nav.view = "";
+                root.leave();
             } else if IconOpts.painting {
                 IconOpts.stop();
             }
@@ -392,7 +398,17 @@ export component SettingsUi inherits Window {
                 if !Search.active: VerticalLayout {
                     HorizontalLayout {
                         spacing: 12px;
-                        Text {
+                        padding-bottom: root.editing ? 14px : 0px;
+                        if root.editing: HorizontalLayout {
+                            horizontal-stretch: 1;
+                            alignment: start;
+                            KitBack {
+                                clicked => {
+                                    root.leave();
+                                }
+                            }
+                        }
+                        if !root.editing: Text {
                             horizontal-stretch: 1;
                             text: Kit.t(Nav.current.en, Nav.current.es);
                             font-family: "Segoe UI Variable Display";
@@ -401,7 +417,7 @@ export component SettingsUi inherits Window {
                             color: Kit.text;
                             overflow: elide;
                         }
-                        if root.with-preview: VerticalLayout {
+                        if root.with-preview || root.editing: VerticalLayout {
                             alignment: center;
                             KitButton {
                                 variant: KitVariant.ghost;
@@ -412,7 +428,7 @@ export component SettingsUi inherits Window {
                             }
                         }
                     }
-                    VerticalLayout {
+                    if !root.editing: VerticalLayout {
                         padding-top: 4px;
                         padding-bottom: 18px;
                         Text {

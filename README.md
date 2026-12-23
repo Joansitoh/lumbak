@@ -51,8 +51,8 @@ update, reinstall or uninstall it instead. Read it first if you like: [`install.
 | `$env:LUMBAK_STABLE = 1` | The newest stable release instead of the newest nightly |
 | `$env:LUMBAK_YES = 1` | No questions: install or update with the defaults |
 
-Every change to `main` is published as a nightly (a *Pre-release*); stable releases are nightlies
-the maintainer kept.
+Every change to `main` is published as a nightly (a *Pre-release*, like `0.5.0-nightly.356`); stable
+releases (`0.5.0`) are the tested ones.
 
 </details>
 
@@ -85,7 +85,7 @@ out and updates itself in one click.
 | Price | **Free, open source** | Paid | Paid | Included |
 | Runs on | Windows 10 and 11 | Windows 11 | Windows 10 and 11 | |
 | Taskbar designs | Windows 7, 8.1, 10, 11, dock, bar, minimal | Windows 7 / 10 style | Windows' own, tweaked | Its own |
-| Start menus | Windows 7, 10, 8.1's Start screen, grid, full screen | Windows 7 style | Several styles | Its own |
+| Start menus | Windows 7, 10, 8.1's Start screen, grid, full screen, quick search, dashboard, side panel | Windows 7 style | Several styles | Its own |
 | Floating dock with a magnifier | ✅ | | | |
 | Folders on the taskbar | ✅ | | | |
 | Its own notification banners, with quick reply | ✅ | | | |
@@ -107,8 +107,8 @@ out and updates itself in one click.
 - **Folders on the bar.** Drag an app onto another and hold it: they make a folder, shown as a
   grid, a stack, a fan or an icon, with its own name, colour and icon. It opens on the bar or as
   a panel.
-- **Start.** Windows 7, Windows 10, Windows 8.1's Start screen, a grid or full screen, on the
-  Win key. Search finds apps, Settings pages, files and folders, and the text inside files.
+- **Start.** Windows 7, Windows 10, Windows 8.1's Start screen, a grid, full screen, a quick
+  search box, a dashboard or a side panel, on the Win key. Search finds apps, Settings pages, files and folders, and the text inside files.
 - **Tray and notifications.** Every tray icon, Windows' own panels or lumbak's, notification
   banners with quick reply, a volume indicator, Windows 8.1's charms bar.
 - **Widgets.** Clock, music, volume, system, battery, network, weather, AI usage, displays,

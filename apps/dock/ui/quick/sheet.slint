@@ -3,7 +3,7 @@
 // of the Widgets page). The Widget tab: where it goes, then the type's own options; the Panel tab:
 // when its panel shows, then the type's panel options. Rust fills `QuickSheet` (popups/quick/mod.rs
 // `Session::fill`, the types' ports) and hears the pages through `Quick` (shared.slint).
-import { Kit, KitGroup, KitRow, KitNote, KitNoteAt, KitSelect, KitSegmented } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitNote, KitNoteAt, KitSelect, KitSegmented } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 import { ClockData, ClockWidget, ClockPanel } from "clock.slint";
 import { WeatherData, WeatherPlace, WeatherWidget, WeatherPanel } from "weather.slint";
@@ -86,6 +86,7 @@ export component QuickPages inherits VerticalLayout {
             spacing: 4px;
             KitGroup {
                 KitRow {
+                    icon: KitGlyph.move;
                     label: Kit.t("Placement", "Ubicación");
                     hint: QuickSheet.place == 3 ? Kit.t("Embedded next to the tray arrow, where the Windows clock goes", "Incrustado junto a la flechita de la bandeja, donde va el reloj de Windows") : "";
                     KitSelect {
@@ -102,6 +103,7 @@ export component QuickPages inherits VerticalLayout {
                     }
                 }
                 if QuickSheet.place == 2 && QuickSheet.cards.length > 1: KitRow {
+                    icon: KitGlyph.group;
                     label: Kit.t("Group with", "Agrupar con");
                     hint: Kit.t("A group shares one bubble. On the bar: drag a widget onto another, or right-click it", "Un grupo comparte una burbuja. En la barra: arrastra un widget encima de otro, o clic derecho");
                     KitSelect {
@@ -181,6 +183,7 @@ export component QuickPages inherits VerticalLayout {
             // A type without a panel (Show desktop): nothing to choose, it says so.
             if QuickSheet.pop-opts: KitGroup {
                 KitRow {
+                    icon: KitGlyph.panel;
                     label: Kit.t("Show its panel", "Mostrar su panel");
                     hint: QuickSheet.pop == 1 ? Kit.t("Clicking the widget opens and closes its panel instead of doing its own action.", "El clic en el widget abre y cierra su panel en lugar de hacer su acción.") : "";
                     KitSegmented {

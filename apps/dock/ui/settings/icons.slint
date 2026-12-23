@@ -7,7 +7,7 @@
 // too ("Customize icon and name…": `--settings icons <app>`). A copied format is painted onto
 // other icons with a click each, as Office's format painter, until "Done" or Escape.
 // Rust: settings_app/icons.rs (and catalog.rs: the lists, the icons, the looks' logic).
-import { KitFocus, Kit, KitPop, KitFind, KitGroup, KitRow, KitFold, KitSwitch, KitSlider, KitTextField, KitButton, KitVariant, KitBack, KitCards, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitPop, KitFind, KitGroup, KitRow, KitGlyph, KitFold, KitSwitch, KitSlider, KitTextField, KitButton, KitVariant, KitCards, KitIn, KitPreview } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { PickRow, Marks, AppIcon, Tick, AppPicker, Stage, ColorMode, IconRow } from "applook.slint";
 
@@ -444,6 +444,7 @@ component IconList inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.file;
             label: Kit.t("From a file", "Desde un archivo");
             hint: Kit.t("Any program (.exe) or shortcut (.lnk), even one Start doesn't list.", "Cualquier programa (.exe) o acceso directo (.lnk), aunque Inicio no lo liste.");
             KitButton {
@@ -483,36 +484,30 @@ component LookColor inherits ColorMode {
 // the size, then the effects. A look that changes nothing is removed (catalog.rs `put_look`).
 component IconEditor inherits VerticalLayout {
     property <LookView> v: IconOpts.view;
-    HorizontalLayout {
-        padding-bottom: 14px;
-        alignment: start;
-        KitBack {
-            clicked => {
-                Nav.view = "";
-            }
-        }
-    }
-    VerticalLayout {
-        padding-bottom: 18px;
-        Stage {
-            label: root.v.label;
-            note: root.v.note;
-            // Drawn at 128 px (icons.rs `STAGE_PX`): bigger with effects, around the icon.
-            for ic in root.v.icons: Rectangle {
-                width: 64px;
-                height: 64px;
-                Image {
-                    width: 64px * max(1, ic.width / 128);
-                    height: self.width;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    source: ic;
-                    image-fit: contain;
+    KitPreview {
+        shown: Nav.preview;
+        VerticalLayout {
+            padding-bottom: 18px;
+            Stage {
+                label: root.v.label;
+                note: root.v.note;
+                // Drawn at 128 px (icons.rs `STAGE_PX`): bigger with effects, around the icon.
+                for ic in root.v.icons: Rectangle {
+                    width: 64px;
+                    height: 64px;
+                    Image {
+                        width: 64px * max(1, ic.width / 128);
+                        height: self.width;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: ic;
+                        image-fit: contain;
+                    }
                 }
-            }
-            if root.v.icons.length == 0: Rectangle {
-                width: 64px;
-                height: 64px;
+                if root.v.icons.length == 0: Rectangle {
+                    width: 64px;
+                    height: 64px;
+                }
             }
         }
     }
@@ -520,6 +515,7 @@ component IconEditor inherits VerticalLayout {
         spacing: 18px;
         KitGroup {
             if !root.v.all: KitRow {
+                icon: KitGlyph.rename;
                 label: Kit.t("Name", "Nombre");
                 hint: Kit.t("Empty: its own.", "Vacío: el suyo.");
                 KitTextField {
@@ -533,6 +529,7 @@ component IconEditor inherits VerticalLayout {
                 }
             }
             if !root.v.all: KitRow {
+                icon: KitGlyph.picture;
                 label: Kit.t("Image", "Imagen");
                 if root.v.image: KitButton {
                     text: Kit.t("Use the app's", "Usar la de la app");
@@ -548,6 +545,7 @@ component IconEditor inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.resize;
                 label: Kit.t("Size", "Tamaño");
                 LookSlider {
                     field: "scale";
@@ -563,6 +561,7 @@ component IconEditor inherits VerticalLayout {
         KitGroup {
             title: Kit.t("Effects", "Efectos");
             KitRow {
+                icon: KitGlyph.palette;
                 label: Kit.t("One color", "Un solo color");
                 hint: Kit.t("The icon in one color, its shading kept.", "El icono en un color, con sus sombras.");
                 LookColor {
@@ -574,6 +573,7 @@ component IconEditor inherits VerticalLayout {
             KitFold {
                 shown: root.v.tint > 0;
                 KitRow {
+                    icon: KitGlyph.sliders;
                     label: Kit.t("Color strength", "Intensidad del color");
                     hint: Kit.t("Lower lets the icon's own colors show through.", "Menos deja ver los colores propios del icono.");
                     LookSlider {
@@ -587,6 +587,7 @@ component IconEditor inherits VerticalLayout {
                     }
                 }
                 KitRow {
+                    icon: KitGlyph.dropper;
                     label: Kit.t("Only the colored parts", "Solo las partes de color");
                     hint: Kit.t("The icon's white, black and greys stay as they are.", "El blanco, el negro y los grises del icono se quedan como están.");
                     KitSwitch {
@@ -598,6 +599,7 @@ component IconEditor inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.layers;
                 label: Kit.t("Background", "Fondo");
                 hint: Kit.t("A rounded square behind the icon.", "Un cuadrado redondeado detrás del icono.");
                 LookColor {
@@ -607,6 +609,7 @@ component IconEditor inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.square;
                 label: Kit.t("Outline", "Contorno");
                 LookColor {
                     field: "outline";
@@ -617,6 +620,7 @@ component IconEditor inherits VerticalLayout {
             KitFold {
                 shown: root.v.outline > 0;
                 KitRow {
+                    icon: KitGlyph.ruler;
                     label: Kit.t("Outline width", "Grosor del contorno");
                     LookSlider {
                         field: "outlineWidth";
@@ -630,6 +634,7 @@ component IconEditor inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.sun;
                 label: Kit.t("Glow", "Resplandor");
                 LookColor {
                     field: "glow";
@@ -640,6 +645,7 @@ component IconEditor inherits VerticalLayout {
             KitFold {
                 shown: root.v.glow > 0;
                 KitRow {
+                    icon: KitGlyph.resize;
                     label: Kit.t("Glow size", "Tamaño del resplandor");
                     LookSlider {
                         field: "glowSize";
@@ -651,6 +657,7 @@ component IconEditor inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.contrast;
                 label: Kit.t("Shadow", "Sombra");
                 KitSwitch {
                     checked: root.v.shadow;

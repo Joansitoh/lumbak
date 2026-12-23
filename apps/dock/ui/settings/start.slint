@@ -3,7 +3,7 @@
 // what lumbak's menus search besides apps; and the button: its icon (or the user's image), its
 // colour and the line after it. Rust: settings_app/start.rs (the folder and image pickers, the
 // exclusions as typed, the prefix).
-import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitButton, KitVariant, KitTextField, KitSwatch } from "../kit/kit.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitButton, KitVariant, KitTextField, KitSwatch } from "../kit/kit.slint";
 import { Cfg, CfgSwitch } from "cfg.slint";
 import { StartGlyph } from "../apps/start.slint";
 
@@ -85,6 +85,141 @@ component MenuArt inherits Rectangle {
             height: 10px;
             border-radius: 2px;
             background: Kit.accent;
+        }
+    }
+    // Quick search: the field, then a row of apps, in the middle of the screen.
+    if root.kind == "search": Rectangle {
+        width: 60px;
+        height: 34px;
+        x: (parent.width - self.width) / 2;
+        y: 9px;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #ffffff59;
+        background: #ffffff33;
+        Rectangle {
+            x: 6px;
+            y: 5px;
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            border-width: 1px;
+            border-color: #ffffffbf;
+        }
+        Rectangle {
+            x: 14px;
+            y: 6px;
+            width: 26px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: #ffffffbf;
+        }
+        Rectangle {
+            x: 1px;
+            y: 14px;
+            width: parent.width - 2px;
+            height: 1px;
+            background: #ffffff40;
+        }
+        for i in 5: Rectangle {
+            x: 6px + i * 10.25px;
+            y: 21px;
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background: Kit.accent;
+        }
+    }
+    // Dashboard: the clock and the month at the left, the apps over two lists at the right.
+    if root.kind == "board": Rectangle {
+        width: 72px;
+        height: 46px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #ffffff59;
+        background: #ffffff26;
+        for c in [
+            { x: 4px, y: 4px, w: 20px, h: 11px },
+            { x: 4px, y: 17px, w: 20px, h: 25px },
+            { x: 26px, y: 4px, w: 42px, h: 15px },
+            { x: 26px, y: 21px, w: 20px, h: 21px },
+            { x: 48px, y: 21px, w: 20px, h: 21px },
+        ]: Rectangle {
+            x: c.x;
+            y: c.y;
+            width: c.w;
+            height: c.h;
+            border-radius: 2.5px;
+            background: #ffffff33;
+        }
+        Rectangle {
+            x: 7px;
+            y: 8px;
+            width: 11px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: #ffffffbf;
+        }
+        for i in 12: Rectangle {
+            x: 7px + mod(i, 4) * 4px;
+            y: 22px + floor(i / 4) * 5px;
+            width: 2px;
+            height: 2px;
+            border-radius: 1px;
+            background: i == 6 ? Kit.accent : #ffffffbf;
+        }
+        for i in 4: Rectangle {
+            x: 30px + i * 9.3px;
+            y: 8px;
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background: Kit.accent;
+        }
+        for i in 6: Rectangle {
+            x: 29px + mod(i, 2) * 22px;
+            y: 25px + floor(i / 2) * 5px;
+            width: 14px;
+            height: 2px;
+            border-radius: 1px;
+            background: #ffffffbf;
+        }
+    }
+    // Side panel: down the whole side of the screen, the apps over the list.
+    if root.kind == "side": Rectangle {
+        x: 5px;
+        y: 5px;
+        width: 38px;
+        height: parent.height - 10px;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: #ffffff59;
+        background: #ffffff33;
+        Rectangle {
+            x: 5px;
+            y: 5px;
+            width: parent.width - 10px;
+            height: 4px;
+            border-radius: 2px;
+            background: #ffffffbf;
+        }
+        for i in 6: Rectangle {
+            x: 5px + mod(i, 3) * 10.5px;
+            y: 12px + floor(i / 3) * 9px;
+            width: 7px;
+            height: 7px;
+            border-radius: 2px;
+            background: Kit.accent;
+        }
+        for i in 3: Rectangle {
+            x: 5px;
+            y: 32px + i * 5px;
+            width: i == 1 ? 24px : 18px;
+            height: 2px;
+            border-radius: 1px;
+            background: #ffffffbf;
         }
     }
     // Windows 7: the white list, the dark column with the user's picture and Shut down.
@@ -255,7 +390,7 @@ export component StartPage inherits VerticalLayout {
     // Windows' own Start (the default) first, as the Notifications page puts Windows' panel; then
     // its older menus, then lumbak's.
     property <[string]> natives: ["windows", "classic", "win8", "win10"];
-    property <[string]> own: ["grid", "full"];
+    property <[string]> own: ["grid", "full", "search", "board", "side"];
     // The charms bar's charms (popups/charms.rs `CHARMS`), in Windows' order.
     property <[string]> charms: ["search", "start", "devices", "settings"];
     property <[string]> icons: ["grid", "win11", "win10", "win8", "dots", "orb", "lumbak", "custom"];
@@ -263,7 +398,7 @@ export component StartPage inherits VerticalLayout {
     // Beside a bar at the left or right edge the menu's places run down the screen.
     property <bool> side: Cfg.s("position") == "left" || Cfg.s("position") == "right";
     property <[string]> places: ["button", "left", "center", "right"];
-    property <string> place: Cfg.s("startPosition") != "" ? Cfg.s("startPosition") : root.menu == "grid" ? "center" : "button";
+    property <string> place: Cfg.s("startPosition") != "" ? Cfg.s("startPosition") : root.menu == "grid" || root.menu == "board" ? "center" : "button";
     property <[string]> folders: Cfg.list("searchFolders");
     property <[int]> sizes: [1, 10, 50, 100];
     property <string> color: Cfg.s("startColor");
@@ -274,7 +409,8 @@ export component StartPage inherits VerticalLayout {
 
     function menu-name(m: string) -> string {
         m == "windows" ? Kit.t("Windows", "Windows") : m == "classic" ? Kit.t("Windows 7", "Windows 7") : m == "win8" ? Kit.t("Windows 8.1", "Windows 8.1")
-            : m == "win10" ? Kit.t("Windows 10", "Windows 10") : m == "grid" ? Kit.t("Grid", "Cuadrícula") : Kit.t("Full screen", "Pantalla completa")
+            : m == "win10" ? Kit.t("Windows 10", "Windows 10") : m == "grid" ? Kit.t("Grid", "Cuadrícula") : m == "full" ? Kit.t("Full screen", "Pantalla completa")
+            : m == "search" ? Kit.t("Quick search", "Búsqueda rápida") : m == "board" ? Kit.t("Dashboard", "Tablero") : Kit.t("Side panel", "Panel lateral")
     }
     function icon-name(i: string) -> string {
         i == "grid" ? Kit.t("Grid", "Cuadrícula") : i == "win11" ? "Windows 11" : i == "win10" ? "Windows 10" : i == "win8" ? "Windows 8.1"
@@ -330,13 +466,17 @@ export component StartPage inherits VerticalLayout {
             text: root.menu == "windows" ? Kit.t("Opens the Windows Start.", "Abre el Inicio de Windows.")
                 : root.menu == "classic" ? Kit.t("Like the Windows 7 menu: pinned and frequent apps, All programs in folders, shortcuts to your folders and Shut down.", "Como el menú de Windows 7: apps ancladas y frecuentes, Todos los programas en carpetas, accesos a tus carpetas y Apagar.")
                 : root.menu == "win8" ? Kit.t("Like Windows 8.1's Start screen: it covers the whole screen, the bar too (move the pointer to the screen's edge on the bar's side to bring it up), with tiles in several sizes, the Apps view and the Win+X menu on right-clicking Start. Windows shortcuts (Win+E, Win+R…) keep working.", "Como la pantalla de Inicio de Windows 8.1: ocupa toda la pantalla, también la barra (lleva el ratón al borde de la pantalla del lado de la barra para que aparezca), con baldosas en varios tamaños, vista Aplicaciones y el menú de Windows+X al hacer clic derecho en Inicio. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.")
+                : root.menu == "search" ? Kit.t("A box in the middle of the screen: start typing to find apps, settings and files.", "Un cuadro en el centro de la pantalla: escribe y encuentra apps, configuración y archivos.")
+                : root.menu == "board" ? Kit.t("Your pinned apps beside the clock, the calendar, your folders and your recent files.", "Tus apps ancladas junto al reloj, el calendario, tus carpetas y tus archivos recientes.")
+                : root.menu == "side" ? Kit.t("A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.", "Un panel a todo lo alto de la pantalla: tus apps ancladas y, debajo, todas las apps de la A a la Z.")
                 : Kit.t("The Start button and the Windows key open this menu on the mouse's screen. Windows shortcuts (Win+E, Win+R…) keep working.", "El botón Inicio y la tecla Windows abren este menú en la pantalla del ratón. Las combinaciones con Windows (Win+E, Win+R…) siguen funcionando.");
         }
-        // Only the menus that are a box over the bar: the full screen ones and Windows' have no
-        // place to pick.
+        // Only the menus that are a box over the bar: the full screen ones, the search box and Windows'
+        // have no place to pick.
         KitFold {
-            shown: root.menu == "classic" || root.menu == "win10" || root.menu == "grid";
+            shown: root.menu == "classic" || root.menu == "win10" || root.menu == "grid" || root.menu == "board";
             KitRow {
+                icon: KitGlyph.open;
                 label: Kit.t("Where it opens", "Dónde se abre");
                 KitSegmented {
                     options: [
@@ -352,10 +492,26 @@ export component StartPage inherits VerticalLayout {
                 }
             }
         }
+        // The side panel only picks its side, and beside a bar at one it goes next to it.
+        KitFold {
+            shown: root.menu == "side" && !root.side;
+            KitRow {
+                icon: KitGlyph.side;
+                label: Kit.t("Where it opens", "Dónde se abre");
+                KitSegmented {
+                    options: [Kit.t("Left", "Izquierda"), Kit.t("Right", "Derecha")];
+                    current: root.place == "right" ? 1 : 0;
+                    picked(i) => {
+                        Cfg.write-str("startPosition", i == 1 ? "right" : "left");
+                    }
+                }
+            }
+        }
         // Only the menus that have a most used list (the full one is all apps).
         KitFold {
-            shown: root.menu == "classic" || root.menu == "win10" || root.menu == "grid" || root.menu == "win8";
+            shown: root.menu != "windows" && root.menu != "full";
             KitRow {
+                icon: KitGlyph.star;
                 label: Kit.t("Show most used apps", "Mostrar las aplicaciones más usadas");
                 CfgSwitch {
                     key: "startFrequent";
@@ -365,9 +521,20 @@ export component StartPage inherits VerticalLayout {
         KitFold {
             shown: root.menu != "windows";
             KitRow {
+                icon: KitGlyph.history;
                 label: Kit.t("Show recently added apps", "Mostrar aplicaciones agregadas recientemente");
                 CfgSwitch {
                     key: "startRecent";
+                }
+            }
+        }
+        KitFold {
+            shown: root.menu == "board";
+            KitRow {
+                icon: KitGlyph.document;
+                label: Kit.t("Show recent files", "Mostrar archivos recientes");
+                CfgSwitch {
+                    key: "startFiles";
                 }
             }
         }
@@ -378,6 +545,7 @@ export component StartPage inherits VerticalLayout {
     if root.menu != "windows": KitGroup {
         title: Kit.t("Start search", "Búsqueda");
         KitRow {
+            icon: KitGlyph.search;
             label: Kit.t("Search with the Windows index", "Buscar con el índice de Windows");
             hint: Kit.t("What Windows indexes: your user folders and any you add in Settings > Privacy & security > Searching Windows.", "Lo que Windows indexa: tus carpetas de usuario y las que añadas en Configuración > Privacidad y seguridad > Buscar en Windows.");
             CfgSwitch {
@@ -385,6 +553,7 @@ export component StartPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.folder;
             label: Kit.t("Folders lumbak searches", "Carpetas que busca lumbak");
             hint: Kit.t("lumbak reads them itself, even if Windows doesn't index them, and keeps up as their files change.", "lumbak las lee por su cuenta, aunque Windows no las indexe, y se actualizan solas cuando cambian sus archivos.");
             KitButton {
@@ -395,6 +564,7 @@ export component StartPage inherits VerticalLayout {
             }
         }
         for f in root.folders: KitRow {
+            icon: KitGlyph.folder;
             label: f;
             KitButton {
                 text: Kit.t("Remove", "Quitar");
@@ -405,6 +575,7 @@ export component StartPage inherits VerticalLayout {
             }
         }
         if root.folders.length > 0: KitRow {
+            icon: KitGlyph.exclude;
             label: Kit.t("Leave out", "Excluir");
             hint: Kit.t("Names or paths in lumbak's folders, separated by commas; * matches anything (*.tmp).", "Nombres o rutas de las carpetas de lumbak, separados por comas; * vale por cualquier texto (*.tmp).");
             KitTextField {
@@ -415,12 +586,14 @@ export component StartPage inherits VerticalLayout {
             }
         }
         if root.folders.length > 0: KitRow {
+            icon: KitGlyph.hidden;
             label: Kit.t("Include hidden and system files", "Incluir archivos ocultos y del sistema");
             CfgSwitch {
                 key: "searchHidden";
             }
         }
         KitRow {
+            icon: KitGlyph.document;
             label: Kit.t("Search inside files", "Buscar dentro de los archivos");
             hint: Kit.t("Type the prefix, then the text: “", "Escribe el prefijo y el texto: «") + (Cfg.s("searchPrefix") != "" ? Cfg.s("searchPrefix") : ">")
                 + Kit.t("invoice 2024” finds the files that contain “invoice 2024”.", "factura 2024» encuentra los archivos que contienen «factura 2024».");
@@ -431,6 +604,7 @@ export component StartPage inherits VerticalLayout {
         KitFold {
             shown: Cfg.b("searchContent");
             KitRow {
+                icon: KitGlyph.text;
                 label: Kit.t("Prefix", "Prefijo");
                 KitTextField {
                     value: Cfg.s("searchPrefix");
@@ -441,6 +615,7 @@ export component StartPage inherits VerticalLayout {
                 }
             }
             if root.folders.length > 0: KitRow {
+                icon: KitGlyph.drive;
                 label: Kit.t("Largest file to read", "Tamaño máximo por archivo");
                 hint: Kit.t("In lumbak's folders; Windows' index already read its own.", "En las carpetas de lumbak; el índice de Windows ya leyó las suyas.");
                 KitSegmented {
@@ -457,6 +632,7 @@ export component StartPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Button", "Botón");
         pick := KitRow {
+            icon: KitGlyph.app;
             label: Kit.t("Icon", "Icono");
             hint: Kit.t("Pick one, or + for your own image (PNG, SVG, JPG…)", "Elige uno, o + para usar tu propia imagen (PNG, SVG, JPG…)");
             for i in root.icons: IconChoice {
@@ -477,6 +653,7 @@ export component StartPage inherits VerticalLayout {
         KitFold {
             shown: root.icon == "custom";
             KitRow {
+                icon: KitGlyph.picture;
                 label: Kit.t("Image", "Imagen");
                 KitButton {
                     text: Kit.t("Change image…", "Cambiar imagen…");
@@ -489,6 +666,7 @@ export component StartPage inherits VerticalLayout {
         KitFold {
             shown: root.icon != "lumbak" && root.icon != "custom";
             KitRow {
+                icon: KitGlyph.palette;
                 label: Kit.t("Icon color", "Color del icono");
                 KitSegmented {
                     options: [Kit.t("Auto", "Auto"), Kit.t("Accent", "Énfasis"), Kit.t("Other", "Otro")];
@@ -507,8 +685,9 @@ export component StartPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.divider;
             label: Kit.t("Line after Start", "Línea tras Inicio");
-            hint: Kit.t("Separates the Start button from the apps", "Separa el botón Inicio de las apps");
+            hint: root.split ? Kit.t("Not available with Start apart", "No disponible con Inicio aparte") : Kit.t("Separates the Start button from the apps", "Separa el botón Inicio de las apps");
             enabled: !root.split;
             KitSwitch {
                 checked: Cfg.b("startSeparator");
@@ -523,6 +702,7 @@ export component StartPage inherits VerticalLayout {
     // Windows 8.1's side bar, apart from the menu picked above.
     KitGroup {
         KitRow {
+            icon: KitGlyph.side;
             label: Kit.t("Charms bar", "Barra de accesos");
             hint: Kit.t("Windows 8.1's side bar. Win+C opens it, in place of whatever Windows opens with that shortcut.", "La barra lateral de Windows 8.1. Win+C la abre, en lugar de lo que Windows abra con ese atajo.");
             CfgSwitch {
@@ -532,6 +712,7 @@ export component StartPage inherits VerticalLayout {
         KitFold {
             shown: Cfg.b("charms");
             for c in root.charms: KitRow {
+                icon: KitGlyph.search;
                 label: c == "search" ? Kit.t("Search", "Buscar") : c == "start" ? Kit.t("Start", "Inicio") : c == "devices" ? Kit.t("Devices", "Dispositivos") : Kit.t("Settings", "Configuración");
                 // Search and Devices say where they go; Start and Settings say it all.
                 hint: c == "search" ? Kit.t("Opens Windows' search.", "Abre la búsqueda de Windows.") : c == "devices" ? Kit.t("Opens Bluetooth & devices in Windows' Settings.", "Abre Bluetooth y dispositivos, en la Configuración de Windows.") : "";

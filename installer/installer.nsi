@@ -1,4 +1,4 @@
-; lumbak's installer: `makensis /DVERSION=x.y.z installer\installer.nsi` after
+; lumbak's installer: `makensis /DVERSION=x.y.z[-nightly.n] installer\installer.nsi` after
 ; `cargo build --release -p lumbak-dock` (CI: .github/workflows/build.yml). One exe, lumbak.exe: the
 ; bar, and Settings with `--settings`.
 ;
@@ -54,7 +54,13 @@ InstallDir "$LOCALAPPDATA\${PRODUCTNAME}"
 InstallDirRegKey HKCU "${MANUPRODUCTKEY}" ""
 RequestExecutionLevel user
 
-VIProductVersion "${VERSION}.0"
+; Four numbers here: a nightly's build is the fourth.
+!searchreplace NUMBERS "${VERSION}" "-nightly." "."
+!if "${NUMBERS}" == "${VERSION}"
+  VIProductVersion "${VERSION}.0"
+!else
+  VIProductVersion "${NUMBERS}"
+!endif
 VIAddVersionKey "ProductName" "${PRODUCTNAME}"
 VIAddVersionKey "FileDescription" "${PRODUCTNAME}"
 VIAddVersionKey "CompanyName" "${MANUFACTURER}"

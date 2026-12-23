@@ -8,7 +8,7 @@
 //
 // The previews (a row's, the gallery's, the detail's, the editor's) are the bar's own drawings of
 // the widget on sample data (stage.slint; Rust: widgets/mod.rs `Sample`).
-import { KitFocus, Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn, KitPreview } from "../kit/kit.slint";
 import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
 import { WidgetCard, CardStage, PanelStage } from "stage.slint";
@@ -1517,15 +1517,6 @@ export component WidgetSheet inherits KitSheet {
 component Editor inherits VerticalLayout {
     // Which way the tab picked lies (-1 left, 1 right): what it shows comes from there.
     property <int> dir;
-    HorizontalLayout {
-        padding-bottom: 14px;
-        alignment: start;
-        KitBack {
-            clicked => {
-                Nav.view = "";
-            }
-        }
-    }
     if !WidgetsOpts.failed: VerticalLayout {
         HorizontalLayout {
             padding-bottom: 14px;
@@ -1572,22 +1563,28 @@ component Editor inherits VerticalLayout {
             // shows (when nothing is marked, the pages say so first).
             if WidgetsOpts.tab == 0: KitIn {
                 from-x: root.dir * 24px;
-                VerticalLayout {
-                    padding-bottom: 18px;
-                    CardStage {
-                        card: WidgetsOpts.card;
+                KitPreview {
+                    shown: Nav.preview;
+                    VerticalLayout {
+                        padding-bottom: 18px;
+                        CardStage {
+                            card: WidgetsOpts.card;
+                        }
                     }
                 }
             }
             if WidgetsOpts.tab == 1 && WidgetsOpts.pops && QuickSheet.pop != 2 && !QuickSheet.pop-empty: KitIn {
                 from-x: root.dir * 24px;
-                VerticalLayout {
-                    padding-bottom: 18px;
-                    PanelStage {
-                        card: WidgetsOpts.card;
-                        panel: WidgetsOpts.panel;
-                        panel-w: WidgetsOpts.panel-w;
-                        panel-h: WidgetsOpts.panel-h;
+                KitPreview {
+                    shown: Nav.preview;
+                    VerticalLayout {
+                        padding-bottom: 18px;
+                        PanelStage {
+                            card: WidgetsOpts.card;
+                            panel: WidgetsOpts.panel;
+                            panel-w: WidgetsOpts.panel-w;
+                            panel-h: WidgetsOpts.panel-h;
+                        }
                     }
                 }
             }

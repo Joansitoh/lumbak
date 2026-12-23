@@ -244,3 +244,304 @@ fn classic_lists() {
     flat(&tree, "", 0, &HashSet::from(["\\F".to_string()]), &mut out);
     assert_eq!(out.iter().map(|l| (l.name.as_str(), l.depth, l.folder)).collect::<Vec<_>>(), [("F", 0, Some(true)), ("x", 1, None), ("y", 0, None)]);
 }
+
+/* ---------------- search, board, side ---------------- */
+
+fn named(n: usize, what: &str) -> Vec<Prog> {
+    (0..n).map(|i| Prog { name: format!("{what} {i}"), key: format!("{what}{i}") }).collect()
+}
+
+/// Whatever they show, on any screen: nothing out of the box or over something else.
+#[test]
+fn cards_fit() {
+    let inside = |g: &Geo, [x, y, w, h]: [f32; 4]| x >= 0.0 && y >= 0.0 && x + w <= g.w + 0.5 && y + h <= g.h + 0.5;
+    let apart = |a: [f32; 4], b: [f32; 4]| a[0] + a[2] <= b[0] + 0.5 || b[0] + b[2] <= a[0] + 0.5 || a[1] + a[3] <= b[1] + 0.5 || b[1] + b[3] <= a[1] + 0.5;
+    for (w, h, k) in [(1920, 1080, 1.0), (3840, 2160, 1.5), (1366, 768, 1.0), (1366, 768, 1.25), (1920, 1080, 2.0), (1280, 720, 1.5)] {
+        let mon = RECT { left: 0, top: 0, right: w, bottom: h };
+        let t = (48.0 * k) as i32;
+        for (edge, bar) in [(Position::Bottom, RECT { top: h - t, ..mon }), (Position::Top, RECT { bottom: t, ..mon }), (Position::Left, RECT { right: t, ..mon }), (Position::Right, RECT { left: w - t, ..mon })] {
+            for kind in [Kind::Search, Kind::Board, Kind::Side] {
+                let (g, at, _) = layout_at(kind, "", 0, bar, edge, mon, k, 120.0);
+                for (pins, freq, files) in [(0, 0, 0), (3, 0, 0), (0, 5, 3), (12, 13, 10), (60, 20, 10)] {
+                    for show in [Show::Home, Show::All, Show::Found] {
+                        let (p, f, r) = (named(pins, "pin"), named(freq, "used"), named(files, "file"));
+                        let (g, c) = arrange(&g, show, &Lists { pins: &p, freq: &f, files: &r, names: ["Pinned", "Most used", "Recent files"], found: 7 }, 100.0);
+                        let why = format!("{kind:?} {show:?} {w}x{h} at {k}, bar {edge:?}, {pins} {freq} {files}");
+                        let tiles: Vec<[f32; 4]> = c.tiles.iter().map(|t| [t.x, t.y, t.w, t.h]).collect();
+                        let ctl: Vec<[f32; 4]> = c.controls.iter().map(|c| c.1).collect();
+                        assert!(tiles.iter().chain(&ctl).chain(&c.cards).all(|&r| inside(&g, r)), "out of the box: {why}");
+                        let all: Vec<[f32; 4]> = tiles.iter().chain(&ctl).copied().collect();
+                        assert!((0..all.len()).all(|i| (0..i).all(|j| apart(all[i], all[j]))), "one over another: {why}");
+                        assert!((0..c.cards.len()).all(|i| (0..i).all(|j| apart(c.cards[i], c.cards[j]))), "cards: {why}");
+                        assert!(inside(&g, g.tsub().0), "power's menu: {why}");
+                        if show != Show::Home || kind == Kind::Side {
+                            assert!(g.rows >= 3 && inside(&g, [g.list_x, g.list_y, g.cols as f32 * g.cell_w, g.rows as f32 * g.cell_h]), "the list: {why}");
+                            assert!(tiles.iter().all(|t| t[1] + t[3] <= g.list_y), "tiles over the list: {why}");
+                        }
+                        // Clear of the bar and the screen's edges.
+                        let (x, y) = (at.x as f32 / k + g.pad, at.y as f32 / k + g.pad_y);
+                        let room = [bar.right % w, bar.bottom % h, if edge == Position::Right { bar.left } else { w }, if edge == Position::Bottom { bar.top } else { h }].map(|v| v as f32 / k);
+                        assert!(x > room[0] + 4.0 && y > room[1] + 4.0 && x + g.w < room[2] - 4.0 && y + g.h < room[3] - 4.0, "over the bar or the edge: {why}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The arrow keys walk the cards, then the side panel's list; the letters jump in it.
+#[test]
+fn keys_walk_the_cards() {
+    crate::settings_app::headless::in_memory();
+    let mut apps = Apps::new(64);
+    let mon = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+    let mut open = |menu: &str| {
+        let list: Vec<String> = ('A'..='Z').flat_map(|c| [format!("{c} one"), format!("{c} two")]).collect();
+        let mut st = Start { pins: named(9, "pin"), files: vec![Recent { prog: named(1, "file").remove(0), when: Default::default() }], ..Default::default() };
+        st.apps = list.iter().map(|n| (n.clone(), n.clone(), fold(n))).collect();
+        st.tree = list.iter().map(|n| Node::Item(Prog { name: n.clone(), key: n.clone() })).collect();
+        let s = Settings { start_menu: menu.into(), search_index: false, ..lumbak_core::settings::parse(None) };
+        st.build(&mut apps, RECT { top: 1032, ..mon }, 0, &menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: true, edge: Position::Bottom }, &s);
+        st.frame(&mut apps); // the tiles take keys and clicks from here on
+        st
+    };
+    let mut st = open("board");
+    let mut apps = Apps::new(64);
+    let mut key = |st: &mut Start, k: VIRTUAL_KEY| {
+        _ = st.msg(Msg::Key(k.0 as u32), &mut apps);
+        st.open.as_ref().map(|o| (o.hot, o.picked, o.sel, o.top))
+    };
+    let hot = |s: Option<(Option<Hot>, bool, usize, usize)>| s.unwrap().0;
+    // Seven pins to a row, then two; the recent file under them.
+    assert_eq!(hot(key(&mut st, VK_DOWN)), Some(Hot::Tile(0)));
+    assert_eq!(hot(key(&mut st, VK_RIGHT)), Some(Hot::Tile(1)));
+    assert_eq!(hot(key(&mut st, VK_DOWN)), Some(Hot::Tile(8)));
+    assert_eq!(hot(key(&mut st, VK_DOWN)), Some(Hot::Tile(9)));
+    // Up to the user, and power in line with it: Enter opens its menu.
+    for _ in 0..2 {
+        key(&mut st, VK_UP);
+    }
+    assert_eq!(hot(key(&mut st, VK_UP)), Some(Hot::User));
+    assert_eq!(hot(key(&mut st, VK_RIGHT)), Some(Hot::Arrow));
+    key(&mut st, VK_RETURN);
+    assert_eq!(hot(key(&mut st, VK_DOWN)), Some(Hot::Sub(0)));
+    key(&mut st, VK_ESCAPE);
+    assert!(st.open.as_ref().is_some_and(|o| !o.sub));
+    assert!(key(&mut st, VK_ESCAPE).is_none()); // closed
+
+    // The side panel: the pins, down to the list, and back up to them.
+    let mut st = open("side");
+    let mut at = key(&mut st, VK_DOWN);
+    for _ in 0..2 {
+        at = key(&mut st, VK_DOWN);
+    }
+    assert!(at.is_some_and(|a| a.1 && a.2 == 1), "{at:?}"); // past "A"
+    assert_eq!(hot(key(&mut st, VK_UP)), Some(Hot::Tile(8)));
+    // The letter M: its heading on top.
+    let o = st.open.as_ref().unwrap();
+    let [x, y, h] = o.g.rail(o.letters.len()).unwrap();
+    let to = ((x + D_RAIL / 2.0 + o.g.pad) as i32, (y + 12.5 * h + o.g.pad_y) as i32);
+    assert_eq!(o.hot_at(to.0, to.1), Some(Hot::Letter(12)));
+    let mut apps = Apps::new(64);
+    _ = st.msg(Msg::Down(Button::Left, to.0, to.1), &mut apps);
+    _ = st.msg(Msg::Up(Button::Left, to.0, to.1), &mut apps);
+    let o = st.open.as_ref().unwrap();
+    assert_eq!((o.top, o.lines[o.top].name.as_str()), (36, "M"));
+}
+
+/* ---------------- pictures ---------------- */
+
+/// An invented app's icon: a white shape on a coloured plate, as an .ico the shell can read.
+fn plate(at: &std::path::Path, i: usize) {
+    const HUES: [[f32; 3]; 9] = [[79., 140., 255.], [255., 107., 87.], [46., 184., 114.], [255., 178., 56.], [156., 106., 255.], [32., 178., 200.], [236., 84., 150.], [92., 102., 120.], [120., 190., 60.]];
+    let (n, c) = (256usize, HUES[i % 9]);
+    let mut px = Vec::with_capacity(n * n * 4);
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = ((x as f32 + 0.5) / n as f32 * 2.0 - 1.0, (y as f32 + 0.5) / n as f32 * 2.0 - 1.0);
+            let square = |u: f32, v: f32, h: f32, r: f32| {
+                let (a, b) = ((u.abs() - h + r).max(0.0), (v.abs() - h + r).max(0.0));
+                (a * a + b * b).sqrt() - r
+            };
+            let cover = |d: f32| (0.5 - d * n as f32 / 2.0).clamp(0.0, 1.0);
+            let r = (u * u + v * v).sqrt();
+            let white = cover(match i / 2 % 5 {
+                0 => r - 0.42,
+                1 => (r - 0.36).abs() - 0.09,
+                2 => square(u, v, 0.4, 0.12),
+                3 => square(u, (v.abs() - 0.22).abs(), 0.1, 0.05).max(u.abs() - 0.45).min(square(u * 0.25, v.abs() - 0.22, 0.09, 0.05)),
+                _ => (u.abs() + v.abs()) * 0.72 - 0.38,
+            });
+            let k = 1.08 - 0.22 * (v + 1.0) / 2.0;
+            px.extend(c.map(|c| ((c * k).min(255.0) * (1.0 - white) + 255.0 * white) as u8));
+            px.push((cover(square(u, v, 0.94, 0.42)) * 255.0) as u8);
+        }
+    }
+    let mut img = Vec::new();
+    let mut e = png::Encoder::new(&mut img, n as u32, n as u32);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(&px).unwrap();
+    let mut ico = vec![0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0]; // (0: 256 px)
+    ico.extend((img.len() as u32).to_le_bytes());
+    ico.extend(22u32.to_le_bytes());
+    ico.extend(img);
+    std::fs::write(at, ico).unwrap();
+}
+
+/// One picture: the design, how it stands, the screen (px, scale), where the bar is.
+struct Shot {
+    name: &'static str,
+    menu: &'static str,
+    q: &'static str,
+    all: bool,
+    /// How many of the invented pins; whether anything was used or opened.
+    pins: usize,
+    used: bool,
+    hot: Option<Hot>,
+    screen: (i32, i32, f32),
+    edge: Position,
+    set: fn(&mut Settings),
+}
+
+/// Start in memory, no window, with invented apps and files, as PNGs in the folder `LUMBAK_SHOTS`,
+/// to look at a change: `APPDATA=<an empty folder> LUMBAK_SHOTS=<folder> cargo test -p lumbak-dock
+/// start_shots -- --ignored`. `LUMBAK_SHOT=<text>`: only those with it in their name.
+#[test]
+#[ignore = "writes pictures, for a person to look at"]
+fn start_shots() {
+    const APPS: [&str; 34] = [
+        "Correo", "Calendario", "Navegador", "Notas", "Música", "Fotos", "Terminal", "Editor de código", "Hojas de cálculo", "Mensajes", "Mapas", "Tiempo", "Agenda", "Archivador", "Bloc de dibujo", "Calculadora", "Cámara", "Contactos",
+        "Diccionario", "Editor de vídeo", "Finanzas", "Grabadora de sonido", "Gestor de contraseñas", "Juegos", "Lector de PDF", "Libros", "Monitor del sistema", "Podcasts", "Presentaciones", "Reloj", "Tareas", "Traductor", "Videollamadas", "Zonas horarias",
+    ];
+    const FILES: [&str; 10] = ["Presupuesto 2025.xlsx", "Plano de la cocina.pdf", "Notas de la reunión.docx", "Portada final.png", "Lista de la compra.txt", "Contrato de alquiler.pdf", "Viaje a Oporto.pptx", "Horario.xlsx", "Receta de bizcocho.docx", "Factura de la luz.pdf"];
+    let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
+    let only = std::env::var("LUMBAK_SHOT").unwrap_or_default();
+    crate::settings_app::headless::in_memory();
+    let dir = std::env::temp_dir().join(format!("lumbak-test-start-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("Documentos").join("Casa")).unwrap();
+    let mut apps = Apps::new(64);
+    let prog = |i: usize| Prog { name: APPS[i].into(), key: dir.join(format!("{i}.ico")).to_string_lossy().into_owned() };
+    let file = |i: usize| Prog { name: FILES[i].into(), key: dir.join("Documentos").join("Casa").join(format!("{i}.ico")).to_string_lossy().into_owned() };
+    for i in 0..APPS.len() {
+        plate(std::path::Path::new(&prog(i).key), i);
+        apps.icon(&prog(i).key);
+    }
+    for i in 0..FILES.len() {
+        plate(std::path::Path::new(&file(i).key), 7 + 9 * i);
+        apps.icon(&file(i).key);
+    }
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(50));
+        apps.take_icons();
+    }
+    let base = Shot { name: "", menu: "", q: "", all: false, pins: 12, used: true, hot: None, screen: (1920, 1080, 1.0), edge: Position::Bottom, set: |_| {} };
+    let light: fn(&mut Settings) = |s| s.glass = lumbak_core::settings::Glass::preset("white");
+    let mut shots = Vec::new();
+    for menu in ["search", "board", "side"] {
+        let base = Shot { menu, ..base };
+        shots.extend([
+            Shot { name: "open", hot: Some(Hot::Tile(1)), ..base },
+            Shot { name: "searching", q: "ca", ..base },
+            Shot { name: "nothing", q: "zzqx", ..base },
+            Shot { name: "all", all: true, ..base },
+            Shot { name: "many", pins: 34, ..base },
+            Shot { name: "bare", pins: 0, used: false, ..base },
+            Shot { name: "few", pins: 3, ..base },
+            Shot { name: "1366", screen: (1366, 768, 1.0), ..base },
+            Shot { name: "200", screen: (1920, 1080, 2.0), ..base },
+            Shot { name: "150-searching", q: "ca", screen: (1920, 1080, 1.5), ..base },
+            Shot { name: "light", set: light, ..base },
+            Shot { name: "flat", set: |s| s.notify_style = "win8".into(), ..base },
+            Shot { name: "top", edge: Position::Top, ..base },
+            Shot { name: "left", edge: Position::Left, ..base },
+            Shot { name: "right", edge: Position::Right, set: |s| s.start_position = "right".into(), ..base },
+            Shot { name: "power", hot: Some(Hot::Sub(1)), ..base },
+        ]);
+    }
+    shots.push(Shot { name: "open", menu: "grid", hot: Some(Hot::Tile(1)), ..base });
+    shots.push(Shot { name: "searching", menu: "grid", q: "ca", ..base });
+    for sh in shots.iter().filter(|s| format!("{}-{}", s.menu, s.name).contains(&only)) {
+        let mut s = Settings { lang: "es".into(), start_menu: sh.menu.into(), search_index: false, ..lumbak_core::settings::parse(None) };
+        (sh.set)(&mut s);
+        crate::ui::set_panel_look(&s);
+        let (w, h, k) = sh.screen;
+        let mon = RECT { left: 0, top: 0, right: w, bottom: h };
+        let thick = (48.0 * k) as i32;
+        let bar = match sh.edge {
+            Position::Bottom => RECT { top: h - thick, ..mon },
+            Position::Top => RECT { bottom: thick, ..mon },
+            Position::Left => RECT { right: thick, ..mon },
+            Position::Right => RECT { left: w - thick, ..mon },
+        };
+        let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let mut st = Start { pins: (0..sh.pins).map(prog).collect(), name: "Jane Doe".into(), ..Default::default() };
+        if sh.used {
+            st.freq = [2, 0, 15, 19, 6, 24, 28, 31, 9, 20, 25, 13, 17].map(prog).to_vec();
+            st.recent = vec![prog(21)];
+            st.files = (0..FILES.len()).map(|i| Recent { prog: file(i), when: windows::Win32::Foundation::SYSTEMTIME { wHour: 17 - i as u16, wDay: if i < 5 { now.wDay } else { 1 + i as u16 }, wMonth: if i < 5 { now.wMonth } else { 1 }, ..now } }).collect();
+        }
+        st.apps = (0..APPS.len()).map(|i| (prog(i).name, prog(i).key, fold(APPS[i]))).collect();
+        st.apps.sort_by(|a, b| a.2.cmp(&b.2));
+        st.index = Index::new(st.apps.iter().map(|(n, k, _)| (n.as_str(), k.as_str(), "")));
+        st.tree = (0..APPS.len()).map(|i| Node::Item(prog(i))).chain([Node::Folder { name: "Herramientas".into(), kids: vec![] }]).collect();
+        st.build(&mut apps, bar, w / 3, &menu::At { dock: "main".into(), mon, scale: k, hz: 60, up: sh.edge == Position::Bottom, edge: sh.edge }, &s);
+        let o = st.open.as_mut().unwrap();
+        o.ui.set_user("Jane Doe".into());
+        o.ui.set_user_w(64.0);
+        o.layer.activate();
+        o.layer.render();
+        sh.q.chars().for_each(|c| o.layer.text(c));
+        (o.q, o.tree) = (o.ui.get_query().into(), sh.all);
+        st.filter(&mut apps);
+        if sh.q == "ca" {
+            st.open.as_mut().unwrap().files = [0, 5, 8].map(|i| (file(i).key, file(i).name)).to_vec();
+            st.results();
+            st.lay();
+            let o = st.open.as_mut().unwrap();
+            o.sel = o.head();
+        }
+        st.rows(&mut apps);
+        if !sh.q.is_empty() {
+            std::thread::sleep(Duration::from_millis(500)); // the Settings app's icon
+            apps.take_icons();
+            st.icons(&mut apps);
+        }
+        let o = st.open.as_mut().unwrap();
+        o.time();
+        o.hot = sh.hot;
+        o.sub = matches!(sh.hot, Some(Hot::Sub(_)));
+        o.sync(&mut apps);
+        o.ui.set_shown(true);
+        for m in [&o.tile_model, &o.head_model] {
+            (0..m.row_count()).for_each(|i| m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() }));
+        }
+        for _ in 0..16 {
+            slint::platform::update_timers_and_animations();
+            o.layer.render();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // On an invented wallpaper, with a bar where it would be.
+        let mut px = Vec::with_capacity((w * h * 3) as usize);
+        let (drawn, at, size) = (o.layer.pixels(), o.layer.pos, o.layer.size);
+        for y in 0..h {
+            for x in 0..w {
+                let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+                let mut c = [40.0 + 70.0 * u, 70.0 + 60.0 * v, 130.0 + 50.0 * (1.0 - u)];
+                if x >= bar.left && x < bar.right && y >= bar.top && y < bar.bottom {
+                    c = [24.0, 25.0, 30.0];
+                }
+                if x >= at.x && x < at.x + size.cx && y >= at.y && y < at.y + size.cy {
+                    let p = drawn[((y - at.y) * size.cx + x - at.x) as usize];
+                    let a = p[3] as f32 / 255.0;
+                    c = std::array::from_fn(|i| p[i] as f32 + c[i] * (1.0 - a));
+                }
+                px.extend(c.map(|c| c.round() as u8));
+            }
+        }
+        let f = std::fs::File::create(out.join(format!("{}-{}.png", sh.menu, sh.name))).unwrap();
+        let mut e = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
+        e.set_color(png::ColorType::Rgb);
+        e.write_header().unwrap().write_image_data(&px).unwrap();
+    }
+    _ = std::fs::remove_dir_all(&dir);
+}

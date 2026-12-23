@@ -206,6 +206,8 @@ impl Start {
         self.results();
         let Some(o) = &mut self.open else { return };
         o.regeo();
+        self.lay();
+        let Some(o) = &mut self.open else { return };
         (o.top, o.pos, o.sel) = (0, 0.0, o.head());
         self.relist();
         self.rows(apps);
@@ -223,7 +225,7 @@ impl Start {
 
     /// The search's cells: the apps found, the settings, the files (`Open::files`), each
     /// group under its heading where the list has them (classic always, as Windows 7's
-    /// "Programs (N)"; Windows 10's and the grid's once there is more than apps), then "Search
+    /// "Programs (N)"; the others once there is more than apps), then "Search
     /// files for …" (not on classic, whose "See more results" is that, nor Windows 8.1's).
     /// The settings before the apps when one of them is what was typed (a word of it) and no
     /// app is (letters of it at most): "Add or remove programs" isn't under an app that merely
@@ -256,7 +258,7 @@ impl Start {
         let first = found.iter().map(|f| f.1).max().unwrap_or(0) >= STRONG && o.app_score < STRONG;
         let pages: Vec<usize> = found.into_iter().take(if o.hits.is_empty() { SETS_ALONE } else { SETS }).map(|f| f.0).collect();
         let classic = o.g.kind == Kind::Classic;
-        let heads = classic || (matches!(o.g.kind, Kind::Tiles | Kind::Grid) && (!pages.is_empty() || !o.files.is_empty()));
+        let heads = classic || ((matches!(o.g.kind, Kind::Tiles | Kind::Grid) || o.g.kind.cards()) && (!pages.is_empty() || !o.files.is_empty()));
         let mut groups: [(&str, Vec<Res>); 3] = [
             (if classic { t("Programs", "Programas") } else { t("Apps", "Aplicaciones") }, o.hits.iter().map(|&a| Res::App(a)).collect()),
             (t("Settings", "Configuración"), pages.into_iter().map(Res::Page).collect()),
@@ -264,6 +266,9 @@ impl Start {
         ];
         if first {
             groups.swap(0, 1);
+        }
+        if o.g.kind.cards() && groups.iter().all(|g| g.1.is_empty()) {
+            o.res.push(Res::Head(t("No results", "Sin resultados").to_string()));
         }
         for (name, cells) in groups {
             if cells.is_empty() {
@@ -310,6 +315,7 @@ impl Start {
         // by its place it moved to the cell before, which Enter then opened.
         let (sel, kept) = (o.sel, o.res.get(o.sel).cloned());
         self.results();
+        self.lay();
         let Some(o) = &mut self.open else { return };
         o.sel = kept.and_then(|k| o.res.iter().position(|r| *r == k)).unwrap_or(sel).min(o.total().saturating_sub(1));
         o.skip_heads(true);

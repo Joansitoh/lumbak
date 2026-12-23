@@ -38,7 +38,7 @@ use lumbak_core::media::now_playing::{self as np, AppMedia, MediaAction};
 use lumbak_core::media::volume;
 use lumbak_core::shell::apps as core;
 use lumbak_core::settings::{Position, Settings};
-use slint::{Color, ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -936,29 +936,10 @@ impl Preview {
         let k = d.mon.scale;
         ui.set_app_icon(crate::platform::resample::square(&img, (16.0 * k).round() as u32));
         ui.set_pad(PAD);
-        ui.set_radius(s.radius.min(18.0));
-        // Dark smoked glass, tinted like the dock (the desktop behind can't be blurred here).
-        let tint = crate::apps::hex(&s.glass.tint).unwrap_or(Color::from_rgb_u8(255, 255, 255));
-        let ta = s.glass.tint_alpha.clamp(0.0, 1.0);
-        let light = crate::bar::glass::is_light(&s.glass);
-        let u = |v: f32| (v * 255.0).round() as u8;
-        let white = |a: u8| Color::from_argb_u8(a, 255, 255, 255);
-        let black = |a: u8| Color::from_argb_u8(a, 0, 0, 0);
-        ui.set_bg(if light {
-            Color::from_argb_u8(u(ta.max(0.85)), tint.red(), tint.green(), tint.blue())
-        } else {
-            // The tint over rgb(24 25 30 / 0.86).
-            let a = ta + 0.86 * (1.0 - ta);
-            let c = |t: u8, b: f32| ((t as f32 * ta + b * 0.86 * (1.0 - ta)) / a).round() as u8;
-            Color::from_argb_u8(u(a), c(tint.red(), 24.0), c(tint.green(), 25.0), c(tint.blue(), 30.0))
-        });
-        ui.set_border(if light { black(26) } else { white(41) });
-        ui.set_fg(if light { Color::from_rgb_u8(0x11, 0x11, 0x11) } else { white(255) });
-        ui.set_hover(if light { black(18) } else { white(31) });
+        crate::ui::panel(&ui);
         let fresh = old.is_none();
         ui.set_shown(!fresh); // switching: no fade
         ui.set_accent(crate::widgets::util::accent(s));
-        ui.set_knob(if light { Color::from_rgb_u8(255, 255, 255) } else { Color::from_rgb_u8(0x45, 0x45, 0x45) });
         let want = (s.preview_media, s.preview_volume);
         let mut p = Popup {
             of,

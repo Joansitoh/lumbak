@@ -1,7 +1,7 @@
 // "Your setups", in General: save the whole config under a name, the saved
 // ones as cards (apply, export, delete), and a file to back up or share. Applying or importing
 // keeps what it replaces as "Before the last change". Rust: settings_app/backup.rs.
-import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitButton, KitVariant, KitTextField } from "../kit/kit.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitGlyph, KitCards, KitButton, KitVariant, KitTextField } from "../kit/kit.slint";
 import { DockPreview, PreviewLook } from "preview.slint";
 
 // A saved setup: its name and the bar it gives (`has-pv` false: its file couldn't be read).
@@ -201,6 +201,7 @@ export component BackupGroup inherits KitGroup {
         }
     }
     KitRow {
+        icon: KitGlyph.save;
         label: Kit.t("Save this setup", "Guardar esta configuración");
         hint: Kit.t("Everything: look, bar, Start, tray, widgets and pinned apps. API keys aren't included", "Todo: aspecto, barra, Inicio, bandeja, widgets y apps ancladas. Las claves de API no se guardan");
         field := KitTextField {
@@ -235,6 +236,7 @@ export component BackupGroup inherits KitGroup {
         }
     }
     KitRow {
+        icon: KitGlyph.share;
         label: Kit.t("Backup or share", "Copia de seguridad o compartir");
         hint: Backup.note == "imported" ? Kit.t("Imported and applied", "Importada y aplicada")
             : Backup.note == "bad" ? Kit.t("That file isn't a lumbak setup", "Ese archivo no es una configuración de lumbak")

@@ -1,6 +1,11 @@
 //! Start's input: `msg` (keys, the pointer, the wheel) and what a click runs.
 use super::*;
 
+/// Box point `p` in `r` (x, y, width, height).
+fn over(r: &[f32; 4], p: (f32, f32)) -> bool {
+    p.0 >= r[0] && p.0 < r[0] + r[2] && p.1 >= r[1] && p.1 < r[1] + r[3]
+}
+
 impl Start {
     /// Input on its window. A pick closes it first, then runs: what it opens isn't disturbed by
     /// our window going away. A right click on an app or a file: what app.rs shows the menu of.
@@ -63,13 +68,21 @@ impl Start {
                     };
                     o.ctx = ctx.is_some();
                 } else if let Some(Hot::Tile(i)) = o.hot_at(x, y) {
-                    ctx = o.tiles.get(i).map(|t| Ctx::App(t.key.clone(), t.name.clone()));
+                    let file = |k: &str| self.files.iter().any(|r| r.prog.key == k);
+                    ctx = o.tiles.get(i).map(|t| if file(&t.key) { Ctx::File(t.key.clone(), t.name.clone()) } else { Ctx::App(t.key.clone(), t.name.clone()) });
                     o.ctx = ctx.is_some();
                 }
             }
             // Windows 8.1 scrolls sideways (up is left); `frame` glides `sx` to it.
             Msg::Wheel(d, ..) if g.kind == Kind::Win8 => {
                 o.sx_to = (o.sx_to - d as f32 / 120.0 * W8_NOTCH).clamp(0.0, o.max_sx);
+            }
+            // Over the board's month: back and on.
+            Msg::Wheel(d, x, y) if g.kind == Kind::Board && over(&o.cells.cal, o.at(x, y)) => {
+                o.wheel += d;
+                o.month -= o.wheel / 120;
+                o.wheel %= 120;
+                o.calendar();
             }
             Msg::Wheel(d, ..) => {
                 // The lists: 3 rows a notch; the full one's grid: 1. What doesn't make a row yet is
@@ -144,12 +157,29 @@ impl Start {
                     || (sideways && (ctrl || shift || (!o.q.is_empty() && !in_column)));
                 let side = g.cols > 1 && sideways;
                 let classic = g.kind == Kind::Classic;
+                let arrow = is(VK_DOWN) || is(VK_UP) || sideways;
                 let col = if classic { column(o.hot, VIRTUAL_KEY(key as u16)) } else { None };
                 // Classic, as Windows 7: Down past the list's last row reaches "All Programs" /
                 // "Back" / "See more results"; there Up goes back, Enter or Right opens it.
                 let at_more = classic && o.hot == Some(Hot::More);
                 if to_field {
                     o.layer.key(key, true);
+                } else if g.kind.cards() && o.sub && (is(VK_DOWN) || is(VK_UP) || is(VK_RETURN)) {
+                    // Power's menu.
+                    let (at, n) = (o.hot.and_then(|h| if let Hot::Sub(k) = h { Some(k) } else { None }), o.nsub);
+                    if is(VK_RETURN) {
+                        go = at.map(Hot::Sub);
+                    } else {
+                        o.hot = Some(Hot::Sub(at.map_or(if is(VK_DOWN) { 0 } else { n - 1 }, |k| (k + if is(VK_DOWN) { 1 } else { n - 1 }) % n)));
+                    }
+                } else if o.home() && !o.picked && arrow {
+                    o.walk(VIRTUAL_KEY(key as u16));
+                } else if o.home() && !o.picked && is(VK_RETURN) {
+                    go = o.hot;
+                } else if o.home() && is(VK_UP) && (0..o.sel).all(|i| o.is_head(i)) && !o.tiles.is_empty() {
+                    // The side panel's list: up from its first app, back to the tiles.
+                    (o.picked, o.hot, o.top) = (false, o.tiles.iter().rposition(|t| t.w > 0.0).map(Hot::Tile), 0);
+                    moved = true;
                 } else if at_more && is(VK_UP) {
                     o.hot = None;
                     o.sel = o.total().saturating_sub(1).max(o.head());
@@ -176,7 +206,7 @@ impl Start {
                 } else if is(VK_RETURN) {
                     go = match o.hot {
                         Some(h @ (Hot::Place(_) | Hot::Power(_) | Hot::Arrow | Hot::Sub(_))) if g.kind == Kind::Classic => Some(h),
-                        _ if o.sel < o.total() => Some(Hot::Row(o.sel)),
+                        _ if o.sel < o.total() && (o.marked() || !g.kind.cards()) => Some(Hot::Row(o.sel)),
                         _ if g.kind == Kind::Classic && !o.q.is_empty() => Some(Hot::More), // no match: "See more results"
                         _ => None,
                     };
@@ -223,12 +253,25 @@ impl Start {
             Some(Hot::More) if o.q.is_empty() => {
                 o.tree = !o.tree;
                 (go, refilter) = (None, true); // `filter` picks the rows' size
+                if g.kind.cards() {
+                    (o.hot, o.picked) = (None, false);
+                }
             }
             Some(Hot::Clear) => {
                 o.q.clear();
                 (go, refilter) = (None, true);
             }
             Some(Hot::Arrow) => (go, o.sub) = (None, !o.sub),
+            // The board's month; the side panel's letter: its heading on top (or as far as it goes).
+            Some(Hot::Month(d)) => {
+                o.month += d;
+                o.calendar();
+                go = None;
+            }
+            Some(Hot::Letter(k)) => {
+                o.top = o.letters[k].1.min(o.total().saturating_sub(g.rows));
+                (go, moved) = (None, true);
+            }
             // Windows 8.1's round arrow: Start to Apps and back (back drops the search too); the
             // sort button: by name / most used.
             Some(Hot::Apps) => {

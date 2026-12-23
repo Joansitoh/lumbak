@@ -1,4 +1,4 @@
-//! lumbak's own Start menu, drawn by us, in one of three layouts (`startMenu`):
+//! lumbak's own Start menu, drawn by us, in one of these layouts (`startMenu`):
 //! - "classic": Windows 7's. A white pane: pinned programs, frequent ones, "All Programs" (the
 //!   Start Menu folders, expanding in place), search results under "Programs (N)" while typing;
 //!   the search line under it. On the glass to its right: the user's picture over the top edge
@@ -8,6 +8,15 @@
 //!   top; every app A–Z under its letter on the left (the search's results there while typing);
 //!   on the right a panel of pinned apps (then the most used) and a row of folders under them.
 //! - "full": the whole monitor but the dock, darkened; search, a big grid, user and power top right.
+//! - "search": a search box in the middle of the screen, for the keyboard: a big field, the pins and the
+//!   most used under it, the results in their place while typing; the user, "All apps" and power at
+//!   the bottom. It is as low as what it shows.
+//! - "board": cards. On the left the clock, the month and the folders; on the right the pins over the
+//!   files opened lately and the most used, or one card with every app or the results.
+//! - "side": a narrow panel down the whole side of the screen, or beside a vertical bar: the pins, then
+//!   every app A–Z with an index of letters to jump to.
+//!   These three (`Kind::cards`) are laid out by `arrange` for what they show; the arrow keys walk
+//!   everything in them (`step`), the buttons too.
 //! - "win10" (`Kind::Tiles`): Windows 10's: an icon rail (user, documents, pictures, settings, power),
 //!   the A–Z list under letter headings, and groups of medium tiles (pins, most used) on the right.
 //! - "win8" (`Kind::Win8`): Windows 8.1's Start screen, over the whole monitor, the bar too (the
@@ -43,13 +52,14 @@ use search::*;
 use crate::apps::Apps;
 use crate::platform::{self, Button, Layered, Msg, resample};
 use crate::popups::menu::{self, icon};
-use crate::ui::{StartPlace, StartRow, StartTile, StartUi};
+use crate::ui::{DayCell, StartCard, StartLetter, StartPlace, StartRow, StartTile, StartUi};
+use crate::widgets::clock;
 use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::appsearch::{Index, Picks, STRONG, fold};
 use lumbak_core::shell::winsettings::{self, Catalog, Setting};
 use lumbak_core::shell::{applook, crawl, finder};
-use lumbak_core::shell::startdata::{self, Node, Prog};
+use lumbak_core::shell::startdata::{self, Node, Prog, Recent};
 use std::rc::Rc;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -74,6 +84,7 @@ struct Open {
     scale: f32,
     hz: u32,
     es: bool,
+    lang: String,
     q: String,
     /// Indexes into `Start::apps` matching `q`, best first.
     hits: Vec<usize>,
@@ -89,7 +100,7 @@ struct Open {
     inside: bool,
     /// Classic, not searching: the list (home or All Programs).
     lines: Vec<Line>,
-    /// Classic: in All Programs; its expanded folders; the power submenu open, its row count.
+    /// Classic: in All Programs (search box and board: "All apps"); its expanded folders; the power submenu open, its row count.
     tree: bool,
     expanded: HashSet<String>,
     sub: bool,
@@ -134,6 +145,11 @@ struct Open {
     bar: RECT,
     edge: Position,
     peek: bool,
+    /// Search box, board, side panel: what `arrange` laid out; the board's month, from this one;
+    /// the side panel's letters and the row each starts at.
+    cells: Cells,
+    month: i32,
+    letters: Vec<(String, usize)>,
 }
 
 #[derive(Default)]
@@ -170,6 +186,8 @@ pub struct Start {
     /// Apps added lately (startdata::recently_added), newest first: a group atop the lists, marked
     /// where they show.
     recent: Vec<Prog>,
+    /// The board's: the files opened lately, newest first.
+    files: Vec<Recent>,
     by_use: bool,
     /// Windows 8.1: the bar is to come up over Start (true) or went back under it (false), for
     /// app.rs (`take_peek`).
@@ -199,21 +217,32 @@ impl Start {
         if let Some((d, _)) = self.dying.take() {
             self.park(d);
         }
-        let kind = match s.start_menu.as_str() {
-            "grid" => Kind::Grid,
-            "full" => Kind::Full,
-            "win10" => Kind::Tiles,
-            "win8" => Kind::Win8,
-            _ => Kind::Classic,
-        };
-        let pic_px = (48.0 * at.scale).round();
+        self.read(s, at.scale);
+        self.build(apps, bar, tile_x, at, s);
+        // Drawn before it shows: a kept window must not flash what it showed last time.
+        let Some(o) = &mut self.open else { return };
+        o.layer.render();
+        o.layer.show(true);
+        o.layer.take_focus();
+        o.layer.activate();
+    }
+
+    /// Has a worker read what it lists: `frame` picks it up.
+    fn read(&mut self, s: &Settings, scale: f32) {
+        let kind = Kind::of(s);
+        let pic_px = (48.0 * scale).round();
         let frequent = s.start_frequent;
         let recent = s.start_recent;
         if !frequent {
             self.freq.clear(); // not even until the worker's data arrives
         }
-        // Windows 8.1's Apps view sorts by use: it wants more of them than a menu's list.
-        let want = if kind == Kind::Win8 { 30 } else { 10 };
+        let files = kind == Kind::Board && s.start_files;
+        if !files {
+            self.files.clear();
+        }
+        // Windows 8.1's Apps view sorts by use: it wants more of them than a menu's list. The three
+        // of cards leave out those pinned.
+        let want = if kind == Kind::Win8 { 30 } else if kind.cards() { 20 } else { 10 };
         std::thread::spawn(move || {
             // Only what changed since the last open is read again (startdata's stamps, a few ms):
             // the Apps folder and the Start Menu trees (~250 ms together) almost never have.
@@ -233,7 +262,7 @@ impl Start {
             let freq = if frequent { c.freq.clone() } else { Vec::new() };
             // Windows' "Recently added": up to 3, new for a week.
             let recent = if recent { startdata::recently_added(&c.all, 7, 3) } else { Vec::new() };
-            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes(), picks: startdata::search_picks(), recent };
+            let d = Data { pins: startdata::start_pins(&c.all), freq, tree, pic: startdata::user_picture(pic_px as _), name: startdata::display_name(), sizes: startdata::tile_sizes(), picks: startdata::search_picks(), recent, files: if files { startdata::recent_files(10) } else { Vec::new() } };
             let list = fresh.then(|| (c.all.clone(), Index::new(c.all.iter().zip(&c.targets).map(|((n, k), t)| (n.as_str(), k.as_str(), t.as_str())))));
             *cache = Some(c);
             drop(cache);
@@ -243,19 +272,31 @@ impl Start {
             }
             _ = slint::invoke_from_event_loop(|| {}); // wakes the UI thread: `frame` picks it up
         });
+    }
+
+    /// The window, laid out and filled with what the last open left, not shown yet.
+    fn build(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
+        let (kind, frequent) = (Kind::of(s), s.start_frequent);
         // The last window, kept hidden, when there is one: no new window, DIB or Slint tree.
         let (ui, mut layer) = match self.spare.take() {
             Some(w) => w,
             None => {
                 let (ui, win) = platform::create(|| StartUi::new().unwrap());
                 ui.show().unwrap();
-                (ui, Layered::new(win))
+                #[cfg(not(test))]
+                let layer = Layered::new(win);
+                #[cfg(test)]
+                let layer = Layered::headless(win);
+                (ui, layer)
             }
         };
         let accent = crate::widgets::util::accent(&s);
         // The full one is always dark: light text over its dark backdrop; classic too (Windows 7's
         // glass is dark, its right column white text).
-        ui.set_colors(menu::colors(kind == Kind::Grid && crate::bar::glass::is_light(&s.glass), accent));
+        crate::ui::panel(&ui);
+        let flat = kind.cards() && crate::ui::flat(s); // the panels' flat look: dark, framed in the accent
+        let light = (kind == Kind::Grid || kind.cards()) && !flat && crate::bar::glass::is_light(&s.glass);
+        ui.set_colors(menu::colors(light, accent));
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
         // Windows' settings: read again if they changed (on a thread; here by the first keys).
@@ -303,9 +344,12 @@ impl Start {
             ui.set_pane_h(G_PANEL[3]);
             ui.set_places_x(g_places_x());
         }
-        if matches!(kind, Kind::Tiles | Kind::Grid) {
-            let ([x, y, w, h], row) = if kind == Kind::Grid { Geo::GRID } else { Geo::TILES }.tsub();
-            let top = if kind == Kind::Grid { 4.0 } else { 0.0 };
+        if kind.cards() {
+            ui.set_empty(t("Nothing pinned yet. Right-click an app and choose Pin to Start.", "Aún no hay nada anclado. Haz clic derecho en una app y elige Anclar a Inicio.").into());
+        }
+        if matches!(kind, Kind::Tiles | Kind::Grid) || kind.cards() {
+            let ([x, y, w, h], row) = if kind == Kind::Tiles { Geo::TILES } else { Geo::GRID }.tsub(); // (the cards' place: `lay`)
+            let top = if kind == Kind::Tiles { 0.0 } else { 4.0 };
             let sub = flyout(kind).iter().enumerate().map(|(k, p)| StartPlace { y: top + k as f32 * row, label: t(p.0, p.1).into(), icon: p.2.into() });
             ui.set_sub(ModelRc::new(VecModel::from(sub.collect::<Vec<_>>())));
             ui.set_sub_x(x);
@@ -328,9 +372,16 @@ impl Start {
             ui.set_sub_h(h);
         }
         ui.set_kind(kind as i32);
-        // Grid and Windows 10 rise a little from the dock's side as they fade in (start.slint).
-        let away = if kind == Kind::Grid { 40.0 } else { 14.0 };
-        ui.set_slide(if matches!(kind, Kind::Grid | Kind::Tiles) { if at.up { away } else { -away } } else { 0.0 });
+        // Grid, board and Windows 10 rise a little from the dock's side as they fade in, the search box
+        // from under it; the side panel comes in from its side of the screen (start.slint).
+        let left = pos.x + size.cx / 2 < (at.mon.left + at.mon.right) / 2;
+        ui.set_slide(match kind {
+            Kind::Grid | Kind::Board => if at.up { 40.0 } else { -40.0 },
+            Kind::Tiles => if at.up { 14.0 } else { -14.0 },
+            Kind::Search => 14.0,
+            Kind::Side => if left { -40.0 } else { 40.0 },
+            _ => 0.0,
+        });
         ui.set_box_x(g.pad);
         ui.set_box_y(g.pad_y);
         ui.set_box_w(g.w);
@@ -367,16 +418,10 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if matches!(kind, Kind::Tiles | Kind::Grid | Kind::Win8) { flyout(kind).len() } else { nsub }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false });
+        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new() });
         self.peeked = None;
         self.face();
         self.filter(apps);
-        // Drawn before it shows: a kept window must not flash what it showed last time.
-        let Some(o) = &mut self.open else { return };
-        o.layer.render();
-        o.layer.show(true);
-        o.layer.take_focus();
-        o.layer.activate();
     }
 
     pub fn close(&mut self) {
@@ -415,6 +460,7 @@ impl Start {
         let all: Vec<(String, String)> = self.apps.iter().map(|(n, k, _)| (n.clone(), k.clone())).collect();
         self.pins = startdata::start_pins(&all);
         self.sizes = startdata::tile_sizes();
+        self.lay();
         self.relist();
         self.rows(apps);
     }
@@ -483,14 +529,59 @@ impl Start {
                     flat(&self.tree, "", 0, &o.expanded, &mut o.lines);
                 }
             }
-            Kind::Tiles | Kind::Grid => {
+            Kind::Tiles | Kind::Grid | Kind::Side => {
                 o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded, &self.recent, if o.es { "Agregadas recientemente" } else { crate::lang::en("Recently added") }) } else { Vec::new() };
                 // A folder opening keeps the selection on it (`filter` sends it to the top first).
                 o.sel = o.sel.min(o.lines.len().saturating_sub(1));
                 o.skip_heads(true);
+                if o.g.kind == Kind::Side {
+                    // The letters' headings, not "Recently added".
+                    let mut heads = o.lines.iter().enumerate().filter(|(_, l)| l.head && l.name.chars().count() == 1);
+                    o.letters = std::iter::from_fn(|| heads.next().map(|(i, l)| (l.name.clone(), i))).collect();
+                }
             }
             _ => {}
         }
+    }
+
+    /// Search box, board, side panel: laid out for what they show now (`arrange`), on start.slint.
+    fn lay(&mut self) {
+        let Some(o) = self.open.as_mut().filter(|o| o.g.kind.cards()) else { return };
+        let t = crate::lang::tr(o.es);
+        let show = if !o.q.is_empty() { Show::Found } else if o.tree { Show::All } else { Show::Home };
+        let more = if show == Show::All { t("Back", "Atrás") } else { t("All apps", "Todas las apps") };
+        let more_w = crate::widgets::text_w(more, 13.0, 400) + 40.0; // its arrow and padding
+        let files: Vec<Prog> = self.files.iter().map(|r| r.prog.clone()).filter(|f| !self.pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).collect();
+        let names = [t("Pinned", "Fijadas"), t("Most used", "Más usadas"), t("Recent files", "Archivos recientes")];
+        (o.g, o.cells) = arrange(&o.g, show, &Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found: o.res.len() }, more_w);
+        let (g, c, ui) = (o.g, &o.cells, &o.ui);
+        let card = |[x, y, w, h]: [f32; 4]| StartCard { x, y, w, h };
+        ui.set_home(show == Show::Home);
+        ui.set_box_h(g.h);
+        ui.set_cards(ModelRc::new(VecModel::from(c.cards.iter().copied().map(card).collect::<Vec<_>>())));
+        ui.set_clock_card(card(c.clock));
+        ui.set_cal_card(card(c.cal));
+        ui.set_empty_card(card(c.empty));
+        ui.set_more_card(card(c.at(Hot::More)));
+        ui.set_more_label(more.into());
+        ui.set_more_kind((show == Show::All) as i32);
+        ui.set_all_label(if show == Show::All { t("All apps", "Todas las apps") } else { t("Results", "Resultados") }.into());
+        (ui.set_cell_w(g.cell_w), ui.set_cell_h(g.cell_h), ui.set_icon_size(g.icon));
+        (ui.set_user_y(g.user[1]), ui.set_power_y(g.power_y));
+        let ([x, y, ..], _) = g.tsub();
+        (ui.set_sub_x(x), ui.set_sub_y(y));
+        ui.set_thumb_x(match g.kind {
+            Kind::Side => g.w - 9.0,
+            Kind::Search => g.w - 8.0,
+            _ => g.w - B_PAD - 8.0,
+        });
+        // The board's folders: as many as it has room for.
+        let places = c.controls.iter().filter_map(|(h, r)| match h {
+            Hot::Rail(k) => Some(StartPlace { y: r[1], label: t(G_PLACES[*k].0, G_PLACES[*k].1).into(), icon: G_PLACES[*k].2.into() }),
+            _ => None,
+        });
+        ui.set_places(ModelRc::new(VecModel::from(places.collect::<Vec<_>>())));
+        o.calendar();
     }
 
     /// The user's picture (or their initial); classic: and name in its right column.
@@ -549,7 +640,7 @@ impl Start {
         let v: Vec<StartRow> = (o.first..n.min(o.first + g.cols * (g.rows + 1)))
             .map(|i| {
                 let (x, y) = (g.list_x + (i % g.cols) as f32 * g.cell_w, g.list_y + ((i / g.cols) as f32 - pos) * g.cell_h);
-                let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false, recent: false };
+                let row = |label: &str, img| StartRow { x, y, indent: 0.0, label: label.into(), sub: Default::default(), img, search: false, folder: false, open: false, sep: false, head: false, recent: false };
                 if listing {
                     let l = &o.lines[i];
                     let img = if l.folder.is_some() || l.head { Image::default() } else { apps.icon_at(&l.key, px) };
@@ -564,7 +655,7 @@ impl Start {
                         Some(s) => row(&s.name, set_icon(s, px, small, fg, glyphs, apps)),
                         None => row("", Image::default()),
                     },
-                    &Res::File(f) => row(&o.files[f].1, apps.icon_at(&o.files[f].0, px)),
+                    &Res::File(f) => StartRow { sub: if matches!(g.kind, Kind::Search | Kind::Board) { folder_of(&o.files[f].0).into() } else { Default::default() }, ..row(&o.files[f].1, apps.icon_at(&o.files[f].0, px)) },
                     Res::More => StartRow { search: true, ..row(&search, Image::default()) },
                 }
             })
@@ -572,13 +663,20 @@ impl Start {
         o.ui.set_rows(ModelRc::new(VecModel::from(v)));
         o.ui.set_list_top(g.list_y);
         o.ui.set_list_h(g.rows as f32 * g.cell_h);
-        if matches!(g.kind, Kind::Tiles | Kind::Grid) {
-            let tg = if g.kind == Kind::Grid { &G_GEO } else { &T_GEO };
-            let (tiles, heads) = tile_cells(tg, &self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
-            let tpx = (32.0 * o.scale).round() as u32;
-            let cell = |c: &Tile| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), ..Default::default() };
+        // (Those of cards keep theirs while the list is in their place.)
+        if matches!(g.kind, Kind::Tiles | Kind::Grid) || (g.kind.cards() && o.home()) {
+            let (tiles, heads) = if g.kind.cards() {
+                (o.cells.tiles.clone(), o.cells.heads.clone())
+            } else {
+                let tg = if g.kind == Kind::Grid { &G_GEO } else { &T_GEO };
+                let (tiles, heads) = tile_cells(tg, &self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
+                (tiles, heads.into_iter().map(|(y, l)| (0.0, y, l)).collect())
+            };
+            // When a file was opened, beside its name.
+            let when = |k: &str| self.files.iter().find(|r| r.prog.key == k).map(|r| clock::stamp(&o.lang, &r.when).into()).unwrap_or_default();
+            let cell = |c: &Tile| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), sub: when(&c.key), ..Default::default() };
             let cells = tiles.iter().map(|c| (c.key.clone(), cell(c))).collect();
-            let heads = heads.into_iter().map(|(y, l)| (l.clone(), StartTile { y, label: l.into(), ..Default::default() })).collect();
+            let heads = heads.into_iter().map(|(x, y, l)| (l.clone(), StartTile { x, y, label: l.into(), ..Default::default() })).collect();
             let fading = keep(&o.tile_model, &mut o.tile_keys, &mut o.reveal, cells) | keep(&o.head_model, &mut o.head_keys, &mut o.reveal, heads);
             if fading && o.purge.is_none() {
                 o.purge = Some(Instant::now());
@@ -587,7 +685,8 @@ impl Start {
             for (i, k) in o.tile_keys.iter().enumerate() {
                 let r = o.tile_model.row_data(i).unwrap();
                 if r.img.size().width == 0 {
-                    let img = apps.icon_at(k, tpx);
+                    // 32 px over its name, 24 in a row (start.slint `AppCell`).
+                    let img = apps.icon_at(k, ((if r.w > 2.0 * r.h { 24.0 } else { 32.0 }) * o.scale).round() as u32);
                     if img.size().width > 0 {
                         o.tile_model.set_row_data(i, StartTile { img, ..r });
                     }
@@ -600,12 +699,23 @@ impl Start {
         }
         // Classic's bottom row: ▸ "All Programs", ◂ "Back", or (typing) 🔍 "See more results".
         let (more, kind) = if g.kind != Kind::Classic { ("", 0) } else if !listing { (t("See more results", "Ver más resultados"), 2) } else if o.tree { (t("Back", "Atrás"), 1) } else { (t("All Programs", "Todos los programas"), 0) };
-        o.ui.set_more_label(more.into());
-        o.ui.set_all_label(if listing { t("All", "Todas") } else { t("Results", "Resultados") }.into());
-        o.ui.set_more_kind(kind);
+        if !g.kind.cards() {
+            o.ui.set_more_label(more.into());
+            o.ui.set_all_label(if listing { t("All", "Todas") } else { t("Results", "Resultados") }.into());
+            o.ui.set_more_kind(kind);
+        }
+        // The side panel's letters, the one the list is at marked; they are its scrollbar.
+        let rail = g.rail(o.letters.len()).filter(|_| listing);
+        if let Some([x, y, h]) = rail {
+            let at = o.letters.iter().rposition(|l| l.1 as f32 <= o.pos + 0.5).unwrap_or(0);
+            let letters = o.letters.iter().enumerate().map(|(i, l)| StartLetter { x, y: y + i as f32 * h, h, label: l.0.as_str().into(), on: i == at });
+            o.ui.set_letters(ModelRc::new(VecModel::from(letters.collect::<Vec<_>>())));
+        } else {
+            o.ui.set_letters(Default::default());
+        }
         let rows = n.div_ceil(g.cols);
         let h = g.rows as f32 * g.cell_h;
-        let thumb = if rows > g.rows { (h * g.rows as f32 / rows as f32).max(24.0) } else { 0.0 };
+        let thumb = if rows > g.rows && rail.is_none() { (h * g.rows as f32 / rows as f32).max(24.0) } else { 0.0 };
         o.ui.set_thumb_h(thumb);
         o.ui.set_thumb_y(g.list_y + if rows > g.rows { (h - thumb) * o.pos / (rows - g.rows) as f32 } else { 0.0 });
         o.sync(apps);
@@ -676,7 +786,7 @@ impl Start {
                         None => apps.icon_at(key, px),
                     };
                     let (x, y) = (W8_LEFT + (i / g.rows) as f32 * pitch - o.sx, g.list_y + (i % g.rows) as f32 * g.cell_h);
-                    Some(StartRow { x, y, indent: 0.0, label: label.into(), img, search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
+                    Some(StartRow { x, y, indent: 0.0, label: label.into(), sub: Default::default(), img, search: false, folder: false, open: false, sep: false, head: false, recent: matches!(o.res[i], Res::App(_)) && is_new(key) })
                 })
                 .collect();
             o.ui.set_rows(ModelRc::new(VecModel::from(v)));
@@ -732,7 +842,7 @@ impl Start {
         }
         let data = DATA.lock().unwrap().take();
         if let Some(d) = data {
-            (self.pins, self.freq, self.pic, self.name, self.sizes, self.recent) = (d.pins, d.freq, d.pic, d.name, d.sizes, d.recent);
+            (self.pins, self.freq, self.pic, self.name, self.sizes, self.recent, self.files) = (d.pins, d.freq, d.pic, d.name, d.sizes, d.recent, d.files);
             // Read once: after that this process is the only one writing them.
             if self.picks.0.is_empty() {
                 self.picks = d.picks;
@@ -768,6 +878,7 @@ impl Start {
             self.park(d);
         }
         let Some(o) = &mut self.open else { return };
+        o.time();
         o.layer.render();
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);

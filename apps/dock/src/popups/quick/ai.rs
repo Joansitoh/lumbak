@@ -250,6 +250,7 @@ fn row(id: &str, said: Option<&Said>, step: Option<&Step>, sure: bool, saved: bo
             match why {
                 Why::Install => t("{app} couldn't be installed", "No se pudo instalar {app}"),
                 Why::Stays => "",
+                Why::Code => t("That code isn't valid: try again and paste the one from the page that opens", "Ese código no vale: reintenta y pega el de la página que se abra"),
                 Why::Late => t("The sign-in wasn't finished in time", "El inicio de sesión no se terminó a tiempo"),
                 Why::Said(s) if s.is_empty() => t("Couldn't sign in", "No se pudo iniciar sesión"),
                 Why::Said(s) => {

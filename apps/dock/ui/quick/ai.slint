@@ -3,7 +3,7 @@
 //
 // The providers and what's said of each come from Rust; the enums are indexes into options.json's
 // `values`.
-import { Kit, KitPop, KitItem, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
+import { Kit, KitPop, KitItem, KitGroup, KitRow, KitGlyph, KitMore, KitSwitch, KitSegmented, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // One configured provider (the widget's list, in its order).
@@ -305,6 +305,7 @@ component AiAdd inherits Rectangle {
 component AiEmphasis inherits KitRow {
     in property <AiLook> look;
     in property <int> at;
+    icon: KitGlyph.eye;
     label: Kit.t("Show", "Mostrar");
     KitSegmented {
         options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
@@ -320,6 +321,7 @@ component AiEach inherits VerticalLayout {
     in property <AiLook> look;
     in property <int> at;
     for e in root.look.emph: KitRow {
+        icon: KitGlyph.eye;
         label: Kit.t("Show for ", "Mostrar en ") + e.name;
         KitSegmented {
             options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
@@ -338,11 +340,13 @@ component AiReset inherits KitGroup {
     in property <string> prefix;
     title: Kit.t("Reset", "Renovación");
     AiSwitch {
+        icon: KitGlyph.clock;
         label: Kit.t("Show when it resets", "Mostrar cuándo se renueva");
         checked: root.look.show-reset;
         path: root.prefix + "showReset";
     }
     if root.look.show-reset: KitRow {
+        icon: KitGlyph.clock;
         label: Kit.t("Reset format", "Formato de la renovación");
         KitSegmented {
             options: [Kit.t("Countdown", "Cuenta atrás"), Kit.t("Clock time", "Hora")];
@@ -361,6 +365,7 @@ component AiColors inherits KitGroup {
     in property <string> hint;
     title: Kit.t("Colors", "Colores");
     KitRow {
+        icon: KitGlyph.palette;
         label: Kit.t("Meter color", "Color de los medidores");
         hint: root.hint;
         KitSegmented {
@@ -372,6 +377,7 @@ component AiColors inherits KitGroup {
         }
     }
     if root.look.color == 0: AiSlider {
+        icon: KitGlyph.warning;
         label: Kit.t("Warning from", "Aviso desde");
         value: root.look.warn-at;
         path: root.prefix + "warnAt";
@@ -379,6 +385,7 @@ component AiColors inherits KitGroup {
         maximum: 100;
     }
     if root.look.color == 0: AiSlider {
+        icon: KitGlyph.critical;
         label: Kit.t("Critical from", "Crítico desde");
         value: root.look.crit-at;
         path: root.prefix + "critAt";
@@ -406,6 +413,7 @@ export component AiWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Display", "Aspecto");
         KitRow {
+            icon: KitGlyph.brush;
             label: Kit.t("Style", "Estilo");
             KitSegmented {
                 options: [Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Compact", "Compacto"), Kit.t("Minimal", "Mínimo")];
@@ -417,6 +425,7 @@ export component AiWidget inherits VerticalLayout {
         }
         // The widget draws up to 3 meters: no "Main" (values: all, main, first, second).
         KitRow {
+            icon: KitGlyph.gauge;
             label: Kit.t("Meters per provider", "Medidores por proveedor");
             hint: Kit.t("All: up to 3 meters per provider (with Fable access, its weekly one too)", "Todos: hasta 3 medidores por proveedor (con Fable, también el semanal de Fable)");
             KitSegmented {
@@ -432,17 +441,20 @@ export component AiWidget inherits VerticalLayout {
             at: 0;
         }
         AiSwitch {
+            icon: KitGlyph.percent;
             label: Kit.t("Show percentage", "Mostrar porcentaje");
             checked: root.d.card.show-pct;
             path: "showPct";
         }
         KitMore {
             AiSwitch {
+                icon: KitGlyph.picture;
                 label: Kit.t("Show provider logo", "Mostrar logo del proveedor");
                 checked: root.d.card.show-logo;
                 path: "showLogo";
             }
             AiSwitch {
+                icon: KitGlyph.text;
                 label: Kit.t("Show provider names", "Mostrar nombres");
                 checked: root.d.card.show-names;
                 path: "showNames";
@@ -482,6 +494,7 @@ export component AiPanel inherits VerticalLayout {
             }
         }
         if root.d.provs.length == 0: KitRow {
+            icon: KitGlyph.info;
             label: Kit.t("No providers: add one in the widget's settings", "Sin proveedores: añade uno en la configuración del widget");
         }
     }
@@ -489,6 +502,7 @@ export component AiPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Meters", "Medidores");
         KitRow {
+            icon: KitGlyph.gauge;
             label: Kit.t("Meters per provider", "Medidores por proveedor");
             hint: Kit.t("Main: the first two of each provider", "Principales: los dos primeros de cada proveedor");
             KitSegmented {
@@ -504,51 +518,60 @@ export component AiPanel inherits VerticalLayout {
             at: 1;
         }
         AiSwitch {
+            icon: KitGlyph.progress-bar;
             label: Kit.t("Bars", "Barras");
             checked: root.d.bars;
             path: "hover.bars";
         }
         if root.d.bars: AiSwitch {
+            icon: KitGlyph.flag;
             label: Kit.t("Expected-usage mark", "Marca de uso esperado");
             hint: Kit.t("A line on the bar: where you would be if you spent evenly over the period", "Una línea en la barra: dónde estarías si gastaras de forma uniforme en el periodo");
             checked: root.d.mark;
             path: "hover.mark";
         }
         AiSwitch {
+            icon: KitGlyph.gauge;
             label: Kit.t("Pace warning", "Aviso de ritmo");
             hint: Kit.t("When it would run out before its reset at the current rate", "Cuando al ritmo actual se agotaría antes de renovarse");
             checked: root.d.pace;
             path: "hover.pace";
         }
         AiSwitch {
+            icon: KitGlyph.percent;
             label: Kit.t("Show percentage", "Mostrar porcentaje");
             checked: root.d.pop.show-pct;
             path: "hover.showPct";
         }
         KitMore {
             AiSwitch {
+                icon: KitGlyph.critical;
                 label: Kit.t("Show errors", "Mostrar errores");
                 hint: Kit.t("Why a provider has no data (expired sign-in, no key…)", "Por qué un proveedor no tiene datos (sesión caducada, sin clave…)");
                 checked: root.d.errors;
                 path: "hover.errors";
             }
             AiSwitch {
+                icon: KitGlyph.picture;
                 label: Kit.t("Show provider logo", "Mostrar logo del proveedor");
                 checked: root.d.pop.show-logo;
                 path: "hover.showLogo";
             }
             AiSwitch {
+                icon: KitGlyph.text;
                 label: Kit.t("Show provider names", "Mostrar nombres");
                 checked: root.d.pop.show-names;
                 path: "hover.showNames";
             }
             AiSwitch {
+                icon: KitGlyph.person;
                 label: Kit.t("Show account", "Mostrar la cuenta");
                 hint: Kit.t("Its address and plan, under the name", "Su correo y su plan, debajo del nombre");
                 checked: root.d.account;
                 path: "hover.account";
             }
             AiSwitch {
+                icon: KitGlyph.history;
                 label: Kit.t("Show last update", "Mostrar última actualización");
                 hint: Kit.t("\"2 min ago\" in the header; if a refresh fails, the last numbers stay", "«hace 2 min» en la cabecera; si falla una actualización se conservan los últimos datos");
                 checked: root.d.updated;
@@ -575,6 +598,7 @@ export component AiPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Layout", "Disposición");
         AiSwitch {
+            icon: KitGlyph.spacing;
             label: Kit.t("Compact spacing", "Espaciado compacto");
             hint: Kit.t("Tighter gaps between providers and meters", "Menos espacio entre proveedores y medidores");
             checked: root.d.compact;
@@ -582,6 +606,7 @@ export component AiPanel inherits VerticalLayout {
         }
         KitMore {
             AiSlider {
+                icon: KitGlyph.width;
                 label: Kit.t("Width", "Ancho");
                 value: root.d.width;
                 path: "hover.width";

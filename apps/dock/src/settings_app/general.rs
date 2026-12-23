@@ -266,7 +266,6 @@ impl GeneralPage {
                 u.set_failed(r.is_err());
                 let found = r.ok().flatten();
                 u.set_found(found.as_ref().map(|f| f.version.clone()).unwrap_or_default().into());
-                u.set_found_nightly(found.as_ref().is_some_and(|f| f.nightly));
                 self.st.borrow_mut().found = found;
             }
         }

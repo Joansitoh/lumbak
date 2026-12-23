@@ -32,18 +32,24 @@ export global KitFind {
     }
 }
 
-// A row: a label (and a hint under it) with its control on the right; past the width the
-// label needs (180 px) the control goes under them, left-aligned. Put the
-// control(s) inside. A rule on top separates it from the row above (KitGroup hides the first).
-// `wide`: the control always goes under them, the whole width.
+// A row: an `icon` (KitGlyph), a label (and a hint under it) with its control on the right; past the
+// width the label needs (180 px) the control goes under them, left-aligned. Put the control(s) inside. A rule on top separates it from the row above (KitGroup hides the first).
+// `wide`: the control always goes under them, the whole width. `warn`: the hint in amber, with ⚠ in
+// front. Not `enabled`: the control and label dim, and the hint, which then says why, is a warning.
 export component KitRow inherits Rectangle {
+    in property <string> icon;
     in property <string> label;
     in property <string> hint;
     in property <bool> warn;
     in property <bool> enabled: true;
     in property <bool> wide;
-    property <length> avail: root.width - 32px;
-    property <bool> under: root.wide || ctl.preferred-width + 200px > avail;
+    property <bool> alert: root.warn || !root.enabled;
+    property <float> ink: root.enabled ? 1 : 0.45;
+    animate ink { duration: Kit.ms(200ms); easing: ease-out; }
+    // Where the texts start: past the icon.
+    property <length> x0: root.icon == "" ? 16px : 46px;
+    property <length> avail: root.width - root.x0 - 16px;
+    property <bool> under: root.wide || ctl.preferred-width + 200px > root.width - 32px;
     property <length> cw: root.wide ? avail : min(ctl.preferred-width, avail);
     property <length> tw: under ? avail : avail - cw - 20px;
     // Found by the search: lit, then fading.
@@ -56,8 +62,6 @@ export component KitRow inherits Rectangle {
         }
     }
     height: under ? 10px + txt.preferred-height + 8px + ctl.preferred-height + 10px : max(48px, max(txt.preferred-height, ctl.preferred-height) + 20px);
-    opacity: enabled ? 1 : 0.45;
-    animate opacity { duration: Kit.ms(200ms); easing: ease-out; }
     if root.lit > 0: Rectangle {
         background: Kit.accent.with-alpha(0.24 * root.lit);
     }
@@ -66,8 +70,19 @@ export component KitRow inherits Rectangle {
         height: 1px;
         background: Kit.line;
     }
+    if root.icon != "": Text {
+        x: 14px;
+        y: txt.y + (txt.height - self.preferred-height) / 2;
+        width: 20px;
+        horizontal-alignment: center;
+        text: root.icon;
+        font-family: Kit.icon-font;
+        font-size: 16px;
+        color: Kit.text2;
+        opacity: root.ink;
+    }
     txt := VerticalLayout {
-        x: 16px;
+        x: root.x0;
         y: root.under ? 10px : (root.height - self.preferred-height) / 2;
         width: root.tw;
         height: self.preferred-height;
@@ -76,21 +91,23 @@ export component KitRow inherits Rectangle {
             text: root.label;
             font-size: Kit.body;
             color: Kit.text;
+            opacity: root.ink;
             wrap: word-wrap;
         }
         if root.hint != "": Text {
-            text: (root.warn ? "⚠ " : "") + root.hint;
+            text: (root.alert ? "⚠ " : "") + root.hint;
             font-size: Kit.small;
-            color: root.warn ? Kit.warn : Kit.text2;
+            color: root.alert ? Kit.warn : Kit.text2;
             wrap: word-wrap;
         }
     }
     ctl := HorizontalLayout {
-        x: root.under ? 16px : root.width - 16px - root.cw;
+        x: root.under ? root.x0 : root.width - 16px - root.cw;
         y: root.under ? 10px + txt.preferred-height + 8px : (root.height - self.preferred-height) / 2;
         width: root.cw;
         height: self.preferred-height;
         spacing: 8px;
+        opacity: root.ink;
         alignment: root.wide ? LayoutAlignment.stretch : LayoutAlignment.start;
         @children
     }
@@ -320,7 +337,7 @@ export component KitSub inherits Rectangle {
 // fold away.
 export component KitFold inherits Rectangle {
     in property <bool> shown;
-    property <float> k: root.shown ? 1 : 0;
+    out property <float> k: root.shown ? 1 : 0;
     animate k { duration: Kit.ms(200ms); easing: ease-out; }
     height: body.preferred-height * root.k;
     clip: true;
@@ -331,6 +348,11 @@ export component KitFold inherits Rectangle {
         height: self.preferred-height;
         @children
     }
+}
+
+// A preview over the settings it shows, that "Hide preview" folds away, fading.
+export component KitPreview inherits KitFold {
+    opacity: self.k;
 }
 
 // Content that eases in where it appears (a page, or a view of it such as an editor): it fades in

@@ -148,6 +148,67 @@ pub fn recently_added(all: &[(String, String)], days: u64, n: usize) -> Vec<Prog
     v.into_iter().take(n).map(|(_, p)| p).collect()
 }
 
+/// A file opened lately: its name as Explorer shows it, its path, when it was opened (local time).
+#[derive(Clone, Debug)]
+pub struct Recent {
+    pub prog: Prog,
+    pub when: windows::Win32::Foundation::SYSTEMTIME,
+}
+
+/// The last `n` files opened, newest first: Windows' own list (the shortcuts it keeps in the Recent
+/// folder; none with "Show recommended files in Start, recent files in File Explorer…" off). Not
+/// folders, programs, nor files that are gone.
+pub fn recent_files(n: usize) -> Vec<Recent> {
+    use windows::Win32::UI::Shell::FOLDERID_Recent;
+    let Some(dir) = known(&FOLDERID_Recent) else { return Vec::new() };
+    let mut links: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")))
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .collect();
+    links.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut seen = HashSet::new();
+    // Many are folders or gone: a few times `n` are looked at, not all (Windows keeps hundreds).
+    links
+        .into_iter()
+        .take(n * 6)
+        .filter_map(|(t, p)| {
+            let path = link_target(&p.to_string_lossy())?;
+            (is_recent(&path) && seen.insert(path.to_lowercase())).then(|| Recent { prog: Prog { name: shown(Path::new(&path)), key: path }, when: local(filetime(t)) })
+        })
+        .take(n)
+        .collect()
+}
+
+/// A path worth a place among the recent files. One on the network isn't looked for: a server
+/// that is off holds the answer for many seconds.
+fn is_recent(path: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    const PROGRAMS: [&str; 6] = ["exe", "lnk", "url", "msi", "bat", "cmd"];
+    const REMOTE: u32 = 4; // DRIVE_REMOTE
+    let p = Path::new(path);
+    let Some(ext) = p.extension() else { return false };
+    if PROGRAMS.iter().any(|x| ext.eq_ignore_ascii_case(x)) || super::finder::junk(path) {
+        return false;
+    }
+    path.starts_with(r"\\") || path.get(..3).is_some_and(|d| unsafe { GetDriveTypeW(&HSTRING::from(d)) } == REMOTE) || p.is_file()
+}
+
+/// A FILETIME (UTC) as local time.
+fn local(t: u64) -> windows::Win32::Foundation::SYSTEMTIME {
+    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let (mut utc, mut when) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    unsafe {
+        _ = FileTimeToSystemTime(&FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 }, &mut utc);
+        _ = SystemTimeToTzSpecificLocalTime(None, &utc, &mut when);
+    }
+    when
+}
+
 fn filetime(t: std::time::SystemTime) -> u64 {
     t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64 / 100 + 116_444_736_000_000_000)
 }
@@ -718,6 +779,22 @@ mod tests {
         let t = r#"{"pinnedList":[{"packagedAppId":"Microsoft.Paint_8wekyb3d8bbwe!App"},{"desktopAppLink":"%APPDATA%\\X\\Nope.lnk"},{"secondaryTile":{}}]}"#;
         assert_eq!(parse_layout(t).unwrap(), [format!("{APPS}Microsoft.Paint_8wekyb3d8bbwe!App"), format!(r"{app}\X\Nope.lnk")]);
         assert_eq!(parse_layout("nope"), None);
+    }
+
+    #[test]
+    fn recent_files_are_documents() {
+        let dir = std::env::temp_dir().join("lumbak-test-recent.dir");
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = |n: &str| dir.join(n).to_string_lossy().into_owned();
+        for n in ["notes.txt", "setup.exe"] {
+            std::fs::write(at(n), "").unwrap();
+        }
+        assert!(is_recent(&at("notes.txt")));
+        assert!(is_recent(r"\\server\share\notes.txt")); // not looked for
+        for n in [at("setup.exe"), at("gone.txt"), at(""), dir.to_string_lossy().into_owned()] {
+            assert!(!is_recent(&n), "{n}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

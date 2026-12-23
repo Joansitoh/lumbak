@@ -3,7 +3,7 @@
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). The lists'
 // rows (labels, and why a metric can't show on this PC) come from Rust.
-import { Kit, KitGroup, KitRow, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // A metric's own format: 0 the one above, else 1 + its index in `format`'s values.
@@ -82,6 +82,7 @@ component SysList inherits KitOrder {
 component SysHistory inherits KitRow {
     in property <float> value;
     in property <string> path;
+    icon: KitGlyph.history;
     label: Kit.t("History length", "Duración del historial");
     hint: Kit.t("How much of the past the graph covers", "Cuánto pasado cubre la gráfica");
     KitSlider {
@@ -131,6 +132,7 @@ component SysLookGroup inherits KitGroup {
     in property <string> prefix;
     title: Kit.t("Colors and warnings", "Colores y avisos");
     KitRow {
+        icon: KitGlyph.palette;
         label: Kit.t("Colors", "Colores");
         hint: Kit.t("By level: amber and red when a value gets high", "Según el nivel: ámbar y rojo cuando un valor sube");
         KitSegmented {
@@ -142,6 +144,7 @@ component SysLookGroup inherits KitGroup {
         }
     }
     KitRow {
+        icon: KitGlyph.done;
         label: Kit.t("Normal color", "Color normal");
         hint: Kit.t("Off: the accent color (green for temperature and battery)", "Apagado: el color de énfasis (verde en temperatura y batería)");
         KitSwitch {
@@ -159,6 +162,7 @@ component SysLookGroup inherits KitGroup {
     }
     if root.look.colors == 0: KitMore {
         SysLevel {
+            icon: KitGlyph.warning;
             label: Kit.t("Usage: warning from", "Uso: aviso desde");
             value: root.look.warn-use;
             path: root.prefix + "warnUse";
@@ -166,6 +170,7 @@ component SysLookGroup inherits KitGroup {
             maximum: 95;
         }
         SysLevel {
+            icon: KitGlyph.critical;
             label: Kit.t("Usage: critical from", "Uso: crítico desde");
             value: root.look.crit-use;
             path: root.prefix + "critUse";
@@ -173,6 +178,7 @@ component SysLookGroup inherits KitGroup {
             maximum: 100;
         }
         SysLevel {
+            icon: KitGlyph.warning;
             label: Kit.t("Temperature: warning from", "Temperatura: aviso desde");
             value: root.look.warn-temp;
             path: root.prefix + "warnTemp";
@@ -181,6 +187,7 @@ component SysLookGroup inherits KitGroup {
             unit: "°C";
         }
         SysLevel {
+            icon: KitGlyph.critical;
             label: Kit.t("Temperature: critical from", "Temperatura: crítico desde");
             value: root.look.crit-temp;
             path: root.prefix + "critTemp";
@@ -189,6 +196,7 @@ component SysLookGroup inherits KitGroup {
             unit: "°C";
         }
         SysLevel {
+            icon: KitGlyph.warning;
             label: Kit.t("Battery: warning from", "Batería: aviso desde");
             hint: Kit.t("Batteries warn when low, not high", "La batería avisa cuando baja, no cuando sube");
             value: root.look.warn-bat;
@@ -197,6 +205,7 @@ component SysLookGroup inherits KitGroup {
             maximum: 60;
         }
         SysLevel {
+            icon: KitGlyph.critical;
             label: Kit.t("Battery: critical from", "Batería: crítico desde");
             value: root.look.crit-bat;
             path: root.prefix + "critBat";
@@ -205,6 +214,7 @@ component SysLookGroup inherits KitGroup {
             step: 1;
         }
         KitRow {
+            icon: KitGlyph.warning;
             label: Kit.t("Warning color", "Color de aviso");
             KitSwatch {
                 value: root.look.warn-color;
@@ -214,6 +224,7 @@ component SysLookGroup inherits KitGroup {
             }
         }
         KitRow {
+            icon: KitGlyph.critical;
             label: Kit.t("Critical color", "Color crítico");
             KitSwatch {
                 value: root.look.crit-color;
@@ -241,6 +252,7 @@ export component SystemWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Look", "Aspecto");
         KitRow {
+            icon: KitGlyph.brush;
             label: Kit.t("Style", "Estilo");
             hint: Kit.t("Point at the widget to see every number", "Pasa el ratón por el widget para ver todos los datos");
             KitSegmented {
@@ -252,6 +264,7 @@ export component SystemWidget inherits VerticalLayout {
             }
         }
         if root.d.stacks: KitRow {
+            icon: KitGlyph.layout;
             label: Kit.t("Layout", "Disposición");
             hint: Kit.t("How bars and texts are arranged", "Cómo se colocan las barras y los textos");
             KitSegmented {
@@ -263,6 +276,7 @@ export component SystemWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.tag;
             label: Kit.t("Labels", "Etiquetas");
             KitSwitch {
                 checked: root.d.labels;
@@ -273,6 +287,7 @@ export component SystemWidget inherits VerticalLayout {
         }
         KitMore {
             KitRow {
+                icon: KitGlyph.spacing;
                 label: Kit.t("Spacing", "Espaciado");
                 KitSegmented {
                     options: [Kit.t("Compact", "Compacto"), Kit.t("Normal", "Normal"), Kit.t("Wide", "Amplio")];
@@ -293,6 +308,7 @@ export component SystemWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Format per metric", "Formato por métrica");
         for s in root.d.styles: KitRow {
+            icon: KitGlyph.of(s.key);
             label: s.label;
             KitSelect {
                 options: [Kit.t("Same as above", "Igual que arriba"), Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial")];
@@ -307,6 +323,7 @@ export component SystemWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Units", "Unidades");
         KitRow {
+            icon: KitGlyph.percent;
             label: Kit.t("Show % and °", "Mostrar % y °");
             hint: Kit.t("Off: only the numbers (and no unit letter for the network)", "Apagado: solo los números (y sin letra de unidad en la red)");
             KitSwitch {
@@ -318,6 +335,7 @@ export component SystemWidget inherits VerticalLayout {
         }
         KitMore {
             KitRow {
+                icon: KitGlyph.thermometer;
                 label: Kit.t("Temperature", "Temperatura");
                 KitSegmented {
                     options: ["°C", "°F"];
@@ -328,6 +346,7 @@ export component SystemWidget inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.gauge;
                 label: Kit.t("Network speed", "Velocidad de red");
                 KitSegmented {
                     options: [Kit.t("Bytes", "Bytes"), Kit.t("Bits", "Bits")];
@@ -338,6 +357,7 @@ export component SystemWidget inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.up-down;
                 label: Kit.t("Network shows", "La red muestra");
                 KitSegmented {
                     options: ["↓", "↑", "↕"];
@@ -382,6 +402,7 @@ export component SystemPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Block look", "Aspecto de los bloques");
         KitRow {
+            icon: KitGlyph.chart;
             label: Kit.t("Under each number", "Bajo cada número");
             KitSegmented {
                 options: [Kit.t("History", "Historial"), Kit.t("Bars", "Barras"), Kit.t("Numbers only", "Solo números")];
@@ -392,6 +413,7 @@ export component SystemPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.tag;
             label: Kit.t("Labels", "Etiquetas");
             KitSwitch {
                 checked: root.d.pop-labels;
@@ -406,6 +428,7 @@ export component SystemPanel inherits VerticalLayout {
                 path: "hover.history";
             }
             KitRow {
+                icon: KitGlyph.columns;
                 label: Kit.t("Columns", "Columnas");
                 KitSegmented {
                     options: [Kit.t("Auto", "Auto"), "1", "2", "3"];
@@ -416,6 +439,7 @@ export component SystemPanel inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.number;
                 label: Kit.t("Number precision", "Precisión de los números");
                 KitSegmented {
                     options: ["12%", "12.3%"];
@@ -431,6 +455,7 @@ export component SystemPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Details on the blocks", "Detalles en los bloques");
         KitRow {
+            icon: KitGlyph.thermometer;
             label: Kit.t("Temperature on CPU and GPU", "Temperatura en CPU y GPU");
             KitSwitch {
                 checked: root.d.det-temp;
@@ -440,6 +465,7 @@ export component SystemPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.memory;
             label: Kit.t("Used / total memory", "Memoria usada / total");
             KitSwitch {
                 checked: root.d.det-used;
@@ -449,6 +475,7 @@ export component SystemPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.drive;
             label: Kit.t("Disk note", "Nota del disco");
             KitSegmented {
                 options: [Kit.t("Space used", "Espacio usado"), Kit.t("Free space", "Espacio libre"), Kit.t("Off", "No")];
@@ -459,6 +486,7 @@ export component SystemPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.upload;
             label: Kit.t("Upload speed", "Velocidad de subida");
             KitSwitch {
                 checked: root.d.det-net-up;
@@ -468,6 +496,7 @@ export component SystemPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.bolt;
             label: Kit.t("Charging bolt", "Rayo de carga");
             KitSwitch {
                 checked: root.d.det-charging;
@@ -489,6 +518,7 @@ export component SystemPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Units", "Unidades");
         KitRow {
+            icon: KitGlyph.percent;
             label: Kit.t("Show % and °", "Mostrar % y °");
             hint: Kit.t("Off: only the numbers (and no unit letter for the network)", "Apagado: solo los números (y sin letra de unidad en la red)");
             KitSwitch {
@@ -500,6 +530,7 @@ export component SystemPanel inherits VerticalLayout {
         }
         KitMore {
             KitRow {
+                icon: KitGlyph.thermometer;
                 label: Kit.t("Temperature", "Temperatura");
                 KitSegmented {
                     options: ["°C", "°F"];
@@ -510,6 +541,7 @@ export component SystemPanel inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.gauge;
                 label: Kit.t("Network speed", "Velocidad de red");
                 KitSegmented {
                     options: [Kit.t("Bytes", "Bytes"), Kit.t("Bits", "Bits")];

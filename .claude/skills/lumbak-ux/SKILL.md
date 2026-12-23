@@ -42,6 +42,8 @@ match that.
 - A hint adds information the label can't hold (a condition, a consequence) in one short
   sentence; it never repeats the label. No hint is better than a redundant one.
 - Group titles are nouns; a group must not have a single row whose label repeats the title.
+- Every settings row has an `icon` (ui/kit/glyphs.slint `KitGlyph`, Windows' icon font; only codes
+  Segoe MDL2 Assets has too), picked by meaning: the same option, the same icon everywhere.
 - Same thing, same word everywhere (bar = "barra", never "dock" in one place and "barra" in
   another; panel = "panel").
 - Keys are stored data: rename texts freely, never rename setting keys without a migration.

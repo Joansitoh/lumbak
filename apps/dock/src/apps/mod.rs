@@ -68,6 +68,8 @@ pub struct AppTile {
     pub open: bool,
     /// A folder's tile: how many apps it holds, for its badge (0: no badge).
     pub count: usize,
+    /// Asked to start, no window yet (a folder's tile: one of its apps).
+    pub starting: bool,
     /// A folder's colour, also on its apps' tiles while it's open (alpha 0: the bar's own).
     pub tint: Color,
 }
@@ -180,6 +182,9 @@ pub struct Apps {
     hover_t: Timer,
     /// A folder the pointer rested on, to open as a panel (dock key, folder id): app.rs takes it.
     panel_asked: Option<(String, String)>,
+    /// An app dragged out of a folder's panel, not let go yet (`carry`): the folders, pins and
+    /// orders before it, to put it back.
+    carried: Option<(Vec<Folder>, DockState)>,
 }
 
 /// `app`'s look, if the user gave it one (keys compared as app keys are). Not "All apps"'s.
@@ -234,6 +239,7 @@ impl Apps {
             progs: HashMap::new(),
             hover_t: Timer::default(),
             panel_asked: None,
+            carried: None,
         };
         a.set_settings(&settings::get());
         a
@@ -405,6 +411,9 @@ impl Apps {
         });
         keys.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
         fallbacks.retain(|k, _| snap.windows.iter().any(|w| w.hwnd == *k));
+        if snap.windows.iter().any(|w| !self.wins.iter().any(|(_, o)| o.hwnd == w.hwnd)) {
+            apps::started(true);
+        }
         self.active = snap.active;
         self.wins = snap.windows.into_iter().map(|w: Win| (intern(&mut self.meta, &mut self.next_id, &w.app), Wn { hwnd: w.hwnd, minimized: w.minimized, title: w.title, mon: w.monitor })).collect();
         self.link_windows();
@@ -528,7 +537,8 @@ impl Apps {
                 let recent = ws.first().map_or(0, |w| w.hwnd);
                 ws.sort_by_key(|w| w.hwnd);
                 let band = Band::of(ws.iter().filter_map(|w| bands.get(&w.hwnd)));
-                AppTile { id: m.id, app, name, img: m.img.clone(), room: m.room, rev: m.rev, wins: ws, recent, leaving, band, folder: None, inside, open: false, count: 0, tint }
+                let starting = ws.is_empty() && apps::starting(a);
+                AppTile { id: m.id, app, name, img: m.img.clone(), room: m.room, rev: m.rev, wins: ws, recent, leaving, band, folder: None, inside, open: false, count: 0, starting, tint }
             };
             let clear = Color::from_argb_u8(0, 0, 0, 0);
             let mut tiles = Vec::with_capacity(layout.len());
@@ -609,6 +619,7 @@ impl Apps {
                     inside: None,
                     open: is_open,
                     count: if fc.count { f.apps.len() } else { 0 },
+                    starting: !is_open && members.iter().any(|x| !running(x) && apps::starting(x)),
                     tint,
                 });
                 if is_open || is_closing {
@@ -629,13 +640,14 @@ impl Apps {
                         && n.leaving == o.leaving
                         && n.name == o.name
                         && n.band == o.band
-                        && (n.open, n.count, n.tint, &n.inside) == (o.open, o.count, o.tint, &o.inside)
+                        && (n.open, n.count, n.starting, n.tint, &n.inside) == (o.open, o.count, o.starting, o.tint, &o.inside)
                         && n.wins.iter().map(|w| w.hwnd).eq(o.wins.iter().map(|w| w.hwnd))
                 });
             changed |= !same_view;
             v.tiles = tiles;
         }
-        match wake {
+        // An app that never shows a window stops looking as if it were starting.
+        match wake.into_iter().chain(apps::started(false)).min() {
             Some(d) => self.timer.start(TimerMode::SingleShot, d, || emit(Event::Windows)),
             None => self.timer.stop(),
         }
@@ -705,8 +717,7 @@ impl Apps {
                 self.active = 0; // a quick second click must not minimize twice
                 return true;
             }
-            // Several windows: the next one, in a stable order (the z-order shuffles as we cycle).
-            Some(f) => t.wins.iter().map(|w| w.hwnd).filter(|&h| h > f.hwnd).min().unwrap_or_else(|| t.wins.iter().map(|w| w.hwnd).min().unwrap()),
+            Some(f) => next_win(t.wins.iter().map(|w| w.hwnd), f.hwnd).unwrap_or(f.hwnd),
         };
         apps::activate(target);
         self.active = target;
@@ -965,9 +976,9 @@ impl Apps {
                 self.state.pins.retain(|p| !f.apps.iter().any(|a| same(a, &p.app)));
             }
             Cmd::TakeOut(app) => {
-                let Some(id) = self.folders.iter().find(|f| f.apps.iter().any(|x| same(x, &app))).map(|f| f.id.clone()) else { return false };
-                self.unfold(&[(app.clone(), id)]);
-                self.folders.iter_mut().for_each(|f| f.apps.retain(|x| !same(x, &app)));
+                if !self.take_out(&app) {
+                    return false;
+                }
             }
             Cmd::AddTo(app, to) => {
                 self.folders.iter_mut().for_each(|f| f.apps.retain(|x| !same(x, &app)));
@@ -995,6 +1006,46 @@ impl Apps {
         self.rebuild();
         self.save();
         true
+    }
+
+    /// `app` out of its folder, onto the bar after it (no rebuild).
+    fn take_out(&mut self, app: &str) -> bool {
+        let Some(id) = self.folders.iter().find(|f| f.apps.iter().any(|x| same(x, app))).map(|f| f.id.clone()) else { return false };
+        self.unfold(&[(app.to_string(), id)]);
+        self.folders.iter_mut().for_each(|f| f.apps.retain(|x| !same(x, app)));
+        true
+    }
+
+    /// `app` is dragged out of its folder's panel: on the bar from now on, but nothing is saved until
+    /// it is let go (`carry_end`). Its tile on dock `key`.
+    pub fn carry(&mut self, key: &str, app: &str) -> Option<usize> {
+        let before = (self.folders.clone(), self.state.clone());
+        if !self.take_out(app) {
+            return None;
+        }
+        self.carried = Some(before);
+        self.rebuild();
+        self.view(key).iter().position(|t| !t.leaving && same(&t.app, app))
+    }
+
+    pub fn carrying(&self) -> bool {
+        self.carried.is_some()
+    }
+
+    /// The app carried is let go: it stays where it is, or goes back into its folder (`back`).
+    pub fn carry_end(&mut self, back: bool) {
+        if let Some((folders, state)) = self.carried.take().filter(|_| back) {
+            (self.folders, self.state) = (folders, state);
+            self.rebuild();
+        }
+    }
+
+    /// Folder `fid`'s apps in the order they were left in its panel.
+    pub fn order_folder(&mut self, fid: &str, order: &[String]) {
+        let Some(f) = self.folders.iter_mut().find(|f| f.id == fid) else { return };
+        f.apps.sort_by_key(|a| order.iter().position(|o| same(o, a)).unwrap_or(usize::MAX));
+        self.rebuild();
+        self.save();
     }
 
     pub fn folder(&self, id: &str) -> Option<&Folder> {
@@ -1093,6 +1144,12 @@ impl Apps {
     pub fn is_pinned(&self, app: &str) -> bool {
         self.state.pins.iter().any(|p| same(&p.app, app)) || self.folders.iter().any(|f| f.apps.iter().any(|x| same(x, app)))
     }
+}
+
+/// The window after `front` in a stable order (by handle: the z-order shuffles as we cycle), then the
+/// first again: what a click on an app already in front brings up.
+pub fn next_win(wins: impl Iterator<Item = isize> + Clone, front: isize) -> Option<isize> {
+    wins.clone().filter(|&h| h > front).min().or_else(|| wins.min())
 }
 
 /// A folder id as Settings makes them (settings_app/folders.rs `new_folder_id`: "f" + the time in base 36).
@@ -1232,6 +1289,37 @@ fn icon(app: &str, px: i32, look: Option<&AppLook>, accent: &str) -> Icon {
 #[cfg(test)]
 mod tests {
     use super::Band;
+
+    #[test]
+    fn an_app_carried_out_of_its_folder_goes_back_or_stays() {
+        use super::{Apps, DockState, Folder, View};
+        let folder = Folder { id: "f".into(), apps: vec!["proc:a".into(), "proc:b".into(), "proc:c".into()], ..Default::default() };
+        let layout = vec!["proc:x".to_string(), "folder:f".into(), "proc:y".into()];
+        let pin = |a: &str| super::Pin { app: a.into(), name: a.into() };
+        let mut a = Apps::new(32);
+        (a.wins, a.folders) = (Vec::new(), vec![folder.clone()]);
+        a.state = DockState { pins: vec![pin("proc:x"), pin("proc:y")], layout: layout.clone(), ..Default::default() };
+        a.views = vec![View { key: "main".into(), origin: (0, 0), tiles: Vec::new(), leaving: Vec::new() }];
+        a.rebuild();
+        let row = |a: &Apps| a.view("main").iter().filter(|t| !t.leaving).map(|t| t.app.to_string()).collect::<Vec<_>>();
+        let before = row(&a);
+        assert_eq!(before, layout);
+
+        let i = a.carry("main", "PROC:B").unwrap();
+        assert_eq!((i, a.folders[0].apps.join(" ")), (2, "proc:a proc:c".into()));
+        a.reorder("main", i, 0);
+        assert_eq!(row(&a)[0], "PROC:B");
+        a.carry_end(true);
+        assert!(!a.carrying());
+        assert_eq!((row(&a), &a.folders[0].apps), (before, &folder.apps));
+
+        let i = a.carry("main", "proc:b").unwrap();
+        a.reorder("main", i, 3);
+        a.carry_end(false);
+        assert_eq!(row(&a), ["proc:x", "folder:f", "proc:y", "proc:b"]);
+        assert!(a.is_pinned("proc:b") && !a.in_folder("proc:b"));
+        assert!(a.carry("main", "proc:y").is_none()); // it isn't in one
+    }
 
     #[test]
     fn tile_band() {

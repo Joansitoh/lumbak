@@ -2,7 +2,7 @@
 // panel, or lumbak's in its own look or Windows 7's, 8.1's or 10's) and who shows a notification
 // as it arrives (Windows' banners or lumbak's), as cards like the Start menu's; the test
 // notification and the sound; and lumbak's on-screen indicator. Rust: settings_app/notify.rs.
-import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitSub, KitFold, KitOrder, KitSegmented, KitSwitch, KitSelect, KitButton, KitItem } from "../kit/kit.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitNote, KitNoteAt, KitSub, KitFold, KitOrder, KitSegmented, KitSwitch, KitSelect, KitButton, KitItem } from "../kit/kit.slint";
 import { Cfg, CfgSwitch } from "cfg.slint";
 
 export global Notify {
@@ -337,6 +337,7 @@ export component NotifyPage inherits VerticalLayout {
         KitFold {
             shown: root.look == "lumbak" || root.look == "win10";
             KitRow {
+                icon: KitGlyph.side;
                 label: Kit.t("Side", "Lado");
                 KitSegmented {
                     options: [Kit.t("Left", "Izquierda"), Kit.t("Right", "Derecha")];
@@ -350,6 +351,7 @@ export component NotifyPage inherits VerticalLayout {
             KitFold {
                 shown: root.look != "win10";
                 KitRow {
+                    icon: KitGlyph.forward;
                     label: Kit.t("Opening animation", "Animación al abrir");
                     KitSegmented {
                         options: [Kit.t("From the bar", "Desde la barra"), Kit.t("From the side", "Desde el lateral")];
@@ -361,6 +363,7 @@ export component NotifyPage inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.calendar;
                 label: Kit.t("Show calendar", "Mostrar calendario");
                 KitSwitch {
                     checked: Cfg.b("notifyCalendar");
@@ -439,6 +442,7 @@ export component NotifyPage inherits VerticalLayout {
         KitFold {
             shown: root.blook == "lumbak";
             KitRow {
+                icon: KitGlyph.move;
                 label: Kit.t("Position", "Posición");
                 KitSelect {
                     options: [
@@ -455,6 +459,7 @@ export component NotifyPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.bell;
             label: Kit.t("Test notification", "Notificación de prueba");
             hint: Notify.test-bad ? Kit.t("Windows didn't take it: lumbak's Start shortcut is missing (reinstall lumbak).", "Windows no la aceptó: falta el acceso directo de lumbak en Inicio (reinstala lumbak).") : "";
             warn: Notify.test-bad;
@@ -466,6 +471,7 @@ export component NotifyPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.music;
             label: Kit.t("Notification sound", "Sonido de notificación");
             hint: Notify.sound-bad ? Kit.t("That file isn't a .wav sound (4 MB at most).", "Ese archivo no es un sonido .wav (4 MB como mucho).") : Kit.t("While lumbak is running.", "Mientras lumbak está abierto.");
             warn: Notify.sound-bad;
@@ -522,6 +528,7 @@ export component NotifyPage inherits VerticalLayout {
             text: Kit.t("A small box over the bar shows the volume, the microphone or what you just turned on or off.", "Un pequeño cuadro sobre la barra muestra el volumen, el micrófono o lo que acabas de activar o desactivar.");
         }
         KitRow {
+            icon: KitGlyph.volume;
             label: Kit.t("When the volume changes", "Al cambiar el volumen");
             hint: Kit.t("lumbak takes the volume keys and shows its indicator instead of Windows'", "lumbak responde a las teclas de volumen y muestra su indicador en lugar del de Windows");
             CfgSwitch {
@@ -529,6 +536,7 @@ export component NotifyPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.mic;
             label: Kit.t("When the microphone is muted or unmuted", "Al silenciar o activar el micrófono");
             hint: Kit.t("From anywhere: its icon, a key, the sound panel", "Desde cualquier sitio: su icono, una tecla, el panel de sonido");
             CfgSwitch {
@@ -536,6 +544,7 @@ export component NotifyPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.power;
             label: Kit.t("When something is turned on or off", "Al activar o desactivar algo");
             hint: Kit.t("Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu", "Wi-Fi, Bluetooth, No suspender el PC, modo oscuro e iconos del escritorio, desde la barra o su menú");
             CfgSwitch {

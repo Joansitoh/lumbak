@@ -10,7 +10,7 @@ pub use super::monitors::{Monitor, monitors};
 use super::layout::{BUBBLE_GAP, Slide, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
-use crate::platform::{Button, Layered};
+use crate::platform::{Button, Layered, Msg};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
 use crate::ui::{Bubble, Cap, DockUi, Tile, WPos};
@@ -237,6 +237,8 @@ pub struct Dock {
     /// held on longer opens (`HOLD_SPRING`), so the tile can go anywhere in it.
     hold: Option<usize>,
     armed: Rc<std::cell::Cell<Option<usize>>>,
+    /// Folders open on the bar (not as a panel): one a tile is held on does.
+    springs: bool,
     hold_t: slint::Timer,
     spring_t: slint::Timer,
     /// Tile animation, drag, model diffing (tiles.rs).
@@ -416,6 +418,7 @@ impl Dock {
             caps,
             hold: None,
             armed: Rc::new(std::cell::Cell::new(None)),
+            springs: true,
             hold_t: slint::Timer::default(),
             spring_t: slint::Timer::default(),
             ts: Tiles::new(),
@@ -551,6 +554,7 @@ impl Dock {
         self.max_scale = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
         self.ui.set_magnify(s.magnify);
         self.ui.set_hover_label(s.hover_label);
+        self.springs = s.folder_open != "panel";
         self.ui.set_folder_label(!(s.folder_open == "panel" && s.folder_hover));
         // Windows 8.1's boxes (`indicator` "flat") light up as such whatever `hoverStyle` says; the
         // Windows 7 glass button would only reach the tray and the clock, which are flat there. The
@@ -1312,7 +1316,7 @@ impl Dock {
                 ui.set_merge(k as i32);
             }
         });
-        if self.tiles.row_data(k).is_some_and(|r| r.fold == 1) {
+        if self.springs && self.tiles.row_data(k).is_some_and(|r| r.fold == 1) {
             let (armed, ui, key) = (self.armed.clone(), self.ui.as_weak(), self.mon.key.clone());
             self.spring_t.start(slint::TimerMode::SingleShot, HOLD_SPRING, move || {
                 armed.set(None);
@@ -1329,6 +1333,33 @@ impl Dock {
         let a = self.armed.get().filter(|&a| Some(a) == self.hold);
         self.hold_on(None);
         a
+    }
+
+    /// App tile `i` came out of a folder's panel with the pointer, which that panel's window keeps:
+    /// it is dragged from now on with `carry`, until `let_go`.
+    pub fn grab(&mut self, i: usize) {
+        self.ts.grab(i + 1);
+    }
+
+    /// The pointer of a `grab` moved to screen point `p`.
+    pub fn carry(&mut self, p: POINT) -> Option<Action> {
+        let (x, y) = (p.x - self.layer.pos.x, p.y - self.layer.pos.y);
+        let act = self.on_msg(Msg::Move(x, y));
+        // Beside the bar it is only out of its folder: it goes into another (or back) on the bar.
+        let across = if self.vert { x } else { y } as f32 / self.mon.scale;
+        if across < self.bar_y || across >= self.bar_y + self.bar_h {
+            self.hold_on(None);
+        }
+        act
+    }
+
+    /// A `grab` ends: the app tiles it was dropped on, if held there (as `Action::Drop`).
+    pub fn let_go(&mut self) -> Option<(usize, usize)> {
+        let from = self.ts.row_of(self.ts.drag?);
+        let onto = self.take_armed();
+        self.ts.release(None);
+        _ = self.on_msg(Msg::Leave);
+        from.zip(onto).filter(|&(a, b)| a > 0 && b > 0).map(|(a, b)| (a - 1, b - 1))
     }
 
     /// Row `k` can take dragged row `from` (made a folder with it, or into it): an app onto an app

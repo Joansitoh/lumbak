@@ -46,6 +46,37 @@ export struct Tile {
     fcount: int,
     ftint: color,
     ftinted: bool,
+    // Asked to start, no window yet: the icon dims under a ring that turns.
+    starting: bool,
+}
+
+// The ring over an app that is starting. Only there while it is, so its animation-tick() keeps the
+// loop awake no longer; it fades in late, so an app that opens at once never shows it.
+component Loader inherits Rectangle {
+    in property <color> ink;
+    property <duration> t0;
+    init => {
+        self.t0 = animation-tick();
+    }
+    property <duration> t: animation-tick() - self.t0;
+    property <angle> at: mod(self.t / 1ms, 900) / 900 * 360deg;
+    property <length> w: max(2px, self.width * 0.1);
+    property <float> r: (self.width - self.w) / 2px;
+    property <float> c: self.width / 2px;
+    opacity: max(0, min(1, (self.t / 1ms - 150) / 150));
+    Rectangle {
+        border-radius: self.width / 2;
+        border-width: root.w;
+        border-color: root.ink.with-alpha(0.28);
+    }
+    Path {
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: "M \{root.c + root.r * Math.sin(root.at)} \{root.c - root.r * Math.cos(root.at)} A \{root.r} \{root.r} 0 0 1 \{root.c + root.r * Math.sin(root.at + 100deg)} \{root.c - root.r * Math.cos(root.at + 100deg)}";
+        stroke: root.ink;
+        stroke-width: root.w;
+        stroke-line-cap: round;
+    }
 }
 
 export component TileView inherits Rectangle {
@@ -174,8 +205,15 @@ export component TileView inherits Rectangle {
         source: t.img;
         image-rendering: smooth;
         // An open folder's face gives way to its "‹".
-        opacity: t.fold == 2 ? 0 : 1;
+        opacity: t.fold == 2 ? 0 : t.starting ? 0.4 : 1;
         animate opacity { duration: 160ms; easing: ease-out; }
+    }
+    if t.starting: Loader {
+        width: round(root.width * 0.6 / 1px) * 1px;
+        height: self.width;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        ink: fg;
     }
     // An open folder: a plate of its colour with a "‹" (its apps run on after it; a click closes it).
     if t.fold == 1 || t.fold == 2: Rectangle {

@@ -1,7 +1,7 @@
 # Builds the Windows installer on every push and pull request to main that changes the app. Every
-# such push to main also publishes it as a nightly: a GitHub pre-release `v<version>`. An official
-# release is a nightly whose "Set as a pre-release" box a maintainer unticks on GitHub (see
-# crates/core/src/update.rs).
+# such push to main also publishes it as a nightly: a GitHub pre-release, v0.5.0-nightly.356. A stable
+# release, v0.5.0, is this workflow run by hand with "Publish a stable release" ticked, on main or on
+# the tag of the nightly that was tested (CONTRIBUTING.md > Versions and releases).
 name: Build installer
 
 # Not for changes that can't alter the installer (docs, pictures, editor and assistant settings): a
@@ -27,17 +27,25 @@ on:
       - ".gitignore"
       - "install.ps1"
   workflow_dispatch:
+    inputs:
+      stable:
+        description: Publish a stable release
+        type: boolean
+        default: false
 
-# A newer push to the same branch or PR cancels the run in progress.
+# A newer push to the same branch or PR cancels the run in progress, never a stable release's.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.stable && '-stable' || '' }}
   cancel-in-progress: true
+
+env:
+  CHANNEL: ${{ inputs.stable && 'stable' || 'nightly' }}
 
 permissions:
   contents: read
 
 jobs:
-  # The installer. Tests run beside it (test), and the nightly goes out once both pass (publish).
+  # The installer. Tests run beside it (test), and the release goes out once both pass (publish).
   build:
     runs-on: windows-latest
     outputs:
@@ -46,18 +54,23 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0 # full history: the commit count is the version's patch number
+          fetch-depth: 0 # every commit and tag: the version comes from them
 
-      # Every push gets its own version: major.minor from apps/dock/Cargo.toml, patch = commits on
-      # the branch. build.rs stamps it into lumbak.exe (Settings > General, the updater) from
+      # The version being worked towards: apps/dock/Cargo.toml's or, once that one is out, the last
+      # stable's next patch. A nightly adds its build, the commits so far (they always go up).
+      # build.rs stamps it into lumbak.exe (Settings > General, the updater) from
       # LUMBAK_BUILD_VERSION, an env var rather than an edit: the Rust cache keys on Cargo.toml.
       - name: Set version
         id: version
         shell: bash
         run: |
-          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*"/\1/p' apps/dock/Cargo.toml | head -1)
-          [ -n "$base" ] || { echo "no version in apps/dock/Cargo.toml"; exit 1; }
-          v="$base.$(git rev-list --count HEAD)"
+          v=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' apps/dock/Cargo.toml | head -1)
+          [ -n "$v" ] || { echo "no version in apps/dock/Cargo.toml"; exit 1; }
+          last=$(git tag | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -1)
+          if [ "$(printf '%s\n' "$v" "$last" | sort -V | tail -1)" = "$last" ]; then
+            v="${last%.*}.$((${last##*.} + 1))"
+          fi
+          [ "$CHANNEL" = stable ] || v="$v-nightly.$(git rev-list --count HEAD)"
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "LUMBAK_BUILD_VERSION=$v" >> "$GITHUB_ENV"
           echo "Version $v"
@@ -97,7 +110,7 @@ jobs:
           if-no-files-found: error
 
   # The tests, on their own runner while the installer builds, in the dev profile: `--release`
-  # compiled everything again with LTO (3-6 min after the build, before the nightly could go out).
+  # compiled everything again with LTO (3-6 min after the build, before the release could go out).
   test:
     runs-on: windows-latest
     steps:
@@ -111,7 +124,7 @@ jobs:
       - run: cargo test -p lumbak-core -p lumbak-dock
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (inputs.stable && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
     needs: [build, test]
     runs-on: windows-latest
     permissions:
@@ -144,8 +157,8 @@ jobs:
         shell: bash
         run: cp signed/*-setup.exe dist/
 
-      # The notes: what's new since the newest release (news.json's entries, English and Spanish),
-      # then the commits (scripts/release-notes.ps1).
+      # The notes: what CHANGELOG.md gained since the newest release (a stable one: since the last
+      # stable), and the download's hash (scripts/release-notes.ps1).
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -156,29 +169,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $prev = gh release list -R $env:GITHUB_REPOSITORY -L 1 --json tagName -q '.[0].tagName'
-          ./scripts/release-notes.ps1 -From $prev -Channel nightly -Repo $env:GITHUB_REPOSITORY -Out ../notes.md
+          $only = if ($env:CHANNEL -eq 'stable') { '--exclude-pre-releases' }
+          $prev = gh release list -R $env:GITHUB_REPOSITORY -L 1 $only --json tagName -q '.[0].tagName'
+          $exe = Get-Item ../dist/*-setup.exe
+          ./scripts/release-notes.ps1 -From $prev -Version ${{ needs.build.outputs.version }} -Channel $env:CHANNEL -Repo $env:GITHUB_REPOSITORY -Setup $exe.Name -Sha256 (Get-FileHash $exe).Hash -Out ../notes.md
 
-      # "· nightly" in the name, so the list tells them from stable releases at a glance;
-      # stable.yml renames one that's made a release.
-      - name: Publish nightly
+      - name: Publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: lumbak ${{ needs.build.outputs.version }} · nightly
-          prerelease: true
+          name: lumbak ${{ needs.build.outputs.version }}
+          prerelease: ${{ env.CHANNEL == 'nightly' }}
           files: dist/*-setup.exe
           body_path: notes.md
 
-      # Keeps the 10 newest nightlies and every stable release, so the stable ones stay among the
-      # newest releases: update.rs reads the 30 newest, Rustyard's cooldown the 20 newest. Their tags
-      # go with them (--cleanup-tag): a tag is only kept while its release is.
-      - name: Prune old nightlies
-        shell: bash
+      # Keeps the 7 newest nightlies and the 3 newest stable releases, each pruned only when one of
+      # its own kind goes out. Together they stay within what's read of the list: update.rs 30,
+      # Rustyard's cooldown 20.
+      - name: Prune old releases of the same kind
+        shell: pwsh
+        working-directory: src
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isPrerelease \
-            -q '[.[] | select(.isPrerelease)] | .[10:] | .[].tagName' |
-            xargs -r -n1 gh release delete -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          $keep = if ($env:CHANNEL -eq 'stable') { 3 } else { 7 }
+          ./scripts/prune-releases.ps1 -Kind $env:CHANNEL -Keep $keep -Repo $env:GITHUB_REPOSITORY

@@ -23,7 +23,7 @@ use lumbak_core::shell::{apps, debloat, flyouts, taskbar};
 use lumbak_core::sources::wallpaper;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub struct Args {
@@ -489,6 +489,13 @@ impl App {
                         self.preview.hide();
                         self.menu.show(items, at, &self.settings);
                     }
+                    Some(folder::Ask::Out(app, p)) => self.carry(&app, p),
+                    Some(folder::Ask::In) => self.carry_end(true),
+                    Some(folder::Ask::Drop) => self.carry_end(false),
+                    Some(folder::Ask::Order(id, order)) => {
+                        self.apps.order_folder(&id, &order);
+                        self.refresh_tiles();
+                    }
                     // Its windows' previews, as over its tile on the bar.
                     Some(folder::Ask::Hover(on)) => {
                         if !self.menu.is_open()
@@ -880,10 +887,46 @@ impl App {
         let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
         let (Some(anchor), at) = (d.tile_anchor(i, 6.0), at_for(d, &self.settings)) else { return };
         let Some((title, tint)) = self.apps.view(&key).get(i).map(|t| (t.name.to_string(), t.tint)) else { return };
-        let list = self.apps.folder_apps(&key, &fid, (crate::popups::folder::ICON * at.scale).round() as u32);
+        let list = self.apps.folder_apps(&key, &fid, (folder::ICON * at.scale).round() as u32);
         self.preview.hide();
         self.menu.close();
-        self.folder_pop.show(&fid, &title, tint, list, anchor, &at, crate::lang::is_es(&self.settings.lang), hover);
+        self.folder_pop.show(&fid, &title, tint, list, self.apps.active, anchor, &at, crate::lang::is_es(&self.settings.lang), hover);
+    }
+
+    /// `app` is dragged out of the open folder panel, the pointer at screen point `p`: a tile dragged
+    /// along the panel's bar.
+    fn carry(&mut self, app: &str, p: POINT) {
+        let Some(key) = self.folder_pop.dock().map(str::to_string) else { return };
+        let new = if self.apps.carrying() { None } else { self.apps.carry(&key, app) };
+        if new.is_some() {
+            self.preview.hide();
+            self.refresh_tiles();
+        }
+        let Some(d) = self.docks.iter_mut().find(|d| d.mon.key == key) else { return };
+        if let Some(i) = new {
+            d.grab(i);
+        }
+        if self.apps.carrying()
+            && let Some(Action::Reorder(from, to)) = d.carry(p)
+        {
+            self.apps.reorder(&key, from, to);
+            d.set_tiles(&self.apps);
+        }
+    }
+
+    /// The app dragged out of a folder panel is let go on the bar (on another app or folder, into it),
+    /// or goes `back` into its folder.
+    fn carry_end(&mut self, back: bool) {
+        self.preview.hide();
+        if !self.apps.carrying() {
+            return;
+        }
+        let onto = self.docks.iter_mut().find_map(|d| Some((d.let_go()?, d.mon.key.clone())));
+        self.apps.carry_end(back);
+        if !back && !onto.is_some_and(|((from, onto), key)| self.apps.merge(&key, from, onto)) {
+            self.apps.save();
+        }
+        self.refresh_tiles();
     }
 
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
@@ -917,6 +960,10 @@ impl App {
         self.widgets.frame(); // popover timers, its window
         hz = hz.max(self.widgets.animating().unwrap_or(0));
         self.menu.frame();
+        // The panel closed under a drag out of it (a key, the displays changed): nothing moves.
+        if self.apps.carrying() && !self.folder_pop.dragging() {
+            self.carry_end(true);
+        }
         // The previews of a folder panel's app go with the panel, which waits for them.
         if self.preview.of_panel() && !self.folder_pop.is_open() {
             self.preview.hide();

@@ -16,6 +16,8 @@ export global Kit {
     in property <string> lang;
     pure callback tr(string, string) -> string;
     pure callback tr-list(string, [string]) -> [string];
+    // Windows' own icon font: this one or, on Windows 10, "Segoe MDL2 Assets" (KitGlyph).
+    in property <string> icon-font: "Segoe Fluent Icons";
     // Windows' "Animation effects" off (SPI_GETCLIENTAREAANIMATION): nothing animates.
     in property <bool> still: false;
 

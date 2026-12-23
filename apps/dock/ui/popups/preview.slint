@@ -3,6 +3,8 @@
 // preview.rs computes the layout (logical px) and does the hit tests. Under the cards, an app
 // playing something gets its transport buttons and an app with sound its volume slider: their
 // geometry is preview.rs's `Layout::rows` (the constants there and here go together).
+import { Panel } from "../panel.slint";
+import { Fl, FlSlider } from "../fluent.slint";
 import { Speaker } from "../widgets/sound.slint";
 
 export struct PreviewCard {
@@ -16,12 +18,10 @@ component CtlButton inherits Rectangle {
     in property <bool> enabled;
     in property <bool> hot;
     in property <bool> pressed;
-    in property <color> fg;
-    in property <color> hover;
     width: 40px;
     height: 32px;
-    border-radius: 6px;
-    background: root.enabled && root.hot ? (root.pressed ? root.hover.transparentize(0.4) : root.hover) : transparent;
+    border-radius: Fl.radius;
+    background: root.enabled && root.hot ? (root.pressed ? Fl.fill-press : Fl.fill-hover) : transparent;
     animate background { duration: 120ms; }
     Path {
         x: 12px;
@@ -31,7 +31,7 @@ component CtlButton inherits Rectangle {
         viewbox-width: 24;
         viewbox-height: 24;
         commands: root.glyph;
-        fill: root.fg.with-alpha(root.enabled ? 1 : 0.35);
+        fill: Fl.text.with-alpha(root.enabled ? 1 : 0.35);
     }
 }
 
@@ -43,11 +43,6 @@ export component PreviewUi inherits Window {
     in property <length> pad;
     in property <length> card-w;
     in property <length> card-h;
-    in property <color> bg;
-    in property <color> border;
-    in property <color> fg;
-    in property <color> hover;
-    in property <length> radius;
     in property <int> hot: -1; // card under the pointer
     in property <bool> on-x; // ...and the pointer is on its close button
     in property <bool> shown;
@@ -69,7 +64,6 @@ export component PreviewUi inherits Window {
     in property <int> ctl-hot: -1;
     in property <bool> ctl-pressed;
     in property <color> accent;
-    in property <color> knob;
 
     Rectangle {
         opacity: shown ? 1 : 0;
@@ -79,10 +73,10 @@ export component PreviewUi inherits Window {
             y: pad;
             width: root.width - 2 * pad;
             height: root.height - 2 * pad;
-            border-radius: radius;
-            background: bg;
-            border-width: 1px;
-            border-color: border;
+            border-radius: Fl.corner;
+            background: Panel.bg;
+            border-width: Fl.edge-w;
+            border-color: Fl.edge;
             drop-shadow-blur: 14px;
             drop-shadow-offset-y: 4px;
             drop-shadow-color: #00000059;
@@ -92,8 +86,8 @@ export component PreviewUi inherits Window {
             y: pad + 5px;
             width: card-w;
             height: card-h;
-            border-radius: max(radius - 4px, 0px);
-            background: i == hot ? hover : transparent;
+            border-radius: max(Fl.corner - 4px, 0px);
+            background: i == hot ? Fl.fill-hover : transparent;
             if app-icon.width > 0: Image {
                 x: 6px;
                 y: 7px;
@@ -108,7 +102,7 @@ export component PreviewUi inherits Window {
                 width: parent.width - self.x - 34px;
                 vertical-alignment: center;
                 text: c.title;
-                color: fg;
+                color: Fl.text;
                 font-size: 12px;
                 overflow: elide;
             }
@@ -117,7 +111,7 @@ export component PreviewUi inherits Window {
                 y: 4px;
                 width: 22px;
                 height: 22px;
-                border-radius: 6px;
+                border-radius: Fl.radius;
                 background: on-x ? #e81123 : transparent;
                 // (The default font has no "✕" glyph.)
                 Path {
@@ -128,7 +122,7 @@ export component PreviewUi inherits Window {
                     viewbox-width: 10;
                     viewbox-height: 10;
                     commands: "M1 1 L9 9 M9 1 L1 9";
-                    stroke: on-x ? #ffffff : fg.with-alpha(0.8);
+                    stroke: on-x ? #ffffff : Fl.text2;
                     stroke-width: 1.3px;
                     stroke-line-cap: round;
                 }
@@ -151,8 +145,6 @@ export component PreviewUi inherits Window {
                 enabled: i == 0 ? root.can-prev : i == 1 ? root.can-toggle : root.can-next;
                 hot: root.ctl-hot == i;
                 pressed: root.ctl-pressed;
-                fg: root.fg;
-                hover: root.hover;
             }
         }
         // The speaker (mutes), the slider, the number: the volume mixer's row (preview.rs `Layout::track`).
@@ -166,61 +158,26 @@ export component PreviewUi inherits Window {
                 y: 2px;
                 width: 32px;
                 height: 28px;
-                border-radius: 6px;
-                background: root.ctl-hot == 3 ? (root.ctl-pressed ? root.hover.transparentize(0.4) : root.hover) : transparent;
+                border-radius: Fl.radius;
+                background: root.ctl-hot == 3 ? (root.ctl-pressed ? Fl.fill-press : Fl.fill-hover) : transparent;
                 animate background { duration: 120ms; }
                 Speaker {
                     x: 8px;
                     y: 6px;
                     size: 16px;
-                    c: root.fg;
+                    c: Fl.text;
                     waves: root.muted || root.volume < 0.01 ? 0 : root.volume < 0.5 ? 1 : 2;
                     cross: root.muted;
                 }
             }
-            // The track: the knob's centre travels 7 px in from each end.
-            track := Rectangle {
-                property <length> cx: 7px + (self.width - 14px) * Math.max(0, Math.min(1, root.volume));
+            FlSlider {
                 x: 38px;
                 y: 9px;
                 width: parent.width - 38px - 48px;
-                height: 14px;
-                Rectangle {
-                    x: 0;
-                    y: 5px;
-                    width: track.width;
-                    height: 4px;
-                    border-radius: 2px;
-                    background: root.fg.with-alpha(root.muted ? 0.25 : 0.45);
-                }
-                Rectangle {
-                    x: 0;
-                    y: 5px;
-                    width: track.cx;
-                    height: 4px;
-                    border-radius: 2px;
-                    background: root.muted ? root.fg.with-alpha(0.45) : root.accent;
-                }
-                Rectangle {
-                    x: track.cx - 9px;
-                    y: -2px;
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 9px;
-                    background: root.knob;
-                    border-width: 1px;
-                    border-color: root.border;
-                    Rectangle {
-                        property <length> k: root.ctl-hot == 4 ? 10px : 8px;
-                        x: (parent.width - self.k) / 2;
-                        y: (parent.height - self.k) / 2;
-                        width: self.k;
-                        height: self.k;
-                        border-radius: self.k / 2;
-                        background: root.muted ? root.fg.with-alpha(0.6) : root.accent;
-                        animate width, height { duration: 100ms; }
-                    }
-                }
+                value: root.volume;
+                muted: root.muted;
+                hot: root.ctl-hot == 4;
+                accent: root.accent;
             }
             // The number as far in from the end (8 px) as the speaker's glyph is from the start.
             Text {
@@ -231,7 +188,7 @@ export component PreviewUi inherits Window {
                 text: Math.round(root.volume * 100);
                 font-size: 12px;
                 font-weight: 600;
-                color: root.fg;
+                color: Fl.text;
                 opacity: root.muted ? 0.45 : 1;
                 horizontal-alignment: right;
                 vertical-alignment: center;

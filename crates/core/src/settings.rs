@@ -339,6 +339,8 @@ pub struct Settings {
     pub start_frequent: bool,
     /// lumbak's Start menus show the apps added lately (startdata::recently_added).
     pub start_recent: bool,
+    /// lumbak's dashboard Start shows the files opened lately (startdata::recent_files).
+    pub start_files: bool,
     /// Start's search: files and folders from Windows' index (shell/finder.rs).
     pub search_index: bool,
     /// Start's search: folders lumbak reads itself (shell/crawl.rs), the names or paths it leaves
@@ -377,12 +379,14 @@ pub struct Settings {
     /// "auto" (dock text color), "accent" or a hex color; SVG icons only.
     pub start_color: String,
     /// What the Start button opens: "windows" (Windows' Start) | "classic" (Windows 7's) | "grid"
-    /// | "full" | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen); all but the first
-    /// are lumbak's own menus (popups/start.rs).
+    /// | "full" | "search" (a search box in the middle of the screen) | "board" (cards) | "side" (a
+    /// panel down the screen's side) | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen);
+    /// all but the first are lumbak's own menus (popups/start.rs).
     pub start_menu: String,
     /// Where lumbak's Start menu opens: "button" (over the Start button) | "left" | "center" |
-    /// "right" of the screen; "" the menu's own place (the grid centred, the others on the button).
-    /// The full-screen ones have none.
+    /// "right" of the screen; "" the menu's own place (the grid and the cards centred, the others on
+    /// the button). The side panel takes only "right" (else it is at the left); the full-screen
+    /// ones and the search box have none.
     pub start_position: String,
     /// What a click on the clock or the notifications bell opens: "windows" (Windows' calendar and
     /// notification center) | "lumbak" (lumbak's own panel, popups/notify.rs).
@@ -489,6 +493,7 @@ impl Default for Settings {
             start_separator: true,
             start_frequent: true,
             start_recent: true,
+            start_files: true,
             search_index: true,
             search_folders: Vec::new(),
             search_exclude: crate::shell::crawl::DEFAULT_EXCLUDE.iter().map(|s| s.to_string()).collect(),

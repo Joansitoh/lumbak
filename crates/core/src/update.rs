@@ -1,6 +1,8 @@
-//! Updates from GitHub Releases. Every push to main publishes a nightly: a pre-release tagged
-//! `v<major.minor.commits>` (.github/workflows/build.yml). An official release is a nightly the
-//! maintainer un-marks as pre-release, so both channels share one version line.
+//! Updates from GitHub Releases (.github/workflows/build.yml). Every push to main publishes a
+//! nightly, a pre-release tagged `v0.5.0-nightly.356` (the 356th commit, on the way to 0.5.0); the
+//! official release is `v0.5.0`, newer than all of its nightlies.
+//! Up to 0.4.355 a nightly was `v0.4.355`, and those builds can't read a `-nightly` tag: they skip
+//! it and move on with the next official release.
 //! ponytail: the installer isn't signed; we trust GitHub's HTTPS, only download from this repo's
 //! release URLs and check the SHA-256 GitHub lists for the file (as install.ps1 does). Sign it (and
 //! check the signature) if that stops being enough.
@@ -19,8 +21,6 @@ pub const DAMAGED: &str = "The download doesn't match the release's SHA-256";
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Update {
     pub version: String,
-    /// A pre-release (nightly), not an official release.
-    pub nightly: bool,
     /// The release's `*-setup.exe`.
     pub url: String,
     /// Its SHA-256 as GitHub lists it, lowercase hex (None: it lists none).
@@ -33,7 +33,6 @@ impl Update {
         let asset = r["assets"].as_array()?.iter().find(|a| a["browser_download_url"].as_str().is_some_and(|u| u.ends_with("-setup.exe")))?;
         Some(Update {
             version: r["tag_name"].as_str()?.trim_start_matches('v').to_string(),
-            nightly: r["prerelease"] == true,
             url: asset["browser_download_url"].as_str()?.into(),
             sha256: asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase),
         })
@@ -129,19 +128,24 @@ pub fn run_installer(path: &Path) -> Result<std::process::Child, String> {
 }
 
 fn newest(list: &Value, current: &str, nightly: bool) -> Option<Update> {
-    let cur = semver(current)?;
+    let cur = order(current)?;
     list.as_array()?
         .iter()
         .filter(|r| r["draft"] != true && (nightly || r["prerelease"] != true))
         .filter_map(Update::of)
-        .filter_map(|u| Some((semver(&u.version).filter(|v| *v > cur)?, u)))
+        .filter_map(|u| Some((order(&u.version).filter(|v| *v > cur)?, u)))
         .max_by_key(|(v, _)| *v)
         .map(|(_, u)| u)
 }
 
-fn semver(s: &str) -> Option<(u32, u32, u32)> {
-    let mut it = s.split('.').map(|p| p.parse().ok());
-    Some((it.next()??, it.next()??, it.next()??))
+/// A version to compare by: major, minor, patch and the nightly's build, the official release last.
+fn order(s: &str) -> Option<(u32, u32, u32, u32)> {
+    let (v, build) = match s.split_once("-nightly.") {
+        Some((v, n)) => (v, n.parse().ok()?),
+        None => (s, u32::MAX),
+    };
+    let mut it = v.split('.').map(|p| p.parse().ok());
+    Some((it.next()??, it.next()??, it.next()??, build))
 }
 
 #[cfg(test)]
@@ -158,13 +162,26 @@ mod tests {
     fn picks_the_newest_on_the_channel() {
         let list = json!([rel("v0.2.70", true), rel("v0.2.65", false), rel("v0.2.9", false), rel("v0.2.71", true)]);
         assert_eq!(newest(&list, "0.2.60", true).unwrap().version, "0.2.71");
-        assert!(newest(&list, "0.2.60", true).unwrap().nightly);
-        let stable = newest(&list, "0.2.60", false).unwrap();
-        assert_eq!((stable.version.as_str(), stable.nightly), ("0.2.65", false)); // 65 > 9: numeric, not text
+        assert_eq!(newest(&list, "0.2.60", false).unwrap().version, "0.2.65"); // 65 > 9: numeric, not text
         assert_eq!(newest(&list, "0.2.71", true), None);
         assert_eq!(newest(&list, "0.2.65", false), None);
         let no_asset = json!([{ "tag_name": "v9.0.0", "prerelease": false, "assets": [] }]);
         assert_eq!(newest(&no_asset, "0.2.0", true), None);
+    }
+
+    #[test]
+    fn a_nightly_comes_before_its_release() {
+        let mut list = vec![rel("v0.4.355", true), rel("v0.5.0-nightly.99", true), rel("v0.5.0-nightly.356", true)];
+        let up = |l: &[Value], from: &str, nightly| newest(&json!(l), from, nightly).map(|u| u.version);
+        assert_eq!(up(&list, "0.4.355", true).as_deref(), Some("0.5.0-nightly.356"));
+        assert_eq!(up(&list, "0.4.355", false), None);
+        list.push(rel("v0.5.0", false));
+        assert_eq!(up(&list, "0.5.0-nightly.356", true).as_deref(), Some("0.5.0"));
+        assert_eq!(up(&list, "0.4.297", false).as_deref(), Some("0.5.0"));
+        list.push(rel("v0.5.1-nightly.360", true));
+        assert_eq!(up(&list, "0.5.0", true).as_deref(), Some("0.5.1-nightly.360"));
+        assert_eq!(up(&list, "0.5.0", false), None);
+        assert_eq!(order("0.5.0-beta.1"), None);
     }
 
     #[test]

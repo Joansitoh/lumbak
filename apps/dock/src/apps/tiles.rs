@@ -69,7 +69,7 @@ impl Tiles {
                 _ => 0,
             }
         };
-        let flags = |t: &AppTile| -> u64 { (t.count.min(1023) as u64) << 42 | (fold(t) as u64) << 40 | (t.rev as u64) << 8 | (t.wins.len().min(3) as u64) << 4 | ((lit(t) + 1) as u64) << 1 | t.leaving as u64 };
+        let flags = |t: &AppTile| -> u64 { (t.count.min(1023) as u64) << 42 | (fold(t) as u64) << 40 | (t.rev as u64) << 8 | (t.starting as u64) << 6 | (t.wins.len().min(3) as u64) << 4 | ((lit(t) + 1) as u64) << 1 | t.leaving as u64 };
 
         // `want` follows `leaving` even when the ids stay the same: a closing app keeps its row
         // until it has shrunk away (apps.rs LEAVE), so this is where its exit starts.
@@ -111,6 +111,7 @@ impl Tiles {
                     flash: t.band.flash,
                     fold: fold(t),
                     fcount: t.count as i32,
+                    starting: t.starting,
                     ftint: t.tint,
                     ftinted: t.tint.alpha() > 0,
                 },
@@ -232,6 +233,12 @@ impl Tiles {
     pub fn press(&mut self, i: usize, x: f32) {
         // Start (id 0) is only clicked, never dragged (see `drag_to`).
         self.press = self.ids.get(i).map(|&id| (id, x));
+    }
+
+    /// Row `i` is dragged from now on, though it wasn't pressed here (out of a folder's panel).
+    pub fn grab(&mut self, i: usize) {
+        self.drag = self.ids.get(i).copied();
+        self.press = self.drag.map(|id| (id, self.drag_x));
     }
 
     /// Button up over row `over`: Some(true) if it ended a drag, Some(false) if it completes the

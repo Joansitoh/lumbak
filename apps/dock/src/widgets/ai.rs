@@ -9,7 +9,7 @@
 //! `popMeters`, and the card's `emphasis` for the popover), like popups/quick/ai.rs `migrate`.
 use super::schema::{Opts as Got, Schema};
 use super::util::{now_ms, utc_offset_min};
-use super::cols::{MAX_H, Sec, flow};
+use super::cols::{Sec, flow};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::lang::{is_es, tr};
@@ -598,7 +598,8 @@ impl Ai {
                         }
                     }
                     None => {
-                        it.put(4, y, 20.0, &label, &amount(m, self.es), 0.0, -2.0);
+                        let said = if m.value.is_some() { amount(m, self.es) } else { t("No data", "Sin datos").into() };
+                        it.put(4, y, 20.0, &label, &said, 0.0, -2.0);
                         y += 20.0;
                     }
                 }
@@ -623,7 +624,23 @@ impl Ai {
         }
         // Too tall for one column: two, for as long as the panel stays open.
         let secs: Vec<Sec> = parts.iter().map(|p| p.1).collect();
-        let f = flow(&secs, MAX_H, room.keep(0, 0) > 0);
+        let mut f = flow(&secs, TALL, room.keep(0, 0) > 0);
+        if f.split {
+            // Each provider in the shorter column so far, when that leaves less of one empty.
+            let mut tall = [0.0f32; 2];
+            let (mut order, right): (Vec<usize>, Vec<usize>) = (0..secs.len()).partition(|&i| {
+                let left = tall[0] <= tall[1];
+                tall[usize::from(!left)] += secs[i].h + secs[i].sep;
+                left
+            });
+            order.extend(right);
+            let mut even = flow(&order.iter().map(|&i| secs[i]).collect::<Vec<_>>(), TALL, true);
+            if even.h < f.h {
+                let at = even.at.clone();
+                order.iter().zip(at).for_each(|(&i, a)| even.at[i] = a);
+                f = even;
+            }
+        }
         room.keep(0, f.split as usize);
         let mut it = Items::default();
         for ((part, _), at) in parts.iter().zip(&f.at) {
@@ -758,6 +775,10 @@ fn clock_text(at: f64, now: f64, off: f64, es: bool) -> String {
     // 1970-01-01 was a Thursday.
     format!("{} {hm}", days[(da + 4).rem_euclid(7) as usize])
 }
+
+/// The tallest one column gets, content px: more than other panels (cols::MAX_H), so three
+/// providers don't leave half of a second column empty. It still fits lumbak's smallest work areas.
+const TALL: f32 = 560.0;
 
 /// Numbers per popover item.
 const ITEM: usize = 6;
@@ -954,7 +975,7 @@ fn usd(v: f64, es: bool) -> String {
 }
 
 fn amount(m: &Meter, es: bool) -> String {
-    let v = m.value.unwrap_or(0.0);
+    let Some(v) = m.value else { return "—".into() }; // it has a limit and doesn't say how it is
     match m.unit {
         Some("usd") => usd(v, es),
         Some("cny") => format!("¥{}", dec(v, es)),
@@ -1051,6 +1072,20 @@ mod tests {
         // Another account of it.
         assert_eq!((name_of("codex_local#2").as_str(), logo_of("codex_local#2"), sample("codex_local#2", 0.0).meters.len()), ("Codex 2", logo_of("codex_local"), 2));
         assert_eq!(fail_text("claude_cli#2", Fail::Expired, true), "Sesión caducada: vuelve a iniciarla");
+    }
+
+    #[test]
+    fn columns_fill_evenly() {
+        crate::settings_app::headless::in_memory();
+        let tall = |sources: &[&str]| {
+            let inst = WidgetInstance { id: "ai-1".into(), kind: "ai".into(), place: lumbak_core::settings::Place::Bubble, group: None, opts: serde_json::json!({ "sources": sources }) };
+            let mut w = demo(&inst);
+            w.configure(&inst, &lumbak_core::settings::parse(None));
+            w.pop(&Default::default()).unwrap().h
+        };
+        // The third goes under the first, not under the taller second.
+        let four = tall(&["codex_local", "claude_cli", "codex_local#2", "openai_admin"]);
+        assert!(four < tall(&["claude_cli", "codex_local"]), "{four}");
     }
 
     #[test]

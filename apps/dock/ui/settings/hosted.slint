@@ -4,7 +4,7 @@
 // (its Panel tab), bound by key under `at` (the icon's `traySystem.<icon>.opts`; the Tray
 // page's editor shows them). The dock reads them with the type's options.json
 // (widgets/<type>.rs), so every row here is one of its keys.
-import { Kit, KitGroup, KitRow, KitFold, KitNote, KitNoteAt, KitTextField } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitFold, KitNote, KitNoteAt, KitTextField } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented, CfgSelect } from "cfg.slint";
 
 // An installed keyboard layout (core's `keyboard::Layout`): its id, its language and keyboard as
@@ -50,6 +50,7 @@ component PopRows inherits KitRow {
     in property <string> key;
     in property <float> minimum;
     in property <float> maximum;
+    icon: KitGlyph.grid;
     label: Kit.t("Rows per column", "Filas por columna");
     hint: Kit.t("More go on in another column beside them", "Las demás siguen en otra columna al lado");
     CfgSlider {
@@ -64,6 +65,7 @@ export component SoundLook inherits KitGroup {
     in property <string> at;
     title: Kit.t("Icon", "Icono");
     KitRow {
+        icon: KitGlyph.text;
         label: Kit.t("Beside the icon", "Junto al icono");
         CfgSegmented {
             key: root.at + ".text";
@@ -73,12 +75,14 @@ export component SoundLook inherits KitGroup {
     }
     Flag {
         key: root.at + ".wheel";
+        icon: KitGlyph.mouse;
         label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
         hint: Kit.t("With the pointer on the icon", "Con el ratón sobre el icono");
     }
     KitFold {
         shown: Cfg.b(root.at + ".wheel");
         KitRow {
+            icon: KitGlyph.sliders;
             label: Kit.t("Step per notch", "Paso por muesca");
             CfgSlider {
                 key: root.at + ".wheelStep";
@@ -100,40 +104,48 @@ export component SoundPanel inherits VerticalLayout {
         title: Kit.t("Volume and devices", "Volumen y dispositivos");
         Flag {
             key: root.h + ".devices";
+            icon: KitGlyph.speaker;
             label: Kit.t("Choose the output in the panel", "Elegir la salida en el panel");
             hint: Kit.t("A dropdown at the top, with the device in use; only with more than one output", "Un desplegable arriba, con el dispositivo en uso; solo si hay más de una salida");
         }
         Flag {
             key: root.h + ".head";
+            icon: KitGlyph.speaker;
             label: Kit.t("Device in use", "Dispositivo en uso");
             hint: Kit.t("Its name at the top of the panel, when there's no output dropdown", "Su nombre arriba del panel, cuando no hay desplegable de salidas");
         }
         Flag {
             key: root.h + ".mute";
+            icon: KitGlyph.mouse;
             label: Kit.t("Click the speaker to mute", "Clic en el altavoz para silenciar");
         }
         Flag {
             key: root.h + ".value";
+            icon: KitGlyph.percent;
             label: Kit.t("Percentage", "Porcentaje");
         }
         Flag {
             key: root.h + ".slider";
+            icon: KitGlyph.sliders;
             label: Kit.t("Slider", "Control deslizante");
             hint: Kit.t("With all three off, the volume row is hidden", "Con los tres apagados, la fila del volumen se oculta");
         }
         Flag {
             key: root.h + ".mic";
+            icon: KitGlyph.mic;
             label: Kit.t("Microphone switch", "Interruptor del micrófono");
             hint: Kit.t("Only if this PC has a microphone", "Solo si este PC tiene micrófono");
         }
         Flag {
             key: root.h + ".wheel";
+            icon: KitGlyph.mouse;
             label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
             hint: Kit.t("Over an app, that app's; on the rest of the panel, the main one", "Sobre una aplicación, el de esa aplicación; en el resto del panel, el general");
         }
         KitFold {
             shown: Cfg.b(root.h + ".wheel");
             KitRow {
+                icon: KitGlyph.sliders;
                 label: Kit.t("Step per notch", "Paso por muesca");
                 CfgSlider {
                     key: root.h + ".wheelStep";
@@ -148,19 +160,23 @@ export component SoundPanel inherits VerticalLayout {
         title: Kit.t("Apps", "Aplicaciones");
         Flag {
             key: root.h + ".apps";
+            icon: KitGlyph.sliders;
             label: Kit.t("Volume mixer", "Mezclador de volumen");
         }
         KitFold {
             shown: Cfg.b(root.h + ".apps");
             Flag {
                 key: root.h + ".appMute";
+                icon: KitGlyph.mouse;
                 label: Kit.t("Click an app's icon to mute it", "Clic en el icono de una aplicación para silenciarla");
             }
             Flag {
                 key: root.h + ".appValue";
+                icon: KitGlyph.percent;
                 label: Kit.t("Percentages", "Porcentajes");
             }
             KitRow {
+                icon: KitGlyph.list;
                 label: Kit.t("Apps shown", "Aplicaciones mostradas");
                 hint: Kit.t("How many at most", "Cuántas como máximo");
                 CfgSlider {
@@ -170,6 +186,7 @@ export component SoundPanel inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.eye;
                 label: Kit.t("Apps in view", "Aplicaciones a la vista");
                 hint: Cfg.b(root.h + ".wheel") ? Kit.t("The rest scroll with the bar beside them, or the wheel over the mixer's title", "Las demás, con la barra de al lado o la rueda sobre el título del mezclador") : Kit.t("The rest scroll with the wheel", "Las demás, desplazando la lista con la rueda");
                 CfgSlider {
@@ -181,6 +198,7 @@ export component SoundPanel inherits VerticalLayout {
         }
         Flag {
             key: root.h + ".link";
+            icon: KitGlyph.settings;
             label: Kit.t("Link to more volume settings", "Enlace a más opciones de configuración del volumen");
         }
     }
@@ -191,6 +209,7 @@ export component NetworkLook inherits KitGroup {
     in property <string> at;
     title: Kit.t("Icon", "Icono");
     KitRow {
+        icon: KitGlyph.text;
         label: Kit.t("Beside the icon", "Junto al icono");
         hint: Kit.t("The download speed is in its panel, live while it's open.", "La velocidad de descarga está en su panel, en directo mientras está abierto.");
         CfgSegmented {
@@ -208,30 +227,36 @@ export component NetworkPanel inherits KitGroup {
     title: Kit.t("Panel", "Panel");
     Flag {
         key: root.h + ".status";
+        icon: KitGlyph.wifi;
         label: Kit.t("Connection and signal", "Conexión y señal");
         hint: Kit.t("The Wi-Fi's name, its signal and whether it reaches the Internet", "El nombre del Wi-Fi, su señal y si llega a Internet");
     }
     Flag {
         key: root.h + ".ip";
+        icon: KitGlyph.globe;
         label: Kit.t("IPv4 address", "Dirección IPv4");
     }
     Flag {
         key: root.h + ".speed";
+        icon: KitGlyph.gauge;
         label: Kit.t("Speed", "Velocidad");
         hint: Kit.t("Download and upload, live while the panel is open", "Descarga y subida, en directo mientras el panel está abierto");
     }
     Flag {
         key: root.h + ".wifi";
+        icon: KitGlyph.power;
         label: Kit.t("Wi-Fi on / off button", "Botón para activar o desactivar el Wi-Fi");
         hint: Kit.t("The Wi-Fi buttons only show on a PC with Wi-Fi", "Los botones de Wi-Fi solo salen en un PC con Wi-Fi");
     }
     Flag {
         key: root.h + ".networks";
+        icon: KitGlyph.wifi;
         label: Kit.t("Wi-Fi networks button", "Botón de redes Wi-Fi");
         hint: Kit.t("Opens Windows' list of networks to connect to", "Abre la lista de redes de Windows para conectarte");
     }
     Flag {
         key: root.h + ".link";
+        icon: KitGlyph.settings;
         label: Kit.t("Link to Network & Internet settings", "Enlace a la configuración de red e Internet");
     }
 }
@@ -242,6 +267,7 @@ export component BatteryLook inherits KitGroup {
     property <string> colors: Cfg.s(root.at + ".colors");
     title: Kit.t("Icon", "Icono");
     KitRow {
+        icon: KitGlyph.battery;
         label: Kit.t("With the battery", "Con la batería");
         hint: Cfg.s(root.at + ".text") == "time" ? Kit.t("While it's plugged in, the percentage.", "Con el cargador conectado, el porcentaje.") : "";
         CfgSelect {
@@ -251,6 +277,7 @@ export component BatteryLook inherits KitGroup {
         }
     }
     KitRow {
+        icon: KitGlyph.palette;
         label: Kit.t("Color", "Color");
         hint: root.colors == "level" ? Kit.t("Green, then amber and red as it drains. A bolt shows while it's plugged in.", "Verde, y ámbar y rojo según se gasta. Con el cargador conectado sale un rayo.")
             : root.colors == "mono" ? Kit.t("Always white. A bolt shows while it's plugged in.", "Siempre blanco. Con el cargador conectado sale un rayo.")
@@ -264,6 +291,7 @@ export component BatteryLook inherits KitGroup {
     KitFold {
         shown: root.colors == "level";
         KitRow {
+            icon: KitGlyph.warning;
             label: Kit.t("Amber from", "Ámbar desde");
             CfgSlider {
                 key: root.at + ".warn";
@@ -277,6 +305,7 @@ export component BatteryLook inherits KitGroup {
     KitFold {
         shown: root.colors != "mono";
         KitRow {
+            icon: KitGlyph.critical;
             label: Kit.t("Red from", "Rojo desde");
             CfgSlider {
                 key: root.at + ".crit";
@@ -296,45 +325,54 @@ export component BatteryPanel inherits KitGroup {
     title: Kit.t("Panel", "Panel");
     Flag {
         key: root.h + ".status";
+        icon: KitGlyph.battery;
         label: Kit.t("Charge and state", "Carga y estado");
         hint: Kit.t("Charging, full, plugged in or the time left", "Cargando, cargada, enchufada o el tiempo que queda");
     }
     Flag {
         key: root.h + ".bar";
+        icon: KitGlyph.progress-bar;
         label: Kit.t("Level bar", "Barra de nivel");
     }
     Flag {
         key: root.h + ".time";
+        icon: KitGlyph.clock;
         label: Kit.t("Time left / until full", "Tiempo restante / hasta cargar");
     }
     Flag {
         key: root.h + ".power";
+        icon: KitGlyph.bolt;
         label: Kit.t("Power", "Potencia");
         hint: Kit.t("Watts it charges or draws at", "Los vatios a los que carga o consume");
     }
     Flag {
         key: root.h + ".saver";
+        icon: KitGlyph.leaf;
         label: Kit.t("Energy saver", "Ahorro de energía");
         hint: Kit.t("Whether it's on (the battery also turns amber)", "Si está activado (la batería también se pone ámbar)");
     }
     Flag {
         key: root.h + ".uptime";
+        icon: KitGlyph.clock;
         label: Kit.t("Time on", "Tiempo encendido");
         hint: Kit.t("Since Windows started", "Desde que arrancó Windows");
     }
     Flag {
         key: root.h + ".mode";
+        icon: KitGlyph.gauge;
         label: Kit.t("Power mode", "Modo de energía");
         hint: Kit.t("Efficiency, balanced or performance, as in Windows' settings; a click changes it", "Eficiencia, equilibrado o rendimiento, como en la configuración de Windows; un clic lo cambia");
     }
     Flag {
         key: root.h + ".top";
+        icon: KitGlyph.app-list;
         label: Kit.t("Programs using the most CPU", "Programas que más CPU usan");
         hint: Kit.t("With their icons: usually what drains the battery most. Measured only while the panel is open", "Con su icono: suele ser lo que más batería gasta. Solo se mide con el panel abierto");
     }
     KitFold {
         shown: Cfg.b(root.h + ".top");
         KitRow {
+            icon: KitGlyph.list;
             label: Kit.t("Programs shown", "Programas mostrados");
             CfgSlider {
                 key: root.h + ".topMax";
@@ -343,6 +381,7 @@ export component BatteryPanel inherits KitGroup {
             }
         }
         KitRow {
+            icon: KitGlyph.eye;
             label: Kit.t("Programs in view", "Programas a la vista");
             hint: Kit.t("The rest scroll with the wheel", "Los demás, desplazando la lista con la rueda");
             CfgSlider {
@@ -354,6 +393,7 @@ export component BatteryPanel inherits KitGroup {
     }
     Flag {
         key: root.h + ".link";
+        icon: KitGlyph.settings;
         label: Kit.t("Link to battery settings", "Enlace a la configuración de batería");
     }
 }
@@ -365,15 +405,18 @@ export component BluetoothPanel inherits KitGroup {
     title: Kit.t("Panel", "Panel");
     Flag {
         key: root.h + ".status";
+        icon: KitGlyph.power;
         label: Kit.t("State and switch", "Estado e interruptor");
         hint: Kit.t("Whether it's on and how many devices are connected, with a switch to turn it on or off", "Si está activado y cuántos dispositivos hay conectados, con un interruptor para activarlo o desactivarlo");
     }
     Flag {
         key: root.h + ".devices";
+        icon: KitGlyph.devices;
         label: Kit.t("Connected devices", "Dispositivos conectados");
     }
     Flag {
         key: root.h + ".paired";
+        icon: KitGlyph.link;
         label: Kit.t("Paired devices", "Dispositivos emparejados");
         hint: Kit.t("Also the ones that aren't connected now", "También los que no están conectados ahora");
     }
@@ -382,6 +425,7 @@ export component BluetoothPanel inherits KitGroup {
         shown: Cfg.b(root.h + ".devices") || Cfg.b(root.h + ".paired");
         Flag {
             key: root.h + ".battery";
+            icon: KitGlyph.battery;
             label: Kit.t("Battery of each device", "Batería de cada dispositivo");
             hint: Kit.t("When the device tells Windows", "Cuando el dispositivo se la indica a Windows");
         }
@@ -393,6 +437,7 @@ export component BluetoothPanel inherits KitGroup {
     }
     Flag {
         key: root.h + ".link";
+        icon: KitGlyph.settings;
         label: Kit.t("Link to Bluetooth & devices settings", "Enlace a la configuración de Bluetooth y dispositivos");
     }
 }
@@ -413,6 +458,7 @@ export component KeyboardLook inherits KitGroup {
     }
     if Hosted.layouts-read == 1 && Hosted.layouts.length > 1: VerticalLayout {
         for l in Hosted.layouts: KitRow {
+            icon: KitGlyph.keyboard;
             label: l.name;
             hint: l.keyboard;
             // A few letters: no need for the full-width field.
@@ -435,11 +481,13 @@ export component KeyboardPanel inherits KitGroup {
     title: Kit.t("Panel", "Panel");
     Flag {
         key: root.h + ".keyboard";
+        icon: KitGlyph.keyboard;
         label: Kit.t("Keyboard of each layout", "Teclado de cada distribución");
         hint: Kit.t("Under its language, as Windows' list shows it", "Debajo de su idioma, como lo muestra la lista de Windows");
     }
     Flag {
         key: root.h + ".link";
+        icon: KitGlyph.settings;
         label: Kit.t("Link to more keyboard settings", "Enlace a más opciones de teclado");
     }
 }
@@ -450,6 +498,7 @@ export component NotificationsLook inherits KitGroup {
     title: Kit.t("Icon", "Icono");
     Flag {
         key: root.at + ".count";
+        icon: KitGlyph.number;
         label: Kit.t("Number of notifications on the bell", "Número de notificaciones en la campana");
         hint: Kit.t("Needs notification access for desktop apps (Privacy & security > Notifications); without it, the bell can't tell how many there are.", "Necesita el acceso a las notificaciones de las aplicaciones de escritorio (Privacidad y seguridad > Notificaciones); sin él, la campana no puede saber cuántas hay.");
     }
@@ -460,6 +509,7 @@ export component AwakeLook inherits KitGroup {
     in property <string> at;
     title: Kit.t("Icon", "Icono");
     KitRow {
+        icon: KitGlyph.text;
         label: Kit.t("Beside the icon", "Junto al icono");
         hint: Kit.t("Only while it's on for a while or until a time", "Solo mientras está activado por un tiempo o hasta una hora concreta");
         CfgSegmented {
@@ -477,26 +527,31 @@ export component AwakePanel inherits KitGroup {
     title: Kit.t("Panel", "Panel");
     Flag {
         key: root.h + ".status";
+        icon: KitGlyph.power;
         label: Kit.t("State and switch", "Estado e interruptor");
         hint: Kit.t("Until when, with a switch to turn it on or off", "Hasta cuándo, con un interruptor para activarlo o desactivarlo");
     }
     Flag {
         key: root.h + ".durations";
+        icon: KitGlyph.timer;
         label: Kit.t("Durations", "Duraciones");
         hint: Kit.t("30 min, 1 h, 2 h, 4 h or indefinitely", "30 min, 1 h, 2 h, 4 h o indefinidamente");
     }
     Flag {
         key: root.h + ".until";
+        icon: KitGlyph.clock;
         label: Kit.t("Until a time", "Hasta una hora");
         hint: Kit.t("A time you choose, in half-hour steps", "La que elijas, de media en media hora");
     }
     Flag {
         key: root.h + ".screen";
+        icon: KitGlyph.display;
         label: Kit.t("Screen switch", "Interruptor de la pantalla");
         hint: Kit.t("With it off, the screen turns off as usual and the PC still stays awake", "Con él apagado, la pantalla se apaga como siempre y el PC sigue sin suspenderse");
     }
     Flag {
         key: root.h + ".link";
+        icon: KitGlyph.settings;
         label: Kit.t("Link to Power & battery settings", "Enlace a la configuración de energía y batería");
     }
 }

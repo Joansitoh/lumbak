@@ -354,7 +354,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         tray_style: s.tray_style.as_str().into(),
         start_menu: s.start_menu.as_str().into(),
         // The menus that open where the user picks (popups/start.rs `layout`); the rest has its place.
-        start_at: if s.start_position.is_empty() { if s.start_menu == "grid" { "center".into() } else { "button".into() } } else { s.start_position.as_str().into() },
+        start_at: if s.start_position.is_empty() { if matches!(s.start_menu.as_str(), "grid" | "board") { "center".into() } else { "button".into() } } else { s.start_position.as_str().into() },
         // The folders themselves: Previewer::look (they need its faces).
         folders: Default::default(),
         demo: Default::default(),

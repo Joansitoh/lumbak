@@ -6,7 +6,7 @@
 // Apply use the one picked. Rust: settings_app/themes.rs.
 //
 // Each card's picture is the bar's preview (DockPreview, at half size) of the settings it gives.
-import { Kit, KitFind, KitGroup, KitRow, KitCards, KitIn, KitNote, KitNoteAt, KitButton, KitVariant, KitFocus, KitPop, KitPopKind } from "../kit/kit.slint";
+import { Kit, KitFind, KitGroup, KitRow, KitGlyph, KitCards, KitIn, KitNote, KitNoteAt, KitButton, KitVariant, KitFocus, KitPop, KitPopKind } from "../kit/kit.slint";
 import { DockPreview, PreviewLook } from "preview.slint";
 
 // A template's card: what it is, its colours and what its picture shows, from the settings it
@@ -517,6 +517,7 @@ export component ThemesPage inherits VerticalLayout {
             }
         }
         if root.bare && Themes.applied != "": KitRow {
+            icon: KitGlyph.done;
             label: Themes.applied;
             KitButton {
                 text: Kit.t("Undo", "Deshacer");

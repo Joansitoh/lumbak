@@ -3,7 +3,7 @@
 // as a view of the page (Nav.view: the icon's key): shown or not, in the tray or taken out onto
 // the bar, its type's look, what a left click does, and what resting the pointer on it shows
 // (its panel and the panel's parts, its tooltip or nothing). Rust: settings_app/tray.rs.
-import { KitFocus, Kit, KitFind, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitBack, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitFind, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitTabs, KitSwitch, KitSegmented, KitSelect, KitTextField, KitIn, KitPreview } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented, CfgSelect } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { Hosted, SoundLook, SoundPanel, NetworkLook, NetworkPanel, BatteryLook, BatteryPanel, BluetoothPanel, KeyboardLook, KeyboardPanel, NotificationsLook, AwakeLook, AwakePanel } from "hosted.slint";
@@ -491,6 +491,7 @@ component TrayList inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Size and layout", "Tamaño y disposición");
         KitRow {
+            icon: KitGlyph.resize;
             label: Kit.t("Icon size", "Tamaño de los iconos");
             CfgSlider {
                 key: "trayIconSize";
@@ -501,6 +502,7 @@ component TrayList inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.grid;
             label: Kit.t("Columns of the hidden-icons menu", "Columnas del menú de iconos ocultos");
             CfgSlider {
                 key: "trayCols";
@@ -515,6 +517,7 @@ component TrayList inherits VerticalLayout {
             shown: Cfg.s("trayStyle") != "win10" && Cfg.s("trayStyle") != "win8" && Cfg.s("indicator") != "line" && Cfg.s("indicator") != "flat"
                 && (Cfg.s("hoverStyle") != "button" || Cfg.b("magnify"));
             KitRow {
+                icon: KitGlyph.marker;
                 label: Kit.t("Hover highlight", "Resalte al pasar el ratón");
                 CfgSegmented {
                     key: "trayHover";
@@ -524,6 +527,7 @@ component TrayList inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.move;
             label: Kit.t("Icons can be moved", "Los iconos se pueden mover");
             hint: Kit.t("Drag icons to pin, reorder or hide them, and slide the arrow along the row. Off: they stay where they are.", "Arrastra los iconos para fijarlos, ordenarlos u ocultarlos, y desliza la flecha por la fila. Desactivado: se quedan donde están.");
             CfgSwitch {
@@ -566,16 +570,6 @@ component TrayEditor inherits VerticalLayout {
     property <[string]> hovers: root.panel && !root.on-click ? ["panel", "tip", "none"] : ["tip", "none"];
     HorizontalLayout {
         padding-bottom: 14px;
-        alignment: start;
-        KitBack {
-            clicked => {
-                Tray.last = root.ic.k;
-                Nav.view = "";
-            }
-        }
-    }
-    HorizontalLayout {
-        padding-bottom: 14px;
         spacing: 12px;
         Glyph {
             width: 40px;
@@ -614,14 +608,24 @@ component TrayEditor inherits VerticalLayout {
     }
     VerticalLayout {
         padding-top: 18px;
+        // The icon as the bar draws it, in the tray and on the bar alike (sample data).
+        if Tray.tab == 0 && root.shown && root.hosted: KitIn {
+            from-x: root.dir * 24px;
+            KitPreview {
+                shown: Nav.preview;
+                VerticalLayout {
+                    padding-bottom: 22px;
+                    CardStage {
+                        card: Tray.card;
+                    }
+                }
+            }
+        }
         if Tray.tab == 0: Pane {
             from-x: root.dir * 24px;
-            // The icon as the bar draws it, in the tray and on the bar alike (sample data).
-            if root.shown && root.hosted: CardStage {
-                card: Tray.card;
-            }
             KitGroup {
                 KitRow {
+                    icon: KitGlyph.eye;
                     label: Kit.t("Show the icon", "Mostrar el icono");
                     hint: Kit.t("Turn it off to remove it from the bar and from the hidden icons.", "Si lo desactivas, desaparece de la barra y de los iconos ocultos.");
                     KitSwitch {
@@ -635,6 +639,7 @@ component TrayEditor inherits VerticalLayout {
                 KitFold {
                     shown: root.shown && Tray.whens(root.ic).length > 0 && (!root.ic.state || !Tray.out(root.ic.k));
                     KitRow {
+                        icon: KitGlyph.clock;
                         label: Kit.t("When it shows", "Cuándo aparece");
                         hint: root.ic.k == "mic" && Tray.when-of(root.ic) == 1 ? Kit.t("With the Privacy widget on the bar, it shows there instead", "Con el widget Privacidad en la barra, se muestra en él en su lugar") : "";
                         KitSelect {
@@ -649,6 +654,7 @@ component TrayEditor inherits VerticalLayout {
                 KitFold {
                     shown: root.shown && root.hosted;
                     KitRow {
+                        icon: KitGlyph.pin;
                         label: Kit.t("Where", "Ubicación");
                         hint: Kit.t("On the bar it stands on its own: move it and group it with Arrange the bar (right-click the bar). It looks the same in both.", "En la barra va por su cuenta: muévelo y agrúpalo con Organizar la barra (clic derecho en la barra). Se ve igual en los dos sitios.");
                         KitSegmented {
@@ -683,6 +689,7 @@ component TrayEditor inherits VerticalLayout {
             if root.shown: KitGroup {
                 title: Kit.t("Click", "Clic");
                 KitRow {
+                    icon: KitGlyph.mouse;
                     label: Kit.t("Left click", "Clic izquierdo");
                     hint: Kit.t("A right click opens its menu.", "El clic derecho abre su menú.");
                     if root.fixed: Text {
@@ -702,6 +709,7 @@ component TrayEditor inherits VerticalLayout {
                 KitFold {
                     shown: root.ic.kind == "awake" && Cfg.pick(root.key + ".click", root.ic.clicks) == 0;
                     KitRow {
+                        icon: KitGlyph.power;
                         label: Kit.t("When you turn it on", "Al activarlo");
                         CfgSelect {
                             key: root.at + ".click";
@@ -719,6 +727,7 @@ component TrayEditor inherits VerticalLayout {
                 KitFold {
                     shown: !root.fixed && Cfg.s(root.key + ".click") == "custom";
                     KitRow {
+                        icon: KitGlyph.link;
                         label: Kit.t("Program or link", "Programa o enlace");
                         KitTextField {
                             value: Cfg.s(root.key + ".command");
@@ -731,16 +740,25 @@ component TrayEditor inherits VerticalLayout {
                 }
             }
         }
+        // The panel as the bar shows it over the icon, open (sample data); in its place, when
+        // nothing is marked, the warning.
+        if Tray.tab == 1 && root.shown && root.shows && root.hosted && Tray.pops && !Hosted.empty(root.ic.kind, root.at): KitIn {
+            from-x: root.dir * 24px;
+            KitPreview {
+                shown: Nav.preview;
+                VerticalLayout {
+                    padding-bottom: 22px;
+                    PanelStage {
+                        card: Tray.card;
+                        panel: Tray.panel;
+                        panel-w: Tray.panel-w;
+                        panel-h: Tray.panel-h;
+                    }
+                }
+            }
+        }
         if Tray.tab == 1: Pane {
             from-x: root.dir * 24px;
-            // The panel as the bar shows it over the icon, open (sample data); in its place, when
-            // nothing is marked, the warning.
-            if root.shown && root.shows && root.hosted && Tray.pops && !Hosted.empty(root.ic.kind, root.at): PanelStage {
-                card: Tray.card;
-                panel: Tray.panel;
-                panel-w: Tray.panel-w;
-                panel-h: Tray.panel-h;
-            }
             if root.shown && root.shows && Hosted.empty(root.ic.kind, root.at): KitNote {
                 at: KitNoteAt.free;
                 warn: true;
@@ -748,6 +766,7 @@ component TrayEditor inherits VerticalLayout {
             }
             KitGroup {
                 KitRow {
+                    icon: KitGlyph.pointer;
                     label: Kit.t("When the pointer rests on it", "Al dejar el ratón encima");
                     hint: root.on-click ? Kit.t("Its panel opens with a click (Icon & click tab); this is what resting the pointer on it shows. The panel's options are below.", "Su panel se abre con un clic (pestaña Icono y clic); esto es lo que muestra al dejar el ratón encima. Las opciones del panel, debajo.")
                         : root.hosted ? Kit.t(root.ic.hov-en, root.ic.hov-es)

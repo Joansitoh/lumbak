@@ -1,6 +1,6 @@
 // The peripheral battery's pages of the quick widget editor (popups/quick/peripherals.rs fills
 // `PeripheralsData`): its Widget and Panel tabs (sheet.slint).
-import { Kit, KitGroup, KitRow, KitSwitch } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitSwitch } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 export struct PeripheralsData {
@@ -22,6 +22,7 @@ export component PeripheralsWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Content", "Contenido");
         KitRow {
+            icon: KitGlyph.percent;
             label: Kit.t("Show percentage", "Mostrar porcentaje");
             KitSwitch {
                 checked: root.d.show-value;
@@ -31,6 +32,7 @@ export component PeripheralsWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.battery-low;
             label: Kit.t("Only when the battery is low", "Solo con batería baja");
             hint: Kit.t("Shows only when a device is at 20% or less", "Se muestra solo cuando algún dispositivo tiene un 20 % o menos");
             KitSwitch {
@@ -42,6 +44,7 @@ export component PeripheralsWidget inherits VerticalLayout {
         }
         // Only with one of them plugged in (or left on, to turn it off).
         if root.d.headsets != "" || root.d.mode-switch: KitRow {
+            icon: KitGlyph.headphones;
             label: Kit.t("Show these headphones' battery", "Mostrar la batería de estos auriculares");
             hint: (root.d.headsets == "" ? "" : root.d.headsets + ". ") + Kit.t("To read it, lumbak changes their receiver's mode every few minutes", "Para leerla, lumbak cambia el modo de su receptor cada pocos minutos");
             KitSwitch {
@@ -74,6 +77,7 @@ export component PeripheralsPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Content", "Contenido");
         KitRow {
+            icon: KitGlyph.battery;
             label: Kit.t("Devices and their battery", "Dispositivos y su batería");
             hint: Kit.t("The connected ones, with their battery when it can be read", "Los conectados, con su batería cuando se puede leer");
             KitSwitch {
@@ -84,6 +88,7 @@ export component PeripheralsPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.settings;
             label: Kit.t("Link to Bluetooth & devices settings", "Enlace a la configuración de Bluetooth y dispositivos");
             KitSwitch {
                 checked: root.d.link;

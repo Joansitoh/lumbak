@@ -2,7 +2,7 @@
 // the show desktop strip, the sizes), its bubbles, what pointing does (magnifier, names), the
 // windows' thumbnails and the keys over what's playing, the app menu's rows and several screens. Rust: settings_app/dock.rs (the designs, the show
 // desktop widget).
-import { Kit, KitGroup, KitRow, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitSlider, KitButton } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitSub, KitNote, KitNoteAt, KitFold, KitSwitch, KitSegmented, KitSlider, KitButton } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSlider, CfgSegmented } from "cfg.slint";
 
 // A design's card (lumbak-core's presets): what its sketch draws, from the settings it would
@@ -262,6 +262,7 @@ export component DockDesigns inherits KitGroup {
         designs: DockOpts.own;
     }
     if DockOpts.applied != "": KitRow {
+        icon: KitGlyph.done;
         label: Kit.t("Design “" + DesignText.name(DockOpts.applied) + "” applied", "Diseño «" + DesignText.name(DockOpts.applied) + "» aplicado");
         KitButton {
             text: Kit.t("Undo", "Deshacer");
@@ -291,6 +292,7 @@ export component DockPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Layout", "Disposición");
         KitRow {
+            icon: KitGlyph.move;
             label: Kit.t("Position", "Posición");
             CfgSegmented {
                 key: "position";
@@ -299,6 +301,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.shape;
             label: Kit.t("Shape", "Forma");
             hint: root.shape == "attached" ? Kit.t("Like the Windows taskbar: side to side, no margins or corners", "Como la barra de Windows: de lado a lado, sin márgenes ni esquinas") : "";
             KitSegmented {
@@ -317,8 +320,10 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.windows;
             label: Kit.t("Open apps", "Apps abiertas");
             hint: root.magnify ? Kit.t("Not available while the magnifier is on", "No disponible con la lupa activada") : "";
+            warn: root.magnify;
             CfgSegmented {
                 key: "indicator";
                 values: ["dots", "button", "line", "flat"];
@@ -328,6 +333,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.display;
             label: Kit.t("Show desktop", "Mostrar escritorio");
             hint: DockOpts.desktop-at == "widget" ? Kit.t("A widget, after the clock: move it with Arrange the bar (right-click the bar), or change its look in Widgets.", "Un widget, tras el reloj: muévelo con Organizar la barra (clic derecho en la barra) o cambia su aspecto en Widgets.")
                 : DockOpts.desktop-at == "end" ? Kit.t("A strip at the end of the bar, as in Windows: click it to minimize everything.", "Una franja al final de la barra, como en Windows: al pulsarla se minimiza todo.")
@@ -341,6 +347,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.resize;
             label: Kit.t("Icon size", "Tamaño de los iconos");
             CfgSlider {
                 key: "iconSize";
@@ -351,6 +358,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.ruler;
             label: root.side ? Kit.t("Bar width", "Ancho de la barra") : Kit.t("Bar height", "Alto de la barra");
             hint: Kit.t("Icons keep their size", "Los iconos mantienen su tamaño");
             // From what the icons need (Auto, kept as 0) up.
@@ -370,6 +378,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.corners;
             label: Kit.t("Corners", "Esquinas");
             hint: root.shape == "attached" ? Kit.t("The edge-to-edge bar is always square", "La barra pegada siempre es recta") : "";
             enabled: root.shape != "attached";
@@ -384,6 +393,7 @@ export component DockPage inherits VerticalLayout {
     if root.shape == "centered" || root.shape == "spread": KitGroup {
         title: Kit.t("Bubbles", "Burbujas");
         KitRow {
+            icon: KitGlyph.start;
             label: Kit.t("Start apart", "Inicio aparte");
             hint: Kit.t("The Start button in its own bubble", "El botón Inicio en su propia burbuja");
             CfgSwitch {
@@ -391,6 +401,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.clock;
             label: Kit.t("Tray and clock apart", "Bandeja y reloj aparte");
             CfgSwitch {
                 key: "splitTray";
@@ -401,6 +412,7 @@ export component DockPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("When pointing", "Al pasar el ratón");
         KitRow {
+            icon: KitGlyph.zoom;
             label: Kit.t("Enlarge icons on hover", "Agrandar iconos al pasar el ratón");
             hint: Kit.t("Magnification", "Efecto lupa");
             KitSwitch {
@@ -415,6 +427,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         if root.magnify: KitRow {
+            icon: KitGlyph.resize;
             label: Kit.t("Magnify size", "Tamaño de la lupa");
             CfgSlider {
                 key: "magnifyScale";
@@ -428,6 +441,7 @@ export component DockPage inherits VerticalLayout {
         // Only where the dock draws it: the magnifier drops the button hover, and Windows 8.1's boxes
         // (Open apps: Box) light up as such (bar/dock.rs `set_hover_button`).
         if !root.magnify && root.indicator != "flat": KitRow {
+            icon: KitGlyph.marker;
             label: Kit.t("Highlight", "Resaltado");
             hint: Kit.t("Button: the app under the pointer lights up like on Windows 7", "Botón: la app bajo el ratón se ilumina como en Windows 7");
             CfgSegmented {
@@ -437,6 +451,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.rename;
             label: Kit.t("Name on hover", "Nombre al pasar");
             CfgSwitch {
                 key: "hoverLabel";
@@ -447,6 +462,7 @@ export component DockPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Thumbnails", "Miniaturas");
         KitRow {
+            icon: KitGlyph.pointer;
             label: Kit.t("Show on hover", "Mostrar al pasar el ratón");
             hint: Kit.t("Rest the pointer on an open app to see its windows", "Deja el ratón sobre una app abierta para ver sus ventanas");
             CfgSwitch {
@@ -457,6 +473,7 @@ export component DockPage inherits VerticalLayout {
         KitFold {
             shown: Cfg.b("previews");
             KitRow {
+                icon: KitGlyph.timer;
                 label: Kit.t("Wait before showing", "Espera antes de mostrarlas");
                 CfgSlider {
                     key: "previewDelay";
@@ -466,6 +483,7 @@ export component DockPage inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.eye;
                 label: Kit.t("Peek", "Vistazo");
                 hint: Kit.t("Pointing at a thumbnail shows that window and fades the rest", "Al pasar por una miniatura se ve esa ventana entera y el resto se atenúa");
                 CfgSwitch {
@@ -473,6 +491,7 @@ export component DockPage inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.play;
                 label: Kit.t("Media controls", "Controles multimedia");
                 hint: Kit.t("Previous, play or pause and next under apps that are playing something", "Anterior, reproducir o pausar y siguiente bajo las apps que reproducen algo");
                 CfgSwitch {
@@ -480,6 +499,7 @@ export component DockPage inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.volume;
                 label: Kit.t("Volume", "Volumen");
                 hint: Kit.t("A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen");
                 CfgSwitch {
@@ -487,16 +507,14 @@ export component DockPage inherits VerticalLayout {
                 }
             }
         }
-        // Keys over what's playing, not buttons on it: the Now playing widget's too, so they stay
-        // with the thumbnails off.
-        KitSub {
-            text: Kit.t("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena");
-        }
-        KitNote {
-            at: KitNoteAt.under;
-            text: Kit.t("With the pointer over the thumbnail of an app that's playing something, or over the Now playing widget.", "Con el ratón sobre la miniatura de una app que reproduce algo o sobre el widget Reproduciendo.");
-        }
+    }
+
+    // Keys over what's playing, not buttons on it: the Now playing widget's too, so they stay with
+    // the thumbnails off.
+    KitGroup {
+        title: Kit.t("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena");
         KitRow {
+            icon: KitGlyph.space;
             label: Kit.t("Space plays or pauses", "Espacio reproduce o pausa");
             hint: Kit.t("Only while the pointer is over it; anywhere else Space types as always", "Solo con el ratón encima; en el resto, Espacio escribe como siempre");
             CfgSwitch {
@@ -504,17 +522,23 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.mouse;
             label: Kit.t("The wheel changes the volume", "La rueda cambia el volumen");
             hint: Kit.t("That app's own volume, as in the Volume mixer. With its thumbnail open, over its icon on the bar too", "El volumen de esa app, como en el Mezclador de volumen. Con su miniatura abierta, también sobre su icono en la barra");
             CfgSwitch {
                 key: "mediaWheel";
             }
         }
+        KitNote {
+            at: KitNoteAt.bottom;
+            text: Kit.t("With the pointer over the thumbnail of an app that's playing something, or over the Now playing widget.", "Con el ratón sobre la miniatura de una app que reproduce algo o sobre el widget Reproduciendo.");
+        }
     }
 
     KitGroup {
         title: Kit.t("Context menu", "Menú contextual");
         KitRow {
+            icon: KitGlyph.stop;
             label: Kit.t("End task", "Finalizar tarea");
             hint: Kit.t("Closes the app without asking", "Cierra la app sin preguntar");
             CfgSwitch {
@@ -522,6 +546,7 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.info;
             label: Kit.t("Properties", "Propiedades");
             CfgSwitch {
                 key: "menuProperties";
@@ -537,6 +562,7 @@ export component DockPage inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Several screens", "Varias pantallas");
         KitRow {
+            icon: KitGlyph.display;
             label: Kit.t("Show the bar on", "Mostrar la barra en");
             CfgSegmented {
                 key: "monitors";
@@ -545,8 +571,9 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.windows;
             label: Kit.t("Each screen, its own windows", "Cada pantalla, sus ventanas");
-            hint: Kit.t("Pinned apps show on all", "Las apps ancladas salen en todas");
+            hint: Cfg.s("monitors") == "primary" ? Kit.t("Only with the bar on all screens", "Solo con la barra en todas las pantallas") : Kit.t("Pinned apps show on all", "Las apps ancladas salen en todas");
             enabled: Cfg.s("monitors") != "primary";
             CfgSwitch {
                 key: "perMonitor";

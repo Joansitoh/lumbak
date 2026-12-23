@@ -24,7 +24,7 @@ export global Nav {
     in-out property <string> view;
     // Back from a view to its page's list (not a page just opened): the list comes in from the left.
     in-out property <bool> back;
-    // The bar's preview at the top of the pages that have it: shown or not, on all of them alike
+    // The previews (the bar's at the top of its pages, an editor's own): shown or not, all alike
     // (Rust keeps it between runs).
     in property <bool> preview: true;
     callback go(int);

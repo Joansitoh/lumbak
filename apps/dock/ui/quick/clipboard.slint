@@ -1,7 +1,7 @@
 // The clipboard's pages of the quick widget editor (popups/quick/clipboard.rs fills
 // `ClipboardData`): its Widget and Panel tabs (sheet.slint). The card is only the icon, so the
 // Widget tab only says what the widget does; the panel and the history it lists are the Panel tab's.
-import { Kit, KitGroup, KitRow, KitSwitch, KitSegmented, KitSlider, KitFold } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitSwitch, KitSegmented, KitSlider, KitFold } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 export struct ClipboardData {
@@ -64,6 +64,7 @@ export component ClipboardPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Content", "Contenido");
         KitRow {
+            icon: KitGlyph.copy;
             label: Kit.t("Copied items", "Elementos copiados");
             KitSwitch {
                 checked: root.d.items;
@@ -76,6 +77,7 @@ export component ClipboardPanel inherits VerticalLayout {
         KitFold {
             shown: root.d.items;
             KitRow {
+                icon: KitGlyph.eraser;
                 label: Kit.t("Title and Clear all", "Título y Borrar todo");
                 hint: Kit.t("Clear all keeps the pinned items", "Borrar todo conserva los elementos anclados");
                 KitSwitch {
@@ -86,6 +88,7 @@ export component ClipboardPanel inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.pointer;
                 label: Kit.t("Clicking an item", "Al hacer clic en un elemento");
                 hint: root.d.item-click == 0 ? Kit.t("It's pasted in the window you were typing in", "Se pega en la ventana en la que estabas escribiendo") : Kit.t("It's put on the clipboard for you to paste it", "Se pone en el portapapeles para que lo pegues tú");
                 KitSegmented {
@@ -97,6 +100,7 @@ export component ClipboardPanel inherits VerticalLayout {
                 }
             }
             ClipboardSlider {
+                icon: KitGlyph.grid;
                 label: Kit.t("Rows per column", "Filas por columna");
                 hint: Kit.t("More go on in columns beside them, up to 3", "Los demás siguen en columnas al lado, hasta 3");
                 value: root.d.rows;
@@ -106,6 +110,7 @@ export component ClipboardPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.settings;
             label: Kit.t("Link to clipboard settings", "Enlace a la configuración del portapapeles");
             KitSwitch {
                 checked: root.d.link;
@@ -120,6 +125,7 @@ export component ClipboardPanel inherits VerticalLayout {
     if root.d.items: KitGroup {
         title: Kit.t("History", "Historial");
         ClipboardSlider {
+            icon: KitGlyph.copy;
             label: Kit.t("Items kept", "Elementos que se guardan");
             hint: Kit.t("Pinned items don't count and are never removed", "Los anclados no cuentan y nunca se quitan solos");
             value: root.d.keep;
@@ -129,6 +135,7 @@ export component ClipboardPanel inherits VerticalLayout {
             step: 5;
         }
         KitRow {
+            icon: KitGlyph.save;
             label: Kit.t("Remember after restarting", "Recordar después de reiniciar");
             hint: Kit.t("Kept in a file on this PC. Pinned items are always remembered", "Se guarda en un archivo de este equipo. Los anclados se recuerdan siempre");
             KitSwitch {

@@ -78,9 +78,10 @@ Every command runs from the repository root:
 
 | Command | What it does |
 | --- | --- |
-| `cargo run -p lumbak-dock --profile quick -- --dev-overlay` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. The `quick` profile is release speed without LTO, so a small change rebuilds in seconds. |
+| `cargo run -p lumbak-dock --profile quick -- --dev-overlay` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. The `quick` profile is release speed without LTO, but the whole interface is compiled again on each change: several minutes. |
 | `cargo run -p lumbak-dock --profile quick -- --settings` | Opens Settings. While the dock runs, starting it again (no flags) opens Settings too. |
 | `cargo run -p lumbak-dock --profile quick -- --dev-overlay --config-dir apps/dock/dev/widgets` | The dock with one of every widget, without touching your own settings. |
+| `.\scripts\live.ps1 --settings` | The fastest way to look at a change (any of the flags above work). The `.slint` files are read from disk, so a change there needs no build; one in Rust takes about 20 seconds. |
 | `cargo test -p lumbak-core -p lumbak-dock` | The tests. CI runs them too. |
 | `.\scripts\new-widget.ps1 <type> "Name" "Nombre"` | Scaffolds a widget type from `scripts/widget-template/` and registers it everywhere (`-DryRun` to preview). |
 | `cargo build --release -p lumbak-dock` then `makensis -DVERSION=0.3.0 installer\installer.nsi` | Writes `target/release/bundle/nsis/lumbak_<version>_x64-setup.exe`. |
@@ -193,16 +194,26 @@ submit** and must understand it well enough to explain it and change it during r
 
 ## Versions and releases
 
+- **Versions** follow [SemVer](https://semver.org): `major.minor.patch`, and `-nightly.build` on a
+  nightly. `0.5.0-nightly.356` is the 356th commit, on the way to `0.5.0`, which comes after all of
+  its nightlies.
 - **Nightly builds.** Every push to `main` builds the installer and publishes it as a GitHub
-  pre-release tagged `v<major>.<minor>.<commits>`. The patch number is the commit count, so it
-  always goes up.
-- **Official releases** are nightlies a maintainer has tested: on GitHub, edit the release and
-  untick *Set as a pre-release*.
+  pre-release.
+- **Stable releases** are published by hand: *Actions → Build installer → Run workflow*, choose
+  `main` or the tag of the nightly you tested, and tick *Publish a stable release*. It's built
+  again with its own version, so don't untick *Set as a pre-release* on a nightly.
+- **The next version** is worked out by CI: after `0.5.0` come the `0.5.1` nightlies. To jump to a
+  new minor or major, change the version in `apps/dock/Cargo.toml`.
+- **How many are kept.** The 7 newest nightlies and the 3 newest stable releases. A new one of
+  each kind deletes the oldest of its own kind, never of the other.
+- **Release notes** come from [`CHANGELOG.md`](CHANGELOG.md), in English. A change people will
+  notice adds its line there, in the same commit, under today's date and *New*, *Improved* or
+  *Fixed*: one sentence on what they can do now or what no longer goes wrong, not how it's done.
+  Changes nobody notices (docs, refactors, tests) add none. A nightly lists the lines since the
+  build before it; a stable release, all since the last stable one.
 - **Updates.** Settings checks GitHub Releases when it opens and shows an *Update available*
   card in the sidebar, and installs it in one click. In *Settings → General* you choose between
-  all updates (the default) and official releases only.
-- To start a new `major.minor`, change the version in `apps/dock/Cargo.toml`. CI fills in the
-  patch number (it passes the full version to the build as `LUMBAK_BUILD_VERSION`).
+  all updates (the default) and stable releases only.
 
 ## Be kind
 

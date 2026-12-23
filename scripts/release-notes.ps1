@@ -1,72 +1,68 @@
-# A release's notes, from what Settings' "What's new" says (apps/dock/assets/news.json): the
-# entries added since `-From`, in English and Spanish, then the commits, folded. CI writes them
-# for each nightly (build.yml) and again, since the last stable, when one turns stable
-# (stable.yml). Try it: .\scripts\release-notes.ps1 -From v0.3.246 -Channel stable
+# A release's notes: the lines added to CHANGELOG.md since `-From`, by section, then the download
+# with its SHA-256. CI writes them (build.yml): a nightly's since the release before it, a stable
+# one's since the last stable.
+# Try it: .\scripts\release-notes.ps1 -From v0.4.348 -Version 0.5.0 -Channel stable
 param(
     [Parameter(Mandatory)] [string] $From,
+    [Parameter(Mandatory)] [string] $Version,
     [ValidateSet("nightly", "stable")] [string] $Channel = "nightly",
     [string] $Repo = "Joansitoh/lumbak",
+    # The installer's file name and hash (no download section without them).
+    [string] $Setup,
+    [string] $Sha256,
     [string] $Out
 )
 $ErrorActionPreference = "Stop"
 
-# Where news.json lived at a ref (it moved with the native Settings).
-function Get-News([string] $ref) {
-    foreach ($p in "apps/dock/assets/news.json", "apps/settings/src/lib/news.json") {
-        # ls-tree prints nothing for a path a ref lacks (git show would write to stderr).
-        $text = if (-not $ref) { if (Test-Path $p) { Get-Content $p -Raw -Encoding UTF8 } }
-                elseif (git ls-tree --name-only $ref -- $p) { git show "${ref}:$p" | Out-String }
-        # Assigned, then returned: Windows PowerShell 5.1 would pass the array on as one object.
-        if ($text) { $j = $text | ConvertFrom-Json; return $j }
+$base = git rev-parse --short "$From^{commit}"
+if ($LASTEXITCODE) { throw "no $From here: fetch the tags" }
+
+# "section`tline" for each entry of a changelog.
+function Get-Entries([string[]] $lines) {
+    $section = ""
+    foreach ($l in $lines) {
+        if ($l -match "^### (.+?)\s*$") { $section = $Matches[1] }
+        elseif ($l -match "^- ") { "$section`t$($l.TrimEnd())" }
     }
-    @()
 }
 
-$seen = @{}
-foreach ($e in Get-News $From) { $seen[$e.id] = $true }
-$items = @(Get-News "" | Where-Object { -not $seen[$_.id] } | ForEach-Object { $_.items })
+# A release from before the changelog has none: everything in it is new.
+# (ls-tree prints nothing for a path a ref lacks; git show would write to stderr.)
+$old = @(if (git ls-tree --name-only $From -- CHANGELOG.md) { Get-Entries (git show "${From}:CHANGELOG.md") })
+$new = @(Get-Entries (Get-Content CHANGELOG.md -Encoding UTF8) | Where-Object { $old -cnotcontains $_ })
 
-# The first sentence of a commit's subject, as a list line.
-$commits = @(git log --no-merges --format="%h`t%s" "$From..HEAD" | ForEach-Object {
-    $sha, $s = $_ -split "`t", 2
-    $s = ($s -split "(?<=\.) ", 2)[0]
-    if ($s.Length -gt 140) { $s = $s.Substring(0, 137) + "..." }
-    "- $s ([``$sha``](https://github.com/$Repo/commit/$sha))"
-})
-
+$url = "https://github.com/$Repo"
 $md = New-Object System.Collections.Generic.List[string]
 if ($Channel -eq "nightly") {
     $md.Add("> [!NOTE]")
-    $md.Add("> **Nightly build**: published automatically from ``main``. lumbak offers it only with Settings > General > Updates set to **Preview**; on **Stable** you get it once it's marked a release.")
-} else {
-    $md.Add("> [!TIP]")
-    $md.Add("> **Stable release**: every lumbak on the stable channel updates to it (Settings > General > Updates).")
-}
-$md.Add("")
-$md.Add("**English** $([char]0xB7) [Espa$([char]0xF1)ol](#espa$([char]0xF1)ol)") # ASCII source: 5.1 reads it as ANSI
-$md.Add("")
-if ($items.Count) {
-    $md.Add("## New")
-    foreach ($i in $items) { $md.Add("- **$($i.en[0])**: $($i.en[1])") }
-    $md.Add("")
-    $md.Add("## Espa$([char]0xF1)ol")
-    foreach ($i in $items) { $md.Add("- **$($i.es[0])**: $($i.es[1])") }
-} else {
-    $md.Add("Fixes and polish; nothing new to show in Settings' What's new.")
-    $md.Add("")
-    $md.Add("## Espa$([char]0xF1)ol")
-    $md.Add("Arreglos y pulido; nada nuevo que ense$([char]0xF1)ar en Novedades.")
-}
-$md.Add("")
-if ($commits.Count) {
-    $md.Add("<details><summary><b>All changes</b> ($($commits.Count) commits)</summary>")
-    $md.Add("")
-    $commits | ForEach-Object { $md.Add($_) }
-    $md.Add("")
-    $md.Add("</details>")
+    $md.Add("> This is a preview build, published automatically from ``main``. To get these in lumbak, choose **Preview** in Settings > General > Updates. For everyday use, get the [latest stable release]($url/releases/latest).")
     $md.Add("")
 }
-$md.Add("**Full changelog**: https://github.com/$Repo/compare/$From...$(git rev-parse --short HEAD)")
+foreach ($s in "New", "Improved", "Fixed") {
+    $of = @($new | Where-Object { $_.StartsWith("$s`t") } | ForEach-Object { $_.Substring($s.Length + 1) })
+    if ($of.Count) {
+        $md.Add("## $s")
+        $md.Add("")
+        $of | ForEach-Object { $md.Add($_) }
+        $md.Add("")
+    }
+}
+if (-not $new.Count) {
+    $md.Add("Maintenance build: nothing changes in how you use lumbak.")
+    $md.Add("")
+}
+if ($Setup) {
+    $md.Add("## Download")
+    $md.Add("")
+    $md.Add("| Windows 10 and 11 (x64) | SHA-256 |")
+    $md.Add("| --- | --- |")
+    $md.Add("| [$Setup]($url/releases/download/v$Version/$Setup) | ``$($Sha256.ToLower())`` |")
+    $md.Add("")
+    $md.Add("Already on lumbak? It updates from Settings > General > Updates.")
+    $md.Add("")
+}
+# By commit: an old nightly's tag goes away with it.
+$md.Add("**Full changelog**: [$From...v$Version]($url/compare/$base...$(git rev-parse --short HEAD))")
 
 $text = $md -join "`n"
-if ($Out) { [IO.File]::WriteAllText($Out, $text, (New-Object Text.UTF8Encoding $false)) } else { $text }
+if ($Out) { [IO.File]::WriteAllText([IO.Path]::GetFullPath([IO.Path]::Combine($PWD.ProviderPath, $Out)), $text, (New-Object Text.UTF8Encoding $false)) } else { $text }

@@ -28,12 +28,73 @@ impl Open {
     /// first arrow down went to the second), their own lists once the pointer or the keys
     /// picked a cell.
     pub(super) fn marked(&self) -> bool {
-        self.picked || !matches!(self.g.kind, Kind::Tiles | Kind::Grid | Kind::Win8) || !self.q.is_empty()
+        self.picked || matches!(self.g.kind, Kind::Classic | Kind::Full) || !self.q.is_empty()
     }
 
-    /// Nothing typed (all but the full one): the list is `lines`, not search results.
+    /// Nothing typed: the list is `lines`, not search results (the full one, Windows 8.1's, the
+    /// search box and the board: always those, every app then).
     pub(super) fn listing(&self) -> bool {
-        !matches!(self.g.kind, Kind::Full | Kind::Win8) && self.q.is_empty()
+        matches!(self.g.kind, Kind::Classic | Kind::Tiles | Kind::Grid | Kind::Side) && self.q.is_empty()
+    }
+
+    /// Search box, board, side panel: their pins show (nothing typed, not in "All apps").
+    pub(super) fn home(&self) -> bool {
+        self.g.kind.cards() && self.q.is_empty() && !self.tree
+    }
+
+    /// What the keys walk there: the tiles, then the buttons.
+    pub(super) fn stops(&self) -> Vec<(Hot, [f32; 4])> {
+        let tiles = self.tiles.iter().enumerate().filter(|(_, t)| t.w > 0.0).map(|(i, t)| (Hot::Tile(i), [t.x, t.y, t.w, t.h]));
+        tiles.chain(self.cells.controls.iter().copied()).collect()
+    }
+
+    /// An arrow key there: to the nearest tile or button that way; the side panel's list is under
+    /// the last of its tiles.
+    pub(super) fn walk(&mut self, k: VIRTUAL_KEY) {
+        let from = self.hot.filter(|h| !matches!(h, Hot::Row(_) | Hot::Letter(_)));
+        let to = step(&self.stops(), from, k);
+        let list = self.g.kind == Kind::Side && self.total() > 0;
+        if list && k == VK_DOWN && (to.is_none() || (from.is_none() && self.tiles.is_empty())) {
+            (self.hot, self.picked) = (None, true);
+            self.sel = self.top;
+            self.skip_heads(true);
+        } else if to.is_some() {
+            self.hot = to;
+        }
+    }
+
+    /// The board's month (`month` from this one): its title, the weekdays, six weeks.
+    pub(super) fn calendar(&self) {
+        if self.g.kind != Kind::Board {
+            return;
+        }
+        use crate::popups::notify::{civil, days};
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let n = t.wYear as i32 * 12 + t.wMonth as i32 - 1 + self.month;
+        let (y, m) = (n.div_euclid(12) as u16, n.rem_euclid(12) as u16 + 1);
+        let month = clock::month(&self.lang, y, m);
+        let first = days(y, m, 1) - month.lead as i64;
+        let today = days(t.wYear, t.wMonth, t.wDay);
+        let cells = (first..first + 42).map(|d| {
+            let (_, cm, day) = civil(d);
+            DayCell { day: day as i32, inside: cm == m, now: d == today }
+        });
+        self.ui.set_days(ModelRc::new(VecModel::from(cells.collect::<Vec<_>>())));
+        self.ui.set_day_heads(ModelRc::new(VecModel::from(month.heads.iter().map(SharedString::from).collect::<Vec<_>>())));
+        self.ui.set_month_title(month.title.into());
+    }
+
+    /// The board's clock (start.slint wakes the loop every second for it).
+    pub(super) fn time(&self) {
+        if self.g.kind != Kind::Board {
+            return;
+        }
+        let now = clock::stamp(&self.lang, &unsafe { windows::Win32::System::SystemInformation::GetLocalTime() });
+        if self.ui.get_clock() != now {
+            self.ui.set_clock(now.into());
+            self.ui.set_date(clock::today(&self.lang).0.into());
+            self.calendar(); // past midnight, another day is today
+        }
     }
 
     /// Headings (Windows 10's letters, the search's groups) aren't stops: from `sel`, on in that
@@ -63,7 +124,7 @@ impl Open {
 
     /// List cells: `lines` while not searching, else the results (`res`).
     pub(super) fn total(&self) -> usize {
-        if self.listing() { self.lines.len() } else { self.res.len() }
+        if self.listing() { self.lines.len() } else if self.home() { 0 } else { self.res.len() }
     }
 
     /// Classic: 16 px rows in All Programs and search results (Windows 7's), 32 px ones at home.
@@ -77,18 +138,33 @@ impl Open {
         self.ui.set_icon_size(self.g.icon);
     }
 
+    /// Window point (x, y) (physical px) in box coordinates.
+    pub(super) fn at(&self, x: i32, y: i32) -> (f32, f32) {
+        (x as f32 / self.scale - self.g.pad, y as f32 / self.scale - self.g.pad_y)
+    }
+
     /// What's under window point (x, y) (physical px), list cells as absolute indexes.
     pub(super) fn hot_at(&self, x: i32, y: i32) -> Option<Hot> {
-        let (x, y) = (x as f32 / self.scale - self.g.pad, y as f32 / self.scale - self.g.pad_y);
+        let (x, y) = self.at(x, y);
         if self.g.kind == Kind::Win8 {
             return self.w8_hot(x, y);
         }
-        let sub = if matches!(self.g.kind, Kind::Tiles | Kind::Grid) { self.g.tsub_hit(x, y) } else { self.g.sub_hit(x, y, self.nsub) };
+        let sub = if self.g.kind != Kind::Classic { self.g.tsub_hit(x, y) } else { self.g.sub_hit(x, y, self.nsub) };
         if let Some(k) = sub.filter(|_| self.sub) {
             return Some(Hot::Sub(k));
         }
-        // Windows 10's tiles hide while typing; the grid's pins stay.
-        if self.g.kind == Kind::Grid || (self.g.kind == Kind::Tiles && self.q.is_empty()) {
+        let inside = |r: &[f32; 4]| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
+        if let Some(c) = self.cells.controls.iter().find(|c| inside(&c.1)) {
+            return Some(c.0);
+        }
+        if let Some([lx, ly, h]) = self.g.rail(self.letters.len()).filter(|_| self.home()) {
+            let k = ((y - ly) / h).floor();
+            if x >= lx && x < lx + D_RAIL && k >= 0.0 && (k as usize) < self.letters.len() {
+                return Some(Hot::Letter(k as usize));
+            }
+        }
+        // Windows 10's tiles and those of cards hide while typing; the grid's pins stay.
+        if self.home() || self.g.kind == Kind::Grid || (self.g.kind == Kind::Tiles && self.q.is_empty()) {
             if let Some(i) = self.tiles.iter().position(|t| x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) {
                 return Some(Hot::Tile(i));
             }
@@ -172,6 +248,14 @@ impl Open {
             Some(Hot::Place(j) | Hot::Rail(j)) => Some(j),
             _ => None,
         };
+        self.ui.set_month_lit(match self.hot {
+            Some(Hot::Month(d)) => d,
+            _ => 0,
+        });
+        self.ui.set_letter_lit(n(match self.hot {
+            Some(Hot::Letter(k)) => Some(k),
+            _ => None,
+        }));
         self.ui.set_place_lit(n(place));
         // A hovered place shows its own (shell) icon in the picture's frame, like Windows 7; its
         // glyph until that arrives or if it has none (ms-settings:). The user's name: the picture.

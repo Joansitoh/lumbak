@@ -71,6 +71,9 @@ where
         let v: Vec<SharedString> = l.iter().map(|s| crate::lang::lookup(&s).map_or(s, Into::into)).collect();
         ModelRc::new(VecModel::from(v))
     });
+    if !std::path::Path::new(&std::env::var_os("WINDIR").unwrap_or_default()).join(r"Fonts\SegoeIcons.ttf").exists() {
+        k.set_icon_font("Segoe MDL2 Assets".into());
+    }
     k.set_still(!crate::bar::arrange::animations());
     let p = ui.global::<KitPop>();
     p.on_parse_hex(|t| parse_hex(&t).unwrap_or(Color::from_argb_u8(0, 0, 0, 0)));

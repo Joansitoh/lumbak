@@ -168,8 +168,8 @@ const INDEX: &[(&str, &[E])] = &[
             Row(
                 "Opacity",
                 "Opacidad",
-                "Menus, the notifications panel and the widget and tray panels. Their corners follow the bar's.",
-                "Los menús, el panel de notificaciones y los paneles de widgets y de la bandeja. Sus esquinas siguen a las de la barra.",
+                "Menus, window thumbnails, the notifications panel and the widget and tray panels. Their corners follow the bar's.",
+                "Los menús, las miniaturas de ventanas, el panel de notificaciones y los paneles de widgets y de la bandeja. Sus esquinas siguen a las de la barra.",
             ),
         ],
     ),
@@ -232,7 +232,7 @@ const INDEX: &[(&str, &[E])] = &[
                 |u| (!b(u, "previews")).then_some(THUMBS),
                 &Row("Volume", "Volumen", "A slider for each app with sound, like the Volume mixer's", "Un control deslizante para cada app con sonido, como el del Mezclador de volumen"),
             ),
-            Row("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena", "", ""),
+            Group("Space and wheel on what's playing", "Espacio y rueda sobre lo que suena"),
             Row(
                 "Space plays or pauses",
                 "Espacio reproduce o pausa",
@@ -277,14 +277,18 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Windows 10", "Windows 10", "", ""),
             Row("Grid", "Cuadrícula", "", ""),
             Row("Full screen", "Pantalla completa", "", ""),
-            // Only the menus that are a box over the bar.
-            When(|u| (!matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid")).then_some(MENU), &Row("Where it opens", "Dónde se abre", "", "")),
+            Row("Quick search", "Búsqueda rápida", "", ""),
+            Row("Dashboard", "Tablero", "", ""),
+            Row("Side panel", "Panel lateral", "", ""),
+            // Only the menus that are a box over the bar, and the side panel but beside a bar at a side.
+            When(|u| (!(matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid" | "board") || s(u, "startMenu") == "side" && !matches!(s(u, "position").as_str(), "left" | "right"))).then_some(MENU), &Row("Where it opens", "Dónde se abre", "", "")),
             // Only the menus that have a most used list.
             When(
-                |u| (!matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid" | "win8")).then_some(MENU),
+                |u| (matches!(s(u, "startMenu").as_str(), "windows" | "full")).then_some(MENU),
                 &Row("Show most used apps", "Mostrar las aplicaciones más usadas", "", ""),
             ),
             When(|u| windows_start(u).then_some(MENU), &Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", "")),
+            When(|u| (s(u, "startMenu") != "board").then_some(MENU), &Row("Show recent files", "Mostrar archivos recientes", "", "")),
             // lumbak's own menus' search: Windows' Start has its own.
             When(|u| windows_start(u).then_some(MENU), &Group("Start search", "Búsqueda")),
             When(

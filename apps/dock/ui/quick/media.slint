@@ -4,7 +4,7 @@
 //
 // Enums are indexes into options.json's `values`, except the waves' style: its list shows "Wave"
 // first (`style-at` / `style-of` turn one into the other).
-import { Kit, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // One visualizer (opts.rs `Viz`): the card's `viz` or the panel's `hover.viz`.
@@ -132,12 +132,14 @@ component MediaVizGroup inherits KitGroup {
     property <[int]> style-of: [2, 0, 1, 3, 4];
     property <[int]> style-at: [1, 2, 0, 3, 4];
     MediaSwitch {
+        icon: KitGlyph.wave;
         label: root.label;
         hint: root.hint;
         checked: root.viz.on;
         path: root.prefix + "on";
     }
     if root.viz.on && !root.panel: KitRow {
+        icon: KitGlyph.bar;
         label: Kit.t("On the bar", "En la barra");
         hint: root.place-hint;
         KitSelect {
@@ -154,6 +156,7 @@ component MediaVizGroup inherits KitGroup {
         }
     }
     if root.viz.on && root.panel: KitRow {
+        icon: KitGlyph.move;
         label: Kit.t("Position", "Posición");
         KitSelect {
             options: [
@@ -168,6 +171,7 @@ component MediaVizGroup inherits KitGroup {
         }
     }
     if root.viz.on: KitRow {
+        icon: KitGlyph.brush;
         label: Kit.t("Style", "Estilo");
         KitSelect {
             options: [
@@ -184,6 +188,7 @@ component MediaVizGroup inherits KitGroup {
         }
     }
     if root.viz.on: KitRow {
+        icon: KitGlyph.palette;
         label: Kit.t("Color", "Color");
         KitSelect {
             options: [
@@ -207,6 +212,7 @@ component MediaVizGroup inherits KitGroup {
     }
     if root.viz.on: KitMore {
         MediaSlider {
+            icon: KitGlyph.wave;
             label: Kit.t("Bands", "Bandas");
             value: root.viz.bands;
             path: root.prefix + "bands";
@@ -214,6 +220,7 @@ component MediaVizGroup inherits KitGroup {
             maximum: 64;
         }
         MediaSlider {
+            icon: KitGlyph.sliders;
             label: Kit.t("Sensitivity", "Sensibilidad");
             hint: Kit.t("Raise it if it barely moves", "Súbela si apenas se mueve");
             value: root.viz.gain;
@@ -225,6 +232,7 @@ component MediaVizGroup inherits KitGroup {
             unit: "%";
         }
         MediaSlider {
+            icon: KitGlyph.smooth;
             label: Kit.t("Smoothness", "Suavidad");
             hint: Kit.t("How slowly it falls back", "Lo despacio que baja");
             value: root.viz.smooth;
@@ -236,6 +244,7 @@ component MediaVizGroup inherits KitGroup {
             unit: "%";
         }
         MediaSlider {
+            icon: KitGlyph.timer;
             label: Kit.t("Frame rate", "Fotogramas por segundo");
             hint: Kit.t("How many times a second the waves update", "Cuántas veces por segundo se actualizan las ondas");
             value: root.viz.fps;
@@ -246,6 +255,7 @@ component MediaVizGroup inherits KitGroup {
             unit: " fps";
         }
         if !root.panel: MediaSlider {
+            icon: KitGlyph.width;
             label: Kit.t("Width", "Ancho");
             hint: root.width-off;
             enabled: root.width-off == "";
@@ -257,6 +267,7 @@ component MediaVizGroup inherits KitGroup {
             unit: " px";
         }
         if !root.panel: MediaSlider {
+            icon: KitGlyph.ruler;
             label: Kit.t("Height", "Alto");
             value: root.viz.height;
             path: root.prefix + "height";
@@ -266,6 +277,7 @@ component MediaVizGroup inherits KitGroup {
             unit: "%";
         }
         if root.panel: MediaSlider {
+            icon: KitGlyph.ruler;
             label: Kit.t("Height", "Alto");
             value: root.viz.height;
             path: root.prefix + "height";
@@ -275,6 +287,7 @@ component MediaVizGroup inherits KitGroup {
             unit: " px";
         }
         MediaSlider {
+            icon: KitGlyph.contrast;
             label: Kit.t("Opacity", "Opacidad");
             value: root.viz.opacity;
             path: root.prefix + "opacity";
@@ -303,6 +316,7 @@ export component MediaWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Content", "Contenido");
         KitRow {
+            icon: KitGlyph.brush;
             label: Kit.t("Style", "Estilo");
             KitSegmented {
                 options: [Kit.t("Compact", "Compacto"), Kit.t("Cover", "Portada")];
@@ -313,6 +327,7 @@ export component MediaWidget inherits VerticalLayout {
             }
         }
         MediaSwitch {
+            icon: KitGlyph.progress-bar;
             label: Kit.t("Show progress", "Mostrar progreso");
             hint: root.progress-off != "" ? root.progress-off : root.bare ? Kit.t("A ring around the cover", "Un anillo alrededor de la portada") : "";
             enabled: root.progress-off == "";
@@ -320,6 +335,7 @@ export component MediaWidget inherits VerticalLayout {
             path: "progress";
         }
         KitRow {
+            icon: KitGlyph.pause;
             label: Kit.t("When nothing is playing", "Cuando no suena nada");
             KitSegmented {
                 options: [Kit.t("Show an icon", "Mostrar un icono"), Kit.t("Hide", "Ocultar")];
@@ -334,6 +350,7 @@ export component MediaWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Text", "Texto");
         MediaSwitch {
+            icon: KitGlyph.text;
             label: Kit.t("Show the title", "Mostrar el título");
             hint: root.fmt ? root.only-compact : "";
             enabled: !root.fmt;
@@ -341,6 +358,7 @@ export component MediaWidget inherits VerticalLayout {
             path: "showTitle";
         }
         MediaSwitch {
+            icon: KitGlyph.people;
             label: Kit.t("Show the artist", "Mostrar el artista");
             hint: root.fmt ? root.only-compact : "";
             enabled: !root.fmt;
@@ -348,6 +366,7 @@ export component MediaWidget inherits VerticalLayout {
             path: "showArtist";
         }
         MediaSwitch {
+            icon: KitGlyph.app;
             label: Kit.t("Show the app", "Mostrar la app");
             hint: root.app-off;
             enabled: root.app-off == "";
@@ -355,6 +374,7 @@ export component MediaWidget inherits VerticalLayout {
             path: "showApp";
         }
         MediaSlider {
+            icon: KitGlyph.width;
             label: Kit.t("Maximum width", "Ancho máximo");
             hint: root.no-text;
             enabled: !root.bare;
@@ -366,6 +386,7 @@ export component MediaWidget inherits VerticalLayout {
             unit: " px";
         }
         KitRow {
+            icon: KitGlyph.long-text;
             label: Kit.t("Long text", "Texto largo");
             hint: root.no-text;
             enabled: !root.bare;
@@ -382,6 +403,7 @@ export component MediaWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Cover", "Portada");
         MediaSwitch {
+            icon: KitGlyph.picture;
             label: Kit.t("Show the cover", "Mostrar la portada");
             hint: root.fmt ? Kit.t("Cover style is the cover", "El estilo Portada es la portada") : "";
             enabled: !root.fmt;
@@ -389,6 +411,7 @@ export component MediaWidget inherits VerticalLayout {
             path: "showCover";
         }
         KitRow {
+            icon: KitGlyph.corners;
             label: Kit.t("Automatic", "Automático");
             hint: Kit.t("A circle in Cover style, rounded corners otherwise", "Un círculo en estilo Portada, esquinas redondeadas en el resto");
             KitSwitch {
@@ -399,6 +422,7 @@ export component MediaWidget inherits VerticalLayout {
             }
         }
         if !root.d.radius-auto: MediaSlider {
+            icon: KitGlyph.corners;
             label: Kit.t("Corner radius", "Radio de las esquinas");
             value: root.d.radius;
             path: "coverRadius";
@@ -411,22 +435,26 @@ export component MediaWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Buttons", "Botones");
         MediaSwitch {
+            icon: KitGlyph.play;
             label: Kit.t("Playback buttons", "Botones de reproducción");
             hint: Kit.t("Previous, play/pause and next on the widget", "Anterior, reproducir/pausa y siguiente en el widget");
             checked: root.d.buttons;
             path: "buttons.on";
         }
         if root.d.buttons: MediaSwitch {
+            icon: KitGlyph.previous;
             label: Kit.t("Previous", "Anterior");
             checked: root.d.prev;
             path: "buttons.prev";
         }
         if root.d.buttons: MediaSwitch {
+            icon: KitGlyph.play;
             label: Kit.t("Play / pause", "Reproducir / pausa");
             checked: root.d.play;
             path: "buttons.play";
         }
         if root.d.buttons: MediaSwitch {
+            icon: KitGlyph.next;
             label: Kit.t("Next", "Siguiente");
             checked: root.d.next;
             path: "buttons.next";
@@ -447,6 +475,7 @@ export component MediaWidget inherits VerticalLayout {
     if !root.d.pop-click: KitGroup {
         title: Kit.t("Actions", "Acciones");
         KitRow {
+            icon: KitGlyph.mouse;
             label: Kit.t("On click", "Al hacer clic");
             KitSelect {
                 options: [
@@ -472,6 +501,7 @@ export component MediaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("General", "General");
         KitRow {
+            icon: KitGlyph.layout;
             label: Kit.t("Layout", "Disposición");
             hint: Kit.t("Compact: cover beside the text. Large: big cover with the text under it", "Compacta: portada junto al texto. Grande: portada grande con el texto debajo");
             KitSegmented {
@@ -483,6 +513,7 @@ export component MediaPanel inherits VerticalLayout {
             }
         }
         MediaSlider {
+            icon: KitGlyph.width;
             label: Kit.t("Width", "Ancho");
             value: root.d.width;
             path: "hover.width";
@@ -492,11 +523,13 @@ export component MediaPanel inherits VerticalLayout {
             unit: " px";
         }
         MediaSwitch {
+            icon: KitGlyph.picture;
             label: Kit.t("Show the cover", "Mostrar la portada");
             checked: root.d.cover;
             path: "hover.cover";
         }
         if root.d.cover: MediaSlider {
+            icon: KitGlyph.resize;
             label: Kit.t("Cover size", "Tamaño de la portada");
             value: root.d.cover-size;
             path: "hover.coverSize";
@@ -506,6 +539,7 @@ export component MediaPanel inherits VerticalLayout {
             unit: " px";
         }
         if root.d.cover: MediaSlider {
+            icon: KitGlyph.corners;
             label: Kit.t("Corner radius", "Radio de las esquinas");
             value: root.d.cover-radius;
             path: "hover.coverRadius";
@@ -514,6 +548,7 @@ export component MediaPanel inherits VerticalLayout {
             unit: " px";
         }
         MediaSwitch {
+            icon: KitGlyph.open;
             label: Kit.t("Button to detach the panel", "Botón para separar el panel");
             hint: Kit.t("Drag the panel anywhere on the desktop. Its pin keeps it above the windows", "Arrastra el panel a cualquier sitio del escritorio. Su chincheta lo mantiene encima de las ventanas");
             checked: root.d.detach;
@@ -524,11 +559,13 @@ export component MediaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Text", "Texto");
         MediaSwitch {
+            icon: KitGlyph.text;
             label: Kit.t("Title", "Título");
             checked: root.d.title;
             path: "hover.title";
         }
         if root.d.title: MediaSlider {
+            icon: KitGlyph.long-text;
             label: Kit.t("Title lines", "Líneas del título");
             hint: Kit.t("The title wraps up to this many lines", "El título se parte en hasta estas líneas");
             value: root.d.title-lines;
@@ -537,16 +574,19 @@ export component MediaPanel inherits VerticalLayout {
             maximum: 3;
         }
         MediaSwitch {
+            icon: KitGlyph.people;
             label: Kit.t("Artist", "Artista");
             checked: root.d.artist;
             path: "hover.artist";
         }
         MediaSwitch {
+            icon: KitGlyph.album;
             label: Kit.t("Album", "Álbum");
             checked: root.d.album;
             path: "hover.album";
         }
         MediaSwitch {
+            icon: KitGlyph.app;
             label: Kit.t("App", "App");
             checked: root.d.app;
             path: "hover.app";
@@ -556,12 +596,14 @@ export component MediaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Progress", "Progreso");
         MediaSwitch {
+            icon: KitGlyph.progress-bar;
             label: Kit.t("Progress bar", "Barra de progreso");
             hint: Kit.t("Click it to jump to that point", "Haz clic para saltar a ese punto");
             checked: root.d.pop-progress;
             path: "hover.progress";
         }
         if root.d.pop-progress: MediaSwitch {
+            icon: KitGlyph.clock;
             label: Kit.t("Elapsed and total time", "Tiempo transcurrido y total");
             checked: root.d.time;
             path: "hover.time";
@@ -571,21 +613,25 @@ export component MediaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Buttons", "Botones");
         MediaSwitch {
+            icon: KitGlyph.previous;
             label: Kit.t("Previous", "Anterior");
             checked: root.d.pop-prev;
             path: "hover.buttons.prev";
         }
         MediaSwitch {
+            icon: KitGlyph.play;
             label: Kit.t("Play / pause", "Reproducir / pausa");
             checked: root.d.pop-play;
             path: "hover.buttons.play";
         }
         MediaSwitch {
+            icon: KitGlyph.next;
             label: Kit.t("Next", "Siguiente");
             checked: root.d.pop-next;
             path: "hover.buttons.next";
         }
         MediaSlider {
+            icon: KitGlyph.resize;
             label: Kit.t("Button size", "Tamaño de los botones");
             value: root.d.btn-size;
             path: "hover.btnSize";
@@ -598,12 +644,14 @@ export component MediaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Lyrics", "Letra");
         MediaSwitch {
+            icon: KitGlyph.long-text;
             label: Kit.t("Lyrics button", "Botón de letra");
             hint: Kit.t("Shows the song's lyrics as they're sung: word by word when the song has those times, else line by line. They're looked up on LRCLIB by title, artist and length", "Muestra la letra de la canción según se canta: palabra a palabra si la canción trae esos tiempos; si no, línea a línea. Se busca en LRCLIB por título, artista y duración");
             checked: root.d.lyrics;
             path: "hover.lyrics";
         }
         if root.d.lyrics: MediaSlider {
+            icon: KitGlyph.ruler;
             label: Kit.t("Lyrics height", "Alto de la letra");
             value: root.d.lyrics-height;
             path: "hover.lyricsHeight";
@@ -613,6 +661,7 @@ export component MediaPanel inherits VerticalLayout {
             unit: " px";
         }
         if root.d.lyrics: MediaSlider {
+            icon: KitGlyph.text-size;
             label: Kit.t("Text size", "Tamaño del texto");
             value: root.d.lyrics-size;
             path: "hover.lyricsSize";
@@ -621,6 +670,7 @@ export component MediaPanel inherits VerticalLayout {
             unit: " px";
         }
         if root.d.lyrics: MediaSlider {
+            icon: KitGlyph.timer;
             label: Kit.t("Move the lyrics ahead", "Adelantar la letra");
             hint: Kit.t("If they lag behind the song, raise it; if they run ahead, lower it", "Si va por detrás de la canción, súbelo; si va por delante, bájalo");
             value: root.d.lyrics-offset;
@@ -632,6 +682,7 @@ export component MediaPanel inherits VerticalLayout {
             unit: " s";
         }
         if root.d.lyrics: MediaSlider {
+            icon: KitGlyph.spark;
             label: Kit.t("Glow as it's sung", "Brillo al cantarse");
             hint: Kit.t("In songs timed word by word", "En las canciones con tiempos por palabra");
             value: root.d.lyrics-glow;
@@ -642,6 +693,7 @@ export component MediaPanel inherits VerticalLayout {
             unit: "%";
         }
         if root.d.lyrics: MediaSlider {
+            icon: KitGlyph.up-down;
             label: Kit.t("Bounce as it's sung", "Salto al cantarse");
             hint: Kit.t("In songs timed word by word", "En las canciones con tiempos por palabra");
             value: root.d.lyrics-jump;
@@ -657,12 +709,14 @@ export component MediaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Background", "Fondo");
         MediaSwitch {
+            icon: KitGlyph.palette;
             label: Kit.t("Colors from the cover", "Colores de la portada");
             hint: Kit.t("A blurred copy of the cover behind the panel", "Una copia desenfocada de la portada detrás del panel");
             checked: root.d.backdrop;
             path: "hover.backdrop";
         }
         if root.d.backdrop: MediaSlider {
+            icon: KitGlyph.sliders;
             label: Kit.t("Strength", "Intensidad");
             value: root.d.backdrop-opacity;
             path: "hover.backdropOpacity";

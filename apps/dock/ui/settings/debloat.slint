@@ -3,7 +3,7 @@
 // mode, out of RAM, still there if opened; all back on quitting. On top, what those parts take in
 // RAM now, and before resting; beside each switch, what its part does now. The figures are read
 // every 3 s while the page shows (Rust: settings_app/debloat.rs), never otherwise.
-import { Kit, KitGroup, KitRow, KitNote, KitNoteAt } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitNote, KitNoteAt } from "../kit/kit.slint";
 import { Cfg, CfgSwitch } from "cfg.slint";
 
 // One optimization's processes now, MB of RAM as Task Manager shows them ("Memory"): `before`,
@@ -124,6 +124,7 @@ export component DebloatPage inherits VerticalLayout {
 
     KitGroup {
         KitRow {
+            icon: KitGlyph.memory;
             label: Kit.t("RAM these parts of Windows take now", "RAM que ocupan ahora estas partes de Windows");
             hint: Debloat.usage.length == 0 ? ""
                 : !Debloat.any-open() ? Kit.t("None of them is open.", "Ninguna está abierta.")
@@ -145,25 +146,30 @@ export component DebloatPage inherits VerticalLayout {
             text: Kit.t("Each one puts that part of Windows to rest while lumbak runs: it takes less RAM and CPU, and still works if you open it. When lumbak closes, everything goes back to normal.", "Cada una deja esa parte de Windows en reposo mientras lumbak está abierto: ocupa menos RAM y CPU, y sigue funcionando si la abres. Al cerrar lumbak, todo vuelve a la normalidad.");
         }
         if Debloat.offered(0): Optimization {
+            icon: KitGlyph.start;
             label: Kit.t("Optimize Windows Start", "Optimizar el Inicio de Windows");
             hint: Kit.t("You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria.");
         }
         Optimization {
             index: 1;
+            icon: KitGlyph.search;
             label: Kit.t("Optimize Windows Search", "Optimizar la búsqueda de Windows");
             hint: Kit.t("Win + S still opens it; the first time takes a little longer.", "Win + S la sigue abriendo; la primera vez tarda un poco más.");
         }
         Optimization {
             index: 2;
+            icon: KitGlyph.widgets;
             label: Kit.t("Optimize Windows Widgets", "Optimizar los widgets de Windows");
             hint: Kit.t("The news and weather board on Win + W.", "El panel de noticias y tiempo de Win + W.");
         }
         Optimization {
             index: 3;
+            icon: KitGlyph.spark;
             label: Kit.t("Optimize Copilot", "Optimizar Copilot");
             hint: Kit.t("Still works if you open it.", "Sigue funcionando si lo abres.");
         }
         KitRow {
+            icon: KitGlyph.search;
             label: Kit.t("Remove Bing from Windows Search", "Quitar Bing de la búsqueda de Windows");
             hint: Kit.t("No more web results and suggestions in it.", "Deja de mostrar resultados y sugerencias de internet.");
             CfgSwitch {

@@ -577,9 +577,9 @@ fn month_start(now: f64) -> f64 {
 mod tests {
     use super::*;
 
-    /// (id, percent or value) of each meter, rounded: what the providers' tests compare.
+    /// (id, percent or value; -1: none) of each meter, rounded: what the providers' tests compare.
     pub(super) fn brief(r: Got) -> Vec<(String, f64)> {
-        r.unwrap().into_iter().map(|m| (m.id, (m.percent.or(m.value).unwrap() * 100.0).round() / 100.0)).collect()
+        r.unwrap().into_iter().map(|m| (m.id, (m.percent.or(m.value).unwrap_or(-1.0) * 100.0).round() / 100.0)).collect()
     }
 
     pub(super) fn is(r: Got, want: &[(&str, f64)]) {

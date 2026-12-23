@@ -379,6 +379,7 @@ pub fn kept(s: &Settings) -> Settings {
         tray_system: s.tray_system.clone(),
         start_frequent: s.start_frequent,
         start_recent: s.start_recent,
+        start_files: s.start_files,
         search_index: s.search_index,
         search_folders: s.search_folders.clone(),
         search_exclude: s.search_exclude.clone(),
@@ -752,7 +753,7 @@ mod tests {
             one_of(&s.indicator, &["dots", "button", "line", "flat"]);
             one_of(&s.tray_style, &["modern", "win7", "win8", "win10"]);
             one_of(&s.tray_hover, &["soft", "square", "circle", "none"]);
-            one_of(&s.start_menu, &["windows", "classic", "grid", "full", "win10", "win8"]);
+            one_of(&s.start_menu, &["windows", "classic", "grid", "full", "search", "board", "side", "win10", "win8"]);
             one_of(&s.start_icon, &["grid", "win11", "win10", "win8", "dots", "orb", "lumbak"]);
             one_of(&s.start_position, &["", "button", "left", "center", "right"]);
             one_of(&s.notify_panel, &["windows", "lumbak"]);
@@ -784,7 +785,7 @@ mod tests {
         s.charms_items = vec!["search".into()];
         s.notify_actions = vec!["vpn".into()];
         (s.folder_open, s.folder_hover, s.folder_single, s.folder_close_on_launch, s.folder_running) = ("panel".into(), true, false, true, "out".into());
-        (s.start_frequent, s.start_recent, s.tray_movable) = (false, false, false);
+        (s.start_frequent, s.start_recent, s.start_files, s.tray_movable) = (false, false, false, false);
         s.tray_system.insert("volume".into(), settings::SysIcon { show: false, click: "mixer".into(), ..Default::default() });
         s.folders.push(settings::Folder { id: "f1".into(), ..Default::default() });
         s.app_looks.insert("a.exe".into(), own.clone());

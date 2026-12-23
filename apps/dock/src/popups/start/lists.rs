@@ -71,6 +71,13 @@ pub(super) fn flat(nodes: &[Node], path: &str, depth: usize, open: &HashSet<Stri
     }
 }
 
+/// The folder a file is in, to tell apart those of the same name: its last two names.
+pub(super) fn folder_of(path: &str) -> String {
+    let mut up: Vec<&str> = path.rsplit('\\').skip(1).take(2).filter(|s| !s.is_empty()).collect();
+    up.reverse();
+    up.join(" › ")
+}
+
 pub(super) struct Data {
     pub(super) pins: Vec<Prog>,
     pub(super) freq: Vec<Prog>,
@@ -81,6 +88,7 @@ pub(super) struct Data {
     pub(super) sizes: BTreeMap<String, String>,
     pub(super) picks: Picks,
     pub(super) recent: Vec<Prog>,
+    pub(super) files: Vec<Recent>,
 }
 
 /// The worker's last reads, for the next open: the Apps folder while `stamp`

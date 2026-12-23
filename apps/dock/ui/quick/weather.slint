@@ -4,7 +4,7 @@
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). Every change
 // goes to Rust through `Quick` (editor.slint); the city search is the weather's own
 // (`Quick.act("search" | "place")`).
-import { Kit, KitGroup, KitRow, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSlider, KitTextField } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSlider, KitTextField } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // A place the city search found: its name, then its region and country.
@@ -89,6 +89,7 @@ export component WeatherWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Location", "Ubicación");
         KitRow {
+            icon: KitGlyph.pin;
             label: Kit.t("City", "Ciudad");
             hint: root.d.place;
             search := KitTextField {
@@ -128,6 +129,7 @@ export component WeatherWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Content", "Contenido");
         KitRow {
+            icon: KitGlyph.app;
             label: Kit.t("Icon", "Icono");
             KitSwitch {
                 checked: root.d.icon;
@@ -137,6 +139,7 @@ export component WeatherWidget inherits VerticalLayout {
             }
         }
         if root.d.icon: KitRow {
+            icon: KitGlyph.brush;
             label: Kit.t("Icon style", "Estilo del icono");
             KitSegmented {
                 options: [Kit.t("Color", "Color"), Kit.t("Mono", "Mono")];
@@ -147,6 +150,7 @@ export component WeatherWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.thermometer;
             label: Kit.t("Temperature", "Temperatura");
             KitSwitch {
                 checked: root.d.temp;
@@ -156,6 +160,7 @@ export component WeatherWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.thermometer;
             label: Kit.t("Feels like", "Sensación térmica");
             KitSwitch {
                 checked: root.d.feels;
@@ -165,6 +170,7 @@ export component WeatherWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.text;
             label: Kit.t("Condition text", "Texto del estado");
             KitSwitch {
                 checked: root.d.text;
@@ -174,6 +180,7 @@ export component WeatherWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.up-down;
             label: Kit.t("High / low", "Máx / mín");
             KitSwitch {
                 checked: root.d.hi-lo;
@@ -183,6 +190,7 @@ export component WeatherWidget inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.pin;
             label: Kit.t("City name", "Nombre de la ciudad");
             KitSwitch {
                 checked: root.d.city;
@@ -195,6 +203,7 @@ export component WeatherWidget inherits VerticalLayout {
 
     KitGroup {
         KitRow {
+            icon: KitGlyph.ruler;
             label: Kit.t("Units", "Unidades");
             KitSegmented {
                 options: ["°C", "°F"];
@@ -206,6 +215,7 @@ export component WeatherWidget inherits VerticalLayout {
         }
         KitMore {
             KitRow {
+                icon: KitGlyph.number;
                 label: Kit.t("Decimals", "Decimales");
                 KitSegmented {
                     options: ["0", "1"];
@@ -228,6 +238,7 @@ export component WeatherPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("General", "General");
         KitRow {
+            icon: KitGlyph.pin;
             label: Kit.t("City name", "Nombre de la ciudad");
             KitSwitch {
                 checked: root.d.pop-city;
@@ -237,6 +248,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.ruler;
             label: Kit.t("Units", "Unidades");
             KitSegmented {
                 options: ["°C", "°F"];
@@ -247,6 +259,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.brush;
             label: Kit.t("Icon style", "Estilo del icono");
             KitSegmented {
                 options: [Kit.t("Color", "Color"), Kit.t("Mono", "Mono")];
@@ -257,6 +270,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.history;
             label: Kit.t("Last updated", "Última actualización");
             KitSwitch {
                 checked: root.d.updated;
@@ -267,6 +281,7 @@ export component WeatherPanel inherits VerticalLayout {
         }
         KitMore {
             KitRow {
+                icon: KitGlyph.number;
                 label: Kit.t("Decimals", "Decimales");
                 KitSegmented {
                     options: ["0", "1"];
@@ -282,6 +297,7 @@ export component WeatherPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Now", "Ahora");
         KitRow {
+            icon: KitGlyph.sun;
             label: Kit.t("Current conditions", "Condiciones actuales");
             hint: Kit.t("The big icon, temperature and the lines next to it", "El icono grande, la temperatura y las líneas a su lado");
             KitSwitch {
@@ -292,6 +308,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         if root.d.current: KitRow {
+            icon: KitGlyph.app;
             label: Kit.t("Icon", "Icono");
             KitSwitch {
                 checked: root.d.pop-icon;
@@ -301,6 +318,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         if root.d.current: KitRow {
+            icon: KitGlyph.cloud;
             label: Kit.t("Condition", "Estado");
             KitSwitch {
                 checked: root.d.cond;
@@ -310,6 +328,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         if root.d.current: KitRow {
+            icon: KitGlyph.thermometer;
             label: Kit.t("Feels like", "Sensación térmica");
             KitSwitch {
                 checked: root.d.pop-feels;
@@ -319,6 +338,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         if root.d.current: KitRow {
+            icon: KitGlyph.up-down;
             label: Kit.t("High / low", "Máx / mín");
             KitSwitch {
                 checked: root.d.pop-hi-lo;
@@ -332,6 +352,7 @@ export component WeatherPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Next hours", "Próximas horas");
         KitRow {
+            icon: KitGlyph.clock;
             label: Kit.t("Hourly forecast", "Pronóstico por horas");
             KitSwitch {
                 checked: root.d.hourly;
@@ -341,6 +362,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         if root.d.hourly: KitRow {
+            icon: KitGlyph.timer;
             label: Kit.t("Hours", "Horas");
             KitSlider {
                 value: root.d.hours;
@@ -356,6 +378,7 @@ export component WeatherPanel inherits VerticalLayout {
             }
         }
         if root.d.hourly: KitRow {
+            icon: KitGlyph.app;
             label: Kit.t("Icons", "Iconos");
             KitSwitch {
                 checked: root.d.hour-icons;

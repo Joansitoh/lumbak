@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -33,6 +33,8 @@ pub struct Cli {
     pub(super) logout: &'static [&'static str],
     /// Its folder: the variable that says it, and its name in the user's when that isn't set.
     pub(super) home: (&'static str, &'static str),
+    /// What it's always run with. Antigravity's says where its sign-in is: without it, it takes the
+    /// one in Credential Manager, maybe another account's, and writes that over lumbak's.
     pub(super) env: &'static [(&'static str, &'static str)],
     /// The sites its sign-in page may be on: no other link it prints is opened.
     pub(super) hosts: &'static [&'static str],
@@ -55,6 +57,7 @@ impl Cli {
     /// Its command `exe`, for account `id`.
     fn command(&self, exe: PathBuf, id: &str) -> Command {
         let mut c = quiet(exe);
+        c.envs(self.env.iter().copied());
         if own(id) {
             let dir = folder(id);
             _ = std::fs::create_dir_all(&dir);
@@ -67,6 +70,16 @@ impl Cli {
     /// it isn't installed.
     pub(super) fn ask(&self, id: &str, args: &[&str], most: Duration) -> Option<String> {
         ask(self.command(find(self.exe)?, id).args(args), most)
+    }
+
+    /// The same with `dir` as its home: whatever it does there, the account's sign-in isn't touched.
+    pub(super) fn ask_in(&self, dir: &Path, args: &[&str], most: Duration) -> Option<String> {
+        ask(self.command(find(self.exe)?, "").env(self.home.0, dir).env("HOME", dir).current_dir(dir).args(args), most)
+    }
+
+    /// The same as a terminal runs it, without `env`: for the sign-in it keeps by itself.
+    pub(super) fn ask_plain(&self, args: &[&str], most: Duration) -> Option<String> {
+        ask(quiet(find(self.exe)?).args(args), most)
     }
 }
 
@@ -91,6 +104,8 @@ pub enum Why {
     Install,
     /// Nobody finished it in time.
     Late,
+    /// The code pasted isn't its page's (an earlier page's, or used already).
+    Code,
     /// What it said last.
     Said(String),
     /// It's still signed in, after signing out.
@@ -140,6 +155,8 @@ pub fn leave(source: &str) {
             _ = cli.ask(&t.source, cli.logout, Duration::from_secs(30));
             if own(&t.source) {
                 _ = std::fs::remove_dir_all(folder(&t.source));
+            } else if !cli.env.is_empty() {
+                _ = cli.ask_plain(cli.logout, Duration::from_secs(30));
             }
             // What counts is that it's gone.
             Some(if (src.account)(&t.source).is_none() { Step::Done } else { Step::Failed(Why::Stays) })
@@ -250,7 +267,7 @@ fn with_cli(turn: &Turn, cli: &'static Cli) -> Option<Step> {
         }
     };
     let mut cmd = cli.command(exe, &turn.source);
-    cmd.args(cli.login).envs(cli.env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(cli.login).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return Some(Step::Failed(Why::Said(e.to_string()))),
@@ -279,7 +296,8 @@ fn with_cli(turn: &Turn, cli: &'static Cli) -> Option<Step> {
         Ok(s) if s.success() => Some(Step::Done),
         Ok(_) => {
             std::thread::sleep(LOOK); // its last words, still on their way
-            Some(Step::Failed(Why::Said(last_line(&text()))))
+            let said = last_line(&text());
+            Some(Step::Failed(if said.contains("invalid_grant") { Why::Code } else { Why::Said(said) }))
         }
         Err(e) => e,
     }
@@ -427,6 +445,18 @@ mod tests {
         clear("t");
         assert_eq!(t.wait(&mut child, Duration::from_secs(20), || ()), Err(None));
         assert!(!t.show(Step::Done) && child.try_wait().unwrap().is_some());
+    }
+
+    /// Every run of an app carries its `env`, whatever the account: it says which sign-in it uses.
+    #[test]
+    fn always_the_same_sign_in() {
+        for s in super::super::SOURCES {
+            let Auth::Cli(cli) = s.auth else { continue };
+            let c = cli.command("x".into(), s.id);
+            for (k, v) in cli.env {
+                assert!(c.get_envs().any(|e| e == (k.as_ref(), Some(v.as_ref()))), "{} {k}", s.id);
+            }
+        }
     }
 
     #[test]

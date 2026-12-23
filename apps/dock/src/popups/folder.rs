@@ -5,21 +5,25 @@
 //! on an app with windows shows their previews beside the panel, as over its tile on the bar
 //! (preview.rs `hover_panel`); a hover panel waits for those too.
 //!
+//! An app is dragged to another place in the grid, or out of the panel: from there on it is a tile
+//! dragged along the bar (app.rs `carry`: the same slots, and folders to drop it on), until it is
+//! let go or comes back over the panel. Esc or the other button puts it back.
+//!
 //! Same life as the charms bar (charms.rs): one `Layered` window made on open, dropped after its
 //! fade out; it takes the focus (so Esc and `Msg::Deactivate` reach it). Nothing runs while closed.
 //! Opened by resting the pointer on the folder (`folderHover`) it is a hover panel instead: it
 //! leaves the focus where it was and closes once the pointer has left it and its tile a moment.
-use crate::platform::{self, Layered, Msg};
+use crate::platform::{self, Button, Layered, Msg};
 use crate::popups::{menu, preview::Spot};
 use crate::ui::{FolderApp, FolderUi};
 use lumbak_core::settings::Position;
-use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
+use slint::{Color, ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 
 /// folder.slint's measures (logical px).
 const MARGIN: f32 = 8.0;
@@ -35,18 +39,50 @@ const COLS: usize = 5;
 const OUT: Duration = Duration::from_millis(200);
 /// How long the pointer may be off a hover panel and its tile before it closes.
 const LEAVE: Duration = Duration::from_millis(400);
+/// Logical px the pointer must travel before a press becomes a drag.
+const DRAG_AFTER: f32 = 6.0;
 
 /// One app of the folder: (app key, name, icon, its windows, front-most first: (hwnd, title)).
 pub type Entry = (String, String, Image, Vec<(isize, String)>);
 
 /// What input on the panel asks of app.rs.
 pub enum Ask {
-    /// An app picked: its key, its front-most window.
+    /// An app picked: its key, the window to bring up (its front-most; the next one if that is in
+    /// front already).
     Open(String, Option<isize>),
     /// A right click on an app: its menu.
     Menu(Entry),
     /// The pointer moved onto an app (its key, its windows, where it is), or off them.
     Hover(Option<(String, Vec<isize>, Spot)>),
+    /// The app dragged is off the panel, the pointer at this screen point: the bar takes it.
+    Out(String, POINT),
+    /// ...let go there.
+    Drop,
+    /// An app is dragged over the panel (it just began, came back or was put back): not on the bar.
+    In,
+    /// Dropped in another place: the folder's id and its apps in their new order.
+    Order(String, Vec<String>),
+}
+
+/// An app being dragged (`Open::press`'s).
+struct Drag {
+    /// The order it began with (`Open::order`).
+    from: Vec<usize>,
+    /// Off the panel.
+    out: bool,
+}
+
+/// `row` moved to place `slot` of `order`.
+fn put(order: &mut Vec<usize>, row: usize, slot: usize) {
+    order.retain(|&r| r != row);
+    order.insert(slot.min(order.len()), row);
+}
+
+/// A mark per window (three at most) and the one of the window in front, in the tiles' order
+/// (apps/mod.rs `AppTile::wins`: by handle), so they don't shuffle.
+fn marks(wins: &[(isize, String)], front: isize) -> (i32, i32) {
+    let lit = wins.iter().any(|w| w.0 == front).then(|| wins.iter().filter(|w| w.0 < front).count().min(2) as i32);
+    (wins.len().min(3) as i32, lit.unwrap_or(-1))
 }
 
 /// Columns and rows for `n` apps: as square as it gets, `COLS` wide at most.
@@ -94,6 +130,17 @@ struct Open {
     layer: Layered,
     id: String,
     apps: Vec<Entry>,
+    /// The app (row of `apps`) in each place of the grid.
+    order: Vec<usize>,
+    /// The window in front (this panel, once it takes the focus, doesn't count).
+    front: isize,
+    /// The left button went down on this app, here (logical px).
+    press: Option<(usize, f32, f32)>,
+    drag: Option<Drag>,
+    /// A drag was put back with the button still down: letting it go is no click.
+    spent: bool,
+    /// `drag` is on, for `_watch`.
+    dragging: Rc<Cell<bool>>,
     picked: Rc<RefCell<Option<usize>>>,
     /// The app right-clicked.
     asked: Rc<Cell<Option<usize>>>,
@@ -114,11 +161,101 @@ struct Open {
 }
 
 impl Open {
+    /// The app under logical (x, y) of the window.
+    fn row_at(&self, x: f32, y: f32) -> Option<usize> {
+        cell_at(self.apps.len(), x, y).map(|s| self.order[s])
+    }
+
+    /// Show the apps where `order` says.
+    fn lay(&self) {
+        let m = self.ui.get_items();
+        for (slot, &r) in self.order.iter().enumerate() {
+            if let Some(mut row) = m.row_data(r).filter(|a| a.slot != slot as i32) {
+                row.slot = slot as i32;
+                m.set_row_data(r, row);
+            }
+        }
+    }
+
+    fn end_drag(&mut self) -> Option<Drag> {
+        self.press = None;
+        self.dragging.set(false);
+        self.ui.set_held(-1);
+        self.ui.set_away(false);
+        self.drag.take()
+    }
+
+    /// The drag is over and the app goes back where it was.
+    fn cancel(&mut self) -> Option<Ask> {
+        self.order = self.end_drag()?.from;
+        self.spent = true;
+        self.lay();
+        Some(Ask::In)
+    }
+
+    /// Pointer input of a drag: None, it isn't one.
+    fn drag(&mut self, m: Msg) -> Option<Option<Ask>> {
+        let k = self.scale;
+        let at = |x: i32, y: i32| (x as f32 / k, y as f32 / k);
+        match m {
+            Msg::Down(Button::Left, x, y) if self.drag.is_none() => {
+                let (x, y) = at(x, y);
+                self.press = self.row_at(x, y).map(|r| (r, x, y));
+                self.spent = false;
+                None
+            }
+            // Another button (or a press whose release never came): put back.
+            Msg::Down(..) => {
+                self.spent = false;
+                self.cancel().map(Some)
+            }
+            Msg::Move(px, py) => {
+                let ((row, x0, y0), (x, y)) = (self.press?, at(px, py));
+                let began = self.drag.is_none();
+                if began {
+                    if (x - x0).hypot(y - y0) <= DRAG_AFTER {
+                        return None;
+                    }
+                    self.drag = Some(Drag { from: self.order.clone(), out: false });
+                    self.dragging.set(true);
+                    self.over = None;
+                    self.ui.set_held_img(self.apps[row].2.clone());
+                    self.ui.set_held(row as i32);
+                } else if self._watch.is_some() && unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } < 0 {
+                    return self.cancel().map(Some); // a hover panel doesn't have the keyboard
+                }
+                let (w, h) = at(self.layer.size.cx, self.layer.size.cy);
+                let out = x < MARGIN || y < MARGIN || x >= w - MARGIN || y >= h - MARGIN;
+                let was = std::mem::replace(&mut self.drag.as_mut()?.out, out);
+                self.ui.set_away(out);
+                if out {
+                    let p = self.layer.pos;
+                    return Some(Some(Ask::Out(self.apps[row].0.clone(), POINT { x: p.x + px, y: p.y + py })));
+                }
+                self.ui.set_held_x(x);
+                self.ui.set_held_y(y);
+                if let Some(s) = cell_at(self.apps.len(), x, y).filter(|&s| self.order[s] != row) {
+                    put(&mut self.order, row, s);
+                    self.lay();
+                }
+                Some((began || was).then_some(Ask::In))
+            }
+            Msg::Up(Button::Left, ..) => {
+                let Some(d) = self.end_drag() else { return self.spent.then_some(None) };
+                if d.out {
+                    return Some(Some(Ask::Drop));
+                }
+                Some((d.from != self.order).then(|| Ask::Order(self.id.clone(), self.order.iter().map(|&r| self.apps[r].0.clone()).collect())))
+            }
+            _ => None,
+        }
+    }
+
     /// Where app `i` is, for its previews.
     fn spot(&self, i: usize) -> Spot {
         let (POINT { x, y }, SIZE { cx, cy }) = (self.layer.pos, self.layer.size);
         let px = |v: f32| (v * self.scale).round() as i32;
-        let (ix, iy) = icon_centre(self.apps.len(), i);
+        let (ix, iy) = icon_centre(self.apps.len(), self.order.iter().position(|&r| r == i).unwrap_or(i));
         let m = px(MARGIN);
         Spot { at: POINT { x: x + px(ix), y: y + px(iy) }, panel: RECT { left: x + m, top: y + m, right: x + cx - m, bottom: y + cy - m } }
     }
@@ -146,6 +283,11 @@ impl FolderPanel {
         self.open.is_some()
     }
 
+    /// An app is being dragged.
+    pub fn dragging(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| o.drag.is_some())
+    }
+
     /// The dock it's over, by its monitor's key.
     pub fn dock(&self) -> Option<&str> {
         self.open.as_ref().map(|o| o.dock.as_str())
@@ -165,8 +307,9 @@ impl FolderPanel {
     }
 
     /// Open folder `id` (named `title`, coloured `tint`: alpha 0 none) with `apps`, over its tile;
-    /// `hover`: the pointer resting on it opened it.
-    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, anchor: POINT, at: &menu::At, es: bool, hover: bool) {
+    /// `front`: the window in front; `hover`: the pointer resting on it opened it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, front: isize, anchor: POINT, at: &menu::At, es: bool, hover: bool) {
         self.close();
         self.dying = None;
         let (ui, win) = platform::create(|| FolderUi::new().unwrap());
@@ -183,7 +326,11 @@ impl FolderPanel {
         ui.set_up(at.edge != Position::Top);
         ui.set_tint(tint);
         ui.set_tinted(tint.alpha() > 0);
-        let model: Vec<FolderApp> = apps.iter().map(|(_, name, img, wins)| FolderApp { name: name.as_str().into(), img: img.clone(), open: !wins.is_empty() }).collect();
+        let row = |(i, (_, name, img, wins)): (usize, &Entry)| {
+            let (dots, lit) = marks(wins, front);
+            FolderApp { name: name.as_str().into(), img: img.clone(), slot: i as i32, dots, lit }
+        };
+        let model: Vec<FolderApp> = apps.iter().enumerate().map(row).collect();
         ui.set_items(ModelRc::new(VecModel::from(model)));
         let picked: Rc<RefCell<Option<usize>>> = Default::default();
         let q = picked.clone();
@@ -195,7 +342,7 @@ impl FolderPanel {
         let mut layer = Layered::new(win);
         layer.place(POINT { x, y }, SIZE { cx, cy }, at.scale);
         layer.show(true);
-        let (left, hold): (Rc<Cell<bool>>, Rc<Cell<bool>>) = Default::default();
+        let (left, hold, dragging): (Rc<Cell<bool>>, Rc<Cell<bool>>, Rc<Cell<bool>>) = Default::default();
         let watch = if hover {
             // Kept while the pointer is on the panel or between it and the bar's edge (its tile).
             let m = at.mon;
@@ -205,13 +352,13 @@ impl FolderPanel {
                 Position::Left => RECT { left: m.left, top: y, right: x + cx, bottom: y + cy },
                 Position::Right => RECT { left: x, top: y, right: m.right, bottom: y + cy },
             };
-            let (flag, menu, previews, since) = (left.clone(), ctx.clone(), hold.clone(), Cell::new(None::<Instant>));
+            let (flag, menu, previews, drag, since) = (left.clone(), ctx.clone(), hold.clone(), dragging.clone(), Cell::new(None::<Instant>));
             let t = slint::Timer::default();
             t.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
                 let mut p = POINT::default();
                 _ = unsafe { GetCursorPos(&mut p) };
                 let inside = p.x >= keep.left && p.x < keep.right && p.y >= keep.top && p.y < keep.bottom;
-                if inside || menu.get() || previews.get() {
+                if inside || menu.get() || previews.get() || drag.get() {
                     return since.set(None);
                 }
                 let t0 = since.get().unwrap_or_else(Instant::now);
@@ -225,28 +372,26 @@ impl FolderPanel {
             layer.take_focus();
             None
         };
-        self.open = Some(Open { ui, layer, id: id.to_string(), apps, picked, asked, ctx, hold, over: None, dock: at.dock.clone(), scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
+        self.open = Some(Open { ui, layer, id: id.to_string(), apps, order: (0..n).collect(), front, press: None, drag: None, spent: false, dragging, picked, asked, ctx, hold, over: None, dock: at.dock.clone(), scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
     }
 
-    /// The apps changed since it opened: their windows (one closed from its preview), icons that
-    /// arrived (`Apps::icon`).
+    /// The apps changed since it opened: their windows (one closed from its preview), the one in
+    /// front, icons that arrived (`Apps::icon`).
     pub fn sync(&mut self, apps: &mut crate::apps::Apps) {
         let Some(o) = &mut self.open else { return };
+        if apps.active != o.layer.hwnd.0 as isize {
+            o.front = apps.active;
+        }
+        let m = o.ui.get_items();
         for (i, e) in o.apps.iter_mut().enumerate() {
-            let wins = apps.wins_of(&o.dock, &e.0);
-            let mut changed = wins.is_empty() != e.3.is_empty();
-            e.3 = wins;
-            if e.2.size().width == 0 {
+            e.3 = apps.wins_of(&o.dock, &e.0);
+            let (dots, lit) = marks(&e.3, o.front);
+            let came = e.2.size().width == 0 && {
                 e.2 = apps.icon_at(&e.0, (ICON * o.scale).round() as u32);
-                changed |= e.2.size().width > 0;
-            }
-            if changed {
-                let m = o.ui.get_items();
-                if let Some(mut row) = slint::Model::row_data(&m, i) {
-                    row.img = e.2.clone();
-                    row.open = !e.3.is_empty();
-                    slint::Model::set_row_data(&m, i, row);
-                }
+                e.2.size().width > 0
+            };
+            if let Some(row) = m.row_data(i).filter(|r| came || (r.dots, r.lit) != (dots, lit)) {
+                m.set_row_data(i, FolderApp { img: e.2.clone(), dots, lit, ..row });
             }
         }
     }
@@ -285,11 +430,28 @@ impl FolderPanel {
             o.layer.take_focus();
         }
         match m {
-            Msg::Key(k) if k == VK_ESCAPE.0 as u32 => close = true,
+            Msg::Key(k) if k == VK_ESCAPE.0 as u32 => {
+                if let Some(back) = o.cancel() {
+                    return Some(back);
+                }
+                close = true;
+            }
             _ => o.layer.forward(m, o.scale),
         }
+        // A drag: neither a click nor a hover.
+        if let Some(ask) = o.drag(m) {
+            (o.picked.take(), o.asked.take());
+            if matches!(ask, Some(Ask::Drop)) {
+                self.close();
+            }
+            return ask;
+        }
+        if close && let Some(back) = o.cancel() {
+            self.close();
+            return Some(back);
+        }
         let over = match m {
-            Msg::Move(x, y) => cell_at(o.apps.len(), x as f32 / o.scale, y as f32 / o.scale),
+            Msg::Move(x, y) => o.row_at(x as f32 / o.scale, y as f32 / o.scale),
             Msg::Leave => None,
             _ => o.over,
         };
@@ -298,7 +460,11 @@ impl FolderPanel {
             o.ctx.set(true);
             return Some(Ask::Menu(e.clone()));
         }
-        let picked = o.picked.borrow_mut().take().and_then(|i| o.apps.get(i)).map(|(app, _, _, wins)| Ask::Open(app.clone(), wins.first().map(|w| w.0)));
+        let picked = o.picked.borrow_mut().take().and_then(|i| o.apps.get(i)).map(|(app, _, _, wins)| {
+            let hwnds = wins.iter().map(|w| w.0);
+            let next = if hwnds.clone().any(|h| h == o.front) { crate::apps::next_win(hwnds, o.front) } else { hwnds.clone().next() };
+            Ask::Open(app.clone(), next)
+        });
         if close || picked.is_some() {
             self.close();
             return picked;
@@ -309,7 +475,6 @@ impl FolderPanel {
     /// The app menu it asked for is gone: closed after a pick (it may have changed the folder) or a
     /// click elsewhere; by Esc or a click on the panel, it stays (as start.rs `menu_done`).
     pub fn menu_done(&mut self, picked: bool) {
-        use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
         use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
         let Some(o) = self.open.as_ref().filter(|o| o.ctx.replace(false)) else { return };
         let mut p = POINT::default();
@@ -363,6 +528,59 @@ mod tests {
         assert_eq!(grid(9), (3, 3));
         assert_eq!(grid(10), (4, 3));
         assert_eq!(grid(40), (5, 8));
+    }
+
+    #[test]
+    fn a_mark_per_window_the_front_one_lit() {
+        let w = |hs: &[isize]| hs.iter().map(|&h| (h, String::new())).collect::<Vec<_>>();
+        assert_eq!(marks(&w(&[]), 5), (0, -1));
+        assert_eq!(marks(&w(&[9]), 5), (1, -1));
+        // Front-most first here, by handle on the bar.
+        assert_eq!(marks(&w(&[30, 10, 20]), 30), (3, 2));
+        assert_eq!(marks(&w(&[10, 30, 20]), 10), (3, 0));
+        assert_eq!(marks(&w(&[50, 10, 20, 30, 40]), 50), (3, 2)); // past the third, the last
+        // A click goes on to the next window, and round.
+        assert_eq!(crate::apps::next_win([30, 10, 20].into_iter(), 10), Some(20));
+        assert_eq!(crate::apps::next_win([30, 10, 20].into_iter(), 30), Some(10));
+        assert_eq!(crate::apps::next_win([7].into_iter(), 7), Some(7));
+    }
+
+    /// The panel on a monitor far off the real ones: its window never shows on screen.
+    #[test]
+    fn an_app_is_dragged_in_the_panel_and_out_of_it() {
+        crate::settings_app::headless::in_memory();
+        platform::classes();
+        let at = menu::At { dock: "main".into(), mon: RECT { left: -32000, top: -32000, right: -30000, bottom: -31000 }, scale: 1.0, hz: 60, up: true, edge: Position::Bottom };
+        let apps: Vec<Entry> = ["a", "b", "c", "d", "e"].iter().map(|a| (a.to_string(), a.to_string(), Image::default(), vec![(1, String::new()), (2, String::new())])).collect();
+        let mut p = FolderPanel::default();
+        p.show("f", "F", Color::default(), apps, 1, POINT { x: -31000, y: -31100 }, &at, false, true);
+        let pos = |i: usize| (icon_centre(5, i).0 as i32, icon_centre(5, i).1 as i32);
+        let down = |p: &mut FolderPanel, i: usize| p.msg(Msg::Down(Button::Left, pos(i).0, pos(i).1));
+        let to = |p: &mut FolderPanel, i: usize| p.msg(Msg::Move(pos(i).0, pos(i).1));
+        let up = |p: &mut FolderPanel| p.msg(Msg::Up(Button::Left, 40, 60));
+
+        // The first to the third place: the others make room.
+        assert!(down(&mut p, 0).is_none());
+        assert!(p.msg(Msg::Move(pos(0).0 + 3, pos(0).1)).is_none_or(|a| matches!(a, Ask::Hover(_))) && !p.dragging());
+        assert!(matches!(to(&mut p, 2), Some(Ask::In)) && p.dragging());
+        let Some(Ask::Order(id, order)) = up(&mut p) else { panic!("no new order") };
+        assert_eq!((id.as_str(), order.join("")), ("f", "bcade".into()));
+        assert!(p.is_open() && !p.dragging());
+
+        // Out of it, back over it (nothing on the bar any more), out again and let go: it closes.
+        down(&mut p, 0);
+        let Some(Ask::Out(app, at)) = p.msg(Msg::Move(60, 900)) else { panic!("not out") };
+        let o = p.open.as_ref().unwrap().layer.pos;
+        assert_eq!((app.as_str(), at.x - o.x, at.y - o.y), ("b", 60, 900));
+        assert!(matches!(to(&mut p, 1), Some(Ask::In)));
+        assert!(to(&mut p, 1).is_none());
+        // Put back with Esc: in its place, and letting go is no click.
+        assert!(matches!(p.msg(Msg::Key(VK_ESCAPE.0 as u32)), Some(Ask::In)));
+        assert_eq!(p.open.as_ref().unwrap().order, [1, 2, 0, 3, 4]);
+        assert!(up(&mut p).is_none() && p.is_open());
+        down(&mut p, 4);
+        assert!(matches!(p.msg(Msg::Move(60, -50)), Some(Ask::Out(..))));
+        assert!(matches!(up(&mut p), Some(Ask::Drop)) && !p.is_open());
     }
 
     #[test]

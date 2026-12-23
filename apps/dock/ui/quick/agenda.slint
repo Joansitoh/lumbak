@@ -3,7 +3,7 @@
 //
 // Enums are indexes into options.json's `values`. What Rust words itself: the check's result and a
 // sign-in that couldn't start (errors in the user's language).
-import { Kit, KitGroup, KitRow, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSlider, KitTextField, KitButton, KitVariant, KitTextButton, KitSecretField } from "../kit/kit.slint";
+import { Kit, KitGroup, KitRow, KitGlyph, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSlider, KitTextField, KitButton, KitVariant, KitTextButton, KitSecretField } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 export struct AgendaData {
@@ -126,18 +126,21 @@ export component AgendaWidget inherits VerticalLayout {
             text: Kit.t("Turn on the ones you use. Several can go together, like your work calendar and a personal Google one: their meetings are merged, and one that's in both shows once.", "Activa los que uses. Puedes juntar varios, como el del trabajo y uno personal de Google: sus reuniones se juntan, y una que esté en los dos sale una sola vez.");
         }
         AgendaSource {
+            icon: KitGlyph.mail;
             label: Kit.t("Outlook on this PC", "Outlook de este PC");
             hint: Kit.t("The new Outlook or the classic one, no sign-in: your work account's meetings, Teams ones included. The classic one only while it's open", "El Outlook nuevo o el clásico, sin iniciar sesión: las reuniones de tu cuenta del trabajo, también las de Teams. El clásico solo mientras está abierto");
             checked: root.d.outlook;
             src: "outlook";
         }
         AgendaSource {
+            icon: KitGlyph.link;
             label: Kit.t("Calendar link (iCal)", "Enlace de calendario (iCal)");
             hint: Kit.t("Works with Microsoft 365, Outlook.com, Google, iCloud... A private link that only reads your calendar", "Vale para Microsoft 365, Outlook.com, Google, iCloud... Un enlace privado que solo lee tu calendario");
             checked: root.d.ics;
             src: "ics";
         }
         if root.d.ics: KitRow {
+            icon: KitGlyph.link;
             label: Kit.t("Link", "Enlace");
             hint: Kit.t("Outlook on the web: Settings › Calendar › Shared calendars › Publish (ICS). Google: Calendar settings › Secret address in iCal format. Several: separate them with spaces", "Outlook web: Configuración › Calendario › Calendarios compartidos › Publicar (ICS). Google: Configuración del calendario › Dirección secreta en formato iCal. Varios: sepáralos con espacios");
             wide: true;
@@ -156,12 +159,14 @@ export component AgendaWidget inherits VerticalLayout {
             }
         }
         AgendaSource {
+            icon: KitGlyph.people;
             label: "Microsoft 365 (Teams)";
             hint: Kit.t("Signs in to your work account. Needs an app registration (ask IT if you can't create one)", "Inicia sesión con tu cuenta del trabajo. Necesita un registro de aplicación (pídeselo a IT si no puedes crearlo)");
             checked: root.d.graph;
             src: "graph";
         }
         if root.d.graph: AgendaField {
+            icon: KitGlyph.key;
             label: Kit.t("Application (client) ID", "Id. de aplicación (cliente)");
             hint: Kit.t("portal.azure.com › App registrations › New: accounts in any organization, “Allow public client flows” on, delegated permission Calendars.Read", "portal.azure.com › Registros de aplicaciones › Nuevo: cuentas de cualquier organización, “Permitir flujos de clientes públicos” activado, permiso delegado Calendars.Read");
             value: root.d.client;
@@ -169,6 +174,7 @@ export component AgendaWidget inherits VerticalLayout {
             placeholder: "00000000-0000-0000-0000-000000000000";
         }
         if root.d.graph: AgendaField {
+            icon: KitGlyph.building;
             label: Kit.t("Tenant", "Inquilino");
             hint: Kit.t("“organizations” for work accounts, “common” to also allow personal ones, or your organization's ID if the app is single-tenant", "“organizations” para cuentas del trabajo, “common” para permitir también personales, o el Id. de tu organización si la app es de un solo inquilino");
             value: root.d.tenant;
@@ -177,6 +183,7 @@ export component AgendaWidget inherits VerticalLayout {
         }
         // Signed in: sign out. Signing in: the code to enter at Microsoft's page. Else: sign in.
         if root.d.graph: KitRow {
+            icon: KitGlyph.person;
             label: root.d.signed-in ? Kit.t("Signed in", "Sesión iniciada") : Kit.t("Sign in", "Iniciar sesión");
             hint: root.d.code != "" ? Kit.t("Waiting for you to finish signing in…", "Esperando a que termines de iniciar sesión…") : root.d.sign-err;
             warn: root.d.sign-err != "";
@@ -231,6 +238,7 @@ export component AgendaWidget inherits VerticalLayout {
             text: Kit.t("Outlook and Microsoft 365 read the same work account: one is enough.", "Outlook y Microsoft 365 leen la misma cuenta del trabajo: con uno basta.");
         }
         KitRow {
+            icon: KitGlyph.refresh;
             label: Kit.t("Check", "Comprobar");
             hint: root.d.test-hint;
             warn: root.d.test-warn;
@@ -247,6 +255,7 @@ export component AgendaWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Content", "Contenido");
         AgendaSlider {
+            icon: KitGlyph.timer;
             label: Kit.t("Show the next meeting up to", "Mostrar la próxima reunión hasta");
             value: root.d.ahead;
             path: "ahead";
@@ -255,6 +264,7 @@ export component AgendaWidget inherits VerticalLayout {
             unit: " h";
         }
         AgendaSlider {
+            icon: KitGlyph.marker;
             label: Kit.t("Highlight it before it starts", "Resaltarla antes de empezar");
             hint: Kit.t("The widget turns the accent color this long before the meeting and during its first 5 minutes", "El widget se pinta del color de énfasis este tiempo antes de la reunión y durante sus 5 primeros minutos");
             value: root.d.soon;
@@ -266,6 +276,7 @@ export component AgendaWidget inherits VerticalLayout {
             zero: Kit.t("Never", "Nunca");
         }
         KitRow {
+            icon: KitGlyph.calendar;
             label: Kit.t("With nothing coming up", "Si no hay nada próximo");
             KitSegmented {
                 options: [Kit.t("Free until…", "Libre hasta…"), Kit.t("Next anyway", "La siguiente igualmente"), Kit.t("Hide", "Ocultar")];
@@ -276,18 +287,21 @@ export component AgendaWidget inherits VerticalLayout {
             }
         }
         AgendaSwitch {
+            icon: KitGlyph.text;
             label: Kit.t("Show titles", "Mostrar títulos");
             hint: Kit.t("Off: “Meeting”, handy while sharing your screen", "Desactivado: “Reunión”, útil mientras compartes pantalla");
             checked: root.d.titles;
             path: "titles";
         }
         if root.d.titles: AgendaSwitch {
+            icon: KitGlyph.tag;
             label: Kit.t("Hide tags in titles", "Ocultar etiquetas del título");
             hint: Kit.t("“(ACME) Weekly review” shows “Weekly review”", "«(ACME) Revisión semanal» se ve «Revisión semanal»");
             checked: root.d.clean-titles;
             path: "cleanTitles";
         }
         if root.d.titles: AgendaSlider {
+            icon: KitGlyph.width;
             label: Kit.t("Title length", "Largo del título");
             value: root.d.max-title;
             path: "maxTitle";
@@ -296,6 +310,7 @@ export component AgendaWidget inherits VerticalLayout {
         }
         KitMore {
             AgendaSwitch {
+                icon: KitGlyph.exclude;
                 label: Kit.t("Count free and declined meetings", "Contar reuniones libres y rechazadas");
                 checked: root.d.show-free;
                 path: "showFree";
@@ -306,6 +321,7 @@ export component AgendaWidget inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Look", "Aspecto");
         KitRow {
+            icon: KitGlyph.layout;
             label: Kit.t("Layout", "Disposición");
             hint: root.d.layout == 2 ? Kit.t("Just the time: “in 12 min”, “35 min left” or “Free”; the title in the panel.", "Solo el tiempo: «en 12 min», «quedan 35 min» o «Libre»; el título, en el panel.") : "";
             KitSegmented {
@@ -317,6 +333,7 @@ export component AgendaWidget inherits VerticalLayout {
             }
         }
         AgendaSwitch {
+            icon: KitGlyph.calendar;
             label: Kit.t("Calendar icon", "Icono del calendario");
             checked: root.d.show-icon;
             path: "showIcon";
@@ -324,6 +341,7 @@ export component AgendaWidget inherits VerticalLayout {
         // Sizes: under 12 / 9 px means automatic (widgets/agenda.rs), so the switch writes 0 and
         // the slider starts where an own size starts.
         if root.d.show-icon: KitRow {
+            icon: KitGlyph.resize;
             label: Kit.t("Automatic icon size", "Tamaño automático del icono");
             hint: Kit.t("The media player's cover size", "El de la carátula del reproductor");
             KitSwitch {
@@ -334,6 +352,7 @@ export component AgendaWidget inherits VerticalLayout {
             }
         }
         if root.d.show-icon && root.d.icon-size >= 12: AgendaSlider {
+            icon: KitGlyph.resize;
             label: Kit.t("Icon size", "Tamaño del icono");
             value: root.d.icon-size;
             path: "iconSize";
@@ -343,6 +362,7 @@ export component AgendaWidget inherits VerticalLayout {
             unit: " px";
         }
         KitRow {
+            icon: KitGlyph.text-size;
             label: Kit.t("Automatic text size", "Tamaño automático del texto");
             hint: Kit.t("Follows the bar", "Según la barra");
             KitSwitch {
@@ -353,6 +373,7 @@ export component AgendaWidget inherits VerticalLayout {
             }
         }
         if root.d.text-size >= 9: AgendaSlider {
+            icon: KitGlyph.text-size;
             label: Kit.t("Text size", "Tamaño del texto");
             value: root.d.text-size;
             path: "textSize";
@@ -361,6 +382,7 @@ export component AgendaWidget inherits VerticalLayout {
             unit: " px";
         }
         AgendaSwitch {
+            icon: KitGlyph.progress-bar;
             label: Kit.t("Progress line", "Línea de progreso");
             hint: Kit.t("Under a meeting on now, filling up until it ends", "Bajo la reunión en curso, se llena hasta que acaba");
             checked: root.d.progress;
@@ -372,6 +394,7 @@ export component AgendaWidget inherits VerticalLayout {
     if !root.d.pop-click: KitGroup {
         title: Kit.t("Actions", "Acciones");
         AgendaSwitch {
+            icon: KitGlyph.pointer;
             label: Kit.t("Click to join the meeting", "Clic para unirse a la reunión");
             hint: Kit.t("The one that's on or about to start, if it has a Teams, Meet or Zoom link", "A la que está en curso o a punto de empezar, si tiene enlace de Teams, Meet o Zoom");
             checked: root.d.click-join;
@@ -388,16 +411,19 @@ export component AgendaPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Days", "Días");
         AgendaSwitch {
+            icon: KitGlyph.day;
             label: Kit.t("Tomorrow too", "También mañana");
             checked: root.d.tomorrow;
             path: "hover.tomorrow";
         }
         AgendaSwitch {
+            icon: KitGlyph.history;
             label: Kit.t("Today's past meetings", "Reuniones ya pasadas de hoy");
             checked: root.d.past;
             path: "hover.past";
         }
         AgendaSwitch {
+            icon: KitGlyph.pin;
             label: Kit.t("Location", "Ubicación");
             checked: root.d.location;
             path: "hover.location";

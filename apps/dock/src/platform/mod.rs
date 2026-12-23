@@ -424,9 +424,8 @@ unsafe extern "system" fn msg_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
 
-/// Once, on the UI thread, before any window: the Slint platform, the window classes, the wake
-/// window and the bus sink.
-pub fn init() {
+/// The window classes of [`Layered`] and of the wake window (again does nothing).
+pub(crate) fn classes() {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap();
         let cursor = LoadCursorW(None, IDC_ARROW).unwrap();
@@ -435,6 +434,16 @@ pub fn init() {
             let wc = WNDCLASSW { lpfnWndProc: proc, hInstance: inst.into(), lpszClassName: name, hCursor: cursor, ..Default::default() };
             RegisterClassW(&wc);
         }
+    }
+}
+
+/// Once, on the UI thread, before any window: the Slint platform, the window classes, the wake
+/// window and the bus sink.
+pub fn init() {
+    classes();
+    unsafe {
+        let inst = GetModuleHandleW(None).unwrap();
+        let cursor = LoadCursorW(None, IDC_ARROW).unwrap();
         // Settings' window, with lumbak's icon (resource 1, build.rs) in its caption and taskbar button.
         let icon = LoadIconW(Some(inst.into()), PCWSTR(1 as _)).unwrap_or_default();
         let wc = WNDCLASSW { lpfnWndProc: Some(framed_proc), hInstance: inst.into(), lpszClassName: FRAMED_CLASS, hCursor: cursor, hIcon: icon, ..Default::default() };
@@ -608,6 +617,20 @@ impl Layered {
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
         Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, hi: Default::default() }
+    }
+
+    /// One with no window behind it: drawn in memory only, for the tests.
+    #[cfg(test)]
+    pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
+        let memdc = unsafe { CreateCompatibleDC(None) };
+        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, hi: Default::default() }
+    }
+
+    /// What was drawn: premultiplied (r, g, b, a), row by row.
+    #[cfg(test)]
+    pub fn pixels(&self) -> Vec<[u8; 4]> {
+        let px = unsafe { std::slice::from_raw_parts(self.bits, (self.size.cx * self.size.cy) as usize) };
+        px.iter().map(|p| [p.r, p.g, p.b, p.a]).collect()
     }
 
     /// Put the window at `pos` with `size` (physical px) and DPI `scale`. A new size gets a new

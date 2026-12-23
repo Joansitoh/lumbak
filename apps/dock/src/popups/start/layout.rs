@@ -130,7 +130,8 @@ pub(super) struct Tile {
 }
 
 /// Where a layout's tiles go: the first one's corner, columns, a cell's size, the gap between
-/// cells, a group heading's height (the tiles start that far under it), the lowest a tile may reach.
+/// cells, a group heading's height (the tiles start that far under it), the lowest a tile may reach,
+/// how many of the most used it shows at most.
 pub(super) struct TileGeo {
     pub(super) x: f32,
     pub(super) y: f32,
@@ -140,15 +141,16 @@ pub(super) struct TileGeo {
     pub(super) gap: f32,
     pub(super) head: f32,
     pub(super) bottom: f32,
+    pub(super) most: usize,
 }
 
-pub(super) const T_GEO: TileGeo = TileGeo { x: T_X, y: T_Y, cols: T_COLS, w: T_TILE, h: T_TILE, gap: T_GAP, head: T_HEAD, bottom: T_H - 8.0 };
+pub(super) const T_GEO: TileGeo = TileGeo { x: T_X, y: T_Y, cols: T_COLS, w: T_TILE, h: T_TILE, gap: T_GAP, head: T_HEAD, bottom: T_H - 8.0, most: 6 };
 
 /// Tiles in groups: the pins, then the most used ones that aren't pinned; each group under a
 /// heading (y, label). Whatever doesn't fit is left out.
 // ponytail: no scrolling, resizing, folders or small / wide / large sizes: one size of tile.
 pub(super) fn tile_cells(tg: &TileGeo, pins: &[Prog], freq: &[Prog], pinned: &str, used: &str) -> (Vec<Tile>, Vec<(f32, String)>) {
-    let rest: Vec<&Prog> = freq.iter().filter(|f| !pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).take(6).collect();
+    let rest: Vec<&Prog> = freq.iter().filter(|f| !pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).take(tg.most).collect();
     let groups = [(pinned, pins.iter().collect::<Vec<_>>()), (used, rest)];
     let (mut tiles, mut heads, mut y) = (Vec::new(), Vec::new(), tg.y);
     for (label, g) in groups.iter().filter(|(_, g)| !g.is_empty()) {
@@ -337,7 +339,7 @@ pub(super) fn g_places_x() -> f32 {
     G_PANEL[0] + (G_PANEL[2] - (G_PLACES.len() as f32 * G_PLACE - 8.0)) / 2.0
 }
 /// Pinned cells: 5 columns of 96 × 84 inside the panel's 20 px margins, over the folders' row.
-pub(super) const G_GEO: TileGeo = TileGeo { x: G_PANEL[0] + 20.0, y: G_PANEL[1] + 10.0, cols: 5, w: 96.0, h: 84.0, gap: 0.0, head: 36.0, bottom: G_PLACES_Y - 12.0 };
+pub(super) const G_GEO: TileGeo = TileGeo { x: G_PANEL[0] + 20.0, y: G_PANEL[1] + 10.0, cols: 5, w: 96.0, h: 84.0, gap: 0.0, head: 36.0, bottom: G_PLACES_Y - 12.0, most: 6 };
 /// The folders by power (Windows 11's choice of them): (en, es, glyph, what `core::launch` opens).
 pub(super) const G_PLACES: [(&str, &str, &str, &str); 7] = [
     ("Settings", "Configuración", icon::SETTINGS, "ms-settings:"),
@@ -349,12 +351,12 @@ pub(super) const G_PLACES: [(&str, &str, &str, &str); 7] = [
     ("Videos", "Vídeos", "M4.5 6h10A1.5 1.5 0 0 1 16 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6z M16 10.5l5-3v9l-5-3", "shell:My Video"),
 ];
 
-/// The layout's launchers (Windows 10's rail, the grid's folders) and power flyout.
+/// The layout's launchers (Windows 10's rail, the grid's and the board's folders) and power flyout.
 pub(super) fn launchers(kind: Kind) -> &'static [(&'static str, &'static str, &'static str, &'static str)] {
-    if kind == Kind::Grid { &G_PLACES } else { &RAIL }
+    if kind == Kind::Tiles { &RAIL } else { &G_PLACES }
 }
 pub(super) fn flyout(kind: Kind) -> &'static [(&'static str, &'static str, &'static str, &'static str)] {
-    if kind == Kind::Grid { &POWER } else { &TSUB }
+    if kind == Kind::Grid || kind.cards() { &POWER } else { &TSUB }
 }
 
 /// Classic's right column: (en, es, glyph shown in the picture's frame while hovered, what
@@ -406,6 +408,31 @@ pub(super) enum Kind {
     Tiles,
     /// Windows 8.1's Start screen (and its Apps view).
     Win8,
+    Search,
+    Board,
+    Side,
+}
+
+impl Kind {
+    /// What `startMenu` says.
+    pub(super) fn of(s: &Settings) -> Kind {
+        match s.start_menu.as_str() {
+            "grid" => Kind::Grid,
+            "full" => Kind::Full,
+            "win10" => Kind::Tiles,
+            "win8" => Kind::Win8,
+            "search" => Kind::Search,
+            "board" => Kind::Board,
+            "side" => Kind::Side,
+            _ => Kind::Classic,
+        }
+    }
+
+    /// The search box, the board and the side panel: laid out by `arrange`, drawn by one block of
+    /// start.slint.
+    pub(super) fn cards(self) -> bool {
+        matches!(self, Kind::Search | Kind::Board | Kind::Side)
+    }
 }
 
 /// Windows 8.1's two screens: the tiles, and every app (the round arrow goes between them).
@@ -442,6 +469,8 @@ pub(super) struct Geo {
     pub(super) user: [f32; 3],
     /// The hovered power button's name: x, y, width.
     pub(super) label: [f32; 3],
+    /// Search, board, side: the box at its tallest (the search one is lower with nothing typed).
+    pub(super) tall: f32,
 }
 
 impl Geo {
@@ -464,6 +493,7 @@ impl Geo {
         shut_w: 78.0,
         user: [FRAME[0], FRAME[1], 0.0],
         label: [0.0; 3],
+        tall: BOX_H,
     };
 
     /// Classic in All Programs and search results.
@@ -489,6 +519,7 @@ impl Geo {
         // The avatar centred in the strip; the name up to the search.
         user: [16.0, (G_TOP - 30.0) / 2.0, G_LEFT - 16.0 - 38.0 - 12.0],
         label: [0.0; 3],
+        tall: G_H,
     };
 
     /// Windows 10's: the rail at the left, the list, the tiles. No search line (typing searches).
@@ -511,6 +542,7 @@ impl Geo {
         shut_w: 0.0,
         user: [9.0, T_H - 48.0 * 5.0 + 9.0, 0.0],
         label: [0.0; 3],
+        tall: T_H,
     };
 
     /// The full-screen one, `w` × `h`: as many 120 × 112 cells as fit, centred. `name_w`: the
@@ -539,6 +571,7 @@ impl Geo {
             shut_w: 0.0,
             user: [power_x - 20.0 - 38.0 - name_w, 21.0, name_w],
             label: [power_x, 56.0, POWER_W],
+            tall: h,
         }
     }
 
@@ -556,6 +589,9 @@ impl Geo {
         }
         if self.kind == Kind::Grid {
             return self.grid_hit(x, y);
+        }
+        if self.kind.cards() {
+            return None; // its buttons: `Cells::controls`
         }
         // The user (avatar and name): their profile.
         if x >= self.user[0] && x < self.user[0] + 38.0 + self.user[2].min(120.0) && y >= self.user[1] && y < self.user[1] + 30.0 {
@@ -597,6 +633,7 @@ impl Geo {
             shut_w: 0.0,
             user: [w - W8_POWER_R - 20.0 - 40.0, 60.0, name_w],
             label: [0.0; 3],
+            tall: h,
         }
     }
 
@@ -673,7 +710,12 @@ impl Geo {
             let x = (self.w8_buttons()[0] + W8_BTN / 2.0 - W8_SUB_W / 2.0).min(self.w - 10.0 - W8_SUB_W);
             return ([x, self.user[1] + W8_BTN + 10.0, W8_SUB_W, h], W8_SUB_ROW);
         }
-        if self.kind == Kind::Grid {
+        if self.kind == Kind::Search {
+            // Its button is at the bottom: over it.
+            let h = POWER.len() as f32 * G_SUB_ROW + 8.0;
+            return ([self.power_x + 36.0 - G_SUB_W, self.power_y - 4.0 - h, G_SUB_W, h], G_SUB_ROW);
+        }
+        if self.kind == Kind::Grid || self.kind.cards() {
             let h = POWER.len() as f32 * G_SUB_ROW + 8.0;
             return ([self.power_x + 36.0 - G_SUB_W, self.power_y + 40.0, G_SUB_W, h], G_SUB_ROW);
         }
@@ -685,9 +727,9 @@ impl Geo {
     pub(super) fn tsub_hit(&self, x: f32, y: f32) -> Option<usize> {
         let ([sx, sy, w, h], row) = self.tsub();
         let m = match self.kind {
-            Kind::Grid => 4.0,
             Kind::Win8 => 8.0,
-            _ => 0.0,
+            Kind::Classic | Kind::Tiles => 0.0,
+            _ => 4.0,
         };
         (x >= sx && x < sx + w && y >= sy + m && y < sy + h - m).then(|| ((y - sy - m) / row) as usize)
     }
@@ -771,13 +813,17 @@ pub(super) enum Hot {
     Apps,
     Sort,
     Find,
+    /// Board: the calendar's month back (-1) or on (1). Side: a letter of its index.
+    Month(i32),
+    Letter(usize),
 }
 
 /// The layout, where its window goes and its size (physical px). Classic, grid and Windows 10's:
 /// over the dock's bar (`bar`), inside the monitor, where `place` says (`start_position`): its
 /// box's left edge on the Start tile's (`tile_x`), or at the left, centre or right of the screen.
 /// Full: the whole monitor but the bar's side of it. Windows 8.1's: the whole monitor, over the
-/// bar (8.1's Start screen hides the taskbar).
+/// bar (8.1's Start screen hides the taskbar). The search box: in the middle, in the upper part. The
+/// side panel: the whole height, at the left unless `place` is "right".
 pub(super) fn layout(kind: Kind, place: &str, tile_x: i32, bar: RECT, up: bool, mon: RECT, k: f32, name_w: f32) -> (Geo, POINT, SIZE) {
     let px = |v: f32| (v * k).round() as i32;
     if matches!(kind, Kind::Full | Kind::Win8) {
@@ -791,12 +837,14 @@ pub(super) fn layout(kind: Kind, place: &str, tile_x: i32, bar: RECT, up: bool, 
         let g = if kind == Kind::Win8 { Geo::win8(w, h, name_w) } else { Geo::full(w, h, name_w) };
         return (g, POINT { x: mon.left, y: top }, size);
     }
-    let g = match kind {
-        Kind::Grid => Geo::GRID,
-        Kind::Tiles => Geo::TILES,
-        _ => Geo::CLASSIC,
-    };
+    // What there is between the bar and the monitor's edges, less the margins kept there.
+    let (top, high) = if up { (mon.top, bar.top - mon.top) } else { (bar.bottom, mon.bottom - bar.bottom) };
+    let (rw, rh) = ((mon.right - mon.left) as f32 / k - 16.0, high as f32 / k - 14.0);
+    let g = Geo::of(kind, rw, rh, name_w);
     let size = SIZE { cx: px(g.w + 2.0 * PAD), cy: px(g.h + g.pad_y + PAD) };
+    if kind == Kind::Search {
+        return (g, POINT { x: (mon.left + mon.right - size.cx) / 2, y: top + px(7.0 + (rh - g.h) / 3.0 - PAD) }, size);
+    }
     // Windows 10's sits flush on the bar (its own 8 px of margin kept off the monitor's edge).
     // Under a top bar the classic picture's overhang stays clear of it too.
     // Windows 10's sits flush on the bar and the monitor's edge; the others float 6 px off the bar, 8 px in.
@@ -805,22 +853,26 @@ pub(super) fn layout(kind: Kind, place: &str, tile_x: i32, bar: RECT, up: bool, 
     let hi = (mon.right - size.cx + px(PAD) - px(edge)).max(lo);
     let centre = (mon.left + mon.right - size.cx) / 2;
     let x = match place {
-        "left" => lo,
-        "center" => centre,
         "right" => hi,
-        "" if kind == Kind::Grid => centre,
+        "left" => lo,
+        _ if kind == Kind::Side => lo,
+        "center" => centre,
+        "" if matches!(kind, Kind::Grid | Kind::Board) => centre,
         // Windows 10's stands on its Start button; one at the left end puts it on the screen's edge.
         _ if kind == Kind::Tiles && tile_x - mon.left < px(64.0) => lo,
         _ => tile_x - px(PAD),
     };
     let y = if up { bar.top - px(gap) - size.cy + px(PAD) } else { bar.bottom + px(gap + g.pad_y - 2.0 * PAD) };
-    (g, POINT { x: x.clamp(lo, hi), y: y.clamp(mon.top, (mon.bottom - size.cy).max(mon.top)) }, size)
+    // These may be as tall as all there is: only their shadow is past the monitor's edge.
+    let over = if kind.cards() { px(PAD) } else { 0 };
+    let (top, low) = (mon.top - over, mon.bottom - size.cy + over);
+    (g, POINT { x: x.clamp(lo, hi), y: y.clamp(top, low.max(top)) }, size)
 }
 
 /// `layout` for a bar at `edge`. Beside a bar at the left or right edge (`tile_y`: the Start
 /// tile's top, screen px) the menu opens next to it, its top on the Start tile's (Windows 10's
 /// vertical taskbar), or at the top, centre or bottom of the screen for `place` "left", "center"
-/// or "right"; full: the whole monitor but the bar's side of it.
+/// or "right"; full: the whole monitor but the bar's side of it; the side panel, always next to it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_at(kind: Kind, place: &str, tile_y: i32, bar: RECT, edge: Position, mon: RECT, k: f32, name_w: f32) -> (Geo, POINT, SIZE) {
     if !edge.vertical() {
@@ -838,12 +890,13 @@ pub(super) fn layout_at(kind: Kind, place: &str, tile_y: i32, bar: RECT, edge: P
         let g = if kind == Kind::Win8 { Geo::win8(w, h, name_w) } else { Geo::full(w, h, name_w) };
         return (g, POINT { x: left, y: mon.top }, size);
     }
-    let g = match kind {
-        Kind::Grid => Geo::GRID,
-        Kind::Tiles => Geo::TILES,
-        _ => Geo::CLASSIC,
-    };
+    let (left, wide) = if edge == Position::Left { (bar.right, mon.right - bar.right) } else { (mon.left, bar.left - mon.left) };
+    let (rw, rh) = (wide as f32 / k - 14.0, (mon.bottom - mon.top) as f32 / k - 16.0);
+    let g = Geo::of(kind, rw, rh, name_w);
     let size = SIZE { cx: px(g.w + 2.0 * PAD), cy: px(g.h + g.pad_y + PAD) };
+    if kind == Kind::Search {
+        return (g, POINT { x: left + (wide - size.cx) / 2, y: mon.top + px(8.0 + (rh - g.h) / 3.0 - PAD) }, size);
+    }
     // As over a horizontal bar: Windows 10's flush on the bar and the screen's edge, the others
     // 6 px off the bar and 8 px in. The box starts `pad_y` down the window, `PAD` in.
     let (gap, inset) = if kind == Kind::Tiles { (0.0, 0.0) } else { (6.0, 8.0) };
@@ -851,15 +904,247 @@ pub(super) fn layout_at(kind: Kind, place: &str, tile_y: i32, bar: RECT, edge: P
     let hi = (mon.bottom - px(inset) - size.cy + px(PAD)).max(lo);
     let centre = (mon.top + mon.bottom - size.cy) / 2;
     let y = match place {
+        _ if kind == Kind::Side => lo, // the screen's whole height
         "left" => lo,
         "center" => centre,
         "right" => hi,
-        "" if kind == Kind::Grid => centre,
+        "" if matches!(kind, Kind::Grid | Kind::Board) => centre,
         _ if kind == Kind::Tiles && tile_y - mon.top < px(64.0) => lo,
         _ => tile_y - px(g.pad_y),
     };
     let x = if edge == Position::Left { bar.right + px(gap) - px(PAD) } else { bar.left - px(gap) - size.cx + px(PAD) };
     (g, POINT { x, y: y.clamp(lo, hi) }, size)
+}
+
+/* ---------------- search, board, side ---------------- */
+
+/// The search box: the field on top, the footer (the user, "All apps", power) at the bottom,
+/// between them the pins and the most used, or up to 10 rows of 40 px.
+pub(super) const S_FIELD: f32 = 64.0;
+pub(super) const S_FOOT: f32 = 48.0;
+/// The rows of the search box's and the board's lists, and their icons.
+pub(super) const C_ROW: f32 = 40.0;
+/// The board: its margin, the gap between cards, the left column (the clock, the calendar, the
+/// folders), a card's heading. Its top strip is the grid's (`G_TOP`).
+pub(super) const B_PAD: f32 = 12.0;
+pub(super) const B_GAP: f32 = 10.0;
+pub(super) const B_LEFT: f32 = 272.0;
+pub(super) const B_HEAD: f32 = 44.0;
+pub(super) const B_CLOCK: f32 = 92.0;
+pub(super) const B_CAL: f32 = 266.0;
+/// The rows of its files and most used cards.
+pub(super) const B_ROW: f32 = 38.0;
+/// The side panel: where it starts under the search, its letters' width.
+pub(super) const D_TOP: f32 = 108.0;
+pub(super) const D_RAIL: f32 = 22.0;
+
+/// What those three show: nothing typed (the search box and the board: only pins, files...),
+/// every app, or the search's results.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Show {
+    Home,
+    All,
+    Found,
+}
+
+/// What `arrange` puts in the box besides the list.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Cells {
+    /// Pins, most used and recent files (a wide one is drawn as a row), their headings (x, y, label).
+    pub(super) tiles: Vec<Tile>,
+    pub(super) heads: Vec<(f32, f32, String)>,
+    /// The cards behind them: x, y, width, height; the clock's and the calendar's ("none": 0 wide).
+    pub(super) cards: Vec<[f32; 4]>,
+    pub(super) clock: [f32; 4],
+    pub(super) cal: [f32; 4],
+    /// Where "nothing pinned" is said (0 wide: something is).
+    pub(super) empty: [f32; 4],
+    /// The buttons: what each is and where. The keys walk them too (`step`).
+    pub(super) controls: Vec<(Hot, [f32; 4])>,
+}
+
+impl Cells {
+    /// Where a button is ([0; 4]: it isn't there).
+    pub(super) fn at(&self, h: Hot) -> [f32; 4] {
+        self.controls.iter().find(|c| c.0 == h).map_or([0.0; 4], |c| c.1)
+    }
+}
+
+/// What those three list: pins, most used, recent files; and the headings over them, in that order.
+pub(super) struct Lists<'a> {
+    pub(super) pins: &'a [Prog],
+    pub(super) freq: &'a [Prog],
+    pub(super) files: &'a [Prog],
+    pub(super) names: [&'a str; 3],
+    /// How many results there are, headings too.
+    pub(super) found: usize,
+}
+
+impl Geo {
+    /// A boxed kind's, with `w` × `h` of room for it.
+    fn of(kind: Kind, w: f32, h: f32, name_w: f32) -> Geo {
+        let (w, h) = (w.floor(), h.floor());
+        let (w, h) = match kind {
+            Kind::Grid => return Geo::GRID,
+            Kind::Tiles => return Geo::TILES,
+            Kind::Search => (w.min(680.0), S_FIELD + S_FOOT + 16.0 + C_ROW * ((h - S_FIELD - S_FOOT - 16.0) / C_ROW).floor().clamp(3.0, 10.0)),
+            Kind::Board => (w.min(1040.0), h.clamp(300.0, 660.0)),
+            Kind::Side => (w.min(400.0), h.max(300.0)),
+            _ => return Geo::CLASSIC,
+        };
+        let power_x = w - 12.0 - 36.0;
+        // The board's as the grid's: the user over its left column, the search over the right one.
+        let search = match kind {
+            Kind::Search => [0.0, 0.0, w],
+            Kind::Board => [B_PAD + B_LEFT + B_GAP, 12.0, power_x - 12.0 - (B_PAD + B_LEFT + B_GAP)],
+            _ => [12.0, 60.0, w - 24.0],
+        };
+        let name = match kind {
+            Kind::Side => power_x - 16.0 - 38.0 - 12.0,
+            _ => 210.0,
+        };
+        Geo { kind, pad: PAD, pad_y: PAD, w, h, search, power_x, power_y: 12.0, shut_w: 0.0, user: [16.0, (G_TOP - 30.0) / 2.0, name_w.min(name)], label: [0.0; 3], tall: h, ..Geo::GRID }
+    }
+
+    /// The side panel's index of `n` letters, down its right edge: x, y, how tall each. None when
+    /// they wouldn't be legible (a low screen: the scrollbar then).
+    pub(super) fn rail(&self, n: usize) -> Option<[f32; 3]> {
+        let h = (self.rows as f32 * self.cell_h / n.max(1) as f32).min(24.0);
+        (self.kind == Kind::Side && n > 1 && h >= 12.0).then_some([self.w - 8.0 - D_RAIL, self.list_y, h])
+    }
+}
+
+/// Lays out the search box, the board or the side panel (`g`: as `Geo::of` made it) for what it
+/// shows: its list's place, how tall it is, and everything else in it. `more_w`: its "All apps"
+/// button's width.
+// ponytail: pins that don't fit are left out, as in the grid; "All apps" and the search have them.
+pub(super) fn arrange(g: &Geo, show: Show, l: &Lists, more_w: f32) -> (Geo, Cells) {
+    let (mut g, mut c) = (*g, Cells::default());
+    let list = show != Show::Home;
+    // The lowest tile's bottom.
+    let low = |t: &[Tile], y: f32| t.iter().map(|t| t.y + t.h).fold(y, f32::max);
+    let put = |c: &mut Cells, tg: &TileGeo, x: f32, pins: &[Prog], freq: &[Prog], names: (&str, &str)| {
+        let (tiles, heads) = tile_cells(tg, pins, freq, names.0, names.1);
+        c.heads.extend(heads.into_iter().map(|(y, n)| (x, y, n)));
+        c.tiles.extend(tiles);
+    };
+    (g.cols, g.rows, g.cell_h, g.icon) = (if show == Show::All { (g.w / 320.0).floor().max(1.0) as usize } else { 1 }, 0, C_ROW, 28.0);
+    let more = |x: f32, y: f32| (Hot::More, [x - more_w, y, more_w, 30.0]);
+    match g.kind {
+        Kind::Search => {
+            (g.list_x, g.list_y, g.cell_w) = (12.0, S_FIELD + 8.0, (g.w - 24.0) / g.cols as f32);
+            if list {
+                g.rows = ((g.tall - S_FIELD - S_FOOT - 16.0) / C_ROW).round() as usize;
+                if show == Show::Found {
+                    g.rows = l.found.clamp(3, g.rows); // as low as the results
+                }
+                g.h = S_FIELD + S_FOOT + 16.0 + g.rows as f32 * C_ROW;
+            } else {
+                let cols = ((g.w - 24.0) / 80.0).floor();
+                put(&mut c, &TileGeo { x: 12.0, y: S_FIELD + 8.0, cols: cols as usize, w: (g.w - 24.0) / cols, h: 84.0, gap: 0.0, head: 34.0, bottom: g.tall - S_FOOT - 8.0, most: cols as usize }, 24.0, l.pins, l.freq, (l.names[0], l.names[1]));
+                if c.tiles.is_empty() {
+                    c.empty = [24.0, S_FIELD, g.w - 48.0, 132.0];
+                }
+                // Room over the footer for power's menu.
+                g.h = (low(&c.tiles, 0.0) + 10.0 + S_FOOT).max(S_FIELD + 132.0 + S_FOOT).min(g.tall);
+            }
+            let y = g.h - S_FOOT;
+            (g.power_y, g.user[1]) = (y + 6.0, y + 9.0);
+            if show != Show::Found {
+                c.controls.push(more(g.power_x - 8.0, y + 9.0));
+            }
+        }
+        Kind::Board => {
+            let (top, bottom) = (G_TOP, g.h - B_PAD);
+            let high = bottom - top;
+            // The left column: the clock (not on a very low screen), the calendar, the folders that fit.
+            let mut y = top;
+            if high >= B_CLOCK + B_GAP + 220.0 {
+                c.clock = [B_PAD, y, B_LEFT, B_CLOCK];
+                y += B_CLOCK + B_GAP;
+            }
+            let n = ((bottom - y - B_CAL - B_GAP - 16.0) / G_SUB_ROW).floor().clamp(0.0, G_PLACES.len() as f32) as usize;
+            c.cal = [B_PAD, y, B_LEFT, if n >= 2 { B_CAL } else { bottom - y }];
+            c.cards.extend([c.clock, c.cal].into_iter().filter(|r| r[2] > 0.0));
+            c.controls.extend([(-1, 70.0), (1, 40.0)].map(|(d, r)| (Hot::Month(d), [B_PAD + B_LEFT - r, y + 9.0, 28.0, 28.0])));
+            if n >= 2 {
+                y += B_CAL + B_GAP;
+                c.cards.push([B_PAD, y, B_LEFT, bottom - y]);
+                let off = (bottom - y - n as f32 * G_SUB_ROW) / 2.0;
+                c.controls.extend((0..n).map(|k| (Hot::Rail(k), [B_PAD + 8.0, y + off + k as f32 * G_SUB_ROW, B_LEFT - 16.0, G_SUB_ROW])));
+            }
+            // The right one: a card with the list, or the pins' over the files' and the most used.
+            let x = B_PAD + B_LEFT + B_GAP;
+            let w = g.w - B_PAD - x;
+            if show != Show::Found {
+                c.controls.push(more(x + w - 8.0, top + 7.0));
+            }
+            if list {
+                c.cards.push([x, top, w, high]);
+                g.cols = if show == Show::All { (w / 230.0).floor().max(1.0) as usize } else { 1 };
+                (g.list_x, g.list_y, g.cell_w) = (x + 8.0, top + B_HEAD, (w - 20.0) / g.cols as f32);
+                g.rows = ((high - B_HEAD - 8.0) / C_ROW).floor() as usize;
+            } else {
+                let used: Vec<Prog> = l.freq.iter().filter(|f| !l.pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).cloned().collect();
+                let mut lower: Vec<(&[Prog], &str)> = vec![(l.files, l.names[2]), (&used, l.names[1])];
+                lower.retain(|c| !c.0.is_empty());
+                lower.truncate(if w >= 480.0 { 2 } else { 1 });
+                let cols = ((w - 24.0) / 96.0).floor();
+                let need = l.pins.len().div_ceil(cols as usize).max(1) as f32;
+                let rows = if lower.is_empty() { ((high - B_HEAD) / 84.0).floor() } else if high >= 560.0 { 3.0 } else if high >= 360.0 { 2.0 } else { 1.0 };
+                let h = if lower.is_empty() { high } else { B_HEAD + rows.min(need) * 84.0 + 8.0 };
+                c.cards.push([x, top, w, h]);
+                put(&mut c, &TileGeo { x: x + 12.0, y: top + 4.0, cols: cols as usize, w: (w - 24.0) / cols, h: 84.0, gap: 0.0, head: B_HEAD - 4.0, bottom: top + h, most: 0 }, x + 20.0, l.pins, &[], (l.names[0], ""));
+                if l.pins.is_empty() {
+                    c.heads.push((x + 20.0, top + 4.0, l.names[0].to_string()));
+                    c.empty = [x + 20.0, top + B_HEAD, w - 40.0, h - B_HEAD - 8.0];
+                }
+                let y = top + h + B_GAP;
+                let cw = (w - B_GAP * (lower.len().max(1) - 1) as f32) / lower.len().max(1) as f32;
+                for (i, (items, name)) in lower.into_iter().enumerate() {
+                    let cx = x + i as f32 * (cw + B_GAP);
+                    c.cards.push([cx, y, cw, bottom - y]);
+                    put(&mut c, &TileGeo { x: cx + 8.0, y: y + 4.0, cols: 1, w: cw - 16.0, h: B_ROW, gap: 0.0, head: B_HEAD - 6.0, bottom: bottom - 6.0, most: 0 }, cx + 20.0, items, &[], (name, ""));
+                }
+            }
+        }
+        _ => {
+            (g.cell_h, g.icon) = (G_ROW, 24.0);
+            (g.list_x, g.list_y, g.cell_w) = (12.0, D_TOP, g.w - 24.0 - if list { 6.0 } else { D_RAIL });
+            if !list {
+                // Three rows of pins and the most used on a tall screen; the list keeps most of it.
+                let room = if g.tall >= 900.0 { 398.0 } else if g.tall >= 640.0 { 240.0 } else { 118.0 };
+                put(&mut c, &TileGeo { x: 16.0, y: D_TOP + 2.0, cols: 5, w: (g.w - 32.0) / 5.0, h: 80.0, gap: 0.0, head: 34.0, bottom: D_TOP + room, most: 5 }, 28.0, l.pins, l.freq, (l.names[0], l.names[1]));
+                if !c.tiles.is_empty() {
+                    let h = low(&c.tiles, 0.0) + 6.0 - D_TOP;
+                    c.cards.push([12.0, D_TOP, g.w - 24.0, h]);
+                    g.list_y += h + 8.0;
+                }
+            }
+            g.rows = ((g.h - g.list_y - 8.0) / G_ROW).floor().max(1.0) as usize;
+        }
+    }
+    c.controls.push((Hot::User, [g.user[0] - 4.0, g.user[1] - 2.0, 46.0 + g.user[2], 34.0]));
+    c.controls.push((Hot::Arrow, [g.power_x, g.power_y, 36.0, 36.0]));
+    (g, c)
+}
+
+/// The arrow key `k` from `from` among `stops` (x, y, width, height): the nearest one that way, those
+/// in line with it before those aside. None: nothing there. From nowhere: the first.
+pub(super) fn step(stops: &[(Hot, [f32; 4])], from: Option<Hot>, k: VIRTUAL_KEY) -> Option<Hot> {
+    let Some(&(at, [x, y, w, h])) = from.and_then(|f| stops.iter().find(|s| s.0 == f)) else { return stops.first().map(|s| s.0) };
+    let far = |r: &[f32; 4]| {
+        // How far that way, and how far aside (0: they overlap).
+        let aside = |a: f32, al: f32, b: f32, bl: f32| (b - (a + al)).max(a - (b + bl)).max(0.0);
+        let (ahead, off, mid) = match k {
+            VK_LEFT => (x - (r[0] + r[2]), aside(y, h, r[1], r[3]), y - r[1]),
+            VK_RIGHT => (r[0] - (x + w), aside(y, h, r[1], r[3]), y - r[1]),
+            VK_UP => (y - (r[1] + r[3]), aside(x, w, r[0], r[2]), x - r[0]),
+            _ => (r[1] - (y + h), aside(x, w, r[0], r[2]), x - r[0]),
+        };
+        (ahead > -1.0).then_some((off > 0.0, ahead.max(0.0) + 3.0 * off + 0.01 * mid.abs()))
+    };
+    stops.iter().filter(|s| s.0 != at).filter_map(|s| Some((far(&s.1)?, s.0))).min_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1))).map(|s| s.1)
 }
 
 /// Percent-encoded for a `search-ms:` URL.

@@ -9,7 +9,7 @@ slint::slint! {
     export { WidgetPop, Measure } from "../ui/widgets/mod.slint";
     export { MenuUi, MenuRow, MenuColors } from "../ui/popups/menu.slint";
     export { PreviewUi, PreviewCard, PeekUi } from "../ui/popups/preview.slint";
-    export { StartUi, StartRow, StartPlace, StartTile } from "../ui/popups/start.slint";
+    export { StartUi, StartRow, StartPlace, StartTile, StartCard, StartLetter } from "../ui/popups/start.slint";
     export { NotifyUi, NoteRow, DayCell, QuickAction } from "../ui/popups/notify.slint";
     export { BannersUi, Banner } from "../ui/popups/banners.slint";
     export { CharmsUi, CharmItem } from "../ui/popups/charms.slint";

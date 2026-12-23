@@ -3,8 +3,8 @@
 #   irm https://raw.githubusercontent.com/Joansitoh/lumbak/main/install.ps1 | iex
 #
 # Options (as environment variables, since `iex` takes no arguments):
-#   $env:LUMBAK_STABLE = 1    the newest stable release instead of the newest nightly (every change
-#                             to main is a nightly; a stable one is a nightly the maintainer kept)
+#   $env:LUMBAK_STABLE = 1    the newest stable release (0.5.0) instead of the newest build (every
+#                             change to main is a nightly, 0.5.0-nightly.356)
 #   $env:LUMBAK_YES = 1       no questions: install or update, whatever is newer
 # or run it as a script block: & ([scriptblock]::Create((irm <url>))) -Stable -Yes [-Uninstall]
 #
@@ -91,10 +91,11 @@ param([switch]$Stable, [switch]$Yes, [switch]$Uninstall)
     } catch {
         return Fail ((T "Couldn't reach GitHub: " 'No se ha podido conectar con GitHub: ') + $_.Exception.Message)
     }
-    $version = { param($r) [version]($r.tag_name.TrimStart('v')) }
+    # To compare by: 0.5.0-nightly.356 is 0.5.0.356, and 0.5.0 comes after all of its nightlies.
+    function Order([string]$v) { if ($v -match '-nightly\.') { [version]($v -replace '-nightly\.', '.') } else { [version]"$v.$([int]::MaxValue)" } }
     $release = $releases |
         Where-Object { -not $_.draft -and ($Nightly -or -not $_.prerelease) -and ($_.assets | Where-Object name -like '*-setup.exe') } |
-        Sort-Object { & $version $_ } -Descending | Select-Object -First 1
+        Sort-Object { Order $_.tag_name.TrimStart('v') } -Descending | Select-Object -First 1
     if (-not $release) { return Fail (T 'No release to install was found.' 'No se ha encontrado ninguna versión para instalar.') }
     $latest = $release.tag_name.TrimStart('v')
     $asset = $release.assets | Where-Object name -like '*-setup.exe' | Select-Object -First 1
@@ -106,7 +107,7 @@ param([switch]$Stable, [switch]$Yes, [switch]$Uninstall)
     if (-not $current) {
         Note (T "lumbak $latest ($channel) will be installed for your user. No admin rights needed." "Se instalará lumbak $latest ($channel) para tu usuario. No hace falta ser administrador.")
         if (-not (Ask (T 'Install it?' '¿Instalarlo?') $true)) { return Note (T 'Nothing was changed.' 'No se ha cambiado nada.') }
-    } elseif ([version]$current -lt [version]$latest) {
+    } elseif ((Order $current) -lt (Order $latest)) {
         Ok (T "lumbak $current is installed." "lumbak $current está instalado.")
         $c = Choose (T "Version $latest ($channel) is out." "Ha salido la versión $latest ($channel).") @(
             @('a', (T "Update to $latest" "Actualizar a $latest")),
@@ -116,7 +117,7 @@ param([switch]$Stable, [switch]$Yes, [switch]$Uninstall)
         if ($c -eq 's') { return Note (T 'Nothing was changed.' 'No se ha cambiado nada.') }
         $update = $true
     } else {
-        $newer = [version]$current -gt [version]$latest
+        $newer = (Order $current) -gt (Order $latest)
         Ok ((T "lumbak $current is installed" "lumbak $current está instalado") + $(if ($newer) { T ", newer than the $channel $latest." ", más nueva que la $channel $latest." } else { T ': the newest.' ': es la última.' }))
 
         if ($Yes) { return }

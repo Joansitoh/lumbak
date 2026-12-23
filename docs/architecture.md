@@ -71,7 +71,7 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
                            core `shell/dragdrop.rs`, que `Layered::accept_files` registra en cada dock)
   src/popups/              menu/ (items.rs: comandos y contenido; window.rs: la ventana), preview
                            (previews y peek; un arrastre sostenido sobre una app, una miniatura o
-                           "mostrar escritorio" trae esa ventana o el escritorio: `drag_hover`), start (el Inicio propio: classic, grid, full, win10, win8;
+                           "mostrar escritorio" trae esa ventana o el escritorio: `drag_hover`), start (el Inicio propio: classic, grid, full, search, board, side, win10, win8;
                            start/: layout, lists, search, input, view),
                            notify (el panel de notificaciones propio), banners (los avisos propios),
                            osd (el indicador de volumen, micrófono e interruptores), charms (la barra de

@@ -3,14 +3,13 @@
 import { Kit, KitButton, KitVariant } from "../kit/kit.slint";
 
 export global Updates {
-    // This build's version ("0.3.140").
+    // This build's version ("0.5.0", "0.5.0-nightly.356").
     in property <string> version;
     // A check under way; one finished (then: it failed, or what it found: a version, "" none).
     in property <bool> checking;
     in property <bool> done;
     in property <bool> failed;
     in property <string> found;
-    in property <bool> found-nightly;
     // An update ("update") or a reinstall ("reinstall") under way: downloading (its share, -1
     // unknown), installing, or it failed. "" / "": nothing.
     in property <string> who;
@@ -45,8 +44,8 @@ export global Updates {
     }
 }
 
-// "Update available" at the bottom of the sidebar: the version, a
-// "nightly" tag on a preview build, the button that downloads and installs it (and fills meanwhile).
+// "Update available" at the bottom of the sidebar: the version and the button that downloads and
+// installs it (and fills meanwhile).
 export component UpdateCard inherits Rectangle {
     visible: Updates.found != "";
     height: self.visible ? body.preferred-height + 12px : 0px;
@@ -68,26 +67,11 @@ export component UpdateCard inherits Rectangle {
                 font-weight: 600;
                 color: Kit.text;
             }
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                Text {
-                    text: "lumbak " + Updates.found;
-                    font-size: Kit.small;
-                    color: Kit.text2;
-                }
-                if Updates.found-nightly: Rectangle {
-                    width: tag.preferred-width + 12px;
-                    border-radius: 5px;
-                    background: #ffffff14;
-                    tag := Text {
-                        x: 6px;
-                        y: (parent.height - self.preferred-height) / 2;
-                        text: Kit.t("preview", "preliminar");
-                        font-size: 11px;
-                        color: Kit.text2;
-                    }
-                }
+            Text {
+                text: "lumbak " + Updates.found;
+                font-size: Kit.small;
+                color: Kit.text2;
+                overflow: elide;
             }
             if Updates.who == "update" && Updates.phase == "failed": Text {
                 text: Updates.reason(Kit.t("Couldn't update. Try again later.", "No se pudo actualizar. Inténtalo más tarde."));

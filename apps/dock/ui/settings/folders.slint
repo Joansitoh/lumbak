@@ -6,7 +6,7 @@
 // here takes it out of another). Where a folder sits on the bar is the dock's (state.json): one
 // made here goes after the pinned apps. Every face is the dock's own drawing (apps/folder.rs
 // `compose`). Rust: settings_app/folders.rs (and catalog.rs: the lists, the icons).
-import { KitFocus, Kit, KitGroup, KitRow, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitSelect, KitTextField, KitButton, KitVariant, KitBack, KitIconButton, KitIn } from "../kit/kit.slint";
+import { KitFocus, Kit, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitNote, KitNoteAt, KitFold, KitSelect, KitTextField, KitButton, KitVariant, KitIconButton, KitIn, KitPreview } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { PickRow, Marks, AppIcon, AppPicker, Stage, ColorMode } from "applook.slint";
@@ -255,12 +255,14 @@ component FolderList inherits VerticalLayout {
             text: Kit.t("Each folder can have its own.", "Cada carpeta puede tener el suyo.");
         }
         KitRow {
+            icon: KitGlyph.tag;
             label: Kit.t("Show the number of apps", "Mostrar el número de apps");
             CfgSwitch {
                 key: "folderCount";
             }
         }
         KitRow {
+            icon: KitGlyph.windows;
             label: Kit.t("Open apps", "Apps abiertas");
             hint: Cfg.s("folderRunning") == "out"
                 ? Kit.t("Each shows next to the folder while it's open.", "Cada una se muestra junto a la carpeta mientras está abierta.")
@@ -275,6 +277,7 @@ component FolderList inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Opening", "Apertura");
         KitRow {
+            icon: KitGlyph.open;
             label: Kit.t("Opens", "Dónde se abre");
             hint: Cfg.s("folderOpen") == "panel"
                 ? Kit.t("A panel with its apps, like Start's folders.", "Un panel con sus apps, como las carpetas de Inicio.")
@@ -286,18 +289,21 @@ component FolderList inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.pointer;
             label: Kit.t("Open when pointed at", "Abrir al pasar el ratón");
             CfgSwitch {
                 key: "folderHover";
             }
         }
         KitRow {
+            icon: KitGlyph.folder-open;
             label: Kit.t("One folder open at a time", "Solo una carpeta abierta a la vez");
             CfgSwitch {
                 key: "folderSingle";
             }
         }
         KitRow {
+            icon: KitGlyph.close;
             label: Kit.t("Close when an app is opened", "Cerrar al abrir una app");
             CfgSwitch {
                 key: "folderCloseOnLaunch";
@@ -501,28 +507,22 @@ component FolderEditor inherits VerticalLayout {
     property <FolderView> v: FolderOpts.view;
     property <string> drag;
     property <string> carried;
-    HorizontalLayout {
-        padding-bottom: 14px;
-        alignment: start;
-        KitBack {
-            clicked => {
-                Nav.view = "";
-            }
-        }
-    }
-    VerticalLayout {
-        padding-bottom: 18px;
-        Stage {
-            label: root.v.label;
-            Rectangle {
-                width: 72px;
-                height: 72px;
-                Face {
-                    x: 8px;
-                    y: 8px;
-                    size: 56px;
-                    face: root.v.face;
-                    count: root.v.count;
+    KitPreview {
+        shown: Nav.preview;
+        VerticalLayout {
+            padding-bottom: 18px;
+            Stage {
+                label: root.v.label;
+                Rectangle {
+                    width: 72px;
+                    height: 72px;
+                    Face {
+                        x: 8px;
+                        y: 8px;
+                        size: 56px;
+                        face: root.v.face;
+                        count: root.v.count;
+                    }
                 }
             }
         }
@@ -531,6 +531,7 @@ component FolderEditor inherits VerticalLayout {
         spacing: 18px;
         KitGroup {
             KitRow {
+                icon: KitGlyph.rename;
                 label: Kit.t("Name", "Nombre");
                 KitTextField {
                     min-width: 200px;
@@ -542,6 +543,7 @@ component FolderEditor inherits VerticalLayout {
                 }
             }
             KitRow {
+                icon: KitGlyph.palette;
                 label: Kit.t("Color", "Color");
                 hint: Kit.t("Behind the folder, and behind its apps when it's open.", "Detrás de la carpeta, y de sus apps al abrirla.");
                 ColorMode {
@@ -557,6 +559,7 @@ component FolderEditor inherits VerticalLayout {
             }
             // The page's "Look" (Aspecto), for this folder alone.
             KitRow {
+                icon: KitGlyph.brush;
                 label: Kit.t("Look", "Aspecto");
                 KitSelect {
                     property <string> same: Cfg.s("folderLook") == "stack" ? Kit.t("Stack", "Pila") : Cfg.s("folderLook") == "fan" ? Kit.t("Fan", "Abanico") : Cfg.s("folderLook") == "icon" ? Kit.t("Icon", "Icono") : Kit.t("Grid", "Cuadrícula");
@@ -571,6 +574,7 @@ component FolderEditor inherits VerticalLayout {
             KitFold {
                 shown: root.v.icon-look;
                 KitRow {
+                    icon: KitGlyph.app;
                     label: Kit.t("Icon", "Icono");
                     hint: Kit.t("An emoji or an image.", "Un emoji o una imagen.");
                     if root.v.has-icon: KitButton {
@@ -641,6 +645,7 @@ component FolderEditor inherits VerticalLayout {
                     }
                 }
                 KitRow {
+                    icon: KitGlyph.file;
                     label: Kit.t("From a file", "Desde un archivo");
                     hint: Kit.t("Any program (.exe) or shortcut (.lnk), even one Start doesn't list.", "Cualquier programa (.exe) o acceso directo (.lnk), aunque Inicio no lo liste.");
                     KitButton {
@@ -666,6 +671,7 @@ component FolderEditor inherits VerticalLayout {
         }
         KitGroup {
             KitRow {
+                icon: KitGlyph.trash;
                 label: Kit.t("Delete folder", "Eliminar carpeta");
                 hint: Kit.t("Its apps go back to the bar.", "Sus apps vuelven a la barra.");
                 KitButton {

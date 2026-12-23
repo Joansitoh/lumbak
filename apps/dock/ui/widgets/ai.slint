@@ -383,18 +383,22 @@ export component AiPop inherits Rectangle {
         }
         if k == 2: Text { x: 21px; width: root.column - 21px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
         if k == 3: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
-        if k == 4: Text { x: 0; width: root.column - 130px; height: parent.height; text: d.s[i * 2]; color: Fl.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
-        if k == 4: Text {
+        if k == 4: Rectangle {
             x: 0;
             width: root.column - d.n[b + 4] * 1px;
-            height: parent.height;
-            text: d.s[i * 2 + 1];
-            color: d.n[b + 5] == -2 ? Fl.text : Meter.pc(d.n[b + 5], accent);
-            font-size: 14px;
-            font-weight: 600;
-            horizontal-alignment: right;
-            vertical-alignment: center;
-            animate color { duration: 400ms; }
+            // The label, up to the value.
+            Text { x: 0; width: parent.width - value.width - 8px; height: parent.height; text: d.s[i * 2]; color: Fl.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            value := Text {
+                x: parent.width - self.width;
+                width: self.preferred-width;
+                height: parent.height;
+                text: d.s[i * 2 + 1];
+                color: d.n[b + 5] == -2 ? Fl.text : Meter.pc(d.n[b + 5], accent);
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+                animate color { duration: 400ms; }
+            }
         }
         // "used" / "left", on the value's baseline (1 px lower than centred).
         if k == 11: Text { x: 0; y: 1px; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }

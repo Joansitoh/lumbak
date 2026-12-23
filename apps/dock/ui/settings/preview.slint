@@ -158,13 +158,19 @@ component AppFrame inherits Rectangle {
 }
 
 // Windows' own Start (centred over the bar), Windows 11-like grid with its search line, or
-// Windows 7's two columns: the boxed menus, at their own size.
+// Windows 7's two columns, or the dashboard's cards: the boxed menus, at their own size. And the
+// search box and the side panel (as tall as it is given).
 component MenuBox inherits Rectangle {
     in property <string> kind;
+    in property <color> accent;
     property <bool> classic: root.kind == "classic";
     property <bool> grid: root.kind == "grid";
-    width: root.classic ? 116px : root.grid ? 140px : 148px;
-    height: root.classic ? 112px : root.grid ? 90px : 72px;
+    property <bool> search: root.kind == "search";
+    property <bool> board: root.kind == "board";
+    property <bool> strip: root.kind == "side";
+    width: root.classic ? 116px : root.grid ? 140px : root.board ? 172px : root.strip ? 84px : 148px;
+    out property <length> preferred-box: root.classic ? 112px : root.grid ? 90px : root.board ? 96px : 72px;
+    height: root.preferred-box;
     border-radius: root.classic ? 6px : 8px;
     border-width: 1px;
     border-color: root.classic ? #0a1a2e : #ffffff24;
@@ -173,7 +179,7 @@ component MenuBox inherits Rectangle {
     drop-shadow-offset-y: 6px;
     drop-shadow-color: #00000059;
     // Windows 11-like: the search line, the pinned apps.
-    if !root.classic && !root.grid: Rectangle {
+    if !root.classic && !root.grid && !root.search && !root.board && !root.strip: Rectangle {
         Rectangle {
             x: 12px;
             y: 10px;
@@ -207,6 +213,7 @@ component MenuBox inherits Rectangle {
             width: 40px;
             height: 6px;
             Rectangle {
+                x: 0;
                 width: 6px;
                 border-radius: 3px;
                 background: Swatches.tray[mod(i, 3)];
@@ -237,6 +244,158 @@ component MenuBox inherits Rectangle {
             }
         }
     }
+    // The field over the apps, a line between them.
+    if root.search: Rectangle {
+        Rectangle {
+            x: 11px;
+            y: 8px;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            border-width: 1px;
+            border-color: #ffffff8c;
+        }
+        Rectangle {
+            x: 24px;
+            y: 10px;
+            width: 60px;
+            height: 3px;
+            border-radius: 2px;
+            background: #ffffff4d;
+        }
+        Rectangle {
+            x: 1px;
+            y: 22px;
+            width: parent.width - 2px;
+            height: 1px;
+            background: #ffffff1f;
+        }
+        for i in 12: Rectangle {
+            x: 12px + mod(i, 6) * 22px;
+            y: 30px + floor(i / 6) * 20px;
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            background: Swatches.apps[mod(i, 5)];
+        }
+    }
+    // The clock and the month | the pinned apps over the recent files and the most used.
+    if root.board: Rectangle {
+        Rectangle {
+            x: 6px + 48px + 4px;
+            y: 6px;
+            width: 108px;
+            height: 7px;
+            border-radius: 4px;
+            background: #ffffff2e;
+        }
+        for c in [
+            { x: 6px, y: 17px, w: 48px, h: 19px },
+            { x: 6px, y: 40px, w: 48px, h: 50px },
+            { x: 58px, y: 17px, w: 108px, h: 36px },
+            { x: 58px, y: 57px, w: 52px, h: 33px },
+            { x: 114px, y: 57px, w: 52px, h: 33px },
+        ]: Rectangle {
+            x: c.x;
+            y: c.y;
+            width: c.w;
+            height: c.h;
+            border-radius: 4px;
+            background: #ffffff14;
+        }
+        Rectangle {
+            x: 11px;
+            y: 24px;
+            width: 24px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: #ffffffbf;
+        }
+        for i in 30: Rectangle {
+            x: 11px + mod(i, 6) * 6.8px;
+            y: 46px + floor(i / 6) * 8.5px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: i == 15 ? root.accent : #ffffff4d;
+        }
+        for i in 10: Rectangle {
+            x: 65px + mod(i, 5) * 20px;
+            y: 21px + floor(i / 5) * 15px;
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            background: Swatches.apps[mod(i, 5)];
+        }
+        for i in 6: Rectangle {
+            x: 63px + mod(i, 2) * 56px;
+            y: 62px + floor(i / 2) * 9px;
+            width: 42px;
+            height: 6px;
+            Rectangle {
+                x: 0;
+                width: 6px;
+                border-radius: 2px;
+                background: Swatches.tray[mod(i, 3)];
+            }
+            Rectangle {
+                x: 10px;
+                y: 1.5px;
+                width: parent.width - 10px;
+                height: 3px;
+                border-radius: 2px;
+                background: #ffffff4d;
+            }
+        }
+    }
+    // The search, the pinned apps, the A-Z list to the bottom.
+    if root.strip: Rectangle {
+        clip: true;
+        Rectangle {
+            x: 7px;
+            y: 8px;
+            width: parent.width - 14px;
+            height: 7px;
+            border-radius: 4px;
+            background: #ffffff2e;
+        }
+        Rectangle {
+            x: 7px;
+            y: 20px;
+            width: parent.width - 14px;
+            height: 38px;
+            border-radius: 4px;
+            background: #ffffff14;
+            for i in 8: Rectangle {
+                x: 5px + mod(i, 4) * 16px;
+                y: 5px + floor(i / 4) * 16px;
+                width: 12px;
+                height: 12px;
+                border-radius: 3px;
+                background: Swatches.apps[mod(i, 5)];
+            }
+        }
+        for i in floor((parent.height - 64px - 4px) / 11px): Rectangle {
+            x: 9px;
+            y: 64px + i * 11px;
+            width: 56px;
+            height: 6px;
+            Rectangle {
+                x: 0;
+                width: 6px;
+                border-radius: 2px;
+                background: Swatches.tray[mod(i, 3)];
+            }
+            Rectangle {
+                x: 10px;
+                y: 1.5px;
+                width: mod(i, 2) == 0 ? 40px : 30px;
+                height: 3px;
+                border-radius: 2px;
+                background: #ffffff4d;
+            }
+        }
+    }
     // Windows 7: the white list with icons and lines | the dark glass column, the picture on top.
     if root.classic: Rectangle {
         Rectangle {
@@ -252,6 +411,7 @@ component MenuBox inherits Rectangle {
                 width: parent.width - 10px;
                 height: 8px;
                 Rectangle {
+                    x: 0;
                     width: 8px;
                     border-radius: 2px;
                     background: Swatches.tray[mod(i, 3)];
@@ -562,7 +722,8 @@ component Slot inherits Rectangle {
     }
     // Start's menu, on the button: above it (below on a top bar, beside it on a side one).
     if root.menu: MenuBox {
-        kind: root.l.start-menu == "classic" || root.l.start-menu == "grid" ? root.l.start-menu : "sys";
+        kind: root.l.start-menu == "win10" ? "sys" : root.l.start-menu;
+        accent: root.l.accent;
         x: !root.side ? root.tx : root.left ? root.tx + root.t + 10px : root.tx - 10px - self.width;
         y: root.side ? root.ty : root.top ? root.ty + root.t + 10px : root.ty - 10px - self.height;
     }
@@ -823,7 +984,7 @@ component Bub inherits Rectangle {
     // Across the screen and not at the left: Start, the apps and the tray together in the middle.
     property <bool> mid: root.role == 1 && !root.l.centred && root.l.at != "left";
     // The menu on the button only for the menus that open there.
-    property <bool> menu-here: root.start-open && root.l.start-at == "button" && (root.l.start-menu == "classic" || root.l.start-menu == "grid" || root.l.start-menu == "win10");
+    property <bool> menu-here: root.start-open && root.l.start-at == "button" && (root.l.start-menu == "classic" || root.l.start-menu == "grid" || root.l.start-menu == "board" || root.l.start-menu == "win10");
     min-width: root.side ? col.min-width : row.min-width;
     preferred-width: root.side ? col.preferred-width : row.preferred-width;
     min-height: root.side ? col.min-height : row.min-height;
@@ -1000,7 +1161,7 @@ export component DockPreview inherits Rectangle {
     property <bool> top: root.l.position == "top";
     property <bool> left: root.l.position == "left";
     property <bool> flush: !root.l.floating;
-    property <bool> boxed: root.l.start-menu == "classic" || root.l.start-menu == "grid" || root.l.start-menu == "win10";
+    property <bool> boxed: root.l.start-menu == "classic" || root.l.start-menu == "grid" || root.l.start-menu == "board" || root.l.start-menu == "win10";
     property <bool> menu: root.start-open && !root.mini;
     property <bool> tray-menu: root.tray-open && !root.mini;
     height: (root.side ? (root.mini ? 260px : 300px) : root.menu || root.pane ? 170px : root.mini ? 124px : 96px) * root.k;
@@ -1162,15 +1323,27 @@ export component DockPreview inherits Rectangle {
             }
         }
     }
-    // A boxed menu at a side of the screen, or Windows' own centred over the bar.
+    // A boxed menu at a side of the screen, or Windows' own centred over the bar; the search box in the
+    // middle of the screen, a little up, and the side panel down its side (next to a bar at one).
     if root.menu && root.l.start-menu != "full" && !(root.boxed && root.l.start-at == "button"): MenuBox {
         property <length> off: root.l.tile + 28px + 2 * root.l.xp;
         property <bool> own: !root.boxed;
-        kind: root.l.start-menu == "classic" || root.l.start-menu == "grid" ? root.l.start-menu : "sys";
-        x: self.own ? (parent.width - self.width) / 2
+        property <bool> strip: root.l.start-menu == "side";
+        property <bool> search: root.l.start-menu == "search";
+        // Where the room beside a horizontal bar starts, and how high it is.
+        property <length> from: root.top ? self.off : 8px;
+        property <length> room: parent.height - (root.side ? 16px : 8px + self.off);
+        kind: root.boxed || self.strip || self.search ? (root.l.start-menu == "win10" ? "sys" : root.l.start-menu) : "sys";
+        accent: root.l.accent;
+        height: self.strip ? self.room : self.preferred-box;
+        x: self.strip ? (root.side ? (root.left ? self.off : parent.width - self.off - self.width) : root.l.start-at == "right" ? parent.width - 8px - self.width : 8px)
+            : self.search && root.side ? (parent.width - self.width) / 2 + (root.left ? self.off : -self.off) / 2
+            : self.own ? (parent.width - self.width) / 2
             : root.side ? (root.left ? self.off : parent.width - self.off - self.width)
             : root.l.start-at == "left" ? 8px : root.l.start-at == "right" ? parent.width - 8px - self.width : (parent.width - self.width) / 2;
-        y: self.own ? (root.side ? (parent.height - self.height) / 2 : root.top ? 58px : parent.height - 58px - self.height)
+        y: self.strip ? (root.side ? 8px : self.from)
+            : self.search ? (root.side ? 8px : self.from) + (self.room - self.height) / 3
+            : self.own ? (root.side ? (parent.height - self.height) / 2 : root.top ? 58px : parent.height - 58px - self.height)
             : !root.side ? (root.top ? self.off : parent.height - self.off - self.height)
             : root.l.start-at == "left" ? 8px : root.l.start-at == "right" ? parent.height - 8px - self.height : (parent.height - self.height) / 2;
     }

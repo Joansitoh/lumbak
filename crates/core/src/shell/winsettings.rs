@@ -21,8 +21,8 @@ use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoAllowS
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, REG_VALUE_TYPE, RRF_RT_ANY, RegCloseKey, RegGetValueW, RegOpenKeyExW,
 };
-use windows::Win32::UI::Shell::{AO_NONE, ApplicationActivationManager, IApplicationActivationManager, ShellExecuteW};
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_DIGITIZER, SW_SHOWNORMAL};
+use windows::Win32::UI::Shell::{AO_NONE, ApplicationActivationManager, IApplicationActivationManager};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_DIGITIZER};
 use windows::core::{HSTRING, w};
 
 /// The Settings app, as it is activated.
@@ -462,9 +462,8 @@ pub fn open(how: &Open) {
 }
 
 fn shell(what: &str, args: &str) {
-    unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(what), &HSTRING::from(args), None, SW_SHOWNORMAL);
-    }
+    let (what, args) = (what.to_string(), args.to_string());
+    std::thread::spawn(move || super::apps::shell(w!("open"), &what, &args));
 }
 
 /// The Settings app activated with `args` (`page=…`): the page it names, in front.

@@ -1,6 +1,7 @@
 // The kit's lists: a picker with an order, used by the
 // quick editor's system widget and Settings' Windows 10 quick actions.
 import { KitRow } from "layout.slint";
+import { KitGlyph } from "glyphs.slint";
 import { KitSwitch, KitMoveButtons } from "controls.slint";
 
 // A row of a KitOrder: its item, switched on or not, first or last of those on, and why it can't
@@ -22,6 +23,7 @@ export component KitOrder inherits VerticalLayout {
     callback toggled(string, bool);
     callback moved(string, int);
     for r in root.rows: KitRow {
+        icon: KitGlyph.of(r.key);
         label: r.label;
         hint: r.why;
         enabled: r.why == "";
