@@ -439,6 +439,10 @@ pub struct Settings {
     /// releases only). Anything else loads as "all" (`parse`); read it with [`Settings::nightly`].
     pub updates: String,
     pub widgets: Vec<WidgetInstance>,
+    /// Every panel of a widget or a tray icon opens with a click, not by hovering; each one's own
+    /// way (`popClick`, a tray icon's `click` and `hover`) stays saved. Read it with
+    /// [`Settings::panels_on_click`].
+    pub widget_panels_on_click: bool,
     /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
     pub bubble_order: Vec<String>,
     pub radius: f32,
@@ -537,6 +541,7 @@ impl Default for Settings {
             lang: "auto".into(),
             updates: "stable".into(),
             widgets: Vec::new(),
+            widget_panels_on_click: false,
             bubble_order: Vec::new(),
             radius: 22.0,
             accent: "#4f9dff".into(),
@@ -564,6 +569,11 @@ impl Settings {
     pub fn taken_out(&self, name: &str) -> Option<&WidgetInstance> {
         let kind = kind_of(name)?;
         self.widgets.iter().find(|w| w.kind == kind && w.place != Place::Tray)
+    }
+
+    /// Panels open only with a click, whatever each widget says.
+    pub fn panels_on_click(&self) -> bool {
+        self.widget_panels_on_click
     }
 }
 
@@ -1415,6 +1425,18 @@ mod tests {
         assert_eq!(parse(Some(r#"{"schema":2,"trayBattery":"inside"}"#)).tray_system.get("power"), None);
     }
 
+    #[test]
+    fn panels_on_click_leaves_each_ones_own_way() {
+        // From before the switch: off, nothing changes.
+        let old = parse(Some(r#"{"schema":3,"widgets":[{"id":"c","type":"clock","place":"dock","opts":{"popClick":true}},{"id":"m","type":"media","place":"bubble","opts":{"pop":false}}],"traySystem":{"volume":{"hover":"tip","click":"mixer"}}}"#));
+        assert!(!old.widget_panels_on_click && !old.panels_on_click());
+        // On and off again: what each widget and icon had.
+        let mut s = old.clone();
+        s.widget_panels_on_click = true;
+        let on = parse(Some(&serde_json::to_string(&s).unwrap()));
+        assert!(on.panels_on_click());
+        assert_eq!(Settings { widget_panels_on_click: false, ..on }, old);
+    }
     #[test]
     fn take_out_and_put_back() {
         let mut s = Settings { bubble_order: vec!["start".into(), "main".into(), "w:x".into()], ..Default::default() };

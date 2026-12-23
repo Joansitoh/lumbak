@@ -250,6 +250,7 @@ impl App {
         self.widgets.on_event(&e); // each widget writes its own row
         self.sync_widgets();
         if let Event::Foreground(_) = e {
+            self.widgets.foreground();
             self.tray.foreground(); // an app's tray menu may have closed
             self.sync_tray(); // the language indicator may have been redrawn
         }
@@ -531,6 +532,9 @@ impl App {
                 }
                 let at = at_for(d, &self.settings);
                 let act = d.on_msg(m);
+                if matches!(m, Msg::Down(..)) && !matches!(act, Some(Action::Widget(Some(_), _))) {
+                    self.widgets.pressed();
+                }
                 // The dock raises itself when the pointer enters it, over the part of the Start menu
                 // that reaches down into its window (Windows 10's sits flush on the bar): put Start back on top.
                 // The previews (and the name label, drawn in the dock's own window: Start doesn't
@@ -611,7 +615,7 @@ impl App {
                         }
                         // An icon whose click opens its panel: open it over the icon, or close it.
                         if let Some((slot, r)) = self.tray.take_click_panel().and_then(|(name, r)| Some((self.widgets.hosted_slot(name)?, r))) {
-                            self.widgets.toggle(d.hwnd(), slot, d.anchor_at(r));
+                            self.widgets.toggle(slot, d.anchor_at(r));
                         }
                         if press && let Some(slot) = self.tray.hovered_panel().and_then(|n| self.widgets.hosted_slot(n)) {
                             self.widgets.input(d.hwnd(), Some(slot), None, WIn::Down(Button::Left, -1.0, -1.0)); // a click closes it
@@ -739,6 +743,18 @@ impl App {
         }
     }
 
+    /// A panel opened by a click is up: Esc, or a press on anything but it and the bar (whose own
+    /// presses close it, `on_msg`), closes it (bar/arrange.rs' hooks flag them).
+    fn panel_poll(&mut self) {
+        if self.arranging || !self.widgets.held() {
+            return;
+        }
+        let outside = crate::bar::arrange::take_click().is_some_and(|h| !self.docks.iter().any(|d| d.hwnd() == h) && !self.widgets.owns(h));
+        if crate::bar::arrange::take_escape() || outside {
+            self.widgets.close();
+        }
+    }
+
     /// The tray row's width changed: every dock makes room for it. Its icons taken out onto the
     /// bar changed: their cards redraw (and the docks lay them out again if a width changed).
     fn sync_tray(&mut self) {
@@ -858,7 +874,7 @@ impl App {
     /// The menu of one of Explorer's tray icons (tray.rs `System`); `out`: it's taken out onto the bar.
     fn system_menu(&mut self, s: crate::tray::System, at: menu::At, out: bool) {
         self.preview.hide();
-        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out, self.tray.state_on(s)), at, &self.settings);
+        self.menu.show(menu::system_items(crate::lang::is_es(&self.settings.lang), s, out, self.tray.state_on(s), self.tray.opens_on_click(s.name())), at, &self.settings);
     }
 
     /// The context menu, the previews and the peek, our Start menu, the quick editor.
@@ -1102,6 +1118,7 @@ pub fn run(mut app: App) {
             app.widgets.space();
         }
         app.arrange_poll(); // Esc / a press outside / Ctrl while arranging the bar
+        app.panel_poll(); // Esc / a press outside while a clicked panel is up
         if app.apps.take_icons() {
             app.refresh_tiles(); // icons the worker finished
         }

@@ -33,9 +33,9 @@
 //!   the user's own for the layout, or Windows' code with the keyboard under it when a language has
 //!   several (widgets/keyboard.rs `label`). Its click is set like the others' (the next layout by
 //!   default); its panel lists the layouts (widgets/keyboard.rs).
-//! - A click that opens the icon's panel (`click`: "panel", any icon with one): hovering it then
-//!   shows its tooltip; the click asks app.rs (`take_click_panel`), the panel closes on the next
-//!   click or when the pointer leaves the icon and the panel.
+//! - A click that opens the icon's panel (`click`: "panel", or every panel's: `widgetPanelsOnClick`):
+//!   hovering it then shows its tooltip; the click asks app.rs (`take_click_panel`), the panel stays
+//!   until the next click anywhere or Esc.
 //! - Text with an icon (its options, `widgets::icon_look`): the battery's percentage on it or
 //!   beside it, or its time left; the volume beside it (`Event::Sound`); the connection's name.
 //! - Taken out of the tray (volume, network, battery, Bluetooth, the bell, the language: core's `TRAY_ICONS`, a widget instance holds
@@ -292,10 +292,10 @@ pub struct Tray {
     panel_hover: Option<&'static str>,
     hover_out: Option<Option<(&'static str, RECT)>>,
     /// An icon whose click opens its panel was clicked: its name and box on screen, for app.rs
-    /// (`take_click_panel`); and that icon, until the pointer leaves it (its panel then closes as
-    /// a hovered one does).
+    /// (`take_click_panel`).
     click_panel: Option<(&'static str, RECT)>,
-    click_hot: Option<&'static str>,
+    /// The icons whose click opens their panel (widgets/mod.rs `on_click`).
+    on_click: Vec<&'static str>,
     /// Windows' own icons: shown or not, and their clicks (setting `traySystem`).
     sys: BTreeMap<String, SysIcon>,
     /// Icons can be dragged and the arrow slid (setting `trayMovable`).
@@ -401,7 +401,7 @@ impl Tray {
             panel_hover: None,
             hover_out: None,
             click_panel: None,
-            click_hot: None,
+            on_click: Vec::new(),
             sys: BTreeMap::new(),
             movable: true,
             shape: String::new(),
@@ -457,6 +457,8 @@ impl Tray {
         self.es = crate::lang::is_es(&s.lang);
         self.link = crate::lang::tr(self.es)("Customize…", "Personalizar…");
         self.movable = s.tray_movable;
+        let clicks: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| on_click(n, s)).collect();
+        let own_changed = clicks != std::mem::replace(&mut self.on_click, clicks.clone());
         // Windows 7's style is its clock flyout only: the bell opens Windows' center.
         // Windows 7's and 8.1's flyouts are the calendar alone: the bell opens Windows' center.
         self.own_panel = s.notify_panel == "lumbak" && !matches!(s.notify_style.as_str(), "win7" | "win8");
@@ -465,7 +467,7 @@ impl Tray {
         let hide_changed = hidden(&self.sys) != hidden(&s.tray_system);
         // The language indicator's texts or click (its tooltip says what a click does), when the
         // status icons show, and what goes beside keep awake's.
-        let own_changed = ["keyboard", "mic", "awake"].iter().any(|n| self.sys.get(*n) != s.tray_system.get(*n));
+        let own_changed = own_changed || ["keyboard", "mic", "awake"].iter().any(|n| self.sys.get(*n) != s.tray_system.get(*n));
         self.sys = s.tray_system.clone();
         let look = |n: &str| icon_look(n, &s.tray_system.get(n).map(|c| c.opts.clone()).unwrap_or_default());
         let looks = (look("volume"), look("network"), look("power"));
@@ -701,7 +703,7 @@ impl Tray {
 
     /// A left click on an icon taken out: what the user set for it, as on the row.
     pub fn out_click(&mut self, name: &str) {
-        if let Some(s) = System::named(name) {
+        if let Some(s) = System::named(name).filter(|_| !self.opens_on_click(name)) {
             self.system_click(s);
         }
     }
@@ -830,9 +832,7 @@ impl Tray {
         }
         let panel = id.as_deref().and_then(|i| self.panel_of(i));
         let rect = id.as_deref().and_then(|i| self.rect_of(i, ctx));
-        // Off an icon whose panel its click opened: that panel closes as a hovered one does.
-        let clicked = self.click_hot.take().is_some();
-        if self.panel_hover.is_some() || panel.is_some() || clicked {
+        if self.panel_hover.is_some() || panel.is_some() {
             self.hover_out = Some(panel.zip(rect));
         }
         self.panel_hover = panel;
@@ -856,9 +856,9 @@ impl Tray {
         (on && has_panel(n) && !self.opens_on_click(n)).then_some(n)
     }
 
-    /// Icon `name`'s click opens its panel (`click`: "panel"), hovering doesn't.
-    fn opens_on_click(&self, name: &str) -> bool {
-        self.sys.get(name).is_some_and(|c| on_click(name, c))
+    /// Icon `name`'s click opens its panel, hovering doesn't.
+    pub fn opens_on_click(&self, name: &str) -> bool {
+        self.on_click.contains(&name)
     }
 
     /// An icon whose click opens its panel was clicked since the last call: its name and box on

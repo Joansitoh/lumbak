@@ -373,6 +373,10 @@ impl Widget for Media {
         changed
     }
 
+    fn button_at(&self, x: f32, y: f32) -> bool {
+        self.btn_at(x, y).is_some()
+    }
+
     fn input(&mut self, ev: WIn) -> bool {
         if let WIn::Wheel(d, ..) = ev {
             self.wheel(d);

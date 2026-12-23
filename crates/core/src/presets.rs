@@ -377,6 +377,7 @@ pub fn kept(s: &Settings) -> Settings {
         media_wheel: s.media_wheel,
         tray_movable: s.tray_movable,
         tray_system: s.tray_system.clone(),
+        widget_panels_on_click: s.widget_panels_on_click,
         start_frequent: s.start_frequent,
         start_recent: s.start_recent,
         start_files: s.start_files,
@@ -786,6 +787,7 @@ mod tests {
         s.notify_actions = vec!["vpn".into()];
         (s.folder_open, s.folder_hover, s.folder_single, s.folder_close_on_launch, s.folder_running) = ("panel".into(), true, false, true, "out".into());
         (s.start_frequent, s.start_recent, s.start_files, s.tray_movable) = (false, false, false, false);
+        s.widget_panels_on_click = true;
         s.tray_system.insert("volume".into(), settings::SysIcon { show: false, click: "mixer".into(), ..Default::default() });
         s.folders.push(settings::Folder { id: "f1".into(), ..Default::default() });
         s.app_looks.insert("a.exe".into(), own.clone());

@@ -99,7 +99,7 @@ impl Tray {
                     self.kbd = Some((key, sysicons::text_icon(&top, &bottom)));
                 }
                 if let Some((_, icon)) = &self.kbd {
-                    let next = self.sys.get("keyboard").is_none_or(|c| c.click == "flyout");
+                    let next = !self.opens_on_click("keyboard") && self.sys.get("keyboard").is_none_or(|c| c.click == "flyout");
                     out.push(core::RawItem { key: KEYBOARD.into(), id: KEYBOARD.into(), tip: kbd::tip(&l, next, self.es), icon: icon.clone() });
                 }
             }
@@ -115,7 +115,7 @@ impl Tray {
         let awake = crate::awake::on();
         if awake || self.always("awake") {
             // Until when, if it ends by itself; what a click does, if it turns it on or off.
-            let click = self.sys.get("awake").is_none_or(|c| c.click == "flyout");
+            let click = !self.opens_on_click("awake") && self.sys.get("awake").is_none_or(|c| c.click == "flyout");
             out.push(status(AWAKE, if awake { &*AWAKE_ICON } else { &*AWAKE_OFF_ICON }, &crate::awake::tip(click, self.es)));
         }
         out
@@ -335,7 +335,7 @@ impl System {
     /// own three icons do (its "volume" page, the sound output list, is the "outputs" click).
     /// Bluetooth: Quick Settings on its Bluetooth page (ShellExperienceHost's `ms-actioncenter:`
     /// takes `controlcenter/<page>`). The bell: the notification center (Win + N).
-    pub(super) fn flyout(self) -> &'static str {
+    pub fn flyout(self) -> &'static str {
         match self {
             System::Bluetooth => "ms-actioncenter:controlcenter/bluetooth",
             System::Notifications => "ms-actioncenter:",

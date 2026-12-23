@@ -7,7 +7,9 @@
 //! Esc, Ctrl and outside clicks: the docks never take the focus, so while arranging a low-level
 //! keyboard hook takes Esc (it doesn't reach the app in front meanwhile) and notes whether Ctrl is
 //! held (passed on: other apps still get it), and a low-level mouse hook notes every press; they
-//! only flag and wake the loop, app.rs decides. Installed only while arranging.
+//! only flag and wake the loop, app.rs decides. Installed only while arranging, or while a panel
+//! opened by a click is up ([`set_panel`]: Esc and a click elsewhere close it, and the app in front
+//! never loses the focus).
 use crate::widgets::card_key;
 use lumbak_core::settings::{self as cfg, Place, Settings};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
@@ -158,6 +160,8 @@ pub fn animations() -> bool {
 /* ---------------- the mode, Esc and outside clicks ---------------- */
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// A panel opened by a click is up.
+static PANEL: AtomicBool = AtomicBool::new(false);
 /// Esc is ours (arranging and no menu up, which wants it itself).
 static KEYS: AtomicBool = AtomicBool::new(false);
 static ESC: AtomicBool = AtomicBool::new(false);
@@ -231,6 +235,19 @@ fn hook(slot: &AtomicIsize, on: bool, make: impl FnOnce() -> windows::core::Resu
 /// Start or end the mode (app.rs; UI thread only).
 pub fn set_active(on: bool) {
     ACTIVE.store(on, Ordering::Relaxed);
+    listen();
+}
+
+/// A panel opened by a click is up, or gone (widgets/mod.rs; UI thread only).
+pub fn set_panel(on: bool) {
+    if PANEL.swap(on, Ordering::Relaxed) != on && !cfg!(test) {
+        listen();
+    }
+}
+
+/// The hooks and their flags afresh for what's on now.
+fn listen() {
+    let on = ACTIVE.load(Ordering::Relaxed) || PANEL.load(Ordering::Relaxed);
     KEYS.store(on, Ordering::Relaxed);
     ESC.store(false, Ordering::Relaxed);
     CLICKED.store(false, Ordering::Relaxed);

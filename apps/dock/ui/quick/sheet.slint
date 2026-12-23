@@ -33,6 +33,8 @@ export global QuickSheet {
     // "Show its panel": 0 on hover, 1 on click, 2 never; every part of the panel off (it won't show);
     // the type has a panel (its options in the Panel tab; without one the tab only says so).
     in property <int> pop;
+    // Every widget's panel opens on click (Settings' "Open panels only on click"): on or never.
+    in property <bool> pop-clicks;
     in property <bool> pop-empty;
     in property <bool> pop-opts: true;
     // Something changed since it opened: "Undo changes" shows (the bar's editor).
@@ -185,12 +187,20 @@ export component QuickPages inherits VerticalLayout {
                 KitRow {
                     icon: KitGlyph.panel;
                     label: Kit.t("Show its panel", "Mostrar su panel");
-                    hint: QuickSheet.pop == 1 ? Kit.t("Clicking the widget opens and closes its panel instead of doing its own action.", "El clic en el widget abre y cierra su panel en lugar de hacer su acción.") : "";
-                    KitSegmented {
+                    hint: QuickSheet.pop-clicks ? Kit.t("Every widget's panel opens with a click now (Settings, Widgets).", "Ahora los paneles de todos los widgets se abren con un clic (Ajustes, Widgets).")
+                        : QuickSheet.pop == 1 ? Kit.t("Clicking the widget opens and closes its panel instead of doing its own action.", "El clic en el widget abre y cierra su panel en lugar de hacer su acción.") : "";
+                    if !QuickSheet.pop-clicks: KitSegmented {
                         options: [Kit.t("On hover", "Al pasar el ratón"), Kit.t("On click", "Al hacer clic"), Kit.t("Never", "Nunca")];
                         current: QuickSheet.pop;
                         picked(i) => {
                             Quick.pop(i);
+                        }
+                    }
+                    if QuickSheet.pop-clicks: KitSegmented {
+                        options: [Kit.t("On click", "Al hacer clic"), Kit.t("Never", "Nunca")];
+                        current: QuickSheet.pop - 1;
+                        picked(i) => {
+                            Quick.pop(i + 1);
                         }
                     }
                 }

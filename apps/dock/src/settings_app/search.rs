@@ -341,8 +341,14 @@ const INDEX: &[(&str, &[E])] = &[
     (
         "widgets",
         &[
-            // The list's sections, while they hold widgets.
             NoGroup,
+            Row(
+                "Open panels only on click",
+                "Abrir los paneles solo al hacer clic",
+                "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.",
+                "No al pasar el ratón. También los de la bandeja; sustituye lo que hacía el clic en cada widget.",
+            ),
+            // The list's sections, while they hold widgets.
             Row("In bubbles", "En burbujas", "", ""),
             Row("Before Start", "Antes de Inicio", "", ""),
             Row("After the apps", "Después de las apps", "", ""),

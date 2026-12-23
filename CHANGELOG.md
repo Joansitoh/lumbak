@@ -7,6 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- **Open panels only on click.** One switch in Settings > Widgets makes every widget and tray icon open its panel when you click it, not when you pass over it. It stays open until you click again, click elsewhere or press Escape. Turn it off and each one goes back to its own way.
 - **Three new Start menus.** Quick search, a box in the middle of the screen to type and go; Dashboard, your apps with the clock, the calendar, your folders and recent files; and Side panel, all your apps from A to Z down one side of the screen.
 - **AI usage: 46 providers.** Plans, APIs and balances, with a search to find yours.
 - **Sign in to AI providers from lumbak.** It opens the provider's page and, for those that need one, installs its command-line app.

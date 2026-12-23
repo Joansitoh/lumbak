@@ -1668,5 +1668,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} は引き続きこのアカウントを使いません。Windows に設定されている環境変数 {var} が優先されます。削除してください",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} はサインインを Windows の資格情報マネージャーに保存しています。{app} でアカウントを切り替えてください",
  "Couldn't switch account: {app} keeps the one it had. Try again": "アカウントを切り替えられませんでした。{app} は元のアカウントのままです。もう一度お試しください",
- "Use": "使う"
+ "Use": "使う",
+ "Open panels only on click": "パネルをクリックだけで開く",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "ポインターを合わせても開きません。トレイのパネルも同様で、各ウィジェットのクリック動作の代わりになります。",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "すべてのウィジェットのパネルがクリックで開くようになっています（設定、ウィジェット）。",
+ "Every panel opens with a click now (Widgets page).": "すべてのパネルがクリックで開くようになっています（ウィジェットのページ）。",
+ "A right click has Quick settings.": "右クリックからクイック設定を開けます。",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "ほかと同じく、パネルはクリックで開きます（ウィジェットのページ）。ツールチップまたはなしにすると、このアイコンのパネルはなくなります。",
+ "Open Quick settings": "クイック設定を開く"
 }

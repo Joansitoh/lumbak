@@ -614,7 +614,8 @@ pub fn start_file_items(es: bool, path: &str, name: &str, img: Image, pins: Opti
 /// The menu of one of Explorer's tray icons, with Windows 11's rows (the URIs its own icons open),
 /// the most used first, or of one of lumbak's status icons; then lumbak's rows about the icon. `out`: the icon is taken out onto the bar (its card's menu).
 /// `on`: its state now (the microphone muted, keep awake or Do not disturb on), for the row that turns it.
-pub fn system_items(es: bool, s: System, out: bool, on: bool) -> Vec<Item> {
+/// `panel`: its click opens its panel, so what the click opens in Windows is here instead.
+pub fn system_items(es: bool, s: System, out: bool, on: bool, panel: bool) -> Vec<Item> {
     let t = tr(es);
     let launch = |a: &str| Cmd::Launch(a.into());
     let mut m = match s {
@@ -653,6 +654,9 @@ pub fn system_items(es: bool, s: System, out: bool, on: bool) -> Vec<Item> {
             row(t("Notification settings", "Configuración de notificaciones"), icon::SETTINGS, launch("ms-settings:notifications")),
         ],
     };
+    if panel && matches!(s, System::Volume | System::Network | System::Power | System::Bluetooth) {
+        m.insert(0, row(t("Open Quick settings", "Abrir Configuración rápida"), icon::OPEN, launch(s.flyout())));
+    }
     // lumbak's own: its options in Settings' Tray page (the icon's, and its panel's: the editor's
     // two tabs); then all but the microphone can
     // leave the tray for a place of their own on the bar (arranged like a widget) and come back.
@@ -915,19 +919,22 @@ mod tests {
 
     #[test]
     fn tray_icon_menus() {
-        let m = system_items(true, System::Volume, false, false);
+        let m = system_items(true, System::Volume, false, false, false);
         assert_eq!(labels(&m), ["Abrir el mezclador de volumen", "Configuración de sonido", "Solucionar problemas de sonido", "-", "Personalizar icono…", "Personalizar panel…", "Mover a la barra"]);
         assert!(matches!(&m[5], Item::Row(r) if r.cmd == Some(Cmd::Settings("tray", Some("volume#panel".into())))));
         // Out on the bar: back. The bell has no panel; the microphone's icon stays in the tray.
-        let l = system_items(true, System::Notifications, true, false);
+        // Its click opens its panel: Windows' Quick settings are here.
+        let l = system_items(true, System::Volume, false, false, true);
+        assert!(matches!(&l[0], Item::Row(r) if r.label == "Abrir Configuración rápida" && r.cmd == Some(Cmd::Launch("ms-controlcenter:".into()))));
+        let l = system_items(true, System::Notifications, true, false, false);
         assert!(labels(&l).contains(&"Mover a la bandeja") && !labels(&l).contains(&"Personalizar panel…"));
-        assert_eq!(labels(&system_items(true, System::Mic, false, false)).last(), Some(&"Personalizar icono…"));
+        assert_eq!(labels(&system_items(true, System::Mic, false, false, false)).last(), Some(&"Personalizar icono…"));
         // Windows' Do not disturb, as it is: a switch that keeps the menu up.
-        let l = system_items(true, System::Notifications, false, true);
+        let l = system_items(true, System::Notifications, false, true, false);
         assert!(l.iter().any(|i| matches!(i, Item::Row(r) if r.label == "No molestar" && r.check == Some(true) && r.cmd == Some(Cmd::Switch(Switch::Dnd, false)))));
         // An icon says one thing: no two rows of a menu share one.
         for s in [System::Volume, System::Network, System::Power, System::Bluetooth, System::Notifications, System::Mic, System::Awake, System::Keyboard] {
-            let m = system_items(false, s, false, false);
+            let m = system_items(false, s, false, false, true);
             let icons: Vec<&str> = m.iter().filter_map(|i| if let Item::Row(r) = i { Some(r.icon) } else { None }).collect();
             assert_eq!(icons.iter().collect::<std::collections::HashSet<_>>().len(), icons.len(), "{:?}", labels(&m));
         }

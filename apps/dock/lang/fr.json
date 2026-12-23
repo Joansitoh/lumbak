@@ -1634,5 +1634,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} n'utilisera toujours pas ce compte : la variable d'environnement {var} est définie dans Windows et passe avant. Supprime-la",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} garde sa session dans le Gestionnaire d'identification de Windows : change de compte dans {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Impossible de changer de compte : {app} garde celui qu'il avait. Réessaie",
- "Use": "Utiliser"
+ "Use": "Utiliser",
+ "Open panels only on click": "Ouvrir les panneaux seulement au clic",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "Pas au survol. Ceux de la zone de notification aussi ; remplace ce que faisait un clic sur chaque widget.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "Les panneaux de tous les widgets s'ouvrent maintenant par un clic (Paramètres, Widgets).",
+ "Every panel opens with a click now (Widgets page).": "Tous les panneaux s'ouvrent maintenant par un clic (page Widgets).",
+ "A right click has Quick settings.": "Un clic droit propose les Paramètres rapides.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Son panneau s'ouvre par un clic, comme tous les autres (page Widgets). Avec Info-bulle ou Rien, cette icône n'a pas de panneau.",
+ "Open Quick settings": "Ouvrir les Paramètres rapides"
 }

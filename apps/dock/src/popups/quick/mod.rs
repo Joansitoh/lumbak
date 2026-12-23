@@ -524,11 +524,14 @@ impl Session {
                 Some(Card::Join(to)) => self.write(q, Some(Edit::Join(self.id.clone(), to))),
                 Some(Card::Stay) | None => {}
             },
-            // `pop` false: never; `popClick`: its click opens it.
+            // `pop` false: never; `popClick`: its click opens it (its own, left as it is while
+            // every panel opens on click: `widgetPanelsOnClick`).
             Act::Pop(i) => {
                 let mut d = self.opts();
                 set_path(&mut d, "pop", Value::Bool(i != 2));
-                set_path(&mut d, "popClick", Value::Bool(i == 1));
+                if !self.book.now().panels_on_click() {
+                    set_path(&mut d, "popClick", Value::Bool(i == 1));
+                }
                 self.set_draft(q, d, true);
             }
             Act::Undo => {
@@ -609,11 +612,16 @@ impl Session {
         q.set_cards(ModelRc::new(VecModel::from(labels)));
         q.set_card(card);
         self.cards = cards;
-        // The panel: off with `pop` false. A type whose options.json has no `pop` shows it unless
-        // it's false (as the dock reads it).
-        let pop = if schema.fit("pop", &Value::Bool(true)).is_some() { o.flag("pop") } else { raw.get("pop").and_then(Value::as_bool) != Some(false) };
+        // The panel: on unless `pop` is false, whatever its options.json's default (as the dock
+        // reads it).
+        let pop = raw.get("pop").and_then(Value::as_bool) != Some(false);
+        let all = s.panels_on_click();
+        if all && pop {
+            set_path(&mut raw, "popClick", Value::Bool(true)); // what its click does now, for its pages
+        }
         let click = raw.get("popClick").and_then(Value::as_bool) == Some(true);
         q.set_pop(if !pop { 2 } else if click { 1 } else { 0 });
+        q.set_pop_clicks(all);
         q.set_pop_empty((self.port.pop_empty)(&o));
         q.set_pop_opts(self.port.pop_opts);
         (self.port.fill)(q, &o, &raw, es, self.state.as_mut());
@@ -667,12 +675,18 @@ fn cards(s: &Settings, w: &WidgetInstance, es: bool) -> (Vec<SharedString>, Vec<
 /// mean (brought up to date by `migrate`; an option set back to its default isn't a change), the
 /// others as they are.
 fn same(a: &[WidgetInstance], b: &[WidgetInstance], id: &str, schema: &Schema, migrate: fn(&mut Value)) -> bool {
-    let has_pop = schema.fit("pop", &Value::Bool(true)).is_some();
     let meaning = |w: &WidgetInstance| {
         let mut v = w.opts.clone();
         migrate(&mut v);
         let flag = |k: &str| v.get(k).and_then(Value::as_bool);
-        (schema.read(&v).to_value(), flag("popClick") == Some(true), if has_pop { None } else { Some(flag("pop") != Some(false)) })
+        // `pop` as the dock reads it: missing is on, whatever its options.json's default.
+        let pop = flag("pop") != Some(false);
+        let click = flag("popClick") == Some(true);
+        let mut all = schema.read(&v).to_value();
+        if let Some(m) = all.as_object_mut() {
+            m.remove("pop");
+        }
+        (all, click, pop)
     };
     a.len() == b.len()
         && a.iter().zip(b).all(|(x, y)| {
@@ -754,6 +768,11 @@ mod tests {
         now[0].opts = json!({ "seconds": true });
         assert!(!same(&before, &now, "c", schema, as_is));
         now[0].opts = json!({ "popClick": true });
+        assert!(!same(&before, &now, "c", schema, as_is));
+        // No `pop` is the panel on, as the bar reads it, though the clock's default is off.
+        now[0].opts = json!({ "pop": true });
+        assert!(same(&before, &now, "c", schema, as_is));
+        now[0].opts = json!({ "pop": false });
         assert!(!same(&before, &now, "c", schema, as_is));
         let mut moved = before.clone();
         moved[0].place = Place::Tray;

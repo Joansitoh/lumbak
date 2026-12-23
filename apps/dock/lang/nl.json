@@ -1615,5 +1615,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} gebruikt dit account nog steeds niet: de omgevingsvariabele {var} is ingesteld in Windows en gaat voor. Verwijder die",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} bewaart de aanmelding in Windows Referentiebeheer: wissel van account in {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Kan niet van account wisselen: {app} houdt het account dat het had. Probeer het opnieuw",
- "Use": "Gebruiken"
+ "Use": "Gebruiken",
+ "Open panels only on click": "Panelen alleen openen met een klik",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "Niet bij aanwijzen. Ook die van het systeemvak; vervangt wat een klik op elke widget deed.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "De panelen van alle widgets openen nu met een klik (Instellingen, Widgets).",
+ "Every panel opens with a click now (Widgets page).": "Alle panelen openen nu met een klik (pagina Widgets).",
+ "A right click has Quick settings.": "Een rechtermuisklik biedt Snelle instellingen.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Het paneel ervan opent met een klik, zoals alle andere (pagina Widgets). Met Infotekst of Niets heeft dit pictogram geen paneel.",
+ "Open Quick settings": "Snelle instellingen openen"
 }

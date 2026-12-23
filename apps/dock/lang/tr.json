@@ -1663,5 +1663,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} yine de bu hesabı kullanmayacak: {var} ortam değişkeni Windows'ta tanımlı ve önceliği var. Onu kaldır",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} oturumunu Windows Kimlik Bilgileri Yöneticisi'nde tutuyor: hesabı {app} içinde değiştir",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Hesap değiştirilemedi: {app} önceki hesapla devam ediyor. Yeniden dene",
- "Use": "Kullan"
+ "Use": "Kullan",
+ "Open panels only on click": "Panelleri yalnızca tıklayınca aç",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "Üzerine gelince değil. Bildirim alanının panelleri de; her widget'ta tıklamanın yaptığının yerini alır.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "Artık tüm widget'ların panelleri tıklamayla açılıyor (Ayarlar, Widget'lar).",
+ "Every panel opens with a click now (Widgets page).": "Artık tüm paneller tıklamayla açılıyor (Widget'lar sayfası).",
+ "A right click has Quick settings.": "Sağ tıklamada Hızlı ayarlar var.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Paneli, diğerleri gibi tıklamayla açılır (Widget'lar sayfası). Açıklama balonu veya Hiçbiri seçilirse bu simgenin paneli olmaz.",
+ "Open Quick settings": "Hızlı ayarları aç"
 }

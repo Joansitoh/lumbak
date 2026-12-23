@@ -1669,5 +1669,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} 仍不会使用此帐户：Windows 中设置了环境变量 {var}，它的优先级更高。请将其删除",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} 将登录信息保存在 Windows 凭据管理器中：请在 {app} 中切换帐户",
  "Couldn't switch account: {app} keeps the one it had. Try again": "无法切换帐户：{app} 仍使用原来的帐户。请重试",
- "Use": "使用"
+ "Use": "使用",
+ "Open panels only on click": "仅在点击时打开面板",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "悬停时不打开。托盘的面板也是如此；它会取代点击各小组件的原有操作。",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "现在所有小组件的面板都通过点击打开（设置，小组件）。",
+ "Every panel opens with a click now (Widgets page).": "现在所有面板都通过点击打开（“小组件”页面）。",
+ "A right click has Quick settings.": "右键菜单中有快速设置。",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "与其他面板一样，点击即可打开（“小组件”页面）。选择“工具提示”或“无”时，此图标没有面板。",
+ "Open Quick settings": "打开快速设置"
 }

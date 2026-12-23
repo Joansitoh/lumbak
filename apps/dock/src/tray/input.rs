@@ -286,11 +286,11 @@ impl Tray {
                     // Its panel, over it (app.rs, `take_click_panel`); the next click closes it.
                     self.forget_tip();
                     self.click_panel = self.rect_of(id, ctx).map(|r| (s.name(), r));
-                    self.click_hot = Some(s.name());
                     return;
                 }
-                // From the hidden icons, which close: what the icon does by default.
-                self.run_click(s, "flyout", "");
+                // From the hidden icons, which close: its own click, or what it does by default.
+                let c = self.sys.get(s.name()).cloned().unwrap_or_default();
+                self.run_click(s, if c.click == "panel" { "flyout" } else { &c.click }, &c.command);
                 return self.close();
             }
             self.system_click(s);

@@ -1648,5 +1648,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "O {app} continuará sem usar esta conta: a variável de ambiente {var} está definida no Windows e tem prioridade. Remova-a",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "O {app} guarda a sessão no Gerenciador de Credenciais do Windows: troque de conta no {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Não foi possível trocar de conta: o {app} continua com a que tinha. Tente de novo",
- "Use": "Usar"
+ "Use": "Usar",
+ "Open panels only on click": "Abrir os painéis só ao clicar",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "Não ao passar o mouse. Os da área de notificação também; substitui o que o clique em cada widget fazia.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "Agora os painéis de todos os widgets abrem com um clique (Configurações, Widgets).",
+ "Every panel opens with a click now (Widgets page).": "Agora todos os painéis abrem com um clique (página Widgets).",
+ "A right click has Quick settings.": "O clique com o botão direito tem as Configurações rápidas.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "O painel dele abre com um clique, como todos os outros (página Widgets). Com Dica ou Nada, este ícone não tem painel.",
+ "Open Quick settings": "Abrir Configurações rápidas"
 }

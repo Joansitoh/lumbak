@@ -1670,5 +1670,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} всё равно не будет использовать этот аккаунт: в Windows задана переменная среды {var}, и у неё приоритет. Удалите её",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} хранит вход в диспетчере учётных данных Windows: смените аккаунт в {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Не удалось сменить аккаунт: в {app} остался прежний. Попробуйте ещё раз",
- "Use": "Выбрать"
+ "Use": "Выбрать",
+ "Open panels only on click": "Открывать панели только щелчком",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "Не при наведении. Панели области уведомлений тоже; заменяет то, что делал щелчок по каждому виджету.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "Теперь панели всех виджетов открываются щелчком (Параметры, Виджеты).",
+ "Every panel opens with a click now (Widgets page).": "Теперь все панели открываются щелчком (страница «Виджеты»).",
+ "A right click has Quick settings.": "Быстрые настройки — по щелчку правой кнопкой.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Его панель открывается щелчком, как и все остальные (страница «Виджеты»). С вариантом «Всплывающая подсказка» или «Ничего» у этого значка нет панели.",
+ "Open Quick settings": "Открыть быстрые настройки"
 }

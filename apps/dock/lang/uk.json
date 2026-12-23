@@ -1670,5 +1670,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} усе одно не використовуватиме цей акаунт: у Windows задано змінну середовища {var}, і вона має пріоритет. Видаліть її",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} зберігає вхід у диспетчері облікових даних Windows: змініть акаунт у {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Не вдалося змінити акаунт: у {app} лишився попередній. Спробуйте ще раз",
- "Use": "Вибрати"
+ "Use": "Вибрати",
+ "Open panels only on click": "Відкривати панелі лише клацанням",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "Не при наведенні. Панелі області сповіщень теж; замінює те, що робило клацання кожного віджета.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "Тепер панелі всіх віджетів відкриваються клацанням (Параметри, Віджети).",
+ "Every panel opens with a click now (Widgets page).": "Тепер усі панелі відкриваються клацанням (сторінка «Віджети»).",
+ "A right click has Quick settings.": "Швидкі налаштування — у меню правої кнопки.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Його панель відкривається клацанням, як і всі інші (сторінка «Віджети»). З варіантом «Підказка» або «Нічого» цей значок не має панелі.",
+ "Open Quick settings": "Відкрити швидкі налаштування"
 }

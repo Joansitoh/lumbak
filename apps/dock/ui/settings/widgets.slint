@@ -8,7 +8,8 @@
 //
 // The previews (a row's, the gallery's, the detail's, the editor's) are the bar's own drawings of
 // the widget on sample data (stage.slint; Rust: widgets/mod.rs `Sample`).
-import { KitFocus, Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn, KitPreview } from "../kit/kit.slint";
+import { KitFocus, Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn, KitPreview, KitGroup, KitRow, KitGlyph } from "../kit/kit.slint";
+import { CfgSwitch } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
 import { WidgetCard, CardStage, PanelStage } from "stage.slint";
@@ -1660,8 +1661,25 @@ component Editor inherits VerticalLayout {
     }
 }
 
-// The page: the list (or, with none yet, the way to add one), the gallery or a widget's editor.
+// The page: how panels open, then the list (or, with none yet, the way to add one); the gallery or
+// a widget's editor.
 export component WidgetsPage inherits VerticalLayout {
+    if Nav.view == "": KitIn {
+        from-x: Nav.back ? -24px : 0px;
+        VerticalLayout {
+            padding-bottom: 18px;
+            KitGroup {
+                KitRow {
+                    icon: KitGlyph.panel;
+                    label: Kit.t("Open panels only on click", "Abrir los paneles solo al hacer clic");
+                    hint: Kit.t("Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.", "No al pasar el ratón. También los de la bandeja; sustituye lo que hacía el clic en cada widget.");
+                    CfgSwitch {
+                        key: "widgetPanelsOnClick";
+                    }
+                }
+            }
+        }
+    }
     if Nav.view == "gallery": KitIn {
         from-x: 24px;
         Gallery { }

@@ -202,6 +202,10 @@ export global Tray {
     public pure function panel-on-click(ic: TrayIconDef) -> bool {
         has-panel(ic) && Cfg.s("traySystem." + ic.k + ".click") == "panel"
     }
+    // Its click opens its panel because every panel opens that way (Widgets page), not by its own.
+    public pure function panel-by-all(ic: TrayIconDef) -> bool {
+        Cfg.panels-on-click() && hover-of(ic) == "panel"
+    }
     // What resting the pointer on it shows: "panel" on an icon without one, or whose click opens
     // it, is its tooltip (the dock does the same: tray.rs `panel_of`).
     public pure function hover-of(ic: TrayIconDef) -> string {
@@ -254,7 +258,7 @@ export global Tray {
         join(join(when-line(ic), ic.kind != "" && out(ic.k) ? Kit.t("On the bar", "En la barra") : ""),
             join(hover-of(ic) == "none" ? Kit.t("Hover: ", "Al pasar: ") + Kit.t("Nothing", "Nada")
                     : hover-of(ic) == "tip" && has-panel(ic) && !panel-on-click(ic) ? Kit.t("Hover: ", "Al pasar: ") + Kit.t("Tooltip", "Texto emergente") : "",
-                ic.fixed-en == "" && Cfg.pick("traySystem." + ic.k + ".click", ic.clicks) > 0 ? Kit.t("Click: ", "Clic: ") + click-label(ic) : ""))
+                ic.fixed-en == "" && !panel-by-all(ic) && Cfg.pick("traySystem." + ic.k + ".click", ic.clicks) > 0 ? Kit.t("Click: ", "Clic: ") + click-label(ic) : ""))
     }
 }
 
@@ -564,6 +568,7 @@ component TrayEditor inherits VerticalLayout {
     property <bool> fixed: root.ic.fixed-en != "";
     property <bool> panel: Tray.has-panel(root.ic);
     property <bool> on-click: Tray.panel-on-click(root.ic);
+    property <bool> by-all: Tray.panel-by-all(root.ic);
     property <string> hover: Tray.hover-of(root.ic);
     // The panel shows (on hover, or on its click): its options.
     property <bool> shows: root.hover == "panel" || root.on-click;
@@ -691,14 +696,17 @@ component TrayEditor inherits VerticalLayout {
                 KitRow {
                     icon: KitGlyph.mouse;
                     label: Kit.t("Left click", "Clic izquierdo");
-                    hint: Kit.t("A right click opens its menu.", "El clic derecho abre su menú.");
-                    if root.fixed: Text {
+                    hint: root.by-all ? Kit.t("Every panel opens with a click now (Widgets page).", "Ahora todos los paneles se abren con un clic (página Widgets).")
+                            + (root.ic.kind == "awake" || root.ic.kind == "keyboard" ? "" : " " + Kit.t("A right click has Quick settings.", "El clic derecho tiene la Configuración rápida."))
+                        : Kit.t("A right click opens its menu.", "El clic derecho abre su menú.");
+                    enabled: !root.by-all;
+                    if root.fixed || root.by-all: Text {
                         vertical-alignment: center;
-                        text: Kit.t(root.ic.fixed-en, root.ic.fixed-es);
+                        text: root.by-all ? Kit.t("Open its panel", "Abrir su panel") : Kit.t(root.ic.fixed-en, root.ic.fixed-es);
                         font-size: 13px;
                         color: Kit.text2;
                     }
-                    if !root.fixed: KitSelect {
+                    if !root.fixed && !root.by-all: KitSelect {
                         options: Kit.tl(root.ic.clicks-en, root.ic.clicks-es);
                         current: Cfg.pick(root.key + ".click", root.ic.clicks);
                         picked(i) => {
@@ -707,7 +715,7 @@ component TrayEditor inherits VerticalLayout {
                     }
                 }
                 KitFold {
-                    shown: root.ic.kind == "awake" && Cfg.pick(root.key + ".click", root.ic.clicks) == 0;
+                    shown: root.ic.kind == "awake" && !root.by-all && Cfg.pick(root.key + ".click", root.ic.clicks) == 0;
                     KitRow {
                         icon: KitGlyph.power;
                         label: Kit.t("When you turn it on", "Al activarlo");
@@ -725,7 +733,7 @@ component TrayEditor inherits VerticalLayout {
                     }
                 }
                 KitFold {
-                    shown: !root.fixed && Cfg.s(root.key + ".click") == "custom";
+                    shown: !root.fixed && !root.by-all && Cfg.s(root.key + ".click") == "custom";
                     KitRow {
                         icon: KitGlyph.link;
                         label: Kit.t("Program or link", "Programa o enlace");
@@ -768,7 +776,8 @@ component TrayEditor inherits VerticalLayout {
                 KitRow {
                     icon: KitGlyph.pointer;
                     label: Kit.t("When the pointer rests on it", "Al dejar el ratón encima");
-                    hint: root.on-click ? Kit.t("Its panel opens with a click (Icon & click tab); this is what resting the pointer on it shows. The panel's options are below.", "Su panel se abre con un clic (pestaña Icono y clic); esto es lo que muestra al dejar el ratón encima. Las opciones del panel, debajo.")
+                    hint: root.by-all ? Kit.t("Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.", "Su panel se abre con un clic, como todos (página Widgets). Con Texto emergente o Nada, este icono no tiene panel.")
+                        : root.on-click ? Kit.t("Its panel opens with a click (Icon & click tab); this is what resting the pointer on it shows. The panel's options are below.", "Su panel se abre con un clic (pestaña Icono y clic); esto es lo que muestra al dejar el ratón encima. Las opciones del panel, debajo.")
                         : root.hosted ? Kit.t(root.ic.hov-en, root.ic.hov-es)
                         : root.fixed ? Kit.t("Its tooltip says what's on and what a click does.", "Su texto emergente dice qué está activo y qué hace un clic.")
                         : Kit.t("Its tooltip, as Windows shows it (this icon has no panel).", "Su texto emergente, como lo enseña Windows (este icono no tiene panel).");

@@ -51,6 +51,10 @@ export global Cfg {
     public pure function has(key: string, item: string) -> bool {
         rev >= 0 && read-has(key, item)
     }
+    // Panels open only with a click, whatever each widget or icon says (core's `panels_on_click`).
+    public pure function panels-on-click() -> bool {
+        b("widgetPanelsOnClick")
+    }
     public pure function order(key: string, all: [string], labels: [string]) -> [KitOrderRow] {
         rev >= 0 ? read-order(key, all, labels) : []
     }

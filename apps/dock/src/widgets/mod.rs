@@ -18,7 +18,9 @@
 //! hovered card, opens its popover after a short delay (`Widget::pop`, its own `Layered` window,
 //! made on open and dropped on close) and closes it when the pointer has left both the card and
 //! the popover for a grace period (one-shot timers, no polling, no mouse hook: hover popovers
-//! can't be open without the pointer on them). Popover input reaches the widget as raw pointer
+//! can't be open without the pointer on them). One its click opens (`popClick`, or every panel's:
+//! `widgetPanelsOnClick`) stays until another click, on the bar or elsewhere, or Esc
+//! ([`Registry::held`]; bar/arrange.rs' hooks, only while it's up). Popover input reaches the widget as raw pointer
 //! events (`pop_input`) and as the Slint `action(id, v)` callback of its `<Type>Pop` (`pop_action`).
 //!
 //! A card's panel can be taken off the bar (its `float:detach` action, media's button): it then
@@ -30,9 +32,9 @@
 //! Windows' tray icons ([`HOSTED`], core's `TRAY_ICONS`): the sound, network, battery, bluetooth,
 //! notifications, keyboard and awake types aren't widgets of their own but the volume, network, battery,
 //! Bluetooth, notifications, input language and keep awake icons (the bell without a panel: [`has_panel`]).
-//! An icon set to open its panel with its click ([`on_click`]) opens it from that click instead
-//! of hovering ([`Registry::toggle`] in the tray; taken out, its card's click), and it closes the
-//! same way as a hovered one. Their options are the
+//! An icon that opens its panel with its click ([`on_click`]) opens it from that click instead
+//! of hovering ([`Registry::toggle`] in the tray; taken out, its card's click), as any widget's.
+//! Their options are the
 //! icon's (`traySystem.<icon>.opts`, read with the type's schema: [`icon_look`] for its look, the
 //! type for its panel), and the type draws the icon's hover panel:
 //! - In the tray: a registry entry with no card (no row in `wdata`, not in the layout), numbered
@@ -135,6 +137,11 @@ pub trait Widget {
     /// The pointer on its card (logical px from the content box's top-left; `Leave`: it left).
     /// True: the view changed.
     fn input(&mut self, _ev: WIn) -> bool {
+        false
+    }
+    /// (x, y) on its card is a button of its own (media's): its click is the button's, whatever a
+    /// click on the card does.
+    fn button_at(&self, _x: f32, _y: f32) -> bool {
         false
     }
     /// Its popover's content and size, or None for no popover. Asked when it opens and, while
@@ -367,9 +374,31 @@ pub fn has_panel(name: &str) -> bool {
     name != "notifications" && HOSTED.iter().any(|(n, _)| *n == name)
 }
 
-/// Tray icon `name`'s click opens its panel (`click`: "panel"), instead of hovering it.
-pub fn on_click(name: &str, c: &SysIcon) -> bool {
-    c.click == "panel" && has_panel(name)
+/// Tray icon `name`'s click opens its panel, instead of hovering it: its `click` is "panel", or
+/// every panel opens on click and this one has something to show.
+pub fn on_click(name: &str, s: &Settings) -> bool {
+    let c = s.tray_system.get(name).cloned().unwrap_or_default();
+    has_panel(name)
+        && (c.click == "panel"
+            || c.hover == "panel" && s.panels_on_click() && HOSTED.iter().find(|(n, _)| *n == name).is_some_and(|(_, k)| filled(&hosted_inst(name, k, c), s)))
+}
+
+/// The instance that draws tray icon `name`'s panel ([`HOSTED`]).
+fn hosted_inst(name: &str, kind: &str, c: SysIcon) -> WidgetInstance {
+    WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.opts }
+}
+
+/// `inst`'s panel holds something (not everything in it off): asked to its preview, whose sample
+/// data is there from the start.
+fn filled(inst: &WidgetInstance, s: &Settings) -> bool {
+    Sample::new(inst, s, scale(s)).is_some_and(|x| x.panel().is_some())
+}
+
+/// A widget's click opens its panel: its own `popClick`, or every panel does. Only if its type has
+/// a panel (else the click would be withheld for nothing: Show desktop), it's on and holds something.
+fn card_click(inst: &WidgetInstance, s: &Settings) -> bool {
+    let flag = |k: &str| inst.opts.get(k).and_then(serde_json::Value::as_bool);
+    flag("pop") != Some(false) && crate::popups::quick::has_panel(&inst.kind) && (flag("popClick") == Some(true) || s.panels_on_click()) && filled(inst, s)
 }
 
 /// What goes with one of those icons, on it or beside it, wherever it is (its options' `text`).
@@ -473,6 +502,12 @@ fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
 /// pointer may be off the card and the popover (crossing the gap between them) before it closes.
 const OPEN_MS: u64 = 200;
 const CLOSE_MS: u64 = 250;
+/// A clicked panel whose data isn't there yet (sound, network, a monitor's brightness) opens when
+/// it comes, if by then.
+const WAIT: Duration = Duration::from_secs(3);
+/// Another window coming to the front closes a clicked panel, but not one still settling from the
+/// same click (it closed lumbak's Start, or Windows' calendar).
+const SETTLE: Duration = Duration::from_millis(500);
 /// Popover: space to the bar, margin to the monitor's edges, border + padding around the content.
 const POP_GAP: f32 = 18.0;
 /// The same in the flat look (ui.rs `flat`, Windows 8.1): flyouts sit nearer the bar. A guess:
@@ -494,8 +529,8 @@ struct Entry {
     /// The hover popover is on (opts.pop, any widget type; Settings' "On hover" tab; a tray icon's
     /// `hover` is "panel", or its click opens it).
     pop: bool,
-    /// Its click opens its panel (a tray icon's `click`: "panel", any other widget's `popClick`): hovering doesn't; a click
-    /// opens it, the next closes it.
+    /// Its click opens its panel ([`on_click`], [`card_click`]): hovering doesn't; a click opens
+    /// it, the next closes it.
     click: bool,
     /// One of Windows' tray icons (its `traySystem` name): taken out onto the bar (a card), or its
     /// panel in the tray (`hosted`).
@@ -517,6 +552,7 @@ struct Pop {
     room: Room,
     /// Not drawn yet: show it faded out first, then fade in.
     fresh: bool,
+    born: Instant,
     /// Space to the bar (`POP_GAP`, or `POP_GAP_FLAT` in the flat look).
     gap: f32,
 }
@@ -576,9 +612,11 @@ pub struct Registry {
     hover: Option<(HWND, usize)>,
     /// The card whose popover opens when `open_t` fires.
     pending: Option<(usize, Anchor)>,
-    /// A press found the popover of the card under it open (a card whose click opens its panel:
-    /// the click then leaves it closed).
-    was_open: bool,
+    /// The card or tray icon the last press was on, and whether it found its panel open (the click
+    /// then leaves it closed).
+    press: Option<(usize, bool)>,
+    /// A clicked panel whose data isn't there yet ([`WAIT`]).
+    wait: Option<(usize, Anchor, Instant)>,
     pop: Option<Pop>,
     /// A closed popover still fading out, and since when.
     closing: Option<(Pop, Instant)>,
@@ -645,15 +683,10 @@ impl Registry {
                 w.seen(sys.is_none() && self.seen != Some(false));
             }
             let pop = match &icon {
-                Some(c) => c.hover == "panel" || sys.is_some_and(|n| on_click(n, c)),
+                Some(c) => c.hover == "panel" || c.click == "panel",
                 None => inst.opts.get("pop").and_then(serde_json::Value::as_bool) != Some(false),
             };
-            // A tray icon's click opens its panel by its `click`; any other widget's by `popClick`,
-            // if its type has a panel (else the click would be withheld for nothing: Show desktop).
-            let click = match (&icon, sys) {
-                (Some(c), Some(n)) => on_click(n, c),
-                _ => pop && crate::popups::quick::has_panel(&inst.kind) && inst.opts.get("popClick").and_then(serde_json::Value::as_bool) == Some(true),
-            };
+            let click = sys.map_or_else(|| card_click(inst, s), |n| on_click(n, s));
             let e = Entry { id: inst.id.clone(), kind: inst.kind.as_str().into(), place: inst.place, card: card_key(inst), rank, pop, click, sys, warned, w };
             match at {
                 Some(i) => kept.push((i, e)),
@@ -739,11 +772,11 @@ impl Registry {
         let mut old: Vec<Option<Entry>> = std::mem::take(&mut self.hosted).into_iter().map(Some).collect();
         for &(name, kind) in HOSTED {
             let c = s.tray_system.get(name).cloned().unwrap_or_default();
-            if !c.show || !(c.hover == "panel" || on_click(name, &c)) || !has_panel(name) || s.taken_out(name).is_some() {
+            let click = on_click(name, s);
+            if !c.show || !(c.hover == "panel" || click) || !has_panel(name) || s.taken_out(name).is_some() {
                 continue;
             }
-            let click = on_click(name, &c); // before `c.opts` moves into the instance
-            let inst = WidgetInstance { id: format!("tray:{name}"), kind: kind.into(), place: Place::Tray, group: None, opts: c.opts };
+            let inst = hosted_inst(name, kind, c);
             let prev = old.iter_mut().find(|e| e.as_ref().is_some_and(|e| e.id == inst.id)).and_then(Option::take);
             let fresh = prev.is_none();
             let Some(mut w) = prev.map(|e| e.w).or_else(|| create(&inst)) else { continue };
@@ -859,6 +892,15 @@ impl Registry {
     /// Widget `i` changed: its row, the layout if its width changed, its open popover. (A hosted
     /// one has no row, a tray icon taken out shows the tray's picture: only its popover.)
     fn refresh(&mut self, i: usize) {
+        // The data its clicked panel was waiting for.
+        if let Some((s, a, t)) = self.wait.filter(|w| w.0 == i) {
+            if t.elapsed() < WAIT {
+                self.open(s, a);
+            }
+            if self.pop.is_some() || t.elapsed() >= WAIT {
+                self.wait = None;
+            }
+        }
         if i < self.list.len() && self.list[i].sys.is_none() {
             let v = self.row(&self.list[i]);
             let wide = self.lay.get(i).is_some_and(|l| l.w != self.length(&v));
@@ -966,12 +1008,14 @@ impl Registry {
     /// The pointer on dock `dock`: over card `slot` (None: over none of them), anchored at `a`.
     pub fn input(&mut self, dock: HWND, slot: Option<usize>, a: Option<Anchor>, ev: WIn) {
         let target = slot.map(|s| (dock, s));
+        let held = self.held();
         if target != self.hover {
+            // The card of a clicked panel still up keeps reading what the panel shows.
             if let Some((_, old)) = self.hover.take()
                 && old < self.count()
-                && self.ent_mut(old).w.input(WIn::Leave)
+                && !(held && self.pop.as_ref().is_some_and(|p| p.slot == old))
             {
-                self.refresh(old);
+                self.card_left(old);
             }
             self.hover = target;
             self.open_t.stop();
@@ -981,6 +1025,8 @@ impl Registry {
                     self.close_t.stop();
                     self.pop.as_mut().unwrap().a = a;
                 }
+                // One its click opened stays: hovering others opens nothing.
+                _ if held => {}
                 // Its panel floats: nothing on hover (any other popover closes).
                 (Some(s), Some(_)) if self.floating(s) => self.close(),
                 // One opened by its click: nothing on hover (any other popover closes).
@@ -995,20 +1041,24 @@ impl Registry {
             }
         }
         let Some(s) = slot.filter(|&s| s < self.count()) else { return };
-        if let WIn::Down(..) = ev {
+        // A button of the card's own (media's): its click is its own, and leaves a clicked panel up.
+        let button = matches!(ev, WIn::Down(Button::Left, x, y) | WIn::Up(Button::Left, x, y) if self.ent(s).w.button_at(x, y));
+        if button && self.ent(s).click {
+            self.press = None;
+        } else if let WIn::Down(..) = ev {
             // A right click (the widget's menu) hides the popover until the pointer
             // leaves; so does a left click (it opens something: Windows' calendar, a player...).
             // On a card whose click opens its panel, a left click then opens it, unless it was open.
-            self.was_open = self.pop.as_ref().is_some_and(|p| p.slot == s);
+            self.press = Some((s, self.pop.as_ref().is_some_and(|p| p.slot == s)));
             self.open_t.stop();
-            self.pending = None;
+            (self.pending, self.wait) = (None, None);
             self.close();
         }
         if let (WIn::Up(Button::Left, ..), Some(a)) = (ev, a)
+            && self.press.take() == Some((s, false))
             && self.ent(s).click
-            && !std::mem::take(&mut self.was_open)
         {
-            self.open(s, a);
+            self.open_clicked(s, a);
         }
         // A click on the card of a floating panel brings the panel to the front.
         if let WIn::Up(Button::Left, ..) = ev
@@ -1019,26 +1069,59 @@ impl Registry {
         // A hosted widget has no card to click, a tray icon taken out has the tray's clicks: they only
         // hear that the icon is hovered (a Move) and left (the Leave above).
         // A card whose click opens its panel doesn't hear that click (its own action is replaced).
-        let card = (s < self.list.len() && self.list[s].sys.is_none() && !(self.list[s].click && matches!(ev, WIn::Down(Button::Left, ..) | WIn::Up(Button::Left, ..)))) || matches!(ev, WIn::Move(..));
+        let card = (s < self.list.len() && self.list[s].sys.is_none() && (button || !(self.list[s].click && matches!(ev, WIn::Down(Button::Left, ..) | WIn::Up(Button::Left, ..))))) || matches!(ev, WIn::Move(..));
         if card && !matches!(ev, WIn::Leave) && self.ent_mut(s).w.input(ev) {
             self.refresh(s);
         }
     }
 
     /// A click on tray icon `slot` (its hosted popover) whose click opens its panel: open it at `a`,
-    /// or close it if it's open. It then closes as a hovered one does, when the pointer leaves the
-    /// icon (tray.rs reports it) and the panel.
-    pub fn toggle(&mut self, dock: HWND, slot: usize, a: Anchor) {
-        if slot >= self.count() {
-            return;
+    /// unless its press closed it ([`Registry::pressed`]).
+    pub fn toggle(&mut self, slot: usize, a: Anchor) {
+        if self.press.take() != Some((slot, true)) && slot < self.count() {
+            self.open_clicked(slot, a);
         }
-        self.open_t.stop();
-        self.pending = None;
-        self.hover = Some((dock, slot));
-        let was_open = self.pop.as_ref().is_some_and(|p| p.slot == slot);
-        self.close();
-        if !was_open {
-            self.open(slot, a);
+    }
+
+    /// A press on the bar off the cards: a clicked panel closes (the press may be on its own tray
+    /// icon, whose click then leaves it closed).
+    pub fn pressed(&mut self) {
+        self.wait = None;
+        self.press = self.pop.as_ref().map(|p| (p.slot, true));
+        if self.held() {
+            self.close();
+        }
+    }
+
+    /// The open panel was opened by a click: it stays when the pointer leaves, until another click
+    /// or Esc (app.rs).
+    pub fn held(&self) -> bool {
+        self.pinned.is_none() && self.pop.as_ref().is_some_and(|p| p.slot < self.count() && self.ent(p.slot).click)
+    }
+
+    /// Another app's window came to the front: a clicked panel closes, as Windows' flyouts.
+    pub fn foreground(&mut self) {
+        if self.held() && self.pop.as_ref().is_some_and(|p| p.born.elapsed() > SETTLE) {
+            self.close();
+        }
+    }
+
+    /// Open `slot`'s panel from its click; what it shows may still have to come (`wait`).
+    fn open_clicked(&mut self, slot: usize, a: Anchor) {
+        // Without a hover before (a tray icon, touch): it reads what its panel shows from now on.
+        if self.hover.is_none_or(|h| h.1 != slot) && self.ent_mut(slot).w.input(WIn::Move(-1.0, -1.0)) {
+            self.refresh(slot);
+        }
+        self.open(slot, a);
+        if self.pop.is_none() && !self.floating(slot) && !self.no_card(slot) {
+            self.wait = Some((slot, a, Instant::now()));
+        }
+    }
+
+    /// The pointer left card `slot`: its widget hears it.
+    fn card_left(&mut self, slot: usize) {
+        if slot < self.count() && self.ent_mut(slot).w.input(WIn::Leave) {
+            self.refresh(slot);
         }
     }
 
@@ -1055,6 +1138,9 @@ impl Registry {
     /// Input on the popover's window (or a floating panel's: `h`).
     pub fn pop_msg(&mut self, h: HWND, m: Msg) {
         if let Some(i) = self.floats.iter().position(|f| f.layer.hwnd == h) {
+            if let Msg::Down(..) = m {
+                self.pressed(); // elsewhere, for a clicked panel
+            }
             return self.float_msg(i, m);
         }
         let Some(p) = &self.pop else { return };
@@ -1121,6 +1207,7 @@ impl Registry {
         if self.flags.close.take() && self.hover.is_none_or(|h| self.pop.as_ref().is_some_and(|p| p.slot != h.1)) {
             self.close();
         }
+        crate::bar::arrange::set_panel(self.held());
         if let Some(p) = &mut self.pop {
             p.layer.render();
             if std::mem::take(&mut p.fresh) {
@@ -1197,7 +1284,7 @@ impl Registry {
         let q = self.acts.clone();
         ui.on_action(move |id, v| q.borrow_mut().push((id, v)));
         let gap = if self.flat { POP_GAP_FLAT } else { POP_GAP };
-        let mut p = Pop { slot, ui, layer: Layered::new(win), a, room, fresh: true, gap };
+        let mut p = Pop { slot, ui, layer: layer(win), a, room, fresh: true, born: Instant::now(), gap };
         p.set(pv, self.ent(slot).kind.clone());
         p.layer.show(true);
         self.pop = Some(p);
@@ -1214,11 +1301,16 @@ impl Registry {
     /// Close the popover, pinned or not.
     fn force_close(&mut self) {
         self.close_t.stop();
+        let held = self.held();
         if let Some(p) = self.pop.take() {
             p.ui.set_shown(false); // fades out, then `frame` drops it
             let slot = p.slot;
             self.closing = Some((p, Instant::now()));
             self.pop_left(slot);
+            // The pointer left its card long ago: it hears it now (`input`).
+            if held && self.hover.is_none_or(|h| h.1 != slot) {
+                self.card_left(slot);
+            }
         }
     }
 
@@ -1231,11 +1323,19 @@ impl Registry {
     }
 
     fn close_later(&mut self) {
-        if self.pop.is_some() {
+        if self.pop.is_some() && !self.held() {
             let f = self.flags.clone();
             self.close_t.start(TimerMode::SingleShot, Duration::from_millis(CLOSE_MS), move || f.close.set(true));
         }
     }
+}
+
+/// A popover's window (in the tests, one drawn in memory only).
+fn layer(win: Rc<MinimalSoftwareWindow>) -> Layered {
+    #[cfg(test)]
+    return Layered::headless(win);
+    #[cfg(not(test))]
+    Layered::new(win)
 }
 
 /* ---------------- floating panels ---------------- */
@@ -1262,6 +1362,9 @@ impl Registry {
         self.open_t.stop();
         self.close_t.stop();
         self.pending = None;
+        if self.list[slot].click && self.hover.is_none_or(|h| h.1 != slot) {
+            self.card_left(slot); // as `force_close`
+        }
         let id = self.list[slot].id.clone();
         let (q, fid) = (self.facts.clone(), id.clone());
         ui.on_action(move |act, v| q.borrow_mut().push((fid.clone(), act, v)));
@@ -1583,6 +1686,193 @@ mod tests {
         assert_eq!(card_key(&w(Place::Bubble, Some("g1"))), "g:g1");
         assert_eq!(card_key(&w(Place::Bubble, None)), "w:a");
         assert_eq!(card_key(&w(Place::Dock, Some("g1"))), "w:a"); // only bubbles share cards
+    }
+
+    /// Which widgets and tray icons open their panel with a click, without and with "Open panels
+    /// only on click".
+    #[test]
+    fn whose_click_opens_the_panel() {
+        use serde_json::json;
+        crate::settings_app::headless::in_memory();
+        let card = |kind: &str, opts: serde_json::Value| {
+            let w = WidgetInstance { id: "a".into(), kind: kind.into(), place: Place::Bubble, group: None, opts };
+            [false, true].map(|on| card_click(&w, &Settings { widget_panels_on_click: on, ..Default::default() }))
+        };
+        assert_eq!(card("clock", json!({})), [false, true]);
+        assert_eq!(card("clock", json!({ "popClick": true })), [true, true]);
+        assert_eq!(card("clock", json!({ "pop": false, "popClick": true })), [false, false]);
+        assert_eq!(card("desktop", json!({ "popClick": true })), [false, false]); // no panel
+        // Everything in its panel off: the click stays its own.
+        assert_eq!(card("system", json!({ "hover": { "metrics": [], "footer": [] } })), [false, false]);
+        for k in ["media", "ai", "weather", "agenda", "display", "system", "privacy", "peripherals", "clipboard", "command"] {
+            assert_eq!(card(k, json!({})), [false, true], "{k}");
+        }
+        let icon = |name: &str, hover: &str, click: &str| {
+            let c = SysIcon { hover: hover.into(), click: click.into(), ..Default::default() };
+            [false, true].map(|on| on_click(name, &Settings { widget_panels_on_click: on, tray_system: [(name.to_owned(), c.clone())].into(), ..Default::default() }))
+        };
+        for n in ["volume", "network", "power", "bluetooth", "keyboard", "awake"] {
+            assert_eq!(icon(n, "panel", "flyout"), [false, true], "{n}");
+        }
+        assert_eq!(icon("volume", "tip", "panel"), [true, true]);
+        assert_eq!(icon("volume", "tip", "mixer"), [false, false]);
+        assert_eq!(icon("volume", "none", "flyout"), [false, false]);
+        assert_eq!(icon("notifications", "panel", "flyout"), [false, false]); // no panel
+        // An icon the settings don't name: as it comes, its panel on.
+        assert!(on_click("network", &Settings { widget_panels_on_click: true, ..Default::default() }));
+    }
+
+    /// A widget for the panel's tests: a button on its card's first 10 px, a panel once it has
+    /// data, and what it heard.
+    struct Fake {
+        heard: Rc<RefCell<String>>,
+        data: Rc<Cell<bool>>,
+    }
+    impl Widget for Fake {
+        fn configure(&mut self, _: &WidgetInstance, _: &Settings) {}
+        fn view(&self) -> WData {
+            data(50.0, &[], &[])
+        }
+        fn button_at(&self, x: f32, _y: f32) -> bool {
+            (0.0..10.0).contains(&x)
+        }
+        fn input(&mut self, ev: WIn) -> bool {
+            self.heard.borrow_mut().push(match ev {
+                WIn::Move(..) => 'm',
+                WIn::Leave => 'l',
+                WIn::Down(..) => 'd',
+                WIn::Up(..) => 'u',
+                WIn::Wheel(..) => 'w',
+            });
+            false
+        }
+        fn pop(&self, _: &Room) -> Option<PopView> {
+            self.data.get().then(|| PopView { d: data(0.0, &[], &[]), w: 100.0, h: 60.0 })
+        }
+    }
+
+    const DOCK: HWND = HWND(1 as _);
+
+    fn anchor() -> Anchor {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        Anchor { card: r(500, 1000, 550, 1040), mon: r(0, 0, 1920, 1080), scale: 1.0, edge: Position::Bottom, hz: 60 }
+    }
+
+    /// Cards with a panel each: `clicks[i]`, card i opens its own with a click.
+    fn cards(clicks: &[bool]) -> (Registry, Vec<Rc<RefCell<String>>>, Rc<Cell<bool>>) {
+        crate::settings_app::headless::in_memory();
+        let (mut r, mut heard) = (Registry { seen: Some(true), ..Default::default() }, vec![]);
+        let has = Rc::new(Cell::new(true));
+        for (i, &click) in clicks.iter().enumerate() {
+            let h = Rc::new(RefCell::new(String::new()));
+            heard.push(h.clone());
+            let w = Box::new(Fake { heard: h, data: has.clone() });
+            r.list.push(Entry { id: format!("w{i}"), kind: "test".into(), place: Place::Bubble, card: format!("w:w{i}"), rank: i, pop: true, click, sys: None, warned: false, w });
+            r.data.push(data(50.0, &[], &[]));
+        }
+        (r, heard, has)
+    }
+
+    fn click(r: &mut Registry, slot: usize, x: f32) {
+        for ev in [WIn::Move(x, 5.0), WIn::Down(Button::Left, x, 5.0), WIn::Up(Button::Left, x, 5.0)] {
+            r.input(DOCK, Some(slot), Some(anchor()), ev);
+        }
+    }
+
+    #[test]
+    fn a_clicked_panel_stays_until_another_click() {
+        let (mut r, heard, _) = cards(&[true, true, false]);
+        let open = |r: &Registry| r.pop.as_ref().map(|p| p.slot);
+        r.input(DOCK, Some(0), Some(anchor()), WIn::Move(20.0, 5.0));
+        assert!(r.pending.is_none() && open(&r).is_none(), "hovering opens nothing");
+        click(&mut r, 0, 20.0);
+        assert!(open(&r) == Some(0) && r.held());
+        // The pointer leaves, and goes over a card whose panel opens by hovering: it stays, and
+        // its widget keeps reading.
+        r.input(DOCK, None, None, WIn::Leave);
+        r.input(DOCK, Some(2), Some(anchor()), WIn::Move(20.0, 5.0));
+        assert!(open(&r) == Some(0) && r.pending.is_none() && !r.close_t.running());
+        assert!(!heard[0].borrow().contains('l'));
+        assert!(!heard[0].borrow().contains('u'), "its click is the panel's");
+        // Another card: straight to its panel, never two.
+        click(&mut r, 1, 20.0);
+        assert_eq!(open(&r), Some(1));
+        assert!(heard[0].borrow().ends_with('l'), "its pointer had left");
+        // The same card again: closed. Once more: open.
+        click(&mut r, 1, 20.0);
+        assert_eq!(open(&r), None);
+        click(&mut r, 1, 20.0);
+        assert_eq!(open(&r), Some(1));
+        // A press elsewhere on the bar, a right click on its card: closed.
+        r.pressed();
+        assert_eq!(open(&r), None);
+        click(&mut r, 1, 20.0);
+        r.input(DOCK, Some(1), Some(anchor()), WIn::Down(Button::Right, 20.0, 5.0));
+        assert_eq!(open(&r), None);
+        // A press on one card let go over another opens neither.
+        r.input(DOCK, Some(0), Some(anchor()), WIn::Down(Button::Left, 20.0, 5.0));
+        r.input(DOCK, Some(1), Some(anchor()), WIn::Up(Button::Left, 20.0, 5.0));
+        assert_eq!(open(&r), None);
+        // A window coming to the front closes it, once it has settled.
+        click(&mut r, 1, 20.0);
+        r.foreground();
+        assert_eq!(open(&r), Some(1));
+        r.pop.as_mut().unwrap().born -= SETTLE * 2;
+        r.foreground();
+        assert_eq!(open(&r), None);
+    }
+
+    #[test]
+    fn a_cards_own_buttons_keep_their_click() {
+        let (mut r, heard, _) = cards(&[true]);
+        click(&mut r, 0, 5.0);
+        assert!(r.pop.is_none());
+        assert_eq!(*heard[0].borrow(), "mdu");
+        // With the panel up they leave it there.
+        click(&mut r, 0, 20.0);
+        click(&mut r, 0, 5.0);
+        assert!(r.pop.is_some());
+        assert_eq!(*heard[0].borrow(), "mdummdu");
+    }
+
+    #[test]
+    fn a_clicked_panel_waits_for_its_data() {
+        let (mut r, _, has) = cards(&[true]);
+        has.set(false);
+        click(&mut r, 0, 20.0);
+        assert!(r.pop.is_none() && r.wait.is_some());
+        r.refresh(0); // still nothing
+        assert!(r.wait.is_some());
+        has.set(true);
+        r.refresh(0);
+        assert!(r.pop.is_some() && r.wait.is_none());
+        // A press meanwhile: not wanted any more.
+        r.pressed();
+        has.set(false);
+        click(&mut r, 0, 20.0);
+        r.pressed();
+        has.set(true);
+        r.refresh(0);
+        assert!(r.pop.is_none());
+    }
+
+    /// Hovered panels as always: after a moment, closed a moment after the pointer leaves.
+    #[test]
+    fn a_hovered_panel_closes_when_the_pointer_leaves() {
+        let (mut r, heard, _) = cards(&[false]);
+        r.input(DOCK, Some(0), Some(anchor()), WIn::Move(20.0, 5.0));
+        assert!(r.pending.is_some());
+        r.flags.open.set(true);
+        r.frame();
+        assert!(r.pop.is_some() && !r.held());
+        r.input(DOCK, None, None, WIn::Leave);
+        assert!(r.close_t.running() && *heard[0].borrow() == "ml");
+        r.flags.close.set(true);
+        r.frame();
+        assert!(r.pop.is_none());
+        // Its click is its own.
+        click(&mut r, 0, 20.0);
+        assert!(r.pop.is_none() && heard[0].borrow().ends_with("mdu"));
     }
 
     #[test]

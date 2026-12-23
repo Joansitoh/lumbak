@@ -1668,5 +1668,12 @@
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app}은(는) 여전히 이 계정을 사용하지 않습니다. Windows에 설정된 환경 변수 {var}이(가) 우선합니다. 삭제하세요",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app}은(는) 로그인을 Windows 자격 증명 관리자에 보관합니다. {app}에서 계정을 전환하세요",
  "Couldn't switch account: {app} keeps the one it had. Try again": "계정을 전환하지 못했습니다. {app}은(는) 기존 계정을 유지합니다. 다시 시도하세요",
- "Use": "사용"
+ "Use": "사용",
+ "Open panels only on click": "클릭할 때만 패널 열기",
+ "Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.": "마우스를 올려도 열리지 않습니다. 트레이의 패널도 마찬가지이며, 각 위젯의 클릭 동작을 대신합니다.",
+ "Every widget's panel opens with a click now (Settings, Widgets).": "이제 모든 위젯의 패널이 클릭으로 열립니다(설정, 위젯).",
+ "Every panel opens with a click now (Widgets page).": "이제 모든 패널이 클릭으로 열립니다(위젯 페이지).",
+ "A right click has Quick settings.": "오른쪽 클릭 메뉴에 빠른 설정이 있습니다.",
+ "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "다른 패널처럼 클릭으로 열립니다(위젯 페이지). 툴팁이나 없음을 고르면 이 아이콘에는 패널이 없습니다.",
+ "Open Quick settings": "빠른 설정 열기"
 }
