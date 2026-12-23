@@ -213,7 +213,7 @@ location*, *Copy as path*, *Properties* and more. *Pin to Start* from the deskto
 | **Battery** | Charge, time left, power draw, power mode, what drains it |
 | **Network** | Wi-Fi signal, name or speed; address and live speeds on hover |
 | **Weather** | Current conditions and the next hours |
-| **AI usage** | Plan usage or spend: Claude, Codex, Cursor, Antigravity, Anthropic and OpenAI APIs |
+| **AI usage** | Plan limits, spend or balance of more than 40 providers: Claude, Codex, Cursor, Copilot, Antigravity, Gemini, Grok, OpenRouter, the Anthropic and OpenAI APIs... |
 | **Display** | Brightness of every screen; contrast, input, refresh rate and HDR where supported |
 | **Bluetooth** | On / off and connected devices with their battery |
 | **Keyboard layout** | The input language; a click changes it |
@@ -299,8 +299,8 @@ return.
 ## Security and privacy
 
 - **No accounts, no telemetry.** lumbak connects to GitHub (updates), [Open-Meteo](https://open-meteo.com)
-  (weather), your AI providers (AI usage widget, with the sign-ins already on your PC or keys kept
-  in Windows' Credential Manager), and the calendars you add (meetings widget). Outlook and
+  (weather), your AI providers (AI usage widget, with the sign-ins their apps keep on your PC, or
+  keys kept in Windows' Credential Manager; a second account's sign-in stays in lumbak's own folder), and the calendars you add (meetings widget). Outlook and
   Logitech G HUB are read on your own PC, never online.
 - **Built in the open.** Every release is built from this repository by
   [GitHub Actions](.github/workflows/build.yml), never on a personal machine.
@@ -339,4 +339,4 @@ live in [`apps/dock/lang`](apps/dock/lang): one JSON file per language, English 
 
 ## License
 
-[MIT](LICENSE) © Joansitoh and lumbak contributors.
+[MIT](LICENSE) © Joansitoh and lumbak contributors. [Third-party notices](THIRD-PARTY.md).

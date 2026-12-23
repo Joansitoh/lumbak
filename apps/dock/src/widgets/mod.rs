@@ -59,7 +59,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 pub use cols::Room;
 
-mod ai;
+pub(crate) mod ai;
 /// Public for lumbak's notifications panel: its calendar and times (`clock::month`, `stamp`).
 pub mod clock;
 /// Hover panels that grow wide instead of tall: list columns, two-column sections, [`Room`].

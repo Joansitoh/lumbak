@@ -48,11 +48,17 @@ pub fn secret_get(key: &str) -> Option<String> {
 
 /// Any generic credential by its full target name (another app's sign-in, e.g. Antigravity's).
 pub(crate) fn cred_read(name: &str) -> Option<String> {
+    cred_user(name).map(|c| c.1)
+}
+
+/// The same with its user name ("" if it has none).
+pub(crate) fn cred_user(name: &str) -> Option<(String, String)> {
     let mut p: *mut CREDENTIALW = std::ptr::null_mut();
     unsafe { CredReadW(&HSTRING::from(name), CRED_TYPE_GENERIC, None, &mut p) }.ok()?;
     let c = unsafe { &*p };
-    let bytes = unsafe { std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize) };
+    let bytes = if c.CredentialBlob.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize) } };
     let s = String::from_utf8(bytes.to_vec()).ok();
+    let user = if c.UserName.is_null() { String::new() } else { unsafe { c.UserName.to_string() }.unwrap_or_default() };
     unsafe { CredFree(p as *const _) };
-    s.filter(|s| !s.is_empty())
+    s.filter(|s| !s.is_empty()).map(|s| (user, s))
 }

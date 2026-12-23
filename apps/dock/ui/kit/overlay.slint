@@ -21,6 +21,8 @@ export struct KitItem {
     icon: string,
     tint: brush,
     evenodd: bool,
+    // Its place in the whole list, when only the ones searched for are shown (KitPop.find).
+    at: int,
 }
 
 export global KitPop {
@@ -39,6 +41,9 @@ export global KitPop {
     in-out property <[string]> items;
     in-out property <[KitItem]> rich;
     in-out property <bool> rich-on;
+    // A long list has a search: all its items (`rich`: the ones found).
+    in-out property <[KitItem]> all;
+    in-out property <bool> finds;
     in-out property <int> count;
     in-out property <int> current;
     in-out property <int> hot;
@@ -61,6 +66,8 @@ export global KitPop {
 
     // "#rrggbb" (or without the #) as a colour; transparent when it isn't one (Rust).
     pure callback parse-hex(string) -> color;
+    // The items with every word of a text, and their places (Rust).
+    pure callback filter([KitItem], string) -> [KitItem];
     // Start / stop picking a colour from the screen (Rust).
     callback eyedropper(bool);
 
@@ -73,6 +80,7 @@ export global KitPop {
         self.ah = h;
         self.items = labels;
         self.rich-on = false;
+        self.finds = false;
         self.count = labels.length;
         self.current = at;
         self.hot = max(0, at);
@@ -87,7 +95,9 @@ export global KitPop {
         self.ay = y;
         self.aw = w;
         self.ah = h;
-        self.rich = entries;
+        self.all = entries;
+        self.finds = entries.length > 15;
+        self.rich = self.finds ? self.filter(entries, "") : entries;
         self.rich-on = true;
         self.count = entries.length;
         self.current = at;
@@ -108,11 +118,18 @@ export global KitPop {
         self.ticket
     }
 
+    // Show the items with `text`; Enter picks the first.
+    public function find(text: string) {
+        self.rich = self.filter(self.all, text);
+        self.count = self.rich.length;
+        self.hot = 0;
+    }
+
     // A list's item `i` picked.
     public function pick(i: int) {
         if i >= 0 && i < self.count {
             self.picked-ticket = self.ticket;
-            self.picked-index = i;
+            self.picked-index = self.finds ? self.rich[i].at : i;
             self.picks += 1;
         }
         self.close();
@@ -377,12 +394,14 @@ export component KitOverlay inherits Rectangle {
     }
 
     // A select's list: at least as wide as its button, as wide as its longest item; below the
-    // button, or above when it fits better there; scrolls past 320 px.
+    // button, or above when it fits better there; scrolls past 320 px. With a search over it, it
+    // keeps its size whatever is found.
     list := Rectangle {
         property <bool> open: KitPop.kind == KitPopKind.list;
-        property <length> want: min(rows.preferred-height + 10px, 320px);
+        property <length> top: KitPop.finds ? 41px : 1px;
+        property <length> want: KitPop.finds ? 380px : min(rows.preferred-height + 10px, 320px);
         property <bool> up: below < want + 12px && above > below;
-        width: max(KitPop.aw, min(rows.preferred-width + 10px, root.width - 16px));
+        width: KitPop.finds ? min(320px, root.width - 16px) : max(KitPop.aw, min(rows.preferred-width + 10px, root.width - 16px));
         height: max(42px, min(want, (up ? above : below) - 12px));
         x: max(8px, min(bx, root.width - self.width - 8px));
         // It slides 6 px out of its button as it fades in (no scale: no transforms in software).
@@ -401,15 +420,76 @@ export component KitOverlay inherits Rectangle {
         drop-shadow-color: #00000073;
         // The picked row in sight as it opens.
         changed open => {
+            if self.open && KitPop.finds {
+                search.text = "";
+                search.focus();
+            } else {
+                search.clear-focus();
+            }
             if self.open {
                 fl.content-y = -max(0px, min(rows.preferred-height + 8px - fl.height, KitPop.current * (KitPop.rich-on ? 40px : 32px) - (fl.height - 32px) / 2));
             }
         }
+        // A press beside a row is the list's: the layer's TouchArea under it would close it.
+        if KitPop.finds: TouchArea { }
+        Rectangle {
+            visible: KitPop.finds;
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: 30px;
+            border-radius: 7px;
+            background: #00000040;
+            border-width: 1px;
+            border-color: search.has-focus ? Kit.accent : Kit.stroke;
+            Path {
+                x: 9px;
+                y: 8px;
+                width: 14px;
+                height: 14px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l4.5 4.5";
+                stroke: Kit.text3;
+                stroke-width: 1.05px;
+                stroke-line-cap: round;
+            }
+            if search.text == "": Text {
+                x: 31px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: Kit.t("Search", "Buscar");
+                font-size: Kit.control;
+                color: Kit.text3;
+            }
+            search := TextInput {
+                x: 31px;
+                width: parent.width - 39px;
+                height: parent.height;
+                vertical-alignment: center;
+                font-size: Kit.control;
+                color: Kit.text;
+                selection-background-color: Kit.accent.with-alpha(0.5);
+                selection-foreground-color: Kit.text;
+                edited => {
+                    KitPop.find(self.text);
+                    fl.content-y = 0px;
+                }
+            }
+        }
+        if KitPop.finds && KitPop.count == 0: Text {
+            y: list.top + 12px;
+            width: parent.width;
+            horizontal-alignment: center;
+            text: Kit.t("No results", "Sin resultados");
+            font-size: Kit.control;
+            color: Kit.text2;
+        }
         fl := Flickable {
             x: 1px;
-            y: 1px;
+            y: list.top;
             width: parent.width - 2px;
-            height: parent.height - 2px;
+            height: parent.height - list.top - 1px;
             interactive: false;
             content-height: rows.preferred-height + 8px;
             rows := VerticalLayout {
@@ -448,7 +528,7 @@ export component KitOverlay inherits Rectangle {
             border-radius: 1.5px;
             background: #ffffff33;
             height: max(20px, fl.height * fl.height / fl.content-height);
-            y: 1px + (fl.height - self.height) * (-fl.content-y / max(1px, fl.content-height - fl.height));
+            y: fl.y + (fl.height - self.height) * (-fl.content-y / max(1px, fl.content-height - fl.height));
         }
     }
 

@@ -20,7 +20,7 @@ mod news;
 mod notify;
 mod preview;
 mod samples;
-mod search;
+pub(crate) mod search;
 mod start;
 mod themes;
 mod tray;

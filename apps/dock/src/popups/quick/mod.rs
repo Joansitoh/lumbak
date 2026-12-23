@@ -504,6 +504,7 @@ impl Session {
             Act::Own(n, i, v, t) => {
                 let mut d = self.opts();
                 let read = schema.read(&d);
+                self.wake = Some(Instant::now()); // what it left for `tick` starts at once
                 match (self.port.act)(&mut d, &read, &n, i, v, &t, self.state.as_mut()) {
                     Some(now) => self.set_draft(q, d, now),
                     // Its own state changed (a search typed): shown again.

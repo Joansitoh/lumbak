@@ -113,18 +113,6 @@ fn sys_tint(c: f32) -> f32 {
     }
 }
 
-/// An AI provider's name when its card shows none, from its logo (ai.slint `Logo`).
-fn logo_name(k: f32) -> &'static str {
-    match k.round() as i32 {
-        1 => "Claude",
-        2 => "Codex",
-        3 => "Anthropic",
-        4 => "Cursor",
-        5 => "Antigravity",
-        _ => "",
-    }
-}
-
 /// Card `kind`'s cells from its view's data `d`; None: a type drawn as itself.
 fn cells(kind: &str, d: &WData) -> Option<Vec<Cell>> {
     let c = match kind {
@@ -162,9 +150,9 @@ fn cells(kind: &str, d: &WData) -> Option<Vec<Cell>> {
             (0..cnt)
                 .map(|i| {
                     let b = 4 + i * 15;
-                    let name = txt(d, 5 * i);
-                    let name = name.split_whitespace().next().unwrap_or(logo_name(num(d, b + 11))).to_owned();
-                    let (shown, value) = (num(d, b + 2), txt(d, 5 * i + 1));
+                    let name = txt(d, 7 * i + 6);
+                    let name = name.split_whitespace().next().unwrap_or("").to_owned();
+                    let (shown, value) = (num(d, b + 2), txt(d, 7 * i + 1));
                     let bad = num(d, b + 10) > 0.0;
                     if shown < 0.0 {
                         Cell::new(Pic::None).text(&value).sub(&name).dim(bad)

@@ -74,7 +74,7 @@ const CATS: [(&str, &str, &str, u32); 5] = [
 /// A type's line under its name, English and Spanish.
 fn desc(kind: &str) -> Option<(&'static str, &'static str)> {
     Some(match kind {
-        "ai" => ("Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
+        "ai" => ("Plan limits, spend and balance of more than 40 AI providers", "Límites, gasto y saldo de más de 40 proveedores de IA"),
         "clock" => ("Time and date, with an optional second time zone", "Hora y fecha, con una segunda zona horaria opcional"),
         "media" => ("What's playing in Spotify, your browser or any media app, with controls", "Lo que suena en Spotify, el navegador o cualquier app, con controles"),
         "weather" => ("Current weather and the next hours (Open-Meteo)", "El tiempo actual y las próximas horas (Open-Meteo)"),

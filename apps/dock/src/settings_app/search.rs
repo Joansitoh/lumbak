@@ -344,7 +344,7 @@ const INDEX: &[(&str, &[E])] = &[
             Row("After the apps", "Después de las apps", "", ""),
             Row("In the tray", "En la bandeja", "", ""),
             Gallery("Add widget", "Añadir widget"),
-            Kind("AI usage", "Uso de IA", "Plan limits and spend of Claude, Codex and the AI APIs", "Límites del plan y gasto de Claude, Codex y las APIs de IA"),
+            Kind("AI usage", "Uso de IA", "Plan limits, spend and balance of more than 40 AI providers", "Límites, gasto y saldo de más de 40 proveedores de IA"),
             Kind("Clock", "Reloj", "Time and date, with an optional second time zone", "Hora y fecha, con una segunda zona horaria opcional"),
             Kind("Now playing", "Reproduciendo", "What's playing in Spotify, your browser or any media app, with controls", "Lo que suena en Spotify, el navegador o cualquier app, con controles"),
             Kind("Weather", "Tiempo", "Current weather and the next hours (Open-Meteo)", "El tiempo actual y las próximas horas (Open-Meteo)"),

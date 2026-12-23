@@ -34,7 +34,10 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
   src/media/               now_playing (sesión de medios: las etiquetas y la carátula se leen al cambiar de
                            pista; que la posición avance como se esperaba no es noticia), levels (niveles de audio, las ondas), volume (mezclador)
   src/sources/             agenda (Outlook clásico por COM, la copia sin conexión del Outlook nuevo, enlaces iCal
-                           con sus recurrencias, Microsoft Graph), ai, battery (carga, tiempos, potencia, modo
+                           con sus recurrencias, Microsoft Graph), ai (ai/: un archivo por proveedor, con su `Source`
+                           y cómo se le pregunta; mod.rs tiene la lista `SOURCES` y lo común, login.rs instala e
+                           inicia o cierra sesión en la app de un proveedor; una segunda cuenta es `<id>#2` y su
+                           sesión vive en %APPDATA%\lumbak\accounts), battery (carga, tiempos, potencia, modo
                            de energía de Windows, lo que más CPU usa), display (brillo, DDC/CI, HDR, Hz por
                            monitor), bluetooth (la radio, los dispositivos conectados y su batería; `watch` sigue sus
                            eventos), idb (IndexedDB de WebView2 en disco: LevelDB, Snappy, V8; solo lectura),

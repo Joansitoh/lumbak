@@ -1,35 +1,51 @@
 // The AI usage widget's pages of the quick widget editor (popups/quick/ai.rs fills `AiData`): its
 // Widget and Panel tabs (sheet.slint).
 //
-// Providers are indexes into `AiSources.items` (ai.rs `SOURCES`, same order); the other enums
-// indexes into options.json's `values`.
-import { Kit, KitItem, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSelect, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
-import { AiMarks } from "../widgets/ai-marks.slint";
+// The providers and what's said of each come from Rust; the enums are indexes into options.json's
+// `values`.
+import { Kit, KitPop, KitItem, KitGroup, KitRow, KitMore, KitSwitch, KitSegmented, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // One configured provider (the widget's list, in its order).
 export struct AiRow {
     src: string,
-    // Its index in `AiSources.items` (-1: not one of them).
-    pick: int,
+    name: string,
+    // Its logo: an SVG path, 24 × 24, even-odd.
+    icon: string,
+    tint: brush,
     // Shown in the widget (not in `hide`).
     shown: bool,
     first: bool,
     last: bool,
-    // An API's spend: it needs an Admin key, stored in Windows' Credential Manager (`saved`).
-    admin: bool,
+    // How it's doing, in two words ("Connected": `good`).
+    state: string,
+    good: bool,
+    // Whose it is: its address and plan, or its key's end ("": unknown).
+    account: string,
+    // Under it: what's missing or going on, its button (Rust knows what it does), "Sign out"
+    // ("": it can't be) and "Cancel".
+    note: string,
+    warn: bool,
+    button: string,
+    out: string,
+    cancel: bool,
+    // Signing in: a code to type in its page, a code its page gives to paste here.
+    code: string,
+    paste: bool,
+    // It takes a key (1; 2: an Admin one), stored in Windows' Credential Manager (`saved`).
+    key: int,
     saved: bool,
 }
 
 // A provider in a list of its own (the panel's shown ones, "Show for <provider>").
 export struct AiProv {
     src: string,
-    pick: int,
+    name: string,
     on: bool,
 }
 
-// What the widget and the panel each decide (ai.rs `look`). `emph`: one "Show for" row per
-// provider when there are several (`on`: % left), else none (one "Show" row, `emphasis`).
+// What the widget and the panel each decide (ai.rs `look`). `emphasis`: -1 when some providers show
+// % used and others % left; `emph`: each one's (`on`: % left), when there are several.
 export struct AiLook {
     emphasis: int,
     emph: [AiProv],
@@ -47,11 +63,14 @@ export struct AiLook {
 export struct AiData {
     // The widget (the Widget tab).
     rows: [AiRow],
+    // The providers "Add provider" offers.
+    more: [KitItem],
     format: int,
     card: AiLook,
     // The panel (the Panel tab, `opts.hover`): every configured provider once.
     provs: [AiProv],
     pop: AiLook,
+    account: bool,
     bars: bool,
     mark: bool,
     pace: bool,
@@ -59,70 +78,6 @@ export struct AiData {
     updated: bool,
     compact: bool,
     width: float,
-}
-
-// The providers on offer (ai.rs `SOURCES`), grouped plans / API spend, each with its mark
-// (ai-marks.slint) and what it reads.
-global AiSources {
-    property <string> plans: Kit.t("Plans and apps", "Planes y apps");
-    property <string> api: Kit.t("API spend", "Gasto de API");
-    out property <[KitItem]> items: [
-        {
-            label: "Claude",
-            hint: Kit.t("Plan limits, with Claude Code's sign-in", "Límites del plan, con la sesión de Claude Code"),
-            group: self.plans,
-            icon: AiMarks.claude,
-            tint: AiMarks.claude-fill,
-        },
-        {
-            label: Kit.t("Claude (local estimate)", "Claude (estimación local)"),
-            hint: Kit.t("Tokens counted from Claude Code's logs", "Tokens contados de los registros de Claude Code"),
-            group: self.plans,
-            icon: AiMarks.claude,
-            tint: AiMarks.claude-fill,
-        },
-        {
-            label: "Codex",
-            hint: Kit.t("Limits the Codex CLI records", "Límites que guarda la CLI de Codex"),
-            group: self.plans,
-            icon: AiMarks.openai,
-            tint: Kit.text,
-        },
-        {
-            label: "Cursor",
-            hint: Kit.t("Plan usage, with the Cursor app's sign-in", "Uso del plan, con la sesión de la app de Cursor"),
-            group: self.plans,
-            icon: AiMarks.cursor,
-            tint: Kit.text,
-            evenodd: true,
-        },
-        {
-            label: "Antigravity",
-            hint: Kit.t("Quota, with Antigravity's sign-in", "Cuota, con la sesión de Antigravity"),
-            group: self.plans,
-            icon: AiMarks.antigravity,
-            tint: AiMarks.antigravity-fill,
-        },
-        {
-            label: Kit.t("Anthropic API", "API de Anthropic"),
-            hint: Kit.t("This month's spend · Admin key", "Gasto del mes · clave Admin"),
-            group: self.api,
-            icon: AiMarks.anthropic,
-            tint: Kit.text,
-        },
-        {
-            label: Kit.t("OpenAI API", "API de OpenAI"),
-            hint: Kit.t("This month's spend · Admin key", "Gasto del mes · clave Admin"),
-            group: self.api,
-            icon: AiMarks.openai,
-            tint: Kit.text,
-        },
-    ];
-
-    // A provider's name (its key if it isn't one of them, as Settings' `t`).
-    public pure function name(pick: int, src: string) -> string {
-        pick >= 0 && pick < self.items.length ? self.items[pick].label : src
-    }
 }
 
 // A switch row for option `path`.
@@ -160,87 +115,130 @@ component AiSlider inherits KitRow {
     }
 }
 
-// A provider's line: the picker (with its logo), shown in the widget, its order and
-// removal; an API's Admin key under it.
-component AiProvider inherits VerticalLayout {
+// A provider: its logo, name and how it's doing, shown in the widget, its order and removal; under
+// them what it needs (a key, signing in), if anything.
+component AiProvider inherits Rectangle {
     in property <AiRow> r;
     in property <int> index;
+    // The texts' left edge: the logo's room.
+    property <length> lead: 16px + 18px + 12px;
+    property <bool> buttons: root.r.button != "" || root.r.out != "" || root.r.cancel;
+    property <bool> more: root.r.note != "" || root.r.key > 0 || root.buttons;
+    height: 52px + (root.more ? under.preferred-height : 0px);
     Rectangle {
-        height: 51px;
-        Rectangle {
-            y: 0;
-            height: 1px;
-            background: Kit.line;
+        y: 0;
+        height: 1px;
+        background: Kit.line;
+    }
+    if root.r.icon != "": Path {
+        x: 16px;
+        y: 17px;
+        width: 18px;
+        height: 18px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.r.icon;
+        fill: root.r.tint;
+        fill-rule: evenodd;
+    }
+    Text {
+        x: root.lead;
+        y: 9px;
+        width: tools.x - self.x - 8px;
+        height: 18px;
+        vertical-alignment: center;
+        text: root.r.name;
+        font-size: Kit.body;
+        color: Kit.text;
+        overflow: elide;
+    }
+    how := Text {
+        x: root.lead;
+        y: 27px;
+        width: min(self.preferred-width, tools.x - self.x - 8px);
+        height: 16px;
+        vertical-alignment: center;
+        text: root.r.state;
+        font-size: Kit.small;
+        color: root.r.good ? #5fd28a : Kit.text2;
+        overflow: elide;
+    }
+    if root.r.account != "": Text {
+        x: how.x + how.width;
+        y: how.y;
+        width: tools.x - self.x - 8px;
+        height: how.height;
+        vertical-alignment: center;
+        text: "  ·  " + root.r.account;
+        font-size: Kit.small;
+        color: Kit.text2;
+        overflow: elide;
+    }
+    tools := HorizontalLayout {
+        x: parent.width - 12px - self.width;
+        y: 12px;
+        width: self.preferred-width;
+        height: 28px;
+        spacing: 4px;
+        VerticalLayout {
+            alignment: center;
+            padding-right: 6px;
+            KitSwitch {
+                checked: root.r.shown;
+                toggled(on) => {
+                    Quick.act("shown", on ? 1 : 0, 0, root.r.src);
+                }
+            }
         }
-        HorizontalLayout {
-            x: 16px;
-            y: 11px;
-            width: parent.width - 16px - 12px;
-            height: 30px;
-            spacing: 10px;
-            // Up to 260 px, the room left (Settings' `flex: 0 1 260px`).
-            KitSelect {
-                items: AiSources.items;
-                current: root.r.pick;
-                min-width: 0px;
-                preferred-width: 260px;
-                max-width: 260px;
-                horizontal-stretch: 1;
-                picked(i) => {
-                    Quick.act("src", root.index, i, "");
-                }
+        KitMoveButtons {
+            first: root.r.first;
+            last: root.r.last;
+            up => {
+                Quick.act("move", root.index, -1, "");
             }
-            HorizontalLayout {
-                spacing: 6px;
-                horizontal-stretch: 0;
-                VerticalLayout {
-                    alignment: center;
-                    KitSwitch {
-                        checked: root.r.shown;
-                    toggled(on) => {
-                            Quick.act("shown", on ? 1 : 0, 0, root.r.src);
-                        }
-                    }
-                }
-                Text {
-                    vertical-alignment: center;
-                    text: Kit.t("Widget", "Widget");
-                    font-size: Kit.small;
-                    color: Kit.text3;
-                }
+            down => {
+                Quick.act("move", root.index, 1, "");
             }
-            // At the right end (`margin-left: auto`).
-            HorizontalLayout {
-                spacing: 4px;
-                alignment: end;
-                min-width: 3 * 28px + 2 * 4px;
-                horizontal-stretch: 1;
-                KitMoveButtons {
-                    first: root.r.first;
-                    last: root.r.last;
-                    up => {
-                        Quick.act("move", root.index, -1, "");
-                    }
-                    down => {
-                        Quick.act("move", root.index, 1, "");
-                    }
-                }
-                KitIconButton {
-                    commands: "M6 6l12 12M18 6L6 18";
-                    clicked => {
-                        Quick.act("remove", root.index, 0, "");
-                    }
-                }
+        }
+        KitIconButton {
+            commands: "M6 6l12 12M18 6L6 18";
+            clicked => {
+                Quick.act("remove", root.index, 0, "");
             }
         }
     }
-    if root.r.admin: KitRow {
-        label: Kit.t("Admin API key", "Clave Admin de la API");
-        hint: Kit.t("Stored in Windows Credential Manager, never shown again", "Se guarda en el Administrador de credenciales de Windows y no se vuelve a mostrar");
-        wide: true;
-        KitSecretField {
+    under := VerticalLayout {
+        visible: root.more;
+        x: root.lead;
+        y: 50px;
+        width: parent.width - self.x - 16px;
+        height: self.preferred-height;
+        spacing: 8px;
+        padding-bottom: 12px;
+        if root.r.note != "": Text {
+            text: (root.r.warn ? "⚠ " : "") + root.r.note;
+            font-size: Kit.small;
+            color: root.r.warn ? Kit.warn : Kit.text2;
+            wrap: word-wrap;
+        }
+        if root.r.code != "": Text {
+            text: root.r.code;
+            font-family: "Cascadia Mono";
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            color: Kit.text;
+        }
+        if root.r.paste: KitSecretField {
+            placeholder: Kit.t("Paste the code…", "Pega el código…");
+            save-label: Kit.t("Send", "Enviar");
+            save(code) => {
+                Quick.act("code", root.index, 0, code);
+            }
+        }
+        if root.r.key > 0: KitSecretField {
             saved: root.r.saved;
-            placeholder: Kit.t("Paste the key…", "Pega la clave…");
+            placeholder: root.r.key == 2 ? Kit.t("Paste the Admin key…", "Pega la clave Admin…") : Kit.t("Paste the key…", "Pega la clave…");
             saved-label: Kit.t("Key saved ✓", "Clave guardada ✓");
             remove-label: Kit.t("Remove key", "Quitar clave");
             save-label: Kit.t("Save", "Guardar");
@@ -251,29 +249,80 @@ component AiProvider inherits VerticalLayout {
                 Quick.act("key", root.index, 0, "");
             }
         }
-    }
-}
-
-// The emphasis: "% used / % left", one row, or one per provider when there are several (each
-// either way). `at`: 0 the widget's, 1 the panel's.
-component AiEmphasis inherits VerticalLayout {
-    in property <AiLook> look;
-    in property <int> at;
-    property <[string]> options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
-    if root.look.emph.length < 2: KitRow {
-        label: Kit.t("Show", "Mostrar");
-        KitSegmented {
-            options: root.options;
-            current: root.look.emphasis;
-            picked(i) => {
-                Quick.act("emphasis", i, root.at, "");
+        if root.buttons: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            if root.r.button != "": KitTextButton {
+                text: root.r.button;
+                clicked => {
+                    Quick.act("go", root.index, 0, "");
+                }
+            }
+            if root.r.out != "": KitTextButton {
+                text: root.r.out;
+                clicked => {
+                    Quick.act("out", root.index, 0, "");
+                }
+            }
+            if root.r.cancel: KitTextButton {
+                text: Kit.t("Cancel", "Cancelar");
+                clicked => {
+                    Quick.act("cancel", root.index, 0, "");
+                }
             }
         }
     }
+}
+
+// "Add provider": the ones not in the list yet or another account of one, by kind, in a floating list (as KitSelect's).
+component AiAdd inherits Rectangle {
+    in property <[KitItem]> items;
+    property <int> ticket: -1;
+    height: 49px;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Kit.line;
+    }
+    button := KitTextButton {
+        x: 16px;
+        y: 11px;
+        width: self.preferred-width;
+        text: "＋ " + Kit.t("Add provider", "Añadir proveedor");
+        clicked => {
+            root.ticket = KitPop.open-rich(self.absolute-position.x, self.absolute-position.y, self.width, self.height, root.items, -1);
+        }
+    }
+    property <int> picks: KitPop.picks;
+    changed picks => {
+        if KitPop.picked-ticket == root.ticket {
+            Quick.act("add", KitPop.picked-index, 0, "");
+        }
+    }
+}
+
+// The emphasis: "% used / % left" for every provider. `at`: 0 the widget's, 1 the panel's.
+component AiEmphasis inherits KitRow {
+    in property <AiLook> look;
+    in property <int> at;
+    label: Kit.t("Show", "Mostrar");
+    KitSegmented {
+        options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
+        current: root.look.emphasis;
+        picked(i) => {
+            Quick.act("emphasis", i, root.at, "");
+        }
+    }
+}
+
+// The same for each provider, when there are several (in "More options").
+component AiEach inherits VerticalLayout {
+    in property <AiLook> look;
+    in property <int> at;
     for e in root.look.emph: KitRow {
-        label: Kit.t("Show for ", "Mostrar en ") + AiSources.name(e.pick, e.src);
+        label: Kit.t("Show for ", "Mostrar en ") + e.name;
         KitSegmented {
-            options: root.options;
+            options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
             current: e.on ? 1 : 0;
             picked(i) => {
                 Quick.act("left", i, root.at, e.src);
@@ -338,7 +387,7 @@ component AiColors inherits KitGroup {
     }
 }
 
-// The Widget tab: the providers (with their Admin keys), then the widget on the bar.
+// The Widget tab: the providers (signing in to each), then the widget on the bar.
 export component AiWidget inherits VerticalLayout {
     in property <AiData> d;
     spacing: 4px;
@@ -349,22 +398,8 @@ export component AiWidget inherits VerticalLayout {
             r: r;
             index: i;
         }
-        Rectangle {
-            height: 49px;
-            Rectangle {
-                y: 0;
-                height: 1px;
-                background: Kit.line;
-            }
-            KitTextButton {
-                x: 16px;
-                y: 11px;
-                width: self.preferred-width;
-                text: "＋ " + Kit.t("Add provider", "Añadir proveedor");
-                clicked => {
-                    Quick.act("add", 0, 0, "");
-                }
-            }
+        if root.d.more.length > 0: AiAdd {
+            items: root.d.more;
         }
     }
 
@@ -412,6 +447,10 @@ export component AiWidget inherits VerticalLayout {
                 checked: root.d.card.show-names;
                 path: "showNames";
             }
+            AiEach {
+                look: root.d.card;
+                at: 0;
+            }
         }
     }
 
@@ -434,7 +473,7 @@ export component AiPanel inherits VerticalLayout {
     KitGroup {
         title: Kit.t("Providers", "Proveedores");
         for p in root.d.provs: KitRow {
-            label: AiSources.name(p.pick, p.src);
+            label: p.name;
             KitSwitch {
                 checked: p.on;
                 toggled(on) => {
@@ -504,10 +543,20 @@ export component AiPanel inherits VerticalLayout {
                 path: "hover.showNames";
             }
             AiSwitch {
+                label: Kit.t("Show account", "Mostrar la cuenta");
+                hint: Kit.t("Its address and plan, under the name", "Su correo y su plan, debajo del nombre");
+                checked: root.d.account;
+                path: "hover.account";
+            }
+            AiSwitch {
                 label: Kit.t("Show last update", "Mostrar última actualización");
                 hint: Kit.t("\"2 min ago\" in the header; if a refresh fails, the last numbers stay", "«hace 2 min» en la cabecera; si falla una actualización se conservan los últimos datos");
                 checked: root.d.updated;
                 path: "hover.updated";
+            }
+            AiEach {
+                look: root.d.pop;
+                at: 1;
             }
         }
     }

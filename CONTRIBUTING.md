@@ -110,8 +110,8 @@ apps/
 crates/
   core/          lumbak-core, the backend both apps share (no UI): shell/ (windows, taskbar,
                  tray, run at startup), media/ (now playing, audio levels, volume),
-                 sources/ (AI usage, system stats, batteries and devices, notifications,
-                 wallpaper, weather...), update (new versions),
+                 sources/ (AI usage: ai/, one file per provider; system stats, batteries and
+                 devices, notifications, wallpaper, weather...), update (new versions),
                  bus, settings
 installer/       the NSIS script and sidebar image
 docs/            architecture.md, installer.md

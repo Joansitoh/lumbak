@@ -9,13 +9,15 @@
 //! `popMeters`, and the card's `emphasis` for the popover), like popups/quick/ai.rs `migrate`.
 use super::schema::{Opts as Got, Schema};
 use super::util::{now_ms, utc_offset_min};
+use super::cols::{MAX_H, Sec, flow};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::lang::{is_es, tr};
 use crate::ui::WData;
-use lumbak_core::sources::ai::{Meter, Provider, ai_usage, forget};
+use lumbak_core::sources::ai::{Auth, Fail, Meter, Provider, ai_usage, forget, named, own, source};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
+use std::cell::Cell;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -38,20 +40,27 @@ pub fn demo(_inst: &WidgetInstance) -> Box<dyn Widget> {
 }
 
 /// A provider's sample meters, shaped as core's (`ai_usage`) for that source.
-fn sample(source: &str, now: f64) -> Provider {
+fn sample(id: &str, now: f64) -> Provider {
     const H: f64 = 3_600_000.0;
     let pc = |id: &str, label: &str, p: f64, hours: f64| Meter { id: id.into(), label: label.into(), percent: Some(p), value: None, unit: None, resets: Some(now + hours * H) };
     let sum = |id: &str, label: &str, v: f64, unit: &'static str| Meter { id: id.into(), label: label.into(), percent: None, value: Some(v), unit: Some(unit), resets: None };
-    let meters = match source {
+    let meters = match source(id).map_or(id, |s| s.id) {
         "claude_cli" => vec![pc("five_hour", "5h", 42.0, 2.25), pc("seven_day", "Weekly", 63.0, 77.0), pc("seven_day_sonnet", "Weekly Sonnet", 18.0, 77.0)],
         "claude_local" => vec![sum("tokens_5h", "5h", 1_240_000.0, "tokens"), sum("tokens_7d", "7 days", 8_400_000.0, "tokens")],
         "codex_local" => vec![pc("primary", "5h", 27.0, 3.2), pc("secondary", "Weekly", 38.0, 98.0)],
         "cursor" => vec![pc("cursor_plan", "Plan", 35.0, 290.0), pc("cursor_auto", "Auto", 12.0, 290.0)],
+        "antigravity" => vec![pc("five_hour_gemini", "5h Gemini", 42.0, 1.7), pc("seven_day_gemini", "Weekly Gemini", 30.0, 120.0), pc("seven_day_claude/gpt", "Weekly Claude/GPT", 12.0, 120.0)],
         "anthropic_admin" => vec![sum("cost_month", "This month", 42.5, "usd")],
         "openai_admin" => vec![sum("cost_month", "This month", 18.2, "usd")],
+        _ if source(id).is_some_and(|s| !s.plan) => vec![sum("balance", "Balance", 24.6, "usd")],
         _ => vec![pc("five_hour", "5h", 42.0, 1.7), pc("seven_day", "Weekly", 30.0, 120.0)],
     };
-    Provider { source: source.into(), name: name_of(source), meters, error: None }
+    // Another account, another address.
+    let account = match id.split_once('#') {
+        Some((_, n)) => format!("jane{n}@example.com"),
+        None => "jane@example.com".into(),
+    };
+    Provider { source: id.into(), name: name_of(id), account: Some(account), meters, error: None }
 }
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -144,7 +153,9 @@ struct Opts {
     format: Format,
     card: Look,
     pop: Look,
-    /// Popover only: bars, the "updated" time in the header, error lines, tight spacing, width in px.
+    /// Popover only: whose account, bars, the "updated" time in the header, error lines, tight
+    /// spacing, width in px.
+    account: bool,
     bars: bool,
     updated: bool,
     errors: bool,
@@ -205,6 +216,7 @@ fn parse(opts: &Value) -> Opts {
         format: [Format::Rings, Format::Bars, Format::Compact, Format::Minimal][o.pick("format")],
         card,
         pop: look(&h),
+        account: h.flag("account"),
         bars: h.flag("bars"),
         updated: h.flag("updated"),
         errors: h.flag("errors"),
@@ -236,8 +248,9 @@ struct Ai {
     /// The countdowns move on every 30 s (only while some are on screen).
     tick: Option<Instant>,
     view: Option<WData>,
-    /// The pointer is on the popover's refresh button.
+    /// The pointer is on the popover's refresh button, whose right edge is at `btn_x`.
     hov_btn: bool,
+    btn_x: Cell<f32>,
     /// Settings' preview: its fixed "now" (unix ms); the data are `sample`s, nothing is fetched.
     demo: Option<f64>,
 }
@@ -297,13 +310,14 @@ impl Widget for Ai {
             && g == self.epoch
         {
             // A failed ask (a 429, no network) keeps what that source showed before; the
-            // popover's "updated" time says how old it is.
+            // popover's "updated" time says how old it is. Not once it's signed out, nor another
+            // account's.
             let old = self.data.take().unwrap_or_default();
             let t = now_ms();
             let v = v
                 .into_iter()
                 .map(|p| match old.iter().find(|o| o.source == p.source && !o.meters.is_empty()) {
-                    Some(o) if p.meters.is_empty() && p.error.is_some() => o.clone(),
+                    Some(o) if p.meters.is_empty() && p.account == o.account && p.error.is_some_and(|e| !matches!(e, Fail::SignedOut | Fail::NoKey)) => o.clone(),
                     _ => {
                         self.at.retain(|(s, _)| *s != p.source);
                         self.at.push((p.source.clone(), t));
@@ -328,13 +342,13 @@ impl Widget for Ai {
         changed
     }
 
-    fn pop(&self, _room: &super::Room) -> Option<PopView> {
-        self.o.as_ref().map(|o| self.pop_view(o))
+    fn pop(&self, room: &super::Room) -> Option<PopView> {
+        self.o.as_ref().map(|o| self.pop_view(o, room))
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
-        let Some(o) = self.o.as_ref() else { return false };
-        let on = |x: f32, y: f32| x >= o.width - 24.0 && y <= 22.0 && !self.sources.is_empty();
+        let right = self.btn_x.get();
+        let on = |x: f32, y: f32| (right - 24.0..=right).contains(&x) && y <= 22.0 && !self.sources.is_empty();
         match ev {
             WIn::Move(x, y) => {
                 let h = on(x, y);
@@ -370,7 +384,7 @@ impl Ai {
     fn list(&self, hide: &[String]) -> Vec<Provider> {
         match &self.data {
             Some(v) => v.iter().filter(|p| !hide.contains(&p.source)).cloned().collect(),
-            None => self.sources.iter().filter(|s| !hide.contains(s)).map(|s| Provider { source: s.clone(), name: name_of(s), meters: vec![], error: None }).collect(),
+            None => self.sources.iter().filter(|s| !hide.contains(s)).map(|s| Provider { source: s.clone(), name: name_of(s), account: None, meters: vec![], error: None }).collect(),
         }
     }
 
@@ -387,7 +401,7 @@ impl Ai {
         let es = self.es;
         let mut s: Vec<String> = vec![];
         // Globals [format, count, font px, ring px], then 15 per provider:
-        // [x, w, a shown, a used, b shown, b used, c shown, c used, text w, value w, bad, logo,
+        // [x, w, a shown, a used, b shown, b used, c shown, c used, text w, value w, bad, logo's ink,
         //  a tint, b tint, c tint] (-1: none; tints: -1 accent, else 0xRRGGBB). a, b, c are the
         // provider's first three meters (c: e.g. the Fable weekly). The logo stands in front of
         // the name, or for it when names are off. text w / value w: see each format below.
@@ -424,11 +438,12 @@ impl Ai {
             let (name, v1, dim): (String, String, String);
             let (v2, v3) = (pt(b), pt(m3));
             let (w, tw, vw);
-            let logo = if c.logo { logo_of(&p.source) } else { 0.0 };
+            let (mark, ink) = if c.logo { logo_of(&p.source) } else { ("", 0.0) };
+            let logo = !mark.is_empty();
             // Logo, then the name: the head line's width at font size `f`.
             let head = |f: f32| {
-                let l = if logo > 0.0 { lg } else { 0.0 };
-                if c.names { l + if l > 0.0 { 4.0 } else { 0.0 } + text_w(p.name, f, 600) } else { l }
+                let l = if logo { lg } else { 0.0 };
+                if c.names { l + if l > 0.0 { 4.0 } else { 0.0 } + text_w(&p.name, f, 600) } else { l }
             };
             match o.format {
                 Format::Rings => {
@@ -437,7 +452,7 @@ impl Ai {
                     }
                     let ring_on = au >= 0.0;
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
-                    name = if c.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.clone() } else { String::new() };
                     v1 = val.clone();
                     vw = if val.is_empty() { 0.0 } else { text_w(&val, fs, 400) + fs * 0.3 };
                     let row = text_w(&val, fs, 400) + if dim.is_empty() { 0.0 } else { fs * 0.3 + text_w(&dim, fs, 400) };
@@ -447,10 +462,10 @@ impl Ai {
                 // One row: [logo + (name over reset)] [up to 3 bars, each with its % on the right].
                 // text w: the left block (0: none); value w: the % column.
                 Format::Bars => {
-                    name = if c.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.clone() } else { String::new() };
                     dim = until.clone().unwrap_or_default();
                     v1 = val.clone();
-                    let l = if logo > 0.0 { lg } else { 0.0 };
+                    let l = if logo { lg } else { 0.0 };
                     let col = text_w(&name, f2, 600).max(text_w(&dim, f3, 400));
                     let left = l + if l > 0.0 && col > 0.0 { 4.0 } else { 0.0 } + col;
                     let pw = [&v1, &v2, &v3].iter().map(|v| text_w(v, f3, 400)).fold(0.0, f32::max);
@@ -462,34 +477,34 @@ impl Ai {
                 // One row: [logo] [name] [big % over a thin bar] [the other meters as mini bars, then the reset].
                 // text w: the big column; value w: the mini column (0: none).
                 Format::Compact => {
-                    name = if c.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.clone() } else { String::new() };
                     dim = until.clone().unwrap_or_default();
                     v1 = val.clone();
                     let mb = (i * 0.45).round();
                     let big = if val.is_empty() && a.is_some() { mb * 1.3 } else { text_w(&val, fs * 1.4, 600) };
                     let mpw = text_w(&v2, f3, 400).max(text_w(&v3, f3, 400));
                     let mini = (if b.is_some() { mb + if mpw > 0.0 { 4.0 + mpw } else { 0.0 } } else { 0.0 }).max(text_w(&dim, f3, 400));
-                    let parts = [if logo > 0.0 { lg } else { 0.0 }, text_w(&name, fs, 600), big, mini];
+                    let parts = [if logo { lg } else { 0.0 }, text_w(&name, fs, 600), big, mini];
                     let (sum, k) = parts.iter().filter(|w| **w > 0.0).fold((0.0, 0), |(s, k), w| (s + w, k + 1));
                     tw = big;
                     vw = mini;
                     w = sum + 7.0 * (k.max(1) - 1) as f32;
                 }
                 Format::Minimal => {
-                    name = if c.names { p.name.into() } else { String::new() };
+                    name = if c.names { p.name.clone() } else { String::new() };
                     v1 = val.clone();
                     dim = until.as_ref().map(|u| format!("· {u}")).unwrap_or_default();
                     vw = 0.0;
                     let parts = [lg, text_w(&name, fs, 600), text_w(&val, fs, 400), text_w(&dim, fs, 400)];
-                    let cnt = [logo > 0.0, !name.is_empty(), !val.is_empty(), !dim.is_empty()];
+                    let cnt = [logo, !name.is_empty(), !val.is_empty(), !dim.is_empty()];
                     let (sum, k) = parts.iter().zip(cnt).filter(|(_, c)| *c).fold((0.0, 0), |(s, k), (w, _)| (s + w, k + 1));
                     tw = sum + 5.0 * (k.max(1) - 1) as f32;
                     w = 8.0 + 7.0 + tw;
                 }
             }
-            n.extend([x, w, ash, au, sh(b), used(b), sh(m3), used(m3), tw, vw, bad as u8 as f32, logo, tint(a), tint(b), tint(m3)]);
-            // Per provider: [name, value, dim, b pct, c pct].
-            s.extend([name, v1, dim, v2, v3]);
+            n.extend([x, w, ash, au, sh(b), used(b), sh(m3), used(m3), tw, vw, bad as u8 as f32, ink, tint(a), tint(b), tint(m3)]);
+            // Per provider: [name, value, dim, b pct, c pct, logo, its name even if it isn't shown].
+            s.extend([name, v1, dim, v2, v3, mark.into(), p.name.clone()]);
             x += w + gap;
         }
         // Sources but all hidden in the card: nothing to show (w 0). No sources at all: "AI".
@@ -502,38 +517,35 @@ impl Ai {
         self.view = Some(data(total, &refs, &n));
     }
 
-    fn pop_view(&self, o: &Opts) -> PopView {
+    fn pop_view(&self, o: &Opts, room: &super::Room) -> PopView {
         let w = o.width;
         let l = &o.pop;
         let t = tr(self.es);
         let list = self.list(&l.hide);
         let now = self.now();
-        let mut it = Items::default();
-        let mut y = 0.0f32;
         let (div, between) = if o.compact { (8.0, 8.0) } else { (12.0, 12.0) };
-        // Per provider (a divider between them): header (logo + name; the first one also has the
-        // "updated" time and the refresh button), then each meter as a label / "33% used" line,
+        let mut parts: Vec<(Items, Sec)> = vec![];
+        // Per provider: header (logo + name), then each meter as a label / "33% used" line,
         // its bar with the expected-usage mark, and the reset line (with the pace warning when
         // it runs out before the reset).
         for (k, p) in list.iter().enumerate() {
-            if k > 0 {
-                it.put(0, y + div, 1.0, "", "", 0.0, 0.0);
-                y += div * 2.0 + 1.0;
-            }
-            let logo = if l.logo { logo_of(&p.source) } else { 0.0 };
-            if l.names || logo > 0.0 || k == 0 {
-                it.put(1, y, 20.0, if l.names { p.name } else { "" }, "", logo, 0.0);
-                if k == 0 {
-                    let ago = if o.updated { self.ago(&p.source, now) } else { String::new() };
-                    // 0 idle, 1 pointer on it, 2 fetching.
-                    let st = if self.busy { 2.0 } else if self.hov_btn { 1.0 } else { 0.0 };
-                    it.put(10, y, 20.0, &ago, "", st, 0.0);
-                }
+            let mut it = Items::default();
+            let mut y = 0.0f32;
+            if l.names || l.logo || k == 0 {
+                let (mark, ink) = if l.logo { logo_of(&p.source) } else { ("", 0.0) };
+                it.put(1, y, 20.0, if l.names { &p.name } else { "" }, mark, ink, 0.0);
                 y += if o.compact { 26.0 } else { 30.0 };
             }
-            if let Some(e) = p.error.as_ref().filter(|_| o.errors) {
-                let lines = (text_w(e, 11.0, 400) / ((w - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
-                it.put(2, y, lines * 14.0, e, "", 0.0, 0.0);
+            // Whose it is, close under the name (a key's end is only of use in Settings).
+            if let Some(a) = p.account.as_deref().filter(|_| o.account && !source(&p.source).is_some_and(|s| matches!(s.auth, Auth::Key(_)))) {
+                y = (y - 8.0).max(0.0);
+                it.put(3, y, 14.0, a, "", 0.0, 0.0);
+                y += 20.0;
+            }
+            if let Some(e) = p.error.filter(|_| o.errors) {
+                let e = fail_text(&p.source, e, self.es);
+                let lines = (text_w(&e, 11.0, 400) / ((w - 21.0) * 0.92)).ceil().max(1.0); // ponytail: wrap estimate, one line off at worst
+                it.put(2, y, lines * 14.0, &e, "", 0.0, 0.0);
                 y += lines * 14.0;
             } else if p.meters.is_empty() && p.error.is_none() {
                 it.put(3, y, 14.0, if self.data.is_some() { t("No data yet", "Aún no hay datos") } else { t("Loading…", "Cargando…") }, "", 0.0, 0.0);
@@ -607,17 +619,43 @@ impl Ai {
                     y += 14.0;
                 }
             }
+            parts.push((it, Sec::new(true, w, y.max(1.0), div * 2.0 + 1.0)));
         }
-        if list.is_empty() {
+        // Too tall for one column: two, for as long as the panel stays open.
+        let secs: Vec<Sec> = parts.iter().map(|p| p.1).collect();
+        let f = flow(&secs, MAX_H, room.keep(0, 0) > 0);
+        room.keep(0, f.split as usize);
+        let mut it = Items::default();
+        for ((part, _), at) in parts.iter().zip(&f.at) {
+            if !at.top {
+                it.put(0, at.y - div - 1.0, 1.0, "", "", 0.0, 0.0);
+                it.shift(1, at.x, 0.0);
+            }
+            it.n.extend(&part.n);
+            it.s.extend_from_slice(&part.s);
+            it.shift(part.n.len() / ITEM, at.x, at.y);
+        }
+        let (mut total, mut y) = (f.w.max(w), f.h);
+        if let Some(p) = list.first() {
+            // The "updated" time and the refresh button, at the panel's top right: beside a header
+            // (without names nor logos only the first provider has one).
+            let x = if l.names || l.logo { total - w } else { 0.0 };
+            self.btn_x.set(x + w);
+            let ago = if o.updated { self.ago(&p.source, now) } else { String::new() };
+            // 0 idle, 1 pointer on it, 2 fetching.
+            let st = if self.busy { 2.0 } else if self.hov_btn { 1.0 } else { 0.0 };
+            it.put(10, 0.0, 20.0, &ago, "", st, 0.0);
+            it.shift(1, x, 0.0);
+        } else {
             let msg = if o.sources.is_empty() { t("No providers: add one in the Widget tab", "Sin proveedores: añade uno en la pestaña Widget") } else { t("All providers are hidden", "Todos los proveedores están ocultos") };
             it.put(3, 0.0, 15.0, msg, "", 0.0, 0.0);
-            y = 15.0;
+            (total, y) = (w, 15.0);
         }
         let refs: Vec<&str> = it.s.iter().map(String::as_str).collect();
-        let mut n = vec![(it.n.len() / 5) as f32];
+        let mut n = vec![(it.n.len() / ITEM) as f32, w];
         n.extend(&it.n);
-        // ponytail: taller than 560 px is cut, not scrolled; needs ~12 meters.
-        PopView { d: data(0.0, &refs, &n), w, h: y.clamp(1.0, 560.0) }
+        // ponytail: two columns taller than the screen are cut, not scrolled; needs some 25 meters.
+        PopView { d: data(0.0, &refs, &n), w: total, h: y.max(1.0) }
     }
 
     /// "hace 3 min" / "3 min ago" for the source's last answer with data ("" if it never had any).
@@ -643,17 +681,21 @@ struct Pace {
     text: Option<String>,
 }
 
-/// Length of a meter's period in ms: the 5 h / weekly windows; None for spend / unknown ones.
+/// Length of a meter's period in ms, by its id; None for spend / unknown ones.
 fn period_ms(m: &Meter) -> Option<f64> {
     const H: f64 = 3_600_000.0;
     match m.id.as_str() {
-        "five_hour" | "tokens_5h" => Some(5.0 * H),
+        id if id.starts_with("five_hour") || id == "tokens_5h" => Some(5.0 * H),
+        "four_hour" => Some(4.0 * H),
         id if id.starts_with("seven_day") || id.contains("fable") || id == "tokens_7d" => Some(168.0 * H),
         // Codex: the label says the window ("5h", "Weekly", "90min").
         "primary" | "secondary" => match m.label.as_str() {
             "Weekly" => Some(168.0 * H),
             l => l.strip_suffix('h').and_then(|v| v.parse::<f64>().ok()).map(|v| v * H).or_else(|| l.strip_suffix("min").and_then(|v| v.parse::<f64>().ok()).map(|v| v * 60_000.0)),
         },
+        id if id.starts_with("day") => Some(24.0 * H),
+        // Whatever its days: the mark moves by a day at most.
+        id if id.starts_with("month") => Some(730.0 * H),
         _ => None,
     }
 }
@@ -697,15 +739,9 @@ fn bar_w(icon: f32) -> f32 {
     (icon * 1.1).round()
 }
 
-/// Packed 0xRRGGBB of the provider's mark, -1 (accent) for the ones without a colour.
-fn brand(source: &str) -> f32 {
-    match source {
-        "claude_cli" | "claude_local" | "anthropic_admin" => 0xd97757 as f32,
-        "codex_local" | "openai_admin" => 0x10a37f as f32,
-        "cursor" => 0xa78bfa as f32,
-        "antigravity" => 0x3186ff as f32,
-        _ => -1.0,
-    }
+/// The provider's colour for its meters, packed as 0xRRGGBB; -1 (the accent) if it's gone.
+fn brand(id: &str) -> f32 {
+    source(id).map_or(-1.0, |s| s.color as f32)
 }
 
 /// "14:30" for today, "Mon 14:30" for another day (`off`: local - UTC in ms).
@@ -723,8 +759,11 @@ fn clock_text(at: f64, now: f64, off: f64, es: bool) -> String {
     format!("{} {hm}", days[(da + 4).rem_euclid(7) as usize])
 }
 
-/// Popover items, 5 numbers each: [kind, y, h, a, b], and 2 texts.
-///   kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line,
+/// Numbers per popover item.
+const ITEM: usize = 6;
+
+/// Popover items, 6 numbers each: [kind, x, y, h, a, b], and 2 texts. A column wide.
+///   kinds: 0 divider, 1 logo (the 2nd text, in ink a) + name, 2 error, 3 muted line,
 ///          4 label + value (a: room kept right of the value, px; b: colour code, -2 the text's),
 ///          5 bar (a shown %, b colour), 6 reset line, 7 mark (a shown %), 8 pace warning (b colour),
 ///          10 header right: text = "updated", a = refresh button (0 idle, 1 hover, 2 busy),
@@ -736,36 +775,71 @@ struct Items {
 }
 
 impl Items {
-    fn put(&mut self, kind: u8, y: f32, h: f32, a: &str, b: &str, na: f32, nb: f32) -> usize {
-        self.n.extend([kind as f32, y, h, na, nb]);
+    fn put(&mut self, kind: u8, y: f32, h: f32, a: &str, b: &str, na: f32, nb: f32) {
+        self.n.extend([kind as f32, 0.0, y, h, na, nb]);
         self.s.extend([a.to_owned(), b.to_owned()]);
-        self.n.len() / 5 - 1
+    }
+
+    /// Move the last `count` items.
+    fn shift(&mut self, count: usize, x: f32, y: f32) {
+        let from = self.n.len() - count * ITEM;
+        for i in self.n[from..].chunks_exact_mut(ITEM) {
+            i[1] += x;
+            i[2] += y;
+        }
     }
 }
 
-fn name_of(source: &str) -> &'static str {
-    match source {
-        "claude_cli" | "claude_local" => "Claude",
-        "codex_local" => "Codex",
-        "anthropic_admin" => "Anthropic API",
-        "openai_admin" => "OpenAI API",
-        "cursor" => "Cursor",
-        "antigravity" => "Antigravity",
-        _ => "Unknown",
+/// The name on the bar and in the panel.
+fn name_of(id: &str) -> String {
+    source(id).map_or("?".into(), |s| named(s.name, id))
+}
+
+/// The name in Settings, where Claude's two ways are told apart.
+pub(crate) fn long_name(id: &str, es: bool) -> String {
+    match (id, source(id)) {
+        ("claude_local", _) => tr(es)("Claude (local estimate)", "Claude (estimación local)").into(),
+        (_, Some(s)) => named(s.name, id),
+        _ => id.into(),
     }
 }
 
-/// Logo index for ai.slint `Logo`: 1 Claude, 2 OpenAI (Codex too), 3 Anthropic, 4 Cursor,
-/// 5 Antigravity, 0 none.
-fn logo_of(source: &str) -> f32 {
-    match source {
-        "claude_cli" | "claude_local" => 1.0,
-        "codex_local" | "openai_admin" => 2.0,
-        "anthropic_admin" => 3.0,
-        "cursor" => 4.0,
-        "antigravity" => 5.0,
-        _ => 0.0,
+/// A provider's logo (an SVG path, 24 × 24, even-odd) and its ink: -1 the text's colour, -3
+/// Antigravity's (Google's colours across its arch), else 0xRRGGBB.
+pub(crate) fn logo_of(id: &str) -> (&'static str, f32) {
+    match source(id) {
+        Some(s) if s.id == "antigravity" => (s.logo, -3.0),
+        Some(s) => (s.logo, if s.colored { s.color as f32 } else { -1.0 }),
+        None => ("", 0.0),
     }
+}
+
+/// Why provider `id` has no numbers, and what to do about it.
+pub(crate) fn fail_text(id: &str, f: Fail, es: bool) -> String {
+    let t = tr(es);
+    let Some(s) = source(id) else { return t("This provider is no longer available", "Este proveedor ya no está disponible").into() };
+    let (app, n) = match (f, &s.auth) {
+        (Fail::Http(c), _) => ("", c),
+        (_, Auth::App(a)) => (*a, 0),
+        (_, Auth::Cli(c)) => (c.app, 0),
+        _ => ("", 0),
+    };
+    let text = match (f, &s.auth) {
+        (Fail::SignedOut, Auth::App(_)) => t("Not signed in: sign in with {app}", "Sin sesión: iníciala en {app}"),
+        (Fail::SignedOut, _) => t("Not signed in: sign in from the widget's settings", "Sin sesión: iníciala desde la configuración del widget"),
+        (Fail::Expired, Auth::App(_)) => t("Sign-in expired: open {app} to renew it", "Sesión caducada: abre {app} para renovarla"),
+        // Its app only renews its own.
+        (Fail::Expired, Auth::Cli(_)) if !own(id) => t("Sign-in expired: open {app} or sign in again", "Sesión caducada: abre {app} o vuelve a iniciarla"),
+        (Fail::Expired, _) => t("Sign-in expired: sign in again", "Sesión caducada: vuelve a iniciarla"),
+        (Fail::NoKey, _) => t("Its key is missing: add it in the widget's settings", "Falta su clave: añádela en la configuración del widget"),
+        (Fail::Rejected, _) => t("{name} doesn't accept this key", "{name} no acepta esta clave"),
+        (Fail::Http(429), _) => t("{name} asks to wait: trying again in a few minutes", "{name} pide esperar: se reintenta en unos minutos"),
+        (Fail::Http(_), _) => t("{name} answered with error {n}", "{name} respondió con el error {n}"),
+        (Fail::Offline, _) => t("Couldn't reach {name}", "Sin conexión con {name}"),
+        (Fail::Unexpected, _) => t("{name}'s answer has changed: look for a lumbak update", "La respuesta de {name} ha cambiado: busca una actualización de lumbak"),
+        (Fail::Empty, _) => t("This account has no limits or spend to show", "Esta cuenta no tiene límites ni gasto que mostrar"),
+    };
+    text.replace("{app}", app).replace("{name}", s.name).replace("{n}", &n.to_string())
 }
 
 fn label_of(m: &Meter, es: bool) -> String {
@@ -774,6 +848,12 @@ fn label_of(m: &Meter, es: bool) -> String {
         && let Some(name) = m.label.strip_prefix("Weekly ")
     {
         return if es { format!("Semana ({name})") } else { format!("Week ({name})") };
+    }
+    // A group of models' own 5 hours (Antigravity's "5h Gemini").
+    if m.id.starts_with("five_hour_")
+        && let Some(name) = m.label.strip_prefix("5h ")
+    {
+        return if es { format!("5 horas ({name})") } else { format!("5 hours ({name})") };
     }
     let (en, sp) = match m.id.as_str() {
         "five_hour" => ("5 hours", "5 horas"),
@@ -795,6 +875,25 @@ fn label_of(m: &Meter, es: bool) -> String {
         "cursor_plan" => ("Plan", "Plan"),
         "cursor_auto" => ("Auto", "Auto"),
         "cursor_api" => ("API", "API"),
+        "four_hour" => ("4 hours", "4 horas"),
+        "day" => ("Day", "Día"),
+        "month" => ("Month", "Mes"),
+        "balance" => ("Balance", "Saldo"),
+        "credits" | "month_credits" => ("Credits", "Créditos"),
+        "points" => ("Points", "Puntos"),
+        "cost_total" => ("Spent", "Gastado"),
+        "key_limit" => ("Key limit", "Límite de la clave"),
+        "search" => ("Searches", "Búsquedas"),
+        "month_tools" => ("Web tools", "Herramientas web"),
+        "month_premium" => ("Premium requests", "Solicitudes premium"),
+        "month_completions" => ("Completions", "Autocompletado"),
+        "month_messages" => ("Messages", "Mensajes"),
+        "month_flow" => ("Flow actions", "Acciones de Flow"),
+        "month_edits" => ("Edit predictions", "Predicciones de edición"),
+        "month_agent" => ("Agent", "Agente"),
+        "month_energy" => ("Energy", "Energía"),
+        "month_included" => ("Included credits", "Créditos incluidos"),
+        "month_characters" => ("Characters", "Caracteres"),
         _ => return m.label.clone(),
     };
     (if es { sp } else { crate::lang::en(en) }).into()
@@ -858,6 +957,7 @@ fn amount(m: &Meter, es: bool) -> String {
     let v = m.value.unwrap_or(0.0);
     match m.unit {
         Some("usd") => usd(v, es),
+        Some("cny") => format!("¥{}", dec(v, es)),
         Some("tokens") => format!("{} tokens", compact(v, es)),
         _ => compact(v, es),
     }
@@ -926,11 +1026,40 @@ mod tests {
         // Codex windows by their length.
         let cx = |id: &str, label: &str| label_of(&Meter { label: label.into(), ..m(id) }, true);
         assert_eq!((cx("primary", "5h"), cx("secondary", "Weekly"), cx("primary", "90min"), cx("secondary", "Limit")), ("5 horas".into(), "Semana".into(), "90 min".into(), "Ventana larga".into()));
+        assert_eq!((cx("five_hour_gemini", "5h Gemini"), cx("seven_day_claude/gpt", "Weekly Claude/GPT"), period_ms(&m("five_hour_gemini"))), ("5 horas (Gemini)".into(), "Semana (Claude/GPT)".into(), Some(5.0 * h)));
         assert_eq!(pace(&five, 90.0, 0.0, 85.0, false).unwrap().state, 2);
         assert_eq!(pace(&five, 100.0, 0.0, 85.0, true).unwrap().text.as_deref(), Some("Límite alcanzado"));
+        // A month, whatever it counts.
+        assert_eq!((period_ms(&m("month")), period_ms(&m("month_credits")), period_ms(&m("balance"))), (Some(730.0 * h), Some(730.0 * h), None));
         // No period (spend) or no reset: nothing.
         assert!(pace(&m("cost_month"), 10.0, 0.0, 85.0, true).is_none());
         assert_eq!((period_ms(&m("seven_day_sonnet")), approx(26.0 * h), approx(2.0 * h)), (Some(168.0 * h), "1 d".into(), "2 h".into()));
+    }
+
+    /// Every provider has a sample, and every failure something to say.
+    #[test]
+    fn every_provider_is_drawn() {
+        for s in lumbak_core::sources::ai::SOURCES {
+            assert!(!sample(s.id, 0.0).meters.is_empty() && !logo_of(s.id).0.is_empty(), "{}", s.id);
+            for f in [Fail::SignedOut, Fail::Expired, Fail::NoKey, Fail::Rejected, Fail::Http(500), Fail::Offline, Fail::Unexpected, Fail::Empty] {
+                let said = fail_text(s.id, f, true);
+                assert!(!said.contains(['{', '}']), "{said}");
+            }
+        }
+        assert_eq!(fail_text("cursor", Fail::Expired, true), "Sesión caducada: abre Cursor para renovarla");
+        assert_eq!((name_of("gone").as_str(), logo_of("gone").0, brand("gone")), ("?", "", -1.0));
+        // Another account of it.
+        assert_eq!((name_of("codex_local#2").as_str(), logo_of("codex_local#2"), sample("codex_local#2", 0.0).meters.len()), ("Codex 2", logo_of("codex_local"), 2));
+        assert_eq!(fail_text("claude_cli#2", Fail::Expired, true), "Sesión caducada: vuelve a iniciarla");
+    }
+
+    #[test]
+    fn items_move_together() {
+        let mut it = Items::default();
+        it.put(0, 1.0, 1.0, "", "", 0.0, 0.0);
+        it.put(4, 5.0, 20.0, "a", "b", 7.0, 8.0);
+        it.shift(1, 100.0, 10.0);
+        assert_eq!(it.n, [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 4.0, 100.0, 15.0, 20.0, 7.0, 8.0]);
     }
 
     #[test]

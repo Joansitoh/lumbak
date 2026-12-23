@@ -1,19 +1,27 @@
 //! "AI usage" in the quick editor (ui/quick/ai.slint): its options into `AiData`, old saves brought
 //! up to date (`migrate`), and what is its own (in the Widget and Panel tabs): the providers
-//! list (pick, order, add, remove), which ones the widget and the
-//! panel each show, "% used / % left" per provider, and an API's Admin key, which goes to Windows'
-//! Credential Manager (lumbak_core `secrets`) and never into the options.
+//! list (add, order, remove, how each is doing), which ones the widget and the panel each show,
+//! "% used / % left" per provider, and signing in: a pasted key goes to Windows' Credential Manager
+//! (lumbak_core `secrets`) and never into the options; a provider's own app is installed and signed
+//! in to by lumbak_core's `login`. The providers themselves are lumbak_core's `SOURCES`.
 //! The rest goes through the editor's generic setters, checked against its options.json
 //! (widgets/ai.rs).
 use super::{Port, sync};
-use crate::ui::{AiData, AiLook, AiProv, AiRow, QuickSheet};
+use crate::lang::tr;
+use crate::ui::{AiData, AiLook, AiProv, AiRow, KitItem, QuickSheet};
+use crate::widgets::Inbox;
+use crate::widgets::ai::{fail_text, logo_of, long_name};
 use crate::widgets::schema::Opts;
+use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
 use lumbak_core::secrets::{secret_has, secret_set};
+use lumbak_core::sources::ai::login::{self, Step, Why};
+use lumbak_core::sources::ai::{Auth, Fail, SOURCES, Source, ai_usage, next_id, own, source};
 use serde_json::{Map, Value, json};
-use slint::{ModelRc, VecModel};
+use slint::{Brush, Color, ModelRc, VecModel};
 use std::any::Any;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 pub(super) const PORT: Port = Port {
     kind: "ai",
@@ -22,22 +30,47 @@ pub(super) const PORT: Port = Port {
     state,
     fill,
     act,
-    tick: super::idle,
+    tick,
     pop_empty: super::never,
     pop_opts: true,
 };
 
-/// The providers Settings offers, in its order (ai.slint `AiSources`).
-const SOURCES: [&str; 7] = ["claude_cli", "claude_local", "codex_local", "cursor", "antigravity", "anthropic_admin", "openai_admin"];
-/// The ones that read an API's spend with an Admin key (the secret is named after the provider).
+/// The ones whose key is an organisation's Admin key.
 const ADMIN: [&str; 2] = ["anthropic_admin", "openai_admin"];
+/// How often a sign-in under way is looked at.
+const POLL: Duration = Duration::from_millis(300);
+
+/// How a provider answered when it was asked as the widget will.
+#[derive(Clone, Default)]
+struct Said {
+    fail: Option<Fail>,
+    /// Whose it is.
+    account: Option<String>,
+    /// Its command-line app is on this PC (true for those without one).
+    installed: bool,
+}
+
+enum Ask {
+    Waiting(Inbox<Said>),
+    Said(Said),
+}
 
 /// What the AI widget keeps while its editor is open.
 struct State {
-    /// Whether each Admin key is saved, asked once (the key itself never comes back).
+    es: bool,
+    /// The providers listed: `tick` asks each once, and again when its key or sign-in changes.
+    list: Vec<String>,
+    asked: HashMap<String, Ask>,
+    /// Their sign-ins under way, or why the last one failed.
+    steps: HashMap<String, Step>,
+    /// The one whose sign-in is about to change in its app too (true: signing out), until it's
+    /// confirmed.
+    sure: Option<(String, bool)>,
+    /// Whether each one's key is saved, asked once (the key itself never comes back).
     saved: HashMap<String, bool>,
     /// The lists' rows, updated in place (a key being typed stays as the rest changes).
     rows: Rc<VecModel<AiRow>>,
+    more: Rc<VecModel<KitItem>>,
     card_emph: Rc<VecModel<AiProv>>,
     provs: Rc<VecModel<AiProv>>,
     pop_emph: Rc<VecModel<AiProv>>,
@@ -45,17 +78,18 @@ struct State {
 
 fn state() -> Box<dyn Any> {
     Box::new(State {
+        es: true,
+        list: Vec::new(),
+        asked: HashMap::new(),
+        steps: HashMap::new(),
+        sure: None,
         saved: HashMap::new(),
         rows: Rc::new(VecModel::default()),
+        more: Rc::new(VecModel::default()),
         card_emph: Rc::new(VecModel::default()),
         provs: Rc::new(VecModel::default()),
         pop_emph: Rc::new(VecModel::default()),
     })
-}
-
-/// A provider's index in [`SOURCES`] (-1: none of them).
-fn pick(src: &str) -> i32 {
-    SOURCES.iter().position(|s| *s == src).map_or(-1, |i| i as i32)
 }
 
 /// `v` without repeats, in its order.
@@ -69,6 +103,166 @@ fn unique<'a>(v: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     out
 }
 
+/// The providers "Add provider" offers, with the id each would get: those not listed yet, and
+/// another account of those that can have several.
+fn others(listed: &[&str]) -> Vec<(&'static Source, String)> {
+    SOURCES.iter().copied().filter(|s| s.many() || !listed.contains(&s.id)).map(|s| (s, next_id(s, listed))).collect()
+}
+
+/// A logo's fill (widgets/ai.rs `logo_of`'s ink; ui/widgets/ai.slint `Logo` draws the same).
+fn tint(ink: f32) -> Brush {
+    match ink {
+        -3.0 => {
+            let stops = [(0x3186ff, 0.0), (0x00b95c, 0.38), (0xfbbc04, 0.66), (0xfc413d, 1.0)];
+            Brush::LinearGradient(LinearGradientBrush::new(90.0, stops.map(|(c, position)| GradientStop { color: rgb(c), position })))
+        }
+        c if c < 0.0 => rgb(0xf2f3f6).into(), // Kit.text
+        c => rgb(c as u32).into(),
+    }
+}
+
+fn rgb(c: u32) -> Color {
+    Color::from_argb_encoded(0xff00_0000 | c)
+}
+
+/// What signing in to it takes, under its name in "Add provider".
+fn hint(s: &Source, es: bool) -> String {
+    let t = tr(es);
+    match (s.id, &s.auth) {
+        ("claude_local", _) => t("Tokens counted from Claude Code's logs", "Tokens contados de los registros de Claude Code").into(),
+        ("gemini", _) => t("Workspace and Code Assist accounts", "Cuentas de Workspace y Code Assist").into(),
+        (_, Auth::App(a)) => t("With {app}'s sign-in", "Con la sesión de {app}").replace("{app}", a),
+        (_, Auth::Cli(_) | Auth::GitHub) => t("Sign in from here", "Inicia sesión desde aquí").into(),
+        (id, Auth::Key(_)) if ADMIN.contains(&id) => t("This month's spend · Admin key", "Gasto del mes · clave Admin").into(),
+        (_, Auth::Key(_)) => t("With an API key", "Con una clave de API").into(),
+    }
+}
+
+/// Provider `id`'s line: how it's doing and what can be done about it. (Its place in the list and
+/// whether it's shown are `fill`'s.) `sure`: it asks before changing the app's own sign-in.
+fn row(id: &str, said: Option<&Said>, step: Option<&Step>, sure: bool, saved: bool, es: bool) -> AiRow {
+    let t = tr(es);
+    let (logo, ink) = logo_of(id);
+    let mut r = AiRow { src: id.into(), name: long_name(id, es).into(), icon: logo.into(), tint: tint(ink), ..Default::default() };
+    let Some(src) = source(id) else {
+        r.note = fail_text(id, Fail::SignedOut, es).into();
+        r.warn = true;
+        return r;
+    };
+    let app = if let Auth::Cli(c) = src.auth { c.app } else { "GitHub" };
+    let installed = said.is_none_or(|s| s.installed);
+    // A 429 is a provider that knows us, and is asked too often.
+    let fail = said.and_then(|s| s.fail).filter(|f| *f != Fail::Http(429));
+    r.account = said.and_then(|s| s.account.as_deref()).unwrap_or_default().into();
+    r.good = said.is_some() && fail.is_none();
+    r.state = match fail {
+        _ if said.is_none() => t("Checking…", "Comprobando…"),
+        None => t("Connected", "Conectado"),
+        Some(Fail::SignedOut | Fail::Expired) => t("Signed out", "Sin sesión"),
+        Some(Fail::NoKey) => t("Key missing", "Falta la clave"),
+        Some(_) => t("No data", "Sin datos"),
+    }
+    .into();
+    if let Some(f) = fail {
+        r.note = fail_text(id, f, es).into();
+        r.warn = true;
+    }
+    match &src.auth {
+        Auth::App(app) => {
+            if r.good && id != "claude_local" {
+                r.note = t("The account is {app}'s: change it there", "La cuenta es la de {app}: cámbiala allí").replace("{app}", app).into();
+            }
+        }
+        Auth::Key(_) => {
+            r.key = if ADMIN.contains(&id) { 2 } else { 1 };
+            r.saved = saved;
+            if !saved {
+                r.note = t("Stored in Windows Credential Manager. Only its last 4 characters are shown", "Se guarda en el Administrador de credenciales de Windows. Solo se muestran sus 4 últimos caracteres").into();
+                r.warn = false;
+                r.button = t("Get a key", "Conseguir clave").into();
+            }
+        }
+        Auth::Cli(_) | Auth::GitHub => {
+            // Signed out: the button says it all.
+            if fail == Some(Fail::SignedOut) {
+                r.note = if installed { String::new() } else { t("{app} is missing: winget installs it", "Falta {app}: se instala con winget").replace("{app}", app) }.into();
+                r.warn = false;
+            }
+            if matches!(fail, Some(Fail::SignedOut | Fail::Expired)) {
+                r.button = if installed { t("Sign in", "Iniciar sesión") } else { t("Install and sign in", "Instalar e iniciar sesión") }.into();
+            } else if said.is_some() {
+                r.button = t("Switch account", "Cambiar de cuenta").into();
+            }
+            // GitHub's: the one Copilot's plugin keeps isn't ours to end.
+            if said.is_some() && fail != Some(Fail::SignedOut) && (saved || matches!(src.auth, Auth::Cli(_))) {
+                r.out = t("Sign out", "Cerrar sesión").into();
+            }
+        }
+    }
+    if sure {
+        r.note = t("This sign-in is {app}'s on this PC: it changes there too", "Esta sesión es la de {app} en este PC: también cambiará allí").replace("{app}", app).into();
+        r.warn = true;
+        r.button = t("Continue", "Continuar").into();
+        r.out = Default::default();
+        r.cancel = true;
+        return r;
+    }
+    let Some(step) = step else { return r };
+    if *step == Step::Failed(Why::Stays) {
+        r.note = t("Couldn't sign out: do it in {app}", "No se pudo cerrar la sesión: ciérrala en {app}").replace("{app}", app).into();
+        r.warn = true;
+        return r;
+    }
+    r.account = Default::default();
+    r.out = Default::default();
+    r.good = false;
+    r.warn = false;
+    r.state = t("Signing in…", "Iniciando sesión…").into();
+    r.button = Default::default();
+    r.cancel = true;
+    if *step == Step::Leaving {
+        r.state = t("Signing out…", "Cerrando sesión…").into();
+        r.note = Default::default();
+        r.cancel = false;
+        return r;
+    }
+    let note = match step {
+        Step::Installing => t("Installing {app}: it can take a few minutes", "Instalando {app}: puede tardar unos minutos"),
+        Step::Starting | Step::Leaving | Step::Done => t("Opening the sign-in page…", "Abriendo la página de inicio de sesión…"),
+        Step::Checking => t("Checking the code…", "Comprobando el código…"),
+        Step::Browser { code, paste, .. } => {
+            r.code = code.as_str().into();
+            r.paste = *paste;
+            r.button = if code.is_empty() { t("Open the page again", "Abrir la página otra vez") } else { t("Copy code and open", "Copiar código y abrir") }.into();
+            if !code.is_empty() {
+                t("Enter this code on GitHub's page", "Escribe este código en la página de GitHub")
+            } else if *paste {
+                t("Sign in on the page that opened. If it gives you a code, paste it here", "Inicia sesión en la página que se ha abierto. Si te da un código, pégalo aquí")
+            } else {
+                t("Finish on the page that opened", "Termina en la página que se ha abierto")
+            }
+        }
+        Step::Failed(why) => {
+            r.cancel = false;
+            r.warn = true;
+            r.state = t("Signed out", "Sin sesión").into();
+            r.button = t("Try again", "Reintentar").into();
+            match why {
+                Why::Install => t("{app} couldn't be installed", "No se pudo instalar {app}"),
+                Why::Stays => "",
+                Why::Late => t("The sign-in wasn't finished in time", "El inicio de sesión no se terminó a tiempo"),
+                Why::Said(s) if s.is_empty() => t("Couldn't sign in", "No se pudo iniciar sesión"),
+                Why::Said(s) => {
+                    r.note = format!("{}: {s}", t("Couldn't sign in", "No se pudo iniciar sesión")).into();
+                    return r;
+                }
+            }
+        }
+    };
+    r.note = note.replace("{app}", app).into();
+    r
+}
+
 /// This provider shows what is left.
 fn is_left(l: &Opts, src: &str) -> bool {
     (l.str("emphasis") == "remaining") != l.strings("flip").contains(&src)
@@ -80,11 +274,25 @@ fn emph_of<'a>(sources: &[&'a str], hide: &[&str]) -> Vec<&'a str> {
     unique(sources.iter().copied().filter(|s| !hide.contains(s)))
 }
 
-/// A look's options; `emph`: its "Show for" rows.
-fn look(l: &Opts, emph: ModelRc<AiProv>) -> AiLook {
+/// Which "Show" is picked for all of them: 0 used, 1 left, -1 some each way.
+fn emphasis(l: &Opts, all: &[&str]) -> i32 {
+    let left = all.iter().filter(|s| is_left(l, s)).count();
+    match left {
+        _ if all.is_empty() => l.pick("emphasis") as i32,
+        0 => 0,
+        n if n == all.len() => 1,
+        _ => -1,
+    }
+}
+
+/// A look's options for providers `all`; `emph`: its "Show for" rows, updated here (one per
+/// provider when there are several).
+fn look(l: &Opts, all: &[&str], emph: &Rc<VecModel<AiProv>>, es: bool) -> AiLook {
+    let each: &[&str] = if all.len() < 2 { &[] } else { all };
+    sync(emph, each.iter().map(|s| AiProv { src: (*s).into(), name: long_name(s, es).into(), on: is_left(l, s) }).collect());
     AiLook {
-        emphasis: l.pick("emphasis") as i32,
-        emph,
+        emphasis: emphasis(l, all),
+        emph: ModelRc::from(emph.clone()),
         show_logo: l.flag("showLogo"),
         show_names: l.flag("showNames"),
         show_pct: l.flag("showPct"),
@@ -97,38 +305,47 @@ fn look(l: &Opts, emph: ModelRc<AiProv>) -> AiLook {
     }
 }
 
-/// The "% used / % left" rows: one per provider when there are several, else none (one "Show" row).
-fn emph_rows(l: &Opts, all: &[&str]) -> Vec<AiProv> {
-    if all.len() < 2 {
-        return Vec::new();
-    }
-    all.iter().map(|s| AiProv { src: (*s).into(), pick: pick(s), on: is_left(l, s) }).collect()
-}
-
-fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, st: &mut dyn Any) {
+fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
     let Some(st) = st.downcast_mut::<State>() else { return };
+    st.es = es;
     let h = o.obj("hover");
     let sources = o.strings("sources");
+    st.list = sources.iter().map(|s| (*s).to_owned()).collect();
     let hide = o.strings("hide");
     let pop_hide = h.strings("hide");
     let last = sources.len().checked_sub(1);
     let mut rows = Vec::with_capacity(sources.len());
     for (i, s) in sources.iter().enumerate() {
-        let admin = ADMIN.contains(s);
-        let saved = admin && *st.saved.entry((*s).to_owned()).or_insert_with(|| secret_has((*s).to_owned()));
-        rows.push(AiRow { src: (*s).into(), pick: pick(s), shown: !hide.contains(s), first: i == 0, last: Some(i) == last, admin, saved });
+        let saved = *st.saved.entry((*s).to_owned()).or_insert_with(|| source(s).is_some_and(|x| matches!(x.auth, Auth::Key(_) | Auth::GitHub)) && secret_has((*s).to_owned()));
+        let said = if let Some(Ask::Said(x)) = st.asked.get(*s) { Some(x) } else { None };
+        let sure = st.sure.as_ref().is_some_and(|x| x.0 == *s);
+        rows.push(AiRow { shown: !hide.contains(s), first: i == 0, last: Some(i) == last, ..row(s, said, st.steps.get(*s), sure, saved, es) });
     }
     sync(&st.rows, rows);
-    let all = unique(sources.iter().copied());
-    sync(&st.card_emph, emph_rows(o, &emph_of(&sources, &hide)));
-    sync(&st.provs, all.iter().map(|s| AiProv { src: (*s).into(), pick: pick(s), on: !pop_hide.contains(s) }).collect());
-    sync(&st.pop_emph, emph_rows(&h, &emph_of(&sources, &pop_hide)));
+    let t = tr(es);
+    let item = |(s, id): (&'static Source, String)| {
+        let (logo, ink) = logo_of(s.id);
+        KitItem {
+            label: long_name(s.id, es).into(),
+            hint: if own(&id) { t("Another account", "Otra cuenta").into() } else { hint(s, es).into() },
+            group: if s.plan { t("Plans and apps", "Planes y apps") } else { t("API spend and balance", "Gasto y saldo de API") }.into(),
+            icon: logo.into(),
+            tint: tint(ink),
+            evenodd: true,
+            ..Default::default()
+        }
+    };
+    sync(&st.more, others(&sources).into_iter().map(item).collect());
+    let provs = unique(sources.iter().copied()).into_iter().map(|s| AiProv { src: s.into(), name: long_name(s, es).into(), on: !pop_hide.contains(&s) });
+    sync(&st.provs, provs.collect());
     ui.set_ai(AiData {
         rows: ModelRc::from(st.rows.clone()),
+        more: ModelRc::from(st.more.clone()),
         format: o.pick("format") as i32,
-        card: look(o, ModelRc::from(st.card_emph.clone())),
+        card: look(o, &emph_of(&sources, &hide), &st.card_emph, es),
         provs: ModelRc::from(st.provs.clone()),
-        pop: look(&h, ModelRc::from(st.pop_emph.clone())),
+        pop: look(&h, &emph_of(&sources, &pop_hide), &st.pop_emph, es),
+        account: h.flag("account"),
         bars: h.flag("bars"),
         mark: h.flag("mark"),
         pace: h.flag("pace"),
@@ -137,6 +354,71 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, _es: bool, st: &mut dyn Any) {
         compact: h.flag("compact"),
         width: h.num("width"),
     });
+}
+
+/// Ask provider `id` on its own thread, as the widget will (what it said lately is kept: opening
+/// the editor doesn't ask twice).
+fn ask(id: &str) -> Ask {
+    // Tests don't read this PC's accounts.
+    if cfg!(test) {
+        return Ask::Said(Said { installed: true, ..Said::default() });
+    }
+    let (inbox, id) = (Inbox::new(), id.to_owned());
+    let to = inbox.clone();
+    std::thread::spawn(move || {
+        let installed = source(&id).is_none_or(|s| if let Auth::Cli(c) = s.auth { c.installed() } else { true });
+        let p = ai_usage(vec![id]).pop();
+        to.put(Said { fail: p.as_ref().and_then(|p| p.error), account: p.and_then(|p| p.account), installed });
+    });
+    Ask::Waiting(inbox)
+}
+
+/// The providers' answers, those not asked yet, and their sign-ins under way.
+fn tick(st: &mut dyn Any, now: Instant) -> (bool, Option<Instant>) {
+    let Some(State { list, asked, steps, saved, .. }) = st.downcast_mut::<State>() else { return (false, None) };
+    let (mut refill, mut busy) = (false, false);
+    for id in list.iter() {
+        match login::step(id) {
+            Some(Step::Done) => {
+                login::clear(id);
+                steps.remove(id);
+                saved.remove(id);
+                asked.remove(id);
+                refill = true;
+            }
+            Some(s) => {
+                if matches!(s, Step::Failed(_)) {
+                    login::clear(id); // said here, once
+                } else {
+                    busy = true;
+                }
+                if steps.get(id) != Some(&s) {
+                    steps.insert(id.clone(), s);
+                    refill = true;
+                }
+            }
+            // Cancelled.
+            None if steps.get(id).is_some_and(|s| !matches!(s, Step::Failed(_))) => {
+                steps.remove(id);
+                refill = true;
+            }
+            None => {}
+        }
+        match asked.get(id) {
+            None => {
+                asked.insert(id.clone(), ask(id));
+                refill = true;
+            }
+            Some(Ask::Waiting(inbox)) => {
+                if let Some(s) = inbox.take() {
+                    asked.insert(id.clone(), Ask::Said(s));
+                    refill = true;
+                }
+            }
+            Some(Ask::Said(_)) => {}
+        }
+    }
+    (refill, busy.then(|| now + POLL))
 }
 
 /// A string list option, owned.
@@ -160,21 +442,23 @@ fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, l
 }
 
 /// `Quick.act` (ai.slint):
-/// - "src": provider `i` becomes `SOURCES[v]`; "move": provider `i` goes `v` (-1 up, 1 down);
-///   "remove": provider `i` goes; "add": the first provider not there yet;
+/// - "add": the `i`th of [`others`]; "move": provider `i` goes `v` (-1 up, 1 down); "remove":
+///   provider `i` goes;
 /// - "shown": `text` shown (`i` 1) or not in the widget (`v` 0, `hide`) or the panel (`v` 1,
 ///   `hover.hide`);
 /// - "emphasis": one "Show" for all (`i`: 0 used, 1 left) of the widget (`v` 0) or the panel (1);
 ///   "left": provider `text` shows what's left (`i` 1) or used, there;
-/// - "key": provider `i`'s Admin key saved (`v` 1, the key in `text`) or removed (`v` 0): Windows'
-///   Credential Manager, not the options (nothing to write).
+/// - "key": provider `i`'s key saved (`v` 1, the key in `text`) or removed (`v` 0): Windows'
+///   Credential Manager, not the options (nothing to write);
+/// - "go": provider `i`'s button ([`go`]); "out": signing out of it; "code": the code its page gave
+///   (`text`); "cancel": its sign-in (or what it asked) given up.
 fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &mut dyn Any) -> Option<bool> {
+    let st = st.downcast_mut::<State>()?;
     let mut sources = owned(o, "sources");
     let at = usize::try_from(i).ok();
     match name {
-        "src" => {
-            let src = *SOURCES.get(usize::try_from(v).ok()?)?;
-            *sources.get_mut(at?)? = src.to_owned();
+        "add" => {
+            sources.push(others(&o.strings("sources")).into_iter().nth(at?)?.1);
         }
         "move" => {
             let at = at?;
@@ -189,11 +473,7 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
             if at >= sources.len() {
                 return None;
             }
-            sources.remove(at);
-        }
-        "add" => {
-            let next = SOURCES.into_iter().find(|s| !sources.iter().any(|x| x == s)).unwrap_or(SOURCES[0]);
-            sources.push(next.to_owned());
+            login::clear(&sources.remove(at));
         }
         "shown" => {
             let path = if v == 1 { "hover.hide" } else { "hide" };
@@ -224,26 +504,86 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
             return Some(true);
         }
         "key" => {
-            let src = sources.get(at?)?.clone();
-            if !ADMIN.contains(&src.as_str()) {
-                return None;
-            }
+            let id = sources.get(at?)?;
+            source(id).filter(|s| matches!(s.auth, Auth::Key(_)))?;
             let key = (v == 1).then(|| text.trim().to_owned()).filter(|k| !k.is_empty());
             if v == 1 && key.is_none() {
                 return None;
             }
-            if let Err(e) = secret_set(src.clone(), key) {
-                eprintln!("quick editor: the {src} key couldn't be saved: {e}");
+            set_secret(id, key, st);
+            return None;
+        }
+        "go" => {
+            go(sources.get(at?)?, st);
+            return None;
+        }
+        "out" => {
+            let id = sources.get(at?)?;
+            // The app's own: said first.
+            if matches!(source(id)?.auth, Auth::Cli(_)) && !own(id) {
+                st.sure = Some((id.clone(), true));
+            } else {
+                out(id, st);
             }
-            if let Some(st) = st.downcast_mut::<State>() {
-                st.saved.insert(src.clone(), secret_has(src));
+            return None;
+        }
+        "code" => {
+            login::paste(sources.get(at?)?, text);
+            return None;
+        }
+        "cancel" => {
+            let src = sources.get(at?)?;
+            if st.sure.take().is_some_and(|s| s.0 == *src) {
+                return None;
             }
+            login::clear(src);
+            st.steps.remove(src);
             return None;
         }
         _ => return None,
     }
     super::set_path(opts, "sources", json!(sources));
     Some(true)
+}
+
+/// A provider's key saved or removed: it's asked again.
+fn set_secret(id: &str, key: Option<String>, st: &mut State) {
+    if let Err(e) = secret_set(id.into(), key) {
+        eprintln!("quick editor: the {id} key couldn't be saved: {e}");
+    }
+    st.saved.remove(id);
+    st.asked.remove(id);
+}
+
+/// A provider's button, whatever it says now ([`row`]): the page where a key is made, the sign-in's
+/// page again (with its code copied), going on with what it asked, or signing in (over what there
+/// was, to switch accounts: it stays if that isn't finished).
+fn go(id: &str, st: &mut State) {
+    let Some(src) = source(id) else { return };
+    if let Auth::Key(page) = src.auth {
+        return login::open(page);
+    }
+    if let Some(Step::Browser { link, code, .. }) = st.steps.get(id) {
+        if !code.is_empty() {
+            crate::platform::clipboard_set(code);
+        }
+        return login::open(link);
+    }
+    let on = matches!(st.asked.get(id), Some(Ask::Said(s)) if !matches!(s.fail, Some(Fail::SignedOut | Fail::Expired)));
+    match st.sure.take().filter(|s| s.0 == id) {
+        Some((_, true)) => return out(id, st),
+        // The app's own: said first.
+        None if on && matches!(src.auth, Auth::Cli(_)) && !own(id) => return st.sure = Some((id.into(), false)),
+        _ => {}
+    }
+    login::start(id);
+    st.steps.insert(id.into(), Step::Starting);
+}
+
+/// Signing out of provider `id`.
+fn out(id: &str, st: &mut State) {
+    login::leave(id);
+    st.steps.insert(id.into(), Step::Leaving);
 }
 
 /// Old saves: v1's switches (`claude`, `codex`, `text`) become `sources`, the panel's
@@ -351,13 +691,13 @@ mod tests {
             let mut st = state();
             act(v, &o, name, i, n, text, st.as_mut())
         };
-        assert_eq!(run(&mut v, "add", 0, 0, ""), Some(true));
-        assert_eq!(v["sources"], json!(["claude_cli", "codex_local", "claude_local"]));
+        // The list's fourth: another Claude, its estimate, another Codex, Cursor.
+        assert_eq!(run(&mut v, "add", 3, 0, ""), Some(true));
+        assert_eq!(v["sources"], json!(["claude_cli", "codex_local", "cursor"]));
+        assert_eq!(run(&mut v, "add", SOURCES.len() as i32, 0, ""), None);
         run(&mut v, "move", 2, -1, "");
-        assert_eq!(v["sources"], json!(["claude_cli", "claude_local", "codex_local"]));
-        assert_eq!(run(&mut v, "move", 0, -1, ""), None);
-        run(&mut v, "src", 1, 3, "");
         assert_eq!(v["sources"], json!(["claude_cli", "cursor", "codex_local"]));
+        assert_eq!(run(&mut v, "move", 0, -1, ""), None);
         run(&mut v, "remove", 0, 0, "");
         assert_eq!(v["sources"], json!(["cursor", "codex_local"]));
         run(&mut v, "shown", 0, 0, "cursor");
@@ -365,8 +705,11 @@ mod tests {
         assert_eq!((&v["hide"], &v["hover"]["hide"]), (&json!(["cursor"]), &json!(["codex_local"])));
         run(&mut v, "shown", 1, 0, "cursor");
         assert_eq!(v["hide"], json!([]));
-        // Not an API: it has no key.
+        // It signs in with its app: it has no key.
         assert_eq!(run(&mut v, "key", 0, 1, "sk-test"), None);
+        // Codex again (the list's third: Claude, its estimate, another Codex): its own account.
+        run(&mut v, "add", 2, 0, "");
+        assert_eq!(v["sources"], json!(["cursor", "codex_local", "codex_local#2"]));
     }
 
     #[test]
@@ -378,8 +721,10 @@ mod tests {
         };
         run(&mut v, "left", 1, "codex_local");
         assert_eq!((&v["emphasis"], &v["flip"]), (&json!("used"), &json!(["codex_local"])));
+        assert_eq!(emphasis(&read(&v), &["claude_cli", "codex_local"]), -1);
         run(&mut v, "left", 1, "claude_cli");
         run(&mut v, "left", 1, "cursor");
+        assert_eq!(emphasis(&read(&v), &["claude_cli", "codex_local", "cursor"]), 1);
         // All left: said once, no exceptions.
         assert_eq!((&v["emphasis"], &v["flip"]), (&json!("remaining"), &json!([])));
         run(&mut v, "emphasis", 0, "");
@@ -387,5 +732,85 @@ mod tests {
         // A provider the widget hides has no row.
         v["hide"] = json!(["cursor"]);
         assert_eq!(run(&mut v, "left", 1, "cursor"), None);
+    }
+
+    #[test]
+    fn what_a_provider_needs() {
+        let said = |fail, installed| Some(Said { fail, installed, account: Some("jane@example.com".into()) });
+        let row = |id, s: Option<Said>, step: Option<Step>, saved| row(id, s.as_ref(), step.as_ref(), false, saved, true);
+        let is = |r: &AiRow, state: &str, button: &str| assert_eq!((r.state.as_str(), r.button.as_str()), (state, button));
+        is(&row("cursor", None, None, false), "Comprobando…", "");
+        let r = row("cursor", said(Some(Fail::SignedOut), true), None, false);
+        is(&r, "Sin sesión", "");
+        assert!(r.warn && r.note.contains("Cursor"));
+        // Its app is missing: installed too.
+        is(&row("antigravity", said(Some(Fail::SignedOut), true), None, false), "Sin sesión", "Iniciar sesión");
+        let r = row("antigravity", said(Some(Fail::SignedOut), false), None, false);
+        is(&r, "Sin sesión", "Instalar e iniciar sesión");
+        assert!(!r.warn && r.note.contains("Antigravity CLI"));
+        let r = row("antigravity", said(None, true), None, false);
+        is(&r, "Conectado", "Cambiar de cuenta");
+        assert_eq!((r.account.as_str(), r.out.as_str()), ("jane@example.com", "Cerrar sesión"));
+        // An expired one can be left too; Cursor's is changed in Cursor.
+        assert_eq!(row("claude_cli#2", said(Some(Fail::Expired), true), None, false).out, "Cerrar sesión");
+        let r = row("cursor", said(None, true), None, false);
+        assert!(r.button.is_empty() && r.out.is_empty() && r.note.contains("Cursor") && !r.warn);
+        let r = row("antigravity", said(None, true), Some(Step::Leaving), false);
+        is(&r, "Cerrando sesión…", "");
+        assert!(!r.cancel && r.out.is_empty());
+        let r = row("antigravity", said(None, true), Some(Step::Failed(Why::Stays)), false);
+        is(&r, "Conectado", "Cambiar de cuenta");
+        assert!(r.warn && r.note.contains("Antigravity CLI"));
+        // Asked too often is still connected.
+        assert!(row("antigravity", said(Some(Fail::Http(429)), true), None, false).good);
+        // Its page gives a code to paste; GitHub's takes one.
+        let page = |code: &str, paste| Some(Step::Browser { link: "https://x.y".into(), code: code.into(), paste });
+        let r = row("antigravity", said(Some(Fail::SignedOut), true), page("", true), false);
+        assert!(r.paste && r.cancel && r.code.is_empty());
+        let r = row("copilot", said(Some(Fail::SignedOut), true), page("AB-12", false), false);
+        assert!(!r.paste && r.code == "AB-12");
+        let r = row("copilot", said(None, true), None, true);
+        is(&r, "Conectado", "Cambiar de cuenta");
+        assert_eq!(r.out, "Cerrar sesión");
+        // Its plugin's: not ours to end.
+        assert!(row("copilot", said(None, true), None, false).out.is_empty());
+        let r = row("claude_cli", said(Some(Fail::SignedOut), true), Some(Step::Failed(Why::Said("no luck".into()))), false);
+        is(&r, "Sin sesión", "Reintentar");
+        assert!(r.warn && !r.cancel && r.note.ends_with("no luck"));
+        // Keys: an API's Admin one, a normal one, one turned down.
+        let r = row("openai_admin", said(Some(Fail::NoKey), true), None, false);
+        is(&r, "Falta la clave", "Conseguir clave");
+        assert_eq!((r.key, r.warn), (2, false));
+        let r = row("openrouter", said(Some(Fail::Rejected), true), None, true);
+        is(&r, "Sin datos", "");
+        assert!(r.key == 1 && r.saved && r.warn);
+        // One an older or newer version had.
+        assert!(row("gone", None, None, false).warn);
+    }
+
+    /// The app's own sign-in is only changed once that's been said.
+    #[test]
+    fn it_asks_before_its_app_is_signed_out() {
+        let mut v = json!({"sources": ["claude_cli", "claude_cli#2"]});
+        let mut s = state();
+        let mut run = |name: &str, i: i32| {
+            let o = read(&v.clone());
+            assert_eq!(act(&mut v, &o, name, i, 0, "", s.as_mut()), None);
+            let st = s.downcast_ref::<State>().unwrap();
+            (st.sure.clone(), st.steps.len())
+        };
+        assert_eq!(run("out", 0), (Some(("claude_cli".into(), true)), 0));
+        assert_eq!(run("cancel", 0), (None, 0));
+        let r = row("claude_cli", Some(&Said { installed: true, ..Said::default() }), None, true, false, true);
+        assert!(r.warn && r.cancel && r.out.is_empty() && r.button == "Continuar" && r.note.contains("Claude Code"));
+    }
+
+    #[test]
+    fn every_provider_is_offered_once() {
+        let all: Vec<_> = others(&["codex_local", "cursor"]).into_iter().map(|s| s.1).collect();
+        // Cursor has one sign-in; Codex, as many as wanted.
+        assert!(all.len() == SOURCES.len() - 1 && !all.iter().any(|s| s == "cursor" || s == "codex_local") && all.contains(&"codex_local#2".to_string()));
+        // Plans first: each group has one header.
+        assert!(SOURCES.is_sorted_by_key(|s| !s.plan));
     }
 }

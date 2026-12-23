@@ -5,7 +5,8 @@
 //! The eyedropper is a low-level mouse hook on the UI thread (as bar/arrange.rs's): it swallows that
 //! click (down and up), so nothing under it is clicked and the window keeps the focus; a right
 //! click cancels it, as does Esc (the picker closes: `KitPop.close`). Nothing runs while it's off.
-use crate::ui::{Kit, KitOrderRow, KitPop};
+use crate::settings_app::search::fold;
+use crate::ui::{Kit, KitItem, KitOrderRow, KitPop};
 use lumbak_core::settings::Settings;
 use slint::{Color, ComponentHandle, Global, Model, ModelRc, SharedString, VecModel};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
@@ -74,6 +75,18 @@ where
     let p = ui.global::<KitPop>();
     p.on_parse_hex(|t| parse_hex(&t).unwrap_or(Color::from_argb_u8(0, 0, 0, 0)));
     p.on_eyedropper(eyedropper);
+    p.on_filter(|all, t| ModelRc::new(VecModel::from(found(all.iter(), &t))));
+}
+
+/// The items of a list with every word of `text` in what they say, each with its place in it.
+fn found(all: impl Iterator<Item = KitItem>, text: &str) -> Vec<KitItem> {
+    let text = fold(text);
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let has = |i: &KitItem| {
+        let said = fold(&format!("{} {} {}", i.label, i.hint, i.group));
+        words.iter().all(|w| said.contains(w))
+    };
+    all.zip(0..).map(|(i, at)| KitItem { at, ..i }).filter(has).collect()
 }
 
 /// The text on the accent, as Settings picks it: near-black on
@@ -222,6 +235,13 @@ mod tests {
         let rows = order_rows(&["b", "a"], &["a", "b", "c"], &|k| k.to_uppercase(), &|_| String::new());
         let keys: Vec<_> = rows.iter().map(|r| (r.key.to_string(), r.on, r.first, r.last)).collect();
         assert_eq!(keys, [(String::from("b"), true, true, false), (String::from("a"), true, false, true), (String::from("c"), false, false, false)]);
+    }
+
+    #[test]
+    fn a_list_is_searched() {
+        let all = [("Claude", "Inicia sesión"), ("Cursor", "Con la sesión de Cursor"), ("Codex", "")].map(|(l, h)| KitItem { label: l.into(), hint: h.into(), ..Default::default() });
+        let at = |t: &str| found(all.iter().cloned(), t).iter().map(|i| i.at).collect::<Vec<_>>();
+        assert_eq!((at(""), at("SESION cur"), at("c"), at("zz")), (vec![0, 1, 2], vec![1], vec![0, 1, 2], vec![]));
     }
 
     #[test]

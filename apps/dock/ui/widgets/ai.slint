@@ -2,21 +2,22 @@
 // compact / minimal; the popover lists every meter. Rust (widgets/ai.rs) formats and measures.
 //   card: n = [format (0 rings, 1 bars, 2 compact, 3 minimal), providers, font px, ring px,
 //              then per provider (15 each): x, w, a shown %, a used %, b shown %, b used %,
-//              c shown %, c used %, text w, value w, bad, logo (Logo.k), a tint, b tint, c tint]
+//              c shown %, c used %, text w, value w, bad, logo's ink, a tint, b tint, c tint]
 //              (-1 = no such meter; a, b, c: the provider's first three meters)
 //              text w / value w: rings, minimal: text block / value; bars: left block (logo + name /
 //              reset) / % column; compact: big % column / mini-bars column
 //              tint: -1 the dock's accent, else the colour packed as 0xRRGGBB (widgets/ai.rs `Look::code`)
-//         s = per provider (5 each): [name, value (a), dim text (reset), b value, c value]  ("" = not drawn)
-//   pop:  n = [items, then per item (5 each): kind, y, h, a, b]   s = per item (2 each): [text, value]
-//         kinds: 0 divider, 1 logo (a) + name, 2 error, 3 muted line,
+//              ink: -1 the text's colour, -3 Antigravity's, else 0xRRGGBB
+//         s = per provider (7 each): [name, value (a), dim text (reset), b value, c value, logo (an SVG
+//              path, 24 × 24, even-odd), its name even if not drawn (the group's card)]  ("" = not drawn)
+//   pop:  n = [items, column w, then per item (6 each): kind, x, y, h, a, b]   s = per item (2 each): [text, value]
+//         kinds: 0 divider, 1 logo (the value, in ink a) + name, 2 error, 3 muted line,
 //                4 label + value (a: room right of the value, px; b tint, -2 the text colour),
 //                5 bar (a shown %, b tint), 6 reset line, 7 mark (a shown %), 8 pace warning (b tint),
 //                10 header right: time text + refresh button (a: 0 idle, 1 hover, 2 fetching),
 //                11 "used" / "left" right of the value
 import { WData } from "card.slint";
 import { Fl, FlRule } from "../fluent.slint";
-import { AiMarks } from "ai-marks.slint";
 
 // Colour code from Rust (-1 the accent, else 0xRRGGBB): the thresholds / provider colours are
 // decided there, per place (card or hover).
@@ -26,19 +27,23 @@ global Meter {
     }
 }
 
-// Provider marks (simple-icons, 24×24), as paths so they stay sharp at any scale.
-// k: 1 Claude (its orange), 2 OpenAI / Codex, 3 Anthropic, 4 Cursor (in `mono`), 5 Antigravity
-// (Google's colours across its arch; lobe-icons), 0 none.
+// A provider's mark (its file's `logo` in lumbak-core), a path so it stays sharp at any scale.
 component Logo inherits Rectangle {
-    in property <int> k;
+    in property <string> mark;
+    in property <float> ink;
     in property <length> size;
     in property <color> mono;
-    width: k == 0 ? 0 : size;
-    if k == 1: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: AiMarks.claude-fill; commands: AiMarks.claude; }
-    if k == 2: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: root.mono; commands: AiMarks.openai; }
-    if k == 3: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: root.mono; commands: AiMarks.anthropic; }
-    if k == 4: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: root.mono; fill-rule: evenodd; commands: AiMarks.cursor; }
-    if k == 5: Path { y: (root.height - root.size) / 2; width: root.size; height: root.size; viewbox-width: 24; viewbox-height: 24; fill: AiMarks.antigravity-fill; commands: AiMarks.antigravity; }
+    width: root.mark == "" ? 0 : root.size;
+    if root.mark != "": Path {
+        y: (root.height - root.size) / 2;
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill-rule: evenodd;
+        fill: root.ink == -3 ? @linear-gradient(90deg, #3186ff 0%, #00b95c 38%, #fbbc04 66%, #fc413d 100%) : Meter.pc(root.ink, root.mono);
+        commands: root.mark;
+    }
 }
 
 // Progress ring that tweens to its value.
@@ -103,7 +108,7 @@ component Prov inherits Rectangle {
     property <length> fs: d.n[2] * 1px;
     property <length> rs: d.n[3] * 1px;
     property <int> b: 4 + i * 15;
-    property <int> sb: i * 5;
+    property <int> sb: i * 7;
     property <float> au: d.n[b + 3];
     property <float> bu: d.n[b + 5];
     property <float> cu: d.n[b + 7];
@@ -115,7 +120,8 @@ component Prov inherits Rectangle {
     property <string> v2: d.s[sb + 3];
     property <string> v3: d.s[sb + 4];
     property <color> track: fg.with-alpha(0.22);
-    property <int> lk: d.n[b + 11];
+    property <float> ink: d.n[b + 11];
+    property <string> mark: d.s[sb + 5];
     property <float> at: d.n[b + 12];
     property <float> bt: d.n[b + 13];
     property <float> ct: d.n[b + 14];
@@ -166,7 +172,7 @@ component Prov inherits Rectangle {
             height: fs * 1.2;
             spacing: 4px;
             alignment: start;
-            Logo { k: lk; size: lg; mono: fg; }
+            Logo { mark: root.mark; ink: root.ink; size: lg; mono: fg; }
             if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
         }
         Text {
@@ -199,7 +205,7 @@ component Prov inherits Rectangle {
             width: tw;
             spacing: 4px;
             alignment: start;
-            if lk > 0: Logo { k: lk; size: lg; mono: fg; }
+            if mark != "": Logo { mark: root.mark; ink: root.ink; size: lg; mono: fg; }
             VerticalLayout {
                 alignment: center;
                 if name != "": Text { text: name; font-size: fs * 0.9; font-weight: 600; color: fg; }
@@ -233,7 +239,7 @@ component Prov inherits Rectangle {
         property <length> mb: Math.round(icon / 1px * 0.45) * 1px;
         spacing: 7px;
         alignment: start;
-        if lk > 0: Logo { k: lk; size: lg; mono: fg; }
+        if mark != "": Logo { mark: root.mark; ink: root.ink; size: lg; mono: fg; }
         if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
         if tw > 0: VerticalLayout {
             width: tw;
@@ -275,7 +281,7 @@ component Prov inherits Rectangle {
             width: tw;
             spacing: 5px;
             alignment: start;
-            if lk > 0: Logo { k: lk; size: lg; mono: fg; }
+            if mark != "": Logo { mark: root.mark; ink: root.ink; size: lg; mono: fg; }
             if name != "": Text { text: name; font-size: fs; font-weight: 600; color: fg; vertical-alignment: center; }
             Text { text: v1; font-size: fs; color: fg; vertical-alignment: center; }
             if dim != "": Text { text: dim; font-size: fs; color: fg; opacity: 0.65; vertical-alignment: center; }
@@ -312,26 +318,27 @@ export component AiView inherits Rectangle {
     }
 }
 
-// Providers one after another with a divider (widgets/ai.rs `Items`), drawn with Windows 11's
-// flyout look (fluent.slint: the divider a rule as wide as the panel); every child gets an x (a
+// Providers one after another with a divider, in one column or two (widgets/ai.rs `Items`), drawn with Windows 11's
+// flyout look (fluent.slint: the divider a rule as wide as its column); every child gets an x (a
 // Rectangle centres children that have none).
 export component AiPop inherits Rectangle {
     in property <WData> d;
     in property <color> accent;
     callback action(string, float);
     property <int> cnt: d.n[0];
+    property <length> column: d.n[1] * 1px;
     for i in cnt: Rectangle {
-        property <int> b: 1 + i * 5;
+        property <int> b: 2 + i * 6;
         property <int> k: d.n[b];
-        x: 0;
-        y: d.n[b + 1] * 1px;
-        height: d.n[b + 2] * 1px;
-        width: root.width;
+        x: d.n[b + 1] * 1px;
+        y: d.n[b + 2] * 1px;
+        height: d.n[b + 3] * 1px;
+        width: root.column;
         if k == 0: FlRule { x: 0; y: 0; width: parent.width; }
-        if k == 1: Logo { x: 0; width: 17px; height: parent.height; k: d.n[b + 3]; size: 17px; mono: Fl.text; }
+        if k == 1: Logo { x: 0; width: 17px; height: parent.height; mark: d.s[i * 2 + 1]; ink: d.n[b + 4]; size: 17px; mono: Fl.text; }
         if k == 1: Text {
-            x: d.n[b + 3] > 0 ? 24px : 0;
-            width: root.width - self.x - 110px;
+            x: d.s[i * 2 + 1] != "" ? 24px : 0;
+            width: root.column - self.x - 110px;
             height: parent.height;
             text: d.s[i * 2];
             color: Fl.text;
@@ -341,13 +348,13 @@ export component AiPop inherits Rectangle {
             overflow: elide;
         }
         // Header right: "updated" time and the refresh button (a: 0 idle, 1 hover, 2 fetching).
-        if k == 10: Text { x: 0; width: root.width - 28px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 10: Text { x: 0; width: root.column - 28px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
         if k == 10: Rectangle {
-            x: root.width - 20px;
+            x: root.column - 20px;
             width: 20px;
             height: 20px;
             border-radius: Fl.radius;
-            background: d.n[b + 3] == 1 ? Fl.fill-hover : transparent;
+            background: d.n[b + 4] == 1 ? Fl.fill-hover : transparent;
             animate background { duration: 150ms; }
             for pd in ["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"]: Path {
                 x: 3px;
@@ -361,7 +368,7 @@ export component AiPop inherits Rectangle {
                 stroke-line-cap: round;
                 stroke-line-join: round;
                 commands: pd;
-                opacity: d.n[b + 3] == 2 ? 0.3 : d.n[b + 3] == 1 ? 1 : 0.6;
+                opacity: d.n[b + 4] == 2 ? 0.3 : d.n[b + 4] == 1 ? 1 : 0.6;
                 animate opacity { duration: 200ms; }
             }
         }
@@ -374,15 +381,15 @@ export component AiPop inherits Rectangle {
             background: Fl.fill-hover;
             Text { x: 0; width: parent.width; height: parent.height; text: "!"; color: Fl.text2; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
-        if k == 2: Text { x: 21px; width: root.width - 21px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
-        if k == 3: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
-        if k == 4: Text { x: 0; width: root.width - 130px; height: parent.height; text: d.s[i * 2]; color: Fl.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        if k == 2: Text { x: 21px; width: root.column - 21px; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; wrap: word-wrap; vertical-alignment: top; }
+        if k == 3: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
+        if k == 4: Text { x: 0; width: root.column - 130px; height: parent.height; text: d.s[i * 2]; color: Fl.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
         if k == 4: Text {
             x: 0;
-            width: root.width - d.n[b + 3] * 1px;
+            width: root.column - d.n[b + 4] * 1px;
             height: parent.height;
             text: d.s[i * 2 + 1];
-            color: d.n[b + 4] == -2 ? Fl.text : Meter.pc(d.n[b + 4], accent);
+            color: d.n[b + 5] == -2 ? Fl.text : Meter.pc(d.n[b + 5], accent);
             font-size: 14px;
             font-weight: 600;
             horizontal-alignment: right;
@@ -390,26 +397,26 @@ export component AiPop inherits Rectangle {
             animate color { duration: 400ms; }
         }
         // "used" / "left", on the value's baseline (1 px lower than centred).
-        if k == 11: Text { x: 0; y: 1px; width: root.width; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 11: Text { x: 0; y: 1px; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
         if k == 5: Bar {
             x: 0;
             y: 0;
-            width: root.width;
+            width: root.column;
             bh: 6px;
-            value: d.n[b + 3];
-            tint: Meter.pc(d.n[b + 4], accent);
+            value: d.n[b + 4];
+            tint: Meter.pc(d.n[b + 5], accent);
             track: Fl.fill-hover;
         }
         // Expected usage at this point of the period.
         if k == 7: Rectangle {
-            x: Math.min(root.width - 2px, Math.max(0px, root.width * d.n[b + 3] / 100 - 1px));
+            x: Math.min(root.column - 2px, Math.max(0px, root.column * d.n[b + 4] / 100 - 1px));
             width: 2px;
             height: parent.height;
             border-radius: 1px;
             background: Fl.text;
             animate x { duration: 700ms; easing: ease-out; }
         }
-        if k == 6: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
-        if k == 8: Text { x: 0; width: root.width; height: parent.height; text: d.s[i * 2]; color: Meter.pc(d.n[b + 4], accent); font-size: 11px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 6: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
+        if k == 8: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Meter.pc(d.n[b + 5], accent); font-size: 11px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
     }
 }

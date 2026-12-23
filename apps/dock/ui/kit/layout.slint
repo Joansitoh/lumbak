@@ -607,7 +607,7 @@ export component KitKeys inherits FocusScope {
                 KitPop.step(-1);
                 return accept;
             }
-            if e.text == Key.Return || e.text == " " {
+            if e.text == Key.Return || (e.text == " " && !KitPop.finds) {
                 KitPop.pick(KitPop.hot);
                 return accept;
             }
