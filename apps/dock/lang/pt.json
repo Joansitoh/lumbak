@@ -1655,5 +1655,7 @@
  "Every panel opens with a click now (Widgets page).": "Agora todos os painéis abrem com um clique (página Widgets).",
  "A right click has Quick settings.": "O clique com o botão direito tem as Configurações rápidas.",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "O painel dele abre com um clique, como todos os outros (página Widgets). Com Dica ou Nada, este ícone não tem painel.",
- "Open Quick settings": "Abrir Configurações rápidas"
+ "Open Quick settings": "Abrir Configurações rápidas",
+ "The Islands design always opens them with a click.": "O design Islands abre-os sempre com um clique.",
+ "Expand on click": "Expandem ao clicar"
 }

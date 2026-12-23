@@ -1622,5 +1622,7 @@
  "Every panel opens with a click now (Widgets page).": "Alle panelen openen nu met een klik (pagina Widgets).",
  "A right click has Quick settings.": "Een rechtermuisklik biedt Snelle instellingen.",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Het paneel ervan opent met een klik, zoals alle andere (pagina Widgets). Met Infotekst of Niets heeft dit pictogram geen paneel.",
- "Open Quick settings": "Snelle instellingen openen"
+ "Open Quick settings": "Snelle instellingen openen",
+ "The Islands design always opens them with a click.": "Het ontwerp Islands opent ze altijd met een klik.",
+ "Expand on click": "Openen met een klik"
 }

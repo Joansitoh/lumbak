@@ -9,7 +9,7 @@
 // The previews (a row's, the gallery's, the detail's, the editor's) are the bar's own drawings of
 // the widget on sample data (stage.slint; Rust: widgets/mod.rs `Sample`).
 import { KitFocus, Kit, KitFind, KitButton, KitVariant, KitIconButton, KitTextField, KitSelect, KitTabs, KitBack, KitIcon, KitSheet, KitSheets, KitIn, KitPreview, KitGroup, KitRow, KitGlyph } from "../kit/kit.slint";
-import { CfgSwitch } from "cfg.slint";
+import { Cfg, CfgSwitch } from "cfg.slint";
 import { Nav } from "nav.slint";
 import { QuickSheet, QuickPages } from "../quick/sheet.slint";
 import { WidgetCard, CardStage, PanelStage } from "stage.slint";
@@ -1443,7 +1443,8 @@ export component WidgetSheet inherits KitSheet {
         padding-bottom: WidgetsOpts.place == 3 ? 8px : 16px;
         padding-left: 20px;
         spacing: 16px;
-        VerticalLayout {
+        // In the Islands design it's always in one.
+        if !Cfg.islands(): VerticalLayout {
             horizontal-stretch: 0;
             spacing: 6px;
             Text {
@@ -1672,9 +1673,13 @@ export component WidgetsPage inherits VerticalLayout {
                 KitRow {
                     icon: KitGlyph.panel;
                     label: Kit.t("Open panels only on click", "Abrir los paneles solo al hacer clic");
-                    hint: Kit.t("Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.", "No al pasar el ratón. También los de la bandeja; sustituye lo que hacía el clic en cada widget.");
+                    hint: Cfg.islands() ? Kit.t("The Islands design always opens them with a click.", "El diseño Islands siempre los abre al hacer clic.")
+                        : Kit.t("Not when pointing at them. The tray's panels too; it replaces what a click on each widget did.", "No al pasar el ratón. También los de la bandeja; sustituye lo que hacía el clic en cada widget.");
+                    enabled: !Cfg.islands();
                     CfgSwitch {
                         key: "widgetPanelsOnClick";
+                        checked: Cfg.panels-on-click();
+                        enabled: !Cfg.islands();
                     }
                 }
             }

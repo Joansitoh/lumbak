@@ -662,6 +662,9 @@ mod tests {
         assert!(matches!(&sub_of(&menu, 3)[3], Item::Row(r) if r.icon == icon::CHECK));
         assert_eq!(labels(sub_of(&menu, 5)), ["Clock + Weather"]);
         assert!(widget_items(false, &s, "nope").is_empty());
+        // In the Islands design every widget is in one: no place to pick.
+        let apart = Settings { expand_widgets: true, ..s.clone() };
+        assert_eq!(labels(&widget_items(false, &apart, "c")), ["Now playing", "-", "Customize widget…", "-", "Group with", "-", "Remove widget"]);
         // Group edits (join / leave a card), applied in place.
         let ids = |s: &Settings| s.widgets.iter().map(|w| format!("{}{}", w.id, w.group.as_deref().unwrap_or(""))).collect::<Vec<_>>().join(" ");
         let mut e = s.clone();

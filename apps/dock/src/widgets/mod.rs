@@ -642,6 +642,7 @@ impl Registry {
     /// Match the instances in the settings: keep existing ones (reconfigured), create new ones,
     /// drop removed ones.
     pub fn sync(&mut self, s: &Settings) {
+        let s = &*crate::bar::layout::laid_out(s);
         // Slots may move: close, but a pinned panel stays up (the quick editor is changing it) and
         // finds its widget again at the end.
         let keep = if self.pinned.is_some() { self.pop.take() } else { None };

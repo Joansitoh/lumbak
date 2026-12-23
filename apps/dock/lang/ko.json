@@ -1675,5 +1675,7 @@
  "Every panel opens with a click now (Widgets page).": "이제 모든 패널이 클릭으로 열립니다(위젯 페이지).",
  "A right click has Quick settings.": "오른쪽 클릭 메뉴에 빠른 설정이 있습니다.",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "다른 패널처럼 클릭으로 열립니다(위젯 페이지). 툴팁이나 없음을 고르면 이 아이콘에는 패널이 없습니다.",
- "Open Quick settings": "빠른 설정 열기"
+ "Open Quick settings": "빠른 설정 열기",
+ "The Islands design always opens them with a click.": "Islands 디자인에서는 항상 클릭으로 열립니다.",
+ "Expand on click": "클릭하면 펼쳐짐"
 }

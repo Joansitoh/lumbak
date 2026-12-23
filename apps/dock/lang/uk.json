@@ -1677,5 +1677,7 @@
  "Every panel opens with a click now (Widgets page).": "Тепер усі панелі відкриваються клацанням (сторінка «Віджети»).",
  "A right click has Quick settings.": "Швидкі налаштування — у меню правої кнопки.",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Його панель відкривається клацанням, як і всі інші (сторінка «Віджети»). З варіантом «Підказка» або «Нічого» цей значок не має панелі.",
- "Open Quick settings": "Відкрити швидкі налаштування"
+ "Open Quick settings": "Відкрити швидкі налаштування",
+ "The Islands design always opens them with a click.": "У дизайні «Islands» вони завжди відкриваються клацанням.",
+ "Expand on click": "Розгортаються клацанням"
 }

@@ -26,6 +26,8 @@ export global QuickSheet {
     in property <string> glyph;
     // "Placement": 0 before Start, 1 after the apps, 2 in a bubble, 3 in the tray.
     in property <int> place;
+    // The Islands design: always in one, there's no place to pick.
+    in property <bool> in-bubble;
     // "Group with": its items ("Nothing (alone)", the bubble it shares, the others) and the picked
     // one; shown in a bubble with others to share one with.
     in property <[string]> cards;
@@ -86,8 +88,8 @@ export component QuickPages inherits VerticalLayout {
             width: parent.width;
             height: self.preferred-height;
             spacing: 4px;
-            KitGroup {
-                KitRow {
+            if !QuickSheet.in-bubble || QuickSheet.cards.length > 1: KitGroup {
+                if !QuickSheet.in-bubble: KitRow {
                     icon: KitGlyph.move;
                     label: Kit.t("Placement", "Ubicación");
                     hint: QuickSheet.place == 3 ? Kit.t("Embedded next to the tray arrow, where the Windows clock goes", "Incrustado junto a la flechita de la bandeja, donde va el reloj de Windows") : "";

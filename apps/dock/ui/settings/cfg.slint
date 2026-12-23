@@ -51,9 +51,13 @@ export global Cfg {
     public pure function has(key: string, item: string) -> bool {
         rev >= 0 && read-has(key, item)
     }
+    // The Islands design is in use (core's `islands`).
+    public pure function islands() -> bool {
+        b("expandWidgets") && b("floating") && !b("fullWidth")
+    }
     // Panels open only with a click, whatever each widget or icon says (core's `panels_on_click`).
     public pure function panels-on-click() -> bool {
-        b("widgetPanelsOnClick")
+        b("widgetPanelsOnClick") || islands()
     }
     public pure function order(key: string, all: [string], labels: [string]) -> [KitOrderRow] {
         rev >= 0 ? read-order(key, all, labels) : []

@@ -1677,5 +1677,7 @@
  "Every panel opens with a click now (Widgets page).": "Теперь все панели открываются щелчком (страница «Виджеты»).",
  "A right click has Quick settings.": "Быстрые настройки — по щелчку правой кнопкой.",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Его панель открывается щелчком, как и все остальные (страница «Виджеты»). С вариантом «Всплывающая подсказка» или «Ничего» у этого значка нет панели.",
- "Open Quick settings": "Открыть быстрые настройки"
+ "Open Quick settings": "Открыть быстрые настройки",
+ "The Islands design always opens them with a click.": "В оформлении «Islands» они всегда открываются щелчком.",
+ "Expand on click": "Раскрываются щелчком"
 }

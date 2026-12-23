@@ -1,6 +1,7 @@
 //! The menus' contents: the commands ([`Cmd`], [`Edit`]), the row builders, the icons, and the
 //! pure functions that build each menu.
 use crate::apps::Apps;
+use crate::bar::layout::{keep_order, laid_out};
 use crate::lang::tr;
 use crate::popups::osd;
 use crate::tray::System;
@@ -152,6 +153,7 @@ impl Edit {
             // joinCard: to the end of the target's group (made if needed); the group keeps its spot.
             Edit::Join(id, to) => {
                 let (Some(wi), Some(ti)) = (s.widgets.iter().position(|w| w.id == *id), s.widgets.iter().position(|w| w.id == *to)) else { return };
+                keep_order(s);
                 let old = card_key(&s.widgets[ti]);
                 let t = &s.widgets[ti];
                 let group = t.group.clone().filter(|g| t.place == Place::Bubble && !g.is_empty()).unwrap_or_else(new_group);
@@ -166,6 +168,7 @@ impl Edit {
             }
             // leaveCard: a group of its own, right after the one it leaves.
             Edit::Leave(id) => {
+                keep_order(s);
                 let Some(w) = s.widgets.iter_mut().find(|w| w.id == *id) else { return };
                 let old = card_key(w);
                 w.group = None;
@@ -816,6 +819,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
 
 /// Widget instance `id`'s menu. Empty: no such widget.
 pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
+    let s = &*laid_out(s);
     let t = tr(es);
     // Types the dock has (widgets::TYPES); parse already dropped the rest.
     let known = |w: &&WidgetInstance| widget_type(&w.kind).is_some();
@@ -838,13 +842,16 @@ pub fn widget_items(es: bool, s: &Settings, id: &str) -> Vec<Item> {
         Item::Header { title: name(w).into(), sub: String::new(), img: Image::default(), icon: widget_type(&w.kind).map_or("", |d| d.icon), logo: false },
         Item::Sep,
         row(t("Customize widget…", "Personalizar widget…"), icon::BRUSH, Cmd::Quick(w.id.clone())),
-        Item::Row(Row {
+    ];
+    // In the Islands design every widget is in one.
+    if !s.islands() {
+        m.push(Item::Row(Row {
             sub: places.iter().map(|&(p, name)| row(name, if w.place == p { icon::CHECK } else { "" }, Cmd::Set(Edit::Place(w.id.clone(), p)))).collect(),
             cmd: None,
             ..entry(t("Placement", "Ubicación"), icon::BAR, edit())
-        }),
-        Item::Sep,
-    ];
+        }));
+    }
+    m.push(Item::Sep);
     if card.len() > 1 {
         if at > 0 {
             m.push(row(t("Move left in the group", "Mover a la izquierda en el grupo"), "M20 12H4m7-7-7 7 7 7", Cmd::Set(Edit::Move(w.id.clone(), false))));

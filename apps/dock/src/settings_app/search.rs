@@ -190,6 +190,7 @@ const INDEX: &[(&str, &[E])] = &[
         &[
             Group("Designs", "Diseños"),
             Row("Dock", "Dock", "", ""),
+            Row("Islands", "Islands", "", ""),
             Row("Bar", "Barra", "", ""),
             Row("Grid", "Cuadrícula", "", ""),
             Row("Minimal", "Mínimo", "", ""),

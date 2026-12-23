@@ -19,6 +19,8 @@ export struct DockDesign {
     // Start and the apps at the left, the tray at the right (Windows 7 / 10).
     left: bool,
     magnify: bool,
+    // Every widget a bubble that grows into its panel (Islands).
+    expand: bool,
 }
 
 export global DockOpts {
@@ -37,7 +39,7 @@ export global DockOpts {
 global DesignText {
     public pure function name(id: string) -> string {
         id == "win7" ? "Windows 7" : id == "win81" ? "Windows 8.1" : id == "win10" ? "Windows 10" : id == "win11" ? "Windows 11"
-            : id == "dock" ? "Dock" : id == "bar" ? Kit.t("Bar", "Barra") : id == "grid" ? Kit.t("Grid", "Cuadrícula") : Kit.t("Minimal", "Mínimo")
+            : id == "dock" ? "Dock" : id == "islands" ? "Islands" : id == "bar" ? Kit.t("Bar", "Barra") : id == "grid" ? Kit.t("Grid", "Cuadrícula") : Kit.t("Minimal", "Mínimo")
     }
     public pure function tags(d: DockDesign) -> [string] {
         // Magnify, Edge, Bubbles: the ones it has, in that order.
@@ -46,7 +48,8 @@ global DesignText {
         let b = d.floating && !d.full-width && (d.split-start || d.split-tray);
         let mag = Kit.t("Magnify", "Lupa");
         let edge = Kit.t("Edge", "Pegada");
-        let bub = Kit.t("Bubbles", "Burbujas");
+        // The Islands design says what its bubbles do, not that it has them.
+        let bub = d.expand ? Kit.t("Expand on click", "Crecen con un clic") : Kit.t("Bubbles", "Burbujas");
         m && e && b ? [mag, edge, bub] : m && e ? [mag, edge] : m && b ? [mag, bub] : e && b ? [edge, bub] : m ? [mag] : e ? [edge] : b ? [bub] : []
     }
 }
@@ -186,8 +189,9 @@ component DesignArt inherits Rectangle {
     property <bool> flush: !root.d.floating;
     property <bool> split-start: root.centred && root.d.split-start;
     property <bool> split-tray: root.centred && root.d.split-tray;
+    property <bool> expand: root.centred && root.d.expand;
     property <length> r: min(root.d.radius / 3, 7) * 1px;
-    property <length> w: root.flush && root.full ? root.width : root.full ? root.width - 10px : root.width * 0.68;
+    property <length> w: root.flush && root.full ? root.width : root.full || root.expand ? root.width - 10px : root.width * 0.68;
     HorizontalLayout {
         x: (root.width - root.w) / 2;
         y: root.height - 14px - (root.flush ? 0px : 6px);
@@ -210,7 +214,35 @@ component DesignArt inherits Rectangle {
             left: !root.centred && root.d.left;
             horizontal-stretch: root.full && !root.spread ? 1 : 0;
         }
-        if root.split-tray: Bubble {
+        // A widget's, grown into its panel.
+        if root.expand: Rectangle {
+            width: 28px;
+            Rectangle {
+                y: parent.height - self.height;
+                height: 38px;
+                border-radius: root.r;
+                border-width: 1px;
+                border-color: #ffffff59;
+                background: #ffffff2e;
+                for i in 3: Rectangle {
+                    x: 6px;
+                    y: 8px + i * 6px;
+                    width: i == 1 ? 11px : 16px;
+                    height: 2px;
+                    border-radius: 1px;
+                    background: #ffffff99;
+                }
+                Rectangle {
+                    x: 6px;
+                    y: parent.height - 10px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 2px;
+                    background: Kit.accent;
+                }
+            }
+        }
+        if root.split-tray && !root.expand: Bubble { // no room for it as well
             look: root.d.id;
             r: root.r;
             kind: 2;

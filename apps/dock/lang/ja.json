@@ -1675,5 +1675,7 @@
  "Every panel opens with a click now (Widgets page).": "すべてのパネルがクリックで開くようになっています（ウィジェットのページ）。",
  "A right click has Quick settings.": "右クリックからクイック設定を開けます。",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "ほかと同じく、パネルはクリックで開きます（ウィジェットのページ）。ツールチップまたはなしにすると、このアイコンのパネルはなくなります。",
- "Open Quick settings": "クイック設定を開く"
+ "Open Quick settings": "クイック設定を開く",
+ "The Islands design always opens them with a click.": "「Islands」デザインでは常にクリックで開きます。",
+ "Expand on click": "クリックで展開"
 }

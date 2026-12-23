@@ -1676,5 +1676,7 @@
  "Every panel opens with a click now (Widgets page).": "现在所有面板都通过点击打开（“小组件”页面）。",
  "A right click has Quick settings.": "右键菜单中有快速设置。",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "与其他面板一样，点击即可打开（“小组件”页面）。选择“工具提示”或“无”时，此图标没有面板。",
- "Open Quick settings": "打开快速设置"
+ "Open Quick settings": "打开快速设置",
+ "The Islands design always opens them with a click.": "“Islands”设计始终通过点击打开它们。",
+ "Expand on click": "点击展开"
 }

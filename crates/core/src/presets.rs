@@ -56,7 +56,7 @@ fn obj(v: Value) -> Map<String, Value> {
 /// In the order Settings shows them: the natives (oldest first), then lumbak's.
 pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
     // Every template: no bubbles apart, Start where its menu puts it, the bar as thick as its icons.
-    let solo = json!({ "spread": false, "splitStart": false, "splitTray": false, "startPosition": "", "barSize": 0 });
+    let solo = json!({ "spread": false, "splitStart": false, "splitTray": false, "expandWidgets": false, "startPosition": "", "barSize": 0 });
     // How tiles react and show open apps: lumbak's own, or Windows 7's taskbar buttons.
     let modern = json!({ "hoverLabel": true, "hoverStyle": "slide", "indicator": "dots", "showDesktop": false, "trayStyle": "modern" });
     let aero = json!({ "hoverLabel": false, "hoverStyle": "button", "indicator": "button", "showDesktop": true, "trayStyle": "win7", "previews": true, "previewDelay": 400 });
@@ -133,12 +133,25 @@ pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
         t(
             "dock",
             false,
-            json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": true }),
+            json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": true, "expandWidgets": false }),
             merge(&[
                 &modern,
                 &lumbak(true),
                 &solo,
                 &json!({ "magnify": true, "iconSize": 28, "radius": 22, "startIcon": "grid", "startSeparator": true, "startMenu": "windows" }),
+            ]),
+            both.clone(),
+        ),
+        t(
+            "islands",
+            false,
+            json!({ "floating": true, "fullWidth": false, "expandWidgets": true }),
+            merge(&[
+                &modern,
+                &lumbak(true),
+                &solo,
+                &json!({ "magnify": false, "iconSize": 28, "radius": 22, "startIcon": "grid", "startSeparator": true, "startMenu": "windows",
+                         "splitStart": true, "splitTray": true, "expandWidgets": true }),
             ]),
             both.clone(),
         ),
@@ -169,7 +182,7 @@ pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
         t(
             "minimal",
             false,
-            json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": false }),
+            json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": false, "expandWidgets": false }),
             merge(&[
                 &modern,
                 &lumbak(true),
@@ -326,6 +339,7 @@ pub fn kept(s: &Settings) -> Settings {
         full_width: d.full_width,
         align: d.align,
         spread: d.spread,
+        expand_widgets: d.expand_widgets,
         previews: d.previews,
         preview_delay: d.preview_delay,
         peek: d.peek,
@@ -598,6 +612,24 @@ mod tests {
         assert_eq!(active(&s).map(|t| t.id), Some("win10"));
         s.align = "center".into();
         assert!(active(&s).is_none());
+    }
+
+    #[test]
+    fn islands_leave_nothing_behind() {
+        let mut s = parse(Some(
+            r#"{"schema":3,"widgets":[{"id":"c","type":"clock","place":"tray","opts":{}},{"id":"m","type":"media","place":"dock","opts":{"popClick":false}},{"id":"w","type":"weather","place":"bubble","group":"g1","opts":{}}],"bubbleOrder":["main","g:g1"]}"#,
+        ));
+        s = apply(&s, template("dock").unwrap());
+        let b = apply(&s, template("islands").unwrap());
+        assert!(b.islands() && b.panels_on_click() && !b.widget_panels_on_click);
+        assert_eq!((&b.widgets, &b.bubble_order), (&s.widgets, &s.bubble_order));
+        // Back to Dock: exactly what there was.
+        assert_eq!(apply(&b, template("dock").unwrap()), s);
+        // Still Islands with another size or its parts together; not edge to edge, where there are none.
+        let mut t = Settings { icon_size: 24.0, split_tray: false, spread: true, ..b };
+        assert_eq!(active(&t).map(|t| t.id), Some("islands"));
+        t.full_width = true;
+        assert!(!t.islands() && !t.panels_on_click() && active(&t).map(|t| t.id) != Some("islands"));
     }
 
     #[test]

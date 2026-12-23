@@ -7,7 +7,7 @@ pub use arrange::Arranged;
 
 pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
 pub use super::monitors::{Monitor, monitors};
-use super::layout::{BUBBLE_GAP, Slide, tucked};
+use super::layout::{BUBBLE_GAP, Slide, laid_out, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
 use crate::platform::{Button, Layered, Msg};
@@ -289,6 +289,8 @@ pub struct Dock {
     bar_y: f32,
     bar_h: f32,
     shape: Shape,
+    /// The Islands design: every widget in a bubble (`laid_out`).
+    apart: bool,
     saved_order: Vec<String>,
     split: (bool, bool),
     /// Content widths of the start / tray bubbles (logical px).
@@ -450,6 +452,7 @@ impl Dock {
             bar_y: 0.0,
             bar_h: 0.0,
             shape: Shape::Pill,
+            apart: false,
             saved_order: Vec::new(),
             split: (false, false),
             seg_w: [0.0; 2],
@@ -580,7 +583,8 @@ impl Dock {
         }
         self.left = !bubbles && s.align == "left";
         self.main_at = main_side(&s.align);
-        self.saved_order = s.bubble_order.clone();
+        self.apart = s.islands();
+        self.saved_order = laid_out(s).bubble_order.clone();
         self.split = (s.split_start && bubbles, s.split_tray && bubbles);
         self.glass = s.glass.clone();
         let pad_y = (self.icon * (self.max_scale - 1.0)).ceil() + 6.0 + if self.vert { LABEL_ROOM_V } else { LABEL_ROOM };

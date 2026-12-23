@@ -615,6 +615,9 @@ impl Dock {
         if full {
             zones.push((Target::Row, self.bar_x, self.bar_w, 0.0));
         }
+        if self.apart {
+            zones.retain(|z| matches!(z.0, Target::Card(_))); // in Islands nothing goes inside the bar
+        }
         Snap { bubbles, zones, wl: self.wl.clone(), wbox: self.wbox.iter().map(|b| (b.0, b.1)).collect(), full, spread: self.shape == Shape::Spread, side: self.main_at }
     }
 
@@ -748,6 +751,7 @@ impl Dock {
                 let real = a.real.get_or_insert_with(|| Real { wl: self.wl.clone(), order: self.saved_order.clone(), side: self.main_at }).clone();
                 let mut s = (*cfg::get()).clone();
                 c.apply(&mut s);
+                let s = laid_out(&s).into_owned();
                 self.wl = preview(&real.wl, &a.ids, &s);
                 self.main_at = main_side(&s.align);
                 self.saved_order = s.bubble_order;

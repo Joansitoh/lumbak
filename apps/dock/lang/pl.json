@@ -1664,5 +1664,7 @@
  "Every panel opens with a click now (Widgets page).": "Wszystkie panele otwierają się teraz kliknięciem (strona Widżety).",
  "A right click has Quick settings.": "Prawy przycisk zawiera Szybkie ustawienia.",
  "Its panel opens with a click, as every other (Widgets page). With Tooltip or Nothing, this icon has no panel.": "Panel otwiera się kliknięciem, jak wszystkie inne (strona Widżety). Przy opcji Podpowiedź lub Nic ta ikona nie ma panelu.",
- "Open Quick settings": "Otwórz Szybkie ustawienia"
+ "Open Quick settings": "Otwórz Szybkie ustawienia",
+ "The Islands design always opens them with a click.": "Projekt Islands zawsze otwiera je kliknięciem.",
+ "Expand on click": "Rozwijane kliknięciem"
 }

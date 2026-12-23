@@ -34,6 +34,7 @@ mod privacy;
 mod system;
 mod weather;
 
+use crate::bar::layout::laid_out;
 use crate::platform::{self, Layered, Msg};
 use crate::popups::menu::{At, Edit};
 use crate::ui::{KitPop, Quick, QuickSheet, QuickUi};
@@ -607,8 +608,12 @@ impl Session {
         q.set_kind(w.kind.as_str().into());
         q.set_name(def.map_or(w.kind.as_str(), |t| if es { t.es } else { crate::lang::en(t.en) }).into());
         q.set_glyph(def.map_or("", |t| t.icon).into());
-        q.set_place(PLACES.iter().position(|&p| p == w.place).unwrap_or(2) as i32);
-        let (labels, cards, card) = cards(s, w, es);
+        // As the bar shows it (in the Islands design, always in one).
+        let bar = laid_out(s);
+        let on_bar = bar.widgets.iter().find(|w| w.id == self.id).unwrap_or(w);
+        q.set_place(PLACES.iter().position(|&p| p == on_bar.place).unwrap_or(2) as i32);
+        q.set_in_bubble(s.islands());
+        let (labels, cards, card) = cards(&bar, on_bar, es);
         q.set_cards(ModelRc::new(VecModel::from(labels)));
         q.set_card(card);
         self.cards = cards;

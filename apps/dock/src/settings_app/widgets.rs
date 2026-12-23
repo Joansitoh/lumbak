@@ -10,6 +10,7 @@
 //! changing the widgets shows here at once, and an editor whose widget went closes.
 use super::cfg::Store;
 use super::search::fold;
+use crate::bar::layout::laid_out;
 use crate::lang::is_es;
 use crate::popups::menu::Edit;
 use crate::popups::quick::{self, Book, Session, kit};
@@ -207,7 +208,7 @@ fn bubble_keys(s: &Settings) -> Vec<String> {
 /// Bubble `key` one place left (`by` -1) or right (1) on the bar; the whole order is saved.
 /// False: it's at that end already.
 fn move_bubble(s: &mut Settings, key: &str, by: i32) -> bool {
-    let mut keys = bubble_keys(s);
+    let mut keys = bubble_keys(&laid_out(s));
     let Some(i) = keys.iter().position(|k| k == key) else { return false };
     let j = i as i64 + by as i64;
     if j < 0 || j >= keys.len() as i64 {
@@ -317,7 +318,8 @@ fn lines(s: &Settings, q: &str, drag: Option<&str>, es: bool) -> Vec<WLine> {
         (Place::Dock, ("After the apps", "Después de las apps"), ("Drag a widget here to place it after the apps.", "Arrastra aquí un widget para colocarlo después de las apps.")),
         (Place::Tray, ("In the tray", "En la bandeja"), ("Drop it here to put it in the tray.", "Suéltalo aquí para ponerlo en la bandeja.")),
     ];
-    for (p, title, empty) in places {
+    // In the Islands design (`laid_out`) every widget is in one.
+    for (p, title, empty) in places.into_iter().filter(|_| !s.islands()) {
         let all = at(p);
         let ws: Vec<&WidgetInstance> = all.iter().copied().filter(|w| matches(w)).collect();
         let shown = if p == Place::Dock { needle.is_empty() || !ws.is_empty() } else { !ws.is_empty() || dragged.is_some_and(|d| d.place != p) };
@@ -507,7 +509,7 @@ fn drop_on(s: &mut Settings, id: &str, target: &str) {
     {
         settings::put_back(s, name);
     } else if let Some(k) = target.strip_prefix("card:") {
-        let mate = in_card(s, k).first().map(|w| w.id.clone());
+        let mate = in_card(&laid_out(s), k).first().map(|w| w.id.clone());
         if let Some(mate) = mate {
             Edit::Join(id.to_owned(), mate).apply(s);
         }
@@ -707,6 +709,7 @@ impl Page {
     fn list(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = self.store.current();
+        let s = laid_out(&s); // as the bar shows them
         let es = is_es(&s.lang);
         let o = ui.global::<WidgetsOpts>();
         let mut st = self.st.borrow_mut();
@@ -824,7 +827,7 @@ impl Page {
         }
         self.detail.prune();
         o.set_sel(sel);
-        let bubbles = joinable(&s, es);
+        let bubbles = joinable(&laid_out(&s), es);
         let labels: Vec<SharedString> = std::iter::once(tr(es, "Nothing (alone)", "Ninguno (solo)")).chain(bubbles.iter().map(|b| b.0.as_str().into())).collect();
         o.set_mates(ModelRc::new(VecModel::from(labels)));
         self.st.borrow_mut().mates = std::iter::once(String::new()).chain(bubbles.into_iter().map(|b| b.1)).collect();
@@ -900,6 +903,7 @@ impl Page {
             return;
         }
         let s = self.store.current();
+        let s = laid_out(&s);
         let Some(w) = s.widgets.iter().find(|w| w.id == e.id) else { return };
         let w = WidgetInstance { opts: key.0.clone(), ..w.clone() };
         e.shown = Some(key);
@@ -1074,6 +1078,12 @@ mod tests {
         let s = Settings { widgets: vec![w("c", "clock", Place::Bubble, Some("g1")), w("t", "weather", Place::Bubble, Some("g1"))], ..Default::default() };
         let homes = |l: &[WLine]| l.iter().filter(|l| l.kind == 3).map(|l| l.home.to_string()).collect::<Vec<_>>();
         assert_eq!(homes(&lines(&s, "", None, false)), ["place:dock"]);
+        // The Islands design has no places, and shows one kept inside the bar as its bubble.
+        let mut apart = Settings { expand_widgets: true, ..s.clone() };
+        apart.widgets.push(w("d", "display", Place::Tray, None));
+        let l = lines(&laid_out(&apart), "", Some("c"), false);
+        assert_eq!(homes(&l), ["own"]);
+        assert_eq!(l.iter().filter(|l| l.kind == 1).map(|l| l.id.as_str()).collect::<Vec<_>>(), ["g:g1", "w:d"]);
         // It shares its bubble: one of its own, and every place.
         assert_eq!(homes(&lines(&s, "", Some("c"), false)), ["own", "place:beforeStart", "place:dock", "place:tray"]);
         // Alone in its bubble: no "own".

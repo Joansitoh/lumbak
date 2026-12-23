@@ -1,6 +1,9 @@
 //! Where a dock's bubbles go: their order (`bubbleOrder`) and x / width per bar shape, and how
 //! they glide between layouts.
 use super::dock::EDGE_GAP;
+use crate::widgets::card_key;
+use lumbak_core::settings::{Place, Settings, WidgetInstance};
+use std::borrow::Cow;
 use std::time::Instant;
 
 /// Space between bubbles.
@@ -79,6 +82,45 @@ pub fn bubble_order(saved: &[String], present: &[&str]) -> Vec<usize> {
     out
 }
 
+/// `s` as the bar shows it. In the Islands design (`Settings::islands`) each widget kept inside the
+/// bar is a bubble of its own, next to where it is kept: before Start, after the apps, after the
+/// tray. Only the picture: what's saved stays as it is, for when another design is picked.
+pub fn laid_out(s: &Settings) -> Cow<'_, Settings> {
+    if !s.islands() {
+        return Cow::Borrowed(s);
+    }
+    let mut out = s.clone();
+    let key = |w: &WidgetInstance| format!("w:{}", w.id);
+    let inside = |p: Place| s.widgets.iter().filter(move |w| w.place == p);
+    // Its bubbles as they'd go, those of widgets already moved in this design among them.
+    let mut keys: Vec<String> = ["main", "start", "tray"].map(String::from).to_vec();
+    for k in s.widgets.iter().filter(|w| w.place == Place::Bubble || s.bubble_order.contains(&key(w))).map(card_key) {
+        if !keys.contains(&k) {
+            keys.push(k);
+        }
+    }
+    let names: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let mut order: Vec<String> = bubble_order(&s.bubble_order, &names).into_iter().map(|i| keys[i].clone()).collect();
+    for (p, by, after) in [(Place::BeforeStart, "start", 0), (Place::Dock, "main", 1), (Place::Tray, "tray", 1)] {
+        let at = order.iter().position(|k| k == by).map_or(order.len(), |i| i + after);
+        let new: Vec<String> = inside(p).map(key).filter(|k| !order.contains(k)).collect();
+        order.splice(at..at, new);
+    }
+    out.bubble_order = order;
+    for w in out.widgets.iter_mut().filter(|w| w.place != Place::Bubble) {
+        (w.place, w.group) = (Place::Bubble, None);
+    }
+    Cow::Owned(out)
+}
+
+/// Before a widget joins or leaves a group: the order the bar shows is the one saved, so every
+/// bubble keeps its spot ([`laid_out`] may have put some there).
+pub fn keep_order(s: &mut Settings) {
+    if s.islands() {
+        s.bubble_order = laid_out(s).into_owned().bubble_order;
+    }
+}
+
 /// x and width of each bubble (`items`: segment and its pill width, `Main` among them).
 /// Pill: all together, centred. Full: edge to edge, the main bar takes what the others leave.
 /// Spread: side bubbles at the screen edges (those before the main bar at the left one), the main
@@ -128,6 +170,37 @@ pub fn place(win_w: f32, shape: Shape, side: i32, items: &[(Seg, f32)]) -> Vec<P
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_islands_design_takes_every_widget_out() {
+        let s = |places: &[(&str, Place, Option<&str>)], order: &[&str], on: bool| Settings {
+            widgets: places
+                .iter()
+                .map(|(id, place, g)| WidgetInstance { id: id.to_string(), kind: "clock".into(), place: *place, group: g.map(String::from), opts: Default::default() })
+                .collect(),
+            bubble_order: order.iter().map(|k| k.to_string()).collect(),
+            expand_widgets: on,
+            ..Default::default()
+        };
+        let all = [
+            ("a", Place::BeforeStart, None),
+            ("b", Place::Dock, None),
+            ("c", Place::Dock, Some("old")),
+            ("d", Place::Bubble, Some("g")),
+            ("e", Place::Bubble, Some("g")),
+            ("f", Place::Tray, None),
+        ];
+        let off = s(&all, &["main", "g:g"], false);
+        assert_eq!(*laid_out(&off), off);
+        let on = s(&all, &["main", "g:g"], true);
+        let l = laid_out(&on);
+        assert_eq!(l.bubble_order.join(" "), "w:a start main w:b w:c g:g tray w:f");
+        assert!(l.widgets.iter().all(|w| w.place == Place::Bubble));
+        assert_eq!(l.widgets.iter().map(card_key).collect::<Vec<_>>().join(" "), "w:a w:b w:c g:g g:g w:f");
+        // One moved in this design stays where it was left; the rest go where they would.
+        let l = s(&all, &["w:f", "start", "main", "g:g", "tray"], true);
+        assert_eq!(laid_out(&l).bubble_order.join(" "), "w:f w:a start main w:b w:c g:g tray");
+    }
 
     #[test]
     fn bubbles_place_and_order() {

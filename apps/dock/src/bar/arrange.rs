@@ -10,6 +10,7 @@
 //! only flag and wake the loop, app.rs decides. Installed only while arranging, or while a panel
 //! opened by a click is up ([`set_panel`]: Esc and a click elsewhere close it, and the app in front
 //! never loses the focus).
+use super::layout::keep_order;
 use crate::widgets::card_key;
 use lumbak_core::settings::{self as cfg, Place, Settings};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, Ordering};
@@ -106,6 +107,7 @@ impl Change {
                         let group = match key.strip_prefix("g:") {
                             Some(g) => g.to_string(),
                             None => {
+                                keep_order(s);
                                 let Some(t) = key.strip_prefix("w:").and_then(|t| s.widgets.iter().position(|w| w.id == t)) else { return };
                                 let g = new_group(s);
                                 (s.widgets[t].place, s.widgets[t].group) = (Place::Bubble, Some(g.clone()));
@@ -303,6 +305,30 @@ mod tests {
         Change::Widget { id: "b".into(), to: Dest::Dock, at: Pos::After("c".into()) }.apply(&mut s);
         assert_eq!(ids(&s), "a c b");
         assert_eq!(s.widgets[2].place, Place::Dock);
+    }
+
+    /// In the Islands design a drag saves only what it moved: the widgets kept inside the bar stay
+    /// there for the other designs.
+    #[test]
+    fn drops_in_the_islands_design() {
+        let base = Settings {
+            widgets: vec![w("a", Place::Dock, None), w("b", Place::Bubble, None), w("c", Place::Tray, None)],
+            bubble_order: vec!["main".into(), "w:b".into(), "tray".into()],
+            expand_widgets: true,
+            ..Default::default()
+        };
+        let places = |s: &Settings| s.widgets.iter().map(|w| w.place).collect::<Vec<_>>();
+        // A bubble elsewhere: the order alone.
+        let mut s = base.clone();
+        Change::Order(vec!["w:c".into(), "start".into(), "main".into(), "w:a".into(), "w:b".into(), "tray".into()]).apply(&mut s);
+        assert_eq!(places(&s), places(&base));
+        assert_eq!(super::super::layout::laid_out(&s).bubble_order.join(" "), "w:c start main w:a w:b tray");
+        // Two widgets in one bubble: a group, where the first was; the other stays where it's kept.
+        let mut s = base;
+        Change::Widget { id: "b".into(), to: Dest::Card("w:a".into()), at: Pos::After("a".into()) }.apply(&mut s);
+        assert_eq!(places(&s), [Place::Bubble, Place::Bubble, Place::Tray]);
+        let g = card_key(&s.widgets[0]);
+        assert_eq!(super::super::layout::laid_out(&s).bubble_order.join(" "), format!("start main {g} tray w:c"));
     }
 
     #[test]

@@ -443,6 +443,8 @@ pub struct Settings {
     /// way (`popClick`, a tray icon's `click` and `hover`) stays saved. Read it with
     /// [`Settings::panels_on_click`].
     pub widget_panels_on_click: bool,
+    /// The Islands design ([`Settings::islands`]).
+    pub expand_widgets: bool,
     /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
     pub bubble_order: Vec<String>,
     pub radius: f32,
@@ -542,6 +544,7 @@ impl Default for Settings {
             updates: "stable".into(),
             widgets: Vec::new(),
             widget_panels_on_click: false,
+            expand_widgets: false,
             bubble_order: Vec::new(),
             radius: 22.0,
             accent: "#4f9dff".into(),
@@ -571,9 +574,16 @@ impl Settings {
         self.widgets.iter().find(|w| w.kind == kind && w.place != Place::Tray)
     }
 
+    /// The Islands design is in use: every widget is a bubble of its own, whose panel grows out of
+    /// it with a click. Only a floating bar has bubbles; each widget's `place` stays as it was (the
+    /// dock's `laid_out` is how they show).
+    pub fn islands(&self) -> bool {
+        self.expand_widgets && self.floating && !self.full_width
+    }
+
     /// Panels open only with a click, whatever each widget says.
     pub fn panels_on_click(&self) -> bool {
-        self.widget_panels_on_click
+        self.widget_panels_on_click || self.islands()
     }
 }
 
