@@ -1711,5 +1711,7 @@
   "Automatically hide the bar": "Balk automatisch verbergen",
   "It comes back when you take the pointer to its edge of the screen": "Hij komt terug als je de aanwijzer naar zijn schermrand beweegt",
   "Also over full screen apps": "Ook boven apps op volledig scherm",
-  "Videos, the browser with F11 and games": "Video's, de browser met F11 en games"
+  "Videos, the browser with F11 and games": "Video's, de browser met F11 en games",
+  "Win + 1 to Win + 0 open the bar's apps": "Win + 1 tot en met Win + 0 openen de apps van de balk",
+  "In their order on the bar. Off, they open what's pinned to the Windows taskbar": "In hun volgorde op de balk. Uit: ze openen wat aan de Windows-taakbalk is vastgemaakt"
 }

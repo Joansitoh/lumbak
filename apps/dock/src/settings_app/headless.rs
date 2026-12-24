@@ -290,8 +290,8 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
 }
 
 /// Every page as a PNG in the folder `LUMBAK_SHOTS`, to look at a change without opening Settings:
-/// `APPDATA=<an empty folder> LUMBAK_SHOTS=<folder> cargo test -p lumbak-dock shots -- --ignored`
-/// (that APPDATA: the pages read the settings there, never yours).
+/// `LUMBAK_SHOTS=<folder> cargo test -p lumbak-dock shots -- --ignored`
+/// (the pages read the tests' own settings, never yours).
 #[test]
 #[ignore = "writes pictures, for a person to look at"]
 fn shots() {

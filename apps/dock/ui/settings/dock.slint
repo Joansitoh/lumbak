@@ -617,6 +617,18 @@ export component DockPage inherits VerticalLayout {
     }
 
     KitGroup {
+        title: Kit.t("Keyboard", "Teclado");
+        KitRow {
+            icon: KitGlyph.keyboard;
+            label: Kit.t("Win + 1 to Win + 0 open the bar's apps", "Win + 1 a Win + 0 abren las apps de la barra");
+            hint: Kit.t("In their order on the bar. Off, they open what's pinned to the Windows taskbar", "En su orden en la barra. Desactivado, abren lo anclado en la barra de tareas de Windows");
+            CfgSwitch {
+                key: "winNumbers";
+            }
+        }
+    }
+
+    KitGroup {
         title: Kit.t("Context menu", "Menú contextual");
         KitRow {
             icon: KitGlyph.stop;

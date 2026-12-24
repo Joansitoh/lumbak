@@ -421,7 +421,7 @@ struct Shot {
 }
 
 /// Start in memory, no window, with invented apps and files, as PNGs in the folder `LUMBAK_SHOTS`,
-/// to look at a change: `APPDATA=<an empty folder> LUMBAK_SHOTS=<folder> cargo test -p lumbak-dock
+/// to look at a change: `LUMBAK_SHOTS=<folder> cargo test -p lumbak-dock
 /// start_shots -- --ignored`. `LUMBAK_SHOT=<text>`: only those with it in their name.
 #[test]
 #[ignore = "writes pictures, for a person to look at"]

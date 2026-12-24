@@ -488,6 +488,8 @@ pub struct Settings {
     /// The bar hides by itself until the pointer gets to its edge, and comes over fullscreen apps too.
     pub auto_hide: bool,
     pub auto_hide_full: bool,
+    /// Win+1 to Win+0 press the bar's buttons; off, they are Windows'.
+    pub win_numbers: bool,
     /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
     pub bubble_order: Vec<String>,
     pub radius: f32,
@@ -604,6 +606,7 @@ impl Default for Settings {
             lock_bar: false,
             auto_hide: false,
             auto_hide_full: false,
+            win_numbers: true,
             bubble_order: Vec::new(),
             radius: 22.0,
             accent: "#4f9dff".into(),
@@ -963,10 +966,12 @@ pub fn set_dir(p: PathBuf) {
     _ = DIR.set(p);
 }
 
-/// %APPDATA%\lumbak, or the folder given to `set_dir`.
+/// %APPDATA%\lumbak, or the folder given to `set_dir`. In the tests, a folder of theirs: one that
+/// edits Start's blocks left them saved over the developer's own.
 pub fn dir() -> PathBuf {
     match DIR.get() {
         Some(d) => d.clone(),
+        None if cfg!(any(test, feature = "tests")) => std::env::temp_dir().join(format!("lumbak-tests-{}", std::process::id())),
         None => PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("lumbak"),
     }
 }

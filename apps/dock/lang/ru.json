@@ -1764,5 +1764,7 @@
   "Automatically hide the bar": "Автоматически скрывать панель",
   "It comes back when you take the pointer to its edge of the screen": "Она вернётся, если подвести указатель к её краю экрана",
   "Also over full screen apps": "Также поверх полноэкранных приложений",
-  "Videos, the browser with F11 and games": "Видео, браузер с F11 и игры"
+  "Videos, the browser with F11 and games": "Видео, браузер с F11 и игры",
+  "Win + 1 to Win + 0 open the bar's apps": "Win + 1 – Win + 0 открывают приложения панели",
+  "In their order on the bar. Off, they open what's pinned to the Windows taskbar": "В порядке их расположения на панели. Если выключено, открывается то, что закреплено на панели задач Windows"
 }

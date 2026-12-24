@@ -249,6 +249,8 @@ const INDEX: &[(&str, &[E])] = &[
                 "Solo con el ratón encima; en el resto, Espacio escribe como siempre",
             ),
             Row("The wheel changes the volume", "La rueda cambia el volumen", "That app's own volume, as in the Volume mixer. With its thumbnail open, over its icon on the bar too", "El volumen de esa app, como en el Mezclador de volumen. Con su miniatura abierta, también sobre su icono en la barra"),
+            Group("Keyboard", "Teclado"),
+            Row("Win + 1 to Win + 0 open the bar's apps", "Win + 1 a Win + 0 abren las apps de la barra", "In their order on the bar. Off, they open what's pinned to the Windows taskbar", "En su orden en la barra. Desactivado, abren lo anclado en la barra de tareas de Windows"),
             Group("Context menu", "Menú contextual"),
             Row("End task", "Finalizar tarea", "Closes the app without asking", "Cierra la app sin preguntar"),
             Row("Properties", "Propiedades", "", ""),

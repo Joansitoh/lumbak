@@ -168,7 +168,7 @@ impl App {
         crate::keyhook::set_notes(app.settings.notify_panel == "lumbak");
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
         crate::keyhook::set_tabs(&app.settings);
-        crate::keyhook::set_numbers(app.args.shell);
+        crate::keyhook::set_numbers(app.args.shell && app.settings.win_numbers);
         app
     }
 
@@ -344,6 +344,7 @@ impl App {
                 crate::keyhook::set_notes(self.settings.notify_panel == "lumbak");
                 crate::keyhook::set_volume_keys(self.settings.osd_volume);
                 crate::keyhook::set_tabs(&self.settings);
+                crate::keyhook::set_numbers(self.args.shell && self.settings.win_numbers);
                 self.osd.settings(&self.settings);
                 if !self.settings.charms {
                     self.charms.close();
@@ -1234,10 +1235,7 @@ pub fn run(mut app: App) {
             app.start_key();
         }
         // Windows' Start came up all the same (a Win the hook couldn't take, a touch gesture):
-        // shut, and lumbak's instead once it has given the focus back.
-        if apps::take_stray_start() && app.settings.start_menu != "windows" {
-            apps::dismiss_start();
-        }
+        // it was shut and has given the focus back, so lumbak's instead.
         if apps::take_start_shut() && app.settings.start_menu != "windows" && !app.start_menu.is_open() {
             app.start_key();
         }

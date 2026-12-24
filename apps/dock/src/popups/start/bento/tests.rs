@@ -241,6 +241,9 @@ fn edited_by_keys_and_pointer() {
     assert!(same(&blocks(&st), &style(1, city(&s))));
     press(&mut st, &mut apps, |a| *a == Act::Undo);
     assert_eq!(blocks(&st), before);
+    // Saved, in the tests' own folder.
+    assert!(!settings::path().starts_with(std::env::var_os("APPDATA").unwrap()));
     press(&mut st, &mut apps, |a| *a == Act::Done);
     assert!(st.open.as_ref().unwrap().bento.edit.is_none());
+    assert!(same(&settings::load().start_blocks, &before));
 }

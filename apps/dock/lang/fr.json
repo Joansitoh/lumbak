@@ -1728,5 +1728,7 @@
   "Automatically hide the bar": "Masquer automatiquement la barre",
   "It comes back when you take the pointer to its edge of the screen": "Elle revient quand vous amenez le pointeur sur son bord de l’écran",
   "Also over full screen apps": "Aussi par-dessus les applis en plein écran",
-  "Videos, the browser with F11 and games": "Vidéos, navigateur avec F11 et jeux"
+  "Videos, the browser with F11 and games": "Vidéos, navigateur avec F11 et jeux",
+  "Win + 1 to Win + 0 open the bar's apps": "Win + 1 à Win + 0 ouvrent les applications de la barre",
+  "In their order on the bar. Off, they open what's pinned to the Windows taskbar": "Dans leur ordre sur la barre. Désactivé, elles ouvrent ce qui est épinglé à la barre des tâches de Windows"
 }

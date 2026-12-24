@@ -1762,5 +1762,7 @@
   "Automatically hide the bar": "막대 자동 숨기기",
   "It comes back when you take the pointer to its edge of the screen": "포인터를 막대가 있는 화면 가장자리로 가져가면 다시 나타납니다",
   "Also over full screen apps": "전체 화면 앱 위에도 표시",
-  "Videos, the browser with F11 and games": "동영상, F11 브라우저, 게임"
+  "Videos, the browser with F11 and games": "동영상, F11 브라우저, 게임",
+  "Win + 1 to Win + 0 open the bar's apps": "Win + 1~Win + 0으로 막대의 앱 열기",
+  "In their order on the bar. Off, they open what's pinned to the Windows taskbar": "막대에 있는 순서대로 엽니다. 끄면 Windows 작업 표시줄에 고정된 항목을 엽니다"
 }

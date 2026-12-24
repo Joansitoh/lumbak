@@ -20,5 +20,9 @@ base64 = "0.23.1"
 memchr = "2" # already in the tree (via other crates): the SIMD substring search
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 
+# lumbak-dock's tests turn it on (its dev-dependencies): they never touch the user's settings.
+[features]
+tests = []
+
 [lints]
 workspace = true

@@ -12,7 +12,7 @@
 //! (taken for Windows' own, it opened Windows' Start).
 //!
 //! Where the hook doesn't get the key or can't replace it (an elevated window in front) Windows'
-//! Start does come up: `apps::take_stray_start` shuts it and lumbak's opens.
+//! Start does come up: it is shut (`apps::replace_start`) and lumbak's opens.
 //!
 //! The charms bar (`charms`, popups/charms.rs) adds Win+C, and lumbak's notifications panel
 //! (`notifyPanel`) Win+N: while that option is on, the C of a
@@ -21,7 +21,7 @@
 //! partner key it never saw. With only the charms on (no lumbak Start style) a lone Win tap passes
 //! untouched: Windows' Start works as always.
 //!
-//! Win+1 to Win+9 and Win+0 are the bar's first ten buttons, taken the same way: with Windows'
+//! Win+1 to Win+9 and Win+0 (`winNumbers`) are the bar's first ten buttons, taken the same way: with Windows'
 //! taskbar hidden, Windows would open what's pinned to that one.
 //!
 //! The volume keys (`osdVolume`, popups/osd.rs): while that option is on, Mute / Volume down / Volume
@@ -37,7 +37,7 @@
 //! (Windows' own never sees it) and, until Alt is let go, so is everything typed ([`Switch`]); the
 //! loop reads what was asked ([`take_tabs`]). Alt itself passes, with a dummy key after it so the app
 //! in front doesn't open its menu for an Alt pressed alone.
-// Safety / AV note: installed only while lumbak's bar stands in for Windows' taskbar (Win+1), a lumbak Start style is selected, the charms bar or lumbak's notifications panel is on,
+// Safety / AV note: installed only while lumbak's bar stands in for Windows' taskbar and Win+1 is its, a lumbak Start style is selected, the charms bar or lumbak's notifications panel is on,
 // lumbak takes the volume keys the pointer is on a player or lumbak's Alt+Tab is on, removed otherwise. It reads vkCode and flags,
 // keeps a few booleans and counters, stores and logs no keys. What's typed is read only while lumbak's
 // Alt+Tab is on screen, for its search.
@@ -443,7 +443,7 @@ pub fn set_volume_keys(on: bool) {
     sync();
 }
 
-/// Win+1 to Win+0 are (`on`: Windows' taskbar is hidden) or aren't the bar's. UI thread only.
+/// Win+1 to Win+0 are (`on`: Windows' taskbar is hidden and `winNumbers` is on) or aren't the bar's. Idempotent; UI thread only.
 pub fn set_numbers(on: bool) {
     NUMBERS.iter().for_each(|c| c.on.store(on, Ordering::Relaxed));
     sync();

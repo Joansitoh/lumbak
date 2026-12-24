@@ -1722,5 +1722,7 @@
   "Automatically hide the bar": "Leiste automatisch ausblenden",
   "It comes back when you take the pointer to its edge of the screen": "Sie kommt zurück, wenn du den Zeiger an ihren Bildschirmrand bewegst",
   "Also over full screen apps": "Auch über Vollbild-Apps",
-  "Videos, the browser with F11 and games": "Videos, der Browser mit F11 und Spiele"
+  "Videos, the browser with F11 and games": "Videos, der Browser mit F11 und Spiele",
+  "Win + 1 to Win + 0 open the bar's apps": "Win + 1 bis Win + 0 öffnen die Apps der Leiste",
+  "In their order on the bar. Off, they open what's pinned to the Windows taskbar": "In ihrer Reihenfolge auf der Leiste. Aus: Sie öffnen, was an die Windows-Taskleiste angeheftet ist"
 }

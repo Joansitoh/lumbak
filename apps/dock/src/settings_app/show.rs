@@ -636,7 +636,7 @@ mod tests {
     }
 
     /// The announcement as a video, `LUMBAK_FILM` (an .mp4: needs ffmpeg), with invented apps:
-    /// `APPDATA=<an empty folder> LUMBAK_FILM=<file> cargo test -p lumbak-dock the_show_as_a_film --
+    /// `LUMBAK_FILM=<file> cargo test -p lumbak-dock the_show_as_a_film --
     /// --ignored`. `LUMBAK_FROM`: and `LUMBAK_TO`: only those chapters; `LUMBAK_SCALE`: the screen's.
     #[test]
     #[ignore = "a video to look at"]

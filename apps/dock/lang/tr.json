@@ -1757,5 +1757,7 @@
   "Automatically hide the bar": "Çubuğu otomatik olarak gizle",
   "It comes back when you take the pointer to its edge of the screen": "İşaretçiyi ekranın çubuk kenarına götürünce geri gelir",
   "Also over full screen apps": "Tam ekran uygulamaların üzerinde de",
-  "Videos, the browser with F11 and games": "Videolar, F11 ile tarayıcı ve oyunlar"
+  "Videos, the browser with F11 and games": "Videolar, F11 ile tarayıcı ve oyunlar",
+  "Win + 1 to Win + 0 open the bar's apps": "Win + 1 ile Win + 0 arası çubuktaki uygulamaları açar",
+  "In their order on the bar. Off, they open what's pinned to the Windows taskbar": "Çubuktaki sıralarıyla. Kapalıyken Windows görev çubuğuna sabitlenenleri açar"
 }

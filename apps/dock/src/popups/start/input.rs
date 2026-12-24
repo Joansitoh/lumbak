@@ -341,10 +341,12 @@ impl Start {
             Some(Hot::Sub(k)) => (None, Some(SUB[k].2)),
             _ => (None, None),
         };
+        // Shift + Enter on an app: as administrator, as in Windows' Start (Ctrl + Shift + Enter too).
+        let admin = matches!(m, Msg::Key(k) if k == VK_RETURN.0 as u32) && matches!(go, Some(Hot::Row(_) | Hot::Tile(_))) && unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 };
         if close || launch.is_some() || power.is_some() || setting.is_some() {
             self.close();
             if let Some(a) = launch {
-                core::launch(a);
+                if admin { core::launch_as_admin(a) } else { core::launch(a) }
             }
             if let Some(s) = setting {
                 winsettings::open(&s.open);

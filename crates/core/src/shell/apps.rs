@@ -646,12 +646,17 @@ fn open(app: &str, what: &str) {
 /// The shell's `verb` on `what`; false: it couldn't. It may take long (the app updates itself first,
 /// a slow disk, the UAC prompt): never on a UI thread.
 pub(super) fn shell(verb: PCWSTR, what: &str, args: &str) -> bool {
+    shell_with(verb, what, args, 0).is_ok()
+}
+
+/// `shell` with more SEE_MASK_* flags, and why it couldn't.
+fn shell_with(verb: PCWSTR, what: &str, args: &str, flags: u32) -> windows::core::Result<()> {
     use windows::Win32::System::Com::{COINIT_DISABLE_OLE1DDE, CoUninitialize};
     use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     let (file, args) = (HSTRING::from(what), HSTRING::from(args));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC, // this thread ends right after
+        fMask: SEE_MASK_NOASYNC | flags, // this thread ends right after
         lpVerb: verb,
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(args.as_ptr()),
@@ -660,11 +665,11 @@ pub(super) fn shell(verb: PCWSTR, what: &str, args: &str) -> bool {
     };
     unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
-        let ok = ShellExecuteExW(&mut info).is_ok();
+        let done = ShellExecuteExW(&mut info);
         if com {
             CoUninitialize();
         }
-        ok
+        done
     }
 }
 
@@ -780,6 +785,19 @@ pub fn open_with(path: String) {
 /// "Run as administrator" (the UAC prompt comes from the shell).
 pub fn launch_admin(path: String) {
     thread::spawn(move || shell(w!("runas"), &path, ""));
+}
+
+/// Start's entry `app` as administrator, its shortcut's arguments kept. What can't be (a document, a
+/// Store app) opens as always; a "No" to the UAC prompt opens nothing.
+pub fn launch_as_admin(app: String) {
+    use windows::Win32::Foundation::ERROR_CANCELLED;
+    use windows::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI;
+    super::startdata::count_launch(&app);
+    thread::spawn(move || {
+        if shell_with(w!("runas"), &app, "", SEE_MASK_FLAG_NO_UI).is_err_and(|e| e.code() != ERROR_CANCELLED.to_hresult()) {
+            open(&app, &app);
+        }
+    });
 }
 
 /// "Uninstall": Settings' Installed apps with its list filtered to `name`, as Windows' own
@@ -1095,50 +1113,61 @@ static START_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static REPLACES: AtomicBool = AtomicBool::new(false);
 /// When Windows' Start was last asked for (`start_menu`).
 static START_ASKED: Mutex<Option<Instant>> = Mutex::new(None);
-/// Windows' Start came up unasked while lumbak's replaces it (`take_stray_start`).
-static STRAY: AtomicBool = AtomicBool::new(false);
-/// When `dismiss_start` shut it; once it is out of the way, `START_GONE` (`take_start_shut`).
-static START_SHUT: Mutex<Option<Instant>> = Mutex::new(None);
+/// A Windows' Start that came up unasked was shut and is out of the way (`take_start_shut`).
 static START_GONE: AtomicBool = AtomicBool::new(false);
 
 /// lumbak's Start replaces (`on`) Windows' or doesn't. While it does, a Windows' Start nobody
-/// asked for (`start_menu`) is reported: `take_stray_start`.
+/// asked for (`start_menu`) is shut, and `take_start_shut` tells.
 pub fn replace_start(on: bool) {
     REPLACES.store(on, Ordering::Relaxed);
 }
 
-/// Windows' Start came to the front since the last call, though lumbak's replaces it and it
-/// wasn't asked for: a Win tap the key hook didn't get or couldn't replace (an elevated window
-/// in front, the hook not in yet), a touch gesture, a program asking Explorer for Start. For
-/// `dismiss_start`.
-pub fn take_stray_start() -> bool {
-    STRAY.swap(false, Ordering::Acquire)
+/// Windows' Start or its search came to the front unasked, though lumbak's Start replaces it: a Win
+/// tap the key hook didn't get or couldn't replace (an elevated window in front, the hook not in
+/// yet), a touch gesture, a program asking Explorer for Start. If it's Start, it is shut.
+///
+/// On a thread of its own, asking until it knows: the window is in front some 40 ms before the
+/// launcher says it is Start, and only the launcher tells (Windows 11 26H2 draws Start in the
+/// search's process). Then until the front is somebody else's: an elevated window may get it back
+/// without an event for us.
+fn shut_stray_start() {
+    use windows::Win32::System::Com::CoUninitialize;
+    let until = |tries: u32, f: &dyn Fn() -> bool| (0..tries).any(|_| f() || { thread::sleep(Duration::from_millis(10)); false });
+    thread::spawn(move || unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let elsewhere = || { let h = GetForegroundWindow(); !h.is_invalid() && !is_start_host(h) };
+        if until(50, &dismiss_start) && until(200, &elsewhere) {
+            START_OPEN.store(false, Ordering::SeqCst);
+            START_GONE.store(true, Ordering::Release);
+            emit(Event::Foreground(GetForegroundWindow().0 as isize));
+        }
+        if com {
+            CoUninitialize();
+        }
+    });
 }
 
 /// Shut Windows' Start, by its launcher. False: it isn't Start that is up (its host has other
-/// windows) or it can't be told, and nothing is done. UI thread.
-pub fn dismiss_start() -> bool {
+/// windows) or it can't be told, and nothing is done.
+fn dismiss_start() -> bool {
     let Ok((launcher, _)) = immersive_here() else { return false };
     unsafe {
         let (l, mut visible) = (launcher.as_raw(), BOOL(0));
-        if slot::<IsVisible>(&launcher, IS_VISIBLE)(l, &mut visible).is_err() || !visible.as_bool() {
-            return false;
-        }
-        // Noted before the call: the focus may be given back (`watch_start`) while it is waited for.
-        *START_SHUT.lock().unwrap() = Some(Instant::now());
-        let shut = slot::<Call>(&launcher, DISMISS)(l).is_ok();
-        if !shut {
-            *START_SHUT.lock().unwrap() = None;
-        }
-        shut
+        slot::<IsVisible>(&launcher, IS_VISIBLE)(l, &mut visible).is_ok() && visible.as_bool() && slot::<Call>(&launcher, DISMISS)(l).is_ok()
     }
 }
 
-/// The Start `dismiss_start` shut has given the focus back since the last call: lumbak's can
-/// open now. Opened before that, it lost the focus to the window Windows gives it back to, and
-/// closed.
+/// A Windows' Start nobody asked for was shut, and has given the focus back, since the last call:
+/// lumbak's can open now. Opened before that, it lost the focus to the window Windows gives it
+/// back to, and closed.
 pub fn take_start_shut() -> bool {
     START_GONE.swap(false, Ordering::Acquire)
+}
+
+/// `h` is Windows' Start or its search: Windows 11's hosts, Windows 10's two (SearchUI before 2004).
+fn is_start_host(h: HWND) -> bool {
+    let exe = exe_path(h).unwrap_or_default().to_ascii_lowercase();
+    ["\\startmenuexperiencehost.exe", "\\searchhost.exe", "\\searchapp.exe", "\\searchui.exe"].iter().any(|s| exe.ends_with(*s))
 }
 
 /// Windows' Start or search has the focus. It draws above everything of ours (its own band), so
@@ -1153,23 +1182,15 @@ pub fn start_open() -> bool {
 pub fn watch_start() {
     unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
         emit(Event::Foreground(h.0 as isize));
-        let exe = exe_path(h).unwrap_or_default().to_ascii_lowercase();
-        let start = exe.ends_with("\\startmenuexperiencehost.exe");
-        // Windows' search too: Windows 11's host, Windows 10's two (SearchUI before 2004).
-        let open = start || ["\\searchhost.exe", "\\searchapp.exe", "\\searchui.exe"].iter().any(|s| exe.ends_with(*s));
+        let open = is_start_host(h);
         let was = START_OPEN.swap(open, Ordering::SeqCst);
         if was && !open {
             *START_CLOSED_AT.lock().unwrap() = Some(Instant::now());
         }
-        // Windows' Start in front though lumbak's replaces it: reported, unless it was asked for
-        // or is only back from its own search.
+        // Not one that was asked for, nor Start back from its own search.
         let asked = START_ASKED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(5));
-        if start && !was && !asked && REPLACES.load(Ordering::Relaxed) {
-            STRAY.store(true, Ordering::Release);
-        }
-        // The one that was shut is out of the way.
-        if !open && START_SHUT.lock().unwrap().take().is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
-            START_GONE.store(true, Ordering::Release);
+        if open && !was && !asked && REPLACES.load(Ordering::Relaxed) {
+            shut_stray_start();
         }
         URGENT.store(true, Ordering::Release);
         wake();
