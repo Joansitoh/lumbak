@@ -421,7 +421,8 @@ export component SettingsUi inherits Window {
                         if root.with-preview || root.editing: VerticalLayout {
                             alignment: center;
                             KitButton {
-                                variant: KitVariant.ghost;
+                                // Folded, it's what brings it back: in the accent, to be seen.
+                                variant: Nav.preview ? KitVariant.normal : KitVariant.accent;
                                 text: Nav.preview ? Kit.t("Hide preview", "Ocultar vista previa") : Kit.t("Show preview", "Mostrar vista previa");
                                 clicked => {
                                     Nav.toggle-preview();

@@ -1685,5 +1685,17 @@
  "Restore": "Rétablir",
  "Drag a block to move it, or its corner to resize it.": "Faites glisser un bloc pour le déplacer, ou son coin pour le redimensionner.",
  "Add a block": "Ajouter un bloc",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Vos applications, vos fichiers et les panneaux de vos widgets, chacun dans un bloc. Le crayon en haut du menu permet de les déplacer, de les redimensionner, d’en ajouter et d’en retirer."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Vos applications, vos fichiers et les panneaux de vos widgets, chacun dans un bloc. Le crayon en haut du menu permet de les déplacer, de les redimensionner, d’en ajouter et d’en retirer.",
+ "Move": "Se déplacer",
+ "Enter": "Entrée",
+ "Go to it": "Y aller",
+ "Del": "Suppr",
+ "Close it": "La fermer",
+ "Only this app": "Cette appli seulement",
+ "Show the keys": "Afficher les touches",
+ "At the bottom, what each one does.": "En bas, ce que fait chacune.",
+ "Islands": "Îlots",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "Des îlots fins et transparents : votre PC à gauche, la musique près de vos applis, la date et la météo à droite.",
+ "Glass islands on top": "Îlots de verre en haut",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "Des îlots transparents le long du bord supérieur : Démarrer à gauche, vos applis au milieu et la date à droite."
 }

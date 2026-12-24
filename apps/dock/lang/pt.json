@@ -1700,5 +1700,17 @@
  "Restore": "Restaurar",
  "Drag a block to move it, or its corner to resize it.": "Arraste um bloco para movê-lo ou o canto para redimensioná-lo.",
  "Add a block": "Adicionar um bloco",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Seus apps, seus arquivos e os painéis dos seus widgets, cada um em um bloco. Com o lápis no alto do menu você move, redimensiona, adiciona e remove."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Seus apps, seus arquivos e os painéis dos seus widgets, cada um em um bloco. Com o lápis no alto do menu você move, redimensiona, adiciona e remove.",
+ "Move": "Mover",
+ "Enter": "Enter",
+ "Go to it": "Ir até ela",
+ "Del": "Del",
+ "Close it": "Fechar",
+ "Only this app": "Só este app",
+ "Show the keys": "Mostrar as teclas",
+ "At the bottom, what each one does.": "Embaixo, o que cada uma faz.",
+ "Islands": "Ilhas",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "Ilhas finas e transparentes: seu PC à esquerda, a música ao lado dos apps e a data e o clima à direita.",
+ "Glass islands on top": "Ilhas de vidro no topo",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "Ilhas transparentes na borda superior: Iniciar à esquerda, seus apps no meio e a data à direita."
 }

@@ -44,7 +44,7 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use lumbak_core::shell::apps::{SENT, replace_start};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_CHAR, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -219,6 +219,15 @@ fn typed(vk: u32) -> Option<char> {
 
 /// The key over Tab, whatever it types (º, `, ^...).
 const SCAN_OVER_TAB: u32 = 0x29;
+
+/// What's written on the key over Tab ("": it types nothing by itself).
+pub fn over_tab() -> String {
+    let c = unsafe {
+        let kb = Some(GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)));
+        MapVirtualKeyExW(MapVirtualKeyExW(SCAN_OVER_TAB, MAPVK_VSC_TO_VK, kb), MAPVK_VK_TO_CHAR, kb)
+    };
+    char::from_u32(c & 0x7fff_ffff).filter(|c| !c.is_control()).map(String::from).unwrap_or_default() // (the top bit: a dead key)
+}
 const VK_TAB: u32 = 0x09;
 const VK_ESCAPE: u32 = 0x1B;
 const VK_SPACE: u32 = 0x20;

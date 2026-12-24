@@ -1714,5 +1714,17 @@
  "Restore": "Geri yükle",
  "Drag a block to move it, or its corner to resize it.": "Taşımak için bloğu, boyutunu değiştirmek için köşesini sürükle.",
  "Add a block": "Blok ekle",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Uygulamaların, dosyaların ve widget'larının panelleri, her biri kendi bloğunda. Menünün üstündeki kalemle onları taşır, boyutlandırır, ekler ve kaldırırsın."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Uygulamaların, dosyaların ve widget'larının panelleri, her biri kendi bloğunda. Menünün üstündeki kalemle onları taşır, boyutlandırır, ekler ve kaldırırsın.",
+ "Move": "Gezin",
+ "Enter": "Enter",
+ "Go to it": "Ona git",
+ "Del": "Del",
+ "Close it": "Kapat",
+ "Only this app": "Yalnızca bu uygulama",
+ "Show the keys": "Tuşları göster",
+ "At the bottom, what each one does.": "Altta, her birinin ne yaptığı.",
+ "Islands": "Adalar",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "İnce, saydam adalar: solda bilgisayarınız, uygulamalarınızın yanında müzik, sağda tarih ve hava durumu.",
+ "Glass islands on top": "Üstte cam adalar",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "Üst kenar boyunca saydam adalar: solda Başlat, ortada uygulamalarınız, sağda tarih."
 }

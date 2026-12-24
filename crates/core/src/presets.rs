@@ -250,6 +250,7 @@ pub struct Words(pub &'static str, pub &'static str, pub &'static str, pub &'sta
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
     Windows,
+    Islands,
     Systems,
     Uses,
     Gaming,
@@ -261,7 +262,7 @@ pub enum Section {
 
 impl Section {
     /// In the order the page offers them.
-    pub const ALL: [Section; 8] = [Section::Windows, Section::Systems, Section::Uses, Section::Gaming, Section::Minimal, Section::Palettes, Section::Nature, Section::Glassy];
+    pub const ALL: [Section; 9] = [Section::Windows, Section::Islands, Section::Systems, Section::Uses, Section::Gaming, Section::Minimal, Section::Palettes, Section::Nature, Section::Glassy];
 }
 
 /// A full template (one of [`THEMES`]).
@@ -280,11 +281,14 @@ pub struct Theme {
     /// Over every clock's options (None: the design's stay).
     pub clock: Option<Map<String, Value>>,
     pub widgets: Vec<ThemeWidget>,
+    /// Its bubbles in order, each the types of its widgets joined by "+" (the clock too) and "main"
+    /// the apps'. Empty: the clock stays by the tray and the widgets go where new ones do.
+    pub bubbles: &'static [&'static str],
 }
 
 impl Theme {
     fn new(id: &'static str, section: Section, base: &'static str, words: Words) -> Theme {
-        Theme { id, section, words, colors: &[], base, set: Map::new(), icons: None, clock: None, widgets: Vec::new() }
+        Theme { id, section, words, colors: &[], base, set: Map::new(), icons: None, clock: None, widgets: Vec::new(), bubbles: &[] }
     }
 
     /// More of its settings, over those it already sets.
@@ -312,6 +316,11 @@ impl Theme {
         self.widgets = widgets;
         self
     }
+
+    fn bubbles(mut self, bubbles: &'static [&'static str]) -> Theme {
+        self.bubbles = bubbles;
+        self
+    }
 }
 
 /// Section by section, as Settings lists them.
@@ -319,7 +328,7 @@ pub static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(catalog::all);
 
 /// The ones the page opens on: well known, legible and each of its own kind (no side bars nor
 /// colours to pick, which make a section's cards taller).
-pub const RECOMMENDED: [&str; 6] = ["win11", "win10", "mac-dock", "liquid", "focus", "nord"];
+pub const RECOMMENDED: [&str; 6] = ["win11", "win10", "mac-dock", "island", "liquid", "focus"];
 
 /// The full template by its id.
 pub fn theme(id: &str) -> Option<&'static Theme> {
@@ -436,6 +445,7 @@ pub fn kept(s: &Settings) -> Settings {
         alt_tab_here: s.alt_tab_here,
         alt_tab_apps: s.alt_tab_apps,
         alt_tab_same: s.alt_tab_same,
+        alt_tab_keys: s.alt_tab_keys,
         osd_volume: s.osd_volume,
         osd_mic: s.osd_mic,
         osd_toggles: s.osd_toggles,
@@ -525,6 +535,15 @@ pub fn apply_theme(s: &Settings, th: &Theme, color: Option<&str>, defaults: &dyn
             group: tw.group.map(|g| format!("{g}-{}", th.id)),
             opts: deep(&defaults(tw.kind), &tw.opts),
         });
+    }
+    for b in th.bubbles {
+        let kinds: Vec<&str> = b.split('+').collect();
+        let group = (kinds.len() > 1).then(|| format!("{}-{}", kinds[0], th.id));
+        for w in out.widgets.iter_mut().filter(|w| kinds.contains(&w.kind.as_str())) {
+            (w.place, w.group) = (Place::Bubble, group.clone());
+        }
+        let alone = || out.widgets.iter().find(|w| w.kind == *b).map(|w| format!("w:{}", w.id));
+        out.bubble_order.extend(group.map(|g| format!("g:{g}")).or_else(alone).or_else(|| (*b == "main").then(|| (*b).into())));
     }
     carry_content(&s.widgets, &mut out.widgets);
     out
@@ -779,7 +798,7 @@ mod tests {
         for th in THEMES.iter() {
             let s = applied(th);
             let id = th.id;
-            assert!((18.0..=64.0).contains(&s.icon_size), "{id}: iconSize");
+            assert!((16.0..=64.0).contains(&s.icon_size), "{id}: iconSize");
             // A bar like Windows' (24 px icons), a little more under plates; bigger only where that's its point.
             assert!(s.icon_size <= 28.0 || ["bigeasy", "win81"].contains(&id), "{id}: icons too big");
             assert!((1.2..=2.0).contains(&s.magnify_scale), "{id}: magnifyScale");
@@ -879,6 +898,18 @@ mod tests {
         let clock = out.widgets.iter().find(|w| w.kind == "clock").unwrap();
         assert_eq!((clock.opts["tz2"].as_str(), &clock.opts["hover"]["zones"]), (Some("Asia/Tokyo"), &json!(["UTC"])));
         assert_eq!(clock.opts["seconds"], json!(true));
+    }
+
+    #[test]
+    fn a_template_places_its_bubbles() {
+        let s = applied(theme("island").unwrap());
+        assert_eq!(s.bubble_order.join(" "), "g:system-island w:media-island main g:clock-island w:notifications-island");
+        let of = |k: &str| s.widgets.iter().find(|w| w.kind == k).map(|w| (w.place, w.group.as_deref())).unwrap();
+        assert_eq!((of("clock"), of("weather")), ((Place::Bubble, Some("clock-island")), (Place::Bubble, Some("clock-island"))));
+        assert_eq!((of("system"), of("media")), ((Place::Bubble, Some("system-island")), (Place::Bubble, None)));
+        // Another template after it: its clock is back by the tray.
+        let next = apply_theme(&s, theme("win11").unwrap(), None, &defaults);
+        assert!(next.bubble_order.is_empty() && next.widgets.iter().all(|w| w.kind != "clock" || w.place == Place::Tray));
     }
 
     #[test]

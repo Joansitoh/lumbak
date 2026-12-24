@@ -1719,5 +1719,17 @@
  "Restore": "元に戻す",
  "Drag a block to move it, or its corner to resize it.": "ブロックをドラッグすると移動、角をドラッグするとサイズを変更できます。",
  "Add a block": "ブロックを追加",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "アプリ、ファイル、ウィジェットのパネルを、それぞれブロックで表示します。メニュー上部の鉛筆から、移動、サイズ変更、追加、削除ができます。"
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "アプリ、ファイル、ウィジェットのパネルを、それぞれブロックで表示します。メニュー上部の鉛筆から、移動、サイズ変更、追加、削除ができます。",
+ "Move": "移動",
+ "Enter": "Enter",
+ "Go to it": "切り替え",
+ "Del": "Del",
+ "Close it": "閉じる",
+ "Only this app": "このアプリのみ",
+ "Show the keys": "キーを表示",
+ "At the bottom, what each one does.": "下部に各キーの働きを表示します。",
+ "Islands": "アイランド",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "細くて透明なアイランド。左に PC の状態、アプリの隣に音楽、右に日付と天気。",
+ "Glass islands on top": "上部のガラスアイランド",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "上端に並ぶ透明なアイランド。左にスタート、中央にアプリ、右に日付。"
 }

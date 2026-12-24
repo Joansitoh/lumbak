@@ -450,6 +450,27 @@ mod tests {
         d.set_widgets(r.layout());
         run(&mut d, &mut r);
         picture(&d, &r, size, &out.join("bar-thin.png"));
+        // The Islands templates, each on a thread of its own: Slint is set up once in each.
+        let out = &out;
+        for th in lumbak_core::presets::THEMES.iter().filter(|t| t.section == lumbak_core::presets::Section::Islands) {
+            let draw = move || {
+            let s = lumbak_core::presets::apply_theme(&Settings::default(), th, None, &|k| crate::popups::quick::defaults(k).unwrap_or_default());
+            let kinds: Vec<&str> = s.widgets.iter().map(|w| w.kind.as_str()).collect();
+            let (mut d, mut r) = bar(&kinds, size, 1.0);
+            for (i, inst) in s.widgets.iter().enumerate() {
+                r.list[i].w.configure(inst, &s);
+                slint::Model::set_row_data(&*r.data, i, r.row(&r.list[i]));
+            }
+            d.configure(&s);
+            r.relay();
+            r.apply(&d.ui);
+            d.set_widgets(r.layout());
+            let t0 = Instant::now();
+            (1..40).for_each(|n| frame(&mut d, &mut r, t0 + Duration::from_millis(8 * n)));
+            picture(&d, &r, size, &out.join(format!("bar-{}.png", th.id)));
+            };
+            std::thread::scope(|t| _ = t.spawn(draw).join().unwrap());
+        }
     }
 
     /// A bubble turning into its panel as PNGs in the folder `LUMBAK_SHOTS`, to look at a change.

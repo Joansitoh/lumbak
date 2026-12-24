@@ -1720,5 +1720,17 @@
  "Restore": "还原",
  "Drag a block to move it, or its corner to resize it.": "拖动方块可移动，拖动其角可调整大小。",
  "Add a block": "添加方块",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "你的应用、文件和小组件面板，各占一个方块。用菜单顶部的铅笔可以移动、调整大小、添加和移除。"
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "你的应用、文件和小组件面板，各占一个方块。用菜单顶部的铅笔可以移动、调整大小、添加和移除。",
+ "Move": "移动",
+ "Enter": "Enter",
+ "Go to it": "切换到它",
+ "Del": "Del",
+ "Close it": "关闭",
+ "Only this app": "仅此应用",
+ "Show the keys": "显示按键",
+ "At the bottom, what each one does.": "在底部显示每个键的作用。",
+ "Islands": "岛屿",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "纤细透明的岛屿：左侧是电脑状态，应用旁边是音乐，右侧是日期和天气。",
+ "Glass islands on top": "顶部玻璃岛屿",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "沿上边缘的透明岛屿：左侧是开始，中间是应用，右侧是日期。"
 }

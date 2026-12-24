@@ -314,8 +314,8 @@ export component StartUi inherits Window {
     property <bool> carded: kind >= 5;
     // Its box is the shape.
     property <bool> bare: kind == 2 || kind == 4 || (pour && kind != 0);
-    // The search box grows and shrinks between its pins and its list.
-    property <duration> morph: (kind == 5 || kind == 8) && shown && !pour ? 140ms : 0ms;
+    // The blocks grow and shrink between home and the list.
+    property <duration> morph: kind == 8 && shown && !pour ? 140ms : 0ms;
     // The board's clock: wakes Rust, which sets it (start.rs `time`).
     Timer {
         interval: 1s;

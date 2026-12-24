@@ -454,6 +454,8 @@ pub struct Settings {
     pub alt_tab_apps: bool,
     /// Alt and the key over Tab go through the windows of the app in front.
     pub alt_tab_same: bool,
+    /// What each key does, along its bottom.
+    pub alt_tab_keys: bool,
     /// lumbak's on-screen indicator (dock popups/osd.rs), a pill over the bar like Windows 11's
     /// volume one. The volume keys are lumbak's (Windows' own indicator no longer shows) and show it...
     pub osd_volume: bool,
@@ -580,6 +582,7 @@ impl Default for Settings {
             alt_tab_here: false,
             alt_tab_apps: false,
             alt_tab_same: true,
+            alt_tab_keys: true,
             osd_volume: true,
             osd_mic: true,
             osd_toggles: true,

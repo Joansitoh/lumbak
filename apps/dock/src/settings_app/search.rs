@@ -562,6 +562,7 @@ const INDEX: &[(&str, &[E])] = &[
             When(no_tabs, &Group("Keyboard", "Teclado")),
             When(no_tabs, &Row("Type to search", "Escribir para buscar", "Without letting go of Alt, by the title or the app.", "Sin soltar Alt, por el título o la app.")),
             When(no_tabs, &Row("Alt + the key above Tab", "Alt + la tecla de encima de Tab", "Goes only through the windows of the app you're using.", "Pasa solo por las ventanas de la app que estás usando.")),
+            When(no_tabs, &Row("Show the keys", "Mostrar las teclas", "At the bottom, what each one does.", "Abajo, qué hace cada una.")),
         ],
     ),
     (

@@ -109,7 +109,7 @@ fn t(id: &'static str, section: Section, base: &'static str, words: Words) -> Th
 }
 
 pub(super) fn all() -> Vec<Theme> {
-    [windows(), systems(), uses(), gaming(), minimal(), palettes(), nature(), glassy()].into_iter().flatten().collect()
+    [windows(), islands(), systems(), uses(), gaming(), minimal(), palettes(), nature(), glassy()].into_iter().flatten().collect()
 }
 
 fn windows() -> Vec<Theme> {
@@ -139,6 +139,31 @@ fn windows() -> Vec<Theme> {
             .set(glass("#0b0e14", 0.72, 3.0, 1.3, 1.5, 0.4, 0.0))
             .set(json!({ "accent": "#4aa3ff", "iconSize": 26, "radius": 0, "align": "left", "indicator": "button", "hoverStyle": "button", "hoverLabel": false, "trayStyle": "win7", "showDesktop": true }))
             .clock(stacked()),
+    ]
+}
+
+/// Each thing on an island of its own that grows into its panel; Start and the notifications pour
+/// out of theirs, so both are lumbak's.
+fn islands() -> Vec<Theme> {
+    vec![
+        t("island", Islands, "islands", Words("Islands", "Islas", "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.", "Islas finas y transparentes: tu equipo a la izquierda, la música junto a tus apps y la fecha y el tiempo a la derecha."))
+            .set(glass("#ffffff", 0.01, 0.0, 1.0, 0.2, 0.1, 0.0))
+            .set(json!({ "accent": "#2ec4d6", "iconSize": 16, "barSize": 34, "radius": 22, "splitStart": false, "splitTray": false, "startColor": "accent", "startSeparator": false, "startMenu": "board", "trayIconSize": 16, "notifyPanel": "lumbak", "notifyFrom": "bar" }))
+            .icons(hue("accent"))
+            .clock(json!({ "show": "both", "dateStyle": "long", "weekday": true, "seconds": true, "layout": "inline", "align": "center", "highlight": false, "weight": "normal" }))
+            .widgets(vec![
+                widget("system", json!({ "show": ["cpu", "ram", "gpu", "battery", "gpuMem"], "format": "rings", "hover": { "columns": 3, "metrics": ["cpu", "gpu", "ram", "gpuMem", "disk", "battery", "gpuTemp"] } })),
+                widget("peripherals", json!({ "hover": { "link": false } })),
+                widget("media", json!({ "idle": "hide", "showArtist": false, "progress": false, "textOverflow": "scroll", "buttons": { "on": true }, "viz": { "on": true, "style": "bars", "color": "accent" } })),
+                widget("weather", json!({})),
+                widget("notifications", json!({})),
+            ])
+            .bubbles(&["system+peripherals", "media", "main", "clock+weather", "notifications"]),
+        t("island-glass", Islands, "islands", Words("Glass islands on top", "Islas de cristal arriba", "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.", "Islas transparentes en el borde de arriba: Inicio a la izquierda, tus apps en medio y la fecha a la derecha."))
+            .set(glass("#1b2436", 0.34, 5.0, 1.6, 1.2, 0.42, 0.0))
+            .set(json!({ "position": "top", "spread": true, "accent": "#8fb8ff", "iconSize": 22, "radius": 18, "startIcon": "dots", "startMenu": "grid", "startPosition": "left", "notifyPanel": "lumbak", "notifyFrom": "bar" }))
+            .clock(inline_date())
+            .widgets(vec![widget("media", json!({ "format": "cover", "idle": "hide", "maxWidth": 200 }))]),
     ]
 }
 

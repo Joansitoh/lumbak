@@ -1719,5 +1719,17 @@
  "Restore": "복원",
  "Drag a block to move it, or its corner to resize it.": "블록을 끌어 옮기거나 모서리를 끌어 크기를 바꾸세요.",
  "Add a block": "블록 추가",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "앱, 파일, 위젯 패널이 각각 하나의 블록에 표시됩니다. 메뉴 위쪽의 연필로 옮기고, 크기를 바꾸고, 추가하고, 제거할 수 있습니다."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "앱, 파일, 위젯 패널이 각각 하나의 블록에 표시됩니다. 메뉴 위쪽의 연필로 옮기고, 크기를 바꾸고, 추가하고, 제거할 수 있습니다.",
+ "Move": "이동",
+ "Enter": "Enter",
+ "Go to it": "전환",
+ "Del": "Del",
+ "Close it": "닫기",
+ "Only this app": "이 앱만",
+ "Show the keys": "키 표시",
+ "At the bottom, what each one does.": "아래쪽에 각 키의 기능을 보여 줍니다.",
+ "Islands": "아일랜드",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "얇고 투명한 아일랜드: 왼쪽에 PC 상태, 앱 옆에 음악, 오른쪽에 날짜와 날씨.",
+ "Glass islands on top": "위쪽 유리 아일랜드",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "위쪽 가장자리의 투명한 아일랜드: 왼쪽에 시작, 가운데에 앱, 오른쪽에 날짜."
 }

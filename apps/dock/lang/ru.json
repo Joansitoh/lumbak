@@ -1721,5 +1721,17 @@
  "Restore": "Восстановить",
  "Drag a block to move it, or its corner to resize it.": "Перетащите блок, чтобы переместить его, или его угол, чтобы изменить размер.",
  "Add a block": "Добавить блок",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Ваши приложения, файлы и панели виджетов, каждое в своём блоке. Карандаш вверху меню позволяет перемещать их, менять размер, добавлять и убирать."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Ваши приложения, файлы и панели виджетов, каждое в своём блоке. Карандаш вверху меню позволяет перемещать их, менять размер, добавлять и убирать.",
+ "Move": "Перейти",
+ "Enter": "Enter",
+ "Go to it": "Открыть",
+ "Del": "Del",
+ "Close it": "Закрыть",
+ "Only this app": "Только это приложение",
+ "Show the keys": "Показывать клавиши",
+ "At the bottom, what each one does.": "Внизу, что делает каждая.",
+ "Islands": "Острова",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "Тонкие прозрачные острова: ваш ПК слева, музыка рядом с приложениями, дата и погода справа.",
+ "Glass islands on top": "Стеклянные острова сверху",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "Прозрачные острова вдоль верхнего края: Пуск слева, приложения посередине, дата справа."
 }

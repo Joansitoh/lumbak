@@ -311,11 +311,14 @@ fn shots() {
     super::look::bind(&p.ui, &store);
     super::alttab::bind(&p.ui, &store);
     super::debloat::bind(&p.ui);
-    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"].into_iter().chain(edited) {
+    for id in ["themes", "islands", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"].into_iter().chain(edited) {
         if edited.contains(&id) {
             nav.open("widgets");
             widgets.focus(id);
             p.ui.global::<WidgetsOpts>().set_tab((id != "system") as i32);
+        } else if id == "islands" {
+            nav.open("themes");
+            p.ui.global::<Themes>().invoke_show(2);
         } else {
             nav.open(id);
         }

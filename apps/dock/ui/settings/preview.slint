@@ -800,20 +800,20 @@ component Slot inherits Rectangle {
     for i in root.folder && !root.l.framed && !root.head ? root.dots : 0: Rectangle {
         property <length> d: 4px * root.k;
         property <length> g: 2px * root.k;
-        // Along the bar from the icon's middle, on its edge side.
+        // Along the bar from the icon's middle, under it (on a side bar, on its edge side).
         property <length> along: (root.t - root.dots * self.d - (root.dots - 1) * self.g) / 2 + i * (self.d + self.g);
         x: root.side ? (root.left ? root.tx - self.d : root.tx + root.t) : root.tx + self.along;
-        y: root.side ? root.ty + self.along : root.top ? root.ty - self.d : root.ty + root.t;
+        y: root.side ? root.ty + self.along : tile.y + tile.height;
         width: self.d;
         height: self.d;
         border-radius: self.d / 2;
         background: root.l.accent;
     }
-    // An open app's dot, just outside the icon on the bar's edge side.
+    // An open app's dot, just under the icon (on a side bar, on its edge side).
     if root.run && !root.l.framed && root.app >= 0 && !root.folder: Rectangle {
         property <length> d: 4px * root.k;
         x: root.side ? (root.left ? root.tx - self.d : root.tx + root.t) : root.tx + (root.t - self.d) / 2;
-        y: root.side ? root.ty + (root.t - self.d) / 2 : root.top ? root.ty - self.d : root.ty + root.t;
+        y: root.side ? root.ty + (root.t - self.d) / 2 : tile.y + tile.height;
         width: self.d;
         height: self.d;
         border-radius: self.d / 2;

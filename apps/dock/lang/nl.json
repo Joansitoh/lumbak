@@ -1668,5 +1668,17 @@
  "Restore": "Herstellen",
  "Drag a block to move it, or its corner to resize it.": "Sleep een blok om het te verplaatsen, of de hoek om de grootte te wijzigen.",
  "Add a block": "Blok toevoegen",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Je apps, je bestanden en de panelen van je widgets, elk in een blok. Met het potlood boven in het menu verplaats je ze, wijzig je de grootte, voeg je ze toe en verwijder je ze."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Je apps, je bestanden en de panelen van je widgets, elk in een blok. Met het potlood boven in het menu verplaats je ze, wijzig je de grootte, voeg je ze toe en verwijder je ze.",
+ "Move": "Verplaatsen",
+ "Enter": "Enter",
+ "Go to it": "Ernaartoe",
+ "Del": "Del",
+ "Close it": "Sluiten",
+ "Only this app": "Alleen deze app",
+ "Show the keys": "Toetsen tonen",
+ "At the bottom, what each one does.": "Onderaan, wat elke toets doet.",
+ "Islands": "Eilanden",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "Smalle, doorzichtige eilanden: je pc links, de muziek naast je apps en de datum en het weer rechts.",
+ "Glass islands on top": "Glazen eilanden bovenaan",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "Heldere eilanden langs de bovenrand: Start links, je apps in het midden en de datum rechts."
 }

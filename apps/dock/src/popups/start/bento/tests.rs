@@ -123,7 +123,7 @@ fn broken_blocks_load() {
 fn everything_is_inside_the_box() {
     let prog = |i: usize| Prog { name: format!("App {i}"), key: format!("k{i}") };
     let (pins, freq): (Vec<Prog>, Vec<Prog>) = ((0..30).map(prog).collect(), (20..40).map(prog).collect());
-    let l = Lists { pins: &pins, freq: &freq, files: &freq[..8], names: [""; 3], found: 0 };
+    let l = Lists { pins: &pins, freq: &freq, files: &freq[..8], names: [""; 3] };
     let every: Vec<StartBlock> = vec![b("pins", 0, 0, 6, 5), b("used", 6, 0, 6, 3), b("files", 0, 5, 4, 5), b("apps", 4, 5, 4, 7), b("places", 8, 3, 3, 5), b("clock", 8, 8, 4, 5)];
     for (w, h) in [(1904.0, 1000.0), (1350.0, 700.0), (944.0, 470.0)] {
         for blocks in [factory(), every.clone()] {

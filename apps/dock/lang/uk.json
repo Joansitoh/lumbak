@@ -1721,5 +1721,17 @@
  "Restore": "Відновити",
  "Drag a block to move it, or its corner to resize it.": "Перетягніть блок, щоб перемістити його, або його кут, щоб змінити розмір.",
  "Add a block": "Додати блок",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Ваші застосунки, файли й панелі віджетів, кожне у своєму блоці. Олівець угорі меню дає змогу переміщувати їх, змінювати розмір, додавати й прибирати."
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Ваші застосунки, файли й панелі віджетів, кожне у своєму блоці. Олівець угорі меню дає змогу переміщувати їх, змінювати розмір, додавати й прибирати.",
+ "Move": "Перейти",
+ "Enter": "Enter",
+ "Go to it": "Відкрити",
+ "Del": "Del",
+ "Close it": "Закрити",
+ "Only this app": "Лише ця програма",
+ "Show the keys": "Показувати клавіші",
+ "At the bottom, what each one does.": "Унизу, що робить кожна.",
+ "Islands": "Острови",
+ "Thin see-through islands: your PC on the left, the music beside your apps, and the date and weather on the right.": "Тонкі прозорі острови: ваш ПК ліворуч, музика поруч із програмами, дата й погода праворуч.",
+ "Glass islands on top": "Скляні острови вгорі",
+ "Clear islands along the top edge: Start on the left, your apps in the middle and the date on the right.": "Прозорі острови вздовж верхнього краю: Пуск ліворуч, програми посередині, дата праворуч."
 }

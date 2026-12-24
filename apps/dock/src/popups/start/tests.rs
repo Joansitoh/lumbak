@@ -265,7 +265,8 @@ fn cards_fit() {
                 for (pins, freq, files) in [(0, 0, 0), (3, 0, 0), (0, 5, 3), (12, 13, 10), (60, 20, 10)] {
                     for show in [Show::Home, Show::All, Show::Found] {
                         let (p, f, r) = (named(pins, "pin"), named(freq, "used"), named(files, "file"));
-                        let (g, c) = arrange(&g, show, &Lists { pins: &p, freq: &f, files: &r, names: ["Pinned", "Most used", "Recent files"], found: 7 }, 100.0);
+                        let (g, c) = arrange(&g, show, &Lists { pins: &p, freq: &f, files: &r, names: ["Pinned", "Most used", "Recent files"] }, 100.0);
+                        assert!(kind != Kind::Search || g.h == g.tall, "it changes size as one types");
                         let why = format!("{kind:?} {show:?} {w}x{h} at {k}, bar {edge:?}, {pins} {freq} {files}");
                         let tiles: Vec<[f32; 4]> = c.tiles.iter().map(|t| [t.x, t.y, t.w, t.h]).collect();
                         let ctl: Vec<[f32; 4]> = c.controls.iter().map(|c| c.1).collect();

@@ -18,7 +18,7 @@ use crate::keyhook::{self, Tab};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::popups::menu;
 use crate::popups::preview::{Peek, Thumb, window_rect};
-use crate::ui::{SwitchItem, SwitcherUi};
+use crate::ui::{SwitchItem, SwitchKey, SwitcherUi};
 use lumbak_core::settings::Settings;
 use lumbak_core::shell::{apps as core, appsearch::fold};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
@@ -45,6 +45,8 @@ const GAP: f32 = 6.0;
 /// The search field with the space under it; the name under the icons.
 const FIND: f32 = 46.0;
 const NAME: f32 = 32.0;
+/// The strip along the bottom with what each key does.
+const KEYS: f32 = 36.0;
 /// A picture in its box: from the left, the top, and what's around it in all.
 const PIC: (f32, f32, f32, f32) = (8.0, 34.0, 16.0, 42.0);
 
@@ -121,12 +123,13 @@ fn rows(widths: &[f32], room: f32) -> Vec<(usize, usize, f32)> {
     out
 }
 
-/// The panel for windows of these aspects (w / h), at most `max` in size, with the search or not.
-pub fn layout(kind: Kind, mut px: f32, aspects: &[f32], max: (f32, f32), find: bool) -> Lay {
+/// The panel for windows of these aspects (w / h), at most `max` in size, with the search or not and
+/// the strip of keys or not.
+pub fn layout(kind: Kind, mut px: f32, aspects: &[f32], max: (f32, f32), find: bool, keys: bool) -> Lay {
     let head = INNER + if find { FIND } else { 0.0 };
-    let foot = INNER + if kind == Kind::Icons { NAME } else { 0.0 };
+    let foot = INNER + if kind == Kind::Icons { NAME } else { 0.0 } + if keys { KEYS } else { 0.0 };
     let (room_w, room_h) = (max.0 - 2.0 * INNER, max.1 - head - foot);
-    let least = if find { 320.0f32 } else { 180.0 }.min(room_w);
+    let least = if find || keys { 320.0f32 } else { 180.0 }.min(room_w);
     let n = aspects.len();
     if n == 0 {
         return Lay { w: least + 2.0 * INNER, h: head + 48.0 + foot, cells: Vec::new(), big: None, px };
@@ -183,6 +186,30 @@ pub fn layout(kind: Kind, mut px: f32, aspects: &[f32], max: (f32, f32), find: b
         }
     }
     Lay { w: wide + 2.0 * INNER, h: head + count as f32 * (tall + GAP) - GAP + foot, cells, big: None, px }
+}
+
+/// The strip of keys for a panel laid out as `lay`: those that fit in it, the least needed left out.
+/// `over`: what the key over Tab says ("": it isn't ours). `t`: in the user's language.
+pub fn keys(lay: &Lay, over: &str, t: impl Fn(&'static str, &'static str) -> &'static str) -> Vec<SwitchKey> {
+    let one_row = lay.cells.iter().all(|c| c[1] == lay.cells[0][1]);
+    let arrows = if one_row { "← →" } else if lay.big.is_some() { "↑ ↓" } else { "← ↑ ↓ →" };
+    // In the order they read, each with how soon it goes when they don't fit.
+    let mut all = vec![
+        (0, arrows, t("Move", "Moverse")),
+        (0, t("Enter", "Intro"), t("Go to it", "Ir a ella")),
+        (1, t("Del", "Supr"), t("Close it", "Cerrarla")),
+        (3, over, t("Only this app", "Solo esta app")),
+        (2, "Esc", t("Cancel", "Cancelar")),
+    ];
+    all.retain(|k| !k.1.is_empty());
+    let text = crate::widgets::text_w;
+    // switcher.slint's: the key's padding, the space to its name and to the next.
+    let wide = |all: &[(i32, &str, &str)]| all.iter().map(|k| (text(k.1, 11.0, 600) + 14.0).max(22.0) + 7.0 + text(k.2, 12.0, 400) + 18.0).sum::<f32>() - 18.0;
+    while wide(&all) > lay.w - 2.0 * INNER && all.len() > 1 {
+        let last = (0..all.len()).max_by_key(|&i| all[i].0).unwrap_or(0);
+        all.remove(last);
+    }
+    all.into_iter().map(|k| SwitchKey { key: k.1.into(), does: k.2.into() }).collect()
 }
 
 /// The box an arrow goes to from box `i`: the nearest one that way (None: there's none).
@@ -293,6 +320,7 @@ struct Open {
     kind: Kind,
     px: f32,
     find: bool,
+    keys: bool,
     at: menu::At,
     behind: String,
     since: Instant,
@@ -310,6 +338,8 @@ struct View {
     layer: Layered,
     behind: Peek,
     model: Rc<VecModel<SwitchItem>>,
+    /// The strip of keys, when it shows: what's on the one over Tab, and whether in Spanish.
+    keys: Option<(String, bool)>,
     /// The windows of `model`'s rows, their boxes' targets and where they are now (with how much
     /// they show).
     hwnds: Vec<isize>,
@@ -382,7 +412,7 @@ impl Switcher {
         }
         let kind = Kind::of(s);
         self.dying = None;
-        self.open = Some(Open { list, kind, px: kind.px(s), find: s.alt_tab_search, at: at.clone(), behind: s.alt_tab_behind.clone(), since: Instant::now(), view: None });
+        self.open = Some(Open { list, kind, px: kind.px(s), find: s.alt_tab_search, keys: s.alt_tab_keys, at: at.clone(), behind: s.alt_tab_behind.clone(), since: Instant::now(), view: None });
     }
 
     /// What a key asks.
@@ -558,7 +588,7 @@ impl Open {
 
     fn lay(&self) -> Lay {
         let aspects: Vec<f32> = self.list.shown.iter().map(|&i| self.list.all[i].aspect).collect();
-        layout(self.kind, self.px, &aspects, self.max(), self.find)
+        layout(self.kind, self.px, &aspects, self.max(), self.find, self.keys)
     }
 }
 
@@ -605,6 +635,7 @@ impl View {
             layer,
             behind,
             model,
+            keys: o.keys.then(|| (if s.alt_tab_same { keyhook::over_tab() } else { String::new() }, crate::lang::is_es(&s.lang))),
             hwnds: Vec::new(),
             lay,
             boxes: Vec::new(),
@@ -656,6 +687,9 @@ impl View {
         let hwnds = &self.hwnds;
         self.thumbs.retain(|h, _| hwnds.contains(h));
         self.model.set_vec(items);
+        if let Some((over, es)) = &self.keys {
+            self.ui.set_keys(ModelRc::new(VecModel::from(keys(&self.lay, over, crate::lang::tr(*es)))));
+        }
         self.ui.set_icon_px(icon);
         self.ui.set_query(list.query.as_str().into());
         self.hover = None;
@@ -814,8 +848,8 @@ impl View {
 }
 
 /// The boxes, their icons and the picture beside a list, for Settings' preview of `kind`.
-pub fn sample(kind: Kind, px: f32, windows: &[(&str, &str, f32, Image)], max: (f32, f32), find: bool) -> (Lay, Vec<SwitchItem>) {
-    let lay = layout(kind, px, &windows.iter().map(|w| w.2).collect::<Vec<_>>(), max, find);
+pub fn sample(kind: Kind, px: f32, windows: &[(&str, &str, f32, Image)], max: (f32, f32), find: bool, keys: bool) -> (Lay, Vec<SwitchItem>) {
+    let lay = layout(kind, px, &windows.iter().map(|w| w.2).collect::<Vec<_>>(), max, find, keys);
     let items = windows.iter().zip(&lay.cells).map(|(w, c)| SwitchItem { x: c[0], y: c[1], w: c[2], h: c[3], alpha: 1.0, title: w.0.into(), app: w.1.into(), icon: w.3.clone() }).collect();
     (lay, items)
 }
@@ -879,12 +913,15 @@ mod tests {
 
     #[test]
     fn everything_fits_and_arrows_follow_the_rows() {
+        crate::settings_app::headless::in_memory(); // the keys' texts are measured
         for kind in [Kind::Thumbs, Kind::Icons, Kind::List] {
             for px in [36.0, 64.0, 165.0, 220.0] {
                 for n in 0..60usize {
                     for max in [(1574.0, 864.0), (1050.0, 600.0)] {
                         let aspects: Vec<f32> = (0..n).map(|i| [1.78, 0.5, 1.3, 4.0][i % 4]).collect();
-                        let l = layout(kind, px, &aspects, max, true);
+                        let l = layout(kind, px, &aspects, max, true, true);
+                        assert!(l.cells.iter().all(|c| c[1] + c[3] <= l.h - KEYS - INNER + 1.0), "{kind:?} {px} {n}: over the keys");
+                        assert!(keys(&l, "º", |_, es| es).len() >= 2, "{kind:?} {px} {n}: how to move and to go, at least");
                         assert!(l.w <= max.0 + 0.5 && l.h <= max.1 + 0.5, "{kind:?} {px} {n}: {} x {}", l.w, l.h);
                         assert_eq!(l.cells.len(), n);
                         for (i, a) in l.cells.iter().enumerate() {
@@ -896,7 +933,7 @@ mod tests {
             }
         }
         // Eight pictures: two rows of four, not seven over one.
-        let l = layout(Kind::Thumbs, 165.0, &[1.6; 8], (1574.0, 864.0), false);
+        let l = layout(Kind::Thumbs, 165.0, &[1.6; 8], (1574.0, 864.0), false, false);
         assert_eq!((toward(&l.cells, 1, 1, 0), toward(&l.cells, 1, 0, 1), toward(&l.cells, 5, 0, -1)), (Some(2), Some(5), Some(1)));
         assert_eq!((toward(&l.cells, 3, 1, 0), toward(&l.cells, 1, 0, -1)), (None, None));
     }
@@ -930,7 +967,7 @@ mod tests {
             l.filter();
             let kind = Kind::of(&s);
             let at = menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: true, edge: Default::default() };
-            let mut o = Open { list: l, kind, px: kind.px(&s), find: true, at, behind: "dim".into(), since: Instant::now(), view: None };
+            let mut o = Open { list: l, kind, px: kind.px(&s), find: true, keys: true, at, behind: "dim".into(), since: Instant::now(), view: None };
             for _ in 0..2 {
                 // The second time with its icons, asked for by the first.
                 o.view = Some(View::new(&o, &mut apps, &s));

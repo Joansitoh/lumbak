@@ -471,7 +471,7 @@ pub(super) struct Geo {
     pub(super) user: [f32; 3],
     /// The hovered power button's name: x, y, width.
     pub(super) label: [f32; 3],
-    /// Search, board, side: the box at its tallest (the search one is lower with nothing typed).
+    /// Search, board, side: the box at its tallest.
     pub(super) tall: f32,
 }
 
@@ -983,8 +983,6 @@ pub(super) struct Lists<'a> {
     pub(super) freq: &'a [Prog],
     pub(super) files: &'a [Prog],
     pub(super) names: [&'a str; 3],
-    /// How many results there are, headings too.
-    pub(super) found: usize,
 }
 
 impl Geo {
@@ -994,7 +992,9 @@ impl Geo {
         let (w, h) = match kind {
             Kind::Grid => return Geo::GRID,
             Kind::Tiles => return Geo::TILES,
-            Kind::Search => (w.min(680.0), S_FIELD + S_FOOT + 16.0 + C_ROW * ((h - S_FIELD - S_FOOT - 16.0) / C_ROW).floor().clamp(3.0, 10.0)),
+            // One size whatever it shows (the pins and the most used, or seven results): it doesn't move
+            // under what's being typed.
+            Kind::Search => (w.min(680.0), S_FIELD + S_FOOT + 16.0 + C_ROW * ((h - S_FIELD - S_FOOT - 16.0) / C_ROW).floor().clamp(3.0, 7.0)),
             Kind::Board => (w.min(1040.0), h.clamp(300.0, 660.0)),
             Kind::Side => (w.min(400.0), h.max(300.0)),
             Kind::Bento => bento::room(w, h),
@@ -1042,19 +1042,13 @@ pub(super) fn arrange(g: &Geo, show: Show, l: &Lists, more_w: f32) -> (Geo, Cell
         Kind::Search => {
             (g.list_x, g.list_y, g.cell_w) = (12.0, S_FIELD + 8.0, (g.w - 24.0) / g.cols as f32);
             if list {
-                g.rows = ((g.tall - S_FIELD - S_FOOT - 16.0) / C_ROW).round() as usize;
-                if show == Show::Found {
-                    g.rows = l.found.clamp(3, g.rows); // as low as the results
-                }
-                g.h = S_FIELD + S_FOOT + 16.0 + g.rows as f32 * C_ROW;
+                g.rows = ((g.h - S_FIELD - S_FOOT - 16.0) / C_ROW).round() as usize;
             } else {
                 let cols = ((g.w - 24.0) / 80.0).floor();
-                put(&mut c, &TileGeo { x: 12.0, y: S_FIELD + 8.0, cols: cols as usize, w: (g.w - 24.0) / cols, h: 84.0, gap: 0.0, head: 34.0, bottom: g.tall - S_FOOT - 8.0, most: cols as usize }, 24.0, l.pins, l.freq, (l.names[0], l.names[1]));
+                put(&mut c, &TileGeo { x: 12.0, y: S_FIELD + 8.0, cols: cols as usize, w: (g.w - 24.0) / cols, h: 84.0, gap: 0.0, head: 34.0, bottom: g.h - S_FOOT - 8.0, most: cols as usize }, 24.0, l.pins, l.freq, (l.names[0], l.names[1]));
                 if c.tiles.is_empty() {
                     c.empty = [24.0, S_FIELD, g.w - 48.0, 132.0];
                 }
-                // Room over the footer for power's menu.
-                g.h = (low(&c.tiles, 0.0) + 10.0 + S_FOOT).max(S_FIELD + 132.0 + S_FOOT).min(g.tall);
             }
             let y = g.h - S_FOOT;
             (g.power_y, g.user[1]) = (y + 6.0, y + 9.0);

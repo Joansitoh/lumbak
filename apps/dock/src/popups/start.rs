@@ -10,7 +10,7 @@
 //! - "full": the whole monitor but the dock, darkened; search, a big grid, user and power top right.
 //! - "search": a search box in the middle of the screen, for the keyboard: a big field, the pins and the
 //!   most used under it, the results in their place while typing; the user, "All apps" and power at
-//!   the bottom. It is as low as what it shows.
+//!   the bottom. It keeps its size whatever it shows.
 //! - "board": cards. On the left the clock, the month and the folders; on the right the pins over the
 //!   files opened lately and the most used, or one card with every app or the results.
 //! - "side": a narrow panel down the whole side of the screen, or beside a vertical bar: the pins, then
@@ -119,6 +119,8 @@ struct Open {
     pos: f32,
     first: usize,
     tick: Instant,
+    /// When it opened.
+    since: Instant,
     sel: usize,
     hot: Option<Hot>,
     fresh: bool,
@@ -469,7 +471,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new(), bento, grid: Default::default() });
+        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), since: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new(), bento, grid: Default::default() });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -647,9 +649,7 @@ impl Start {
         let more_w = crate::widgets::text_w(more, 13.0, 400) + 40.0; // its arrow and padding
         let files: Vec<Prog> = self.files.iter().map(|r| r.prog.clone()).filter(|f| !self.pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).collect();
         let names = [t("Pinned", "Fijadas"), t("Most used", "Más usadas"), t("Recent files", "Archivos recientes")];
-        // Standing on the bar, the field would go up and down with what's found: as tall as it gets.
-        let found = if o.pour.is_some() { usize::MAX } else { o.res.len() };
-        let lists = Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found };
+        let lists = Lists { pins: &self.pins, freq: &self.freq, files: &files, names };
         if o.g.kind == Kind::Bento {
             (o.g, o.cells, o.grid) = bento::arrange(&o.g, show, &lists, more_w, &o.bento, o.bento.btns(o.es));
             if o.pour.is_none() {
@@ -1001,11 +1001,12 @@ impl Start {
         o.layer.render();
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);
-            // Windows may have kept the app in front all the same: once more, now that it's up.
-            if !o.layer.focused() {
-                o.layer.take_focus();
-                o.tuck();
-            }
+        }
+        // Windows may have kept the app in front all the same: again while it comes up, so what's
+        // typed goes to the search.
+        if !o.ctx && o.since.elapsed() < Duration::from_millis(600) && !o.layer.focused() {
+            o.layer.take_focus();
+            o.tuck();
         }
         // Drawn faded out once: now they fade in. Gone ones done fading: dropped.
         let revealed = std::mem::take(&mut o.reveal);

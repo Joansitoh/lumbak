@@ -813,7 +813,10 @@ impl Layered {
         unsafe {
             let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
-            // Unlike SetForegroundWindow this isn't blocked for a non-foreground caller.
+            // Windows only gives the front to the program that had the last input, and a Win key taken by
+            // the hook counts as nobody's: an input of ours that does nothing makes it this one.
+            use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput, SetFocus};
+            SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
             SwitchToThisWindow(self.hwnd, true);
             // Windows may still keep the app in front (its foreground lock): sharing that app's
             // input state for a moment lets this window take it, so the keys come here.
@@ -822,16 +825,20 @@ impl Layered {
                 let (them, me) = (GetWindowThreadProcessId(fg, None), GetCurrentThreadId());
                 if them != me && AttachThreadInput(me, them, true).as_bool() {
                     _ = SetForegroundWindow(self.hwnd);
-                    _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(self.hwnd));
                     _ = AttachThreadInput(me, them, false);
                 }
+            }
+            // In front with the keys going nowhere is no use either.
+            if GetForegroundWindow() == self.hwnd {
+                _ = SetFocus(Some(self.hwnd));
             }
         }
     }
 
     /// The keys come here.
     pub fn focused(&self) -> bool {
-        self.hwnd.is_invalid() || unsafe { GetForegroundWindow() } == self.hwnd
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+        self.hwnd.is_invalid() || unsafe { GetForegroundWindow() == self.hwnd && GetFocus() == self.hwnd }
     }
 
     /// All of it lets the pointer through, opaque pixels too (the peek overlay).

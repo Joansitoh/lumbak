@@ -32,7 +32,9 @@ pub fn bind(ui: &SettingsUi, store: &Store) {
             let icon = kind.icon(px);
             let n = if kind == Kind::List { 4 } else { WINDOWS.len() };
             let windows: Vec<_> = (0..n).map(|i| (t(WINDOWS[i].0.0, WINDOWS[i].0.1), t(WINDOWS[i].1.0, WINDOWS[i].1.1), WINDOWS[i].2, swatch_tile(i as i32 % 5, icon.round() as u32))).collect();
-            let (lay, items) = switcher::sample(kind, px, &windows, (g.get_room().max(300.0), HEIGHT), s.alt_tab_search);
+            let (lay, items) = switcher::sample(kind, px, &windows, (g.get_room().max(300.0), HEIGHT), s.alt_tab_search, s.alt_tab_keys);
+            let over = if s.alt_tab_same { crate::keyhook::over_tab() } else { String::new() };
+            g.set_keys(ModelRc::new(VecModel::from(if s.alt_tab_keys { switcher::keys(&lay, &over, t) } else { Vec::new() })));
             g.set_items(ModelRc::new(VecModel::from(items)));
             g.set_kind(kind as i32);
             g.set_w(lay.w);

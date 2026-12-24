@@ -7,9 +7,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- **Your own Alt + Tab.** Turn it on in Settings > Alt + Tab: live thumbnails, big icons or a list, in the size you like. Type to find a window without letting go of Alt, close one with Delete, or use Alt and the key above Tab to go only through the windows of one app.
+- **Your own Alt + Tab.** Turn it on in Settings > Alt + Tab: live thumbnails, big icons or a list, in the size you like. Type to find a window without letting go of Alt, close one with Delete, or use Alt and the key above Tab to go only through the windows of one app. The keys are written along its bottom; you can hide them.
 - **Open panels only on click.** One switch in Settings > Widgets makes every widget and tray icon open its panel when you click it, not when you pass over it. It stays open until you click again, click elsewhere or press Escape. Turn it off and each one goes back to its own way.
-- **Islands, a new bar design.** Start, your apps, the tray and each widget sit on islands of their own. Click a widget and its island grows into its panel while the others make room. Pick it in Settings > Taskbar; go back to another design and your widgets are where you had them.
+- **Islands, a new bar design.** Start, your apps, the tray and each widget sit on islands of their own. Click a widget and its island grows into its panel while the others make room. Pick it in Settings > Taskbar; go back to another design and your widgets are where you had them. Settings > Templates has two ready-made ones.
 - **Move things on the bar by dragging them.** There's no arranging mode any more: press a widget or an island, drag it, and the bar shows where it will go. Drop it on another to group them. To keep everything in place, right-click the bar and choose Lock the bar.
 - **Start pours out of its island.** In Islands, lumbak's Start menus rise from the island their button is on and stay joined to it, while the rest of the bar stays where it is. So do Search and the Dashboard.
 - **A date and time panel worth opening.** The time in big, the whole date and a calendar you can turn month by month, with the wheel too. Press a day to see how far it is and its week.
@@ -36,6 +36,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Window thumbnails stand clear of the bar at any height, so moving up a little no longer lands on them.
 - AI usage: a one-line format, with a small ring and the percentage of each provider.
 - System: on one line, each name goes beside its ring or graph. CPU usage per core can be small rings, bars, dots or columns, or the busiest core's number or history.
+- With the bar on top, the dots of the open apps are under their icons.
+- Quick search keeps its size while you type.
 - Every widget keeps its text and icons inside the bar at any height, on one line when it's thin.
 - Taking a widget off the bar shrinks it away while the others close the gap.
 - Settings: Widgets is now under Personalization, and Notifications and Alt + Tab under System, as in Windows.

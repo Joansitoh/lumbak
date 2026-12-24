@@ -37,6 +37,7 @@ pub(super) fn section_name(s: Section, es: bool) -> &'static str {
     let t = tr(es);
     match s {
         Section::Windows => t("Windows", "Windows"),
+        Section::Islands => t("Islands", "Islas"),
         Section::Systems => t("Other systems", "Otros sistemas"),
         Section::Uses => t("For each use", "Para cada uso"),
         Section::Gaming => t("For gaming", "Para jugar"),
@@ -467,12 +468,13 @@ mod tests {
         let metrics: Vec<&str> = metrics.as_array().unwrap().iter().filter_map(Value::as_str).collect();
         let schema = |kind: &str, opts: &Value| {
             let schema = match kind {
-                "awake" => schemas::hosted("awake").unwrap(),
+                "awake" | "notifications" => schemas::hosted(kind).unwrap(),
                 "clock" => schemas::clock(),
                 "media" => schemas::media(),
                 "peripherals" => schemas::peripherals(),
                 "privacy" => schemas::privacy(),
                 "system" => schemas::system(),
+                "weather" => schemas::weather(),
                 k => panic!("{k}: add its schema to this test"),
             };
             schema.read(opts).to_value()

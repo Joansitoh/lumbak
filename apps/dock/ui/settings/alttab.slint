@@ -2,10 +2,11 @@
 // Rust: settings_app/alttab.rs (the preview's windows; the switcher lays them out).
 import { Kit, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitNote } from "../kit/kit.slint";
 import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
-import { SwitchPanel, SwitchItem, Picture } from "../popups/switcher.slint";
+import { SwitchPanel, SwitchItem, SwitchKey, Picture } from "../popups/switcher.slint";
 
 export global Tabs {
     in property <[SwitchItem]> items;
+    in property <[SwitchKey]> keys;
     in property <int> kind;
     in property <length> w;
     in property <length> h;
@@ -62,6 +63,7 @@ component Stage inherits Rectangle {
         demo: true;
         kind: Tabs.kind;
         items: Tabs.items;
+        keys: Tabs.keys;
         hot: mod(root.hot, max(1, root.n));
         hx: root.on.x;
         hy: root.on.y;
@@ -221,6 +223,14 @@ export component AltTabPage inherits VerticalLayout {
                 hint: Kit.t("Goes only through the windows of the app you're using.", "Pasa solo por las ventanas de la app que estás usando.");
                 CfgSwitch {
                     key: "altTabSame";
+                }
+            }
+            KitRow {
+                icon: KitGlyph.info;
+                label: Kit.t("Show the keys", "Mostrar las teclas");
+                hint: Kit.t("At the bottom, what each one does.", "Abajo, qué hace cada una.");
+                CfgSwitch {
+                    key: "altTabKeys";
                 }
             }
             KitNote {
