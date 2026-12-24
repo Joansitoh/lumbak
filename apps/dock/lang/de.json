@@ -1629,7 +1629,7 @@
  "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Ein Bereich am Bildschirmrand: deine angehefteten Apps und darunter alle Apps von A bis Z.",
  "Switching…": "Wird gewechselt…",
  "Use this account": "Dieses Konto verwenden",
- "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Starte bereits geöffnete Apps (Terminal, VS Code, T3 Code) neu, damit sie dieses Konto verwenden",
+ "Restart the apps you already have open (terminal, VS Code) so they use this account": "Starte bereits geöffnete Apps (Terminal, VS Code) neu, damit sie dieses Konto verwenden",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} verwendet dieses Konto trotzdem nicht: Die Umgebungsvariable {var} ist in Windows gesetzt und hat Vorrang. Entferne sie",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} speichert die Anmeldung in der Windows-Anmeldeinformationsverwaltung: Wechsle das Konto in {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Konto konnte nicht gewechselt werden: {app} behält das bisherige. Versuche es erneut",

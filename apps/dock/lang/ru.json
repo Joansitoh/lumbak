@@ -1673,7 +1673,7 @@
  "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Панель вдоль края экрана: закреплённые приложения, а под ними все приложения от А до Я.",
  "Switching…": "Переключение…",
  "Use this account": "Использовать этот аккаунт",
- "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Перезапустите уже открытые приложения (терминал, VS Code, T3 Code), чтобы они использовали этот аккаунт",
+ "Restart the apps you already have open (terminal, VS Code) so they use this account": "Перезапустите уже открытые приложения (терминал, VS Code), чтобы они использовали этот аккаунт",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} всё равно не будет использовать этот аккаунт: в Windows задана переменная среды {var}, и у неё приоритет. Удалите её",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} хранит вход в диспетчере учётных данных Windows: смените аккаунт в {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Не удалось сменить аккаунт: в {app} остался прежний. Попробуйте ещё раз",

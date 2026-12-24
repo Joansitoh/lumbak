@@ -1082,7 +1082,7 @@ pub(crate) fn used_text(id: &str, r: &Switched, es: bool) -> String {
     let t = tr(es);
     let app = source(id).map_or("", |s| if let Auth::Cli(c) = &s.auth { c.app } else { s.name });
     match r {
-        Ok(None) => t("Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account", "Reinicia las apps que ya tengas abiertas (terminal, VS Code, T3 Code) para que usen esta cuenta").into(),
+        Ok(None) => t("Restart the apps you already have open (terminal, VS Code) so they use this account", "Reinicia las apps que ya tengas abiertas (terminal, VS Code) para que usen esta cuenta").into(),
         Ok(Some(var)) => t("{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it", "{app} seguirá sin usar esta cuenta: la variable de entorno {var} está definida en Windows y tiene prioridad. Quítala").replace("{var}", var),
         Err(Stuck::Expired) => return fail_text(id, Fail::Expired, es),
         Err(Stuck::Keyring) => t("{app} keeps its sign-in in Windows Credential Manager: switch account in {app}", "{app} guarda su sesión en el Administrador de credenciales de Windows: cambia de cuenta en {app}").into(),

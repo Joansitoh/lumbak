@@ -1660,7 +1660,7 @@
  "A panel down the side of the screen: your pinned apps and, under them, every app from A to Z.": "Panel wzdłuż boku ekranu: przypięte aplikacje, a pod nimi wszystkie aplikacje od A do Z.",
  "Switching…": "Przełączanie…",
  "Use this account": "Użyj tego konta",
- "Restart the apps you already have open (terminal, VS Code, T3 Code) so they use this account": "Uruchom ponownie otwarte już aplikacje (terminal, VS Code, T3 Code), aby używały tego konta",
+ "Restart the apps you already have open (terminal, VS Code) so they use this account": "Uruchom ponownie otwarte już aplikacje (terminal, VS Code), aby używały tego konta",
  "{app} still won't use this account: the environment variable {var} is set in Windows and comes first. Remove it": "{app} nadal nie będzie używać tego konta: zmienna środowiskowa {var} jest ustawiona w systemie Windows i ma pierwszeństwo. Usuń ją",
  "{app} keeps its sign-in in Windows Credential Manager: switch account in {app}": "{app} przechowuje logowanie w Menedżerze poświadczeń systemu Windows: przełącz konto w {app}",
  "Couldn't switch account: {app} keeps the one it had. Try again": "Nie udało się przełączyć konta: {app} zachowuje dotychczasowe. Spróbuj ponownie",
