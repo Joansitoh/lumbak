@@ -14,6 +14,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetMonitorInfoW, HGDIOBJ, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -144,10 +145,10 @@ fn app_of(hwnd: isize) -> String {
     crate::shell::apps::canonical_app(&exe)
 }
 
-/// How long an icon stays after its app takes it out. Some change it by taking it out and adding it
-/// again (Steam): it went from the bar and came back every time. A second is also what's left of one
-/// whose app closes.
-const GRACE: Duration = Duration::from_secs(1);
+/// Asked for their icons again (`rebroadcast`), most apps just add them; some (Steam) take theirs out
+/// first and take up to 2.5 s to add it. One taken out this soon after we asked stays this long,
+/// for it to come back. Any other goes at once, as in Windows.
+const GRACE: Duration = Duration::from_secs(5);
 
 /// To see what an app does with its icon: create `lumbak-tray.log` in the temp folder.
 fn log(msg: u32, nid: &NotifyIconData32) {
@@ -187,8 +188,12 @@ fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
         // Nothing to redraw yet: `GONE_TIMER` says when it's really gone.
         NIM_DELETE => match pos {
             Some(p) => {
-                icons[p].gone = Some(Instant::now());
-                return (true, false);
+                if broadcast_within(GRACE) {
+                    icons[p].gone = Some(Instant::now());
+                    return (true, false);
+                }
+                icons.remove(p);
+                return (true, true);
             }
             None => return (false, false),
         },
@@ -249,7 +254,7 @@ fn taskbar_created() -> u32 {
     static M: OnceLock<u32> = OnceLock::new();
     own_msg(&M, w!("TaskbarCreated"))
 }
-/// From `raise`: Explorer's tray was in front, so tray messages may have gone to it meanwhile.
+/// From `on_reorder`: Explorer's tray was in front a while, so tray messages may have gone to it.
 fn resync_msg() -> u32 {
     static M: OnceLock<u32> = OnceLock::new();
     own_msg(&M, w!("lumbak.tray.resync"))
@@ -265,9 +270,11 @@ const GONE_TIMER: usize = 2;
 /// After a missed stretch, wait this long for the dust to settle (Explorer still setting up its
 /// tray), then ask the apps for their icons again.
 const RESYNC_DELAY_MS: u32 = 1500;
-/// At most this often for `raise`'s resyncs: Explorer re-topmosts its tray now and then, and
-/// each one has every app send its icons again.
+/// At most this often for `on_reorder`'s resyncs: each one has every app send its icons again.
 const RESYNC_EVERY: Duration = Duration::from_secs(30);
+/// Explorer re-topmosts its tray now and then: ours is back in front in a few ms, and nothing is
+/// asked for. Only past this many ms.
+const MISSED_MS: u32 = 300;
 /// When we last broadcast TaskbarCreated (our own comes back to our window too).
 static BROADCAST: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -456,8 +463,14 @@ unsafe fn create() -> Option<HWND> {
         // keeps finding ours. Z-order changes fire EVENT_OBJECT_REORDER: no poll. Delivered through
         // this thread's message loop.
         // ponytail: any REORDER (also an app's list view) costs one FindWindow; filter by hwnd if it shows.
-        unsafe extern "system" fn on_reorder(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-            raise();
+        unsafe extern "system" fn on_reorder(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, time: u32) {
+            if let Some(h) = raise()
+                && unsafe { GetTickCount() }.wrapping_sub(time) > MISSED_MS
+            {
+                // Meanwhile apps' icons went to Explorer's: ask for them again (wndproc: a moment
+                // later, at most every RESYNC_EVERY).
+                _ = unsafe { PostMessageW(Some(h), resync_msg(), WPARAM(0), LPARAM(0)) };
+            }
         }
         let hook = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, None, Some(on_reorder), 0, 0, WINEVENT_OUTOFCONTEXT);
         HOOK.store(hook.0 as isize, Ordering::Relaxed);
@@ -466,22 +479,20 @@ unsafe fn create() -> Option<HWND> {
 }
 
 /// Put our tray window back in front of Explorer's if something got above it (also after Explorer
-/// restarts). Nothing to do while `bypass` has it out of the way.
-pub fn raise() {
-    let Ok(ours) = OURS.try_lock() else { return };
+/// restarts): it, if so. Nothing to do while `bypass` has it out of the way.
+pub fn raise() -> Option<HWND> {
+    let ours = OURS.try_lock().ok()?;
     if *ours == 0 {
-        return;
+        return None;
     }
     let h = HWND(*ours as _);
     unsafe {
         if FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|f| f == h) {
-            return;
+            return None;
         }
         _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        // Meanwhile apps' icons went to Explorer's: ask for them again (wndproc: a moment later,
-        // at most every RESYNC_EVERY).
-        _ = PostMessageW(Some(h), resync_msg(), WPARAM(0), LPARAM(0));
     }
+    Some(h)
 }
 
 /// Run `f` with our tray window out of FindWindow's way. SHAppBarMessage also goes to the first
@@ -706,9 +717,10 @@ mod tests {
     use super::*;
     use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, IDI_APPLICATION, LoadIconW};
 
-    /// Taken out and added again, as Steam changes its icon: it never leaves. Taken out for good, it goes.
+    /// Taken out and added again because we asked for it (Steam): it never leaves. Else it goes at once.
     #[test]
-    fn an_icon_added_again_never_left() {
+    fn an_icon_asked_for_again_never_left() {
+        *BROADCAST.lock().unwrap() = Some(Instant::now());
         let mut nid: NotifyIconData32 = unsafe { std::mem::zeroed() };
         nid.hwnd = unsafe { GetDesktopWindow() }.0 as usize as u32;
         nid.hicon = unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap().0 as usize as u32;
@@ -724,8 +736,8 @@ mod tests {
         assert_eq!(update(NIM_SETVERSION, &nid), (false, false));
         assert_eq!(update(NIM_ADD, &nid), (true, false));
         assert_eq!(shown(), was);
-        assert_eq!(update(NIM_DELETE, &nid), (true, false));
-        std::thread::sleep(GRACE);
+        *BROADCAST.lock().unwrap() = Instant::now().checked_sub(GRACE);
+        assert_eq!(update(NIM_DELETE, &nid), (true, true));
         assert!(shown().is_empty());
     }
 }

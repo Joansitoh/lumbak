@@ -69,7 +69,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Antigravity could go back to an earlier account about an hour after you switched.
 - The bar no longer freezes while an app takes long to open (for example, when it updates itself first): its icon shows that it's loading.
 - An app no longer stays marked as open in a folder after you close it from its preview.
-- An icon in the notification area no longer goes and comes back when its app changes it, as Steam's did.
+- Icons in the notification area, Steam's above all, no longer go and come back: lumbak was asking every app for its icon again and again.
 - Islands: a panel going back into its island no longer leaves a square outline around it.
 - lumbak's Start always takes what you type. Sometimes it opened without the keyboard, and clicking its search box did nothing.
 - The wheel and the scroll bar no longer stop working in the widget editor after a screenshot or another shortcut.
