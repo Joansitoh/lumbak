@@ -10,11 +10,14 @@
 use super::cfg::Store;
 use crate::apps::Apps;
 use crate::bar::dock::{Dock, Monitor};
+use crate::bar::layout::Seg;
 use crate::platform::{Layered, Msg};
+use crate::popups::pour::Pour;
 use crate::popups::start::{Start, bento};
 use crate::popups::{menu, quick, switcher};
 use crate::ui::{KitSheets, SettingsUi, Show as Ui};
 use crate::widgets::Registry;
+use crate::widgets::grow::{Origin, RIM};
 use lumbak_core::presets;
 use lumbak_core::settings::{Position, Settings, StartBlock};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel, Weak};
@@ -105,7 +108,7 @@ const CHAPTERS: [(u64, &[(u64, Act)]); 6] = [
     ),
     (
         8200,
-        &[(0, Look("island", 1.0)), (400, Tabs(true)), (1300, Tab(1)), (2100, Tab(2)), (2900, Tab(3)), (3700, Tab(4)), (4500, Tab(5)), (5400, Tab(2)), (7600, Tabs(false))],
+        &[(0, Look("island", 1.0)), (600, Tabs(true)), (1400, Tab(1)), (2100, Tab(2)), (2900, Tab(3)), (3700, Tab(4)), (4500, Tab(5)), (5400, Tab(2)), (7600, Tabs(false))],
     ),
     (
         13600,
@@ -205,6 +208,8 @@ struct Stage {
     pop: (Instant, bool),
     wall: SharedPixelBuffer<Rgba8Pixel>,
     buf: SharedPixelBuffer<Rgba8Pixel>,
+    /// Alt + Tab out of the apps' island (in the window's logical px), and where that starts.
+    tabs: Option<(Seg, Pour, (f32, f32))>,
     glide: Glide,
     write: Vec<char>,
     wrote: Instant,
@@ -225,12 +230,13 @@ impl Stage {
         let (dock, reg) = bar(&s, &mut apps, size, zoom * look.1, &wall);
         let mid = (size.0 as f32 * 0.5, size.1 as f32 * 0.62);
         // Off the screen until the script brings it.
-        Stage { user, s, dock, reg, start, apps, size, k: (k, zoom), look: ("", 0.0), next: None, pop: (now - Duration::from_secs(9), true), wall, buf: SharedPixelBuffer::new(0, 0), glide: Glide { from: mid, to: mid, since: now, ms: 1 }, write: Vec::new(), wrote: now, last: now }
+        Stage { user, s, dock, reg, start, apps, size, k: (k, zoom), look: ("", 0.0), next: None, pop: (now - Duration::from_secs(9), true), wall, buf: SharedPixelBuffer::new(0, 0), tabs: None, glide: Glide { from: mid, to: mid, since: now, ms: 1 }, write: Vec::new(), wrote: now, last: now }
     }
 
     fn close(&mut self) {
         self.reg.close();
         self.start.close();
+        self.tabs = None;
         self.write.clear();
     }
 
@@ -281,8 +287,17 @@ impl Stage {
             }
             Line(i) => ui.set_line(i),
             Tabs(on) => {
-                ui.set_hot(0);
                 ui.set_tabs(on);
+                if !on {
+                    self.tabs.iter_mut().for_each(|t| t.1.g.head(0.0));
+                } else if let Some((seg, o)) = self.dock.apps_island() {
+                    let (d, k) = (&self.dock, self.k.0);
+                    let at = menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: k, hz: d.mon.hz, up: self.s.position == Position::Bottom, edge: d.edge() };
+                    let o = Origin { radius: o.radius * d.mon.scale / k, ..o };
+                    let (pos, _, p) = Pour::new(&o, &at, (ui.get_tabs_w(), ui.get_tabs_h()), "center", 0);
+                    ui.set_hot(0);
+                    self.tabs = Some((seg, p, (pos.x as f32 / k, pos.y as f32 / k)));
+                }
             }
             Tab(i) => ui.set_hot(i),
         }
@@ -345,9 +360,10 @@ impl Stage {
         }
         self.reg.grow(now);
         self.start.grow(now);
+        self.tabs.iter_mut().for_each(|t| t.1.g.step(now));
         self.dock.set_start_open(self.start.is_open());
         self.dock.part(self.reg.grown(self.dock.hwnd()));
-        self.dock.pour(self.start.poured(self.dock.hwnd()), None);
+        self.dock.pour(self.start.poured(self.dock.hwnd()), [self.tabs.as_ref().map(|t| (t.0, t.1.g.t().max(0.0))), None]);
         self.dock.step(dt, None);
         self.reg.follow(&self.dock);
         self.start.follow(&self.dock);
@@ -356,7 +372,20 @@ impl Stage {
         self.start.panels(&mut self.reg, &self.s, &mut self.apps);
         self.start.frame(&mut self.apps);
         self.dock.render();
+        self.tab(ui);
         self.compose(now, ui);
+    }
+
+    /// Alt + Tab as far out of its island as it is, for `ui` to draw.
+    fn tab(&mut self, ui: &Ui) {
+        if self.tabs.as_ref().is_some_and(|t| t.1.g.gone()) {
+            self.tabs = None;
+        }
+        let Some((_, p, (x, y))) = &mut self.tabs else { return ui.set_poured(Default::default()) };
+        let h = ui.get_tabs_h();
+        ui.set_poured(p.shape(h, f32::INFINITY, self.k.0).0);
+        (ui.set_pour_x(*x), ui.set_pour_y(*y));
+        (ui.set_tabs_x(p.panel[0] + RIM), ui.set_tabs_y(if p.up { p.panel[3] - RIM - h } else { p.panel[1] + RIM }));
     }
 
     /// The rows with something on them, as `ui`'s picture over the wallpaper.
@@ -509,7 +538,7 @@ impl Show {
         let s = self.store.current();
         let g = ui.global::<Ui>();
         let t = crate::lang::tr(crate::lang::is_es(&s.lang));
-        let (lay, items) = super::alttab::made_up(switcher::Kind::Thumbs, 118.0, (860.0, 470.0), true, true, t);
+        let (lay, items) = super::alttab::made_up(switcher::Kind::Thumbs, 6, 118.0, (860.0, 470.0), true, true, t);
         g.set_keys(ModelRc::new(VecModel::from(switcher::keys(&lay, "", t))));
         g.set_items(ModelRc::new(VecModel::from(items)));
         g.set_tabs_w(lay.w);

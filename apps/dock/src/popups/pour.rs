@@ -1,5 +1,5 @@
 //! A panel pouring out of its island (the Islands design) while the bar stays: Start's
-//! (start/pour.rs) and the notifications' (notify.rs). As a widget's bubble grows into its panel
+//! (start/pour.rs), the notifications' (notify.rs) and Alt+Tab's (switcher.rs). As a widget's bubble grows into its panel
 //! (widgets/grow.rs, the same springs), but the panel rises from the island and stays joined to it,
 //! one shape with a neck into the bar, over the others, which keep their places. The window sits
 //! under the bar's, whose island only gives up its glass (`Dock::pour`): its icons are drawn over
@@ -35,6 +35,20 @@ pub(crate) struct Pour {
     round: f32,
     /// How tall the content is drawn: it glides to what it's to be.
     high: f32,
+    /// Between these along the window: the monitor's edges.
+    ends: (f32, f32),
+}
+
+/// Where a panel `w` wide that would start at `x` does, joined to the island (from `bl` to `br`) and
+/// from `lo` on, up to `hi`, with corners of `c` (all in the same unit).
+fn joined(x: f32, w: f32, (bl, br): (f32, f32), (lo, hi): (f32, f32), c: f32) -> f32 {
+    let hi = hi - w;
+    // The island's whole top (or the panel's whole bottom) between their corners.
+    let (one, other) = (br + c - w, bl - c);
+    let (one, other) = if one <= other { (one, other) } else { (bl + c, br - c - w) };
+    let x = if one <= other { x.clamp(one, other) } else { (bl + br - w) / 2.0 }.clamp(lo.min(hi), hi);
+    // Almost at one of its ends (both near the screen's edge): right there, not a step beside it.
+    if (x + w - br).abs() < c { br - w } else if (x - bl).abs() < c { bl } else { x }
 }
 
 /// The widest and the tallest content (logical px) that can come out of island `o`. None: nothing
@@ -63,24 +77,25 @@ impl Pour {
             "right" => hi,
             _ => over - w / 2,
         };
-        // The island's whole top (or the panel's whole bottom) between their corners.
-        let (one, other) = (b.right + px(CORNER) - w, b.left - px(CORNER));
-        let (one, other) = if one <= other { (one, other) } else { (b.left + px(CORNER), b.right - px(CORNER) - w) };
-        let x = if one <= other { x.clamp(one, other) } else { (b.left + b.right - w) / 2 }.clamp(lo.min(hi), hi);
-        // Almost at one of its ends (both near the screen's edge): right there, not a step beside it.
-        let near = |a: i32, b: i32| (a - b).abs() < px(CORNER);
-        let x = if near(x + w, b.right) { b.right - w } else if near(x, b.left) { b.left } else { x };
+        let x = joined(x as f32, w as f32, (b.left as f32, b.right as f32), (lo as f32, (hi + w) as f32), px(CORNER) as f32).round() as i32;
         let (top, bottom) = if up { (b.top - px(GAP) - tall, b.top - px(GAP)) } else { (b.bottom + px(GAP), b.bottom + px(GAP) + tall) };
         let pos = POINT { x: x.min(b.left) - px(SLACK.0), y: if up { top - px(SLACK.1) } else { b.top } };
         let size = SIZE { cx: (x + w).max(b.right) + px(SLACK.0) - pos.x, cy: if up { b.bottom } else { bottom + px(SLACK.1) } - pos.y };
         let r = |r: RECT| [r.left - pos.x, r.top - pos.y, r.right - pos.x, r.bottom - pos.y].map(|v| v as f32 / k);
-        let p = Pour { dock: o.dock, up, g: Grown::new(0, o, at.hz).heavy(), bg: o.bg, panel: r(RECT { left: x, top, right: x + w, bottom }), neck: r(b), round: o.radius, high: h };
+        let p = Pour { dock: o.dock, up, g: Grown::new(0, o, at.hz).heavy(), bg: o.bg, panel: r(RECT { left: x, top, right: x + w, bottom }), neck: r(b), round: o.radius, high: h, ends: ((lo - pos.x) as f32 / k, (hi + w - pos.x) as f32 / k) };
         (pos, size, p)
     }
 
     /// The island as the bar draws it now (screen px): the neck goes with it.
     pub(crate) fn follow(&mut self, r: RECT, pos: POINT, k: f32) {
         (self.neck[0], self.neck[2]) = ((r.left - pos.x) as f32 / k, (r.right - pos.x) as f32 / k);
+    }
+
+    /// Where content `w` wide (up to what it was made for) starts, centred on `mid` as far as it stays
+    /// joined (logical px in the window).
+    pub(crate) fn along(&self, w: f32, mid: f32) -> f32 {
+        let w = w + 2.0 * RIM;
+        joined(mid - w / 2.0, w, (self.neck[0], self.neck[2]), self.ends, CORNER) + RIM
     }
 
     /// It's still moving for content `h` tall.
@@ -123,6 +138,11 @@ impl Pour {
         let px = |v: f32| (v * k).round() as i32;
         (s, (RECT { left: px(l), top: px(ct), right: px(r), bottom: px(cb) }, blur))
     }
+}
+
+/// The outline of a panel all the way out of island `neck` (boxes in logical px): Settings' preview.
+pub(crate) fn still(neck: Rect4, panel: Rect4, up: bool, round: f32) -> String {
+    drawn(neck, panel, up, round, panel[3] - panel[1], (1.0, 1.0)).1
 }
 
 /// The panel's box and the whole shape's outline, for a panel `high` tall that's (`wide`, `tall`) of its

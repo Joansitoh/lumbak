@@ -554,6 +554,7 @@ const INDEX: &[(&str, &[E])] = &[
             ),
             When(no_tabs, &Group("Look", "Aspecto")),
             When(no_tabs, &Row("Size", "Tamaño", "With many windows open they shrink to fit.", "Con muchas ventanas abiertas se encogen para que quepan.")),
+            When(no_tabs, &Row("Where it appears", "Dónde aparece", "", "")),
             When(no_tabs, &Row("Behind it", "Detrás", "", "")),
             When(no_tabs, &Group("Windows it shows", "Ventanas que muestra")),
             When(no_tabs, &Row("Minimized windows", "Ventanas minimizadas", "", "")),

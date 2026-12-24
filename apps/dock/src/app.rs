@@ -864,11 +864,12 @@ impl App {
 
     /// A key of lumbak's Alt+Tab (keyhook.rs): on the pointer's monitor, our other popups gone.
     fn tab_key(&mut self, ask: crate::keyhook::Tab) {
-        let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) else { return crate::keyhook::tabs_closed() };
-        if !self.switcher.is_open() {
+        let new = !self.switcher.is_open();
+        let Some((at, bar, from)) = self.dock_at_cursor().map(|d| (at_for(d, &self.settings), (!d.hidden).then(|| d.tray_ctx().bar), d.apps_island().filter(|_| new))) else { return crate::keyhook::tabs_closed() };
+        if new {
             self.close_popups();
         }
-        self.switcher.key(ask, &mut self.apps, &self.settings, &at);
+        self.switcher.key(ask, &mut self.apps, &self.settings, &at, bar, from);
     }
 
     /// A charm was picked (its bar is closed): Start is the Win key's (ours or Windows'), the others
@@ -913,6 +914,7 @@ impl App {
         self.notify.close();
         self.charms.close();
         self.folder_pop.close();
+        self.switcher.close();
     }
 
     /// A click on folder `fid` (app tile `i` of dock `key`) when folders open as a panel: open it
@@ -992,10 +994,11 @@ impl App {
         self.widgets.grow(now);
         self.start_menu.grow(now);
         self.notify.grow(now);
+        self.switcher.grow(now);
         for d in &mut self.docks {
             d.set_start_open(start_open);
             d.part(self.widgets.grown(d.hwnd()));
-            d.pour(self.start_menu.poured(d.hwnd()), self.notify.poured(d.hwnd()));
+            d.pour(self.start_menu.poured(d.hwnd()), [self.notify.poured(d.hwnd()), self.switcher.poured(d.hwnd())]);
             // The synthetic hover is on the primary dock only, like a real pointer.
             if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
                 hz = hz.max(d.mon.hz);
@@ -1003,6 +1006,7 @@ impl App {
             self.widgets.follow(d);
             self.start_menu.follow(d);
             self.notify.follow(d);
+            self.switcher.follow(d);
         }
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // timer / mouse-hook flags, popups
@@ -1057,7 +1061,7 @@ impl App {
         // A bubble growing on a fast display (the whole bar moves with it, every pixel drawn here)
         // whose frame doesn't fit with some to spare: every other refresh until it arrives, even,
         // instead of missing one now and then.
-        self.halved = (self.widgets.growing() || self.start_menu.growing() || self.notify.growing()) && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
+        self.halved = (self.widgets.growing() || self.start_menu.growing() || self.notify.growing() || self.switcher.growing()) && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it): a refresh period slept after drawing came late by the drawing's time, every frame.

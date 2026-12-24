@@ -439,6 +439,7 @@ pub fn kept(s: &Settings) -> Settings {
         alt_tab: s.alt_tab,
         alt_tab_view: s.alt_tab_view.clone(),
         alt_tab_size: s.alt_tab_size.clone(),
+        alt_tab_place: s.alt_tab_place.clone(),
         alt_tab_behind: s.alt_tab_behind.clone(),
         alt_tab_search: s.alt_tab_search,
         alt_tab_minimized: s.alt_tab_minimized,

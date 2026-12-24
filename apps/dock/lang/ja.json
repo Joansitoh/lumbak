@@ -1752,5 +1752,7 @@
  "Classic": "クラシック",
  "Leisure": "くつろぎ",
  "Control": "コントロール",
- "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "アプリ、ファイル、ウィジェットのパネルを、それぞれブロックに。メニュー上部の鉛筆で、テンプレートを選んだり、移動、サイズ変更、追加、削除ができます。"
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "アプリ、ファイル、ウィジェットのパネルを、それぞれブロックに。メニュー上部の鉛筆で、テンプレートを選んだり、移動、サイズ変更、追加、削除ができます。",
+  "Where it appears": "表示する場所",
+  "With the Islands design it always comes out of the island with your apps.": "Islands デザインでは、常にアプリの島から出てきます。"
 }

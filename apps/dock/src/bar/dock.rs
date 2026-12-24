@@ -322,8 +322,8 @@ pub struct Dock {
     pub saved: Option<Settings>,
     /// How far Start has poured out of its island (popups/start/pour.rs): its glass goes.
     poured: f32,
-    /// The same of the notifications' panel, and which island that is.
-    pouring: Option<(Seg, f32)>,
+    /// The same of the notifications' panel and Alt+Tab's, and which islands those are.
+    pouring: [Option<(Seg, f32)>; 2],
     /// A press landed on a bubble on its way: its release is nothing either (`passing`).
     deaf: bool,
     /// Where the bubbles are headed; `placed` glides there (`Slide`) when they move, resize,
@@ -526,7 +526,7 @@ impl Dock {
             #[cfg(test)]
             saved: None,
             poured: 0.0,
-            pouring: None,
+            pouring: [None; 2],
             deaf: false,
             target: Vec::new(),
             slide: None,
@@ -1073,7 +1073,7 @@ impl Dock {
                 melting.push(i);
             }
         }
-        let out = self.pouring.and_then(|(s, t)| Some((self.placed.iter().position(|p| p.seg == s)?, t)));
+        let out: Vec<_> = self.pouring.iter().flatten().filter_map(|&(s, t)| Some((self.placed.iter().position(|p| p.seg == s)?, t))).collect();
         for (i, t) in start_bubble(&self.placed).map(|i| (i, self.poured)).into_iter().chain(out) {
             up[i] = up[i].max((t * 2.2).min(1.0));
         }
@@ -1233,9 +1233,9 @@ impl Dock {
         }
     }
 
-    /// Start is `t` of the way out of its island, the notifications' panel as much as `other` says out
-    /// of that one.
-    pub fn pour(&mut self, t: f32, other: Option<(Seg, f32)>) {
+    /// Start is `t` of the way out of its island, the notifications' panel and Alt+Tab's as much as
+    /// `other` says out of those.
+    pub fn pour(&mut self, t: f32, other: [Option<(Seg, f32)>; 2]) {
         if (t, other) != (self.poured, self.pouring) {
             (self.poured, self.pouring) = (t, other);
             self.relayout();
@@ -1278,6 +1278,12 @@ impl Dock {
     /// The one Start's button is in.
     pub fn start_origin(&self) -> Option<Origin> {
         self.island(self.placed.get(start_bubble(&self.placed)?)?.seg)
+    }
+
+    /// The one with the apps; with none, Start's.
+    pub fn apps_island(&self) -> Option<(Seg, Origin)> {
+        let s = self.placed.iter().find(|p| p.seg == Seg::Main && p.w > 20.0).map_or(Seg::Start, |p| p.seg);
+        Some((s, self.island(s)?))
     }
 
     /// The one at screen x `at` (the nearest), and the middle of what's there: a widget, else `at`.

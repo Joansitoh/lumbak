@@ -13,13 +13,20 @@
 //! The panel never takes the focus. Its boxes glide to where they go ([`View::step`]) here and not in
 //! Slint, because Windows draws the live pictures (preview.rs `Thumb`) and has to be told where at
 //! each frame. Closed, nothing of it exists but the order the windows were last used in.
+//!
+//! It's in the middle, at the top or at the bottom (`altTabPlace`); in Islands it pours out of the
+//! apps' island as Start does of its own (pour.rs), wherever that is.
 use crate::apps::Apps;
+use crate::bar::dock::Dock;
+use crate::bar::layout::Seg;
 use crate::keyhook::{self, Tab};
 use crate::platform::{self, Button, Layered, Msg};
 use crate::popups::menu;
+use crate::popups::pour::{self, Pour};
 use crate::popups::preview::{Peek, Thumb, window_rect};
 use crate::ui::{SwitchItem, SwitchKey, SwitcherUi};
-use lumbak_core::settings::Settings;
+use crate::widgets::grow::{Origin, RIM};
+use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::{apps as core, appsearch::fold};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::collections::HashMap;
@@ -38,8 +45,10 @@ const OUT: Duration = Duration::from_millis(200);
 const POLL: Duration = Duration::from_millis(150);
 
 // switcher.slint's measures (logical px).
-/// Around the panel, for its shadow.
+/// Around the panel, for its shadow; what it keeps to the screen's edge or the bar.
 const MARGIN: f32 = 24.0;
+/// The least room it pours out of its island with.
+const ROOM: (f32, f32) = (400.0, 300.0);
 const INNER: f32 = 14.0;
 const GAP: f32 = 6.0;
 /// The search field with the space under it; the name under the icons.
@@ -315,6 +324,26 @@ impl List {
     }
 }
 
+/// Where it is on the screen: against an edge, this far from it (the bar's there), or in the middle.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Side {
+    Centre,
+    Top(f32),
+    Bottom(f32),
+}
+
+impl Side {
+    /// `bar`: where the bar is, when it's in sight.
+    fn of(s: &Settings, at: &menu::At, bar: Option<RECT>) -> Side {
+        let clear = |edge, px: fn(RECT, RECT) -> i32| bar.filter(|_| at.edge == edge).map_or(0.0, |b| px(b, at.mon) as f32 / at.scale);
+        match s.alt_tab_place.as_str() {
+            "top" => Side::Top(clear(Position::Top, |b, m| b.bottom - m.top)),
+            "bottom" => Side::Bottom(clear(Position::Bottom, |b, m| m.bottom - b.top)),
+            _ => Side::Centre,
+        }
+    }
+}
+
 struct Open {
     list: List,
     kind: Kind,
@@ -322,6 +351,9 @@ struct Open {
     find: bool,
     keys: bool,
     at: menu::At,
+    side: Side,
+    /// The island it pours out of (Islands).
+    from: Option<(Seg, Origin)>,
     behind: String,
     since: Instant,
     /// None until it shows ([`SHOW`]).
@@ -347,8 +379,12 @@ struct View {
     boxes: Vec<[f32; 5]>,
     /// The panel in the window, and the mark on the window picked with its speed.
     panel: Box4,
-    /// The panel's top when it came up.
+    side: Side,
+    /// The middle of the screen in the window, and the panel's top when it came up in it.
+    mid: f32,
     top: f32,
+    /// Poured out of this island of the bar.
+    pour: Option<(Seg, Pour)>,
     hot: Box4,
     speed: Box4,
     /// How much of it all shows, and is to.
@@ -391,7 +427,7 @@ impl Switcher {
         self.open.is_some()
     }
 
-    fn start(&mut self, apps: &Apps, s: &Settings, at: &menu::At) {
+    fn start(&mut self, apps: &Apps, s: &Settings, at: &menu::At, bar: Option<RECT>, from: Option<(Seg, Origin)>) {
         let front = owner(unsafe { GetForegroundWindow() }.0 as isize);
         let mut list = List { group: s.alt_tab_apps, ..Default::default() };
         for (app, w) in apps.windows() {
@@ -411,17 +447,18 @@ impl Switcher {
             return keyhook::tabs_closed();
         }
         let kind = Kind::of(s);
-        self.dying = None;
-        self.open = Some(Open { list, kind, px: kind.px(s), find: s.alt_tab_search, keys: s.alt_tab_keys, at: at.clone(), behind: s.alt_tab_behind.clone(), since: Instant::now(), view: None });
+        let from = from.filter(|(_, o)| !crate::ui::flat(s) && pour::room(o, at).is_some_and(|r| r.0 >= ROOM.0 && r.1 >= ROOM.1));
+        self.open = Some(Open { list, kind, px: kind.px(s), find: s.alt_tab_search, keys: s.alt_tab_keys, at: at.clone(), side: Side::of(s, at, bar), from, behind: s.alt_tab_behind.clone(), since: Instant::now(), view: None });
     }
 
-    /// What a key asks.
-    pub fn key(&mut self, ask: Tab, apps: &mut Apps, s: &Settings, at: &menu::At) {
+    /// What a key asks. `bar`: where the bar is, in sight; `from`: its island with the apps, to come
+    /// out of.
+    pub fn key(&mut self, ask: Tab, apps: &mut Apps, s: &Settings, at: &menu::At, bar: Option<RECT>, from: Option<(Seg, Origin)>) {
         if self.open.is_none() {
             if !matches!(ask, Tab::Step(_) | Tab::Same(_)) {
                 return; // it closed meanwhile
             }
-            self.start(apps, s, at);
+            self.start(apps, s, at, bar, from);
             // With the desktop in front the first one is already another window.
             if self.open.as_ref().is_some_and(|o| !o.list.here) && ask == Tab::Step(1) {
                 return;
@@ -465,13 +502,58 @@ impl Switcher {
     }
 
     pub fn close(&mut self) {
+        let Some(o) = self.open.take() else { return };
         keyhook::tabs_closed();
-        if let Some(mut v) = self.open.take().and_then(|o| o.view) {
+        if let Some(mut v) = o.view {
             v.layer.click_through();
             v.behind.layer.click_through();
             v.behind.ui.set_shown(false);
             (v.shown, v.moving) = (false, true);
+            if let Some((_, p)) = &mut v.pour {
+                p.g.head(0.0);
+            }
             self.dying = Some((v, Instant::now()));
+        }
+    }
+
+    fn pouring(&self) -> Option<&(Seg, Pour)> {
+        self.open.as_ref().and_then(|o| o.view.as_ref()).or(self.dying.as_ref().map(|d| &d.0))?.pour.as_ref()
+    }
+
+    /// How far out of which of dock `dock`'s islands it is.
+    pub fn poured(&self, dock: HWND) -> Option<(Seg, f32)> {
+        self.pouring().filter(|p| p.1.dock == dock).map(|p| (p.0, p.1.g.t().max(0.0)))
+    }
+
+    /// It's on its way out, or back.
+    pub fn growing(&self) -> bool {
+        self.pouring().is_some_and(|p| p.1.g.moving())
+    }
+
+    fn views(&mut self) -> impl Iterator<Item = &mut View> {
+        self.open.as_mut().and_then(|o| o.view.as_mut()).into_iter().chain(self.dying.as_mut().map(|d| &mut d.0))
+    }
+
+    /// The poured one a frame further (the docks' step comes next, with [`Switcher::poured`]).
+    pub fn grow(&mut self, now: Instant) {
+        for v in self.views() {
+            if let Some((_, p)) = &mut v.pour {
+                v.moving |= p.g.moving();
+                p.g.step(now);
+            }
+        }
+    }
+
+    /// After dock `d`'s step: where its island is now.
+    pub fn follow(&mut self, d: &Dock) {
+        for v in self.views() {
+            if let Some((seg, p)) = v.pour.as_mut().filter(|p| p.1.dock == d.hwnd())
+                && let Some(i) = d.island(*seg)
+            {
+                let was = p.neck;
+                p.follow(i.rect, v.layer.pos, v.layer.scale);
+                v.moving |= was != p.neck;
+            }
         }
     }
 
@@ -537,7 +619,7 @@ impl Switcher {
     pub fn frame(&mut self, apps: &mut Apps, s: &Settings) {
         if let Some((v, since)) = &mut self.dying {
             v.frame();
-            if since.elapsed() >= OUT {
+            if v.pour.as_ref().map_or(since.elapsed() >= OUT, |p| p.1.g.gone()) {
                 self.dying = None;
             }
         }
@@ -546,7 +628,8 @@ impl Switcher {
             return self.close();
         }
         if o.view.is_none() && o.since.elapsed() >= SHOW {
-            o.view = Some(View::new(o, apps, s));
+            let back = self.dying.take(); // back out from where it was
+            o.view = Some(View::new(o, apps, s, back.map(|d| d.0)));
         }
         let Some(v) = &mut o.view else { return };
         if o.behind == "peek" {
@@ -557,16 +640,14 @@ impl Switcher {
 
     /// The refresh rate to animate at while something moves (None: still).
     pub fn animating(&self) -> Option<u32> {
-        let v = self.dying.as_ref().map(|d| &d.0).or(self.open.as_ref()?.view.as_ref())?;
+        let v = self.dying.as_ref().map(|d| &d.0).or_else(|| self.open.as_ref()?.view.as_ref())?;
         (v.moving || v.behind.animating()).then_some(v.hz)
     }
 
     pub fn next_wake(&self) -> Option<Instant> {
-        if let Some((_, since)) = &self.dying {
-            return Some(*since + OUT);
-        }
-        let o = self.open.as_ref()?;
-        Some(if o.view.is_none() { o.since + SHOW } else { Instant::now() + POLL })
+        let out = self.dying.as_ref().map(|d| d.1 + OUT);
+        let next = self.open.as_ref().map(|o| if o.view.is_none() { o.since + SHOW } else { Instant::now() + POLL });
+        out.into_iter().chain(next).min()
     }
 }
 
@@ -583,7 +664,13 @@ impl Open {
     /// The biggest the panel gets on this screen.
     fn max(&self) -> (f32, f32) {
         let (m, k) = (self.at.mon, self.at.scale);
-        ((m.right - m.left) as f32 / k * 0.82, (m.bottom - m.top) as f32 / k * 0.8)
+        let (w, h) = ((m.right - m.left) as f32 / k, (m.bottom - m.top) as f32 / k);
+        let room = match (&self.from, self.side) {
+            (Some((_, o)), _) => pour::room(o, &self.at).unwrap_or(ROOM),
+            (None, Side::Centre) => (w, h),
+            (None, Side::Top(by) | Side::Bottom(by)) => (w, h - by - 2.0 * MARGIN),
+        };
+        ((w * 0.82).min(room.0), (h * 0.8).min(room.1))
     }
 
     fn lay(&self) -> Lay {
@@ -600,7 +687,8 @@ fn rect(o: (f32, f32), b: Box4, k: f32) -> RECT {
 }
 
 impl View {
-    fn new(o: &Open, apps: &mut Apps, s: &Settings) -> View {
+    /// `old`: the one still going away.
+    fn new(o: &Open, apps: &mut Apps, s: &Settings, mut old: Option<View>) -> View {
         let (k, m) = (o.at.scale, o.at.mon);
         let lay = o.lay();
         let (ui, win) = platform::create(|| SwitcherUi::new().unwrap());
@@ -619,15 +707,37 @@ impl View {
         // (their pictures get bigger).
         let (wide, tall) = o.max();
         let size = SIZE { cx: px(wide + 2.0 * MARGIN), cy: px(tall + 2.0 * MARGIN) };
-        layer.place(POINT { x: (m.left + m.right - size.cx) / 2, y: (m.top + m.bottom - size.cy) / 2 }, size, k);
+        let y = match o.side {
+            Side::Centre => (m.top + m.bottom - size.cy) / 2,
+            Side::Top(by) => m.top + px(by),
+            Side::Bottom(by) => m.bottom - px(by) - size.cy,
+        };
+        let (mut pos, mut size, mut pour) = (POINT { x: (m.left + m.right - size.cx) / 2, y }, size, None);
+        if let Some((seg, from)) = &o.from {
+            let mut p;
+            (pos, size, p) = Pour::new(from, &o.at, (wide, tall), "center", 0);
+            if let Some((_, b)) = old.as_mut().and_then(|v| v.pour.take()).filter(|b| b.0 == *seg && b.1.dock == p.dock) {
+                p.g = b.g;
+                p.g.head(1.0);
+            }
+            ui.set_poured(p.closed());
+            layer.whole = true;
+            pour = Some((*seg, p));
+        }
+        layer.place(pos, size, k);
         layer.show(true);
+        if let Some((_, p)) = &pour {
+            layer.show_under(p.dock); // the bar's icons go over the neck
+        }
         let behind = Peek::new(m, layer.hwnd, true);
         behind.layer.solid(); // a press there closes it
         behind.ui.set_clear(o.behind == "none");
-        let top = MARGIN + (tall - lay.h) / 2.0;
-        let panel = [MARGIN + (wide - lay.w) / 2.0, top, lay.w, lay.h];
         let mut v = View {
-            top,
+            side: o.side,
+            mid: ((m.left + m.right) / 2 - pos.x) as f32 / k,
+            top: MARGIN + (tall - lay.h) / 2.0,
+            alpha: pour.is_some() as i32 as f32,
+            pour,
             thumbs: HashMap::new(),
             big: None,
             look: None,
@@ -639,10 +749,9 @@ impl View {
             hwnds: Vec::new(),
             lay,
             boxes: Vec::new(),
-            panel,
+            panel: [0.0; 4],
             hot: [0.0; 4],
             speed: [0.0; 4],
-            alpha: 0.0,
             shown: true,
             moving: true,
             last: Instant::now(),
@@ -653,8 +762,15 @@ impl View {
             hz: o.at.hz,
         };
         v.fill(&o.list, o.kind, apps);
-        // It comes up a little smaller.
-        let (cx, cy) = (v.lay.w / 2.0, v.lay.h / 2.0);
+        v.panel = v.home();
+        drop(old);
+        if v.pour.is_some() {
+            v.boxes.iter_mut().for_each(|b| b[4] = 1.0);
+            return v;
+        }
+        // It comes up a little smaller, from its edge.
+        let panel = v.panel;
+        let (cx, cy) = (v.lay.w / 2.0, match v.side { Side::Centre => v.lay.h / 2.0, Side::Top(_) => 0.0, Side::Bottom(_) => v.lay.h });
         let small = |b: Box4, (cx, cy): (f32, f32)| [cx + (b[0] - cx) * 0.93, cy + (b[1] - cy) * 0.93, b[2] * 0.93, b[3] * 0.93];
         for b in &mut v.boxes {
             let s = small([b[0], b[1], b[2], b[3]], (cx, cy));
@@ -748,8 +864,25 @@ impl View {
         self.moving |= self.look.is_some();
     }
 
+    /// Where the panel is to be, as big as it is now.
+    fn home(&self) -> Box4 {
+        let (w, h) = (self.lay.w, self.lay.h);
+        if let Some((_, p)) = &self.pour {
+            return [p.along(w, self.mid), if p.up { p.panel[3] - RIM - h } else { p.panel[1] + RIM }, w, h];
+        }
+        let low = self.layer.size.cy as f32 / self.layer.scale - MARGIN - h;
+        let y = match self.side {
+            // Its top stays where it came up, while what's under it has room.
+            Side::Centre => self.top.min(low),
+            Side::Top(_) => MARGIN,
+            Side::Bottom(_) => low,
+        };
+        [self.mid - w / 2.0, y, w, h]
+    }
+
     /// Everything a frame closer to where it goes.
     fn step(&mut self, dt: f32) {
+        let panel = self.home();
         let near = 1.0 - (-dt * 20.0).exp();
         let mut left = 0.0f32;
         let mut go = |v: &mut f32, to: f32, unit: f32| {
@@ -760,10 +893,8 @@ impl View {
             left = left.max((to - *v).abs());
         };
         let full = self.shown as i32 as f32;
-        go(&mut self.alpha, full, 0.05);
-        let (wide, tall) = (self.layer.size.cx as f32 / self.layer.scale, self.layer.size.cy as f32 / self.layer.scale);
-        // Its top stays where it came up, while what's under it has room.
-        let panel = [(wide - self.lay.w) / 2.0, self.top.min(tall - MARGIN - self.lay.h), self.lay.w, self.lay.h];
+        // (Poured out it doesn't fade: it goes back in.)
+        go(&mut self.alpha, if self.pour.is_some() { 1.0 } else { full }, 0.05);
         for (v, to) in self.panel.iter_mut().zip(panel) {
             go(v, to, 1.0);
         }
@@ -794,10 +925,19 @@ impl View {
     }
 
     /// Where everything is now, to Slint and to Windows' pictures.
-    fn put(&self) {
+    fn put(&mut self) {
         let k = self.layer.scale;
         let ui = &self.ui;
         let [px, py, pw, ph] = self.panel;
+        // Poured: as far as it is; its pictures go with the rest, cut where it ends.
+        let (mut show, mut at, mut cut) = (self.alpha, py, None);
+        if let Some((_, p)) = &mut self.pour {
+            (p.panel[0], p.panel[2]) = (px - RIM, px + pw + RIM);
+            let (shape, melt) = p.shape(ph, f32::INFINITY, k);
+            (show, at, cut) = (shape.reveal, py + shape.rise, Some(melt.0));
+            ui.set_poured(shape);
+            self.layer.melt = vec![melt];
+        }
         ui.set_alpha(self.alpha);
         ui.set_px(px);
         ui.set_py(py);
@@ -822,11 +962,11 @@ impl View {
             }
             if let Some(t) = self.thumbs.get(&self.hwnds[i]) {
                 let pic = [b[0] + PIC.0, b[1] + PIC.1, (b[2] - PIC.2).max(1.0), (b[3] - PIC.3).max(1.0)];
-                t.place(rect((px, py), pic, k), true, self.alpha * b[4]);
+                t.cut(rect((px, at), pic, k), true, show * b[4], cut);
             }
         }
         if let Some((_, t)) = &self.big {
-            t.place(rect((px, py), big, k), true, self.alpha);
+            t.cut(rect((px, at), big, k), true, show, cut);
         }
         if let Some((_, t, r, a)) = &self.look {
             t.place(*r, false, *a);
@@ -938,6 +1078,28 @@ mod tests {
         assert_eq!((toward(&l.cells, 3, 1, 0), toward(&l.cells, 1, 0, -1)), (None, None));
     }
 
+    #[test]
+    fn it_goes_where_it_is_asked_to() {
+        let mon = RECT { left: 1920, top: 0, right: 1920 + 1920, bottom: 1080 };
+        let at = |edge| menu::At { dock: "main".into(), mon, scale: 1.5, hz: 60, up: edge == Position::Bottom, edge };
+        let bar = Some(RECT { left: 2400, top: 990, right: 3400, bottom: 1068 });
+        let on = |place: &str, edge, bar| Side::of(&Settings { alt_tab_place: place.into(), ..Default::default() }, &at(edge), bar);
+        assert_eq!(on("center", Position::Bottom, bar), Side::Centre);
+        assert_eq!(on("bottom", Position::Bottom, bar), Side::Bottom(60.0), "clear of the bar");
+        assert_eq!((on("bottom", Position::Bottom, None), on("bottom", Position::Left, bar), on("top", Position::Bottom, bar)), (Side::Bottom(0.0), Side::Bottom(0.0), Side::Top(0.0)));
+        // Poured out of an island at any end, as wide as it gets: joined and on the screen.
+        for (l, r) in [(1930, 1980), (2600, 3100), (3700, 3830)] {
+            let o = Origin { dock: HWND::default(), rect: RECT { left: l, top: 1000, right: r, bottom: 1060 }, radius: 18.0, bg: Default::default() };
+            let (pos, size, p) = Pour::new(&o, &at(Position::Bottom), (1000.0, 500.0), "center", 0);
+            let mid = (2880 - pos.x) as f32 / 1.5;
+            for w in [320.0, 600.0, 1000.0] {
+                let x = p.along(w, mid);
+                let (a, b) = (pos.x as f32 + (x - RIM) * 1.5, pos.x as f32 + (x + w + RIM) * 1.5);
+                assert!(a >= 1920.0 && b <= 3840.0 && a < r as f32 && b > l as f32 && b <= (pos.x + size.cx) as f32, "{l} {w}: {a} {b}");
+            }
+        }
+    }
+
     /// The real thing over windows of its own, for a second, as PNGs in the folder `LUMBAK_SHOTS`:
     /// Windows' live pictures only exist on screen. The pictures hold the panel alone.
     #[test]
@@ -957,7 +1119,10 @@ mod tests {
             CreateWindowExW(WS_EX_NOACTIVATE, w!("STATIC"), &HSTRING::from(t), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60 + 40 * i as i32, 60 + 30 * i as i32, w, h, None, None, None, None).unwrap()
         }).collect();
         let mon = unsafe { RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) } };
-        for view in ["thumbs", "icons", "list"] {
+        // (Poured out of an island at the bottom; of one at the top, at its left.)
+        let below = RECT { left: mon.right / 2 - 250, top: mon.bottom - 60, right: mon.right / 2 + 250, bottom: mon.bottom - 12 };
+        let above = RECT { left: 300, top: 12, right: 700, bottom: 60 };
+        for (view, from) in [("thumbs", None), ("icons", None), ("list", None), ("thumbs", Some(below)), ("list", Some(above))] {
             let s = Settings { lang: "es".into(), alt_tab_view: view.into(), ..Default::default() };
             let mut l = List { here: true, ..Default::default() };
             for (h, t) in hwnds.iter().zip(titles) {
@@ -966,11 +1131,13 @@ mod tests {
             }
             l.filter();
             let kind = Kind::of(&s);
-            let at = menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: true, edge: Default::default() };
-            let mut o = Open { list: l, kind, px: kind.px(&s), find: true, keys: true, at, behind: "dim".into(), since: Instant::now(), view: None };
+            let at = menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: true, edge: if from.is_some_and(|r| r.top < 100) { Position::Top } else { Position::Bottom } };
+            let from = from.map(|rect| (Seg::Main, Origin { dock: HWND::default(), rect, radius: 20.0, bg: slint::Color::from_rgb_u8(0x20, 0x21, 0x27) }));
+            let view = if from.is_some() { format!("{view}-poured") } else { view.to_string() };
+            let mut o = Open { list: l, kind, px: kind.px(&s), find: true, keys: true, at, side: Side::Centre, from, behind: "dim".into(), since: Instant::now(), view: None };
             for _ in 0..2 {
                 // The second time with its icons, asked for by the first.
-                o.view = Some(View::new(&o, &mut apps, &s));
+                o.view = Some(View::new(&o, &mut apps, &s, None));
                 std::thread::sleep(Duration::from_millis(150));
                 apps.take_icons();
             }
@@ -1000,10 +1167,18 @@ mod tests {
                             break;
                         }
                         slint::platform::update_timers_and_animations();
+                        if let Some((_, p)) = &mut v.pour {
+                            v.moving |= p.g.moving();
+                            p.g.step(Instant::now());
+                        }
                         v.frame();
                         unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
                     }
-                    let [px, py, w, h] = v.panel.map(|x| x.round() as i32);
+                    let mut a = v.panel;
+                    if v.pour.is_some() {
+                        a = [0.0, 0.0, v.layer.size.cx as f32, v.layer.size.cy as f32];
+                    }
+                    let [px, py, w, h] = a.map(|x| x.round() as i32);
                     unsafe {
                         let (screen, mem) = (GetDC(None), CreateCompatibleDC(None));
                         let bmp = CreateCompatibleBitmap(screen, w, h);
@@ -1019,14 +1194,17 @@ mod tests {
                         _ = (DeleteObject(bmp.into()), DeleteDC(mem), ReleaseDC(None, screen));
                     }
                 };
-                if view == "thumbs" {
+                if view.starts_with("thumbs") {
                     shot("-1", 4);
+                }
+                if step == 0 && view.ends_with("poured") {
+                    (2..6).for_each(|i| shot(&format!("-{i}"), 4));
                 }
                 shot("", 200);
                 let v = o.view.as_ref().unwrap();
                 assert!(!v.moving, "it settles");
                 let [x, y, w, h] = v.panel;
-                assert!(x >= MARGIN - 1.0 && y >= MARGIN - 1.0 && x + w + MARGIN <= v.layer.size.cx as f32 + 1.0 && y + h + MARGIN <= v.layer.size.cy as f32 + 1.0, "{name}: cut");
+                assert!(v.pour.is_some() || x >= MARGIN - 1.0 && y >= MARGIN - 1.0 && x + w + MARGIN <= v.layer.size.cx as f32 + 1.0 && y + h + MARGIN <= v.layer.size.cy as f32 + 1.0, "{name}: cut");
             }
         }
         hwnds.iter().for_each(|&h| unsafe { _ = DestroyWindow(h) });

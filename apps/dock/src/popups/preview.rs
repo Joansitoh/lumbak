@@ -240,7 +240,12 @@ impl Thumb {
     }
 
     /// The picture in rect `r` (physical px in its window); `fit` keeps its aspect.
-    pub(super) fn place(&self, mut r: RECT, fit: bool, opacity: f32) -> bool {
+    pub(super) fn place(&self, r: RECT, fit: bool, opacity: f32) -> bool {
+        self.cut(r, fit, opacity, None)
+    }
+
+    /// The same, only what's of it inside `shown`.
+    pub(super) fn cut(&self, mut r: RECT, fit: bool, opacity: f32, shown: Option<RECT>) -> bool {
         let t = self;
         unsafe {
             if fit {
@@ -260,7 +265,7 @@ impl Thumb {
                     r = RECT { left: cx - s.cx / 2, top: cy - s.cy / 2, right: cx - s.cx / 2 + s.cx, bottom: cy - s.cy / 2 + s.cy };
                 }
             }
-            let props = DWM_THUMBNAIL_PROPERTIES {
+            let mut props = DWM_THUMBNAIL_PROPERTIES {
                 dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY,
                 rcDestination: r,
                 opacity: (opacity * 255.0) as u8,
@@ -268,6 +273,15 @@ impl Thumb {
                 fSourceClientAreaOnly: false.into(),
                 ..Default::default()
             };
+            if let Some(c) = shown {
+                let d = RECT { left: r.left.max(c.left), top: r.top.max(c.top), right: r.right.min(c.right), bottom: r.bottom.min(c.bottom) };
+                let s = DwmQueryThumbnailSourceSize(t.0).unwrap_or_default();
+                let part = |v: i32, from: i32, to: i32, whole: i32| ((v - from) as f32 / (to - from).max(1) as f32 * whole as f32).round() as i32;
+                props.dwFlags |= DWM_TNP_RECTSOURCE;
+                props.rcDestination = d;
+                props.rcSource = RECT { left: part(d.left, r.left, r.right, s.cx), top: part(d.top, r.top, r.bottom, s.cy), right: part(d.right, r.left, r.right, s.cx), bottom: part(d.bottom, r.top, r.bottom, s.cy) };
+                props.fVisible = (d.left < d.right && d.top < d.bottom).into();
+            }
             DwmUpdateThumbnailProperties(t.0, &props).is_ok()
         }
     }

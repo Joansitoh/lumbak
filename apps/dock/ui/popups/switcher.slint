@@ -4,6 +4,7 @@
 // shows the same panel with made-up windows (`demo`).
 import { Panel } from "../panel.slint";
 import { Fl } from "../fluent.slint";
+import { PourGlass, PourShape } from "pour.slint";
 
 // A window's box in the panel, and how much of it shows.
 export struct SwitchItem {
@@ -106,13 +107,14 @@ export component SwitchPanel inherits Rectangle {
     in property <string> hint;
     in property <string> none;
     in property <bool> demo;
+    in property <bool> bare; // poured out of the bar, which is its glass (pour.slint)
     // What the keys do (none: no strip), and the room their strip takes.
     in property <[SwitchKey]> keys;
     property <length> foot: root.keys.length > 0 ? 36px : 0px; // switcher.rs KEYS
 
     border-radius: Fl.corner + (Panel.flat ? 0px : 4px);
-    background: Panel.bg;
-    border-width: Fl.edge-w;
+    background: root.bare ? transparent : Panel.bg;
+    border-width: root.bare ? 0px : Fl.edge-w;
     border-color: Fl.edge;
 
     // The search: what's typed shows here, whatever has the focus.
@@ -328,6 +330,7 @@ export component SwitcherUi inherits Window {
     in property <length> py;
     in property <length> pw;
     in property <length> ph;
+    in property <PourShape> poured;
     in property <int> kind <=> p.kind;
     in property <[SwitchItem]> items <=> p.items;
     in property <[SwitchKey]> keys <=> p.keys;
@@ -347,16 +350,28 @@ export component SwitcherUi inherits Window {
     in property <string> query <=> p.query;
     in property <string> hint <=> p.hint;
     in property <string> none <=> p.none;
+    if root.poured.on: PourGlass {
+        width: root.width;
+        height: root.height;
+        p: root.poured;
+    }
     Rectangle {
-        opacity: root.alpha;
+        x: root.poured.on ? root.poured.x : 0px;
+        y: root.poured.on ? root.poured.y : 0px;
+        width: root.poured.on ? root.poured.w : root.width;
+        height: root.poured.on ? root.poured.h : root.height;
+        border-radius: root.poured.on ? root.poured.r : 0px;
+        clip: root.poured.on;
+        opacity: root.poured.on ? root.poured.reveal : root.alpha;
         p := SwitchPanel {
-            x: root.px;
-            y: root.py;
+            x: root.px - parent.x;
+            y: root.py + root.poured.rise - parent.y;
             width: root.pw;
             height: root.ph;
+            bare: root.poured.on;
             drop-shadow-blur: 22px;
             drop-shadow-offset-y: 6px;
-            drop-shadow-color: #00000066;
+            drop-shadow-color: root.poured.on ? transparent : #00000066;
         }
     }
 }

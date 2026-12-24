@@ -441,6 +441,8 @@ pub struct Settings {
     pub alt_tab_view: String,
     /// "small" | "medium" | "large".
     pub alt_tab_size: String,
+    /// Where on the screen: "center" | "top" | "bottom". In Islands it comes out of the bar.
+    pub alt_tab_place: String,
     /// What's behind it: "none" | "dim" (the screen darkens) | "peek" (and the window picked shows
     /// where it is, full size).
     pub alt_tab_behind: String,
@@ -576,6 +578,7 @@ impl Default for Settings {
             alt_tab: false,
             alt_tab_view: "thumbs".into(),
             alt_tab_size: "medium".into(),
+        alt_tab_place: "center".into(),
             alt_tab_behind: "dim".into(),
             alt_tab_search: true,
             alt_tab_minimized: true,

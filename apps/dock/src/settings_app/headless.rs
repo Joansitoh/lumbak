@@ -297,6 +297,12 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
 fn shots() {
     let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
     let mut s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), alt_tab: true, ..lumbak_core::settings::parse(None) };
+    // Any settings over the default ones, as JSON.
+    if let Ok(over) = std::env::var("LUMBAK_SET") {
+        let mut all = serde_json::to_value(&s).unwrap();
+        all.as_object_mut().unwrap().extend(serde_json::from_str::<serde_json::Map<_, _>>(&over).unwrap());
+        s = serde_json::from_value(all).unwrap();
+    }
     // Widgets whose editor is looked at too, on the Panel tab (System's, on the Widget tab).
     let edited = ["clock", "ai", "system"];
     s.widgets = edited.map(|k| WidgetInstance { id: k.into(), kind: k.into(), place: Place::Bubble, group: None, opts: crate::popups::quick::defaults(k).unwrap() }).into();
@@ -307,6 +313,7 @@ fn shots() {
     let nav = Navigation::new(&p.ui);
     let preview = preview::Previewer::new(&p.ui, &store);
     let _themes = themes::ThemesPage::new(&p.ui, &store, &preview);
+    let only = std::env::var("LUMBAK_PAGE").ok(); // just that one
     let _dock = super::dock::DockPage::new(&p.ui, &store);
     let _start = super::start::StartPage::new(&p.ui, &store);
     let _tray = super::tray::TrayPage::new(&p.ui, &store);
@@ -317,7 +324,7 @@ fn shots() {
     super::look::bind(&p.ui, &store);
     super::alttab::bind(&p.ui, &store);
     super::debloat::bind(&p.ui);
-    for id in ["themes", "islands", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"].into_iter().chain(edited) {
+    for id in ["themes", "islands", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"].into_iter().chain(edited).filter(|id| only.as_deref().is_none_or(|o| o == *id)) {
         if edited.contains(&id) {
             nav.open("widgets");
             widgets.focus(id);

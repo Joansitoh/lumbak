@@ -1,6 +1,7 @@
 // Alt + Tab: lumbak's own instead of Windows', how it looks, which windows it shows and its keys.
 // Rust: settings_app/alttab.rs (the preview's windows; the switcher lays them out).
 import { Kit, KitGroup, KitRow, KitGlyph, KitCards, KitCard, KitNote } from "../kit/kit.slint";
+import { PourGlass, PourShape } from "../popups/pour.slint";
 import { Cfg, CfgSwitch, CfgSegmented } from "cfg.slint";
 import { SwitchPanel, SwitchItem, SwitchKey, Picture } from "../popups/switcher.slint";
 
@@ -15,6 +16,10 @@ export global Tabs {
     in property <length> by;
     in property <length> bw;
     in property <length> bh;
+    // In Islands: out of the bar (on: it does), the bar's top and the panel's.
+    in property <PourShape> poured;
+    in-out property <length> bar;
+    in-out property <length> top;
     // The preview's width, and that it changed.
     in-out property <length> room: 480px;
     callback resized();
@@ -57,9 +62,44 @@ component Stage inherits Rectangle {
         n: mod(root.hot, max(1, root.n));
         opacity: 0.8;
     }
+    if Tabs.poured.on: PourGlass {
+        width: root.width;
+        height: root.height;
+        p: Tabs.poured;
+    }
+    // The bar's islands: the apps' (the panel's own) and the clock.
+    if Tabs.poured.on: Rectangle {
+        y: Tabs.bar;
+        width: 132px;
+        height: 28px;
+        for tint[i] in [#ffffffc0, #ff7a59, #5aa9ff, #3fd68a, #ffcf4a]: Rectangle {
+            x: 12px + i * 23px;
+            width: 16px;
+            height: 16px;
+            border-radius: 5px;
+            background: tint;
+        }
+    }
+    if Tabs.poured.on: Rectangle {
+        x: (root.width + 132px) / 2 + 6px;
+        y: Tabs.bar;
+        width: 58px;
+        height: 28px;
+        border-radius: 14px;
+        background: Tabs.poured.bg;
+        Text {
+            text: "10:24";
+            font-size: 11px;
+            color: #ffffffe0;
+        }
+    }
     SwitchPanel {
+        property <string> place: Cfg.s("altTabPlace");
+        y: Tabs.poured.on ? Tabs.top : self.place == "top" ? 12px : self.place == "bottom" ? parent.height - self.height - 12px : (parent.height - self.height) / 2;
+        animate y { duration: Kit.ms(300ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
         width: Tabs.w;
         height: Tabs.h;
+        bare: Tabs.poured.on;
         demo: true;
         kind: Tabs.kind;
         items: Tabs.items;
@@ -79,7 +119,7 @@ component Stage inherits Rectangle {
         hint: Kit.t("Type to find a window", "Escribe para buscar una ventana");
         drop-shadow-blur: 18px;
         drop-shadow-offset-y: 5px;
-        drop-shadow-color: #00000066;
+        drop-shadow-color: Tabs.poured.on ? transparent : #00000066;
     }
 }
 
@@ -169,6 +209,16 @@ export component AltTabPage inherits VerticalLayout {
                     key: "altTabSize";
                     values: ["small", "medium", "large"];
                     options: [Kit.t("Small", "Pequeño"), Kit.t("Medium", "Mediano"), Kit.t("Large", "Grande")];
+                }
+            }
+            KitRow {
+                icon: KitGlyph.move;
+                label: Kit.t("Where it appears", "Dónde aparece");
+                hint: Tabs.poured.on ? Kit.t("With the Islands design it always comes out of the island with your apps.", "Con el diseño Islands sale siempre de la isla de tus apps.") : "";
+                if !Tabs.poured.on: CfgSegmented {
+                    key: "altTabPlace";
+                    values: ["center", "top", "bottom"];
+                    options: [Kit.t("Center", "Centro"), Kit.t("Top", "Arriba"), Kit.t("Bottom", "Abajo")];
                 }
             }
             KitRow {
