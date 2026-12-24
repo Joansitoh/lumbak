@@ -742,7 +742,7 @@ impl System {
         let i = self.icon;
         let fs = (i * 0.32).clamp(10.0, 12.0);
         let sp = c.spacing;
-        let ring = (i * 0.78).round();
+        let ring = super::ring_px(i, c.inline);
         let (lf, cf) = (fs * 0.75, fs * 0.85);
         // A label under something: its letters stand a little apart (system.slint `Named`).
         let under = |l: &str| text_w(l, lf, 400) + l.chars().count() as f32 * lf * 0.04 + 0.5;
@@ -813,14 +813,13 @@ impl System {
                     let net = kind_of(it.k) == Kind::Net;
                     let inner_px = if net { (i * 0.19).clamp(7.0, 10.0) } else { (i * 0.26).clamp(9.0, 12.0) };
                     if c.inline {
-                        // The number in the ring if it's big enough for it, else after the label.
-                        let inside = ring >= 22.0 && text_w(&it.ring, inner_px, 600) <= ring * 0.74;
+                        // The number after the label: the ring is too small for it.
                         let lw = if has { text_w(&it.label, fs, 400) } else { 0.0 };
-                        let vw = if inside { 0.0 } else { self.text_room(it.k, &it.text, fs) };
+                        let vw = self.text_room(it.k, &it.text, fs);
                         let tw = lw + vw + if lw > 0.0 && vw > 0.0 { fs * 0.4 } else { 0.0 };
                         let w = ring + if tw > 0.0 { SIDE + tw } else { 0.0 };
                         ss.extend([it.label.clone(), it.ring.clone(), it.text.clone(), String::new()]);
-                        ns.extend([it.value as f32, it.color, x, w, if inside { inner_px } else { 0.0 }, vw, 0.0, 0.0, ring]);
+                        ns.extend([it.value as f32, it.color, x, w, 0.0, vw, 0.0, 0.0, ring]);
                         x += w;
                         idx += 1;
                         continue;

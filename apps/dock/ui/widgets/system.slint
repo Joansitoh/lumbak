@@ -17,6 +17,7 @@
 //         s[2 + 6i] = [label, note, value, unit, spark line, spark fill] (columns: values path, columns path)
 //         bottom line j at s[2 + 6 * tile count + 2j] = [left text, right text] ("Loading…" is one such line)
 import { WData } from "card.slint";
+import { Ring } from "ring.slint";
 import { Fl } from "../fluent.slint";
 
 global Pal {
@@ -45,48 +46,6 @@ global Pal {
             return plain;
         }
         return col(c, plain);
-    }
-}
-
-// Progress ring that tweens to its value.
-export component RingW inherits Rectangle {
-    in property <length> size;
-    in property <length> stroke;
-    in property <float> value;
-    in property <color> tint;
-    in property <color> track;
-    property <float> p: Math.max(0, Math.min(100, value));
-    animate p { duration: 700ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
-    property <color> tc: tint;
-    animate tc { duration: 400ms; }
-    property <angle> a: (p / 100 * 359.9) * 1deg;
-    property <float> r: (size - stroke) / 2 / 1px;
-    property <float> c: size / 2 / 1px;
-    width: size;
-    height: size;
-    Rectangle {
-        border-radius: size / 2;
-        border-width: stroke;
-        border-color: track;
-    }
-    if p > 0.2: Path {
-        width: size;
-        height: size;
-        viewbox-width: size / 1px;
-        viewbox-height: size / 1px;
-        stroke: root.tc;
-        stroke-width: stroke;
-        stroke-line-cap: p > 0.5 ? round : butt;
-        fill: transparent;
-        MoveTo { x: root.c; y: root.c - root.r; }
-        ArcTo {
-            radius-x: root.r;
-            radius-y: root.r;
-            x: root.c + root.r * Math.sin(root.a);
-            y: root.c - root.r * Math.cos(root.a);
-            large-arc: root.p > 50;
-            sweep: true;
-        }
     }
 }
 
@@ -178,11 +137,10 @@ export component SystemView inherits Rectangle {
         x: 0;
         // Rings: the ring over its label, centred in the cell.
         if fmt == 0: Rectangle {
-            RingW {
+            Ring {
                 x: x0 + (line ? 0px : (iw - self.width) / 2);
                 y: y0;
                 size: d.n[2] * 1px;
-                stroke: Math.max(2.5px, d.n[2] * 1px * 0.1);
                 value: d.n[o];
                 tint: c;
                 track: fg.with-alpha(0.22);

@@ -277,6 +277,12 @@ pub fn column(s: &Settings) -> Option<f32> {
     s.position.vertical().then(|| crate::bar::dock::thickness(s) - 2.0 * COL_PAD)
 }
 
+/// A ring on the bar (ui/widgets/ring.slint), the same in every widget: on one `line` with its texts,
+/// or with them around it. `icon` is [`scale`].
+pub fn ring_px(icon: f32, line: bool) -> f32 {
+    if line { (icon * 0.62).clamp(14.0, 22.0) } else { icon * 0.8 }.round()
+}
+
 /// The text size of a card's main line (a clock's time, a percentage): follows the bar like the icon.
 /// `icon` is [`scale`].
 pub fn text_px(icon: f32) -> f32 {

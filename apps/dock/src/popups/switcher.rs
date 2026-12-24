@@ -317,6 +317,8 @@ struct View {
     boxes: Vec<[f32; 5]>,
     /// The panel in the window, and the mark on the window picked with its speed.
     panel: Box4,
+    /// The panel's top when it came up.
+    top: f32,
     hot: Box4,
     speed: Box4,
     /// How much of it all shows, and is to.
@@ -548,11 +550,15 @@ impl Open {
         }
     }
 
-    fn lay(&self) -> Lay {
+    /// The biggest the panel gets on this screen.
+    fn max(&self) -> (f32, f32) {
         let (m, k) = (self.at.mon, self.at.scale);
-        let max = ((m.right - m.left) as f32 / k * 0.82, (m.bottom - m.top) as f32 / k * 0.8);
+        ((m.right - m.left) as f32 / k * 0.82, (m.bottom - m.top) as f32 / k * 0.8)
+    }
+
+    fn lay(&self) -> Lay {
         let aspects: Vec<f32> = self.list.shown.iter().map(|&i| self.list.all[i].aspect).collect();
-        layout(self.kind, self.px, &aspects, max, self.find)
+        layout(self.kind, self.px, &aspects, self.max(), self.find)
     }
 }
 
@@ -579,14 +585,19 @@ impl View {
         ui.set_items(ModelRc::from(model.clone()));
         let mut layer = Layered::new(win);
         let px = |v: f32| (v * k).round() as i32;
-        let size = SIZE { cx: px(lay.w + 2.0 * MARGIN), cy: px(lay.h + 2.0 * MARGIN) };
+        // Room for the biggest panel: it grows as windows come and go and as the search finds fewer
+        // (their pictures get bigger).
+        let (wide, tall) = o.max();
+        let size = SIZE { cx: px(wide + 2.0 * MARGIN), cy: px(tall + 2.0 * MARGIN) };
         layer.place(POINT { x: (m.left + m.right - size.cx) / 2, y: (m.top + m.bottom - size.cy) / 2 }, size, k);
         layer.show(true);
         let behind = Peek::new(m, layer.hwnd, true);
         behind.layer.solid(); // a press there closes it
         behind.ui.set_clear(o.behind == "none");
-        let panel = [MARGIN, MARGIN, lay.w, lay.h];
+        let top = MARGIN + (tall - lay.h) / 2.0;
+        let panel = [MARGIN + (wide - lay.w) / 2.0, top, lay.w, lay.h];
         let mut v = View {
+            top,
             thumbs: HashMap::new(),
             big: None,
             look: None,
@@ -619,7 +630,7 @@ impl View {
             *b = [s[0], s[1], s[2], s[3], 1.0];
         }
         v.hot = small(v.hot, (cx, cy));
-        v.panel = small(panel, (MARGIN + cx, MARGIN + cy));
+        v.panel = small(panel, (panel[0] + cx, panel[1] + cy));
         v
     }
 
@@ -716,8 +727,9 @@ impl View {
         };
         let full = self.shown as i32 as f32;
         go(&mut self.alpha, full, 0.05);
-        let wide = self.layer.size.cx as f32 / self.layer.scale;
-        let panel = [(wide - self.lay.w) / 2.0, MARGIN, self.lay.w, self.lay.h];
+        let (wide, tall) = (self.layer.size.cx as f32 / self.layer.scale, self.layer.size.cy as f32 / self.layer.scale);
+        // Its top stays where it came up, while what's under it has room.
+        let panel = [(wide - self.lay.w) / 2.0, self.top.min(tall - MARGIN - self.lay.h), self.lay.w, self.lay.h];
         for (v, to) in self.panel.iter_mut().zip(panel) {
             go(v, to, 1.0);
         }
@@ -925,12 +937,21 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(150));
                 apps.take_icons();
             }
-            for (step, name) in ["open", "next", "find"].iter().enumerate() {
+            for (step, name) in ["open", "next", "find", "all"].iter().enumerate() {
                 match step {
                     1 => o.list.step(1),
                     2 => {
                         o.list.query = "vi".into();
                         o.list.find();
+                    }
+                    3 => {
+                        // Many more than when it came up.
+                        o.list.query.clear();
+                        for i in 0..18 {
+                            let (h, t) = (hwnds[i % hwnds.len()], titles[i % titles.len()]);
+                            o.list.all.push(Win { hwnd: h.0 as isize, app: app.as_str().into(), name: "Explorador".into(), title: t.into(), words: fold(t), aspect: 1.6 });
+                        }
+                        o.list.filter();
                     }
                     _ => {}
                 }
@@ -965,7 +986,10 @@ mod tests {
                     shot("-1", 4);
                 }
                 shot("", 200);
-                assert!(!o.view.as_ref().unwrap().moving, "it settles");
+                let v = o.view.as_ref().unwrap();
+                assert!(!v.moving, "it settles");
+                let [x, y, w, h] = v.panel;
+                assert!(x >= MARGIN - 1.0 && y >= MARGIN - 1.0 && x + w + MARGIN <= v.layer.size.cx as f32 + 1.0 && y + h + MARGIN <= v.layer.size.cy as f32 + 1.0, "{name}: cut");
             }
         }
         hwnds.iter().for_each(|&h| unsafe { _ = DestroyWindow(h) });

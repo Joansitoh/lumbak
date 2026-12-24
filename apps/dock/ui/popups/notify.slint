@@ -6,6 +6,7 @@
 // callbacks.
 import { Icon, MenuColors } from "menu.slint";
 import { Panel } from "../panel.slint";
+import { Day, DayCell } from "../calendar.slint";
 
 // One row of the list: an app's heading (`head`) or one of its notifications.
 export struct NoteRow {
@@ -24,13 +25,6 @@ export struct NoteRow {
     folded: bool, // folded: one line of text, no picture or buttons
     stack: int, // its app's other notifications, stacked under it (Windows 11's "+N"); 0: none
     gone: bool, // dismissed: folds away until the list is read again
-}
-
-// One day of the calendar's six weeks.
-export struct DayCell {
-    day: int,
-    inside: bool, // in the month the title names (else dimmed)
-    now: bool, // today
 }
 
 export component Glyph inherits Rectangle {

@@ -290,7 +290,10 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
 #[ignore = "writes pictures, for a person to look at"]
 fn shots() {
     let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
-    let s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), alt_tab: true, ..lumbak_core::settings::parse(None) };
+    let mut s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), alt_tab: true, ..lumbak_core::settings::parse(None) };
+    // Two widgets whose editor is looked at too, on the Panel tab.
+    let edited = ["clock", "ai"];
+    s.widgets = edited.map(|k| WidgetInstance { id: k.into(), kind: k.into(), place: Place::Bubble, group: None, opts: crate::popups::quick::defaults(k).unwrap() }).into();
     let (w, h) = (1040, 2400);
     let p = Page::new(&s, w, h);
     let store = super::cfg::Store::new(&p.ui, &s);
@@ -300,15 +303,21 @@ fn shots() {
     let _dock = super::dock::DockPage::new(&p.ui, &store);
     let _start = super::start::StartPage::new(&p.ui, &store);
     let _tray = super::tray::TrayPage::new(&p.ui, &store);
-    let _widgets = super::widgets::WidgetsPage::new(&p.ui, &store);
+    let widgets = super::widgets::WidgetsPage::new(&p.ui, &store);
     let catalog = super::catalog::Catalog::new();
     let _icons = super::icons::IconsPage::new(&p.ui, &store, &catalog);
     let _folders = super::folders::FoldersPage::new(&p.ui, &store, &catalog);
     super::look::bind(&p.ui, &store);
     super::alttab::bind(&p.ui, &store);
     super::debloat::bind(&p.ui);
-    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"] {
-        nav.open(id);
+    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"].into_iter().chain(edited) {
+        if edited.contains(&id) {
+            nav.open("widgets");
+            widgets.focus(id);
+            p.ui.global::<WidgetsOpts>().set_tab(1);
+        } else {
+            nav.open(id);
+        }
         // Its entrance is over.
         for _ in 0..20 {
             p.draw();

@@ -297,7 +297,7 @@ pub fn column(d: WData, col: f32, icon: f32) -> WData {
         // A ring's number that doesn't fit in it goes under it, as its text.
         let (mut text, mut on) = (c.text.clone(), c.on.clone());
         if let Pic::Ring { .. } = c.pic {
-            let inner = ring - 2.0 * (ring * 0.1).max(2.5) - 4.0;
+            let inner = ring - 2.0 * (ring * 0.12).max(2.5) - 4.0;
             if !on.is_empty() && text_w(&on, a, 600) > inner {
                 text = std::mem::take(&mut on);
             }

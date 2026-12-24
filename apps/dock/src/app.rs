@@ -569,7 +569,7 @@ impl App {
                             self.refresh_tiles();
                         }
                     }
-                    Some(Action::Start) if self.settings.start_menu != "windows" => self.start_menu.toggle(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings),
+                    Some(Action::Start) if self.settings.start_menu != "windows" => self.start_menu.toggle(&mut self.apps, d.tray_ctx().bar, d.start_origin(), d.start_x(), &at, &self.settings),
                     Some(Action::Start) => apps::start_menu(),
                     Some(Action::ShowDesktop) => apps::toggle_desktop(),
                     Some(Action::Reorder(from, to)) => {
@@ -797,7 +797,7 @@ impl App {
     fn open_start(&mut self, key: &str) {
         let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
         let at = at_for(d, &self.settings);
-        self.start_menu.show(&mut self.apps, d.tray_ctx().bar, d.start_x(), &at, &self.settings);
+        self.start_menu.show(&mut self.apps, d.tray_ctx().bar, d.start_origin(), d.start_x(), &at, &self.settings);
     }
 
     /// The context menu of an app row in our Start menu, at the pointer (below it when it fits).
@@ -971,14 +971,17 @@ impl App {
         let mut hz = 0;
         let start_open = self.start_menu.is_open();
         self.widgets.grow(now);
+        self.start_menu.grow(now);
         for d in &mut self.docks {
             d.set_start_open(start_open);
             d.part(self.widgets.grown(d.hwnd()));
+            d.pour(self.start_menu.poured(d.hwnd()));
             // The synthetic hover is on the primary dock only, like a real pointer.
             if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
                 hz = hz.max(d.mon.hz);
             }
             self.widgets.follow(d);
+            self.start_menu.follow(d);
         }
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // timer / mouse-hook flags, popups
@@ -1032,7 +1035,7 @@ impl App {
         // A bubble growing on a fast display (the whole bar moves with it, every pixel drawn here)
         // whose frame doesn't fit with some to spare: every other refresh until it arrives, even,
         // instead of missing one now and then.
-        self.halved = self.widgets.growing() && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
+        self.halved = (self.widgets.growing() || self.start_menu.growing()) && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it): a refresh period slept after drawing came late by the drawing's time, every frame.

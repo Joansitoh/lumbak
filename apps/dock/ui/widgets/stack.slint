@@ -11,7 +11,7 @@
 //   tint: -1 the accent, -2 the text colour, else 0xRRGGBB
 import { WData } from "card.slint";
 import { TrayGlyph } from "../tray.slint";
-import { RingW } from "system.slint";
+import { Ring } from "ring.slint";
 import { Sun } from "display.slint";
 import { WxIcon } from "weather.slint";
 import { PeriGlyph } from "peripherals.slint";
@@ -56,12 +56,11 @@ export component StackView inherits Rectangle {
         width: root.width;
         height: d.n[o + 2] * 1px;
         opacity: d.n[o + 12] > 0.5 ? 0.55 : 1;
-        // A ring with its number in it (system.slint's).
-        if look == 1: RingW {
+        // A ring with its number in it.
+        if look == 1: Ring {
             x: (parent.width - self.width) / 2;
             y: 0;
             size: parent.ph;
-            stroke: Math.max(2.5px, parent.ph * 0.1);
             value: d.n[parent.o + 4];
             tint: StackTint.pc(d.n[parent.o + 5], root.accent, root.fg);
             track: root.fg.with-alpha(0.22);

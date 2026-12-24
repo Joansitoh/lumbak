@@ -79,7 +79,6 @@ struct State {
     more: Rc<VecModel<KitItem>>,
     card_emph: Rc<VecModel<AiProv>>,
     provs: Rc<VecModel<AiProv>>,
-    pop_emph: Rc<VecModel<AiProv>>,
 }
 
 fn state() -> Box<dyn Any> {
@@ -97,7 +96,6 @@ fn state() -> Box<dyn Any> {
         more: Rc::new(VecModel::default()),
         card_emph: Rc::new(VecModel::default()),
         provs: Rc::new(VecModel::default()),
-        pop_emph: Rc::new(VecModel::default()),
     })
 }
 
@@ -380,14 +378,12 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
         format: o.pick("format") as i32,
         card: look(o, &emph_of(&sources, &hide), &st.card_emph, es),
         provs: ModelRc::from(st.provs.clone()),
-        pop: look(&h, &emph_of(&sources, &pop_hide), &st.pop_emph, es),
+        pop_style: h.pick("style") as i32,
+        pop_emphasis: h.pick("emphasis") as i32,
+        pop_meters: h.pick("meters") as i32,
+        pop_reset: h.pick("resetStyle") as i32,
+        pop_color: h.pick("color") as i32,
         account: h.flag("account"),
-        bars: h.flag("bars"),
-        mark: h.flag("mark"),
-        pace: h.flag("pace"),
-        errors: h.flag("errors"),
-        updated: h.flag("updated"),
-        compact: h.flag("compact"),
         width: h.num("width"),
     });
 }
@@ -472,8 +468,7 @@ fn owned(l: &Opts, k: &str) -> Vec<String> {
 }
 
 /// Shows `src` used or left; when every provider agrees, `emphasis` says it and `flip` empties.
-/// Writes `<prefix>emphasis` and `<prefix>flip`.
-fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, left: bool) {
+fn set_left(opts: &mut Value, l: &Opts, all: &[&str], src: &str, left: bool) {
     let want: Vec<bool> = all.iter().map(|s| if *s == src { left } else { is_left(l, s) }).collect();
     let mut remaining = l.str("emphasis") == "remaining";
     if let Some(&first) = want.first()
@@ -482,8 +477,8 @@ fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, l
         remaining = first;
     }
     let flip: Vec<&str> = all.iter().zip(&want).filter(|(_, w)| **w != remaining).map(|(s, _)| *s).collect();
-    super::set_path(opts, &format!("{prefix}emphasis"), json!(if remaining { "remaining" } else { "used" }));
-    super::set_path(opts, &format!("{prefix}flip"), json!(flip));
+    super::set_path(opts, "emphasis", json!(if remaining { "remaining" } else { "used" }));
+    super::set_path(opts, "flip", json!(flip));
 }
 
 /// `Quick.act` (ai.slint):
@@ -491,8 +486,8 @@ fn set_left(opts: &mut Value, l: &Opts, prefix: &str, all: &[&str], src: &str, l
 ///   provider `i` goes;
 /// - "shown": `text` shown (`i` 1) or not in the widget (`v` 0, `hide`) or the panel (`v` 1,
 ///   `hover.hide`);
-/// - "emphasis": one "Show" for all (`i`: 0 used, 1 left) of the widget (`v` 0) or the panel (1);
-///   "left": provider `text` shows what's left (`i` 1) or used, there;
+/// - "emphasis": one "Show" for all the widget's (`i`: 0 used, 1 left); "left": provider `text` shows
+///   what's left (`i` 1) or used, there;
 /// - "key": provider `i`'s key saved (`v` 1, the key in `text`) or removed (`v` 0): Windows'
 ///   Credential Manager, not the options (nothing to write);
 /// - "use": provider `i`'s account is the one its app uses from now on;
@@ -533,20 +528,17 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
             return Some(true);
         }
         "emphasis" => {
-            let prefix = if v == 1 { "hover." } else { "" };
-            super::set_path(opts, &format!("{prefix}emphasis"), json!(if i == 1 { "remaining" } else { "used" }));
-            super::set_path(opts, &format!("{prefix}flip"), json!([]));
+            super::set_path(opts, "emphasis", json!(if i == 1 { "remaining" } else { "used" }));
+            super::set_path(opts, "flip", json!([]));
             return Some(true);
         }
         "left" => {
             let srcs = o.strings("sources");
-            let h = o.obj("hover");
-            let (prefix, l) = if v == 1 { ("hover.", &h) } else { ("", o) };
-            let all = emph_of(&srcs, &l.strings("hide"));
+            let all = emph_of(&srcs, &o.strings("hide"));
             if !all.contains(&text) {
                 return None;
             }
-            set_left(opts, l, prefix, &all, text, i == 1);
+            set_left(opts, o, &all, text, i == 1);
             return Some(true);
         }
         "key" => {
@@ -641,9 +633,8 @@ fn out(id: &str, st: &mut State) {
     st.steps.insert(id.into(), Step::Leaving);
 }
 
-/// Old saves: v1's switches (`claude`, `codex`, `text`) become `sources`, the panel's
-/// old keys (`popBars`, `popReset`, `popMeters`) its own, and it gets its own `emphasis` (it
-/// followed the widget's); the widget's old "main" meters are "all" (it draws up to 3).
+/// Old saves: v1's switches (`claude`, `codex`, `text`) become `sources`; the widget's old "main"
+/// meters are "all" (it draws up to 3).
 fn migrate(v: &mut Value) {
     let truthy = |x: Option<&Value>| match x {
         None | Some(Value::Null) => false,
@@ -673,21 +664,6 @@ fn migrate(v: &mut Value) {
     if o.get("meters").and_then(Value::as_str) == Some("main") {
         o.insert("meters".into(), json!("all"));
     }
-    // Before the split the panel had popBars / popReset / popMeters and followed the widget's
-    // emphasis: they seed its own (what it saved itself wins).
-    let mut hover = o.get("hover").and_then(Value::as_object).cloned().unwrap_or_default();
-    for (old, new) in [("popBars", "bars"), ("popReset", "showReset"), ("popMeters", "meters")] {
-        if let Some(x) = o.remove(old)
-            && !hover.contains_key(new)
-        {
-            hover.insert(new.into(), x);
-        }
-    }
-    // Written out (as Settings' normalize does), so a later change of the widget's doesn't follow.
-    if !hover.contains_key("emphasis") {
-        hover.insert("emphasis".into(), o.get("emphasis").cloned().unwrap_or_else(|| json!("used")));
-    }
-    o.insert("hover".into(), Value::Object(hover));
 }
 
 #[cfg(test)]
@@ -718,25 +694,11 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_gets_its_own_keys() {
-        let v = migrated(json!({"sources": ["codex_local"], "emphasis": "remaining", "meters": "main", "popBars": false, "popMeters": "first", "hover": {"meters": "second"}}));
-        let h = &v["hover"];
-        assert_eq!((h["emphasis"].as_str(), h["bars"].as_bool(), h["meters"].as_str()), (Some("remaining"), Some(false), Some("second")));
-        assert_eq!(v["meters"].as_str(), Some("all"));
-        assert!(v.get("popBars").is_none() && v.get("popMeters").is_none());
-        // Its emphasis stays its own when the widget's changes.
-        let mut w = v.clone();
-        w["emphasis"] = json!("used");
-        migrate(&mut w);
-        assert_eq!(w["hover"]["emphasis"], json!("remaining"));
-    }
-
-    #[test]
     fn nothing_saved_is_the_defaults() {
         let v = migrated(json!(null));
         let o = read(&v);
         assert_eq!(o.strings("sources"), ["claude_cli", "codex_local"]);
-        assert_eq!(o.obj("hover").str("emphasis"), "used");
+        assert_eq!((o.str("emphasis"), o.obj("hover").str("emphasis")), ("used", "remaining"));
     }
 
     #[test]

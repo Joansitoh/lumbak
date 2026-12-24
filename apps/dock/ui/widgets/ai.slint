@@ -11,13 +11,9 @@
 //         s = per provider (7 each): [name, value (a), dim text (reset), b value, c value, logo (an SVG
 //              path, 24 × 24, even-odd), its name even if not drawn (the group's card)]  ("" = not drawn)
 //   pop:  n = [items, column w, then per item (6 each): kind, x, y, h, a, b]   s = per item (2 each): [text, value]
-//         kinds: 0 divider, 1 logo (the value, in ink a) + name, 2 error or note, 3 muted line (the value
-//                at its right, in a px: b -1 a mark, else a link, action("use", b)),
-//                4 label + value (a: room right of the value, px; b tint, -2 the text colour),
-//                5 bar (a shown %, b tint), 6 reset line, 7 mark (a shown %), 8 pace warning (b tint),
-//                10 header right: time text + refresh button (a: 0 idle, 1 hover, 2 fetching),
-//                11 "used" / "left" right of the value
+//         kinds: widgets/ai.rs `Items`
 import { WData } from "card.slint";
+import { Ring } from "ring.slint";
 import { Fl, FlRule } from "../fluent.slint";
 import { Panel } from "../panel.slint";
 
@@ -45,37 +41,6 @@ component Logo inherits Rectangle {
         fill-rule: evenodd;
         fill: root.ink == -3 ? @linear-gradient(90deg, #3186ff 0%, #00b95c 38%, #fbbc04 66%, #fc413d 100%) : Meter.pc(root.ink, root.mono);
         commands: root.mark;
-    }
-}
-
-// Progress ring that tweens to its value.
-component Ring inherits Rectangle {
-    in property <length> size;
-    in property <length> stroke;
-    in property <float> value;
-    in property <color> tint;
-    in property <color> track;
-    width: size;
-    height: size;
-    property <float> p: Math.min(99.99, Math.max(0, value));
-    animate p { duration: 700ms; easing: ease-out; }
-    property <float> r: (size - stroke) / 2px;
-    property <float> half: size / 2px;
-    property <float> th: p / 100 * 6.2831853;
-    Rectangle {
-        border-radius: size / 2;
-        border-width: stroke;
-        border-color: track;
-    }
-    Path {
-        width: size;
-        height: size;
-        viewbox-width: size / 1px;
-        viewbox-height: size / 1px;
-        stroke: tint;
-        stroke-width: stroke;
-        stroke-line-cap: p > 0.5 ? round : butt;
-        commands: p <= 0.01 ? "" : "M \{half} \{half - r} A \{r} \{r} 0 \{th > 3.1415927 ? 1 : 0} 1 \{half + r * Math.sin(th * 1rad)} \{half - r * Math.cos(th * 1rad)}";
     }
 }
 
@@ -301,7 +266,6 @@ component Prov inherits Rectangle {
             Ring {
                 y: (parent.height - rs) / 2;
                 size: rs;
-                stroke: Math.max(2.5px, rs * 0.16);
                 value: d.n[b + 2];
                 tint: Meter.pc(at, accent);
                 track: root.track;
@@ -421,29 +385,28 @@ export component AiPop inherits Rectangle {
             }
         }
         if k == 4: Rectangle {
+            property <bool> amount: d.n[b + 5] == -2;
             x: 0;
-            width: root.column - d.n[b + 4] * 1px;
-            // The label, up to the value.
-            Text { x: 0; width: parent.width - value.width - 8px; height: parent.height; text: d.s[i * 2]; color: Fl.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            width: root.column;
+            // The label, up to what's said at its right.
+            Text { x: 0; width: parent.width - value.width - 8px; height: parent.height; text: d.s[i * 2]; color: Fl.text; font-size: 13px; font-weight: parent.amount ? 400 : 600; vertical-alignment: center; overflow: elide; }
             value := Text {
                 x: parent.width - self.width;
                 width: self.preferred-width;
                 height: parent.height;
                 text: d.s[i * 2 + 1];
-                color: d.n[b + 5] == -2 ? Fl.text : Meter.pc(d.n[b + 5], accent);
-                font-size: 14px;
+                color: parent.amount ? Fl.text : Meter.pc(d.n[b + 5], accent);
+                font-size: parent.amount ? 14px : 12px;
                 font-weight: 600;
                 vertical-alignment: center;
                 animate color { duration: 400ms; }
             }
         }
-        // "used" / "left", on the value's baseline (1 px lower than centred).
-        if k == 11: Text { x: 0; y: 1px; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
         if k == 5: Bar {
             x: 0;
             y: 0;
             width: root.column;
-            bh: 6px;
+            bh: parent.height;
             value: d.n[b + 4];
             tint: Meter.pc(d.n[b + 5], accent);
             track: Fl.fill-hover;
@@ -487,16 +450,59 @@ export component AiPop inherits Rectangle {
         }
         if k == 13: Text { x: 0; y: 7px; width: 26px; height: 26px; text: d.s[i * 2 + 1]; color: Fl.text2; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
         if k == 13: Text { x: 36px; y: 20px; width: root.column - 44px - d.n[b + 4] * 1px; height: 15px; text: d.s[i * 2]; color: d.n[b + 5] == -2 ? Fl.text3 : Meter.pc(d.n[b + 5], accent); font-size: 11px; vertical-alignment: center; overflow: elide; }
-        // Expected usage at this point of the period.
+        // Where an even spend would be at this point of the period.
         if k == 7: Rectangle {
-            x: Math.min(root.column - 2px, Math.max(0px, root.column * d.n[b + 4] / 100 - 1px));
-            width: 2px;
+            x: Math.min(root.column - 3px, Math.max(0px, root.column * d.n[b + 4] / 100 - 1.5px));
+            width: 3px;
             height: parent.height;
-            border-radius: 1px;
+            border-radius: 1.5px;
             background: Fl.text;
             animate x { duration: 700ms; easing: ease-out; }
         }
-        if k == 6: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text3; font-size: 11px; vertical-alignment: center; }
-        if k == 8: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Meter.pc(d.n[b + 5], accent); font-size: 11px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+        if k == 6: Text { x: 0; width: root.column; height: parent.height; text: d.s[i * 2]; color: Fl.text2; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+        // The percentage, and "left" / "used" on its baseline.
+        if k == 8: Text { x: 0; height: parent.height; text: d.s[i * 2]; color: d.n[b + 5] == -2 ? Fl.text : Meter.pc(d.n[b + 5], accent); font-size: 17px; font-weight: 600; vertical-alignment: center; animate color { duration: 400ms; } }
+        if k == 8: Text { x: d.n[b + 4] * 1px; y: 2px; height: parent.height; text: d.s[i * 2 + 1]; color: Fl.text2; font-size: 12px; vertical-alignment: center; }
+        if k == 14: Ring {
+            x: 0;
+            y: 0;
+            size: parent.height;
+            stroke: 8px;
+            value: d.n[b + 4];
+            tint: Meter.pc(d.n[b + 5], accent);
+            track: Fl.fill-hover;
+            Text { y: parent.height / 2 - 17px; height: 22px; text: d.s[i * 2]; color: Fl.text; font-size: 18px; font-weight: 600; vertical-alignment: center; }
+            Text { y: parent.height / 2 + 3px; width: parent.width - 20px; height: 13px; text: d.s[i * 2 + 1]; color: Fl.text2; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+        }
+        // Its mark, across the ring.
+        if k == 15: tick := Path {
+            property <angle> a: d.n[b + 4] * 3.6deg;
+            property <float> c: parent.height / 2px;
+            x: 0;
+            y: 0;
+            width: parent.height;
+            height: parent.height;
+            viewbox-width: parent.height / 1px;
+            viewbox-height: parent.height / 1px;
+            stroke: Fl.text;
+            stroke-width: 3px;
+            stroke-line-cap: round;
+            animate a { duration: 700ms; easing: ease-out; }
+            MoveTo { x: tick.c + (tick.c - 9) * sin(tick.a); y: tick.c - (tick.c - 9) * cos(tick.a); }
+            LineTo { x: tick.c + (tick.c - 1.5) * sin(tick.a); y: tick.c - (tick.c - 1.5) * cos(tick.a); }
+        }
+        if k == 16: Text {
+            x: 0;
+            width: d.n[b + 4] * 1px;
+            height: parent.height;
+            text: d.s[i * 2];
+            color: d.n[b + 5] == -2 ? Fl.text : d.n[b + 5] == -4 ? Fl.text2 : Meter.pc(d.n[b + 5], accent);
+            font-size: d.n[b + 5] == -2 ? 13px : 11px;
+            font-weight: d.n[b + 5] == -4 ? 400 : 600;
+            horizontal-alignment: center;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            overflow: elide;
+        }
     }
 }

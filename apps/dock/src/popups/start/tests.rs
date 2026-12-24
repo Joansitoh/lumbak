@@ -301,7 +301,7 @@ fn keys_walk_the_cards() {
         st.apps = list.iter().map(|n| (n.clone(), n.clone(), fold(n))).collect();
         st.tree = list.iter().map(|n| Node::Item(Prog { name: n.clone(), key: n.clone() })).collect();
         let s = Settings { start_menu: menu.into(), search_index: false, ..lumbak_core::settings::parse(None) };
-        st.build(&mut apps, RECT { top: 1032, ..mon }, 0, &menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: true, edge: Position::Bottom }, &s);
+        st.build(&mut apps, RECT { top: 1032, ..mon }, None, 0, &menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: true, edge: Position::Bottom }, &s);
         st.frame(&mut apps); // the tiles take keys and clicks from here on
         st
     };
@@ -400,6 +400,9 @@ struct Shot {
     hot: Option<Hot>,
     screen: (i32, i32, f32),
     edge: Position,
+    /// Islands: the island it comes out of (left, right; only along a horizontal bar) and for how long
+    /// it has (ms; under 0, on its way back).
+    from: Option<(i32, i32, i32)>,
     set: fn(&mut Settings),
 }
 
@@ -434,7 +437,7 @@ fn start_shots() {
         std::thread::sleep(Duration::from_millis(50));
         apps.take_icons();
     }
-    let base = Shot { name: "", menu: "", q: "", all: false, pins: 12, used: true, hot: None, screen: (1920, 1080, 1.0), edge: Position::Bottom, set: |_| {} };
+    let base = Shot { name: "", menu: "", q: "", all: false, pins: 12, used: true, hot: None, screen: (1920, 1080, 1.0), edge: Position::Bottom, from: None, set: |_| {} };
     let light: fn(&mut Settings) = |s| s.glass = lumbak_core::settings::Glass::preset("white");
     let mut shots = Vec::new();
     for menu in ["search", "board", "side"] {
@@ -460,6 +463,20 @@ fn start_shots() {
     }
     shots.push(Shot { name: "open", menu: "grid", hot: Some(Hot::Tile(1)), ..base });
     shots.push(Shot { name: "searching", menu: "grid", q: "ca", ..base });
+    // Out of an island (left, right, ms since the click): on its way, there, going back.
+    for menu in ["board", "search", "grid", "win10", "classic"] {
+        let base = Shot { menu, from: Some((736, 1184, 2000)), ..base };
+        shots.push(Shot { name: "island", ..base });
+        if menu == "board" || menu == "search" {
+            shots.extend([("island-1", 40), ("island-2", 80), ("island-3", 130), ("island-4", 200)].map(|(name, ms)| Shot { name, from: Some((736, 1184, ms)), ..base }));
+            shots.extend([("island-back-1", -50), ("island-back-2", -110)].map(|(name, ms)| Shot { name, from: Some((736, 1184, ms)), ..base }));
+            shots.push(Shot { name: "island-top", edge: Position::Top, ..base });
+            shots.push(Shot { name: "island-small", from: Some((500, 548, 2000)), ..base });
+            shots.push(Shot { name: "island-small-1", from: Some((500, 548, 90)), ..base });
+            shots.push(Shot { name: "island-wide", from: Some((300, 1500, 2000)), ..base });
+            shots.push(Shot { name: "island-searching", q: "ca", ..base });
+        }
+    }
     for sh in shots.iter().filter(|s| format!("{}-{}", s.menu, s.name).contains(&only)) {
         let mut s = Settings { lang: "es".into(), start_menu: sh.menu.into(), search_index: false, ..lumbak_core::settings::parse(None) };
         (sh.set)(&mut s);
@@ -484,7 +501,9 @@ fn start_shots() {
         st.apps.sort_by(|a, b| a.2.cmp(&b.2));
         st.index = Index::new(st.apps.iter().map(|(n, k, _)| (n.as_str(), k.as_str(), "")));
         st.tree = (0..APPS.len()).map(|i| Node::Item(prog(i))).chain([Node::Folder { name: "Herramientas".into(), kids: vec![] }]).collect();
-        st.build(&mut apps, bar, w / 3, &menu::At { dock: "main".into(), mon, scale: k, hz: 60, up: sh.edge == Position::Bottom, edge: sh.edge }, &s);
+        let island = sh.from.map(|(left, right, _)| RECT { left, right, top: if sh.edge == Position::Top { 6 } else { h - 42 }, bottom: if sh.edge == Position::Top { 42 } else { h - 6 } });
+        let from = island.map(|rect| Origin { dock: HWND::default(), rect, radius: 17.0, bg: slint::Color::from_rgb_u8(24, 25, 30) });
+        st.build(&mut apps, bar, from, w / 3, &menu::At { dock: "main".into(), mon, scale: k, hz: 60, up: sh.edge == Position::Bottom, edge: sh.edge }, &s);
         let o = st.open.as_mut().unwrap();
         o.ui.set_user("Jane Doe".into());
         o.ui.set_user_w(64.0);
@@ -515,6 +534,16 @@ fn start_shots() {
         for m in [&o.tile_model, &o.head_model] {
             (0..m.row_count()).for_each(|i| m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() }));
         }
+        let ms = sh.from.map_or(0, |f| f.2);
+        let mut now = Instant::now();
+        for i in 0..if ms < 0 { 300 } else { ms / 8 } - ms.min(0) / 8 {
+            if i == 300 {
+                o.pour.as_mut().unwrap().g.head(0.0);
+            }
+            now += Duration::from_millis(8);
+            o.pour.as_mut().unwrap().g.step(now);
+            o.pour_on();
+        }
         for _ in 0..16 {
             slint::platform::update_timers_and_animations();
             o.layer.render();
@@ -527,13 +556,20 @@ fn start_shots() {
             for x in 0..w {
                 let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
                 let mut c = [40.0 + 70.0 * u, 70.0 + 60.0 * v, 130.0 + 50.0 * (1.0 - u)];
-                if x >= bar.left && x < bar.right && y >= bar.top && y < bar.bottom {
+                let on = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+                // In Islands, the ones beside Start's.
+                let beside = |i: RECT| on(&RECT { left: i.left - 308, right: i.left - 8, ..i }) || on(&RECT { left: i.right + 8, right: i.right + 308, ..i });
+                if island.map_or(on(&bar), beside) {
                     c = [24.0, 25.0, 30.0];
                 }
                 if x >= at.x && x < at.x + size.cx && y >= at.y && y < at.y + size.cy {
                     let p = drawn[((y - at.y) * size.cx + x - at.x) as usize];
                     let a = p[3] as f32 / 255.0;
                     c = std::array::from_fn(|i| p[i] as f32 + c[i] * (1.0 - a));
+                }
+                // Its icons, over the neck.
+                if island.is_some_and(|i| on(&RECT { left: i.left + 14, right: i.right - 14, top: i.top + 9, bottom: i.bottom - 9 }) && (x - i.left - 14) % 34 < 18) {
+                    c = [90.0, 190.0, 200.0];
                 }
                 px.extend(c.map(|c| c.round() as u8));
             }

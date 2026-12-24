@@ -17,13 +17,15 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 /// The panel's corner at most (logical px); the bubble's own if it's less round.
 const CORNER: f32 = 18.0;
 /// Around the content, besides its padding: the corners are rounder than an ordinary panel's.
-pub(super) const RIM: f32 = 7.0;
+pub(crate) const RIM: f32 = 7.0;
 /// What the window has around the panel for the spring to go past it: each side, and away from the bar.
 pub(super) const SLACK: (f32, f32) = (12.0, 32.0);
 /// The springs' (speed, damping: 1 doesn't bounce), opening and closing: across the bar ahead of
 /// along it as it opens and after it as it closes, like a drop.
 const OPEN: [(f32, f32); 2] = [(20.0, 0.62), (15.5, 0.64)];
 const CLOSE: [(f32, f32); 2] = [(18.0, 0.7), (22.0, 0.8)];
+/// Something big going past by as much would swing: damped at least this.
+const HEAVY: f32 = 0.8;
 /// How much rounder it is halfway.
 const DROP: f32 = 16.0;
 /// The content comes in from this far, towards the bar.
@@ -113,25 +115,36 @@ pub struct Grown {
     last: Option<Instant>,
     /// Its window is drawn for the first time, the slowest frame: before starting.
     fresh: bool,
+    heavy: bool,
 }
 
 impl Grown {
-    pub(super) fn new(slot: usize, o: &Origin, hz: u32) -> Self {
-        Grown { slot, dock: o.dock, ends: (o.rect.left, o.rect.right), wide: Spring::default(), tall: Spring::default(), hz, bubble: o.rect, to: 1.0, last: None, fresh: true }
+    pub(crate) fn new(slot: usize, o: &Origin, hz: u32) -> Self {
+        Grown { slot, dock: o.dock, ends: (o.rect.left, o.rect.right), wide: Spring::default(), tall: Spring::default(), hz, bubble: o.rect, to: 1.0, last: None, fresh: true, heavy: false }
+    }
+
+    /// Something big (Start): it hardly bounces.
+    pub(crate) fn heavy(self) -> Self {
+        Grown { heavy: true, ..self }
     }
 
     /// Go to `to` (0 or 1) from wherever it is, at the speed it has.
-    pub(super) fn head(&mut self, to: f32) {
+    pub(crate) fn head(&mut self, to: f32) {
         self.to = to;
     }
 
-    pub(super) fn moving(&self) -> bool {
+    pub(crate) fn moving(&self) -> bool {
         self.wide.at != self.to || self.tall.at != self.to
     }
 
     /// Along the bar.
-    pub(super) fn t(&self) -> f32 {
+    pub(crate) fn t(&self) -> f32 {
         self.wide.at
+    }
+
+    /// Across it.
+    pub(crate) fn tall(&self) -> f32 {
+        self.tall.at
     }
 
     /// The panel is there (it may still be settling): it takes the pointer, not the bar over it.
@@ -140,18 +153,18 @@ impl Grown {
     }
 
     /// Back in its bubble: nothing left of it.
-    pub(super) fn gone(&self) -> bool {
+    pub(crate) fn gone(&self) -> bool {
         self.to == 0.0 && !self.moving()
     }
 
-    pub(super) fn step(&mut self, now: Instant) {
+    pub(crate) fn step(&mut self, now: Instant) {
         if std::mem::take(&mut self.fresh) || !self.moving() {
             self.last = None;
             return;
         }
         // A frame that came late slows it down instead of making it jump.
         let dt = self.last.replace(now).map_or(0.0, |t| (now - t).as_secs_f32().min(0.05));
-        let [wide, tall] = if self.to > 0.0 { OPEN } else { CLOSE };
+        let [wide, tall] = if self.to > 0.0 { OPEN } else { CLOSE }.map(|(w, z)| (w, if self.heavy { z.max(HEAVY) } else { z }));
         self.wide.step(self.to, wide, dt);
         self.tall.step(self.to, tall, dt);
     }
@@ -169,6 +182,12 @@ pub(super) fn dress(ui: &WidgetPop, o: &Origin, a: &Anchor) {
     p.set_radius(0.0); // the box's corners cut what reaches them
 }
 
+/// A panel `t` of the way: how much its content shows, how far from its place it is (logical px,
+/// towards the bar), and how blurred everything in it is ([`Layered::melt`], px).
+pub(crate) fn look(t: f32, scale: f32) -> (f32, f32, f32) {
+    (((t - 0.2) / 0.4).clamp(0.0, 1.0), (1.0 - t) * RISE, (1.0 - t).max(0.0) * 1.6 * MELT * scale)
+}
+
 /// Draw `ui`, whose panel is `to` in a window at `pos`, as far as `g` is (screen px). What to blur
 /// of it ([`Layered::melt`]): its content forms out of what the card melted into.
 pub(super) fn shape(ui: &WidgetPop, o: &Origin, a: &Anchor, (pos, to): (POINT, RECT), g: &Grown) -> (RECT, f32) {
@@ -183,9 +202,10 @@ pub(super) fn shape(ui: &WidgetPop, o: &Origin, a: &Anchor, (pos, to): (POINT, R
     ui.set_gh((d - u) as f32 / a.scale);
     let round = o.radius + (o.radius.min(CORNER) - o.radius) * t.clamp(0.0, 1.0) + DROP * (t.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
     ui.set_gr(round.min((r - l).min(d - u) as f32 / a.scale / 2.0));
-    ui.set_content_y(o.top(a) + if a.edge == Position::Top { (t - 1.0) * RISE } else { (1.0 - t) * RISE });
-    ui.set_reveal(((t - 0.2) / 0.4).clamp(0.0, 1.0));
-    (RECT { left: l, top: u, right: r, bottom: d }, (1.0 - t).max(0.0) * 1.6 * MELT * a.scale)
+    let (reveal, rise, blur) = look(t, a.scale);
+    ui.set_content_y(o.top(a) + if a.edge == Position::Top { -rise } else { rise });
+    ui.set_reveal(reveal);
+    (RECT { left: l, top: u, right: r, bottom: d }, blur)
 }
 
 #[cfg(test)]
@@ -450,7 +470,11 @@ mod tests {
             r.apply(&d.ui);
             d.configure(&s);
             d.set_widgets(r.layout());
-            for slot in [2, 1, 3] {
+            if edge == Position::Top {
+                let inst = WidgetInstance { id: "ai".into(), kind: "ai".into(), place: Place::Bubble, group: None, opts: serde_json::json!({ "sources": ["claude_cli", "codex_local", "cursor", "openai_admin"], "hover": { "style": "rings" } }) };
+                r.list[1].w.configure(&inst, &s);
+            }
+            for slot in [0, 2, 1, 3] {
                 click(&d, &mut r, slot);
                 for i in 0..70 {
                     n += 8;

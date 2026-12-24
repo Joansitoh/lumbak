@@ -62,7 +62,7 @@ const EDGE: f32 = 5.0;
 const HEAD: f32 = 30.0;
 const FOOT: f32 = 6.0;
 /// Space between the icon and the box.
-const LIFT: f32 = 6.0;
+const LIFT: f32 = 8.0;
 /// Grace to cross from the icon to the previews, and after leaving the previews.
 const GRACE_DOCK: u64 = 350;
 const GRACE_POP: u64 = 300;

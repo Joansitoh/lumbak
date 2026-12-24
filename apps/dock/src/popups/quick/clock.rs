@@ -250,9 +250,9 @@ mod tests {
     fn empty_panel() {
         let schema = crate::widgets::schemas::clock();
         assert!(!pop_empty(&schema.read(&json!({}))));
-        let off = json!({ "hover": { "calendar": false } });
+        let off = json!({ "hover": { "calendar": false, "dateLine": "none", "time": false, "weekNumber": false, "dayOfYear": false } });
         assert!(pop_empty(&schema.read(&off)));
-        let zone = json!({ "hover": { "calendar": false, "zones": [{ "tz": "UTC", "label": "" }] } });
+        let zone = json!({ "hover": { "calendar": false, "dateLine": "none", "time": false, "weekNumber": false, "dayOfYear": false, "zones": [{ "tz": "UTC", "label": "" }] } });
         assert!(!pop_empty(&schema.read(&zone)));
     }
 }

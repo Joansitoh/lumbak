@@ -9,7 +9,7 @@
 // lays it out in logical px and does the hit tests; this only draws, with the context menu's look
 // (menu.slint).
 import { Icon, MenuColors } from "menu.slint";
-import { DayCell } from "notify.slint";
+import { Day, DayCell } from "../calendar.slint";
 import { Panel } from "../panel.slint";
 
 export struct StartRow {
@@ -488,24 +488,58 @@ export component StartUi inherits Window {
     in property <int> month-lit; // the arrow under the pointer: -1 back, 1 on
     in property <[StartLetter]> letters;
     in property <int> letter-lit: -1;
+    // Out of its island (start/pour.rs): `shape`, the panel and its neck into the bar as one (path
+    // commands in the window's coordinates), the panel's own box (gx, gy, gw, gh, its corner gr), which
+    // cuts the content, how much of that shows and how far under its place it is.
+    in property <bool> pour;
+    in property <color> pour-bg;
+    in property <string> shape;
+    in property <length> gx;
+    in property <length> gy;
+    in property <length> gw;
+    in property <length> gh;
+    in property <length> gr;
+    in property <float> reveal;
+    in property <length> rise;
     property <bool> carded: kind >= 5;
+    // Its box is the shape.
+    property <bool> bare: kind == 2 || kind == 4 || (pour && kind != 0);
     // The search box grows and shrinks between its pins and its list.
-    property <duration> morph: kind == 5 && shown ? 140ms : 0ms;
+    property <duration> morph: kind == 5 && shown && !pour ? 140ms : 0ms;
     // The board's clock: wakes Rust, which sets it (start.rs `time`).
     Timer {
         interval: 1s;
         running: kind == 6 && shown;
     }
 
+    if pour: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: shape;
+        fill: pour-bg;
+        stroke: #ffffff17; // the panels' (fluent.slint `Fl.edge`)
+        stroke-width: 1px;
+    }
     Rectangle {
+        x: pour ? gx : 0px;
+        y: pour ? gy : 0px;
+        width: pour ? gw : root.width;
+        height: pour ? gh : root.height;
+        border-radius: pour ? gr : 0px;
+        clip: pour;
+    Rectangle {
+        width: root.width;
+        height: root.height;
         // Grid, full and Windows 10 fade in and out (grid and Windows 10 also rise a little from the
         // bar's side, as Windows 11's Start does); classic shows at once (its opacity layer left the
         // glass see-through). In: Fluent's decelerate curve, fast from the first frame; out: quicker.
-        opacity: shown || kind == 0 ? 1 : 0;
-        y: shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
-        x: shown || kind != 7 ? 0px : slide;
-        animate opacity { duration: shown ? 150ms : leaving ? 100ms : 0ms; easing: ease-out; }
-        animate x, y { duration: shown ? 250ms : leaving ? 120ms : 0ms; easing: shown ? cubic-bezier(0.1, 0.9, 0.2, 1) : cubic-bezier(0.7, 0, 1, 0.5); }
+        opacity: pour ? reveal : shown || kind == 0 ? 1 : 0;
+        y: pour ? rise - gy : shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
+        x: pour ? -gx : shown || kind != 7 ? 0px : slide;
+        animate opacity { duration: pour ? 0ms : shown ? 150ms : leaving ? 100ms : 0ms; easing: ease-out; }
+        animate x, y { duration: pour ? 0ms : shown ? 250ms : leaving ? 120ms : 0ms; easing: shown ? cubic-bezier(0.1, 0.9, 0.2, 1) : cubic-bezier(0.7, 0, 1, 0.5); }
         Rectangle {
             x: box-x;
             y: box-y;
@@ -514,12 +548,12 @@ export component StartUi inherits Window {
             animate height { duration: morph; easing: ease-out; }
             border-radius: carded ? Panel.radius : kind == 2 || kind == 3 || kind == 4 ? 0px : kind == 0 ? 6px : 12px;
             // Windows 8.1: the accent, dark (Windows' own default is a purple #180052 over the accent #4617B4).
-            background: kind == 4 ? colors.accent.mix(#000000, 0.4) : kind == 2 ? #0c0d12f2 : kind == 0 ? #1b2838 : carded && Panel.flat ? #1f1f1f : colors.bg;
-            border-width: kind == 2 || kind == 4 ? 0px : carded && Panel.flat ? 2px : 1px;
+            background: pour && kind != 0 ? transparent : kind == 4 ? colors.accent.mix(#000000, 0.4) : kind == 2 ? #0c0d12f2 : kind == 0 ? #1b2838 : carded && Panel.flat ? #1f1f1f : colors.bg;
+            border-width: bare ? 0px : carded && Panel.flat ? 2px : 1px;
             border-color: kind == 0 ? #0b1119 : carded && Panel.flat ? colors.accent : colors.border; // classic: opaque (a translucent border made the whole box see-through)
-            drop-shadow-blur: kind == 2 || kind == 4 ? 0px : 12px;
+            drop-shadow-blur: bare || pour ? 0px : 12px;
             drop-shadow-offset-y: 4px;
-            drop-shadow-color: kind == 2 || kind == 4 ? transparent : #00000060;
+            drop-shadow-color: bare || pour ? transparent : #00000060;
 
             /* ---------------- classic ---------------- */
             if kind == 0: Rectangle {
@@ -1741,28 +1775,15 @@ export component StartUi inherits Window {
                         font-size: 11px;
                         font-weight: 600;
                     }
-                    for d[k] in days: Rectangle {
+                    for d[k] in days: Day {
                         x: 10px + mod(k, 7) * day-w;
                         y: 67px + floor(k / 7) * day-h;
                         width: day-w;
                         height: day-h;
-                        if d.now: Rectangle {
-                            property <length> dot: min(28px, parent.height - 1px);
-                            x: (parent.width - dot) / 2;
-                            y: (parent.height - dot) / 2;
-                            width: dot;
-                            height: dot;
-                            border-radius: Panel.flat ? 0px : dot / 2;
-                            background: colors.accent;
-                        }
-                        Text {
-                            text: d.day;
-                            color: d.now ? Panel.on-accent : d.inside ? colors.fg : colors.dim.with-alpha(0.35);
-                            font-size: 12px;
-                            font-weight: d.now ? 600 : 400;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
+                        d: d;
+                        fg: colors.fg;
+                        dim: colors.dim;
+                        accent: colors.accent;
                     }
                 }
                 // The board's folders.
@@ -2317,5 +2338,6 @@ export component StartUi inherits Window {
                 }
             }
         }
+    }
     }
 }

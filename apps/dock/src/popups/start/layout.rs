@@ -982,7 +982,7 @@ pub(super) struct Lists<'a> {
 
 impl Geo {
     /// A boxed kind's, with `w` × `h` of room for it.
-    fn of(kind: Kind, w: f32, h: f32, name_w: f32) -> Geo {
+    pub(super) fn of(kind: Kind, w: f32, h: f32, name_w: f32) -> Geo {
         let (w, h) = (w.floor(), h.floor());
         let (w, h) = match kind {
             Kind::Grid => return Geo::GRID,

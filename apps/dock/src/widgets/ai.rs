@@ -75,10 +75,7 @@ enum Format {
     Line,
 }
 
-/// The line format's ring (widgets::scale `icon`), and what's between its parts (ai.slint).
-fn line_ring(icon: f32) -> f32 {
-    (icon * 0.62).clamp(14.0, 22.0).round()
-}
+/// What's between the line format's parts (ai.slint).
 const LINE_GAP: f32 = 6.0;
 
 /// Which meters of a provider: all of them, the first two, only the first, only the second.
@@ -156,26 +153,20 @@ impl Look {
 
 const RED: f32 = 0xff5a5f as f32;
 const AMBER: f32 = 0xf5b301 as f32;
+const GREEN: f32 = 0x4cd277 as f32;
 
 struct Opts {
     sources: Vec<String>,
     format: Format,
     card: Look,
     pop: Look,
-    /// Popover only: whose account, bars, the "updated" time in the header, error lines, tight
-    /// spacing, width in px.
+    /// Popover only: whose account, big rings instead of bars, width in px.
     account: bool,
-    bars: bool,
-    updated: bool,
-    errors: bool,
-    compact: bool,
+    rings: bool,
     width: f32,
-    /// Popover only: the pace warning, the expected-usage mark.
-    pace: bool,
-    mark: bool,
 }
 
-/// A card / popover `Look` from normalized options (`crit` is at least `warn`).
+/// The card's `Look` from normalized options (`crit` is at least `warn`).
 fn look(o: &Got) -> Look {
     let warn = o.num64("warnAt");
     Look {
@@ -187,11 +178,19 @@ fn look(o: &Got) -> Look {
         pct: o.flag("showPct"),
         reset: o.flag("showReset"),
         abs: o.str("resetStyle") == "absolute",
-        sel: [Sel::All, Sel::Main, Sel::First, Sel::Second][o.pick("meters")],
-        tint: [Tint::Threshold, Tint::Accent, Tint::Provider][o.pick("color")],
+        sel: sel(o),
+        tint: tint(o),
         warn,
         crit: o.num64("critAt").max(warn),
     }
+}
+
+fn sel(o: &Got) -> Sel {
+    [Sel::All, Sel::Main, Sel::First, Sel::Second][o.pick("meters")]
+}
+
+fn tint(o: &Got) -> Tint {
+    [Tint::Threshold, Tint::Accent, Tint::Provider][o.pick("color")]
 }
 
 /// The saved options over options.json's defaults.
@@ -202,37 +201,29 @@ fn parse(opts: &Value) -> Opts {
     if card.sel == Sel::Main {
         card.sel = Sel::All;
     }
-    // Before the split the popover followed the card's emphasis and had popBars / popReset /
-    // popMeters: they stand in for what `hover` doesn't say (missing, or of the wrong type).
-    let mut hv = opts.get("hover").and_then(Value::as_object).cloned().unwrap_or_default();
-    if !hv.get("emphasis").is_some_and(Value::is_string) {
-        hv.insert("emphasis".into(), Value::from(o.str("emphasis")));
-    }
-    if !hv.get("bars").is_some_and(Value::is_boolean) {
-        hv.insert("bars".into(), opts.get("popBars").filter(|v| v.is_boolean()).cloned().unwrap_or(Value::Bool(true)));
-    }
-    if !hv.get("showReset").is_some_and(Value::is_boolean) {
-        hv.insert("showReset".into(), opts.get("popReset").filter(|v| v.is_boolean()).cloned().unwrap_or(Value::Bool(true)));
-    }
-    if !matches!(hv.get("meters").and_then(Value::as_str), Some("all" | "main" | "first" | "second")) {
-        let main = opts.get("popMeters").and_then(Value::as_str) == Some("main");
-        hv.insert("meters".into(), Value::from(if main { "main" } else { "all" }));
-    }
-    let ph = OPTS.read(&serde_json::json!({ "hover": Value::Object(hv) }));
-    let h = ph.obj("hover");
+    // The popover says it all for every meter, so it has little of its own; the levels are the card's.
+    let h = o.obj("hover");
+    let pop = Look {
+        hide: h.strings("hide").into_iter().map(str::to_owned).collect(),
+        remaining: h.str("emphasis") == "remaining",
+        flip: vec![],
+        logo: true,
+        names: true,
+        pct: true,
+        reset: true,
+        abs: h.str("resetStyle") == "absolute",
+        sel: sel(&h),
+        tint: tint(&h),
+        ..card.clone()
+    };
     Opts {
         sources: o.strings("sources").into_iter().map(str::to_owned).collect(),
         format: [Format::Rings, Format::Bars, Format::Compact, Format::Minimal, Format::Line][o.pick("format")],
         card,
-        pop: look(&h),
+        pop,
         account: h.flag("account"),
-        bars: h.flag("bars"),
-        updated: h.flag("updated"),
-        errors: h.flag("errors"),
-        compact: h.flag("compact"),
+        rings: h.str("style") == "rings",
         width: h.num("width"),
-        pace: h.flag("pace"),
-        mark: h.flag("mark"),
     }
 }
 
@@ -455,7 +446,7 @@ impl Ai {
         let i = self.icon;
         let fs = (i * 0.33).clamp(10.0, 13.0);
         let gap = i * 0.35;
-        let ring = if o.format == Format::Line { line_ring(i) } else { (i * 0.82).round() };
+        let ring = super::ring_px(i, o.format == Format::Line);
         let f2 = fs * 0.9;
         let es = self.es;
         let mut s: Vec<String> = vec![];
@@ -569,7 +560,7 @@ impl Ai {
                     dim = String::new();
                     tw = if logo { lg } else { text_w(&name, fs, 600) };
                     vw = text_w(&val, fs, 600);
-                    let parts = [tw, if au >= 0.0 { line_ring(i) } else { 0.0 }, vw];
+                    let parts = [tw, if au >= 0.0 { ring } else { 0.0 }, vw];
                     w = parts.iter().sum::<f32>() + LINE_GAP * (parts.iter().filter(|w| **w > 0.0).count().max(1) - 1) as f32;
                 }
             }
@@ -581,8 +572,8 @@ impl Ai {
         // Sources but all hidden in the card: nothing to show (w 0). No sources at all: "AI".
         let total = if list.is_empty() { if o.sources.is_empty() { text_w("AI", fs, 400) } else { 0.0 } } else { x - gap };
         // Countdowns on screen: the card's, the popover's and its "updated" line.
-        let pop_reset = o.pop.reset && self.data.as_ref().is_some_and(|v| v.iter().any(|p| !o.pop.hide.contains(&p.source) && p.meters.iter().any(|m| m.resets.is_some())));
-        let want = any_reset || pop_reset || (o.updated && self.data.is_some());
+        let pop_reset = self.data.as_ref().is_some_and(|v| v.iter().any(|p| !o.pop.hide.contains(&p.source) && p.meters.iter().any(|m| m.resets.is_some())));
+        let want = any_reset || pop_reset || self.data.is_some();
         self.tick = want.then(|| Instant::now() + Duration::from_secs(30));
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
         self.view = Some(data(total, &refs, &n));
@@ -594,11 +585,10 @@ impl Ai {
         let t = tr(self.es);
         let list = self.list(&l.hide);
         let now = self.now();
-        let (div, between) = if o.compact { (8.0, 8.0) } else { (12.0, 12.0) };
+        let (div, between) = (12.0, 14.0);
         let mut parts: Vec<(Items, Sec)> = vec![];
-        // Per provider: header (logo + name), then each meter as a label / "33% used" line,
-        // its bar with the expected-usage mark, and the reset line (with the pace warning when
-        // it runs out before the reset).
+        // Per provider: header (logo + name), then each meter: how it's going in words, its bar or
+        // ring with a mark where an even spend would be by now, what's left and when it renews.
         // The accounts its app could use instead go under the one it uses, a line each.
         let usable = |p: &Provider| role(&p.source, p.error, &self.all) == Some(Role::Usable);
         let first = |p: &Provider| p.source.split('#').next().unwrap_or_default().to_owned();
@@ -606,11 +596,9 @@ impl Ai {
         for p in list.iter().filter(|p| !under(p)) {
             let mut it = Items::default();
             let mut y = 0.0f32;
-            if l.names || l.logo || parts.is_empty() {
-                let (mark, ink) = if l.logo { logo_of(&p.source) } else { ("", 0.0) };
-                it.put(1, y, 20.0, if l.names { &p.name } else { "" }, mark, ink, 0.0);
-                y += if o.compact { 26.0 } else { 30.0 };
-            }
+            let (mark, ink) = logo_of(&p.source);
+            it.put(1, y, 20.0, &p.name, mark, ink, 0.0);
+            y += 30.0;
             // Whose it is, close under the name (a key's end is only of use in Settings); at its
             // right, whether it's the one its app uses or the click that makes it so.
             let who = p.account.as_deref().filter(|_| o.account && !source(&p.source).is_some_and(|s| matches!(s.auth, Auth::Key(_)))).unwrap_or_default();
@@ -632,7 +620,7 @@ impl Ai {
                 it.put(2, y, h, &s, "", 0.0, 0.0);
                 y += h + 6.0;
             }
-            if let Some(e) = p.error.filter(|_| o.errors) {
+            if let Some(e) = p.error {
                 let e = fail_text(&p.source, e, self.es);
                 let h = note_h(&e, w);
                 it.put(2, y, h, &e, "", 0.0, 0.0);
@@ -647,68 +635,72 @@ impl Ai {
                 Sel::First => p.meters.first().into_iter().collect(),
                 Sel::Second => p.meters.get(1).or(p.meters.first()).into_iter().collect(),
             };
-            for (j, m) in ms.into_iter().enumerate() {
-                if j > 0 {
+            // What has no percentage (spend, credits) is a line in either style.
+            let (rings, lines): (Vec<&Meter>, Vec<&Meter>) = ms.into_iter().partition(|m| o.rings && m.percent.is_some());
+            let cols = match rings.len() {
+                4 => 2,
+                n => n.clamp(1, 3),
+            };
+            let cw = w / cols as f32;
+            for (r, row) in rings.chunks(cols).enumerate() {
+                if r > 0 {
                     y += between;
                 }
-                let label = label_of(m, self.es);
-                let reset = m.resets.filter(|_| l.reset).map(|r| {
-                    let u = l.reset_text(r, now, self.es);
-                    match (l.abs, self.es) {
-                        (false, true) => format!("Se renueva en {u}"),
-                        (false, false) => format!("Resets in {u}"),
-                        (true, true) => format!("Se renueva: {u}"),
-                        (true, false) => format!("Resets: {u}"),
+                let px = (cw - 12.0).min(84.0).round();
+                y += 4.0;
+                let left = (w - cw * row.len() as f32) / 2.0;
+                let mut texts: [Vec<(String, f32)>; 3] = Default::default();
+                for (k, m) in row.iter().enumerate() {
+                    let g = self.gauge(p, m, l, now);
+                    let n = it.n.len();
+                    it.put(14, y, px, &g.pct, g.word, g.shown, g.code);
+                    if let Some(e) = g.expected {
+                        it.put(15, y, px, "", "", e, 0.0);
                     }
-                });
-                // Spend / credits have no period, so no pace and no mark.
-                let pa = m.percent.and_then(|u| pace(m, u, now, l.crit, self.es));
-                match m.percent {
-                    Some(u) => {
-                        let code = l.code_p(u, &p.source, pa.as_ref().map(|p| p.state));
-                        let shown = l.shown(u, &p.source);
-                        // "33%" then a muted "used" / "left": each provider can show either.
-                        let rem = l.rem(&p.source);
-                        let word = if l.pct { t(if rem { "left" } else { "used" }, if rem { "restante" } else { "usado" }) } else { "" };
-                        let inset = if word.is_empty() { 0.0 } else { text_w(word, 11.0, 400) + 4.0 };
-                        // The number takes the meter's colour only when it warns (amber / red).
-                        let vcode = if l.tint == Tint::Threshold && code >= 0.0 { code } else { -2.0 };
-                        it.put(4, y, 20.0, &label, &if l.pct { pct_text(shown) } else { String::new() }, inset, vcode);
-                        if !word.is_empty() {
-                            it.put(11, y, 20.0, word, "", 0.0, 0.0);
-                        }
-                        y += 20.0;
-                        if o.bars {
-                            y += 4.0;
-                            it.put(5, y, 6.0, "", "", shown as f32, code);
-                            if let Some(pa) = pa.as_ref().filter(|_| o.mark) {
-                                it.put(7, y - 2.0, 10.0, "", "", l.shown(pa.expected, &p.source) as f32, 0.0);
-                            }
-                            y += 6.0;
-                        }
-                    }
-                    None => {
-                        let said = if m.value.is_some() { amount(m, self.es) } else { t("No data", "Sin datos").into() };
-                        it.put(4, y, 20.0, &label, &said, 0.0, -2.0);
-                        y += 20.0;
+                    it.shift((it.n.len() - n) / ITEM, left + k as f32 * cw + (cw - px) / 2.0, 0.0);
+                    // (The time in one piece.)
+                    let reset = g.reset.map(|(long, u)| long.replace(&u, &u.replace(' ', "\u{a0}")));
+                    for (to, text) in texts.iter_mut().zip([(g.label, -2.0), (g.verdict.unwrap_or_default(), g.tone), (reset.unwrap_or_default(), -4.0)]) {
+                        to.push(text);
                     }
                 }
-                let warn = pa.as_ref().filter(|p| o.pace && p.state > 0).and_then(|p| p.text.as_deref().map(|s| (s, if p.state == 2 { RED } else { AMBER })));
-                if reset.is_some() || warn.is_some() {
-                    y += 4.0;
-                    if let Some(r) = reset.as_deref() {
-                        it.put(6, y, 14.0, r, "", 0.0, 0.0);
+                // Under them their names, how they go and when they renew, each on a line of its own.
+                y += px + 8.0;
+                for (texts, (size, weight)) in texts.iter().zip([(13.0, 600), (11.0, 600), (11.0, 400)]) {
+                    let lines = texts.iter().map(|t| if t.0.is_empty() { 0.0 } else if text_w(&t.0, size, weight) > cw - 8.0 { 2.0 } else { 1.0 }).fold(0.0, f32::max);
+                    for (k, (text, tone)) in texts.iter().enumerate().filter(|t| !t.1.0.is_empty()) {
+                        it.put(16, y, lines * (size * 1.4).ceil(), text, "", cw - 8.0, *tone);
+                        it.shift(1, left + k as f32 * cw + 4.0, 0.0);
                     }
-                    if let Some((s, c)) = warn {
-                        // Beside the reset line when both fit, else on a line of its own.
-                        let both = reset.as_deref().map_or(0.0, |r| text_w(r, 11.0, 400) + 12.0) + text_w(s, 11.0, 600);
-                        if both > w {
-                            y += 16.0;
-                        }
-                        it.put(8, y, 14.0, s, "", 0.0, c);
-                    }
-                    y += 14.0;
+                    y += lines * (size * 1.4).ceil() + if lines > 0.0 { 1.0 } else { 0.0 };
                 }
+            }
+            for (j, m) in lines.into_iter().enumerate() {
+                if j > 0 || !rings.is_empty() {
+                    y += between;
+                }
+                if m.percent.is_none() {
+                    let said = if m.value.is_some() { amount(m, self.es) } else { t("No data", "Sin datos").into() };
+                    it.put(4, y, 20.0, &label_of(m, self.es), &said, 0.0, -2.0);
+                    y += 20.0;
+                    continue;
+                }
+                let g = self.gauge(p, m, l, now);
+                it.put(4, y, 18.0, &g.label, g.verdict.as_deref().unwrap_or_default(), 0.0, g.tone);
+                y += 23.0;
+                it.put(5, y, 12.0, "", "", g.shown, g.code);
+                if let Some(e) = g.expected {
+                    it.put(7, y - 3.0, 18.0, "", "", e, 0.0);
+                }
+                y += 15.0;
+                let room = text_w(&g.pct, 17.0, 600) + 5.0;
+                // The number takes the meter's colour only when it warns.
+                it.put(8, y, 22.0, &g.pct, g.word, room, if l.tint == Tint::Threshold && g.code >= 0.0 { g.code } else { -2.0 });
+                if let Some((long, short)) = &g.reset {
+                    let fits = room + text_w(g.word, 12.0, 400) + 12.0 + text_w(long, 12.0, 400) <= w;
+                    it.put(6, y, 22.0, if fits { long } else { short }, "", 0.0, 0.0);
+                }
+                y += 22.0;
             }
             for (j, a) in list.iter().filter(|a| under(a) && first(a) == p.source).enumerate() {
                 if j == 0 {
@@ -752,11 +744,10 @@ impl Ai {
         }
         let (mut total, mut y) = (f.w.max(w), f.h);
         if let Some(p) = list.first() {
-            // The "updated" time and the refresh button, at the panel's top right: beside a header
-            // (without names nor logos only the first provider has one).
-            let x = if l.names || l.logo { total - w } else { 0.0 };
+            // The "updated" time and the refresh button, at the panel's top right.
+            let x = total - w;
             self.btn_x.set(x + w);
-            let ago = if o.updated { self.ago(&p.source, now) } else { String::new() };
+            let ago = self.ago(&p.source, now);
             // 0 idle, 1 pointer on it, 2 fetching.
             let st = if self.busy { 2.0 } else if self.hov_btn { 1.0 } else { 0.0 };
             it.put(10, 0.0, 20.0, &ago, "", st, 0.0);
@@ -771,6 +762,33 @@ impl Ai {
         n.extend(&it.n);
         // ponytail: two columns taller than the screen are cut, not scrolled; needs some 25 meters.
         PopView { d: data(0.0, &refs, &n), w: total, h: y.max(1.0) }
+    }
+
+    /// What the popover says of a meter with a percentage.
+    fn gauge(&self, p: &Provider, m: &Meter, l: &Look, now: f64) -> Gauge {
+        let t = tr(self.es);
+        let used = m.percent.unwrap_or_default();
+        let pa = pace(m, used, now, l.crit, self.es);
+        let code = l.code_p(used, &p.source, pa.as_ref().map(|p| p.state));
+        Gauge {
+            label: label_of(m, self.es),
+            pct: pct_text(l.shown(used, &p.source)),
+            word: if l.rem(&p.source) { t("left", "restante") } else { t("used", "usado") },
+            shown: l.shown(used, &p.source) as f32,
+            code,
+            expected: pa.as_ref().map(|pa| l.shown(pa.expected, &p.source) as f32),
+            tone: match pa.as_ref().map(|p| p.state) {
+                Some(2) => RED,
+                Some(1) => AMBER,
+                _ if used >= l.crit => RED,
+                _ => GREEN,
+            },
+            verdict: pa.map(|p| p.text),
+            reset: m.resets.map(|r| {
+                let u = l.reset_text(r, now, self.es);
+                (if l.abs { t("Resets: {t}", "Se renueva: {t}") } else { t("Resets in {t}", "Se renueva en {t}") }.replace("{t}", &u), u)
+            }),
+        }
     }
 
     /// Another account its app could use, at `y`: whose it is, what's used of it and the click that
@@ -826,6 +844,21 @@ impl Ai {
     }
 }
 
+/// A meter with a percentage, as the popover says it: its name; the percentage and what it is (left,
+/// used); how full it's drawn, its colour, and where an even spend would be by now; how it's going,
+/// in words, and their colour; when it renews, and the same without the words.
+struct Gauge {
+    label: String,
+    pct: String,
+    word: &'static str,
+    shown: f32,
+    code: f32,
+    expected: Option<f32>,
+    verdict: Option<String>,
+    tone: f32,
+    reset: Option<(String, String)>,
+}
+
 /// Where a meter stands against the time elapsed in its period.
 #[derive(Debug, PartialEq)]
 struct Pace {
@@ -833,8 +866,8 @@ struct Pace {
     expected: f64,
     /// 0 fine, 1 runs out before the reset, 2 at / near the limit.
     state: u8,
-    /// The warning (state 1 / 2); None when it lasts until the reset (the mark already says so).
-    text: Option<String>,
+    /// How it's going, in words.
+    text: String,
 }
 
 /// Length of a meter's period in ms, by its id; None for spend / unknown ones.
@@ -864,17 +897,20 @@ fn pace(m: &Meter, used: f64, now: f64, crit: f64, es: bool) -> Option<Pace> {
     let expected = el / per * 100.0;
     let t = tr(es);
     if used >= 99.5 {
-        return Some(Pace { expected, state: 2, text: Some(t("Limit reached", "Límite alcanzado").into()) });
+        return Some(Pace { expected, state: 2, text: t("Limit reached", "Límite alcanzado").into() });
     }
-    let fine = Pace { expected, state: 0, text: None };
+    let close = t("Cutting it close", "Vas justo");
+    let fine = Pace { expected, state: 0, text: if used >= crit { close } else if expected - used >= 15.0 { t("Plenty left", "Vas sobrado") } else { t("On track", "Vas bien") }.into() };
     // Under 3 % of the period the rate is noise.
-    if el < per * 0.03 || used <= 0.0 {
+    if used <= 0.0 || el < per * 0.03 && used < 10.0 {
         return Some(fine);
     }
     let full = el * (100.0 - used) / used;
     Some(if full < left {
         let state = if used >= crit || full < 30.0 * 60_000.0 { 2 } else { 1 };
-        Pace { expected, state, text: Some(format!("{} ~{}", t("Runs out in", "Se agota en"), approx(full))) }
+        // Just before the reset is as good as with it.
+        let text = if state == 1 && full > left * 0.9 { close.into() } else { format!("{} ~{}", t("Runs out in", "Se agota en"), approx(full)) };
+        Pace { expected, state, text }
     } else {
         fine
     })
@@ -928,12 +964,14 @@ const ITEM: usize = 6;
 /// Popover items, 6 numbers each: [kind, x, y, h, a, b], and 2 texts. A column wide.
 ///   kinds: 0 divider, 1 logo (the 2nd text, in ink a) + name, 2 error or note, 3 muted line (the
 ///          2nd text at its right, in a px: b -1 a mark, else a link, `action("use", b)`),
-///          4 label + value (a: room kept right of the value, px; b: colour code, -2 the text's),
-///          5 bar (a shown %, b colour), 6 reset line, 7 mark (a shown %), 8 pace warning (b colour),
-///          10 header right: text = "updated", a = refresh button (0 idle, 1 hover, 2 busy),
-///          11 "used" / "left" right of the value, 12 another account + its button (a: the
+///          4 label + how it's going (b: its colour; -2: an amount instead, in the text's),
+///          5 bar (a shown %, b colour), 6 reset line, 7 the bar's mark (a shown %), 8 the
+///          percentage + "left" / "used" (a: its x; b: the number's colour, -2 the text's),
+///          10 header right: text = "updated", a = refresh button (0 idle, 1 hover, 2 busy), 12 another account + its button (a: the
 ///          button's px; b: `action("use", b)`, -1 not now), 13 over it: what's used of it (b its
-///          colour, -2 the text's) + its initial
+///          colour, -2 the text's) + its initial, 14 ring `h` px across (a shown %, b colour) with the
+///          percentage + "left" / "used" in it, 15 its mark (a shown %), 16 a text under it, centred
+///          in a px (b its colour, -2 a name, -4 dimmed)
 #[derive(Default)]
 struct Items {
     n: Vec<f32>,
@@ -1181,27 +1219,19 @@ mod tests {
     #[test]
     fn opts_old_keys_and_defaults() {
         let d = parse(&serde_json::json!({}));
-        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.bars, d.card.reset, d.pop.reset, d.width), (2, Format::Rings, Sel::All, Sel::All, true, true, true, 300.0));
+        assert_eq!((d.sources.len(), d.format, d.card.sel, d.pop.sel, d.rings, d.card.reset, d.pop.remaining, d.width), (2, Format::Rings, Sel::All, Sel::All, false, true, true, 320.0));
         assert_eq!(parse(&serde_json::json!({"meters": "main"})).card.sel, Sel::All);
-        // Old keys: the popover keeps following what they said, the card is untouched.
-        let o = parse(&serde_json::json!({"emphasis": "remaining", "popBars": false, "popReset": false, "popMeters": "main", "showNames": false}));
-        assert_eq!((o.pop.remaining, o.bars, o.pop.reset, o.pop.sel, o.card.names, o.pop.names), (true, false, false, Sel::Main, false, true));
-        // New shape: the hover object wins and is independent; wrong types keep the default.
-        let o = parse(&serde_json::json!({"emphasis": "remaining", "hide": ["cursor"], "meters": "second", "hover": {"emphasis": "used", "meters": "first", "bars": false, "hide": ["codex_local"], "warnAt": "x", "critAt": 120, "width": 9999}}));
-        assert_eq!((o.card.remaining, o.pop.remaining, o.card.sel, o.pop.sel, o.bars), (true, false, Sel::Second, Sel::First, false));
-        assert_eq!((o.card.hide, o.pop.hide, o.pop.warn, o.pop.crit, o.width), (vec!["cursor".to_string()], vec!["codex_local".to_string()], 60.0, 100.0, 420.0));
+        // The popover is the card's only in its levels; wrong types keep the default.
+        let o = parse(&serde_json::json!({"emphasis": "remaining", "showNames": false, "hide": ["cursor"], "meters": "second", "warnAt": 50, "hover": {"emphasis": "used", "meters": "first", "style": "rings", "hide": ["codex_local"], "account": "x", "width": 9999}}));
+        assert_eq!((o.card.remaining, o.pop.remaining, o.card.sel, o.pop.sel, o.rings, o.account), (true, false, Sel::Second, Sel::First, true, true));
+        assert_eq!((o.card.hide, o.pop.hide, o.pop.warn, o.card.names, o.pop.names, o.width), (vec!["cursor".to_string()], vec!["codex_local".to_string()], 50.0, false, true, 420.0));
         assert_eq!(d.card.code(70.0, "x"), 0xf5b301 as f32);
         // Per provider: flip shows that one the other way round.
-        let o = parse(&serde_json::json!({"emphasis": "remaining", "flip": ["codex_local"], "hover": {"flip": ["claude_cli"]}}));
-        assert_eq!((o.card.shown(30.0, "claude_cli"), o.card.shown(30.0, "codex_local"), o.pop.shown(30.0, "claude_cli"), o.pop.shown(30.0, "codex_local")), (70.0, 30.0, 30.0, 70.0));
-        // Unknown hover meters / wrong-typed hover keys fall back to the old keys.
-        let o = parse(&serde_json::json!({"emphasis": "remaining", "popBars": false, "popMeters": "main", "hover": {"meters": "x", "bars": 1, "emphasis": 5}}));
-        assert_eq!((o.pop.sel, o.bars, o.pop.remaining), (Sel::Main, false, true));
-        // The old "first" is not carried over; hover not an object: the old keys alone.
-        assert_eq!(parse(&serde_json::json!({"popMeters": "first", "hover": 3})).pop.sel, Sel::All);
+        let o = parse(&serde_json::json!({"emphasis": "remaining", "flip": ["codex_local"]}));
+        assert_eq!((o.card.shown(30.0, "claude_cli"), o.card.shown(30.0, "codex_local"), o.pop.shown(30.0, "codex_local")), (70.0, 30.0, 70.0));
         // Warn above crit: crit follows; formats and sources.
-        let o = parse(&serde_json::json!({"warnAt": 90, "format": "minimal", "sources": ["a", 1, "b"], "hover": {"warnAt": 70, "critAt": 10}}));
-        assert_eq!((o.card.crit, o.pop.crit, o.format, o.sources), (90.0, 70.0, Format::Minimal, vec!["a".to_string(), "b".to_string()]));
+        let o = parse(&serde_json::json!({"warnAt": 90, "format": "minimal", "sources": ["a", 1, "b"]}));
+        assert_eq!((o.card.crit, o.pop.crit, o.format, o.sources), (90.0, 90.0, Format::Minimal, vec!["a".to_string(), "b".to_string()]));
         assert_eq!(parse(&serde_json::json!({"format": "x"})).format, Format::Rings);
         assert!(parse(&serde_json::json!({"resetStyle": "absolute"})).card.abs);
         assert_eq!(clock_text(90_000_000.0, 0.0, 0.0, false), "Fri 01:00");
@@ -1216,9 +1246,8 @@ mod tests {
         assert!(o.list("hide").is_empty() && o.flag("showLogo") && o.flag("showNames") && o.flag("showPct") && o.flag("showReset"));
         assert_eq!((o.str("emphasis"), o.str("resetStyle"), o.num("warnAt"), o.num("critAt")), ("used", "relative", 60.0, 85.0));
         let h = o.obj("hover");
-        assert!(h.flag("bars") && h.flag("updated") && h.flag("errors") && !h.flag("compact") && h.flag("pace") && h.flag("mark"));
-        assert!(o.list("flip").is_empty() && h.list("flip").is_empty());
-        assert_eq!((h.num("width"), h.pick("meters"), h.str("color")), (300.0, 0, "threshold"));
+        assert!(o.list("flip").is_empty() && h.list("hide").is_empty() && h.flag("account"));
+        assert_eq!((h.num("width"), h.pick("meters"), h.str("color"), h.str("style"), h.str("emphasis")), (320.0, 0, "threshold", "bars", "remaining"));
     }
 
     #[test]
@@ -1227,10 +1256,13 @@ mod tests {
         let (h, five) = (3_600_000.0, m("five_hour"));
         // 2 h of 5 elapsed: expected 40 %. 31 % used: full in 4.45 h > 3 h left: fine.
         let p = pace(&five, 31.0, 0.0, 85.0, true).unwrap();
-        assert_eq!((p.expected.round(), p.state, p.text.as_deref()), (40.0, 0, None));
+        assert_eq!((p.expected.round(), p.state, p.text.as_str()), (40.0, 0, "Vas bien"));
+        // Well under it; nearly all used, but it lasts; over it by a hair.
+        let said = |used: f64, left: f64| pace(&Meter { resets: Some(left * h), ..m("five_hour") }, used, 0.0, 85.0, true).map(|p| (p.state, p.text));
+        assert_eq!([said(10.0, 3.0), said(86.0, 0.2), said(42.0, 3.0), said(1.0, 5.0)], [(0, "Vas sobrado"), (0, "Vas justo"), (1, "Vas justo"), (0, "Vas bien")].map(|(s, t)| Some((s, t.to_string()))));
         // 70 % in 2 h: full in 51 min < 3 h left: high pace; 90 % is near the limit.
         let p = pace(&five, 70.0, 0.0, 85.0, false).unwrap();
-        assert_eq!((p.state, p.text.as_deref()), (1, Some("Runs out in ~51 min")));
+        assert_eq!((p.state, p.text.as_str()), (1, "Runs out in ~51 min"));
         // Colour by pace, not by warnAt (60): 70 % on track stays the accent.
         let l = parse(&serde_json::json!({})).pop;
         assert_eq!((l.code_p(70.0, "x", Some(0)), l.code_p(70.0, "x", Some(1)), l.code_p(90.0, "x", Some(0)), l.code_p(70.0, "x", None)), (-1.0, AMBER, RED, AMBER));
@@ -1239,7 +1271,7 @@ mod tests {
         assert_eq!((cx("primary", "5h"), cx("secondary", "Weekly"), cx("primary", "90min"), cx("secondary", "Limit")), ("5 horas".into(), "Semana".into(), "90 min".into(), "Ventana larga".into()));
         assert_eq!((cx("five_hour_gemini", "5h Gemini"), cx("seven_day_claude/gpt", "Weekly Claude/GPT"), period_ms(&m("five_hour_gemini"))), ("5 horas (Gemini)".into(), "Semana (Claude/GPT)".into(), Some(5.0 * h)));
         assert_eq!(pace(&five, 90.0, 0.0, 85.0, false).unwrap().state, 2);
-        assert_eq!(pace(&five, 100.0, 0.0, 85.0, true).unwrap().text.as_deref(), Some("Límite alcanzado"));
+        assert_eq!(pace(&five, 100.0, 0.0, 85.0, true).unwrap().text, "Límite alcanzado");
         // A month, whatever it counts.
         assert_eq!((period_ms(&m("month")), period_ms(&m("month_credits")), period_ms(&m("balance"))), (Some(730.0 * h), Some(730.0 * h), None));
         // No period (spend) or no reset: nothing.
@@ -1284,7 +1316,7 @@ mod tests {
         is(&l[3], "jane@example.com", "En uso");
         is(&l[4], "Cambiar de cuenta", "");
         is(&l[5], "jane2@example.com", "Usar");
-        is(&l[6], "5 horas 21% · Semana 32% usado", "J");
+        is(&l[6], "5 horas 79% · Semana 68% restante", "J");
         assert_eq!(l[5].2, 2.0);
         assert!(!w.pop_action("use", 2.0), "a preview switches nothing");
         w.said = Some(("claude_cli".into(), Ok(None), Instant::now()));

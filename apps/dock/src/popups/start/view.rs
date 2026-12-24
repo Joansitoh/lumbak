@@ -68,18 +68,9 @@ impl Open {
         if self.g.kind != Kind::Board {
             return;
         }
-        use crate::popups::notify::{civil, days};
         let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        let n = t.wYear as i32 * 12 + t.wMonth as i32 - 1 + self.month;
-        let (y, m) = (n.div_euclid(12) as u16, n.rem_euclid(12) as u16 + 1);
-        let month = clock::month(&self.lang, y, m);
-        let first = days(y, m, 1) - month.lead as i64;
-        let today = days(t.wYear, t.wMonth, t.wDay);
-        let cells = (first..first + 42).map(|d| {
-            let (_, cm, day) = civil(d);
-            DayCell { day: day as i32, inside: cm == m, now: d == today }
-        });
-        self.ui.set_days(ModelRc::new(VecModel::from(cells.collect::<Vec<_>>())));
+        let (month, _, cells) = clock::weeks(&self.lang, &t, self.month);
+        self.ui.set_days(ModelRc::new(VecModel::from(cells)));
         self.ui.set_day_heads(ModelRc::new(VecModel::from(month.heads.iter().map(SharedString::from).collect::<Vec<_>>())));
         self.ui.set_month_title(month.title.into());
     }
@@ -133,7 +124,7 @@ impl Open {
             return;
         }
         let g = if self.tree || !self.q.is_empty() { Geo::TREE } else { Geo::CLASSIC };
-        self.g = Geo { shut_w: self.g.shut_w, ..g };
+        self.g = Geo { shut_w: self.g.shut_w, pad: self.g.pad, pad_y: self.g.pad_y, ..g };
         self.ui.set_cell_h(self.g.cell_h);
         self.ui.set_icon_size(self.g.icon);
     }
@@ -141,6 +132,12 @@ impl Open {
     /// Window point (x, y) (physical px) in box coordinates.
     pub(super) fn at(&self, x: i32, y: i32) -> (f32, f32) {
         (x as f32 / self.scale - self.g.pad, y as f32 / self.scale - self.g.pad_y)
+    }
+
+    /// Box point (x, y) is on the menu: on its box, or on the rim around it when it poured out.
+    pub(super) fn on_box(&self, x: f32, y: f32) -> bool {
+        let rim = if self.pour.is_some() { crate::widgets::grow::RIM } else { 0.0 };
+        x >= -rim && x < self.g.w + rim && y >= -rim && y < self.g.h + rim
     }
 
     /// What's under window point (x, y) (physical px), list cells as absolute indexes.

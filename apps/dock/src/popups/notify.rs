@@ -699,7 +699,7 @@ impl Notify {
 }
 
 /// Days since 1970-01-01 of a date (proleptic Gregorian; H. Hinnant's `days_from_civil`).
-pub(super) fn days(y: u16, m: u16, d: u16) -> i64 {
+pub(crate) fn days(y: u16, m: u16, d: u16) -> i64 {
     let (m, d) = (m as i64, d as i64);
     let y = y as i64 - (m <= 2) as i64;
     let era = y.div_euclid(400);
@@ -709,7 +709,7 @@ pub(super) fn days(y: u16, m: u16, d: u16) -> i64 {
 }
 
 /// The date of a day count from [`days`].
-pub(super) fn civil(z: i64) -> (u16, u16, u16) {
+pub(crate) fn civil(z: i64) -> (u16, u16, u16) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

@@ -44,6 +44,7 @@ mod lists; // the lists' lines, and the data a worker reads for them
 mod search; // the search: apps, settings, files
 mod input; // keys and pointer
 mod view; // an open Start: its state onto start.slint
+mod pour; // out of its island, in the Islands design
 
 pub use search::crawl;
 use layout::*;
@@ -52,8 +53,8 @@ use search::*;
 use crate::apps::Apps;
 use crate::platform::{self, Button, Layered, Msg, resample};
 use crate::popups::menu::{self, icon};
-use crate::ui::{DayCell, StartCard, StartLetter, StartPlace, StartRow, StartTile, StartUi};
-use crate::widgets::clock;
+use crate::ui::{StartCard, StartLetter, StartPlace, StartRow, StartTile, StartUi};
+use crate::widgets::{clock, grow::Origin};
 use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
 use lumbak_core::shell::appsearch::{Index, Picks, STRONG, fold};
@@ -80,6 +81,8 @@ pub enum Ctx {
 struct Open {
     ui: StartUi,
     layer: Layered,
+    /// Out of its island, or on its way there or back.
+    pour: Option<pour::Pour>,
     g: Geo,
     scale: f32,
     hz: u32,
@@ -196,7 +199,8 @@ pub struct Start {
 
 impl Start {
     /// The Start tile was clicked, on the dock whose bar is at `bar` (screen px): open or close.
-    pub fn toggle(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
+    /// `from`: the island it pours out of.
+    pub fn toggle(&mut self, apps: &mut Apps, bar: RECT, from: Option<Origin>, tile_x: i32, at: &menu::At, s: &Settings) {
         // The press on the tile already closed it (app.rs closes popups on any press on a dock):
         // that click, and only that one, must not open it again. (A window of time alone made the
         // next quick clicks do nothing until it ran out.)
@@ -209,22 +213,33 @@ impl Start {
         if just_closed {
             return;
         }
-        self.show(apps, bar, tile_x, at, s);
+        self.show(apps, bar, from, tile_x, at, s);
     }
 
-    pub fn show(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
+    pub fn show(&mut self, apps: &mut Apps, bar: RECT, from: Option<Origin>, tile_x: i32, at: &menu::At, s: &Settings) {
         self.close();
-        if let Some((d, _)) = self.dying.take() {
+        // Still on its way back into its island: it turns round from there.
+        let mut back = None;
+        if let Some((mut d, _)) = self.dying.take() {
+            back = d.pour.take().map(|p| (p.dock, p.g));
             self.park(d);
         }
         self.read(s, at.scale);
-        self.build(apps, bar, tile_x, at, s);
+        self.build(apps, bar, from, tile_x, at, s);
         // Drawn before it shows: a kept window must not flash what it showed last time.
         let Some(o) = &mut self.open else { return };
+        if let Some(p) = &mut o.pour {
+            if let Some((_, g)) = back.filter(|b| b.0 == p.dock) {
+                p.g = g;
+                p.g.head(1.0);
+            }
+            o.layer.melt = vec![p.draw(&o.ui, &o.g, 0.0, o.scale)];
+        }
         o.layer.render();
         o.layer.show(true);
         o.layer.take_focus();
         o.layer.activate();
+        o.tuck();
     }
 
     /// Has a worker read what it lists: `frame` picks it up.
@@ -275,7 +290,7 @@ impl Start {
     }
 
     /// The window, laid out and filled with what the last open left, not shown yet.
-    fn build(&mut self, apps: &mut Apps, bar: RECT, tile_x: i32, at: &menu::At, s: &Settings) {
+    fn build(&mut self, apps: &mut Apps, bar: RECT, from: Option<Origin>, tile_x: i32, at: &menu::At, s: &Settings) {
         let (kind, frequent) = (Kind::of(s), s.start_frequent);
         // The last window, kept hidden, when there is one: no new window, DIB or Slint tree.
         let (ui, mut layer) = match self.spare.take() {
@@ -295,7 +310,14 @@ impl Start {
         // glass is dark, its right column white text).
         crate::ui::panel(&ui);
         let flat = kind.cards() && crate::ui::flat(s); // the panels' flat look: dark, framed in the accent
-        let light = (kind == Kind::Grid || kind.cards()) && !flat && crate::bar::glass::is_light(&s.glass);
+        let user = core::user_name();
+        // Windows 8.1 writes the name big and light (start.slint); the others 14 px semibold.
+        let (name_px, name_wt) = if kind == Kind::Win8 { (20.0, 300) } else { (14.0, 600) };
+        let name_w = crate::widgets::text_w(&user, name_px, name_wt).ceil().min(260.0);
+        let from = from.filter(|_| !crate::ui::flat(s) && (cfg!(test) || crate::bar::arrange::animations()));
+        let poured = from.and_then(|o| pour::fit(kind, &s.start_position, &o, at, name_w));
+        // (Poured out, it's the panels' dark: glass.rs `surface`.)
+        let light = (kind == Kind::Grid || kind.cards()) && !flat && poured.is_none() && crate::bar::glass::is_light(&s.glass);
         ui.set_colors(menu::colors(light, accent));
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
@@ -307,10 +329,6 @@ impl Start {
         }
         self.search = Search::new(s);
         ui.set_hint(if kind == Kind::Classic { t("Search programs and files", "Buscar programas y archivos") } else { t("Type to search", "Escribe para buscar") }.into());
-        let user = core::user_name();
-        // Windows 8.1 writes the name big and light (start.slint); the others 14 px semibold.
-        let (name_px, name_wt) = if kind == Kind::Win8 { (20.0, 300) } else { (14.0, 600) };
-        let name_w = crate::widgets::text_w(&user, name_px, name_wt).ceil().min(260.0);
         ui.set_user(user.into());
         // Hibernate only while it's on (powercfg /h): one quick powrprof call.
         let nsub = SUB.len() - !startdata::can_hibernate() as usize;
@@ -359,7 +377,18 @@ impl Start {
         }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
         let k = at.scale;
-        let (mut g, pos, size) = layout_at(kind, &s.start_position, tile_x, bar, at.edge, at.mon, k, name_w);
+        ui.set_pour(false);
+        (layer.whole, layer.melt) = (poured.is_some(), Vec::new());
+        let (mut g, pos, size, pour) = match poured {
+            Some((g, pos, size, p)) => {
+                p.dress(&ui);
+                (g, pos, size, Some(p))
+            }
+            None => {
+                let (g, pos, size) = layout_at(kind, &s.start_position, tile_x, bar, at.edge, at.mon, k, name_w);
+                (g, pos, size, None)
+            }
+        };
         g.shut_w = if kind == Kind::Classic { shut_w } else { 0.0 };
         // Windows 8.1's power menu: under its button, which depends on the screen's width.
         if kind == Kind::Win8 {
@@ -418,7 +447,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new() });
+        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new() });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -426,10 +455,14 @@ impl Start {
 
     pub fn close(&mut self) {
         stop_finding();
-        if let Some(o) = self.open.take() {
+        if let Some(mut o) = self.open.take() {
             self.closed = Some(Instant::now());
             // Grid and full fade out first (the window lets clicks through meanwhile).
-            if o.g.kind != Kind::Classic && !o.fresh {
+            if let Some(p) = &mut o.pour {
+                p.g.head(0.0);
+                o.layer.click_through();
+                self.dying = Some((o, Instant::now()));
+            } else if o.g.kind != Kind::Classic && !o.fresh {
                 o.ui.set_leaving(true);
                 o.ui.set_shown(false);
                 o.layer.click_through();
@@ -478,12 +511,13 @@ impl Start {
         unsafe { _ = GetCursorPos(&mut p) };
         let g = o.g;
         let (x, y) = ((p.x - o.layer.pos.x) as f32 / o.scale - g.pad, (p.y - o.layer.pos.y) as f32 / o.scale - g.pad_y);
-        let on_start = x >= 0.0 && x < g.w && y >= 0.0 && y < g.h;
+        let on_start = o.on_box(x, y);
         let esc = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } != 0;
         if picked || !(on_start || esc) {
             return self.close();
         }
         o.layer.take_focus();
+        o.tuck();
         if unsafe { GetForegroundWindow() } != o.layer.hwnd {
             self.close();
         }
@@ -494,7 +528,7 @@ impl Start {
     /// edge. The others stand clear of the bar and stay under the dock, so the hovered app's name
     /// shows over them as the previews do. Not while Windows 8.1's lets the bar up over it.
     pub fn raise(&self) {
-        if let Some(o) = self.open.as_ref().filter(|o| !o.peek && matches!(o.g.kind, Kind::Tiles | Kind::Win8 | Kind::Full)) {
+        if let Some(o) = self.open.as_ref().filter(|o| !o.peek && o.pour.is_none() && matches!(o.g.kind, Kind::Tiles | Kind::Win8 | Kind::Full)) {
             o.layer.raise();
         }
     }
@@ -503,6 +537,38 @@ impl Start {
     /// the bar's edge of the screen). Start goes back over it by itself.
     pub fn take_peek(&mut self) -> Option<bool> {
         self.peeked.take()
+    }
+
+    /// The poured one a frame further (the docks' step comes next, with [`Start::poured`]).
+    pub fn grow(&mut self, now: Instant) {
+        if let Some(p) = self.open.as_mut().or(self.dying.as_mut().map(|d| &mut d.0)).and_then(|o| o.pour.as_mut()) {
+            p.g.step(now);
+        }
+    }
+
+    fn pouring(&self) -> Option<&pour::Pour> {
+        self.open.as_ref().or(self.dying.as_ref().map(|d| &d.0))?.pour.as_ref()
+    }
+
+    /// How far out of dock `dock`'s island it is.
+    pub fn poured(&self, dock: HWND) -> f32 {
+        self.pouring().filter(|p| p.dock == dock).map_or(0.0, |p| p.g.t().max(0.0))
+    }
+
+    /// It's on its way out, or back.
+    pub fn growing(&self) -> bool {
+        self.pouring().is_some_and(|p| p.g.moving())
+    }
+
+    /// After dock `d`'s step: where its island is now.
+    pub fn follow(&mut self, d: &crate::bar::dock::Dock) {
+        for o in self.open.iter_mut().chain(self.dying.as_mut().map(|d| &mut d.0)) {
+            if let Some(p) = o.pour.as_mut().filter(|p| p.dock == d.hwnd())
+                && let Some(r) = d.start_origin()
+            {
+                p.follow(r.rect, o.layer.pos, o.scale);
+            }
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -553,7 +619,13 @@ impl Start {
         let more_w = crate::widgets::text_w(more, 13.0, 400) + 40.0; // its arrow and padding
         let files: Vec<Prog> = self.files.iter().map(|r| r.prog.clone()).filter(|f| !self.pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).collect();
         let names = [t("Pinned", "Fijadas"), t("Most used", "Más usadas"), t("Recent files", "Archivos recientes")];
-        (o.g, o.cells) = arrange(&o.g, show, &Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found: o.res.len() }, more_w);
+        // Standing on the bar, the field would go up and down with what's found: as tall as it gets.
+        let found = if o.pour.is_some() { usize::MAX } else { o.res.len() };
+        (o.g, o.cells) = arrange(&o.g, show, &Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found }, more_w);
+        if let Some(p) = &o.pour {
+            o.g.pad_y = p.top(&o.g);
+            o.ui.set_box_y(o.g.pad_y);
+        }
         let (g, c, ui) = (o.g, &o.cells, &o.ui);
         let card = |[x, y, w, h]: [f32; 4]| StartCard { x, y, w, h };
         ui.set_home(show == Show::Home);
@@ -871,14 +943,16 @@ impl Start {
         }
         self.found(apps);
         let faded = self.dying.as_mut().is_some_and(|(d, since)| {
+            d.pour_on();
             d.layer.render();
-            since.elapsed() >= Duration::from_millis(160)
+            d.pour.as_ref().map_or(since.elapsed() >= Duration::from_millis(160), |p| p.g.gone())
         });
         if let Some((d, _)) = self.dying.take_if(|_| faded) {
             self.park(d);
         }
         let Some(o) = &mut self.open else { return };
         o.time();
+        o.pour_on();
         o.layer.render();
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);
@@ -906,7 +980,7 @@ impl Start {
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pour.as_ref().is_some_and(|p| p.moving(o.g.h)) || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 

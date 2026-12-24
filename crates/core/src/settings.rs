@@ -588,8 +588,9 @@ impl Default for Settings {
 /// 1: the tray clock is a widget. 2: the sound, network and battery widgets are the tray's icons
 /// taken out onto the bar (`take_out_widgets`). 3: an app started from a folder leaves it open
 /// (`folder_close_on_launch` was on by default for its first hours). 4: the Keep awake widget is its
-/// tray icon taken out onto the bar (`awake_icon`).
-pub const SCHEMA: u32 = 4;
+/// tray icon taken out onto the bar (`awake_icon`). 5: the clock's panel starts with the time, the
+/// date and the week too (`fuller_clock`), and the AI usage panel says what's left.
+pub const SCHEMA: u32 = 5;
 
 impl Settings {
     /// Previews (nightly builds) are offered as updates, not only stable releases.
@@ -736,6 +737,14 @@ pub fn parse(text: Option<&str>) -> Settings {
     if !(schema >= 4.0) {
         awake_icon(&mut s);
     }
+    if !(schema >= 5.0) {
+        fuller_clock(&mut s);
+        for w in s.widgets.iter_mut().filter(|w| w.kind == "ai") {
+            if let Some(h) = w.opts.get_mut("hover").and_then(Value::as_object_mut) {
+                h.remove("emphasis");
+            }
+        }
+    }
     back_in_tray(&mut s);
     one_per_icon(&mut s);
     s.schema = s.schema.max(SCHEMA);
@@ -744,6 +753,19 @@ pub fn parse(text: Option<&str>) -> Settings {
         s.glass = Glass::preset(&s.style);
     }
     s
+}
+
+/// Schema 5. A clock's panel that only shows the month, as it came, takes the new defaults: Settings
+/// wrote the old ones down with any change to the clock.
+fn fuller_clock(s: &mut Settings) {
+    const OLD: [(&str, Value); 4] = [("time", Value::Bool(false)), ("weekNumber", Value::Bool(false)), ("dayOfYear", Value::Bool(false)), ("progress", Value::Bool(false))];
+    for w in s.widgets.iter_mut().filter(|w| w.kind == "clock") {
+        let Some(h) = w.opts.get_mut("hover").and_then(Value::as_object_mut) else { continue };
+        let none = h.get("zones").and_then(Value::as_array).is_none_or(Vec::is_empty) && h.get("calendar") != Some(&Value::Bool(false));
+        if none && h.get("dateLine").is_none_or(|v| v == "none") && OLD.iter().all(|(k, v)| h.get(*k).is_none_or(|x| x == v)) {
+            h.retain(|k, _| k != "dateLine" && OLD.iter().all(|(o, _)| o != k));
+        }
+    }
 }
 
 /// Schema 2. Before it the sound, network and battery widgets were apart from the tray's volume,
@@ -1391,6 +1413,21 @@ mod tests {
         let saved = serde_json::to_value(&s).unwrap();
         assert_eq!(saved["widgets"][0]["place"], "beforeStart");
         assert_eq!(parse(Some(&saved.to_string())), s);
+    }
+
+    #[test]
+    fn a_plain_clock_panel_gets_the_new_one() {
+        let hover = |schema: u32, h: Value| {
+            let s = json!({ "schema": schema, "widgets": [{ "id": "a", "type": "clock", "place": "bubble", "opts": { "hover": h } }] });
+            parse(Some(&s.to_string())).widgets[0].opts["hover"].clone()
+        };
+        let old = json!({ "calendar": true, "dateLine": "none", "time": false, "weekNumber": false, "dayOfYear": false, "progress": false, "zones": [], "scale": 1.2 });
+        assert_eq!(hover(4, old.clone()), json!({ "calendar": true, "zones": [], "scale": 1.2 }));
+        // Once: turned off later, they stay off.
+        assert_eq!(hover(5, old.clone()), old);
+        // One the user had set up stays as it was.
+        let own = json!({ "calendar": true, "dateLine": "none", "time": true, "weekNumber": false });
+        assert_eq!(hover(4, own.clone()), own);
     }
 
     /// Schema 2: the sound / network / battery widgets become the tray's icons taken out onto the bar.

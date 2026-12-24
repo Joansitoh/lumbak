@@ -23,13 +23,13 @@
       "highlightToday": { "type": "bool", "default": true },
       "todayColor": { "type": "string", "default": "" },
       "dimWeekends": { "type": "bool", "default": false },
-      "dateLine": { "type": "enum", "default": "none", "values": ["none", "short", "long", "numeric", "dayMonth", "dayMonthNum", "day"] },
-      "time": { "type": "bool", "default": false },
+      "dateLine": { "type": "enum", "default": "long", "values": ["none", "short", "long", "numeric", "dayMonth", "dayMonthNum", "day"] },
+      "time": { "type": "bool", "default": true },
       "hours": { "type": "enum", "default": "auto", "values": ["auto", "12", "24"] },
       "seconds": { "type": "bool", "default": false },
       "zones": { "type": "list", "default": [] },
-      "weekNumber": { "type": "bool", "default": false },
-      "dayOfYear": { "type": "bool", "default": false },
+      "weekNumber": { "type": "bool", "default": true },
+      "dayOfYear": { "type": "bool", "default": true },
       "progress": { "type": "bool", "default": false },
       "scale": { "type": "number", "default": 1, "min": 0.8, "max": 1.4, "step": 0.05 }
     }

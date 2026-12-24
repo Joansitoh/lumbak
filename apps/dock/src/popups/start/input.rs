@@ -39,7 +39,7 @@ impl Start {
                     o.layer.take_focus();
                 }
                 let (x, y) = (wx as f32 / o.scale - g.pad, wy as f32 / o.scale - g.pad_y);
-                close = (!(x >= 0.0 && x < g.w && y >= 0.0 && y < g.h) && o.hot_at(wx, wy) != Some(Hot::User)) || (g.kind == Kind::Full && o.hot_at(wx, wy).is_none() && !g.in_search(x, y));
+                close = (!o.on_box(x, y) && o.hot_at(wx, wy) != Some(Hot::User)) || (g.kind == Kind::Full && o.hot_at(wx, wy).is_none() && !g.in_search(x, y));
                 // Windows 8.1: a pressed tile shrinks a little until the button is let go.
                 if g.kind == Kind::Win8 && btn == Button::Left {
                     if let Some(Hot::Tile(i)) = o.hot_at(wx, wy) {

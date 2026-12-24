@@ -1,6 +1,7 @@
 //! The clock widget (options/clock.json): time and/or date, an optional second zone, click opens
-//! Windows' notification center and calendar, hover shows a configurable popover (calendar, date line,
-//! time, extra zones, week / day info, day progress). Card options are top-level in `opts`, the
+//! Windows' notification center and calendar, hover shows a configurable popover (time, date line,
+//! a calendar whose months turn and whose days say how far they are, extra zones, week / day info,
+//! day progress). Card options are top-level in `opts`, the
 //! popover's are in `opts.hover`; nothing is shared. Formatting is Windows' own (GetTimeFormatEx /
 //! GetDateFormatEx with the locale lang.rs `locale` picks), zones go through the system ICU
 //! (icuin.dll). Wakes on the next minute, or second when a visible part shows seconds (card
@@ -10,7 +11,8 @@ use super::schema::{Opts, Schema};
 use super::util::{capitalize, hex_rgb};
 use super::{PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
-use crate::ui::WData;
+use crate::popups::notify::{civil, days};
+use crate::ui::{DayCell, WData};
 use lumbak_core::settings::{Place, Settings, WidgetInstance};
 use lumbak_core::shell::flyouts::{self, Flyout};
 use serde_json::Value;
@@ -185,6 +187,10 @@ pub struct Clock {
     /// The pointer is over the card / the popover: the popover is (about to be) open.
     card_hot: bool,
     pop_hot: bool,
+    /// The popover's month, from this one, and the day pressed in it (days since the epoch): both
+    /// forgotten when it opens again.
+    turn: i32,
+    picked: Option<i64>,
     // What is shown, and when it next changes.
     time: String,
     /// `time` as drawn: with the colon off on odd seconds when it blinks.
@@ -221,6 +227,8 @@ impl Default for Clock {
             pad: 10.0,
             card_hot: false,
             pop_hot: false,
+            turn: 0,
+            picked: None,
             time: String::new(),
             shown: String::new(),
             date: String::new(),
@@ -311,8 +319,26 @@ impl Widget for Clock {
             WIn::Move(..) => self.hot(None, Some(true)),
             WIn::Leave => self.hot(None, Some(false)),
             WIn::Down(Button::Right, ..) => self.hot(Some(false), Some(false)),
+            // The wheel turns the months (up: back), as in Windows' calendar.
+            WIn::Wheel(d, ..) if d != 0 && self.hover.calendar => self.pop_action("month", -d.signum() as f32),
             _ => false,
         }
+    }
+
+    fn pop_action(&mut self, id: &str, v: f32) -> bool {
+        match id {
+            // Ten years either way.
+            "month" => self.turn = (self.turn + v as i32).clamp(-120, 120),
+            "today" => (self.turn, self.picked) = (0, None),
+            // A day of the six weeks shown; again, or today: none.
+            "day" => {
+                let t = self.now();
+                let day = self.weeks().1 + v as i64;
+                self.picked = (self.picked != Some(day) && day != days(t.wYear, t.wMonth, t.wDay)).then_some(day);
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
@@ -321,64 +347,61 @@ impl Widget for Clock {
         let t = self.now();
         let loc = PCWSTR(self.loc.as_ptr());
         let es = self.es();
-        let mut s = vec![String::new(); 28];
-        let mut n = vec![0.0f32; 18];
+        let mut s = vec![String::new(); 29];
+        let mut n = vec![0.0f32; 17 + 42];
         n[0] = k;
         let (mut y, mut w): (f32, f32) = (0.0, 0.0);
         let mut put = |h: f32| {
             if y > 0.0 {
-                y += 10.0 * k;
+                y += 12.0 * k;
             }
             let at = y;
             y += h;
             at
         };
         n[1..7].fill(-1.0);
-        if let Some(style) = h.date_line {
-            s[8] = first_upper(&date_text(loc, &t, style, true, true));
-            w = w.max(text_w(&s[8], 13.0 * k, 600));
-            n[1] = put(18.0 * k);
-        }
-        if h.time {
-            let pic = time_picture(loc, h.h12, h.seconds);
-            s[9] = time_fmt(loc, &t, &pic);
-            w = w.max(text_w(&s[9], 22.0 * k, 600));
-            n[2] = put(28.0 * k);
+        // The head: the time, big, over the date.
+        if h.time || h.date_line.is_some() {
+            let (th, dh) = (if h.time { 42.0 * k } else { 0.0 }, if h.date_line.is_some() { 20.0 * k } else { 0.0 });
+            let at = put(th + dh);
+            if h.time {
+                s[9] = time_fmt(loc, &t, &time_picture(loc, h.h12, h.seconds));
+                w = w.max(text_w(&s[9], 36.0 * k, 300) + 8.0 * k);
+                n[2] = at;
+            }
+            if let Some(style) = h.date_line {
+                s[8] = first_upper(&date_text(loc, &t, style, true, true));
+                w = w.max(text_w(&s[8], 13.0 * k, 400) + 8.0 * k);
+                n[1] = at + th;
+            }
         }
         if h.calendar {
-            // LOCALE_IFIRSTDAYOFWEEK: 0 = Monday … 6 = Sunday.
-            let first = h.first.unwrap_or_else(|| locale_info(loc, LOCALE_IFIRSTDAYOFWEEK).parse::<u32>().unwrap_or(0) % 7);
-            if h.title {
-                s[0] = first_upper(&date_fmt(loc, &t, DATE_YEARMONTH, None));
+            let (month, first, cells) = self.weeks();
+            for (i, head) in month.heads.into_iter().enumerate() {
+                s[1 + i] = head;
             }
-            for i in 0..7 {
-                let name = locale_info(loc, LOCALE_SSHORTESTDAYNAME1 + (first + i) % 7);
-                s[1 + i as usize] = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            // Its weeks are always six, so it stays as tall in every month.
+            for r in 0..6 {
+                // The ISO week of the row's Thursday.
+                let start = first + 7 * r as i64;
+                let (wy, wm, wd) = civil(start + (3 - month.first as i64).rem_euclid(7));
+                s[12 + r] = iso_week(wy, wm, wd).to_string();
             }
-            let lead = (dow_mon0(t.wYear, t.wMonth, 1) + 7 - first) % 7;
-            let days = days_in(t.wYear, t.wMonth);
-            let rows = (lead + days).div_ceil(7);
-            for r in 0..rows.min(6) {
-                // The ISO week of the row's 4th column (a Thursday with Monday first).
-                let d = ((r * 7 + 3 + 1) as i32 - lead as i32).clamp(1, days as i32) as u16;
-                s[12 + r as usize] = iso_week(t.wYear, t.wMonth, d).to_string();
-            }
+            s[0] = month.title;
             let wk = h.week_nums;
-            let ch = (if h.title { 22.0 } else { 0.0 } + (rows + 1) as f32 * 21.0 - 1.0) * k;
-            w = w.max((224.0 + if wk { 22.0 } else { 0.0 }) * k);
-            n[3] = put(ch);
-            n[7] = lead as f32;
-            n[8] = days as f32;
-            n[9] = if h.today { t.wDay as f32 } else { 0.0 };
-            n[10] = rows as f32;
+            w = w.max((7.0 * 36.0 + if wk { 24.0 } else { 0.0 }) * k);
+            n[3] = put((if h.title { 32.0 } else { 0.0 } + 24.0 + 6.0 * 30.0) * k);
+            n[7] = self.turn as f32;
+            n[8] = self.picked.map_or(-1.0, |p| (p - first) as f32);
+            n[9] = h.title as u8 as f32;
             n[11] = wk as u8 as f32;
             // Columns of Saturday (5) and Sunday (6).
-            n[12] = if h.dim_weekends { ((5 + 7 - first) % 7) as f32 } else { -1.0 };
-            n[13] = if h.dim_weekends { ((6 + 7 - first) % 7) as f32 } else { -1.0 };
-            n[17] = h.title as u8 as f32;
-        } else {
-            n[12] = -1.0;
-            n[13] = -1.0;
+            (n[12], n[13]) = if h.dim_weekends { (((5 + 7 - month.first) % 7) as f32, ((6 + 7 - month.first) % 7) as f32) } else { (-1.0, -1.0) };
+            // A day each: its number, + 100 in the month, + 1000 today.
+            for (to, c) in n[17..].iter_mut().zip(&cells) {
+                *to = c.day as f32 + if c.inside { 100.0 } else { 0.0 } + if c.now && h.today { 1000.0 } else { 0.0 };
+            }
+            s[28] = if es { "Hoy" } else { crate::lang::en("Today") }.into();
         }
         n[14] = h.today_color.map_or(-1.0, |c| c as f32);
         if !h.zones.is_empty() {
@@ -387,28 +410,39 @@ impl Widget for Clock {
             for (z, label) in &h.zones {
                 if let Some(t2) = self.ms().and_then(|ms| z.at(&t, ms)) {
                     let (l, tm) = (capitalize(label), time_fmt(loc, &t2, &pic));
-                    w = w.max(text_w(&l, 12.0 * k, 400) + 16.0 * k + text_w(&tm, 13.0 * k, 600));
+                    w = w.max(text_w(&l, 12.0 * k, 400) + 24.0 * k + text_w(&tm, 13.0 * k, 600));
                     (s[18 + cnt * 2], s[19 + cnt * 2]) = (l, tm);
                     cnt += 1;
                 }
             }
             if cnt > 0 {
-                n[4] = put((cnt as f32 * 21.0 - 1.0) * k);
+                n[4] = put(cnt as f32 * 24.0 * k);
                 n[15] = cnt as f32;
             }
         }
+        // The day pressed: how far it is and its week; else today's.
         let mut info = vec![];
-        if h.week {
+        if let Some(p) = self.picked {
+            n[10] = 1.0;
+            let (y, m, d) = civil(p);
+            let at = SYSTEMTIME { wYear: y, wMonth: m, wDay: d, wDayOfWeek: ((dow_mon0(y, m, d) + 1) % 7) as u16, ..Default::default() };
+            info.push(first_upper(&date_text(loc, &at, DateStyle::Short, true, false)));
+            info.push(away(p - days(t.wYear, t.wMonth, t.wDay), es));
+            info.push(format!("{} {}", if es { "Semana" } else { crate::lang::en("Week") }, iso_week(y, m, d)));
+        } else if h.week {
             info.push(format!("{} {}", if es { "Semana" } else { crate::lang::en("Week") }, iso_week(t.wYear, t.wMonth, t.wDay)));
         }
-        if h.day_of_year {
+        if h.day_of_year && self.picked.is_none() {
             let (doy, len) = (ordinal(t.wYear, t.wMonth, t.wDay), if days_in(t.wYear, 2) == 29 { 366 } else { 365 });
             info.push(format!("{} {doy}/{len}", if es { "Día" } else { crate::lang::en("Day") }));
         }
         if !info.is_empty() {
             s[10] = info.join(" · ");
-            w = w.max(text_w(&s[10], 11.0 * k, 400));
-            n[5] = put(14.0 * k);
+            // (Not the pressed day's: it would widen the panel, and move everything under the pointer.)
+            if self.picked.is_none() {
+                w = w.max(text_w(&s[10], 12.0 * k, 400) + 8.0 * k);
+            }
+            n[5] = put(18.0 * k);
         }
         if h.progress {
             let secs = t.wHour as f32 * 3600.0 + t.wMinute as f32 * 60.0 + t.wSecond as f32;
@@ -431,10 +465,18 @@ impl Clock {
         self.loc.starts_with(&[b'e' as u16, b's' as u16])
     }
 
+    /// The popover's month: its title and weekdays, its first day shown, its six weeks.
+    fn weeks(&self) -> (Month, i64, Vec<DayCell>) {
+        weeks_in(&self.loc, self.hover.first, &self.now(), self.turn)
+    }
+
     /// The pointer entered / left the card and / or the popover. Whether the popover is open
     /// decides if its seconds need a per-second wake, so the schedule is redone when that changes.
     fn hot(&mut self, card: Option<bool>, pop: Option<bool>) -> bool {
         let was = self.card_hot || self.pop_hot;
+        if card == Some(true) && !was {
+            (self.turn, self.picked) = (0, None);
+        }
         self.card_hot = card.unwrap_or(self.card_hot);
         self.pop_hot = pop.unwrap_or(self.pop_hot);
         let now_open = self.card_hot || self.pop_hot;
@@ -558,20 +600,55 @@ fn date_text(loc: PCWSTR, t: &SYSTEMTIME, style: DateStyle, weekday: bool, year:
 }
 
 /// A month for lumbak's notifications panel (popups/notify.rs), as the popover's calendar words
-/// it: its title, the weekday initials from the locale's first day and the blank cells before the 1st.
+/// it: its title and the weekday initials from the locale's first day.
 pub struct Month {
     pub title: String,
     pub heads: [String; 7],
+    /// The locale's first day (Monday = 0), and the blank cells before the 1st.
+    first: u32,
     pub lead: u32,
 }
 
 pub fn month(lang: &str, y: u16, m: u16) -> Month {
-    let loc = locale(lang);
+    month_in(&locale(lang), None, y, m)
+}
+
+/// The month `turn` from `t`'s, its first day shown (days since the epoch) and the six weeks from it.
+pub fn weeks(lang: &str, t: &SYSTEMTIME, turn: i32) -> (Month, i64, Vec<DayCell>) {
+    weeks_in(&locale(lang), None, t, turn)
+}
+
+fn weeks_in(loc: &[u16], first: Option<u32>, t: &SYSTEMTIME, turn: i32) -> (Month, i64, Vec<DayCell>) {
+    let n = t.wYear as i32 * 12 + t.wMonth as i32 - 1 + turn;
+    let (y, m) = (n.div_euclid(12) as u16, n.rem_euclid(12) as u16 + 1);
+    let month = month_in(loc, first, y, m);
+    let from = days(y, m, 1) - month.lead as i64;
+    let today = days(t.wYear, t.wMonth, t.wDay);
+    let cells = (from..from + 42).map(|d| {
+        let (_, cm, day) = civil(d);
+        DayCell { day: day as i32, inside: cm == m, now: d == today }
+    });
+    (month, from, cells.collect())
+}
+
+/// How far a day is, `n` days from today.
+fn away(n: i64, es: bool) -> String {
+    let (en, sp) = match n {
+        0 => ("Today", "Hoy"),
+        1 => ("Tomorrow", "Mañana"),
+        -1 => ("Yesterday", "Ayer"),
+        2.. => ("In {n} days", "En {n} días"),
+        _ => ("{n} days ago", "Hace {n} días"),
+    };
+    (if es { sp } else { crate::lang::en(en) }).replace("{n}", &n.abs().to_string())
+}
+
+fn month_in(loc: &[u16], first: Option<u32>, y: u16, m: u16) -> Month {
     let loc = PCWSTR(loc.as_ptr());
-    let first = locale_info(loc, LOCALE_IFIRSTDAYOFWEEK).parse::<u32>().unwrap_or(0) % 7;
+    let first = first.unwrap_or_else(|| locale_info(loc, LOCALE_IFIRSTDAYOFWEEK).parse::<u32>().unwrap_or(0) % 7);
     let t = SYSTEMTIME { wYear: y, wMonth: m, wDay: 1, ..Default::default() };
     let heads = std::array::from_fn(|i| locale_info(loc, LOCALE_SSHORTESTDAYNAME1 + (first + i as u32) % 7).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default());
-    Month { title: first_upper(&date_fmt(loc, &t, DATE_YEARMONTH, None)), heads, lead: (dow_mon0(y, m, 1) + 7 - first) % 7 }
+    Month { title: first_upper(&date_fmt(loc, &t, DATE_YEARMONTH, None)), heads, first, lead: (dow_mon0(y, m, 1) + 7 - first) % 7 }
 }
 
 /// Today: its long date line ("Martes, 1 de diciembre", as Windows' calendar heads it), year and month.
@@ -800,17 +877,35 @@ mod tests {
         assert_eq!(h.zones.len(), 1);
         assert_eq!(h.zones[0].1, "Madrid");
         let d = hover(&Value::Null);
-        assert!(d.calendar && d.date_line.is_none() && d.zones.is_empty() && d.scale == 1.0);
+        assert!(d.calendar && d.date_line == Some(DateStyle::Long) && d.zones.is_empty() && d.scale == 1.0);
         assert!(!OPTS.read(&o).flag("seconds")); // wrong type: the default
         // Unknown enum values, zones that is no list.
         let h = hover(&serde_json::json!({ "hover": { "dateLine": "x", "firstDay": "fri", "hours": "13", "zones": "Europe/Madrid" } }));
-        assert!(h.date_line.is_none() && h.first.is_none() && h.h12.is_none() && h.zones.is_empty());
+        assert!(h.date_line == Some(DateStyle::Long) && h.first.is_none() && h.h12.is_none() && h.zones.is_empty());
         // A hover that is no object, a scale under the range.
         let h = hover(&serde_json::json!({ "hover": 7 }));
         assert!(h.calendar && h.scale == 1.0);
         assert_eq!(hover(&serde_json::json!({ "hover": { "scale": 0.1 } })).scale, 0.8);
         // At most 5 zones.
         assert_eq!(hover(&serde_json::json!({ "hover": { "zones": vec![serde_json::json!({ "tz": "Europe/Madrid" }); 7] } })).zones.len(), 5);
+    }
+
+    #[test]
+    fn the_calendar_turns_and_measures() {
+        let t = SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 24, wDayOfWeek: 4, wHour: 12, ..Default::default() };
+        let mut c = Clock { demo: Some((t, 0.0)), loc: wide("es-ES"), ..Clock::default() };
+        let (m, first, cells) = c.weeks();
+        assert_eq!((m.title.as_str(), m.first, civil(first), cells.len()), ("Diciembre de 2026", 0, (2026, 11, 30), 42));
+        assert!(!cells[0].inside && cells[24].now && cells[24].day == 24 && cells.iter().filter(|c| c.inside).count() == 31);
+        // The 1st of January, in December's last row and in its own month.
+        assert!(c.pop_action("day", 32.0));
+        assert_eq!(c.picked, Some(days(2027, 1, 1)));
+        assert!(c.pop_action("month", 1.0));
+        assert_eq!((c.weeks().0.title.as_str(), c.picked), ("Enero de 2027", Some(days(2027, 1, 1))));
+        // A day pressed again lets go, and so does today.
+        assert!(c.pop_action("today", 0.0) && c.pop_action("day", 25.0) && c.picked.is_some());
+        assert!(c.pop_action("day", 25.0) && c.picked.is_none() && c.pop_action("day", 24.0) && c.picked.is_none());
+        assert_eq!([-9, -1, 1, 8].map(|n| away(n, true)), ["Hace 9 días", "Ayer", "Mañana", "En 8 días"]);
     }
 
     #[test]
@@ -822,9 +917,9 @@ mod tests {
         assert_eq!((o.str("tz2"), o.str("tz2Label")), ("", ""));
         let h = o.obj("hover");
         assert!(h.flag("calendar") && h.flag("title") && h.flag("highlightToday"));
-        assert!(!h.flag("weekNumbers") && !h.flag("dimWeekends") && !h.flag("time") && !h.flag("seconds"));
-        assert!(!h.flag("weekNumber") && !h.flag("dayOfYear") && !h.flag("progress"));
-        assert_eq!((h.str("firstDay"), h.str("dateLine"), h.str("hours"), h.str("todayColor"), h.num("scale")), ("auto", "none", "auto", "", 1.0));
+        assert!(!h.flag("weekNumbers") && !h.flag("dimWeekends") && h.flag("time") && !h.flag("seconds"));
+        assert!(h.flag("weekNumber") && h.flag("dayOfYear") && !h.flag("progress"));
+        assert_eq!((h.str("firstDay"), h.str("dateLine"), h.str("hours"), h.str("todayColor"), h.num("scale")), ("auto", "long", "auto", "", 1.0));
         assert!(h.list("zones").is_empty());
     }
 }

@@ -46,7 +46,7 @@ export struct AiProv {
     on: bool,
 }
 
-// What the widget and the panel each decide (ai.rs `look`). `emphasis`: -1 when some providers show
+// What the widget shows of each (ai.rs `look`). `emphasis`: -1 when some providers show
 // % used and others % left; `emph`: each one's (`on`: % left), when there are several.
 export struct AiLook {
     emphasis: int,
@@ -71,14 +71,13 @@ export struct AiData {
     card: AiLook,
     // The panel (the Panel tab, `opts.hover`): every configured provider once.
     provs: [AiProv],
-    pop: AiLook,
+    // Its style (0 bars, 1 rings) and the enums below, by their index.
+    pop-style: int,
+    pop-emphasis: int,
+    pop-meters: int,
+    pop-reset: int,
+    pop-color: int,
     account: bool,
-    bars: bool,
-    mark: bool,
-    pace: bool,
-    errors: bool,
-    updated: bool,
-    compact: bool,
     width: float,
 }
 
@@ -309,17 +308,16 @@ component AiAdd inherits Rectangle {
     }
 }
 
-// The emphasis: "% used / % left" for every provider. `at`: 0 the widget's, 1 the panel's.
+// The emphasis: "% used / % left" for every provider.
 component AiEmphasis inherits KitRow {
     in property <AiLook> look;
-    in property <int> at;
     icon: KitGlyph.eye;
     label: Kit.t("Show", "Mostrar");
     KitSegmented {
         options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
         current: root.look.emphasis;
         picked(i) => {
-            Quick.act("emphasis", i, root.at, "");
+            Quick.act("emphasis", i, 0, "");
         }
     }
 }
@@ -327,7 +325,6 @@ component AiEmphasis inherits KitRow {
 // The same for each provider, when there are several (in "More options").
 component AiEach inherits VerticalLayout {
     in property <AiLook> look;
-    in property <int> at;
     for e in root.look.emph: KitRow {
         icon: KitGlyph.eye;
         label: Kit.t("Show for ", "Mostrar en ") + e.name;
@@ -335,23 +332,21 @@ component AiEach inherits VerticalLayout {
             options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
             current: e.on ? 1 : 0;
             picked(i) => {
-                Quick.act("left", i, root.at, e.src);
+                Quick.act("left", i, 0, e.src);
             }
         }
     }
 }
 
-// The reset group (both tabs): when it renews, and how. `prefix`: "" the widget's, "hover." the
-// panel's.
+// The reset group: when it renews, and how.
 component AiReset inherits KitGroup {
     in property <AiLook> look;
-    in property <string> prefix;
     title: Kit.t("Reset", "Renovación");
     AiSwitch {
         icon: KitGlyph.clock;
         label: Kit.t("Show when it resets", "Mostrar cuándo se renueva");
         checked: root.look.show-reset;
-        path: root.prefix + "showReset";
+        path: "showReset";
     }
     if root.look.show-reset: KitRow {
         icon: KitGlyph.clock;
@@ -360,16 +355,15 @@ component AiReset inherits KitGroup {
             options: [Kit.t("Countdown", "Cuenta atrás"), Kit.t("Clock time", "Hora")];
             current: root.look.reset-style;
             picked(i) => {
-                Quick.choice(root.prefix + "resetStyle", i);
+                Quick.choice("resetStyle", i);
             }
         }
     }
 }
 
-// The colours group (both tabs): the meters' colour; by level, where it turns amber and red.
+// The colours group: the meters' colour; by level, where it turns amber and red (in the panel too).
 component AiColors inherits KitGroup {
     in property <AiLook> look;
-    in property <string> prefix;
     in property <string> hint;
     title: Kit.t("Colors", "Colores");
     KitRow {
@@ -380,7 +374,7 @@ component AiColors inherits KitGroup {
             options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Énfasis"), Kit.t("Provider", "Proveedor")];
             current: root.look.color;
             picked(i) => {
-                Quick.choice(root.prefix + "color", i);
+                Quick.choice("color", i);
             }
         }
     }
@@ -388,7 +382,7 @@ component AiColors inherits KitGroup {
         icon: KitGlyph.warning;
         label: Kit.t("Warning from", "Aviso desde");
         value: root.look.warn-at;
-        path: root.prefix + "warnAt";
+        path: "warnAt";
         minimum: 0;
         maximum: 100;
     }
@@ -396,7 +390,7 @@ component AiColors inherits KitGroup {
         icon: KitGlyph.critical;
         label: Kit.t("Critical from", "Crítico desde");
         value: root.look.crit-at;
-        path: root.prefix + "critAt";
+        path: "critAt";
         minimum: 0;
         maximum: 100;
     }
@@ -459,7 +453,6 @@ export component AiWidget inherits VerticalLayout {
         }
         AiEmphasis {
             look: root.d.card;
-            at: 0;
         }
         AiSwitch {
             icon: KitGlyph.percent;
@@ -482,7 +475,6 @@ export component AiWidget inherits VerticalLayout {
             }
             AiEach {
                 look: root.d.card;
-                at: 0;
             }
         }
     }
@@ -497,8 +489,7 @@ export component AiWidget inherits VerticalLayout {
     }
 }
 
-// The Panel tab: which providers the panel shows (its own choice), its meters, reset,
-// colours and layout.
+// The Panel tab: which providers the panel shows (its own choice), and how.
 export component AiPanel inherits VerticalLayout {
     in property <AiData> d;
     spacing: 4px;
@@ -521,121 +512,81 @@ export component AiPanel inherits VerticalLayout {
     }
 
     KitGroup {
-        title: Kit.t("Meters", "Medidores");
+        title: Kit.t("Display", "Aspecto");
+        KitRow {
+            icon: KitGlyph.brush;
+            label: Kit.t("Style", "Estilo");
+            hint: Kit.t("The white mark is where you'd be spending evenly until it resets", "La marca blanca es por dónde irías gastando siempre al mismo ritmo hasta que se renueve");
+            KitSegmented {
+                options: [Kit.t("Bars", "Barras"), Kit.t("Rings", "Anillos")];
+                current: root.d.pop-style;
+                picked(i) => {
+                    Quick.choice("hover.style", i);
+                }
+            }
+        }
+        KitRow {
+            icon: KitGlyph.eye;
+            label: Kit.t("Show", "Mostrar");
+            KitSegmented {
+                options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
+                current: root.d.pop-emphasis;
+                picked(i) => {
+                    Quick.choice("hover.emphasis", i);
+                }
+            }
+        }
         KitRow {
             icon: KitGlyph.gauge;
             label: Kit.t("Meters per provider", "Medidores por proveedor");
             hint: Kit.t("Main: the first two of each provider", "Principales: los dos primeros de cada proveedor");
             KitSegmented {
-                options: [Kit.t("All", "Todos"), Kit.t("Main", "Principales"), Kit.t("First only", "Solo el primero"), Kit.t("Second only", "Solo el segundo")];
-                current: root.d.pop.meters;
+                options: [Kit.t("All", "Todos"), Kit.t("Main", "Principales"), Kit.t("First only", "Solo el primero")];
+                current: root.d.pop-meters;
                 picked(i) => {
                     Quick.choice("hover.meters", i);
                 }
             }
         }
-        AiEmphasis {
-            look: root.d.pop;
-            at: 1;
+        KitRow {
+            icon: KitGlyph.clock;
+            label: Kit.t("Reset format", "Formato de la renovación");
+            KitSegmented {
+                options: [Kit.t("Countdown", "Cuenta atrás"), Kit.t("Clock time", "Hora")];
+                current: root.d.pop-reset;
+                picked(i) => {
+                    Quick.choice("hover.resetStyle", i);
+                }
+            }
+        }
+        KitRow {
+            icon: KitGlyph.palette;
+            label: Kit.t("Meter color", "Color de los medidores");
+            hint: Kit.t("By level: amber when it would run out before its reset at this pace, red near the limit", "Según el nivel: ámbar si al ritmo actual se agota antes de renovarse, rojo cerca del límite");
+            KitSegmented {
+                options: [Kit.t("By level", "Según el nivel"), Kit.t("Accent", "Énfasis"), Kit.t("Provider", "Proveedor")];
+                current: root.d.pop-color;
+                picked(i) => {
+                    Quick.choice("hover.color", i);
+                }
+            }
         }
         AiSwitch {
-            icon: KitGlyph.progress-bar;
-            label: Kit.t("Bars", "Barras");
-            checked: root.d.bars;
-            path: "hover.bars";
+            icon: KitGlyph.person;
+            label: Kit.t("Show account", "Mostrar la cuenta");
+            hint: Kit.t("Its address and plan, under the name", "Su correo y su plan, debajo del nombre");
+            checked: root.d.account;
+            path: "hover.account";
         }
-        if root.d.bars: AiSwitch {
-            icon: KitGlyph.flag;
-            label: Kit.t("Expected-usage mark", "Marca de uso esperado");
-            hint: Kit.t("A line on the bar: where you would be if you spent evenly over the period", "Una línea en la barra: dónde estarías si gastaras de forma uniforme en el periodo");
-            checked: root.d.mark;
-            path: "hover.mark";
-        }
-        AiSwitch {
-            icon: KitGlyph.gauge;
-            label: Kit.t("Pace warning", "Aviso de ritmo");
-            hint: Kit.t("When it would run out before its reset at the current rate", "Cuando al ritmo actual se agotaría antes de renovarse");
-            checked: root.d.pace;
-            path: "hover.pace";
-        }
-        AiSwitch {
-            icon: KitGlyph.percent;
-            label: Kit.t("Show percentage", "Mostrar porcentaje");
-            checked: root.d.pop.show-pct;
-            path: "hover.showPct";
-        }
-        KitMore {
-            AiSwitch {
-                icon: KitGlyph.critical;
-                label: Kit.t("Show errors", "Mostrar errores");
-                hint: Kit.t("Why a provider has no data (expired sign-in, no key…)", "Por qué un proveedor no tiene datos (sesión caducada, sin clave…)");
-                checked: root.d.errors;
-                path: "hover.errors";
-            }
-            AiSwitch {
-                icon: KitGlyph.picture;
-                label: Kit.t("Show provider logo", "Mostrar logo del proveedor");
-                checked: root.d.pop.show-logo;
-                path: "hover.showLogo";
-            }
-            AiSwitch {
-                icon: KitGlyph.text;
-                label: Kit.t("Show provider names", "Mostrar nombres");
-                checked: root.d.pop.show-names;
-                path: "hover.showNames";
-            }
-            AiSwitch {
-                icon: KitGlyph.person;
-                label: Kit.t("Show account", "Mostrar la cuenta");
-                hint: Kit.t("Its address and plan, under the name", "Su correo y su plan, debajo del nombre");
-                checked: root.d.account;
-                path: "hover.account";
-            }
-            AiSwitch {
-                icon: KitGlyph.history;
-                label: Kit.t("Show last update", "Mostrar última actualización");
-                hint: Kit.t("\"2 min ago\" in the header; if a refresh fails, the last numbers stay", "«hace 2 min» en la cabecera; si falla una actualización se conservan los últimos datos");
-                checked: root.d.updated;
-                path: "hover.updated";
-            }
-            AiEach {
-                look: root.d.pop;
-                at: 1;
-            }
-        }
-    }
-
-    AiReset {
-        look: root.d.pop;
-        prefix: "hover.";
-    }
-
-    AiColors {
-        look: root.d.pop;
-        prefix: "hover.";
-        hint: Kit.t("By level: amber when it would run out before its reset at this pace, red near the limit", "Según el nivel: ámbar si al ritmo actual se agota antes de renovarse, rojo cerca del límite");
-    }
-
-    KitGroup {
-        title: Kit.t("Layout", "Disposición");
-        AiSwitch {
-            icon: KitGlyph.spacing;
-            label: Kit.t("Compact spacing", "Espaciado compacto");
-            hint: Kit.t("Tighter gaps between providers and meters", "Menos espacio entre proveedores y medidores");
-            checked: root.d.compact;
-            path: "hover.compact";
-        }
-        KitMore {
-            AiSlider {
-                icon: KitGlyph.width;
-                label: Kit.t("Width", "Ancho");
-                value: root.d.width;
-                path: "hover.width";
-                minimum: 240;
-                maximum: 420;
-                step: 10;
-                unit: " px";
-            }
+        AiSlider {
+            icon: KitGlyph.width;
+            label: Kit.t("Width", "Ancho");
+            value: root.d.width;
+            path: "hover.width";
+            minimum: 240;
+            maximum: 420;
+            step: 10;
+            unit: " px";
         }
     }
 }

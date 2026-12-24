@@ -315,6 +315,8 @@ pub struct Dock {
     /// The widgets whose bubbles are grown into their panels (widgets/grow.rs): which, the panel's
     /// ends on screen, how far (0 its bubble, 1 the panel).
     grown: Vec<(usize, (i32, i32), f32)>,
+    /// How far Start has poured out of its island (popups/start/pour.rs): its glass goes.
+    poured: f32,
     /// A press landed on a bubble on its way: its release is nothing either (`passing`).
     deaf: bool,
     /// Where the bubbles are headed; `placed` glides there (`Slide`) when they move, resize,
@@ -426,6 +428,12 @@ fn bubble_of<'a>(wl: &[WLay], mut cards: impl Iterator<Item = &'a str>, placed: 
     placed.iter().position(|p| p.seg == Seg::Card(n))
 }
 
+/// The one Start's button is in.
+fn start_bubble(placed: &[Placed]) -> Option<usize> {
+    let at = |s: Seg| placed.iter().position(|p| p.seg == s);
+    at(Seg::Start).or_else(|| at(Seg::Main))
+}
+
 /// Spread: where `align` puts the main bar (`place`'s `side`).
 fn main_side(align: &str) -> i32 {
     match align {
@@ -509,6 +517,7 @@ impl Dock {
             placed: Vec::new(),
             rest: Vec::new(),
             grown: Vec::new(),
+            poured: 0.0,
             deaf: false,
             target: Vec::new(),
             slide: None,
@@ -1041,6 +1050,11 @@ impl Dock {
                 melting.push(i);
             }
         }
+        if self.poured > 0.0
+            && let Some(i) = start_bubble(&self.placed)
+        {
+            up[i] = up[i].max((self.poured * 2.2).min(1.0));
+        }
         // Where they end up, with all of them moved.
         for i in melting {
             let at = |v: f32| (v * k).round() as i32;
@@ -1195,6 +1209,21 @@ impl Dock {
             self.grown = by.collect();
             self.relayout();
         }
+    }
+
+    /// Start is `t` of the way out of its island.
+    pub fn pour(&mut self, t: f32) {
+        if t != self.poured {
+            self.poured = t;
+            self.relayout();
+        }
+    }
+
+    /// The island Start's button is in, for its menu to pour out of, as drawn now. None: another
+    /// design, a vertical bar, or it's hidden.
+    pub fn start_origin(&self) -> Option<Origin> {
+        let p = Some(()).filter(|_| self.apart && !self.vert && !self.hidden).and_then(|_| self.placed.get(start_bubble(&self.placed)?))?;
+        Some(self.origin(self.screen_rect(p.x, self.bar_y, p.x + p.w, self.bar_y + self.bar_h)))
     }
 
     /// Widget `slot`'s bubble on screen: as drawn now, and at rest.
@@ -1555,10 +1584,10 @@ impl Dock {
     }
 
     /// For the previews of app tile `i`: the screen point (physical px) at the centre of the
-    /// icon as drawn now, `lift` logical px beyond its far end.
+    /// icon as drawn now, `lift` logical px beyond its far end, or the bar's when it's inside it.
     pub fn tile_anchor(&self, i: usize, lift: f32) -> Option<POINT> {
         let t = self.tiles.row_data(i + 1)?;
-        let reach = self.vpad + t.size + lift; // apps.slint: icons stand `vpad` inside the bar
+        let reach = (self.vpad + t.size).max(self.bar_h) + lift; // apps.slint: icons stand `vpad` inside the bar
         let y = if self.top { self.bar_y + reach } else { self.bar_y + self.bar_h - reach };
         Some(self.screen(t.x + t.size / 2.0, y))
     }
@@ -1612,12 +1641,15 @@ impl Dock {
     /// Where widget `i`'s card is on screen, for its popover.
     pub fn widget_anchor(&self, i: usize) -> Option<Anchor> {
         let (x, w) = Some(i).filter(|&i| i < self.wbox.len()).map(|i| self.wx(i)).filter(|b| b.1 > 0.0)?;
-        let grow = Some(()).filter(|_| self.apart && !self.vert).and_then(|_| self.bubble(i)).map(|(_, rect)| {
-            let o = self.win_rect;
-            let at = RECT { left: rect.left - o.left, top: rect.top - o.top, right: rect.right - o.left, bottom: rect.bottom - o.top };
-            Origin { dock: self.hwnd(), rect, radius: self.ui.get_radius(), bg: crate::bar::glass::surface(&self.glass, &self.ui.get_glass_image(), at) }
-        });
+        let grow = Some(()).filter(|_| self.apart && !self.vert).and_then(|_| self.bubble(i)).map(|(_, rect)| self.origin(rect));
         Some(Anchor { grow, ..self.anchor_at(self.screen_rect(x, self.bar_y, x + w, self.bar_y + self.bar_h)) })
+    }
+
+    /// The bubble at `rect` (screen px), for a panel to grow out of.
+    fn origin(&self, rect: RECT) -> Origin {
+        let o = self.win_rect;
+        let at = RECT { left: rect.left - o.left, top: rect.top - o.top, right: rect.right - o.left, bottom: rect.bottom - o.top };
+        Origin { dock: self.hwnd(), rect, radius: self.ui.get_radius(), bg: crate::bar::glass::surface(&self.glass, &self.ui.get_glass_image(), at) }
     }
 
     /// A popover anchor on this dock over `card` (screen px): a tray icon's (widgets.rs `HOSTED`).
