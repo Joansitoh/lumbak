@@ -1757,5 +1757,6 @@
  "Control": "제어",
  "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "앱, 파일, 위젯 패널이 각각 블록에 들어갑니다. 메뉴 위쪽의 연필로 템플릿을 고르거나 블록을 옮기고, 크기를 바꾸고, 추가하고, 뺄 수 있습니다.",
   "Where it appears": "표시 위치",
-  "With the Islands design it always comes out of the island with your apps.": "Islands 디자인에서는 항상 앱이 있는 섬에서 나옵니다."
+  "With the Islands design it always comes out of the island with your apps.": "Islands 디자인에서는 항상 앱이 있는 섬에서 나옵니다.",
+  "Islands: only centered or spread out": "Islands에서는 가운데 또는 펼치기만 가능"
 }

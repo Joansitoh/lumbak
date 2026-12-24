@@ -1234,6 +1234,10 @@ impl Registry {
         self.pinned.is_none() && self.pop.as_ref().is_some_and(|p| p.slot < self.count() && self.ent(p.slot).click)
     }
 
+    pub fn is_open(&self) -> bool {
+        self.pop.is_some()
+    }
+
     /// The open panel is a grown bubble: the others stand aside for it.
     pub fn grown_up(&self) -> bool {
         self.pinned.is_none() && self.pop.as_ref().is_some_and(|p| p.grow.is_some())

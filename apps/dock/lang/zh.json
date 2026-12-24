@@ -1758,5 +1758,6 @@
  "Control": "控制",
  "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "你的应用、文件和小组件面板，各在一个方块中。用菜单顶部的铅笔选择模板，或移动、调整大小、添加和移除方块。",
   "Where it appears": "显示位置",
-  "With the Islands design it always comes out of the island with your apps.": "使用 Islands 设计时，它始终从应用所在的岛中展开。"
+  "With the Islands design it always comes out of the island with your apps.": "使用 Islands 设计时，它始终从应用所在的岛中展开。",
+  "Islands: only centered or spread out": "Islands 仅支持居中或分散"
 }

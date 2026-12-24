@@ -694,6 +694,10 @@ mod tests {
         assert_eq!(labels(sub_of(&top, i)), ["Bottom", "Top", "Left", "Right"]);
         let ticked = |r: &Item| matches!(r, Item::Row(r) if r.icon == icon::CHECK);
         assert_eq!(sub_of(&top, i).iter().map(ticked).collect::<Vec<_>>(), [false, true, false, false]);
+        // Islands: no shape that would undo it.
+        let isl = dock_items(false, &Settings { expand_widgets: true, ..Default::default() }, Quick::default());
+        let i = labels(&isl).iter().position(|&l| l == "Bar shape").unwrap();
+        assert_eq!((labels(sub_of(&isl, i)), labels(sub_of(&top, i)).len()), (vec!["Centered", "Spread out"], 4));
         // The bar's switches: those it could read, each set to turn its state around.
         let m = dock_items(false, &Settings::default(), Quick { dark: Some(true), icons: None, awake: false });
         let l = labels(&m);

@@ -71,6 +71,8 @@ pub struct App {
     halved: bool,
     /// Frames in a row that didn't fit in the display's.
     late: u8,
+    /// The hidden icons' panel was up in the last frame.
+    tray_up: bool,
     /// The last time music's waves came ([`App::rides`]).
     waved: Option<Instant>,
     displays: Option<DisplayChange>,
@@ -130,6 +132,7 @@ impl App {
             animating: false,
             halved: false,
             late: 0,
+            tray_up: false,
             waved: None,
             displays: None,
             quick: None,
@@ -1039,6 +1042,11 @@ impl App {
         }
         self.docks = docks;
         slint::platform::update_timers_and_animations();
+        // The hidden icons and another panel, never both: the one that came last stays.
+        if self.tray.is_open() && (self.widgets.is_open() || self.start_menu.is_open() || self.notify.is_open() || self.folder_pop.is_open()) {
+            if self.tray_up { self.tray.close() } else { self.widgets.close() }
+        }
+        self.tray_up = self.tray.is_open();
         self.tray.frame(); // timer / mouse-hook flags, popups
         self.widgets.frame(); // popover timers, its window
         hz = hz.max(self.widgets.animating().unwrap_or(0));

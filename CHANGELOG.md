@@ -39,6 +39,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - AI usage: a one-line format, with a small ring and the percentage of each provider.
 - System: on one line, each name goes beside its ring or graph. CPU usage per core can be small rings, bars, dots or columns, or the busiest core's number or history.
 - Islands and the bar's glass fill their whole shape on screens scaled to 125 % or 150 %.
+- Islands: the bar shapes that don't go with the design (full width and edge to edge) can't be picked while it's on, instead of turning it off.
 - With the bar on top, the dots of the open apps are under their icons.
 - Quick search keeps its size while you type.
 - Every widget keeps its text and icons inside the bar at any height, on one line when it's thin.
@@ -71,6 +72,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - An open menu no longer stays where the bar was when you move the bar to another edge.
 - Antigravity could go back to an earlier account about an hour after you switched.
 - The bar no longer freezes while an app takes long to open (for example, when it updates itself first): its icon shows that it's loading.
+- The hidden icons close when you open another panel, such as the sound's, instead of staying behind it.
 - Islands: a click anywhere on an island with a single icon, such as the bell alone, counts, not only one on the icon.
 - An app no longer stays marked as open in a folder after you close it from its preview.
 - Icons in the notification area, Steam's above all, no longer go and come back: lumbak was asking every app for its icon again and again.

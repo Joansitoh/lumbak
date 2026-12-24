@@ -17,7 +17,7 @@ every piece of them is yours to change: how it looks, what's on the bar, what St
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lumbak/)
 
-[**Install**](#install) · [Why lumbak](#why-lumbak) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source)
+[**Install**](#install) · [Why lumbak](#why-lumbak) · [Features](#features) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
 
 <img src="docs/media/showcase.webp" alt="lumbak in motion: the bar changes from Windows 7 to 8.1, 10, 11 and a dock, then folders, widgets, Start, search and replying from a notification" width="100%">
 
@@ -332,8 +332,8 @@ makensis -DVERSION=0.4.0 installer\installer.nsi           # target/release/bund
 | [`crates/core`](crates/core) | Shared backend: windows, tray, notifications, media, system, devices, settings |
 | [`installer`](installer) | The NSIS installer, and [`install.ps1`](install.ps1) the one-line install |
 
-How it all fits together: [docs/architecture.md](docs/architecture.md) (Spanish). Want to help?
-Read [CONTRIBUTING.md](CONTRIBUTING.md); `scripts\new-widget.ps1` scaffolds a widget. Translations
+How it all fits together: [docs/architecture.md](docs/architecture.md) (Spanish). What's next:
+[ROADMAP.md](ROADMAP.md). Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md); `scripts\new-widget.ps1` scaffolds a widget. Translations
 live in [`apps/dock/lang`](apps/dock/lang): one JSON file per language, English text → translation;
 `node scripts/i18n-extract.mjs` lists every text. Fixes from native speakers are very welcome.
 

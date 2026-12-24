@@ -70,6 +70,10 @@ impl Tray {
         self.sync_slots();
     }
 
+    pub fn is_open(&self) -> bool {
+        self.panel.is_some()
+    }
+
     /// Also when the docks are rebuilt (monitors changed): the panel's anchor is gone.
     pub fn close(&mut self) {
         self.tip = None;

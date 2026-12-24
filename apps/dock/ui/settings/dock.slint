@@ -351,7 +351,9 @@ export component DockPage inherits VerticalLayout {
         KitRow {
             icon: KitGlyph.shape;
             label: Kit.t("Shape", "Forma");
-            hint: root.shape == "attached" ? Kit.t("Like the Windows taskbar: side to side, no margins or corners", "Como la barra de Windows: de lado a lado, sin márgenes ni esquinas") : "";
+            hint: Cfg.islands() ? Kit.t("Islands: only centered or spread out", "Con Islands, solo centrada o separada")
+                : root.shape == "attached" ? Kit.t("Like the Windows taskbar: side to side, no margins or corners", "Como la barra de Windows: de lado a lado, sin márgenes ni esquinas") : "";
+            warn: Cfg.islands();
             KitSegmented {
                 options: [
                     Kit.t("Centered", "Centrada"),
@@ -359,6 +361,8 @@ export component DockPage inherits VerticalLayout {
                     root.side ? Kit.t("Full height", "Alto completo") : Kit.t("Full width", "Ancho completo"),
                     Kit.t("Edge to edge", "Pegada al borde"),
                 ];
+                // They have no islands: picked, they undid the design.
+                off: [false, false, Cfg.islands(), Cfg.islands()];
                 current: root.shape == "centered" ? 0 : root.shape == "spread" ? 1 : root.shape == "full" ? 2 : 3;
                 picked(i) => {
                     Cfg.write-bool("floating", i != 3);

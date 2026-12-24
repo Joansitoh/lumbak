@@ -769,7 +769,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
         (Position::Left, t("Left", "Izquierda")),
         (Position::Right, t("Right", "Derecha")),
     ];
-    // The four shapes of Settings' Bar page.
+    // The four shapes of Settings' Bar page; Islands only has those with bubbles.
     let shapes = [(true, false, false, t("Centered", "Centrada")), (true, false, true, t("Spread out", "Separada")), (true, true, false, t("Full width", "Ancho completo")), (false, true, false, t("Attached to the edge", "Pegada al borde"))];
     let mut m = vec![
         Item::Header { title: "lumbak".into(), sub: String::new(), img: Image::default(), icon: "", logo: true },
@@ -788,7 +788,7 @@ pub fn dock_items(es: bool, s: &Settings, q: Quick) -> Vec<Item> {
             ..entry(t("Bar style", "Estilo de la barra"), icon::PALETTE, look())
         }),
         Item::Row(Row {
-            sub: shapes.iter().map(|&(f, fw, sp, name)| row(name, if Edit::Shape(f, fw, sp).on(s) { icon::CHECK } else { "" }, Cmd::Set(Edit::Shape(f, fw, sp)))).collect(),
+            sub: shapes.iter().filter(|x| !s.islands() || (x.0 && !x.1)).map(|&(f, fw, sp, name)| row(name, if Edit::Shape(f, fw, sp).on(s) { icon::CHECK } else { "" }, Cmd::Set(Edit::Shape(f, fw, sp)))).collect(),
             cmd: None,
             ..entry(t("Bar shape", "Forma de la barra"), icon::WIDTH, dock())
         }),
