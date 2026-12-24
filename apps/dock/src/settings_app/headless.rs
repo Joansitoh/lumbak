@@ -235,13 +235,14 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
     let _folders = super::folders::FoldersPage::new(&p.ui, &store, &catalog);
     let widgets = super::widgets::WidgetsPage::new(&p.ui, &store);
     super::look::bind(&p.ui, &store);
+    super::alttab::bind(&p.ui, &store);
     super::debloat::bind(&p.ui);
     let _themes = themes::ThemesPage::new(&p.ui, &store, &preview);
     let _welcome = super::welcome::WelcomeSheet::new(&p.ui, &store, |_| {});
 
     let mut out = Vec::new();
     let mut look = |at: String| out.extend(p.cut().into_iter().map(|c| format!("{lang} {w} {at}: {c}")));
-    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "debloat", "general"] {
+    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"] {
         nav.open(id);
         // The bar's strip there scrolls sideways by the wheel: running past its box is its way.
         if id == "widgets" {
@@ -289,7 +290,7 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
 #[ignore = "writes pictures, for a person to look at"]
 fn shots() {
     let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
-    let s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), ..lumbak_core::settings::parse(None) };
+    let s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), alt_tab: true, ..lumbak_core::settings::parse(None) };
     let (w, h) = (1040, 2400);
     let p = Page::new(&s, w, h);
     let store = super::cfg::Store::new(&p.ui, &s);
@@ -304,8 +305,9 @@ fn shots() {
     let _icons = super::icons::IconsPage::new(&p.ui, &store, &catalog);
     let _folders = super::folders::FoldersPage::new(&p.ui, &store, &catalog);
     super::look::bind(&p.ui, &store);
+    super::alttab::bind(&p.ui, &store);
     super::debloat::bind(&p.ui);
-    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "debloat", "general"] {
+    for id in ["themes", "look", "icons", "dock", "folders", "widgets", "tray", "start", "notify", "alttab", "debloat", "general"] {
         nav.open(id);
         // Its entrance is over.
         for _ in 0..20 {

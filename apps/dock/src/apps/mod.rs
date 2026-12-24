@@ -36,7 +36,7 @@ pub struct Wn {
     pub minimized: bool,
     pub title: String,
     /// Top-left of its monitor (physical px).
-    mon: (i32, i32),
+    pub mon: (i32, i32),
 }
 
 pub struct AppTile {
@@ -1081,6 +1081,17 @@ impl Apps {
         let origin = self.views.iter().find(|v| v.key == key).map(|v| v.origin);
         let per = self.per_monitor && self.views.len() > 1;
         self.wins.iter().filter(|(k, w)| same(k, app) && (!per || Some(w.mon) == origin)).map(|(_, w)| (w.hwnd, w.title.clone())).collect()
+    }
+
+    /// Every open window with its app's key, front-most first as of the last reading.
+    pub fn windows(&self) -> &[(Rc<str>, Wn)] {
+        &self.wins
+    }
+
+    /// `app`'s name as its tile has it.
+    pub fn label(&self, app: &str) -> String {
+        let tile = self.views.iter().flat_map(|v| &v.tiles).find(|t| *t.app == *app);
+        tile.map_or_else(|| self.name_of(app), |t| t.name.to_string())
     }
 
     /// `app`'s icon as extracted, as its tile has it (empty: not extracted yet).

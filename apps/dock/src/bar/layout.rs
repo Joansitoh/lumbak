@@ -167,6 +167,9 @@ pub fn place(win_w: f32, shape: Shape, side: i32, items: &[(Seg, f32)]) -> Vec<P
     items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
 }
 
+/// Bubbles nearer than this are together: whole pixels leave them up to one more than [`BUBBLE_GAP`].
+const TOGETHER: f32 = BUBBLE_GAP + 2.0;
+
 /// How far each of `bubbles` (at rest, left to right) moves for bubble `i` to be `l`..`r` wide:
 /// outwards, and only what keeps [`BUBBLE_GAP`] between them, so the free room goes first. The
 /// ones the screen has no room for run off it. Inwards (its panel is narrower), the ones together
@@ -177,14 +180,14 @@ pub(super) fn part(bubbles: &[Placed], i: usize, l: f32, r: f32) -> Vec<f32> {
     let (mut end, mut near) = (l, l > me.x);
     for j in (0..i).rev() {
         let p = bubbles[j];
-        near &= bubbles[j + 1].x - p.x - p.w < BUBBLE_GAP + 1.0;
+        near &= bubbles[j + 1].x - p.x - p.w < TOGETHER;
         out[j] = if near { l - me.x } else { (end - BUBBLE_GAP - p.w - p.x).min(0.0) };
         end = p.x + out[j];
     }
     let (mut end, mut near) = (r, r < me.x + me.w);
     for j in i + 1..bubbles.len() {
         let p = bubbles[j];
-        near &= p.x - bubbles[j - 1].x - bubbles[j - 1].w < BUBBLE_GAP + 1.0;
+        near &= p.x - bubbles[j - 1].x - bubbles[j - 1].w < TOGETHER;
         out[j] = if near { r - me.x - me.w } else { (end + BUBBLE_GAP - p.x).max(0.0) };
         end = p.x + out[j] + p.w;
     }
@@ -203,6 +206,9 @@ mod tests {
         assert_eq!(part(&row, 2, 476.0, 776.0), [-100.0, -100.0, 0.0, 100.0]);
         // A panel narrower than it: they close in.
         assert_eq!(part(&row, 1, 400.0, 500.0), [32.0, 0.0, -68.0, -68.0]);
+        // Rounding left a pixel more between two: they still go together.
+        let odd = [b(299.0, 60.0), b(368.0, 200.0), b(576.0, 100.0)];
+        assert_eq!(part(&odd, 2, 600.0, 676.0), [24.0, 24.0, 0.0]);
         // At rest (its own width): nothing moves.
         assert_eq!(part(&row, 2, 576.0, 676.0), [0.0; 4]);
         // Spread out: the free room goes first, the far ones stay.

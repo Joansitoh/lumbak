@@ -1,5 +1,5 @@
 //! Windows that pop over the bar: the context menus, the window previews / peek, the on-screen
-//! indicator, the quick widget editor.
+//! indicator, the quick widget editor, lumbak's Alt+Tab.
 pub mod banners;
 pub mod charms;
 pub mod folder;
@@ -9,3 +9,4 @@ pub mod osd;
 pub mod preview;
 pub mod quick;
 pub mod start;
+pub mod switcher;

@@ -230,13 +230,19 @@ fn beside(s: &Spot, lift: i32, size: SIZE, pad: i32, edge: Position, mon: RECT) 
 }
 
 /// A registered DWM thumbnail, unregistered on drop.
-struct Thumb(isize);
+pub(super) struct Thumb(isize);
 
 impl Thumb {
-    /// `src`'s live picture into `dest`'s rect `r` (physical px in `dest`); `fit` keeps its aspect.
-    fn new(dest: HWND, src: isize, mut r: RECT, fit: bool) -> Option<Thumb> {
+    /// `src`'s live picture into `dest`'s rect `r` ([`Thumb::place`]).
+    pub(super) fn new(dest: HWND, src: isize, r: RECT, fit: bool) -> Option<Thumb> {
+        let t = Thumb(unsafe { DwmRegisterThumbnail(dest, HWND(src as _)).ok()? });
+        t.place(r, fit, 1.0).then_some(t)
+    }
+
+    /// The picture in rect `r` (physical px in its window); `fit` keeps its aspect.
+    pub(super) fn place(&self, mut r: RECT, fit: bool, opacity: f32) -> bool {
+        let t = self;
         unsafe {
-            let t = Thumb(DwmRegisterThumbnail(dest, HWND(src as _)).ok()?);
             if fit {
                 let s = DwmQueryThumbnailSourceSize(t.0).unwrap_or_default();
                 let (sw, sh) = (s.cx.max(1) as f32, s.cy.max(1) as f32);
@@ -257,13 +263,12 @@ impl Thumb {
             let props = DWM_THUMBNAIL_PROPERTIES {
                 dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY,
                 rcDestination: r,
-                opacity: 255,
+                opacity: (opacity * 255.0) as u8,
                 fVisible: true.into(),
                 fSourceClientAreaOnly: false.into(),
                 ..Default::default()
             };
-            DwmUpdateThumbnailProperties(t.0, &props).ok()?;
-            Some(t)
+            DwmUpdateThumbnailProperties(t.0, &props).is_ok()
         }
     }
 }
@@ -275,7 +280,7 @@ impl Drop for Thumb {
 }
 
 /// A window's rect on screen (its restored one while minimized).
-fn window_rect(h: isize) -> RECT {
+pub(super) fn window_rect(h: isize) -> RECT {
     let h = HWND(h as _);
     let mut r = RECT::default();
     unsafe {
@@ -406,13 +411,40 @@ impl Target {
     }
 }
 
-// Field order: the thumbnail is unregistered while its window still exists.
-struct Peek {
+/// A monitor dimmed under a popup. Field order: the thumbnail is unregistered while its window
+/// still exists.
+pub(super) struct Peek {
     hwnd: isize,
     _thumb: Option<Thumb>,
-    ui: PeekUi,
-    layer: Layered,
+    pub(super) ui: PeekUi,
+    pub(super) layer: Layered,
     fresh: bool,
+}
+
+impl Peek {
+    /// Monitor `m` dimmed under window `under`, fading in (`fresh`) or at once.
+    pub(super) fn new(m: RECT, under: HWND, fresh: bool) -> Peek {
+        let (ui, win) = platform::create(|| PeekUi::new().unwrap());
+        ui.show().unwrap();
+        ui.set_shown(!fresh);
+        let mut layer = Layered::new(win);
+        layer.click_through();
+        layer.place(POINT { x: m.left, y: m.top }, SIZE { cx: m.right - m.left, cy: m.bottom - m.top }, 1.0);
+        layer.render();
+        layer.show_under(under);
+        Peek { hwnd: 0, _thumb: None, ui, layer, fresh }
+    }
+
+    pub(super) fn frame(&mut self) {
+        self.layer.render();
+        if std::mem::take(&mut self.fresh) {
+            self.ui.set_shown(true);
+        }
+    }
+
+    pub(super) fn animating(&self) -> bool {
+        self.fresh || self.layer.win.has_active_animations()
+    }
 }
 
 struct Popup {
@@ -893,10 +925,7 @@ impl Preview {
             self.seen.insert(app, live);
         }
         if let Some(k) = &mut self.peek {
-            k.layer.render();
-            if std::mem::take(&mut k.fresh) {
-                k.ui.set_shown(true);
-            }
+            k.frame();
         }
         if let Some(p) = &mut self.pop {
             p.layer.render();
@@ -909,7 +938,7 @@ impl Preview {
     /// The refresh rate to animate at while something fades (None: still).
     pub fn animating(&self) -> Option<u32> {
         let p = self.pop.as_ref()?;
-        let fading = p.fresh || p.layer.win.has_active_animations() || self.peek.as_ref().is_some_and(|k| k.fresh || k.layer.win.has_active_animations());
+        let fading = p.fresh || p.layer.win.has_active_animations() || self.peek.as_ref().is_some_and(Peek::animating);
         fading.then_some(p.hz)
     }
 
@@ -985,20 +1014,12 @@ impl Preview {
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         unsafe { _ = GetMonitorInfoW(MonitorFromWindow(HWND(hwnd as _), MONITOR_DEFAULTTONEAREST), &mut mi) };
         let m = mi.rcMonitor;
-        let (ui, win) = platform::create(|| PeekUi::new().unwrap());
-        ui.show().unwrap();
         // Only the first one fades in; moving between cards swaps at once.
-        let fresh = self.peek.is_none();
-        ui.set_shown(!fresh);
-        let mut layer = Layered::new(win);
-        layer.click_through();
-        layer.place(POINT { x: m.left, y: m.top }, SIZE { cx: m.right - m.left, cy: m.bottom - m.top }, 1.0);
-        layer.render();
-        layer.show_under(p.layer.hwnd);
+        let mut peek = Peek::new(m, p.layer.hwnd, self.peek.is_none());
         let dest = RECT { left: r.left - m.left, top: r.top - m.top, right: r.right - m.left, bottom: r.bottom - m.top };
-        let thumb = Thumb::new(layer.hwnd, hwnd, dest, false);
+        (peek.hwnd, peek._thumb) = (hwnd, Thumb::new(peek.layer.hwnd, hwnd, dest, false));
         // The old one goes after the new one is up: no flash between two windows.
-        self.peek = Some(Peek { hwnd, _thumb: thumb, ui, layer, fresh });
+        self.peek = Some(peek);
     }
 }
 

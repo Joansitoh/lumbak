@@ -7,6 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- **Your own Alt + Tab.** Turn it on in Settings > Alt + Tab: live thumbnails, big icons or a list, in the size you like. Type to find a window without letting go of Alt, close one with Delete, or use Alt and the key above Tab to go only through the windows of one app.
 - **Open panels only on click.** One switch in Settings > Widgets makes every widget and tray icon open its panel when you click it, not when you pass over it. It stays open until you click again, click elsewhere or press Escape. Turn it off and each one goes back to its own way.
 - **Islands, a new bar design.** Start, your apps, the tray and each widget sit on islands of their own. Click a widget and its island grows into its panel while the others make room. Pick it in Settings > Taskbar; go back to another design and your widgets are where you had them.
 - **Move things on the bar by dragging them.** There's no arranging mode any more: press a widget or an island, drag it, and the bar shows where it will go. Drop it on another to group them. To keep everything in place, right-click the bar and choose Lock the bar.
@@ -22,11 +23,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
-- Islands: an island melts into its panel and springs open, instead of the panel appearing above it. One wider than its panel shrinks to it, and a click on the panel closes it.
+- Islands: an island melts into its panel and springs open, instead of the panel appearing above it. One wider than its panel shrinks to it, and a click where the island was closes it.
 - AI usage: a one-line format, with a small ring and the percentage of each provider.
 - System: on one line, each name goes beside its ring or graph. CPU usage per core can be small rings, bars, dots or columns, or the busiest core's number or history.
 - Every widget keeps its text and icons inside the bar at any height, on one line when it's thin.
 - Taking a widget off the bar shrinks it away while the others close the gap.
+- Settings: Widgets is now under Personalization.
+- Editing a widget in Islands shows it on the bar, and its panel only while you're in the Panel tab.
 - Settings: Line after Start is now with the bar's options.
 - One peripheral that doesn't answer no longer delays the battery of the others.
 - AI usage: limits have room for their full name, and the panel's two columns are filled evenly.

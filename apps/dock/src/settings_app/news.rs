@@ -88,6 +88,7 @@ fn icon(name: &str) -> &'static str {
         "debloat" => "M5 19c0-8.5 5.5-14 15-14 0 9.5-5.5 15-14 15zM5 19l7-7",
         "trash" => "M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3",
         "download" => "M12 4v11M7 10l5 5 5-5M5 20h14",
+        "tabs" => "M4 5h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM19 9h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1",
         "check" => "M5 12.5l4.5 4.5L19 7",
         "search" => "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L20 20",
         "play" => "M8 5.5v13l10.5-6.5z",
@@ -205,7 +206,7 @@ mod tests {
         let all = releases();
         assert!(!all.is_empty(), "news.json parses");
         // Every link is to a page Settings has, every icon is one it draws.
-        let pages = ["themes", "look", "icons", "dock", "folders", "start", "tray", "notify", "widgets", "debloat", "general"];
+        let pages = ["themes", "look", "icons", "dock", "folders", "start", "tray", "notify", "widgets", "alttab", "debloat", "general"];
         for it in all.iter().flat_map(|r| r.items.iter()) {
             assert!(it.go.is_empty() || pages.contains(&it.go.as_str()), "{}", it.go);
             assert!(it.icon == "plus" || icon(&it.icon) != icon("plus"), "{}", it.icon);

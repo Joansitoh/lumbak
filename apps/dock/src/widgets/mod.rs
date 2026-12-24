@@ -180,7 +180,8 @@ pub trait Widget {
     /// it is open all the time: what runs only while the panel is seen keeps running.
     fn set_float(&mut self, _on: bool) {}
     /// A press at (x, y) on its floating panel (logical px, as `pop_input`) may drag the panel:
-    /// it isn't on a control.
+    /// it isn't on a control hit-tested here (Slint's own TouchAreas take their presses). A click
+    /// there, where its bubble was, closes a bubble's panel ([`Registry::free`]).
     fn pop_grab(&self, _x: f32, _y: f32) -> bool {
         true
     }
@@ -580,6 +581,8 @@ struct Pop {
     size: (f32, f32),
     /// Grown out of its bubble (grow.rs), instead of over it.
     grow: Option<grow::Origin>,
+    /// The left button went down on its bubble's place, on no control ([`Registry::free`]).
+    free: bool,
 }
 
 /// A card's panel floating on the desktop (see the module's doc): the hover popover's window
@@ -771,11 +774,17 @@ impl Registry {
 
     /// Hold card `slot`'s panel open at `a` for the quick editor (again after a settings
     /// change: the card may have moved). The pointer then leaves it alone until [`Registry::unpin`].
-    /// Returns where the editor goes (screen px): beside the panel, else beside the card.
-    pub fn pin(&mut self, slot: usize, a: Anchor) -> RECT {
+    /// `card`: it's the card that is being edited: a panel that would grow out of it stays closed.
+    /// Returns where the editor goes (screen px): beside the panel (or its place), else beside the card.
+    pub fn pin(&mut self, slot: usize, a: Anchor, card: bool) -> RECT {
         self.open_t.stop();
         self.pending = None;
         self.pinned = self.list.get(slot).map(|e| e.id.clone());
+        let would = if card && slot < self.count() { self.ent(slot).w.pop(&Room::default()).and_then(|pv| self.origin(&a, &pv)?.window(&a, (pv.w, pv.h))) } else { None };
+        if let Some(r) = would {
+            self.force_close();
+            return quick_rect(&a, r);
+        }
         match &mut self.pop {
             Some(p) if p.slot == slot => {
                 p.a = a;
@@ -1208,6 +1217,10 @@ impl Registry {
 
     /// Open `slot`'s panel from its click; what it shows may still have to come (`wait`).
     fn open_clicked(&mut self, slot: usize, a: Anchor) {
+        // The quick editor says what shows.
+        if self.pinned.is_some() {
+            return;
+        }
         // Without a hover before (a tray icon, touch): it reads what its panel shows from now on.
         if self.hover.is_none_or(|h| h.1 != slot) && self.ent_mut(slot).w.input(WIn::Move(-1.0, -1.0)) {
             self.refresh(slot);
@@ -1247,6 +1260,15 @@ impl Registry {
         let (k, slot) = (p.a.scale, p.slot);
         p.layer.forward(m, k); // Slint sees it too (TouchArea hover visuals)
         let (ox, oy) = p.inset();
+        // A click on a control of the panel isn't one on the bubble it covers.
+        match m {
+            Msg::Down(_, x, y) => {
+                let free = self.free(x, y);
+                self.pop.as_mut().unwrap().free = free;
+            }
+            Msg::Up(_, x, y) if !(p.free && self.free(x, y)) => self.acts.borrow_mut().retain(|a| a.0 != "grow:close"),
+            _ => {}
+        }
         let at = |x: i32, y: i32| (x as f32 / k - ox - POP_PAD_X, y as f32 / k - oy - POP_PAD_Y);
         let ev = match m {
             Msg::Move(x, y) => {
@@ -1280,6 +1302,16 @@ impl Registry {
         self.pop_actions(); // what `forward` made Slint fire
     }
 
+    /// (x, y) of the open panel's window (physical px) is where its bubble was, and on none of the
+    /// widget's controls: a click there closes it, as one on the bubble opened it.
+    fn free(&self, x: i32, y: i32) -> bool {
+        let Some((p, o)) = self.pop.as_ref().and_then(|p| Some((p, p.grow?))) else { return false };
+        let (sx, sy, k, (ox, oy)) = (p.layer.pos.x + x, p.layer.pos.y + y, p.a.scale, p.inset());
+        (o.rect.left..o.rect.right).contains(&sx)
+            && (o.rect.top..o.rect.bottom).contains(&sy)
+            && self.ent(p.slot).w.pop_grab(x as f32 / k - ox - POP_PAD_X, y as f32 / k - oy - POP_PAD_Y)
+    }
+
     /// Hand the queued popover actions to its widget; with no popover open they are dropped.
     fn pop_actions(&mut self) {
         let acts = std::mem::take(&mut *self.acts.borrow_mut());
@@ -1305,6 +1337,7 @@ impl Registry {
         self.pop_actions();
         if self.flags.open.take()
             && let Some((s, a)) = self.pending.take()
+            && self.pinned.is_none()
             && self.hover.is_some_and(|h| h.1 == s)
         {
             self.open(s, a);
@@ -1387,6 +1420,11 @@ impl Registry {
         hz
     }
 
+    /// The bubble a panel `pv` of the card at `a` grows out of (None: it opens over the bar).
+    fn origin(&self, a: &Anchor, pv: &PopView) -> Option<grow::Origin> {
+        a.grow.filter(|o| !self.flat && (cfg!(test) || crate::bar::arrange::animations()) && o.window(a, (pv.w, pv.h)).is_some())
+    }
+
     fn open(&mut self, slot: usize, a: Anchor) {
         // The quick editor holds another one open: the pointer opens nothing meanwhile.
         if self.pinned.is_some() && self.pinned_slot() != Some(slot) {
@@ -1399,7 +1437,7 @@ impl Registry {
         let room = Room::default();
         let Some(pv) = self.ent(slot).w.pop(&room).filter(|_| self.ent(slot).pop) else { return };
         self.acts.borrow_mut().clear(); // a closed popover's leftovers
-        let grow = a.grow.filter(|o| !self.flat && (cfg!(test) || crate::bar::arrange::animations()) && o.window(&a, (pv.w, pv.h)).is_some());
+        let grow = self.origin(&a, &pv);
         // Its bubble was still shrinking back: it turns round with the same window.
         let back = grow.and_then(|_| self.closing.take_if(|(p, _)| p.slot == slot && p.grow.is_some()));
         let mut p = match back {
@@ -1417,7 +1455,7 @@ impl Registry {
                 }
                 let mut layer = layer(win);
                 layer.whole = true;
-                Pop { slot, ui, layer, a, room, fresh: true, born: Instant::now(), gap, size: (0.0, 0.0), grow }
+                Pop { slot, ui, layer, a, room, fresh: true, born: Instant::now(), gap, size: (0.0, 0.0), grow, free: false }
             }
         };
         p.set(pv, self.ent(slot).kind.clone());

@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-24.2",
+    "items": [
+      {
+        "icon": "tabs",
+        "go": "alttab",
+        "es": ["Alt + Tab a tu manera", "Actívalo en su nueva página de Ajustes: miniaturas en vivo, iconos grandes o una lista. Sin soltar Alt puedes escribir para buscar una ventana o cerrarla con Supr."],
+        "en": ["Alt + Tab, your way", "Turn it on in its new Settings page: live thumbnails, big icons or a list. Without letting go of Alt you can type to find a window, or close it with Delete."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-24.1",
     "items": [
       {

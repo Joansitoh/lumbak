@@ -238,6 +238,8 @@ struct Open {
     scale: f32,
     hz: u32,
     fresh: bool,
+    /// The tab the bar shows (0 the widget, 1 its panel).
+    tab: i32,
     s: Session,
 }
 
@@ -272,7 +274,7 @@ impl QuickEditor {
         let mut layer = Layered::new(win);
         layer.place(pos, size, at.scale);
         session.fill(&ui.global::<QuickSheet>(), s);
-        let o = Open { ui, layer, scale: at.scale, hz: at.hz, fresh: true, s: session };
+        let o = Open { ui, layer, scale: at.scale, hz: at.hz, fresh: true, tab: 0, s: session };
         o.layer.show(true);
         o.layer.take_focus();
         o.layer.activate();
@@ -366,6 +368,16 @@ impl QuickEditor {
             }
         }
         out
+    }
+
+    /// It's in its Panel tab.
+    pub fn on_panel(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| o.tab == 1)
+    }
+
+    /// The tab changed since the last time.
+    pub fn turned(&mut self) -> bool {
+        self.open.as_mut().is_some_and(|o| std::mem::replace(&mut o.tab, o.ui.get_tab()) != o.tab)
     }
 
     /// The refresh rate while it animates (opening, closing, a control moving).

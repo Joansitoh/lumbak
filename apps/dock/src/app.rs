@@ -15,7 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
-use crate::popups::{banners, charms, folder, menu, notify, osd, preview, quick, start};
+use crate::popups::{banners, charms, folder, menu, notify, osd, preview, quick, start, switcher};
 use crate::tray;
 use lumbak_core::bus::Event;
 use lumbak_core::settings::{self, Position, Settings};
@@ -58,6 +58,8 @@ pub struct App {
     banners: banners::Banners,
     /// The charms bar (`charms`, Win+C).
     charms: charms::Charms,
+    /// lumbak's Alt+Tab (`altTab`).
+    switcher: switcher::Switcher,
     /// A folder of the bar opened as a panel (`folderOpen: "panel"`).
     folder_pop: folder::FolderPanel,
     /// The on-screen indicator (volume keys, microphone, switches).
@@ -116,6 +118,7 @@ impl App {
             notify: Default::default(),
             banners: Default::default(),
             charms: Default::default(),
+            switcher: Default::default(),
             folder_pop: Default::default(),
             osd: Default::default(),
             last: Instant::now(),
@@ -149,6 +152,7 @@ impl App {
         start::crawl(&app.settings); // lumbak's own search folders, read in the background
         crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
+        crate::keyhook::set_tabs(&app.settings);
         app
     }
 
@@ -258,6 +262,7 @@ impl App {
         match e {
             // The active-app mark.
             Event::Foreground(h) => {
+                self.switcher.note(h);
                 if self.apps.set_active(h) {
                     self.refresh_tiles();
                 }
@@ -317,6 +322,7 @@ impl App {
                 start::crawl(&self.settings); // read again only if its folders or rules changed
                 crate::keyhook::set_charms(self.settings.charms && !self.settings.charms_items.is_empty());
                 crate::keyhook::set_volume_keys(self.settings.osd_volume);
+                crate::keyhook::set_tabs(&self.settings);
                 self.osd.settings(&self.settings);
                 if !self.settings.charms {
                     self.charms.close();
@@ -514,6 +520,7 @@ impl App {
                     self.charm(id);
                 }
             }
+            _ if self.switcher.owns(h) => self.switcher.msg(h, m),
             _ if self.banners.owns(h) => self.banners.msg(m),
             _ if self.preview.owns(h) => self.preview.msg(m, &self.settings),
             _ if self.osd.owns(h) => self.osd.msg(m),
@@ -701,11 +708,12 @@ impl App {
         }
     }
 
-    /// Hold widget `id`'s panel open on dock `dock`; where the quick editor goes (None: no card there).
+    /// Hold widget `id`'s panel open on dock `dock` (one its bubble would grow into: only in the
+    /// editor's Panel tab, the card is seen in the other); where the quick editor goes (None: no card there).
     fn pin(&mut self, id: &str, dock: &str) -> Option<windows::Win32::Foundation::RECT> {
         let slot = self.widgets.slot_of(id)?;
         let a = self.docks.iter().find(|d| d.mon.key == dock)?.widget_anchor(slot)?;
-        Some(self.widgets.pin(slot, a))
+        Some(self.widgets.pin(slot, a, !self.editor.on_panel()))
     }
 
     /// A piece of the bar is being dragged: nothing else stays up meanwhile.
@@ -772,6 +780,7 @@ impl App {
             d.set_tiles(&self.apps);
         }
         self.preview.sync(&self.apps);
+        self.switcher.sync(&mut self.apps, &self.settings);
         self.start_menu.icons(&mut self.apps); // its rows' icons arrive this way too
         self.notify.icons(&mut self.apps); // and its headings'
         self.banners.icons(&mut self.apps); // and the banner's
@@ -832,6 +841,15 @@ impl App {
             self.close_popups();
         }
         self.charms.toggle(&at, &self.settings);
+    }
+
+    /// A key of lumbak's Alt+Tab (keyhook.rs): on the pointer's monitor, our other popups gone.
+    fn tab_key(&mut self, ask: crate::keyhook::Tab) {
+        let Some(at) = self.dock_at_cursor().map(|d| at_for(d, &self.settings)) else { return crate::keyhook::tabs_closed() };
+        if !self.switcher.is_open() {
+            self.close_popups();
+        }
+        self.switcher.key(ask, &mut self.apps, &self.settings, &at);
     }
 
     /// A charm was picked (its bar is closed): Start is the Win key's (ours or Windows'), the others
@@ -980,10 +998,18 @@ impl App {
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
         self.charms.frame();
+        self.switcher.frame(&mut self.apps, &self.settings);
+        hz = hz.max(self.switcher.animating().unwrap_or(0));
         self.folder_pop.frame();
         hz = hz.max(self.folder_pop.animating().unwrap_or(0));
         if let Some(out) = self.editor.frame() {
             self.editor_out(out);
+        }
+        if self.editor.turned()
+            && let Some((id, dock)) = self.quick.clone()
+        {
+            self.pin(&id, &dock);
+            hz = hz.max(self.widgets.animating().unwrap_or(0));
         }
         hz = hz.max(self.editor.animating().unwrap_or(0));
         self.osd.frame();
@@ -1029,6 +1055,7 @@ impl App {
         };
         until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.banners.next_wake().map(|w| w.saturating_duration_since(now)));
+        until(self.switcher.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.osd.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.editor.next_wake().map(|w| w.saturating_duration_since(now)));
         // Pending test deadlines.
@@ -1059,7 +1086,8 @@ fn at_for(d: &Dock, s: &Settings) -> menu::At {
 /// Largest icon a dock can show, physical px: what to extract.
 fn icon_px(s: &Settings, scale: f32) -> i32 {
     let mag = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
-    (s.icon_size * mag * scale).ceil() as i32
+    let tabs = if s.alt_tab { switcher::icon_size(s) } else { 0.0 };
+    ((s.icon_size * mag).max(tabs) * scale).ceil() as i32
 }
 
 /// Until WM_QUIT.
@@ -1100,6 +1128,9 @@ pub fn run(mut app: App) {
         }
         if crate::keyhook::take_charms() {
             app.toggle_charms();
+        }
+        for ask in crate::keyhook::take_tabs() {
+            app.tab_key(ask);
         }
         // The volume keys (lumbak's while `osdVolume` is on), and what posted the indicator.
         if let Some((steps, mutes)) = crate::keyhook::take_volume() {

@@ -402,17 +402,20 @@ impl Widget for Ai {
         self.o.as_ref().map(|o| self.pop_view(o, room))
     }
 
-    fn pop_input(&mut self, ev: WIn) -> bool {
+    fn pop_grab(&self, x: f32, y: f32) -> bool {
         let right = self.btn_x.get();
-        let on = |x: f32, y: f32| (right - 24.0..=right).contains(&x) && y <= 22.0 && !self.sources.is_empty();
+        !((right - 24.0..=right).contains(&x) && y <= 22.0 && !self.sources.is_empty())
+    }
+
+    fn pop_input(&mut self, ev: WIn) -> bool {
         match ev {
             WIn::Move(x, y) => {
-                let h = on(x, y);
+                let h = !self.pop_grab(x, y);
                 std::mem::replace(&mut self.hov_btn, h) != h
             }
             WIn::Leave => std::mem::replace(&mut self.hov_btn, false),
             // The refresh button asks every source again, past core's cache.
-            WIn::Up(Button::Left, x, y) if on(x, y) && !self.busy => {
+            WIn::Up(Button::Left, x, y) if !self.pop_grab(x, y) && !self.busy => {
                 self.sources.iter().for_each(|s| forget(s));
                 self.fetch();
                 true

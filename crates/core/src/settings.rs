@@ -421,6 +421,25 @@ pub struct Settings {
     /// The charms bar (Windows 8.1's side bar of Search, Start, Devices and Settings, dock
     /// popups/charms.rs): off by default; on, Win+C opens it. Nothing listens for Win+C while off.
     pub charms: bool,
+    /// lumbak's own Alt+Tab instead of Windows' (dock popups/switcher.rs). Nothing listens for it while off.
+    pub alt_tab: bool,
+    /// How it shows the windows: "thumbs" (live pictures) | "icons" | "list".
+    pub alt_tab_view: String,
+    /// "small" | "medium" | "large".
+    pub alt_tab_size: String,
+    /// What's behind it: "none" | "dim" (the screen darkens) | "peek" (and the window picked shows
+    /// where it is, full size).
+    pub alt_tab_behind: String,
+    /// Typing while it's open finds a window by its title or its app.
+    pub alt_tab_search: bool,
+    /// Minimized windows too.
+    pub alt_tab_minimized: bool,
+    /// Only the windows of the pointer's monitor.
+    pub alt_tab_here: bool,
+    /// One entry per app, not per window.
+    pub alt_tab_apps: bool,
+    /// Alt and the key over Tab go through the windows of the app in front.
+    pub alt_tab_same: bool,
     /// lumbak's on-screen indicator (dock popups/osd.rs), a pill over the bar like Windows 11's
     /// volume one. The volume keys are lumbak's (Windows' own indicator no longer shows) and show it...
     pub osd_volume: bool,
@@ -537,6 +556,15 @@ impl Default for Settings {
             notify_corner: "bottom-right".into(),
             notify_sound: String::new(),
             charms: false,
+            alt_tab: false,
+            alt_tab_view: "thumbs".into(),
+            alt_tab_size: "medium".into(),
+            alt_tab_behind: "dim".into(),
+            alt_tab_search: true,
+            alt_tab_minimized: true,
+            alt_tab_here: false,
+            alt_tab_apps: false,
+            alt_tab_same: true,
             osd_volume: true,
             osd_mic: true,
             osd_toggles: true,

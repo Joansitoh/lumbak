@@ -28,20 +28,27 @@
 //! Space on a player (a preview's media row, the media widget's card or panel): while the pointer is
 //! on one, Space is swallowed (down, repeats, up) and plays or pauses it (`take_space`); anywhere
 //! else it types as always.
+//!
+//! Alt+Tab (`altTab`, popups/switcher.rs): while that option is on, the Tab of an Alt+Tab is swallowed
+//! (Windows' own never sees it) and, until Alt is let go, so is everything typed ([`Switch`]); the
+//! loop reads what was asked ([`take_tabs`]). Alt itself passes, with a dummy key after it so the app
+//! in front doesn't open its menu for an Alt pressed alone.
 // Safety / AV note: installed only while a lumbak Start style is selected, the charms bar is on,
-// lumbak takes the volume keys or the pointer is on a player, removed otherwise. It reads vkCode and flags, keeps a few booleans
-// and counters, stores and logs no keys.
+// lumbak takes the volume keys the pointer is on a player or lumbak's Alt+Tab is on, removed otherwise. It reads vkCode and flags,
+// keeps a few booleans and counters, stores and logs no keys. What's typed is read only while lumbak's
+// Alt+Tab is on screen, for its search.
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use lumbak_core::shell::apps::{SENT, replace_start};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+    GetAsyncKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_CHAR, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
     VK_SHIFT,
 };
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, KillTimer, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer,
+    CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KBDLLHOOKSTRUCT, KillTimer, LLKHF_INJECTED, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer,
     SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_QUIT, WM_TIMER,
 };
 
@@ -84,6 +91,121 @@ static SPACE_HELD: AtomicBool = AtomicBool::new(false);
 /// Space was pressed on a player: the loop plays or pauses it (`take_space`).
 static SPACE_ASKED: AtomicBool = AtomicBool::new(false);
 
+/// lumbak's Alt+Tab is on, its Alt+key-over-Tab, its search.
+static TABS_ON: AtomicBool = AtomicBool::new(false);
+static TABS_SAME: AtomicBool = AtomicBool::new(false);
+static TABS_FIND: AtomicBool = AtomicBool::new(false);
+static SWITCH: Mutex<Switch> = Mutex::new(Switch { open: false, stay: false, held: [0; 4] });
+/// What the keys asked of it since the loop last looked.
+static TABS: Mutex<Vec<Tab>> = Mutex::new(Vec::new());
+
+/// What a key asks of lumbak's Alt+Tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tab {
+    /// Open it, or go on to the next window (1) or the one before (-1).
+    Step(i32),
+    /// The same through the windows of one app.
+    Same(i32),
+    Arrow(i32, i32),
+    /// A letter for its search, and the last one off.
+    Type(char),
+    Erase,
+    /// Close the window picked.
+    Shut,
+    /// Go to the window picked.
+    Pick,
+    Cancel,
+}
+
+/// A key's press or release, and what's held with it.
+#[derive(Clone, Copy, Default)]
+struct Press {
+    vk: u32,
+    scan: u32,
+    up: bool,
+    alt: bool,
+    ctrl: bool,
+    shift: bool,
+    win: bool,
+}
+
+/// lumbak's Alt+Tab as the keyboard knows it.
+struct Switch {
+    open: bool,
+    /// Opened with Ctrl+Alt+Tab: it stays when Alt is let go.
+    stay: bool,
+    /// The keys swallowed going down: their releases are too.
+    held: [u64; 4],
+}
+
+impl Switch {
+    /// What key `p` asks, and whether it's swallowed. `same`: the key over Tab is ours too; `typed`:
+    /// the character of a key pressed while it's open (None: no search).
+    fn press(&mut self, p: Press, same: bool, typed: impl Fn(u32) -> Option<char>) -> (Option<Tab>, bool) {
+        let (word, bit) = ((p.vk as usize & 255) / 64, 1u64 << (p.vk & 63));
+        let alt = matches!(p.vk, 0x12 | 0xA4 | 0xA5);
+        if p.up {
+            if alt && self.open && !self.stay {
+                self.open = false;
+                return (Some(Tab::Pick), false);
+            }
+            let ours = self.held[word] & bit != 0;
+            self.held[word] &= !bit;
+            return (None, ours);
+        }
+        // Shift, Ctrl, Alt, the Win keys and Print Screen stay everybody's.
+        if alt || matches!(p.vk, 0x10 | 0x11 | 0xA0..=0xA3 | 0x5B | 0x5C | 0x2C) {
+            return (None, false);
+        }
+        let dir = if p.shift { -1 } else { 1 };
+        let step = match p.vk {
+            VK_TAB => Some(Tab::Step(dir)),
+            _ if p.scan == SCAN_OVER_TAB && same => Some(Tab::Same(dir)),
+            _ => None,
+        };
+        let ask = if !self.open {
+            if !p.alt || p.win || step.is_none() || (p.ctrl && p.vk != VK_TAB) {
+                return (None, false);
+            }
+            (self.open, self.stay) = (true, p.ctrl);
+            step
+        } else if !self.stay && !p.alt {
+            // Alt's release never came (the lock screen took it).
+            self.open = false;
+            return (Some(Tab::Cancel), false);
+        } else {
+            step.or_else(|| match p.vk {
+                VK_ESCAPE => Some(Tab::Cancel),
+                0x0D => Some(Tab::Pick),
+                0x25 => Some(Tab::Arrow(-1, 0)),
+                0x26 => Some(Tab::Arrow(0, -1)),
+                0x27 => Some(Tab::Arrow(1, 0)),
+                0x28 => Some(Tab::Arrow(0, 1)),
+                0x08 => Some(Tab::Erase),
+                0x2E => Some(Tab::Shut),
+                vk => typed(vk).map(Tab::Type),
+            })
+        };
+        if matches!(ask, Some(Tab::Cancel | Tab::Pick)) {
+            self.open = false;
+        }
+        self.held[word] |= bit;
+        (ask, true)
+    }
+}
+
+/// The character key `vk` types alone, with the keyboard of the app in front.
+fn typed(vk: u32) -> Option<char> {
+    let c = unsafe {
+        let kb = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None));
+        MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, Some(kb))
+    };
+    char::from_u32(c).filter(|c| !c.is_control()) // (a dead key's is past the last character)
+}
+
+/// The key over Tab, whatever it types (º, `, ^...).
+const SCAN_OVER_TAB: u32 = 0x29;
+const VK_TAB: u32 = 0x09;
 const VK_ESCAPE: u32 = 0x1B;
 const VK_SPACE: u32 = 0x20;
 const VK_C: u32 = 0x43;
@@ -145,6 +267,30 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if code >= 0 && !(injected && k.dwExtraInfo == SENT) {
         let up = k.flags.0 & LLKHF_UP.0 != 0;
         let win = k.vkCode == VK_LWIN.0 as u32 || k.vkCode == VK_RWIN.0 as u32;
+        if TABS_ON.load(Ordering::Relaxed) {
+            let p = Press { vk: k.vkCode, scan: k.scanCode, up, alt: down(VK_MENU), ctrl: down(VK_CONTROL), shift: down(VK_SHIFT), win: win_held() };
+            let mut sw = SWITCH.lock().unwrap();
+            let was = sw.open;
+            let (ask, ours) = sw.press(p, TABS_SAME.load(Ordering::Relaxed), |vk| TABS_FIND.load(Ordering::Relaxed).then(|| typed(vk)).flatten());
+            if !was && sw.open {
+                // A remote desktop or a virtual machine that has the keyboard takes it for itself.
+                let next = unsafe { CallNextHookEx(None, code, wp, lp) };
+                if next.0 != 0 {
+                    *sw = Switch { open: false, stay: false, held: [0; 4] };
+                    return next;
+                }
+                let seq = [key(VIRTUAL_KEY(0xE8), false), key(VIRTUAL_KEY(0xE8), true)];
+                unsafe { SendInput(&seq, size_of::<INPUT>() as i32) };
+            }
+            drop(sw);
+            if let Some(ask) = ask {
+                TABS.lock().unwrap().push(ask);
+                _ = slint::invoke_from_event_loop(|| {}); // wake the loop
+            }
+            if ours {
+                return LRESULT(1);
+            }
+        }
         // Space on a player (not Win+Space, Windows' keyboard switch). A keyboard's only: a
         // program typing text for the user (dictation, an expander) keeps its spaces.
         if k.vkCode == VK_SPACE && !injected {
@@ -261,6 +407,30 @@ pub fn set_volume_keys(on: bool) {
     sync();
 }
 
+/// lumbak's Alt+Tab is on (`altTab` and its keys), or Windows' is. Idempotent; UI thread only.
+pub fn set_tabs(s: &lumbak_core::settings::Settings) {
+    TABS_ON.store(s.alt_tab, Ordering::Relaxed);
+    TABS_SAME.store(s.alt_tab_same, Ordering::Relaxed);
+    TABS_FIND.store(s.alt_tab_search, Ordering::Relaxed);
+    sync();
+}
+
+/// What the keys asked of lumbak's Alt+Tab since the last call.
+pub fn take_tabs() -> Vec<Tab> {
+    std::mem::take(&mut TABS.lock().unwrap())
+}
+
+/// lumbak's Alt+Tab closed by itself (a click): the keys are everybody's again.
+pub fn tabs_closed() {
+    SWITCH.lock().unwrap().open = false;
+}
+
+/// Alt was let go without the hook hearing it (the lock screen, a UAC prompt took it).
+pub fn tabs_lost() -> bool {
+    let sw = SWITCH.lock().unwrap();
+    sw.open && !sw.stay && !down(VK_MENU)
+}
+
 /// The pointer is (`on`) or isn't on a player: Space is ours, or the app's. Cheap when unchanged:
 /// the loop calls it every turn. UI thread only.
 pub fn set_space(on: bool) {
@@ -291,7 +461,7 @@ pub fn take_space() -> bool {
 /// hook that missed it without a word: on the UI thread one slow frame was enough for that Win to
 /// open Windows' Start, and every Win after it too, until lumbak restarted.
 fn sync() {
-    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) {
+    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) || TABS_ON.load(Ordering::Relaxed) {
         if THREAD.load(Ordering::Relaxed) == 0 {
             let (tx, rx) = std::sync::mpsc::channel::<u32>();
             let spawned = std::thread::Builder::new().name("keys".into()).spawn(move || unsafe {
@@ -334,6 +504,7 @@ fn sync() {
         MUTE_HELD.store(false, Ordering::Relaxed);
         SPACE_HELD.store(false, Ordering::Relaxed);
         ESC_HELD.store(false, Ordering::Relaxed);
+        *SWITCH.lock().unwrap() = Switch { open: false, stay: false, held: [0; 4] };
     }
 }
 
@@ -352,4 +523,45 @@ pub fn take_charms() -> bool {
 pub fn take_volume() -> Option<(i32, u32)> {
     let k = (VOL_STEPS.swap(0, Ordering::Acquire), VOL_MUTES.swap(0, Ordering::Acquire));
     (k != (0, 0)).then_some(k)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALT: u32 = 0xA4;
+
+    /// Alt+Tab as pressed: what it asks, what the app in front still gets.
+    #[test]
+    fn alt_tab_takes_only_its_own_keys() {
+        let mut sw = Switch { open: false, stay: false, held: [0; 4] };
+        let mut key = |vk: u32, up: bool, p: Press| sw.press(Press { vk, up, ..p }, true, |vk| char::from_u32(vk));
+        let none = Press::default();
+        let alt = Press { alt: true, ..none };
+        // Tab alone, and a letter with Alt before it's open, are the app's.
+        assert_eq!(key(VK_TAB, false, none), (None, false));
+        assert_eq!(key(VK_TAB, true, none), (None, false));
+        assert_eq!(key(0x46, false, alt), (None, false));
+        // Alt+Tab, Shift for the one before, a letter for the search, Alt let go.
+        assert_eq!(key(VK_TAB, false, alt), (Some(Tab::Step(1)), true));
+        assert_eq!(key(VK_TAB, true, alt), (None, true));
+        assert_eq!(key(0xA0, false, alt), (None, false));
+        assert_eq!(key(VK_TAB, false, Press { shift: true, ..alt }), (Some(Tab::Step(-1)), true));
+        assert_eq!(key(0x46, false, alt), (Some(Tab::Type('F')), true));
+        assert_eq!(key(ALT, true, alt), (Some(Tab::Pick), false));
+        // F was swallowed going down: so is its release, once.
+        assert_eq!(key(0x46, true, none), (None, true));
+        assert_eq!(key(0x46, true, none), (None, false));
+        // With Ctrl it stays when Alt goes; Escape closes it.
+        assert_eq!(key(VK_TAB, false, Press { ctrl: true, ..alt }), (Some(Tab::Step(1)), true));
+        assert_eq!(key(ALT, true, none), (None, false));
+        assert_eq!(key(0x27, false, none), (Some(Tab::Arrow(1, 0)), true));
+        assert_eq!(key(VK_ESCAPE, false, none), (Some(Tab::Cancel), true));
+        assert_eq!(key(0x46, false, none), (None, false));
+        // The key over Tab; Alt lost on the way (the lock screen).
+        assert_eq!(key(0xDC, false, Press { scan: SCAN_OVER_TAB, ..alt }), (Some(Tab::Same(1)), true));
+        assert_eq!(key(0x46, false, none), (Some(Tab::Cancel), false));
+        // Win+Alt+Tab isn't ours.
+        assert_eq!(key(VK_TAB, false, Press { win: true, ..alt }), (None, false));
+    }
 }

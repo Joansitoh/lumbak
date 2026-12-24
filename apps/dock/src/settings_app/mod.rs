@@ -5,6 +5,7 @@
 //!
 //! Its loop is the bar's in small: the window's messages, the threads' answers, the settings
 //! changing on disk (the bar's menu writes them too), then a frame; asleep while nothing moves.
+mod alttab;
 mod backup;
 mod catalog;
 mod cfg;
@@ -97,6 +98,7 @@ pub fn run(page: Option<String>, item: Option<String>) {
     let folders = folders::FoldersPage::new(&ui, &store, &catalog);
     let widgets = widgets::WidgetsPage::new(&ui, &store);
     look::bind(&ui, &store);
+    alttab::bind(&ui, &store);
     debloat::bind(&ui);
     let themes = themes::ThemesPage::new(&ui, &store, &preview);
     let me = nav.clone();

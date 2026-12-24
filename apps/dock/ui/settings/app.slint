@@ -11,6 +11,7 @@ import { Updates, UpdateCard } from "updates.slint";
 import { General, GeneralPage } from "general.slint";
 import { Backup, Setup } from "backup.slint";
 import { Notify, NotifyPage } from "notify.slint";
+import { Tabs, AltTabPage } from "alttab.slint";
 import { Nav, NavPage } from "nav.slint";
 import { Tray, TrayIconDef, TrayPage } from "tray.slint";
 import { Hosted, KbdLayout } from "hosted.slint";
@@ -27,7 +28,7 @@ import { WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection, WidgetsPage,
 import { IconOpts, LookTile, LookView, IconsPage } from "icons.slint";
 import { FolderOpts, FolderRow, FolderMember, FolderView, FoldersPage } from "folders.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView, WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView, WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection, Tabs }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -504,6 +505,10 @@ export component SettingsUi inherits Window {
                     if Nav.current.id == "notify": KitIn {
                         from-y: 10px;
                         NotifyPage { }
+                    }
+                    if Nav.current.id == "alttab": KitIn {
+                        from-y: 10px;
+                        AltTabPage { }
                     }
                     if Nav.current.id == "debloat": KitIn {
                         from-y: 10px;

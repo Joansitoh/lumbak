@@ -74,6 +74,7 @@ const BANNERS: (&str, &str) = ("Notification banners", "Banners de notificación
 const TRAY_SIZES: (&str, &str) = ("Size and layout", "Tamaño y disposición");
 const WHEEL: (&str, &str) = ("The wheel changes the volume", "La rueda cambia el volumen");
 const CHARMS: (&str, &str) = ("Charms bar", "Barra de accesos");
+const TABS: (&str, &str) = ("Use lumbak's Alt + Tab", "Usar el Alt + Tab de lumbak");
 const OPTIMIZATIONS: (&str, &str) = ("Optimizations", "Optimizaciones");
 
 /// dock.slint: the bubbles only on the centred and spread out shapes.
@@ -95,6 +96,10 @@ fn no_folders(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
 /// start.slint: the charms, only with their bar on.
 fn no_charms(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
     (!b(u, "charms")).then_some(CHARMS)
+}
+/// alttab.slint: everything else, only with lumbak's on.
+fn no_tabs(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
+    (!b(u, "altTab")).then_some(TABS)
 }
 /// hosted.slint: a volume wheel's step, only with that wheel on (the icon's, the panel's).
 fn no_wheel(u: &SettingsUi) -> Option<(&'static str, &'static str)> {
@@ -536,6 +541,27 @@ const INDEX: &[(&str, &[E])] = &[
                 "Wi-Fi, Bluetooth, Keep awake, dark mode and desktop icons, from the bar or its menu",
                 "Wi-Fi, Bluetooth, No suspender el PC, modo oscuro e iconos del escritorio, desde la barra o su menú",
             ),
+        ],
+    ),
+    (
+        "alttab",
+        &[
+            Row(
+                "Use lumbak's Alt + Tab",
+                "Usar el Alt + Tab de lumbak",
+                "Instead of Windows', which still appears while a program running as administrator is in front.",
+                "En lugar del de Windows, que sigue apareciendo si delante hay un programa abierto como administrador.",
+            ),
+            When(no_tabs, &Group("Look", "Aspecto")),
+            When(no_tabs, &Row("Size", "Tamaño", "With many windows open they shrink to fit.", "Con muchas ventanas abiertas se encogen para que quepan.")),
+            When(no_tabs, &Row("Behind it", "Detrás", "", "")),
+            When(no_tabs, &Group("Windows it shows", "Ventanas que muestra")),
+            When(no_tabs, &Row("Minimized windows", "Ventanas minimizadas", "", "")),
+            When(no_tabs, &Row("Only this monitor's windows", "Solo las ventanas de este monitor", "The monitor the pointer is on.", "El monitor donde está el ratón.")),
+            When(no_tabs, &Row("One entry per app", "Una entrada por app", "It goes to the window of the app you used last.", "Lleva a la última ventana que usaste de esa app.")),
+            When(no_tabs, &Group("Keyboard", "Teclado")),
+            When(no_tabs, &Row("Type to search", "Escribir para buscar", "Without letting go of Alt, by the title or the app.", "Sin soltar Alt, por el título o la app.")),
+            When(no_tabs, &Row("Alt + the key above Tab", "Alt + la tecla de encima de Tab", "Goes only through the windows of the app you're using.", "Pasa solo por las ventanas de la app que estás usando.")),
         ],
     ),
     (

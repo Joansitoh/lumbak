@@ -193,10 +193,11 @@ mod tests {
     use super::super::{Entry, Registry, TYPES, WIn, card_key};
     use super::*;
     use crate::bar::dock::{Dock, Monitor};
-    use crate::platform::Button;
+    use crate::platform::{Button, Msg};
     use lumbak_core::settings::{Place, Settings, WidgetInstance};
     use slint::ComponentHandle;
     use std::time::Duration;
+    use windows::Win32::Foundation::SIZE;
 
     /// An Islands bar on a `w` x `h` monitor with widgets `kinds` and their sample data, in memory.
     fn bar(kinds: &[&str], (w, h): (i32, i32), scale: f32) -> (Dock, Registry) {
@@ -277,15 +278,50 @@ mod tests {
         run(&mut d, &mut r, 110);
         assert!(r.grown.len() == 1 && r.closing.is_none());
         assert!(free(&d, 0, r.grown[0].ends) && free(&d, 1, r.grown[0].ends));
-        // Closed, by a click on the panel itself where nothing else takes it (its rim): every bubble
-        // where it was, nothing left.
-        let ui = r.pop.as_ref().unwrap().ui.as_weak().unwrap();
-        let (position, button) = (slint::LogicalPosition::new(ui.get_gx() / 1.0 + 40.0, ui.get_gy() / 1.0 + 4.0), slint::platform::PointerEventButton::Left);
-        ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
-        ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+        // Where a click closes it: its bubble's place, but for its controls. (They aren't pressed
+        // here: they'd pause what this PC plays.)
+        let spots = |r: &Registry| -> (Vec<(i32, i32)>, Vec<(i32, i32)>) {
+            let SIZE { cx, cy } = r.pop.as_ref().unwrap().layer.size;
+            (0..cy).step_by(6).flat_map(|y| (0..cx).step_by(6).map(move |x| (x, y))).partition(|&(x, y)| r.free(x, y))
+        };
+        let taken = |r: &Registry, (x, y): (i32, i32)| {
+            let (p, (ox, oy)) = (r.pop.as_ref().unwrap(), r.pop.as_ref().unwrap().inset());
+            !r.ent(p.slot).w.pop_grab(x as f32 - ox - POP_PAD_X, y as f32 - oy - POP_PAD_Y)
+        };
+        let (free, not) = spots(&r);
+        assert!(free.len() > 20 && not.iter().any(|&s| taken(&r, s)) && !free.iter().any(|&s| taken(&r, s)));
+        // The clock's: a click elsewhere on the panel leaves it open, one there closes it. Every
+        // bubble is then where it was, nothing left.
+        click(&d, &mut r, 0);
+        run(&mut d, &mut r, 110);
+        let click_at = |r: &mut Registry, x: i32, y: i32| {
+            for m in [Msg::Move(x, y), Msg::Down(Button::Left, x, y), Msg::Up(Button::Left, x, y)] {
+                r.pop_msg(HWND::default(), m);
+            }
+        };
+        let (free, not) = spots(&r);
+        for &(x, y) in not.iter().step_by(7) {
+            click_at(&mut r, x, y);
+            assert!(r.pop.is_some() && r.held(), "a click at {x}, {y} closed it");
+        }
+        click_at(&mut r, free[free.len() / 2].0, free[free.len() / 2].1);
         run(&mut d, &mut r, 110);
         assert!(r.pop.is_none() && r.closing.is_none() && r.grown.is_empty() && r.animating().is_none());
         assert!((0..3).all(|i| d.bubble(i).unwrap() == (rest[i], rest[i])));
+        // The quick editor: its Widget tab leaves the card on the bar, its Panel tab opens the panel,
+        // and it stands in the same place for both. A click on the card changes neither.
+        let a = d.widget_anchor(0).unwrap();
+        let beside = r.pin(0, a, true);
+        click(&d, &mut r, 0);
+        run(&mut d, &mut r, 10);
+        assert!(r.pop.is_none() && r.grown.is_empty() && beside.left >= rest[0].right);
+        assert_eq!(r.pin(0, d.widget_anchor(0).unwrap(), false), beside);
+        run(&mut d, &mut r, 110);
+        assert!(r.pop.is_some() && r.grown[0].t() == 1.0);
+        r.pin(0, d.widget_anchor(0).unwrap(), true);
+        run(&mut d, &mut r, 110);
+        assert!(r.pop.is_none() && r.grown.is_empty());
+        r.unpin();
     }
 
     /// Run by hand, in an optimized build: the time each frame takes to lay out and draw both

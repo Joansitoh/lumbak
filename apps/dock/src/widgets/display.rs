@@ -558,6 +558,10 @@ impl Widget for DisplayW {
         Some(PopView { d: data(0.0, &s, &n), w: self.lay.w, h: self.lay.h })
     }
 
+    fn pop_grab(&self, x: f32, y: f32) -> bool {
+        self.hit(x, y).is_none()
+    }
+
     fn pop_input(&mut self, ev: WIn) -> bool {
         match ev {
             WIn::Move(x, y) => {

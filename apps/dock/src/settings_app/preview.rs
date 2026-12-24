@@ -225,7 +225,7 @@ fn swatch(key: &str) -> i32 {
 }
 
 /// Sample app `i` as a tile, `n` px: a rounded square (the dock's 28 %) in its gradient.
-fn swatch_tile(i: i32, n: u32) -> Image {
+pub(super) fn swatch_tile(i: i32, n: u32) -> Image {
     let (from, to) = APPS[i.rem_euclid(APPS.len() as i32) as usize];
     let s = n as f32;
     let r = s * 0.28;
