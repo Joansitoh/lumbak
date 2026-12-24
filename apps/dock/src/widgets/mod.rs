@@ -2026,12 +2026,12 @@ fn place_quick(work: RECT, top: bool, k: f32, by: RECT) -> RECT {
 }
 
 /// The work area of the monitor `mon` (without the bands appbars keep, ours included), or `mon`
-/// itself if Windows can't tell.
+/// itself if Windows can't tell, or that monitor isn't there any more.
 fn work_area(mon: RECT) -> RECT {
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     // SAFETY: `mi` is a MONITORINFO with its size set, as GetMonitorInfoW wants.
     let ok = unsafe { GetMonitorInfoW(MonitorFromRect(&mon, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() };
-    if ok { mi.rcWork } else { mon }
+    if ok && mi.rcMonitor == mon { mi.rcWork } else { mon }
 }
 
 #[cfg(test)]
