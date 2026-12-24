@@ -93,7 +93,7 @@ component Prov inherits Rectangle {
     property <float> bt: d.n[b + 13];
     property <float> ct: d.n[b + 14];
     property <length> lg: Math.round(fs / 1px) * 1px;
-    property <length> f3: fs * 0.85;
+    property <length> f3: clamp(icon * 0.28, 8.5px, fs * 0.85); // ai.rs
     opacity: d.n[b + 10] > 0 ? 0.6 : 1;
     animate opacity { duration: 300ms; }
 

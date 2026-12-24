@@ -165,9 +165,9 @@ impl Drop for ClipW {
     }
 }
 
-/// The card: (width, icon px), the "show desktop" widget's icon size.
-fn card(icon_size: f32) -> (f32, f32) {
-    let px = (icon_size * 0.8).round();
+/// The card: (width, icon px).
+fn card(icon: f32) -> (f32, f32) {
+    let px = super::glyph_px(icon);
     (px + 4.0, px)
 }
 
@@ -207,7 +207,7 @@ impl Widget for ClipW {
         if self.demo {
             self.items = sample(self.es);
         }
-        let (w, px) = card(s.icon_size);
+        let (w, px) = card(super::scale(s));
         self.view = data(w, &[ICON], &[px]);
     }
 
@@ -350,6 +350,6 @@ mod tests {
         assert_eq!(lines(&f(r"C:\Demo\ACME.xlsx", 2), true).0, "ACME.xlsx y 2 más");
         let t = Item { id: 2, pinned: true, rich: true, what: What::Text("Hola mundo".into()) };
         assert_eq!(lines(&t, false), ("Hola mundo".into(), String::new()));
-        assert_eq!(card(28.0), (26.0, 22.0));
+        assert_eq!(card(36.0), (22.0, 18.0));
     }
 }

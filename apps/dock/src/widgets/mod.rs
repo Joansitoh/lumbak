@@ -283,10 +283,20 @@ pub fn ring_px(icon: f32, line: bool) -> f32 {
     if line { (icon * 0.62).clamp(14.0, 22.0) } else { icon * 0.8 }.round()
 }
 
-/// The text size of a card's main line (a clock's time, a percentage): follows the bar like the icon.
-/// `icon` is [`scale`].
+/// An icon on the bar, the same in every widget and the tray: follows the bar's. `icon` is [`scale`].
+pub fn glyph_px(icon: f32) -> f32 {
+    (icon * 0.5).round().clamp(14.0, 20.0)
+}
+
+/// The text beside an icon of `glyph` px (tray.slint `TrayGlyph` has the same rule).
+pub fn beside_px(glyph: f32) -> f32 {
+    (glyph * 0.72).round().max(11.0)
+}
+
+/// The text on the bar, the same in every widget, its first line and its second: what's said first
+/// stands out by its weight (600), the rest by being dimmer, not by their size. `icon` is [`scale`].
 pub fn text_px(icon: f32) -> f32 {
-    (icon * 0.4).clamp(11.0, 15.0)
+    beside_px(glyph_px(icon))
 }
 
 /// A WData from texts and numbers (the meaning of each is up to the type's view).

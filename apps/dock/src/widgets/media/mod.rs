@@ -827,7 +827,7 @@ impl Media {
             return;
         }
         let c = self.col.map_or((i * 0.82).round(), |col| (i * 0.82).round().min(col - 2.0 * PAD));
-        let fs = (i * 0.34).clamp(10.0, 13.0);
+        let fs = super::text_px(i);
         let lh = fs * 1.25;
         let v = &o.viz;
         let bare = self.col.is_some() || cover_like(o);

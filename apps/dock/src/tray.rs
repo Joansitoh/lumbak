@@ -62,7 +62,7 @@ use crate::platform::{self, Button, Layered, Msg};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip, WData};
 use crate::widgets::notifications::BellLook;
 use crate::widgets::keyboard as kbd;
-use crate::widgets::{HOSTED, IconLook, IconText, has_panel, icon_look, on_click, text_w};
+use crate::widgets::{HOSTED, beside_px, IconLook, IconText, has_panel, icon_look, on_click, text_w};
 use lumbak_core::media::volume;
 use lumbak_core::settings::{Position, Settings, SysIcon, load_state, update_state};
 use lumbak_core::shell::flyouts::{self, Flyout};
@@ -93,11 +93,6 @@ const DRAG_PX: f32 = 6.0;
 const GHOST: f32 = 30.0;
 /// Between an icon and its text beside it (the battery's percentage, the volume, the network's name).
 const LABEL_GAP: f32 = 6.0;
-/// The text beside an icon of `icon` px: as tall as tray.slint draws it.
-fn label_px(icon: f32) -> f32 {
-    (icon * 0.7).round()
-}
-
 /// Icon `r` with its text (`label_of`) as the row and the panel draw it for `look` at scale `k`;
 /// its pictures are `old`'s when it has them (the same pixels).
 fn item(r: core::RawItem, (label, inside, text_box): Label, look: &Look, k: f32, old: Option<&Item>) -> Item {
@@ -118,7 +113,7 @@ fn item(r: core::RawItem, (label, inside, text_box): Label, look: &Look, k: f32,
         (at(look.panel_icon), at(look.pin_icon))
     });
     // Measured as tray.slint draws it (`TrayGlyph`).
-    let label_w = if label.is_empty() || inside { 0.0 } else { LABEL_GAP + text_w(&label, label_px(look.pin_icon), 600) };
+    let label_w = if label.is_empty() || inside { 0.0 } else { LABEL_GAP + text_w(&label, beside_px(look.pin_icon), 600) };
     Item { key: r.key, id: r.id, tip: r.tip, img, pin, px: r.icon.px, aspect, label, inside, label_w, text_box }
 }
 
@@ -913,7 +908,7 @@ impl Tray {
                 Some(col) if m == np => (self.look.chev_w, col),
                 Some(col) => {
                     let it = &self.items[self.pinned[m]];
-                    let below = if it.inside || it.label.is_empty() { 0.0 } else { (self.look.pin_icon * 0.7).round() + 3.0 };
+                    let below = if it.inside || it.label.is_empty() { 0.0 } else { beside_px(self.look.pin_icon) + 3.0 };
                     (self.look.pin_w + below, col)
                 }
             };

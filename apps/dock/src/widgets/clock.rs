@@ -214,7 +214,7 @@ impl Default for Clock {
             weekday: true,
             layout: Layout::Stack,
             align: 0.0,
-            weight: 500,
+            weight: 600,
             scale: 1.0,
             highlight: true,
             click: true,
@@ -267,7 +267,7 @@ impl Widget for Clock {
         self.weight = match o.str("weight") {
             "normal" => 400,
             "bold" => 700,
-            _ => 500,
+            _ => 600,
         };
         if super::slim(s) {
             self.layout = Layout::Inline;
@@ -521,7 +521,7 @@ impl Clock {
     fn build(&mut self) {
         let i = self.icon;
         // As big as it's asked to be, if the bar has room for its lines (1.25 their px).
-        let (tf, df) = (super::text_px(i), (i * 0.34).clamp(10.0, 13.0));
+        let (tf, df) = (super::text_px(i), super::text_px(i));
         let two = self.layout != Layout::Inline && (self.show == Show::Both || !self.time2.is_empty());
         let k = self.scale.min((self.card_h - 1.0) / (1.25 * if two { tf + df } else { tf })).max(self.scale.min(1.0));
         let (tf, df) = (tf * k, df * k);

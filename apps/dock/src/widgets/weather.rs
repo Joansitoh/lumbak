@@ -297,7 +297,7 @@ impl WeatherW {
         let o = &self.opts;
         let (f, dec, es) = (o.fahrenheit, o.decimals, self.es);
         let i = self.icon;
-        let (tf, mut hf, sz) = ((i * 0.45).clamp(12.0, 18.0), (i * 0.3).clamp(9.0, 12.0), (i * 0.72).round());
+        let (tf, mut hf, sz) = (super::text_px(i), super::text_px(i), (super::glyph_px(i) * 1.25).round());
         let wx = self.wx.as_ref();
         let (kind, day) = wx.map_or((2, true), |w| (kind(w.code), w.is_day)); // code 3 while idle
         let temp = wx.map_or("—".to_owned(), |w| deg(w.temp, f, dec));
@@ -318,10 +318,10 @@ impl WeatherW {
             }
         }
         lines.truncate(if self.slim { 2 } else { 5 });
-        if lines.len() > 2 {
-            hf = hf.min(i * 1.3 / (1.2 * lines.len() as f32)).max(7.0);
+        if lines.len() > 1 {
+            hf = hf.min(i * if lines.len() > 2 { 1.3 } else { 1.1 } / (1.2 * lines.len() as f32)).max(7.0);
         }
-        let tw = if o.temp { text_w(&temp, tf, 500) } else { 0.0 };
+        let tw = if o.temp { text_w(&temp, tf, 600) } else { 0.0 };
         let lw = lines.iter().map(|(l, _)| text_w(l, hf, 400)).fold(0.0, f32::max);
         // Padding 6 + [icon] + [temperature] + [lines], 6 px between the parts, + padding 6.
         let parts = [if o.icon { sz } else { 0.0 }, tw, lw];

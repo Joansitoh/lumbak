@@ -13,11 +13,12 @@
 //! held; the other bubbles stay put.
 //!
 //! The drop is decided on a snapshot of the layout taken when the drag starts, so nothing under
-//! the pointer moves while it decides. Reorders (bubbles, a widget among its neighbours, the main
-//! bar's place) show live: the bar is laid out as if dropped (`wl` / `saved_order` / `main_at`
-//! stand in for the saved ones, kept in `Arr::real`), the neighbours glide aside, and what's held
-//! follows the pointer as a ghost while its place shows dimmed. A widget headed elsewhere lights
-//! its target instead and a line shows where it lands. A drop saves one `Change`
+//! the pointer moves while it decides. It shows live: the bar is laid out as if dropped (`wl` /
+//! `saved_order` / `main_at` stand in for the saved ones, kept in `Arr::real`), the neighbours
+//! make room and what's held shows dimmed in the place it would take, the card it joins lit. What's
+//! held itself follows the pointer off the bar, beside it, so it covers nothing of what's under it.
+//! (Only one of Windows' tray icons headed back to the tray isn't laid out: the tray lights up and
+//! a line shows where.) A drop saves one `Change`
 //! (`settings::update`, like the widget menu's group edits); the preview it showed is exactly what
 //! the saved settings lay out, so nothing jumps when they come back as `Event::Settings`. Esc, or
 //! letting go far from the bar, leaves it as it was.
@@ -47,7 +48,7 @@ fn start_accepts_drops_before_the_button_and_keeps_app_drops_separate() {
         wbox: vec![(400.0, 40.0)],
         full: false, spread: false, side: 0,
     };
-    let mut d = Drag { grab: Grab::Widget(0), carry: Some(0), x0: 420.0, bx: 400.0, bw: 40.0, x: 420.0, to: None, snap };
+    let mut d = Drag { grab: Grab::Widget(0), carry: Some(0), x0: 420.0, bx: 400.0, bw: 40.0, x: 420.0, away: false, to: None, snap };
     assert_eq!(Dock::land_at(&d, 120.0, 600.0), Some(Land::Into(Target::BeforeStart, 0)));
     assert_eq!(Dock::land_at(&d, 220.0, 600.0), None);
     assert_eq!(Dock::land_at(&d, 90.0, 600.0), Some(Land::Gap(0)));
@@ -134,8 +135,9 @@ struct Drag {
     /// The grabbed thing's box at the start.
     bx: f32,
     bw: f32,
-    /// The pointer now.
+    /// The pointer now, and too far off the bar for a drop.
     x: f32,
+    away: bool,
     to: Option<Land>,
     snap: Snap,
 }
@@ -183,20 +185,6 @@ fn preview(real: &[WLay], s: &Settings) -> Vec<WLay> {
             None => l.clone(),
         })
         .collect()
-}
-
-/// Where the line for a new bubble goes: in gap j between the bubbles (`px` within a wide one,
-/// such as the space beside a spread-out bar's middle).
-fn gap_x(b: &[(String, f32, f32)], j: usize, px: f32) -> f32 {
-    match (j.checked_sub(1).and_then(|i| b.get(i)), b.get(j)) {
-        (Some(l), Some(r)) => {
-            let (a, z) = (l.1 + l.2, r.1);
-            if z - a > 4.0 * BUBBLE_GAP { px.clamp(a + BUBBLE_GAP / 2.0, z - BUBBLE_GAP / 2.0) } else { (a + z) / 2.0 }
-        }
-        (Some(l), None) => l.1 + l.2 + BUBBLE_GAP / 2.0,
-        (None, Some(r)) => r.1 - BUBBLE_GAP / 2.0,
-        (None, None) => px,
-    }
 }
 
 impl Dock {
@@ -287,6 +275,7 @@ impl Dock {
                 let mut a = self.arr.take()?;
                 let (px, py) = at(x, y);
                 a.drag.x = px;
+                a.drag.away = self.arr_away(py);
                 let to = self.arr_land(&a.drag, px, py);
                 if to != a.drag.to {
                     a.drag.to = to;
@@ -411,12 +400,17 @@ impl Dock {
                 (carry, x, w)
             }
         };
-        Some(Drag { grab: g.clone(), carry, x0, bx, bw, x: x0, to: None, snap })
+        Some(Drag { grab: g.clone(), carry, x0, bx, bw, x: x0, away: false, to: None, snap })
+    }
+
+    /// Too far off the bar for a drop.
+    fn arr_away(&self, py: f32) -> bool {
+        py < self.bar_y - AWAY || py > self.bar_y + self.bar_h + AWAY
     }
 
     /// Where the drag would land with the pointer at (x, y) (None: nowhere / where it was).
     fn arr_land(&self, d: &Drag, px: f32, py: f32) -> Option<Land> {
-        if py < self.bar_y - AWAY || py > self.bar_y + self.bar_h + AWAY {
+        if self.arr_away(py) {
             return None;
         }
         Self::land_at(d, px, self.win_w)
@@ -516,14 +510,27 @@ impl Dock {
         }
     }
 
-    /// Lay the bar out as if `c` were dropped when it's a reorder (live), else as saved.
+    /// The settings a drop changes.
+    fn saved(&self) -> Settings {
+        #[cfg(test)]
+        if let Some(s) = &self.saved {
+            return s.clone();
+        }
+        (*cfg::get()).clone()
+    }
+
+    /// Lay the bar out as if `c` were dropped, else as saved.
     fn arr_show(&mut self, a: &mut Arr, c: Option<&Change>) {
-        match c.filter(|c| matches!(c, Change::Order(_) | Change::Align(_) | Change::Widget { to: Dest::Here, .. })) {
-            Some(c) => {
+        let after = c.map(|c| {
+            let mut s = self.saved();
+            c.apply(&mut s);
+            laid_out(&s).into_owned()
+        });
+        // (One of Windows' tray icons back in the tray is no widget any more.)
+        let stays = |s: &Settings| !matches!(c, Some(Change::Widget { id, .. }) if !s.widgets.iter().any(|w| w.id == *id));
+        match after.filter(stays) {
+            Some(s) => {
                 let real = a.real.get_or_insert_with(|| Real { wl: self.wl.clone(), order: self.saved_order.clone(), side: self.main_at }).clone();
-                let mut s = (*cfg::get()).clone();
-                c.apply(&mut s);
-                let s = laid_out(&s).into_owned();
                 self.wl = preview(&real.wl, &s);
                 self.main_at = main_side(&s.align);
                 self.saved_order = s.bubble_order;
@@ -555,11 +562,13 @@ impl Dock {
                 })
                 .collect()
         };
+        // A lone one's bubble is gone while it's in another's card: its own place there shows.
+        let lone = d.carry.filter(|_| !bubs.iter().any(|b| b.held));
         let wids: Vec<AItem> = (0..self.wl.len())
             .map(|i| {
                 let (x, w) = if i < self.wbox.len() { self.wx(i) } else { (0.0, 0.0) };
                 let mate = w > 0.0 && !full && self.wl[i].place == Place::Bubble && self.lone(i).is_none();
-                AItem { x, w, held: w > 0.0 && d.grab == Grab::Widget(i), in_ghost: mate && matches!(&d.grab, Grab::Bubble(key) if *key == self.wl[i].card) }
+                AItem { x, w, held: w > 0.0 && lone == Some(i), in_ghost: mate && matches!(&d.grab, Grab::Bubble(key) if *key == self.wl[i].card) }
             })
             .collect();
         for (model, rows) in [(&a.bubs, bubs), (&a.wids, wids)] {
@@ -579,6 +588,7 @@ impl Dock {
         let mut st = ArrState {
             on: true,
             anim: a.anim,
+            away: d.away,
             held: -1,
             ghost_slot: -1,
             surface,
@@ -604,11 +614,13 @@ impl Dock {
                 st.ghost_cw = s.wl[i].w;
             }
             match &d.to {
-                // A new bubble: a line in the gap.
-                Some(Land::Gap(j)) if matches!(d.grab, Grab::Widget(_)) => {
-                    (st.caret_on, st.caret_x) = (true, gap_x(&s.bubbles, *j, d.x));
+                // Another card: lit, with its place in it.
+                Some(Land::Into(t, _)) if a.real.is_some() && d.carry.is_some_and(|i| home(&s.wl[i], s.full) != *t) => {
+                    if let Some(b) = d.carry.and_then(|i| bubble_of(&self.wl, self.cards.iter().map(String::as_str), &self.placed, i)).and_then(|n| a.bubs.row_data(n)) {
+                        (st.target_on, st.target_x, st.target_w) = (true, b.x, b.w);
+                    }
                 }
-                // Another card / the bar / the tray: lit, and a line where among its widgets.
+                // Back in the tray: it lights up, and a line where among its widgets.
                 Some(Land::Into(t, j)) if d.carry.is_some_and(|i| home(&s.wl[i], s.full) != *t) => {
                     if let Some(z) = s.zones.iter().find(|z| z.0 == *t) {
                         (st.target_on, st.target_x, st.target_w) = (true, z.1, z.2);

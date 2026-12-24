@@ -267,7 +267,7 @@ pub fn column(d: WData, col: f32, icon: f32) -> WData {
         return d;
     }
     let Some(cells) = cells(d.kind.as_str(), &d) else { return d };
-    let tf = (icon * 0.34).clamp(10.0, 13.0); // a text-only cell's text (the clock's time)
+    let tf = super::text_px(icon); // a text-only cell's text (the clock's time)
     let sf = (tf - 2.0).max(9.0); // under a picture, and every sub text
     let ring = (col - 4.0).min(icon * 0.9).max(18.0);
     let glyph = (icon * 0.55).round().clamp(16.0, 24.0);

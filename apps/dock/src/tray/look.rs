@@ -53,6 +53,9 @@ impl Look {
     /// The style's sizes, then the user's own icon size and columns over them.
     pub(super) fn from(s: &Settings) -> Look {
         let mut l = Look::of(&s.tray_style);
+        if l == Look::MODERN {
+            l.pin_icon = crate::widgets::glyph_px(crate::widgets::scale(s)); // as the widgets' beside them
+        }
         if s.tray_icon_size > 0.0 {
             let z = s.tray_icon_size.clamp(12.0, 28.0);
             l.pin_icon = z;

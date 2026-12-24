@@ -269,7 +269,7 @@ impl PeriW {
     }
 
     fn build(&mut self) {
-        let (items, texts, w) = card(&self.devices, self.o, self.es, self.sz, &|t| text_w(t, self.fs, 400));
+        let (items, texts, w) = card(&self.devices, self.o, self.es, self.sz, &|t| text_w(t, self.fs, 600));
         let mut n = vec![self.sz, self.fs, f32::from(u8::from(self.light)), items.len() as f32];
         for it in &items {
             n.extend_from_slice(it);
@@ -304,7 +304,7 @@ impl Widget for PeriW {
         self.es = is_es(&s.lang);
         self.light = crate::bar::glass::is_light(&s.glass);
         let k = super::scale(s);
-        self.sz = (k * 0.5).round();
+        self.sz = super::glyph_px(k);
         self.fs = super::text_px(k);
         if self.demo {
             self.devices = sample(self.es);

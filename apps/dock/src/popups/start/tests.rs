@@ -417,7 +417,6 @@ fn start_shots() {
         "Diccionario", "Editor de vídeo", "Finanzas", "Grabadora de sonido", "Gestor de contraseñas", "Juegos", "Lector de PDF", "Libros", "Monitor del sistema", "Podcasts", "Presentaciones", "Reloj", "Tareas", "Traductor", "Videollamadas", "Zonas horarias",
     ];
     const FILES: [&str; 10] = ["Presupuesto 2025.xlsx", "Plano de la cocina.pdf", "Notas de la reunión.docx", "Portada final.png", "Lista de la compra.txt", "Contrato de alquiler.pdf", "Viaje a Oporto.pptx", "Horario.xlsx", "Receta de bizcocho.docx", "Factura de la luz.pdf"];
-    let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
     let only = std::env::var("LUMBAK_SHOT").unwrap_or_default();
     crate::settings_app::headless::in_memory();
     let dir = std::env::temp_dir().join(format!("lumbak-test-start-{}", std::process::id()));
@@ -542,42 +541,14 @@ fn start_shots() {
             }
             now += Duration::from_millis(8);
             o.pour.as_mut().unwrap().g.step(now);
-            o.pour_on();
+            o.pour_on(1.0 / 60.0);
         }
         for _ in 0..16 {
             slint::platform::update_timers_and_animations();
             o.layer.render();
             std::thread::sleep(Duration::from_millis(20));
         }
-        // On an invented wallpaper, with a bar where it would be.
-        let mut px = Vec::with_capacity((w * h * 3) as usize);
-        let (drawn, at, size) = (o.layer.pixels(), o.layer.pos, o.layer.size);
-        for y in 0..h {
-            for x in 0..w {
-                let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
-                let mut c = [40.0 + 70.0 * u, 70.0 + 60.0 * v, 130.0 + 50.0 * (1.0 - u)];
-                let on = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-                // In Islands, the ones beside Start's.
-                let beside = |i: RECT| on(&RECT { left: i.left - 308, right: i.left - 8, ..i }) || on(&RECT { left: i.right + 8, right: i.right + 308, ..i });
-                if island.map_or(on(&bar), beside) {
-                    c = [24.0, 25.0, 30.0];
-                }
-                if x >= at.x && x < at.x + size.cx && y >= at.y && y < at.y + size.cy {
-                    let p = drawn[((y - at.y) * size.cx + x - at.x) as usize];
-                    let a = p[3] as f32 / 255.0;
-                    c = std::array::from_fn(|i| p[i] as f32 + c[i] * (1.0 - a));
-                }
-                // Its icons, over the neck.
-                if island.is_some_and(|i| on(&RECT { left: i.left + 14, right: i.right - 14, top: i.top + 9, bottom: i.bottom - 9 }) && (x - i.left - 14) % 34 < 18) {
-                    c = [90.0, 190.0, 200.0];
-                }
-                px.extend(c.map(|c| c.round() as u8));
-            }
-        }
-        let f = std::fs::File::create(out.join(format!("{}-{}.png", sh.menu, sh.name))).unwrap();
-        let mut e = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
-        e.set_color(png::ColorType::Rgb);
-        e.write_header().unwrap().write_image_data(&px).unwrap();
+        crate::popups::pour::tests::picture(&format!("{}-{}", sh.menu, sh.name), (w, h), bar, island, &o.layer);
     }
     _ = std::fs::remove_dir_all(&dir);
 }

@@ -843,8 +843,8 @@ impl CommandW {
 
     fn build(&mut self) {
         let (text, dim, mark, color) = self.card();
-        let sz = if self.o.icon { (self.k * 0.5).round() } else { 0.0 };
-        let tw = if text.is_empty() { 0.0 } else { text_w(&text, self.fs, 400) };
+        let sz = if self.o.icon { super::glyph_px(self.k) } else { 0.0 };
+        let tw = if text.is_empty() { 0.0 } else { text_w(&text, self.fs, 600) };
         let mk = if mark { (self.fs * 0.85).round() } else { 0.0 };
         let (tx, mx, w) = card_layout(sz, tw, mk);
         // Nothing written (and nothing wrong): the icon alone, else no card.
@@ -1139,8 +1139,8 @@ mod tests {
         (w.trusted, w.end, w.good) = (true, Some(End::Ok), Some(Out::default()));
         w.o.command = "whoami".into();
         w.build();
-        // The icon (12 px at the default size) with its padding: the panel stays in reach.
-        assert_eq!(w.view.w, 24.0);
+        // The icon (14 px at the least) with its padding: the panel stays in reach.
+        assert_eq!(w.view.w, 26.0);
         w.o.icon = false;
         w.build();
         assert_eq!(w.view.w, 0.0);

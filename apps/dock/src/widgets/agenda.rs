@@ -577,7 +577,7 @@ impl Widget for AgendaW {
         }
         self.icon = icon_size(self.o.icon_size, i).min(self.h - 4.0);
         // Both lines one size, the media card's (its `fs`).
-        self.tf = if self.o.text_size >= 9.0 { self.o.text_size } else { (i * 0.34).clamp(10.0, 13.0) };
+        self.tf = if self.o.text_size >= 9.0 { self.o.text_size } else { super::text_px(i) };
         // As much as fits the bar.
         self.tf = self.tf.min((self.h - 6.0) / if self.o.layout == 0 { 2.5 } else { 1.25 });
         if let Some(now) = self.demo {

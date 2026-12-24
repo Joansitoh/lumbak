@@ -421,6 +421,9 @@ mod tests {
             }
         };
         run(&mut d, &mut r);
+        let mut s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+        s.widgets = kinds.iter().map(|k| WidgetInstance { id: (*k).into(), kind: (*k).into(), place: Place::Bubble, group: None, opts: Default::default() }).collect();
+        d.saved = Some(s);
         let mid = |d: &Dock, i: usize| {
             let b = d.bubble(i).unwrap().0;
             ((b.left + b.right) / 2 - d.layer.pos.x, (b.top + b.bottom) / 2 - d.layer.pos.y)

@@ -472,9 +472,9 @@ impl Widget for DisplayW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
-        self.sz = super::scale(s) * 0.5;
+        self.sz = super::glyph_px(super::scale(s));
         self.fs = super::text_px(super::scale(s));
-        self.numw = text_w("0000", self.fs, 400); // min-width: 4ch, like sound
+        self.numw = text_w("0000", self.fs, 600); // min-width: 4ch, like sound
         self.pnum = text_w("100", 12.0, 600);
         self.relayout();
         self.build();

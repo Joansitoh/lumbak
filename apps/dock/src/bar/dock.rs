@@ -27,6 +27,8 @@ use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 
 /// Gap between the bar and the screen edge (logical px).
 pub const EDGE_GAP: f32 = 10.0;
+/// Between the bar and a piece of it being dragged, held off it (arrange.slint has the same).
+const HELD_GAP: f32 = 8.0;
 /// Room above the magnified icons for the hovered app's label.
 const LABEL_ROOM: f32 = 34.0;
 /// On a bar at the left or right edge the label stands beside the icon: room for one this wide
@@ -315,8 +317,13 @@ pub struct Dock {
     /// The widgets whose bubbles are grown into their panels (widgets/grow.rs): which, the panel's
     /// ends on screen, how far (0 its bubble, 1 the panel).
     grown: Vec<(usize, (i32, i32), f32)>,
+    /// What a drag starts from (tests: never this PC's settings).
+    #[cfg(test)]
+    pub saved: Option<Settings>,
     /// How far Start has poured out of its island (popups/start/pour.rs): its glass goes.
     poured: f32,
+    /// The same of the notifications' panel, and which island that is.
+    pouring: Option<(Seg, f32)>,
     /// A press landed on a bubble on its way: its release is nothing either (`passing`).
     deaf: bool,
     /// Where the bubbles are headed; `placed` glides there (`Slide`) when they move, resize,
@@ -517,7 +524,10 @@ impl Dock {
             placed: Vec::new(),
             rest: Vec::new(),
             grown: Vec::new(),
+            #[cfg(test)]
+            saved: None,
             poured: 0.0,
+            pouring: None,
             deaf: false,
             target: Vec::new(),
             slide: None,
@@ -651,6 +661,7 @@ impl Dock {
         self.split = (s.split_start && bubbles, s.split_tray && bubbles);
         self.glass = s.glass.clone();
         let pad_y = (self.icon * (self.max_scale - 1.0)).ceil() + 6.0 + if self.vert { LABEL_ROOM_V } else { LABEL_ROOM };
+        let pad_y = pad_y.max(self.bar_h + HELD_GAP + 8.0); // and its shadow
         self.gap = gap;
         self.win_h = self.bar_h + pad_y + gap;
         let (along, across) = if self.vert { (r.bottom - r.top, r.right - r.left) } else { (r.right - r.left, r.bottom - r.top) };
@@ -897,6 +908,19 @@ impl Dock {
                 c.1 -= WPAD;
             }
         }
+        // "Show desktop"'s pill by itself is all there is: no bubble around it, nor its padding.
+        let bare: Vec<bool> = cards
+            .iter()
+            .map(|c| {
+                let mut mine = shown(Place::Bubble).filter(|(_, l)| l.card == c.0).map(|(i, _)| i);
+                let one = mine.next().filter(|_| mine.next().is_none()).and_then(|i| self.ui.get_wdata().row_data(i));
+                one.is_some_and(|d| d.kind == "desktop" && d.n.row_data(0) == Some(0.0))
+            })
+            .collect();
+        for (c, _) in cards.iter_mut().zip(&bare).filter(|(_, b)| **b) {
+            c.1 -= 2.0 * self.pad;
+        }
+        let bare = |s: Seg| matches!(s, Seg::Card(n) if bare.get(n) == Some(&true));
         // The tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
         let tray_split = self.split.1 && tray_area > 0.0;
         let tray_in_row = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
@@ -1050,10 +1074,9 @@ impl Dock {
                 melting.push(i);
             }
         }
-        if self.poured > 0.0
-            && let Some(i) = start_bubble(&self.placed)
-        {
-            up[i] = up[i].max((self.poured * 2.2).min(1.0));
+        let out = self.pouring.and_then(|(s, t)| Some((self.placed.iter().position(|p| p.seg == s)?, t)));
+        for (i, t) in start_bubble(&self.placed).map(|i| (i, self.poured)).into_iter().chain(out) {
+            up[i] = up[i].max((t * 2.2).min(1.0));
         }
         // Where they end up, with all of them moved.
         for i in melting {
@@ -1079,13 +1102,13 @@ impl Dock {
             self.main.checked_sub(1).map_or(m.x - 4.0, |i| m.x - self.placed[i].x - self.placed[i].w - BUBBLE_GAP).max(0.0),
             self.placed.get(self.main + 1).map_or(self.win_w - m.x - m.w - 4.0, |p| p.x - m.x - m.w - BUBBLE_GAP).max(0.0),
         );
-        let bubbles = self.placed.iter().zip(&up).map(|(p, &up)| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0, up });
+        let bubbles = self.placed.iter().zip(&up).map(|(p, &up)| Bubble { x: p.x, w: p.w, gl: 0.0, gr: 0.0, gv: 0.0, up: if bare(p.seg) { 1.0 } else { up } });
         if self.bubbles.row_count() == self.placed.len() {
             bubbles.enumerate().for_each(|(i, b)| self.bubbles.set_row_data(i, b)); // no reset mid-slide
         } else {
             self.bubbles.set_vec(bubbles.collect::<Vec<_>>());
         }
-        let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + self.pad);
+        let content = |s: Seg| self.placed.iter().find(|p| p.seg == s).map_or(0.0, |p| p.x + if bare(s) { 0.0 } else { self.pad });
         let ui = &self.ui;
         // Each widget's box: dock widgets after the tiles, tray widgets after the tray slots,
         // bubble widgets in their card, with separators between them.
@@ -1211,19 +1234,37 @@ impl Dock {
         }
     }
 
-    /// Start is `t` of the way out of its island.
-    pub fn pour(&mut self, t: f32) {
-        if t != self.poured {
-            self.poured = t;
+    /// Start is `t` of the way out of its island, the notifications' panel as much as `other` says out
+    /// of that one.
+    pub fn pour(&mut self, t: f32, other: Option<(Seg, f32)>) {
+        if (t, other) != (self.poured, self.pouring) {
+            (self.poured, self.pouring) = (t, other);
             self.relayout();
         }
     }
 
-    /// The island Start's button is in, for its menu to pour out of, as drawn now. None: another
-    /// design, a vertical bar, or it's hidden.
-    pub fn start_origin(&self) -> Option<Origin> {
-        let p = Some(()).filter(|_| self.apart && !self.vert && !self.hidden).and_then(|_| self.placed.get(start_bubble(&self.placed)?))?;
+    /// Island `s`, for a panel to pour out of, as drawn now. None: another design, a vertical bar, or
+    /// it's hidden.
+    pub fn island(&self, s: Seg) -> Option<Origin> {
+        let p = self.placed.iter().find(|p| p.seg == s).filter(|_| self.apart && !self.vert && !self.hidden)?;
         Some(self.origin(self.screen_rect(p.x, self.bar_y, p.x + p.w, self.bar_y + self.bar_h)))
+    }
+
+    /// The one Start's button is in.
+    pub fn start_origin(&self) -> Option<Origin> {
+        self.island(self.placed.get(start_bubble(&self.placed)?)?.seg)
+    }
+
+    /// The one at screen x `at` (the nearest), and the middle of what's there: a widget, else `at`.
+    pub fn island_at(&self, at: i32) -> Option<(Seg, Origin, i32)> {
+        let k = self.mon.scale;
+        let x = (at - self.win_rect.left) as f32 / k;
+        let s = self.placed.iter().min_by(|a, b| {
+            let far = |p: &Placed| (p.x - x).max(x - p.x - p.w).max(0.0);
+            far(a).total_cmp(&far(b))
+        })?;
+        let mid = self.wbox.iter().find(|b| x >= b.0 && x < b.0 + b.1).map_or(at, |b| self.win_rect.left + ((b.0 + b.1 / 2.0) * k).round() as i32);
+        Some((s.seg, self.island(s.seg)?, mid))
     }
 
     /// Widget `slot`'s bubble on screen: as drawn now, and at rest.
@@ -1757,6 +1798,19 @@ mod tests {
         let Some(Action::Arrange(Arranged::Save(Change::Order(o)))) = d.on_msg(Msg::Up(Button::Left, to, y)) else { panic!("no drop") };
         let pos = |k: &str| o.iter().position(|x| x == k).unwrap();
         assert!(pos("w:c") + 1 == pos("w:a") && pos("w:a") < pos("w:b") && !d.arranging());
+        // Onto b: it joins b's bubble, shown so at once; far from the bar, all is as it was.
+        d.configure(&s);
+        d.set_widgets(&[w("a", 0), w("b", 1), w("c", 2)]);
+        s.widgets = ["a", "b", "c"].map(|id| lumbak_core::settings::WidgetInstance { id: id.into(), kind: "clock".into(), place: Place::Bubble, group: None, opts: Default::default() }).into();
+        d.saved = Some(s.clone());
+        let ((x, y), b) = (at(&d, 0), d.bubble(1).unwrap().1);
+        d.on_msg(Msg::Down(Button::Left, x, y));
+        d.on_msg(Msg::Move(x + 9, y));
+        d.on_msg(Msg::Move((b.left + b.right) / 2 - d.layer.pos.x, y));
+        assert!(d.wl[0].card == d.wl[1].card && d.cards.len() == 2 && d.ui.get_arr().target_on && !d.ui.get_arr().caret_on);
+        d.on_msg(Msg::Move(x, y - 200));
+        assert!(d.wl[0].card == "w:a" && d.cards.len() == 3 && d.ui.get_arr().away);
+        assert!(d.on_msg(Msg::Up(Button::Left, x, y - 200)).is_none() && !d.arranging());
         // Esc: nothing dropped, and the release does nothing.
         d.configure(&s);
         d.on_msg(Msg::Down(Button::Left, x, y));

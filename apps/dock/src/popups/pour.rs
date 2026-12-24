@@ -1,0 +1,219 @@
+//! A panel pouring out of its island (the Islands design) while the bar stays: Start's
+//! (start/pour.rs) and the notifications' (notify.rs). As a widget's bubble grows into its panel
+//! (widgets/grow.rs, the same springs), but the panel rises from the island and stays joined to it,
+//! one shape with a neck into the bar, over the others, which keep their places. The window sits
+//! under the bar's, whose island only gives up its glass (`Dock::pour`): its icons are drawn over
+//! the neck. ui/popups/pour.slint draws the shape.
+use crate::popups::menu;
+use crate::ui::PourShape;
+use crate::widgets::grow::{Grown, Origin, RIM};
+use lumbak_core::settings::Position;
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+
+/// Between the panel and the bar, as between two bubbles; what's kept to the monitor's edges.
+const GAP: f32 = 8.0;
+const EDGE: f32 = 8.0;
+/// The panel's corners, and those where it meets the neck.
+const CORNER: f32 = 20.0;
+const JOIN: f32 = 12.0;
+/// Around it all in the window, for the springs to go past: each side (the island may grow too), and
+/// away from the bar.
+const SLACK: (f32, f32) = (40.0, 36.0);
+
+/// A rectangle in floats: left, top, right, bottom.
+type Rect4 = [f32; 4];
+
+pub(crate) struct Pour {
+    pub(crate) dock: HWND,
+    /// The bar is at the bottom.
+    pub(crate) up: bool,
+    pub(crate) g: Grown,
+    bg: slint::Color,
+    /// In the window (logical px): the panel at its tallest, and the island as the bar draws it now.
+    pub(crate) panel: Rect4,
+    pub(crate) neck: Rect4,
+    round: f32,
+    /// How tall the content is drawn: it glides to what it's to be.
+    high: f32,
+}
+
+/// The widest and the tallest content (logical px) that can come out of island `o`. None: nothing
+/// pours out of it (a vertical bar, the flat look, Windows' animations off).
+pub(crate) fn room(o: &Origin, at: &menu::At) -> Option<(f32, f32)> {
+    if at.edge.vertical() || !(cfg!(test) || crate::bar::arrange::animations()) {
+        return None;
+    }
+    let (k, m, b) = (at.scale, at.mon, o.rect);
+    let high = if at.edge == Position::Bottom { b.top - m.top } else { m.bottom - b.bottom } as f32 / k - GAP - EDGE - 2.0 * RIM;
+    Some(((m.right - m.left) as f32 / k - 2.0 * (EDGE + RIM), high))
+}
+
+impl Pour {
+    /// Out of island `o`, with content `w` x `h` at its tallest (within [`room`]): its window (screen
+    /// px) too. Where along the bar, as far as it stays joined: `place` ("left" | "center" | "right" of
+    /// the screen), else centred on `over` (screen x).
+    pub(crate) fn new(o: &Origin, at: &menu::At, (w, h): (f32, f32), place: &str, over: i32) -> (POINT, SIZE, Pour) {
+        let (k, m, b, up) = (at.scale, at.mon, o.rect, at.edge == Position::Bottom);
+        let px = |v: f32| (v * k).round() as i32;
+        let (w, tall) = (px(w + 2.0 * RIM), px(h + 2.0 * RIM));
+        let (lo, hi) = (m.left + px(EDGE), m.right - px(EDGE) - w);
+        let x = match place {
+            "left" => lo,
+            "center" => (m.left + m.right - w) / 2,
+            "right" => hi,
+            _ => over - w / 2,
+        };
+        // The island's whole top (or the panel's whole bottom) between their corners.
+        let (one, other) = (b.right + px(CORNER) - w, b.left - px(CORNER));
+        let (one, other) = if one <= other { (one, other) } else { (b.left + px(CORNER), b.right - px(CORNER) - w) };
+        let x = if one <= other { x.clamp(one, other) } else { (b.left + b.right - w) / 2 }.clamp(lo.min(hi), hi);
+        let (top, bottom) = if up { (b.top - px(GAP) - tall, b.top - px(GAP)) } else { (b.bottom + px(GAP), b.bottom + px(GAP) + tall) };
+        let pos = POINT { x: x.min(b.left) - px(SLACK.0), y: if up { top - px(SLACK.1) } else { b.top } };
+        let size = SIZE { cx: (x + w).max(b.right) + px(SLACK.0) - pos.x, cy: if up { b.bottom } else { bottom + px(SLACK.1) } - pos.y };
+        let r = |r: RECT| [r.left - pos.x, r.top - pos.y, r.right - pos.x, r.bottom - pos.y].map(|v| v as f32 / k);
+        let p = Pour { dock: o.dock, up, g: Grown::new(0, o, at.hz).heavy(), bg: o.bg, panel: r(RECT { left: x, top, right: x + w, bottom }), neck: r(b), round: o.radius, high: h };
+        (pos, size, p)
+    }
+
+    /// The island as the bar draws it now (screen px): the neck goes with it.
+    pub(crate) fn follow(&mut self, r: RECT, pos: POINT, k: f32) {
+        (self.neck[0], self.neck[2]) = ((r.left - pos.x) as f32 / k, (r.right - pos.x) as f32 / k);
+    }
+
+    /// It's still moving for content `h` tall.
+    pub(crate) fn moving(&self, h: f32) -> bool {
+        self.g.moving() || self.high != h
+    }
+
+    /// Closed, before its first [`Pour::shape`].
+    pub(crate) fn closed(&self) -> PourShape {
+        PourShape { on: true, bg: self.bg, ..Default::default() }
+    }
+
+    /// The shape as far as it is, for content `h` tall, `dt` s after the last; what to blur of it
+    /// (`Layered::melt`).
+    pub(crate) fn shape(&mut self, h: f32, dt: f32, k: f32) -> (PourShape, (RECT, f32)) {
+        self.high += (h - self.high) * (1.0 - (-dt / 0.045).exp());
+        if (self.high - h).abs() < 0.5 {
+            self.high = h;
+        }
+        let (wide, tall) = (self.g.t(), self.g.tall());
+        let ([nl, nt, nr, nb], [pl, pt, pr, pb]) = (self.neck, self.panel);
+        let mix = |a: f32, b: f32, t: f32| a + (b - a) * t.max(0.0);
+        let less = h - self.high; // the content is drawn this much lower than it's laid out
+        let (l, r) = (mix(nl, pl, wide), mix(nr, pr, wide));
+        // Out of the island's top edge; the gap over the others opens as it widens.
+        let (t, b) = if self.up {
+            let b = mix(nt, pb, wide.min(1.0));
+            (mix(nt, pb - 2.0 * RIM - self.high, tall).min(b), b)
+        } else {
+            let t = mix(nb, pt, wide.min(1.0));
+            (t, mix(nb, pt + 2.0 * RIM + self.high, tall).max(t))
+        };
+        // Down to the island where the panel is the narrower one.
+        let (ct, cb) = if self.up { (t, if l > nl && r < nr { nt } else { b }) } else { (if l > nl && r < nr { nb } else { t }, b) };
+        let (reveal, rise, blur) = crate::widgets::grow::look(tall, k);
+        let s = PourShape {
+            on: true,
+            bg: self.bg,
+            path: outline([l, t, r, b], self.neck, self.up, self.round).into(),
+            x: l,
+            y: ct,
+            w: r - l,
+            h: cb - ct,
+            r: CORNER.min((r - l).min(cb - ct) / 2.0).max(0.0),
+            reveal,
+            rise: if self.up { rise + less } else { -rise },
+        };
+        let px = |v: f32| (v * k).round() as i32;
+        (s, (RECT { left: px(l), top: px(ct), right: px(r), bottom: px(cb) }, blur))
+    }
+}
+
+/// The panel and the island as one shape (SVG path commands, logical px), rounded where they meet:
+/// around the panel, then down (`up`) into the island.
+fn outline([l, t, r, b]: Rect4, [nl, nt, nr, nb]: Rect4, up: bool, round: f32) -> String {
+    // As if the bar were below; else upside down.
+    let flip = |y: f32| if up { y } else { -y };
+    let (t, b, nt, nb) = if up { (t, b, nt, nb) } else { (-b, -t, -nb, -nt) };
+    let mut v = vec![(l, t, CORNER), (r, t, CORNER)];
+    // The panel wider than the island on that side: its own corner, then into the neck. Narrower: onto
+    // the island, then its corner.
+    let side = |edge: f32, neck: f32, past: bool| if past { [(edge, b, CORNER), (neck, b, JOIN)] } else { [(edge, nt, JOIN), (neck, nt, round)] };
+    v.extend(side(r, nr, r > nr));
+    v.extend([(nr, nb, round), (nl, nb, round)]);
+    v.extend(side(l, nl, l < nl).into_iter().rev());
+    let n = v.len();
+    let mut out = String::new();
+    for i in 0..n {
+        let (p, c, q) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n]);
+        let len = |a: (f32, f32, f32), b: (f32, f32, f32)| (a.0 - b.0).abs() + (a.1 - b.1).abs();
+        let rad = c.2.min(len(p, c) / 2.0).min(len(c, q) / 2.0);
+        // `by` from the corner towards `a`.
+        let on = |a: (f32, f32, f32), by: f32| (c.0 + (a.0 - c.0).signum() * by.min((a.0 - c.0).abs()), flip(c.1 + (a.1 - c.1).signum() * by.min((a.1 - c.1).abs())));
+        let ((x0, y0), (x1, y1), (x2, y2), (x3, y3)) = (on(p, rad), on(p, rad * 0.448), on(q, rad * 0.448), on(q, rad));
+        out += &format!("{}{x0:.2} {y0:.2}C{x1:.2} {y1:.2} {x2:.2} {y2:.2} {x3:.2} {y3:.2}", if i == 0 { 'M' } else { 'L' });
+    }
+    out + "Z"
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// `layer` as `<name>.png` in the folder `LUMBAK_SHOTS`: on an invented wallpaper of `w` x `h`, with
+    /// the bar where it would be, or island `island` with one at each side.
+    pub(crate) fn picture(name: &str, (w, h): (i32, i32), bar: RECT, island: Option<RECT>, layer: &crate::platform::Layered) {
+        let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
+        let mut px = Vec::with_capacity((w * h * 3) as usize);
+        let (drawn, at, size) = (layer.pixels(), layer.pos, layer.size);
+        for y in 0..h {
+            for x in 0..w {
+                let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+                let mut c = [40.0 + 70.0 * u, 70.0 + 60.0 * v, 130.0 + 50.0 * (1.0 - u)];
+                let on = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+                let beside = |i: RECT| on(&RECT { left: i.left - 308, right: i.left - 8, ..i }) || on(&RECT { left: i.right + 8, right: i.right + 308, ..i });
+                if island.map_or(on(&bar), beside) {
+                    c = [24.0, 25.0, 30.0];
+                }
+                if x >= at.x && x < at.x + size.cx && y >= at.y && y < at.y + size.cy {
+                    let p = drawn[((y - at.y) * size.cx + x - at.x) as usize];
+                    let a = p[3] as f32 / 255.0;
+                    c = std::array::from_fn(|i| p[i] as f32 + c[i] * (1.0 - a));
+                }
+                // Its icons, over the neck.
+                if island.is_some_and(|i| on(&RECT { left: i.left + 14, right: i.right - 14, top: i.top + 9, bottom: i.bottom - 9 }) && (x - i.left - 14) % 34 < 18) {
+                    c = [90.0, 190.0, 200.0];
+                }
+                px.extend(c.map(|c| c.round() as u8));
+            }
+        }
+        let f = std::fs::File::create(out.join(format!("{name}.png"))).unwrap();
+        let mut e = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
+        e.set_color(png::ColorType::Rgb);
+        e.write_header().unwrap().write_image_data(&px).unwrap();
+    }
+
+    /// Every corner's place and every end of the path, as numbers.
+    fn nums(s: &str) -> Vec<f32> {
+        s.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).filter(|t| !t.is_empty()).map(|t| t.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn one_shape_from_the_island_to_the_panel() {
+        let neck = [100.0, 500.0, 200.0, 540.0];
+        // Closed: the island itself, whatever the panel is about to be.
+        let n = nums(&outline([100.0, 500.0, 200.0, 500.0], neck, true, 20.0));
+        let ends = |n: &[f32]| {
+            let (x, y): (Vec<f32>, Vec<f32>) = n.chunks(2).map(|c| (c[0], c[1])).unzip();
+            let f = |v: &[f32]| (v.iter().copied().fold(f32::MAX, f32::min), v.iter().copied().fold(f32::MIN, f32::max));
+            (f(&x), f(&y))
+        };
+        assert_eq!(ends(&n), ((100.0, 200.0), (500.0, 540.0)));
+        // Open: from the panel's corners to the island's bottom; upside down the same.
+        let n = nums(&outline([10.0, 40.0, 400.0, 492.0], neck, true, 20.0));
+        assert_eq!(ends(&n), ((10.0, 400.0), (40.0, 540.0)));
+        let n = nums(&outline([10.0, 48.0, 400.0, 500.0], [100.0, 0.0, 200.0, 40.0], false, 20.0));
+        assert_eq!(ends(&n), ((10.0, 400.0), (0.0, 500.0)));
+    }
+}

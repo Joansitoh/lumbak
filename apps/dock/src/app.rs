@@ -789,8 +789,10 @@ impl App {
 
     /// The clock or the bell asked for our notifications panel: toggle it on the pointer's dock.
     fn toggle_notify(&mut self) {
-        let Some((at, bar)) = self.dock_at_cursor().map(|d| (at_for(d, &self.settings), d.tray_ctx().bar)) else { return };
-        self.notify.toggle(&mut self.apps, bar, &at, &self.settings);
+        let mut p = POINT::default();
+        unsafe { _ = GetCursorPos(&mut p) };
+        let Some((at, bar, from)) = self.dock_at_cursor().map(|d| (at_for(d, &self.settings), d.tray_ctx().bar, d.island_at(p.x))) else { return };
+        self.notify.toggle(&mut self.apps, bar, from, &at, &self.settings);
     }
 
     /// Our Start menu over dock `key`'s Start tile (from the tile's context menu).
@@ -972,16 +974,18 @@ impl App {
         let start_open = self.start_menu.is_open();
         self.widgets.grow(now);
         self.start_menu.grow(now);
+        self.notify.grow(now);
         for d in &mut self.docks {
             d.set_start_open(start_open);
             d.part(self.widgets.grown(d.hwnd()));
-            d.pour(self.start_menu.poured(d.hwnd()));
+            d.pour(self.start_menu.poured(d.hwnd()), self.notify.poured(d.hwnd()));
             // The synthetic hover is on the primary dock only, like a real pointer.
             if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
                 hz = hz.max(d.mon.hz);
             }
             self.widgets.follow(d);
             self.start_menu.follow(d);
+            self.notify.follow(d);
         }
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // timer / mouse-hook flags, popups
@@ -1035,7 +1039,7 @@ impl App {
         // A bubble growing on a fast display (the whole bar moves with it, every pixel drawn here)
         // whose frame doesn't fit with some to spare: every other refresh until it arrives, even,
         // instead of missing one now and then.
-        self.halved = (self.widgets.growing() || self.start_menu.growing()) && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
+        self.halved = (self.widgets.growing() || self.start_menu.growing() || self.notify.growing()) && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it): a refresh period slept after drawing came late by the drawing's time, every frame.

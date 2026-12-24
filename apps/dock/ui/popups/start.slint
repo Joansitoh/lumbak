@@ -8,6 +8,7 @@
 // wherever start.rs `arrange` put them, and a list). Rust
 // lays it out in logical px and does the hit tests; this only draws, with the context menu's look
 // (menu.slint).
+import { PourGlass, PourShape } from "pour.slint";
 import { Icon, MenuColors } from "menu.slint";
 import { Day, DayCell } from "../calendar.slint";
 import { Panel } from "../panel.slint";
@@ -488,19 +489,9 @@ export component StartUi inherits Window {
     in property <int> month-lit; // the arrow under the pointer: -1 back, 1 on
     in property <[StartLetter]> letters;
     in property <int> letter-lit: -1;
-    // Out of its island (start/pour.rs): `shape`, the panel and its neck into the bar as one (path
-    // commands in the window's coordinates), the panel's own box (gx, gy, gw, gh, its corner gr), which
-    // cuts the content, how much of that shows and how far under its place it is.
-    in property <bool> pour;
-    in property <color> pour-bg;
-    in property <string> shape;
-    in property <length> gx;
-    in property <length> gy;
-    in property <length> gw;
-    in property <length> gh;
-    in property <length> gr;
-    in property <float> reveal;
-    in property <length> rise;
+    // Out of its island (pour.slint).
+    in property <PourShape> poured;
+    property <bool> pour: poured.on;
     property <bool> carded: kind >= 5;
     // Its box is the shape.
     property <bool> bare: kind == 2 || kind == 4 || (pour && kind != 0);
@@ -512,22 +503,17 @@ export component StartUi inherits Window {
         running: kind == 6 && shown;
     }
 
-    if pour: Path {
+    if pour: PourGlass {
         width: root.width;
         height: root.height;
-        viewbox-width: root.width / 1px;
-        viewbox-height: root.height / 1px;
-        commands: shape;
-        fill: pour-bg;
-        stroke: #ffffff17; // the panels' (fluent.slint `Fl.edge`)
-        stroke-width: 1px;
+        p: poured;
     }
     Rectangle {
-        x: pour ? gx : 0px;
-        y: pour ? gy : 0px;
-        width: pour ? gw : root.width;
-        height: pour ? gh : root.height;
-        border-radius: pour ? gr : 0px;
+        x: pour ? poured.x : 0px;
+        y: pour ? poured.y : 0px;
+        width: pour ? poured.w : root.width;
+        height: pour ? poured.h : root.height;
+        border-radius: pour ? poured.r : 0px;
         clip: pour;
     Rectangle {
         width: root.width;
@@ -535,9 +521,9 @@ export component StartUi inherits Window {
         // Grid, full and Windows 10 fade in and out (grid and Windows 10 also rise a little from the
         // bar's side, as Windows 11's Start does); classic shows at once (its opacity layer left the
         // glass see-through). In: Fluent's decelerate curve, fast from the first frame; out: quicker.
-        opacity: pour ? reveal : shown || kind == 0 ? 1 : 0;
-        y: pour ? rise - gy : shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
-        x: pour ? -gx : shown || kind != 7 ? 0px : slide;
+        opacity: pour ? poured.reveal : shown || kind == 0 ? 1 : 0;
+        y: pour ? poured.rise - poured.y : shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
+        x: pour ? -poured.x : shown || kind != 7 ? 0px : slide;
         animate opacity { duration: pour ? 0ms : shown ? 150ms : leaving ? 100ms : 0ms; easing: ease-out; }
         animate x, y { duration: pour ? 0ms : shown ? 250ms : leaving ? 120ms : 0ms; easing: shown ? cubic-bezier(0.1, 0.9, 0.2, 1) : cubic-bezier(0.7, 0, 1, 0.5); }
         Rectangle {

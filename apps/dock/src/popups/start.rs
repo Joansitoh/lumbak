@@ -82,7 +82,7 @@ struct Open {
     ui: StartUi,
     layer: Layered,
     /// Out of its island, or on its way there or back.
-    pour: Option<pour::Pour>,
+    pour: Option<super::pour::Pour>,
     g: Geo,
     scale: f32,
     hz: u32,
@@ -233,8 +233,8 @@ impl Start {
                 p.g = g;
                 p.g.head(1.0);
             }
-            o.layer.melt = vec![p.draw(&o.ui, &o.g, 0.0, o.scale)];
         }
+        o.pour_on(0.0);
         o.layer.render();
         o.layer.show(true);
         o.layer.take_focus();
@@ -314,7 +314,7 @@ impl Start {
         // Windows 8.1 writes the name big and light (start.slint); the others 14 px semibold.
         let (name_px, name_wt) = if kind == Kind::Win8 { (20.0, 300) } else { (14.0, 600) };
         let name_w = crate::widgets::text_w(&user, name_px, name_wt).ceil().min(260.0);
-        let from = from.filter(|_| !crate::ui::flat(s) && (cfg!(test) || crate::bar::arrange::animations()));
+        let from = from.filter(|_| !crate::ui::flat(s));
         let poured = from.and_then(|o| pour::fit(kind, &s.start_position, &o, at, name_w));
         // (Poured out, it's the panels' dark: glass.rs `surface`.)
         let light = (kind == Kind::Grid || kind.cards()) && !flat && poured.is_none() && crate::bar::glass::is_light(&s.glass);
@@ -377,15 +377,15 @@ impl Start {
         }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
         let k = at.scale;
-        ui.set_pour(false);
         (layer.whole, layer.melt) = (poured.is_some(), Vec::new());
         let (mut g, pos, size, pour) = match poured {
             Some((g, pos, size, p)) => {
-                p.dress(&ui);
+                ui.set_poured(p.closed());
                 (g, pos, size, Some(p))
             }
             None => {
                 let (g, pos, size) = layout_at(kind, &s.start_position, tile_x, bar, at.edge, at.mon, k, name_w);
+                ui.set_poured(Default::default());
                 (g, pos, size, None)
             }
         };
@@ -546,7 +546,7 @@ impl Start {
         }
     }
 
-    fn pouring(&self) -> Option<&pour::Pour> {
+    fn pouring(&self) -> Option<&super::pour::Pour> {
         self.open.as_ref().or(self.dying.as_ref().map(|d| &d.0))?.pour.as_ref()
     }
 
@@ -623,7 +623,7 @@ impl Start {
         let found = if o.pour.is_some() { usize::MAX } else { o.res.len() };
         (o.g, o.cells) = arrange(&o.g, show, &Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found }, more_w);
         if let Some(p) = &o.pour {
-            o.g.pad_y = p.top(&o.g);
+            o.g.pad_y = pour::top(p, &o.g);
             o.ui.set_box_y(o.g.pad_y);
         }
         let (g, c, ui) = (o.g, &o.cells, &o.ui);
@@ -943,7 +943,7 @@ impl Start {
         }
         self.found(apps);
         let faded = self.dying.as_mut().is_some_and(|(d, since)| {
-            d.pour_on();
+            d.pour_on(1.0 / d.hz.max(30) as f32);
             d.layer.render();
             d.pour.as_ref().map_or(since.elapsed() >= Duration::from_millis(160), |p| p.g.gone())
         });
@@ -952,7 +952,7 @@ impl Start {
         }
         let Some(o) = &mut self.open else { return };
         o.time();
-        o.pour_on();
+        o.pour_on(1.0 / o.hz.max(30) as f32);
         o.layer.render();
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);
@@ -980,7 +980,7 @@ impl Start {
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pour.as_ref().is_some_and(|p| p.moving(o.g.h)) || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pouring() || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 

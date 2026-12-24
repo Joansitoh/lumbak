@@ -687,7 +687,7 @@ impl System {
             Kind::Temp => f.pct(88.0).replace('%', if f.fahrenheit { "°F" } else { "°" }),
             _ => f.pct(88.0),
         };
-        text_w(text, fs, 400).max(text_w(&usual, fs, 400))
+        text_w(text, fs, 600).max(text_w(&usual, fs, 600))
     }
 
     fn items(&self) -> Vec<Item> {
@@ -740,10 +740,10 @@ impl System {
         }
         let c = self.card.clone();
         let i = self.icon;
-        let fs = (i * 0.32).clamp(10.0, 12.0);
+        let fs = super::text_px(i);
         let sp = c.spacing;
         let ring = super::ring_px(i, c.inline);
-        let (lf, cf) = (fs * 0.75, fs * 0.85);
+        let (lf, cf) = ((i * 0.24).clamp(7.5, 10.0), fs * 0.85);
         // A label under something: its letters stand a little apart (system.slint `Named`).
         let under = |l: &str| text_w(l, lf, 400) + l.chars().count() as f32 * lf * 0.04 + 0.5;
         let barw = (i * 1.2).round();
@@ -765,8 +765,9 @@ impl System {
                 while j < items.len() && items[j].fmt.stacks() {
                     j += 1;
                 }
-                let fit = ((self.card_h - 2.0 + rowgap) / (rowh + rowgap)).floor().clamp(1.0, 3.0) as usize; // as many as the bar has room for
+                let fit = ((self.card_h - 2.0) / rowh).floor().clamp(1.0, 3.0) as usize; // as many as the bar has room for
                 let rows = if c.inline { 1 } else { (j - idx).min(fit) };
+                let rowgap = rowgap.min((self.card_h - 2.0 - rows as f32 * rowh) / (rows - 1).max(1) as f32).max(0.0);
                 let bh = rows as f32 * rowh + (rows - 1) as f32 * rowgap;
                 for a in (idx..j).step_by(rows) {
                     if a > 0 {
@@ -784,7 +785,7 @@ impl System {
                             (lblw + if has { 6.0 } else { 0.0 } + barw + 6.0 + valw, lblw, valw)
                         } else {
                             let lw = if has { text_w(&it.label, fs, 400) } else { 0.0 };
-                            let vw = if c.inline { self.text_room(it.k, &it.text, fs) } else { text_w(&it.text, fs, 400) };
+                            let vw = if c.inline { self.text_room(it.k, &it.text, fs) } else { text_w(&it.text, fs, 600) };
                             (lw + if has { fs * 0.28 } else { 0.0 } + vw, lw, 0.0)
                         };
                         col_w = col_w.max(w);
@@ -830,7 +831,7 @@ impl System {
                     x += w;
                 } else {
                     let caption = if has { text_w(&it.label, cf, 400) + 6.0 } else { 0.0 };
-                    let w = if c.inline { caption + self.text_room(it.k, &it.text, cf) + SIDE + sw } else { sw.max(caption + text_w(&it.text, cf, 400)) };
+                    let w = if c.inline { caption + self.text_room(it.k, &it.text, cf) + SIDE + sw } else { sw.max(caption + text_w(&it.text, cf, 600)) };
                     let (line, fill, dot) = spark(&self.tail(it.hist, c.history), self.peak(it.hist), sw, sh, c.history);
                     ss.extend([it.label.clone(), it.text.clone(), line, fill]);
                     ns.extend([it.value as f32, it.color, x, w, sw, dot, 3.0, 0.0, if c.inline { sh.max(cf * 1.15) } else { cf * 1.15 + 1.0 + sh }]);
@@ -845,6 +846,7 @@ impl System {
         hn[3] = fs;
         hn[4] = self.last.is_none() as u8 as f32;
         hn[5] = c.inline as u8 as f32;
+        hn[6] = lf;
         hn[7] = barw;
         hn[8] = sh;
         hn[9] = cf;

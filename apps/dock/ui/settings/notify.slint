@@ -320,7 +320,7 @@ export component NotifyPage inherits VerticalLayout {
                 }
                 PanelArt {
                     kind: p;
-                    left: Cfg.s("notifySide") == "left";
+                    left: Cfg.s("notifySide") == "left" && (p == "win10" || !Cfg.islands());
                     calendar: Cfg.b("notifyCalendar");
                 }
             }
@@ -336,20 +336,24 @@ export component NotifyPage inherits VerticalLayout {
         // Windows 7's and 8.1's flyout is the calendar, over the clock: nothing to choose.
         KitFold {
             shown: root.look == "lumbak" || root.look == "win10";
-            KitRow {
-                icon: KitGlyph.side;
-                label: Kit.t("Side", "Lado");
-                KitSegmented {
-                    options: [Kit.t("Left", "Izquierda"), Kit.t("Right", "Derecha")];
-                    current: Cfg.pick("notifySide", ["left", "right"]);
-                    picked(i) => {
-                        Cfg.write-str("notifySide", i == 0 ? "left" : "right");
+            // In the Islands design it comes out of its button's island.
+            KitFold {
+                shown: !(root.look == "lumbak" && Cfg.islands());
+                KitRow {
+                    icon: KitGlyph.side;
+                    label: Kit.t("Side", "Lado");
+                    KitSegmented {
+                        options: [Kit.t("Left", "Izquierda"), Kit.t("Right", "Derecha")];
+                        current: Cfg.pick("notifySide", ["left", "right"]);
+                        picked(i) => {
+                            Cfg.write-str("notifySide", i == 0 ? "left" : "right");
+                        }
                     }
                 }
             }
             // Windows 10's always comes in from the side.
             KitFold {
-                shown: root.look != "win10";
+                shown: root.look != "win10" && !Cfg.islands();
                 KitRow {
                     icon: KitGlyph.forward;
                     label: Kit.t("Opening animation", "Animación al abrir");

@@ -63,7 +63,7 @@ export component TrayGlyph {
     in property <float> text-w;
     // Down a vertical bar: its text under it (tray.rs `build_row` makes the slot that much taller).
     in property <bool> below;
-    property <length> label-px: round(root.size * 0.7 / 1px) * 1px;
+    property <length> label-px: max(11px, round(root.size * 0.72 / 1px) * 1px); // widgets/mod.rs `beside_px`
     property <bool> under: root.below && !root.inside && root.label != "";
     pic := Image {
         source: root.img;

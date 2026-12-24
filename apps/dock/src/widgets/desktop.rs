@@ -36,14 +36,14 @@ struct Desktop {
 }
 
 /// (width, [look: 0 pill / 1 icon, icon px]).
-fn layout(icon: bool, icon_size: f32) -> (f32, [f32; 2]) {
-    let px = (icon_size * 0.8).round();
+fn layout(icon: bool, scale: f32) -> (f32, [f32; 2]) {
+    let px = super::glyph_px(scale);
     (if icon { px + 4.0 } else { PILL_W }, [icon as u8 as f32, px])
 }
 
 impl Widget for Desktop {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
-        let (w, n) = layout(OPTS.read(&inst.opts).pick("look") == 1, s.icon_size);
+        let (w, n) = layout(OPTS.read(&inst.opts).pick("look") == 1, super::scale(s));
         self.view = data(w, &[], &n);
     }
 
@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn sizes() {
-        assert_eq!(layout(false, 28.0), (PILL_W, [0.0, 22.0]));
-        assert_eq!(layout(true, 28.0), (26.0, [1.0, 22.0]));
+        assert_eq!(layout(false, 36.0), (PILL_W, [0.0, 18.0]));
+        assert_eq!(layout(true, 36.0), (22.0, [1.0, 18.0]));
     }
 }

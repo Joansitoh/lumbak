@@ -6,6 +6,7 @@ pub mod folder;
 pub mod menu;
 pub mod notify;
 pub mod osd;
+pub mod pour;
 pub mod preview;
 pub mod quick;
 pub mod start;

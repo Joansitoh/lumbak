@@ -13,6 +13,8 @@
 //!   rest dimmed; ▲ ▼ move two weeks back / on (the rows slide by two), the date line folds it
 //!   (remembered while lumbak runs).
 //!
+//! In Islands lumbak's own look pours out of the island its button is in (popups/pour.rs).
+//!
 //! Same life as Start (start.rs): one `Layered` window made on open and dropped after its
 //! fade-out; it takes the focus, so Escape and `Msg::Deactivate` (a click anywhere else) close it.
 //! It comes in once the first read is there (or `READY_WAIT` passed), so the cards arrive at their
@@ -24,9 +26,13 @@
 // buttons (snooze) aren't offered.
 use crate::apps::Apps;
 use crate::platform::{self, Layered, Msg, resample};
+use crate::bar::dock::Dock;
+use crate::bar::layout::Seg;
 use crate::popups::menu;
+use crate::popups::pour::{self, Pour};
 use crate::ui::{DayCell, NoteRow, NotifyUi, QuickAction};
 use crate::widgets::clock;
+use crate::widgets::grow::{Origin, RIM};
 use lumbak_core::settings::{Position, Settings};
 use lumbak_core::shell::apps as core;
 use lumbak_core::sources::notifications::{self, Note};
@@ -62,6 +68,8 @@ const W: f32 = 360.0;
 const MARGIN: f32 = 12.0;
 /// Transparent room around the cards, for their shadow (notify.slint `pad`).
 const PAD: f32 = 14.0;
+/// The least height (logical px) it pours out of its island with: the calendar and a notification.
+const ROOM: f32 = 520.0;
 /// Windows 8.1's clock flyout (`notifyStyle: "win8"`): flat, against the bar and the screen's edge
 /// (no margin, no shadow room); its width is a guess (the shell's, ~220 with the analog clock
 /// beside the month, isn't reliably measured), made to fit the month's seven columns.
@@ -100,6 +108,9 @@ pub fn take_request() -> bool {
 
 /// Run `f` on a worker thread with COM (WinRT, the shell's objects).
 fn worker(f: impl FnOnce() + Send + 'static) {
+    if cfg!(test) {
+        return; // not this PC's notifications
+    }
     std::thread::spawn(move || {
         unsafe { _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
         f();
@@ -164,6 +175,8 @@ struct Line {
 struct Open {
     ui: NotifyUi,
     layer: Layered,
+    /// Poured out of this island of the bar (Islands).
+    pour: Option<(Seg, Pour)>,
     rows: Rc<VecModel<NoteRow>>,
     lines: Vec<Line>,
     acts: Rc<RefCell<Vec<Act>>>,
@@ -213,9 +226,22 @@ pub struct Notify {
     events: bool,
 }
 
+impl Open {
+    /// The poured shape as it is now.
+    fn pour_on(&mut self) {
+        if let Some((_, p)) = &mut self.pour {
+            // As tall as its cards at every moment: they have their own animations.
+            let (shape, melt) = p.shape(self.ui.get_tall(), f32::INFINITY, self.scale);
+            self.ui.set_poured(shape);
+            self.layer.melt = vec![melt];
+        }
+    }
+}
+
 impl Notify {
     /// The clock or the bell was clicked: open on dock `at` (its bar at `bar`, screen px), or close.
-    pub fn toggle(&mut self, apps: &mut Apps, bar: RECT, at: &menu::At, s: &Settings) {
+    /// `from`: the island it's in (Islands) and its middle (screen x), to come out of there.
+    pub fn toggle(&mut self, apps: &mut Apps, bar: RECT, from: Option<(Seg, Origin, i32)>, at: &menu::At, s: &Settings) {
         // The press on the clock already closed it (app.rs closes popups on any press on a dock):
         // that click must not open it again (start.rs `toggle`).
         let just_closed = self.closed.take().is_some_and(|t| t.elapsed() < Duration::from_millis(500));
@@ -225,16 +251,19 @@ impl Notify {
             return;
         }
         if !just_closed {
-            self.show(apps, bar, at, s);
+            self.show(apps, bar, from, at, s);
         }
     }
 
-    fn show(&mut self, apps: &mut Apps, bar: RECT, at: &menu::At, s: &Settings) {
+    fn show(&mut self, apps: &mut Apps, bar: RECT, from: Option<(Seg, Origin, i32)>, at: &menu::At, s: &Settings) {
         self.close();
         self.unstacked.clear();
         // A quick action may have opened Windows' Quick Settings: it goes, or the two overlap.
-        crate::tray::close_quick_settings();
-        self.dying = None;
+        if !cfg!(test) {
+            crate::tray::close_quick_settings();
+        }
+        // Still on its way back into its island: it turns round from there.
+        let back = self.dying.take().and_then(|(o, _)| o.pour);
         fetch(None);
         let (ui, win) = platform::create(|| NotifyUi::new().unwrap());
         crate::ui::panel(&ui);
@@ -252,7 +281,15 @@ impl Notify {
         let t = crate::lang::tr(es);
         let left = s.notify_side == "left";
         let accent = crate::widgets::util::accent(s);
-        let light = win7 || crate::bar::glass::is_light(&s.glass);
+        // The others have a place and a look of their own.
+        let from = from.filter(|_| s.notify_style == "modern" && !crate::ui::flat(s));
+        let poured = from.and_then(|(seg, o, x)| {
+            let (_, h) = pour::room(&o, at).filter(|r| r.0 >= W && r.1 >= ROOM)?;
+            let (pos, size, p) = Pour::new(&o, at, (W, h), "", x);
+            Some((pos, size, h, seg, p))
+        });
+        // (Poured out, it's the panels' dark: glass.rs `surface`.)
+        let light = win7 || (poured.is_none() && crate::bar::glass::is_light(&s.glass));
         ui.set_colors(if win8 {
             menu::flyout_colors(accent)
         } else {
@@ -339,11 +376,35 @@ impl Notify {
             _ if left => at.mon.left + px(margin - pad),
             _ => at.mon.right - px(margin - pad) - size.cx,
         };
+        #[cfg(not(test))]
         let mut layer = Layered::new(win);
-        layer.place(POINT { x, y: top }, size, k);
+        #[cfg(test)]
+        let mut layer = Layered::headless(win);
+        let mut pour = None;
+        let (pos, size) = match poured {
+            Some((pos, size, h, seg, mut p)) => {
+                if let Some((_, b)) = back.filter(|b| b.0 == seg && b.1.dock == p.dock) {
+                    p.g = b.g;
+                    p.g.head(1.0);
+                }
+                ui.set_poured(p.closed());
+                ui.set_box_x(p.panel[0] + RIM);
+                ui.set_box_y(if p.up { p.panel[3] - RIM } else { p.panel[1] + RIM });
+                ui.set_box_w(W);
+                ui.set_box_h(h);
+                layer.whole = true;
+                pour = Some((seg, p));
+                (pos, size)
+            }
+            None => (POINT { x, y: top }, size),
+        };
+        layer.place(pos, size, k);
         layer.show(true);
         layer.take_focus();
         layer.activate();
+        if let Some((_, p)) = &pour {
+            layer.show_under(p.dock); // the bar's icons go over the neck
+        }
         let poll = Timer::default();
         if !self.events {
             poll.start(TimerMode::Repeated, POLL, || fetch(None));
@@ -352,21 +413,57 @@ impl Notify {
         let (_, y, m) = clock::today(&s.lang);
         let start = days(y, m, 1) - clock::month(&s.lang, y, m).lead as i64;
         let now = Instant::now();
-        self.open = Some(Open { ui, layer, rows, lines: Vec::new(), acts, lang: s.lang.clone(), start, turn: None, shown_at: None, scroll: 0.0, scale: k, hz: at.hz, fresh: true, got: false, since: now, _poll: poll });
+        self.open = Some(Open { ui, layer, pour, rows, lines: Vec::new(), acts, lang: s.lang.clone(), start, turn: None, shown_at: None, scroll: 0.0, scale: k, hz: at.hz, fresh: true, got: false, since: now, _poll: poll });
         self.month(0);
         self.fill(apps);
     }
 
     pub fn close(&mut self) {
-        if let Some(o) = self.open.take() {
+        if let Some(mut o) = self.open.take() {
             self.closed = Some(Instant::now());
             self.collapsed = o.ui.get_collapsed();
             self.actions_open = o.ui.get_actions_open();
             if !o.fresh {
                 o.ui.set_shown(false);
                 o.ui.set_menu_row(-1);
+                if let Some((_, p)) = &mut o.pour {
+                    p.g.head(0.0);
+                }
                 o.layer.click_through();
                 self.dying = Some((o, Instant::now()));
+            }
+        }
+    }
+
+    fn pouring(&self) -> Option<&(Seg, Pour)> {
+        self.open.as_ref().or(self.dying.as_ref().map(|d| &d.0))?.pour.as_ref()
+    }
+
+    /// How far out of which of dock `dock`'s islands it is.
+    pub fn poured(&self, dock: HWND) -> Option<(Seg, f32)> {
+        self.pouring().filter(|p| p.1.dock == dock).map(|p| (p.0, p.1.g.t().max(0.0)))
+    }
+
+    /// It's on its way out, or back.
+    pub fn growing(&self) -> bool {
+        self.pouring().is_some_and(|p| p.1.g.moving())
+    }
+
+    /// The poured one a frame further (the docks' step comes next, with [`Notify::poured`]).
+    pub fn grow(&mut self, now: Instant) {
+        // Not before its list is there: it comes out at its size.
+        if let Some((_, p)) = self.open.as_mut().filter(|o| !o.fresh).or(self.dying.as_mut().map(|d| &mut d.0)).and_then(|o| o.pour.as_mut()) {
+            p.g.step(now);
+        }
+    }
+
+    /// After dock `d`'s step: where its island is now.
+    pub fn follow(&mut self, d: &Dock) {
+        for o in self.open.iter_mut().chain(self.dying.as_mut().map(|d| &mut d.0)) {
+            if let Some((seg, p)) = o.pour.as_mut().filter(|p| p.1.dock == d.hwnd())
+                && let Some(i) = d.island(*seg)
+            {
+                p.follow(i.rect, o.layer.pos, o.scale);
             }
         }
     }
@@ -654,8 +751,9 @@ impl Notify {
             }
         }
         if let Some((d, since)) = &mut self.dying {
+            d.pour_on();
             d.layer.render();
-            if since.elapsed() >= Duration::from_millis(280) {
+            if d.pour.as_ref().map_or(since.elapsed() >= Duration::from_millis(280), |p| p.1.g.gone()) {
                 self.dying = None;
             }
         }
@@ -678,6 +776,7 @@ impl Notify {
             o.scroll = max;
             o.ui.set_scroll(max);
         }
+        o.pour_on();
         o.layer.render();
         // In at once with the list kept current; else once the first read is there.
         if o.fresh && (o.got || self.primed || o.since.elapsed() >= READY_WAIT) {
@@ -694,7 +793,7 @@ impl Notify {
 
     /// The refresh rate to animate at while something moves (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.turn.is_some() || o.shown_at.is_some() || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || o.pour.as_ref().is_some_and(|p| p.1.g.moving()) || o.turn.is_some() || o.shown_at.is_some() || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 
@@ -724,6 +823,64 @@ pub(crate) fn civil(z: i64) -> (u16, u16, u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The panel out of the bell's island as PNGs, with invented notifications (`start_shots` tells how
+    /// to run it): on its way, there, going back.
+    #[test]
+    #[ignore = "writes pictures, for a person to look at"]
+    fn notify_shots() {
+        crate::settings_app::headless::in_memory();
+        let mut apps = Apps::new(64);
+        let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let note = |id: u32, app: &str, title: &str, body: &str| Note { id, app: app.into(), aumid: String::new(), lines: vec![title.into(), body.into()], when: now, logo: None, extra: Default::default() };
+        let few = vec![note(1, "Correo", "Jane Doe", "¿Quedamos el jueves para ver los planos?")];
+        let many: Vec<Note> = (0..9).map(|i| Note { aumid: format!("app{i}"), ..note(i, ["Correo", "Calendario", "Mensajes"][i as usize % 3], "Reunión con ACME", "Sala 2, dentro de quince minutos.\nLleva el portátil y el presupuesto.") }).collect();
+        // Its name, the island (left, right) and where the bell is, ms since the click (under 0: since the
+        // one that closes it), the bar at the top, the notifications, with the calendar.
+        for (name, (left, right, x), ms, top, notes, calendar) in [
+            ("1", (1700, 1904, 1720), 40, false, &few, true),
+            ("2", (1700, 1904, 1720), 90, false, &few, true),
+            ("3", (1700, 1904, 1720), 160, false, &few, true),
+            ("open", (1700, 1904, 1720), 2000, false, &few, true),
+            ("back", (1700, 1904, 1720), -70, false, &few, true),
+            ("many", (1700, 1904, 1720), 2000, false, &many, true),
+            ("none", (900, 940, 920), 2000, false, &vec![], true),
+            ("top", (1700, 1904, 1720), 2000, true, &few, true),
+            ("list", (1300, 1904, 1500), 2000, false, &many[..2].to_vec(), false),
+        ] {
+            let s = Settings { lang: "es".into(), notify_calendar: calendar, ..lumbak_core::settings::parse(None) };
+            crate::ui::set_panel_look(&s);
+            let mon = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+            let (bar, rect) = if top { (RECT { bottom: 48, ..mon }, RECT { left, right, top: 6, bottom: 42 }) } else { (RECT { top: 1032, ..mon }, RECT { left, right, top: 1038, bottom: 1074 }) };
+            let from = Origin { dock: HWND::default(), rect, radius: 17.0, bg: slint::Color::from_rgb_u8(24, 25, 30) };
+            let edge = if top { Position::Top } else { Position::Bottom };
+            let mut n = Notify { notes: notes.clone(), primed: true, asked: true, seen: notifications::changes(), ..Default::default() };
+            n.show(&mut apps, bar, Some((Seg::Tray, from, x)), &menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: !top, edge }, &s);
+            for _ in 0..25 {
+                slint::platform::update_timers_and_animations();
+                n.frame(&mut apps, true);
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            let mut now = Instant::now();
+            let mut go = |n: &mut Notify, ms: i32| {
+                for _ in 0..ms / 8 {
+                    now += Duration::from_millis(8);
+                    n.grow(now);
+                }
+            };
+            go(&mut n, if ms < 0 { 2000 } else { ms });
+            if ms < 0 {
+                n.close();
+                go(&mut n, -ms);
+            }
+            for _ in 0..3 {
+                slint::platform::update_timers_and_animations();
+                n.frame(&mut apps, true);
+            }
+            let o = n.open.as_ref().or(n.dying.as_ref().map(|d| &d.0)).unwrap();
+            crate::popups::pour::tests::picture(&format!("notify-{name}"), (1920, 1080), bar, Some(rect), &o.layer);
+        }
+    }
 
     #[test]
     fn dates() {

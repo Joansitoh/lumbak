@@ -108,8 +108,9 @@ component SparkW inherits Rectangle {
 component Named inherits Text {
     in property <bool> line;
     in property <length> fs;
-    font-size: line ? fs : fs * 0.75;
-    letter-spacing: line ? 0px : fs * 0.75 * 0.04;
+    in property <length> lf;
+    font-size: line ? fs : lf;
+    letter-spacing: line ? 0px : lf * 0.04;
     opacity: 0.6;
     horizontal-alignment: line ? left : center;
     vertical-alignment: line ? center : top;
@@ -165,6 +166,7 @@ export component SystemView inherits Rectangle {
                 text: d.s[4 * i];
                 line: root.line;
                 fs: root.fs;
+                lf: root.d.n[6] * 1px;
                 color: fg;
             }
             if d.n[o + 5] > 0: Text {
@@ -174,6 +176,7 @@ export component SystemView inherits Rectangle {
                 height: d.n[2] * 1px;
                 text: d.s[4 * i + 2];
                 font-size: fs;
+                font-weight: 600;
                 color: fg;
                 horizontal-alignment: right;
                 vertical-alignment: center;
@@ -209,6 +212,7 @@ export component SystemView inherits Rectangle {
                 height: rh;
                 text: d.s[4 * i + 1];
                 font-size: fs;
+                font-weight: 600;
                 color: fg;
                 horizontal-alignment: right;
                 vertical-alignment: center;
@@ -233,6 +237,7 @@ export component SystemView inherits Rectangle {
                 height: fs * 1.15;
                 text: d.s[4 * i + 1];
                 font-size: fs;
+                font-weight: 600;
                 color: fg;
                 vertical-alignment: center;
             }
@@ -270,6 +275,7 @@ export component SystemView inherits Rectangle {
                 text: d.s[4 * i];
                 line: root.line;
                 fs: root.fs;
+                lf: root.d.n[6] * 1px;
                 color: fg;
             }
         }
@@ -292,6 +298,7 @@ export component SystemView inherits Rectangle {
                 height: cf * 1.15;
                 text: d.s[4 * i + 1];
                 font-size: cf;
+                font-weight: 600;
                 color: fg;
                 vertical-alignment: center;
             }

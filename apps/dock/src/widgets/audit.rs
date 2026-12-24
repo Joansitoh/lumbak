@@ -59,6 +59,7 @@ fn variants(kind: &str) -> Vec<Value> {
 /// A text on screen: what it says, where its ink is, whether it had to be cut.
 struct Said {
     text: String,
+    px: f32,
     at: [f32; 4],
     cut: bool,
 }
@@ -95,7 +96,7 @@ fn texts(item: &ItemRc, d: &Dock, out: &mut Vec<Said>) {
         };
         // The letters in the line: from the capitals' top to under the baseline.
         let mid = y + h / 2.0;
-        out.push(Said { text: text.to_string(), at: [x.max(at.x), mid - px * 0.4, if gives { (x + w).min(at.x + g.size.width) } else { x + w }, mid + px * 0.42], cut: !gives && w > g.size.width + 1.0 });
+        out.push(Said { text: text.to_string(), px, at: [x.max(at.x), mid - px * 0.4, if gives { (x + w).min(at.x + g.size.width) } else { x + w }, mid + px * 0.42], cut: !gives && w > g.size.width + 1.0 });
     }
     let mut child = item.first_child();
     while let Some(c) = child {
@@ -229,6 +230,46 @@ fn audit(kind: &str, out: Option<&Path>) -> Vec<String> {
         e.write_header().unwrap().write_image_data(px.as_flattened()).unwrap();
     }
     wrong
+}
+
+/// Every widget as it comes, side by side, writes in the same size: only what's drawn in a ring or
+/// under it, and the badges, are smaller.
+#[test]
+fn one_text_size_for_every_widget() {
+    crate::settings_app::headless::in_memory();
+    for (icon, bar, _) in BARS.into_iter().filter(|b| !b.2) {
+        let mut s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+        (s.lang, s.icon_size, s.bar_size) = ("es".into(), icon, bar);
+        let list: Vec<Entry> = TYPES
+            .iter()
+            .enumerate()
+            .map(|(rank, t)| {
+                let inst = WidgetInstance { id: t.kind.into(), kind: t.kind.into(), place: Place::Bubble, group: None, opts: Value::Null };
+                let mut w = (t.demo)(&inst);
+                w.configure(&inst, &s);
+                Entry { id: inst.id.clone(), kind: t.kind.into(), place: Place::Bubble, card: card_key(&inst), rank, pop: true, click: true, sys: None, warned: false, w }
+            })
+            .collect();
+        let mut r = Registry { seen: Some(true), accent: super::util::accent(&s), list, ..Default::default() };
+        r.data.set_vec(r.list.iter().map(|e| r.row(e)).collect::<Vec<_>>());
+        r.relay();
+        let mon = Monitor { rect: RECT { left: 0, top: 0, right: 5000, bottom: 1000 }, key: "main".into(), device: String::new(), scale: 1.0, hz: 60 };
+        let mut d = Dock::headless(mon, &s);
+        r.apply(&d.ui);
+        d.set_widgets(r.layout());
+        d.step(0.05, None);
+        let mut said = Vec::new();
+        texts(&ItemRc::new_root(WindowInner::from_pub(d.ui.window()).component()), &d, &mut said);
+        let px = super::text_px(scale(&s));
+        for (i, t) in TYPES.iter().enumerate() {
+            let Some(a) = d.widget_anchor(i).map(|a| a.card) else { continue };
+            let (l, r) = ((a.left - d.layer.pos.x) as f32, (a.right - d.layer.pos.x) as f32);
+            for s in said.iter().filter(|s| s.at[0] >= l && s.at[0] < r) {
+                let small = matches!(t.kind, "system" | "notifications") && s.px < px;
+                assert!(s.px == px || small, "{} writes \"{}\" at {} px, not {px}, on a bar for {icon} px icons", t.kind, s.text, s.px);
+            }
+        }
+    }
 }
 
 /// Every card fits its bar, however it's set. With `LUMBAK_SHOTS` (a folder), a picture of each too.

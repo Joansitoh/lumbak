@@ -1,6 +1,6 @@
-// A piece of the bar being dragged (apps/dock/src/bar/dock/arrange.rs). It keeps its place dimmed and
-// follows the pointer as a ghost (the main bar's with its app icons); a widget headed elsewhere
-// lights the card / part of the bar it would join, and a line shows where it would land. Down a
+// A piece of the bar being dragged (apps/dock/src/bar/dock/arrange.rs). It follows the pointer off
+// the bar, beside it, so it covers nothing (the main bar's with its app icons); on the bar, the place
+// it would take shows, the others making room, and the card it would join lights up. Down a
 // vertical bar (`vert`) every piece is given in the bar's axes (x along it, y across it, like
 // dock.slint's) and turned here.
 import { WData } from "../widgets/card.slint";
@@ -18,6 +18,7 @@ export struct AItem {
 export struct ArrState {
     on: bool,
     anim: bool, // Windows' animation effects: off, nothing fades or slides in
+    away: bool, // too far off the bar: letting go changes nothing
     held: int, // the dragged widget's slot (its view dims in dock.slint), -1 none
     ghost-on: bool,
     ghost-x: length,
@@ -52,7 +53,6 @@ export component ArrangeLayer inherits Rectangle {
     in property <length> radius;
     in property <color> fg;
     in property <color> accent;
-    in property <color> tint;
     in property <bool> button;
     property <duration> quick: st.anim ? 90ms : 0ms;
     property <length> corner: min(radius, bar-h / 2);
@@ -60,7 +60,7 @@ export component ArrangeLayer inherits Rectangle {
     animate opacity { duration: quick; }
     visible: self.opacity > 0;
 
-    // A dragged bubble's place, veiled (what it holds follows the pointer in the ghost).
+    // The place a dragged bubble would take: what it holds, veiled.
     for b in bubbles: Rectangle {
         x: root.vert ? bar-y : b.x;
         y: root.vert ? b.x : bar-y;
@@ -70,7 +70,7 @@ export component ArrangeLayer inherits Rectangle {
         border-radius: corner;
         border-width: 1.5px;
         border-color: accent;
-        background: st.surface.with-alpha(0.72);
+        background: st.surface.mix(accent, 0.7).with-alpha(0.72);
     }
     // A dragged widget's.
     for w in widgets: Rectangle {
@@ -87,7 +87,7 @@ export component ArrangeLayer inherits Rectangle {
         border-radius: min(8px, root.corner);
         border-width: 1px;
         border-color: accent;
-        background: accent.with-alpha(0.16);
+        background: accent.with-alpha(0.3);
     }
     // The card / part of the bar a widget would join.
     Rectangle {
@@ -98,7 +98,7 @@ export component ArrangeLayer inherits Rectangle {
         border-radius: corner;
         border-width: 2px;
         border-color: accent;
-        background: accent.with-alpha(0.18);
+        background: accent.with-alpha(0.12);
         opacity: st.target-on ? 1 : 0;
         animate opacity { duration: root.quick; }
         visible: self.opacity > 0;
@@ -112,15 +112,22 @@ export component ArrangeLayer inherits Rectangle {
         border-radius: 1.5px;
         background: accent;
     }
-    // What's being dragged, lifted off the bar.
+    // What's being dragged, off the bar (dock.rs HELD_GAP).
     if st.ghost-on: Rectangle {
-        property <length> lift: root.top ? 4px : -4px;
+        property <length> off;
+        init => {
+            self.off = bar-h + 8px;
+        }
+        animate off { duration: st.anim ? 180ms : 0ms; easing: cubic-bezier(0.2, 1.2, 0.4, 1); }
+        property <length> lift: root.top ? self.off : -self.off;
+        opacity: st.away ? 0.45 : 1;
+        animate opacity { duration: root.quick; }
         x: root.vert ? bar-y + lift : st.ghost-x;
         y: root.vert ? st.ghost-x : bar-y + lift;
         width: root.vert ? bar-h : st.ghost-w;
         height: root.vert ? st.ghost-w : bar-h;
         border-radius: st.ghost-kind == 0 ? corner : 10px;
-        background: tint.with-alpha(0.9);
+        background: st.surface;
         border-width: 1.5px;
         border-color: accent;
         drop-shadow-blur: 14px;

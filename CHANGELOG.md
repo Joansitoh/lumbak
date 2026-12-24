@@ -27,6 +27,10 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - Islands: an island melts into its panel and springs open, instead of the panel appearing above it. One wider than its panel shrinks to it, and a click where the island was closes it.
 - AI usage panel: each limit says how much is left, whether you're on track or when it runs out, and when it resets. Pick bars or big rings; the options that only added noise are gone.
+- Islands: the notifications panel rises from the island of the bell or the clock you click and stays joined to it, as Start does.
+- Moving things on the bar: the bar makes room as you drag, as if you had dropped it there, and what you're holding floats beside the bar so it never covers anything.
+- Every widget and the tray use the same size of text and icons by default, whatever the bar's height. Sizes you set yourself stay.
+- Islands: Show desktop by itself is just its line, without an island behind it.
 - AI usage and System draw their rings the same size on the bar.
 - Window thumbnails stand clear of the bar at any height, so moving up a little no longer lands on them.
 - AI usage: a one-line format, with a small ring and the percentage of each provider.

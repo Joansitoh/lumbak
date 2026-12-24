@@ -444,7 +444,7 @@ impl Ai {
         let list = self.list(&c.hide);
         let now = self.now();
         let i = self.icon;
-        let fs = (i * 0.33).clamp(10.0, 13.0);
+        let fs = super::text_px(i);
         let gap = i * 0.35;
         let ring = super::ring_px(i, o.format == Format::Line);
         let f2 = fs * 0.9;
@@ -456,7 +456,7 @@ impl Ai {
         // provider's first three meters (c: e.g. the Fable weekly). The logo stands in front of
         // the name, or for it when names are off. text w / value w: see each format below.
         let lg = fs.round();
-        let f3 = fs * 0.85;
+        let f3 = (i * 0.28).clamp(8.5, fs * 0.85); // up to three lines of it
         let mut n = vec![o.format as u8 as f32, list.len() as f32, fs, ring];
         let mut x = 0.0f32;
         let mut any_reset = false;

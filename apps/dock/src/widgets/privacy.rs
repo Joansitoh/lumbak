@@ -317,7 +317,7 @@ impl Widget for PrivacyW {
     fn configure(&mut self, inst: &WidgetInstance, s: &Settings) {
         self.o = parse(&inst.opts);
         self.es = is_es(&s.lang);
-        self.sz = (scale(s) * 0.5).round();
+        self.sz = super::glyph_px(scale(s));
         self.col = super::column(s);
         if self.demo {
             self.now = sample(self.es);
