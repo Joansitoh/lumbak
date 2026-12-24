@@ -92,11 +92,12 @@ fn savings(es: bool) {
     let t = tr(es);
     let s = settings::get();
     let o = debloat::opts(&s);
-    // Windows' Start counts only while lumbak's replaces it (its switch is hidden otherwise).
-    let (on, shown) = ([o.start, o.search, o.widgets, o.copilot], [s.start_menu != "windows", true, true, true]);
+    // Windows' Start and notifications count only while lumbak's replace them (their switches are
+    // hidden otherwise).
+    let (on, shown) = ([o.start, o.search, o.widgets, o.copilot, o.notify], [s.start_menu != "windows", true, true, true, s.notify_panel == "lumbak"]);
     let u = debloat::usage();
-    let saved: u32 = (0..4).filter(|&i| on[i]).map(|i| u[i].freed()).sum();
-    let could: u32 = (0..4).filter(|&i| shown[i] && !on[i]).map(|i| u[i].ram).sum();
+    let saved: u32 = (0..5).filter(|&i| on[i]).map(|i| u[i].freed()).sum();
+    let could: u32 = (0..5).filter(|&i| shown[i] && !on[i]).map(|i| u[i].ram).sum();
     let (title, body) = if saved >= 20 {
         (
             if es { format!("lumbak te ha liberado {saved} MB de RAM") } else { format!("lumbak freed {saved} MB of RAM for you") },

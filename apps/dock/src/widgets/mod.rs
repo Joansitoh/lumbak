@@ -304,7 +304,7 @@ pub fn text_px(icon: f32) -> f32 {
 /// A WData from texts and numbers (the meaning of each is up to the type's view).
 pub fn data(w: f32, s: &[&str], n: &[f32]) -> WData {
     let s: Vec<SharedString> = s.iter().map(|&x| x.into()).collect();
-    WData { kind: SharedString::new(), w, s: ModelRc::new(VecModel::from(s)), n: ModelRc::new(VecModel::from(n.to_vec())), img: Default::default() }
+    WData { kind: SharedString::new(), w, s: ModelRc::new(VecModel::from(s)), n: ModelRc::new(VecModel::from(n.to_vec())), img: Default::default(), live: Default::default() }
 }
 
 /// A worker thread's result for a widget, without blocking the UI thread. The worker gets a clone
@@ -352,6 +352,13 @@ pub fn text_w(text: &str, size: f32, weight: i32) -> f32 {
         ui.set_weight(weight);
         ui.get_w().ceil()
     })
+}
+
+/// Room for `text` whatever its digits are: a clock counting takes the same width all along,
+/// instead of nudging everything beside it when a narrower digit comes.
+pub fn still_w(text: &str, size: f32, weight: i32) -> f32 {
+    let zeros: String = text.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+    text_w(&zeros, size, weight)
 }
 
 /// "w:<id>" or "g:<group>" (as `bubble_order` holds them); only bubble widgets share cards.
@@ -658,6 +665,7 @@ pub struct Registry {
     col: Option<(f32, f32)>,
     lay: Vec<WLay>,
     lay_new: bool,
+    came: bool,
     accent: Color,
     /// The flat look (ui.rs `flat`): the popovers' distance to the bar.
     flat: bool,
@@ -964,6 +972,11 @@ impl Registry {
         std::mem::take(&mut self.left)
     }
 
+    /// Some card has new data since the last call: its rings and bars glide there.
+    pub fn take_came(&mut self) -> bool {
+        std::mem::take(&mut self.came)
+    }
+
     /// The layout, once, if it changed since the last call.
     pub fn take_layout(&mut self) -> Option<&[WLay]> {
         std::mem::take(&mut self.lay_new).then_some(&self.lay[..])
@@ -1003,6 +1016,7 @@ impl Registry {
             let v = self.row(&self.list[i]);
             let wide = self.lay.get(i).is_some_and(|l| l.w != self.length(&v));
             self.data.set_row_data(i, v);
+            self.came = true;
             if wide {
                 self.relay();
             }

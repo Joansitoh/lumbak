@@ -369,8 +369,9 @@ pub struct Settings {
     pub search_prefix: String,
     pub search_content_mb: u32,
     /// Debloat (shell/debloat.rs), while lumbak runs: Windows' Start (when lumbak's replaces it),
-    /// search, widgets and Copilot in efficiency mode; Bing out of Windows' search.
+    /// notifications (the same), search, widgets and Copilot at rest; Bing out of Windows' search.
     pub debloat_start: bool,
+    pub debloat_notify: bool,
     pub debloat_search: bool,
     pub debloat_widgets: bool,
     pub debloat_copilot: bool,
@@ -549,6 +550,7 @@ impl Default for Settings {
             search_prefix: ">".into(),
             search_content_mb: 10,
             debloat_start: true,
+            debloat_notify: true,
             debloat_search: true,
             debloat_widgets: true,
             debloat_copilot: true,

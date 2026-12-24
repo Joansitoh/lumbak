@@ -418,6 +418,9 @@ pub struct Dock {
     arrow_hot: i32,
     /// The app in front last brought into view (`Tiles` id): only once, the user may scroll away.
     shown_active: Option<u32>,
+    /// Until then all that moves by itself is the widgets' rings and bars, gliding to their new
+    /// values ([`Dock::glide`]).
+    calm: Option<std::time::Instant>,
 }
 
 /// A dragged tile held on another this long rings it: dropped, they make a folder.
@@ -579,6 +582,7 @@ impl Dock {
             view: (0.0, 0.0),
             arrow_hot: 0,
             shown_active: None,
+            calm: None,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.ui.set_wpos(d.wpos.clone().into());
@@ -793,6 +797,7 @@ impl Dock {
 
     /// The apps changed: new tiles (icons, dots), new bar width.
     pub fn set_tiles(&mut self, apps: &Apps) {
+        self.calm = None;
         self.ts.apply(&self.tiles, apps, &self.mon.key, &self.ui, self.icon, self.tile + GAP);
         self.relayout();
         self.show_active();
@@ -1644,7 +1649,17 @@ impl Dock {
         if self.moving || (self.pointer.is_some() && self.layer.win.has_active_animations()) {
             return Some(self.mon.hz);
         }
-        self.layer.win.has_active_animations().then_some(self.mon.hz.min(60))
+        // A ring's glide moves its end less than a pixel a frame: half as many look the same.
+        let most = if self.calm.is_some_and(|t| t > std::time::Instant::now()) { 30 } else { 60 };
+        self.layer.win.has_active_animations().then_some(self.mon.hz.min(most))
+    }
+
+    /// The widgets' data changed: unless something else was moving, what moves next is their glide
+    /// (ring.slint: 700 ms).
+    pub fn glide(&mut self, now: std::time::Instant) {
+        if self.calm.is_some_and(|t| t > now) || !self.layer.win.has_active_animations() {
+            self.calm = Some(now + std::time::Duration::from_millis(750));
+        }
     }
 
     /// A fullscreen app took / left this monitor.

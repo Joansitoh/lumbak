@@ -28,7 +28,7 @@ use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, deco
 #[cfg(test)]
 use opts::Format;
 use super::cols::{block, wide};
-use super::{Inbox, PopView, WIn, Widget, data, text_w};
+use super::{Inbox, PopView, WIn, Widget, data, still_w, text_w};
 use crate::lang::is_es;
 use crate::platform::Button;
 use crate::platform::resample;
@@ -37,8 +37,9 @@ use lumbak_core::bus::Event;
 use lumbak_core::media::now_playing::{MediaAction, MediaNow};
 use lumbak_core::settings::{Settings, WidgetInstance};
 use serde_json::Value;
-use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
-use std::cell::RefCell;
+use slint::{Image, Model, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Win32::Graphics::Imaging::*;
@@ -110,6 +111,7 @@ fn make(inst: &WidgetInstance) -> Media {
         tick_due: None,
         epoch: 1,
         cache: [RefCell::new(None), RefCell::new(None)],
+        waves: [(); 2].map(|_| (Rc::new(VecModel::from(vec![Image::default()])), Cell::new((0, 0)))),
         id: String::new(),
         floating: false,
         lyr_on: false,
@@ -254,6 +256,8 @@ struct Media {
     epoch: u64,
     /// Static atlas per surface (card, pop): (epoch, region sizes, pixels).
     cache: [RefCell<Option<(u64, Vec<(u32, u32)>, SharedPixelBuffer<Rgba8Pixel>)>>; 2],
+    /// The visualizer's picture per surface (`WData.live`), and the size it's drawn at (px).
+    waves: [(Rc<VecModel<Image>>, Cell<(u32, u32)>); 2],
     /// The instance's id (state.json keeps its lyrics view by it).
     id: String,
     /// Its panel floats on the desktop (widgets/mod.rs `Float`): open all the time.
@@ -313,7 +317,6 @@ impl Widget for Media {
                 true
             }
             Event::MediaLevels { to, levels } if *to == self.label => {
-                let mut shown = false;
                 for s in 0..2 {
                     let bands = self.cfg(s).bands;
                     if self.vz[s].watching.is_none() {
@@ -323,10 +326,9 @@ impl Widget for Media {
                         self.vz[s].target = l.clone();
                         self.vz[s].last_data = Instant::now();
                         self.step(s);
-                        shown |= self.shows_viz(s);
                     }
                 }
-                shown
+                false // the waves are drawn on their own
             }
             _ => false,
         }
@@ -367,7 +369,6 @@ impl Widget for Media {
         for s in 0..2 {
             if self.vz[s].decay_due.is_some_and(|t| t <= now) {
                 self.step(s);
-                changed |= self.shows_viz(s);
             }
         }
         if self.tick_due.is_some_and(|t| t <= now) {
@@ -708,7 +709,7 @@ impl Media {
         };
     }
 
-    /// One smoothing step toward the target: fast attack, slow release.
+    /// One smoothing step toward the target (fast attack, slow release), and the waves drawn so.
     fn step(&mut self, s: usize) {
         let now = Instant::now();
         let (bands, gain, smooth, fps) = {
@@ -725,12 +726,34 @@ impl Media {
         if z.lv.len() != bands {
             z.lv = vec![0.0; bands];
         }
+        let mut moved = false;
         for (i, o) in z.lv.iter_mut().enumerate() {
             let t = if live { (z.target.get(i).copied().unwrap_or(0.0) * gain).min(1.0) } else { 0.0 };
-            *o += (t - *o) * if t > *o { up } else { down };
+            let d = (t - *o) * if t > *o { up } else { down };
+            *o += d;
+            moved |= d.abs() > 0.001;
         }
         // Settling (no data coming): wake again until it is flat; then sleep.
         z.decay_due = (!live && z.lv.iter().any(|&l| l > 0.005)).then(|| now + Duration::from_millis(1000 / fps.max(1) as u64));
+        // Silence: still waves, nothing to draw.
+        if moved && self.shows_viz(s) {
+            self.draw_waves(s);
+        }
+    }
+
+    /// The visualizer of surface `s` as its levels are now, at the size its view last asked for.
+    fn draw_waves(&self, s: usize) {
+        let ((model, size), v) = (&self.waves[s], self.cfg(s));
+        let (w, h) = size.get();
+        if w * h == 0 {
+            return;
+        }
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+        let b = buf.make_mut_bytes();
+        b.fill(0);
+        let mut cv = Cv { b, stride: w as usize, ox: 0, oy: 0, w: w as usize, h: h as usize };
+        draw_viz(&mut cv, v, &self.vz[s].lv, self.k, v.color == Col::Rainbow);
+        model.set_row_data(0, Image::from_rgba8(buf));
     }
 
     fn decay(&mut self, s: usize) {
@@ -1011,8 +1034,7 @@ impl Media {
 
     fn time_w(&self) -> f32 {
         let d = self.m.as_ref().and_then(|m| m.duration).unwrap_or(0.0);
-        let s: String = clock(d).chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
-        text_w(&s, 11.0, 400)
+        still_w(&clock(d), 11.0, 400)
     }
 
     fn pop_btn_at(&self, x: f32, y: f32) -> Option<usize> {
@@ -1038,7 +1060,8 @@ impl Media {
     /// Paint `specs` into an atlas (static regions cached per `epoch`), return it and the sprite numbers.
     fn atlas(&self, surf: usize, specs: &[Spec], pct: f32) -> (Image, Vec<f32>) {
         let k = self.k;
-        let sizes: Vec<(u32, u32)> = specs.iter().map(|s| (px(s.r.w, k), px(s.r.h, k))).collect();
+        // The waves take no room in it (`draw_waves`).
+        let sizes: Vec<(u32, u32)> = specs.iter().map(|s| if matches!(s.kind, Kind::Viz(_)) { (0, 0) } else { (px(s.r.w, k), px(s.r.h, k)) }).collect();
         let (aw, ah) = (sizes.iter().map(|s| s.0).max().unwrap_or(1), sizes.iter().map(|s| s.1).sum::<u32>().max(1));
         let mut c = self.cache[surf].borrow_mut();
         if !c.as_ref().is_some_and(|c| c.0 == self.epoch && c.1 == sizes) {
@@ -1073,8 +1096,14 @@ impl Media {
             // Snapped to the physical grid so the sprite lands 1:1.
             let (dx, dy) = ((s.r.x * k).round() / k, (s.r.y * k).round() / k);
             let (rgb, code) = s.tint.code();
-            n[i * SP_N..][..SP_N].copy_from_slice(&[0.0, y as f32, w as f32, h as f32, dx, dy, w as f32 / k, h as f32 / k, code, rgb[0] as f32, rgb[1] as f32, rgb[2] as f32, s.op]);
-            y += h;
+            let (mut top, mut w, mut h) = (y as f32, w, h);
+            if let Kind::Viz(v) = s.kind {
+                (top, w, h) = (-1.0, px(s.r.w, k), px(s.r.h, k));
+                self.waves[v].1.set((w, h));
+                self.draw_waves(v);
+            }
+            n[i * SP_N..][..SP_N].copy_from_slice(&[0.0, top, w as f32, h as f32, dx, dy, w as f32 / k, h as f32 / k, code, rgb[0] as f32, rgb[1] as f32, rgb[2] as f32, s.op]);
+            y += sizes[i].1;
         }
         (Image::from_rgba8(buf), n)
     }
@@ -1157,10 +1186,7 @@ impl Media {
                     });
                 }
             }
-            Kind::Viz(surf) => {
-                let v = self.cfg(surf);
-                draw_viz(cv, v, &self.vz[surf].lv, k, v.color == Col::Rainbow)
-            }
+            Kind::Viz(_) => {} // `draw_waves`
             Kind::Btns(s_icon, playing, mask) => {
                 let slots = btn_slots(s_icon, mask);
                 let sizes = [s_icon, s_icon * 1.15, s_icon];
@@ -1238,7 +1264,7 @@ impl Media {
         let (img, sp) = self.atlas(0, &specs, pct);
         n.extend(sp);
         let mut d = data(l.w, &[&l.title, &l.sub], &n);
-        d.img = img;
+        (d.img, d.live) = (img, self.waves[0].0.clone().into());
         d
     }
 
@@ -1321,7 +1347,7 @@ impl Media {
         }
         let strs: Vec<&str> = s.iter().map(String::as_str).collect();
         let mut d = data(0.0, &strs, &n);
-        d.img = img;
+        (d.img, d.live) = (img, self.waves[1].0.clone().into());
         PopView { d, w, h: g.h.max(8.0) }
     }
 }

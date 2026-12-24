@@ -10,7 +10,7 @@
 use super::cols::{self, zoom};
 use super::schema::{Opts, Schema};
 use super::util::{capitalize, hex_rgb};
-use super::{PopView, WIn, Widget, data, text_w};
+use super::{PopView, WIn, Widget, data, still_w, text_w};
 use crate::platform::Button;
 use crate::popups::notify::{civil, days};
 use crate::ui::{DayCell, WData};
@@ -536,7 +536,7 @@ impl Clock {
         let wt = self.weight;
         let date = first_upper(&self.date);
         let inline = self.show == Show::Both && self.layout == Layout::Inline;
-        let tw = text_w(&self.time, tf, wt);
+        let tw = still_w(&self.time, tf, wt);
         let dw = text_w(&date, df, 400);
         let main_w = match self.show {
             Show::Time => tw,
@@ -548,7 +548,7 @@ impl Clock {
         let (label, lw, sec_w) = match &self.zone {
             Some((_, label)) if !self.time2.is_empty() => {
                 let label = capitalize(label);
-                let (lw, t2) = (text_w(&label, df, 400), text_w(&self.time2, tf, wt));
+                let (lw, t2) = (text_w(&label, df, 400), still_w(&self.time2, tf, wt));
                 if self.layout == Layout::Inline { (label, lw + 6.0, lw + 6.0 + t2) } else { (label, 0.0, lw.max(t2)) }
             }
             _ => (String::new(), 0.0, 0.0),
@@ -851,6 +851,15 @@ mod tests {
         assert!(Zone::open("Nope/Nowhere").is_none() && Zone::open("").is_none());
         let z = Zone::open("America/New_York").expect("ICU zone");
         assert!(z.at(&t, epoch_ms().unwrap()).is_some());
+    }
+
+    /// The seconds go by and the bar stays still, with room for every digit.
+    #[test]
+    fn a_clock_keeps_its_width() {
+        crate::platform::init();
+        assert_eq!(still_w("11:11:11", 14.0, 400), still_w("20:48:39", 14.0, 400));
+        let wide: Vec<_> = (0..10).filter(|d| text_w(&d.to_string().repeat(8), 14.0, 400) > still_w("00000000", 14.0, 400)).collect();
+        assert!(wide.is_empty(), "{wide:?} wider than 0");
     }
 
     #[test]

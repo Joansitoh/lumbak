@@ -1,19 +1,28 @@
-//! Debloat: while lumbak runs, Windows' own Start (when lumbak's replaces it), search, widgets
-//! and Copilot sit in efficiency mode, Task Manager's (lowest priority, EcoQoS, their memory the
-//! first to go) with their memory given back, and Windows' search can leave Bing out. All of it
-//! goes back when lumbak quits. Stopping them is no use: Explorer starts Start's and search's
-//! hosts again within 3 s. In efficiency mode they stay, still work, and cost next to nothing; a
-//! crash leaves nothing broken (Bing's values are put back on the next start or quit).
+//! Debloat: while lumbak runs, Windows' own Start and notifications (when lumbak's replace them),
+//! search, widgets and Copilot sit in efficiency mode, Task Manager's (lowest priority, EcoQoS,
+//! their memory the first to go) with their memory given back, and Windows' search can leave Bing
+//! out. All of it goes back when lumbak quits. Stopping them is no use: Explorer starts Start's and
+//! search's hosts again within 3 s. In efficiency mode they stay, still work, and cost next to
+//! nothing; a crash leaves nothing broken (Bing's values are put back on the next start or quit).
 //!
-//! One thread waits on the processes it lightened (no polling): when one ends (Explorer
-//! restarted, an update), it looks again 3 s later and lightens the new one.
+//! The two lumbak replaces go further: asleep, as Windows puts a Store app out of use (its threads
+//! stopped: no CPU at all), and then all their memory out of RAM, which nobody touches any more.
+//! Windows wakes them by itself if they're ever opened, and they sleep again once they show
+//! nothing (`IPackageDebugSettings`; Windows does it with its notifications now and then, but
+//! keeps their memory). Not search: its package also draws the emoji and clipboard panels.
+//!
+//! One thread waits on the processes it lightened: when one ends (Explorer restarted, an update),
+//! it looks again 3 s later and lightens the new one. Twice a minute it looks whether one that
+//! should sleep was woken (~1 ms).
 //!
 //! What it saves is measured, not guessed: each process's memory in RAM is read just before it's
 //! lightened and noted in a small file ([`rest_file`]), which Settings reads too.
 
 use std::sync::Mutex;
 use std::time::Duration;
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::Win32::Storage::Packaging::Appx::GetPackageFullName;
+use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, REG_DWORD};
@@ -24,7 +33,9 @@ use windows::Win32::System::Threading::{
     ProcessPowerThrottling, SetEvent, SetPriorityClass, SetProcessInformation, SetProcessWorkingSetSize, PROCESS_SYNCHRONIZE,
     TerminateProcess, WaitForMultipleObjects,
 };
-use windows::core::HSTRING;
+use windows::Win32::UI::Shell::{IPackageDebugSettings, PES_SUSPENDED, PackageDebugSettings};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, IsWindowVisible};
+use windows::core::{HSTRING, PWSTR, w};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Opts {
@@ -32,19 +43,25 @@ pub struct Opts {
     pub search: bool,
     pub widgets: bool,
     pub copilot: bool,
+    pub notify: bool,
     pub bing: bool,
 }
 
 /// Each switch's processes (their children too: the web views they draw with).
-const GROUPS: [&[&str]; 4] = [&["StartMenuExperienceHost.exe"], &["SearchHost.exe"], &["Widgets.exe", "WidgetService.exe"], &["Copilot.exe"]];
+const GROUPS: [&[&str]; 5] = [&["StartMenuExperienceHost.exe"], &["SearchHost.exe"], &["Widgets.exe", "WidgetService.exe"], &["Copilot.exe"], &["ShellExperienceHost.exe"]];
+/// Those of `GROUPS` that sleep, lumbak's own in their place.
+const START: usize = 0;
+const NOTIFY: usize = 4;
+const SEARCH: usize = 1;
 
-/// What `s` asks for. Windows' Start only while lumbak's replaces it (else it's the one opened).
+/// What `s` asks for. Windows' Start and notifications only while lumbak's replace them (else
+/// they're the ones opened).
 pub fn opts(s: &crate::settings::Settings) -> Opts {
-    Opts { start: s.debloat_start && s.start_menu != "windows", search: s.debloat_search, widgets: s.debloat_widgets, copilot: s.debloat_copilot, bing: s.debloat_bing }
+    Opts { start: s.debloat_start && s.start_menu != "windows", search: s.debloat_search, widgets: s.debloat_widgets, copilot: s.debloat_copilot, notify: s.debloat_notify && s.notify_panel == "lumbak", bing: s.debloat_bing }
 }
 
-fn wants(o: &Opts) -> [bool; 4] {
-    [o.start, o.search, o.widgets, o.copilot]
+fn wants(o: &Opts) -> [bool; 5] {
+    [o.start, o.search, o.widgets, o.copilot, o.notify]
 }
 
 /// None: nothing asked yet, or put back (quitting).
@@ -70,16 +87,20 @@ pub fn set(o: Opts) {
 pub fn restore() {
     let mut want = WANT.lock().unwrap(); // held: the thread can't lighten one again meanwhile
     *want = None;
-    for g in GROUPS {
+    for (i, g) in GROUPS.iter().enumerate() {
         for pid in pids(g) {
             lighten(pid, false);
+            if i == START || i == NOTIFY {
+                wake(pid);
+            }
         }
     }
     bing(false);
 }
 
 fn watch() {
-    let mut was = [false; 4];
+    unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let mut was = [false; 5];
     loop {
         let want_now = WANT.lock().unwrap();
         let Some(o) = *want_now else { return };
@@ -93,6 +114,9 @@ fn watch() {
                 }
                 for pid in pids {
                     lighten(pid, want[i]);
+                    if (i == START || i == NOTIFY) && !want[i] {
+                        wake(pid);
+                    }
                 }
             }
             if want[i] {
@@ -103,13 +127,94 @@ fn watch() {
         drop(want_now);
         let mut handles = vec![HANDLE(*WAKE.lock().unwrap() as _)];
         handles.extend(roots.iter().take(63).filter_map(|&pid| unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid).ok() }));
-        let r = unsafe { WaitForMultipleObjects(&handles, false, INFINITE) };
+        let mut idle = Vec::new();
+        let r = loop {
+            let again = if want[START] || want[NOTIFY] || want[SEARCH] { doze(&want, &mut idle) } else { INFINITE };
+            let r = unsafe { WaitForMultipleObjects(&handles, false, again) };
+            if r != WAIT_TIMEOUT {
+                break r;
+            }
+        };
         for h in &handles[1..] {
             unsafe { _ = CloseHandle(*h) };
         }
         if r != WAIT_OBJECT_0 {
             std::thread::sleep(Duration::from_secs(3)); // one ended: Explorer starts it again
         }
+    }
+}
+
+/// Start and the notifications (those `want`ed) asleep and out of RAM, and search out of RAM. `idle`: those awake and
+/// showing nothing at the last look; still so at this one, they sleep (never one waking up to show
+/// something). How long until the next look, ms: soon while one is on its way.
+fn doze(want: &[bool; 5], idle: &mut Vec<u32>) -> u32 {
+    let held = WANT.lock().unwrap(); // `restore` waits: nothing falls asleep after it
+    if held.is_none() {
+        return INFINITE; // quitting; `set` wakes it
+    }
+    let (was, mut soon) = (std::mem::take(idle), false);
+    let running = |i: usize| procs().into_iter().filter(move |p| p.2.eq_ignore_ascii_case(GROUPS[i][0])).map(|p| p.0);
+    // Search can't sleep: what it took while it was open goes, once it's closed.
+    if want[SEARCH] {
+        for pid in running(SEARCH) {
+            if now(pid).is_some_and(|n| n.ram > 8) && !showing(pid) {
+                lighten(pid, true);
+            }
+        }
+    }
+    for i in [START, NOTIFY].into_iter().filter(|&i| want[i]) {
+        for pid in running(i) {
+            let Some((debug, pkg)) = package(pid) else { continue };
+            unsafe {
+                if debug.GetPackageExecutionState(&pkg).is_ok_and(|s| s == PES_SUSPENDED) {
+                    if now(pid).is_some_and(|n| n.ram > 0) {
+                        lighten(pid, true);
+                    }
+                } else if !showing(pid) {
+                    if was.contains(&pid) {
+                        soon |= debug.Suspend(&pkg).is_ok();
+                    } else {
+                        idle.push(pid);
+                    }
+                }
+            }
+        }
+    }
+    if soon || !idle.is_empty() { 2000 } else { 30_000 }
+}
+
+/// Process `pid` has something on the screen. Its windows are always there, "cloaked" while
+/// they're closed.
+fn showing(pid: u32) -> bool {
+    let mut h = None;
+    // Not `EnumWindows`: it leaves these out.
+    while let Ok(w) = unsafe { FindWindowExW(None, h, w!("Windows.UI.Core.CoreWindow"), None) } {
+        let mut of = 0;
+        unsafe { GetWindowThreadProcessId(w, Some(&mut of)) };
+        if of == pid && unsafe { IsWindowVisible(w) }.as_bool() && !super::apps::cloaked(w) {
+            return true;
+        }
+        h = Some(w);
+    }
+    false
+}
+
+/// Awake again, if it slept.
+fn wake(pid: u32) {
+    if let Some((debug, pkg)) = package(pid) {
+        unsafe { _ = debug.Resume(&pkg) };
+    }
+}
+
+/// What puts process `pid`'s package to sleep, and the package's full name.
+fn package(pid: u32) -> Option<(IPackageDebugSettings, HSTRING)> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut name, mut n) = ([0u16; 256], 256);
+        let r = GetPackageFullName(h, &mut n, Some(PWSTR(name.as_mut_ptr())));
+        _ = CloseHandle(h);
+        r.ok().ok()?;
+        Some((CoCreateInstance(&PackageDebugSettings, None, CLSCTX_ALL).ok()?, HSTRING::from_wide(&name[..n.saturating_sub(1) as usize])))
     }
 }
 
@@ -255,8 +360,8 @@ impl Use {
     }
 }
 
-/// Each switch's processes now (`Opts`' order: Start, search, widgets, Copilot). ~1 ms.
-pub fn usage() -> [Use; 4] {
+/// Each switch's processes now (`GROUPS`' order). ~1 ms.
+pub fn usage() -> [Use; 5] {
     let awake = read_awake(&std::fs::read_to_string(rest_file()).unwrap_or_default());
     GROUPS.map(|g| {
         let mut u = Use::default();

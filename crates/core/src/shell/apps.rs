@@ -82,11 +82,14 @@ fn shown(h: HWND, owned: bool) -> bool {
         if ex & WS_EX_TOOLWINDOW.0 != 0 && ex & WS_EX_APPWINDOW.0 == 0 {
             return false;
         }
-        // Cloaked = suspended Store apps and windows on other virtual desktops.
-        let mut cloaked = 0u32;
-        let ok = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4).is_ok();
-        !(ok && cloaked != 0)
+        !cloaked(h) // suspended Store apps and windows on other virtual desktops
     }
+}
+
+/// Windows keeps it off the screen, though it counts as visible.
+pub(super) fn cloaked(h: HWND) -> bool {
+    let mut by = 0u32;
+    unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut by as *mut _ as _, 4) }.is_ok() && by != 0
 }
 
 fn text(h: HWND) -> String {

@@ -7,6 +7,9 @@ export struct WData {
     s: [string],
     n: [float],
     img: image,
+    // A picture that changes by itself many times a second (media's waves), in a model of its own:
+    // a new one redraws what shows it, not the whole widget.
+    live: [image],
 }
 
 // Where a widget's content sits in one dock (window x; w = 0 when not shown).

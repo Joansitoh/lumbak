@@ -574,7 +574,11 @@ const INDEX: &[(&str, &[E])] = &[
             // Only with lumbak's Start (debloat.slint `offered`).
             When(
                 |u| windows_start(u).then_some(OPTIMIZATIONS),
-                &Row("Optimize Windows Start", "Optimizar el Inicio de Windows", "You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria."),
+                &Row("Optimize Windows Start", "Optimizar el Inicio de Windows", "You use lumbak's: Windows' sleeps, without RAM or CPU.", "Usas el de lumbak: el de Windows duerme, sin RAM ni CPU."),
+            ),
+            When(
+                |u| (s(u, "notifyPanel") != "lumbak").then_some(OPTIMIZATIONS),
+                &Row("Optimize Windows notifications", "Optimizar las notificaciones de Windows", "You use lumbak's: Windows' sleep, without RAM.", "Usas las de lumbak: las de Windows duermen, sin RAM."),
             ),
             Row("Optimize Windows Search", "Optimizar la búsqueda de Windows", "Win + S still opens it; the first time takes a little longer.", "Win + S la sigue abriendo; la primera vez tarda un poco más."),
             Row("Optimize Windows Widgets", "Optimizar los widgets de Windows", "The news and weather board on Win + W.", "El panel de noticias y tiempo de Win + W."),

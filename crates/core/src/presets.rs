@@ -420,6 +420,7 @@ pub fn kept(s: &Settings) -> Settings {
         search_prefix: s.search_prefix.clone(),
         search_content_mb: s.search_content_mb,
         debloat_start: s.debloat_start,
+        debloat_notify: s.debloat_notify,
         debloat_search: s.debloat_search,
         debloat_widgets: s.debloat_widgets,
         debloat_copilot: s.debloat_copilot,

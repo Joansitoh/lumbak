@@ -635,6 +635,10 @@ component Lighter inherits Rectangle {
             if Debloat.offered(0): Part {
                 name: Kit.t("Windows Start", "Inicio de Windows");
             }
+            if Debloat.offered(4): Part {
+                index: 4;
+                name: Kit.t("Windows notifications", "Notificaciones de Windows");
+            }
             Part {
                 index: 1;
                 name: Kit.t("Windows Search", "Búsqueda de Windows");

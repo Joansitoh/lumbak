@@ -68,6 +68,8 @@ pub struct App {
     animating: bool,
     /// The frames come every other refresh (a growing bubble too heavy for each).
     halved: bool,
+    /// The last time music's waves came ([`App::rides`]).
+    waved: Option<Instant>,
     displays: Option<DisplayChange>,
     /// Explorer's own window. TaskbarCreated alone is also sent on DPI changes.
     explorer: Option<HWND>,
@@ -124,6 +126,7 @@ impl App {
             last: Instant::now(),
             animating: false,
             halved: false,
+            waved: None,
             displays: None,
             quick: None,
             editor: Default::default(),
@@ -253,6 +256,9 @@ impl App {
     }
 
     pub fn on_event(&mut self, e: Event) {
+        if matches!(e, Event::MediaLevels { .. }) {
+            self.waved = Some(Instant::now());
+        }
         self.widgets.on_event(&e); // each widget writes its own row
         self.sync_widgets();
         if let Event::Foreground(_) = e {
@@ -972,6 +978,12 @@ impl App {
         self.refresh_tiles();
     }
 
+    /// Music's waves came just now, and will again in a moment: what glides at their pace goes along
+    /// with them instead of drawing frames of its own in between.
+    fn rides(&self, now: Instant) -> bool {
+        self.waved.is_some_and(|t| now - t < Duration::from_millis(50))
+    }
+
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
     fn frame(&mut self) -> Option<Duration> {
         let now = Instant::now();
@@ -989,6 +1001,9 @@ impl App {
         // Due widgets first, so a card that changed width is laid out before this frame's step.
         self.widgets.wake_due(now, false);
         self.sync_widgets();
+        if self.widgets.take_came() {
+            self.docks.iter_mut().for_each(|d| d.glide(now));
+        }
         let mut hz = 0;
         let start_open = self.start_menu.is_open();
         self.widgets.grow(now);
@@ -1073,7 +1088,8 @@ impl App {
             }
             Some(Duration::ZERO)
         } else if hz > 0 {
-            Some(Duration::from_secs_f32(1.0 / hz as f32).saturating_sub(now.elapsed()))
+            let ride = if hz <= 30 && self.rides(now) { 1.5 } else { 1.0 };
+            Some(Duration::from_secs_f32(ride / hz as f32).saturating_sub(now.elapsed()))
         } else {
             slint::platform::duration_until_next_timer_update()
         };

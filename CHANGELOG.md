@@ -58,6 +58,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Four bar designs instead of five: Bar (attached to the edge), Dock, Minimal and Islands. The two attached ones were nearly the same.
 - A row of options that doesn't fit whole, as in the bar's widget editor, is now a list to pick from.
 - Start and the notifications panel open again if you click while they're still closing.
+- Optimizer: when you use lumbak's Start and notifications, Windows' own are put to sleep, without taking RAM or CPU. They wake up by themselves if something opens them.
+- The music waves and the rings on the bar take less CPU, and look the same.
 - Settings: every option has an icon, so it's quicker to find.
 - Settings: an option that can't be changed says why in amber.
 - Version numbers tell stable from preview: `0.5.0` is a stable release and `0.5.0-nightly.356` a preview of it.

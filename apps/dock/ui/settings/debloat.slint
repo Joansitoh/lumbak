@@ -1,6 +1,6 @@
 // Optimizer: each switch on = lumbak
-// optimizes that part of Windows while it runs (lumbak-core's shell/debloat.rs): in efficiency
-// mode, out of RAM, still there if opened; all back on quitting. On top, what those parts take in
+// optimizes that part of Windows while it runs (lumbak-core's shell/debloat.rs): asleep or in
+// efficiency mode, out of RAM, still there if opened; all back on quitting. On top, what those parts take in
 // RAM now, and before resting; beside each switch, what its part does now. The figures are read
 // every 3 s while the page shows (Rust: settings_app/debloat.rs), never otherwise.
 import { Kit, KitGroup, KitRow, KitGlyph, KitNote, KitNoteAt } from "../kit/kit.slint";
@@ -17,16 +17,17 @@ export struct DebloatUse {
 }
 
 export global Debloat {
-    // The four optimizations' (Start, search, widgets, Copilot); [] before the first read.
+    // The optimizations' (Start, search, widgets, Copilot, notifications); [] before the first read.
     in property <[DebloatUse]> usage;
     // Read them again (the page, every 3 s while it shows).
     callback read();
     // Each optimization's switch, in `usage`'s order.
-    out property <[string]> keys: ["debloatStart", "debloatSearch", "debloatWidgets", "debloatCopilot"];
+    out property <[string]> keys: ["debloatStart", "debloatSearch", "debloatWidgets", "debloatCopilot", "debloatNotify"];
 
-    // Windows' Start is optimized only while lumbak's replaces it (else it's the one in use).
+    // Windows' Start and notifications are optimized only while lumbak's replace them (else they're
+    // the ones in use).
     public pure function offered(i: int) -> bool {
-        i != 0 || Cfg.s("startMenu") != "windows"
+        i == 0 ? Cfg.s("startMenu") != "windows" : i != 4 || Cfg.s("notifyPanel") == "lumbak"
     }
     public pure function wanted(i: int) -> bool {
         offered(i) && Cfg.b(keys[i])
@@ -35,7 +36,7 @@ export global Debloat {
         offered(i) && usage[i].running
     }
     public pure function any-open() -> bool {
-        open(0) || open(1) || open(2) || open(3)
+        open(0) || open(1) || open(2) || open(3) || open(4)
     }
     // Optimization `i`'s share of the totals: 0 what its processes take now, 1 what they took before
     // resting (the same if they aren't), 2 what they take without being optimized.
@@ -45,7 +46,7 @@ export global Debloat {
             : what == 0 || !wanted(i) ? usage[i].ram : 0
     }
     public pure function total(what: int) -> float {
-        part(0, what) + part(1, what) + part(2, what) + part(3, what)
+        part(0, what) + part(1, what) + part(2, what) + part(3, what) + part(4, what)
     }
 }
 
@@ -148,7 +149,13 @@ export component DebloatPage inherits VerticalLayout {
         if Debloat.offered(0): Optimization {
             icon: KitGlyph.start;
             label: Kit.t("Optimize Windows Start", "Optimizar el Inicio de Windows");
-            hint: Kit.t("You use lumbak's Start: Windows' only takes memory.", "Usas el Inicio de lumbak: el de Windows solo ocupa memoria.");
+            hint: Kit.t("You use lumbak's: Windows' sleeps, without RAM or CPU.", "Usas el de lumbak: el de Windows duerme, sin RAM ni CPU.");
+        }
+        if Debloat.offered(4): Optimization {
+            index: 4;
+            icon: KitGlyph.bell;
+            label: Kit.t("Optimize Windows notifications", "Optimizar las notificaciones de Windows");
+            hint: Kit.t("You use lumbak's: Windows' sleep, without RAM.", "Usas las de lumbak: las de Windows duermen, sin RAM.");
         }
         Optimization {
             index: 1;

@@ -36,7 +36,8 @@ pub(super) enum Kind {
     Note,
     Track,
     Arc,
-    /// Surface: 0 the card's visualizer, 1 the hover card's.
+    /// Surface: 0 the card's visualizer, 1 the hover card's. Not in the atlas: a picture of its own
+    /// (`Media::waves`), so a new one redraws the waves and nothing else.
     Viz(usize),
     /// Icon size, playing, which buttons.
     Btns(f32, bool, [bool; 3]),
@@ -45,7 +46,7 @@ pub(super) enum Kind {
 impl Kind {
     /// Redrawn on every call (the rest is cached while nothing changes).
     pub(super) fn dynamic(self) -> bool {
-        matches!(self, Kind::Arc | Kind::Viz(_))
+        matches!(self, Kind::Arc)
     }
 }
 

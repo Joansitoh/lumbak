@@ -2,7 +2,7 @@
 // audio visualizer. Rust (widgets/media.rs) lays everything out and rasterises the cover, ring,
 // note, buttons and visualizer at exact physical px into ONE atlas image (d.img); this places
 // sprites of it 1:1 and draws the text, bars and hover shapes. All numbers are logical px.
-//   Sprite k of S (d.n[0]) starts at n[BASE + k*13]: clip x, y, w, h (atlas px) · dest x, y, w, h
+//   Sprite k of S (d.n[0]) starts at n[BASE + k*13]: clip x, y (-1: the visualizer, d.live[0]), w, h (atlas px) · dest x, y, w, h
 //   · tint (0 none, 1 fg, 2 accent, 3 white, 4 rgb) · r, g, b · opacity.
 //   card: s = [first line (title, or the artist line when the title is off), second line]
 //         n = [0 sprites, 1 idle, 2 text on, 3 x, 4 y, 5 w, 6 font px, 7 line h, 8 has second line,
@@ -46,9 +46,10 @@ component Spr inherits Image {
     property <bool> whole: d.n[base + 4] < 0 && d.n[base + 5] < 0;
     property <length> rim: whole ? Panel.rim + (Fl.in-block ? Fl.pad-x - 6px : 0px) : 0px;
     property <length> rim-y: whole ? Panel.rim + (Fl.in-block ? Fl.pad-y - 5px : 0px) : 0px;
-    source: d.img;
+    property <bool> waves: d.n[base + 1] < 0;
+    source: waves ? d.live[0] : d.img;
     source-clip-x: Math.round(d.n[base]);
-    source-clip-y: Math.round(d.n[base + 1]);
+    source-clip-y: waves ? 0 : Math.round(d.n[base + 1]);
     source-clip-width: Math.round(d.n[base + 2]);
     source-clip-height: Math.round(d.n[base + 3]);
     x: d.n[base + 4] * 1px - rim;

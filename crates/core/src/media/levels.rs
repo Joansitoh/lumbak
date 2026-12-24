@@ -64,11 +64,11 @@ impl Push {
         }
         true
     }
-    /// Until the next subscriber is due, at most 15 ms (the capture buffer must be drained).
+    /// Until the next subscriber is due, at most 60 ms (the capture buffer, 200 ms, must be drained).
     fn wait(&self) -> Duration {
         let now = Instant::now();
-        let next = self.due.values().min().map_or(now + Duration::from_millis(15), |d| *d);
-        next.saturating_duration_since(now).clamp(Duration::from_millis(1), Duration::from_millis(15))
+        let next = self.due.values().min().map_or(now + Duration::from_millis(60), |d| *d);
+        next.saturating_duration_since(now).clamp(Duration::from_millis(1), Duration::from_millis(60))
     }
 }
 
