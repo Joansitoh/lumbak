@@ -89,6 +89,10 @@ struct Icon {
     hwnd: isize,
     uid: u32,
     guid: Option<GUID>,
+    /// Whose it is (`canonical_app`), read once: it's asked for on every change, also with its window gone.
+    app: String,
+    /// Its app took it out: it stays `GRACE`, for one that puts it back at once (`update`).
+    gone: Option<Instant>,
     callback: u32,
     hicon: isize,
     tip: String,
@@ -118,10 +122,7 @@ impl Icon {
     fn id(&self) -> String {
         match self.guid {
             Some(g) => format!("{g:?}"),
-            None => {
-                let exe = crate::shell::apps::exe_path(HWND(self.hwnd as _)).unwrap_or_default();
-                format!("{}:{}", crate::shell::apps::canonical_app(&exe), self.uid)
-            }
+            None => format!("{}:{}", self.app, self.uid),
         }
     }
 }
@@ -137,21 +138,57 @@ fn handle(v: u32) -> isize {
     v as i32 as isize
 }
 
+/// The app (`canonical_app`) of window `hwnd`.
+fn app_of(hwnd: isize) -> String {
+    let exe = crate::shell::apps::exe_path(HWND(hwnd as _)).unwrap_or_default();
+    crate::shell::apps::canonical_app(&exe)
+}
+
+/// How long an icon stays after its app takes it out. Some change it by taking it out and adding it
+/// again (Steam): it went from the bar and came back every time. A second is also what's left of one
+/// whose app closes.
+const GRACE: Duration = Duration::from_secs(1);
+
+/// To see what an app does with its icon: create `lumbak-tray.log` in the temp folder.
+fn log(msg: u32, nid: &NotifyIconData32) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(std::env::temp_dir().join("lumbak-tray.log")) {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+        _ = writeln!(f, "{t} {} msg {msg} hwnd {:x} uid {} flags {:x} icon {:x} state {:x}/{:x}", app_of(handle(nid.hwnd)), nid.hwnd, nid.uid, nid.flags, nid.hicon, nid.state, nid.state_mask);
+    }
+}
+
 /// (whether we took it: what the app is told, whether anything the dock shows or uses changed:
 /// some apps send the same icon again several times a second).
 fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
     let guid = (nid.flags & NIF_GUID != 0 && nid.guid != GUID::zeroed()).then_some(nid.guid);
     let (hwnd, uid) = (handle(nid.hwnd), nid.uid);
     let mut icons = ICONS.lock().unwrap();
-    let pos = icons.iter().position(|i| match guid {
+    let with_picture = nid.flags & NIF_ICON != 0 && nid.hicon != 0;
+    let mut pos = icons.iter().position(|i| match guid {
         Some(g) => i.guid == Some(g),
         None => i.guid.is_none() && i.hwnd == hwnd && i.uid == uid,
     });
+    if msg == NIM_ADD || (msg == NIM_MODIFY && with_picture) {
+        // Taken out a moment ago (maybe from a window of its app that's gone): the same one is back.
+        pos = pos.or_else(|| {
+            let app = guid.is_none().then(|| app_of(hwnd)).filter(|a| !a.is_empty())?;
+            icons.iter().position(|i| i.gone.is_some() && i.guid.is_none() && i.uid == uid && i.app == app)
+        });
+        if let Some(i) = pos.map(|p| &mut icons[p]).filter(|i| i.gone.is_some()) {
+            (i.gone, i.hwnd, i.callback, i.version, i.hidden) = (None, hwnd, 0, 0, false);
+            i.tip.clear();
+        }
+    } else {
+        pos = pos.filter(|&p| icons[p].gone.is_none());
+    }
 
     match msg {
+        // Nothing to redraw yet: `GONE_TIMER` says when it's really gone.
         NIM_DELETE => match pos {
             Some(p) => {
-                icons.remove(p);
+                icons[p].gone = Some(Instant::now());
+                return (true, false);
             }
             None => return (false, false),
         },
@@ -164,8 +201,8 @@ fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
                 // NIM_ADD can miss us (sent while `bypass` had our window out of the way, or while
                 // the dock was busy past Shell_NotifyIcon's timeout), and apps like qBittorrent (Qt)
                 // then only ever modify it (its tooltip, every few seconds): it never showed.
-                None if msg == NIM_ADD || (msg == NIM_MODIFY && nid.flags & NIF_ICON != 0 && nid.hicon != 0) => {
-                    icons.push(Icon { hwnd, uid, guid, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, rect: None });
+                None if msg == NIM_ADD || (msg == NIM_MODIFY && with_picture) => {
+                    icons.push(Icon { hwnd, uid, guid, app: app_of(hwnd), gone: None, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, rect: None });
                     icons.last_mut().unwrap()
                 }
                 None => return (false, false),
@@ -200,9 +237,8 @@ fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
             // One with no picture yet is always news: `visible` tries to read it again.
             return (true, i.rgba.is_none() || before != Some(state(i)));
         }
-        _ => return (false, false),
+        _ => (false, false),
     }
-    (true, true)
 }
 
 /// One of our own messages to the tray window, registered (nothing else sends it by chance).
@@ -224,6 +260,8 @@ fn close_msg() -> u32 {
     own_msg(&M, w!("lumbak.tray.close"))
 }
 const RESYNC_TIMER: usize = 1;
+/// An icon taken out is past its `GRACE`.
+const GONE_TIMER: usize = 2;
 /// After a missed stretch, wait this long for the dust to settle (Explorer still setting up its
 /// tray), then ask the apps for their icons again.
 const RESYNC_DELAY_MS: u32 = 1500;
@@ -262,6 +300,11 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         rebroadcast();
         return LRESULT(0);
     }
+    if msg == WM_TIMER && wp.0 == GONE_TIMER {
+        unsafe { _ = KillTimer(Some(h), GONE_TIMER) };
+        crate::bus::emit(crate::bus::Event::Tray);
+        return LRESULT(0);
+    }
     if msg == close_msg() {
         let hook = HOOK.swap(0, Ordering::Relaxed);
         unsafe {
@@ -295,9 +338,13 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             let mut data: ShellTrayData = unsafe { std::mem::zeroed() };
             let n = (cds.cbData as usize).min(size_of::<ShellTrayData>());
             unsafe { std::ptr::copy_nonoverlapping(cds.lpData as *const u8, &mut data as *mut _ as *mut u8, n) };
+            log(data.message, &data.nid);
             let (applied, changed) = update(data.message, &data.nid);
             if changed {
                 crate::bus::emit(crate::bus::Event::Tray);
+            }
+            if applied && data.message == NIM_DELETE {
+                unsafe { SetTimer(Some(h), GONE_TIMER, GRACE.as_millis() as u32 + 50, None) };
             }
             if matches!(data.message, NIM_ADD | NIM_MODIFY | NIM_DELETE | NIM_SETVERSION) {
                 ours = Some(applied);
@@ -511,7 +558,7 @@ pub(crate) fn icon_rgba(icon: HICON) -> Option<Rgba> {
 
 /// Live, visible icons: drops the ones whose app died without NIM_DELETE.
 fn visible(icons: &mut Vec<Icon>) -> impl Iterator<Item = &mut Icon> {
-    icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as _))).as_bool() });
+    icons.retain(|i| i.gone.map_or_else(|| unsafe { IsWindow(Some(HWND(i.hwnd as _))).as_bool() }, |t| t.elapsed() < GRACE));
     // One whose picture couldn't be read when it came: read again (cheap, and only for those).
     for i in icons.iter_mut().filter(|i| i.rgba.is_none() && i.hicon != 0) {
         i.rgba = icon_rgba(HICON(i.hicon as _));
@@ -651,5 +698,34 @@ pub fn menu_open() -> bool {
         let fg = GetForegroundWindow();
         let ex = GetWindowLongPtrW(fg, GWL_EXSTYLE) as u32;
         ex & WS_EX_TOPMOST.0 != 0 && !crate::shell::apps::is_app_window(fg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, IDI_APPLICATION, LoadIconW};
+
+    /// Taken out and added again, as Steam changes its icon: it never leaves. Taken out for good, it goes.
+    #[test]
+    fn an_icon_added_again_never_left() {
+        let mut nid: NotifyIconData32 = unsafe { std::mem::zeroed() };
+        nid.hwnd = unsafe { GetDesktopWindow() }.0 as usize as u32;
+        nid.hicon = unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap().0 as usize as u32;
+        (nid.uid, nid.flags) = (77_001, NIF_ICON | NIF_MESSAGE);
+        let shown = || tray_raw().into_iter().filter(|i| i.id.ends_with(":77001")).map(|i| (i.id, Arc::as_ptr(&i.icon.px))).collect::<Vec<_>>();
+        assert_eq!(update(NIM_ADD, &nid), (true, true));
+        let was = shown();
+        assert_eq!(was.len(), 1);
+        assert_eq!(update(NIM_DELETE, &nid), (true, false));
+        assert_eq!(shown(), was);
+        // While it's out, it's out for its app.
+        assert_eq!(update(NIM_DELETE, &nid), (false, false));
+        assert_eq!(update(NIM_SETVERSION, &nid), (false, false));
+        assert_eq!(update(NIM_ADD, &nid), (true, false));
+        assert_eq!(shown(), was);
+        assert_eq!(update(NIM_DELETE, &nid), (true, false));
+        std::thread::sleep(GRACE);
+        assert!(shown().is_empty());
     }
 }

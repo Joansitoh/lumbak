@@ -131,6 +131,18 @@ pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
             both.clone(),
         ),
         t(
+            "bar",
+            false,
+            json!({ "align": "center", "floating": false, "fullWidth": true }),
+            merge(&[
+                &modern,
+                &lumbak(false),
+                &solo,
+                &json!({ "magnify": false, "iconSize": 20, "radius": 4, "startIcon": "orb", "startSeparator": true, "startMenu": "classic" }),
+            ]),
+            stacked("right", 1.0),
+        ),
+        t(
             "dock",
             false,
             json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": true, "expandWidgets": false }),
@@ -139,6 +151,18 @@ pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
                 &lumbak(true),
                 &solo,
                 &json!({ "magnify": true, "iconSize": 28, "radius": 22, "startIcon": "grid", "startSeparator": true, "startMenu": "windows" }),
+            ]),
+            both.clone(),
+        ),
+        t(
+            "minimal",
+            false,
+            json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": false, "expandWidgets": false }),
+            merge(&[
+                &modern,
+                &lumbak(true),
+                &solo,
+                &json!({ "magnify": false, "iconSize": 22, "radius": 14, "startIcon": "dots", "startSeparator": false, "startMenu": "windows" }),
             ]),
             both.clone(),
         ),
@@ -155,44 +179,26 @@ pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
             ]),
             both.clone(),
         ),
-        t(
-            "bar",
-            false,
-            json!({ "align": "center", "fullWidth": true, "startMenu": "classic" }),
-            merge(&[
-                &modern,
-                &lumbak(false),
-                &solo,
-                &json!({ "magnify": false, "iconSize": 20, "radius": 4, "startIcon": "orb", "startSeparator": true, "startMenu": "classic" }),
-            ]),
-            stacked("right", 1.0),
-        ),
+        // Not offered ([`offered`]): the full templates on an attached bar with square corners start from it.
         t(
             "grid",
             false,
-            json!({ "align": "center", "fullWidth": true, "startMenu": "grid" }),
+            json!({ "align": "center", "floating": false, "fullWidth": true }),
             merge(&[
                 &modern,
                 &lumbak(false),
                 &solo,
                 &json!({ "magnify": false, "iconSize": 24, "radius": 0, "startIcon": "grid", "startSeparator": true, "startMenu": "grid" }),
             ]),
-            both.clone(),
-        ),
-        t(
-            "minimal",
-            false,
-            json!({ "align": "center", "floating": true, "fullWidth": false, "startSeparator": false, "expandWidgets": false }),
-            merge(&[
-                &modern,
-                &lumbak(true),
-                &solo,
-                &json!({ "magnify": false, "iconSize": 22, "radius": 14, "startIcon": "dots", "startSeparator": false, "startMenu": "windows" }),
-            ]),
             both,
         ),
     ]
 });
+
+/// The designs Settings offers: the Windows natives, or lumbak's.
+pub fn offered(native: bool) -> impl Iterator<Item = &'static Template> {
+    TEMPLATES.iter().filter(move |t| t.native == native && t.id != "grid")
+}
 
 /// The template by its id.
 pub fn template(id: &str) -> Option<&'static Template> {
@@ -609,18 +615,21 @@ mod tests {
         assert_eq!(active(&fresh).map(|t| t.id), Some("dock"));
         for tp in TEMPLATES.iter() {
             let s = apply(&fresh, tp);
-            assert_eq!(active(&s).map(|t| t.id), Some(tp.id), "{}", tp.id);
+            assert_eq!(active(&s).map(|t| t.id), Some(if tp.id == "grid" { "bar" } else { tp.id }), "{}", tp.id);
             // Every key it sets is one the settings have (a typo would be lost on the way).
             let v = serde_json::to_value(&s).unwrap();
             for (k, x) in &tp.set {
                 assert!(v.get(k).is_some_and(|y| same(x, y)), "{}: {k}", tp.id);
             }
         }
+        assert_eq!(offered(false).map(|t| t.id).collect::<Vec<_>>(), ["bar", "dock", "minimal", "islands"]);
         // Tweaking the size keeps it.
         let mut s = apply(&fresh, template("win10").unwrap());
         s.icon_size = 30.0;
         assert_eq!(active(&s).map(|t| t.id), Some("win10"));
         s.align = "center".into();
+        assert_eq!(active(&s).map(|t| t.id), Some("bar")); // attached and centred, whatever it opens
+        s.align = "right".into();
         assert!(active(&s).is_none());
     }
 

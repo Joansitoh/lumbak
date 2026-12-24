@@ -121,93 +121,6 @@ export component KitButton inherits Rectangle {
     }
 }
 
-// A segmented control: equal cells (the longest label's width), a pill that slides to the picked one
-// with a little spring. Narrower than it wants, its labels elide.
-export component KitSegmented inherits Rectangle {
-    in property <[string]> options;
-    in property <int> current;
-    // Options that can't be picked now (by index; missing: they can), dimmed.
-    in property <[bool]> off;
-    callback picked(int);
-    property <int> n: max(1, options.length);
-    // The longest label: a hidden column of them is as wide as it.
-    measure := VerticalLayout {
-        visible: false;
-        for o in root.options: Text {
-            text: o;
-            font-size: Kit.control;
-        }
-    }
-    property <length> cell: (root.width - 6px) / n;
-    min-width: n * 44px + 6px;
-    preferred-width: n * (measure.preferred-width + 28px) + 6px;
-    horizontal-stretch: 0;
-    height: 34px;
-    border-radius: 9px;
-    background: Kit.sunken;
-    Rectangle {
-        border-radius: 9px;
-        border-width: 1px;
-        border-color: #ffffff0f;
-    }
-    Rectangle {
-        x: 3px + max(0, root.current) * root.cell;
-        y: 3px;
-        width: root.cell;
-        height: root.height - 6px;
-        border-radius: 6px;
-        background: #ffffff26;
-        drop-shadow-blur: 3px;
-        drop-shadow-offset-y: 1px;
-        drop-shadow-color: #0000004d;
-        opacity: root.current >= 0 && root.current < root.options.length ? 1 : 0;
-        animate x { duration: Kit.ms(250ms); easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
-        // inset 0 1px 0 rgb(255 255 255 / 0.08)
-        Rectangle {
-            x: 4px;
-            y: 0;
-            width: parent.width - 8px;
-            height: 1px;
-            background: #ffffff14;
-        }
-    }
-    for o[i] in root.options: ta := TouchArea {
-        x: 3px + i * root.cell;
-        y: 3px;
-        width: root.cell;
-        height: root.height - 6px;
-        enabled: !root.off[i];
-        clicked => {
-            root.picked(i);
-        }
-        Text {
-            x: 3px;
-            width: parent.width - 6px;
-            height: parent.height;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            text: o;
-            font-size: Kit.control;
-            color: Kit.text;
-            overflow: elide;
-            opacity: root.off[i] ? 0.3 : i == root.current || ta.has-hover ? 1 : 0.65;
-            animate opacity { duration: Kit.ms(150ms); easing: ease-out; }
-        }
-    }
-    // The arrows pick the option beside (past the ones that can't be picked).
-    KitFocus {
-        radius: 9px;
-        steps: true;
-        step(d) => {
-            let a = root.current + d;
-            let b = a >= 0 && a < root.options.length && root.off[a] ? a + d : a;
-            if b >= 0 && b < root.options.length && !root.off[b] {
-                root.picked(b);
-            }
-        }
-    }
-}
-
 // The ring Settings draws around a focused or open field (box-shadow 0 0 0 3px).
 component Ring inherits Rectangle {
     in property <bool> on;
@@ -318,6 +231,106 @@ export component KitSelect inherits Rectangle {
     changed picks => {
         if KitPop.picked-ticket == root.ticket {
             root.picked(KitPop.picked-index);
+        }
+    }
+}
+
+// A segmented control: equal cells (the longest label's width), a pill that slides to the picked one
+// with a little spring. Where its labels don't fit whole, it's a select.
+export component KitSegmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> current;
+    // Options that can't be picked now (by index; missing: they can), dimmed.
+    in property <[bool]> off;
+    callback picked(int);
+    property <int> n: max(1, options.length);
+    // The longest label: a hidden column of them is as wide as it.
+    measure := VerticalLayout {
+        visible: false;
+        for o in root.options: Text {
+            text: o;
+            font-size: Kit.control;
+        }
+    }
+    property <length> cell: (root.width - 6px) / n;
+    min-width: n * 44px + 6px;
+    preferred-width: n * (measure.preferred-width + 28px) + 6px;
+    horizontal-stretch: 0;
+    height: 34px;
+    property <bool> fits: root.cell >= measure.preferred-width + 8px;
+    if !root.fits: KitSelect {
+        x: 0;
+        width: min(self.preferred-width, root.width);
+        options: root.options;
+        current: root.current;
+        picked(i) => {
+            if !root.off[i] {
+                root.picked(i);
+            }
+        }
+    }
+    if root.fits: Rectangle {
+        Rectangle {
+            border-radius: 9px;
+            background: Kit.sunken;
+            border-width: 1px;
+            border-color: #ffffff0f;
+        }
+        Rectangle {
+            x: 3px + max(0, root.current) * root.cell;
+            y: 3px;
+            width: root.cell;
+            height: root.height - 6px;
+            border-radius: 6px;
+            background: #ffffff26;
+            drop-shadow-blur: 3px;
+            drop-shadow-offset-y: 1px;
+            drop-shadow-color: #0000004d;
+            opacity: root.current >= 0 && root.current < root.options.length ? 1 : 0;
+            animate x { duration: Kit.ms(250ms); easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            // inset 0 1px 0 rgb(255 255 255 / 0.08)
+            Rectangle {
+                x: 4px;
+                y: 0;
+                width: parent.width - 8px;
+                height: 1px;
+                background: #ffffff14;
+            }
+        }
+        for o[i] in root.options: ta := TouchArea {
+            x: 3px + i * root.cell;
+            y: 3px;
+            width: root.cell;
+            height: root.height - 6px;
+            enabled: !root.off[i];
+            clicked => {
+                root.picked(i);
+            }
+            Text {
+                x: 3px;
+                width: parent.width - 6px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: o;
+                font-size: Kit.control;
+                color: Kit.text;
+                overflow: elide;
+                opacity: root.off[i] ? 0.3 : i == root.current || ta.has-hover ? 1 : 0.65;
+                animate opacity { duration: Kit.ms(150ms); easing: ease-out; }
+            }
+        }
+        // The arrows pick the option beside (past the ones that can't be picked).
+        KitFocus {
+            radius: 9px;
+            steps: true;
+            step(d) => {
+                let a = root.current + d;
+                let b = a >= 0 && a < root.options.length && root.off[a] ? a + d : a;
+                if b >= 0 && b < root.options.length && !root.off[b] {
+                    root.picked(b);
+                }
+            }
         }
     }
 }

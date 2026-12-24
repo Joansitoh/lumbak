@@ -14,7 +14,8 @@
 //! Where the hook doesn't get the key or can't replace it (an elevated window in front) Windows'
 //! Start does come up: `apps::take_stray_start` shuts it and lumbak's opens.
 //!
-//! The charms bar (`charms`, popups/charms.rs) adds Win+C: while that option is on, the C of a
+//! The charms bar (`charms`, popups/charms.rs) adds Win+C, and lumbak's notifications panel
+//! (`notifyPanel`) Win+N: while that option is on, the C of a
 //! Win+C is swallowed (Windows' own Win+C never sees it) and asks for the bar; the Win-up that ends
 //! the combo is replaced the same way as a tap's, so Windows' Start doesn't open for a Win whose
 //! partner key it never saw. With only the charms on (no lumbak Start style) a lone Win tap passes
@@ -33,7 +34,7 @@
 //! (Windows' own never sees it) and, until Alt is let go, so is everything typed ([`Switch`]); the
 //! loop reads what was asked ([`take_tabs`]). Alt itself passes, with a dummy key after it so the app
 //! in front doesn't open its menu for an Alt pressed alone.
-// Safety / AV note: installed only while a lumbak Start style is selected, the charms bar is on,
+// Safety / AV note: installed only while a lumbak Start style is selected, the charms bar or lumbak's notifications panel is on,
 // lumbak takes the volume keys the pointer is on a player or lumbak's Alt+Tab is on, removed otherwise. It reads vkCode and flags,
 // keeps a few booleans and counters, stores and logs no keys. What's typed is read only while lumbak's
 // Alt+Tab is on screen, for its search.
@@ -64,14 +65,27 @@ static COMBO: AtomicBool = AtomicBool::new(false);
 static TAPPED: AtomicBool = AtomicBool::new(false);
 /// A lumbak Start style is selected: a lone Win tap is ours.
 static START_ON: AtomicBool = AtomicBool::new(false);
-/// The charms bar is on: Win+C is ours.
-static CHARMS_ON: AtomicBool = AtomicBool::new(false);
-/// A C of ours (swallowed) is down: its auto-repeats and its release are swallowed too.
-static C_HELD: AtomicBool = AtomicBool::new(false);
-/// A Win+C was pressed during this Win hold: its Win-up is swallowed and re-sent like a tap's.
+/// A Win+letter that's ours while its option is on.
+struct Combo {
+    vk: u32,
+    on: AtomicBool,
+    /// The letter (swallowed) is down: its auto-repeats and its release are swallowed too.
+    held: AtomicBool,
+    /// It was pressed: the loop opens or closes what it opens.
+    asked: AtomicBool,
+}
+
+impl Combo {
+    const fn new(vk: u32) -> Self {
+        Combo { vk, on: AtomicBool::new(false), held: AtomicBool::new(false), asked: AtomicBool::new(false) }
+    }
+}
+
+/// Win+C, the charms bar's, and Win+N, the notifications panel's.
+static CHARMS: Combo = Combo::new(0x43);
+static NOTES: Combo = Combo::new(0x4E);
+/// One of them was pressed during this Win hold: its Win-up is swallowed and re-sent like a tap's.
 static CHARMED: AtomicBool = AtomicBool::new(false);
-/// Win+C was pressed: the loop toggles the charms bar (`take_charms`).
-static CHARMS_ASKED: AtomicBool = AtomicBool::new(false);
 /// lumbak takes the volume keys (`osdVolume`).
 static VOL_ON: AtomicBool = AtomicBool::new(false);
 /// Volume up presses minus volume down ones (repeats included) since the loop last looked.
@@ -208,7 +222,6 @@ const SCAN_OVER_TAB: u32 = 0x29;
 const VK_TAB: u32 = 0x09;
 const VK_ESCAPE: u32 = 0x1B;
 const VK_SPACE: u32 = 0x20;
-const VK_C: u32 = 0x43;
 const VK_VOLUME_MUTE: u32 = 0xAD;
 const VK_VOLUME_DOWN: u32 = 0xAE;
 const VK_VOLUME_UP: u32 = 0xAF;
@@ -307,19 +320,21 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 return LRESULT(1);
             }
         }
-        // The C of Win+C (charms bar): swallowed down (and while it repeats) and up. Win released
+        // The C of Win+C, the N of Win+N: swallowed down (and while it repeats) and up. Win released
         // first, C still held: its repeats are still ours, else they'd type "c" into the app.
-        if k.vkCode == VK_C {
-            if !up && CHARMS_ON.load(Ordering::Relaxed) && (win_held() || C_HELD.load(Ordering::Relaxed)) {
+        // (Win+Ctrl+C and the like are Windows'.)
+        if let Some(c) = [&CHARMS, &NOTES].into_iter().find(|c| c.vk == k.vkCode) {
+            let plain = || !down(VK_CONTROL) && !down(VK_SHIFT) && !down(VK_MENU);
+            if !up && c.on.load(Ordering::Relaxed) && (c.held.load(Ordering::Relaxed) || (win_held() && plain())) {
                 COMBO.store(true, Ordering::Relaxed);
                 CHARMED.store(true, Ordering::Relaxed);
-                if !C_HELD.swap(true, Ordering::Relaxed) {
-                    CHARMS_ASKED.store(true, Ordering::Release);
+                if !c.held.swap(true, Ordering::Relaxed) {
+                    c.asked.store(true, Ordering::Release);
                     _ = slint::invoke_from_event_loop(|| {}); // wake the loop
                 }
                 return LRESULT(1);
             }
-            if up && C_HELD.swap(false, Ordering::Relaxed) {
+            if up && c.held.swap(false, Ordering::Relaxed) {
                 return LRESULT(1);
             }
         }
@@ -397,7 +412,14 @@ pub fn set(on: bool) {
 
 /// The charms bar is (`on`) or isn't on: Win+C is ours, or Windows'. Idempotent; UI thread only.
 pub fn set_charms(on: bool) {
-    CHARMS_ON.store(on, Ordering::Relaxed);
+    CHARMS.on.store(on, Ordering::Relaxed);
+    sync();
+}
+
+/// lumbak's notifications panel is (`on`) or isn't the one in use: Win+N opens it, or Windows'.
+/// Idempotent; UI thread only.
+pub fn set_notes(on: bool) {
+    NOTES.on.store(on, Ordering::Relaxed);
     sync();
 }
 
@@ -461,7 +483,7 @@ pub fn take_space() -> bool {
 /// hook that missed it without a word: on the UI thread one slow frame was enough for that Win to
 /// open Windows' Start, and every Win after it too, until lumbak restarted.
 fn sync() {
-    if START_ON.load(Ordering::Relaxed) || CHARMS_ON.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) || TABS_ON.load(Ordering::Relaxed) {
+    if START_ON.load(Ordering::Relaxed) || CHARMS.on.load(Ordering::Relaxed) || NOTES.on.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) || TABS_ON.load(Ordering::Relaxed) {
         if THREAD.load(Ordering::Relaxed) == 0 {
             let (tx, rx) = std::sync::mpsc::channel::<u32>();
             let spawned = std::thread::Builder::new().name("keys".into()).spawn(move || unsafe {
@@ -499,7 +521,8 @@ fn sync() {
             unsafe { _ = PostThreadMessageW(t, WM_QUIT, WPARAM(0), LPARAM(0)) };
         }
         WIN.store(false, Ordering::Relaxed);
-        C_HELD.store(false, Ordering::Relaxed);
+        CHARMS.held.store(false, Ordering::Relaxed);
+        NOTES.held.store(false, Ordering::Relaxed);
         CHARMED.store(false, Ordering::Relaxed);
         MUTE_HELD.store(false, Ordering::Relaxed);
         SPACE_HELD.store(false, Ordering::Relaxed);
@@ -515,7 +538,12 @@ pub fn take() -> bool {
 
 /// Win+C was pressed since the last call (only while the charms bar is on).
 pub fn take_charms() -> bool {
-    CHARMS_ASKED.swap(false, Ordering::Acquire)
+    CHARMS.asked.swap(false, Ordering::Acquire)
+}
+
+/// Win+N was pressed since the last call (only while lumbak's notifications panel is on).
+pub fn take_notes() -> bool {
+    NOTES.asked.swap(false, Ordering::Acquire)
 }
 
 /// The volume keys pressed since the last call: (up minus down presses, mute presses); None when

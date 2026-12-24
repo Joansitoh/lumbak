@@ -218,11 +218,13 @@ impl Start {
 
     pub fn show(&mut self, apps: &mut Apps, bar: RECT, from: Option<Origin>, tile_x: i32, at: &menu::At, s: &Settings) {
         self.close();
-        // Still on its way back into its island: it turns round from there.
+        // Still on its way out: the same window comes back, from where it is in its island. Not hidden
+        // meanwhile: it may still have the focus, and losing it (`Msg::Deactivate`, heard once open
+        // again) closed it.
         let mut back = None;
         if let Some((mut d, _)) = self.dying.take() {
             back = d.pour.take().map(|p| (p.dock, p.g));
-            self.park(d);
+            self.keep(d);
         }
         self.read(s, at.scale);
         self.build(apps, bar, from, tile_x, at, s);
@@ -473,13 +475,18 @@ impl Start {
         }
     }
 
-    /// Hide a closed window and keep it for the next open, back at its starting point. The full
-    /// one is dropped: its monitor-sized DIB is too much memory to keep for a rare open.
+    /// Hide a closed window and keep it for the next open.
     fn park(&mut self, o: Open) {
+        o.layer.show(false);
+        self.keep(o);
+    }
+
+    /// Keep a closed window for the next open, back at its starting point. The full one is dropped:
+    /// its monitor-sized DIB is too much memory to keep for a rare open.
+    fn keep(&mut self, o: Open) {
         if matches!(o.g.kind, Kind::Full | Kind::Win8) {
             return;
         }
-        o.layer.show(false);
         o.layer.forward(Msg::Leave, o.scale); // no hover left over from the last pointer
         // `leaving` off first: with both off nothing animates (start.slint).
         o.ui.set_leaving(false);
@@ -956,6 +963,11 @@ impl Start {
         o.layer.render();
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);
+            // Windows may have kept the app in front all the same: once more, now that it's up.
+            if !o.layer.focused() {
+                o.layer.take_focus();
+                o.tuck();
+            }
         }
         // Drawn faded out once: now they fade in. Gone ones done fading: dropped.
         let revealed = std::mem::take(&mut o.reveal);

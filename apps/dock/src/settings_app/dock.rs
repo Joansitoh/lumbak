@@ -5,7 +5,7 @@
 use super::cfg::Store;
 use crate::ui::{DockDesign, DockOpts, SettingsUi};
 use crate::widgets::schemas;
-use lumbak_core::presets::{self, TEMPLATES, Template};
+use lumbak_core::presets::{self, Template};
 use lumbak_core::settings::{self, Place, Settings};
 use serde_json::Value;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
@@ -45,7 +45,7 @@ impl DockPage {
         let s = self.store.current();
         let on = presets::active(&s).map(|t| t.id);
         for (native, model) in [(true, &self.natives), (false, &self.own)] {
-            let cards: Vec<DockDesign> = TEMPLATES.iter().filter(|t| t.native == native).map(|t| card(&s, t, on == Some(t.id))).collect();
+            let cards: Vec<DockDesign> = presets::offered(native).map(|t| card(&s, t, on == Some(t.id))).collect();
             if model.row_count() != cards.len() {
                 model.set_vec(cards);
                 continue;

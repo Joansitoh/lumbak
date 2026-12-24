@@ -49,6 +49,10 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Window thumbnails look like the other panels and follow their opacity.
 - Folders that open as a panel show a mark for each window of an app, and a click on the app in front goes on to its next window.
 - Dropping an app on a folder that opens as a panel works however long you hold it there.
+- Win + N opens lumbak's notifications panel, when that's the one you use, instead of Windows'.
+- Four bar designs instead of five: Bar (attached to the edge), Dock, Minimal and Islands. The two attached ones were nearly the same.
+- A row of options that doesn't fit whole, as in the bar's widget editor, is now a list to pick from.
+- Start and the notifications panel open again if you click while they're still closing.
 - Settings: every option has an icon, so it's quicker to find.
 - Settings: an option that can't be changed says why in amber.
 - Version numbers tell stable from preview: `0.5.0` is a stable release and `0.5.0-nightly.356` a preview of it.
@@ -60,3 +64,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Antigravity could go back to an earlier account about an hour after you switched.
 - The bar no longer freezes while an app takes long to open (for example, when it updates itself first): its icon shows that it's loading.
 - An app no longer stays marked as open in a folder after you close it from its preview.
+- An icon in the notification area no longer goes and comes back when its app changes it, as Steam's did.
+- Islands: a panel going back into its island no longer leaves a square outline around it.
+- lumbak's Start always takes what you type. Sometimes it opened without the keyboard, and clicking its search box did nothing.
+- The wheel and the scroll bar no longer stop working in the widget editor after a screenshot or another shortcut.

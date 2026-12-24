@@ -15,6 +15,9 @@ impl Start {
         let mut ctx = None;
         let g = o.g;
         o.layer.forward(m, o.scale); // the search field's clicks and drags
+        if matches!(m, Msg::Key(_) | Msg::Char(_)) {
+            o.layer.refocus();
+        }
         match m {
             Msg::Move(x, y) => {
                 o.hot = o.hot_at(x, y);
@@ -33,9 +36,10 @@ impl Start {
             // The transparent margin lets clicks through (and that deactivates us): only the box is
             // ours. The full one is all box: a press on nothing in it closes it.
             Msg::Down(btn, wx, wy) => {
-                // Our context menu has the activation and this window never takes it on a click:
-                // take it, so the menu sees it lost it and closes.
-                if o.ctx {
+                // This window never takes the activation on a click. Our context menu has it: take it, so
+                // the menu sees it lost it and closes. Or Windows didn't give it as Start opened, and
+                // nothing typed came here.
+                if o.ctx || !o.layer.focused() {
                     o.layer.take_focus();
                 }
                 let (x, y) = (wx as f32 / o.scale - g.pad, wy as f32 / o.scale - g.pad_y);
