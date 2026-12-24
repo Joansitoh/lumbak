@@ -917,3 +917,33 @@ export component KitBack inherits Rectangle {
         }
     }
 }
+
+// A group's last line: a button that lists `items` to add one (a list of its own things, not of
+// everything it could have).
+export component KitAdd inherits Rectangle {
+    in property <string> text;
+    in property <[KitItem]> items;
+    callback picked(int);
+    property <int> ticket: -1;
+    height: 49px;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Kit.line;
+    }
+    KitTextButton {
+        x: 16px;
+        y: 11px;
+        width: self.preferred-width;
+        text: "＋ " + root.text;
+        clicked => {
+            root.ticket = KitPop.open-rich(self.absolute-position.x, self.absolute-position.y, self.width, self.height, root.items, -1);
+        }
+    }
+    property <int> picks: KitPop.picks;
+    changed picks => {
+        if KitPop.picked-ticket == root.ticket {
+            root.picked(KitPop.picked-index);
+        }
+    }
+}

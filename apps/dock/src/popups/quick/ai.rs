@@ -77,7 +77,6 @@ struct State {
     /// The lists' rows, updated in place (a key being typed stays as the rest changes).
     rows: Rc<VecModel<AiRow>>,
     more: Rc<VecModel<KitItem>>,
-    card_emph: Rc<VecModel<AiProv>>,
     provs: Rc<VecModel<AiProv>>,
 }
 
@@ -94,7 +93,6 @@ fn state() -> Box<dyn Any> {
         saved: HashMap::new(),
         rows: Rc::new(VecModel::default()),
         more: Rc::new(VecModel::default()),
-        card_emph: Rc::new(VecModel::default()),
         provs: Rc::new(VecModel::default()),
     })
 }
@@ -313,14 +311,10 @@ fn emphasis(l: &Opts, all: &[&str]) -> i32 {
     }
 }
 
-/// A look's options for providers `all`; `emph`: its "Show for" rows, updated here (one per
-/// provider when there are several).
-fn look(l: &Opts, all: &[&str], emph: &Rc<VecModel<AiProv>>, es: bool) -> AiLook {
-    let each: &[&str] = if all.len() < 2 { &[] } else { all };
-    sync(emph, each.iter().map(|s| AiProv { src: (*s).into(), name: long_name(s, es).into(), on: is_left(l, s) }).collect());
+/// A look's options for providers `all`.
+fn look(l: &Opts, all: &[&str]) -> AiLook {
     AiLook {
         emphasis: emphasis(l, all),
-        emph: ModelRc::from(emph.clone()),
         show_logo: l.flag("showLogo"),
         show_names: l.flag("showNames"),
         show_pct: l.flag("showPct"),
@@ -376,7 +370,7 @@ fn fill(ui: &QuickSheet, o: &Opts, _raw: &Value, es: bool, st: &mut dyn Any) {
         rows: ModelRc::from(st.rows.clone()),
         more: ModelRc::from(st.more.clone()),
         format: o.pick("format") as i32,
-        card: look(o, &emph_of(&sources, &hide), &st.card_emph, es),
+        card: look(o, &emph_of(&sources, &hide)),
         provs: ModelRc::from(st.provs.clone()),
         pop_style: h.pick("style") as i32,
         pop_emphasis: h.pick("emphasis") as i32,
@@ -467,27 +461,12 @@ fn owned(l: &Opts, k: &str) -> Vec<String> {
     l.strings(k).into_iter().map(str::to_owned).collect()
 }
 
-/// Shows `src` used or left; when every provider agrees, `emphasis` says it and `flip` empties.
-fn set_left(opts: &mut Value, l: &Opts, all: &[&str], src: &str, left: bool) {
-    let want: Vec<bool> = all.iter().map(|s| if *s == src { left } else { is_left(l, s) }).collect();
-    let mut remaining = l.str("emphasis") == "remaining";
-    if let Some(&first) = want.first()
-        && want.iter().all(|w| *w == first)
-    {
-        remaining = first;
-    }
-    let flip: Vec<&str> = all.iter().zip(&want).filter(|(_, w)| **w != remaining).map(|(s, _)| *s).collect();
-    super::set_path(opts, "emphasis", json!(if remaining { "remaining" } else { "used" }));
-    super::set_path(opts, "flip", json!(flip));
-}
-
 /// `Quick.act` (ai.slint):
 /// - "add": the `i`th of [`others`]; "move": provider `i` goes `v` (-1 up, 1 down); "remove":
 ///   provider `i` goes;
 /// - "shown": `text` shown (`i` 1) or not in the widget (`v` 0, `hide`) or the panel (`v` 1,
 ///   `hover.hide`);
-/// - "emphasis": one "Show" for all the widget's (`i`: 0 used, 1 left); "left": provider `text` shows
-///   what's left (`i` 1) or used, there;
+/// - "emphasis": one "Show" for all the widget's (`i`: 0 used, 1 left);
 /// - "key": provider `i`'s key saved (`v` 1, the key in `text`) or removed (`v` 0): Windows'
 ///   Credential Manager, not the options (nothing to write);
 /// - "use": provider `i`'s account is the one its app uses from now on;
@@ -530,15 +509,6 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, v: i32, text: &str, st: &
         "emphasis" => {
             super::set_path(opts, "emphasis", json!(if i == 1 { "remaining" } else { "used" }));
             super::set_path(opts, "flip", json!([]));
-            return Some(true);
-        }
-        "left" => {
-            let srcs = o.strings("sources");
-            let all = emph_of(&srcs, &o.strings("hide"));
-            if !all.contains(&text) {
-                return None;
-            }
-            set_left(opts, o, &all, text, i == 1);
             return Some(true);
         }
         "key" => {
@@ -730,26 +700,15 @@ mod tests {
         assert_eq!(v["sources"], json!(["cursor", "codex_local", "codex_local#2"]));
     }
 
+    /// Saved when each provider had its own: neither is picked, and picking one is for all.
     #[test]
-    fn used_or_left_per_provider() {
-        let mut v = json!({"sources": ["claude_cli", "codex_local", "cursor"]});
-        let run = |v: &mut Value, name: &str, i: i32, text: &str| {
-            let o = read(&v.clone());
-            act(v, &o, name, i, 0, text, state().as_mut())
-        };
-        run(&mut v, "left", 1, "codex_local");
-        assert_eq!((&v["emphasis"], &v["flip"]), (&json!("used"), &json!(["codex_local"])));
-        assert_eq!(emphasis(&read(&v), &["claude_cli", "codex_local"]), -1);
-        run(&mut v, "left", 1, "claude_cli");
-        run(&mut v, "left", 1, "cursor");
-        assert_eq!(emphasis(&read(&v), &["claude_cli", "codex_local", "cursor"]), 1);
-        // All left: said once, no exceptions.
-        assert_eq!((&v["emphasis"], &v["flip"]), (&json!("remaining"), &json!([])));
-        run(&mut v, "emphasis", 0, "");
-        assert_eq!((&v["emphasis"], &v["flip"]), (&json!("used"), &json!([])));
-        // A provider the widget hides has no row.
-        v["hide"] = json!(["cursor"]);
-        assert_eq!(run(&mut v, "left", 1, "cursor"), None);
+    fn one_show_for_all() {
+        let mut v = json!({"sources": ["claude_cli", "codex_local"], "flip": ["codex_local"]});
+        let all = ["claude_cli", "codex_local"];
+        assert_eq!(emphasis(&read(&v), &all), -1);
+        let o = read(&v);
+        act(&mut v, &o, "emphasis", 1, 0, "", state().as_mut());
+        assert_eq!((&v["emphasis"], &v["flip"], emphasis(&read(&v), &all)), (&json!("remaining"), &json!([]), 1));
     }
 
     #[test]

@@ -291,9 +291,10 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
 fn shots() {
     let out = std::path::PathBuf::from(std::env::var_os("LUMBAK_SHOTS").expect("LUMBAK_SHOTS: where the pictures go"));
     let mut s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), alt_tab: true, ..lumbak_core::settings::parse(None) };
-    // Two widgets whose editor is looked at too, on the Panel tab.
-    let edited = ["clock", "ai"];
+    // Widgets whose editor is looked at too, on the Panel tab (System's, on the Widget tab).
+    let edited = ["clock", "ai", "system"];
     s.widgets = edited.map(|k| WidgetInstance { id: k.into(), kind: k.into(), place: Place::Bubble, group: None, opts: crate::popups::quick::defaults(k).unwrap() }).into();
+    s.widgets[2].opts["styles"] = serde_json::json!({ "ram": "bars" });
     let (w, h) = (1040, 2400);
     let p = Page::new(&s, w, h);
     let store = super::cfg::Store::new(&p.ui, &s);
@@ -314,7 +315,7 @@ fn shots() {
         if edited.contains(&id) {
             nav.open("widgets");
             widgets.focus(id);
-            p.ui.global::<WidgetsOpts>().set_tab(1);
+            p.ui.global::<WidgetsOpts>().set_tab((id != "system") as i32);
         } else {
             nav.open(id);
         }

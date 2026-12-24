@@ -37,7 +37,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - System: on one line, each name goes beside its ring or graph. CPU usage per core can be small rings, bars, dots or columns, or the busiest core's number or history.
 - Every widget keeps its text and icons inside the bar at any height, on one line when it's thin.
 - Taking a widget off the bar shrinks it away while the others close the gap.
-- Settings: Widgets is now under Personalization.
+- Settings: Widgets is now under Personalization, and Notifications and Alt + Tab under System, as in Windows.
+- System: Style per metric lists only the metrics you give a style of their own; add them one by one.
+- AI usage: percentage used or remaining is now one choice for all your providers.
 - Editing a widget in Islands shows it on the bar, and its panel only while you're in the Panel tab.
 - Settings: Line after Start is now with the bar's options.
 - One peripheral that doesn't answer no longer delays the battery of the others.

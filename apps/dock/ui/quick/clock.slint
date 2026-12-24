@@ -244,7 +244,7 @@ export component ClockWidget inherits VerticalLayout {
         KitRow {
             icon: KitGlyph.pointer;
             label: Kit.t("Click the clock to open the calendar", "Clic en el reloj para abrir el calendario");
-            hint: Kit.t("The calendar and notifications (Bar and Start > Notifications picks Windows' or lumbak's)", "El calendario y las notificaciones (Barra e Inicio > Notificaciones elige el de Windows o el de lumbak)");
+            hint: Kit.t("The calendar and notifications (System > Notifications picks Windows' or lumbak's)", "El calendario y las notificaciones (Sistema > Notificaciones elige el de Windows o el de lumbak)");
             KitSwitch {
                 checked: root.d.click;
                 toggled(on) => {

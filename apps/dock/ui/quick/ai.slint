@@ -3,7 +3,7 @@
 //
 // The providers and what's said of each come from Rust; the enums are indexes into options.json's
 // `values`.
-import { Kit, KitPop, KitItem, KitGroup, KitRow, KitGlyph, KitMore, KitSwitch, KitSegmented, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
+import { Kit, KitAdd, KitPop, KitItem, KitGroup, KitRow, KitGlyph, KitMore, KitSwitch, KitSegmented, KitSlider, KitMoveButtons, KitIconButton, KitTextButton, KitSecretField } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
 // One configured provider (the widget's list, in its order).
@@ -39,7 +39,7 @@ export struct AiRow {
     saved: bool,
 }
 
-// A provider in a list of its own (the panel's shown ones, "Show for <provider>").
+// A provider in a list of its own (the panel's shown ones).
 export struct AiProv {
     src: string,
     name: string,
@@ -47,10 +47,9 @@ export struct AiProv {
 }
 
 // What the widget shows of each (ai.rs `look`). `emphasis`: -1 when some providers show
-// % used and others % left; `emph`: each one's (`on`: % left), when there are several.
+// % used and others % left (saved when each had its own).
 export struct AiLook {
     emphasis: int,
-    emph: [AiProv],
     show-logo: bool,
     show-names: bool,
     show-pct: bool,
@@ -281,33 +280,6 @@ component AiProvider inherits Rectangle {
     }
 }
 
-// "Add provider": the ones not in the list yet or another account of one, by kind, in a floating list (as KitSelect's).
-component AiAdd inherits Rectangle {
-    in property <[KitItem]> items;
-    property <int> ticket: -1;
-    height: 49px;
-    Rectangle {
-        y: 0;
-        height: 1px;
-        background: Kit.line;
-    }
-    button := KitTextButton {
-        x: 16px;
-        y: 11px;
-        width: self.preferred-width;
-        text: "＋ " + Kit.t("Add provider", "Añadir proveedor");
-        clicked => {
-            root.ticket = KitPop.open-rich(self.absolute-position.x, self.absolute-position.y, self.width, self.height, root.items, -1);
-        }
-    }
-    property <int> picks: KitPop.picks;
-    changed picks => {
-        if KitPop.picked-ticket == root.ticket {
-            Quick.act("add", KitPop.picked-index, 0, "");
-        }
-    }
-}
-
 // The emphasis: "% used / % left" for every provider.
 component AiEmphasis inherits KitRow {
     in property <AiLook> look;
@@ -318,22 +290,6 @@ component AiEmphasis inherits KitRow {
         current: root.look.emphasis;
         picked(i) => {
             Quick.act("emphasis", i, 0, "");
-        }
-    }
-}
-
-// The same for each provider, when there are several (in "More options").
-component AiEach inherits VerticalLayout {
-    in property <AiLook> look;
-    for e in root.look.emph: KitRow {
-        icon: KitGlyph.eye;
-        label: Kit.t("Show for ", "Mostrar en ") + e.name;
-        KitSegmented {
-            options: [Kit.t("Used %", "% usado"), Kit.t("Remaining %", "% restante")];
-            current: e.on ? 1 : 0;
-            picked(i) => {
-                Quick.act("left", i, 0, e.src);
-            }
         }
     }
 }
@@ -408,8 +364,12 @@ export component AiWidget inherits VerticalLayout {
             r: r;
             index: i;
         }
-        if root.d.more.length > 0: AiAdd {
+        if root.d.more.length > 0: KitAdd {
+            text: Kit.t("Add provider", "Añadir proveedor");
             items: root.d.more;
+            picked(i) => {
+                Quick.act("add", i, 0, "");
+            }
         }
     }
 
@@ -472,9 +432,6 @@ export component AiWidget inherits VerticalLayout {
                 label: Kit.t("Show provider names", "Mostrar nombres");
                 checked: root.d.card.show-names;
                 path: "showNames";
-            }
-            AiEach {
-                look: root.d.card;
             }
         }
     }
