@@ -17,6 +17,8 @@ these? Say so in its issue first and read [CONTRIBUTING.md](CONTRIBUTING.md).
   ([how](README.md#code-signing)). Waiting for the project's approval.
 - **The keyboard in every panel.** Widget panels in the Islands design can't be used with the
   keyboard alone yet.
+- **lumbak's own settings in the Start search.** Type "hide the bar" in lumbak's Start menu and go
+  straight to that option, next to the Windows settings it already finds.
 - **Smoother panels on 4K displays.** The biggest widget panels still take longer to draw than a
   fast 4K display allows.
 
