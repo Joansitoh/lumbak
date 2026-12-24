@@ -28,6 +28,7 @@
 //! settings.json, state.json or a backup. Typing the command in the editor confirms it (the
 //! editor signs it, popups/quick/command.rs); one that arrives from a file shows "Not allowed yet"
 //! until "Allow" (its panel or its editor).
+use super::cols::wide;
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::{is_es, tr};
@@ -1005,7 +1006,7 @@ impl Widget for CommandW {
         let btn = t("Run now", "Ejecutar ahora");
         let mono = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * MONO_W + 2.0 * BOX_PAD;
         let sw = if o.status { text_w(&status, MSG_PX, 400) } else { 0.0 };
-        let w = mono.max(sw).clamp(POP_MIN, POP_MAX);
+        let w = wide(mono.max(sw).clamp(POP_MIN, POP_MAX));
         let mut y = 0.0;
         let mut sec = |on: bool, h: f32| -> f32 {
             if !on {

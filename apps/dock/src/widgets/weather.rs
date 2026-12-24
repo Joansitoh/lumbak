@@ -5,6 +5,7 @@
 //! every 10 min via `next_wake`; a failure retries after 1 min (that also covers coming back
 //! online: there is no network-change event to hook); a resume from sleep (`on_wake` out of hour)
 //! refreshes if the data is over a minute old. No timers, no polling.
+use super::cols::{block, wide, zoom};
 use super::schema::Schema;
 use super::{Inbox, PopView, Widget, data, text_w};
 use crate::ui::WData;
@@ -280,9 +281,18 @@ impl Widget for WeatherW {
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
+        if block().is_some() && self.pop.is_some() {
+            let (mut d, w, h) = self.build_pop();
+            let z = if d.w > 0.0 { zoom(NARROW, h) } else { 1.0 };
+            d.w *= z;
+            return Some(PopView { d, w, h: h * z });
+        }
         self.pop.as_ref().map(|(d, w, h)| PopView { d: d.clone(), w: *w, h: *h })
     }
 }
+
+/// The panel's width: 280 px of box minus border and padding.
+const NARROW: f32 = 254.0;
 
 impl WeatherW {
     fn start(&mut self) {
@@ -338,8 +348,7 @@ impl WeatherW {
     fn build_pop(&self) -> (WData, f32, f32) {
         let (es, h) = (self.es, &self.opts.hover);
         let (f, dec) = (h.fahrenheit, h.decimals);
-        // 280 px of box minus border and padding.
-        let width = 254.0;
+        let width = wide(NARROW);
         let Some(p) = &self.opts.place else {
             let msg = if es { "Elige una ciudad en la configuración del widget" } else { crate::lang::en("Choose a city in the widget's settings") };
             return (data(0.0, &["", msg], &[0.0]), width, 16.0);
@@ -384,11 +393,12 @@ impl WeatherW {
             vec![]
         };
         let hc = hours.len();
-        let (cols, rh) = (hc.clamp(1, 6), if h.hour_icons { 54.0 } else { 34.0 });
+        let per = (width / 70.0).max(6.0) as usize;
+        let (cols, rh) = (hc.clamp(1, per), if h.hour_icons { 54.0 } else { 34.0 });
         let ch = if h.current { 47.0 } else { 0.0 };
         let hair = h.current && hc > 0;
         let yh = y0 + ch + if hair { 19.0 } else { 0.0 };
-        let mut bottom = if hc > 0 { yh + hc.div_ceil(6) as f32 * rh } else if h.current { y0 + ch } else if h.city { 16.0 } else { 0.0 };
+        let mut bottom = if hc > 0 { yh + hc.div_ceil(per) as f32 * rh } else if h.current { y0 + ch } else if h.city { 16.0 } else { 0.0 };
         let upd = match (h.updated, self.upd) {
             (true, Some((hh, mm))) => {
                 let t = if self.h12 { format!("{}:{mm:02} {}", if hh % 12 == 0 { 12 } else { hh % 12 }, if hh < 12 { "AM" } else { "PM" }) } else { format!("{hh}:{mm:02}") };
@@ -409,7 +419,8 @@ impl WeatherW {
             s.extend([label.as_str(), t.as_str()]);
             n.extend([*hk, *hd]);
         }
-        (data(0.0, &s, &n), width, bottom.max(16.0))
+        // (`w`: how many times its size it's drawn.)
+        (data(1.0, &s, &n), width, bottom.max(16.0))
     }
 }
 

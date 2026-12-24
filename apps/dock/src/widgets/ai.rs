@@ -9,7 +9,7 @@
 //! `popMeters`, and the card's `emphasis` for the popover), like popups/quick/ai.rs `migrate`.
 use super::schema::{Opts as Got, Schema};
 use super::util::{now_ms, utc_offset_min};
-use super::cols::{Sec, flow};
+use super::cols::{Sec, block, flow, high, split, tallest};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::platform::Button;
 use crate::lang::{is_es, tr};
@@ -580,7 +580,6 @@ impl Ai {
     }
 
     fn pop_view(&self, o: &Opts, room: &super::Room) -> PopView {
-        let w = o.width;
         let l = &o.pop;
         let t = tr(self.es);
         let list = self.list(&l.hide);
@@ -593,6 +592,7 @@ impl Ai {
         let usable = |p: &Provider| role(&p.source, p.error, &self.all) == Some(Role::Usable);
         let first = |p: &Provider| p.source.split('#').next().unwrap_or_default().to_owned();
         let under = |p: &Provider| usable(p) && list.iter().any(|f| f.source == first(p) && role(&f.source, f.error, &self.all) == Some(Role::InUse));
+        let (w, two) = split(o.width, list.iter().filter(|p| !under(p)).count() > 1);
         for p in list.iter().filter(|p| !under(p)) {
             let mut it = Items::default();
             let mut y = 0.0f32;
@@ -646,7 +646,7 @@ impl Ai {
                 if r > 0 {
                     y += between;
                 }
-                let px = (cw - 12.0).min(84.0).round();
+                let px = (cw - 12.0).min(if block().is_some() { 110.0 } else { 84.0 }).round();
                 y += 4.0;
                 let left = (w - cw * row.len() as f32) / 2.0;
                 let mut texts: [Vec<(String, f32)>; 3] = Default::default();
@@ -714,7 +714,7 @@ impl Ai {
         }
         // Too tall for one column: two, for as long as the panel stays open.
         let secs: Vec<Sec> = parts.iter().map(|p| p.1).collect();
-        let mut f = flow(&secs, TALL, room.keep(0, 0) > 0);
+        let mut f = flow(&secs, tallest(TALL), two || block().is_none() && room.keep(0, 0) > 0);
         if f.split {
             // Each provider in the shorter column so far, when that leaves less of one empty.
             let mut tall = [0.0f32; 2];
@@ -761,7 +761,7 @@ impl Ai {
         let mut n = vec![(it.n.len() / ITEM) as f32, w];
         n.extend(&it.n);
         // ponytail: two columns taller than the screen are cut, not scrolled; needs some 25 meters.
-        PopView { d: data(0.0, &refs, &n), w: total, h: y.max(1.0) }
+        PopView { d: data(0.0, &refs, &n), w: total, h: high(y.max(1.0)) }
     }
 
     /// What the popover says of a meter with a percentage.

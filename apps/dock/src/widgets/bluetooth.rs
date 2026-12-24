@@ -9,7 +9,7 @@
 //! while the pointer is on the icon or its panel, never otherwise. The last reading stays between
 //! openings, so the panel opens at its size and only then updates. Many devices go on in another
 //! column after `devRows` (widgets/cols.rs `Grid`), the state and the link as wide as the panel.
-use super::cols::Room;
+use super::cols::{Room, foot, high, wide};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
@@ -282,7 +282,7 @@ impl Widget for BtW {
         // The devices `devRows` to a column. The panel can't get too tall for one column (8 rows
         // at most: some 310 px), so its sections never flow into two (cols.rs `flow`).
         let grid = room.grid(K_DEVS, rows.len(), h.rows);
-        let w = grid.width(POP_W);
+        let w = wide(grid.width(POP_W));
         let mut y = 0.0;
         let mut sec = |on: bool, hgt: f32| {
             if !on {
@@ -294,7 +294,7 @@ impl Widget for BtW {
         };
         let head_y = sec(h.status, HEAD_H);
         let rows_y = sec(!rows.is_empty(), grid.rows as f32 * ROW_H);
-        let link_y = sec(h.link, super::FOOT_H);
+        let link_y = foot(sec(h.link, super::FOOT_H));
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
             return None;
@@ -317,7 +317,7 @@ impl Widget for BtW {
             n.push(state);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(w, &refs, &n), w, h: height })
+        Some(PopView { d: data(w, &refs, &n), w, h: high(height) })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {

@@ -1719,5 +1719,9 @@
  "Notes": "Заметки",
  "Road trip mix": "Музыка в дорогу",
  "No window has that name": "Нет окна с таким названием",
- "Go from one window to another, your way.": "Переключайтесь между окнами по-своему."
+ "Go from one window to another, your way.": "Переключайтесь между окнами по-своему.",
+ "Restore": "Восстановить",
+ "Drag a block to move it, or its corner to resize it.": "Перетащите блок, чтобы переместить его, или его угол, чтобы изменить размер.",
+ "Add a block": "Добавить блок",
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Ваши приложения, файлы и панели виджетов, каждое в своём блоке. Карандаш вверху меню позволяет перемещать их, менять размер, добавлять и убирать."
 }

@@ -1683,5 +1683,9 @@
  "Notes": "Notes",
  "Road trip mix": "Musique pour la route",
  "No window has that name": "Aucune fenêtre ne porte ce nom",
- "Go from one window to another, your way.": "Passez d'une fenêtre à l'autre à votre façon."
+ "Go from one window to another, your way.": "Passez d'une fenêtre à l'autre à votre façon.",
+ "Restore": "Rétablir",
+ "Drag a block to move it, or its corner to resize it.": "Faites glisser un bloc pour le déplacer, ou son coin pour le redimensionner.",
+ "Add a block": "Ajouter un bloc",
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Vos applications, vos fichiers et les panneaux de vos widgets, chacun dans un bloc. Le crayon en haut du menu permet de les déplacer, de les redimensionner, d’en ajouter et d’en retirer."
 }

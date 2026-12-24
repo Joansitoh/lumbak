@@ -411,6 +411,7 @@ pub(super) enum Kind {
     Search,
     Board,
     Side,
+    Bento,
 }
 
 impl Kind {
@@ -424,14 +425,15 @@ impl Kind {
             "search" => Kind::Search,
             "board" => Kind::Board,
             "side" => Kind::Side,
+            "bento" => Kind::Bento,
             _ => Kind::Classic,
         }
     }
 
-    /// The search box, the board and the side panel: laid out by `arrange`, drawn by one block of
-    /// start.slint.
+    /// The search box, the board, the side panel and the blocks: laid out by `arrange` (bento.rs has
+    /// its own), drawn by one block of start.slint.
     pub(super) fn cards(self) -> bool {
-        matches!(self, Kind::Search | Kind::Board | Kind::Side)
+        matches!(self, Kind::Search | Kind::Board | Kind::Side | Kind::Bento)
     }
 }
 
@@ -816,6 +818,11 @@ pub(super) enum Hot {
     /// Board: the calendar's month back (-1) or on (1). Side: a letter of its index.
     Month(i32),
     Letter(usize),
+    /// Blocks: one of its buttons (`Grid::buttons`); editing, a block, its × and its corner.
+    Btn(usize),
+    Block(usize),
+    Drop(usize),
+    Size(usize),
 }
 
 /// The layout, where its window goes and its size (physical px). Classic, grid and Windows 10's:
@@ -857,7 +864,7 @@ pub(super) fn layout(kind: Kind, place: &str, tile_x: i32, bar: RECT, up: bool, 
         "left" => lo,
         _ if kind == Kind::Side => lo,
         "center" => centre,
-        "" if matches!(kind, Kind::Grid | Kind::Board) => centre,
+        "" if matches!(kind, Kind::Grid | Kind::Board | Kind::Bento) => centre,
         // Windows 10's stands on its Start button; one at the left end puts it on the screen's edge.
         _ if kind == Kind::Tiles && tile_x - mon.left < px(64.0) => lo,
         _ => tile_x - px(PAD),
@@ -908,7 +915,7 @@ pub(super) fn layout_at(kind: Kind, place: &str, tile_y: i32, bar: RECT, edge: P
         "left" => lo,
         "center" => centre,
         "right" => hi,
-        "" if matches!(kind, Kind::Grid | Kind::Board) => centre,
+        "" if matches!(kind, Kind::Grid | Kind::Board | Kind::Bento) => centre,
         _ if kind == Kind::Tiles && tile_y - mon.top < px(64.0) => lo,
         _ => tile_y - px(g.pad_y),
     };
@@ -990,13 +997,14 @@ impl Geo {
             Kind::Search => (w.min(680.0), S_FIELD + S_FOOT + 16.0 + C_ROW * ((h - S_FIELD - S_FOOT - 16.0) / C_ROW).floor().clamp(3.0, 10.0)),
             Kind::Board => (w.min(1040.0), h.clamp(300.0, 660.0)),
             Kind::Side => (w.min(400.0), h.max(300.0)),
+            Kind::Bento => bento::room(w, h),
             _ => return Geo::CLASSIC,
         };
         let power_x = w - 12.0 - 36.0;
         // The board's as the grid's: the user over its left column, the search over the right one.
         let search = match kind {
             Kind::Search => [0.0, 0.0, w],
-            Kind::Board => [B_PAD + B_LEFT + B_GAP, 12.0, power_x - 12.0 - (B_PAD + B_LEFT + B_GAP)],
+            Kind::Board | Kind::Bento => [B_PAD + B_LEFT + B_GAP, 12.0, power_x - 12.0 - (B_PAD + B_LEFT + B_GAP)],
             _ => [12.0, 60.0, w - 24.0],
         };
         let name = match kind {

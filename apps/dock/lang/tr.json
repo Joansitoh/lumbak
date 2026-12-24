@@ -1712,5 +1712,9 @@
  "Notes": "Notlar",
  "Road trip mix": "Yol müzikleri",
  "No window has that name": "Bu adda bir pencere yok",
- "Go from one window to another, your way.": "Pencereler arasında kendi tarzınızda geçin."
+ "Go from one window to another, your way.": "Pencereler arasında kendi tarzınızda geçin.",
+ "Restore": "Geri yükle",
+ "Drag a block to move it, or its corner to resize it.": "Taşımak için bloğu, boyutunu değiştirmek için köşesini sürükle.",
+ "Add a block": "Blok ekle",
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Uygulamaların, dosyaların ve widget'larının panelleri, her biri kendi bloğunda. Menünün üstündeki kalemle onları taşır, boyutlandırır, ekler ve kaldırırsın."
 }

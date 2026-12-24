@@ -20,6 +20,7 @@
 //! it to some); a pass ends the checks. After [`MISSES`] sessions without a record Windows doesn't
 //! keep them here, and until lumbak restarts the camera leaves the card and its section says
 //! Windows doesn't tell ([`PrivacyW::blind`]). One miss alone could be a record written late.
+use super::cols::{self, high, wide};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, scale};
 use crate::lang::{is_es, tr};
@@ -180,7 +181,7 @@ fn layout(mic: Option<usize>, cam: Option<usize>, link: bool) -> Geo {
     };
     let m = sec(mic.is_some(), mic.map_or(0.0, part));
     let c = sec(cam.is_some(), cam.map_or(0.0, part));
-    let foot = sec(link, super::FOOT_H);
+    let foot = cols::foot(sec(link, super::FOOT_H));
     let rule = if m >= 0.0 && c >= 0.0 { c - GAP / 2.0 } else { -1.0 };
     Geo { mic: m, cam: c, rule, foot, h: (y - GAP).max(0.0) }
 }
@@ -459,7 +460,7 @@ impl Widget for PrivacyW {
             Some(false) => 1.0,
         };
         let n = [g.mic, g.cam, g.rule, g.foot, mic_apps.len() as f32, cam_apps.len() as f32, state];
-        Some(PopView { d: data(POP_W, &s, &n), w: POP_W, h: g.h })
+        Some(PopView { d: data(wide(POP_W), &s, &n), w: wide(POP_W), h: high(g.h) })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {

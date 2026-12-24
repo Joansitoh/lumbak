@@ -16,6 +16,7 @@
 //! it's polled, slowly: a battery moves a percent in minutes.
 //! A few headsets only tell it with their receiver in another mode (receiver `switched`): nothing is
 //! changed on a device unless asked to, so they need an option on, `modeSwitch`.
+use super::cols::{foot, high, wide};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::{is_es, tr};
@@ -369,7 +370,7 @@ impl Widget for PeriW {
             at
         };
         let rows_y = sec(!rows.is_empty(), rows.len() as f32 * ROW_H);
-        let foot_y = sec(self.o.link, super::FOOT_H);
+        let foot_y = foot(sec(self.o.link, super::FOOT_H));
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
             return None;
@@ -383,7 +384,7 @@ impl Widget for PeriW {
             n.extend_from_slice(&nums);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(POP_W, &refs, &n), w: POP_W, h: height })
+        Some(PopView { d: data(wide(POP_W), &refs, &n), w: wide(POP_W), h: high(height) })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {

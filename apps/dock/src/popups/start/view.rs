@@ -34,10 +34,17 @@ impl Open {
     /// Nothing typed: the list is `lines`, not search results (the full one, Windows 8.1's, the
     /// search box and the board: always those, every app then).
     pub(super) fn listing(&self) -> bool {
-        matches!(self.g.kind, Kind::Classic | Kind::Tiles | Kind::Grid | Kind::Side) && self.q.is_empty()
+        // (The blocks one has it at home, in its block.)
+        let block = self.g.kind == Kind::Bento && self.home() && self.g.rows > 0;
+        block || matches!(self.g.kind, Kind::Classic | Kind::Tiles | Kind::Grid | Kind::Side) && self.q.is_empty()
     }
 
-    /// Search box, board, side panel: their pins show (nothing typed, not in "All apps").
+    /// Nothing of the menu itself is on the move: what's drawn is a panel's own animation.
+    pub(super) fn idle(&self) -> bool {
+        self.bento.edit.is_none() && self.bento.moved.is_some_and(|t| t.elapsed() > Duration::from_millis(400)) && self.pos == (self.top / self.g.cols) as f32
+    }
+
+    /// Search box, board, side panel, blocks: their pins show (nothing typed, not in "All apps").
     pub(super) fn home(&self) -> bool {
         self.g.kind.cards() && self.q.is_empty() && !self.tree
     }
@@ -154,6 +161,9 @@ impl Open {
         if let Some(c) = self.cells.controls.iter().find(|c| inside(&c.1)) {
             return Some(c.0);
         }
+        if self.bento.edit.is_some() {
+            return None;
+        }
         if let Some([lx, ly, h]) = self.g.rail(self.letters.len()).filter(|_| self.home()) {
             let k = ((y - ly) / h).floor();
             if x >= lx && x < lx + D_RAIL && k >= 0.0 && (k as usize) < self.letters.len() {
@@ -241,6 +251,7 @@ impl Open {
             _ => None,
         }));
         self.ui.set_lit(n(lit));
+        self.bento_lit();
         let place = match self.hot {
             Some(Hot::Place(j) | Hot::Rail(j)) => Some(j),
             _ => None,

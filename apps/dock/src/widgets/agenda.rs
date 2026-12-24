@@ -10,7 +10,7 @@
 //! you're in it. No meeting app is asked: Microsoft retired Teams' local API in 2026.
 //! The card is laid out as the media card's (media/mod.rs `relayout`): a tile the size of its
 //! cover, both lines one size, the progress line 3 px under them, the stack centred as one.
-use super::cols::{MAX_H, Sec, flow};
+use super::cols::{MAX_H, Sec, block, flow, high, split, tallest};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, scale, text_w};
 use crate::lang::is_es;
@@ -404,20 +404,19 @@ impl AgendaW {
             ((h - icon) / 2.0).round(),
         ];
         self.view = data(w, &[&a, &b], &n);
-        self.build_pop(now, today, tomorrow, after);
+        let pop = self.pop_of(now, today, tomorrow, after);
+        (self.pop, self.links) = pop.map_or((None, Vec::new()), |(p, l)| (Some(p), l));
     }
 
     /// The popover: today, tomorrow (option), each meeting with its times, location and Join. The
     /// days (and the errors) are its sections: too tall in one column, tomorrow goes beside today
     /// (cols.rs `flow`; built here, not in `pop`, from data that changes rarely).
-    fn build_pop(&mut self, now: i64, today: i64, tomorrow: i64, after: i64) {
-        let Some(a) = self.agenda.as_ref() else {
-            self.pop = None;
-            return;
-        };
+    fn pop_of(&self, now: i64, today: i64, tomorrow: i64, after: i64) -> Option<(PopView, Vec<String>)> {
+        let a = self.agenda.as_ref()?;
+        let (pw, two) = split(POP_W, self.o.tomorrow);
         let join_label = self.t("Join", "Unirse").to_string();
         let mut texts: Vec<String> = vec![join_label];
-        let mut nums: Vec<f32> = vec![POP_W, 0.0];
+        let mut nums: Vec<f32> = vec![pw, 0.0];
         let mut links = Vec::new();
         let mut y = 0.0f32;
         let mut row = |texts: &mut Vec<String>, nums: &mut Vec<f32>, s: [String; 4], kind: f32, state: f32, link: &str, progress: f32, h: f32| {
@@ -466,8 +465,8 @@ impl AgendaW {
         let rows = count(&nums);
         blocks.push(rows);
         let tops: Vec<f32> = blocks.iter().map(|&r| if r < rows { nums[2 + r * 6 + 4] } else { y }).collect();
-        let secs: Vec<Sec> = blocks.windows(2).enumerate().map(|(k, b)| Sec::new(b[1] > b[0], POP_W, tops[k + 1] - tops[k], 0.0)).collect();
-        let f = flow(&secs, MAX_H, false);
+        let secs: Vec<Sec> = blocks.windows(2).enumerate().map(|(k, b)| Sec::new(b[1] > b[0], pw, tops[k + 1] - tops[k], 0.0)).collect();
+        let f = flow(&secs, tallest(MAX_H), two);
         for (k, b) in blocks.windows(2).enumerate() {
             for r in b[0]..b[1] {
                 let i = 2 + r * 6;
@@ -476,9 +475,7 @@ impl AgendaW {
         }
         nums[1] = links.len() as f32;
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        self.links = links;
-        self.pop = Some(PopView { d: data(0.0, &refs, &nums), w: f.w, h: f.h });
-
+        Some((PopView { d: data(0.0, &refs, &nums), w: f.w, h: high(f.h) }, links))
     }
 }
 
@@ -670,6 +667,11 @@ impl Widget for AgendaW {
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
+        if block().is_some() {
+            let now = self.now();
+            let (today, tomorrow, after) = days(now);
+            return self.pop_of(now, today, tomorrow, after).map(|p| p.0);
+        }
         self.pop.as_ref().map(|p| PopView { d: p.d.clone(), w: p.w, h: p.h })
     }
 

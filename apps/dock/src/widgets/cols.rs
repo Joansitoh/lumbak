@@ -7,7 +7,10 @@
 //!   narrower than its column stretches to it.
 //! - While a popover is open its [`Room`] remembers the columns it reached, so a list that grows and
 //!   shrinks (an app starts and stops playing) never makes the open panel jump narrower and back.
-use std::cell::RefCell;
+//! - In a block of Start (guest.rs) a panel fills the size it's given ([`within`]): as wide as it
+//!   ([`wide`]), its lists in two columns once two fit ([`split`]), its footer at the bottom ([`foot`]),
+//!   and what has nothing to stretch, bigger ([`zoom`]).
+use std::cell::{Cell, RefCell};
 
 /// Space between a panel's columns, and between a list's, logical px: a bit more than the frame's
 /// 12-13 px of padding, so the columns read as apart.
@@ -19,6 +22,61 @@ pub const COL_GAP: f32 = 20.0;
 /// fixed number Settings' previews lay out exactly as the dock does on any screen. A panel still
 /// taller than the room it gets is kept on screen by the registry (`Pop::set`).
 pub const MAX_H: f32 = 440.0;
+
+thread_local! {
+    /// The content size a panel is being laid out to fill ([`within`]).
+    static BLOCK: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+}
+
+/// Runs `f` (a widget's `pop` or its input) with its panel filling `size`.
+pub fn within<T>(size: (f32, f32), f: impl FnOnce() -> T) -> T {
+    let was = BLOCK.replace(Some(size));
+    let out = f();
+    BLOCK.set(was);
+    out
+}
+
+/// The size to fill, if there is one.
+pub fn block() -> Option<(f32, f32)> {
+    BLOCK.get()
+}
+
+/// How much of its own width a panel can do with in a narrower block.
+pub const TIGHT: f32 = 0.86;
+
+/// The width of content `base` wide by itself.
+pub fn wide(base: f32) -> f32 {
+    block().map_or(base, |b| b.0.max(base * TIGHT))
+}
+
+/// The width of a section `base` wide by itself, and whether they go in two columns: the block has
+/// room for them beside each other and there are `many`.
+pub fn split(base: f32, many: bool) -> (f32, bool) {
+    match block() {
+        Some((w, _)) if many && w >= 2.0 * base + COL_GAP => ((w - COL_GAP) / 2.0, true),
+        _ => (wide(base), false),
+    }
+}
+
+/// The height the content may take before its sections flow into two columns, `max` by itself.
+pub fn tallest(max: f32) -> f32 {
+    if block().is_some() { f32::INFINITY } else { max }
+}
+
+/// The height of content `h` tall by itself.
+pub fn high(h: f32) -> f32 {
+    block().map_or(h, |b| b.1.max(h))
+}
+
+/// Where the footer goes (−1: there's none), `y` by itself.
+pub fn foot(y: f32) -> f32 {
+    if y < 0.0 { y } else { high(y + super::FOOT_H) - super::FOOT_H }
+}
+
+/// How much bigger content of `w` × `h` is drawn to fill the block.
+pub fn zoom(w: f32, h: f32) -> f32 {
+    block().map_or(1.0, |b| (b.0 / w.max(1.0)).min(b.1 / h.max(1.0)).clamp(0.85, 1.6))
+}
 
 /// What an open popover keeps between refreshes: the most columns each of its lists, and its
 /// sections, reached since it opened (by a key of the panel's own). The registry makes a new one when

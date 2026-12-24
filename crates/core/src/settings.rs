@@ -110,6 +110,18 @@ pub struct WidgetInstance {
     pub opts: Value,
 }
 
+/// A block of lumbak's Start made of blocks (dock popups/start/bento.rs): what it shows (one of its
+/// lists or a widget type's panel) and where, in cells of its grid.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct StartBlock {
+    pub kind: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
 /// Widget types the dock knows; instances of others are dropped on load (so are those of retired
 /// types: "toggles", whose switches moved to the bar's menu and the tray's status icons). "sound",
 /// "network", "battery", "bluetooth", "notifications", "keyboard" and "awake" aren't widgets of their own:
@@ -342,6 +354,8 @@ pub struct Settings {
     pub start_recent: bool,
     /// lumbak's dashboard Start shows the files opened lately (startdata::recent_files).
     pub start_files: bool,
+    /// The blocks of lumbak's Start made of blocks, as the user left them (none: as it comes).
+    pub start_blocks: Vec<StartBlock>,
     /// Start's search: files and folders from Windows' index (shell/finder.rs).
     pub search_index: bool,
     /// Start's search: folders lumbak reads itself (shell/crawl.rs), the names or paths it leaves
@@ -381,7 +395,7 @@ pub struct Settings {
     pub start_color: String,
     /// What the Start button opens: "windows" (Windows' Start) | "classic" (Windows 7's) | "grid"
     /// | "full" | "search" (a search box in the middle of the screen) | "board" (cards) | "side" (a
-    /// panel down the screen's side) | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen);
+    /// panel down the screen's side) | "bento" (blocks the user arranges) | "win10" (Windows 10's) | "win8" (Windows 8.1's Start screen);
     /// all but the first are lumbak's own menus (popups/start.rs).
     pub start_menu: String,
     /// Where lumbak's Start menu opens: "button" (over the Start button) | "left" | "center" |
@@ -522,6 +536,7 @@ impl Default for Settings {
             start_frequent: true,
             start_recent: true,
             start_files: true,
+            start_blocks: Vec::new(),
             search_index: true,
             search_folders: Vec::new(),
             search_exclude: crate::shell::crawl::DEFAULT_EXCLUDE.iter().map(|s| s.to_string()).collect(),

@@ -14,7 +14,7 @@
 //! there); `pop_input` tracks whether the pointer is on the popover and takes its wheel: over the
 //! mixer, when it has more apps than it shows (option `appsRows`), the wheel scrolls it, one app a
 //! notch; elsewhere it's the volume's (option `wheel`).
-use super::cols::{MAX_H, Room};
+use super::cols::{self, MAX_H, Room, block, high, wide};
 use std::cell::Cell;
 use super::schema::Schema;
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data, text_w};
@@ -371,12 +371,13 @@ fn geo(o: &Hover, head: Head, has_mic: bool, ndev: usize, napps: usize) -> Geo {
     let mic = st.put(has_mic, 0, ROW);
     // The viewport as tall as `apps_rows` apps, fewer if the panel would pass MAX_H (at least one).
     let rest = st.y + if st.last.is_some() { 2.0 * SEC_GAP + 1.0 } else { 0.0 } + CAPTION + if o.link { FOOT_GAP + super::FOOT_H } else { 0.0 };
-    let fit = ((MAX_H - rest) / APP_H).floor().max(1.0) as usize;
-    let rows = napps.min(o.apps_rows.max(1)).min(fit);
+    // (In a block, as many as it has room for.)
+    let fit = ((block().map_or(MAX_H, |b| b.1) - rest) / APP_H).floor().max(1.0) as usize;
+    let rows = napps.min(if block().is_some() { fit } else { o.apps_rows.max(1).min(fit) });
     let mix = st.put(napps > 0, 1, CAPTION + rows as f32 * APP_H);
     let mut h = st.y;
     let mut foot = if o.link {
-        let at = if st.last.is_some() { h + FOOT_GAP } else { 0.0 };
+        let at = cols::foot(if st.last.is_some() { h + FOOT_GAP } else { 0.0 });
         h = at + super::FOOT_H;
         at
     } else {
@@ -626,7 +627,7 @@ impl Widget for SoundW {
         }
         let mut d = data(0.0, &st, &n);
         d.img = self.icons.clone();
-        Some(PopView { d, w: POP_W, h: g.h })
+        Some(PopView { d, w: wide(POP_W), h: high(g.h) })
     }
 
     /// Where the pointer is and the wheel; clicks and drags come as `pop_action`s (a slider drag
@@ -704,7 +705,7 @@ impl SoundW {
         let g = self.geo.get()?;
         let (top, h) = g.view();
         let lane = if g.max_scroll > 0.0 { LANE } else { 0.0 };
-        if g.mix < 0.0 || y < top || y >= top + h || x >= POP_W - lane {
+        if g.mix < 0.0 || y < top || y >= top + h || x >= wide(POP_W) - lane {
             return None;
         }
         Some(((y - top + self.scroll.get()) / APP_H) as usize).filter(|&i| i < self.napps())

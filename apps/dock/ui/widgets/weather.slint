@@ -130,19 +130,20 @@ export component WeatherPop inherits Rectangle {
     in property <color> accent;
     callback action(string, float);
     property <int> st: d.n[0];
+    property <float> big-by: d.w > 0px ? d.w / 1px : 1; // in a block of Start: how much bigger
     property <int> hc: d.n[3];
     property <bool> mono: d.n[4] > 0.5;
     property <bool> cur: d.n[5] > 0.5;
     property <bool> bigic: d.n[6] > 0.5;
-    property <length> y0: d.n[7] * 1px;
-    property <length> yh: d.n[8] * 1px;
+    property <length> y0: d.n[7] * 1px * big-by;
+    property <length> yh: d.n[8] * 1px * big-by;
     property <int> cols: d.n[9] < 1 ? 1 : d.n[9];
     property <bool> hicons: d.n[11] > 0.5;
     property <int> k: d.n[12];
     property <bool> bold0: d.n[13] > 0.5;
-    property <length> yu: d.n[14] * 1px;
+    property <length> yu: d.n[14] * 1px * big-by;
     property <length> cw: root.width / cols;
-    property <length> rh: hicons ? 54px : 34px;
+    property <length> rh: (hicons ? 54px : 34px) * big-by;
     // No city: the hint alone.
     if st == 0: Text {
         x: 0;
@@ -158,10 +159,10 @@ export component WeatherPop inherits Rectangle {
         x: 0;
         y: 0;
         width: root.width;
-        height: 16px;
+        height: 16px * big-by;
         text: d.s[0];
         color: Fl.text;
-        font-size: 12px;
+        font-size: 12px * big-by;
         font-weight: 600;
         vertical-alignment: center;
     }
@@ -191,14 +192,14 @@ export component WeatherPop inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
-        property <length> bx: bigic ? 54px : 0px;
-        property <length> ix: bx + big.preferred-width + 10px;
-        property <length> iy: y0 + 7.75px + (3 - k) * 7.75px;
+        property <length> bx: bigic ? 54px * big-by : 0px;
+        property <length> ix: bx + big.preferred-width + 10px * big-by;
+        property <length> iy: y0 + 7.75px * big-by + (3 - k) * 7.75px * big-by;
         if bigic: WxIcon {
             x: 0;
-            y: y0 + 1.5px;
-            width: 44px;
-            height: 44px;
+            y: y0 + 1.5px * big-by;
+            width: 44px * big-by;
+            height: 44px * big-by;
             kind: d.n[1];
             day: d.n[2] > 0.5;
             mono: root.mono;
@@ -207,10 +208,10 @@ export component WeatherPop inherits Rectangle {
         big := Text {
             x: bx;
             y: y0;
-            height: 47px;
+            height: 47px * big-by;
             text: d.s[3];
             color: Fl.text;
-            font-size: 30px;
+            font-size: 30px * big-by;
             font-weight: 300;
             vertical-alignment: center;
         }
@@ -218,38 +219,38 @@ export component WeatherPop inherits Rectangle {
             x: ix;
             y: iy;
             width: root.width - self.x;
-            height: 15.5px;
+            height: 15.5px * big-by;
             text: d.s[2];
             color: bold0 ? Fl.text : Fl.text2;
-            font-size: 11.5px;
+            font-size: 11.5px * big-by;
             font-weight: bold0 ? 700 : 400;
             vertical-alignment: center;
         }
         Text {
             x: ix;
-            y: iy + 15.5px;
+            y: iy + 15.5px * big-by;
             width: root.width - self.x;
-            height: 15.5px;
+            height: 15.5px * big-by;
             text: d.s[4];
             color: Fl.text2;
-            font-size: 11.5px;
+            font-size: 11.5px * big-by;
             vertical-alignment: center;
         }
         Text {
             x: ix;
-            y: iy + 31px;
+            y: iy + 31px * big-by;
             width: root.width - self.x;
-            height: 15.5px;
+            height: 15.5px * big-by;
             text: d.s[5];
             color: Fl.text2;
-            font-size: 11.5px;
+            font-size: 11.5px * big-by;
             vertical-alignment: center;
         }
     }
     // The next hours, under a rule as wide as the panel (Windows 11's flyouts).
     if st == 3 && d.n[10] > 0.5: FlRule {
         x: 0;
-        y: yh - 9px;
+        y: yh - 9px * big-by;
         width: root.width;
     }
     for i in hc: Rectangle {
@@ -262,18 +263,18 @@ export component WeatherPop inherits Rectangle {
             x: 0;
             y: 0;
             width: parent.width;
-            height: 15px;
+            height: 15px * big-by;
             text: d.s[7 + 2 * i];
             color: Fl.text2;
-            font-size: 11px;
+            font-size: 11px * big-by;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
         if hicons: WxIcon {
-            x: (cw - 20px) / 2;
-            y: 17px;
-            width: 20px;
-            height: 20px;
+            x: (cw - 20px * big-by) / 2;
+            y: 17px * big-by;
+            width: 20px * big-by;
+            height: 20px * big-by;
             kind: d.n[15 + 2 * i];
             day: d.n[16 + 2 * i] > 0.5;
             mono: root.mono;
@@ -281,12 +282,12 @@ export component WeatherPop inherits Rectangle {
         }
         Text {
             x: 0;
-            y: hicons ? 39px : 19px;
+            y: hicons ? 39px * big-by : 19px * big-by;
             width: parent.width;
-            height: 15px;
+            height: 15px * big-by;
             text: d.s[8 + 2 * i];
             color: Fl.text;
-            font-size: 11px;
+            font-size: 11px * big-by;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -295,10 +296,10 @@ export component WeatherPop inherits Rectangle {
         x: 0;
         y: yu;
         width: root.width;
-        height: 15px;
+        height: 15px * big-by;
         text: d.s[6];
         color: Fl.text3;
-        font-size: 10.5px;
+        font-size: 10.5px * big-by;
         vertical-alignment: center;
     }
 }

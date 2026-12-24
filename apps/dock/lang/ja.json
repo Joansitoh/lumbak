@@ -1717,5 +1717,9 @@
  "Notes": "メモ",
  "Road trip mix": "ドライブの音楽",
  "No window has that name": "その名前のウィンドウはありません",
- "Go from one window to another, your way.": "ウィンドウの切り替えを自分好みに。"
+ "Go from one window to another, your way.": "ウィンドウの切り替えを自分好みに。",
+ "Restore": "元に戻す",
+ "Drag a block to move it, or its corner to resize it.": "ブロックをドラッグすると移動、角をドラッグするとサイズを変更できます。",
+ "Add a block": "ブロックを追加",
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "アプリ、ファイル、ウィジェットのパネルを、それぞれブロックで表示します。メニュー上部の鉛筆から、移動、サイズ変更、追加、削除ができます。"
 }

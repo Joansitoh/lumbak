@@ -43,16 +43,18 @@ component Spr inherits Image {
     in property <color> accent;
     property <float> t: d.n[base + 8];
     // The blurred cover (the only one out of the content) fills the whole box of a grown panel.
-    property <length> rim: d.n[base + 4] < 0 && d.n[base + 5] < 0 ? Panel.rim : 0px;
+    property <bool> whole: d.n[base + 4] < 0 && d.n[base + 5] < 0;
+    property <length> rim: whole ? Panel.rim + (Fl.in-block ? Fl.pad-x - 6px : 0px) : 0px;
+    property <length> rim-y: whole ? Panel.rim + (Fl.in-block ? Fl.pad-y - 5px : 0px) : 0px;
     source: d.img;
     source-clip-x: Math.round(d.n[base]);
     source-clip-y: Math.round(d.n[base + 1]);
     source-clip-width: Math.round(d.n[base + 2]);
     source-clip-height: Math.round(d.n[base + 3]);
     x: d.n[base + 4] * 1px - rim;
-    y: d.n[base + 5] * 1px - rim;
+    y: d.n[base + 5] * 1px - rim-y;
     width: d.n[base + 6] * 1px + 2 * rim;
-    height: d.n[base + 7] * 1px + 2 * rim;
+    height: d.n[base + 7] * 1px + 2 * rim-y;
     opacity: d.n[base + 12];
     colorize: t == 1 ? fg : t == 2 ? accent : t == 3 ? #ffffff : t == 4 ? Colors.rgb(Math.round(d.n[base + 9]), Math.round(d.n[base + 10]), Math.round(d.n[base + 11])) : transparent;
 }

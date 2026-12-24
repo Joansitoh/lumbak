@@ -4,49 +4,16 @@
 // A-Z list on the left, a panel of pinned apps and a row of folders on the right), 2 full (the
 // whole monitor, darkened), 3 Windows 10, 4 Windows 8.1 (the whole monitor, the bar too, in the
 // accent: tiles in their icons' colours in groups that scroll sideways, and an Apps view), 5 the
-// search box, 6 the board, 7 the side panel (one block draws the three: cards, tiles and buttons
+// search box, 6 the board, 7 the side panel, 8 blocks (bento.slint draws those; one block draws the four: cards, tiles and buttons
 // wherever start.rs `arrange` put them, and a list). Rust
 // lays it out in logical px and does the hit tests; this only draws, with the context menu's look
 // (menu.slint).
 import { PourGlass, PourShape } from "pour.slint";
 import { Icon, MenuColors } from "menu.slint";
+import { AppCell, AppRow, Folder, NewDot, StartRow, StartTile } from "startcells.slint";
+import { BentoBlock, BentoGrid, BentoSpot } from "bento.slint";
 import { Day, DayCell } from "../calendar.slint";
 import { Panel } from "../panel.slint";
-
-export struct StartRow {
-    x: length, // inside the box
-    y: length,
-    indent: length, // classic All Programs: 16 px a level
-    label: string,
-    sub: string, // beside the name, dimmed: a file's folder (search box, board)
-    img: image, // `icon-size`, 1:1 (none on the search cell and folders)
-    search: bool, // the "Search files for …" cell
-    folder: bool, // a Start Menu folder (classic All Programs, the Windows 10 / 11 lists)
-    open: bool, // that folder is expanded
-    sep: bool, // classic: a line under it (the last pin)
-    head: bool, // a heading: classic search results' "Programs (N)", the lists' letters and groups
-    recent: bool, // an app added lately: Windows 7 highlights it, the others mark it with a dot
-}
-
-// An app added lately (`StartRow.recent`), at its icon's top right corner.
-component NewDot inherits Rectangle {
-    width: 7px;
-    height: 7px;
-    border-radius: 3.5px;
-}
-
-export struct StartTile {
-    x: length, // inside the box (Windows 10)
-    y: length,
-    w: length,
-    h: length,
-    label: string,
-    sub: string, // board: when a file was opened
-    img: image, // 32 px, 1:1 (in a row, `AppCell`: 24)
-    gone: bool, // faded out: just added (fades in next) or leaving (start.rs `keep`)
-    bg: color, // Windows 8.1: the tile's colour (its icon's), when `tinted`; else the accent
-    tinted: bool,
-}
 
 export struct StartPlace {
     y: length,
@@ -107,30 +74,6 @@ component Etch inherits Rectangle {
         width: parent.width;
         height: 1px;
         background: @linear-gradient(90deg, light.with-alpha(0) 0%, light 12%, light 88%, light.with-alpha(0) 100%);
-    }
-}
-
-// Windows 7's yellow folder at any size (16x16 viewBox): the back with its tab, the front flap.
-component Folder inherits Rectangle {
-    Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 16;
-        viewbox-height: 16;
-        commands: "M1.5 3.5A1 1 0 0 1 2.5 2.5H6L7.5 4H13.5A1 1 0 0 1 14.5 5V12.5A1 1 0 0 1 13.5 13.5H2.5A1 1 0 0 1 1.5 12.5Z";
-        fill: #e3b44c;
-        stroke: #b3832a;
-        stroke-width: 1px;
-    }
-    Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 16;
-        viewbox-height: 16;
-        commands: "M1.5 6.5H14.5V12.5A1 1 0 0 1 13.5 13.5H2.5A1 1 0 0 1 1.5 12.5Z";
-        fill: @linear-gradient(180deg, #fde9a6 0%, #f3c95e 100%);
-        stroke: #c79735;
-        stroke-width: 1px;
     }
 }
 
@@ -197,143 +140,6 @@ component SearchPill inherits Rectangle {
         selection-foreground-color: #ffffff;
         font-size: 13px;
         init => { self.focus(); }
-    }
-}
-
-// A row of a list: an app, a folder, a setting, a file or a heading.
-component AppRow inherits Rectangle {
-    in property <StartRow> r;
-    in property <MenuColors> c;
-    in property <bool> lit;
-    in property <length> icon-size;
-    in property <bool> marks; // the lit one has the accent's mark at its left
-    in property <bool> enter; // and the Enter key's at its right
-    property <bool> on: lit && !r.head;
-    border-radius: 6px;
-    background: on ? c.hover : transparent;
-    animate background { duration: 83ms; easing: ease-out; }
-    if marks && on: Rectangle {
-        x: 0px;
-        y: (parent.height - 16px) / 2;
-        width: 3px;
-        height: 16px;
-        border-radius: Panel.flat ? 0px : 1.5px;
-        background: c.accent;
-    }
-    if r.img.width > 0: Image {
-        // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
-        x: 10px + r.indent - (self.width - icon-size) / 2;
-        y: (parent.height - icon-size) / 2 - (self.height - icon-size) / 2;
-        width: self.source.width * 1phx;
-        height: self.width;
-        source: r.img;
-    }
-    if r.recent: NewDot {
-        x: 10px + r.indent + icon-size - 4px;
-        y: (parent.height - icon-size) / 2 - 2px;
-        background: c.accent;
-    }
-    if r.folder: Folder {
-        x: 10px;
-        y: (parent.height - icon-size) / 2;
-        width: icon-size;
-        height: icon-size;
-    }
-    if r.folder: Icon {
-        x: parent.width - 24px;
-        y: (parent.height - 12px) / 2;
-        width: 12px;
-        height: 12px;
-        d: r.open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
-        tint: c.dim;
-    }
-    if r.search: Icon {
-        x: 10px + (icon-size - 20px) / 2;
-        y: (parent.height - 20px) / 2;
-        width: 20px;
-        height: 20px;
-        d: "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M20 20l-4-4";
-        tint: c.fg;
-    }
-    property <length> right: r.folder ? 32px : enter ? 38px : 8px;
-    // The folder keeps to a third of the row.
-    beside := Text {
-        x: parent.width - root.right - self.width;
-        width: r.sub == "" ? 0px : min(self.preferred-width, parent.width / 3);
-        height: parent.height;
-        horizontal-alignment: TextHorizontalAlignment.right;
-        vertical-alignment: center;
-        text: r.sub;
-        color: c.dim;
-        font-size: 12px;
-        overflow: elide;
-    }
-    Text {
-        x: r.head ? 10px : 20px + icon-size + r.indent;
-        width: parent.width - self.x - root.right - (r.sub == "" ? 0px : beside.width + 12px);
-        height: parent.height;
-        vertical-alignment: center;
-        text: r.label;
-        color: r.head ? c.dim : c.fg;
-        font-size: 13px;
-        font-weight: r.head ? 600 : 400;
-        overflow: elide;
-    }
-    if enter && on: Icon {
-        x: parent.width - 28px;
-        y: (parent.height - 16px) / 2;
-        width: 16px;
-        height: 16px;
-        d: "M20 6v5a3 3 0 0 1-3 3H5M9 10l-4 4 4 4";
-        tint: c.dim;
-    }
-}
-
-// A pinned app: its icon over its name; in a row (`t` much wider than tall) beside it.
-component AppCell inherits Rectangle {
-    in property <StartTile> t;
-    in property <MenuColors> c;
-    in property <bool> lit;
-    property <bool> wide: t.w > 2 * t.h;
-    property <length> box: wide ? 24px : 32px;
-    x: t.x;
-    y: t.y;
-    width: t.w;
-    height: t.h;
-    opacity: t.gone ? 0 : 1;
-    animate opacity { duration: 150ms; easing: ease-out; }
-    animate x, y { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
-    border-radius: 8px;
-    background: lit ? c.hover : transparent;
-    animate background { duration: 83ms; easing: ease-out; }
-    if t.img.width > 0: Image {
-        // 1:1, centred on the box: a styled icon's room for its effects goes around it (Apps::icon_at).
-        x: (root.wide ? 12px : (parent.width - root.box) / 2) - (self.width - root.box) / 2;
-        y: (root.wide ? (parent.height - root.box) / 2 : 14px) - (self.height - root.box) / 2;
-        width: self.source.width * 1phx;
-        height: self.width;
-        source: t.img;
-    }
-    beside := Text {
-        x: parent.width - 12px - self.width;
-        width: t.sub == "" ? 0px : self.preferred-width;
-        height: parent.height;
-        vertical-alignment: center;
-        text: t.sub;
-        color: c.dim;
-        font-size: 12px;
-    }
-    Text {
-        x: root.wide ? 46px : 4px;
-        y: root.wide ? 0px : 52px;
-        width: parent.width - (!root.wide ? 8px : t.sub == "" ? 58px : 70px + beside.width);
-        height: root.wide ? parent.height : 20px;
-        horizontal-alignment: root.wide ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
-        vertical-alignment: center;
-        text: t.label;
-        color: c.fg;
-        font-size: root.wide ? 13px : 12px;
-        overflow: elide;
     }
 }
 
@@ -489,6 +295,19 @@ export component StartUi inherits Window {
     in property <int> month-lit; // the arrow under the pointer: -1 back, 1 on
     in property <[StartLetter]> letters;
     in property <int> letter-lit: -1;
+    // The blocks one: them, its buttons, and what of them is under the pointer (bento.slint).
+    in property <[BentoBlock]> blocks;
+    in property <[BentoSpot]> buttons;
+    in property <bool> editing;
+    in property <string> edit-note;
+    in property <string> edit-add;
+    in property <length> edit-add-y;
+    in property <BentoSpot> ghost;
+    in property <int> button-lit: -1;
+    in property <int> block-lit: -1;
+    in property <int> drop-lit: -1;
+    in property <int> size-lit: -1;
+    callback panel-action(string, string, float); // of a widget's panel: its type, what, how much
     // Out of its island (pour.slint).
     in property <PourShape> poured;
     property <bool> pour: poured.on;
@@ -496,7 +315,7 @@ export component StartUi inherits Window {
     // Its box is the shape.
     property <bool> bare: kind == 2 || kind == 4 || (pour && kind != 0);
     // The search box grows and shrinks between its pins and its list.
-    property <duration> morph: kind == 5 && shown && !pour ? 140ms : 0ms;
+    property <duration> morph: (kind == 5 || kind == 8) && shown && !pour ? 140ms : 0ms;
     // The board's clock: wakes Rust, which sets it (start.rs `time`).
     Timer {
         interval: 1s;
@@ -531,7 +350,7 @@ export component StartUi inherits Window {
             y: box-y;
             width: box-w;
             height: box-h;
-            animate height { duration: morph; easing: ease-out; }
+            animate y, height { duration: morph; easing: ease-out; }
             border-radius: carded ? Panel.radius : kind == 2 || kind == 3 || kind == 4 ? 0px : kind == 0 ? 6px : 12px;
             // Windows 8.1: the accent, dark (Windows' own default is a purple #180052 over the accent #4617B4).
             background: pour && kind != 0 ? transparent : kind == 4 ? colors.accent.mix(#000000, 0.4) : kind == 2 ? #0c0d12f2 : kind == 0 ? #1b2838 : carded && Panel.flat ? #1f1f1f : colors.bg;
@@ -1630,7 +1449,7 @@ export component StartUi inherits Window {
                 }
 
                 // The search: the search box's own top, big, with a line under it; else a pill.
-                if kind != 5: SearchPill {
+                if kind != 5 && !editing: SearchPill {
                     x: search-x;
                     y: search-y;
                     width: search-w;
@@ -1803,8 +1622,37 @@ export component StartUi inherits Window {
                     }
                 }
 
+                if kind == 8: BentoGrid {
+                    width: box-w;
+                    height: box-h;
+                    blocks: blocks;
+                    buttons: buttons;
+                    c: colors;
+                    tile-lit: tile-lit;
+                    place-lit: place-lit;
+                    button-lit: button-lit;
+                    block-lit: block-lit;
+                    drop-lit: drop-lit;
+                    size-lit: size-lit;
+                    home: home;
+                    editing: editing;
+                    note: edit-note;
+                    add: edit-add;
+                    add-y: edit-add-y;
+                    ghost: ghost;
+                    rows: rows;
+                    lit: lit;
+                    cell-w: cell-w;
+                    cell-h: cell-h;
+                    icon-size: icon-size;
+                    list-top: list-top;
+                    list-h: list-h;
+                    action(kind, id, v) => {
+                        root.panel-action(kind, id, v);
+                    }
+                }
                 // The tiles, or the list in their place (the side panel has both).
-                if home: Rectangle {
+                if home && kind != 8: Rectangle {
                     for h[k] in tile-heads: Text {
                         x: h.x;
                         y: h.y;
@@ -1850,7 +1698,7 @@ export component StartUi inherits Window {
                     overflow: elide;
                 }
                 // The list, clipped to its rows: a scroll glides through them (start.rs `pos`).
-                Rectangle {
+                if kind != 8 || !home: Rectangle {
                     x: 0px;
                     y: list-top;
                     width: box-w;
@@ -1869,7 +1717,7 @@ export component StartUi inherits Window {
                         enter: query != "" && kind != 7;
                     }
                 }
-                if thumb-h > 0: Rectangle {
+                if thumb-h > 0 && !editing: Rectangle {
                     x: thumb-x;
                     y: thumb-y;
                     width: 3px;
@@ -1924,7 +1772,7 @@ export component StartUi inherits Window {
                 }
 
                 // The user and power.
-                Rectangle {
+                if !editing: Rectangle {
                     x: user-x - 4px;
                     y: user-y - 2px;
                     animate y { duration: morph; easing: ease-out; }
@@ -1951,7 +1799,7 @@ export component StartUi inherits Window {
                         overflow: elide;
                     }
                 }
-                Rectangle {
+                if !editing: Rectangle {
                     x: power-x;
                     y: power-y;
                     animate y { duration: morph; easing: ease-out; }

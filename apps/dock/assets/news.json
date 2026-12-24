@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-24.3",
+    "items": [
+      {
+        "icon": "start",
+        "go": "start",
+        "es": ["Un Inicio que montas tú", "Con Bloques, tus apps, tus archivos y los paneles de tus widgets van cada uno en su bloque. Pulsa el lápiz para moverlos, cambiarles el tamaño, quitarlos o añadir otros."],
+        "en": ["A Start you put together", "With Blocks, your apps, your files and your widgets' panels each go in a block. Press the pencil to move them, resize them, take them out or add others."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-24.2",
     "items": [
       {

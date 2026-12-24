@@ -24,7 +24,8 @@ export global Fl {
     out property <color> edge: Panel.flat ? Panel.accent : #ffffff17;
     out property <length> edge-w: Panel.flat ? 2px : 1px;
     out property <color> line: Panel.flat ? #ffffff2e : #ffffff15;
-    out property <color> foot: Panel.rim > 0px ? transparent : #00000038; // (its card follows: only the rule)
+    out property <color> foot: Panel.rim > 0px || in-block ? transparent : #00000038; // (its card follows: only the rule)
+    in-out property <bool> in-block; // the panel is in a block of Start, wider than it
     // A control's (button, tile, list row) fill at rest / under the pointer / pressed, its stroke
     // (and the stroke's width).
     out property <color> fill: Panel.flat ? transparent : #ffffff0f;
@@ -43,8 +44,8 @@ export global Fl {
     out property <length> corner: Panel.flat ? 0px : min(8px, Panel.radius);
     // WidgetPop's padding around the content box (its 1 px border included): a rule or the footer
     // reaches past it to the edge. Tight, as Windows' own flyouts: lists nearly reach the edges.
-    out property <length> pad-x: 7px;
-    out property <length> pad-y: 6px;
+    out property <length> pad-x: in-block ? 14px : 7px; // (a block's: start/bento.rs `PANEL_PAD`)
+    out property <length> pad-y: in-block ? 10px : 6px;
 }
 
 // A rule between two sections, as wide as the panel (past the content box's padding). Give it a y;

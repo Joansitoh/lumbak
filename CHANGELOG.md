@@ -15,6 +15,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **A date and time panel worth opening.** The time in big, the whole date and a calendar you can turn month by month, with the wheel too. Press a day to see how far it is and its week.
 - **Thinner bars.** Settings > Taskbar > Bar height now goes below what the icons need, and in a thin bar the widgets put what they say on one line.
 - **Three new Start menus.** Quick search, a box in the middle of the screen to type and go; Dashboard, your apps with the clock, the calendar, your folders and recent files; and Side panel, all your apps from A to Z down one side of the screen.
+- **A Start menu you put together: Blocks.** Your pinned apps, the most used, recent files, folders and the panels of your widgets, each in a block. Press the pencil to drag them where you want, pull a corner to resize them, take them out or add others; what's inside fills the block. Pick it in Settings > Start.
 - **AI usage: 46 providers.** Plans, APIs and balances, with a search to find yours.
 - **Sign in to AI providers from lumbak.** It opens the provider's page and, for those that need one, installs its command-line app.
 - **Several accounts of the same AI provider.** Each row shows its account and plan, and you can switch account or sign out there.

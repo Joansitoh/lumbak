@@ -27,6 +27,7 @@ use opts::{Place, Style, Col, Click, HPlace, Layout, Viz, Hover, Opts, parse, co
 use raster::{Tint, Kind, Spec, WHITE, Cv, sd_rrect, sd_seg, icon, draw_viz, decode_cover, vivid, sample_cover};
 #[cfg(test)]
 use opts::Format;
+use super::cols::{block, wide};
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
 use crate::platform::Button;
@@ -502,7 +503,7 @@ impl Widget for Media {
 
     fn pop_grab(&self, x: f32, y: f32) -> bool {
         // Not on its buttons (the top right ones, the transport, lyrics), nor on the timeline.
-        if y < TOOL && x >= self.o.hover.width - self.tools_w() - 2.0 {
+        if y < TOOL && x >= wide(self.o.hover.width) - self.tools_w() - 2.0 {
             return false;
         }
         let Some(g) = self.pop_geom() else { return true };
@@ -918,10 +919,18 @@ impl Media {
     }
 
     fn pop_geom(&self) -> Option<PopG> {
+        let g = self.pop_geom_in(0.0)?;
+        // A block of Start taller than it: the waves (or the lyrics) take the rest; or give it.
+        let more = block().map_or(0.0, |b| b.1 - g.h);
+        if more != 0.0 { self.pop_geom_in(more) } else { Some(g) }
+    }
+
+    /// Laid out `more` px taller than it needs.
+    fn pop_geom_in(&self, more: f32) -> Option<PopG> {
         let (m, h) = (self.m.as_ref()?, &self.o.hover);
         // Everything sits `p` inside the card (the dock frame adds its own padding around it).
         let p = POP_IN;
-        let w = h.width - 2.0 * p;
+        let w = wide(h.width) - 2.0 * p;
         // Over the lyrics the header is one compact row: a small cover, the title on one line.
         let lyr = self.lyr_shown();
         let (title, artist, meta) = Self::pop_texts(m, h, lyr);
@@ -936,24 +945,29 @@ impl Media {
         let lines = if lyr { 1 } else { h.title_lines };
         let title_h = if title.is_empty() { 0.0 } else { (text_w(&title, 14.0, 600) / tw.max(1.0)).ceil().max(1.0).min(lines as f32) * 19.0 };
         let text_h = title_h + if artist.is_empty() { 0.0 } else { 16.0 } + if meta.is_empty() { 0.0 } else { 14.0 };
+        let waves = h.viz.on && h.viz_place != HPlace::Behind;
+        let grow = if lyr { more.max(60.0f32.min(h.lyrics_h) - h.lyrics_h) } else if waves { more.clamp(16.0f32.min(h.viz.height) - h.viz.height, 2.0 * h.viz.height) } else { 0.0 };
+        // What nothing takes: half over it, half under it.
+        let spare = (more - grow).max(0.0) / 2.0;
+        let top = p + spare;
         let (hh, cover, tx, ty, th, center) = match layout {
             Layout::Row => {
                 let hh = if h.cover { cs.max(text_h) } else { text_h };
-                (hh, h.cover.then(|| R { x: p, y: p + (hh - cs) / 2.0, w: cs, h: cs }), p + if h.cover { cs + 12.0 } else { 0.0 }, p, hh, false)
+                (hh, h.cover.then(|| R { x: p, y: top + (hh - cs) / 2.0, w: cs, h: cs }), p + if h.cover { cs + 12.0 } else { 0.0 }, top, hh, false)
             }
             Layout::Stack => {
-                let ty = p + if h.cover { cs + if text_h > 0.0 { 12.0 } else { 0.0 } } else { 0.0 };
-                (ty - p + text_h, h.cover.then(|| R { x: p + ((w - cs) / 2.0).round(), y: p, w: cs, h: cs }), p, ty, text_h, true)
+                let ty = top + if h.cover { cs + if text_h > 0.0 { 12.0 } else { 0.0 } } else { 0.0 };
+                (ty - top + text_h, h.cover.then(|| R { x: p + ((w - cs) / 2.0).round(), y: top, w: cs, h: cs }), p, ty, text_h, true)
             }
         };
-        let mut y = p + hh;
+        let mut y = top + hh;
         let mut lyr_r = None;
         if lyr {
-            let r = R { x: p, y: y + 8.0, w, h: h.lyrics_h };
+            let r = R { x: p, y: y + 8.0, w, h: h.lyrics_h + grow };
             y = r.y + r.h;
             lyr_r = Some(r);
         }
-        let (vh, mut viz) = (h.viz.height, None);
+        let (vh, mut viz) = (h.viz.height + grow, None);
         if !lyr && h.viz.on && h.viz_place == HPlace::Middle {
             let r = R { x: p, y: y + 10.0, w, h: vh };
             y = r.y + r.h;
@@ -978,15 +992,15 @@ impl Media {
             viz = Some(r);
         }
         if h.viz.on && h.viz_place == HPlace::Behind {
-            viz = Some(R { x: p, y: p, w, h: y - p });
+            viz = Some(R { x: p, y: p, w, h: y + spare - p });
         }
-        Some(PopG { h: y + p, cover, tx, ty, tw, th, title_h, center, viz, prog, btn, lyr: lyr_r, mic })
+        Some(PopG { h: y + spare + p, cover, tx, ty, tw, th, title_h, center, viz, prog, btn, lyr: lyr_r, mic })
     }
 
     /// The progress bar (the whole row, or between the two times).
     fn pop_bar(&self) -> Option<R> {
         let t = self.pop_geom()?.prog?;
-        let w = self.o.hover.width - 2.0 * POP_IN;
+        let w = wide(self.o.hover.width) - 2.0 * POP_IN;
         Some(if self.o.hover.time {
             let lw = self.time_w();
             R { x: POP_IN + lw + 10.0, y: t, w: w - 2.0 * (lw + 10.0), h: 16.0 }
@@ -1234,9 +1248,9 @@ impl Media {
         let (Some(m), Some(g)) = (self.m.as_ref(), self.pop_geom()) else {
             let d = data(0.0, &["", "", "", "", "", nothing], &[0.0; 4]);
             // Floating, it keeps room for its pin and × at the top right.
-            return PopView { d, w: h.width, h: if self.floating { TOOL } else { 15.0 } };
+            return PopView { d, w: wide(h.width), h: if self.floating { TOOL } else { 15.0 } };
         };
-        let w = h.width;
+        let w = wide(h.width);
         let lyr = g.lyr.is_some();
         let mut specs: Vec<Spec> = Vec::new();
         let mut n = vec![0.0f32; POP_SP0];

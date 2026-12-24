@@ -420,9 +420,9 @@ export component SystemPop inherits Rectangle {
         }
         if graph && !per-core: SparkW {
             x: 0;
-            y: th - 34px - 1px;
+            y: 44px;
             width: d.n[5] * 1px;
-            height: 34px;
+            height: th - 45px;
             line: d.s[so + 4];
             fill: d.s[so + 5];
             tint: c;
@@ -431,9 +431,9 @@ export component SystemPop inherits Rectangle {
         // Per processor: a column each where the graph or the bar goes.
         if per-core: Rectangle {
             x: 8px;
-            y: graph ? th - 34px - 1px : th - 7px - 6px;
+            y: graph ? 44px : th - 7px - 6px;
             width: tw - 16px;
-            height: graph ? 34px : 6px;
+            height: graph ? th - 45px : 6px;
             Path {
                 width: parent.width;
                 height: parent.height;

@@ -15,6 +15,7 @@
 //! view is ui/widgets/awake.slint (`AwakePop`).
 //! It follows changes made anywhere, the minutes left too, through `awake::version`, folded into
 //! `next_wake` as due at once (no event, no poll).
+use super::cols::{foot, high, wide};
 use super::schema::Schema;
 use super::{PopView, Room, WIn, Widget, data};
 use crate::awake::{self as keep, DURATIONS, Mode};
@@ -279,7 +280,9 @@ impl Widget for AwakeW {
 
     fn pop(&self, _room: &Room) -> Option<PopView> {
         let o = self.o;
-        let (ys, h) = layout([o.status, o.durations, o.until, o.screen, o.link])?;
+        let (mut ys, h) = layout([o.status, o.durations, o.until, o.screen, o.link])?;
+        ys[4] = foot(ys[4]);
+        let w = wide(POP_W);
         let t = tr(self.es);
         let on = self.now.mode != Mode::Off;
         let state = keep::state_line(self.now.mode, self.end_text().as_deref(), self.left_text().as_deref(), self.es);
@@ -314,7 +317,7 @@ impl Widget for AwakeW {
             flag(step(pick, clock, true).is_some()),
         ];
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(POP_W, &refs, &n), w: POP_W, h })
+        Some(PopView { d: data(w, &refs, &n), w, h: high(h) })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {

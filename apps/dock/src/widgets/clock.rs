@@ -7,6 +7,7 @@
 //! (icuin.dll). Wakes on the next minute, or second when a visible part shows seconds (card
 //! seconds / blinking colon, or hover seconds while the pointer is over the card or popover);
 //! a resume or a clock change wakes it at once (`on_wake`).
+use super::cols::{self, zoom};
 use super::schema::{Opts, Schema};
 use super::util::{capitalize, hex_rgb};
 use super::{PopView, WIn, Widget, data, text_w};
@@ -342,8 +343,17 @@ impl Widget for Clock {
     }
 
     fn pop(&self, _room: &super::Room) -> Option<PopView> {
+        let p = self.pop_at(self.hover.scale)?;
+        let z = zoom(p.w, p.h);
+        let p = if z == 1.0 { p } else { self.pop_at(self.hover.scale * z)? };
+        Some(PopView { w: cols::wide(p.w), ..p })
+    }
+}
+
+impl Clock {
+    /// The panel, `k` times its size.
+    fn pop_at(&self, k: f32) -> Option<PopView> {
         let h = &self.hover;
-        let k = h.scale;
         let t = self.now();
         let loc = PCWSTR(self.loc.as_ptr());
         let es = self.es();
@@ -458,9 +468,7 @@ impl Widget for Clock {
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
         Some(PopView { d: data(0.0, &refs, &n), w, h: y })
     }
-}
 
-impl Clock {
     fn es(&self) -> bool {
         self.loc.starts_with(&[b'e' as u16, b's' as u16])
     }

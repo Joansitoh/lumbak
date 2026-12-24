@@ -15,6 +15,10 @@ impl Start {
         let mut ctx = None;
         let g = o.g;
         o.layer.forward(m, o.scale); // the search field's clicks and drags
+        if g.kind == Kind::Bento && self.blocks_msg(m, apps) {
+            return None;
+        }
+        let o = self.open.as_mut()?;
         match m {
             Msg::Move(x, y) => {
                 o.hot = o.hot_at(x, y);

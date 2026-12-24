@@ -7,7 +7,7 @@
 //! Language & region settings. Its view is ui/widgets/keyboard.slint (`KeyboardPop`).
 //! Nothing is read until the panel opens (core's list is cached; the layout in front is one call);
 //! Windows' HSHELL_LANGUAGE (`Event::Tray`) redraws the open panel when the layout changes.
-use super::cols::Room;
+use super::cols::{Room, foot, high, wide};
 use super::schema::Schema;
 use super::{PopView, Widget, data};
 use crate::lang::is_es;
@@ -175,7 +175,7 @@ impl Widget for KbdW {
         }
         let row_h = if self.o.keyboard { ROW_H } else { ROW_H1 };
         let rows_h = all.len() as f32 * (row_h + ROW_GAP) - ROW_GAP;
-        let link_y = if self.o.link { rows_h + GAP } else { -1.0 };
+        let link_y = foot(if self.o.link { rows_h + GAP } else { -1.0 });
         let h = if self.o.link { link_y + super::FOOT_H } else { rows_h };
         let link = if self.es { "Más opciones de teclado" } else { crate::lang::en("More keyboard settings") };
         let at = all.iter().position(|l| l.id == cur).map_or(-1.0, |i| i as f32);
@@ -186,7 +186,7 @@ impl Widget for KbdW {
         }
         let n = [all.len() as f32, row_h, link_y, at, f32::from(u8::from(self.o.keyboard))];
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(POP_W, &refs, &n), w: POP_W, h })
+        Some(PopView { d: data(wide(POP_W), &refs, &n), w: wide(POP_W), h: high(h) })
     }
 
     fn pop_action(&mut self, id: &str, v: f32) -> bool {

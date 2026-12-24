@@ -1666,5 +1666,9 @@
  "Road trip mix": "Muziek voor onderweg",
  "Downloads": "Downloads",
  "No window has that name": "Geen venster heet zo",
- "Go from one window to another, your way.": "Ga op jouw manier van het ene naar het andere venster."
+ "Go from one window to another, your way.": "Ga op jouw manier van het ene naar het andere venster.",
+ "Restore": "Herstellen",
+ "Drag a block to move it, or its corner to resize it.": "Sleep een blok om het te verplaatsen, of de hoek om de grootte te wijzigen.",
+ "Add a block": "Blok toevoegen",
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "Je apps, je bestanden en de panelen van je widgets, elk in een blok. Met het potlood boven in het menu verplaats je ze, wijzig je de grootte, voeg je ze toe en verwijder je ze."
 }

@@ -60,7 +60,7 @@ use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-pub use cols::Room;
+pub use cols::{Room, TIGHT, within};
 
 pub(crate) mod ai;
 /// Public for lumbak's notifications panel: its calendar and times (`clock::month`, `stamp`).
@@ -68,6 +68,8 @@ pub mod clock;
 /// Hover panels that grow wide instead of tall: list columns, two-column sections, [`Room`].
 pub mod cols;
 pub mod grow;
+mod guest; // panels as blocks of Start
+pub use guest::guest_inst;
 mod display;
 mod media;
 pub(crate) mod schema;
@@ -517,6 +519,13 @@ impl Sample {
         WData { kind: self.kind.clone(), ..self.w.view() }
     }
 
+    /// Its panel filling a block of Start of `size`.
+    #[cfg(test)]
+    pub fn panel_in(&mut self, size: (f32, f32)) -> Option<PopView> {
+        self.w.set_float(true);
+        within(size, || self.panel())
+    }
+
     /// Its panel as it opens (None: it has none).
     pub fn panel(&self) -> Option<PopView> {
         self.w.pop(&self.room).map(|p| PopView { d: WData { kind: self.kind.clone(), ..p.d }, ..p })
@@ -683,6 +692,8 @@ pub struct Registry {
     facts: Rc<RefCell<Vec<(String, SharedString, f32)>>>,
     /// The panels that were floating (state.json) were opened again: once, at startup.
     restored: bool,
+    /// The panels Start shows as blocks (guest.rs).
+    guests: Vec<guest::Guest>,
 }
 
 impl Registry {
@@ -849,6 +860,7 @@ impl Registry {
             }
             self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, click, sys: Some(name), warned: false, w });
         }
+        self.sync_guests(old, s);
     }
 
     /// Card `e`'s row: its view, or for a tray icon taken out, the icon as the tray draws it; down
@@ -988,6 +1000,7 @@ impl Registry {
                 None => self.force_close(), // nothing left to show
             }
         }
+        self.guest_changed(i);
         if i < self.list.len()
             && let Some(fi) = self.floats.iter().position(|f| f.id == self.list[i].id)
         {

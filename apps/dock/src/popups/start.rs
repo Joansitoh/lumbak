@@ -15,7 +15,8 @@
 //!   files opened lately and the most used, or one card with every app or the results.
 //! - "side": a narrow panel down the whole side of the screen, or beside a vertical bar: the pins, then
 //!   every app A–Z with an index of letters to jump to.
-//!   These three (`Kind::cards`) are laid out by `arrange` for what they show; the arrow keys walk
+//! - "bento": blocks the user arranges: those lists and the panels of the widgets (bento.rs).
+//!   These four (`Kind::cards`) are laid out by `arrange` for what they show; the arrow keys walk
 //!   everything in them (`step`), the buttons too.
 //! - "win10" (`Kind::Tiles`): Windows 10's: an icon rail (user, documents, pictures, settings, power),
 //!   the A–Z list under letter headings, and groups of medium tiles (pins, most used) on the right.
@@ -45,6 +46,7 @@ mod search; // the search: apps, settings, files
 mod input; // keys and pointer
 mod view; // an open Start: its state onto start.slint
 mod pour; // out of its island, in the Islands design
+mod bento; // the blocks one: the grid, editing it, the widgets' panels in it
 
 pub use search::crawl;
 use layout::*;
@@ -153,6 +155,9 @@ struct Open {
     cells: Cells,
     month: i32,
     letters: Vec<(String, usize)>,
+    /// Blocks: them, and where they and its buttons are.
+    bento: bento::Bento,
+    grid: bento::Grid,
 }
 
 #[derive(Default)]
@@ -246,12 +251,15 @@ impl Start {
     fn read(&mut self, s: &Settings, scale: f32) {
         let kind = Kind::of(s);
         let pic_px = (48.0 * scale).round();
-        let frequent = s.start_frequent;
+        // The blocks say themselves which lists there are.
+        let blocks = if kind == Kind::Bento { bento::load(s) } else { Vec::new() };
+        let has = |k: &str| blocks.iter().any(|b| b.kind == k);
+        let frequent = if kind == Kind::Bento { has("used") } else { s.start_frequent };
         let recent = s.start_recent;
         if !frequent {
             self.freq.clear(); // not even until the worker's data arrives
         }
-        let files = kind == Kind::Board && s.start_files;
+        let files = kind == Kind::Board && s.start_files || has("files");
         if !files {
             self.files.clear();
         }
@@ -317,7 +325,8 @@ impl Start {
         let from = from.filter(|_| !crate::ui::flat(s));
         let poured = from.and_then(|o| pour::fit(kind, &s.start_position, &o, at, name_w));
         // (Poured out, it's the panels' dark: glass.rs `surface`.)
-        let light = (kind == Kind::Grid || kind.cards()) && !flat && poured.is_none() && crate::bar::glass::is_light(&s.glass);
+        // (The widgets' panels are always dark: so are the blocks.)
+        let light = (kind == Kind::Grid || kind.cards()) && kind != Kind::Bento && !flat && poured.is_none() && crate::bar::glass::is_light(&s.glass);
         ui.set_colors(menu::colors(light, accent));
         let es = crate::lang::is_es(&s.lang);
         let t = crate::lang::tr(es);
@@ -405,7 +414,7 @@ impl Start {
         // from under it; the side panel comes in from its side of the screen (start.slint).
         let left = pos.x + size.cx / 2 < (at.mon.left + at.mon.right) / 2;
         ui.set_slide(match kind {
-            Kind::Grid | Kind::Board => if at.up { 40.0 } else { -40.0 },
+            Kind::Grid | Kind::Board | Kind::Bento => if at.up { 40.0 } else { -40.0 },
             Kind::Tiles => if at.up { 14.0 } else { -14.0 },
             Kind::Search => 14.0,
             Kind::Side => if left { -40.0 } else { 40.0 },
@@ -444,10 +453,21 @@ impl Start {
         ui.set_more_label("".into());
         layer.place(pos, size, k);
         layer.solid(); // a kept window last faded out letting clicks through
+        // Lower than the room it has, it stands on the bar.
+        let sit = match at.edge {
+            Position::Bottom => 1.0,
+            Position::Top => 0.0,
+            _ => match s.start_position.as_str() {
+                "left" => 0.0,
+                "right" => 1.0,
+                _ => 0.5,
+            },
+        };
+        let bento = bento::Bento::new(&ui, if kind == Kind::Bento { bento::load(s) } else { Vec::new() }, sit);
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new() });
+        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new(), bento, grid: Default::default() });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -455,6 +475,7 @@ impl Start {
 
     pub fn close(&mut self) {
         stop_finding();
+        self.blocks_done(); // closed while editing: what was done stays
         if let Some(mut o) = self.open.take() {
             self.closed = Some(Instant::now());
             // Grid and full fade out first (the window lets clicks through meanwhile).
@@ -595,7 +616,7 @@ impl Start {
                     flat(&self.tree, "", 0, &o.expanded, &mut o.lines);
                 }
             }
-            Kind::Tiles | Kind::Grid | Kind::Side => {
+            Kind::Tiles | Kind::Grid | Kind::Side | Kind::Bento => {
                 o.lines = if o.q.is_empty() { lettered(&self.tree, &o.expanded, &self.recent, if o.es { "Agregadas recientemente" } else { crate::lang::en("Recently added") }) } else { Vec::new() };
                 // A folder opening keeps the selection on it (`filter` sends it to the top first).
                 o.sel = o.sel.min(o.lines.len().saturating_sub(1));
@@ -621,7 +642,18 @@ impl Start {
         let names = [t("Pinned", "Fijadas"), t("Most used", "Más usadas"), t("Recent files", "Archivos recientes")];
         // Standing on the bar, the field would go up and down with what's found: as tall as it gets.
         let found = if o.pour.is_some() { usize::MAX } else { o.res.len() };
-        (o.g, o.cells) = arrange(&o.g, show, &Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found }, more_w);
+        let lists = Lists { pins: &self.pins, freq: &self.freq, files: &files, names, found };
+        if o.g.kind == Kind::Bento {
+            (o.g, o.cells, o.grid) = bento::arrange(&o.g, show, &lists, more_w, &o.bento, o.bento.btns(o.es));
+            if o.pour.is_none() {
+                o.g.pad_y = (PAD + (o.g.tall - o.g.h) * o.bento.sit).round();
+                o.ui.set_box_y(o.g.pad_y);
+            }
+            o.tiles = o.cells.tiles.clone();
+            o.bento_chrome();
+        } else {
+            (o.g, o.cells) = arrange(&o.g, show, &lists, more_w);
+        }
         if let Some(p) = &o.pour {
             o.g.pad_y = pour::top(p, &o.g);
             o.ui.set_box_y(o.g.pad_y);
@@ -645,6 +677,7 @@ impl Start {
         ui.set_thumb_x(match g.kind {
             Kind::Side => g.w - 9.0,
             Kind::Search => g.w - 8.0,
+            Kind::Bento if show == Show::Home => g.list_x + g.cell_w + 6.0,
             _ => g.w - B_PAD - 8.0,
         });
         // The board's folders: as many as it has room for.
@@ -693,6 +726,7 @@ impl Start {
         let px = (g.icon * o.scale).round() as u32;
         let n = o.total();
         let (es, listing) = (o.es, o.listing());
+        let lang = o.lang.clone();
         let t = crate::lang::tr(es);
         let search = match (self.search.inside(&o.q), es) {
             (Some(t), true) => format!("Buscar dentro de archivos: “{t}”"),
@@ -736,7 +770,13 @@ impl Start {
         o.ui.set_list_top(g.list_y);
         o.ui.set_list_h(g.rows as f32 * g.cell_h);
         // (Those of cards keep theirs while the list is in their place.)
-        if matches!(g.kind, Kind::Tiles | Kind::Grid) || (g.kind.cards() && o.home()) {
+        // When a file was opened, beside its name.
+        let when = |k: &str| self.files.iter().find(|r| r.prog.key == k).map(|r| clock::stamp(&lang, &r.when).into()).unwrap_or_default();
+        if g.kind == Kind::Bento {
+            if o.home() {
+                o.blocks(apps, &when);
+            }
+        } else if matches!(g.kind, Kind::Tiles | Kind::Grid) || (g.kind.cards() && o.home()) {
             let (tiles, heads) = if g.kind.cards() {
                 (o.cells.tiles.clone(), o.cells.heads.clone())
             } else {
@@ -744,8 +784,6 @@ impl Start {
                 let (tiles, heads) = tile_cells(tg, &self.pins, &self.freq, t("Pinned", "Fijadas"), t("Most used", "Más usadas"));
                 (tiles, heads.into_iter().map(|(y, l)| (0.0, y, l)).collect())
             };
-            // When a file was opened, beside its name.
-            let when = |k: &str| self.files.iter().find(|r| r.prog.key == k).map(|r| clock::stamp(&o.lang, &r.when).into()).unwrap_or_default();
             let cell = |c: &Tile| StartTile { x: c.x, y: c.y, w: c.w, h: c.h, label: c.name.as_str().into(), sub: when(&c.key), ..Default::default() };
             let cells = tiles.iter().map(|c| (c.key.clone(), cell(c))).collect();
             let heads = heads.into_iter().map(|(x, y, l)| (l.clone(), StartTile { x, y, label: l.into(), ..Default::default() })).collect();
@@ -980,7 +1018,7 @@ impl Start {
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pouring() || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pouring() || o.layer.win.has_active_animations()).map(|o| o.bento.fps.filter(|_| o.idle()).map_or(o.hz, |f| f.min(o.hz))).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 

@@ -403,6 +403,8 @@ struct Shot {
     /// Islands: the island it comes out of (left, right; only along a horizontal bar) and for how long
     /// it has (ms; under 0, on its way back).
     from: Option<(i32, i32, i32)>,
+    /// Blocks: being edited, and dragging the second one's corner or body this far.
+    edit: Option<(bool, f32, f32)>,
     set: fn(&mut Settings),
 }
 
@@ -436,7 +438,7 @@ fn start_shots() {
         std::thread::sleep(Duration::from_millis(50));
         apps.take_icons();
     }
-    let base = Shot { name: "", menu: "", q: "", all: false, pins: 12, used: true, hot: None, screen: (1920, 1080, 1.0), edge: Position::Bottom, from: None, set: |_| {} };
+    let base = Shot { name: "", menu: "", q: "", all: false, pins: 12, used: true, hot: None, screen: (1920, 1080, 1.0), edge: Position::Bottom, from: None, edit: None, set: |_| {} };
     let light: fn(&mut Settings) = |s| s.glass = lumbak_core::settings::Glass::preset("white");
     let mut shots = Vec::new();
     for menu in ["search", "board", "side"] {
@@ -460,6 +462,28 @@ fn start_shots() {
             Shot { name: "power", hot: Some(Hot::Sub(1)), ..base },
         ]);
     }
+    let bento = Shot { menu: "bento", ..base };
+    let own: fn(&mut Settings) = |s| {
+        let b = |kind: &str, x, y, w, h| lumbak_core::settings::StartBlock { kind: kind.into(), x, y, w, h };
+        s.start_blocks = vec![b("apps", 0, 0, 3, 11), b("weather", 3, 0, 5, 5), b("system", 8, 0, 4, 5), b("pins", 3, 5, 5, 3), b("sound", 8, 5, 4, 6), b("places", 3, 8, 5, 3), b("agenda", 0, 11, 4, 5), b("ai", 4, 11, 5, 5), b("files", 9, 11, 3, 5)];
+    };
+    shots.extend([
+        Shot { name: "open", hot: Some(Hot::Tile(1)), ..bento },
+        Shot { name: "own", set: own, hot: Some(Hot::Btn(0)), ..bento },
+        Shot { name: "edit", edit: Some((false, 0.0, 0.0)), hot: Some(Hot::Drop(1)), ..bento },
+        Shot { name: "edit-move", edit: Some((false, -330.0, 250.0)), ..bento },
+        Shot { name: "edit-size", edit: Some((true, -120.0, -90.0)), ..bento },
+        Shot { name: "edit-own", edit: Some((false, 0.0, 0.0)), set: own, screen: (1366, 768, 1.0), ..bento },
+        Shot { name: "searching", q: "ca", ..bento },
+        Shot { name: "all", all: true, ..bento },
+        Shot { name: "bare", pins: 0, used: false, ..bento },
+        Shot { name: "1366", screen: (1366, 768, 1.0), ..bento },
+        Shot { name: "200", screen: (1920, 1080, 2.0), ..bento },
+        Shot { name: "flat", set: |s| s.notify_style = "win8".into(), ..bento },
+        Shot { name: "left", edge: Position::Left, ..bento },
+        Shot { name: "island", from: Some((736, 1184, 2000)), ..bento },
+        Shot { name: "island-edit", from: Some((736, 1184, 2000)), edit: Some((false, 0.0, 0.0)), ..bento },
+    ]);
     shots.push(Shot { name: "open", menu: "grid", hot: Some(Hot::Tile(1)), ..base });
     shots.push(Shot { name: "searching", menu: "grid", q: "ca", ..base });
     // Out of an island (left, right, ms since the click): on its way, there, going back.
@@ -510,7 +534,22 @@ fn start_shots() {
         o.layer.render();
         sh.q.chars().for_each(|c| o.layer.text(c));
         (o.q, o.tree) = (o.ui.get_query().into(), sh.all);
+        if let Some((corner, dx, dy)) = sh.edit {
+            o.bento.hold(1, corner, (dx, dy));
+        }
         st.filter(&mut apps);
+        let panels = |st: &mut Start| {
+            if let Some(o) = st.open.as_mut().filter(|_| sh.menu == "bento") {
+                o.bento.demo(&s, &o.grid);
+            }
+        };
+        panels(&mut st);
+        if let Some((_, dx, dy)) = sh.edit.filter(|e| e.1 != 0.0) {
+            let o = st.open.as_mut().unwrap();
+            o.bento.grab_at(&o.grid);
+            o.drag((dx, dy));
+            st.lay();
+        }
         if sh.q == "ca" {
             st.open.as_mut().unwrap().files = [0, 5, 8].map(|i| (file(i).key, file(i).name)).to_vec();
             st.results();
@@ -518,6 +557,7 @@ fn start_shots() {
             let o = st.open.as_mut().unwrap();
             o.sel = o.head();
         }
+        panels(&mut st);
         st.rows(&mut apps);
         if !sh.q.is_empty() {
             std::thread::sleep(Duration::from_millis(500)); // the Settings app's icon

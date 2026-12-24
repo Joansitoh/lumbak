@@ -1718,5 +1718,9 @@
  "Notes": "便笺",
  "Road trip mix": "旅途音乐",
  "No window has that name": "没有该名称的窗口",
- "Go from one window to another, your way.": "按你的方式在窗口之间切换。"
+ "Go from one window to another, your way.": "按你的方式在窗口之间切换。",
+ "Restore": "还原",
+ "Drag a block to move it, or its corner to resize it.": "拖动方块可移动，拖动其角可调整大小。",
+ "Add a block": "添加方块",
+ "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu lets you move, resize, add and remove them.": "你的应用、文件和小组件面板，各占一个方块。用菜单顶部的铅笔可以移动、调整大小、添加和移除。"
 }

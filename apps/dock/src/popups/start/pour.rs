@@ -75,7 +75,7 @@ mod tests {
             let at = menu::At { dock: "main".into(), mon, scale: 1.0, hz: 60, up: edge == Position::Bottom, edge };
             for (left, right) in [(20, 70), (700, 1200), (1850, 1900), (100, 1800)] {
                 let o = Origin { dock: HWND::default(), rect: RECT { left, top: y, right, bottom: y + 40 }, radius: 18.0, bg: Default::default() };
-                for kind in [Kind::Classic, Kind::Grid, Kind::Tiles, Kind::Search, Kind::Board] {
+                for kind in [Kind::Classic, Kind::Grid, Kind::Tiles, Kind::Search, Kind::Board, Kind::Bento] {
                     for place in ["", "left", "center", "right"] {
                         let (g, pos, size, p) = fit(kind, place, &o, &at, 80.0).unwrap();
                         let (l, r) = (pos.x + p.panel[0] as i32, pos.x + p.panel[2] as i32);

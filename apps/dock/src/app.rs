@@ -1002,6 +1002,7 @@ impl App {
         }
         self.preview.frame(&self.apps, &self.settings, &self.docks);
         self.folder_pop.hold(self.preview.of_panel());
+        self.start_menu.panels(&mut self.widgets, &self.settings, &mut self.apps); // its blocks of widgets
         self.start_menu.frame(&mut self.apps);
         self.notify.frame(&mut self.apps, self.settings.notify_panel == "lumbak");
         self.charms.frame();
@@ -1151,7 +1152,7 @@ pub fn run(mut app: App) {
         // Space plays or pauses the player under the pointer (a preview's, the media widget), and
         // only there: the pointer must really be on one of lumbak's windows, whatever a widget
         // thinks (a panel closed under the pointer never heard it leave, and took every Space).
-        crate::keyhook::set_space(app.settings.media_space && (app.preview.hears_space() || app.widgets.hears_space()) && crate::keyhook::pointer_on_lumbak());
+        crate::keyhook::set_space(app.settings.media_space && !app.start_menu.is_open() && (app.preview.hears_space() || app.widgets.hears_space()) && crate::keyhook::pointer_on_lumbak());
         if crate::keyhook::take_space() {
             app.preview.space();
             app.widgets.space();

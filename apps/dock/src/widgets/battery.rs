@@ -12,7 +12,7 @@
 //! The programs show `topRows` at a time, the rest scroll (the wheel, or the scrollbar in its own
 //! lane, as the sound mixer's); a panel too tall for one column puts its sections in two
 //! (widgets/cols.rs).
-use super::cols::{At, MAX_H, Room, Sec, flow};
+use super::cols::{self, At, MAX_H, Room, Sec, block, flow, high, split, tallest};
 use super::schema::{self, Schema};
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
@@ -515,6 +515,7 @@ impl Widget for BatteryW {
         // while the samples come and go. `topRows` in view, the rest scroll.
         let slots = h.top_max;
         let vis = slots.min(h.top_rows.max(1));
+        let (pw, two) = split(POP_W, h.top && (h.status || h.bar || !rows.is_empty()));
         let max_scroll = (slots - vis) as f32 * APP_H;
         let scroll = self.scroll.get().clamp(0.0, max_scroll);
         self.scroll.set(scroll);
@@ -525,19 +526,19 @@ impl Widget for BatteryW {
         // height, so the whole panel stays within MAX_H (what `room.flow` does, minus the footer).
         let foot = if h.link { GAP + super::FOOT_H } else { 0.0 };
         let secs = [
-            Sec::new(h.status, POP_W, HEAD_H, GAP),
-            Sec::new(h.bar, POP_W, BAR_H, GAP),
-            Sec::new(!rows.is_empty(), POP_W, rows.len() as f32 * ROW_H, GAP),
-            Sec::new(h.mode && b.mode.is_some(), POP_W, MODE_H, GAP),
-            Sec::new(h.top, POP_W, TITLE_H + vis as f32 * APP_H, GAP),
+            Sec::new(h.status, pw, HEAD_H, GAP),
+            Sec::new(h.bar, pw, BAR_H, GAP),
+            Sec::new(!rows.is_empty(), pw, rows.len() as f32 * ROW_H, GAP),
+            Sec::new(h.mode && b.mode.is_some(), pw, MODE_H, GAP),
+            Sec::new(h.top, pw, TITLE_H + vis as f32 * APP_H, GAP),
         ];
-        let f = flow(&secs, MAX_H - foot, room.keep(K_FLOW, 0) > 0);
+        let f = flow(&secs, tallest(MAX_H - foot), two || block().is_none() && room.keep(K_FLOW, 0) > 0);
         room.keep(K_FLOW, f.split as usize);
-        let w = if f.h > 0.0 { f.w } else { POP_W };
+        let w = if f.h > 0.0 { f.w } else { pw };
         let link_at = match (h.link, f.h > 0.0) {
             (false, _) => At::NONE,
-            (true, true) => At { x: 0.0, y: f.h + GAP, w, top: false },
-            (true, false) => At { x: 0.0, y: 0.0, w, top: true },
+            (true, true) => At { x: 0.0, y: cols::foot(f.h + GAP), w, top: false },
+            (true, false) => At { x: 0.0, y: cols::foot(0.0), w, top: true },
         };
         let height = if link_at.y >= 0.0 { link_at.y + super::FOOT_H } else { f.h };
         if height <= 0.0 {
@@ -609,7 +610,7 @@ impl Widget for BatteryW {
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
         let mut d = data(w, &refs, &n);
         d.img = self.icons.clone();
-        Some(PopView { d, w, h: height })
+        Some(PopView { d, w, h: high(height) })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {

@@ -396,6 +396,7 @@ pub fn kept(s: &Settings) -> Settings {
         start_frequent: s.start_frequent,
         start_recent: s.start_recent,
         start_files: s.start_files,
+        start_blocks: s.start_blocks.clone(),
         search_index: s.search_index,
         search_folders: s.search_folders.clone(),
         search_exclude: s.search_exclude.clone(),
@@ -796,7 +797,7 @@ mod tests {
             one_of(&s.indicator, &["dots", "button", "line", "flat"]);
             one_of(&s.tray_style, &["modern", "win7", "win8", "win10"]);
             one_of(&s.tray_hover, &["soft", "square", "circle", "none"]);
-            one_of(&s.start_menu, &["windows", "classic", "grid", "full", "search", "board", "side", "win10", "win8"]);
+            one_of(&s.start_menu, &["windows", "classic", "grid", "full", "search", "board", "side", "bento", "win10", "win8"]);
             one_of(&s.start_icon, &["grid", "win11", "win10", "win8", "dots", "orb", "lumbak"]);
             one_of(&s.start_position, &["", "button", "left", "center", "right"]);
             one_of(&s.notify_panel, &["windows", "lumbak"]);

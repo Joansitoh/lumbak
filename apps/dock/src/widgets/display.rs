@@ -7,7 +7,7 @@
 //! pointer enters the card, when the docks see WM_DISPLAYCHANGE (`Event::Displays`) and once a
 //! change settles. Writes go to the same worker; a burst (slider drag, wheel) merges into the
 //! latest value per control, so DDC only gets as many commands as it can take.
-use super::cols::{MAX_H, Room, Sec, flow};
+use super::cols::{MAX_H, Room, Sec, block, flow, high, split, tallest};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::is_es;
@@ -268,11 +268,14 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
     // Several monitors: tabs on top (with the power button at their end), one monitor at a time.
     let tab = tab.min(mons.len().saturating_sub(1));
     let multi = mons.len() > 1;
+    // Beside each other in a wide block of Start: the sliders and the rest.
+    let rest = |m: &Monitor| o.input && !m.inputs.is_empty() || o.refresh && m.rates.len() > 1 || o.preset && !m.presets.is_empty() || o.hdr && m.hdr.is_some();
+    let (pw, two) = split(POP_W, mons.get(tab).is_some_and(|m| (m.brightness.is_some() || o.contrast && m.contrast.is_some() || o.volume && m.volume.is_some()) && rest(m)));
     for (i, m) in mons.iter().enumerate().filter(|(i, _)| *i == tab) {
         let power = o.power && m.power_off;
         let (head0, top) = (l.items.len(), y);
         if multi {
-            let w = POP_W - if power { 28.0 } else { 0.0 };
+            let w = pw - if power { 28.0 } else { 0.0 };
             let rows = mons.len().div_ceil(PILLS);
             let per = mons.len().min(PILLS);
             let h = rows as f32 * PILL_H + 2.0 * PILL_PAD;
@@ -284,14 +287,14 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
                 l.add(Kind::Chip, k, cx, cy, cw, PILL_H, si, Act::Tab(k)).flag = k == tab;
             }
             if power {
-                l.add(Kind::Power, i, POP_W - HEAD, y + (h - HEAD) / 2.0, HEAD, HEAD, 0, Act::Power);
+                l.add(Kind::Power, i, pw - HEAD, y + (h - HEAD) / 2.0, HEAD, HEAD, 0, Act::Power);
             }
             y += h + GAP;
         } else {
             let si = l.text(name(i, m));
-            l.add(Kind::Head, i, 0.0, y, POP_W - if power { 28.0 } else { 0.0 }, HEAD, si, Act::None);
+            l.add(Kind::Head, i, 0.0, y, pw - if power { 28.0 } else { 0.0 }, HEAD, si, Act::None);
             if power {
-                l.add(Kind::Power, i, POP_W - HEAD, y, HEAD, HEAD, 0, Act::Power);
+                l.add(Kind::Power, i, pw - HEAD, y, HEAD, HEAD, 0, Act::Power);
             }
             y += HEAD + GAP;
         }
@@ -303,12 +306,12 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
         // shows the icon).
         let slider = |l: &mut Lay, y: &mut f32, lv: Level, ctl: Ctl, icon: usize, label: &str, muted: bool, mute: bool| {
             let si = l.text(label.to_owned());
-            let it = l.add(Kind::Label, i, 0.0, *y, POP_W, ROW, icon * 1024 + si, Act::None);
+            let it = l.add(Kind::Label, i, 0.0, *y, pw, ROW, icon * 1024 + si, Act::None);
             (it.value, it.flag) = (lv.ratio(), muted);
             if mute {
                 l.add(Kind::IconBtn, i, 0.0, *y, ROW, ROW, 0, Act::Toggle(Ctl::Mute));
             }
-            let it = l.add(Kind::Slider, i, TRACK_X, *y, POP_W - TRACK_X - NUM_W - 8.0 - NUM_END, ROW, 0, Act::Drag(ctl));
+            let it = l.add(Kind::Slider, i, TRACK_X, *y, pw - TRACK_X - NUM_W - 8.0 - NUM_END, ROW, 0, Act::Drag(ctl));
             (it.value, it.flag) = (lv.ratio(), muted);
             *y += ROW + 2.0;
         };
@@ -329,20 +332,20 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
         let mut ruled = !sliders;
         let mut rule = |l: &mut Lay, y: &mut f32| {
             if !ruled {
-                l.add(Kind::Rule, i, 0.0, *y, POP_W, 1.0, 0, Act::None);
+                l.add(Kind::Rule, i, 0.0, *y, pw, 1.0, 0, Act::None);
                 *y += 1.0 + GAP;
                 ruled = true;
             }
         };
         let segs = |l: &mut Lay, y: &mut f32, cap: &str, note: Option<&str>, ctl: Ctl, vals: Vec<(String, u32, bool)>| {
             let si = l.text(cap.to_owned());
-            l.add(Kind::Caption, i, 0.0, *y, POP_W, 16.0, si, Act::None);
+            l.add(Kind::Caption, i, 0.0, *y, pw, 16.0, si, Act::None);
             let top = *y + 22.0;
             let rows = vals.len().div_ceil(PILLS);
             let per = vals.len().min(PILLS);
             let h = rows as f32 * PILL_H + 2.0 * PILL_PAD;
-            l.add(Kind::Seg, i, 0.0, top, POP_W, h, 0, Act::None);
-            let cw = (POP_W - 2.0 * PILL_PAD) / per as f32;
+            l.add(Kind::Seg, i, 0.0, top, pw, h, 0, Act::None);
+            let cw = (pw - 2.0 * PILL_PAD) / per as f32;
             for (k, (label, v, on)) in vals.into_iter().enumerate() {
                 let si = l.text(label);
                 let (cx, cy) = (PILL_PAD + (k % PILLS) as f32 * cw, top + PILL_PAD + (k / PILLS) as f32 * PILL_H);
@@ -351,7 +354,7 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
             *y = top + h;
             if let Some(n) = note {
                 let si = l.text(n.to_owned());
-                l.add(Kind::Note, i, 0.0, *y + 4.0, POP_W, 14.0, si, Act::None);
+                l.add(Kind::Note, i, 0.0, *y + 4.0, pw, 14.0, si, Act::None);
                 *y += 18.0;
             }
             *y += GAP;
@@ -379,22 +382,22 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
             blocks.push((l.items.len(), y));
             rule(&mut l, &mut y);
             let si = l.text("HDR".into());
-            l.add(Kind::Caption, i, 0.0, y, POP_W, SW_ROW, si, Act::None);
+            l.add(Kind::Caption, i, 0.0, y, pw, SW_ROW, si, Act::None);
             // Drawn 40 × 20 (Windows' toggle switch) at the row's end; the whole row is the click target.
-            l.add(Kind::Switch, i, 0.0, y, POP_W, SW_ROW, 0, Act::Toggle(Ctl::Hdr)).flag = on;
+            l.add(Kind::Switch, i, 0.0, y, pw, SW_ROW, 0, Act::Toggle(Ctl::Hdr)).flag = on;
             y += SW_ROW + GAP;
         }
         if l.items.len() == start {
             blocks.push((l.items.len(), y));
             let si = l.text(tr("Can't be adjusted from here", "No se puede ajustar desde aquí").into());
-            l.add(Kind::Note, i, 0.0, y, POP_W, 18.0, si, Act::None);
+            l.add(Kind::Note, i, 0.0, y, pw, 18.0, si, Act::None);
             y += 18.0 + GAP;
         }
         // Every block ends with its gap. Too tall with the header: the blocks in two columns.
         blocks.push((l.items.len(), y));
-        let secs: Vec<Sec> = blocks.windows(2).map(|b| Sec::new(true, POP_W, b[1].1 - GAP - b[0].1, GAP)).collect();
+        let secs: Vec<Sec> = blocks.windows(2).map(|b| Sec::new(true, pw, b[1].1 - GAP - b[0].1, GAP)).collect();
         let head_h = body_y - top;
-        let f = flow(&secs, MAX_H - head_h, false);
+        let f = flow(&secs, tallest(MAX_H - head_h), two);
         for (k, b) in blocks.windows(2).enumerate() {
             let (dx, dy) = (f.at[k].x, body_y + f.at[k].y - b[0].1);
             for it in &mut l.items[b[0].0..b[1].0] {
@@ -402,9 +405,9 @@ fn layout(mons: &[Monitor], o: &Hover, es: bool, tab: usize, min_w: f32) -> Lay 
                 it.y += dy;
             }
         }
-        l.w = f.w.max(POP_W).max(min_w);
+        l.w = f.w.max(pw).max(min_w);
         // The header spans the columns: the name, the tabs and their pills as wide, power at the end.
-        if l.w > POP_W {
+        if l.w > pw {
             let hw = l.w - if power { 28.0 } else { 0.0 };
             let cw = (hw - 2.0 * PILL_PAD) / mons.len().clamp(1, PILLS) as f32;
             let mut k = 0;
@@ -550,12 +553,15 @@ impl Widget for DisplayW {
         if !self.loaded || self.lay.items.is_empty() {
             return None;
         }
-        let s: Vec<&str> = self.lay.s.iter().map(String::as_str).collect();
-        let mut n = vec![self.lay.items.len() as f32, self.hov_pop as f32, self.pnum];
-        for it in &self.lay.items {
+        // (In a block of Start it's laid out to fill it.)
+        let filled = block().map(|_| self.laid());
+        let lay = filled.as_ref().unwrap_or(&self.lay);
+        let s: Vec<&str> = lay.s.iter().map(String::as_str).collect();
+        let mut n = vec![lay.items.len() as f32, self.hov_pop as f32, self.pnum];
+        for it in &lay.items {
             n.extend([it.kind as u8 as f32, it.x, it.y, it.w, it.h, it.value, it.flag as u8 as f32, it.si as f32]);
         }
-        Some(PopView { d: data(0.0, &s, &n), w: self.lay.w, h: self.lay.h })
+        Some(PopView { d: data(0.0, &s, &n), w: lay.w, h: high(lay.h) })
     }
 
     fn pop_grab(&self, x: f32, y: f32) -> bool {
@@ -563,6 +569,9 @@ impl Widget for DisplayW {
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
+        if block().is_some() {
+            self.lay = self.laid();
+        }
         match ev {
             WIn::Move(x, y) => {
                 if let Some(i) = self.drag {
@@ -628,11 +637,15 @@ impl DisplayW {
     }
 
     fn relayout(&mut self) {
+        self.lay = self.laid();
+    }
+
+    fn laid(&self) -> Lay {
         // As wide and tall as the largest monitor's tab, so the panel (and the tabs) stay put when
         // switching.
         let (w, h) = (0..self.mons.len()).map(|t| layout(&self.mons, &self.o.hover, self.es, t, 0.0)).fold((0.0f32, 0.0f32), |(w, h), l| (w.max(l.w), h.max(l.h)));
-        self.lay = layout(&self.mons, &self.o.hover, self.es, self.tab, w);
-        self.lay.h = self.lay.h.max(h);
+        let l = layout(&self.mons, &self.o.hover, self.es, self.tab, w);
+        Lay { h: l.h.max(h), ..l }
     }
 
     /// Re-measure and rebuild the card's view: `.display button` padding 8, gap 6.

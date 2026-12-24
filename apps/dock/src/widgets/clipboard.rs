@@ -18,7 +18,7 @@
 //! After a paste the panel closes, as Win+V does, until the pointer comes back onto the card. A
 //! search box isn't possible for the same reason: a hover panel never gets the keyboard.
 //! Its view is ui/widgets/clipboard.slint.
-use super::cols::Room;
+use super::cols::{Room, foot, high, wide};
 use super::schema::Schema;
 use super::{Inbox, PopView, WIn, Widget, data, text_w};
 use crate::lang::{is_es, tr};
@@ -252,7 +252,7 @@ impl Widget for ClipW {
         let count = if o.items { listed(self.items.len(), o.rows) } else { 0 };
         // `itemRows` to a column; with nothing copied yet its note takes one row.
         let grid = room.grid(K_ROWS, count.max(1), o.rows.max(1));
-        let w = if o.items { grid.width(COL_W) } else { COL_W };
+        let w = wide(if o.items { grid.width(COL_W) } else { COL_W });
         let mut y = 0.0;
         let mut sec = |on: bool, hgt: f32| {
             if !on {
@@ -264,7 +264,7 @@ impl Widget for ClipW {
         };
         let head_y = sec(o.clear, HEAD_H);
         let list_y = sec(o.items, grid.rows as f32 * ROW_H);
-        let foot_y = sec(o.link, super::FOOT_H);
+        let foot_y = foot(sec(o.link, super::FOOT_H));
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
             return None;
@@ -286,7 +286,7 @@ impl Widget for ClipW {
             n.extend_from_slice(&[it.id as f32, bit(it.pinned), bit(it.rich), bit(matches!(it.what, What::Files { .. }))]);
         }
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(w, &refs, &n), w, h: height })
+        Some(PopView { d: data(w, &refs, &n), w, h: high(height) })
     }
 
     fn pop_action(&mut self, id: &str, v: f32) -> bool {

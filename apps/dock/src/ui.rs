@@ -10,7 +10,9 @@ slint::slint! {
     export { MenuUi, MenuRow, MenuColors } from "../ui/popups/menu.slint";
     export { PreviewUi, PreviewCard, PeekUi } from "../ui/popups/preview.slint";
     export { PourShape } from "../ui/popups/pour.slint";
-    export { StartUi, StartRow, StartPlace, StartTile, StartCard, StartLetter } from "../ui/popups/start.slint";
+    export { StartUi, StartPlace, StartCard, StartLetter } from "../ui/popups/start.slint";
+    export { StartRow, StartTile } from "../ui/popups/startcells.slint";
+    export { BentoBlock, BentoSpot } from "../ui/popups/bento.slint";
     export { DayCell } from "../ui/calendar.slint";
     export { NotifyUi, NoteRow, QuickAction } from "../ui/popups/notify.slint";
     export { BannersUi, Banner } from "../ui/popups/banners.slint";

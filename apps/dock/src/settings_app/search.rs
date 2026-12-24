@@ -287,12 +287,13 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Full screen", "Pantalla completa", "", ""),
             Row("Quick search", "Búsqueda rápida", "", ""),
             Row("Dashboard", "Tablero", "", ""),
+            Row("Blocks", "Bloques", "", ""),
             Row("Side panel", "Panel lateral", "", ""),
             // Only the menus that are a box over the bar, and the side panel but beside a bar at a side.
-            When(|u| (!(matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid" | "board") || s(u, "startMenu") == "side" && !matches!(s(u, "position").as_str(), "left" | "right"))).then_some(MENU), &Row("Where it opens", "Dónde se abre", "", "")),
+            When(|u| (!(matches!(s(u, "startMenu").as_str(), "classic" | "win10" | "grid" | "board" | "bento") || s(u, "startMenu") == "side" && !matches!(s(u, "position").as_str(), "left" | "right"))).then_some(MENU), &Row("Where it opens", "Dónde se abre", "", "")),
             // Only the menus that have a most used list.
             When(
-                |u| (matches!(s(u, "startMenu").as_str(), "windows" | "full")).then_some(MENU),
+                |u| (matches!(s(u, "startMenu").as_str(), "windows" | "full" | "bento")).then_some(MENU),
                 &Row("Show most used apps", "Mostrar las aplicaciones más usadas", "", ""),
             ),
             When(|u| windows_start(u).then_some(MENU), &Row("Show recently added apps", "Mostrar aplicaciones agregadas recientemente", "", "")),

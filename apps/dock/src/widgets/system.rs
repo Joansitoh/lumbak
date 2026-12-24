@@ -10,6 +10,7 @@
 //! and unsubscribes when the docks hide (and in `Drop`); the sampler stops when nobody is left.
 //! Everything (positions, texts, spark paths) is computed once per sample in `build`; the view
 //! only draws, so nothing runs between samples.
+use super::cols::block;
 use super::schema::{Opts, Schema};
 use super::util::hex_rgb;
 use super::{PopView, WIn, Widget, data, text_w};
@@ -1056,28 +1057,39 @@ impl Widget for System {
         let tiles = self.tiles(s);
         let lines = self.lines(s);
         let graph = h.style == 1;
-        let cols = if h.columns > 0 { h.columns } else if graph { 2 } else { 3 }.min(tiles.len()).max(1);
+        let mut cols = if h.columns > 0 { h.columns } else if graph { 2 } else { 3 }.min(tiles.len()).max(1);
+        // In a block of Start, as many as it has room for, and more when they'd be taller than it.
+        if let Some((bw, bh)) = block().filter(|_| h.columns == 0) {
+            let fits = |n: usize, w: f32| n < tiles.len() && (n + 1) as f32 * (w + 6.0) - 6.0 <= bw;
+            while fits(cols, if graph { 136.0 } else { 99.0 }) || graph && fits(cols, 90.0) && tiles.len().div_ceil(cols) as f32 * 70.0 > bh {
+                cols += 1;
+            }
+        }
         // Tile width per column count; the CSS width adds the popover's padding and border (13 px per side).
         let tw0 = if graph { [190.0, 144.0, 144.0][cols.min(3) - 1] } else { [150.0, 99.0, 280.0 / 3.0][cols.min(3) - 1] };
         let w = if tiles.is_empty() { if graph { 294.0 } else { 204.0 } } else { (tw0 * cols as f32 + 6.0 * (cols - 1) as f32).round() };
+        let w = block().map_or(w, |b| b.0);
         let tw = ((w - 6.0 * (cols - 1) as f32) / cols as f32).floor();
-        let th = [52.0, 79.0, 42.0][h.style];
         let rows = tiles.len().div_ceil(cols);
+        let under = if lines.is_empty() { 0.0 } else { (if rows > 0 { 8.0 } else { 0.0 }) + lines.len() as f32 * 13.0 + (lines.len() - 1) as f32 * 3.0 };
+        let th = [52.0f32, 79.0, 42.0][h.style];
+        let th = block().filter(|_| rows > 0).map_or(th, |b| ((b.1 - under + 6.0) / rows as f32 - 6.0).floor().clamp(th * if graph { 0.75 } else { 1.0 }, th * if graph { 3.0 } else { 1.5 }));
+        let gh = th - 45.0; // the graph's, under the number
         let mut ss: Vec<String> = Vec::with_capacity(2 + tiles.len() * 6 + lines.len() * 2);
         let mut ns: Vec<f32> = vec![h.style as f32, cols as f32, tw, th, tiles.len() as f32, tw - 3.0, lines.len() as f32, 0.0];
         ss.extend([String::new(), String::new()]);
         for t in &tiles {
-            // Per processor: columns across the tile where the graph (34 px) or the bar (6 px) go;
+            // Per processor: columns across the tile where the graph or the bar (6 px) go;
             // numbers only: none.
             let cores = !t.cores.is_empty() && h.style != 2;
             let (line, fill, dot) = if cores {
                 let n = t.cores.len();
                 let gap = if n > 24 { 1.0 } else { 2.0 };
                 let bw = ((tw - 16.0 - gap * (n - 1) as f32) / n as f32).max(1.0);
-                let (vals, track) = columns(&t.cores, n, bw, gap, if graph { 34.0 } else { 6.0 });
+                let (vals, track) = columns(&t.cores, n, bw, gap, if graph { gh } else { 6.0 });
                 (vals, track, -1.0)
             } else if graph {
-                spark(&self.tail(t.hist, h.history), self.peak(t.hist), tw - 3.0, 34.0, h.history)
+                spark(&self.tail(t.hist, h.history), self.peak(t.hist), tw - 3.0, gh, h.history)
             } else {
                 (String::new(), String::new(), -1.0)
             };
@@ -1088,10 +1100,8 @@ impl Widget for System {
         for (l, r) in &lines {
             ss.extend([l.clone(), r.clone()]);
         }
-        let mut height = if rows > 0 { rows as f32 * th + (rows - 1) as f32 * 6.0 } else { 0.0 };
-        if !lines.is_empty() {
-            height += if rows > 0 { 8.0 } else { 0.0 } + lines.len() as f32 * 13.0 + (lines.len() - 1) as f32 * 3.0;
-        }
+        let mut height: f32 = if rows > 0 { rows as f32 * th + (rows - 1) as f32 * 6.0 } else { 0.0 };
+        height += under;
         Some(PopView { d: data(0.0, &ss.iter().map(String::as_str).collect::<Vec<_>>(), &ns), w, h: height })
     }
 }

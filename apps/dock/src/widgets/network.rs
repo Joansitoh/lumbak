@@ -8,6 +8,7 @@
 //! Readings (lumbak_core::sources::network, the Wi-Fi radio) run on one worker thread per icon and
 //! answer through an `Inbox`: every `LIVE` while the pointer is on the icon or its panel. Nothing
 //! runs otherwise (the registry never makes it `seen`: the tray draws the icon).
+use super::cols::{foot, high, wide};
 use super::schema::Schema;
 use super::{IconLook, IconText, Inbox, PopView, WIn, Widget, data};
 use crate::lang::is_es;
@@ -346,7 +347,7 @@ impl Widget for NetW {
         let head_y = sec(h.status, HEAD_H);
         let rows_y = sec(!rows.is_empty(), rows.len() as f32 * ROW_H);
         let btn_y = sec(wifi_btn || list_btn, BTN_H);
-        let link_y = sec(h.link, super::FOOT_H);
+        let link_y = foot(sec(h.link, super::FOOT_H));
         let height = (y - GAP).max(0.0);
         if height <= 0.0 {
             return None;
@@ -380,7 +381,7 @@ impl Widget for NetW {
             link_y,
         ];
         let refs: Vec<&str> = s.iter().map(String::as_str).collect();
-        Some(PopView { d: data(POP_W, &refs, &nums), w: POP_W, h: height })
+        Some(PopView { d: data(wide(POP_W), &refs, &nums), w: wide(POP_W), h: high(height) })
     }
 
     fn pop_input(&mut self, ev: WIn) -> bool {
