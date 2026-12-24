@@ -35,22 +35,11 @@ export global DockOpts {
     callback desktop(string);
 }
 
-// The names and tags the cards and the undo row share.
+// The names the cards and the undo row share.
 global DesignText {
     public pure function name(id: string) -> string {
         id == "win7" ? "Windows 7" : id == "win81" ? "Windows 8.1" : id == "win10" ? "Windows 10" : id == "win11" ? "Windows 11"
-            : id == "dock" ? "Dock" : id == "islands" ? "Islands" : id == "bar" ? Kit.t("Bar", "Barra") : id == "grid" ? Kit.t("Grid", "Cuadrícula") : Kit.t("Minimal", "Mínimo")
-    }
-    public pure function tags(d: DockDesign) -> [string] {
-        // Magnify, Edge, Bubbles: the ones it has, in that order.
-        let m = d.magnify;
-        let e = !d.floating;
-        let b = d.floating && !d.full-width && (d.split-start || d.split-tray);
-        let mag = Kit.t("Magnify", "Lupa");
-        let edge = Kit.t("Edge", "Pegada");
-        // The Islands design says what its bubbles do, not that it has them.
-        let bub = d.expand ? Kit.t("Expand on click", "Crecen con un clic") : Kit.t("Bubbles", "Burbujas");
-        m && e && b ? [mag, edge, bub] : m && e ? [mag, edge] : m && b ? [mag, bub] : e && b ? [edge, bub] : m ? [mag] : e ? [edge] : b ? [bub] : []
+            : id == "dock" ? "Dock" : id == "islands" ? "Islands" : id == "bar" ? Kit.t("Bar", "Barra") : Kit.t("Minimal", "Mínimo")
     }
 }
 
@@ -271,6 +260,7 @@ component DesignArt inherits Rectangle {
 component Designs inherits KitCards {
     in property <[DockDesign]> designs;
     count: root.designs.length;
+    tags: false;
     for d[i] in root.designs: KitCard {
         x: root.cx(i);
         y: root.cy(i);
@@ -278,7 +268,6 @@ component Designs inherits KitCards {
         height: root.tall;
         name: DesignText.name(d.id);
         on: d.on;
-        tags: DesignText.tags(d);
         clicked => {
             DockOpts.apply(d.id);
         }

@@ -3,10 +3,10 @@
 //
 // Enums are indexes into options.json's `values` (Rust maps them through the schema). The lists'
 // rows (labels, and why a metric can't show on this PC) come from Rust.
-import { Kit, KitGroup, KitRow, KitGlyph, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
+import { Kit, KitAdd, KitButton, KitGroup, KitItem, KitVariant, KitRow, KitGlyph, KitMore, KitNote, KitNoteAt, KitSwitch, KitSegmented, KitSelect, KitSlider, KitSwatch, KitOrder, KitOrderRow } from "../kit/kit.slint";
 import { Quick } from "shared.slint";
 
-// A metric's own format: 0 the one above, else 1 + its index in `format`'s values.
+// A metric with a style of its own: its index in `format`'s values.
 export struct SysStyle {
     key: string,
     label: string,
@@ -41,6 +41,8 @@ export struct SystemData {
     graph: bool,
     history: float,
     styles: [SysStyle],
+    // The metrics on the bar without one, to give them theirs.
+    plain: [KitItem],
     units: bool,
     temp-unit: int,
     net-unit: int,
@@ -304,18 +306,33 @@ export component SystemWidget inherits VerticalLayout {
         }
     }
 
-    KitGroup {
-        title: Kit.t("Format per metric", "Formato por métrica");
+    // Only the ones that differ from the style above.
+    if root.d.styles.length + root.d.plain.length > 0: KitGroup {
+        title: Kit.t("Style per metric", "Estilo por métrica");
         for s in root.d.styles: KitRow {
             icon: KitGlyph.of(s.key);
             label: s.label;
             hint: s.key == "cores" ? Kit.t("Text and History show the busiest one", "Texto e Historial muestran el más ocupado") : "";
             KitSelect {
-                options: s.key == "cores" ? [Kit.t("Same as above", "Igual que arriba"), Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial"), Kit.t("Columns", "Columnas"), Kit.t("Dots", "Puntos")] : [Kit.t("Same as above", "Igual que arriba"), Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial")];
+                options: s.key == "cores" ? [Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial"), Kit.t("Columns", "Columnas"), Kit.t("Dots", "Puntos")] : [Kit.t("Rings", "Anillos"), Kit.t("Bars", "Barras"), Kit.t("Text", "Texto"), Kit.t("History", "Historial")];
                 current: s.style;
                 picked(i) => {
                     Quick.act("style", i, 0, s.key);
                 }
+            }
+            KitButton {
+                variant: KitVariant.ghost;
+                text: Kit.t("Remove", "Quitar");
+                clicked => {
+                    Quick.act("style", -1, 0, s.key);
+                }
+            }
+        }
+        if root.d.plain.length > 0: KitAdd {
+            text: Kit.t("Add metric", "Añadir métrica");
+            items: root.d.plain;
+            picked(i) => {
+                Quick.act("style-add", i, 0, "");
             }
         }
     }

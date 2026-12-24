@@ -151,6 +151,7 @@ impl App {
         }
         start::crawl(&app.settings); // lumbak's own search folders, read in the background
         crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
+        crate::keyhook::set_notes(app.settings.notify_panel == "lumbak");
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
         crate::keyhook::set_tabs(&app.settings);
         app
@@ -321,6 +322,7 @@ impl App {
                 }
                 start::crawl(&self.settings); // read again only if its folders or rules changed
                 crate::keyhook::set_charms(self.settings.charms && !self.settings.charms_items.is_empty());
+                crate::keyhook::set_notes(self.settings.notify_panel == "lumbak");
                 crate::keyhook::set_volume_keys(self.settings.osd_volume);
                 crate::keyhook::set_tabs(&self.settings);
                 self.osd.settings(&self.settings);
@@ -795,6 +797,21 @@ impl App {
         self.notify.toggle(&mut self.apps, bar, from, &at, &self.settings);
     }
 
+    /// Win+N (keyhook.rs): our notifications panel, our other popups gone. Out of the island of
+    /// what opens it (the bell, else the clock), as with a click there.
+    fn notify_key(&mut self) {
+        if self.notify.is_open() {
+            return self.notify.close();
+        }
+        self.close_popups();
+        let Some(d) = self.dock_at_cursor() else { return };
+        let (at, ctx) = (at_for(d, &self.settings), d.tray_ctx());
+        let card = |kind: &str| self.settings.widgets.iter().filter(|w| w.kind == kind).find_map(|w| Some(d.widget_anchor(self.widgets.slot_of(&w.id)?)?.card));
+        let r = self.tray.bell(&ctx).or_else(|| card("notifications")).or_else(|| card("clock"));
+        let from = d.island_at(r.map_or(ctx.left, |r| (r.left + r.right) / 2));
+        self.notify.show(&mut self.apps, ctx.bar, from, &at, &self.settings);
+    }
+
     /// Our Start menu over dock `key`'s Start tile (from the tile's context menu).
     fn open_start(&mut self, key: &str) {
         let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
@@ -1133,6 +1150,9 @@ pub fn run(mut app: App) {
         }
         if notify::take_request() {
             app.toggle_notify();
+        }
+        if crate::keyhook::take_notes() {
+            app.notify_key();
         }
         if crate::keyhook::take_charms() {
             app.toggle_charms();

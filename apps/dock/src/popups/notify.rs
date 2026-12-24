@@ -255,7 +255,7 @@ impl Notify {
         }
     }
 
-    fn show(&mut self, apps: &mut Apps, bar: RECT, from: Option<(Seg, Origin, i32)>, at: &menu::At, s: &Settings) {
+    pub fn show(&mut self, apps: &mut Apps, bar: RECT, from: Option<(Seg, Origin, i32)>, at: &menu::At, s: &Settings) {
         self.close();
         self.unstacked.clear();
         // A quick action may have opened Windows' Quick Settings: it goes, or the two overlap.
@@ -263,7 +263,9 @@ impl Notify {
             crate::tray::close_quick_settings();
         }
         // Still on its way back into its island: it turns round from there.
-        let back = self.dying.take().and_then(|(o, _)| o.pour);
+        // (Its window goes once the new one is there.)
+        let mut old = self.dying.take();
+        let back = old.as_mut().and_then(|(o, _)| o.pour.take());
         fetch(None);
         let (ui, win) = platform::create(|| NotifyUi::new().unwrap());
         crate::ui::panel(&ui);
@@ -405,6 +407,7 @@ impl Notify {
         if let Some((_, p)) = &pour {
             layer.show_under(p.dock); // the bar's icons go over the neck
         }
+        drop(old);
         let poll = Timer::default();
         if !self.events {
             poll.start(TimerMode::Repeated, POLL, || fetch(None));
@@ -843,6 +846,12 @@ mod tests {
             ("3", (1700, 1904, 1720), 160, false, &few, true),
             ("open", (1700, 1904, 1720), 2000, false, &few, true),
             ("back", (1700, 1904, 1720), -70, false, &few, true),
+            ("last-1", (1500, 1560, 1530), -130, false, &few, true),
+            ("last-2", (1500, 1560, 1530), -170, false, &few, true),
+            ("last-3", (1500, 1560, 1530), -210, false, &few, true),
+            ("last-4", (1500, 1560, 1530), -260, false, &few, true),
+            ("last-5", (1700, 1904, 1720), -170, false, &few, true),
+            ("last-6", (1700, 1904, 1720), -210, false, &few, true),
             ("many", (1700, 1904, 1720), 2000, false, &many, true),
             ("none", (900, 940, 920), 2000, false, &vec![], true),
             ("top", (1700, 1904, 1720), 2000, true, &few, true),

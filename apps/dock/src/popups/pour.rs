@@ -67,6 +67,9 @@ impl Pour {
         let (one, other) = (b.right + px(CORNER) - w, b.left - px(CORNER));
         let (one, other) = if one <= other { (one, other) } else { (b.left + px(CORNER), b.right - px(CORNER) - w) };
         let x = if one <= other { x.clamp(one, other) } else { (b.left + b.right - w) / 2 }.clamp(lo.min(hi), hi);
+        // Almost at one of its ends (both near the screen's edge): right there, not a step beside it.
+        let near = |a: i32, b: i32| (a - b).abs() < px(CORNER);
+        let x = if near(x + w, b.right) { b.right - w } else if near(x, b.left) { b.left } else { x };
         let (top, bottom) = if up { (b.top - px(GAP) - tall, b.top - px(GAP)) } else { (b.bottom + px(GAP), b.bottom + px(GAP) + tall) };
         let pos = POINT { x: x.min(b.left) - px(SLACK.0), y: if up { top - px(SLACK.1) } else { b.top } };
         let size = SIZE { cx: (x + w).max(b.right) + px(SLACK.0) - pos.x, cy: if up { b.bottom } else { bottom + px(SLACK.1) } - pos.y };
@@ -97,26 +100,18 @@ impl Pour {
         if (self.high - h).abs() < 0.5 {
             self.high = h;
         }
-        let (wide, tall) = (self.g.t(), self.g.tall());
-        let ([nl, nt, nr, nb], [pl, pt, pr, pb]) = (self.neck, self.panel);
-        let mix = |a: f32, b: f32, t: f32| a + (b - a) * t.max(0.0);
+        let tall = self.g.tall();
         let less = h - self.high; // the content is drawn this much lower than it's laid out
-        let (l, r) = (mix(nl, pl, wide), mix(nr, pr, wide));
-        // Out of the island's top edge; the gap over the others opens as it widens.
-        let (t, b) = if self.up {
-            let b = mix(nt, pb, wide.min(1.0));
-            (mix(nt, pb - 2.0 * RIM - self.high, tall).min(b), b)
-        } else {
-            let t = mix(nb, pt, wide.min(1.0));
-            (t, mix(nb, pt + 2.0 * RIM + self.high, tall).max(t))
-        };
+        let ([l, t, r, b], path) = drawn(self.neck, self.panel, self.up, self.round, self.high + 2.0 * RIM, (self.g.t(), tall));
+        let [nl, nt, nr, nb] = self.neck;
         // Down to the island where the panel is the narrower one.
-        let (ct, cb) = if self.up { (t, if l > nl && r < nr { nt } else { b }) } else { (if l > nl && r < nr { nb } else { t }, b) };
+        let inside = l >= nl && r <= nr;
+        let (ct, cb) = if self.up { (t, if inside { nt } else { b }) } else { (if inside { nb } else { t }, b) };
         let (reveal, rise, blur) = crate::widgets::grow::look(tall, k);
         let s = PourShape {
             on: true,
             bg: self.bg,
-            path: outline([l, t, r, b], self.neck, self.up, self.round).into(),
+            path: path.into(),
             x: l,
             y: ct,
             w: r - l,
@@ -130,27 +125,61 @@ impl Pour {
     }
 }
 
-/// The panel and the island as one shape (SVG path commands, logical px), rounded where they meet:
-/// around the panel, then down (`up`) into the island.
-fn outline([l, t, r, b]: Rect4, [nl, nt, nr, nb]: Rect4, up: bool, round: f32) -> String {
+/// The panel's box and the whole shape's outline, for a panel `high` tall that's (`wide`, `tall`) of its
+/// way out (0 the island, 1 there). At 0 the outline is the island's own, corners too.
+fn drawn(neck: Rect4, panel: Rect4, up: bool, round: f32, high: f32, (wide, tall): (f32, f32)) -> (Rect4, String) {
     // As if the bar were below; else upside down.
-    let flip = |y: f32| if up { y } else { -y };
-    let (t, b, nt, nb) = if up { (t, b, nt, nb) } else { (-b, -t, -nb, -nt) };
-    let mut v = vec![(l, t, CORNER), (r, t, CORNER)];
+    let flip = |r: Rect4| if up { r } else { [r[0], -r[3], r[2], -r[1]] };
+    let ([nl, nt, nr, nb], [pl, _, pr, pb]) = (flip(neck), flip(panel));
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t.max(0.0);
+    let round = round.min((nb - nt) / 2.0).max(0.0);
+    // No wider than its height goes with: gone down first, a thin line was left across the others.
+    let wide = wide.min(3.0 * tall.max(0.0));
+    // A narrower panel rises between the island's corners.
+    let l = mix(if pl > nl { (nl + round).min(pl) } else { nl }, pl, wide);
+    let r = mix(if pr < nr { (nr - round).max(pr) } else { nr }, pr, wide);
+    // Its bottom comes out of the island's side as it goes over the others, where the gap opens.
+    let out = ((nl - l).max(r - nr).max(0.0) / GAP).min(1.0);
+    let b = mix(nt, pb, wide.min(1.0)) + (nb - round - nt) * (1.0 - out);
+    let t = mix(nt, pb - high, tall).min(b);
+    let corner = round + (CORNER - round) * tall.clamp(0.0, 1.0);
+    (flip([l, t, r, b]), outline([l, t, r, b], [nl, nt, nr, nb], round, corner, if up { 1.0 } else { -1.0 }))
+}
+
+/// The panel and the island under it as one shape (SVG path commands, logical px; `way` -1: upside
+/// down), rounded where they meet: around the panel, then down into the island.
+fn outline([l, t, r, b]: Rect4, [nl, nt, nr, nb]: Rect4, round: f32, corner: f32, way: f32) -> String {
+    type Point = (f32, f32, f32);
     // The panel wider than the island on that side: its own corner, then into the neck. Narrower: onto
-    // the island, then its corner.
-    let side = |edge: f32, neck: f32, past: bool| if past { [(edge, b, CORNER), (neck, b, JOIN)] } else { [(edge, nt, JOIN), (neck, nt, round)] };
+    // the island, then its corner. As wide: straight down.
+    let side = |edge: f32, neck: f32, past: bool| -> Vec<Point> {
+        if (edge - neck).abs() < 0.05 {
+            vec![]
+        } else if past {
+            vec![(edge, b, CORNER), (neck, b, JOIN)]
+        } else {
+            vec![(edge, nt, JOIN), (neck, nt, round)]
+        }
+    };
+    let mut v = vec![(l, t, corner), (r, t, corner)];
     v.extend(side(r, nr, r > nr));
     v.extend([(nr, nb, round), (nl, nb, round)]);
     v.extend(side(l, nl, l < nl).into_iter().rev());
     let n = v.len();
+    let len = |i: usize| {
+        let (a, b) = (v[i % n], v[(i + 1) % n]);
+        (a.0 - b.0).abs() + (a.1 - b.1).abs()
+    };
+    // Each corner as round as it's to be; two that don't fit on the side between them share it.
+    let want: Vec<f32> = (0..n).map(|i| v[i].2.min(len(i)).min(len(i + n - 1))).collect();
+    let share = |i: usize, j: usize, side: f32| if want[i] + want[j] > side { side / (want[i] + want[j]) } else { 1.0 };
     let mut out = String::new();
     for i in 0..n {
-        let (p, c, q) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n]);
-        let len = |a: (f32, f32, f32), b: (f32, f32, f32)| (a.0 - b.0).abs() + (a.1 - b.1).abs();
-        let rad = c.2.min(len(p, c) / 2.0).min(len(c, q) / 2.0);
+        let (before, after) = ((i + n - 1) % n, (i + 1) % n);
+        let (p, c, q) = (v[before], v[i], v[after]);
+        let rad = want[i] * share(before, i, len(before)).min(share(i, after, len(i)));
         // `by` from the corner towards `a`.
-        let on = |a: (f32, f32, f32), by: f32| (c.0 + (a.0 - c.0).signum() * by.min((a.0 - c.0).abs()), flip(c.1 + (a.1 - c.1).signum() * by.min((a.1 - c.1).abs())));
+        let on = |a: Point, by: f32| (c.0 + (a.0 - c.0).signum() * by.min((a.0 - c.0).abs()), way * (c.1 + (a.1 - c.1).signum() * by.min((a.1 - c.1).abs())));
         let ((x0, y0), (x1, y1), (x2, y2), (x3, y3)) = (on(p, rad), on(p, rad * 0.448), on(q, rad * 0.448), on(q, rad));
         out += &format!("{}{x0:.2} {y0:.2}C{x1:.2} {y1:.2} {x2:.2} {y2:.2} {x3:.2} {y3:.2}", if i == 0 { 'M' } else { 'L' });
     }
@@ -201,19 +230,42 @@ pub(crate) mod tests {
 
     #[test]
     fn one_shape_from_the_island_to_the_panel() {
-        let neck = [100.0, 500.0, 200.0, 540.0];
-        // Closed: the island itself, whatever the panel is about to be.
-        let n = nums(&outline([100.0, 500.0, 200.0, 500.0], neck, true, 20.0));
-        let ends = |n: &[f32]| {
-            let (x, y): (Vec<f32>, Vec<f32>) = n.chunks(2).map(|c| (c[0], c[1])).unzip();
+        let ends = |s: &str| {
+            let (x, y): (Vec<f32>, Vec<f32>) = nums(s).chunks(2).map(|c| (c[0], c[1])).unzip();
             let f = |v: &[f32]| (v.iter().copied().fold(f32::MAX, f32::min), v.iter().copied().fold(f32::MIN, f32::max));
             (f(&x), f(&y))
         };
-        assert_eq!(ends(&n), ((100.0, 200.0), (500.0, 540.0)));
+        // Is (x, y) in the shape? Its curves as their end points: enough to tell a corner cut round.
+        let has = |s: &str, x: f32, y: f32| {
+            let p: Vec<(f32, f32)> = nums(s).chunks(2).map(|c| (c[0], c[1])).collect();
+            (0..p.len()).filter(|&i| {
+                let ((ax, ay), (bx, by)) = (p[i], p[(i + 1) % p.len()]);
+                (ay > y) != (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)
+            }).count() % 2 == 1
+        };
+        let neck = [100.0, 500.0, 200.0, 540.0];
+        // Wider than the island, at its right end, and inside a wide one.
+        for (neck, panel) in [(neck, [10.0, 40.0, 400.0, 492.0]), (neck, [-160.0, 40.0, 200.0, 492.0]), ([0.0, 500.0, 800.0, 540.0], [200.0, 40.0, 560.0, 492.0])] {
+            let [l, t, r, b] = neck;
+            let closed = drawn(neck, panel, true, 20.0, 452.0, (0.0, 0.0)).1;
+            assert_eq!(ends(&closed), ((l, r), (t, b)), "{closed}");
+            // On its way in, the last of it: no square corner past the island's round ones.
+            for step in 0..=20 {
+                let at = step as f32 * 0.002;
+                let s = drawn(neck, panel, true, 20.0, 452.0, (at, at)).1;
+                let ((x0, x1), (y0, _)) = ends(&s);
+                for x in [x0 + 1.5, x1 - 1.5] {
+                    assert!(!has(&s, x, y0 + 1.5) && !has(&s, x, b - 1.5), "{at}: {s}");
+                }
+                assert!(has(&s, (l + r) / 2.0, t + 5.0));
+            }
+            // Down before it's in: no line left across the others.
+            assert_eq!(ends(&drawn(neck, panel, true, 20.0, 452.0, (0.3, 0.0)).1), ((l, r), (t, b)));
+        }
         // Open: from the panel's corners to the island's bottom; upside down the same.
-        let n = nums(&outline([10.0, 40.0, 400.0, 492.0], neck, true, 20.0));
-        assert_eq!(ends(&n), ((10.0, 400.0), (40.0, 540.0)));
-        let n = nums(&outline([10.0, 48.0, 400.0, 500.0], [100.0, 0.0, 200.0, 40.0], false, 20.0));
-        assert_eq!(ends(&n), ((10.0, 400.0), (0.0, 500.0)));
+        let s = drawn(neck, [10.0, 40.0, 400.0, 492.0], true, 20.0, 452.0, (1.0, 1.0)).1;
+        assert_eq!(ends(&s), ((10.0, 400.0), (40.0, 540.0)));
+        let s = drawn([100.0, 0.0, 200.0, 40.0], [10.0, 48.0, 400.0, 500.0], false, 20.0, 452.0, (1.0, 1.0)).1;
+        assert_eq!(ends(&s), ((10.0, 400.0), (0.0, 500.0)));
     }
 }

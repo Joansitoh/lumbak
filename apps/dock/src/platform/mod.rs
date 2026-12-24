@@ -302,6 +302,13 @@ pub(crate) fn push(h: HWND, m: Msg) {
 
 const WM_MOUSELEAVE: u32 = 0x02A3;
 
+thread_local! {
+    /// The window a button was pressed on, until it's let go.
+    static HELD: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+    /// The same as Slint has it (`forward`): on which window, which button.
+    static PRESSED: std::cell::Cell<Option<(*const MinimalSoftwareWindow, PointerEventButton)>> = const { std::cell::Cell::new(None) };
+}
+
 /// Set when the app owns the taskbar (not --dev-overlay): logoff/shutdown gives it back.
 pub static SHELL: AtomicBool = AtomicBool::new(false);
 
@@ -347,12 +354,19 @@ fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
             };
             let (x, y) = xy();
             if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
+                HELD.set(h.0 as isize);
                 unsafe { SetCapture(h) };
                 push(h, Msg::Down(b, x, y));
             } else {
+                HELD.set(0);
                 unsafe { _ = ReleaseCapture() };
                 push(h, Msg::Up(b, x, y));
             }
+        }
+        // Another window took the pointer with the button down: its release won't come here.
+        WM_CAPTURECHANGED if HELD.get() == h.0 as isize && lp.0 != h.0 as isize => {
+            HELD.set(0);
+            push(h, Msg::Leave);
         }
         WM_MOUSEWHEEL => {
             let mut p = POINT { x: xy().0, y: xy().1 }; // screen coords for this one
@@ -465,8 +479,26 @@ pub fn init() {
 
 /* ---------------- input to Slint ---------------- */
 
+/// Lets go of the Shift, Ctrl and Alt that Slint has down and the keyboard doesn't. It keeps one state for
+/// all of lumbak's windows, and a release made in another app (Win+Shift+S, Ctrl+Esc) never comes: with
+/// Shift the wheel scrolled sideways, with Ctrl nothing could be typed.
+fn let_go(win: &MinimalSoftwareWindow) {
+    let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
+    let mut now = i_slint_core::items::KeyboardModifiers::default();
+    (now.shift, now.control, now.alt) = (held(VK_SHIFT), held(VK_CONTROL), held(VK_MENU));
+    i_slint_core::window::WindowInner::from_pub(win.window()).release_modifiers_not_held(now);
+}
+
 /// Hand a pointer message to Slint too (TouchArea hover visuals), `k` = physical px per logical.
 fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
+    let_go(win);
+    // A press whose release never came: ended off the window, so it clicks nothing. Slint would go on
+    // giving what was pressed all of the pointer's: nothing else scrolled or took a click.
+    if matches!(m, Msg::Leave | Msg::Down(..))
+        && let Some((_, button)) = PRESSED.take().filter(|p| std::ptr::eq(p.0, win))
+    {
+        win.dispatch_event(WindowEvent::PointerReleased { position: slint::LogicalPosition::new(-1e4, -1e4), button });
+    }
     let at = |x: i32, y: i32| slint::LogicalPosition::new(x as f32 / k, y as f32 / k);
     let button = |b: Button| match b {
         Button::Left => PointerEventButton::Left,
@@ -488,6 +520,11 @@ fn forward(win: &MinimalSoftwareWindow, m: Msg, k: f32) {
         }),
         _ => return,
     };
+    match m {
+        Msg::Down(b, ..) => PRESSED.set(Some((win, button(b)))),
+        Msg::Up(..) => PRESSED.set(None),
+        _ => {}
+    }
     win.dispatch_event(ev);
 }
 
@@ -535,6 +572,7 @@ pub(crate) fn key(win: &MinimalSoftwareWindow, vk: u32, down: bool) {
 
 /// A typed character to the focused text field.
 pub(crate) fn text(win: &MinimalSoftwareWindow, c: char) {
+    let_go(win);
     let text: slint::SharedString = c.to_string().into();
     let state = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
     // AltGr (Ctrl+Alt) types: Slint ignores text typed while Control is held, so lift it.
@@ -769,6 +807,9 @@ impl Layered {
     /// the user goes elsewhere).
     pub fn take_focus(&self) {
         use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+        if self.hwnd.is_invalid() {
+            return; // a test's
+        }
         unsafe {
             let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
@@ -786,6 +827,11 @@ impl Layered {
                 }
             }
         }
+    }
+
+    /// The keys come here.
+    pub fn focused(&self) -> bool {
+        self.hwnd.is_invalid() || unsafe { GetForegroundWindow() } == self.hwnd
     }
 
     /// All of it lets the pointer through, opaque pixels too (the peek overlay).

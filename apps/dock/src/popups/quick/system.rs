@@ -9,7 +9,7 @@
 //! dock's sampler alone).
 use super::{Port, sync};
 use super::kit::parse_hex;
-use crate::ui::{QuickSheet, SysLook, KitOrderRow, SysStyle, SystemData};
+use crate::ui::{QuickSheet, SysLook, KitItem, KitOrderRow, SysStyle, SystemData};
 use crate::widgets::Inbox;
 use crate::widgets::schema::Opts;
 use lumbak_core::sources::system::{Sensors, sensors};
@@ -94,6 +94,7 @@ struct State {
     /// The lists' rows, updated in place (a switch slides, a row moves, without rebuilding them).
     show: Rc<VecModel<KitOrderRow>>,
     styles: Rc<VecModel<SysStyle>>,
+    plain: Rc<VecModel<KitItem>>,
     metrics: Rc<VecModel<KitOrderRow>>,
     footer: Rc<VecModel<KitOrderRow>>,
 }
@@ -105,9 +106,22 @@ fn state() -> Box<dyn Any> {
         inbox: Inbox::new(),
         show: Rc::new(VecModel::default()),
         styles: Rc::new(VecModel::default()),
+        plain: Rc::new(VecModel::default()),
         metrics: Rc::new(VecModel::default()),
         footer: Rc::new(VecModel::default()),
     })
+}
+
+/// Metric `k`'s own style (its index in [`formats`]), if it has one.
+fn own_style(o: &Opts, k: &str) -> Option<usize> {
+    let f = o.value("styles").get(k)?.as_str()?.to_owned();
+    formats(k).iter().position(|x| *x == f)
+}
+
+/// The metrics on the bar without a style of their own.
+fn plain(o: &Opts) -> Vec<&'static str> {
+    let show = o.strings("show");
+    show.iter().filter_map(|s| METRICS.into_iter().find(|k| k == s)).filter(|k| own_style(o, k).is_none()).collect()
 }
 
 /// An ordered list's rows: the items of `list` in its order, then the others of `all`.
@@ -151,11 +165,9 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
     let own = |k: &str| styles.get(k).and_then(Value::as_str);
     sync(
         &st.styles,
-        show.iter()
-            .filter(|k| METRICS.contains(*k))
-            .map(|k| SysStyle { key: (*k).into(), label: metric(k, es).into(), style: own(k).and_then(|f| formats(k).iter().position(|x| *x == f)).map_or(0, |i| i as i32 + 1) })
-            .collect(),
+        show.iter().filter(|k| METRICS.contains(*k)).filter_map(|k| Some(SysStyle { key: (*k).into(), label: metric(k, es).into(), style: own_style(o, k)? as i32 })).collect(),
     );
+    sync(&st.plain, plain(o).into_iter().map(|k| KitItem { label: metric(k, es).into(), ..Default::default() }).collect());
     let format = o.pick("format");
     ui.set_system(SystemData {
         show: ModelRc::from(st.show.clone()),
@@ -168,6 +180,7 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
         graph: FORMATS[format.min(3)] == "graph" || METRICS.iter().any(|k| own(k) == Some("graph")),
         history: o.num("history"),
         styles: ModelRc::from(st.styles.clone()),
+        plain: ModelRc::from(st.plain.clone()),
         units: o.flag("units"),
         temp_unit: o.pick("tempUnit") as i32,
         net_unit: o.pick("netUnit") as i32,
@@ -196,7 +209,8 @@ fn fill(ui: &QuickSheet, o: &Opts, raw: &Value, es: bool, st: &mut dyn Any) {
 /// `Quick.act` (system.slint):
 /// - "show" | "hover.metrics" | "hover.footer" (a list's path) with the item `text` and `i`: 0 off,
 ///   1 on (to the end), 2 up, 3 down;
-/// - "style" with the metric `text` and `i`: 0 the format above, else 1 + its format;
+/// - "style" with the metric `text` and `i`: its own style, or -1: the one of the rest; "style-add":
+///   the `i`th of [`plain`] gets its own, for now the one of the rest;
 /// - "ok" with the prefix `text` ("" the card's, "hover." the panel's) and `i`: the normal colour
 ///   on (`OK`'s green) or off ("").
 fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, _v: i32, text: &str, _st: &mut dyn Any) -> Option<bool> {
@@ -219,12 +233,16 @@ fn act(opts: &mut Value, o: &Opts, name: &str, i: i32, _v: i32, text: &str, _st:
                 return None;
             }
             let mut styles = o.value("styles").as_object().cloned().unwrap_or_default();
-            match usize::try_from(i).ok()? {
-                0 => _ = styles.remove(text),
-                f => _ = styles.insert(text.to_owned(), json!(formats(text).get(f - 1)?)),
+            match usize::try_from(i) {
+                Err(_) => _ = styles.remove(text),
+                Ok(f) => _ = styles.insert(text.to_owned(), json!(formats(text).get(f)?)),
             }
             super::set_path(opts, "styles", Value::Object(styles));
             Some(true)
+        }
+        "style-add" => {
+            let k = *plain(o).get(usize::try_from(i).ok()?)?;
+            act(opts, o, "style", o.pick("format") as i32, 0, k, _st)
         }
         "ok" if text.is_empty() || text == "hover." => {
             super::set_path(opts, &format!("{text}okColor"), json!(if i == 1 { OK } else { "" }));
@@ -400,11 +418,16 @@ mod tests {
         assert_eq!(run(&mut opts, "hover.footer", 1, "net"), Some(true));
         assert_eq!(opts["hover"]["footer"], json!(["gpuName", "uptime", "net"]));
         assert_eq!(run(&mut opts, "hover.footer", 1, "cpu"), None); // not a footer line
-        assert_eq!(run(&mut opts, "style", 4, "net"), Some(true));
+        assert_eq!(run(&mut opts, "style", 3, "net"), Some(true));
         assert_eq!(opts["styles"], json!({ "net": "graph" }));
-        assert_eq!(run(&mut opts, "style", 0, "net"), Some(true));
+        assert_eq!(plain(&schema.read(&opts)), ["ram"]);
+        assert_eq!(run(&mut opts, "style-add", 1, ""), None);
+        assert_eq!(run(&mut opts, "style-add", 0, ""), Some(true));
+        assert_eq!(opts["styles"], json!({ "net": "graph", "ram": "rings" }));
+        assert_eq!(run(&mut opts, "style", -1, "ram"), Some(true));
+        assert_eq!(run(&mut opts, "style", -1, "net"), Some(true));
         assert_eq!(opts["styles"], json!({}));
-        assert_eq!(run(&mut opts, "style", 5, "net"), None);
+        assert_eq!(run(&mut opts, "style", 4, "net"), None);
         assert_eq!(run(&mut opts, "ok", 1, "hover."), Some(true));
         assert_eq!(opts["hover"]["okColor"], json!(OK));
         assert_eq!(run(&mut opts, "ok", 0, "hover."), Some(true));

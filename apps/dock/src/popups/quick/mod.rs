@@ -737,6 +737,103 @@ mod tests {
         WidgetInstance { id: id.into(), kind: kind.into(), place, group: group.map(Into::into), opts: json!({}) }
     }
 
+    /// Every widget type's pages in the bar's editor, at its width and as tall as they are, as
+    /// `quick-<type>-<tab>.png` in the folder `LUMBAK_SHOTS` (popups/start/tests.rs `start_shots`
+    /// tells how to run it).
+    #[test]
+    #[ignore = "writes pictures, for a person to look at"]
+    fn quick_shots() {
+        struct Fixed(Arc<Settings>);
+        impl Book for Fixed {
+            fn now(&self) -> Arc<Settings> {
+                self.0.clone()
+            }
+            fn update(&self, _: &mut dyn FnMut(&mut Settings)) {}
+        }
+        crate::settings_app::headless::in_memory();
+        for p in PORTS {
+            let w = WidgetInstance { opts: defaults(p.kind).unwrap(), ..w("a", p.kind, Place::Bubble, None) };
+            let s = Settings { lang: std::env::var("LUMBAK_LANG").unwrap_or("es".into()), widgets: vec![w], ..lumbak_core::settings::parse(None) };
+            for tab in [0, 1] {
+                let (ui, win) = platform::create(|| QuickUi::new().unwrap());
+                kit::apply(&ui, &s);
+                ui.show().unwrap();
+                ui.set_margin(MARGIN);
+                let mut session = Session::new("a", &s, &ui.global::<Quick>(), Box::new(Fixed(Arc::new(s.clone())))).unwrap();
+                let (cx, cy) = (412, 1500);
+                let mut layer = Layered::headless(win);
+                layer.place(POINT::default(), SIZE { cx, cy }, 1.0);
+                session.fill(&ui.global::<QuickSheet>(), &s);
+                ui.set_tab(tab);
+                ui.set_shown(true);
+                for _ in 0..12 {
+                    slint::platform::update_timers_and_animations();
+                    layer.render();
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                crate::popups::pour::tests::picture(&format!("quick-{}-{tab}", p.kind), (cx, cy), RECT::default(), None, &layer);
+            }
+        }
+    }
+
+    /// The wheel scrolls it whatever was left pressed: a Shift let go in another app, a mouse button
+    /// whose release never came.
+    #[test]
+    fn it_scrolls_after_a_lost_release() {
+        use i_slint_core::item_tree::ItemRc;
+        use i_slint_core::items::Flickable;
+        use i_slint_core::window::{WindowAdapter, WindowInner};
+        fn find(i: &ItemRc) -> Option<ItemRc> {
+            if i.downcast::<Flickable>().is_some() {
+                return Some(i.clone());
+            }
+            std::iter::successors(i.first_child(), |c| c.next_sibling()).find_map(|c| find(&c))
+        }
+        struct Fixed(Arc<Settings>);
+        impl Book for Fixed {
+            fn now(&self) -> Arc<Settings> {
+                self.0.clone()
+            }
+            fn update(&self, _: &mut dyn FnMut(&mut Settings)) {}
+        }
+        crate::settings_app::headless::in_memory();
+        let w = WidgetInstance { opts: defaults("ai").unwrap(), ..w("a", "ai", Place::Bubble, None) };
+        let s = Settings { widgets: vec![w], ..lumbak_core::settings::parse(None) };
+        let (ui, win) = platform::create(|| QuickUi::new().unwrap());
+        kit::apply(&ui, &s);
+        ui.show().unwrap();
+        ui.set_margin(MARGIN);
+        let mut session = Session::new("a", &s, &ui.global::<Quick>(), Box::new(Fixed(Arc::new(s.clone())))).unwrap();
+        let mut layer = Layered::headless(win);
+        layer.place(POINT::default(), SIZE { cx: 412, cy: 652 }, 1.0);
+        session.fill(&ui.global::<QuickSheet>(), &s);
+        ui.set_shown(true);
+        layer.activate();
+        let run = |layer: &mut Layered| {
+            for _ in 0..15 {
+                std::thread::sleep(Duration::from_millis(16));
+                slint::platform::update_timers_and_animations();
+                layer.render();
+            }
+        };
+        run(&mut layer);
+        let list = find(&ItemRc::new_root(WindowInner::from_pub(layer.win.window()).component())).unwrap();
+        let wheel = |layer: &mut Layered, d: i32| {
+            let y = || list.downcast::<Flickable>().unwrap().as_pin_ref().content_y().get();
+            let was = y();
+            layer.forward(Msg::Move(200, 300), 1.0);
+            layer.forward(Msg::Wheel(d, 200, 300), 1.0);
+            run(layer);
+            y() - was
+        };
+        assert!(wheel(&mut layer, -120) < 0.0);
+        layer.key(0x10, true);
+        assert!(wheel(&mut layer, 120) > 0.0, "Shift left down");
+        layer.forward(Msg::Down(platform::Button::Left, 200, 300), 1.0);
+        layer.forward(Msg::Leave, 1.0); // what platform::input says of it
+        assert!(wheel(&mut layer, -120) < 0.0, "a button left down");
+    }
+
     #[test]
     fn paths_made_as_needed() {
         let mut o = json!({ "a": 1, "hover": 3 });

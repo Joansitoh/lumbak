@@ -277,6 +277,12 @@ impl Tray {
         Some(ctx.slot(s.x, s.a))
     }
 
+    /// Where the bell is on the bar (None: not there).
+    pub fn bell(&self, ctx: &TrayCtx) -> Option<RECT> {
+        let id = &self.items.iter().find(|i| System::of(&i.id) == Some(System::Notifications))?.id;
+        self.rect_of(id, ctx)
+    }
+
     /* ---------------- clicks ---------------- */
 
     pub(super) fn left_click(&mut self, id: &str, from_panel: bool, ctx: &TrayCtx) {

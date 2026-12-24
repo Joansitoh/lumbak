@@ -194,11 +194,10 @@ const INDEX: &[(&str, &[E])] = &[
         "dock",
         &[
             Group("Designs", "Diseños"),
-            Row("Dock", "Dock", "", ""),
-            Row("Islands", "Islands", "", ""),
             Row("Bar", "Barra", "", ""),
-            Row("Grid", "Cuadrícula", "", ""),
+            Row("Dock", "Dock", "", ""),
             Row("Minimal", "Mínimo", "", ""),
+            Row("Islands", "Islands", "", ""),
             Group("Layout", "Disposición"),
             Row("Lock the bar", "Bloquear la barra", "Unlocked, drag a widget or a bubble along the bar to move it", "Desbloqueada, arrastra un widget o una burbuja por la barra para moverlos"),
             Row("Position", "Posición", "", ""),
