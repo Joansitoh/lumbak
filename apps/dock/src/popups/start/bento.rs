@@ -2,11 +2,11 @@
 //! and the panels of the widgets (widgets/guest.rs), each in a block of a grid the user arranges.
 //! Its pencil turns on editing: blocks are dragged, resized by their corner, taken out and added; the
 //! others make room, rising as far as they can (`settle`), so there are never two over each other nor
-//! a hole over one. By keys: the arrows go through them, with Ctrl they move the one marked, with
+//! a hole over one; or a whole arrangement is taken (`STYLES`). By keys: the arrows go through them, with Ctrl they move the one marked, with
 //! Shift they resize it, Del takes it out. The result is `Settings::start_blocks`.
 use super::*;
 use crate::popups::quick;
-use crate::ui::{BentoBlock, BentoSpot};
+use crate::ui::{BentoBlock, BentoCell, BentoSpot};
 use crate::widgets::{self, PopView, Registry, Sample, WIn};
 use lumbak_core::settings::{self, StartBlock};
 
@@ -27,6 +27,8 @@ const LEAST: (i32, i32) = (3, 2);
 /// Editing: a row of the buttons that add a block, and the heading over them.
 const ADD_ROW: f32 = 40.0;
 const ADD_HEAD: f32 = 28.0;
+/// And the arrangements, a row of cards.
+const STYLE_H: f32 = 52.0;
 
 const PENCIL: &str = "M4 20h4L19.5 8.5l-4-4L4 16z M13 7l4 4";
 const UNDO: &str = "M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4";
@@ -53,10 +55,35 @@ fn own(kind: &str) -> bool {
     OWN.iter().any(|o| o.0 == kind)
 }
 
+/// The arrangements there are to take, by name (en, es); the first, as it comes.
+type Style = (&'static str, &'static str, &'static [(&'static str, i32, i32, i32, i32)]);
+const STYLES: [Style; 6] = [
+    ("Balanced", "Equilibrado", &[("pins", 0, 0, 8, 5), ("clock", 8, 0, 4, 8), ("weather", 0, 5, 5, 5), ("places", 5, 5, 3, 5), ("media", 8, 8, 4, 5), ("files", 0, 10, 8, 3)]),
+    ("Essential", "Esencial", &[("pins", 0, 0, 8, 5), ("clock", 8, 0, 4, 8), ("places", 0, 5, 8, 3)]),
+    ("Classic", "Clásico", &[("apps", 0, 0, 4, 11), ("pins", 4, 0, 8, 5), ("files", 4, 5, 5, 6), ("places", 9, 5, 3, 6)]),
+    ("Work", "Trabajo", &[("agenda", 0, 0, 4, 8), ("pins", 4, 0, 8, 5), ("files", 4, 5, 4, 8), ("clock", 8, 5, 4, 8), ("clipboard", 0, 8, 4, 5)]),
+    ("Leisure", "Ocio", &[("media", 0, 0, 5, 6), ("pins", 5, 0, 7, 5), ("weather", 5, 5, 7, 5), ("sound", 0, 6, 5, 6), ("places", 5, 10, 7, 2)]),
+    ("Control", "Control", &[("system", 0, 0, 5, 5), ("pins", 5, 0, 7, 5), ("sound", 0, 5, 4, 6), ("network", 4, 5, 4, 6), ("bluetooth", 8, 5, 4, 6)]),
+];
+
+/// The weather has a city to be of.
+fn city(s: &Settings) -> bool {
+    widgets::guest_inst("weather", s).opts.get("place").is_some_and(|p| p.is_object())
+}
+
+/// Arrangement `i`. The weather asks for a city: until there is one, the PC's state in its place.
+pub fn style(i: usize, city: bool) -> Vec<StartBlock> {
+    STYLES[i].2.iter().map(|&(kind, x, y, w, h)| StartBlock { kind: if kind == "weather" && !city { "system" } else { kind }.into(), x, y, w, h }).collect()
+}
+
 /// As it comes.
-fn factory() -> Vec<StartBlock> {
-    let b = |kind: &str, x, y, w, h| StartBlock { kind: kind.into(), x, y, w, h };
-    vec![b("pins", 0, 0, 8, 5), b("clock", 8, 0, 4, 8), b("places", 0, 5, 8, 3), b("files", 0, 8, 4, 5), b("used", 4, 8, 4, 5), b("media", 8, 8, 4, 5)]
+fn factory(s: &Settings) -> Vec<StartBlock> {
+    style(0, city(s))
+}
+
+/// The same blocks in the same places, in any order.
+fn same(a: &[StartBlock], b: &[StartBlock]) -> bool {
+    a.len() == b.len() && a.iter().all(|k| b.contains(k))
 }
 
 /// The user's blocks, or as it comes; what the settings say can be anything.
@@ -73,7 +100,7 @@ pub(super) fn load(s: &Settings) -> Vec<StartBlock> {
         all.pop();
         settle(&mut all, None);
     }
-    if all.is_empty() { factory() } else { all }
+    if all.is_empty() { factory(s) } else { all }
 }
 
 /// How many rows they take.
@@ -142,8 +169,10 @@ fn size(kind: &str, s: &Settings, px: f32) -> (i32, i32) {
 pub(super) enum Act {
     Edit,
     Done,
-    /// As it comes; again, back to how it was.
-    Reset,
+    /// Back to how it was before taking an arrangement.
+    Undo,
+    /// `STYLES`' one, and whether it's the one there is.
+    Style(usize, bool),
     Add(String),
 }
 
@@ -178,7 +207,7 @@ pub(super) struct Bento {
 
 #[derive(Default)]
 pub(super) struct Edit {
-    /// As they were when it began, and before a reset.
+    /// As they were when it began, and before taking an arrangement.
     was: Vec<StartBlock>,
     undo: Option<Vec<StartBlock>>,
     drag: Option<Drag>,
@@ -219,6 +248,8 @@ pub(super) struct Grid {
     pub(super) laid: Vec<Laid>,
     pub(super) buttons: Vec<(Act, BentoSpot)>,
     ghost: [f32; 4],
+    /// The headings over the arrangements and over the blocks there are to add.
+    style_y: f32,
     add_y: f32,
     /// How far apart the columns and the rows are.
     pitch: (f32, f32),
@@ -234,9 +265,10 @@ pub(super) fn room(w: f32, h: f32) -> (f32, f32) {
 pub(super) fn arrange(g: &Geo, show: Show, l: &Lists, more_w: f32, b: &Bento, btns: Vec<Btn>) -> (Geo, Cells, Grid) {
     let (mut g, mut c, mut out) = (*g, Cells::default(), Grid::default());
     let editing = b.edit.is_some();
-    let spot = |x: f32, y: f32, w: f32, h: f32, b: &Btn| BentoSpot { x, y, w, h, label: b.1.as_str().into(), icon: b.2.into(), main: b.0 == Act::Done };
+    let spot = |x: f32, y: f32, w: f32, h: f32, b: &Btn| BentoSpot { x, y, w, h, label: b.1.as_str().into(), icon: b.2.into(), main: b.0 == Act::Done, ..Default::default() };
     // On top, from the right: power (not while editing) and its own buttons.
     let (adds, tops): (Vec<Btn>, Vec<Btn>) = btns.into_iter().partition(|b| matches!(b.0, Act::Add(_)));
+    let (styles, tops): (Vec<Btn>, Vec<Btn>) = tops.into_iter().partition(|b| matches!(b.0, Act::Style(..)));
     let mut x = if editing { g.w - B_PAD } else { g.power_x - 4.0 };
     for t in tops.iter().rev() {
         x -= t.3;
@@ -261,7 +293,10 @@ pub(super) fn arrange(g: &Geo, show: Show, l: &Lists, more_w: f32, b: &Bento, bt
         chips.push((x, line as f32 * ADD_ROW, a));
         x += a.3 + 8.0;
     }
-    let foot = if adds.is_empty() { 0.0 } else { ADD_HEAD + (line + 1) as f32 * ADD_ROW };
+    // The arrangements over them, lower where there isn't much room.
+    let style_h = if g.tall < 760.0 { 40.0 } else { STYLE_H };
+    let over = if styles.is_empty() { 0.0 } else { ADD_HEAD + style_h + 8.0 };
+    let foot = over + if adds.is_empty() { 0.0 } else { ADD_HEAD + (line + 1) as f32 * ADD_ROW };
     // The grid.
     let px = (g.w - 2.0 * B_PAD + B_GAP) / COLS as f32;
     let high = g.tall - G_TOP - B_PAD - foot + B_GAP;
@@ -269,7 +304,16 @@ pub(super) fn arrange(g: &Geo, show: Show, l: &Lists, more_w: f32, b: &Bento, bt
     let py = (high / rows(&b.blocks).max(1) as f32).min(ROW);
     out.pitch = (px, py);
     g.h = if editing { g.tall } else { (G_TOP + rows(&b.blocks) as f32 * py - B_GAP + B_PAD).clamp(LOW.min(g.tall), g.tall) };
-    out.add_y = g.h - B_PAD - foot + 4.0;
+    out.style_y = g.h - B_PAD - foot + 4.0;
+    out.add_y = out.style_y + over;
+    let w = (g.w - 2.0 * B_PAD - 16.0 + 8.0) / styles.len().max(1) as f32;
+    for (i, b) in styles.iter().enumerate() {
+        let Act::Style(k, on) = b.0 else { continue };
+        let high = STYLES[k].2.iter().map(|s| s.2 + s.4).max().unwrap_or(1) as f32;
+        let map: Vec<BentoCell> = STYLES[k].2.iter().map(|s| BentoCell { x: s.1 as f32 / COLS as f32, y: s.2 as f32 / high, w: s.3 as f32 / COLS as f32, h: s.4 as f32 / high }).collect();
+        let at = spot(B_PAD + 8.0 + i as f32 * w, out.style_y + ADD_HEAD - 4.0, w - 8.0, style_h, b);
+        out.buttons.push((b.0.clone(), BentoSpot { map: ModelRc::new(VecModel::from(map)), on, ..at }));
+    }
     out.buttons.extend(chips.into_iter().map(|(x, y, a)| (a.0.clone(), spot(x, out.add_y + ADD_HEAD + y - 4.0, a.3, 32.0, a))));
     (g.cols, g.rows, g.cell_h, g.icon) = (1, 0, C_ROW, 28.0);
     if show != Show::Home {
@@ -298,7 +342,8 @@ pub(super) fn arrange(g: &Geo, show: Show, l: &Lists, more_w: f32, b: &Bento, bt
             };
             let mut spots = Vec::new();
             match k.kind.as_str() {
-                "pins" => put(l.pins, ((w - 24.0) / 96.0).floor(), 84.0),
+                // Nothing pinned: the most used, rather than an empty block.
+                "pins" => put(if l.pins.is_empty() { l.freq } else { l.pins }, ((w - 24.0) / 96.0).floor(), 84.0),
                 "used" => {
                     let pinned = b.blocks.iter().any(|b| b.kind == "pins");
                     let used: Vec<Prog> = l.freq.iter().filter(|f| !pinned || !l.pins.iter().any(|p| p.key.eq_ignore_ascii_case(&f.key))).cloned().collect();
@@ -358,8 +403,11 @@ impl Bento {
             let w = 32.0 + widgets::text_w(text, 13.0, 400).ceil() + 14.0;
             (act, text.to_string(), icon, w)
         };
-        let mut out = vec![btn(Act::Reset, if e.undo.is_some() { t("Undo", "Deshacer") } else { t("Restore", "Restablecer") }, UNDO), btn(Act::Done, t("Done", "Listo"), icon::CHECK)];
         let s = settings::get();
+        let mut out: Vec<Btn> = e.undo.iter().map(|_| btn(Act::Undo, t("Undo", "Deshacer"), UNDO)).collect();
+        out.push(btn(Act::Done, t("Done", "Listo"), icon::CHECK));
+        let city = city(&s);
+        out.extend(STYLES.iter().enumerate().map(|(i, st)| (Act::Style(i, same(&style(i, city), &self.blocks)), t(st.0, st.1).to_string(), "", 0.0)));
         let bar = s.widgets.iter().map(|w| w.kind.as_str()).filter(|k| quick::has_panel(k) && !OFFERED.contains(k));
         let mut kinds: Vec<&str> = OWN.iter().map(|o| o.0).chain(OFFERED).collect();
         bar.for_each(|k| if !kinds.contains(&k) { kinds.push(k) });
@@ -400,7 +448,7 @@ impl Open {
     }
 
     /// The blocks onto bento.slint: where each is and what it holds. `when`: a file's time.
-    pub(super) fn blocks(&mut self, apps: &mut Apps, when: &dyn Fn(&str) -> SharedString) {
+    pub(super) fn blocks(&mut self, apps: &mut Apps, pinned: bool, when: &dyn Fn(&str) -> SharedString) {
         let (es, scale) = (self.es, self.scale);
         let t = crate::lang::tr(es);
         let b = &mut self.bento;
@@ -419,7 +467,7 @@ impl Open {
             } else {
                 tiles.into_iter().enumerate().filter(|(i, t)| shown.row_data(*i).as_ref() != Some(t)).for_each(|(i, t)| shown.set_row_data(i, t));
             }
-            let spots: Vec<BentoSpot> = l.spots.iter().zip(&G_PLACES).map(|(s, p)| BentoSpot { x: s[0], y: s[1], w: s[2], h: s[3], label: t(p.0, p.1).into(), icon: p.2.into(), main: false }).collect();
+            let spots: Vec<BentoSpot> = l.spots.iter().zip(&G_PLACES).map(|(s, p)| BentoSpot { x: s[0], y: s[1], w: s[2], h: s[3], label: t(p.0, p.1).into(), icon: p.2.into(), ..Default::default() }).collect();
             // Scrolled: what the bar at its side is of.
             let (skip, fit, all) = l.rows;
             let long = if fit > 0 && all > fit { h * all as f32 / fit as f32 } else { 0.0 };
@@ -428,7 +476,8 @@ impl Open {
             let empty = pv.is_none() && !list && spots.is_empty() && shown.row_count() == 0;
             let (name, glyph) = about(&k.kind, es).unwrap_or_default();
             let title = match k.kind.as_str() {
-                "pins" if empty => t("Nothing pinned yet. Right-click an app and choose Pin to Start.", "Aún no hay nada anclado. Haz clic derecho en una app y elige Anclar a Inicio."),
+                "pins" if empty && !pinned => t("Nothing pinned yet. Right-click an app and choose Pin to Start.", "Aún no hay nada anclado. Haz clic derecho en una app y elige Anclar a Inicio."),
+                "pins" if !pinned => t("Most used", "Más usadas"),
                 "places" => "",
                 _ if pv.is_some() => "",
                 _ => name,
@@ -492,6 +541,8 @@ impl Open {
         let any = d.buttons.iter().any(|b| matches!(b.0, Act::Add(_)));
         ui.set_edit_add(if any { t("Add a block", "Añadir un bloque") } else { "" }.into());
         ui.set_edit_add_y(d.add_y);
+        ui.set_edit_styles(t("Templates", "Plantillas").into());
+        ui.set_edit_styles_y(d.style_y);
         let [x, y, w, h] = d.ghost;
         ui.set_ghost(BentoSpot { x, y, w, h, ..Default::default() });
         ui.set_search_w(self.g.search[2]);
@@ -546,6 +597,14 @@ impl Start {
         self.rows(apps);
     }
 
+    /// Other blocks on the open menu, not kept: the announcement's (settings_app/show.rs).
+    pub fn restyle(&mut self, blocks: Vec<StartBlock>, apps: &mut Apps) {
+        if let Some(o) = &mut self.open {
+            o.bento.blocks = blocks;
+            self.blocks_changed(apps);
+        }
+    }
+
     /// A button of it (`Grid::buttons`).
     fn blocks_press(&mut self, i: usize) {
         let Some(o) = &mut self.open else { return };
@@ -559,10 +618,12 @@ impl Start {
                 b.edit = Some(Edit { was: b.blocks.clone(), ..Default::default() });
             }
             (Act::Done, _) => self.blocks_done(),
-            (Act::Reset, Some(e)) => match e.undo.take() {
-                Some(u) => b.blocks = u,
-                None => e.undo = Some(std::mem::replace(&mut b.blocks, factory())),
-            },
+            (Act::Undo, Some(e)) => b.blocks = e.undo.take().unwrap_or_else(|| b.blocks.clone()),
+            (Act::Style(i, false), Some(e)) => {
+                // One after another: back to the user's own.
+                let was = std::mem::replace(&mut b.blocks, style(i, city(&settings::get())));
+                e.undo.get_or_insert(was);
+            }
             (Act::Add(kind), Some(e)) => {
                 if let Some(all) = with(&b.blocks, &kind, size(&kind, &settings::get(), px)) {
                     (b.blocks, e.undo) = (all, None);
@@ -588,7 +649,7 @@ impl Start {
         now.sort_by_key(|b| (b.y, b.x));
         if now.iter().any(|b| !e.was.contains(b)) || now.len() != e.was.len() {
             // As it comes: nothing of the user's to keep, and it follows what comes later.
-            let saved = if factory().iter().all(|b| now.contains(b)) && now.len() == factory().len() { Vec::new() } else { now };
+            let saved = if same(&factory(&settings::get()), &now) { Vec::new() } else { now };
             if let Err(err) = settings::update(|s| s.start_blocks = saved) {
                 eprintln!("settings.json: {err}");
             }

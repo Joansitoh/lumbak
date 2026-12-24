@@ -536,13 +536,14 @@ impl Sample {
 /// `WidgetPanel` draws it): Settings' previews size a panel as the bar opens it.
 pub const POP_PAD: (f32, f32) = (POP_PAD_X, POP_PAD_Y);
 
-/// A new widget of `inst.kind` (each type's `new` returns None until it is implemented).
-fn create(inst: &WidgetInstance) -> Option<Box<dyn Widget>> {
+/// A new widget of `inst.kind` (each type's `new` returns None until it is implemented); `demo`: with
+/// its sample data.
+fn create(inst: &WidgetInstance, demo: bool) -> Option<Box<dyn Widget>> {
     let Some(t) = widget_type(&inst.kind) else {
         eprintln!("widget {}: unknown type {:?}", inst.id, inst.kind);
         return None;
     };
-    (t.new)(inst)
+    if demo { Some((t.demo)(inst)) } else { (t.new)(inst) }
 }
 
 /// Delay before a hovered card's popover opens, and how long the
@@ -694,9 +695,26 @@ pub struct Registry {
     restored: bool,
     /// The panels Start shows as blocks (guest.rs).
     guests: Vec<guest::Guest>,
+    /// Its widgets show their sample data ([`WidgetType::demo`]).
+    demo: bool,
 }
 
 impl Registry {
+    /// One whose widgets show their samples, on no real bar: no floating panel of the user's either.
+    pub fn samples() -> Registry {
+        Registry { demo: true, restored: true, seen: Some(true), ..Default::default() }
+    }
+
+    /// The first card of a widget of type `kind`.
+    pub fn slot_of_kind(&self, kind: &str) -> Option<usize> {
+        self.list.iter().position(|e| e.kind == kind)
+    }
+
+    /// The panels' windows, the one closing first.
+    pub fn layers(&self) -> impl Iterator<Item = &Layered> {
+        self.closing.iter().map(|c| &c.0).chain(&self.pop).map(|p| &p.layer)
+    }
+
     /// Match the instances in the settings: keep existing ones (reconfigured), create new ones,
     /// drop removed ones.
     pub fn sync(&mut self, s: &Settings) {
@@ -739,7 +757,7 @@ impl Registry {
             let prev = at.and_then(|i| old[i].take());
             let fresh = prev.is_none();
             let warned = prev.as_ref().is_some_and(|e| e.warned);
-            let Some(mut w) = prev.map(|e| e.w).or_else(|| create(inst)) else { continue };
+            let Some(mut w) = prev.map(|e| e.w).or_else(|| create(inst, self.demo)) else { continue };
             w.configure(inst, s);
             if fresh {
                 // A new one learns where things stand. A tray icon's widget is never seen: its card
@@ -853,7 +871,7 @@ impl Registry {
             let inst = hosted_inst(name, kind, c);
             let prev = old.iter_mut().find(|e| e.as_ref().is_some_and(|e| e.id == inst.id)).and_then(Option::take);
             let fresh = prev.is_none();
-            let Some(mut w) = prev.map(|e| e.w).or_else(|| create(&inst)) else { continue };
+            let Some(mut w) = prev.map(|e| e.w).or_else(|| create(&inst, self.demo)) else { continue };
             w.configure(&inst, s);
             if fresh {
                 w.seen(false);

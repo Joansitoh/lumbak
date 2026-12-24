@@ -64,7 +64,7 @@ pub fn surface(g: &Glass, baked: &Image, at: RECT) -> Color {
 }
 
 /// Saturation, then tint over it (the fragment shader's order).
-fn shade(c: [f32; 3], g: &Glass) -> [f32; 3] {
+pub(super) fn shade(c: [f32; 3], g: &Glass) -> [f32; 3] {
     let l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
     let t = tint(g);
     let a = g.tint_alpha.clamp(0.0, 1.0);
@@ -220,6 +220,30 @@ fn box_blur(buf: &mut [u8], w: usize, h: usize, r: usize) {
             s[i] = s[i] + src[add * w * 4 + i] as u32 - src[sub * w * 4 + i] as u32;
         }
     }
+}
+
+/// The wallpaper as it's drawn on monitor `mon`, or a dusk of our own when there's none (the tests:
+/// always). On a worker: it reads and scales the picture.
+pub fn wallpaper(mon: RECT) -> SharedPixelBuffer<Rgba8Pixel> {
+    if !cfg!(test) && wallpaper::current_path().is_some_and(|p| p.exists()) {
+        let inited = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+        let img = render(mon, mon, &Glass { blur: 0.0, sat: 1.0, tint_alpha: 0.0, ..Default::default() });
+        if inited {
+            unsafe { CoUninitialize() };
+        }
+        return img;
+    }
+    let (w, h) = ((mon.right - mon.left) as u32, (mon.bottom - mon.top) as u32);
+    let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+    for (i, p) in out.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % w) as f32 / w as f32, (i as u32 / w) as f32 / h as f32);
+        // A lit horizon under a deep sky, warmer to the right.
+        let near = |cx: f32, cy: f32, r: f32| (1.0 - ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / r).clamp(0.0, 1.0).powi(2);
+        let (a, b, c) = (near(0.18, 0.95, 0.9), near(0.86, 0.8, 0.8), near(0.6, 0.1, 0.7));
+        let v = |base: f32, i: usize| (base + a * [38.0, 120.0, 190.0][i] + b * [210.0, 92.0, 120.0][i] + c * [40.0, 30.0, 110.0][i]).min(255.0) as u8;
+        *p = Rgba8Pixel { r: v(14.0, 0), g: v(16.0, 1), b: v(38.0, 2), a: 255 };
+    }
+    out
 }
 
 fn render(win: RECT, mon: RECT, g: &Glass) -> SharedPixelBuffer<Rgba8Pixel> {

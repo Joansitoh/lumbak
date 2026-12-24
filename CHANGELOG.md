@@ -15,7 +15,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **A date and time panel worth opening.** The time in big, the whole date and a calendar you can turn month by month, with the wheel too. Press a day to see how far it is and its week.
 - **Thinner bars.** Settings > Taskbar > Bar height now goes below what the icons need, and in a thin bar the widgets put what they say on one line.
 - **Three new Start menus.** Quick search, a box in the middle of the screen to type and go; Dashboard, your apps with the clock, the calendar, your folders and recent files; and Side panel, all your apps from A to Z down one side of the screen.
-- **A Start menu you put together: Blocks.** Your pinned apps, the most used, recent files, folders and the panels of your widgets, each in a block. Press the pencil to drag them where you want, pull a corner to resize them, take them out or add others; what's inside fills the block. Pick it in Settings > Start.
+- **A Start menu you put together: Blocks.** Your pinned apps, the most used, recent files, folders and the panels of your widgets, each in a block. Press the pencil to pick one of six templates, or drag the blocks where you want, pull a corner to resize them, take them out or add others; what's inside fills the block. Pick it in Settings > Start.
+- **See what's new in motion.** This update opens with a presentation of its own: the Islands, the Start menus, Alt + Tab and the templates at work over your wallpaper. Play it again from Settings > General > What's new.
 - **AI usage: 46 providers.** Plans, APIs and balances, with a search to find yours.
 - **Sign in to AI providers from lumbak.** It opens the provider's page and, for those that need one, installs its command-line app.
 - **Several accounts of the same AI provider.** Each row shows its account and plan, and you can switch account or sign out there.
@@ -36,6 +37,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Window thumbnails stand clear of the bar at any height, so moving up a little no longer lands on them.
 - AI usage: a one-line format, with a small ring and the percentage of each provider.
 - System: on one line, each name goes beside its ring or graph. CPU usage per core can be small rings, bars, dots or columns, or the busiest core's number or history.
+- Islands and the bar's glass fill their whole shape on screens scaled to 125 % or 150 %.
 - With the bar on top, the dots of the open apps are under their icons.
 - Quick search keeps its size while you type.
 - Every widget keeps its text and icons inside the bar at any height, on one line when it's thin.

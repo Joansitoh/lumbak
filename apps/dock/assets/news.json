@@ -1,12 +1,24 @@
 [
   {
+    "id": "2026-12-24.4",
+    "show": true,
+    "items": [
+      {
+        "icon": "themes",
+        "go": "themes",
+        "es": ["Las Islas, en un clic", "Dos plantillas nuevas con todo ya puesto: Islas, abajo, con la música junto a tus apps, e Islas de cristal arriba, transparentes y en el borde de arriba. Las tienes en Plantillas."],
+        "en": ["Islands in one click", "Two new templates with everything in place: Islands, at the bottom, with the music beside your apps, and Glass islands on top, clear and along the top edge. They're in Templates."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-24.3",
     "items": [
       {
         "icon": "start",
         "go": "start",
-        "es": ["Un Inicio que montas tú", "Con Bloques, tus apps, tus archivos y los paneles de tus widgets van cada uno en su bloque. Pulsa el lápiz para moverlos, cambiarles el tamaño, quitarlos o añadir otros."],
-        "en": ["A Start you put together", "With Blocks, your apps, your files and your widgets' panels each go in a block. Press the pencil to move them, resize them, take them out or add others."]
+        "es": ["Un Inicio que montas tú", "Con Bloques, tus apps, tus archivos y los paneles de tus widgets van cada uno en su bloque. Pulsa el lápiz para elegir entre seis plantillas o montarlo a tu gusto: mueve los bloques, cámbiales el tamaño, quítalos o añade otros."],
+        "en": ["A Start you put together", "With Blocks, your apps, your files and your widgets' panels each go in a block. Press the pencil to pick one of six templates or put it together your way: move the blocks, resize them, take them out or add others."]
       }
     ]
   },

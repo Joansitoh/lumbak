@@ -4,7 +4,8 @@
 //! - Updated from Settings (the installer starts the dock with `--updated`): Settings again, on
 //!   what's new if it wasn't told yet, else on General, where the update was asked.
 //! - News (apps/dock/assets/news.json) newer than the last told: a notification from lumbak,
-//!   "See what's new", a few seconds in.
+//!   "See what's new", a few seconds in. A big release's, with an announcement of its own
+//!   (settings_app/show.rs): that, unless it would interrupt.
 //! - A newer lumbak on the chosen channel (Settings > General > updates): a notification from
 //!   lumbak, "Update" opening General, where it installs. Once per version.
 //! - Debloat's savings, once, a few minutes in (their memory out of RAM by then): what lumbak freed,
@@ -21,12 +22,12 @@ use std::time::Duration;
 
 const NEWS: &str = include_str!("../assets/news.json");
 
-/// The newest release's id and its items' titles.
-fn newest(es: bool) -> Option<(String, Vec<String>)> {
+/// The newest release's id, its items' titles, and whether it has an announcement.
+fn newest(es: bool) -> Option<(String, Vec<String>, bool)> {
     let v: serde_json::Value = serde_json::from_str(NEWS).ok()?;
     let r = v.get(0)?;
     let titles = r["items"].as_array()?.iter().filter_map(|i| i[if es { "es" } else { "en" }][0].as_str().map(String::from)).collect();
-    Some((r["id"].as_str()?.to_string(), titles))
+    Some((r["id"].as_str()?.to_string(), titles, r["show"] == true))
 }
 
 /// `updated`: started by the installer after an update asked from Settings.
@@ -36,7 +37,7 @@ pub fn start(updated: bool) {
         let s = settings::get();
         let es = is_es(&s.lang);
         let t = tr(es);
-        let (latest, titles) = newest(es).unwrap_or_default();
+        let (latest, titles, show) = newest(es).unwrap_or_default();
         if updated && s.onboarded {
             // Settings marks the news told when it shows them (its "news" sheet).
             let fresh = s.news_seen != latest && !latest.is_empty();
@@ -55,7 +56,10 @@ pub fn start(updated: bool) {
             std::thread::sleep(Duration::from_secs(6));
             let body = titles.iter().take(3).cloned().collect::<Vec<_>>().join(" · ");
             // Not if Settings showed them meanwhile (it opens on them after updating from it).
-            if settings::get().news_seen != latest
+            let told = settings::get().news_seen == latest;
+            if !told && show && crate::settings_app::show::Show::can() && !crate::popups::banners::quiet(false) {
+                crate::settings_proc::open_settings(Some("news")); // it marks them told
+            } else if !told
                 && notifications::post(t("lumbak has been updated", "lumbak se ha actualizado"), &body, Some((t("See what's new", "Ver novedades"), "lumbak:news"))).is_ok() {
                 _ = settings::update(|s| s.news_seen = latest.clone());
             }
@@ -131,7 +135,7 @@ fn register() {
 mod tests {
     #[test]
     fn news_parse() {
-        let (id, titles) = super::newest(true).expect("news.json reads");
+        let (id, titles, _) = super::newest(true).expect("news.json reads");
         assert!(!id.is_empty() && !titles.is_empty() && titles.len() <= 5, "3-5 items a release");
     }
 }

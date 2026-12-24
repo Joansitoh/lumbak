@@ -40,6 +40,19 @@ pub struct Bgra {
     r: u8,
     a: u8,
 }
+impl Bgra {
+    /// Itself drawn over `p` (premultiplied).
+    pub fn over(&self, p: &mut slint::Rgba8Pixel) {
+        match self.a {
+            0 => {}
+            255 => *p = slint::Rgba8Pixel { r: self.r, g: self.g, b: self.b, a: 255 },
+            a => {
+                let f = |d: u8, s: u8| (d as u16 * (255 - a) as u16 / 255) as u8 + s;
+                *p = slint::Rgba8Pixel { r: f(p.r, self.r), g: f(p.g, self.g), b: f(p.b, self.b), a: f(p.a, a) };
+            }
+        }
+    }
+}
 impl TargetPixel for Bgra {
     fn blend(&mut self, c: PremultipliedRgbaColor) {
         let ia = (255 - c.alpha) as u16;
@@ -604,6 +617,16 @@ fn char_unit(win: &MinimalSoftwareWindow, hi: &std::cell::Cell<u16>, u: u32) {
 
 /* ---------------- layered windows ---------------- */
 
+thread_local! {
+    static IN_MEMORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// From now on this thread's layered windows are only drawn in memory: Settings acts out what's new
+/// with the bar's own (settings_app/show.rs), and opens no other.
+pub fn in_memory() {
+    IN_MEMORY.set(true);
+}
+
 /// A topmost, never-activating, per-pixel-alpha window showing one Slint component.
 pub struct Layered {
     pub hwnd: HWND,
@@ -665,6 +688,9 @@ impl Layered {
     }
 
     pub fn new(win: Rc<MinimalSoftwareWindow>) -> Self {
+        if IN_MEMORY.get() {
+            return Self::headless(win);
+        }
         let hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();
             let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -674,18 +700,22 @@ impl Layered {
         Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
-    /// One with no window behind it: drawn in memory only, for the tests.
-    #[cfg(test)]
+    /// One with no window behind it: drawn in memory only.
     pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
         let memdc = unsafe { CreateCompatibleDC(None) };
         Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
-    /// What was drawn: premultiplied (r, g, b, a), row by row.
+    /// What was drawn, row by row (nothing before it has a size).
+    pub fn picture(&self) -> &[Bgra] {
+        // The DIB lives as long as `self.dib`, `size` big; only `render` writes to it.
+        if self.bits.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(self.bits, (self.size.cx * self.size.cy) as usize) } }
+    }
+
+    /// The same as premultiplied (r, g, b, a).
     #[cfg(test)]
     pub fn pixels(&self) -> Vec<[u8; 4]> {
-        let px = unsafe { std::slice::from_raw_parts(self.bits, (self.size.cx * self.size.cy) as usize) };
-        px.iter().map(|p| [p.r, p.g, p.b, p.a]).collect()
+        self.picture().iter().map(|p| [p.r, p.g, p.b, p.a]).collect()
     }
 
     /// Put the window at `pos` with `size` (physical px) and DPI `scale`. A new size gets a new

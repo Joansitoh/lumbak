@@ -1,5 +1,10 @@
 use super::*;
 
+/// Some to move about.
+fn some() -> Vec<StartBlock> {
+    vec![b("pins", 0, 0, 8, 5), b("clock", 8, 0, 4, 8), b("places", 0, 5, 8, 3), b("files", 0, 8, 4, 5), b("used", 4, 8, 4, 5), b("media", 8, 8, 4, 5)]
+}
+
 fn b(kind: &str, x: i32, y: i32, w: i32, h: i32) -> StartBlock {
     StartBlock { kind: kind.into(), x, y, w, h }
 }
@@ -52,10 +57,10 @@ fn sound(all: &[StartBlock]) {
 #[test]
 fn blocks_make_room_and_never_overlap() {
     let at = |all: &[StartBlock], k: &str| all.iter().find(|b| b.kind == k).map(|b| (b.x, b.y)).unwrap();
-    let base = factory();
+    let base = some();
     let mut all = base.clone();
     settle(&mut all, None);
-    assert_eq!(all, base); // as it comes, it's settled
+    assert_eq!(all, base);
     sound(&base);
     // The clock taken over the pins, by its top: they go under it.
     let to = |x, y| {
@@ -104,9 +109,26 @@ fn blocks_make_room_and_never_overlap() {
     assert!(rows(&all) > MAX_ROWS - 4);
 }
 
+/// Each holds, ends level at the bottom, and shows the weather only with a city.
+#[test]
+fn the_arrangements_are_whole() {
+    let mut s = Settings::default();
+    assert!(!factory(&s).iter().any(|b| b.kind == "weather"));
+    s.widgets = vec![settings::WidgetInstance { opts: serde_json::json!({"place": {"name": "x", "lat": 1.0, "lon": 1.0}}), ..widgets::guest_inst("weather", &s) }];
+    assert!(factory(&s).iter().any(|b| b.kind == "weather"));
+    for i in 0..STYLES.len() {
+        let all = style(i, true);
+        sound(&all);
+        assert!(all.iter().all(|b| about(&b.kind, false).is_some()));
+        // No holes: they take every cell.
+        assert_eq!(all.iter().map(|b| b.w * b.h).sum::<i32>(), COLS * rows(&all), "{}", STYLES[i].0);
+    }
+}
+
 #[test]
 fn broken_blocks_load() {
     let load = |blocks: Vec<StartBlock>| load(&Settings { start_blocks: blocks, ..Default::default() });
+    let factory = || factory(&Settings::default());
     assert_eq!(load(vec![]), factory());
     assert_eq!(load(vec![b("nonsense", 0, 0, 4, 4)]), factory());
     let all = load(vec![b("pins", -4, -9, 99, 0), b("clock", 11, 0, 5, 900), b("clock", 0, 0, 4, 4), b("media", 3, i32::MAX / 2, 1, 4), b("???", 0, 0, 1, 1)]);
@@ -126,11 +148,11 @@ fn everything_is_inside_the_box() {
     let l = Lists { pins: &pins, freq: &freq, files: &freq[..8], names: [""; 3] };
     let every: Vec<StartBlock> = vec![b("pins", 0, 0, 6, 5), b("used", 6, 0, 6, 3), b("files", 0, 5, 4, 5), b("apps", 4, 5, 4, 7), b("places", 8, 3, 3, 5), b("clock", 8, 8, 4, 5)];
     for (w, h) in [(1904.0, 1000.0), (1350.0, 700.0), (944.0, 470.0)] {
-        for blocks in [factory(), every.clone()] {
+        for blocks in [some(), every.clone()] {
             for editing in [false, true] {
                 let me = Bento { blocks: blocks.clone(), edit: editing.then(Edit::default), ..Default::default() };
                 let btns: Vec<Btn> = if editing {
-                    [(Act::Reset, 120.0), (Act::Done, 90.0)].into_iter().chain((0..14).map(|i| (Act::Add(i.to_string()), 130.0))).map(|(a, w)| (a, String::new(), "", w)).collect()
+                    [(Act::Undo, 120.0), (Act::Done, 90.0)].into_iter().chain((0..STYLES.len()).map(|i| (Act::Style(i, i == 0), 0.0))).chain((0..14).map(|i| (Act::Add(i.to_string()), 130.0))).map(|(a, w)| (a, String::new(), "", w)).collect()
                 } else {
                     vec![(Act::Edit, String::new(), "", 36.0)]
                 };
@@ -147,7 +169,7 @@ fn everything_is_inside_the_box() {
                 }
                 // The blocks end over the buttons that add one, and those don't touch the blocks.
                 let low = grid.laid.iter().map(|l| l.rect[1] + l.rect[3]).fold(0.0, f32::max);
-                assert!(!editing || low <= grid.add_y, "{low} {}", grid.add_y);
+                assert!(!editing || low <= grid.style_y, "{low} {}", grid.style_y);
                 assert!(g.search[2] > 100.0);
             }
         }
@@ -207,12 +229,18 @@ fn edited_by_keys_and_pointer() {
     _ = st.msg(Msg::Up(Button::Left, 60, from.1), &mut apps);
     assert_eq!(blocks(&st).iter().find(|b| b.kind == "clock").unwrap().x, 0);
     sound(&blocks(&st));
-    // As it comes, back, and done.
+    // An arrangement, another, back to its own, and done.
     let before = blocks(&st);
-    click(&mut st, &mut apps, Hot::Btn(0));
-    assert_eq!(blocks(&st), factory());
-    click(&mut st, &mut apps, Hot::Btn(0));
+    let press = |st: &mut Start, apps: &mut Apps, a: fn(&Act) -> bool| {
+        let i = st.open.as_ref().unwrap().grid.buttons.iter().position(|b| a(&b.0)).unwrap();
+        click(st, apps, Hot::Btn(i));
+    };
+    press(&mut st, &mut apps, |a| *a == Act::Style(2, false));
+    assert!(same(&blocks(&st), &style(2, city(&s))));
+    press(&mut st, &mut apps, |a| *a == Act::Style(1, false));
+    assert!(same(&blocks(&st), &style(1, city(&s))));
+    press(&mut st, &mut apps, |a| *a == Act::Undo);
     assert_eq!(blocks(&st), before);
-    click(&mut st, &mut apps, Hot::Btn(1));
+    press(&mut st, &mut apps, |a| *a == Act::Done);
     assert!(st.open.as_ref().unwrap().bento.edit.is_none());
 }

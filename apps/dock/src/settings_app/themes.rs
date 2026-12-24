@@ -32,6 +32,9 @@ fn under(i: i32) -> Vec<&'static Theme> {
     }
 }
 
+/// The Islands' chip.
+pub(super) const ISLANDS: i32 = 2;
+
 /// A section's name, as its chip says it.
 pub(super) fn section_name(s: Section, es: bool) -> &'static str {
     let t = tr(es);

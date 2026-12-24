@@ -3,7 +3,7 @@
 use super::{Navigation, preview, themes};
 use crate::platform;
 use crate::popups::quick::kit;
-use crate::ui::{Cfg, Kit, KitSheets, Search, SettingsUi, Themes, Welcome, WidgetsOpts};
+use crate::ui::{Cfg, Kit, KitSheets, Search, SettingsUi, Show, Themes, Welcome, WidgetsOpts};
 use i_slint_core::item_tree::ItemRc;
 use i_slint_core::items::{ComplexText, Flickable, Orientation, SimpleText, TextHorizontalAlignment, TextOverflow, TextWrap};
 use i_slint_core::window::WindowInner;
@@ -279,6 +279,12 @@ fn cut_in(lang: &str, w: u32) -> Vec<String> {
     for step in 0..5 {
         p.ui.global::<Welcome>().set_step(step);
         look(format!("welcome {step}"));
+    }
+    sheet("show");
+    for (chapter, line) in [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (3, 0), (4, 0), (5, 0)] {
+        let g = p.ui.global::<Show>();
+        (g.set_version("0.5".into()), g.set_chapter(chapter), g.set_line(line));
+        look(format!("announcement {chapter} {line}"));
     }
     out
 }

@@ -49,7 +49,7 @@ impl Registry {
             }
             if self.guest_slot(kind).is_none() {
                 let inst = WidgetInstance { id: format!("{START}{kind}"), ..guest_inst(kind, s) };
-                let Some(mut w) = create(&inst) else { continue };
+                let Some(mut w) = create(&inst, self.demo) else { continue };
                 w.configure(&inst, s);
                 self.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, click: false, sys: None, warned: false, w });
             }

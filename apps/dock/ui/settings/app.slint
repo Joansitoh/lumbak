@@ -21,6 +21,7 @@ import { LookOpts, LookPage } from "look.slint";
 import { Preview, PreviewLook, PreviewFolder, DockPreview } from "preview.slint";
 import { Debloat, DebloatUse, DebloatPage } from "debloat.slint";
 import { News, NewsItem, NewsSheet } from "news.slint";
+import { Show, ShowSheet } from "show.slint";
 import { Themes, ThemeCard, ThemesPage, ThemesToast } from "themes.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
 import { PickRow } from "applook.slint";
@@ -28,7 +29,7 @@ import { WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection, WidgetsPage,
 import { IconOpts, LookTile, LookView, IconsPage } from "icons.slint";
 import { FolderOpts, FolderRow, FolderMember, FolderView, FoldersPage } from "folders.slint";
 
-export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView, WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection, Tabs }
+export { Kit, KitPop, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Nav, NavPage, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView, WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection, Tabs, Show }
 
 // A search result: the page it's on (`head`: the page's name, on its first result), the row's
 // label, its hint and the group it's in; `last`: the page's last result.
@@ -526,6 +527,7 @@ export component SettingsUi inherits Window {
         // Inside `keys`: Esc, and an open list's arrows, reach whatever has the focus in them.
         // A sheet over the whole window (What's new).
         if KitSheets.open == "news": NewsSheet { }
+        if KitSheets.open == "show": ShowSheet { }
         if KitSheets.open == "welcome": WelcomeSheet { }
         if KitSheets.open == "widget": WidgetSheet { }
         // "Removed …" with Undo, over the page's foot.

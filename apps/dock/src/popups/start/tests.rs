@@ -353,7 +353,7 @@ fn keys_walk_the_cards() {
 /* ---------------- pictures ---------------- */
 
 /// An invented app's icon: a white shape on a coloured plate, as an .ico the shell can read.
-fn plate(at: &std::path::Path, i: usize) {
+pub(crate) fn plate(at: &std::path::Path, i: usize) {
     const HUES: [[f32; 3]; 9] = [[79., 140., 255.], [255., 107., 87.], [46., 184., 114.], [255., 178., 56.], [156., 106., 255.], [32., 178., 200.], [236., 84., 150.], [92., 102., 120.], [120., 190., 60.]];
     let (n, c) = (256usize, HUES[i % 9]);
     let mut px = Vec::with_capacity(n * n * 4);
@@ -387,6 +387,17 @@ fn plate(at: &std::path::Path, i: usize) {
     ico.extend(22u32.to_le_bytes());
     ico.extend(img);
     std::fs::write(at, ico).unwrap();
+}
+
+/// Start with `list` (name, key) as this PC's apps, the first 12 pinned.
+pub(crate) fn invented(list: &[(String, String)]) -> Start {
+    let prog = |(name, key): &(String, String)| Prog { name: name.clone(), key: key.clone() };
+    let mut st = Start { pins: list.iter().take(12).map(prog).collect(), freq: list.iter().rev().take(6).map(prog).collect(), name: "Jane Doe".into(), ..Default::default() };
+    st.apps = list.iter().map(|(n, k)| (n.clone(), k.clone(), fold(n))).collect();
+    st.apps.sort_by(|a, b| a.2.cmp(&b.2));
+    st.index = Index::new(st.apps.iter().map(|(n, k, _)| (n.as_str(), k.as_str(), "")));
+    st.tree = st.apps.iter().map(|(n, k, _)| Node::Item(Prog { name: n.clone(), key: k.clone() })).collect();
+    st
 }
 
 /// One picture: the design, how it stands, the screen (px, scale), where the bar is.
@@ -468,7 +479,17 @@ fn start_shots() {
         let b = |kind: &str, x, y, w, h| lumbak_core::settings::StartBlock { kind: kind.into(), x, y, w, h };
         s.start_blocks = vec![b("apps", 0, 0, 3, 11), b("weather", 3, 0, 5, 5), b("system", 8, 0, 4, 5), b("pins", 3, 5, 5, 3), b("sound", 8, 5, 4, 6), b("places", 3, 8, 5, 3), b("agenda", 0, 11, 4, 5), b("ai", 4, 11, 5, 5), b("files", 9, 11, 3, 5)];
     };
+    fn styled(s: &mut Settings, i: usize) {
+        s.widgets = vec![lumbak_core::settings::WidgetInstance { opts: serde_json::json!({"place": {"name": "x", "lat": 1.0, "lon": 1.0}}), ..crate::widgets::guest_inst("weather", s) }];
+        s.start_blocks = super::bento::style(i, true);
+    }
     shots.extend([
+        Shot { name: "style-0", set: |s| styled(s, 0), ..bento },
+        Shot { name: "style-1", set: |s| styled(s, 1), ..bento },
+        Shot { name: "style-2", set: |s| styled(s, 2), ..bento },
+        Shot { name: "style-3", set: |s| styled(s, 3), ..bento },
+        Shot { name: "style-4", set: |s| styled(s, 4), ..bento },
+        Shot { name: "style-5", set: |s| styled(s, 5), ..bento },
         Shot { name: "open", hot: Some(Hot::Tile(1)), ..bento },
         Shot { name: "own", set: own, hot: Some(Hot::Btn(0)), ..bento },
         Shot { name: "edit", edit: Some((false, 0.0, 0.0)), hot: Some(Hot::Drop(1)), ..bento },

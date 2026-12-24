@@ -4,7 +4,7 @@
 use super::cfg::Store;
 use super::preview::swatch_tile;
 use crate::popups::switcher::{self, Kind};
-use crate::ui::{SettingsUi, Tabs};
+use crate::ui::{SettingsUi, SwitchItem, Tabs};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 /// Title and app (en, es), and shape of the made-up windows.
@@ -20,6 +20,14 @@ const WINDOWS: [((&str, &str), (&str, &str), f32); 6] = [
 /// The preview's room (logical px; its width is the page's).
 const HEIGHT: f32 = 262.0;
 
+/// The made-up windows laid out in `room`.
+pub(super) fn made_up(kind: Kind, px: f32, room: (f32, f32), find: bool, keys: bool, t: impl Fn(&'static str, &'static str) -> &'static str) -> (switcher::Lay, Vec<SwitchItem>) {
+    let icon = kind.icon(px).round() as u32;
+    let n = if kind == Kind::List { 4 } else { WINDOWS.len() };
+    let windows: Vec<_> = (0..n).map(|i| (t(WINDOWS[i].0.0, WINDOWS[i].0.1), t(WINDOWS[i].1.0, WINDOWS[i].1.1), WINDOWS[i].2, swatch_tile(i as i32 % 5, icon))).collect();
+    switcher::sample(kind, px, &windows, room, find, keys)
+}
+
 pub fn bind(ui: &SettingsUi, store: &Store) {
     let refresh = {
         let (ui, store) = (ui.as_weak(), store.clone());
@@ -29,17 +37,14 @@ pub fn bind(ui: &SettingsUi, store: &Store) {
             let kind = Kind::of(&s);
             let px = kind.px(&s) * if kind == Kind::Thumbs { 0.42 } else { 0.62 };
             let t = crate::lang::tr(crate::lang::is_es(&s.lang));
-            let icon = kind.icon(px);
-            let n = if kind == Kind::List { 4 } else { WINDOWS.len() };
-            let windows: Vec<_> = (0..n).map(|i| (t(WINDOWS[i].0.0, WINDOWS[i].0.1), t(WINDOWS[i].1.0, WINDOWS[i].1.1), WINDOWS[i].2, swatch_tile(i as i32 % 5, icon.round() as u32))).collect();
-            let (lay, items) = switcher::sample(kind, px, &windows, (g.get_room().max(300.0), HEIGHT), s.alt_tab_search, s.alt_tab_keys);
+            let (lay, items) = made_up(kind, px, (g.get_room().max(300.0), HEIGHT), s.alt_tab_search, s.alt_tab_keys, t);
             let over = if s.alt_tab_same { crate::keyhook::over_tab() } else { String::new() };
             g.set_keys(ModelRc::new(VecModel::from(if s.alt_tab_keys { switcher::keys(&lay, &over, t) } else { Vec::new() })));
             g.set_items(ModelRc::new(VecModel::from(items)));
             g.set_kind(kind as i32);
             g.set_w(lay.w);
             g.set_h(lay.h);
-            g.set_icon_px(icon);
+            g.set_icon_px(kind.icon(px));
             let b = lay.big.unwrap_or_default();
             (g.set_bx(b[0]), g.set_by(b[1]), g.set_bw(b[2]), g.set_bh(b[3]));
         }

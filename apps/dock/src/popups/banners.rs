@@ -149,7 +149,7 @@ fn remember(changed: Vec<String>) {
 /// Windows would hold a banner back now: Do not disturb, a fullscreen app (`full`: the bar hid for
 /// one), a presentation, the screen locked. The shell's answer is 0 (none) while lumbak is the
 /// taskbar, so only its explicit states count.
-fn quiet(full: bool) -> bool {
+pub fn quiet(full: bool) -> bool {
     use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
     full || notifications::dnd().unwrap_or(false) || unsafe { SHQueryUserNotificationState() }.is_ok_and(|q| [QUNS_NOT_PRESENT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&q))
 }

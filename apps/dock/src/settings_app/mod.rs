@@ -22,6 +22,7 @@ mod notify;
 mod preview;
 mod samples;
 pub(crate) mod search;
+pub mod show;
 mod start;
 mod themes;
 mod tray;
@@ -30,7 +31,7 @@ mod widgets;
 
 use crate::platform::{self, Framed, Msg, Sleeper};
 use crate::popups::quick::kit;
-use crate::ui::{General, Nav, SettingsUi};
+use crate::ui::{General, KitSheets, Nav, SettingsUi, Themes};
 use lumbak_core::bus::Event;
 use lumbak_core::settings;
 use slint::{ComponentHandle, Model};
@@ -102,7 +103,21 @@ pub fn run(page: Option<String>, item: Option<String>) {
     debloat::bind(&ui);
     let themes = themes::ThemesPage::new(&ui, &store, &preview);
     let me = nav.clone();
-    let news = news::NewsSheet::new(&ui, &store, move |p| me.open(p));
+    let show = {
+        let (nav, weak) = (nav.clone(), ui.as_weak());
+        show::Show::new(&ui, &store, move |to| {
+            let Some(ui) = weak.upgrade() else { return };
+            match to {
+                "news" => ui.global::<KitSheets>().set_open("news".into()), // filled as it was opened
+                "islands" => {
+                    nav.open("themes");
+                    ui.global::<Themes>().invoke_show(themes::ISLANDS);
+                }
+                _ => {}
+            }
+        })
+    };
+    let news = news::NewsSheet::new(&ui, &store, &show, move |p| me.open(p));
     let me = nav.clone();
     let hello = welcome::WelcomeSheet::new(&ui, &store, move |p| me.open(p));
     let (sheet, again) = (news.clone(), hello.clone());
@@ -204,13 +219,14 @@ pub fn run(page: Option<String>, item: Option<String>) {
         folders.frame();
         widgets.frame();
         store.flush(false);
+        let acting = show.frame(Instant::now());
         slint::platform::update_timers_and_animations();
         frame.render();
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it, whatever the monitor's rate): a fixed 16 ms sleep after drawing gave ~47 uneven
         // frames a second, a stutter on a 144 or 240 Hz screen.
-        let animating = frame.win.has_active_animations();
+        let animating = acting || frame.win.has_active_animations();
         if animating {
             unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
         }

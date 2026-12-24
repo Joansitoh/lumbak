@@ -24,6 +24,9 @@ export global News {
     in property <string> version;
     in property <string> date-en;
     in property <string> date-es;
+    // One of them has an announcement (show.slint): play it again.
+    in property <bool> big;
+    callback play();
     // Show page `id` (the sheet closes).
     callback go(string);
 }
@@ -142,6 +145,13 @@ export component NewsSheet inherits KitSheet {
         padding-bottom: 14px;
         padding-left: 20px;
         alignment: end;
+        spacing: 8px;
+        if News.big: KitButton {
+            text: Kit.t("Watch the presentation", "Ver la presentación");
+            clicked => {
+                News.play();
+            }
+        }
         KitButton {
             text: Kit.t("Got it", "Entendido");
             variant: KitVariant.accent;

@@ -245,6 +245,19 @@ impl Apps {
         a
     }
 
+    /// `pins` (name, key) on a bar of its own, without this PC's windows.
+    #[cfg(test)]
+    pub fn invented(icon_px: i32, pins: &[(String, String)]) -> Self {
+        let mut a = Apps::new(icon_px);
+        a.state = DockState { pins: pins.iter().map(|p| lumbak_core::settings::Pin { app: p.1.clone(), name: p.0.clone() }).collect(), ..Default::default() };
+        // The first three open.
+        a.wins = pins.iter().take(3).enumerate().map(|(i, p)| (intern(&mut a.meta, &mut a.next_id, &p.1), Wn { hwnd: i as isize + 1, minimized: false, title: p.0.clone(), mon: (0, 0) })).collect();
+        a.active = 1;
+        a.views = vec![View { key: "main".into(), origin: (0, 0), tiles: Vec::new(), leaving: Vec::new() }];
+        a.rebuild();
+        a
+    }
+
     /// The docks that exist (one per monitor, from `dock::monitors()`).
     pub fn set_docks(&mut self, mons: &[Monitor]) {
         self.views = mons.iter().map(|m| View { key: m.key.clone(), origin: (m.rect.left, m.rect.top), tiles: Vec::new(), leaving: Vec::new() }).collect();

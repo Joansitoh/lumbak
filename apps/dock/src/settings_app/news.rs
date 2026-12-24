@@ -5,14 +5,18 @@
 //! over the window, not a page: opened by General's "What's new", `--settings news` and the bar's
 //! notification (`lumbak:news`).
 use super::cfg::Store;
+use super::show::Show;
 use crate::ui::{KitSheets, Nav, News, NewsItem, SettingsUi};
 use serde_json::Value;
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use std::time::Instant;
 
 const NEWS: &str = include_str!("../../assets/news.json");
 
 struct Release {
     id: String,
+    /// It has an announcement of its own (show.rs), and the list after it.
+    show: bool,
     items: Vec<Item>,
 }
 
@@ -35,6 +39,7 @@ fn releases() -> Vec<Release> {
         .flatten()
         .map(|r| Release {
             id: text(&r["id"]),
+            show: r["show"] == true,
             items: r["items"]
                 .as_array()
                 .into_iter()
@@ -105,11 +110,12 @@ fn part(t: &[String], i: usize) -> slint::SharedString {
 pub struct NewsSheet {
     ui: Weak<SettingsUi>,
     store: Store,
+    show: Show,
 }
 
 impl NewsSheet {
     /// `go`: show a page by its id (an item's link; the sheet closes first).
-    pub fn new(ui: &SettingsUi, store: &Store, go: impl Fn(&str) + 'static) -> Self {
+    pub fn new(ui: &SettingsUi, store: &Store, show: &Show, go: impl Fn(&str) + 'static) -> Self {
         let n = ui.global::<News>();
         n.set_version(env!("LUMBAK_VERSION").into());
         let weak = ui.as_weak();
@@ -119,7 +125,9 @@ impl NewsSheet {
             }
             go(page.as_str());
         });
-        NewsSheet { ui: ui.as_weak(), store: store.clone() }
+        let play = show.clone();
+        n.on_play(move || play.open(Instant::now()));
+        NewsSheet { ui: ui.as_weak(), store: store.clone(), show: show.clone() }
     }
 
     /// "news" (a launch's, a second launch's, a `lumbak:news` link): the sheet, not a page. True if
@@ -134,8 +142,8 @@ impl NewsSheet {
         true
     }
 
-    /// Fill the sheet with what's new since the release last shown, show it, and count the newest
-    /// as told.
+    /// Fill the sheet with what's new since the release last shown, show it (or first the
+    /// announcement, if one of them has it), and count the newest as told.
     pub fn show(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let all = releases();
@@ -143,7 +151,9 @@ impl NewsSheet {
         let pages = ui.global::<Nav>().get_pages();
         // A page's name in each language ("": no such page, no link).
         let name = |id: &str| pages.iter().find(|p| p.id.as_str() == id).map(|p| (p.en.clone(), p.es.clone()));
-        let items: Vec<NewsItem> = fresh(&all, &seen)
+        let fresh = fresh(&all, &seen);
+        let big = Show::can() && fresh.iter().any(|r| r.show);
+        let items: Vec<NewsItem> = fresh
             .iter()
             .flat_map(|r| r.items.iter())
             .map(|it| {
@@ -168,7 +178,12 @@ impl NewsSheet {
         if let Some(r) = newest {
             self.store.set("newsSeen", Value::String(r.id.clone()), true);
         }
-        ui.global::<KitSheets>().set_open("news".into());
+        n.set_big(big);
+        if big {
+            self.show.open(Instant::now());
+        } else {
+            ui.global::<KitSheets>().set_open("news".into());
+        }
     }
 }
 
@@ -177,7 +192,7 @@ mod tests {
     use super::*;
 
     fn rel(id: &str) -> Release {
-        Release { id: id.into(), items: Vec::new() }
+        Release { id: id.into(), show: false, items: Vec::new() }
     }
 
     #[test]

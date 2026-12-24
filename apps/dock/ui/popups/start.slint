@@ -302,6 +302,8 @@ export component StartUi inherits Window {
     in property <string> edit-note;
     in property <string> edit-add;
     in property <length> edit-add-y;
+    in property <string> edit-styles;
+    in property <length> edit-styles-y;
     in property <BentoSpot> ghost;
     in property <int> button-lit: -1;
     in property <int> block-lit: -1;
@@ -1639,6 +1641,8 @@ export component StartUi inherits Window {
                     note: edit-note;
                     add: edit-add;
                     add-y: edit-add-y;
+                    styles: edit-styles;
+                    styles-y: edit-styles-y;
                     ghost: ghost;
                     rows: rows;
                     lit: lit;

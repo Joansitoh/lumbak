@@ -46,7 +46,7 @@ mod search; // the search: apps, settings, files
 mod input; // keys and pointer
 mod view; // an open Start: its state onto start.slint
 mod pour; // out of its island, in the Islands design
-mod bento; // the blocks one: the grid, editing it, the widgets' panels in it
+pub mod bento; // the blocks one: the grid, editing it, the widgets' panels in it
 
 pub use search::crawl;
 use layout::*;
@@ -253,12 +253,16 @@ impl Start {
 
     /// Has a worker read what it lists: `frame` picks it up.
     fn read(&mut self, s: &Settings, scale: f32) {
+        #[cfg(test)]
+        if !self.apps.is_empty() {
+            return; // invented ones: never this PC's
+        }
         let kind = Kind::of(s);
         let pic_px = (48.0 * scale).round();
         // The blocks say themselves which lists there are.
         let blocks = if kind == Kind::Bento { bento::load(s) } else { Vec::new() };
         let has = |k: &str| blocks.iter().any(|b| b.kind == k);
-        let frequent = if kind == Kind::Bento { has("used") } else { s.start_frequent };
+        let frequent = if kind == Kind::Bento { has("used") || has("pins") } else { s.start_frequent };
         let recent = s.start_recent;
         if !frequent {
             self.freq.clear(); // not even until the worker's data arrives
@@ -605,6 +609,16 @@ impl Start {
         self.open.is_some()
     }
 
+    /// Its windows, the one closing first.
+    pub fn layers(&self) -> impl Iterator<Item = &Layered> {
+        self.dying.iter().map(|d| &d.0).chain(&self.open).map(|o| &o.layer)
+    }
+
+    /// The name of an app it lists, to search for.
+    pub fn a_name(&self) -> &str {
+        self.pins.first().map(|p| p.name.as_str()).or(self.apps.first().map(|a| a.0.as_str())).unwrap_or_default()
+    }
+
     pub fn owns(&self, h: HWND) -> bool {
         self.open.as_ref().is_some_and(|o| o.layer.hwnd == h)
     }
@@ -781,7 +795,7 @@ impl Start {
         let when = |k: &str| self.files.iter().find(|r| r.prog.key == k).map(|r| clock::stamp(&lang, &r.when).into()).unwrap_or_default();
         if g.kind == Kind::Bento {
             if o.home() {
-                o.blocks(apps, &when);
+                o.blocks(apps, !self.pins.is_empty(), &when);
             }
         } else if matches!(g.kind, Kind::Tiles | Kind::Grid) || (g.kind.cards() && o.home()) {
             let (tiles, heads) = if g.kind.cards() {
@@ -1036,4 +1050,4 @@ impl Start {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

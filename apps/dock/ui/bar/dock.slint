@@ -202,6 +202,9 @@ export component DockUi inherits Window {
         // bubble only reveals more. Sized to the bubble (not the window) so a frame's dirty region
         // is the bubble, not the window's whole width.
         Image {
+            // (Its own size counts its pixels as logical ones: smaller or bigger off 100 %.)
+            width: 100%;
+            height: 100%;
             source: glass-image;
             source-clip-x: round(parent.x / 1phx);
             source-clip-y: round(parent.y / 1phx);

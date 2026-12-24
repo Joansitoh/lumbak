@@ -462,7 +462,6 @@ impl Dock {
     }
 
     /// One drawn in memory only, without apps.
-    #[cfg(test)]
     pub fn headless(mon: Monitor, s: &Settings) -> Self {
         let mut d = Self::with(Layered::headless, mon, s, false, 0.0);
         d.snap_until = Instant::now().checked_add(Duration::from_secs(3600)); // a glide runs on the real clock
@@ -1241,6 +1240,32 @@ impl Dock {
             (self.poured, self.pouring) = (t, other);
             self.relayout();
         }
+    }
+
+    /// It doesn't all fit: its apps scroll, or something runs past the screen.
+    pub fn tight(&self) -> bool {
+        self.scroll_max > 0.0 || self.islands().iter().any(|b| b.0 < self.win_rect.left + 4 || b.1 > self.win_rect.right - 4)
+    }
+
+    /// Its bubbles from left to right: where each starts and ends, screen px.
+    pub fn islands(&self) -> Vec<(i32, i32)> {
+        let mut v: Vec<_> = self.placed.iter().map(|p| (self.screen(p.x, 0.0).x, self.screen(p.x + p.w, 0.0).x)).collect();
+        v.sort_unstable();
+        v
+    }
+
+    /// The glass of a picture of the monitor, not of this PC's wallpaper (as `refresh_glass`, without its blur).
+    #[cfg(test)]
+    pub fn glass_over(&mut self, wall: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) {
+        let r = self.win_rect;
+        let mut px = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new((r.right - r.left) as u32, (r.bottom - r.top) as u32);
+        let from = &wall.as_slice()[(r.top as u32 * wall.width()) as usize..];
+        for (d, s) in px.make_mut_slice().iter_mut().zip(from) {
+            let [r, g, b] = crate::bar::glass::shade([s.r, s.g, s.b].map(|c| c as f32 / 255.0), &self.glass).map(|c| (c * 255.0) as u8);
+            *d = slint::Rgba8Pixel { r, g, b, a: 255 };
+        }
+        self.ui.set_glass_image(slint::Image::from_rgba8_premultiplied(px));
+        self.ui.set_tint(Color::from_argb_u8(0, 0, 0, 0));
     }
 
     /// Island `s`, for a panel to pour out of, as drawn now. None: another design, a vertical bar, or
