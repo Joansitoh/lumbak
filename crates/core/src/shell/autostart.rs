@@ -16,7 +16,7 @@ use std::{path::Path, thread, time::Duration};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 use windows::Win32::System::TaskScheduler::{ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler};
 use windows::Win32::System::Variant::VARIANT;
@@ -108,15 +108,73 @@ pub fn logon_allowed(exe: &Path) -> bool {
 }
 
 /// `--autostart` fires while the shell is still coming up (the task's start even before Explorer
-/// has a taskbar): hiding a taskbar that doesn't exist yet would do nothing. Wait for Explorer's
-/// (max 60 s, a slow sign-in), checking every 100 ms (one FindWindow).
+/// has a taskbar): hiding a taskbar that doesn't exist yet would do nothing. Wait for Explorer's,
+/// and for its desktop, which comes after it: taking the taskbar over in between caught Explorer
+/// halfway through starting. Max 60 s (a slow sign-in), checking every 100 ms (two FindWindow).
 pub fn wait_for_shell() {
-    for _ in 0..600 {
-        if crate::shell::taskbar::explorer_tray().is_some() {
+    let mut missing = 0;
+    for i in 0..600 {
+        if ready() {
             return;
+        }
+        // Once a second: the sign-in is over and there is no Explorer, or it died starting.
+        if i % 10 == 9 {
+            missing = if shell_missing() { missing + 1 } else { 0 };
+            if missing == MISSING_S {
+                start_shell();
+            }
         }
         thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Just after signing in: Explorer gone, or never there, is started again, as one would from Task
+/// Manager. Off the UI thread. Only for the first minute: later, whoever closes it knows why.
+pub fn watch_shell() {
+    let mut missing = 0;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_secs(1));
+        missing = if shell_missing() { missing + 1 } else { 0 };
+        if missing == MISSING_S {
+            start_shell();
+        }
+    }
+}
+
+/// How long without Explorer before starting it: Windows itself starts one that crashed again
+/// within a second or two.
+const MISSING_S: u32 = 8;
+
+fn ready() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetShellWindow;
+    crate::shell::taskbar::explorer_tray().is_some() && !unsafe { GetShellWindow() }.is_invalid()
+}
+
+/// No Explorer in this session and nobody about to start it.
+fn shell_missing() -> bool {
+    !ready() && no_shell(&crate::shell::debloat::session_procs()) && explorer_is_shell()
+}
+
+/// `userinit.exe` runs the sign-in scripts and then starts Explorer: until it's gone, it's on its way.
+fn no_shell(running: &[String]) -> bool {
+    !running.is_empty() && !running.iter().any(|n| ["explorer.exe", "userinit.exe"].iter().any(|x| n.eq_ignore_ascii_case(x)))
+}
+
+/// Windows is set to use Explorer as its shell (another one: it isn't missing).
+fn explorer_is_shell() -> bool {
+    const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
+    let machine = {
+        let mut buf = [0u16; 260];
+        let mut bytes = size_of_val(&buf) as u32;
+        let ok = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(WINLOGON), &HSTRING::from("Shell"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut bytes)) };
+        ok.is_ok().then(|| String::from_utf16_lossy(&buf[..(bytes as usize / 2).min(buf.len())]))
+    };
+    get_at(WINLOGON, "Shell").or(machine).is_none_or(|s| s.to_lowercase().contains("explorer.exe"))
+}
+
+fn start_shell() {
+    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    _ = std::process::Command::new(format!("{windows}\\explorer.exe")).spawn();
 }
 
 /* ---------------- the scheduled task ---------------- */
@@ -224,6 +282,18 @@ fn task_delete() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Explorer isn't missing while Windows is still about to start it, nor when nothing could be read.
+    #[test]
+    fn a_missing_shell_is_told_from_one_on_its_way() {
+        let running = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(no_shell(&running(&["svchost.exe", "lumbak.exe"])));
+        assert!(!no_shell(&running(&["Explorer.EXE", "lumbak.exe"])));
+        assert!(!no_shell(&running(&["userinit.exe", "lumbak.exe"])));
+        assert!(!no_shell(&[]));
+        assert!(!shell_missing()); // here, now
+        assert!(crate::shell::debloat::session_procs().iter().any(|n| n.eq_ignore_ascii_case("explorer.exe")));
+    }
 
     #[test]
     fn command_is_quoted_with_flag() {

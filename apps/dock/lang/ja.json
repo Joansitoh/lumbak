@@ -1758,5 +1758,9 @@
  "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "アプリ、ファイル、ウィジェットのパネルを、それぞれブロックに。メニュー上部の鉛筆で、テンプレートを選んだり、移動、サイズ変更、追加、削除ができます。",
   "Where it appears": "表示する場所",
   "With the Islands design it always comes out of the island with your apps.": "Islands デザインでは、常にアプリの島から出てきます。",
-  "Islands: only centered or spread out": "Islands では中央揃えか均等配置のみ"
+  "Islands: only centered or spread out": "Islands では中央揃えか均等配置のみ",
+  "Automatically hide the bar": "バーを自動的に隠す",
+  "It comes back when you take the pointer to its edge of the screen": "ポインターを画面のバー側の端に移動すると戻ります",
+  "Also over full screen apps": "全画面表示のアプリの上にも表示",
+  "Videos, the browser with F11 and games": "動画、F11 のブラウザー、ゲーム"
 }

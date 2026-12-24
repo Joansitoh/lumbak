@@ -23,6 +23,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - **Change the account Claude Code or Codex uses, in one click.** When one runs out, pick another in the AI usage panel, which shows how much of each is used, and it's the one used in the terminal, VS Code and the rest of your PC. Your settings, history and projects stay as they are.
 - **Window previews inside folders.** Point at an open app in a folder's panel to see its windows, as on the bar.
 - **Drag apps out of a folder.** In a folder that opens as a panel, drag an app onto the bar, into another folder, or to another place in the panel.
+- **The bar can hide by itself.** Settings > Taskbar > Automatically hide the bar: it leaves the screen when you leave it, and comes back when you take the pointer to its edge. It can come over full screen apps too, such as a video or the browser with F11.
+- **Win + 1, Win + 2...** open the first app on lumbak's bar, the second, and so on, up to Win + 0 for the tenth. Until now they opened what was pinned to the Windows taskbar.
 - **Battery of many more peripherals.** More mice, keyboards, headsets and controllers, including Sony, Nintendo, 8BitDo and HORI controllers over Bluetooth.
 
 ### Improved
@@ -69,6 +71,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- After signing in, lumbak waits until the desktop is there before it takes the taskbar's place, and starts Explorer if it isn't running. On some PCs the screen stayed black with only the bar on it.
 - An open menu no longer stays where the bar was when you move the bar to another edge.
 - Antigravity could go back to an earlier account about an hour after you switched.
 - The bar no longer freezes while an app takes long to open (for example, when it updates itself first): its icon shows that it's loading.

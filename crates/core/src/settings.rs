@@ -485,6 +485,9 @@ pub struct Settings {
     pub expand_widgets: bool,
     /// The bar's widgets and bubbles stay put: dragging one moves nothing.
     pub lock_bar: bool,
+    /// The bar hides by itself until the pointer gets to its edge, and comes over fullscreen apps too.
+    pub auto_hide: bool,
+    pub auto_hide_full: bool,
     /// Order of the bubbles around the bar: "start", "main", "tray", "w:<widget id>" / "g:<group>".
     pub bubble_order: Vec<String>,
     pub radius: f32,
@@ -599,6 +602,8 @@ impl Default for Settings {
             widget_panels_on_click: false,
             expand_widgets: false,
             lock_bar: false,
+            auto_hide: false,
+            auto_hide_full: false,
             bubble_order: Vec::new(),
             radius: 22.0,
             accent: "#4f9dff".into(),

@@ -73,6 +73,8 @@ pub struct App {
     late: u8,
     /// The hidden icons' panel was up in the last frame.
     tray_up: bool,
+    /// A template is held on the bar: it shows, even if it hides by itself.
+    peeked: bool,
     /// The last time music's waves came ([`App::rides`]).
     waved: Option<Instant>,
     displays: Option<DisplayChange>,
@@ -133,6 +135,7 @@ impl App {
             halved: false,
             late: 0,
             tray_up: false,
+            peeked: false,
             waved: None,
             displays: None,
             quick: None,
@@ -164,6 +167,7 @@ impl App {
         crate::keyhook::set_notes(app.settings.notify_panel == "lumbak");
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
         crate::keyhook::set_tabs(&app.settings);
+        crate::keyhook::set_numbers(app.args.shell);
         app
     }
 
@@ -258,7 +262,7 @@ impl App {
         if self.args.shell {
             taskbar::end_display_change();
         }
-        self.widgets.set_seen(self.docks.iter().any(|d| !d.hidden));
+        self.widgets.set_seen(self.docks.iter().any(|d| !d.covered()));
         apps::wake(); // check fullscreen against the new bounds
     }
 
@@ -295,9 +299,9 @@ impl App {
             }
             Event::Fullscreen { dock, full } => {
                 if let Some(d) = self.docks.iter_mut().find(|d| d.hwnd().0 as isize == dock) {
-                    d.set_hidden(full);
+                    d.set_full(full);
                 }
-                let seen = self.docks.iter().any(|d| !d.hidden);
+                let seen = self.docks.iter().any(|d| !d.covered());
                 self.widgets.set_seen(seen);
                 if full && (!seen || !own_popup_elsewhere(dock)) {
                     self.close_popups();
@@ -354,6 +358,10 @@ impl App {
                 for d in &mut self.docks {
                     d.configure(&self.settings);
                     d.set_tiles(&self.apps);
+                }
+                self.peeked = lumbak_core::presets::peeking();
+                if self.peeked {
+                    self.docks.iter_mut().for_each(Dock::reveal);
                 }
                 self.sync_widgets();
                 // The quick editor changed it: its panel follows the card (moved, wider, back on).
@@ -575,14 +583,8 @@ impl App {
                 match act {
                     // A click may move the active mark; a drag reorders live, saves on drop.
                     Some(Action::Click(i)) => {
-                        // Folders that open as a panel: over the folder, not on the bar.
-                        let folder = self.apps.view(&d.mon.key).get(i).and_then(|t| t.folder.clone()).filter(|_| self.apps.folder_panel());
-                        if let Some(fid) = folder {
-                            let key = d.mon.key.clone();
-                            self.folder_panel(key, i, fid.to_string(), false);
-                        } else if self.apps.click(&d.mon.key, i) {
-                            self.refresh_tiles();
-                        }
+                        let key = d.mon.key.clone();
+                        self.click(key, i);
                     }
                     Some(Action::Start) if self.settings.start_menu != "windows" => self.start_menu.toggle(&mut self.apps, d.tray_ctx().bar, d.start_origin(), d.start_x(), &at, &self.settings),
                     Some(Action::Start) => apps::start_menu(),
@@ -802,6 +804,37 @@ impl App {
         self.folder_pop.sync(&mut self.apps); // and the folder panel's, with its apps' windows
     }
 
+    /// A click on app tile `i` of dock `key`, or Win and its number.
+    fn click(&mut self, key: String, i: usize) {
+        // Folders that open as a panel: over the folder, not on the bar.
+        let folder = self.apps.view(&key).get(i).and_then(|t| t.folder.clone()).filter(|_| self.apps.folder_panel());
+        if let Some(fid) = folder {
+            self.folder_panel(key, i, fid.to_string(), false);
+        } else if self.apps.click(&key, i) {
+            self.refresh_tiles();
+        }
+    }
+
+    /// Win+1 to Win+0 (keyhook.rs): the bar's button `i`, on the pointer's monitor.
+    fn number_key(&mut self, i: usize) {
+        self.close_popups();
+        let Some(key) = self.reveal_at_cursor(|_| false) else { return };
+        let Some(i) = self.apps.view(&key).iter().enumerate().filter(|(_, t)| !t.leaving).nth(i).map(|(i, _)| i) else { return };
+        if self.apps.view(&key)[i].is_folder() {
+            self.reveal_at_cursor(|_| true);
+        }
+        self.click(key, i);
+    }
+
+    /// The dock of the pointer's monitor, brought back if it's tucked away and `when` says so: something opens on it.
+    fn reveal_at_cursor(&mut self, when: impl Fn(&Settings) -> bool) -> Option<String> {
+        let key = self.dock_at_cursor()?.mon.key.clone();
+        if when(&self.settings) {
+            self.docks.iter_mut().filter(|d| d.mon.key == key).for_each(Dock::reveal);
+        }
+        Some(key)
+    }
+
     /// The clock or the bell asked for our notifications panel: toggle it on the pointer's dock.
     fn toggle_notify(&mut self) {
         let mut p = POINT::default();
@@ -817,6 +850,7 @@ impl App {
             return self.notify.close();
         }
         self.close_popups();
+        self.reveal_at_cursor(|_| true);
         let Some(d) = self.dock_at_cursor() else { return };
         let (at, ctx) = (at_for(d, &self.settings), d.tray_ctx());
         let card = |kind: &str| self.settings.widgets.iter().filter(|w| w.kind == kind).find_map(|w| Some(d.widget_anchor(self.widgets.slot_of(&w.id)?)?.card));
@@ -827,7 +861,8 @@ impl App {
 
     /// Our Start menu over dock `key`'s Start tile (from the tile's context menu).
     fn open_start(&mut self, key: &str) {
-        let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
+        let Some(d) = self.docks.iter_mut().find(|d| d.mon.key == key) else { return };
+        d.reveal();
         let at = at_for(d, &self.settings);
         self.start_menu.show(&mut self.apps, d.tray_ctx().bar, d.start_origin(), d.start_x(), &at, &self.settings);
     }
@@ -878,6 +913,9 @@ impl App {
     /// A key of lumbak's Alt+Tab (keyhook.rs): on the pointer's monitor, our other popups gone.
     fn tab_key(&mut self, ask: crate::keyhook::Tab) {
         let new = !self.switcher.is_open();
+        if new {
+            self.reveal_at_cursor(Settings::islands); // it comes out of its island
+        }
         let Some((at, bar, from)) = self.dock_at_cursor().map(|d| (at_for(d, &self.settings), (!d.hidden).then(|| d.tray_ctx().bar), d.apps_island().filter(|_| new))) else { return crate::keyhook::tabs_closed() };
         if new {
             self.close_popups();
@@ -1023,8 +1061,13 @@ impl App {
         self.start_menu.grow(now);
         self.switcher.grow(now);
         self.pours().into_iter().for_each(|p| p.pour_step(now));
+        // What keeps on screen a bar that hides by itself.
+        let busy = start_open || self.menu.is_open() || self.preview.is_open() || self.notify.is_open() || self.widgets.is_open() || self.tray.is_open() || self.folder_pop.is_open() || self.quick.is_some() || self.apps.carrying() || self.peeked
+            || (self.switcher.is_open() && self.settings.islands());
+        let mut tuck = None;
         let mut docks = std::mem::take(&mut self.docks);
         for d in &mut docks {
+            tuck = [tuck, d.tuck(busy, now, dt)].into_iter().flatten().min();
             d.set_start_open(start_open);
             d.part(self.widgets.grown(d.hwnd()));
             let h = d.hwnd();
@@ -1122,6 +1165,7 @@ impl App {
                 wait = Some(wait.map_or(d, |w| w.min(d)));
             }
         };
+        until(tuck);
         until(self.widgets.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.banners.next_wake().map(|w| w.saturating_duration_since(now)));
         until(self.switcher.next_wake().map(|w| w.saturating_duration_since(now)));
@@ -1197,6 +1241,9 @@ pub fn run(mut app: App) {
         }
         if crate::keyhook::take_notes() {
             app.notify_key();
+        }
+        if let Some(i) = crate::keyhook::take_number() {
+            app.number_key(i);
         }
         if crate::keyhook::take_charms() {
             app.toggle_charms();

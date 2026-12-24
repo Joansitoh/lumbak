@@ -96,13 +96,18 @@ fn tuck(h: HWND) {
         let (mut y, outside) = parking_area(rc, m);
         // A monitor above or below this one can occupy the "off-screen" strip. Moving
         // Explorer there would make MonitorFromWindow pick that other monitor next time.
-        if !MonitorFromRect(&outside, MONITOR_DEFAULTTONULL).is_invalid() {
+        if on_a_monitor(outside) {
             y = rc.top;
         }
         if rc.top != y || IsWindowVisible(h).as_bool() {
             _ = SetWindowPos(h, None, rc.left, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW);
         }
     }
+}
+
+/// Some monitor shows part of `r`.
+pub fn on_a_monitor(r: RECT) -> bool {
+    !unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
 fn parking_area(rc: RECT, m: RECT) -> (i32, RECT) {
@@ -396,7 +401,7 @@ fn shrink(rc: &mut RECT, at: Position, edge: i32) -> bool {
 }
 
 /// The strip `thickness` px deep along side `at` of `r`.
-fn strip_of(r: RECT, at: Position, thickness: i32) -> RECT {
+pub fn strip_of(r: RECT, at: Position, thickness: i32) -> RECT {
     match at {
         Position::Top => RECT { bottom: r.top + thickness, ..r },
         Position::Bottom => RECT { top: r.bottom - thickness, ..r },

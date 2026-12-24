@@ -2,6 +2,7 @@
 //! the glass behind the bubbles.
 pub mod arrange; // moving the bar's pieces: what a drop saves; Esc / outside clicks
 pub mod dock;
+mod edge; // out of the way until the pointer gets to its edge
 pub mod glass;
 pub mod layout;
 pub mod magnify;

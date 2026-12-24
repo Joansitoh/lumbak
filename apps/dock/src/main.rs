@@ -106,6 +106,7 @@ fn main() {
         }));
         if has("--autostart") {
             autostart::wait_for_shell();
+            std::thread::spawn(autostart::watch_shell);
         }
         // Taskbar first: auto-hide frees its strip, then the docks claim their own.
         taskbar::hide();

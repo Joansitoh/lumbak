@@ -1718,5 +1718,9 @@
  "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "Deine Apps, deine Dateien und die Bereiche deiner Widgets, jeder in einem Block. Mit dem Stift oben im Menü wählst du eine Vorlage oder verschiebst, vergrößerst, ergänzt und entfernst sie.",
   "Where it appears": "Wo es erscheint",
   "With the Islands design it always comes out of the island with your apps.": "Mit dem Design Islands kommt es immer aus der Insel mit deinen Apps.",
-  "Islands: only centered or spread out": "Bei Islands nur zentriert oder verteilt"
+  "Islands: only centered or spread out": "Bei Islands nur zentriert oder verteilt",
+  "Automatically hide the bar": "Leiste automatisch ausblenden",
+  "It comes back when you take the pointer to its edge of the screen": "Sie kommt zurück, wenn du den Zeiger an ihren Bildschirmrand bewegst",
+  "Also over full screen apps": "Auch über Vollbild-Apps",
+  "Videos, the browser with F11 and games": "Videos, der Browser mit F11 und Spiele"
 }

@@ -56,11 +56,11 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
 apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/main.rs              flags, DPI PMv2, COM STA, modo shell (hide/restore/panic hook)
   src/app.rs               App: docks, enrutado de Event/Msg/Action, frame(), run()
-  src/ui.rs                slint! { export … from "../ui/**/*.slint" }
+  ui/                      lumbak-ui: slint! { export … from "**/*.slint" } (lib.rs). Un crate aparte: un cambio en el Rust del dock no lo recompila
   src/crash.rs             cada panic, a `%APPDATA%\lumbak\crash.log`
   src/lang.rs              idioma de los textos propios del dock (is_es, tr, locale)
   src/awake.rs             «No suspender»: estado de la sesión (menú de la barra, clic en la batería, su icono en la bandeja y el panel de este)
-  src/keyhook.rs           hook LL de teclado: la tecla Windows sola abre el Inicio propio; Win+C, los charms;
+  src/keyhook.rs           hook LL de teclado: la tecla Windows sola abre el Inicio propio; Win+C, los charms; Win+1…0, los botones de la barra;
                            las teclas de volumen, el indicador propio (osd)
   src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;
                            resample (iconos 1:1)

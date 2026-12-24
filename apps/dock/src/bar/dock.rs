@@ -7,10 +7,11 @@ pub use arrange::Arranged;
 
 pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
 pub use super::monitors::{Monitor, monitors};
+use super::edge::Tuck;
 use super::layout::{BUBBLE_GAP, Slide, laid_out, part, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
-use crate::platform::{Button, Layered, Msg};
+use crate::platform::{Button, EdgeLine, Layered, Msg};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
 use crate::ui::{Bubble, Cap, DockUi, Leaving, Tile, WData, WPos};
@@ -270,8 +271,15 @@ pub struct Dock {
     hovered: Option<usize>,
     /// What a drag over the bar is on (`Action::DragHover`).
     held: Option<Held>,
-    /// Hidden for a fullscreen app.
+    /// Not on screen: a fullscreen app has the monitor, or it's tucked away.
     pub hidden: bool,
+    /// A fullscreen app has the monitor.
+    full: bool,
+    /// It hides by itself (`autoHide`), and comes over fullscreen apps too (`autoHideFull`).
+    auto: (bool, bool),
+    tuck: Tuck,
+    /// Where the pointer calls it back, while it's away.
+    line: Option<EdgeLine>,
     /// Something changed since the last step (pointer moved, tiles changed) or still easing.
     moving: bool,
     shell: bool,
@@ -498,6 +506,10 @@ impl Dock {
             hovered: None,
             held: None,
             hidden: false,
+            full: false,
+            auto: (false, false),
+            tuck: Tuck::default(),
+            line: None,
             moving: true,
             shell,
             lift,
@@ -605,6 +617,8 @@ impl Dock {
     pub fn configure(&mut self, s: &Settings) {
         self.arr_cancel(); // a drag in progress ends: what came is laid out
         self.locked = s.lock_bar;
+        self.auto = (s.auto_hide, s.auto_hide_full);
+        self.line = None; // made again where the bar is now
         let k = self.mon.scale;
         let r = self.mon.rect;
         self.icon = s.icon_size;
@@ -713,7 +727,9 @@ impl Dock {
             self.strip = if self.top { (0.0, th) } else { (self.win_h - th, self.win_h) };
             self.ui.set_strip_y(self.strip.0);
             self.ui.set_strip_h(th);
-            let want = (self.mon.rect, self.pos, (th * k).round() as i32);
+            // Hiding by itself it takes no room: windows reach the edge. It stays registered (0 px
+            // deep), which is how it hears of F11 (`apps::watch_fullscreen`).
+            let want = (self.mon.rect, self.pos, if self.auto.0 { 0 } else { (th * k).round() as i32 });
             // A template held on the bar leaves the strip as it is: moving it resizes every
             // maximized window and wakes Windows' taskbar, and then again on letting go.
             if self.reserved != Some(want) && (self.reserved.is_none() || !presets::peeking()) {
@@ -1645,7 +1661,7 @@ impl Dock {
         if self.hidden {
             return None;
         }
-        if self.moving || (self.pointer.is_some() && self.layer.win.has_active_animations()) {
+        if self.tuck.moving() || self.moving || (self.pointer.is_some() && self.layer.win.has_active_animations()) {
             return Some(self.mon.hz);
         }
         // A ring's glide moves its end less than a pixel a frame: half as many look the same.
@@ -1662,6 +1678,73 @@ impl Dock {
     }
 
     /// A fullscreen app took / left this monitor.
+    pub fn set_full(&mut self, full: bool) {
+        self.full = full;
+        if self.covered() || !self.auto.0 {
+            self.set_hidden(self.covered());
+        }
+    }
+
+    /// A fullscreen app has the monitor and the bar doesn't show over it.
+    pub fn covered(&self) -> bool {
+        self.full && self.auto != (true, true)
+    }
+
+    /// Hiding by itself: one frame of going or coming back. `busy`: something of the bar's is open.
+    /// When to look again (None: with the next event).
+    pub fn tuck(&mut self, busy: bool, now: Instant, dt: f32) -> Option<Duration> {
+        if self.covered() || !self.auto.0 {
+            self.tuck = if self.auto.0 { Tuck::GONE } else { Tuck::default() };
+            self.line = None;
+            self.layer.shift(POINT::default(), 255);
+            self.set_hidden(self.covered());
+            return None;
+        }
+        let (m, at) = (self.mon.rect, self.pos);
+        let deep = ((self.bar_h + 2.0 * self.gap) * self.mon.scale).round() as i32;
+        let line = taskbar::strip_of(m, at, 2);
+        let near = {
+            let r = if self.tuck.gone { line } else { taskbar::strip_of(m, at, deep) };
+            let mut p = POINT::default();
+            unsafe { _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) };
+            (r.left..r.right).contains(&p.x) && (r.top..r.bottom).contains(&p.y)
+        };
+        let busy = busy || self.pointer.is_some() || self.arr.is_some() || self.ts.drag.is_some();
+        let wait = self.tuck.step(near, busy, now, dt);
+        // Off the edge of the screen; with another monitor right there it fades in its place instead.
+        let t = self.tuck.at();
+        let (far, beyond) = match at {
+            Position::Bottom => (POINT { x: 0, y: deep }, RECT { top: m.bottom, bottom: m.bottom + deep, ..m }),
+            Position::Top => (POINT { x: 0, y: -deep }, RECT { top: m.top - deep, bottom: m.top, ..m }),
+            Position::Left => (POINT { x: -deep, y: 0 }, RECT { left: m.left - deep, right: m.left, ..m }),
+            Position::Right => (POINT { x: deep, y: 0 }, RECT { left: m.right, right: m.right + deep, ..m }),
+        };
+        if t == 0.0 || taskbar::on_a_monitor(beyond) {
+            self.layer.shift(POINT::default(), ((1.0 - t) * 255.0).round() as u8);
+        } else {
+            self.layer.shift(POINT { x: (far.x as f32 * t).round() as i32, y: (far.y as f32 * t).round() as i32 }, 255);
+        }
+        self.set_hidden(!self.tuck.seen());
+        if !self.tuck.gone {
+            self.line = None;
+        } else if self.line.is_none() && !self.layer.hwnd.is_invalid() {
+            self.line = Some(EdgeLine::new(line));
+        }
+        wait
+    }
+
+    /// Back in its place for what's about to open on it: at once with islands, which open out of it.
+    pub fn reveal(&mut self) {
+        if self.auto.0 && !self.covered() && self.tuck.gone {
+            self.tuck.gone = false;
+            if self.apart {
+                self.tuck = Tuck::default();
+                self.layer.shift(POINT::default(), 255);
+            }
+            self.set_hidden(false);
+        }
+    }
+
     pub fn set_hidden(&mut self, hidden: bool) {
         if hidden != self.hidden {
             self.hidden = hidden;

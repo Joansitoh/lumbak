@@ -235,6 +235,17 @@ fn procs() -> Vec<(u32, u32, String)> {
     out
 }
 
+/// The names of this session's processes (another user's, signed in too, aren't in it).
+pub(crate) fn session_procs() -> Vec<String> {
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    let of = |pid: u32| {
+        let mut s = 0;
+        unsafe { ProcessIdToSessionId(pid, &mut s) }.is_ok().then_some(s)
+    };
+    let mine = of(std::process::id());
+    procs().into_iter().filter(|p| of(p.0) == mine).map(|p| p.2).collect()
+}
+
 /// The processes named `names` and everything they started (their web views' processes).
 /// ponytail: by parent pid alone; a pid reused after its parent died could pull in a stranger
 /// (only into efficiency mode). Check creation times if that ever shows.

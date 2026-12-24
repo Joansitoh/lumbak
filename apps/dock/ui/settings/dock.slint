@@ -349,6 +349,22 @@ export component DockPage inherits VerticalLayout {
             }
         }
         KitRow {
+            icon: KitGlyph.hidden;
+            label: Kit.t("Automatically hide the bar", "Ocultar automáticamente la barra");
+            hint: Kit.t("It comes back when you take the pointer to its edge of the screen", "Vuelve al llevar el puntero a su borde de la pantalla");
+            CfgSwitch {
+                key: "autoHide";
+            }
+        }
+        if Cfg.b("autoHide"): KitRow {
+            icon: KitGlyph.display;
+            label: Kit.t("Also over full screen apps", "También sobre las apps a pantalla completa");
+            hint: Kit.t("Videos, the browser with F11 and games", "Vídeos, el navegador con F11 y juegos");
+            CfgSwitch {
+                key: "autoHideFull";
+            }
+        }
+        KitRow {
             icon: KitGlyph.shape;
             label: Kit.t("Shape", "Forma");
             hint: Cfg.islands() ? Kit.t("Islands: only centered or spread out", "Con Islands, solo centrada o separada")

@@ -1760,5 +1760,9 @@
  "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "Ваші програми, файли та панелі віджетів — кожне у своєму блоці. Олівцем угорі меню вибирайте шаблон або пересувайте блоки, змінюйте розмір, додавайте й прибирайте.",
   "Where it appears": "Де з’являється",
   "With the Islands design it always comes out of the island with your apps.": "З дизайном Islands він завжди виходить з острова із застосунками.",
-  "Islands: only centered or spread out": "З Islands лише по центру або розсунута"
+  "Islands: only centered or spread out": "З Islands лише по центру або розсунута",
+  "Automatically hide the bar": "Автоматично приховувати панель",
+  "It comes back when you take the pointer to its edge of the screen": "Вона повернеться, якщо підвести вказівник до її краю екрана",
+  "Also over full screen apps": "Також поверх повноекранних застосунків",
+  "Videos, the browser with F11 and games": "Відео, браузер із F11 та ігри"
 }

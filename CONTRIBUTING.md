@@ -78,7 +78,7 @@ Every command runs from the repository root:
 
 | Command | What it does |
 | --- | --- |
-| `cargo run -p lumbak-dock --profile quick -- --dev-overlay` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. The `quick` profile is release speed without LTO, but the whole interface is compiled again on each change: several minutes. |
+| `cargo run -p lumbak-dock --profile quick -- --dev-overlay` | Builds and runs the dock with `--dev-overlay`, which leaves your taskbar alone. The `quick` profile is release speed without LTO: a change in Rust takes seconds, one in a `.slint` file a few minutes (use `live.ps1` for those). |
 | `cargo run -p lumbak-dock --profile quick -- --settings` | Opens Settings. While the dock runs, starting it again (no flags) opens Settings too. |
 | `cargo run -p lumbak-dock --profile quick -- --dev-overlay --config-dir apps/dock/dev/widgets` | The dock with one of every widget, without touching your own settings. |
 | `.\scripts\live.ps1 --settings` | The fastest way to look at a change (any of the flags above work). The `.slint` files are read from disk, so a change there needs no build; one in Rust takes about 20 seconds. |

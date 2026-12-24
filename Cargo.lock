@@ -2290,10 +2290,18 @@ dependencies = [
  "embed-resource",
  "i-slint-core",
  "lumbak-core",
+ "lumbak-ui",
  "png",
  "serde_json",
  "slint",
  "windows",
+]
+
+[[package]]
+name = "lumbak-ui"
+version = "0.0.0"
+dependencies = [
+ "slint",
 ]
 
 [[package]]

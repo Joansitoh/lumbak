@@ -650,6 +650,8 @@ pub struct Layered {
     pub melt: Vec<(RECT, f32)>,
     /// How much of the whole of it shows ([`Layered::set_alpha`]).
     pub alpha: u8,
+    /// How far from `pos` it's shown ([`Layered::shift`]).
+    off: POINT,
     /// A panel pouring out of its island: Slint draws only what's in it (cast.rs).
     pub cast: Option<Cast>,
     caster: Option<cast::Caster>,
@@ -706,13 +708,13 @@ impl Layered {
             CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// One with no window behind it: drawn in memory only.
     pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
+        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// What was drawn, row by row (nothing before it has a size).
@@ -733,7 +735,7 @@ impl Layered {
         let h = self.hwnd.0 as isize;
         HOMES.with_borrow_mut(|v| {
             v.retain(|x| x.0 != h);
-            v.push((h, pos));
+            v.push((h, POINT { x: pos.x + self.off.x, y: pos.y + self.off.y }));
         });
         if scale != self.scale {
             self.scale = scale;
@@ -848,17 +850,32 @@ impl Layered {
         }
     }
 
+    /// Show it this far from its place, this much of it: the same way, nothing drawn again.
+    pub fn shift(&mut self, off: POINT, alpha: u8) {
+        if std::mem::replace(&mut self.off, off) != off && !self.hwnd.is_invalid() {
+            let at = self.shown_at();
+            let h = self.hwnd.0 as isize;
+            HOMES.with_borrow_mut(|v| v.iter_mut().filter(|x| x.0 == h).for_each(|x| x.1 = at));
+            unsafe { _ = SetWindowPos(self.hwnd, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        }
+        self.set_alpha(alpha);
+    }
+
+    fn shown_at(&self) -> POINT {
+        POINT { x: self.pos.x + self.off.x, y: self.pos.y + self.off.y }
+    }
+
     fn blend(&self) -> BLENDFUNCTION {
         BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: self.alpha, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() }
     }
 
     /// The buffer to the screen, changed inside `dirty` (all of it when it's new, or the window moved).
     fn push(&mut self, dirty: RECT) {
-        let src = POINT::default();
+        let (src, at) = (POINT::default(), self.shown_at());
         let blend = self.blend();
         let info = UPDATELAYEREDWINDOWINFO {
             cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
-            pptDst: &self.pos,
+            pptDst: &at,
             psize: &self.size,
             hdcSrc: self.memdc,
             pptSrc: &src,
@@ -993,6 +1010,33 @@ impl Layered {
     /// Show it just below `above` in the z-order.
     pub fn show_under(&self, above: HWND) {
         unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+    }
+}
+
+/// A line at the screen's edge that hears the pointer, and a file dragged there, while the bar is
+/// away. As good as invisible (1/255), not wholly: Windows passes the pointer through what is.
+/// Its messages only wake the loop, which looks where the pointer is.
+pub struct EdgeLine(HWND);
+
+impl EdgeLine {
+    pub fn new(r: RECT) -> Self {
+        unsafe {
+            let inst = GetModuleHandleW(None).unwrap();
+            let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            let h = CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, None, None, Some(inst.into()), None).unwrap_or_default();
+            _ = SetLayeredWindowAttributes(h, Default::default(), 1, LWA_ALPHA);
+            lumbak_core::shell::dragdrop::accept(h, false, move |_| push(h, Msg::Leave));
+            _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            EdgeLine(h)
+        }
+    }
+}
+
+impl Drop for EdgeLine {
+    fn drop(&mut self) {
+        HOVERED.with_borrow_mut(|v| v.retain(|&x| x != self.0.0 as isize));
+        lumbak_core::shell::dragdrop::refuse(self.0);
+        unsafe { _ = DestroyWindow(self.0) };
     }
 }
 

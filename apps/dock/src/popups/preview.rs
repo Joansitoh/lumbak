@@ -753,6 +753,10 @@ impl Preview {
         self.peek = None;
     }
 
+    pub fn is_open(&self) -> bool {
+        self.pop.is_some()
+    }
+
     pub fn owns(&self, h: HWND) -> bool {
         self.pop.as_ref().is_some_and(|p| p.layer.hwnd == h)
     }

@@ -1760,5 +1760,9 @@
  "Your apps, your files and your widgets' panels, each in a block. The pencil at the top of the menu has templates to pick from, and lets you move, resize, add and remove them.": "Ваши приложения, файлы и панели виджетов — каждое в своём блоке. Карандашом вверху меню выбирайте шаблон или перемещайте блоки, меняйте размер, добавляйте и убирайте.",
   "Where it appears": "Где появляется",
   "With the Islands design it always comes out of the island with your apps.": "В оформлении Islands он всегда выходит из острова с приложениями.",
-  "Islands: only centered or spread out": "В Islands только по центру или растянуть"
+  "Islands: only centered or spread out": "В Islands только по центру или растянуть",
+  "Automatically hide the bar": "Автоматически скрывать панель",
+  "It comes back when you take the pointer to its edge of the screen": "Она вернётся, если подвести указатель к её краю экрана",
+  "Also over full screen apps": "Также поверх полноэкранных приложений",
+  "Videos, the browser with F11 and games": "Видео, браузер с F11 и игры"
 }

@@ -6,7 +6,7 @@
 #   .\scripts\live.ps1 -Test shots --ignored     a test instead
 [CmdletBinding(PositionalBinding = $false)]
 param([string] $Test, [Parameter(ValueFromRemainingArguments)] [string[]] $Rest)
-$fast = "-p", "lumbak-dock", "--profile", "quick", "--features", "live", "--config", "profile.quick.package.lumbak-dock.opt-level=0"
+$fast = "-p", "lumbak-dock", "--profile", "quick", "--features", "live", "--config", "profile.quick.package.lumbak-dock.opt-level=0", "--config", "profile.quick.package.lumbak-ui.opt-level=0"
 $env:SLINT_LIVE_PREVIEW = "1"
 try { if ($Test) { cargo test @fast $Test -- @Rest } else { cargo run @fast -- @Rest } }
 finally { Remove-Item Env:SLINT_LIVE_PREVIEW }

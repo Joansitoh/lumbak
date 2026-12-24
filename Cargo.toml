@@ -2,7 +2,7 @@
 # `--settings`). One Cargo.lock, one target/, one `cargo test --workspace`.
 [workspace]
 resolver = "3"
-members = ["crates/core", "apps/dock"]
+members = ["crates/core", "apps/dock", "apps/dock/ui"]
 exclude = ["vendor"] # patched crates (see [patch.crates-io] below), not ours to test
 
 [profile.release]

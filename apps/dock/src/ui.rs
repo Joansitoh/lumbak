@@ -1,29 +1,5 @@
-//! The Slint components (ui/*.slint, compiled in by the macro; paths relative to this file).
-//! New top-level components (menu, preview, tray panel...) are exported here too.
-slint::slint! {
-    #[edition = "1.19"]
-    export { DockUi, Tile, Bubble, Cap } from "../ui/bar/dock.slint";
-    export { AItem, ArrState } from "../ui/bar/arrange.slint";
-    export { TrayPanel, TrayGhost, TrayTip, TraySlot, PanelIcon } from "../ui/tray.slint";
-    export { WData, WPos } from "../ui/widgets/card.slint";
-    export { WidgetPop, Measure } from "../ui/widgets/mod.slint";
-    export { MenuUi, MenuRow, MenuColors } from "../ui/popups/menu.slint";
-    export { PreviewUi, PreviewCard, PeekUi } from "../ui/popups/preview.slint";
-    export { PourShape } from "../ui/popups/pour.slint";
-    export { StartUi, StartPlace, StartCard, StartLetter } from "../ui/popups/start.slint";
-    export { StartRow, StartTile } from "../ui/popups/startcells.slint";
-    export { BentoBlock, BentoCell, BentoSpot } from "../ui/popups/bento.slint";
-    export { DayCell } from "../ui/calendar.slint";
-    export { NotifyUi, NoteRow, QuickAction } from "../ui/popups/notify.slint";
-    export { BannersUi, Banner } from "../ui/popups/banners.slint";
-    export { CharmsUi, CharmItem } from "../ui/popups/charms.slint";
-    export { FolderUi, FolderApp } from "../ui/popups/folder.slint";
-    export { OsdUi } from "../ui/popups/osd.slint";
-    export { SwitcherUi, SwitchItem, SwitchKey } from "../ui/popups/switcher.slint";
-    export { Panel, Bar } from "../ui/panel.slint";
-    export { SettingsUi, Nav, NavPage, Search, SearchHit, KitFind, KitItem, Cfg, Updates, General, Backup, Notify, Tray, TrayIconDef, Hosted, KbdLayout, StartOpts, DockOpts, DockDesign, LookOpts, Preview, PreviewLook, PreviewFolder, KitSheets, Debloat, DebloatUse, News, NewsItem, Themes, ThemeCard, Setup, Welcome, PickRow, IconOpts, LookTile, LookView, FolderOpts, FolderRow, FolderMember, FolderView, WidgetsOpts, WLine, WChip, WBubble, WType, WCat, WSection, Tabs, Show } from "../ui/settings/app.slint";
-    export { QuickUi, Quick, QuickSheet, Kit, KitPop, ClockData, ClockZone, WeatherData, WeatherPlace, DisplayData, PeripheralsData, SystemData, KitOrderRow, SysStyle, SysLook, MediaData, MediaViz, AiData, AiRow, AiProv, AiLook, AgendaData, ClipboardData, PrivacyData, CommandData } from "../ui/quick/editor.slint";
-}
+//! The Slint components (the lumbak-ui crate, ui/lib.rs) and the look their panels share.
+pub use lumbak_ui::*;
 
 use std::sync::Mutex;
 

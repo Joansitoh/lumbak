@@ -21,6 +21,9 @@
 //! partner key it never saw. With only the charms on (no lumbak Start style) a lone Win tap passes
 //! untouched: Windows' Start works as always.
 //!
+//! Win+1 to Win+9 and Win+0 are the bar's first ten buttons, taken the same way: with Windows'
+//! taskbar hidden, Windows would open what's pinned to that one.
+//!
 //! The volume keys (`osdVolume`, popups/osd.rs): while that option is on, Mute / Volume down / Volume
 //! up are swallowed (down, its repeats and up) and counted; the loop changes the volume itself and
 //! shows lumbak's indicator (`take_volume`). Windows never sees them, so its own indicator doesn't
@@ -34,7 +37,7 @@
 //! (Windows' own never sees it) and, until Alt is let go, so is everything typed ([`Switch`]); the
 //! loop reads what was asked ([`take_tabs`]). Alt itself passes, with a dummy key after it so the app
 //! in front doesn't open its menu for an Alt pressed alone.
-// Safety / AV note: installed only while a lumbak Start style is selected, the charms bar or lumbak's notifications panel is on,
+// Safety / AV note: installed only while lumbak's bar stands in for Windows' taskbar (Win+1), a lumbak Start style is selected, the charms bar or lumbak's notifications panel is on,
 // lumbak takes the volume keys the pointer is on a player or lumbak's Alt+Tab is on, removed otherwise. It reads vkCode and flags,
 // keeps a few booleans and counters, stores and logs no keys. What's typed is read only while lumbak's
 // Alt+Tab is on screen, for its search.
@@ -84,6 +87,8 @@ impl Combo {
 /// Win+C, the charms bar's, and Win+N, the notifications panel's.
 static CHARMS: Combo = Combo::new(0x43);
 static NOTES: Combo = Combo::new(0x4E);
+/// Win+1 to Win+9 and Win+0, the bar's buttons.
+static NUMBERS: [Combo; 10] = [Combo::new(0x31), Combo::new(0x32), Combo::new(0x33), Combo::new(0x34), Combo::new(0x35), Combo::new(0x36), Combo::new(0x37), Combo::new(0x38), Combo::new(0x39), Combo::new(0x30)];
 /// One of them was pressed during this Win hold: its Win-up is swallowed and re-sent like a tap's.
 static CHARMED: AtomicBool = AtomicBool::new(false);
 /// lumbak takes the volume keys (`osdVolume`).
@@ -329,10 +334,10 @@ unsafe extern "system" fn on_key(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 return LRESULT(1);
             }
         }
-        // The C of Win+C, the N of Win+N: swallowed down (and while it repeats) and up. Win released
+        // The C of Win+C, the N of Win+N, the number of a Win+1: swallowed down (and while it repeats) and up. Win released
         // first, C still held: its repeats are still ours, else they'd type "c" into the app.
         // (Win+Ctrl+C and the like are Windows'.)
-        if let Some(c) = [&CHARMS, &NOTES].into_iter().find(|c| c.vk == k.vkCode) {
+        if let Some(c) = [&CHARMS, &NOTES].into_iter().chain(&NUMBERS).find(|c| c.vk == k.vkCode) {
             let plain = || !down(VK_CONTROL) && !down(VK_SHIFT) && !down(VK_MENU);
             if !up && c.on.load(Ordering::Relaxed) && (c.held.load(Ordering::Relaxed) || (win_held() && plain())) {
                 COMBO.store(true, Ordering::Relaxed);
@@ -438,6 +443,17 @@ pub fn set_volume_keys(on: bool) {
     sync();
 }
 
+/// Win+1 to Win+0 are (`on`: Windows' taskbar is hidden) or aren't the bar's. UI thread only.
+pub fn set_numbers(on: bool) {
+    NUMBERS.iter().for_each(|c| c.on.store(on, Ordering::Relaxed));
+    sync();
+}
+
+/// The button of the bar (0: the first) asked for with Win and its number since the last call.
+pub fn take_number() -> Option<usize> {
+    NUMBERS.iter().position(|c| c.asked.swap(false, Ordering::Acquire))
+}
+
 /// lumbak's Alt+Tab is on (`altTab` and its keys), or Windows' is. Idempotent; UI thread only.
 pub fn set_tabs(s: &lumbak_core::settings::Settings) {
     TABS_ON.store(s.alt_tab, Ordering::Relaxed);
@@ -492,7 +508,7 @@ pub fn take_space() -> bool {
 /// hook that missed it without a word: on the UI thread one slow frame was enough for that Win to
 /// open Windows' Start, and every Win after it too, until lumbak restarted.
 fn sync() {
-    if START_ON.load(Ordering::Relaxed) || CHARMS.on.load(Ordering::Relaxed) || NOTES.on.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) || TABS_ON.load(Ordering::Relaxed) {
+    if START_ON.load(Ordering::Relaxed) || CHARMS.on.load(Ordering::Relaxed) || NOTES.on.load(Ordering::Relaxed) || NUMBERS[0].on.load(Ordering::Relaxed) || VOL_ON.load(Ordering::Relaxed) || SPACE_ON.load(Ordering::Relaxed) || TABS_ON.load(Ordering::Relaxed) {
         if THREAD.load(Ordering::Relaxed) == 0 {
             let (tx, rx) = std::sync::mpsc::channel::<u32>();
             let spawned = std::thread::Builder::new().name("keys".into()).spawn(move || unsafe {
