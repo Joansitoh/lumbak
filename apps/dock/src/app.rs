@@ -163,6 +163,7 @@ impl App {
             lumbak_core::shell::winsettings::refresh(); // Windows' settings, read before the first search
         }
         start::crawl(&app.settings); // lumbak's own search folders, read in the background
+        app.start_menu.warm(&app.settings, scale); // its apps and their icons too
         crate::keyhook::set_charms(app.settings.charms && !app.settings.charms_items.is_empty());
         crate::keyhook::set_notes(app.settings.notify_panel == "lumbak");
         crate::keyhook::set_volume_keys(app.settings.osd_volume);
@@ -318,6 +319,7 @@ impl App {
                 if self.settings.monitors != s.monitors {
                     self.display_changed();
                 }
+                let new_start = self.settings.start_menu != s.start_menu;
                 self.settings = s;
                 crate::ui::set_panel_look(&self.settings);
                 if self.settings.start_menu == "windows" {
@@ -349,6 +351,9 @@ impl App {
                 self.apps.set_settings(&self.settings);
                 let scale = self.docks.iter().map(|d| d.mon.scale).fold(1.0, f32::max);
                 self.apps.set_icon_px(icon_px(&self.settings, scale));
+                if new_start {
+                    self.start_menu.warm(&self.settings, scale);
+                }
                 self.widgets.sync(&self.settings);
                 self.tray.set_style(&self.settings);
                 // Icons taken out or back: their cards get the tray's pictures before the layout.
@@ -1196,11 +1201,11 @@ fn at_for(d: &Dock, s: &Settings) -> menu::At {
     menu::At { dock: d.mon.key.clone(), mon: d.mon.rect, scale: d.mon.scale, hz: d.mon.hz, up: s.position == Position::Bottom, edge: d.edge() }
 }
 
-/// Largest icon a dock can show, physical px: what to extract.
+/// Largest icon a dock, Alt + Tab or Start can show, physical px: what to extract (a smaller one, enlarged, is blurry).
 fn icon_px(s: &Settings, scale: f32) -> i32 {
     let mag = if s.magnify { s.magnify_scale.max(1.0) } else { 1.0 };
     let tabs = if s.alt_tab { switcher::icon_size(s) } else { 0.0 };
-    ((s.icon_size * mag).max(tabs) * scale).ceil() as i32
+    ((s.icon_size * mag).max(tabs).max(start::icon_size(s)) * scale).ceil() as i32
 }
 
 /// Until WM_QUIT.
@@ -1300,6 +1305,12 @@ fn own_popup_elsewhere(dock: isize) -> bool {
 mod tests {
     use super::*;
     use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn icons_are_extracted_for_the_biggest_place_they_show_in() {
+        let with = |menu: &str, icon_size| icon_px(&Settings { start_menu: menu.into(), icon_size, magnify: false, alt_tab: false, ..Default::default() }, 1.5);
+        assert_eq!((with("windows", 16.0), with("full", 16.0), with("win8", 16.0), with("full", 60.0)), (24, 72, 96, 90));
+    }
 
     #[test]
     fn display_bursts_settle_even_if_messages_keep_arriving() {

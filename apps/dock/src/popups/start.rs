@@ -33,7 +33,7 @@
 //! the shell's Apps folder, re-read on a worker thread at each open (classic: its pins, frequent
 //! programs, folders and the user's picture too); the last ones show meanwhile.
 //! Every layout is the same code: a list of cells `cols` wide (classic: 1), fixed cell sizes,
-//! icons asked only for the cells on screen.
+//! icons asked at once for the cells on screen, and `ahead` for the rest, before the first open.
 //! The search is a real Slint `TextInput` (caret, selection, clipboard, Ctrl+A / Backspace / Home...
 //! are Slint's): the window forwards the pointer and the keys to it (`Layered::key` / `text`), and
 //! `msg` reads the text back after each event. Right click on an app asks app.rs for its context
@@ -48,6 +48,7 @@ mod view; // an open Start: its state onto start.slint
 mod pour; // out of its island, in the Islands design
 pub mod bento; // the blocks one: the grid, editing it, the widgets' panels in it
 
+pub use layout::icon_size;
 pub use search::crawl;
 use layout::*;
 use lists::*;
@@ -199,6 +200,8 @@ pub struct Start {
     /// The board's: the files opened lately, newest first.
     files: Vec<Recent>,
     by_use: bool,
+    /// Its list is `tree`, not `apps` (`warm`, `read`): whose icons to have ready.
+    by_tree: bool,
     /// Windows 8.1: the bar is to come up over Start (true) or went back under it (false), for
     /// app.rs (`take_peek`).
     peeked: Option<bool>,
@@ -251,6 +254,32 @@ impl Start {
         o.tuck();
     }
 
+    /// Before the first open: what it lists is read, and its icons (`ahead`), so that one is as
+    /// quick as the rest. Read with nothing cached, 135 apps' icons took 5-10 s to appear.
+    pub fn warm(&mut self, s: &Settings, scale: f32) {
+        if s.start_menu != "windows" && self.open.is_none() {
+            self.read(s, scale);
+        }
+    }
+
+    /// Ask for the icons of everything it lists, behind any that is on screen.
+    fn ahead(&self, apps: &mut Apps) {
+        fn walk(nodes: &[Node], apps: &mut Apps) {
+            for n in nodes {
+                match n {
+                    Node::Item(p) => apps.ahead(&p.key),
+                    Node::Folder { kids, .. } => walk(kids, apps),
+                }
+            }
+        }
+        self.pins.iter().chain(&self.freq).chain(&self.recent).for_each(|p| apps.ahead(&p.key));
+        if self.by_tree {
+            walk(&self.tree, apps);
+        } else {
+            self.apps.iter().for_each(|a| apps.ahead(&a.1));
+        }
+    }
+
     /// Has a worker read what it lists: `frame` picks it up.
     fn read(&mut self, s: &Settings, scale: f32) {
         #[cfg(test)]
@@ -258,6 +287,7 @@ impl Start {
             return; // invented ones: never this PC's
         }
         let kind = Kind::of(s);
+        self.by_tree = matches!(kind, Kind::Classic | Kind::Tiles | Kind::Grid | Kind::Side | Kind::Bento);
         let pic_px = (48.0 * scale).round();
         // The blocks say themselves which lists there are.
         let blocks = if kind == Kind::Bento { bento::load(s) } else { Vec::new() };
@@ -970,6 +1000,7 @@ impl Start {
             self.rows(apps);
         }
         let data = DATA.lock().unwrap().take();
+        let mut read = data.is_some();
         if let Some(d) = data {
             (self.pins, self.freq, self.pic, self.name, self.sizes, self.recent, self.files) = (d.pins, d.freq, d.pic, d.name, d.sizes, d.recent, d.files);
             // Read once: after that this process is the only one writing them.
@@ -983,6 +1014,7 @@ impl Start {
             self.filter(apps);
         }
         let fresh = LIST.lock().unwrap().take();
+        read |= fresh.is_some();
         if let Some((list, index)) = fresh {
             self.index = index;
             self.apps = list
@@ -997,6 +1029,9 @@ impl Start {
             if !self.open.as_ref().is_some_and(|o| o.listing() && o.g.kind == Kind::Classic) {
                 self.filter(apps);
             }
+        }
+        if read {
+            self.ahead(apps); // after what's on screen asked for its own
         }
         self.found(apps);
         let faded = self.dying.as_mut().is_some_and(|(d, since)| {

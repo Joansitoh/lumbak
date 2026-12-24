@@ -14,7 +14,7 @@ use lumbak_core::bus::{Event, emit};
 use lumbak_core::settings::{self, AppLook, DockState, Folder, Pin, Settings, load_state, update_state};
 use std::collections::BTreeMap;
 use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, mpsc};
@@ -128,8 +128,26 @@ struct Meta {
     img: Image,
     room: f32,
     rev: u32,
-    /// Icon requested from the worker.
-    asked: bool,
+    ask: Ask,
+}
+
+/// Whether an icon was requested from the worker.
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    No,
+    /// Before anything shows it (`Apps::ahead`): behind those on screen.
+    Ahead,
+    Yes,
+}
+
+impl Meta {
+    /// Request `app`'s icon if it isn't yet; one requested ahead goes first once it's to be shown (`now`).
+    fn ask(&mut self, app: &str, px: i32, looks: &BTreeMap<String, AppLook>, accent: &str, now: bool) {
+        if self.ask == Ask::No || now && self.ask == Ask::Ahead {
+            self.ask = if now { Ask::Yes } else { Ask::Ahead };
+            request(app, px, drawn_look(looks, app).as_ref(), accent, now);
+        }
+    }
 }
 
 /// What one dock shows.
@@ -285,8 +303,9 @@ impl Apps {
     pub fn set_icon_px(&mut self, px: i32) {
         if px > self.icon_px {
             self.icon_px = px;
-            for m in self.meta.values_mut() {
-                m.asked = false;
+            for (k, m) in self.meta.iter_mut().filter(|(_, m)| m.ask != Ask::No) {
+                m.ask = Ask::No;
+                m.ask(k, px, &self.looks, &self.accent, false); // the tiles' go first: `rebuild`
             }
             self.rebuild();
         }
@@ -321,13 +340,16 @@ impl Apps {
         }
         if s.app_looks != self.looks || s.accent != self.accent {
             // Icons drawn again where their look (or the accent it may use) changed; names on rebuild.
-            for (k, m) in self.meta.iter_mut() {
+            let mut again = Vec::new();
+            for (k, m) in self.meta.iter_mut().filter(|(_, m)| m.ask != Ask::No) {
                 let (new, old) = (drawn_look(&s.app_looks, k), drawn_look(&self.looks, k));
                 if new != old || (s.accent != self.accent && new.is_some()) {
-                    m.asked = false;
+                    m.ask = Ask::No;
+                    again.push(k.clone());
                 }
             }
             (self.looks, self.accent) = (s.app_looks.clone(), s.accent.clone());
+            again.iter().for_each(|k| self.ahead(k)); // the tiles' go first: `rebuild`
             self.rebuild();
         }
         let (fc, es) = (folder::Cfg::of(s), crate::lang::is_es(&s.lang));
@@ -532,10 +554,7 @@ impl Apps {
             let tile = |meta: &mut HashMap<Rc<str>, Meta>, next_id: &mut u32, a: &str, inside: Option<Rc<str>>, leaving: bool, tint: Color| -> AppTile {
                 let app = intern(meta, next_id, a);
                 let m = meta.get_mut(&app).unwrap();
-                if !m.asked {
-                    m.asked = true;
-                    request(a, px, drawn_look(looks, a).as_ref(), accent);
-                }
+                m.ask(a, px, looks, accent, true);
                 // EnumWindows order: front-most first.
                 let mut ws: Vec<Wn> = wins.iter().filter(|(k, w)| mine(w.mon) && same(k, a)).map(|(_, w)| w.clone()).collect();
                 let own = look_of(looks, a).map(|l| l.name.as_str()).filter(|n| !n.is_empty());
@@ -572,10 +591,7 @@ impl Apps {
                 for x in members.iter().take(4) {
                     let k = intern(&mut self.meta, &mut self.next_id, x);
                     let m = self.meta.get_mut(&k).unwrap();
-                    if !m.asked {
-                        m.asked = true;
-                        request(x, px, drawn_look(looks, x).as_ref(), accent);
-                    }
+                    m.ask(x, px, looks, accent, true);
                     std::hash::Hash::hash(&(m.id, m.rev), &mut sig);
                     // The icon itself: the folder's face gets the effects as a whole.
                     minis.push(inner(m.img.clone(), m.room));
@@ -678,15 +694,23 @@ impl Apps {
         if !READY.swap(false, Ordering::AcqRel) {
             return false;
         }
+        let mut shown = false;
         for (app, buf, room) in std::mem::take(&mut *DONE.lock().unwrap()) {
             if let Some(m) = self.meta.get_mut(app.as_str()) {
+                // A first one that came ahead isn't anywhere yet: nothing to draw again.
+                shown |= m.ask != Ask::Ahead || m.img.size().width > 0;
+                if m.ask == Ask::Ahead {
+                    m.ask = Ask::Yes;
+                }
                 m.img = buf.map(Image::from_rgba8).unwrap_or_default();
                 m.room = room;
                 m.rev += 1;
             }
         }
-        self.rebuild();
-        true
+        if shown {
+            self.rebuild();
+        }
+        shown
     }
 
     /// Left click on tile `i` of dock `key`: a folder opens or closes (on the bar; its panel is
@@ -1112,17 +1136,20 @@ impl Apps {
         self.meta.get(app).map(|m| m.img.clone()).unwrap_or_default()
     }
 
-    /// `app`'s icon from the tiles' cache, asked from the worker the first time (start.rs: only
-    /// for the rows on screen). Arrives through `take_icons` like a tile's.
+    /// `app`'s icon from the tiles' cache, asked from the worker the first time (start.rs: at once
+    /// for the rows on screen, the rest `ahead`). Arrives through `take_icons` like a tile's.
     // ponytail: cached for the session like the tiles' (~13 KB per app scrolled past).
     fn canvas(&mut self, app: &str) -> (Image, f32) {
         let k = intern(&mut self.meta, &mut self.next_id, app);
         let m = self.meta.get_mut(&k).unwrap();
-        if !m.asked {
-            m.asked = true;
-            request(app, self.icon_px, drawn_look(&self.looks, app).as_ref(), &self.accent);
-        }
+        m.ask(app, self.icon_px, &self.looks, &self.accent, true);
         (m.img.clone(), m.room)
+    }
+
+    /// Have `app`'s icon ready before anything shows it (Start's apps).
+    pub fn ahead(&mut self, app: &str) {
+        let k = intern(&mut self.meta, &mut self.next_id, app);
+        self.meta.get_mut(&k).unwrap().ask(app, self.icon_px, &self.looks, &self.accent, false);
     }
 
     /// `app`'s icon at the size of its box: a styled one's effects (drawn in room around it) cut
@@ -1219,7 +1246,7 @@ fn intern(meta: &mut HashMap<Rc<str>, Meta>, next_id: &mut u32, app: &str) -> Rc
     }
     let k: Rc<str> = app.into();
     *next_id += 1;
-    meta.insert(k.clone(), Meta { id: *next_id, img: Image::default(), room: 1.0, rev: 0, asked: false });
+    meta.insert(k.clone(), Meta { id: *next_id, img: Image::default(), room: 1.0, rev: 0, ask: Ask::No });
     k
 }
 
@@ -1258,9 +1285,31 @@ type Icon = Option<SharedPixelBuffer<Rgba8Pixel>>;
 static DONE: Mutex<Vec<(String, Icon, f32)>> = Mutex::new(Vec::new());
 static READY: AtomicBool = AtomicBool::new(false);
 
+/// App key, size, look, accent, and whether it's to be shown now.
+type Job = (String, i32, Option<AppLook>, String, bool);
+
+/// What the worker has left: the icons on screen before those asked for ahead.
+#[derive(Default)]
+struct Queue {
+    now: VecDeque<Job>,
+    ahead: VecDeque<Job>,
+}
+
+impl Queue {
+    /// The latest request for an app replaces the one that was waiting ahead.
+    fn put(&mut self, j: Job) {
+        self.ahead.retain(|o| o.0 != j.0);
+        if j.4 { &mut self.now } else { &mut self.ahead }.push_back(j);
+    }
+
+    fn next(&mut self) -> Option<Job> {
+        self.now.pop_front().or_else(|| self.ahead.pop_front())
+    }
+}
+
 /// Extract `app`'s icon off the UI thread; `Apps::take_icons` picks it up.
-fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
-    type Job = (String, i32, Option<AppLook>, String);
+/// One worker: for the same 135 apps, one took 5-10 s; four at once in the shell, from 1 s to 46 s.
+fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str, now: bool) {
     static TX: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
     let tx = TX.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Job>();
@@ -1268,7 +1317,14 @@ fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
             .name("icons".into())
             .spawn(move || {
                 unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-                for (app, px, look, accent) in rx {
+                let mut todo = Queue::default();
+                loop {
+                    rx.try_iter().for_each(|j| todo.put(j));
+                    let Some((app, px, look, accent, _)) = todo.next() else {
+                        let Ok(j) = rx.recv() else { return };
+                        todo.put(j);
+                        continue;
+                    };
                     let img = icon(&app, px, look.as_ref(), &accent);
                     // A styled icon with effects comes bigger than asked (core applook `ROOM`).
                     let room = img.as_ref().filter(|_| look.is_some()).map_or(1.0, |b| b.width() as f32 / px.max(1) as f32);
@@ -1280,7 +1336,7 @@ fn request(app: &str, px: i32, look: Option<&AppLook>, accent: &str) {
             .unwrap();
         tx
     });
-    _ = tx.send((app.to_string(), px, look.filter(|l| l.draws()).cloned(), accent.to_string()));
+    _ = tx.send((app.to_string(), px, look.filter(|l| l.draws()).cloned(), accent.to_string(), now));
 }
 
 /// A styled icon without the room its effects are drawn in (`room`: how much bigger it is).
@@ -1313,6 +1369,16 @@ fn icon(app: &str, px: i32, look: Option<&AppLook>, accent: &str) -> Icon {
 #[cfg(test)]
 mod tests {
     use super::Band;
+
+    #[test]
+    fn icons_on_screen_go_before_those_asked_ahead() {
+        let mut q = super::Queue::default();
+        for (app, now) in [("a", false), ("b", false), ("c", false), ("tile", true), ("b", true), ("a", false)] {
+            q.put((app.into(), 32, None, String::new(), now));
+        }
+        let order: Vec<String> = std::iter::from_fn(|| q.next()).map(|j| j.0).collect();
+        assert_eq!(order, ["tile", "b", "c", "a"]); // each once
+    }
 
     #[test]
     fn an_app_carried_out_of_its_folder_goes_back_or_stays() {

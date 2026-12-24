@@ -3,6 +3,13 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## 2026-12-24
+
+### Improved
+
+- Start opens with its icons already there. lumbak gets them ready in the background when it starts, so the first time is as quick as the rest.
+- Start's icons are sharp when the bar's are small, most of all in the full screen one.
+
 ## 2026-12-23
 
 ### New

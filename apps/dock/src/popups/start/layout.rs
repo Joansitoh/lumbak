@@ -414,6 +414,16 @@ pub(super) enum Kind {
     Bento,
 }
 
+/// The biggest icon it draws with these settings (logical px): what the apps' are extracted for.
+pub fn icon_size(s: &Settings) -> f32 {
+    match Kind::of(s) {
+        _ if s.start_menu == "windows" => 0.0,
+        Kind::Full => 48.0, // `Geo::full`
+        Kind::Win8 => W8_ICON,
+        _ => 32.0,
+    }
+}
+
 impl Kind {
     /// What `startMenu` says.
     pub(super) fn of(s: &Settings) -> Kind {
