@@ -4,7 +4,6 @@
 // the rest is transparent (clicks there pass through, and that closes it). Slint does the layout
 // and the input here: Rust fills the rows, drives the scroll and the month's slide, and hears the
 // callbacks.
-import { PourGlass, PourShape } from "pour.slint";
 import { Icon, MenuColors } from "menu.slint";
 import { Panel } from "../panel.slint";
 import { Day, DayCell } from "../calendar.slint";
@@ -211,7 +210,7 @@ export component Card inherits Rectangle {
     in property <bool> flat; // the attached panel's: square, no border (the panel draws its edge) nor shadow
     // Windows 8.1's flyout and toast: square, a 2 px frame (in `c.border`), no shadow.
     in property <bool> win8;
-    in property <bool> bare; // part of a panel that's drawn behind it (pour.slint)
+    in property <bool> bare; // part of a panel that's drawn behind it (src/platform/cast.rs)
     border-radius: flat || win8 ? 0px : min(12px, Panel.radius);
     background: bare ? transparent : c.bg;
     border-width: flat ? 0px : win8 ? 2px : 1px;
@@ -230,14 +229,13 @@ export component NotifyUi inherits Window {
     in property <bool> from-edge; // comes in from the screen's side (else from the bar)
     in property <bool> shown; // false on the first frame, then true: comes in; false again: goes out
     in property <bool> live; // came in: sizes animate from now on (before, they take their size at once)
-    // Out of the bell's island (pour.slint): where its cards start (the side by the bar), how wide they
+    // Out of the bell's island (src/platform/cast.rs): where its cards start (the side by the bar), how wide they
     // are and how tall they may get.
-    in property <PourShape> poured;
+    in property <bool> poured;
     in property <length> box-x;
     in property <length> box-y;
     in property <length> box-w;
     in property <length> box-h;
-    property <bool> pour: poured.on;
     // How tall the cards are now.
     out property <length> tall: stack.height;
     in property <length> pad: 14px; // transparent margin for the shadow
@@ -308,10 +306,10 @@ export component NotifyUi inherits Window {
     out property <length> max-scroll: max(0px, list.preferred-height - view.height);
 
     property <MenuColors> c: colors;
-    property <length> w: pour ? box-w : root.width - 2 * pad;
-    property <length> gap: solo ? 0px : attached || pour ? 1px : 12px; // attached, poured: a line between the cards
+    property <length> w: poured ? box-w : root.width - 2 * pad;
+    property <length> gap: solo ? 0px : attached || poured ? 1px : 12px; // attached, poured: a line between the cards
     // Where the cards start, once in.
-    property <length> top-y: pour ? (up ? box-y - tall : box-y) : up ? root.height - pad - tall : pad;
+    property <length> top-y: poured ? (up ? box-y - tall : box-y) : up ? root.height - pad - tall : pad;
     // Calendar card: date line 44, line, month row 40, weekday heads 28, 6 weeks of 40, padding.
     property <length> cell: (w - 24px) / 7;
     property <length> cal-full: 44px + 1px + 8px + 40px + 28px + 6 * 40px + 12px;
@@ -319,12 +317,12 @@ export component NotifyUi inherits Window {
     property <length> cal-h: !calendar ? 0px : (collapsed && !solo ? 44px : cal-full) + foot7;
     // What the notifications may take: the window but the calendar as it is (folded, it gives them
     // the room it frees).
-    property <length> room: (pour ? box-h : root.height - 2 * pad) - (calendar ? cal-h + gap : 0px);
+    property <length> room: (poured ? box-h : root.height - 2 * pad) - (calendar ? cal-h + gap : 0px);
     property <length> list-h: rows.length == 0 ? 64px : list.preferred-height;
     property <length> notes-h: solo ? 0px : attached ? room : min(room, 48px + list-h + 8px);
     // Where the cards come from: the bar (a short way up / down) or the screen's side (all the way).
-    property <length> away-x: !from-edge || pour ? 0px : (left ? -1 : 1) * (w + pad + 16px);
-    property <length> away-y: from-edge || pour ? 0px : (up ? 24px : -24px);
+    property <length> away-x: !from-edge || poured ? 0px : (left ? -1 : 1) * (w + pad + 16px);
+    property <length> away-y: from-edge || poured ? 0px : (up ? 24px : -24px);
     // The cards' heights as drawn: they follow their targets with an animation once `live`, and
     // everything else is placed from these, so the cards and the gap between them move together.
     property <length> notes-a: notes-h;
@@ -336,27 +334,15 @@ export component NotifyUi inherits Window {
     property <length> off-y: shown ? 0px : away-y;
     animate off-y { duration: 260ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
 
-    if pour: PourGlass {
-        width: root.width;
-        height: root.height;
-        p: poured;
-    }
-    Rectangle {
-        x: pour ? poured.x : 0px;
-        y: pour ? poured.y : 0px;
-        width: pour ? poured.w : root.width;
-        height: pour ? poured.h : root.height;
-        border-radius: pour ? poured.r : 0px;
-        clip: pour;
     stack := Rectangle {
-        x: pour ? box-x - poured.x : pad + off-x;
-        y: pour ? top-y - poured.y + poured.rise : top-y + off-y;
+        x: poured ? box-x : pad + off-x;
+        y: top-y + (poured ? 0px : off-y);
         width: w;
         height: notes-a + (calendar ? gap + cal-a : 0px);
         background: attached ? c.border : transparent; // shows in the gap between the cards
-        opacity: pour ? poured.reveal : shown ? 1 : 0;
-        animate opacity { duration: pour ? 0ms : 200ms; easing: ease-out; }
-        if pour && calendar: Rectangle {
+        opacity: poured || shown ? 1 : 0;
+        animate opacity { duration: poured ? 0ms : 200ms; easing: ease-out; }
+        if poured && calendar: Rectangle {
             x: 16px;
             y: notes-a;
             width: parent.width - 32px;
@@ -367,8 +353,8 @@ export component NotifyUi inherits Window {
         // The notifications.
         Card {
             c: root.c;
-            flat: root.attached || root.pour;
-            bare: root.pour;
+            flat: root.attached || root.poured;
+            bare: root.poured;
             visible: !root.solo;
             y: 0px;
             width: parent.width;
@@ -677,8 +663,8 @@ export component NotifyUi inherits Window {
         // The calendar.
         if calendar: Card {
             c: root.c;
-            flat: root.attached || root.pour;
-            bare: root.pour;
+            flat: root.attached || root.poured;
+            bare: root.poured;
             win8: root.win8;
             y: notes-a + gap;
             width: parent.width;
@@ -814,16 +800,14 @@ export component NotifyUi inherits Window {
         }
     }
 
-    }
-
     // A heading's "…" menu, over everything; a click anywhere else closes it.
     if menu-row >= 0: TouchArea {
         clicked => { root.menu-row = -1; }
     }
     if menu-row >= 0: Card {
         c: root.c;
-        x: (pour ? box-x : pad) + 8px;
-        y: min(root.menu-y, (pour ? top-y + tall : root.height - pad) - self.height);
+        x: (poured ? box-x : pad) + 8px;
+        y: min(root.menu-y, (poured ? top-y + tall : root.height - pad) - self.height);
         width: w - 16px;
         height: 4px + 2 * 36px + 4px;
         for label[k] in [root.mute-label + rows[root.menu-row].app, root.settings-label]: Rectangle {

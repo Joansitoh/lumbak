@@ -8,7 +8,6 @@
 // wherever start.rs `arrange` put them, and a list). Rust
 // lays it out in logical px and does the hit tests; this only draws, with the context menu's look
 // (menu.slint).
-import { PourGlass, PourShape } from "pour.slint";
 import { Icon, MenuColors } from "menu.slint";
 import { AppCell, AppRow, Folder, NewDot, StartRow, StartTile } from "startcells.slint";
 import { BentoBlock, BentoGrid, BentoSpot } from "bento.slint";
@@ -310,43 +309,30 @@ export component StartUi inherits Window {
     in property <int> drop-lit: -1;
     in property <int> size-lit: -1;
     callback panel-action(string, string, float); // of a widget's panel: its type, what, how much
-    // Out of its island (pour.slint).
-    in property <PourShape> poured;
-    property <bool> pour: poured.on;
+    // Out of its island (src/platform/cast.rs draws the shape, and lays this over it).
+    in property <bool> poured;
     property <bool> carded: kind >= 5;
     // Its box is the shape.
-    property <bool> bare: kind == 2 || kind == 4 || (pour && kind != 0);
+    property <bool> bare: kind == 2 || kind == 4 || (poured && kind != 0);
     // The blocks grow and shrink between home and the list.
-    property <duration> morph: kind == 8 && shown && !pour ? 140ms : 0ms;
+    property <duration> morph: kind == 8 && shown && !poured ? 140ms : 0ms;
     // The board's clock: wakes Rust, which sets it (start.rs `time`).
     Timer {
         interval: 1s;
         running: kind == 6 && shown;
     }
 
-    if pour: PourGlass {
-        width: root.width;
-        height: root.height;
-        p: poured;
-    }
-    Rectangle {
-        x: pour ? poured.x : 0px;
-        y: pour ? poured.y : 0px;
-        width: pour ? poured.w : root.width;
-        height: pour ? poured.h : root.height;
-        border-radius: pour ? poured.r : 0px;
-        clip: pour;
     Rectangle {
         width: root.width;
         height: root.height;
         // Grid, full and Windows 10 fade in and out (grid and Windows 10 also rise a little from the
         // bar's side, as Windows 11's Start does); classic shows at once (its opacity layer left the
         // glass see-through). In: Fluent's decelerate curve, fast from the first frame; out: quicker.
-        opacity: pour ? poured.reveal : shown || kind == 0 ? 1 : 0;
-        y: pour ? poured.rise - poured.y : shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
-        x: pour ? -poured.x : shown || kind != 7 ? 0px : slide;
-        animate opacity { duration: pour ? 0ms : shown ? 150ms : leaving ? 100ms : 0ms; easing: ease-out; }
-        animate x, y { duration: pour ? 0ms : shown ? 250ms : leaving ? 120ms : 0ms; easing: shown ? cubic-bezier(0.1, 0.9, 0.2, 1) : cubic-bezier(0.7, 0, 1, 0.5); }
+        opacity: poured || shown || kind == 0 ? 1 : 0;
+        y: poured || shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
+        x: poured || shown || kind != 7 ? 0px : slide;
+        animate opacity { duration: poured ? 0ms : shown ? 150ms : leaving ? 100ms : 0ms; easing: ease-out; }
+        animate x, y { duration: poured ? 0ms : shown ? 250ms : leaving ? 120ms : 0ms; easing: shown ? cubic-bezier(0.1, 0.9, 0.2, 1) : cubic-bezier(0.7, 0, 1, 0.5); }
         Rectangle {
             x: box-x;
             y: box-y;
@@ -355,12 +341,12 @@ export component StartUi inherits Window {
             animate y, height { duration: morph; easing: ease-out; }
             border-radius: carded ? Panel.radius : kind == 2 || kind == 3 || kind == 4 ? 0px : kind == 0 ? 6px : 12px;
             // Windows 8.1: the accent, dark (Windows' own default is a purple #180052 over the accent #4617B4).
-            background: pour && kind != 0 ? transparent : kind == 4 ? colors.accent.mix(#000000, 0.4) : kind == 2 ? #0c0d12f2 : kind == 0 ? #1b2838 : carded && Panel.flat ? #1f1f1f : colors.bg;
+            background: poured && kind != 0 ? transparent : kind == 4 ? colors.accent.mix(#000000, 0.4) : kind == 2 ? #0c0d12f2 : kind == 0 ? #1b2838 : carded && Panel.flat ? #1f1f1f : colors.bg;
             border-width: bare ? 0px : carded && Panel.flat ? 2px : 1px;
             border-color: kind == 0 ? #0b1119 : carded && Panel.flat ? colors.accent : colors.border; // classic: opaque (a translucent border made the whole box see-through)
-            drop-shadow-blur: bare || pour ? 0px : 12px;
+            drop-shadow-blur: bare || poured ? 0px : 12px;
             drop-shadow-offset-y: 4px;
-            drop-shadow-color: bare || pour ? transparent : #00000060;
+            drop-shadow-color: bare || poured ? transparent : #00000060;
 
             /* ---------------- classic ---------------- */
             if kind == 0: Rectangle {
@@ -2176,6 +2162,5 @@ export component StartUi inherits Window {
                 }
             }
         }
-    }
     }
 }

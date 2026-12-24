@@ -507,7 +507,7 @@ impl Switcher {
         if let Some(mut v) = o.view {
             v.layer.click_through();
             v.behind.layer.click_through();
-            v.behind.ui.set_shown(false);
+            v.behind.hide();
             (v.shown, v.moving) = (false, true);
             if let Some((_, p)) = &mut v.pour {
                 p.g.head(0.0);
@@ -720,8 +720,8 @@ impl View {
                 p.g = b.g;
                 p.g.head(1.0);
             }
-            ui.set_poured(p.closed());
-            layer.whole = true;
+            ui.set_poured(true);
+            layer.cast = Some(p.closed());
             pour = Some((*seg, p));
         }
         layer.place(pos, size, k);
@@ -933,10 +933,9 @@ impl View {
         let (mut show, mut at, mut cut) = (self.alpha, py, None);
         if let Some((_, p)) = &mut self.pour {
             (p.panel[0], p.panel[2]) = (px - RIM, px + pw + RIM);
-            let (shape, melt) = p.shape(ph, f32::INFINITY, k);
-            (show, at, cut) = (shape.reveal, py + shape.rise, Some(melt.0));
-            ui.set_poured(shape);
-            self.layer.melt = vec![melt];
+            let c = p.cast(ph, f32::INFINITY, k);
+            (show, at, cut) = (c.reveal, py + c.rise.round() / k, Some(c.cut));
+            self.layer.cast = Some(c);
         }
         ui.set_alpha(self.alpha);
         ui.set_px(px);
@@ -1162,6 +1161,7 @@ mod tests {
                 o.show(&mut apps);
                 let mut shot = |n: &str, frames: i32| {
                     let v = o.view.as_mut().unwrap();
+                    let mut times = Vec::new();
                     for f in 0..frames {
                         if f > 5 && !v.moving {
                             break;
@@ -1171,8 +1171,14 @@ mod tests {
                             v.moving |= p.g.moving();
                             p.g.step(Instant::now());
                         }
+                        let t = Instant::now();
                         v.frame();
+                        times.push(t.elapsed().as_secs_f32() * 1000.0);
                         unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
+                    }
+                    if std::env::var_os("LUMBAK_TIME").is_some() {
+                        times.sort_by(f32::total_cmp);
+                        println!("{view} {name}{n} {}x{}: {} frames, median {:.2} ms, worst {:.2} ms", v.layer.size.cx, v.layer.size.cy, times.len(), times[times.len() / 2], times[times.len() - 1]);
                     }
                     let mut a = v.panel;
                     if v.pour.is_some() {

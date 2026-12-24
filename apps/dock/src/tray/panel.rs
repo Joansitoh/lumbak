@@ -1,6 +1,11 @@
 //! The hidden icons' panel: opening, filling, placing and closing it.
 use super::*;
 
+/// Where the panel goes, as the other popups have it.
+fn at(c: &TrayCtx) -> menu::At {
+    menu::At { dock: String::new(), mon: c.mon, scale: c.scale, hz: 60, up: c.edge == Position::Bottom, edge: c.edge }
+}
+
 impl Tray {
     /// Panel order: unpinned icons by `order`, new ones after.
     pub(super) fn panel_ids(&self) -> Vec<String> {
@@ -34,13 +39,32 @@ impl Tray {
         ui.set_shape(shape(&self.shape));
         ui.set_cell(self.look.cell);
         ui.set_pad(self.look.pad);
+        #[cfg(not(test))]
         let layer = Layered::new(win);
-        self.closing = None;
-        self.panel = Some(Panel { ui, layer, model, list: self.panel_ids(), ctx, right, rect: RECT::default(), hot: None, fresh: true });
+        #[cfg(test)]
+        let layer = Layered::headless(win);
+        // In Islands lumbak's own look pours out of the island the arrow is in; one still on its
+        // way back turns round from there.
+        let list = self.panel_ids();
+        let (w, h) = self.look.panel(list.len());
+        let own = !(self.look.win7 || self.look.win10 || self.look.win8 || self.flat);
+        let from = self.from.take().filter(|(_, o)| own && pour::room(o, &at(&ctx)).is_some_and(|r| w <= r.0 && h <= r.1));
+        let old = self.closing.take();
+        let mut pour = None;
+        if let Some((_, o)) = &from {
+            pour = old.and_then(|(p, _)| p.pour).filter(|q| q.dock == o.dock);
+            if let Some(q) = &mut pour {
+                q.g.head(1.0);
+            }
+        }
+        self.panel = Some(Panel { ui, layer, model, list, ctx, right, rect: RECT::default(), hot: None, fresh: true, from, pour });
         self.place_panel();
         self.fill_panel();
         if let Some(p) = &self.panel {
-            p.layer.show(true);
+            match &p.pour {
+                Some(q) => p.layer.show_under(q.dock), // the bar's icons go over the neck
+                None => p.layer.show(true),
+            }
         }
         hook(true);
         self.sync_slots();
@@ -49,8 +73,12 @@ impl Tray {
     /// Also when the docks are rebuilt (monitors changed): the panel's anchor is gone.
     pub fn close(&mut self) {
         self.tip = None;
-        if let Some(p) = self.panel.take() {
+        if let Some(mut p) = self.panel.take() {
             p.ui.set_open(false); // fades out, then `frame` drops it
+            if let Some(q) = &mut p.pour {
+                q.g.head(0.0);
+                p.layer.click_through();
+            }
             self.closing = Some((p, Instant::now()));
             hook(false);
             self.close_t.stop();
@@ -74,7 +102,7 @@ impl Tray {
         let Some(p) = &self.panel else { return };
         let mut at = POINT::default();
         unsafe { _ = GetCursorPos(&mut at) };
-        if self.press.is_some() || inside(&p.rect, at) || inside(&p.ctx.bar, at) || (self.menu.is_some() && core::menu_open()) {
+        if self.press.is_some() || p.has(at) || inside(&p.ctx.bar, at) || (self.menu.is_some() && core::menu_open()) {
             return;
         }
         self.close();
@@ -117,6 +145,30 @@ impl Tray {
         let Some(p) = &mut self.panel else { return };
         let (k, ctx) = (p.ctx.scale, p.ctx);
         let (w, h) = self.look.panel(p.list.len());
+        if let Some((_, o)) = &p.from {
+            let over = p.right - (self.look.chev_w / 2.0 * k).round() as i32;
+            if let Some((pos, size, q)) = Pour::fit(p.pour.take(), o, &at(&ctx), (w, h), over) {
+                let r = q.rect(pos, h, k);
+                let rim = (RIM * k).round() as i32;
+                p.rect = RECT { left: r.left + rim, top: r.top + rim, right: r.right - rim, bottom: r.bottom - rim };
+                p.ui.set_box_x(q.panel[0] + RIM);
+                p.ui.set_box_y(q.top(h));
+                p.ui.set_box_w(w);
+                p.ui.set_box_h(h);
+                if p.fresh {
+                    p.ui.set_poured(true);
+                    p.layer.cast = Some(q.closed());
+                }
+                p.layer.place(pos, size, k);
+                p.pour = Some(q);
+                return;
+            }
+            // So many icons came that it has no room there: an ordinary panel.
+            p.from = None;
+            p.ui.set_poured(false);
+            p.layer.cast = None;
+            p.layer.raise();
+        }
         let size = SIZE { cx: (w * k).round() as i32, cy: (h * k).round() as i32 };
         let edge = (8.0 * k) as i32; // the panel's right edge overhangs the chevron by 8 px
         // Windows 10's sits on the bar; Windows 8.1's flyouts stand ~8 px off it (measured on its

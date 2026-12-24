@@ -26,10 +26,9 @@
 // buttons (snooze) aren't offered.
 use crate::apps::Apps;
 use crate::platform::{self, Layered, Msg, resample};
-use crate::bar::dock::Dock;
 use crate::bar::layout::Seg;
 use crate::popups::menu;
-use crate::popups::pour::{self, Pour};
+use crate::popups::pour::{self, Pour, Pours};
 use crate::ui::{DayCell, NoteRow, NotifyUi, QuickAction};
 use crate::widgets::clock;
 use crate::widgets::grow::{Origin, RIM};
@@ -231,9 +230,18 @@ impl Open {
     fn pour_on(&mut self) {
         if let Some((_, p)) = &mut self.pour {
             // As tall as its cards at every moment: they have their own animations.
-            let (shape, melt) = p.shape(self.ui.get_tall(), f32::INFINITY, self.scale);
-            self.ui.set_poured(shape);
-            self.layer.melt = vec![melt];
+            self.layer.cast = Some(p.cast(self.ui.get_tall(), f32::INFINITY, self.scale));
+        }
+    }
+}
+
+impl Pours for Notify {
+    fn each(&mut self, f: &mut dyn FnMut(Seg, &mut Pour, POINT, f32)) {
+        // (Not before its list is there: it comes out at its size.)
+        for o in self.open.iter_mut().filter(|o| !o.fresh).chain(self.dying.as_mut().map(|d| &mut d.0)) {
+            if let Some((seg, p)) = &mut o.pour {
+                f(*seg, p, o.layer.pos, o.scale);
+            }
         }
     }
 }
@@ -389,12 +397,12 @@ impl Notify {
                     p.g = b.g;
                     p.g.head(1.0);
                 }
-                ui.set_poured(p.closed());
+                ui.set_poured(true);
                 ui.set_box_x(p.panel[0] + RIM);
                 ui.set_box_y(if p.up { p.panel[3] - RIM } else { p.panel[1] + RIM });
                 ui.set_box_w(W);
                 ui.set_box_h(h);
-                layer.whole = true;
+                layer.cast = Some(p.closed());
                 pour = Some((seg, p));
                 (pos, size)
             }
@@ -434,39 +442,6 @@ impl Notify {
                 }
                 o.layer.click_through();
                 self.dying = Some((o, Instant::now()));
-            }
-        }
-    }
-
-    fn pouring(&self) -> Option<&(Seg, Pour)> {
-        self.open.as_ref().or(self.dying.as_ref().map(|d| &d.0))?.pour.as_ref()
-    }
-
-    /// How far out of which of dock `dock`'s islands it is.
-    pub fn poured(&self, dock: HWND) -> Option<(Seg, f32)> {
-        self.pouring().filter(|p| p.1.dock == dock).map(|p| (p.0, p.1.g.t().max(0.0)))
-    }
-
-    /// It's on its way out, or back.
-    pub fn growing(&self) -> bool {
-        self.pouring().is_some_and(|p| p.1.g.moving())
-    }
-
-    /// The poured one a frame further (the docks' step comes next, with [`Notify::poured`]).
-    pub fn grow(&mut self, now: Instant) {
-        // Not before its list is there: it comes out at its size.
-        if let Some((_, p)) = self.open.as_mut().filter(|o| !o.fresh).or(self.dying.as_mut().map(|d| &mut d.0)).and_then(|o| o.pour.as_mut()) {
-            p.g.step(now);
-        }
-    }
-
-    /// After dock `d`'s step: where its island is now.
-    pub fn follow(&mut self, d: &Dock) {
-        for o in self.open.iter_mut().chain(self.dying.as_mut().map(|d| &mut d.0)) {
-            if let Some((seg, p)) = o.pour.as_mut().filter(|p| p.1.dock == d.hwnd())
-                && let Some(i) = d.island(*seg)
-            {
-                p.follow(i.rect, o.layer.pos, o.scale);
             }
         }
     }
@@ -874,7 +849,7 @@ mod tests {
             let mut go = |n: &mut Notify, ms: i32| {
                 for _ in 0..ms / 8 {
                     now += Duration::from_millis(8);
-                    n.grow(now);
+                    n.pour_step(now);
                 }
             };
             go(&mut n, if ms < 0 { 2000 } else { ms });

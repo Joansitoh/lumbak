@@ -231,17 +231,23 @@ export component TrayPanel inherits Window {
     in property <bool> open;
     property <float> t: open ? 1 : 0;
     animate t { duration: 140ms; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    // Poured out of its island (popups/pour.rs): what's in it, in a box of this size, cut to the panel.
+    in property <bool> poured;
+    in property <length> box-x;
+    in property <length> box-y;
+    in property <length> box-w;
+    in property <length> box-h;
     if !win7 && !win8: Rectangle {
         property <float> s: win10 ? 1 : 0.92 + 0.08 * t;
-        width: root.width * s;
-        height: root.height * s;
-        x: root.width - self.width;
-        y: root.height - self.height + (win10 ? (1 - t) * 8px : 0px);
-        opacity: t;
+        width: poured ? box-w : root.width * s;
+        height: poured ? box-h : root.height * s;
+        x: poured ? box-x : root.width - self.width;
+        y: poured ? box-y : root.height - self.height + (win10 ? (1 - t) * 8px : 0px);
+        opacity: poured ? 1 : t;
         // lumbak's look: Windows 11's flyout (fluent.slint).
         border-radius: win10 ? 0px : Fl.corner;
-        background: Panel.bg;
-        border-width: 1px;
+        background: poured ? transparent : Panel.bg;
+        border-width: poured ? 0px : 1px;
         border-color: win10 ? #ffffff14 : Fl.edge;
         for ic[i] in icons: Rectangle {
             x: pad + Math.mod(i, cols) * step;

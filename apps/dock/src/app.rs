@@ -15,6 +15,7 @@ use crate::apps::Apps;
 use crate::bar::dock::{self, Action, Dock, MenuAt, TrayWhat};
 use crate::platform::{self, Button, Msg, Sleeper};
 use crate::widgets::{self, WIn};
+use crate::popups::pour::Pours;
 use crate::popups::{banners, charms, folder, menu, notify, osd, preview, quick, start, switcher};
 use crate::tray;
 use lumbak_core::bus::Event;
@@ -68,6 +69,8 @@ pub struct App {
     animating: bool,
     /// The frames come every other refresh (a growing bubble too heavy for each).
     halved: bool,
+    /// Frames in a row that didn't fit in the display's.
+    late: u8,
     /// The last time music's waves came ([`App::rides`]).
     waved: Option<Instant>,
     displays: Option<DisplayChange>,
@@ -126,6 +129,7 @@ impl App {
             last: Instant::now(),
             animating: false,
             halved: false,
+            late: 0,
             waved: None,
             displays: None,
             quick: None,
@@ -631,13 +635,13 @@ impl App {
                         // Volume / battery: their popover is a widget's (widgets/mod.rs `HOSTED`).
                         if let Some(h) = self.tray.take_hover() {
                             match h.and_then(|(name, r)| Some((self.widgets.hosted_slot(name)?, r))) {
-                                Some((slot, r)) => self.widgets.input(d.hwnd(), Some(slot), Some(d.anchor_at(r)), WIn::Move(-1.0, -1.0)),
+                                Some((slot, r)) => self.widgets.input(d.hwnd(), Some(slot), Some(d.tray_anchor(r)), WIn::Move(-1.0, -1.0)),
                                 None => self.widgets.input(d.hwnd(), None, None, WIn::Leave),
                             }
                         }
                         // An icon whose click opens its panel: open it over the icon, or close it.
                         if let Some((slot, r)) = self.tray.take_click_panel().and_then(|(name, r)| Some((self.widgets.hosted_slot(name)?, r))) {
-                            self.widgets.toggle(slot, d.anchor_at(r));
+                            self.widgets.toggle(slot, d.tray_anchor(r));
                         }
                         if press && let Some(slot) = self.tray.hovered_panel().and_then(|n| self.widgets.hosted_slot(n)) {
                             self.widgets.input(d.hwnd(), Some(slot), None, WIn::Down(Button::Left, -1.0, -1.0)); // a click closes it
@@ -935,11 +939,12 @@ impl App {
         }
         let Some(d) = self.docks.iter().find(|d| d.mon.key == key) else { return };
         let (Some(anchor), at) = (d.tile_anchor(i, 6.0), at_for(d, &self.settings)) else { return };
+        let from = d.island_at(anchor.x).filter(|_| !crate::ui::flat(&self.settings)).map(|(s, o, _)| (s, o));
         let Some((title, tint)) = self.apps.view(&key).get(i).map(|t| (t.name.to_string(), t.tint)) else { return };
         let list = self.apps.folder_apps(&key, &fid, (folder::ICON * at.scale).round() as u32);
         self.preview.hide();
         self.menu.close();
-        self.folder_pop.show(&fid, &title, tint, list, self.apps.active, anchor, &at, crate::lang::is_es(&self.settings.lang), hover);
+        self.folder_pop.show(&fid, &title, tint, list, self.apps.active, anchor, from, &at, crate::lang::is_es(&self.settings.lang), hover);
     }
 
     /// `app` is dragged out of the open folder panel, the pointer at screen point `p`: a tile dragged
@@ -984,6 +989,11 @@ impl App {
         self.waved.is_some_and(|t| now - t < Duration::from_millis(50))
     }
 
+    /// What pours panels out of the islands (Start and Alt+Tab go their own way).
+    fn pours(&mut self) -> [&mut dyn Pours; 4] {
+        [&mut self.notify, &mut self.widgets, &mut self.tray, &mut self.folder_pop]
+    }
+
     /// Animate, draw what changed; how long the loop may sleep (None: until a message).
     fn frame(&mut self) -> Option<Duration> {
         let now = Instant::now();
@@ -1008,21 +1018,26 @@ impl App {
         let start_open = self.start_menu.is_open();
         self.widgets.grow(now);
         self.start_menu.grow(now);
-        self.notify.grow(now);
         self.switcher.grow(now);
-        for d in &mut self.docks {
+        self.pours().into_iter().for_each(|p| p.pour_step(now));
+        let mut docks = std::mem::take(&mut self.docks);
+        for d in &mut docks {
             d.set_start_open(start_open);
             d.part(self.widgets.grown(d.hwnd()));
-            d.pour(self.start_menu.poured(d.hwnd()), [self.notify.poured(d.hwnd()), self.switcher.poured(d.hwnd())]);
+            let h = d.hwnd();
+            let mut out: Vec<_> = self.switcher.poured(h).into_iter().collect();
+            self.pours().into_iter().for_each(|p| p.poured(h, &mut out));
+            d.pour(self.start_menu.poured(h), out);
             // The synthetic hover is on the primary dock only, like a real pointer.
             if d.step(dt, sweep.filter(|_| d.mon.key == "main")) {
                 hz = hz.max(d.mon.hz);
             }
             self.widgets.follow(d);
             self.start_menu.follow(d);
-            self.notify.follow(d);
             self.switcher.follow(d);
+            self.pours().into_iter().for_each(|p| p.pour_follow(d));
         }
+        self.docks = docks;
         slint::platform::update_timers_and_animations();
         self.tray.frame(); // timer / mouse-hook flags, popups
         self.widgets.frame(); // popover timers, its window
@@ -1074,9 +1089,10 @@ impl App {
         }
         self.animating = hz > 0;
         // A bubble growing on a fast display (the whole bar moves with it, every pixel drawn here)
-        // whose frame doesn't fit with some to spare: every other refresh until it arrives, even,
-        // instead of missing one now and then.
-        self.halved = (self.widgets.growing() || self.start_menu.growing() || self.notify.growing() || self.switcher.growing()) && fastest >= 100 && (self.halved || now.elapsed().as_secs_f32() > 0.6 / fastest as f32);
+        // whose frames don't fit with some to spare: every other refresh until it arrives, even,
+        // instead of missing one now and then. (One alone, the first, says nothing of the rest.)
+        self.late = if now.elapsed().as_secs_f32() > 0.75 / fastest as f32 { self.late.saturating_add(1) } else { 0 };
+        self.halved = (self.widgets.growing() || self.start_menu.growing() || self.switcher.growing() || self.pours().into_iter().any(|p| p.pouring())) && fastest >= 100 && (self.halved || self.late > 3);
 
         // While something moves, the next frame at the display's next refresh (DwmFlush waits for
         // it): a refresh period slept after drawing came late by the drawing's time, every frame.

@@ -29,7 +29,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - Islands: an island melts into its panel and springs open, instead of the panel appearing above it. One wider than its panel shrinks to it, and a click where the island was closes it.
 - AI usage panel: each limit says how much is left, whether you're on track or when it runs out, and when it resets. Pick bars or big rings; the options that only added noise are gone.
-- Islands: the notifications panel rises from the island of the bell or the clock you click and stays joined to it, as Start does.
+- Islands: the notifications panel, folders, the hidden icons and the panels of the tray's icons rise from the island you click and stay joined to it, as Start does.
+- Islands: Start, Alt + Tab and every panel that rises from an island move at the full rate of fast displays (144 Hz, 240 Hz).
 - Moving things on the bar: the bar makes room as you drag, as if you had dropped it there, and what you're holding floats beside the bar so it never covers anything.
 - Every widget and the tray use the same size of text and icons by default, whatever the bar's height. Sizes you set yourself stay.
 - Islands: Show desktop by itself is just its line, without an island behind it.
@@ -70,6 +71,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - An open menu no longer stays where the bar was when you move the bar to another edge.
 - Antigravity could go back to an earlier account about an hour after you switched.
 - The bar no longer freezes while an app takes long to open (for example, when it updates itself first): its icon shows that it's loading.
+- Islands: a click anywhere on an island with a single icon, such as the bell alone, counts, not only one on the icon.
 - An app no longer stays marked as open in a folder after you close it from its preview.
 - Icons in the notification area, Steam's above all, no longer go and come back: lumbak was asking every app for its icon again and again.
 - Islands: a panel going back into its island no longer leaves a square outline around it.

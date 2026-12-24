@@ -344,6 +344,97 @@ mod tests {
         r.unpin();
     }
 
+    /// A tray icon's panel comes out of the tray's island, joined to it, and goes back; the bar stays.
+    #[test]
+    fn a_tray_icons_panel_pours_out_of_its_island() {
+        use crate::popups::pour::Pours;
+        let (mut d, mut r) = bar(&["clock", "notifications"], (1920, 1080), 1.0);
+        d.set_tray_width(120.0);
+        for kind in ["network", "battery"] {
+            let inst = WidgetInstance { id: format!("tray-{kind}"), kind: kind.into(), place: Place::Tray, group: None, opts: Default::default() };
+            let mut w = (TYPES.iter().find(|t| t.kind == kind).unwrap().demo)(&inst);
+            w.configure(&inst, &Settings::default());
+            r.hosted.push(Entry { id: inst.id, kind: kind.into(), place: Place::Tray, card: String::new(), rank: usize::MAX, pop: true, click: false, sys: Some("network"), warned: false, w });
+        }
+        let t0 = Instant::now();
+        let mut n = 0;
+        let mut run = |d: &mut Dock, r: &mut Registry, frames: usize| {
+            for _ in 0..frames {
+                n += 7;
+                r.pour_step(t0 + Duration::from_millis(n));
+                let mut out = vec![];
+                r.poured(d.hwnd(), &mut out);
+                d.pour(0.0, out);
+                frame(d, r, t0 + Duration::from_millis(n));
+                r.pour_follow(d);
+            }
+        };
+        run(&mut d, &mut r, 60);
+        let shot = |d: &Dock, r: &Registry, name: &str| {
+            if let Some(out) = std::env::var_os("LUMBAK_SHOTS") {
+                picture(d, r, (1920, 1080), &std::path::PathBuf::from(out).join(format!("tray-{name}.png")));
+            }
+        };
+        let rest: Vec<_> = (0..2).map(|i| d.bubble(i).unwrap()).collect();
+        let ctx = d.tray_ctx();
+        let icon = |i: usize| ctx.slot(30.0 * i as f32, 28.0);
+        let island = d.island_at(icon(0).left).unwrap().1.rect;
+        r.open(2, d.tray_anchor(icon(0)));
+        assert!(r.pop.as_ref().unwrap().a.pour.is_some());
+        run(&mut d, &mut r, 6);
+        shot(&d, &r, "coming");
+        assert!(r.pouring() && r.animating().is_some());
+        run(&mut d, &mut r, 100);
+        shot(&d, &r, "open");
+        assert!(!r.pouring());
+        let p = r.pop.as_ref().unwrap();
+        let at = p.rect();
+        assert!(p.pour.is_some() && r.animating().is_none(), "nothing runs once it's open");
+        assert!(at.bottom < island.top && at.left < island.right && at.right > island.left, "over its island");
+        // Its content is where the clicks look for it.
+        let (ox, oy) = p.inset();
+        assert_eq!((p.layer.pos.x + ox as i32, p.layer.pos.y + oy as i32), (at.left + RIM as i32, at.top + RIM as i32));
+        assert!((0..2).all(|i| d.bubble(i).unwrap() == rest[i]), "the others stay");
+        // On to the next icon: one goes back while the other comes, then only that one.
+        r.close();
+        r.open(3, d.tray_anchor(icon(1)));
+        run(&mut d, &mut r, 6);
+        shot(&d, &r, "next");
+        assert!(r.closing.is_some());
+        run(&mut d, &mut r, 100);
+        assert!(r.closing.is_none() && r.pop.as_ref().is_some_and(|p| p.slot == 3));
+        // Back in, and out again before it's there: the same window.
+        r.close();
+        run(&mut d, &mut r, 6);
+        r.open(3, d.tray_anchor(icon(1)));
+        assert!(r.closing.is_none());
+        run(&mut d, &mut r, 100);
+        r.close();
+        run(&mut d, &mut r, 100);
+        assert!(r.pop.is_none() && r.closing.is_none() && !r.pouring() && r.animating().is_none());
+    }
+
+    /// A press by an island's end, off its only card, is the card's; in the tray's, the nearest icon's.
+    #[test]
+    fn all_of_an_island_is_its_cards() {
+        use crate::bar::dock::Action;
+        let (mut d, mut r) = bar(&["clock", "notifications"], (1920, 1080), 1.0);
+        d.set_tray_width(60.0);
+        let t0 = Instant::now();
+        (1..40).for_each(|n| frame(&mut d, &mut r, t0 + Duration::from_millis(8 * n)));
+        let b = d.bubble(1).unwrap().0;
+        let y = (b.top + b.bottom) / 2 - d.layer.pos.y;
+        for x in [b.left + 1, (b.left + b.right) / 2, b.right - 2] {
+            let m = Msg::Down(Button::Left, x - d.layer.pos.x, y);
+            assert!(matches!(d.on_msg(m), Some(Action::Widget(Some(1), _))), "{x} of {}..{}", b.left, b.right);
+        }
+        let t = d.island(crate::bar::layout::Seg::Tray).unwrap().rect;
+        for (x, at) in [(t.left + 1, 0.0), (t.right - 2, 59.0)] {
+            let Some(Action::Tray(i)) = d.on_msg(Msg::Down(Button::Left, x - d.layer.pos.x, y)) else { panic!("{x}: not the tray's") };
+            assert!((i.x - at).abs() < 1.5, "{} {at}", i.x);
+        }
+    }
+
     /// Run by hand, in an optimized build: the time each frame takes to lay out and draw both
     /// windows (sending them to the screen isn't in it, nor are the apps' icons).
     #[test]
@@ -519,7 +610,7 @@ mod tests {
         let (top, bottom) = if edge == Position::Top { (10, 62) } else { (1018, 1070) };
         let rect = RECT { left, top, right: left + w, bottom };
         let mon = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
-        (Origin { dock: HWND::default(), rect, radius: 22.0, bg: Color::default() }, Anchor { card: rect, mon, scale: 1.0, edge, hz: 60, grow: None })
+        (Origin { dock: HWND::default(), rect, radius: 22.0, bg: Color::default() }, Anchor { card: rect, mon, scale: 1.0, edge, hz: 60, grow: None, pour: None })
     }
 
     #[test]

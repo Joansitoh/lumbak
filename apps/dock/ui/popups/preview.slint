@@ -201,11 +201,8 @@ export component PreviewUi inherits Window {
 export component PeekUi inherits Window {
     default-font-family: "Segoe UI Variable Text"; // Windows 11's own
     background: transparent;
-    in property <bool> shown;
     in property <bool> clear; // not dimmed: only there to take the clicks (a hair of alpha)
     Rectangle {
         background: root.clear ? #00000002 : #0000008c;
-        opacity: shown ? 1 : 0;
-        animate opacity { duration: 180ms; easing: ease-out; }
     }
 }

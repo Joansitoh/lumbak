@@ -394,15 +394,12 @@ impl Start {
         }
         ui.set_power(ModelRc::new(VecModel::from(POWER.iter().map(|p| SharedString::from(p.2)).collect::<Vec<_>>())));
         let k = at.scale;
-        (layer.whole, layer.melt) = (poured.is_some(), Vec::new());
+        ui.set_poured(poured.is_some());
+        layer.cast = poured.as_ref().map(|p| p.3.closed());
         let (mut g, pos, size, pour) = match poured {
-            Some((g, pos, size, p)) => {
-                ui.set_poured(p.closed());
-                (g, pos, size, Some(p))
-            }
+            Some((g, pos, size, p)) => (g, pos, size, Some(p)),
             None => {
                 let (g, pos, size) = layout_at(kind, &s.start_position, tile_x, bar, at.edge, at.mon, k, name_w);
-                ui.set_poured(Default::default());
                 (g, pos, size, None)
             }
         };
@@ -518,7 +515,8 @@ impl Start {
         // `leaving` off first: with both off nothing animates (start.slint).
         o.ui.set_leaving(false);
         o.ui.set_shown(false);
-        let Open { ui, layer, .. } = o;
+        let Open { ui, mut layer, .. } = o;
+        layer.uncast();
         self.spare = Some((ui, layer));
     }
 
@@ -1012,6 +1010,10 @@ impl Start {
         let Some(o) = &mut self.open else { return };
         o.time();
         o.pour_on(1.0 / o.hz.max(30) as f32);
+        // Poured, the whole of it comes in: its tiles are there from the start.
+        if o.fresh && o.pour.is_some() {
+            o.fade_in();
+        }
         o.layer.render();
         if std::mem::take(&mut o.fresh) {
             o.ui.set_shown(true);
@@ -1023,20 +1025,7 @@ impl Start {
             o.tuck();
         }
         // Drawn faded out once: now they fade in. Gone ones done fading: dropped.
-        let revealed = std::mem::take(&mut o.reveal);
-        for k in &revealed {
-            for (m, keys) in [(&o.tile_model, &o.tile_keys), (&o.head_model, &o.head_keys)] {
-                if let Some(i) = keys.iter().position(|x| x == k) {
-                    m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() });
-                }
-            }
-        }
-        // And they take clicks from now on: the hit-test tiles had them as gone (0 wide), and
-        // nothing else may redraw the rows to fix that (the data came before this first frame,
-        // the icons were cached): every tile stayed dead to the pointer.
-        if !revealed.is_empty() {
-            o.retile();
-        }
+        o.fade_in();
         if o.purge.is_some_and(|t| t.elapsed() >= Duration::from_millis(220)) {
             o.purge = None;
             o.drop_gone();

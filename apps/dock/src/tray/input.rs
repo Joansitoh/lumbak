@@ -50,6 +50,7 @@ impl Tray {
             }
             TrayWhat::Up(Button::Left) => {
                 d.set_tray_grab(false);
+                self.from = m.filter(|&m| m == np && self.panel.is_none()).and_then(|_| d.island_at(ev.screen.x)).map(|(s, o, _)| (s, o));
                 self.release(ev.screen);
             }
             TrayWhat::Up(Button::Right) => {
@@ -87,9 +88,10 @@ impl Tray {
     pub fn panel_msg(&mut self, m: Msg) -> Option<System> {
         let Some(p) = &mut self.panel else { return None };
         let (k, base) = (p.ctx.scale, p.layer.pos);
+        let (dx, dy) = (p.rect.left - base.x, p.rect.top - base.y); // where what's in it starts
         let screen = |x: i32, y: i32| POINT { x: base.x + x, y: base.y + y };
         let lk = self.look;
-        let cell = |x: i32, y: i32, n: usize| lk.cell_at(x as f32 / k, y as f32 / k, n);
+        let cell = |x: i32, y: i32, n: usize| lk.cell_at((x - dx) as f32 / k, (y - dy) as f32 / k, n);
         let mut new_tip: Option<Option<(String, usize)>> = None;
         match m {
             Msg::Move(x, y) => {

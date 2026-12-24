@@ -322,8 +322,8 @@ pub struct Dock {
     pub saved: Option<Settings>,
     /// How far Start has poured out of its island (popups/start/pour.rs): its glass goes.
     poured: f32,
-    /// The same of the notifications' panel and Alt+Tab's, and which islands those are.
-    pouring: [Option<(Seg, f32)>; 2],
+    /// The same of the other panels, and which islands those are.
+    pouring: Vec<(Seg, f32)>,
     /// A press landed on a bubble on its way: its release is nothing either (`passing`).
     deaf: bool,
     /// Where the bubbles are headed; `placed` glides there (`Slide`) when they move, resize,
@@ -529,7 +529,7 @@ impl Dock {
             #[cfg(test)]
             saved: None,
             poured: 0.0,
-            pouring: [None; 2],
+            pouring: Default::default(),
             deaf: false,
             target: Vec::new(),
             slide: None,
@@ -1078,7 +1078,7 @@ impl Dock {
                 melting.push(i);
             }
         }
-        let out: Vec<_> = self.pouring.iter().flatten().filter_map(|&(s, t)| Some((self.placed.iter().position(|p| p.seg == s)?, t))).collect();
+        let out: Vec<_> = self.pouring.iter().filter_map(|&(s, t)| Some((self.placed.iter().position(|p| p.seg == s)?, t))).collect();
         for (i, t) in start_bubble(&self.placed).map(|i| (i, self.poured)).into_iter().chain(out) {
             up[i] = up[i].max((t * 2.2).min(1.0));
         }
@@ -1238,10 +1238,9 @@ impl Dock {
         }
     }
 
-    /// Start is `t` of the way out of its island, the notifications' panel and Alt+Tab's as much as
-    /// `other` says out of those.
-    pub fn pour(&mut self, t: f32, other: [Option<(Seg, f32)>; 2]) {
-        if (t, other) != (self.poured, self.pouring) {
+    /// Start is `t` of the way out of its island, the other panels as much as `other` says out of theirs.
+    pub fn pour(&mut self, t: f32, other: Vec<(Seg, f32)>) {
+        if t != self.poured || other != self.pouring {
             (self.poured, self.pouring) = (t, other);
             self.relayout();
         }
@@ -1739,9 +1738,14 @@ impl Dock {
         Origin { dock: self.hwnd(), rect, radius: self.ui.get_radius(), bg: crate::bar::glass::surface(&self.glass, &self.ui.get_glass_image(), at) }
     }
 
-    /// A popover anchor on this dock over `card` (screen px): a tray icon's (widgets.rs `HOSTED`).
-    pub fn anchor_at(&self, card: RECT) -> Anchor {
-        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, edge: self.pos, hz: self.mon.hz, grow: None }
+    /// A popover anchor on this dock over tray icon `card` (screen px; widgets.rs `HOSTED`): its panel
+    /// pours out of its island.
+    pub fn tray_anchor(&self, card: RECT) -> Anchor {
+        Anchor { pour: self.island_at((card.left + card.right) / 2).map(|(s, o, _)| (s, o)), ..self.anchor_at(card) }
+    }
+
+    fn anchor_at(&self, card: RECT) -> Anchor {
+        Anchor { card, mon: self.mon.rect, scale: self.mon.scale, edge: self.pos, hz: self.mon.hz, grow: None, pour: None }
     }
 
 }

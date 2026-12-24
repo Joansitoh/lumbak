@@ -595,6 +595,9 @@ fn start_shots() {
         for m in [&o.tile_model, &o.head_model] {
             (0..m.row_count()).for_each(|i| m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() }));
         }
+        // (Each frame of its way out drawn and timed, in an optimized build: `LUMBAK_TIME`.)
+        let timed = std::env::var_os("LUMBAK_TIME").is_some();
+        let mut times = Vec::new();
         let ms = sh.from.map_or(0, |f| f.2);
         let mut now = Instant::now();
         for i in 0..if ms < 0 { 300 } else { ms / 8 } - ms.min(0) / 8 {
@@ -604,6 +607,19 @@ fn start_shots() {
             now += Duration::from_millis(8);
             o.pour.as_mut().unwrap().g.step(now);
             o.pour_on(1.0 / 60.0);
+            if timed {
+                let t = Instant::now();
+                o.pour_on(1.0 / 60.0);
+                if o.layer.render() {
+                    times.push(t.elapsed().as_secs_f32() * 1000.0);
+                }
+            }
+        }
+        if timed {
+            let first = times.first().copied().unwrap_or(0.0);
+            times.sort_by(f32::total_cmp);
+            println!("{}-{} {}x{} at {k}: first {first:.2} ms, {} frames, median {:.2}, worst {:.2}", sh.menu, sh.name, o.layer.size.cx, o.layer.size.cy, times.len(), times[times.len() / 2], times[times.len() - 1]);
+            continue;
         }
         for _ in 0..16 {
             slint::platform::update_timers_and_animations();

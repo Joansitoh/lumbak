@@ -52,9 +52,25 @@ impl Open {
     /// The poured shape as it is `dt` s after the last.
     pub(super) fn pour_on(&mut self, dt: f32) {
         if let Some(p) = &mut self.pour {
-            let (shape, melt) = p.shape(tall(&self.g), dt, self.scale);
-            self.ui.set_poured(shape);
-            self.layer.melt = vec![melt];
+            self.layer.cast = Some(p.cast(tall(&self.g), dt, self.scale));
+        }
+    }
+
+    /// The tiles just added show from now on (`keep`).
+    pub(super) fn fade_in(&mut self) {
+        let revealed = std::mem::take(&mut self.reveal);
+        for k in &revealed {
+            for (m, keys) in [(&self.tile_model, &self.tile_keys), (&self.head_model, &self.head_keys)] {
+                if let Some(i) = keys.iter().position(|x| x == k) {
+                    m.set_row_data(i, StartTile { gone: false, ..m.row_data(i).unwrap() });
+                }
+            }
+        }
+        // And they take clicks: the hit-test tiles had them as gone (0 wide), and nothing else may
+        // redraw the rows to fix that (the data came before this first frame, the icons were
+        // cached): every tile stayed dead to the pointer.
+        if !revealed.is_empty() {
+            self.retile();
         }
     }
 

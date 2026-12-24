@@ -432,7 +432,10 @@ pub(super) struct Peek {
     _thumb: Option<Thumb>,
     pub(super) ui: PeekUi,
     pub(super) layer: Layered,
-    fresh: bool,
+    /// Coming or going, since when, from how much of it (0-1).
+    shown: bool,
+    since: Instant,
+    from: f32,
 }
 
 impl Peek {
@@ -440,24 +443,34 @@ impl Peek {
     pub(super) fn new(m: RECT, under: HWND, fresh: bool) -> Peek {
         let (ui, win) = platform::create(|| PeekUi::new().unwrap());
         ui.show().unwrap();
-        ui.set_shown(!fresh);
         let mut layer = Layered::new(win);
         layer.click_through();
         layer.place(POINT { x: m.left, y: m.top }, SIZE { cx: m.right - m.left, cy: m.bottom - m.top }, 1.0);
+        layer.set_alpha(if fresh { 0 } else { 255 });
         layer.render();
         layer.show_under(under);
-        Peek { hwnd: 0, _thumb: None, ui, layer, fresh }
+        Peek { hwnd: 0, _thumb: None, ui, layer, shown: true, since: Instant::now(), from: if fresh { 0.0 } else { 1.0 } }
+    }
+
+    /// Fade out from where it is.
+    pub(super) fn hide(&mut self) {
+        (self.from, self.shown, self.since) = (self.at(), false, Instant::now());
+    }
+
+    /// How much of it shows now (ease-out).
+    fn at(&self) -> f32 {
+        let left = 1.0 - (self.since.elapsed().as_secs_f32() / 0.18).min(1.0);
+        let to = self.shown as i32 as f32;
+        to + (self.from - to) * left * left
     }
 
     pub(super) fn frame(&mut self) {
+        self.layer.set_alpha((self.at() * 255.0).round() as u8);
         self.layer.render();
-        if std::mem::take(&mut self.fresh) {
-            self.ui.set_shown(true);
-        }
     }
 
     pub(super) fn animating(&self) -> bool {
-        self.fresh || self.layer.win.has_active_animations()
+        self.layer.alpha != if self.shown { 255 } else { 0 }
     }
 }
 

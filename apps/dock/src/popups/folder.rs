@@ -12,9 +12,13 @@
 //! Same life as the charms bar (charms.rs): one `Layered` window made on open, dropped after its
 //! fade out; it takes the focus (so Esc and `Msg::Deactivate` reach it). Nothing runs while closed.
 //! Opened by resting the pointer on the folder (`folderHover`) it is a hover panel instead: it
+//! (In Islands it pours out of its tile's island: pour.rs.)
 //! leaves the focus where it was and closes once the pointer has left it and its tile a moment.
 use crate::platform::{self, Button, Layered, Msg};
+use crate::bar::layout::Seg;
+use crate::popups::pour::{Pour, Pours};
 use crate::popups::{menu, preview::Spot};
+use crate::widgets::grow::{Origin, RIM};
 use crate::ui::{FolderApp, FolderUi};
 use lumbak_core::settings::Position;
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, VecModel};
@@ -132,6 +136,11 @@ struct Open {
     apps: Vec<Entry>,
     /// The app (row of `apps`) in each place of the grid.
     order: Vec<usize>,
+    /// Out of its island (Islands): its window is bigger, the panel's own (`geometry`) somewhere in it.
+    pour: Option<(Seg, Pour)>,
+    /// The panel's own window: its corner in the real one, its size (physical px).
+    base: POINT,
+    size: SIZE,
     /// The window in front (this panel, once it takes the focus, doesn't count).
     front: isize,
     /// The left button went down on this app, here (logical px).
@@ -224,12 +233,12 @@ impl Open {
                 } else if self._watch.is_some() && unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } < 0 {
                     return self.cancel().map(Some); // a hover panel doesn't have the keyboard
                 }
-                let (w, h) = at(self.layer.size.cx, self.layer.size.cy);
+                let (w, h) = at(self.size.cx, self.size.cy);
                 let out = x < MARGIN || y < MARGIN || x >= w - MARGIN || y >= h - MARGIN;
                 let was = std::mem::replace(&mut self.drag.as_mut()?.out, out);
                 self.ui.set_away(out);
                 if out {
-                    let p = self.layer.pos;
+                    let p = self.corner();
                     return Some(Some(Ask::Out(self.apps[row].0.clone(), POINT { x: p.x + px, y: p.y + py })));
                 }
                 self.ui.set_held_x(x);
@@ -251,13 +260,35 @@ impl Open {
         }
     }
 
+    /// The corner of the panel's own window on screen.
+    fn corner(&self) -> POINT {
+        POINT { x: self.layer.pos.x + self.base.x, y: self.layer.pos.y + self.base.y }
+    }
+
+    /// The poured shape as it is now.
+    fn pour_on(&mut self) {
+        if let Some((_, p)) = &mut self.pour {
+            self.layer.cast = Some(p.cast(self.size.cy as f32 / self.scale - 2.0 * MARGIN, p.dt, self.scale));
+        }
+    }
+
     /// Where app `i` is, for its previews.
     fn spot(&self, i: usize) -> Spot {
-        let (POINT { x, y }, SIZE { cx, cy }) = (self.layer.pos, self.layer.size);
+        let (POINT { x, y }, SIZE { cx, cy }) = (self.corner(), self.size);
         let px = |v: f32| (v * self.scale).round() as i32;
         let (ix, iy) = icon_centre(self.apps.len(), self.order.iter().position(|&r| r == i).unwrap_or(i));
         let m = px(MARGIN);
         Spot { at: POINT { x: x + px(ix), y: y + px(iy) }, panel: RECT { left: x + m, top: y + m, right: x + cx - m, bottom: y + cy - m } }
+    }
+}
+
+impl Pours for FolderPanel {
+    fn each(&mut self, f: &mut dyn FnMut(Seg, &mut Pour, POINT, f32)) {
+        for o in self.open.iter_mut().filter(|o| !o.fresh).chain(self.dying.as_mut().map(|d| &mut d.0)) {
+            if let Some((seg, p)) = &mut o.pour {
+                f(*seg, p, o.layer.pos, o.scale);
+            }
+        }
     }
 }
 
@@ -307,11 +338,12 @@ impl FolderPanel {
     }
 
     /// Open folder `id` (named `title`, coloured `tint`: alpha 0 none) with `apps`, over its tile;
-    /// `front`: the window in front; `hover`: the pointer resting on it opened it.
+    /// `from`: the island it's in (Islands); `front`: the window in front; `hover`: the pointer resting on it opened it.
     #[allow(clippy::too_many_arguments)]
-    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, front: isize, anchor: POINT, at: &menu::At, es: bool, hover: bool) {
+    pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, front: isize, anchor: POINT, from: Option<(Seg, Origin)>, at: &menu::At, es: bool, hover: bool) {
         self.close();
-        self.dying = None;
+        // The same one on its way back turns round from there.
+        let back = self.dying.take().filter(|d| d.0.id == id).and_then(|(o, _)| o.pour);
         let (ui, win) = platform::create(|| FolderUi::new().unwrap());
         crate::ui::panel(&ui);
         ui.show().unwrap();
@@ -338,10 +370,31 @@ impl FolderPanel {
         let (asked, ctx): (Rc<Cell<Option<usize>>>, Rc<Cell<bool>>) = Default::default();
         let q = asked.clone();
         ui.on_ask_menu(move |i| q.set(usize::try_from(i).ok()));
-        let (x, y, cx, cy) = geometry(n, anchor, at);
+        let (mut x, mut y, cx, cy) = geometry(n, anchor, at);
+        let k = at.scale;
+        let (w, h) = (cx as f32 / k - 2.0 * MARGIN, cy as f32 / k - 2.0 * MARGIN);
         let mut layer = Layered::new(win);
-        layer.place(POINT { x, y }, SIZE { cx, cy }, at.scale);
-        layer.show(true);
+        let (mut base, mut pour) = (POINT::default(), None);
+        match from.and_then(|(seg, o)| Some((seg, Pour::fit(back.filter(|b| b.0 == seg && b.1.dock == o.dock).map(|b| b.1), &o, at, (w, h), anchor.x)?))) {
+            Some((seg, (pos, size, mut p))) => {
+                p.g.head(1.0);
+                base = POINT { x: ((p.panel[0] + RIM - MARGIN) * k).round() as i32, y: ((p.top(h) - MARGIN) * k).round() as i32 };
+                (x, y) = (pos.x + base.x, pos.y + base.y);
+                ui.set_poured(true);
+                ui.set_box_x(base.x as f32 / k);
+                ui.set_box_y(base.y as f32 / k);
+                ui.set_box_w(cx as f32 / k);
+                ui.set_box_h(cy as f32 / k);
+                layer.cast = Some(p.closed());
+                layer.place(pos, size, k);
+                layer.show(true);
+                pour = Some((seg, p));
+            }
+            None => {
+                layer.place(POINT { x, y }, SIZE { cx, cy }, k);
+                layer.show(true);
+            }
+        }
         let (left, hold, dragging): (Rc<Cell<bool>>, Rc<Cell<bool>>, Rc<Cell<bool>>) = Default::default();
         let watch = if hover {
             // Kept while the pointer is on the panel or between it and the bar's edge (its tile).
@@ -372,7 +425,10 @@ impl FolderPanel {
             layer.take_focus();
             None
         };
-        self.open = Some(Open { ui, layer, id: id.to_string(), apps, order: (0..n).collect(), front, press: None, drag: None, spent: false, dragging, picked, asked, ctx, hold, over: None, dock: at.dock.clone(), scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
+        if let Some((_, p)) = &pour {
+            layer.show_under(p.dock); // the bar's icons go over the neck
+        }
+        self.open = Some(Open { ui, layer, id: id.to_string(), apps, order: (0..n).collect(), pour, base, size: SIZE { cx, cy }, front, press: None, drag: None, spent: false, dragging, picked, asked, ctx, hold, over: None, dock: at.dock.clone(), scale: at.scale, hz: at.hz, fresh: true, _watch: watch, left });
     }
 
     /// The apps changed since it opened: their windows (one closed from its preview), the one in
@@ -409,7 +465,10 @@ impl FolderPanel {
     }
 
     pub fn close(&mut self) {
-        if let Some(o) = self.open.take() {
+        if let Some(mut o) = self.open.take() {
+            if let Some((_, p)) = &mut o.pour {
+                p.g.head(0.0);
+            }
             self.closed = Some((o.id.clone(), Instant::now()));
             o.ui.set_shown(false);
             o.layer.click_through();
@@ -438,6 +497,13 @@ impl FolderPanel {
             }
             _ => o.layer.forward(m, o.scale),
         }
+        // From here on where it is on the panel.
+        let m = match m {
+            Msg::Move(x, y) => Msg::Move(x - o.base.x, y - o.base.y),
+            Msg::Down(b, x, y) => Msg::Down(b, x - o.base.x, y - o.base.y),
+            Msg::Up(b, x, y) => Msg::Up(b, x - o.base.x, y - o.base.y),
+            m => m,
+        };
         // A drag: neither a click nor a hover.
         if let Some(ask) = o.drag(m) {
             (o.picked.take(), o.asked.take());
@@ -479,8 +545,8 @@ impl FolderPanel {
         let Some(o) = self.open.as_ref().filter(|o| o.ctx.replace(false)) else { return };
         let mut p = POINT::default();
         _ = unsafe { GetCursorPos(&mut p) };
-        let (x, y) = (p.x - o.layer.pos.x, p.y - o.layer.pos.y);
-        let on_panel = x >= 0 && x < o.layer.size.cx && y >= 0 && y < o.layer.size.cy;
+        let (x, y) = (p.x - o.corner().x, p.y - o.corner().y);
+        let on_panel = x >= 0 && x < o.size.cx && y >= 0 && y < o.size.cy;
         let esc = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) } != 0;
         if picked || !(on_panel || esc) {
             return self.close();
@@ -496,12 +562,14 @@ impl FolderPanel {
 
     pub fn frame(&mut self) {
         if let Some((d, since)) = &mut self.dying {
+            d.pour_on();
             d.layer.render();
-            if since.elapsed() >= OUT {
+            if d.pour.as_ref().map_or(since.elapsed() >= OUT, |p| p.1.g.gone()) {
                 self.dying = None;
             }
         }
         let Some(o) = &mut self.open else { return };
+        o.pour_on();
         o.layer.render();
         if o.fresh {
             o.fresh = false;
@@ -510,7 +578,7 @@ impl FolderPanel {
     }
 
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || o.pour.as_ref().is_some_and(|p| p.1.g.moving()) || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
     }
 }
 
@@ -553,7 +621,7 @@ mod tests {
         let at = menu::At { dock: "main".into(), mon: RECT { left: -32000, top: -32000, right: -30000, bottom: -31000 }, scale: 1.0, hz: 60, up: true, edge: Position::Bottom };
         let apps: Vec<Entry> = ["a", "b", "c", "d", "e"].iter().map(|a| (a.to_string(), a.to_string(), Image::default(), vec![(1, String::new()), (2, String::new())])).collect();
         let mut p = FolderPanel::default();
-        p.show("f", "F", Color::default(), apps, 1, POINT { x: -31000, y: -31100 }, &at, false, true);
+        p.show("f", "F", Color::default(), apps, 1, POINT { x: -31000, y: -31100 }, None, &at, false, true);
         let pos = |i: usize| (icon_centre(5, i).0 as i32, icon_centre(5, i).1 as i32);
         let down = |p: &mut FolderPanel, i: usize| p.msg(Msg::Down(Button::Left, pos(i).0, pos(i).1));
         let to = |p: &mut FolderPanel, i: usize| p.msg(Msg::Move(pos(i).0, pos(i).1));
@@ -581,6 +649,42 @@ mod tests {
         down(&mut p, 4);
         assert!(matches!(p.msg(Msg::Move(60, -50)), Some(Ask::Out(..))));
         assert!(matches!(up(&mut p), Some(Ask::Drop)) && !p.is_open());
+    }
+
+    /// In Islands it comes out of its tile's island; its apps are where the pointer looks for them.
+    #[test]
+    fn it_pours_out_of_its_island() {
+        crate::settings_app::headless::in_memory();
+        platform::classes();
+        let at = menu::At { dock: "main".into(), mon: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, scale: 1.0, hz: 60, up: true, edge: Position::Bottom };
+        let rect = RECT { left: 700, top: 1030, right: 1200, bottom: 1070 };
+        let from = (Seg::Main, Origin { dock: HWND::default(), rect, radius: 18.0, bg: slint::Color::from_rgb_u8(24, 25, 30) });
+        let apps = || ["Correo", "Notas", "Mapas"].map(|a| (a.to_string(), a.to_string(), Image::default(), vec![(1, String::new())])).to_vec();
+        let mut p = FolderPanel::default();
+        let t0 = Instant::now();
+        let mut n = 0;
+        let mut run = |p: &mut FolderPanel, frames: usize| {
+            for _ in 0..frames {
+                n += 7;
+                p.pour_step(t0 + Duration::from_millis(n));
+                slint::platform::update_timers_and_animations();
+                p.frame();
+            }
+        };
+        p.show("f", "Trabajo", Color::from_rgb_u8(90, 160, 250), apps(), 1, POINT { x: 900, y: 1020 }, Some(from), &at, true, true);
+        run(&mut p, 100);
+        let o = p.open.as_ref().unwrap();
+        assert!(o.pour.is_some() && !p.pouring(), "nothing runs once it's open");
+        let o = p.open.as_ref().unwrap();
+        let (x, y) = icon_centre(3, 1);
+        let (px, py) = (o.base.x + x as i32, o.base.y + y as i32);
+        if std::env::var_os("LUMBAK_SHOTS").is_some() {
+            crate::popups::pour::tests::picture("folder", (1920, 1080), rect, Some(rect), &o.layer);
+        }
+        assert!(matches!(p.msg(Msg::Move(px, py)), Some(Ask::Hover(Some((app, ..)))) if app == "Notas"));
+        p.close();
+        run(&mut p, 100);
+        assert!(p.open.is_none() && p.dying.is_none());
     }
 
     #[test]

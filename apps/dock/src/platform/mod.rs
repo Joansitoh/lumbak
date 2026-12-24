@@ -11,6 +11,8 @@
 //! - [`sleep`] waits in `MsgWaitForMultipleObjectsEx`: forever when idle, or on a high-resolution
 //!   waitable timer while something animates.
 pub mod resample;
+mod cast; // a panel pouring out of its island
+pub use cast::Cast;
 use lumbak_core::bus::{Event, Sink};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
 use slint::platform::{Clipboard, EventLoopProxy, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
@@ -646,6 +648,13 @@ pub struct Layered {
     /// Parts drawn blurred (window px, how much in px), within their own outline: a bubble melting
     /// into its panel. What's in them has to be drawn again every frame meanwhile, or `whole`.
     pub melt: Vec<(RECT, f32)>,
+    /// How much of the whole of it shows ([`Layered::set_alpha`]).
+    pub alpha: u8,
+    /// A panel pouring out of its island: Slint draws only what's in it (cast.rs).
+    pub cast: Option<Cast>,
+    caster: Option<cast::Caster>,
+    /// Slint's last picture isn't what's in the buffer: it draws all of it.
+    lost: bool,
     /// Draw all of it again while something melts, and once more after.
     pub whole: bool,
     melted: bool,
@@ -697,13 +706,13 @@ impl Layered {
             CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// One with no window behind it: drawn in memory only.
     pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
+        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// What was drawn, row by row (nothing before it has a size).
@@ -742,7 +751,7 @@ impl Layered {
             if let Some(old) = self.dib.replace(dib) {
                 unsafe { _ = DeleteObject(HGDIOBJ(old.0)) };
             }
-            (self.bits, self.size) = (bits as *mut Bgra, size);
+            (self.bits, self.size, self.caster) = (bits as *mut Bgra, size, None);
             self.win.set_size(slint::PhysicalSize::new(size.cx as u32, size.cy as u32));
             self.full = true;
         }
@@ -762,12 +771,46 @@ impl Layered {
         // The DIB lives as long as `self.dib`; nothing else writes to it.
         let buf = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * h) as usize) };
         let mut drawn = false;
+        if let Some(c) = &self.cast {
+            // Its own buffer for what's in it; the window's gets the shape with that on it.
+            let new = self.caster.is_none();
+            if new {
+                self.caster = Some(cast::Caster::new(buf.len()));
+                buf.fill(Bgra::background());
+                self.full = true;
+                self.win.request_redraw();
+            }
+            let Some(k) = &mut self.caster else { return false };
+            let mut dirty = None;
+            self.win.draw_if_needed(|r| {
+                r.set_repaint_buffer_type(if new { RepaintBufferType::NewBuffer } else { RepaintBufferType::ReusedBuffer });
+                let region = r.render(&mut k.under, w as usize);
+                let (o, s) = (region.bounding_box_origin(), region.bounding_box_size());
+                if s.width > 0 {
+                    dirty = Some(RECT { left: o.x, top: o.y, right: o.x + s.width as i32, bottom: o.y + s.height as i32 });
+                }
+            });
+            self.lost = true;
+            let at = k.cast(buf, (w as usize, h as usize), c, new, dirty);
+            if at.is_none() && !self.full {
+                return false;
+            }
+            self.push(at.unwrap_or_default());
+            return true;
+        }
+        if std::mem::take(&mut self.lost) {
+            self.caster = None;
+            buf.fill(Bgra::background());
+            self.full = true;
+            self.melted = true;
+        }
         self.melt.retain(|m| m.1 >= 1.0);
-        let again = self.whole && (!self.melt.is_empty() || self.melted);
-        self.melted = !self.melt.is_empty();
+        let again = (self.whole && !self.melt.is_empty()) || self.melted;
+        self.melted = self.whole && !self.melt.is_empty();
         if again {
             self.win.request_redraw();
         }
+        let mut at = None;
         self.win.draw_if_needed(|r| {
             r.set_repaint_buffer_type(if again { RepaintBufferType::NewBuffer } else { RepaintBufferType::ReusedBuffer });
             let region = r.render(buf, w as usize);
@@ -781,25 +824,51 @@ impl Layered {
             if s.width == 0 && !self.full {
                 return;
             }
-            let dirty = RECT { left: o.x, top: o.y, right: o.x + s.width as i32, bottom: o.y + s.height as i32 };
-            let src = POINT::default();
-            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
-            let info = UPDATELAYEREDWINDOWINFO {
-                cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
-                pptDst: &self.pos,
-                psize: &self.size,
-                hdcSrc: self.memdc,
-                pptSrc: &src,
-                pblend: &blend,
-                dwFlags: ULW_ALPHA,
-                prcDirty: if self.full { std::ptr::null() } else { &dirty },
-                ..Default::default()
-            };
-            unsafe { _ = UpdateLayeredWindowIndirect(self.hwnd, &info) };
-            self.full = false;
-            drawn = true;
+            at = Some(RECT { left: o.x, top: o.y, right: o.x + s.width as i32, bottom: o.y + s.height as i32 });
         });
+        if let Some(at) = at {
+            self.push(at);
+            drawn = true;
+        }
         drawn
+    }
+
+    /// Nothing pours any more: its second buffer goes.
+    pub fn uncast(&mut self) {
+        (self.cast, self.caster) = (None, None);
+    }
+
+    /// Show this much of the whole window (255: as it's drawn). Windows does it: nothing is drawn or
+    /// sent again, which on one as big as the screen took longer than a fast display's frame.
+    pub fn set_alpha(&mut self, a: u8) {
+        if std::mem::replace(&mut self.alpha, a) != a && !self.full {
+            let blend = self.blend();
+            let info = UPDATELAYEREDWINDOWINFO { cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32, pblend: &blend, dwFlags: ULW_ALPHA, ..Default::default() };
+            unsafe { _ = UpdateLayeredWindowIndirect(self.hwnd, &info) };
+        }
+    }
+
+    fn blend(&self) -> BLENDFUNCTION {
+        BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: self.alpha, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() }
+    }
+
+    /// The buffer to the screen, changed inside `dirty` (all of it when it's new, or the window moved).
+    fn push(&mut self, dirty: RECT) {
+        let src = POINT::default();
+        let blend = self.blend();
+        let info = UPDATELAYEREDWINDOWINFO {
+            cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+            pptDst: &self.pos,
+            psize: &self.size,
+            hdcSrc: self.memdc,
+            pptSrc: &src,
+            pblend: &blend,
+            dwFlags: ULW_ALPHA,
+            prcDirty: if self.full { std::ptr::null() } else { &dirty },
+            ..Default::default()
+        };
+        unsafe { _ = UpdateLayeredWindowIndirect(self.hwnd, &info) };
+        self.full = false;
     }
 
     pub fn show(&self, on: bool) {

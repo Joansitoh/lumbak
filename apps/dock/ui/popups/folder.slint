@@ -40,6 +40,12 @@ export component FolderUi inherits Window {
     in property <length> head: 34px;
     in property <length> cell-w: 82px;
     in property <length> cell-h: 80px;
+    // Poured out of its island (pour.rs): the window is bigger, and all this is a box in it.
+    in property <bool> poured;
+    in property <length> box-x;
+    in property <length> box-y;
+    in property <length> box-w;
+    in property <length> box-h;
 
     callback pick(int);
     callback ask-menu(int);
@@ -48,19 +54,23 @@ export component FolderUi inherits Window {
     animate rise { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
 
     Rectangle {
-        x: margin;
-        y: margin + rise;
-        width: root.width - 2 * margin;
-        height: root.height - 2 * margin;
-        opacity: shown ? 1 : 0;
-        animate opacity { duration: 150ms; easing: ease-out; }
+        x: poured ? box-x + margin : margin;
+        y: poured ? box-y + margin : margin + rise;
+        width: (poured ? box-w : root.width) - 2 * margin;
+        height: (poured ? box-h : root.height) - 2 * margin;
+        opacity: poured || shown ? 1 : 0;
+        animate opacity { duration: poured ? 0ms : 150ms; easing: ease-out; }
         border-radius: Panel.radius;
-        background: Panel.flat ? #1f1f1f : Panel.bg.with-alpha(Panel.alpha);
-        border-width: Panel.flat ? 2px : 1px;
+        background: poured ? transparent : Panel.flat ? #1f1f1f : Panel.bg.with-alpha(Panel.alpha);
+        border-width: poured ? 0px : Panel.flat ? 2px : 1px;
         border-color: Panel.flat ? Panel.accent : #ffffff1f;
         clip: true;
         if tinted: Rectangle {
+            // (Its corners don't reach the poured one's: a short one over the name.)
+            x: poured ? pad + 4px : 0px;
+            width: poured ? 26px : parent.width;
             y: 0px;
+            border-radius: poured ? 1.5px : 0px;
             height: 3px;
             background: tint;
         }

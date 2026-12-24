@@ -125,30 +125,34 @@ export component WidgetPop inherits Window {
     in property <length> gh;
     in property <length> gr;
     in property <float> reveal;
+    // Poured out of its island instead (popups/pour.rs): just what's in it.
+    in property <bool> poured;
+    in property <length> content-x;
     callback action(string, float);
+    property <bool> box: grow && !poured;
     Rectangle {
-        x: grow ? gx : 0px;
-        y: grow ? gy : 0px;
-        width: grow ? gw : root.width;
-        height: grow ? gh : root.height;
-        border-radius: grow ? gr : 0px;
-        clip: grow;
-        background: grow ? Panel.bg : transparent;
-        border-width: grow ? 1px : 0px;
+        x: box ? gx : 0px;
+        y: box ? gy : 0px;
+        width: box ? gw : root.width;
+        height: box ? gh : root.height;
+        border-radius: box ? gr : 0px;
+        clip: box;
+        background: box ? Panel.bg : transparent;
+        border-width: box ? 1px : 0px;
         border-color: Fl.edge;
         // It covers its bubble, whose click closes it: so does one here, on nothing else.
-        if grow: TouchArea {
+        if box: TouchArea {
             clicked => {
                 root.action("grow:close", 0);
             }
         }
         WidgetPanel {
-            x: grow ? (root.width - self.width) / 2 - gx : 0px;
-            y: grow ? content-y - gy : 0px;
+            x: poured ? content-x : grow ? (root.width - self.width) / 2 - gx : 0px;
+            y: poured ? content-y : grow ? content-y - gy : 0px;
             width: grow ? content-w : root.width;
             height: grow ? content-h : root.height;
             bare: grow;
-            opacity: grow ? reveal : root.shown ? 1 : 0;
+            opacity: poured ? 1 : grow ? reveal : root.shown ? 1 : 0;
             animate opacity { duration: grow ? 0ms : 160ms; }
             d: root.d;
             accent: root.accent;

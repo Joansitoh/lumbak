@@ -97,8 +97,24 @@ impl Dock {
         past || self.tile_at(x).is_none()
     }
 
+    /// Logical x; in the room an island leaves around what it holds, the nearest thing in it: a
+    /// click anywhere on the island of a lone icon is the icon's.
+    fn into(&self, x: f32) -> f32 {
+        let at = |p: &Placed| p.x + self.dx(self.side(p.seg));
+        let Some(p) = self.placed.iter().find(|p| !matches!(p.seg, Seg::Main | Seg::Start) && x >= at(p) && x < at(p) + p.w) else { return x };
+        if self.on_sd(x) {
+            return x;
+        }
+        let (l, r) = (at(p), at(p) + p.w);
+        let row = Some((self.tray_x + self.tray_dx, self.tray_w)).filter(|_| p.seg == Seg::Tray);
+        let boxes = (0..self.wbox.len()).map(|i| self.wx(i)).chain(row).filter(|b| b.1 > 0.0 && b.0 < r && b.0 + b.1 > l);
+        // Just inside its far end, which isn't its own.
+        boxes.map(|(bx, bw)| x.clamp(bx, bx + bw - 0.01)).min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs())).unwrap_or(x)
+    }
+
     /// Is logical (x, y) on the tray row (or is a drag from it in progress)?
     pub(super) fn tray_hit(&self, x: f32, y: f32) -> bool {
+        let x = self.into(x);
         self.tray_w > 0.0 && (self.tray_grab || (x >= self.tray_x + self.tray_dx && x < self.tray_x + self.tray_dx + self.tray_w && y >= self.bar_y && y < self.bar_y + self.bar_h))
     }
 
@@ -115,6 +131,7 @@ impl Dock {
         if y < self.bar_y || y >= self.bar_y + self.bar_h {
             return None;
         }
+        let x = self.into(x);
         // The first tray widget's box reaches back over the tray row's last slot (dock.rs
         // `TRAY_WGAP`): that strip is the slot's.
         let tx = self.tray_x + self.tray_dx;
@@ -135,6 +152,7 @@ impl Dock {
     /// a vertical bar its column of cells (widgets/stack.rs), upright, `COL_PAD` in from the bar's sides.
     pub(super) fn widget_action(&self, i: Option<usize>, x: f32, y: f32, make: impl FnOnce(f32, f32) -> WIn) -> Action {
         let bx = i.filter(|&i| i < self.wbox.len()).map_or(0.0, |i| self.wx(i).0 + WPAD);
+        let x = self.into(x);
         if self.vert {
             return Action::Widget(i, make(y - self.bar_y - crate::widgets::COL_PAD, x - bx));
         }
@@ -144,7 +162,7 @@ impl Dock {
     /// `lx`: logical x in the window; `px`, `py`: physical px in the window.
     pub(super) fn tray_action(&self, what: TrayWhat, lx: f32, px: i32, py: i32) -> Action {
         let p = self.layer.pos;
-        Action::Tray(TrayIn { what, x: lx - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
+        Action::Tray(TrayIn { what, x: self.into(lx) - self.tray_x - self.tray_dx, screen: POINT { x: p.x + px, y: p.y + py } })
     }
 
     /// The app tile (Start is not one) under window px (x, y), for the wheel (app.rs): not on the

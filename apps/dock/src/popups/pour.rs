@@ -1,13 +1,18 @@
 //! A panel pouring out of its island (the Islands design) while the bar stays: Start's
-//! (start/pour.rs), the notifications' (notify.rs) and Alt+Tab's (switcher.rs). As a widget's bubble grows into its panel
+//! (start/pour.rs), the notifications' (notify.rs), Alt+Tab's (switcher.rs), the tray icons'
+//! (widgets/mod.rs) and the hidden icons' (tray/panel.rs). As a widget's bubble grows into its panel
 //! (widgets/grow.rs, the same springs), but the panel rises from the island and stays joined to it,
 //! one shape with a neck into the bar, over the others, which keep their places. The window sits
 //! under the bar's, whose island only gives up its glass (`Dock::pour`): its icons are drawn over
-//! the neck. ui/popups/pour.slint draws the shape.
+//! the neck. platform/cast.rs draws the shape, with what Slint drew of the panel on it.
+use crate::bar::dock::Dock;
+use crate::bar::layout::Seg;
+use crate::platform::Cast;
 use crate::popups::menu;
 use crate::ui::PourShape;
 use crate::widgets::grow::{Grown, Origin, RIM};
 use lumbak_core::settings::Position;
+use std::time::Instant;
 use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 
 /// Between the panel and the bar, as between two bubbles; what's kept to the monitor's edges.
@@ -20,8 +25,52 @@ const JOIN: f32 = 12.0;
 /// away from the bar.
 const SLACK: (f32, f32) = (40.0, 36.0);
 
+/// Who pours panels out of the islands, whatever else they do: app.rs takes each one's a frame further.
+pub(crate) trait Pours {
+    /// The panel that's open and the one going back, once drawn: `f(its island, it, its window's corner, scale)`.
+    fn each(&mut self, f: &mut dyn FnMut(Seg, &mut Pour, POINT, f32));
+
+    /// A frame further (the docks' step comes next, with [`Pours::poured`]).
+    fn pour_step(&mut self, now: Instant) {
+        self.each(&mut |_, p, _, _| {
+            // After a still moment, one refresh of a fast display: not the whole wait.
+            p.dt = p.last.replace(now).map(|t| (now - t).as_secs_f32()).filter(|&t| t < 0.1).unwrap_or(0.005);
+            p.g.step(now);
+        });
+    }
+
+    /// Something is on its way out, or back.
+    fn pouring(&mut self) -> bool {
+        let mut on = false;
+        self.each(&mut |_, p, _, _| on |= p.g.moving());
+        on
+    }
+
+    /// How far out of which of dock `dock`'s islands.
+    fn poured(&mut self, dock: HWND, out: &mut Vec<(Seg, f32)>) {
+        self.each(&mut |s, p, _, _| {
+            if p.dock == dock {
+                out.push((s, p.g.t().max(0.0)));
+            }
+        });
+    }
+
+    /// After dock `d`'s step: where the islands are now.
+    fn pour_follow(&mut self, d: &Dock) {
+        self.each(&mut |s, p, pos, k| {
+            if p.dock == d.hwnd()
+                && let Some(i) = d.island(s)
+            {
+                p.follow(i.rect, pos, k);
+            }
+        });
+    }
+}
+
 /// A rectangle in floats: left, top, right, bottom.
 type Rect4 = [f32; 4];
+/// A rounded corner of an outline, a Bézier curve; straight on to the next one's.
+type Corner = [(f32, f32); 4];
 
 pub(crate) struct Pour {
     pub(crate) dock: HWND,
@@ -35,6 +84,9 @@ pub(crate) struct Pour {
     round: f32,
     /// How tall the content is drawn: it glides to what it's to be.
     high: f32,
+    /// The last frame, and how long after the one before (s).
+    last: Option<Instant>,
+    pub(crate) dt: f32,
     /// Between these along the window: the monitor's edges.
     ends: (f32, f32),
 }
@@ -82,8 +134,34 @@ impl Pour {
         let pos = POINT { x: x.min(b.left) - px(SLACK.0), y: if up { top - px(SLACK.1) } else { b.top } };
         let size = SIZE { cx: (x + w).max(b.right) + px(SLACK.0) - pos.x, cy: if up { b.bottom } else { bottom + px(SLACK.1) } - pos.y };
         let r = |r: RECT| [r.left - pos.x, r.top - pos.y, r.right - pos.x, r.bottom - pos.y].map(|v| v as f32 / k);
-        let p = Pour { dock: o.dock, up, g: Grown::new(0, o, at.hz).heavy(), bg: o.bg, panel: r(RECT { left: x, top, right: x + w, bottom }), neck: r(b), round: o.radius, high: h, ends: ((lo - pos.x) as f32 / k, (hi + w - pos.x) as f32 / k) };
+        let p = Pour { dock: o.dock, up, g: Grown::new(0, o, at.hz).heavy(), bg: o.bg, panel: r(RECT { left: x, top, right: x + w, bottom }), neck: r(b), round: o.radius, high: h, last: None, dt: 0.0, ends: ((lo - pos.x) as f32 / k, (hi + w - pos.x) as f32 / k) };
         (pos, size, p)
+    }
+
+    /// Content `w` x `h` centred on `over` (screen x) as far as it stays joined; from `old`, whose content
+    /// or place changed, it carries on. None: it doesn't fit ([`room`]).
+    pub(crate) fn fit(old: Option<Pour>, o: &Origin, at: &menu::At, (w, h): (f32, f32), over: i32) -> Option<(POINT, SIZE, Pour)> {
+        let room = room(o, at).filter(|r| w <= r.0 && h <= r.1)?;
+        // Its window as tall as it has been: shorter content is glided to.
+        let tall = old.as_ref().map_or(h, |p| h.max(p.panel[3] - p.panel[1] - 2.0 * RIM)).min(room.1);
+        let (pos, size, mut p) = Pour::new(o, at, (w, tall), "", over);
+        p.high = h;
+        if let Some(b) = old {
+            (p.g, p.high, p.last) = (b.g, b.high, b.last);
+        }
+        Some((pos, size, p))
+    }
+
+    /// Where content `h` tall starts in the window (logical px).
+    pub(crate) fn top(&self, h: f32) -> f32 {
+        if self.up { self.panel[3] - RIM - h } else { self.panel[1] + RIM }
+    }
+
+    /// The panel on screen, its window at `pos`, with content `h` tall.
+    pub(crate) fn rect(&self, pos: POINT, h: f32, k: f32) -> RECT {
+        let px = |v: f32| (v * k).round() as i32;
+        let t = self.top(h);
+        RECT { left: pos.x + px(self.panel[0]), top: pos.y + px(t - RIM), right: pos.x + px(self.panel[2]), bottom: pos.y + px(t + h + RIM) }
     }
 
     /// The island as the bar draws it now (screen px): the neck goes with it.
@@ -103,21 +181,40 @@ impl Pour {
         self.g.moving() || self.high != h
     }
 
-    /// Closed, before its first [`Pour::shape`].
-    pub(crate) fn closed(&self) -> PourShape {
-        PourShape { on: true, bg: self.bg, ..Default::default() }
+    /// Nothing of it yet, before its first [`Pour::cast`].
+    pub(crate) fn closed(&self) -> Cast {
+        Cast { line: Vec::new(), bg: self.bg, cut: RECT::default(), reveal: 0.0, rise: 0.0, blur: 0.0 }
     }
 
-    /// The shape as far as it is, for content `h` tall, `dt` s after the last; what to blur of it
-    /// (`Layered::melt`).
-    pub(crate) fn shape(&mut self, h: f32, dt: f32, k: f32) -> (PourShape, (RECT, f32)) {
+    /// The panel as far as it is, for content `h` tall, `dt` s after the last.
+    pub(crate) fn cast(&mut self, h: f32, dt: f32, k: f32) -> Cast {
+        let (s, line, blur) = self.now(h, dt, k);
+        let px = |v: f32| (v * k).round() as i32;
+        Cast {
+            line: line.iter().flat_map(|c| (0..=10).map(|i| bend(c, i as f32 / 10.0))).map(|(x, y)| (x * k, y * k)).collect(),
+            bg: s.bg,
+            cut: RECT { left: px(s.x), top: px(s.y), right: px(s.x + s.w), bottom: px(s.y + s.h) },
+            reveal: s.reveal,
+            rise: s.rise * k,
+            blur,
+        }
+    }
+
+    /// The same for Settings' picture, which Slint draws.
+    pub(crate) fn shape(&mut self, h: f32, dt: f32, k: f32) -> PourShape {
+        let (s, line, _) = self.now(h, dt, k);
+        PourShape { path: svg(&line).into(), ..s }
+    }
+
+    /// Its box and what shows in it, its outline (logical px), how blurred that is (px).
+    fn now(&mut self, h: f32, dt: f32, k: f32) -> (PourShape, Vec<Corner>, f32) {
         self.high += (h - self.high) * (1.0 - (-dt / 0.045).exp());
         if (self.high - h).abs() < 0.5 {
             self.high = h;
         }
         let tall = self.g.tall();
         let less = h - self.high; // the content is drawn this much lower than it's laid out
-        let ([l, t, r, b], path) = drawn(self.neck, self.panel, self.up, self.round, self.high + 2.0 * RIM, (self.g.t(), tall));
+        let ([l, t, r, b], line) = drawn(self.neck, self.panel, self.up, self.round, self.high + 2.0 * RIM, (self.g.t(), tall));
         let [nl, nt, nr, nb] = self.neck;
         // Down to the island where the panel is the narrower one.
         let inside = l >= nl && r <= nr;
@@ -126,7 +223,7 @@ impl Pour {
         let s = PourShape {
             on: true,
             bg: self.bg,
-            path: path.into(),
+            path: Default::default(),
             x: l,
             y: ct,
             w: r - l,
@@ -135,19 +232,31 @@ impl Pour {
             reveal,
             rise: if self.up { rise + less } else { -rise },
         };
-        let px = |v: f32| (v * k).round() as i32;
-        (s, (RECT { left: px(l), top: px(ct), right: px(r), bottom: px(cb) }, blur))
+        (s, line, blur)
     }
 }
 
 /// The outline of a panel all the way out of island `neck` (boxes in logical px): Settings' preview.
 pub(crate) fn still(neck: Rect4, panel: Rect4, up: bool, round: f32) -> String {
-    drawn(neck, panel, up, round, panel[3] - panel[1], (1.0, 1.0)).1
+    svg(&drawn(neck, panel, up, round, panel[3] - panel[1], (1.0, 1.0)).1)
+}
+
+/// The outline as SVG path commands.
+fn svg(line: &[Corner]) -> String {
+    let one = |(i, [a, b, c, d]): (usize, &Corner)| format!("{}{:.2} {:.2}C{:.2} {:.2} {:.2} {:.2} {:.2} {:.2}", if i == 0 { 'M' } else { 'L' }, a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1);
+    line.iter().enumerate().map(one).collect::<String>() + "Z"
+}
+
+/// The point `t` of the way round corner `c`.
+fn bend(c: &Corner, t: f32) -> (f32, f32) {
+    let u = 1.0 - t;
+    let m = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+    c.iter().zip(m).fold((0.0, 0.0), |s, (p, m)| (s.0 + p.0 * m, s.1 + p.1 * m))
 }
 
 /// The panel's box and the whole shape's outline, for a panel `high` tall that's (`wide`, `tall`) of its
 /// way out (0 the island, 1 there). At 0 the outline is the island's own, corners too.
-fn drawn(neck: Rect4, panel: Rect4, up: bool, round: f32, high: f32, (wide, tall): (f32, f32)) -> (Rect4, String) {
+fn drawn(neck: Rect4, panel: Rect4, up: bool, round: f32, high: f32, (wide, tall): (f32, f32)) -> (Rect4, Vec<Corner>) {
     // As if the bar were below; else upside down.
     let flip = |r: Rect4| if up { r } else { [r[0], -r[3], r[2], -r[1]] };
     let ([nl, nt, nr, nb], [pl, _, pr, pb]) = (flip(neck), flip(panel));
@@ -166,9 +275,8 @@ fn drawn(neck: Rect4, panel: Rect4, up: bool, round: f32, high: f32, (wide, tall
     (flip([l, t, r, b]), outline([l, t, r, b], [nl, nt, nr, nb], round, corner, if up { 1.0 } else { -1.0 }))
 }
 
-/// The panel and the island under it as one shape (SVG path commands, logical px; `way` -1: upside
-/// down), rounded where they meet: around the panel, then down into the island.
-fn outline([l, t, r, b]: Rect4, [nl, nt, nr, nb]: Rect4, round: f32, corner: f32, way: f32) -> String {
+/// The panel and the island under it as one shape (logical px; `way` -1: upside down), rounded where they meet: around the panel, then down into the island.
+fn outline([l, t, r, b]: Rect4, [nl, nt, nr, nb]: Rect4, round: f32, corner: f32, way: f32) -> Vec<Corner> {
     type Point = (f32, f32, f32);
     // The panel wider than the island on that side: its own corner, then into the neck. Narrower: onto
     // the island, then its corner. As wide: straight down.
@@ -193,17 +301,15 @@ fn outline([l, t, r, b]: Rect4, [nl, nt, nr, nb]: Rect4, round: f32, corner: f32
     // Each corner as round as it's to be; two that don't fit on the side between them share it.
     let want: Vec<f32> = (0..n).map(|i| v[i].2.min(len(i)).min(len(i + n - 1))).collect();
     let share = |i: usize, j: usize, side: f32| if want[i] + want[j] > side { side / (want[i] + want[j]) } else { 1.0 };
-    let mut out = String::new();
-    for i in 0..n {
+    let corner = |i: usize| {
         let (before, after) = ((i + n - 1) % n, (i + 1) % n);
         let (p, c, q) = (v[before], v[i], v[after]);
         let rad = want[i] * share(before, i, len(before)).min(share(i, after, len(i)));
         // `by` from the corner towards `a`.
         let on = |a: Point, by: f32| (c.0 + (a.0 - c.0).signum() * by.min((a.0 - c.0).abs()), way * (c.1 + (a.1 - c.1).signum() * by.min((a.1 - c.1).abs())));
-        let ((x0, y0), (x1, y1), (x2, y2), (x3, y3)) = (on(p, rad), on(p, rad * 0.448), on(q, rad * 0.448), on(q, rad));
-        out += &format!("{}{x0:.2} {y0:.2}C{x1:.2} {y1:.2} {x2:.2} {y2:.2} {x3:.2} {y3:.2}", if i == 0 { 'M' } else { 'L' });
-    }
-    out + "Z"
+        [on(p, rad), on(p, rad * 0.448), on(q, rad * 0.448), on(q, rad)]
+    };
+    (0..n).map(corner).collect()
 }
 
 #[cfg(test)]
@@ -241,6 +347,12 @@ pub(crate) mod tests {
         let mut e = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
         e.set_color(png::ColorType::Rgb);
         e.write_header().unwrap().write_image_data(&px).unwrap();
+    }
+
+    /// The outline as Slint takes it.
+    fn drawn(neck: Rect4, panel: Rect4, up: bool, round: f32, high: f32, out: (f32, f32)) -> (Rect4, String) {
+        let (r, line) = super::drawn(neck, panel, up, round, high, out);
+        (r, svg(&line))
     }
 
     /// Every corner's place and every end of the path, as numbers.

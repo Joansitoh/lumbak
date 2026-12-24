@@ -4,7 +4,6 @@
 // shows the same panel with made-up windows (`demo`).
 import { Panel } from "../panel.slint";
 import { Fl } from "../fluent.slint";
-import { PourGlass, PourShape } from "pour.slint";
 
 // A window's box in the panel, and how much of it shows.
 export struct SwitchItem {
@@ -330,7 +329,7 @@ export component SwitcherUi inherits Window {
     in property <length> py;
     in property <length> pw;
     in property <length> ph;
-    in property <PourShape> poured;
+    in property <bool> poured; // out of the bar (src/platform/cast.rs lays this over its shape)
     in property <int> kind <=> p.kind;
     in property <[SwitchItem]> items <=> p.items;
     in property <[SwitchKey]> keys <=> p.keys;
@@ -350,28 +349,17 @@ export component SwitcherUi inherits Window {
     in property <string> query <=> p.query;
     in property <string> hint <=> p.hint;
     in property <string> none <=> p.none;
-    if root.poured.on: PourGlass {
-        width: root.width;
-        height: root.height;
-        p: root.poured;
-    }
     Rectangle {
-        x: root.poured.on ? root.poured.x : 0px;
-        y: root.poured.on ? root.poured.y : 0px;
-        width: root.poured.on ? root.poured.w : root.width;
-        height: root.poured.on ? root.poured.h : root.height;
-        border-radius: root.poured.on ? root.poured.r : 0px;
-        clip: root.poured.on;
-        opacity: root.poured.on ? root.poured.reveal : root.alpha;
+        opacity: root.alpha;
         p := SwitchPanel {
-            x: root.px - parent.x;
-            y: root.py + root.poured.rise - parent.y;
+            x: root.px;
+            y: root.py;
             width: root.pw;
             height: root.ph;
-            bare: root.poured.on;
+            bare: root.poured;
             drop-shadow-blur: 22px;
             drop-shadow-offset-y: 6px;
-            drop-shadow-color: root.poured.on ? transparent : #00000066;
+            drop-shadow-color: root.poured ? transparent : #00000066;
         }
     }
 }

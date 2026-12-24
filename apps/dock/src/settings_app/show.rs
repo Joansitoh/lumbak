@@ -363,7 +363,7 @@ impl Stage {
         self.tabs.iter_mut().for_each(|t| t.1.g.step(now));
         self.dock.set_start_open(self.start.is_open());
         self.dock.part(self.reg.grown(self.dock.hwnd()));
-        self.dock.pour(self.start.poured(self.dock.hwnd()), [self.tabs.as_ref().map(|t| (t.0, t.1.g.t().max(0.0))), None]);
+        self.dock.pour(self.start.poured(self.dock.hwnd()), self.tabs.iter().map(|t| (t.0, t.1.g.t().max(0.0))).collect());
         self.dock.step(dt, None);
         self.reg.follow(&self.dock);
         self.start.follow(&self.dock);
@@ -383,7 +383,7 @@ impl Stage {
         }
         let Some((_, p, (x, y))) = &mut self.tabs else { return ui.set_poured(Default::default()) };
         let h = ui.get_tabs_h();
-        ui.set_poured(p.shape(h, f32::INFINITY, self.k.0).0);
+        ui.set_poured(p.shape(h, f32::INFINITY, self.k.0));
         (ui.set_pour_x(*x), ui.set_pour_y(*y));
         (ui.set_tabs_x(p.panel[0] + RIM), ui.set_tabs_y(if p.up { p.panel[3] - RIM - h } else { p.panel[1] + RIM }));
     }

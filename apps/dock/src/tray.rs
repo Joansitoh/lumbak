@@ -58,7 +58,11 @@ use system::*;
 use draw::*;
 use clicks::*;
 use crate::bar::dock::{Dock, TrayCtx, TrayIn, TrayWhat};
+use crate::bar::layout::Seg;
 use crate::platform::{self, Button, Layered, Msg};
+use crate::popups::menu;
+use crate::popups::pour::{self, Pour, Pours};
+use crate::widgets::grow::{Origin, RIM};
 use crate::ui::{DockUi, PanelIcon, TrayGhost, TrayPanel, TraySlot, TrayTip, WData};
 use crate::widgets::notifications::BellLook;
 use crate::widgets::keyboard as kbd;
@@ -223,10 +227,30 @@ struct Panel {
     ctx: TrayCtx,
     /// Screen x (physical) of the chevron's right edge.
     right: i32,
+    /// What's in it: its cells start `Look::pad` from its corner.
     rect: RECT,
     hot: Option<usize>,
     /// Not drawn yet: render it closed first, then animate open.
     fresh: bool,
+    /// The island it pours out of (Islands), and that.
+    from: Option<(Seg, Origin)>,
+    pour: Option<Pour>,
+}
+
+impl Panel {
+    /// Screen point `p` is on it.
+    fn has(&self, p: POINT) -> bool {
+        let rim = if self.pour.is_some() { (RIM * self.ctx.scale).round() as i32 } else { 0 };
+        let r = self.rect;
+        inside(&RECT { left: r.left - rim, top: r.top - rim, right: r.right + rim, bottom: r.bottom + rim }, p)
+    }
+
+    /// The poured one as it is now, `h` tall (logical px).
+    fn pour_on(&mut self, h: f32) {
+        if let Some(p) = &mut self.pour {
+            self.layer.cast = Some(p.cast(h, p.dt, self.ctx.scale));
+        }
+    }
 }
 
 #[derive(Default)]
@@ -236,6 +260,16 @@ struct Flags {
     close: Cell<bool>,
     click: Cell<bool>,
     tip: Cell<bool>,
+}
+
+impl Pours for Tray {
+    fn each(&mut self, f: &mut dyn FnMut(Seg, &mut Pour, POINT, f32)) {
+        for p in self.panel.iter_mut().filter(|p| !p.fresh).chain(self.closing.as_mut().map(|c| &mut c.0)) {
+            if let (Some((seg, _)), Some(q)) = (p.from, &mut p.pour) {
+                f(seg, q, p.layer.pos, p.ctx.scale);
+            }
+        }
+    }
 }
 
 pub struct Tray {
@@ -266,6 +300,10 @@ pub struct Tray {
     panel: Option<Panel>,
     /// A closed panel still fading out, and since when.
     closing: Option<(Panel, Instant)>,
+    /// The flat look (ui.rs `flat`): nothing pours out of an island.
+    flat: bool,
+    /// The island the arrow was clicked on.
+    from: Option<(Seg, Origin)>,
     press: Option<Press>,
     drag: Option<(String, Ghost)>,
     last_click: Option<(String, Instant)>,
@@ -381,6 +419,8 @@ impl Tray {
             link: "Customize…",
             panel: None,
             closing: None,
+            from: None,
+            flat: false,
             press: None,
             drag: None,
             last_click: None,
@@ -452,6 +492,7 @@ impl Tray {
         self.es = crate::lang::is_es(&s.lang);
         self.link = crate::lang::tr(self.es)("Customize…", "Personalizar…");
         self.movable = s.tray_movable;
+        self.flat = crate::ui::flat(s);
         let clicks: Vec<&'static str> = HOSTED.iter().map(|&(n, _)| n).filter(|n| on_click(n, s)).collect();
         let own_changed = clicks != std::mem::replace(&mut self.on_click, clicks.clone());
         // Windows 7's style is its clock flyout only: the bell opens Windows' center.
@@ -730,14 +771,14 @@ impl Tray {
 
     /// The panel is animating open or closed: the loop must keep drawing frames.
     pub fn animating(&self) -> bool {
-        self.closing.is_some() || self.panel.as_ref().is_some_and(|p| p.fresh || p.layer.win.has_active_animations())
+        self.closing.is_some() || self.panel.as_ref().is_some_and(|p| p.fresh || p.layer.win.has_active_animations() || p.pour.as_ref().is_some_and(|q| q.moving(self.look.panel(p.list.len()).1)))
     }
 
     /// After Slint's timers ran: what they and the mouse hook flagged, then draw the popups.
     pub fn frame(&mut self) {
         if CLICKED.swap(false, Ordering::Acquire) {
             let p = POINT { x: CLICK_X.load(Ordering::Relaxed), y: CLICK_Y.load(Ordering::Relaxed) };
-            if self.panel.as_ref().is_some_and(|pn| !inside(&pn.rect, p) && !inside(&pn.ctx.bar, p)) {
+            if self.panel.as_ref().is_some_and(|pn| !pn.has(p) && !inside(&pn.ctx.bar, p)) {
                 self.close();
             }
         }
@@ -764,13 +805,17 @@ impl Tray {
             let at = if ctx.edge.vertical() { RECT { top: r.top, bottom: r.bottom, ..ctx.bar } } else { RECT { left: r.left, right: r.right, ..ctx.bar } };
             self.show_tip(text, at, ctx.edge, ctx.mon, ctx.scale, 8.0, true);
         }
+        let lk = self.look;
+        for p in self.panel.iter_mut().chain(self.closing.as_mut().map(|c| &mut c.0)) {
+            p.pour_on(lk.panel(p.list.len()).1);
+        }
         if let Some(p) = &mut self.panel {
             p.layer.render();
             if std::mem::take(&mut p.fresh) {
                 p.ui.set_open(true); // animates in
             }
         }
-        if self.closing.as_ref().is_some_and(|(_, t)| t.elapsed() >= PANEL_ANIM) {
+        if self.closing.as_ref().is_some_and(|(p, t)| p.pour.as_ref().map_or(t.elapsed() >= PANEL_ANIM, |q| q.g.gone())) {
             self.closing = None;
         }
         if let Some((p, _)) = &mut self.closing {
