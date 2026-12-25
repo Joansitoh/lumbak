@@ -16,17 +16,18 @@ pub mod backdrop; // the bar's real glass
 mod lens;
 pub use cast::Cast;
 use lumbak_core::bus::{Event, Sink};
+use lumbak_core::settings::Position;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
 use slint::platform::{Clipboard, EventLoopProxy, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS};
+use windows::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, GetCurrentProcess, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS, TerminateProcess};
 use windows::Win32::System::DataExchange::{COPYDATASTRUCT, CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP};
@@ -437,18 +438,48 @@ unsafe extern "system" fn layered_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             unsafe { PostQuitMessage(0) };
             return LRESULT(0);
         }
-        WM_ENDSESSION if wp.0 != 0 => {
-            // Logoff / shutdown: the process may be gone right after this returns.
-            if SHELL.load(Ordering::Relaxed) {
-                lumbak_core::shell::tray::stop();
-                lumbak_core::shell::taskbar::restore();
-                lumbak_core::shell::debloat::restore();
+        WM_ENDSESSION if wp.0 != 0 && SHELL.load(Ordering::Relaxed) => {
+            if lp.0 as u32 & ENDSESSION_CLOSEAPP != 0 {
+                // Only lumbak is asked to go (an installer): Windows stays, and gets its shell back.
+                unsafe { PostQuitMessage(0) };
+                return LRESULT(0);
             }
+            session_end();
         }
         m if m == lumbak_core::shell::taskbar::APPBAR_MSG => push(h, Msg::Appbar),
         _ => {}
     }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
+}
+
+/// Signing out, or Windows shutting down: everything goes with the session, so only what Windows would
+/// remember is put back. Never for long: Explorer may not answer any more, and past 5 s Windows tells
+/// the user that lumbak doesn't let it shut down. Then out, at once.
+fn session_end() {
+    within(Duration::from_secs(1), || {
+        lumbak_core::shell::debloat::session_end();
+        lumbak_core::shell::taskbar::session_end();
+    });
+    unsafe { _ = TerminateProcess(GetCurrentProcess(), 0) };
+}
+
+/// Do it on another thread, waiting for it no longer than `most`.
+fn within(most: Duration, f: impl FnOnce() + Send + 'static) {
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let _done = done; // (hangs up when it's over)
+        f();
+    });
+    _ = wait.recv_timeout(most);
+}
+
+#[test]
+fn the_end_of_the_session_waits_for_nobody() {
+    let t = Instant::now();
+    within(Duration::from_secs(5), || ());
+    assert!(t.elapsed() < Duration::from_secs(4)); // done: no more waiting
+    within(Duration::from_millis(50), || std::thread::sleep(Duration::from_secs(60))); // Explorer hung
+    assert!(t.elapsed() < Duration::from_secs(8));
 }
 
 unsafe extern "system" fn msg_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -632,6 +663,92 @@ pub fn in_memory() {
 }
 
 /// A topmost, never-activating, per-pixel-alpha window showing one Slint component.
+/// A picture laid over what Slint drew: one that is another many times a second (media's waves). Slint
+/// went through the whole bar for each; this costs the picture's own pixels.
+#[derive(Clone)]
+pub struct Over {
+    /// Its top-left in the window, px.
+    pub at: (i32, i32),
+    pub img: slint::SharedPixelBuffer<slint::Rgba8Pixel>,
+    /// Drawn in this colour, only its alpha counts (None: in its own).
+    pub tint: Option<[u8; 3]>,
+    pub opacity: f32,
+}
+
+impl PartialEq for Over {
+    fn eq(&self, o: &Over) -> bool {
+        // (Both are kept: the same address is the same picture.)
+        (self.at, self.tint, self.opacity) == (o.at, o.tint, o.opacity) && self.img.as_bytes().as_ptr() == o.img.as_bytes().as_ptr() && self.img.size() == o.img.size()
+    }
+}
+
+impl Over {
+    /// Its box in a window `w` x `h`.
+    fn rect(&self, (w, h): (i32, i32)) -> RECT {
+        let (x, y) = self.at;
+        RECT { left: x.clamp(0, w), top: y.clamp(0, h), right: (x + self.img.width() as i32).clamp(0, w), bottom: (y + self.img.height() as i32).clamp(0, h) }
+    }
+
+    /// Onto `buf`; what was there, to put it back (`lift`).
+    fn lay(&self, buf: &mut [Bgra], size: (i32, i32)) -> Vec<Bgra> {
+        let (r, src, o) = (self.rect(size), self.img.as_slice(), (self.opacity.clamp(0.0, 1.0) * 256.0) as u32);
+        let mut under = Vec::with_capacity(((r.right - r.left) * (r.bottom - r.top)) as usize);
+        for y in r.top..r.bottom {
+            let row = &mut buf[(y * size.0 + r.left) as usize..(y * size.0 + r.right) as usize];
+            under.extend_from_slice(row);
+            let from = &src[((y - self.at.1) * self.img.width() as i32 + r.left - self.at.0) as usize..];
+            for (d, s) in row.iter_mut().zip(from).filter(|p| p.1.a > 0) {
+                let a = s.a as u32 * o / 256;
+                let [cr, cg, cb] = self.tint.unwrap_or([s.r, s.g, s.b]).map(|c| (c as u32 * a / 255) as u8);
+                d.blend(PremultipliedRgbaColor { red: cr, green: cg, blue: cb, alpha: a as u8 });
+            }
+        }
+        under
+    }
+
+    fn lift(&self, buf: &mut [Bgra], size: (i32, i32), under: &[Bgra]) {
+        let r = self.rect(size);
+        for (y, row) in (r.top..r.bottom).zip(under.chunks_exact(((r.right - r.left) as usize).max(1))) {
+            buf[(y * size.0 + r.left) as usize..(y * size.0 + r.right) as usize].copy_from_slice(row);
+        }
+    }
+}
+
+/// A window coming or going: Windows fades and moves the whole of it, nothing is drawn again (a
+/// panel redrawn at every step took a millisecond or more of each frame). It comes fast from the
+/// first frame and lands softly; it goes quicker.
+struct Passage {
+    /// None: its first picture isn't up yet.
+    since: Option<Instant>,
+    /// Where it started: how much of it showed, how far along `way` it was (1: all of it).
+    from: (f32, f32),
+    out: bool,
+    /// Physical px, from its place towards the bar's side.
+    way: POINT,
+}
+
+impl Passage {
+    const FADE_IN: f32 = 0.15;
+    const LAND: f32 = 0.24;
+    const OUT: f32 = 0.12;
+
+    /// After `t` seconds: how much of it shows and how far it is, 0..1; None: it has arrived.
+    fn at(&self, t: f32) -> Option<(f32, f32)> {
+        let (a, w) = self.from;
+        if self.out {
+            let p = t / Self::OUT;
+            return (p < 1.0).then(|| (a * (1.0 - p * p), w + (1.0 - w) * p * p));
+        }
+        let left = 1.0 - (t / Self::FADE_IN).min(1.0);
+        (t < Self::LAND).then(|| (1.0 - (1.0 - a) * left * left, w * (1.0 - t / Self::LAND).powi(4)))
+    }
+
+    fn now(&self) -> (f32, f32) {
+        let to = if self.out { (0.0, 1.0) } else { (1.0, 0.0) };
+        self.since.map_or(self.from, |t| self.at(t.elapsed().as_secs_f32()).unwrap_or(to))
+    }
+}
+
 pub struct Layered {
     pub hwnd: HWND,
     pub win: Rc<MinimalSoftwareWindow>,
@@ -654,6 +771,11 @@ pub struct Layered {
     pub alpha: u8,
     /// How far from `pos` it's shown ([`Layered::shift`]).
     off: POINT,
+    /// Coming or going ([`Layered::come`], [`Layered::go`]).
+    passage: Option<Passage>,
+    /// The pictures over Slint's ([`Layered::lay`]), and those in the buffer with what's under them.
+    over: Vec<Over>,
+    laid: Vec<(Over, Vec<Bgra>)>,
     /// A panel pouring out of its island: Slint draws only what's in it (cast.rs).
     pub cast: Option<Cast>,
     caster: Option<cast::Caster>,
@@ -710,13 +832,13 @@ impl Layered {
             CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
+        Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), passage: None, over: Vec::new(), laid: Vec::new(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// One with no window behind it: drawn in memory only.
     pub fn headless(win: Rc<MinimalSoftwareWindow>) -> Self {
         let memdc = unsafe { CreateCompatibleDC(None) };
-        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
+        Layered { hwnd: HWND::default(), win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), passage: None, over: Vec::new(), laid: Vec::new(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
     }
 
     /// What was drawn, row by row (nothing before it has a size).
@@ -756,6 +878,7 @@ impl Layered {
                 unsafe { _ = DeleteObject(HGDIOBJ(old.0)) };
             }
             (self.bits, self.size, self.caster) = (bits as *mut Bgra, size, None);
+            self.laid.clear();
             self.win.set_size(slint::PhysicalSize::new(size.cx as u32, size.cy as u32));
             self.full = true;
         }
@@ -768,9 +891,21 @@ impl Layered {
 
     /// Render what changed and push it to the screen. True if something was drawn.
     pub fn render(&mut self) -> bool {
+        self.pass();
+        let drawn = self.draw();
+        // (A big panel's first picture takes a few frames' time: its way in starts once it's up.)
+        if let Some(p) = self.passage.as_mut().filter(|p| p.since.is_none() && !self.bits.is_null()) {
+            p.since = Some(Instant::now());
+        }
+        drawn
+    }
+
+    fn draw(&mut self) -> bool {
         if self.bits.is_null() {
             return false;
         }
+        // What its `changed` handlers set (a ring's value) for data that came after the clock's turn.
+        i_slint_core::properties::ChangeTracker::run_change_handlers();
         let (w, h) = (self.size.cx, self.size.cy);
         // The DIB lives as long as `self.dib`; nothing else writes to it.
         let buf = unsafe { std::slice::from_raw_parts_mut(self.bits, (w * h) as usize) };
@@ -816,6 +951,9 @@ impl Layered {
         }
         let mut at = None;
         self.win.draw_if_needed(|r| {
+            for (o, under) in self.laid.drain(..).rev() {
+                o.lift(buf, (w, h), &under);
+            }
             r.set_repaint_buffer_type(if again { RepaintBufferType::NewBuffer } else { RepaintBufferType::ReusedBuffer });
             let region = r.render(buf, w as usize);
             for (at, px) in &self.melt {
@@ -831,10 +969,40 @@ impl Layered {
             at = Some(RECT { left: o.x, top: o.y, right: o.x + s.width as i32, bottom: o.y + s.height as i32 });
         });
         if let Some(at) = at {
+            // (`laid` is empty: what Slint drew it over goes to the screen with them.)
+            let at = self.over.iter().map(|o| o.rect((w, h))).fold(at, around);
+            self.laid = self.over.iter().map(|o| (o.clone(), o.lay(buf, (w, h)))).collect();
             self.push(at);
             drawn = true;
         }
-        drawn
+        self.relay() || drawn
+    }
+
+    /// These pictures over what Slint drew, from the next frame on.
+    pub fn lay(&mut self, over: Vec<Over>) {
+        self.over = over;
+    }
+
+    /// They changed: only they are drawn again.
+    pub fn relay(&mut self) -> bool {
+        if self.bits.is_null() || self.full || self.over.iter().eq(self.laid.iter().map(|l| &l.0)) {
+            return false;
+        }
+        let size = (self.size.cx, self.size.cy);
+        // The DIB lives as long as `self.dib`; nothing else writes to it.
+        let buf = unsafe { std::slice::from_raw_parts_mut(self.bits, (size.0 * size.1) as usize) };
+        let mut at: Option<RECT> = None;
+        let mut grow = |r: RECT| at = Some(at.map_or(r, |a| around(a, r)));
+        for (o, under) in self.laid.drain(..).rev() {
+            o.lift(buf, size, &under);
+            grow(o.rect(size));
+        }
+        for o in &self.over {
+            grow(o.rect(size));
+            self.laid.push((o.clone(), o.lay(buf, size)));
+        }
+        self.push(at.unwrap_or_default());
+        true
     }
 
     /// Nothing pours any more: its second buffer goes.
@@ -858,9 +1026,65 @@ impl Layered {
             let at = self.shown_at();
             let h = self.hwnd.0 as isize;
             HOMES.with_borrow_mut(|v| v.iter_mut().filter(|x| x.0 == h).for_each(|x| x.1 = at));
+            if !self.full {
+                // Both in one call: the same picture of the desktop has both.
+                self.alpha = alpha;
+                let blend = self.blend();
+                let info = UPDATELAYEREDWINDOWINFO { cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32, pptDst: &at, pblend: &blend, dwFlags: ULW_ALPHA, ..Default::default() };
+                if unsafe { UpdateLayeredWindowIndirect(self.hwnd, &info) }.as_bool() {
+                    return;
+                }
+            }
             unsafe { _ = SetWindowPos(self.hwnd, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
         }
         self.set_alpha(alpha);
+    }
+
+    /// It comes, once its first picture is up: fading in as it travels `px` (logical) from the
+    /// bar's `side`. One still on its way out turns round where it is. At once with Windows'
+    /// animations off.
+    pub fn come(&mut self, side: Position, px: f32) {
+        if !crate::bar::arrange::animations() {
+            return self.here();
+        }
+        let d = (px * self.scale).round() as i32;
+        let way = match side {
+            Position::Bottom => POINT { x: 0, y: d },
+            Position::Top => POINT { x: 0, y: -d },
+            Position::Left => POINT { x: -d, y: 0 },
+            Position::Right => POINT { x: d, y: 0 },
+        };
+        let from = self.passage.as_ref().filter(|p| p.out).map_or((0.0, 1.0), Passage::now);
+        self.passage = Some(Passage { since: None, from, out: false, way });
+        self.pass();
+    }
+
+    /// It goes the way it came, the pointer through it: gone once it's no longer [`Layered::passing`].
+    pub fn go(&mut self) {
+        self.click_through();
+        let (from, way) = self.passage.as_ref().map_or(((1.0, 0.0), POINT::default()), |p| (p.now(), p.way));
+        let since = Some(Instant::now()).filter(|_| crate::bar::arrange::animations());
+        self.passage = since.map(|_| Passage { since, from, out: true, way });
+    }
+
+    /// In its place, all of it.
+    pub fn here(&mut self) {
+        self.passage = None;
+        self.shift(POINT::default(), 255);
+    }
+
+    /// Still coming or going.
+    pub fn passing(&self) -> bool {
+        let there = (self.alpha, self.off) == (255, POINT::default()); // (its last step may be left)
+        self.passage.as_ref().is_some_and(|p| p.since.is_none_or(|t| p.at(t.elapsed().as_secs_f32()).is_some()) || !(p.out || there))
+    }
+
+    /// One step of it.
+    fn pass(&mut self) {
+        if let Some(p) = &self.passage {
+            let ((a, w), way) = (p.now(), p.way);
+            self.shift(POINT { x: (way.x as f32 * w).round() as i32, y: (way.y as f32 * w).round() as i32 }, (a * 255.0).round() as u8);
+        }
     }
 
     pub fn shown_at(&self) -> POINT {
@@ -1015,6 +1239,11 @@ impl Layered {
         unbury(above);
         unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
     }
+}
+
+/// The box around both.
+fn around(a: RECT, b: RECT) -> RECT {
+    RECT { left: a.left.min(b.left), top: a.top.min(b.top), right: a.right.max(b.right), bottom: a.bottom.max(b.bottom) }
 }
 
 /// Bring `h`, a topmost window, back over the normal ones when one is over it.
@@ -1485,5 +1714,47 @@ impl Sleeper {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn what_is_laid_over_lifts_off_clean() {
+    use slint::Rgba8Pixel;
+    let was: Vec<Bgra> = (0..48).map(|i| Bgra { b: i, g: i, r: i, a: 200 }).collect();
+    let mut buf = was.clone();
+    let same = |a: &[Bgra], b: &[Bgra]| a.iter().zip(b).all(|(a, b)| (a.b, a.g, a.r, a.a) == (b.b, b.g, b.r, b.a));
+    // 4 x 4 of it, half of it past the window's right end.
+    let mut img = slint::SharedPixelBuffer::<Rgba8Pixel>::new(4, 4);
+    img.make_mut_slice().fill(Rgba8Pixel { r: 9, g: 9, b: 9, a: 255 });
+    let o = Over { at: (6, 1), img, tint: Some([255, 0, 0]), opacity: 1.0 };
+    let under = o.lay(&mut buf, (8, 6));
+    assert_eq!((under.len(), buf[14].r, buf[14].g, buf[14].a, buf[13].r), (8, 255, 0, 255, 13));
+    o.lift(&mut buf, (8, 6), &under);
+    assert!(same(&buf, &was));
+    // Wholly outside: nothing.
+    assert!(Over { at: (90, -9), ..o }.lay(&mut buf, (8, 6)).is_empty() && same(&buf, &was));
+}
+
+#[cfg(test)]
+mod passage_tests {
+    use super::Passage;
+
+    #[test]
+    fn it_comes_fast_lands_softly_and_turns_round_where_it_is() {
+        let p = |from, out| Passage { since: None, from, out, way: Default::default() };
+        let come = p((0.0, 1.0), false);
+        let steps: Vec<_> = (0..200).map_while(|i| come.at(i as f32 / 240.0)).collect();
+        assert_eq!(steps[0], (0.0, 1.0));
+        assert!(steps.windows(2).all(|w| w[1].0 >= w[0].0 && w[1].1 < w[0].1));
+        // The last step before it's there is no jump; the first is the longest.
+        let last = steps[steps.len() - 1];
+        assert!(last.0 == 1.0 && last.1 < 0.001, "{last:?}");
+        assert!(steps[0].1 - steps[1].1 > steps[5].1 - steps[6].1);
+        // Closed halfway: it goes from there, all of it by the end.
+        let half = come.at(0.05).unwrap();
+        let go = p(half, true);
+        assert_eq!(go.at(0.0), Some(half));
+        let end = go.at(Passage::OUT * 0.999).unwrap();
+        assert!(end.0 < 0.01 && end.1 > 0.99 && go.at(Passage::OUT).is_none());
     }
 }

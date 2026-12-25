@@ -4,22 +4,26 @@
 //! behind, nothing runs. (Bending it with visuals, a ring of them per pixel, took Windows' compositor so
 //! long that the whole desktop fell to 60 frames a second.)
 use super::backdrop::{Look, Pane};
+use std::cell::Cell;
+use std::ffi::c_void;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::UI::Composition::{CompositionStretch, CompositionSurfaceBrush, Compositor, ContainerVisual};
-use windows::Win32::Foundation::{E_FAIL, HMODULE, RECT};
-use windows::Win32::Graphics::Direct3D::Fxc::{D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompile};
+use windows::Win32::Foundation::{E_FAIL, FreeLibrary, HMODULE, RECT};
+use windows::Win32::Graphics::Direct3D::Fxc::D3DCOMPILE_OPTIMIZATION_LEVEL3;
 use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::Win32::System::WinRT::Composition::ICompositorInterop;
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
-use windows::core::{Error, Interface, PCSTR, Result, s};
+use windows::core::{Error, HRESULT, Interface, PCSTR, Result, s, w};
 
 /// Bubbles a bar can have (lens.hlsl's too).
 const MOST: usize = 32;
@@ -33,6 +37,7 @@ pub struct Lens {
     /// What it draws, as big as the bar's window.
     pub brush: CompositionSurfaceBrush,
     source: ContainerVisual,
+    asked: Cell<Instant>,
 }
 
 type Shared = Arc<Mutex<Card>>;
@@ -103,11 +108,21 @@ fn made<T>(v: Option<T>) -> Result<T> {
 /// One of lens.hlsl's shaders.
 fn compile(entry: PCSTR, model: PCSTR) -> Result<Vec<u8>> {
     const TEXT: &str = include_str!("lens.hlsl");
-    let mut out = None;
+    // Loaded for this and let go: linked, every lumbak process would hold its 2 MB all day.
+    type Compile = unsafe extern "system" fn(*const c_void, usize, PCSTR, *const c_void, *const c_void, PCSTR, PCSTR, u32, u32, *mut *mut c_void, *mut *mut c_void) -> HRESULT;
     unsafe {
-        D3DCompile(TEXT.as_ptr().cast(), TEXT.len(), None, None, None, entry, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut out, None)?;
-        let b: ID3DBlob = made(out)?;
-        Ok(std::slice::from_raw_parts(b.GetBufferPointer().cast::<u8>(), b.GetBufferSize()).to_vec())
+        let dll = LoadLibraryExW(w!("d3dcompiler_47.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)?;
+        let made = GetProcAddress(dll, s!("D3DCompile")).ok_or_else(|| Error::from(E_FAIL)).and_then(|f| {
+            let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, Compile>(f);
+            let (mut out, mut said) = (std::ptr::null_mut(), std::ptr::null_mut());
+            let r = f(TEXT.as_ptr().cast(), TEXT.len(), PCSTR::null(), std::ptr::null(), std::ptr::null(), entry, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut out, &mut said);
+            let (out, _said) = ((!out.is_null()).then(|| ID3DBlob::from_raw(out)), (!said.is_null()).then(|| ID3DBlob::from_raw(said)));
+            r.ok()?;
+            let b = made(out)?;
+            Ok(std::slice::from_raw_parts(b.GetBufferPointer().cast::<u8>(), b.GetBufferSize()).to_vec())
+        });
+        _ = FreeLibrary(dll);
+        made
     }
 }
 
@@ -116,7 +131,8 @@ impl Card {
         let (vcode, pcode) = (compile(s!("vs"), s!("vs_4_0"))?, compile(s!("ps"), s!("ps_4_0"))?);
         unsafe {
             let (mut device, mut ctx) = (None, None);
-            D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
+            // (The driver's own thread out of it: passing one small drawing to another thread costs more than doing it.)
+            D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
             let (device, ctx): (ID3D11Device, ID3D11DeviceContext) = (made(device)?, made(ctx)?);
             _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true); // Windows draws its pictures with it too
             let dxgi: IDXGIDevice1 = device.cast()?;
@@ -183,11 +199,15 @@ impl Lens {
         brush.SetVerticalAlignmentRatio(0.0)?;
         let scene = Scene { copy: [0.0; 4], target: [0.0; 4], look: said(look), panes: [[0.0; 8]; MOST] };
         let pic = Pic { card: card.clone(), swap, target: None, scene, panes: 0, strip: RECT::default(), last: None, frame: None, capture: None, on: false };
-        Ok(Lens { pic: Arc::new(Mutex::new(pic)), card, brush, source: source.clone() })
+        Ok(Lens { pic: Arc::new(Mutex::new(pic)), card, brush, source: source.clone(), asked: Cell::new(Instant::now()) })
     }
 
-    /// The graphics card went away: it takes a new lens.
+    /// The graphics card went away: it takes a new lens. (Asked at each turn of the bar's: Windows once a second.)
     pub fn lost(&self) -> bool {
+        if self.asked.get().elapsed() < Duration::from_secs(1) {
+            return false;
+        }
+        self.asked.set(Instant::now());
         let mut c = lock(&self.card);
         c.lost |= unsafe { c.device.GetDeviceRemovedReason() }.is_err(); // (no picture comes to say so)
         c.lost

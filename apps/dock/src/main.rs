@@ -13,7 +13,7 @@
 //!                        with Start with Windows still on
 //!   --lift <px>          sit this many logical px away from the screen edge
 //!   --sweep-after <s> --sweep-secs <s>   synthetic hover, for measuring the magnifier
-//!   --frame-times        print, while a bubble grows into its panel, what each frame took (stderr)
+//!   --frame-times        print, while something moves, what each frame took (stderr)
 //!   --quit-after <s>     exit by itself
 //!   --config-dir <path>  read and write settings.json / state.json there instead of
 //!                        %APPDATA%\lumbak (dev/widgets: one of every widget)

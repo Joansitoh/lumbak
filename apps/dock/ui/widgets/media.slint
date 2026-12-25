@@ -34,7 +34,7 @@
 //   Actions: "lyrics" (its button), "float:detach" / "float:pin" / "float:close" (the registry's).
 import { WData } from "card.slint";
 import { Fl } from "../fluent.slint";
-import { Panel } from "../panel.slint";
+import { Bar, Panel } from "../panel.slint";
 
 component Spr inherits Image {
     in property <WData> d;
@@ -47,7 +47,8 @@ component Spr inherits Image {
     property <length> rim: whole ? Panel.rim + (Fl.in-block ? Fl.pad-x - 6px : 0px) : 0px;
     property <length> rim-y: whole ? Panel.rim + (Fl.in-block ? Fl.pad-y - 5px : 0px) : 0px;
     property <bool> waves: d.n[base + 1] < 0;
-    source: waves ? d.live[0] : d.img;
+    property <image> none;
+    source: !waves ? d.img : Bar.waves ? none : d.live[0];
     source-clip-x: Math.round(d.n[base]);
     source-clip-y: waves ? 0 : Math.round(d.n[base + 1]);
     source-clip-width: Math.round(d.n[base + 2]);

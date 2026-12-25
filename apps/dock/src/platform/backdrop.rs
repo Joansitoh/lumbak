@@ -191,7 +191,7 @@ impl Backdrop {
         if let Paint::Live(c) = &self.paint {
             c.lens.run(on);
             if on {
-                on_glass(|| stir(None)); // (what moved meanwhile)
+                on_glass(|| WATCH.with_borrow_mut(|w| w.stir(None))); // (what moved meanwhile)
             }
         }
     }
@@ -454,6 +454,7 @@ struct Shot {
     frame: ContainerVisual,
     at: RECT,
     opacity: u8,
+    shown: bool,
 }
 
 impl Drop for Shot {
@@ -472,7 +473,8 @@ impl Scene {
         unsafe { (self.picture)(self.hwnd, of, 2, &one, self.device.as_raw(), &mut v, &mut thumb).ok()? };
         let (visual, frame) = (unsafe { IUnknown::from_raw(v) }.cast::<Visual>()?, self.comp.CreateContainerVisual()?);
         frame.Children()?.InsertAtTop(&visual)?;
-        Ok(Shot { of, thumb, frame, at: RECT::default(), opacity: 255 })
+        frame.SetIsVisible(false)?; // until it's placed
+        Ok(Shot { of, thumb, frame, at: RECT::default(), opacity: 255, shown: false })
     }
 
     /// The windows as they are now, each picture in its place. False: as they were.
@@ -514,7 +516,7 @@ impl Scene {
                 _ = kids.InsertAtTop(&s.frame);
             }
         }
-        if let Some(d) = &mut self.desktop {
+        if let Some(d) = self.desktop.as_mut().filter(|d| moved || new || d.at != all) {
             d.place(all, 255, self.of);
         }
         true
@@ -604,9 +606,15 @@ impl Shot {
             unsafe { _ = DwmUpdateThumbnailProperties(self.thumb, &props(w, h, opacity)) };
         }
         // One that isn't behind the bar is kept but not drawn: the copy would be made again for all it paints.
-        _ = self.frame.SetIsVisible(meet(&at, &of));
-        _ = self.frame.SetOffset(Vector3 { X: (at.left - of.left) as f32, Y: (at.top - of.top) as f32, Z: 0.0 });
-        (self.at, self.opacity) = (at, opacity);
+        // Nor is it moved then, for Windows to have nothing to do.
+        let shown = meet(&at, &of);
+        if shown {
+            _ = self.frame.SetOffset(Vector3 { X: (at.left - of.left) as f32, Y: (at.top - of.top) as f32, Z: 0.0 });
+        }
+        if shown != self.shown {
+            _ = self.frame.SetIsVisible(shown);
+        }
+        (self.at, self.opacity, self.shown) = (at, opacity, shown);
     }
 }
 
@@ -623,9 +631,13 @@ fn on_glass(job: impl FnOnce() + Send + 'static) {
             let mut m = MSG::default();
             _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE); // from here on it takes messages
             _ = ready.send(GetCurrentThreadId());
-            while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            let sleeper = super::Sleeper::new();
+            loop {
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
                 jobs.try_iter().for_each(|job| job());
-                DispatchMessageW(&m);
+                sleeper.sleep(WATCH.with_borrow_mut(|w| w.step()));
             }
         });
         (started.recv().unwrap_or(0), Mutex::new(to))
@@ -641,6 +653,8 @@ thread_local! {
 
 /// Tells the live copies when the windows behind the bar change. It hears of windows that come and go
 /// and of the front one moving, never of every move on the screen: the pointer's come with those.
+/// A window that moves says so up to a thousand times a second, and hearing it costs more than looking:
+/// from the first time on nobody listens, and it's looked at as often as the lens takes pictures.
 // ponytail: a window that moves by itself while another is in front is seen at the next change.
 #[derive(Default)]
 struct Watch {
@@ -648,21 +662,24 @@ struct Watch {
     /// The windows as of the last look.
     windows: Vec<Seen>,
     hooks: Vec<HWINEVENTHOOK>,
-    /// The moves of the front window's thread.
+    /// The moves of the front window's thread, until one of its windows moves.
     front: Option<HWINEVENTHOOK>,
-    timer: usize,
+    /// The window that is moving and its thread's others (some apps draw their shadow with a few), the
+    /// only ones to look at; and that the next look is at all of them anyway.
+    moving: Vec<HWND>,
+    whole: bool,
+    /// When to look again (None: with the next change).
+    next: Option<Instant>,
+    last: Option<Instant>,
     /// Looks since something last moved.
     still: u32,
-    last: Option<Instant>,
-    /// Only one window has moved since the last look at all.
-    dragged: bool,
 }
 
 /// Go on looking this many times once nothing moves: what Windows slides into place by itself says
 /// little along the way.
 const LOOKS: u32 = 12;
 /// The least time between two looks: the lens takes no more pictures a second than this (120).
-const PACE: Duration = Duration::from_micros(8400);
+const PACE: Duration = Duration::from_micros(8333);
 
 impl Watch {
     fn keep(&mut self, s: Scene) {
@@ -682,22 +699,22 @@ impl Watch {
                 w.scenes.retain(|c| c.hwnd.0 as isize != glass);
                 if w.scenes.is_empty() {
                     let front = w.front.take();
+                    (w.next, w.moving) = Default::default();
                     w.hooks.drain(..).chain(front).for_each(|h| unsafe { _ = UnhookWinEvent(h) });
                 }
             })
         });
     }
 
-    /// At all the windows, or only at the one that moved (asking Windows about each takes a while, and a
-    /// drag says it hundreds of times a second). Whether anything had.
-    fn look(&mut self, at: Option<HWND>) -> bool {
+    /// At all the windows, or only at the ones that are moving (asking Windows about each takes a while).
+    /// Whether anything had moved.
+    fn look(&mut self) -> bool {
         self.last = Some(Instant::now());
-        match at {
-            None => self.windows = there(),
-            Some(h) => {
-                if let Some((w, r)) = self.windows.iter_mut().find(|w| w.0 == h).zip(bounds(h)) {
-                    w.1 = r;
-                }
+        if self.moving.is_empty() || std::mem::take(&mut self.whole) {
+            self.windows = there();
+        } else {
+            for w in self.windows.iter_mut().filter(|w| self.moving.contains(&w.0)) {
+                w.1 = bounds(w.0).unwrap_or(w.1);
             }
         }
         let windows = &self.windows;
@@ -705,6 +722,7 @@ impl Watch {
     }
 
     fn hear_front(&mut self) {
+        self.moving.clear();
         unsafe {
             if let Some(h) = self.front.take() {
                 _ = UnhookWinEvent(h);
@@ -716,51 +734,57 @@ impl Watch {
             }
         }
     }
-}
 
-/// Something changed (`moved`: only where this window is): look now, at the lens' pace, and for a moment more.
-fn stir(moved: Option<HWND>) {
-    WATCH.with_borrow_mut(|w| {
-        w.still = 0;
-        if !w.scenes.iter().any(|s| unsafe { IsWindowVisible(s.hwnd) }.as_bool()) {
+    /// Something changed (`moved`: only where this window is): look at the lens' pace, and for a moment more.
+    fn stir(&mut self, moved: Option<HWND>) {
+        self.still = 0;
+        if !self.scenes.iter().any(|s| unsafe { IsWindowVisible(s.hwnd) }.as_bool()) {
             return; // (no bar with it, or all away)
         }
-        if w.last.is_none_or(|t| t.elapsed() >= PACE) {
-            w.look(moved.filter(|_| w.dragged)); // (the first of a drag, at all)
-            w.dragged = moved.is_some();
-        } else if moved.is_none() {
-            w.dragged = false;
+        if let Some(h) = moved.filter(|_| self.moving.is_empty()) {
+            let thread = |h| unsafe { GetWindowThreadProcessId(h, None) };
+            // (Itself first: the list leaves some out, such as those kept from pictures.)
+            self.moving = std::iter::once(h).chain(self.windows.iter().map(|w| w.0).filter(|&w| thread(w) == thread(h))).collect();
+            if let Some(hook) = self.front.take() {
+                unsafe { _ = UnhookWinEvent(hook) };
+            }
         }
-        if w.timer == 0 {
-            w.timer = unsafe { SetTimer(None, 0, 10, Some(on_time)) };
+        self.whole = true;
+        let now = Instant::now();
+        self.next = Some(self.last.map_or(now, |t| (t + PACE).max(now)));
+    }
+
+    /// Look, if it's time. How long until the next one.
+    fn step(&mut self) -> Option<Duration> {
+        let (now, due) = (Instant::now(), self.next?);
+        if due > now {
+            return Some(due - now);
         }
-    });
+        self.still = if self.look() { 0 } else { self.still + 1 };
+        if self.still < LOOKS {
+            // (From when it was due, not from when it woke up: a little late each time adds up.)
+            self.next = Some((due + if self.moving.is_empty() { 2 * PACE } else { PACE }).max(now));
+        } else if !self.moving.is_empty() {
+            self.hear_front(); // it stopped: listen again, and see that all is in its place
+            (self.still, self.next) = (0, Some(now + PACE));
+        } else {
+            self.next = None;
+        }
+        self.next.map(|t| t.saturating_duration_since(Instant::now()))
+    }
 }
 
 unsafe extern "system" fn on_window(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
-    if event == EVENT_SYSTEM_FOREGROUND {
-        WATCH.with_borrow_mut(|w| {
-            if !w.scenes.is_empty() {
-                w.hear_front();
-            }
-        });
-    } else if object != OBJID_WINDOW.0 || child != 0 || unsafe { GetAncestor(h, GA_ROOT) } != h {
-        return; // a part of a window
-    }
-    stir((event == EVENT_OBJECT_LOCATIONCHANGE).then_some(h));
-}
-
-unsafe extern "system" fn on_time(_: HWND, _: u32, id: usize, _: u32) {
     WATCH.with_borrow_mut(|w| {
-        if w.dragged && w.last.is_some_and(|t| t.elapsed() < 2 * PACE) {
-            return; // looked at as it goes
+        if w.scenes.is_empty() {
+            return;
         }
-        w.dragged = false;
-        w.still = if w.look(None) { 0 } else { w.still + 1 };
-        if w.still >= LOOKS {
-            unsafe { _ = KillTimer(None, id) };
-            w.timer = 0;
+        if event == EVENT_SYSTEM_FOREGROUND {
+            w.hear_front();
+        } else if object != OBJID_WINDOW.0 || child != 0 || unsafe { GetAncestor(h, GA_ROOT) } != h {
+            return; // a part of a window
         }
+        w.stir((event == EVENT_OBJECT_LOCATIONCHANGE).then_some(h));
     });
 }
 

@@ -218,11 +218,10 @@ export component StartUi inherits Window {
     in property <length> label-x;
     in property <length> label-y;
     in property <length> label-w;
-    in property <bool> shown; // false on the first frame, then true: fades in; false again: fades out
-    // Closing (with `shown` false): it animates out. Before the first `shown` nothing animates, so
-    // the setup (kind, slide) puts it at its starting point at once.
+    in property <bool> shown; // false on the first frame, then true; false again as it closes
+    // Closing (with `shown` false): what slides goes back. Before the first `shown` nothing animates,
+    // so the setup puts it at its starting point at once. (The window itself: Layered::come.)
     in property <bool> leaving;
-    in property <length> slide; // grid: how far it starts from (and leaves towards), signed (side panel: sideways)
 
     // Classic only.
     in property <length> pane-x; // the white pane
@@ -325,14 +324,6 @@ export component StartUi inherits Window {
     Rectangle {
         width: root.width;
         height: root.height;
-        // Grid, full and Windows 10 fade in and out (grid and Windows 10 also rise a little from the
-        // bar's side, as Windows 11's Start does); classic shows at once (its opacity layer left the
-        // glass see-through). In: Fluent's decelerate curve, fast from the first frame; out: quicker.
-        opacity: poured || shown || kind == 0 ? 1 : 0;
-        y: poured || shown || kind == 7 || (kind != 1 && kind != 3 && !carded) ? 0px : slide;
-        x: poured || shown || kind != 7 ? 0px : slide;
-        animate opacity { duration: poured ? 0ms : shown ? 150ms : leaving ? 100ms : 0ms; easing: ease-out; }
-        animate x, y { duration: poured ? 0ms : shown ? 250ms : leaving ? 120ms : 0ms; easing: shown ? cubic-bezier(0.1, 0.9, 0.2, 1) : cubic-bezier(0.7, 0, 1, 0.5); }
         Rectangle {
             x: box-x;
             y: box-y;

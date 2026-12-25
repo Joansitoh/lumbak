@@ -108,7 +108,6 @@ export component WidgetPop inherits Window {
     background: transparent;
     in property <WData> d;
     in property <color> accent;
-    in property <bool> shown; // false on the first frame, then true: fades in
     in property <duration> clock-at;
     in property <bool> floating;
     in property <bool> pinned;
@@ -152,8 +151,7 @@ export component WidgetPop inherits Window {
             width: grow ? content-w : root.width;
             height: grow ? content-h : root.height;
             bare: grow;
-            opacity: poured ? 1 : grow ? reveal : root.shown ? 1 : 0;
-            animate opacity { duration: grow ? 0ms : 160ms; }
+            opacity: grow && !poured ? reveal : 1;
             d: root.d;
             accent: root.accent;
             clock-at: root.clock-at;

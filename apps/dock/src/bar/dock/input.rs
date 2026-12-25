@@ -178,6 +178,7 @@ impl Dock {
 
     /// Input from this dock's window. Also forwarded to Slint (TouchAreas etc. work).
     pub fn on_msg(&mut self, m: Msg) -> Option<Action> {
+        self.touched = Some(std::time::Instant::now());
         // A piece of the bar is being dragged (arrange.rs).
         if self.arr.is_some() {
             return self.arrange_msg(m);

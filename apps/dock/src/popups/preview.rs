@@ -432,10 +432,6 @@ pub(super) struct Peek {
     _thumb: Option<Thumb>,
     pub(super) ui: PeekUi,
     pub(super) layer: Layered,
-    /// Coming or going, since when, from how much of it (0-1).
-    shown: bool,
-    since: Instant,
-    from: f32,
 }
 
 impl Peek {
@@ -446,31 +442,25 @@ impl Peek {
         let mut layer = Layered::new(win);
         layer.click_through();
         layer.place(POINT { x: m.left, y: m.top }, SIZE { cx: m.right - m.left, cy: m.bottom - m.top }, 1.0);
-        layer.set_alpha(if fresh { 0 } else { 255 });
+        if fresh {
+            layer.come(Position::Bottom, 0.0);
+        }
         layer.render();
         layer.show_under(under);
-        Peek { hwnd: 0, _thumb: None, ui, layer, shown: true, since: Instant::now(), from: if fresh { 0.0 } else { 1.0 } }
+        Peek { hwnd: 0, _thumb: None, ui, layer }
     }
 
     /// Fade out from where it is.
     pub(super) fn hide(&mut self) {
-        (self.from, self.shown, self.since) = (self.at(), false, Instant::now());
-    }
-
-    /// How much of it shows now (ease-out).
-    fn at(&self) -> f32 {
-        let left = 1.0 - (self.since.elapsed().as_secs_f32() / 0.18).min(1.0);
-        let to = self.shown as i32 as f32;
-        to + (self.from - to) * left * left
+        self.layer.go();
     }
 
     pub(super) fn frame(&mut self) {
-        self.layer.set_alpha((self.at() * 255.0).round() as u8);
         self.layer.render();
     }
 
     pub(super) fn animating(&self) -> bool {
-        self.layer.alpha != if self.shown { 255 } else { 0 }
+        self.layer.passing()
     }
 }
 
@@ -499,7 +489,6 @@ struct Popup {
     hot: Option<(usize, bool)>,
     /// What the left button went down on.
     down: Option<(usize, bool)>,
-    fresh: bool,
 }
 
 #[derive(Default)]
@@ -521,6 +510,8 @@ enum Hold {
 pub struct Preview {
     peek: Option<Peek>,
     pop: Option<Popup>,
+    /// Closed, fading out.
+    dying: (Option<Peek>, Option<Popup>),
     /// Started on the first reading (never with both rows off).
     worker: Option<Worker>,
     /// The last reading of each app (key): a popup opens at its final size.
@@ -745,12 +736,18 @@ impl Preview {
         self.pending = None;
         self.inside = false;
         self.on_panel = false;
-        self.pop = None;
+        if let Some(mut p) = self.pop.take() {
+            p.layer.go();
+            self.dying.1 = Some(p);
+        }
     }
 
     fn stop_peek(&mut self) {
         cancel(&self.peek_t, &self.flags.peek);
-        self.peek = None;
+        if let Some(mut k) = self.peek.take() {
+            k.hide();
+            self.dying.0 = Some(k);
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -955,21 +952,21 @@ impl Preview {
             }
             self.seen.insert(app, live);
         }
-        if let Some(k) = &mut self.peek {
+        for k in self.peek.iter_mut().chain(&mut self.dying.0) {
             k.frame();
         }
-        if let Some(p) = &mut self.pop {
+        for p in self.pop.iter_mut().chain(&mut self.dying.1) {
             p.layer.render();
-            if std::mem::take(&mut p.fresh) {
-                p.ui.set_shown(true);
-            }
         }
+        self.dying.0.take_if(|k| !k.animating());
+        self.dying.1.take_if(|p| !p.layer.passing());
     }
 
     /// The refresh rate to animate at while something fades (None: still).
     pub fn animating(&self) -> Option<u32> {
-        let p = self.pop.as_ref()?;
-        let fading = p.fresh || p.layer.win.has_active_animations() || self.peek.as_ref().is_some_and(Peek::animating);
+        // (A peek goes with its previews, or before: it has their display's rate while they show.)
+        let p = self.pop.as_ref().or(self.dying.1.as_ref())?;
+        let fading = p.layer.passing() || p.layer.win.has_active_animations() || self.peek.iter().chain(&self.dying.0).any(Peek::animating);
         fading.then_some(p.hz)
     }
 
@@ -998,7 +995,6 @@ impl Preview {
         ui.set_pad(PAD);
         crate::ui::panel(&ui);
         let fresh = old.is_none();
-        ui.set_shown(!fresh); // switching: no fade
         ui.set_accent(crate::widgets::util::accent(s));
         let want = (s.preview_media, s.preview_volume);
         let mut p = Popup {
@@ -1020,11 +1016,13 @@ impl Preview {
             hz: d.mon.hz,
             hot: None,
             down: None,
-            fresh,
         };
         // The rows as last seen (the reading asked on hover may land a moment later).
         p.live = p.wanted(self.seen.get(&*p.of.app).cloned().unwrap_or_default());
         p.place(k);
+        if fresh {
+            p.layer.come(s.position, 8.0); // (switching: no fade)
+        }
         p.layer.render();
         p.layer.accept_files(false); // a drag held on a card brings its window up
         p.layer.show(true);

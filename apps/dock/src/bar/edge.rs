@@ -40,9 +40,10 @@ impl Tuck {
         wait
     }
 
-    /// How far out it's drawn: quick to leave, soft to arrive.
+    /// How far out it's drawn: it leaves gathering speed and comes back landing softly, the same
+    /// curve both ways (so it turns round halfway without a jump).
     pub fn at(&self) -> f32 {
-        if self.gone { self.out * self.out } else { 1.0 - (1.0 - self.out) * (1.0 - self.out) }
+        self.out * self.out
     }
 
     pub fn moving(&self) -> bool {
@@ -58,6 +59,22 @@ impl Tuck {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turns_round_halfway_without_a_jump_and_lands_softly() {
+        let mut t = Tuck { gone: true, out: 0.5, since: None };
+        let was = t.at();
+        t.gone = false;
+        assert_eq!(t.at(), was);
+        // Coming back, each step is shorter than the one before.
+        let mut at = vec![1.0];
+        t = Tuck { gone: false, out: 1.0, since: None };
+        while t.moving() || t.out == 1.0 {
+            t.step(true, false, Instant::now(), GLIDE / 10.0);
+            at.push(t.at());
+        }
+        assert!(at.windows(3).all(|w| w[0] - w[1] > w[1] - w[2] - 1e-6), "{at:?}");
+    }
 
     #[test]
     fn goes_when_left_and_comes_back_at_the_edge() {

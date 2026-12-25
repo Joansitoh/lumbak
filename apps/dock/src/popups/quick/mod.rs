@@ -54,8 +54,6 @@ use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 const MARGIN: f32 = 16.0;
 /// A slider dragged or a text typed reaches settings.json (and the bar) at most this often.
 const WRITE_EVERY: Duration = Duration::from_millis(120);
-/// How long a closed editor's window stays for its fade out.
-const OUT: Duration = Duration::from_millis(200);
 /// "Placement"'s items, in editor.slint's order.
 const PLACES: [Place; 4] = [Place::BeforeStart, Place::Dock, Place::Bubble, Place::Tray];
 
@@ -237,7 +235,6 @@ struct Open {
     layer: Layered,
     scale: f32,
     hz: u32,
-    fresh: bool,
     /// The tab the bar shows (0 the widget, 1 its panel).
     tab: i32,
     s: Session,
@@ -246,7 +243,7 @@ struct Open {
 #[derive(Default)]
 pub struct QuickEditor {
     open: Option<Open>,
-    dying: Option<(Open, Instant)>,
+    dying: Option<Open>,
 }
 
 impl QuickEditor {
@@ -266,15 +263,15 @@ impl QuickEditor {
         kit::apply(&ui, s);
         ui.show().unwrap();
         ui.set_margin(MARGIN);
-        ui.set_up(at.edge != Position::Top);
         let Some(mut session) = Session::new(id, s, &ui.global::<Quick>(), Box::new(File)) else { return false };
         let m = (MARGIN * at.scale).round() as i32;
         let pos = POINT { x: r.left - m, y: r.top - m };
         let size = SIZE { cx: r.right - r.left + 2 * m, cy: r.bottom - r.top + 2 * m };
         let mut layer = Layered::new(win);
         layer.place(pos, size, at.scale);
+        layer.come(if at.edge == Position::Top { Position::Top } else { Position::Bottom }, 12.0);
         session.fill(&ui.global::<QuickSheet>(), s);
-        let o = Open { ui, layer, scale: at.scale, hz: at.hz, fresh: true, tab: 0, s: session };
+        let o = Open { ui, layer, scale: at.scale, hz: at.hz, tab: 0, s: session };
         o.layer.show(true);
         o.layer.take_focus();
         o.layer.activate();
@@ -288,9 +285,8 @@ impl QuickEditor {
         o.s.flush(&o.ui.global::<QuickSheet>(), true);
         kit::stop();
         o.ui.global::<KitPop>().set_dropping(false);
-        o.ui.set_shown(false);
-        o.layer.click_through();
-        self.dying = Some((o, Instant::now()));
+        o.layer.go();
+        self.dying = Some(o);
         true
     }
 
@@ -342,12 +338,10 @@ impl QuickEditor {
     /// Each frame: the eyedropper's pick, what the UI's change callbacks queued, writes that came
     /// due, drawing. Some: it closed.
     pub fn frame(&mut self) -> Option<Out> {
-        if let Some((d, since)) = &mut self.dying {
+        if let Some(d) = &mut self.dying {
             d.layer.render();
-            if since.elapsed() >= OUT {
-                self.dying = None;
-            }
         }
+        self.dying.take_if(|d| !d.layer.passing());
         let o = self.open.as_mut()?;
         o.s.tick(&o.ui.global::<QuickSheet>(), Instant::now());
         if let Some(pick) = kit::take_pick() {
@@ -362,10 +356,6 @@ impl QuickEditor {
         let out = self.run();
         if let Some(o) = &mut self.open {
             o.layer.render();
-            if o.fresh {
-                o.fresh = false;
-                o.ui.set_shown(true); // the first frame is up: it rises in
-            }
         }
         out
     }
@@ -382,7 +372,7 @@ impl QuickEditor {
 
     /// The refresh rate while it animates (opening, closing, a control moving).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.layer.passing() || o.layer.win.has_active_animations()).or(self.dying.as_ref()).map(|o| o.hz)
     }
 
     /// When a pending write is due, or its port's background work wants a frame.
@@ -765,7 +755,6 @@ mod tests {
                 layer.place(POINT::default(), SIZE { cx, cy }, 1.0);
                 session.fill(&ui.global::<QuickSheet>(), &s);
                 ui.set_tab(tab);
-                ui.set_shown(true);
                 for _ in 0..12 {
                     slint::platform::update_timers_and_animations();
                     layer.render();
@@ -807,7 +796,6 @@ mod tests {
         let mut layer = Layered::headless(win);
         layer.place(POINT::default(), SIZE { cx: 412, cy: 652 }, 1.0);
         session.fill(&ui.global::<QuickSheet>(), &s);
-        ui.set_shown(true);
         layer.activate();
         let run = |layer: &mut Layered| {
             for _ in 0..15 {

@@ -45,7 +45,6 @@ export component PreviewUi inherits Window {
     in property <length> card-h;
     in property <int> hot: -1; // card under the pointer
     in property <bool> on-x; // ...and the pointer is on its close button
-    in property <bool> shown;
     // The rows under the cards: their span, and each row's top (negative: not shown).
     in property <length> rows-x;
     in property <length> rows-w;
@@ -66,8 +65,6 @@ export component PreviewUi inherits Window {
     in property <color> accent;
 
     Rectangle {
-        opacity: shown ? 1 : 0;
-        animate opacity { duration: 160ms; }
         Rectangle {
             x: pad;
             y: pad;

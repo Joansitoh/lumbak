@@ -35,7 +35,7 @@ pub struct Args {
     /// --sweep-after <s> --sweep-secs <s>: synthetic hover back and forth, for measuring.
     pub sweep_after: Option<f32>,
     pub sweep_secs: f32,
-    /// --frame-times: print what the frames of a growing bubble took.
+    /// --frame-times: print what each frame took while something moves.
     pub frame_times: bool,
     /// --quit-after <s>: exit by itself (tests).
     pub quit_after: Option<f32>,
@@ -1144,7 +1144,7 @@ impl App {
             d.render();
             hz = hz.max(d.animating().unwrap_or(0));
         }
-        if self.args.frame_times && self.widgets.growing() {
+        if self.args.frame_times && hz > 0 {
             eprintln!("{:.2} ms of work, {:.2} ms since the last frame", now.elapsed().as_secs_f32() * 1000.0, dt * 1000.0);
         }
         self.animating = hz > 0;

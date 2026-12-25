@@ -498,14 +498,24 @@ pub fn restore() {
         see_through(h, false);
     }
     let Ok(mut hidden) = HIDDEN.lock() else { return };
-    let state = fs::read_to_string(state_file())
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(ABS_ALWAYSONTOP); // Windows default when nothing was saved
-    appbar(ABM_SETSTATE, state);
+    appbar(ABM_SETSTATE, saved_state().unwrap_or(ABS_ALWAYSONTOP)); // Windows default when nothing was saved
     show_all(SW_SHOW);
     _ = fs::remove_file(state_file());
     *hidden = false;
+}
+
+fn saved_state() -> Option<u32> {
+    fs::read_to_string(state_file()).ok()?.trim().parse().ok()
+}
+
+/// Windows is shutting down: whether its taskbar hides by itself, as the user had it (Explorer keeps
+/// that; the rest goes with the session). May wait on Explorer for good. Not got through, the file
+/// stays, for the next lumbak.
+pub fn session_end() {
+    if let Some(state) = saved_state() {
+        crate::shell::tray::bypass(|| appbar(ABM_SETSTATE, state));
+        _ = fs::remove_file(state_file());
+    }
 }
 
 #[cfg(test)]

@@ -4,12 +4,13 @@
 //! As docks with a magnifier do it (macOS, Plank): it is on only while the pointer is over the
 //! icons themselves (`over_row`), not anywhere on the bar; each icon's size follows the pointer
 //! directly, frame by frame; and turning it on or off is an animation in time (`ZOOM_IN`,
-//! `ZOOM_OUT`), never a function of where the pointer happens to be, so it always ends fully in
+//! `ZOOM_OUT`), fastest in its first frame so it answers the pointer at once, never a function of where the pointer happens to be, so it always ends fully in
 //! or fully out however fast the pointer moved.
 
-/// Seconds to zoom fully in once the pointer is over the icons, and back out once it leaves them.
-const ZOOM_IN: f32 = 0.15;
-const ZOOM_OUT: f32 = 0.2;
+/// Zooming in once the pointer is over the icons, and back out once it leaves them: seconds in
+/// which 63 % of what's left is done (it's all there after some six of them).
+const ZOOM_IN: f32 = 0.035;
+const ZOOM_OUT: f32 = 0.05;
 
 /// The pointer (along, across the bar) is over the icon row: `row` its ends along the bar, `bar`
 /// the bar's near and far edge across it (y down; `top`: the bar hugs the low end, so the screen
@@ -61,7 +62,7 @@ pub struct Magnifier {
     pub offsets: Vec<f32>,
     /// Pointer x while magnifying, kept so the icons zoom out around where it left.
     last_x: Option<f32>,
-    /// How far zoomed in, 0..1, linear in time (`amount` eases it).
+    /// How far zoomed in, 0..1.
     t: f32,
 }
 
@@ -76,10 +77,9 @@ impl Magnifier {
         self.last_x.is_none()
     }
 
-    /// How far zoomed in now, 0..1 (eased in and out).
+    /// How far zoomed in now, 0..1.
     pub fn amount(&self) -> f32 {
-        let t = self.t;
-        t * t * (3.0 - 2.0 * t)
+        self.t
     }
 
     /// One frame. `centers`: rest centre of each tile relative to the row's centre; `x`: pointer
@@ -94,7 +94,11 @@ impl Magnifier {
         if x.is_some() {
             self.last_x = x
         }
-        let (to, t) = if x.is_some() { (1.0, (self.t + dt / ZOOM_IN).min(1.0)) } else { (0.0, (self.t - dt / ZOOM_OUT).max(0.0)) };
+        let (to, tau) = if x.is_some() { (1.0, ZOOM_IN) } else { (0.0, ZOOM_OUT) };
+        let mut t = to + (self.t - to) * (-dt / tau).exp();
+        if (to - t).abs() < 0.002 {
+            t = to;
+        }
         self.t = t;
         let a = self.amount();
         let Some(lx) = self.last_x.filter(|_| t > 0.0) else {

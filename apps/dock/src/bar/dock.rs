@@ -12,7 +12,7 @@ use super::layout::{BUBBLE_GAP, Slide, laid_out, long, part, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
 use crate::platform::backdrop::{Backdrop, Look, Pane};
-use crate::platform::{Button, EdgeLine, Layered, Msg};
+use crate::platform::{Button, EdgeLine, Layered, Msg, Over};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
 use crate::ui::{Bubble, Cap, DockUi, Leaving, Tile, WData, WPos};
@@ -445,7 +445,15 @@ pub struct Dock {
     /// Until then all that moves by itself is the widgets' rings and bars, gliding to their new
     /// values ([`Dock::glide`]).
     calm: Option<std::time::Instant>,
+    /// When the pointer last did something here: what lights up under it fades at the display's rate.
+    touched: Option<std::time::Instant>,
+    /// When it was last drawn, and that a frame of its own was left for later (`render`).
+    drawn: Option<std::time::Instant>,
+    owed: bool,
 }
+
+/// What lights up under the pointer, moves along with it or goes out is done by then.
+const TOUCH: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// A dragged tile held on another this long rings it: dropped, they make a folder.
 const HOLD_MERGE: Duration = Duration::from_millis(380);
@@ -620,6 +628,9 @@ impl Dock {
             arrow_hot: 0,
             shown_active: None,
             calm: None,
+            touched: None,
+            drawn: None,
+            owed: false,
         };
         d.ui.set_bubbles(d.bubbles.clone().into());
         d.ui.set_wpos(d.wpos.clone().into());
@@ -1397,6 +1408,7 @@ impl Dock {
     pub fn part(&mut self, by: impl Iterator<Item = (usize, (i32, i32), f32)> + Clone) {
         if !self.grown.iter().copied().eq(by.clone()) {
             self.grown = by.collect();
+            self.drawn = None; // its bubble goes with the panel, at its pace
             self.relayout();
         }
     }
@@ -1405,6 +1417,7 @@ impl Dock {
     pub fn pour(&mut self, t: f32, other: Vec<(Seg, f32)>) {
         if t != self.poured || other != self.pouring {
             (self.poured, self.pouring) = (t, other);
+            self.drawn = None;
             self.relayout();
         }
     }
@@ -1795,27 +1808,89 @@ impl Dock {
         k > 0 && from != k && a.kind == 0 && (a.fold == 0 || a.fold == 3) && b.kind == 0 && b.fold < 3 && b.a >= 0.99
     }
 
+    /// What moves by itself keeps to its own rate (`rate`) though a menu or a panel opening has the
+    /// loop going at the display's: the rings drew the whole bar again 240 times a second meanwhile.
     pub fn render(&mut self) {
-        if !self.hidden {
-            self.layer.render();
+        if self.hidden {
+            return;
+        }
+        self.waves();
+        let (rate, now) = (self.rate(), std::time::Instant::now());
+        self.owed = rate < self.mon.hz && self.layer.win.has_active_animations() && self.drawn.is_some_and(|t| (now - t).as_secs_f32() < 0.8 / rate as f32);
+        if !self.owed {
+            if self.layer.render() {
+                self.drawn = Some(now);
+            }
             self.follow_glass();
+        } else {
+            self.layer.relay();
         }
     }
 
+    /// Media's waves, many times a second, laid over the bar instead of having Slint go through all of
+    /// it for them. Slint draws them where that isn't enough: a vertical bar, one being arranged or
+    /// that runs past the screen, a monitor at another scale.
+    fn waves(&mut self) {
+        let mut v = Vec::new();
+        let own = !self.vert && self.arr.is_none() && self.leaving.row_count() == 0 && self.pan_ends == (0.0, 0.0) && (0..self.wpos.row_count()).all(|i| self.wave(i, &mut v));
+        if !own {
+            v.clear();
+        }
+        self.ui.global::<crate::ui::Bar>().set_waves(own);
+        self.layer.lay(v);
+    }
+
+    /// Widget `i`'s waves, if it has them, to `to` (media.slint `Spr`: its numbers). False: Slint has to.
+    fn wave(&self, i: usize, to: &mut Vec<Over>) -> bool {
+        let Some(p) = self.wpos.row_data(i).filter(|p| p.w > 0.0 && p.up < 1.0) else { return true };
+        let Some(d) = self.ui.get_wdata().row_data(i).filter(|d| d.kind == "media") else { return true };
+        let Some(img) = d.live.row_data(0).and_then(|w| w.to_rgba8()).filter(|b| b.width() > 0) else { return true };
+        let (k, n) = (self.mon.scale, |j: usize| d.n.row_data(j).unwrap_or(0.0));
+        let dx = match p.mv {
+            -2 => self.ui.get_before_dx(),
+            0 => self.ui.get_row_dx(),
+            m if m < 0 => self.ui.get_ldx(),
+            _ => self.ui.get_rdx(),
+        };
+        for b in (0..n(0) as usize).map(|j| 32 + j * 13).filter(|b| n(b + 1) < 0.0) {
+            if (n(b + 6) * k).round() != img.width() as f32 || (n(b + 7) * k).round() != img.height() as f32 {
+                return false;
+            }
+            let (fg, accent) = (self.ui.get_fg(), self.ui.get_accent());
+            let tint = match n(b + 8) as i32 {
+                0 => None,
+                1 => Some([fg.red(), fg.green(), fg.blue()]),
+                2 => Some([accent.red(), accent.green(), accent.blue()]),
+                3 => Some([255; 3]),
+                _ => Some([n(b + 9), n(b + 10), n(b + 11)].map(|c| c.round() as u8)),
+            };
+            let idle = if n(1) == 1.0 { 0.45 } else { 1.0 };
+            let at = |v: f32| (v * k).round() as i32;
+            to.push(Over { at: (at(p.x + dx + n(b + 4)), at(self.bar_y + n(b + 5))), img: img.clone(), tint, opacity: n(b + 12) * idle * (1.0 - p.up) });
+        }
+        true
+    }
+
     /// The refresh rate to draw at (None: still). The monitor's while the bar itself moves or the
-    /// pointer is on it; what animates by itself (a widget's ring gliding to its next sample)
-    /// looks the same at 60 and costs a fraction of 144 or 240. Hidden (a fullscreen app has the
+    /// pointer does something on it (resting there it doesn't: the rings went at 240 under it);
+    /// what animates by itself (a widget's ring gliding to its next sample) looks the same at 60
+    /// and costs a fraction of 144 or 240. Hidden (a fullscreen app has the
     /// monitor) it isn't drawn, so an animation cut halfway would never end: still.
     pub fn animating(&self) -> Option<u32> {
-        if self.hidden {
-            return None;
-        }
-        if self.tuck.moving() || self.moving || (self.pointer.is_some() && self.layer.win.has_active_animations()) {
-            return Some(self.mon.hz);
+        let moves = self.tuck.moving() || self.moving || self.owed || self.layer.win.has_active_animations();
+        (moves && !self.hidden).then(|| self.rate())
+    }
+
+    /// The rate [`Dock::animating`] draws at.
+    fn rate(&self) -> u32 {
+        if self.tuck.moving() || self.moving || (self.touched.is_some_and(|t| t.elapsed() < TOUCH) && self.layer.win.has_active_animations()) {
+            return self.mon.hz;
         }
         // A ring's glide moves its end less than a pixel a frame: half as many look the same.
         let most = if self.calm.is_some_and(|t| t > std::time::Instant::now()) { 30 } else { 60 };
-        self.layer.win.has_active_animations().then_some(self.mon.hz.min(most))
+        // A whole part of the display's rate, so each frame stays up as long as the last: 60 on
+        // one of 144 fell on every second refresh, then a third.
+        self.mon.hz / self.mon.hz.div_ceil(most).max(1)
     }
 
     /// The widgets' data changed: unless something else was moving, what moves next is their glide

@@ -24,9 +24,6 @@ export component OsdUi inherits Window {
     in property <string> glyph;
     in property <bool> slash;
     in property <string> text;
-    // The bar is at the top: it slides down from it instead of up.
-    in property <bool> top;
-    in property <bool> shown;
     callback set-volume(float);
     callback toggle-mute();
 
@@ -40,12 +37,9 @@ export component OsdUi inherits Window {
 
     Rectangle {
         x: 0;
-        y: root.shown ? 0px : (root.top ? -8px : 8px);
+        y: 0;
         width: root.width;
         height: root.height;
-        opacity: root.shown ? 1 : 0;
-        animate opacity { duration: 167ms; easing: ease-out; }
-        animate y { duration: 167ms; easing: ease-out; }
         Rectangle {
             x: root.pad;
             y: root.pad;

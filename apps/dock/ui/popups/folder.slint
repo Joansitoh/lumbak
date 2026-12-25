@@ -1,9 +1,8 @@
 // A folder of the bar opened as a panel (popups/folder.rs, `folderOpen: "panel"`): its name and
 // how many apps, then its apps in a grid (an icon over its name, a mark under the icon per open
 // window, as on the bar), on the panels' shared look (panel.slint) with a stripe of the folder's
-// colour along its top. It rises a little and fades in from the bar (`up`: a bottom bar; else it
-// comes down). Rust fills it, flips `shown` and hears `pick` and `ask-menu` (a
-// right click); the hit tests are Slint's. An app dragged (`held`) follows the pointer over its
+// colour along its top. Rust fills it, brings it in (Layered::come) and hears `pick` and
+// `ask-menu` (a right click); the hit tests are Slint's. An app dragged (`held`) follows the pointer over its
 // dimmed place while the others make room (`slot`); off the panel the bar draws it (`away`).
 import { Panel } from "../panel.slint";
 
@@ -24,8 +23,6 @@ export component FolderUi inherits Window {
     in property <string> sub;
     in property <[FolderApp]> items;
     in property <int> cols: 4;
-    in property <bool> shown;
-    in property <bool> up: true;
     in property <color> tint;
     in property <bool> tinted;
     // The app dragged (its row, -1 none), its icon, and the pointer.
@@ -50,16 +47,11 @@ export component FolderUi inherits Window {
     callback pick(int);
     callback ask-menu(int);
 
-    property <length> rise: shown ? 0px : (up ? 10px : -10px);
-    animate rise { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
-
     Rectangle {
         x: poured ? box-x + margin : margin;
-        y: poured ? box-y + margin : margin + rise;
+        y: poured ? box-y + margin : margin;
         width: (poured ? box-w : root.width) - 2 * margin;
         height: (poured ? box-h : root.height) - 2 * margin;
-        opacity: poured || shown ? 1 : 0;
-        animate opacity { duration: poured ? 0ms : 150ms; easing: ease-out; }
         border-radius: Panel.radius;
         background: poured ? transparent : Panel.flat ? #1f1f1f : Panel.bg.with-alpha(Panel.alpha);
         border-width: poured ? 0px : Panel.flat ? 2px : 1px;

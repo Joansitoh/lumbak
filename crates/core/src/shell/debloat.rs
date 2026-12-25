@@ -98,6 +98,11 @@ pub fn restore() {
     bing(false);
 }
 
+/// Windows is shutting down: only what it would remember, Bing in its search.
+pub fn session_end() {
+    bing(false);
+}
+
 fn watch() {
     unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
     let mut was = [false; 5];
@@ -153,7 +158,8 @@ fn doze(want: &[bool; 5], idle: &mut Vec<u32>) -> u32 {
         return INFINITE; // quitting; `set` wakes it
     }
     let (was, mut soon) = (std::mem::take(idle), false);
-    let running = |i: usize| procs().into_iter().filter(move |p| p.2.eq_ignore_ascii_case(GROUPS[i][0])).map(|p| p.0);
+    let all = procs(); // (the dear part: every process there is)
+    let running = |i: usize| all.iter().filter(move |p| p.2.eq_ignore_ascii_case(GROUPS[i][0])).map(|p| p.0);
     // Search can't sleep: what it took while it was open goes, once it's closed.
     if want[SEARCH] {
         for pid in running(SEARCH) {

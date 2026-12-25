@@ -13,10 +13,10 @@ use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest, IUIAutomationCondition, TreeScope_Descendants, UIA_AutomationIdPropertyId,
+    CUIAutomation, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest, IUIAutomationCondition, IUIAutomationElement, IUIAutomationElementArray, TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId,
     UIA_ClassNamePropertyId, UIA_HelpTextPropertyId,
 };
-use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, EnumWindows, GetClassNameW};
+use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, EnumWindows, GetClassNameW, IsWindow};
 use windows::core::{BOOL, GUID, Interface};
 
 #[allow(non_snake_case)]
@@ -86,13 +86,25 @@ struct Uia {
     resolver: IApplicationResolver,
 }
 
+/// A taskbar's list of buttons, once found: asking only it takes Explorer (and this) a fourth of the
+/// time that going through the whole taskbar does.
+struct List {
+    island: HWND,
+    list: IUIAutomationElement,
+    asked: u32,
+}
+
+/// Times a list is asked before the whole taskbar is gone through again (a minute).
+const TRUST: u32 = 30;
+
 unsafe fn run() {
     unsafe {
         _ = CoInitializeEx(None, COINIT_MULTITHREADED).ok();
         let Some(u) = setup() else { return };
         let mut ids: HashMap<isize, String> = HashMap::new();
+        let mut lists = Vec::new();
         loop {
-            let found = if super::taskband::running() { read(&u, &mut ids) } else { Vec::new() };
+            let found = if super::taskband::running() { read(&u, &mut ids, &mut lists) } else { Vec::new() };
             let changed = {
                 let mut b = BADGES.lock().unwrap();
                 let changed = *b != found;
@@ -140,20 +152,40 @@ unsafe fn island(tray: HWND) -> Option<HWND> {
     found
 }
 
+/// The app buttons of the taskbar in `island`.
+unsafe fn buttons(u: &Uia, island: HWND, lists: &mut Vec<List>) -> Option<IUIAutomationElementArray> {
+    unsafe {
+        let known = lists.iter().position(|l| l.island == island);
+        if let Some(l) = known.map(|i| &mut lists[i]).filter(|l| l.asked < TRUST) {
+            l.asked += 1;
+            if let Ok(all) = l.list.FindAllBuildCache(TreeScope_Children, &u.cond, &u.cache)
+                && all.Length().unwrap_or(0) > 0
+            {
+                return Some(all);
+            }
+        }
+        known.map(|i| lists.swap_remove(i));
+        let all = u.uia.ElementFromHandle(island).ok()?.FindAllBuildCache(TreeScope_Descendants, &u.cond, &u.cache).ok()?;
+        // (Only if they are all in one.)
+        if let Ok(list) = all.GetElement(0).and_then(|b| u.uia.RawViewWalker()?.GetParentElement(&b))
+            && list.FindAll(TreeScope_Children, &u.cond).and_then(|c| c.Length()).ok() == all.Length().ok()
+        {
+            lists.retain(|l| IsWindow(Some(l.island)).as_bool());
+            lists.push(List { island, list, asked: 0 });
+        }
+        Some(all)
+    }
+}
+
 /// Explorer's buttons with a badge, by app id, matched to app windows. `ids` keeps each window's.
-unsafe fn read(u: &Uia, ids: &mut HashMap<isize, String>) -> Vec<(isize, String)> {
+unsafe fn read(u: &Uia, ids: &mut HashMap<isize, String>, lists: &mut Vec<List>) -> Vec<(isize, String)> {
     unsafe {
         let mut by_app: HashMap<String, String> = HashMap::new();
         for tray in super::taskbar::taskbars() {
             // The XAML island holding the buttons answers even while the taskbar is hidden; the
             // tray window itself shows no children then.
             let Some(island) = island(tray) else { continue };
-            let Ok(root) = u.uia.ElementFromHandle(island) else {
-                continue;
-            };
-            let Ok(all) = root.FindAllBuildCache(TreeScope_Descendants, &u.cond, &u.cache) else {
-                continue;
-            };
+            let Some(all) = buttons(u, island, lists) else { continue };
             for i in 0..all.Length().unwrap_or(0) {
                 let Ok(e) = all.GetElement(i) else { continue };
                 let help = e.CachedHelpText().map(|s| s.to_string()).unwrap_or_default();

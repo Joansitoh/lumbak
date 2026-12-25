@@ -120,6 +120,8 @@ struct Open {
     pos: f32,
     first: usize,
     tick: Instant,
+    /// It was scrolling at the last step.
+    gliding: bool,
     /// When it opened.
     since: Instant,
     sel: usize,
@@ -167,7 +169,7 @@ struct Open {
 pub struct Start {
     open: Option<Open>,
     /// A closed grid / full menu fading out, and since when.
-    dying: Option<(Open, Instant)>,
+    dying: Option<Open>,
     /// (name, key, folded name), A–Z: the last list read, kept between opens.
     apps: Vec<(String, String, String)>,
     /// `apps` as the search reads it (names, keywords, aliases), built with it.
@@ -232,7 +234,7 @@ impl Start {
         // meanwhile: it may still have the focus, and losing it (`Msg::Deactivate`, heard once open
         // again) closed it.
         let mut back = None;
-        if let Some((mut d, _)) = self.dying.take() {
+        if let Some(mut d) = self.dying.take() {
             back = d.pour.take().map(|p| (p.dock, p.g));
             self.keep(d);
         }
@@ -446,15 +448,16 @@ impl Start {
         }
         ui.set_kind(kind as i32);
         // Grid, board and Windows 10 rise a little from the dock's side as they fade in, the search box
-        // from under it; the side panel comes in from its side of the screen (start.slint).
+        // from under it; the side panel comes in from its side of the screen. (Classic is there at once.)
         let left = pos.x + size.cx / 2 < (at.mon.left + at.mon.right) / 2;
-        ui.set_slide(match kind {
-            Kind::Grid | Kind::Board | Kind::Bento => if at.up { 40.0 } else { -40.0 },
-            Kind::Tiles => if at.up { 14.0 } else { -14.0 },
-            Kind::Search => 14.0,
-            Kind::Side => if left { -40.0 } else { 40.0 },
-            _ => 0.0,
-        });
+        let from = if at.up { Position::Bottom } else { Position::Top };
+        let (from, way) = match kind {
+            Kind::Grid | Kind::Board | Kind::Bento => (from, 40.0),
+            Kind::Tiles => (from, 14.0),
+            Kind::Search => (Position::Bottom, 14.0),
+            Kind::Side => (if left { Position::Left } else { Position::Right }, 24.0),
+            _ => (from, 0.0),
+        };
         ui.set_box_x(g.pad);
         ui.set_box_y(g.pad_y);
         ui.set_box_w(g.w);
@@ -488,6 +491,7 @@ impl Start {
         ui.set_more_label("".into());
         layer.place(pos, size, k);
         layer.solid(); // a kept window last faded out letting clicks through
+        if pour.is_some() || kind == Kind::Classic { layer.here() } else { layer.come(from, way) }
         // Lower than the room it has, it stands on the bar.
         let sit = match at.edge {
             Position::Bottom => 1.0,
@@ -502,7 +506,7 @@ impl Start {
         let (tile_model, head_model) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         ui.set_tiles(ModelRc::from(tile_model.clone()));
         ui.set_tile_heads(ModelRc::from(head_model.clone()));
-        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), since: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new(), bento, grid: Default::default() });
+        self.open = Some(Open { ui, layer, pour, g, scale: k, hz: at.hz, es, lang: s.lang.clone(), q: String::new(), hits: Vec::new(), app_score: 0, res: Vec::new(), files: Vec::new(), inside: false, lines: Vec::new(), tree: false, expanded: HashSet::new(), sub: false, nsub: if kind == Kind::Classic { nsub } else { flyout(kind).len() }, top: 0, wheel: 0, pos: 0.0, first: 0, tick: Instant::now(), gliding: false, since: Instant::now(), sel: 0, hot: None, fresh: true, ctx: false, tiles: Vec::new(), picked: false, tile_model: tile_model.clone(), tile_keys: Vec::new(), head_model: head_model.clone(), head_keys: Vec::new(), reveal: Vec::new(), purge: None, view: View::Start, sx: 0.0, sx_to: 0.0, max_sx: 0.0, sortable: frequent, bar, edge: at.edge, peek: false, cells: Cells::default(), month: 0, letters: Vec::new(), bento, grid: Default::default() });
         self.peeked = None;
         self.face();
         self.filter(apps);
@@ -517,12 +521,12 @@ impl Start {
             if let Some(p) = &mut o.pour {
                 p.g.head(0.0);
                 o.layer.click_through();
-                self.dying = Some((o, Instant::now()));
+                self.dying = Some(o);
             } else if o.g.kind != Kind::Classic && !o.fresh {
                 o.ui.set_leaving(true);
                 o.ui.set_shown(false);
-                o.layer.click_through();
-                self.dying = Some((o, Instant::now()));
+                o.layer.go();
+                self.dying = Some(o);
             } else {
                 self.park(o);
             }
@@ -603,13 +607,13 @@ impl Start {
 
     /// The poured one a frame further (the docks' step comes next, with [`Start::poured`]).
     pub fn grow(&mut self, now: Instant) {
-        if let Some(p) = self.open.as_mut().or(self.dying.as_mut().map(|d| &mut d.0)).and_then(|o| o.pour.as_mut()) {
+        if let Some(p) = self.open.as_mut().or(self.dying.as_mut()).and_then(|o| o.pour.as_mut()) {
             p.g.step(now);
         }
     }
 
     fn pouring(&self) -> Option<&super::pour::Pour> {
-        self.open.as_ref().or(self.dying.as_ref().map(|d| &d.0))?.pour.as_ref()
+        self.open.as_ref().or(self.dying.as_ref())?.pour.as_ref()
     }
 
     /// How far out of dock `dock`'s island it is.
@@ -624,7 +628,7 @@ impl Start {
 
     /// After dock `d`'s step: where its island is now.
     pub fn follow(&mut self, d: &crate::bar::dock::Dock) {
-        for o in self.open.iter_mut().chain(self.dying.as_mut().map(|d| &mut d.0)) {
+        for o in self.open.iter_mut().chain(&mut self.dying) {
             if let Some(p) = o.pour.as_mut().filter(|p| p.dock == d.hwnd())
                 && let Some(r) = d.start_origin()
             {
@@ -639,7 +643,7 @@ impl Start {
 
     /// Its windows, the one closing first.
     pub fn layers(&self) -> impl Iterator<Item = &Layered> {
-        self.dying.iter().map(|d| &d.0).chain(&self.open).map(|o| &o.layer)
+        self.dying.iter().chain(&self.open).map(|o| &o.layer)
     }
 
     /// The name of an app it lists, to search for.
@@ -977,8 +981,10 @@ impl Start {
         // The scroll glides to its row: ~95 % of the way in 130 ms, at any frame rate.
         let glide = self.open.as_mut().is_some_and(|o| {
             let target = (o.top / o.g.cols) as f32;
-            let dt = o.tick.elapsed().as_secs_f32().min(1.0 / o.hz.max(30) as f32);
+            // (The first step after a rest is one refresh; after that, however long the last took.)
+            let dt = o.tick.elapsed().as_secs_f32().min(if o.gliding { 0.05 } else { 1.0 / o.hz.max(30) as f32 });
             o.tick = Instant::now();
+            o.gliding = o.sx != o.sx_to || o.pos != target;
             // Windows 8.1 scrolls sideways, in px: the same glide, a little slower.
             let side = o.sx != o.sx_to;
             if side {
@@ -1034,17 +1040,17 @@ impl Start {
             self.ahead(apps); // after what's on screen asked for its own
         }
         self.found(apps);
-        let faded = self.dying.as_mut().is_some_and(|(d, since)| {
-            d.pour_on(1.0 / d.hz.max(30) as f32);
+        let faded = self.dying.as_mut().is_some_and(|d| {
+            d.pour_on(d.pour.as_ref().map_or(0.0, |p| p.dt));
             d.layer.render();
-            d.pour.as_ref().map_or(since.elapsed() >= Duration::from_millis(160), |p| p.g.gone())
+            d.pour.as_ref().map_or(!d.layer.passing(), |p| p.g.gone())
         });
-        if let Some((d, _)) = self.dying.take_if(|_| faded) {
+        if let Some(d) = self.dying.take_if(|_| faded) {
             self.park(d);
         }
         let Some(o) = &mut self.open else { return };
         o.time();
-        o.pour_on(1.0 / o.hz.max(30) as f32);
+        o.pour_on(o.pour.as_ref().map_or(0.0, |p| p.dt));
         // Poured, the whole of it comes in: its tiles are there from the start.
         if o.fresh && o.pour.is_some() {
             o.fade_in();
@@ -1069,7 +1075,7 @@ impl Start {
 
     /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pouring() || o.layer.win.has_active_animations()).map(|o| o.bento.fps.filter(|_| o.idle()).map_or(o.hz, |f| f.min(o.hz))).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || !o.reveal.is_empty() || o.purge.is_some() || o.pos != (o.top / o.g.cols) as f32 || o.sx != o.sx_to || o.pouring() || o.layer.passing() || o.layer.win.has_active_animations()).map(|o| o.bento.fps.filter(|_| o.idle() && !o.layer.passing()).map_or(o.hz, |f| f.min(o.hz))).or(self.dying.as_ref().map(|d| d.hz))
     }
 }
 

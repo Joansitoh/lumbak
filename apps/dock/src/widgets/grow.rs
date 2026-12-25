@@ -174,7 +174,6 @@ impl Grown {
 pub(super) fn dress(ui: &WidgetPop, o: &Origin, a: &Anchor) {
     use slint::ComponentHandle;
     ui.set_grow(true);
-    ui.set_shown(true); // no fade of its own
     ui.set_content_y(o.top(a));
     let p = ui.global::<crate::ui::Panel>();
     p.set_bg(o.bg);

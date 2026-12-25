@@ -40,6 +40,7 @@ impl Push {
     fn tick(&mut self) -> bool {
         let subs = WATCHERS.list();
         if subs.is_empty() {
+            self.due.clear(); // (`wait` went by them: a thousand wakes a second until the end)
             return self.idle.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3) || !WATCHERS.done();
         }
         self.idle = None;

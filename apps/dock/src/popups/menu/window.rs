@@ -238,12 +238,13 @@ struct Open {
     sub_focus: Option<usize>,
     /// The row whose submenu opens (or closes) when `sub_t` fires.
     pending: Option<usize>,
-    fresh: bool,
 }
 
 #[derive(Default)]
 pub struct Menu {
     open: Option<Open>,
+    /// Closed, fading out.
+    dying: Option<Open>,
     due: Rc<Cell<bool>>,
     sub_t: Timer,
 }
@@ -291,15 +292,19 @@ impl Menu {
         ui.set_root_h(h);
         let mut layer = Layered::new(win);
         layer.place(pos, SIZE { cx: px(w + side + 2.0 * PAD), cy: px(tall + 2.0 * PAD) }, k);
+        layer.come(if at.up { cfg::Position::Bottom } else { cfg::Position::Top }, 8.0);
         layer.show(true);
         layer.take_focus();
-        self.open = Some(Open { ui, layer, items, at, root, sub: None, sub_start: 0, sub_len: 0, flip, focus: None, sub_focus: None, pending: None, fresh: true });
+        self.open = Some(Open { ui, layer, items, at, root, sub: None, sub_start: 0, sub_len: 0, flip, focus: None, sub_focus: None, pending: None });
     }
 
     pub fn close(&mut self) {
         self.sub_t.stop();
         self.due.set(false);
-        self.open = None;
+        if let Some(mut o) = self.open.take() {
+            o.layer.go();
+            self.dying = Some(o);
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -450,7 +455,7 @@ impl Menu {
         let dock = pick.as_ref().map(|_| o.at.dock.clone());
         if close || (pick.is_some() && !stays) {
             // Closed before the command runs: what it opens (Start, a window) isn't covered or
-            // disturbed by our window going away.
+            // disturbed by our window going away (what's left of it fades, the pointer through it).
             self.close();
         }
         pick.zip(dock)
@@ -458,6 +463,10 @@ impl Menu {
 
     /// After Slint's timers ran: the submenu due, then draw.
     pub fn frame(&mut self) {
+        if let Some(d) = &mut self.dying {
+            d.layer.render();
+        }
+        self.dying.take_if(|d| !d.layer.passing());
         let Some(o) = &mut self.open else { return };
         if self.due.take()
             && let Some(i) = o.pending.take()
@@ -466,14 +475,11 @@ impl Menu {
             o.sync();
         }
         o.layer.render();
-        if std::mem::take(&mut o.fresh) {
-            o.ui.set_shown(true);
-        }
     }
 
-    /// The refresh rate to animate at while it fades in (None: still).
+    /// The refresh rate to animate at while it fades in or out (None: still).
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.at.hz)
+        self.open.as_ref().filter(|o| o.layer.passing() || o.layer.win.has_active_animations()).or(self.dying.as_ref()).map(|o| o.at.hz)
     }
 }
 

@@ -198,11 +198,8 @@ export component MenuUi inherits Window {
     in property <length> pager-h;
     in property <bool> has-prev;
     in property <bool> has-next;
-    in property <bool> shown; // false on the first frame, then true: fades in
 
     Rectangle {
-        opacity: shown ? 1 : 0;
-        animate opacity { duration: 100ms; easing: ease-out; }
         Box {
             x: root-x;
             y: root-y;

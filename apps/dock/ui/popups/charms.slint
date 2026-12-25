@@ -62,7 +62,7 @@ export component CharmsUi inherits Window {
     // The bar's offset from the edge: in 367 ms and out in 167 ms (WinJS' showEdgeUI and fadeOut,
     // the closest published values; the shell's own aren't documented).
     property <length> away: shown ? 0px : root.width;
-    animate away { duration: shown ? 367ms : 167ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+    animate away { duration: shown ? 250ms : 167ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
 
     Rectangle {
         x: away;

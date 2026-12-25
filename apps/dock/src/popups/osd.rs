@@ -41,9 +41,8 @@ const TEXT_PX: f32 = 14.0;
 /// (a fullscreen app): this far up from the monitor's bottom (or down from its top).
 const GAP: f32 = 12.0;
 const NO_BAR: f32 = 48.0;
-/// How long it stays after the last change, and its fade out (the slint's 167 ms and a margin).
+/// How long it stays after the last change.
 const SHOW: Duration = Duration::from_millis(2000);
-const OUT: Duration = Duration::from_millis(220);
 /// Windows' volume step (a key press, a wheel notch).
 const STEP: f32 = 0.02;
 /// After a change here, `Event::Sound` readings older than it don't move the slider back.
@@ -171,15 +170,13 @@ struct Open {
     until: Instant,
     inside: bool,
     asked: Rc<Cell<Option<Ask>>>,
-    /// Made but not faded in yet.
-    fresh: bool,
 }
 
 #[derive(Default)]
 pub struct Osd {
     open: Option<Open>,
     /// Gone, fading out.
-    dying: Option<(Open, Instant)>,
+    dying: Option<Open>,
     /// The default output's (volume, muted) as last known: `Event::Sound`, or set here.
     vol: Option<(f32, bool)>,
     /// When the volume was last set here.
@@ -265,7 +262,8 @@ impl Osd {
             Note::Volume => VOL_W,
             _ => (TEXT_X + crate::widgets::text_w(text, TEXT_PX, 400) + TEXT_END).ceil(),
         };
-        if self.open.is_none() {
+        let fresh = self.open.is_none();
+        if fresh {
             self.dying = None;
             let (ui, win) = platform::create(|| OsdUi::new().unwrap());
             ui.show().unwrap();
@@ -276,9 +274,8 @@ impl Osd {
             let a = asked.clone();
             ui.on_toggle_mute(move || a.set(Some(Ask::Mute)));
             ui.set_pad(PAD);
-            ui.set_top(at.top());
             let layer = Layered::new(win);
-            self.open = Some(Open { ui, layer, note: n, at, until: Instant::now(), inside: false, asked, fresh: true });
+            self.open = Some(Open { ui, layer, note: n, at, until: Instant::now(), inside: false, asked });
         }
         let Some(o) = self.open.as_mut() else { return };
         o.note = n;
@@ -296,9 +293,9 @@ impl Osd {
         let px = |v: f32| (v * k).round() as i32;
         let (bw, bh, pad) = (px(w), px(H), px(PAD));
         let pos = position(&at, bw, bh, pad, px(GAP), px(NO_BAR));
-        let fresh = o.fresh;
         o.layer.place(pos, SIZE { cx: bw + 2 * pad, cy: bh + 2 * pad }, k);
         if fresh {
+            o.layer.come(if at.top() { Position::Top } else { Position::Bottom }, 8.0);
             o.layer.render();
             o.layer.show(true);
         } else {
@@ -307,10 +304,9 @@ impl Osd {
     }
 
     fn close(&mut self) {
-        if let Some(o) = self.open.take() {
-            o.ui.set_shown(false);
-            o.layer.click_through();
-            self.dying = Some((o, Instant::now()));
+        if let Some(mut o) = self.open.take() {
+            o.layer.go();
+            self.dying = Some(o);
         }
     }
 
@@ -360,20 +356,14 @@ impl Osd {
         }
     }
 
-    /// Each frame: draw, fade in once the first frame is up, fade out when its time is over.
+    /// Each frame: draw, fade out when its time is over.
     pub fn frame(&mut self) {
-        if let Some((d, since)) = &mut self.dying {
+        if let Some(d) = &mut self.dying {
             d.layer.render();
-            if since.elapsed() >= OUT {
-                self.dying = None;
-            }
         }
+        self.dying.take_if(|d| !d.layer.passing());
         let Some(o) = &mut self.open else { return };
         o.layer.render();
-        if o.fresh {
-            o.fresh = false;
-            o.ui.set_shown(true);
-        }
         if !o.inside && Instant::now() >= o.until {
             self.close();
         }
@@ -386,8 +376,7 @@ impl Osd {
 
     /// The refresh rate to animate at while it fades (None: still).
     pub fn animating(&self) -> Option<u32> {
-        let o = self.open.as_ref().filter(|o| o.fresh || o.layer.win.has_active_animations()).map(|o| o.at.hz);
-        o.or(self.dying.as_ref().map(|d| d.0.at.hz))
+        self.open.as_ref().filter(|o| o.layer.passing() || o.layer.win.has_active_animations()).or(self.dying.as_ref()).map(|o| o.at.hz)
     }
 }
 

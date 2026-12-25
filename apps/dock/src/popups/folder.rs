@@ -40,7 +40,6 @@ const ICON_Y: f32 = 29.0;
 /// Columns at most.
 const COLS: usize = 5;
 /// How long a closed panel's window stays for its fade out.
-const OUT: Duration = Duration::from_millis(200);
 /// How long the pointer may be off a hover panel and its tile before it closes.
 const LEAVE: Duration = Duration::from_millis(400);
 /// Logical px the pointer must travel before a press becomes a drag.
@@ -284,7 +283,7 @@ impl Open {
 
 impl Pours for FolderPanel {
     fn each(&mut self, f: &mut dyn FnMut(Seg, &mut Pour, POINT, f32)) {
-        for o in self.open.iter_mut().filter(|o| !o.fresh).chain(self.dying.as_mut().map(|d| &mut d.0)) {
+        for o in self.open.iter_mut().filter(|o| !o.fresh).chain(&mut self.dying) {
             if let Some((seg, p)) = &mut o.pour {
                 f(*seg, p, o.layer.pos, o.scale);
             }
@@ -298,7 +297,7 @@ pub const ICON: f32 = 40.0;
 #[derive(Default)]
 pub struct FolderPanel {
     open: Option<Open>,
-    dying: Option<(Open, Instant)>,
+    dying: Option<Open>,
     /// The folder last closed and when: the press on its tile closes it (`close_popups`) before
     /// the click arrives, which must not open it again (as start.rs `closed`).
     closed: Option<(String, Instant)>,
@@ -343,7 +342,7 @@ impl FolderPanel {
     pub fn show(&mut self, id: &str, title: &str, tint: Color, apps: Vec<Entry>, front: isize, anchor: POINT, from: Option<(Seg, Origin)>, at: &menu::At, es: bool, hover: bool) {
         self.close();
         // The same one on its way back turns round from there.
-        let back = self.dying.take().filter(|d| d.0.id == id).and_then(|(o, _)| o.pour);
+        let back = self.dying.take().filter(|o| o.id == id).and_then(|o| o.pour);
         let (ui, win) = platform::create(|| FolderUi::new().unwrap());
         crate::ui::panel(&ui);
         ui.show().unwrap();
@@ -355,7 +354,6 @@ impl FolderPanel {
             _ => format!("{n} apps").into(),
         });
         ui.set_cols(grid(n).0 as i32);
-        ui.set_up(at.edge != Position::Top);
         ui.set_tint(tint);
         ui.set_tinted(tint.alpha() > 0);
         let row = |(i, (_, name, img, wins)): (usize, &Entry)| {
@@ -392,6 +390,7 @@ impl FolderPanel {
             }
             None => {
                 layer.place(POINT { x, y }, SIZE { cx, cy }, k);
+                layer.come(at.edge, 10.0);
                 layer.show(true);
             }
         }
@@ -470,9 +469,11 @@ impl FolderPanel {
                 p.g.head(0.0);
             }
             self.closed = Some((o.id.clone(), Instant::now()));
-            o.ui.set_shown(false);
-            o.layer.click_through();
-            self.dying = Some((o, Instant::now()));
+            o.layer.go();
+            if o.pour.is_some() {
+                o.layer.here(); // it goes into its island instead
+            }
+            self.dying = Some(o);
         }
     }
 
@@ -561,24 +562,19 @@ impl FolderPanel {
     }
 
     pub fn frame(&mut self) {
-        if let Some((d, since)) = &mut self.dying {
+        if let Some(d) = &mut self.dying {
             d.pour_on();
             d.layer.render();
-            if d.pour.as_ref().map_or(since.elapsed() >= OUT, |p| p.1.g.gone()) {
-                self.dying = None;
-            }
         }
+        self.dying.take_if(|d| d.pour.as_ref().map_or(!d.layer.passing(), |p| p.1.g.gone()));
         let Some(o) = &mut self.open else { return };
         o.pour_on();
         o.layer.render();
-        if o.fresh {
-            o.fresh = false;
-            o.ui.set_shown(true);
-        }
+        o.fresh = false;
     }
 
     pub fn animating(&self) -> Option<u32> {
-        self.open.as_ref().filter(|o| o.fresh || o.pour.as_ref().is_some_and(|p| p.1.g.moving()) || o.layer.win.has_active_animations()).map(|o| o.hz).or(self.dying.as_ref().map(|d| d.0.hz))
+        self.open.as_ref().filter(|o| o.fresh || o.layer.passing() || o.pour.as_ref().is_some_and(|p| p.1.g.moving()) || o.layer.win.has_active_animations()).or(self.dying.as_ref()).map(|o| o.hz)
     }
 }
 

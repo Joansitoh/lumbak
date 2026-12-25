@@ -606,9 +606,6 @@ struct Entry {
     w: Box<dyn Widget>,
 }
 
-/// `WidgetPop`'s fade (160 ms) plus a frame: how long a closed popover stays drawn.
-const POP_FADE: Duration = Duration::from_millis(180);
-
 struct Pop {
     slot: usize,
     ui: WidgetPop,
@@ -648,8 +645,6 @@ struct Float {
     hz: u32,
     /// Above every window (else in their order).
     pinned: bool,
-    /// Not drawn yet: fades in.
-    fresh: bool,
     /// A left press that may become a drag: the cursor and `at` then, and whether it has moved.
     press: Option<(POINT, POINT, bool)>,
 }
@@ -709,7 +704,7 @@ pub struct Registry {
     pinned: Option<String>,
     /// Panels floating on the desktop, and ones closing (fading out).
     floats: Vec<Float>,
-    floats_closing: Vec<(Float, Instant)>,
+    floats_closing: Vec<Float>,
     /// The floating panels' Slint actions, with their widget's id.
     facts: Rc<RefCell<Vec<(String, SharedString, f32)>>>,
     /// The panels that were floating (state.json) were opened again: once, at startup.
@@ -718,6 +713,18 @@ pub struct Registry {
     guests: Vec<guest::Guest>,
     /// Its widgets show their sample data ([`WidgetType::demo`]).
     demo: bool,
+}
+
+/// Make `to`'s rows `from`'s (as many). Whether any was another.
+fn fill<T: PartialEq + 'static>(to: &slint::ModelRc<T>, from: &slint::ModelRc<T>) -> bool {
+    let mut other = false;
+    for (k, v) in from.iter().enumerate() {
+        if to.row_data(k).as_ref() != Some(&v) {
+            to.set_row_data(k, v);
+            other = true;
+        }
+    }
+    other
 }
 
 impl Registry {
@@ -820,7 +827,7 @@ impl Registry {
                 }
                 // Its panel was turned off (or it left the bar): gone until it's back (`pin`).
                 None => {
-                    p.ui.set_shown(false);
+                    p.layer.go();
                     self.closing = Some((p, Instant::now()));
                 }
             }
@@ -1028,8 +1035,16 @@ impl Registry {
         if i < self.list.len() && self.list[i].sys.is_none() {
             let v = self.row(&self.list[i]);
             let wide = self.lay.get(i).is_some_and(|l| l.w != self.length(&v));
-            self.data.set_row_data(i, v);
-            self.came = true;
+            // Told only if it's another: the views would all be worked out, and drawn, again.
+            let same = |a: &WData, b: &WData| (&a.kind, a.w, &a.img) == (&b.kind, b.w, &b.img) && a.live.iter().eq(b.live.iter()) && (a.s.row_count(), a.n.row_count()) == (b.s.row_count(), b.n.row_count());
+            match self.data.row_data(i).filter(|was| same(was, &v)) {
+                // Only the text or the number that is another: the rest of the view stays as it was.
+                Some(was) => self.came |= fill(&was.s, &v.s) | fill(&was.n, &v.n),
+                None => {
+                    self.data.set_row_data(i, v);
+                    self.came = true;
+                }
+            }
             if wide {
                 self.relay();
             }
@@ -1444,11 +1459,9 @@ impl Registry {
         }
         if let Some(p) = &mut self.pop {
             p.layer.render();
-            if std::mem::take(&mut p.fresh) {
-                p.ui.set_shown(true);
-            }
+            p.fresh = false;
         }
-        if self.closing.as_ref().is_some_and(|(p, t)| if let Some(q) = &p.pour { q.g.gone() } else if p.grow.is_some() { !self.grown.iter().any(|g| g.slot == p.slot && !g.gone()) } else { t.elapsed() >= POP_FADE }) {
+        if self.closing.as_ref().is_some_and(|(p, _)| if let Some(q) = &p.pour { q.g.gone() } else if p.grow.is_some() { !self.grown.iter().any(|g| g.slot == p.slot && !g.gone()) } else { !p.layer.passing() }) {
             self.closing = None;
         }
         if let Some((p, _)) = &mut self.closing {
@@ -1457,12 +1470,9 @@ impl Registry {
         self.float_actions();
         for f in &mut self.floats {
             f.layer.render();
-            if std::mem::take(&mut f.fresh) {
-                f.ui.set_shown(true);
-            }
         }
-        self.floats_closing.retain(|(_, t)| t.elapsed() < POP_FADE);
-        for (f, _) in &mut self.floats_closing {
+        self.floats_closing.retain(|f| f.layer.passing());
+        for f in &mut self.floats_closing {
             f.layer.render();
         }
     }
@@ -1477,7 +1487,7 @@ impl Registry {
         let mut hz: Option<u32> = None;
         let mut add = |h: u32| hz = Some(hz.map_or(h, |x| x.max(h)));
         if let Some(p) = &self.pop {
-            if p.fresh || p.pour.as_ref().is_some_and(|q| q.moving(p.size.1 + 2.0 * POP_PAD_Y)) {
+            if p.fresh || p.layer.passing() || p.pour.as_ref().is_some_and(|q| q.moving(p.size.1 + 2.0 * POP_PAD_Y)) {
                 add(p.a.hz);
             } else if p.layer.win.has_active_animations() {
                 add(cap(p.slot, p.a.hz));
@@ -1490,13 +1500,13 @@ impl Registry {
             add(g.hz);
         }
         for f in &self.floats {
-            if f.fresh {
+            if f.layer.passing() {
                 add(f.hz);
             } else if f.layer.win.has_active_animations() {
                 add(self.slot_of(&f.id).map_or(f.hz, |s| cap(s, f.hz)));
             }
         }
-        for (f, _) in &self.floats_closing {
+        for f in &self.floats_closing {
             add(f.hz);
         }
         hz
@@ -1556,7 +1566,10 @@ impl Registry {
             }
             None => match a.pour {
                 Some((_, o)) => p.layer.show_under(o.dock),
-                None => p.layer.show(true),
+                None => {
+                    p.layer.come(p.a.edge, 8.0);
+                    p.layer.show(true);
+                }
             },
         }
         self.pop = Some(p);
@@ -1575,9 +1588,11 @@ impl Registry {
         self.close_t.stop();
         let held = self.held();
         if let Some(mut p) = self.pop.take() {
-            p.ui.set_shown(false); // fades out, then `frame` drops it
+            // `frame` drops it once it's back in its island or its bubble, or has faded out.
             if let Some(q) = &mut p.pour {
                 q.g.head(0.0);
+            } else if p.grow.is_none() {
+                p.layer.go();
             }
             let slot = p.slot;
             self.closing = Some((p, Instant::now()));
@@ -1654,7 +1669,7 @@ impl Registry {
         ui.on_action(move |act, v| q.borrow_mut().push((fid.clone(), act, v)));
         ui.set_floating(true);
         ui.set_pinned(true);
-        let mut f = Float { id, ui, layer, room, at, mon: a.mon, work: work_area(a.mon), k: a.scale, hz: a.hz, pinned: true, fresh: false, press: None };
+        let mut f = Float { id, ui, layer, room, at, mon: a.mon, work: work_area(a.mon), k: a.scale, hz: a.hz, pinned: true, press: None };
         f.locate();
         self.list[slot].w.set_float(true);
         self.floats.push(f);
@@ -1674,7 +1689,7 @@ impl Registry {
         let (q, fid) = (self.facts.clone(), id.clone());
         ui.on_action(move |act, v| q.borrow_mut().push((fid.clone(), act, v)));
         let zero = RECT::default();
-        let mut f = Float { id, ui, layer: Layered::new(win), room: Room::default(), at: POINT { x: spot.x, y: spot.y }, mon: zero, work: zero, k: 1.0, hz: 60, pinned: spot.pinned, fresh: true, press: None };
+        let mut f = Float { id, ui, layer: Layered::new(win), room: Room::default(), at: POINT { x: spot.x, y: spot.y }, mon: zero, work: zero, k: 1.0, hz: 60, pinned: spot.pinned, press: None };
         f.locate();
         self.list[slot].w.set_float(true);
         let Some(pv) = self.list[slot].w.pop(&f.room) else {
@@ -1682,6 +1697,7 @@ impl Registry {
             return;
         };
         f.set(pv, kind);
+        f.layer.come(Position::Bottom, 0.0);
         f.layer.show(self.seen != Some(false));
         f.layer.set_topmost(f.pinned);
         self.floats.push(f);
@@ -1699,13 +1715,13 @@ impl Registry {
                 i += 1;
                 continue;
             }
-            let f = self.floats.remove(i);
-            f.ui.set_shown(false);
+            let mut f = self.floats.remove(i);
+            f.layer.go();
             if let Some(s) = self.slot_of(&f.id) {
                 self.list[s].w.set_float(false);
                 self.pop_left(s);
             }
-            self.floats_closing.push((f, Instant::now()));
+            self.floats_closing.push(f);
             gone = true;
         }
         if !std::mem::replace(&mut self.restored, true) {
@@ -1735,10 +1751,10 @@ impl Registry {
 
     /// Its ×: the panel goes back to the bar (it fades out here; its card's hover opens it again).
     fn float_close(&mut self, i: usize) {
-        let f = self.floats.remove(i);
-        f.ui.set_shown(false);
+        let mut f = self.floats.remove(i);
+        f.layer.go();
         let slot = self.slot_of(&f.id);
-        self.floats_closing.push((f, Instant::now()));
+        self.floats_closing.push(f);
         self.save_floats();
         if let Some(s) = slot {
             self.list[s].w.set_float(false);

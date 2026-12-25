@@ -27,6 +27,10 @@ incremental = true
 # re-apply the change.
 [patch.crates-io]
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
+# Its core with what makes a frame cheap: a tracker keeps its dependency nodes from one frame to the next
+# (Slint's own PR 15230 and commit 8dae287e09, after 1.19.1: with 1.20 they go) and two changes marked
+# "lumbak:" (animations.rs `slow_down_factor`, properties_animations.rs).
+i-slint-core = { path = "vendor/i-slint-core" }
 
 # What clippy is run for (CI too): code that is wrong, suspicious or slow. Not its taste in style.
 [workspace.lints.clippy]

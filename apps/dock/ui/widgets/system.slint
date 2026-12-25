@@ -17,7 +17,7 @@
 //         s[2 + 6i] = [label, note, value, unit, spark line, spark fill] (columns: values path, columns path)
 //         bottom line j at s[2 + 6 * tile count + 2j] = [left text, right text] ("Loading…" is one such line)
 import { WData } from "card.slint";
-import { Ring } from "ring.slint";
+import { Glide, Ring } from "ring.slint";
 import { Fl } from "../fluent.slint";
 
 global Pal {
@@ -55,17 +55,25 @@ component BarW inherits Rectangle {
     in property <color> tint;
     in property <color> track;
     in property <length> h: 4px;
+    property <float> v: Math.max(0, Math.min(100, root.value));
+    property <duration> glide;
+    property <float> p;
+    animate p { duration: root.glide; easing: cubic-bezier(0.2, 0.8, 0.3, 1); }
+    init => { root.p = root.v; }
+    changed v => {
+        root.glide = Glide.long(Math.abs(root.v - root.p) / 100 * root.width);
+        root.p = root.v;
+    }
     height: h;
     border-radius: h / 2;
     background: track;
     clip: true;
     Rectangle {
         x: 0;
-        width: root.width * Math.max(0, Math.min(100, root.value)) / 100;
+        width: root.width * root.p / 100;
         height: parent.height;
         border-radius: root.h / 2;
         background: root.tint;
-        animate width { duration: 700ms; easing: cubic-bezier(0.2, 0.8, 0.3, 1); }
         animate background { duration: 400ms; }
     }
 }

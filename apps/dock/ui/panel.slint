@@ -24,4 +24,6 @@ export global Panel {
 // "win10" style).
 export global Bar {
     in property <bool> flat;
+    // Rust lays media's waves over the bar itself (bar/dock.rs `waves`): the view leaves them out.
+    in property <bool> waves;
 }

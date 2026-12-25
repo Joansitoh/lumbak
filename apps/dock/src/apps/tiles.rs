@@ -75,6 +75,9 @@ impl Tiles {
         // until it has shrunk away (apps.rs LEAVE), so this is where its exit starts.
         let want: Vec<f32> = std::iter::once(1.0).chain(list.iter().map(|t| if t.leaving { 0.0 } else { 1.0 })).collect();
         if same_ids {
+            for (a, (was, now)) in self.a.iter_mut().zip(self.want.iter().zip(&want)) {
+                *a = turned(*a, *was, *now);
+            }
             self.want = want;
         } else {
             // An app coming out of an open folder: which row that folder is on (it glides out of it).
@@ -151,7 +154,7 @@ impl Tiles {
         let mut out = 0.0; // how many came out of a folder so far: each starts a little later
         for (i, &id) in new.iter().enumerate() {
             a.push(match self.ids.iter().position(|&o| o == id) {
-                Some(j) => self.a[j],
+                Some(j) => turned(self.a[j], self.want[j], want[i]),
                 None if self.first => want[i],
                 None if from.get(i).copied().flatten().is_some() => {
                     out += 1.0;
@@ -274,9 +277,39 @@ impl Tiles {
     }
 }
 
+/// Where a row's fade goes on from when it turns round (it wanted to be `was`, now `now`): each way
+/// has its own curve (`Tiles::weight`), so the same size is elsewhere on the other. (An app opened
+/// again as its tile was leaving jumped to another size.)
+fn turned(a: f32, was: f32, now: f32) -> f32 {
+    if was == now || a <= 0.0 || a >= 1.0 {
+        a
+    } else if now > 0.0 {
+        1.0 - (1.0 - a.powi(3)).cbrt()
+    } else {
+        (1.0 - (1.0 - a).powi(3)).cbrt()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tile_that_turns_round_keeps_its_size() {
+        let mut t = Tiles::new();
+        t.sync(vec![0, 1], vec![1.0; 2], 50.0, &[]);
+        t.first = false;
+        t.sync(vec![0, 1], vec![1.0, 0.0], 50.0, &[]);
+        t.step(0.06);
+        let was = t.weight(1);
+        assert!(was > 0.0 && was < 1.0);
+        t.sync(vec![0, 1], vec![1.0; 2], 50.0, &[]);
+        assert!((t.weight(1) - was).abs() < 1e-4);
+        t.step(0.03);
+        let was = t.weight(1);
+        t.sync(vec![0, 1], vec![1.0, 0.0], 50.0, &[]);
+        assert!((t.weight(1) - was).abs() < 1e-4);
+    }
 
     #[test]
     fn new_tile_fades_in_and_neighbours_glide() {
