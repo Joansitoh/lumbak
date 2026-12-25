@@ -12,11 +12,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The **liquid effect** now really bends what's behind the bar, like a thick piece of glass: the edges mirror and stretch it, with a hint of color. The white line around is gone, and so is its frost, unless you add some.
 - On a small screen, a bar with bubbles that don't fit moves as a whole: turn the wheel over it, or click the end that's cut off. What runs past the edge fades out.
 - Tray icons take the middle click, and the apps that show a panel of their own when you point at their icon can do it.
 
 ### Fixed
 
+- With the liquid effect on, windows behind the bar no longer blink, and the rest of the screen moves as smoothly as without it.
 - When Windows leaves the bar behind another window, it comes back to the front by itself, and Start and Alt + Tab no longer open behind the apps.
 - The tray icons of apps that add theirs only once, such as NVIDIA's, are still there after lumbak updates or restarts.
 - An app's progress no longer shows up as a red number over its icon.

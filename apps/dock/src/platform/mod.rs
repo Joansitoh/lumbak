@@ -13,6 +13,7 @@
 pub mod resample;
 mod cast; // a panel pouring out of its island
 pub mod backdrop; // the bar's real glass
+mod lens;
 pub use cast::Cast;
 use lumbak_core::bus::{Event, Sink};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};

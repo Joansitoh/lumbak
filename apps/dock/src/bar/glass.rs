@@ -41,7 +41,7 @@ pub fn clear(g: &Glass) -> Color {
 pub fn real(g: &Glass) -> Option<Look> {
     // `blur` is a mip level: `render`'s two boxes of 0.7 * 2^blur px have this deviation.
     let blur = if g.blur > 0.0 { 2f32.powf(g.blur) * 0.7 / 6f32.sqrt() } else { 0.0 };
-    let look = Look { blur, sat: g.sat, liquid: g.liquid };
+    let look = Look { blur, sat: g.sat, liquid: g.liquid, rim: g.edge };
     (g.tint_alpha < 1.0 && (blur > 0.0 || (g.sat - 1.0).abs() > 0.01 || g.liquid > 0.0)).then_some(look)
 }
 

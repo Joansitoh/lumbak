@@ -799,6 +799,9 @@ impl Dock {
                 self.ui.set_glass_image(slint::Image::default());
             }
             self.seen_through = true;
+            if self.behind.as_ref().is_some_and(Backdrop::is_lens) {
+                self.ui.set_rim(Color::default()); // it lights its own
+            }
             self.ui.set_tint(crate::bar::glass::clear(&self.glass));
             self.baked = Some(key);
             return;
@@ -860,6 +863,10 @@ impl Dock {
             })
             .collect();
         b.follow(self.layer.shown_at(), self.layer.size, self.layer.alpha, strip, &panes);
+        if b.lost() {
+            self.behind = None;
+            self.refresh_glass(true);
+        }
     }
 
     /// Widgets taken off the bar (the slot each had, its picture): they fade where they were while

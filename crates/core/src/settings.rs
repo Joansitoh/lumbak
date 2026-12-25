@@ -35,7 +35,7 @@ pub struct Glass {
     /// Neon, 0–1: the bubbles' edge lit in the accent, glowing out around them (the gaming
     /// templates'). 0: off.
     pub neon: f32,
-    /// How much the glass bends what's behind at its edges, and shines along them, 0–1. 0: not (nor in files without it: it
+    /// How much the glass bends what's behind at its edges, 0–1. 0: not (nor in files without it: it
     /// costs the graphics card something).
     #[serde(default)]
     pub liquid: f32,
@@ -50,7 +50,8 @@ impl Glass {
             "midnight" => ("#080d1f", 0.6, 3.2, 1.2, 1.0),
             "black" => ("#050508", 0.88, 3.5, 1.0, 0.5),
             "white" => ("#f7f7fa", 0.62, 3.2, 1.1, 1.0),
-            _ => ("#ffffff", 0.04, 1.2, 1.4, 0.3),
+            // (Clear, for what it bends to be seen; dark enough for white text.)
+            _ => ("#000000", 0.18, 0.0, 1.0, 0.0),
         };
         Glass { tint: tint.into(), tint_alpha, blur, sat, glow, edge: 0.22, neon: 0.0, liquid: if style == "glass" { 1.0 } else { 0.0 } }
     }
@@ -58,7 +59,7 @@ impl Glass {
 
 impl Default for Glass {
     fn default() -> Self {
-        Glass { liquid: 0.0, ..Glass::preset("glass") }
+        Glass { tint: "#ffffff".into(), tint_alpha: 0.04, blur: 1.2, sat: 1.4, glow: 0.3, liquid: 0.0, ..Glass::preset("glass") }
     }
 }
 

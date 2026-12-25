@@ -2,34 +2,39 @@
 //! (Windows.UI.Composition, on top of DirectComposition). A click-through window right under the bar's
 //! with a sheet of glass per bubble; the bar goes on drawing the tint, the light and the rest over it.
 //! Nothing here runs per frame: Windows draws it again by itself when what's behind changes. Only the
-//! live copy has to be told which windows are there, when one behind the bar moves (`Watch`).
+//! live copy has to be told where the windows are, when one moves (`Watch`).
 //! - Blur and vividness: a backdrop brush, documented.
-//! - Liquid: Windows takes no lens over that brush, so it bends a live copy of the windows behind
-//!   (dwmapi's shared multi-window visual, undocumented: only for a glass that asks for it), in rings
-//!   that each show it from a little further in, as a rounded edge of glass does. Light runs along the
-//!   rim and a soft shadow lies under it: without them it doesn't read as glass.
+//! - Liquid: Windows takes no lens over that brush, so a shader (platform/lens.rs) bends a live copy of
+//!   what's behind: a picture of each window there (dwmapi's undocumented one that is a visual), out of
+//!   sight. Only for a glass that asks for it: the shader needs a graphics device of ours.
 //!
 //! What can't be made here (`CreateRectangleClip` came with Windows 11) is an `Err`: the glass is the wallpaper's then.
+use super::lens::Lens;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::mem::ManuallyDrop;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use windows::Foundation::{IPropertyValue, PropertyValue};
 use windows::Graphics::Effects::{IGraphicsEffect, IGraphicsEffect_Impl, IGraphicsEffectSource, IGraphicsEffectSource_Impl};
 use windows::System::DispatcherQueueController;
-use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{CompositionBrush, CompositionEffectBrush, CompositionEffectSourceParameter, CompositionStretch, CompositionSurfaceBrush, CompositionVisualSurface, Compositor, ContainerVisual, RectangleClip, SpriteVisual, Visual};
-use windows::Win32::Foundation::{COLORREF, E_BOUNDS, E_FAIL, E_INVALIDARG, HWND, LPARAM, POINT, RECT, SIZE};
-use windows::Win32::Graphics::Dwm::{DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_RECTSOURCE, DWM_TNP_VISIBLE, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties};
+use windows::UI::Composition::{CompositionBrush, CompositionEffectBrush, CompositionEffectSourceParameter, Compositor, ContainerVisual, RectangleClip, SpriteVisual, Visual};
+use windows::Win32::Foundation::{COLORREF, E_BOUNDS, E_FAIL, E_INVALIDARG, HWND, LPARAM, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::System::WinRT::Graphics::Direct2D::{GRAPHICS_EFFECT_PROPERTY_MAPPING, IGraphicsEffectD2D1Interop, IGraphicsEffectD2D1Interop_Impl};
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions, RoGetActivationFactory};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PCSTR, PCWSTR, Result, h, s, w};
+use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCSTR, PCWSTR, Result, h, w};
 use windows_core::implement;
-use windows_numerics::{Matrix3x2, Vector2, Vector3};
+use windows_numerics::{Vector2, Vector3};
 
 /// What the glass does to what's behind it.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -37,8 +42,10 @@ pub struct Look {
     /// The blur's standard deviation, px.
     pub blur: f32,
     pub sat: f32,
-    /// How much the edge bends and shines (0-1).
+    /// How much the edge bends (0-1).
     pub liquid: f32,
+    /// How strong the light on a lens' rim is (0-1). 0: none.
+    pub rim: f32,
 }
 
 /// A sheet of glass: its box and corners (px of the bar's window) and how much of it shows.
@@ -52,27 +59,10 @@ pub struct Pane {
     pub o: f32,
 }
 
-/// A pane's visuals, in a group of their own (its place, and for a lens how much of it shows).
+/// A pane's visual, over what's right behind it.
 struct Sheet {
-    group: ContainerVisual,
-    bits: Vec<Bit>,
-}
-
-struct Bit {
     visual: SpriteVisual,
     clip: RectangleClip,
-    part: Part,
-}
-
-enum Part {
-    /// The whole of it, with what's right behind.
-    Flat,
-    /// A step of the shadow (`SHADE`).
-    Shade(usize),
-    /// A ring of the lens: one end (0, 2) or the stretch between them (1), with its view of the copy.
-    Ring(usize, usize, CompositionSurfaceBrush),
-    /// The light on a ring's edge (`LIGHT`).
-    Light(usize),
 }
 
 enum Paint {
@@ -80,29 +70,21 @@ enum Paint {
     Live(Live),
 }
 
-/// The live copy of what's behind: the windows, over the desktop (never among them).
+/// The live copy of what's behind, and the lens over it.
 struct Live {
-    thumb: isize,
-    desktop: Option<(HWND, isize)>,
-    update: Update,
-    /// Holds the copy.
-    holder: ContainerVisual,
-    surface: CompositionVisualSurface,
-    /// The blur and the vividness, if any, over the bent picture.
+    lens: Lens,
+    /// The lens' picture, as big as the window.
+    drawn: SpriteVisual,
+    /// The blur, if any, over the bent picture.
     soft: Option<CompositionBrush>,
-    light: CompositionBrush,
-    dark: CompositionBrush,
-    /// The strip of the screen it shows, and how much smaller the copy is along each axis.
+    hwnd: HWND,
+    /// The strip of the screen it shows.
     of: RECT,
-    scale: (f32, f32),
 }
 
 impl Drop for Live {
     fn drop(&mut self) {
-        Watch::forget(self.thumb);
-        for t in [Some(self.thumb), self.desktop.map(|d| d.1)].into_iter().flatten() {
-            unsafe { _ = DwmUnregisterThumbnail(t) };
-        }
+        Watch::forget(self.hwnd);
     }
 }
 
@@ -125,7 +107,7 @@ impl Backdrop {
     /// Under `dock`, whose window it stays with from then on, at `at` like it, with the bar at `strip`
     /// of it. Not shown yet.
     pub fn new(dock: HWND, at: RECT, strip: RECT, look: Look) -> Result<Self> {
-        let comp = compositor(look.liquid > 0.0)?;
+        let comp = compositor(false)?;
         comp.CreateRectangleClip()?; // Windows 11's: without it there's nothing to do here
         let hwnd = unsafe {
             // (No surface of its own: that one is only said on making it.)
@@ -139,7 +121,7 @@ impl Backdrop {
             let root = comp.CreateContainerVisual()?;
             let target = unsafe { comp.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(hwnd, false)? };
             target.SetRoot(&root)?;
-            Ok((root, target, paint(&comp, look, hwnd, dock)?))
+            Ok((root, target, paint(&comp, look, hwnd)?))
         })();
         let (root, target, mut paint) = match made {
             Ok(v) => v,
@@ -148,9 +130,9 @@ impl Backdrop {
                 return Err(e);
             }
         };
-        // Before the window shows: told right after, Windows leaves the copy empty.
         if let Paint::Live(c) = &mut paint {
-            c.show(on_screen(at, strip), hwnd, dock);
+            _ = root.Children().and_then(|k| k.InsertAtBottom(&c.drawn));
+            c.show(at, strip);
         }
         // Owned by it, the bar takes it along whenever it comes up: always right behind.
         unsafe { SetWindowLongPtrW(dock, GWLP_HWNDPARENT, hwnd.0 as isize) };
@@ -159,8 +141,7 @@ impl Backdrop {
 
     /// Another look on the same window. False: it needs a new one.
     pub fn relook(&mut self, look: Look) -> bool {
-        // (Explorer came back with another desktop.)
-        if matches!(&self.paint, Paint::Live(Live { desktop: Some((d, _)), .. }) if !unsafe { IsWindow(Some(*d)) }.as_bool()) {
+        if self.lost() {
             return false;
         }
         if look == self.look {
@@ -170,8 +151,19 @@ impl Backdrop {
             return false;
         }
         if (look.blur, look.sat) != (self.look.blur, self.look.sat) {
-            let Ok(new) = paint(&self.comp, look, self.hwnd, self.dock) else { return false };
-            self.paint = new;
+            match &mut self.paint {
+                Paint::Live(c) => {
+                    let Ok(new) = soft(&self.comp, look) else { return false };
+                    c.soft = new;
+                }
+                was => {
+                    let Ok(new) = paint(&self.comp, look, self.hwnd) else { return false };
+                    *was = new;
+                }
+            }
+        }
+        if let Paint::Live(c) = &self.paint {
+            c.lens.look(look);
         }
         self.look = look;
         self.clear();
@@ -179,14 +171,28 @@ impl Backdrop {
     }
 
     fn clear(&mut self) {
-        self.sheets.clear();
-        _ = self.root.Children().and_then(|c| c.RemoveAll());
+        for (_, s) in self.sheets.drain(..) {
+            _ = self.root.Children().and_then(|c| c.Remove(&s.visual));
+        }
+    }
+
+    /// It bends what's behind, and lights its own rim.
+    pub fn is_lens(&self) -> bool {
+        matches!(self.paint, Paint::Live(_))
+    }
+
+    /// The graphics card went away (a new driver, a laptop's other one): it takes a new one.
+    pub fn lost(&self) -> bool {
+        matches!(&self.paint, Paint::Live(c) if c.lens.lost())
     }
 
     pub fn show(&self, on: bool) {
         unsafe { _ = ShowWindow(self.hwnd, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
-        if on && matches!(self.paint, Paint::Live(_)) {
-            stir(); // (what moved meanwhile)
+        if let Paint::Live(c) = &self.paint {
+            c.lens.run(on);
+            if on {
+                on_glass(|| stir(None)); // (what moved meanwhile)
+            }
         }
     }
 
@@ -202,12 +208,13 @@ impl Backdrop {
             _ = self.root.SetOpacity(alpha as f32 / 255.0);
             self.alpha = alpha;
         }
-        if strip != self.strip {
-            self.strip = strip;
-            self.clear(); // a lens counts from the strip's corner
-        }
+        self.strip = strip;
         if let Paint::Live(c) = &mut self.paint {
-            c.show(on_screen(at, strip), self.hwnd, self.dock);
+            c.show(at, strip);
+            c.lens.lay(panes);
+            if c.soft.is_none() {
+                return;
+            }
         }
         if self.sheets.len() != panes.len() {
             self.clear();
@@ -215,51 +222,22 @@ impl Backdrop {
             let Ok(made) = made else { return };
             self.sheets = made;
         }
-        let scale = if let Paint::Live(c) = &self.paint { c.scale } else { (1.0, 1.0) };
         for (was, p) in self.sheets.iter_mut().zip(panes).filter(|(s, p)| s.0 != **p) {
-            _ = lay(p, &was.1, self.look, self.strip, scale);
+            _ = lay(p, &was.1, self.look);
             was.0 = *p;
         }
     }
 
-    /// The visuals of one pane, not placed yet, from the furthest back.
+    /// One pane's visual, not placed yet.
     fn sheet(&self) -> Result<Sheet> {
-        let group = self.comp.CreateContainerVisual()?;
-        self.root.Children()?.InsertAtTop(&group)?;
-        let mut s = Sheet { group, bits: Vec::new() };
-        let kids = s.group.Children()?;
-        let mut add = |brush: &CompositionBrush, part: Part| -> Result<()> {
-            let (visual, clip) = (self.comp.CreateSpriteVisual()?, self.comp.CreateRectangleClip()?);
-            visual.SetBrush(brush)?;
-            visual.SetClip(&clip)?;
-            kids.InsertAtTop(&visual)?;
-            s.bits.push(Bit { visual, clip, part });
-            Ok(())
-        };
+        let (visual, clip) = (self.comp.CreateSpriteVisual()?, self.comp.CreateRectangleClip()?);
         match &self.paint {
-            Paint::Behind(b) => add(b, Part::Flat)?,
-            Paint::Live(c) => {
-                for i in 0..SHADE.len() {
-                    add(&c.dark, Part::Shade(i))?;
-                }
-                for i in 0..=RINGS {
-                    for piece in 0..3 {
-                        let b = self.comp.CreateSurfaceBrushWithSurface(&c.surface)?;
-                        b.SetStretch(CompositionStretch::None)?;
-                        b.SetHorizontalAlignmentRatio(0.0)?;
-                        b.SetVerticalAlignmentRatio(0.0)?;
-                        add(&b.cast()?, Part::Ring(i, piece, b))?;
-                    }
-                    if i < LIGHT.len() {
-                        add(&c.light, Part::Light(i))?; // the next ring leaves only its edge
-                    }
-                }
-                if let Some(b) = &c.soft {
-                    add(b, Part::Flat)?;
-                }
-            }
+            Paint::Behind(b) => visual.SetBrush(b)?,
+            Paint::Live(c) => visual.SetBrush(c.soft.as_ref())?,
         }
-        Ok(s)
+        visual.SetClip(&clip)?;
+        self.root.Children()?.InsertAtTop(&visual)?;
+        Ok(Sheet { visual, clip })
     }
 }
 
@@ -272,139 +250,38 @@ impl Drop for Backdrop {
     }
 }
 
-fn on_screen(at: RECT, strip: RECT) -> RECT {
-    RECT { left: at.left + strip.left, top: at.top + strip.top, right: at.left + strip.right, bottom: at.top + strip.bottom }
-}
-
-/// Put `p`'s visuals in their place.
-fn lay(p: &Pane, s: &Sheet, look: Look, strip: RECT, (kx, ky): (f32, f32)) -> Result<()> {
+/// Put `p`'s visual in its place.
+fn lay(p: &Pane, s: &Sheet, look: Look) -> Result<()> {
     let seen = p.o > 0.0 && p.w > 0.0 && p.h > 0.0;
-    s.group.SetIsVisible(seen)?;
+    s.visual.SetIsVisible(seen)?;
     if !seen {
         return Ok(());
     }
-    let lens = look.liquid > 0.0;
-    s.group.SetOffset(Vector3 { X: p.x, Y: p.y, Z: 0.0 })?;
-    s.group.SetOpacity(if lens { p.o } else { 1.0 })?; // (nothing's behind a group being faded)
-    let least = p.w.min(p.h);
-    let r = p.r.min(least / 2.0).max(0.0);
-    let grown = |b: &Bit, by: f32, down: f32| -> Result<()> {
-        b.visual.SetOffset(Vector3 { X: -by, Y: down - by, Z: 0.0 })?;
-        let (w, h) = (p.w + 2.0 * by, p.h + 2.0 * by);
-        b.visual.SetSize(Vector2 { X: w, Y: h })?;
-        clip(&b.clip, (0.0, 0.0, w, h), [(r + by).max(0.0); 4])
-    };
-    for b in &s.bits {
-        match &b.part {
-            Part::Flat => {
-                let pad = (3.0 * look.blur).ceil(); // past its edges, for the blur to have something to read there
-                let d = if lens { ring(least, look.liquid, 1).0 } else { 0.0 }; // (the light on the rim stays sharp)
-                b.visual.SetOpacity(if lens { 1.0 } else { p.o })?;
-                b.visual.SetOffset(Vector3 { X: -pad, Y: -pad, Z: 0.0 })?;
-                b.visual.SetSize(Vector2 { X: p.w + 2.0 * pad, Y: p.h + 2.0 * pad })?;
-                clip(&b.clip, (pad + d, pad + d, pad + p.w - d, pad + p.h - d), [(r - d).max(0.0); 4])?;
-            }
-            Part::Shade(i) => {
-                let (by, much) = SHADE[*i];
-                b.visual.SetOpacity(much)?;
-                grown(b, by * least, 0.06 * least)?;
-            }
-            Part::Light(i) => {
-                b.visual.SetOpacity(LIGHT[*i] * (0.4 + 0.6 * look.liquid))?;
-                grown(b, -ring(least, look.liquid, *i).0, 0.0)?;
-            }
-            Part::Ring(i, piece, brush) => {
-                let (d, bend) = ring(least, look.liquid, *i);
-                let Some(v) = view(p.w, p.h, d, bend, *piece) else {
-                    b.visual.SetIsVisible(false)?;
-                    continue;
-                };
-                b.visual.SetIsVisible(true)?;
-                let (l, t, w, h) = v.at;
-                b.visual.SetOffset(Vector3 { X: l, Y: t, Z: 0.0 })?;
-                b.visual.SetSize(Vector2 { X: w, Y: h })?;
-                let c = (r - d).max(0.0);
-                // Corners from the top left, clockwise: only the bubble's own.
-                let ends = if p.w >= p.h { [[c, 0.0, 0.0, c], [0.0; 4], [0.0, c, c, 0.0]] } else { [[c, c, 0.0, 0.0], [0.0; 4], [0.0, 0.0, c, c]] };
-                clip(&b.clip, (0.0, 0.0, w, h), ends[*piece])?;
-                // The copy's point under `still` stays there; the rest comes from closer to it.
-                let ((fx, fy), (sx, sy)) = (v.still, v.shrunk);
-                let (cx, cy) = (p.x + fx - strip.left as f32, p.y + fy - strip.top as f32);
-                brush.SetTransformMatrix(Matrix3x2 { M11: 1.0 / (sx * kx), M12: 0.0, M21: 0.0, M22: 1.0 / (sy * ky), M31: fx - l - cx / sx, M32: fy - t - cy / sy })?;
-            }
-        }
-    }
-    Ok(())
+    let pad = (3.0 * look.blur).ceil(); // past its edges, for the blur to have something to read there
+    let d = if look.liquid > 0.0 { 1.0 } else { 0.0 }; // (the light on a lens' rim stays sharp)
+    s.visual.SetOpacity(p.o)?;
+    s.visual.SetOffset(Vector3 { X: p.x - pad, Y: p.y - pad, Z: 0.0 })?;
+    s.visual.SetSize(Vector2 { X: p.w + 2.0 * pad, Y: p.h + 2.0 * pad })?;
+    clip(&s.clip, (pad + d, pad + d, pad + p.w - d, pad + p.h - d), (p.r.min(p.w.min(p.h) / 2.0) - d).max(0.0))
 }
 
-fn clip(c: &RectangleClip, (l, t, r, b): (f32, f32, f32, f32), corners: [f32; 4]) -> Result<()> {
-    let [tl, tr, br, bl] = corners.map(|v| Vector2 { X: v, Y: v });
+fn clip(c: &RectangleClip, (l, t, r, b): (f32, f32, f32, f32), corner: f32) -> Result<()> {
+    let v = Vector2 { X: corner, Y: corner };
     c.SetLeft(l)?;
     c.SetTop(t)?;
     c.SetRight(r)?;
     c.SetBottom(b)?;
-    c.SetTopLeftRadius(tl)?;
-    c.SetTopRightRadius(tr)?;
-    c.SetBottomRightRadius(br)?;
-    c.SetBottomLeftRadius(bl)
-}
-
-/// The rings a lens' edge is made of, around its flat middle.
-const RINGS: usize = 8;
-/// How big the live copy is: small, it comes out soft for free (a blur under the rings is ten times the work).
-const SMALL: f32 = 0.4;
-/// How strong the light is on the first rings' edges, from the rim in.
-const LIGHT: [f32; 3] = [0.75, 0.2, 0.08];
-/// The shadow, from its edge in: how far past the bubble (of its thickness) and how dark each step is.
-const SHADE: [(f32, f32); 5] = [(0.25, 0.02), (0.19, 0.025), (0.14, 0.03), (0.08, 0.035), (0.04, 0.04)];
-
-/// Ring `i`, from the edge in, of a lens `least` px thick: how far in it is and how much further in
-/// the picture on it comes from. The edge is a quarter of a circle, 0.3 of the thickness wide: steep at
-/// the rim, flat where the middle begins.
-fn ring(least: f32, liquid: f32, i: usize) -> (f32, f32) {
-    let t = i as f32 / RINGS as f32;
-    (0.3 * least * t, 0.5 * least * liquid.clamp(0.0, 1.0) * (1.0 - (1.0 - (1.0 - t).powi(2)).max(0.0).sqrt()))
-}
-
-/// What a piece of a ring shows.
-#[derive(Debug)]
-struct View {
-    /// Its box in the bubble (x, y, w, h).
-    at: (f32, f32, f32, f32),
-    /// The point the picture is drawn in towards, and how much smaller along each axis what it shows is.
-    still: (f32, f32),
-    shrunk: (f32, f32),
-}
-
-/// Piece `piece` (0 one end, 1 the stretch between, 2 the other end) of the ring `d` in, of a `w` x `h`
-/// bubble. The ends bend towards their own middle, a round one's centre; between them the picture only
-/// moves across. None: there's nothing of it.
-fn view(w: f32, h: f32, d: f32, bend: f32, piece: usize) -> Option<View> {
-    let (long, least) = (w.max(h), w.min(h));
-    let cap = (least / 2.0).ceil();
-    let far = (long - cap).max(cap);
-    let (from, to, still) = [(d, cap, cap), (cap, far, cap), (far, long - d, far)][piece];
-    if to - from <= 0.0 || least <= 2.0 * d {
-        return None;
-    }
-    // Past the middle the picture is mirrored, as in glass; never flattened to a line.
-    let shrunk = |half: f32| {
-        let s = 1.0 - bend / half.max(1.0);
-        if s.abs() < 0.05 { 0.05 } else { s }
-    };
-    let (along, across) = (if piece == 1 { 1.0 } else { shrunk(cap - d) }, shrunk(least / 2.0 - d));
-    Some(if w >= h {
-        View { at: (from, d, to - from, h - 2.0 * d), still: (still, h / 2.0), shrunk: (along, across) }
-    } else {
-        View { at: (d, from, w - 2.0 * d, to - from), still: (w / 2.0, still), shrunk: (across, along) }
-    })
+    c.SetTopLeftRadius(v)?;
+    c.SetTopRightRadius(v)?;
+    c.SetBottomRightRadius(v)?;
+    c.SetBottomLeftRadius(v)
 }
 
 /* ---------------- what the sheets are painted with ---------------- */
 
-fn paint(comp: &Compositor, look: Look, hwnd: HWND, dock: HWND) -> Result<Paint> {
+fn paint(comp: &Compositor, look: Look, hwnd: HWND) -> Result<Paint> {
     if look.liquid > 0.0 {
-        return Ok(Paint::Live(copy(comp, look, hwnd, dock)?));
+        return Ok(Paint::Live(copy(comp, look, hwnd)?));
     }
     Ok(Paint::Behind(match soft(comp, look)? {
         Some(b) => b,
@@ -430,7 +307,7 @@ fn effect(comp: &Compositor, look: Look) -> Result<Option<CompositionEffectBrush
         let id = GUID::from_u128(0x1feb6d69_2fe6_4ac9_8c58_1d7f93e7a6a5);
         top = Some(Effect { id, props: vec![number(look.blur)?, mode(0)?, mode(1)?], source: source.clone() }.into());
     }
-    if look.sat != 1.0 {
+    if look.sat != 1.0 && look.liquid == 0.0 {
         let source = top.as_ref().map_or(Ok(source), |t| t.cast())?;
         // CLSID_D2D1Saturation, which takes 0 to 2.
         let id = GUID::from_u128(0x5cb2d9cf_327d_459f_a0ce_40c0b2086bf7);
@@ -479,176 +356,352 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
     }
 }
 
-/// Light from above: the most on the top edge, some coming out at the bottom, little on the sides.
-fn light(comp: &Compositor) -> Result<CompositionBrush> {
-    let b = comp.CreateLinearGradientBrush()?;
-    b.SetStartPoint(Vector2 { X: 0.5, Y: 0.0 })?;
-    b.SetEndPoint(Vector2 { X: 0.5, Y: 1.0 })?;
-    for (at, a) in [(0.0, 255), (0.5, 90), (1.0, 205)] {
-        b.ColorStops()?.Append(&comp.CreateColorGradientStopWithOffsetAndColor(at, Color { A: a, R: 255, G: 255, B: 255 })?)?;
-    }
-    b.cast()
-}
-
 /* ---------------- the live copy (undocumented) ---------------- */
 
-// dwmapi by number, as Windows 11 has them (another meaning before build 20000: `Backdrop::new` stops there).
-type One = unsafe extern "system" fn(HWND, HWND, u32, *const DWM_THUMBNAIL_PROPERTIES, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT; // 147
-type Create = unsafe extern "system" fn(HWND, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT; // 163
-type Update = unsafe extern "system" fn(isize, *const HWND, u32, *const HWND, u32, *const RECT, *const SIZE, u32) -> HRESULT; // 164
+// dwmapi by number, as Windows 11 has it: a live picture of a window, as a visual of ours.
+type Picture = unsafe extern "system" fn(HWND, HWND, u32, *const DWM_THUMBNAIL_PROPERTIES, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT; // 147
 
 /// `IDCompositionDesktopDevice`, which the compositor of [`live_compositor`] is too.
 const DESKTOP_DEVICE: GUID = GUID::from_u128(0x5f4633fe_1e08_4cb8_8c75_ce24333f5602);
-
-fn copy(comp: &Compositor, look: Look, hwnd: HWND, dock: HWND) -> Result<Live> {
-    type Raw = unsafe extern "system" fn() -> isize;
-    let (one, create, update) = unsafe {
-        let m = LoadLibraryW(w!("dwmapi.dll"))?;
-        let f = |n: usize| GetProcAddress(m, PCSTR(n as *const u8)).ok_or_else(|| windows::core::Error::from(E_FAIL));
-        (std::mem::transmute::<Raw, One>(f(147)?), std::mem::transmute::<Raw, Create>(f(163)?), std::mem::transmute::<Raw, Update>(f(164)?))
-    };
-    // Windows only leaves out of the copy the windows that ask for it.
-    leave_out(hwnd)?;
-    leave_out(dock)?;
-    let (visual, thumb, under) = unsafe {
-        let (mut device, mut visual, mut thumb) = (std::ptr::null_mut(), std::ptr::null_mut(), 0);
-        comp.query(&DESKTOP_DEVICE, &mut device).ok()?;
-        let _device = IUnknown::from_raw(device);
-        create(hwnd, device, &mut visual, &mut thumb).ok()?;
-        let visual = IUnknown::from_raw(visual);
-        let under = FindWindowW(w!("Progman"), None).ok().and_then(|desk| {
-            let (mut v, mut t) = (std::ptr::null_mut(), 0);
-            let first = on_desktop(RECT { right: 1, bottom: 1, ..Default::default() }, SIZE { cx: 1, cy: 1 });
-            one(hwnd, desk, 2, &first, device, &mut v, &mut t).is_ok().then(|| (IUnknown::from_raw(v), desk, t))
-        });
-        (visual, thumb, under)
-    };
-    let surface = comp.CreateVisualSurface()?;
-    let light = light(comp)?;
-    let dark = comp.CreateColorBrushWithColor(Color { A: 255, R: 0, G: 0, B: 0 })?.cast()?;
-    let c = Live { thumb, desktop: under.as_ref().map(|u| (u.1, u.2)), update, holder: comp.CreateContainerVisual()?, surface, soft: soft(comp, look)?, light, dark, of: RECT::default(), scale: (1.0, 1.0) };
-    c.holder.Children()?.InsertAtTop(&visual.cast::<Visual>()?)?;
-    if let Some((v, ..)) = under {
-        c.holder.Children()?.InsertAtBottom(&v.cast::<Visual>()?)?;
-    }
-    c.surface.SetSourceVisual(&c.holder)?;
-    Ok(c)
-}
-
-/// DWM_TNP_ENABLE3D (undocumented): without it a copy that is a visual can't be changed (E_INVALIDARG).
+/// DWM_TNP_ENABLE3D (undocumented): without it a picture that is a visual can't be changed (E_INVALIDARG).
 const ENABLE3D: u32 = 0x400_0000;
 
-/// The part `of` the screen, of the desktop's window, at this size.
-fn on_desktop(of: RECT, size: SIZE) -> DWM_THUMBNAIL_PROPERTIES {
-    // Its corner is the whole desktop's: the screens to the left or above count too.
-    let (x, y) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN)) };
-    DWM_THUMBNAIL_PROPERTIES {
-        dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | DWM_TNP_VISIBLE | ENABLE3D,
-        rcDestination: RECT { left: 0, top: 0, right: size.cx, bottom: size.cy },
-        rcSource: RECT { left: of.left - x, top: of.top - y, right: of.right - x, bottom: of.bottom - y },
-        opacity: 255,
-        fVisible: true.into(),
-        fSourceClientAreaOnly: false.into(),
+fn copy(comp: &Compositor, look: Look, hwnd: HWND) -> Result<Live> {
+    let (to, made) = channel();
+    let glass = hwnd.0 as isize;
+    on_glass(move || _ = to.send(scene(HWND(glass as _))));
+    let holder = made.recv().unwrap_or_else(|_| Err(E_FAIL.into()))?;
+    let made: Result<_> = (|| {
+        let lens = Lens::new(comp, &holder, look)?;
+        let drawn = comp.CreateSpriteVisual()?;
+        drawn.SetBrush(&lens.brush)?;
+        Ok(Live { lens, drawn, soft: soft(comp, look)?, hwnd, of: RECT::default() })
+    })();
+    if made.is_err() {
+        Watch::forget(hwnd);
     }
+    made
+}
+
+/// Watch what's behind that glass (on the glass' thread). What it gives, on no window, is what the lens
+/// takes its pictures of.
+fn scene(hwnd: HWND) -> Result<ContainerVisual> {
+    let picture: Picture = unsafe {
+        let f = GetProcAddress(LoadLibraryW(w!("dwmapi.dll"))?, PCSTR(147 as *const u8)).ok_or_else(|| windows::core::Error::from(E_FAIL))?;
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, Picture>(f)
+    };
+    let comp = compositor(true)?;
+    let device = unsafe {
+        let mut device = std::ptr::null_mut();
+        comp.query(&DESKTOP_DEVICE, &mut device).ok()?;
+        IUnknown::from_raw(device)
+    };
+    let holder = comp.CreateContainerVisual()?;
+    let scene = Scene { hwnd, picture, comp, device, holder: holder.clone(), of: RECT::default(), seen: Default::default(), shots: Vec::new(), desktop: None };
+    WATCH.with_borrow_mut(|w| w.keep(scene));
+    Ok(holder)
 }
 
 impl Live {
-    /// Show this part of the screen, without the bar and its glass.
-    fn show(&mut self, of: RECT, hwnd: HWND, dock: HWND) {
-        if of == self.of || of.right <= of.left || of.bottom <= of.top {
+    /// The window is here and the bar at `strip` of it.
+    fn show(&mut self, at: RECT, strip: RECT) {
+        let of = RECT { left: at.left + strip.left, top: at.top + strip.top, right: at.left + strip.right, bottom: at.top + strip.bottom };
+        if of.right <= of.left || of.bottom <= of.top {
             return;
         }
-        let (w, h) = ((of.right - of.left) as f32, (of.bottom - of.top) as f32);
-        let v = Vector2 { X: (w * SMALL).ceil(), Y: (h * SMALL).ceil() };
-        let size = SIZE { cx: v.X as i32, cy: v.Y as i32 };
-        self.scale = (v.X / w, v.Y / h);
-        let out = [hwnd, dock];
-        Watch::keep(Told { thumb: self.thumb, update: self.update, out, of, size, seen: Vec::new() });
-        if let Some((_, thumb)) = self.desktop {
-            unsafe { _ = DwmUpdateThumbnailProperties(thumb, &on_desktop(of, size)) };
+        if of != self.of {
+            let glass = self.hwnd.0 as isize;
+            on_glass(move || {
+                WATCH.with_borrow_mut(|w| {
+                    if let Some(s) = w.scenes.iter_mut().find(|s| s.hwnd.0 as isize == glass) {
+                        s.of = of;
+                        _ = s.holder.SetSize(Vector2 { X: (of.right - of.left) as f32, Y: (of.bottom - of.top) as f32 });
+                        s.look(&there());
+                    }
+                })
+            });
+            self.of = of;
         }
-        _ = self.holder.SetSize(v);
-        _ = self.surface.SetSourceSize(v);
-        self.of = of;
+        let size = (at.right - at.left, at.bottom - at.top);
+        if self.lens.fit(size, strip) {
+            _ = self.drawn.SetSize(Vector2 { X: size.0 as f32, Y: size.1 as f32 });
+        }
     }
 }
 
-/// What a copy was last told: what's inside each window it shows live, but where they are and which
-/// ones there are, as they were then.
-struct Told {
-    thumb: isize,
-    update: Update,
-    /// The glass and its bar, not to be in it.
-    out: [HWND; 2],
+/// What's behind one bar's glass: a live picture of each window there. Windows keeps what's inside them
+/// up to date; where they are and which there are is told by `Watch`. (Its own picture of several
+/// windows at once, dwmapi 163, goes blank for a frame each time one moves.)
+struct Scene {
+    /// The glass: only what's under it counts.
+    hwnd: HWND,
+    picture: Picture,
+    comp: Compositor,
+    device: IUnknown,
+    holder: ContainerVisual,
     of: RECT,
-    size: SIZE,
-    /// The windows there, from the front, and their place.
-    seen: Vec<(HWND, RECT)>,
+    /// What there was the last time: this part of the screen, all the screens and the windows.
+    seen: (RECT, RECT, Vec<Seen>),
+    /// From the front.
+    shots: Vec<Shot>,
+    desktop: Option<Shot>,
 }
 
-impl Told {
-    fn tell(&mut self) {
-        self.seen = self.there();
-        unsafe { _ = (self.update)(self.thumb, std::ptr::null(), 0, self.out.as_ptr(), self.out.len() as u32, &self.of, &self.size, 1) };
-    }
+struct Shot {
+    of: HWND,
+    thumb: isize,
+    /// Holds the picture, which is Windows': hiding that one ends the process.
+    frame: ContainerVisual,
+    at: RECT,
+    opacity: u8,
+}
 
-    fn there(&self) -> Vec<(HWND, RECT)> {
-        unsafe extern "system" fn one(h: HWND, all: LPARAM) -> BOOL {
-            let mut r = RECT::default();
-            unsafe {
-                if IsWindowVisible(h).as_bool() && GetWindowRect(h, &mut r).is_ok() {
-                    (*(all.0 as *mut Vec<(HWND, RECT)>)).push((h, r));
-                }
-            }
-            true.into()
+impl Drop for Shot {
+    fn drop(&mut self) {
+        unsafe { _ = DwmUnregisterThumbnail(self.thumb) };
+        if let Ok(p) = self.frame.Parent() {
+            _ = p.Children().and_then(|c| c.Remove(&self.frame));
         }
-        let mut all: Vec<(HWND, RECT)> = Vec::new();
-        unsafe { _ = EnumWindows(Some(one), LPARAM(&raw mut all as isize)) };
-        let of = self.of;
-        all.retain(|(h, r)| !self.out.contains(h) && r.left < of.right && r.right > of.left && r.top < of.bottom && r.bottom > of.top);
-        all
     }
 }
 
+impl Scene {
+    fn shoot(&self, of: HWND) -> Result<Shot> {
+        let (mut v, mut thumb) = (std::ptr::null_mut(), 0);
+        let one = props(1, 1, 255);
+        unsafe { (self.picture)(self.hwnd, of, 2, &one, self.device.as_raw(), &mut v, &mut thumb).ok()? };
+        let (visual, frame) = (unsafe { IUnknown::from_raw(v) }.cast::<Visual>()?, self.comp.CreateContainerVisual()?);
+        frame.Children()?.InsertAtTop(&visual)?;
+        Ok(Shot { of, thumb, frame, at: RECT::default(), opacity: 255 })
+    }
+
+    /// The windows as they are now, each picture in its place. False: as they were.
+    fn look(&mut self, windows: &[Seen]) -> bool {
+        // The desktop's window, every screen big: there may be none yet at login, and Explorer makes another when it restarts.
+        let mut new = false;
+        if self.desktop.as_ref().is_none_or(|d| !unsafe { IsWindow(Some(d.of)) }.as_bool()) {
+            self.desktop = unsafe { FindWindowW(w!("Progman"), None) }.and_then(|h| self.shoot(h)).ok();
+            if let Some(d) = &self.desktop {
+                new = self.holder.Children().and_then(|k| k.InsertAtBottom(&d.frame)).is_ok();
+            }
+        }
+        let size = |n| unsafe { GetSystemMetrics(n) };
+        let (x, y) = (size(SM_XVIRTUALSCREEN), size(SM_YVIRTUALSCREEN));
+        let all = RECT { left: x, top: y, right: x + size(SM_CXVIRTUALSCREEN), bottom: y + size(SM_CYVIRTUALSCREEN) };
+        let there = self.under(windows);
+        let now = (self.of, all, there.clone());
+        if self.seen == now && !new {
+            return false;
+        }
+        let moved = (self.seen.0, self.seen.1) != (now.0, now.1);
+        self.seen = now;
+        let Ok(kids) = self.holder.Children() else { return false };
+        let mut old = std::mem::take(&mut self.shots);
+        let same = old.len() == there.len() && old.iter().zip(&there).all(|(s, t)| s.of == t.0);
+        for (h, at, opacity) in there {
+            let kept = old.iter().position(|s| s.of == h).map(|i| old.remove(i));
+            let Some(mut s) = kept.or_else(|| self.shoot(h).ok()) else { continue };
+            if moved || (s.at, s.opacity) != (at, opacity) {
+                s.place(at, opacity, self.of);
+            }
+            self.shots.push(s);
+        }
+        if !same {
+            for s in self.shots.iter().rev() {
+                if s.frame.Parent().is_ok() {
+                    _ = kids.Remove(&s.frame);
+                }
+                _ = kids.InsertAtTop(&s.frame);
+            }
+        }
+        if let Some(d) = &mut self.desktop {
+            d.place(all, 255, self.of);
+        }
+        true
+    }
+
+    /// The ones under the glass, of all its screen: a new picture takes a frame to have something in it, so
+    /// not when it's already here.
+    fn under(&self, windows: &[Seen]) -> Vec<Seen> {
+        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let of = unsafe { GetMonitorInfoW(MonitorFromRect(&self.of, MONITOR_DEFAULTTONEAREST), &mut screen) }.as_bool().then_some(screen.rcMonitor).unwrap_or(self.of);
+        let below = windows.iter().position(|w| w.0 == self.hwnd).map_or(0, |i| i + 1); // (not shown yet: all)
+        windows[below..].iter().filter(|w| w.2 > 0 && meet(&w.1, &of)).copied().collect()
+    }
+}
+
+/// A window, where it is and how much of it shows (0: a bar's glass, only here to know what's under it).
+type Seen = (HWND, RECT, u8);
+
+fn meet(a: &RECT, b: &RECT) -> bool {
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+/// What is seen of a window: without the border that only takes the pointer.
+fn bounds(h: HWND) -> Option<RECT> {
+    let mut r = RECT::default();
+    unsafe { DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut r).cast(), size_of::<RECT>() as u32) }.ok().map(|_| r)
+}
+
+/// The windows that can be seen, from the front. Once for all the bars.
+fn there() -> Vec<Seen> {
+    let mut all = Vec::new();
+    let mut next = unsafe { GetTopWindow(None) };
+    for _ in 0..5000 {
+        let Ok(h) = next else { break };
+        next = unsafe { GetWindow(h, GW_HWNDNEXT) };
+        let mut r = RECT::default();
+        unsafe {
+            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || GetWindowRect(h, &mut r).is_err() {
+                continue;
+            }
+            let (mut cloaked, mut kept) = (0u32, 0);
+            _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
+            if cloaked != 0 {
+                continue;
+            }
+            let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
+            if ex.contains(WS_EX_LAYERED | WS_EX_TRANSPARENT) {
+                all.push((h, r, 0)); // a glass, or what an app lays over the whole screen, click-through
+                continue;
+            }
+            if is_desktop(h) || GetWindowDisplayAffinity(h, &mut kept).is_ok() && kept != 0 {
+                continue; // (kept from pictures, as a password manager does: it would be black)
+            }
+            r = bounds(h).unwrap_or(r);
+            let (mut opacity, mut how) = (255, Default::default());
+            if ex.contains(WS_EX_LAYERED) && GetLayeredWindowAttributes(h, None, Some(&mut opacity), Some(&mut how)).is_ok() && how & LWA_ALPHA != LWA_ALPHA {
+                opacity = 255;
+            }
+            if opacity > 0 {
+                all.push((h, r, opacity));
+            }
+        }
+    }
+    all
+}
+
+fn is_desktop(h: HWND) -> bool {
+    let mut name = [0u16; 16];
+    let n = unsafe { GetClassNameW(h, &mut name) } as usize;
+    matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW")
+}
+
+fn props(w: i32, h: i32, opacity: u8) -> DWM_THUMBNAIL_PROPERTIES {
+    DWM_THUMBNAIL_PROPERTIES {
+        dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_VISIBLE | ENABLE3D,
+        rcDestination: RECT { left: 0, top: 0, right: w, bottom: h },
+        opacity,
+        fVisible: true.into(),
+        ..Default::default()
+    }
+}
+
+impl Shot {
+    fn place(&mut self, at: RECT, opacity: u8, of: RECT) {
+        let (w, h) = (at.right - at.left, at.bottom - at.top);
+        if (w, h, opacity) != (self.at.right - self.at.left, self.at.bottom - self.at.top, self.opacity) {
+            unsafe { _ = DwmUpdateThumbnailProperties(self.thumb, &props(w, h, opacity)) };
+        }
+        // One that isn't behind the bar is kept but not drawn: the copy would be made again for all it paints.
+        _ = self.frame.SetIsVisible(meet(&at, &of));
+        _ = self.frame.SetOffset(Vector3 { X: (at.left - of.left) as f32, Y: (at.top - of.top) as f32, Z: 0.0 });
+        (self.at, self.opacity) = (at, opacity);
+    }
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Do it on the glass' own thread, which watches the windows: at each move of one the bar's would wake
+/// up, and draw the bar again if anything in it was moving; and the glass goes on while the bar is busy.
+fn on_glass(job: impl FnOnce() + Send + 'static) {
+    static THREAD: OnceLock<(u32, Mutex<Sender<Job>>)> = OnceLock::new();
+    let (id, jobs) = THREAD.get_or_init(|| {
+        let ((to, jobs), (ready, started)) = (channel::<Job>(), channel());
+        _ = std::thread::Builder::new().name("glass".into()).spawn(move || unsafe {
+            _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let mut m = MSG::default();
+            _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE); // from here on it takes messages
+            _ = ready.send(GetCurrentThreadId());
+            while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+                jobs.try_iter().for_each(|job| job());
+                DispatchMessageW(&m);
+            }
+        });
+        (started.recv().unwrap_or(0), Mutex::new(to))
+    });
+    _ = jobs.lock().unwrap_or_else(|e| e.into_inner()).send(Box::new(job));
+    unsafe { _ = PostThreadMessageW(*id, WM_NULL, WPARAM(0), LPARAM(0)) };
+}
+
+// The glass' thread's.
 thread_local! {
     static WATCH: RefCell<Watch> = RefCell::default();
 }
 
-/// Tells the live copies when the windows behind the bar change. It hears of windows coming up and of
-/// the front one moving, never of every move on the screen: the pointer's come with those.
+/// Tells the live copies when the windows behind the bar change. It hears of windows that come and go
+/// and of the front one moving, never of every move on the screen: the pointer's come with those.
 // ponytail: a window that moves by itself while another is in front is seen at the next change.
 #[derive(Default)]
 struct Watch {
-    copies: Vec<Told>,
+    scenes: Vec<Scene>,
+    /// The windows as of the last look.
+    windows: Vec<Seen>,
     hooks: Vec<HWINEVENTHOOK>,
     /// The moves of the front window's thread.
     front: Option<HWINEVENTHOOK>,
     timer: usize,
+    /// Looks since something last moved.
+    still: u32,
+    last: Option<Instant>,
+    /// Only one window has moved since the last look at all.
+    dragged: bool,
 }
 
+/// Go on looking this many times once nothing moves: what Windows slides into place by itself says
+/// little along the way.
+const LOOKS: u32 = 12;
+/// The least time between two looks: the lens takes no more pictures a second than this (120).
+const PACE: Duration = Duration::from_micros(8400);
+
 impl Watch {
-    fn keep(mut t: Told) {
-        t.tell();
-        WATCH.with_borrow_mut(|w| {
-            w.copies.retain(|c| c.thumb != t.thumb);
-            w.copies.push(t);
-            if w.hooks.is_empty() {
-                let on = [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED];
-                w.hooks = on.map(|e| unsafe { SetWinEventHook(e, e, None, Some(on_window), 0, 0, WINEVENT_OUTOFCONTEXT) }).into();
-                w.hear_front();
-            }
+    fn keep(&mut self, s: Scene) {
+        self.scenes.retain(|c| c.hwnd != s.hwnd);
+        self.scenes.push(s);
+        if self.hooks.is_empty() {
+            let on = [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED];
+            self.hooks = on.map(|e| unsafe { SetWinEventHook(e, e, None, Some(on_window), 0, 0, WINEVENT_OUTOFCONTEXT) }).into();
+            self.hear_front();
+        }
+    }
+
+    fn forget(hwnd: HWND) {
+        let glass = hwnd.0 as isize;
+        on_glass(move || {
+            WATCH.with_borrow_mut(|w| {
+                w.scenes.retain(|c| c.hwnd.0 as isize != glass);
+                if w.scenes.is_empty() {
+                    let front = w.front.take();
+                    w.hooks.drain(..).chain(front).for_each(|h| unsafe { _ = UnhookWinEvent(h) });
+                }
+            })
         });
     }
 
-    fn forget(thumb: isize) {
-        _ = WATCH.try_with(|w| {
-            let mut w = w.borrow_mut();
-            w.copies.retain(|c| c.thumb != thumb);
-            if w.copies.is_empty() {
-                let front = w.front.take();
-                w.hooks.drain(..).chain(front).for_each(|h| unsafe { _ = UnhookWinEvent(h) });
+    /// At all the windows, or only at the one that moved (asking Windows about each takes a while, and a
+    /// drag says it hundreds of times a second). Whether anything had.
+    fn look(&mut self, at: Option<HWND>) -> bool {
+        self.last = Some(Instant::now());
+        match at {
+            None => self.windows = there(),
+            Some(h) => {
+                if let Some((w, r)) = self.windows.iter_mut().find(|w| w.0 == h).zip(bounds(h)) {
+                    w.1 = r;
+                }
             }
-        });
+        }
+        let windows = &self.windows;
+        self.scenes.iter_mut().fold(false, |moved, s| (unsafe { IsWindowVisible(s.hwnd) }.as_bool() && s.look(windows)) || moved)
     }
 
     fn hear_front(&mut self) {
@@ -665,11 +718,21 @@ impl Watch {
     }
 }
 
-/// Look at the windows again in a moment: a drag says it moved hundreds of times a second.
-fn stir() {
+/// Something changed (`moved`: only where this window is): look now, at the lens' pace, and for a moment more.
+fn stir(moved: Option<HWND>) {
     WATCH.with_borrow_mut(|w| {
-        if w.timer == 0 && !w.copies.is_empty() {
-            w.timer = unsafe { SetTimer(None, 0, 16, Some(on_time)) };
+        w.still = 0;
+        if !w.scenes.iter().any(|s| unsafe { IsWindowVisible(s.hwnd) }.as_bool()) {
+            return; // (no bar with it, or all away)
+        }
+        if w.last.is_none_or(|t| t.elapsed() >= PACE) {
+            w.look(moved.filter(|_| w.dragged)); // (the first of a drag, at all)
+            w.dragged = moved.is_some();
+        } else if moved.is_none() {
+            w.dragged = false;
+        }
+        if w.timer == 0 {
+            w.timer = unsafe { SetTimer(None, 0, 10, Some(on_time)) };
         }
     });
 }
@@ -677,50 +740,35 @@ fn stir() {
 unsafe extern "system" fn on_window(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
     if event == EVENT_SYSTEM_FOREGROUND {
         WATCH.with_borrow_mut(|w| {
-            if !w.copies.is_empty() {
+            if !w.scenes.is_empty() {
                 w.hear_front();
             }
         });
     } else if object != OBJID_WINDOW.0 || child != 0 || unsafe { GetAncestor(h, GA_ROOT) } != h {
         return; // a part of a window
     }
-    stir();
+    stir((event == EVENT_OBJECT_LOCATIONCHANGE).then_some(h));
 }
 
 unsafe extern "system" fn on_time(_: HWND, _: u32, id: usize, _: u32) {
     WATCH.with_borrow_mut(|w| {
-        unsafe { _ = KillTimer(None, id) };
-        w.timer = 0;
-        for c in &mut w.copies {
-            if unsafe { IsWindowVisible(c.out[0]) }.as_bool() && c.there() != c.seen {
-                c.tell();
-            }
+        if w.dragged && w.last.is_some_and(|t| t.elapsed() < 2 * PACE) {
+            return; // looked at as it goes
+        }
+        w.dragged = false;
+        w.still = if w.look(None) { 0 } else { w.still + 1 };
+        if w.still >= LOOKS {
+            unsafe { _ = KillTimer(None, id) };
+            w.timer = 0;
         }
     });
-}
-
-/// `SetWindowCompositionAttribute`, WCA_EXCLUDED_FROM_LIVEPREVIEW.
-fn leave_out(h: HWND) -> Result<()> {
-    #[repr(C)]
-    struct Data {
-        attribute: u32,
-        value: *mut c_void,
-        size: usize,
-    }
-    type Set = unsafe extern "system" fn(HWND, *mut Data) -> i32;
-    unsafe {
-        let f = GetProcAddress(LoadLibraryW(w!("user32.dll"))?, s!("SetWindowCompositionAttribute")).ok_or_else(|| windows::core::Error::from(E_FAIL))?;
-        let mut on = 1i32;
-        let mut d = Data { attribute: 0xD, value: (&raw mut on).cast(), size: size_of::<i32>() };
-        if std::mem::transmute::<unsafe extern "system" fn() -> isize, Set>(f)(h, &mut d) == 0 { Err(E_FAIL.into()) } else { Ok(()) }
-    }
 }
 
 /* ---------------- the compositor ---------------- */
 
 thread_local! {
-    /// One for every bar of the thread, made with the first (the queue it works from, and one that
-    /// can hold the live copy). Never let go: the thread's last moments are no time for COM.
+    /// The thread's, made with the first (the queue it works from; the bars' is a plain one, the glass'
+    /// thread's one that can hold the live copy). Never let go: the thread's last moments are no time for COM.
     static ENGINE: RefCell<ManuallyDrop<Engine>> = RefCell::default();
 }
 
@@ -759,30 +807,5 @@ fn live_compositor() -> Result<Compositor> {
         let table = *(f as *const *const Make);
         (*table.add(6))(f, std::ptr::null_mut(), std::ptr::null_mut(), &Compositor::IID, &mut made).ok()?;
         Ok(Compositor::from_raw(made))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The rim shows the picture bent the most and the middle as it is, and the pieces of a ring meet
-    /// without a gap, whatever the bubble's shape.
-    #[test]
-    fn a_lens_bends_at_its_edge_only() {
-        for (w, h) in [(420.0, 36.0), (36.0, 36.0), (35.0, 35.0), (44.0, 700.0), (8.0, 36.0)] {
-            let least: f32 = f32::min(w, h);
-            let bends: Vec<_> = (0..=RINGS).map(|i| ring(least, 1.0, i)).collect();
-            assert!(bends[0] == (0.0, 0.5 * least) && bends[RINGS].1 == 0.0);
-            assert!(bends.windows(2).all(|p| p[0].0 < p[1].0 && p[0].1 > p[1].1), "{bends:?}");
-            for (d, bend) in bends {
-                let on: Vec<_> = (0..3).filter_map(|i| view(w, h, d, bend, i)).collect();
-                let along = |v: &View| if w >= h { (v.at.0, v.at.2) } else { (v.at.1, v.at.3) };
-                assert!(on.windows(2).all(|p| (along(&p[0]).0 + along(&p[0]).1 - along(&p[1]).0).abs() < 0.01), "{w}x{h}: {on:?}");
-                let covered: f32 = on.iter().map(|v| along(v).1).sum();
-                assert!((covered - (f32::max(w, h) - 2.0 * d)).abs() < 0.01, "{w}x{h}: {on:?}");
-                assert!(on.iter().all(|v| v.shrunk.0.abs() >= 0.05 && v.shrunk.1.abs() >= 0.05 && (bend > 0.0 || v.shrunk == (1.0, 1.0))), "{w}x{h}: {on:?}");
-            }
-        }
     }
 }
