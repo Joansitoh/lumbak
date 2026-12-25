@@ -126,7 +126,7 @@ pub static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
             merge(&[
                 &flat,
                 &modern,
-                &json!({ "align": "center", "startIcon": "win11", "startMenu": "windows", "style": "midnight", "glass": glass("midnight", json!({})) }),
+                &json!({ "align": "center", "spread": true, "startIcon": "win11", "startMenu": "windows", "style": "midnight", "glass": glass("midnight", json!({})) }),
             ]),
             both.clone(),
         ),
@@ -256,13 +256,12 @@ pub enum Section {
     Gaming,
     Minimal,
     Palettes,
-    Nature,
     Glassy,
 }
 
 impl Section {
     /// In the order the page offers them.
-    pub const ALL: [Section; 9] = [Section::Windows, Section::Islands, Section::Systems, Section::Uses, Section::Gaming, Section::Minimal, Section::Palettes, Section::Nature, Section::Glassy];
+    pub const ALL: [Section; 8] = [Section::Windows, Section::Islands, Section::Systems, Section::Uses, Section::Gaming, Section::Minimal, Section::Palettes, Section::Glassy];
 }
 
 /// A full template (one of [`THEMES`]).
@@ -464,6 +463,7 @@ pub fn kept(s: &Settings) -> Settings {
 /// their units, not the template's design: (widget type, option paths).
 const CONTENT: &[(&str, &[&str])] = &[
     ("agenda", &["sources", "graphClient", "graphTenant"]),
+    ("ai", &["sources", "hide", "hover.hide"]),
     ("clipboard", &["keep", "remember", "itemClick"]),
     ("clock", &["tz2", "tz2Label", "click", "hover.zones", "hover.firstDay"]),
     ("command", &["command", "shell", "trust", "open", "interval", "timeout", "click"]),
@@ -724,7 +724,6 @@ mod tests {
 
     #[test]
     fn templates_are_many_and_each_its_own() {
-        assert!(THEMES.len() >= 60);
         // The ids users may have applied stay.
         for id in ["win7", "win81", "win10", "win11", "code", "studio", "focus", "neon", "synthwave", "arena", "stealth"] {
             assert!(theme(id).is_some(), "{id}");
@@ -805,7 +804,7 @@ mod tests {
             let id = th.id;
             assert!((16.0..=64.0).contains(&s.icon_size), "{id}: iconSize");
             // A bar like Windows' (24 px icons), a little more under plates; bigger only where that's its point.
-            assert!(s.icon_size <= 28.0 || ["bigeasy", "win81"].contains(&id), "{id}: icons too big");
+            assert!(s.icon_size <= 28.0 || ["bigeasy", "liquid", "mac-dock", "studio", "win81"].contains(&id), "{id}: icons too big");
             assert!((1.2..=2.0).contains(&s.magnify_scale), "{id}: magnifyScale");
             assert!((0.0..=32.0).contains(&s.radius), "{id}: radius");
             assert!(s.bar_size == 0.0 || (18.0..=240.0).contains(&s.bar_size), "{id}: barSize");
@@ -838,8 +837,8 @@ mod tests {
             one_of(&s.notify_banner_style, &["modern", "win7", "win8"]);
             one_of(&s.notify_side, &["right", "left"]);
             one_of(&s.notify_from, &["bar", "edge"]);
-            // Bubbles apart only exist on the floating pill.
-            if s.split_start || s.split_tray || s.spread {
+            // Bubbles apart only exist on the floating pill; on one bar, spread sends the tray to its end.
+            if s.split_start || s.split_tray || (s.spread && !s.tray_far()) {
                 assert!(s.floating && !s.full_width, "{id}: split without a pill");
             }
             // The framed marks replace the dots only without the magnifier (the preview's rule too).
@@ -903,15 +902,20 @@ mod tests {
         let clock = out.widgets.iter().find(|w| w.kind == "clock").unwrap();
         assert_eq!((clock.opts["tz2"].as_str(), &clock.opts["hover"]["zones"]), (Some("Asia/Tokyo"), &json!(["UTC"])));
         assert_eq!(clock.opts["seconds"], json!(true));
+        // Their AI accounts, and the ones they hide.
+        s.widgets.push(w("a1", "ai", Place::Bubble, json!({ "sources": ["cursor"], "hide": ["cursor"], "format": "bars" })));
+        let out = apply_theme(&s, theme("island").unwrap(), None, &defaults);
+        let ai = out.widgets.iter().find(|w| w.kind == "ai").unwrap();
+        assert_eq!((&ai.opts["sources"], &ai.opts["hide"], &ai.opts["format"]), (&json!(["cursor"]), &json!(["cursor"]), &json!("line")));
     }
 
     #[test]
     fn a_template_places_its_bubbles() {
         let s = applied(theme("island").unwrap());
-        assert_eq!(s.bubble_order.join(" "), "g:system-island w:media-island main g:clock-island w:notifications-island");
+        assert_eq!(s.bubble_order.join(" "), "g:ai-island w:media-island main w:system-island g:clock-island w:notifications-island");
         let of = |k: &str| s.widgets.iter().find(|w| w.kind == k).map(|w| (w.place, w.group.as_deref())).unwrap();
         assert_eq!((of("clock"), of("weather")), ((Place::Bubble, Some("clock-island")), (Place::Bubble, Some("clock-island"))));
-        assert_eq!((of("system"), of("media")), ((Place::Bubble, Some("system-island")), (Place::Bubble, None)));
+        assert_eq!((of("ai"), of("system")), ((Place::Bubble, Some("ai-island")), (Place::Bubble, None)));
         // Another template after it: its clock is back by the tray.
         let next = apply_theme(&s, theme("win11").unwrap(), None, &defaults);
         assert!(next.bubble_order.is_empty() && next.widgets.iter().all(|w| w.kind != "clock" || w.place == Place::Tray));

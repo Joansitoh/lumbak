@@ -155,6 +155,21 @@ fn halo_rings_a_glyph() {
 }
 
 #[test]
+fn ink_darkens_white_glyphs() {
+    let px = |r, g, b| Rgba8Pixel { r, g, b, a: 255 };
+    let of = |own, all: [Rgba8Pixel; 2]| {
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(2, 1);
+        buf.make_mut_slice().copy_from_slice(&all);
+        ink(&mut buf, own);
+        [buf.as_slice()[0], buf.as_slice()[1]]
+    };
+    let (white, green, dark) = (px(255, 255, 255), px(60, 200, 90), px(0x15, 0x17, 0x1c));
+    assert_eq!(of(true, [white, green]), [dark, green]); // the battery's level keeps its colour
+    assert_eq!(of(false, [white, white]), [dark, dark]);
+    assert_eq!(of(false, [white, green]), [white, green]); // an app's icon in colour
+}
+
+#[test]
 fn panel_cells() {
     let m = Look::MODERN;
     assert_eq!(m.cell_at(10.0, 10.0, 5), Some(0));

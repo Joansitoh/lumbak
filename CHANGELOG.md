@@ -14,10 +14,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Win + 1, Win + 2... can be turned off in Settings > Taskbar > Keyboard: they go back to opening what's pinned to the Windows taskbar.
 - Start opens with its icons already there. lumbak gets them ready in the background when it starts, so the first time is as quick as the rest.
 - Start's icons are sharp when the bar's are small, most of all in the full screen one.
+- Templates: fewer and better, 37 instead of 79. The ones that only changed the color are gone. macOS, Liquid glass, KDE, Studio, Arena and Dracula are new designs, and most of the others are cleaner, without the shine along the top.
+- Windows 11, design and template: the tray and the clock are at the right end of the bar, with your apps still in the middle, as in Windows.
 
 ### Fixed
 
 - The Windows key opens lumbak's Start, not Windows', while an app running as administrator is in front, on the latest Windows 11 too.
+- On a light bar, the tray's icons are dark instead of white, so they can be seen.
 
 ## 2026-12-23
 

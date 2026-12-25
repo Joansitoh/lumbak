@@ -329,6 +329,7 @@ pub fn look(s: &Settings, image: Image) -> PreviewLook {
         centred,
         spread,
         at: if centred && !spread { "center".into() } else { s.align.as_str().into() },
+        far: s.tray_far(),
         split_start: centred && s.split_start,
         split_tray: centred && s.split_tray,
         tile,

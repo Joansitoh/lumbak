@@ -69,6 +69,22 @@ pub(super) fn halo(buf: &mut SharedPixelBuffer<Rgba8Pixel>, r: usize) {
     }
 }
 
+/// A white glyph in the dark of a light glass's text (dock.rs `set_fg`), its coloured parts as they
+/// are. An app's icon (not `own`) only if it's all white: in one with colours, white is part of it.
+pub(super) fn ink(buf: &mut SharedPixelBuffer<Rgba8Pixel>, own: bool) {
+    fn white(p: &Rgba8Pixel) -> bool {
+        p.r.min(p.g).min(p.b) >= 200
+    }
+    if !own && buf.as_slice().iter().any(|p| p.a > 40 && !white(p)) {
+        return;
+    }
+    for p in buf.make_mut_slice() {
+        if white(p) {
+            (p.r, p.g, p.b) = (0x15, 0x17, 0x1c);
+        }
+    }
+}
+
 /// The chevron (pointing up, or down) as a white mask, drawn once at the exact size it is shown
 /// at (the renderer scales images nearest-neighbour; no SVG support in this build).
 pub(super) fn chevron(down: bool, k: f32) -> Image {

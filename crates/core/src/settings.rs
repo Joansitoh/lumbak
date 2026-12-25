@@ -270,7 +270,8 @@ pub struct Settings {
     /// at that edge instead of centred (arranging the bar moves it there). The pill ignores it.
     pub align: String,
     /// Full-width strip, bubbles pushed to the edges (those before "main" in `bubble_order` at the
-    /// left one), the main bar centred on screen unless `align` says otherwise.
+    /// left one), the main bar centred on screen unless `align` says otherwise. On a single bar, only
+    /// the tray goes to its end ([`Settings::tray_far`]).
     pub spread: bool,
     /// Each dock lists only the windows on its own monitor.
     pub per_monitor: bool,
@@ -635,6 +636,11 @@ impl Settings {
     pub fn taken_out(&self, name: &str) -> Option<&WidgetInstance> {
         let kind = kind_of(name)?;
         self.widgets.iter().find(|w| w.kind == kind && w.place != Place::Tray)
+    }
+
+    /// One bar from edge to edge, its apps in the middle and the tray at its far end, as Windows 11's.
+    pub fn tray_far(&self) -> bool {
+        self.spread && (!self.floating || self.full_width) && self.align != "left"
     }
 
     /// The Islands design is in use: every widget is a bubble of its own, whose panel grows out of

@@ -23,23 +23,25 @@ pub(super) struct Look {
     /// Windows 8.1's: flat boxes the bar's height, a filled triangle for the arrow, the panel a
     /// frame in the bar's colour a few px over the bar (tray.slint `win8`).
     pub(super) win8: bool,
+    /// On a light glass: its white glyphs go dark, as the bar's text (`ink`).
+    pub(super) light: bool,
 }
 
 impl Look {
     // lumbak's own sizes.
-    pub(super) const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false, win10: false, win8: false };
+    pub(super) const MODERN: Look = Look { pin_w: 28.0, chev_w: 26.0, slot_gap: 2.0, pin_icon: 18.0, panel_icon: 20.0, cols: 4, cell: 38.0, cell_gap: 4.0, pad: 8.0, foot: 22.0, win7: false, win10: false, win8: false, light: false };
     // Windows 7's, measured on its screenshots: 16 px icons every 24 px, the chevron's button 20
     // wide; the panel: a 6 px glass frame, 3 columns of 32 px cells 8 px in, a 42 px footer.
     // ponytail: 3 columns always; Windows 7 widens the grid past some count (unmeasured).
-    pub(super) const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true, win10: false, win8: false };
+    pub(super) const WIN7: Look = Look { pin_w: 24.0, chev_w: 20.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 3, cell: 32.0, cell_gap: 0.0, pad: 14.0, foot: 8.0 + 42.0 + 7.0, win7: true, win10: false, win8: false, light: false };
     // Windows 10's at 100 %: 16 px icons every 24 px; the overflow panel 32 px cells side by side,
     // 4 px in from its edge, no footer (its tooltips are windows of their own, as everywhere).
-    pub(super) const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 32.0, cell_gap: 0.0, pad: 4.0, foot: 4.0, win7: false, win10: true, win8: false };
+    pub(super) const WIN10: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 32.0, cell_gap: 0.0, pad: 4.0, foot: 4.0, win7: false, win10: true, win8: false, light: false };
     // Windows 8.1's, measured on its screenshots: 16 px icons every 24 px, the arrow 9 x 6 px with
     // 12 px before the first icon (a 24 px slot centres it). Its hidden-icons window was never
     // captured: assumed 4 columns of 24 px cells (the bar's step) inside an 8 px frame (as its other
     // flyouts have) and 4 px more of padding, no footer (`foot` = `pad`).
-    pub(super) const WIN8: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 24.0, cell_gap: 0.0, pad: 12.0, foot: 12.0, win7: false, win10: false, win8: true };
+    pub(super) const WIN8: Look = Look { pin_w: 24.0, chev_w: 24.0, slot_gap: 0.0, pin_icon: 16.0, panel_icon: 16.0, cols: 4, cell: 24.0, cell_gap: 0.0, pad: 12.0, foot: 12.0, win7: false, win10: false, win8: true, light: false };
 
     pub(super) fn of(style: &str) -> Look {
         match style {
@@ -63,6 +65,7 @@ impl Look {
             l.pin_w = l.pin_w.max(z + 8.0);
             l.cell = l.cell.max(z + if l.win7 { 4.0 } else if l.win10 { 16.0 } else if l.win8 { 8.0 } else { 14.0 });
         }
+        l.light = crate::bar::glass::is_light(&s.glass);
         if s.tray_cols > 0 {
             l.cols = (s.tray_cols as usize).clamp(1, 8);
         }

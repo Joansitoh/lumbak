@@ -161,7 +161,7 @@ fn dressed(user: &Settings, id: &str) -> Settings {
     (s.search_index, s.start_files, s.per_monitor, s.hover_label) = (false, false, false, false);
     s.start_blocks = blocks(0);
     if id == "island" {
-        s.widgets.retain(|w| w.kind != "peripherals");
+        s.widgets.retain(|w| !["ai", "peripherals"].contains(&w.kind.as_str()));
         for w in &mut s.widgets {
             match w.kind.as_str() {
                 "system" => w.opts["show"] = serde_json::json!(["cpu", "ram", "gpu"]),

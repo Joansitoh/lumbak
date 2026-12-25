@@ -117,6 +117,7 @@ fn card(s: &Settings, tp: &Template, on: bool) -> DockDesign {
         split_start: v.split_start,
         split_tray: v.split_tray,
         left: v.align == "left",
+        far: v.tray_far(),
         magnify: v.magnify,
         expand: v.islands(),
     }

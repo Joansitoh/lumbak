@@ -18,6 +18,8 @@ export struct DockDesign {
     split-tray: bool,
     // Start and the apps at the left, the tray at the right (Windows 7 / 10).
     left: bool,
+    // Start and the apps in the middle, the tray at the right (Windows 11).
+    far: bool,
     magnify: bool,
     // Every widget a bubble that grows into its panel (Islands).
     expand: bool,
@@ -112,6 +114,7 @@ component Bubble inherits Rectangle {
     in property <int> kind;
     in property <bool> magnify;
     in property <bool> left;
+    in property <bool> far;
     // Just two apps, to leave room for what goes beside it.
     in property <bool> few;
     property <bool> metro: root.look == "win81";
@@ -137,7 +140,12 @@ component Bubble inherits Rectangle {
         padding-left: root.metro ? 4px : 6px;
         padding-right: self.padding-left;
         spacing: 4px;
-        alignment: root.left ? LayoutAlignment.stretch : LayoutAlignment.center;
+        alignment: root.left || root.far ? LayoutAlignment.stretch : LayoutAlignment.center;
+        // As much room as the tray takes at the other end: the apps stay in the middle.
+        if root.far: Rectangle {
+            min-width: 14px;
+            horizontal-stretch: 1;
+        }
         if root.kind != 2 && !root.few: Tile {
             look: root.look;
             flush: root.flush;
@@ -158,11 +166,11 @@ component Bubble inherits Rectangle {
             role: 1;
             flush: root.flush;
         }
-        // Left-aligned: the tray pushed to the bubble's other end.
-        if root.left: Rectangle {
+        // The tray pushed to the bubble's other end.
+        if root.left || root.far: Rectangle {
             horizontal-stretch: 1;
         }
-        if root.kind == 2 || root.left: Tile {
+        if root.kind == 2 || root.left || root.far: Tile {
             look: root.look;
             role: 2;
             flush: root.flush;
@@ -242,6 +250,7 @@ component DesignArt inherits Rectangle {
             magnify: root.d.magnify;
             few: root.expand;
             left: !root.centred && root.d.left;
+            far: root.d.far;
             horizontal-stretch: root.full && !root.spread ? 1 : 0;
         }
         // A widget's, grown into its panel: what's playing.

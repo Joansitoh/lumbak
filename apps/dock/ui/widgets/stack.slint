@@ -77,8 +77,8 @@ export component StackView inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        // A tray icon as the tray draws it (white everywhere, as on the bar: sysicon.slint), its own
-        // text on it (the battery's percentage, the bell's count).
+        // A tray icon as the tray draws it (as on the bar: sysicon.slint), its own text on it
+        // (the battery's percentage, the bell's count).
         if look == 2: TrayGlyph {
             x: 0;
             y: 0;
@@ -87,7 +87,7 @@ export component StackView inherits Rectangle {
             img: root.d.img;
             size: d.n[parent.o + 6] * 1px;
             aspect: d.n[parent.o + 7];
-            fg: #ffffff;
+            fg: root.fg;
             label: d.s[3 * i + 2];
             inside: d.n[parent.o + 8] > 0.5;
             label-w: 0;

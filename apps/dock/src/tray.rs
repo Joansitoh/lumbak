@@ -102,19 +102,25 @@ const LABEL_GAP: f32 = 6.0;
 fn item(r: core::RawItem, (label, inside, text_box): Label, look: &Look, k: f32, old: Option<&Item>) -> Item {
     let (cpx, cw, ch) = centred(&r.icon);
     let aspect = (cw as f32 / ch.max(1) as f32).clamp(1.0, 3.0);
+    let own = System::of(&r.id).is_some();
     // Windows 8.1 draws its white system icons with a dark halo (`halo`).
-    let halo_on = look.win8 && System::of(&r.id).is_some();
+    let halo_on = look.win8 && own;
+    // On the bar only: the panel is dark on any glass. Not under the battery's own dark text.
+    let dark = look.light && !halo_on && !(inside && text_box.1 > 0.0);
     let (img, pin) = old.map(|i| (i.img.clone(), i.pin.clone())).unwrap_or_else(|| {
         // Drawn 1:1 at the sizes they are shown at (resample.rs), for `k`.
-        let at = |size: f32| {
+        let at = |size: f32, dark: bool| {
             let px = (size * k).round() as u32;
             let mut buf = crate::platform::resample::resize(&cpx, cw, ch, (px as f32 * aspect).round() as u32, px);
             if halo_on {
                 halo(&mut buf, (k.round() as usize).max(1));
             }
+            if dark {
+                ink(&mut buf, own);
+            }
             Image::from_rgba8(buf)
         };
-        (at(look.panel_icon), at(look.pin_icon))
+        (at(look.panel_icon, false), at(look.pin_icon, dark))
     });
     // Measured as tray.slint draws it (`TrayGlyph`).
     let label_w = if label.is_empty() || inside { 0.0 } else { LABEL_GAP + text_w(&label, beside_px(look.pin_icon), 600) };

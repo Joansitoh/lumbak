@@ -46,7 +46,6 @@ pub(super) fn section_name(s: Section, es: bool) -> &'static str {
         Section::Gaming => t("For gaming", "Para jugar"),
         Section::Minimal => t("Minimal", "Minimalistas"),
         Section::Palettes => t("Color palettes", "Paletas de color"),
-        Section::Nature => t("Nature", "Naturaleza"),
         Section::Glassy => t("Glass", "Cristal"),
     }
 }
@@ -368,7 +367,7 @@ fn zoom(pv: &PreviewLook) -> f32 {
     let apart = [pv.split_start, pv.split_tray].iter().filter(|&&x| x).count() as f32;
     let tray = if side { 90.0 } else { 100.0 };
     let along = 6.0 * slot + 5.0 * gap + tray + 16.0 * apart + 30.0;
-    ((if side { 125.0 } else { 205.0 }) / along).clamp(if side { 0.4 } else { 0.5 }, 0.85)
+    ((if side { 125.0 } else { 205.0 }) / along).clamp(0.4, 0.85)
 }
 
 /// Template `th`'s card from the settings `s` it gives (`pv`: their preview), its colour `color`;

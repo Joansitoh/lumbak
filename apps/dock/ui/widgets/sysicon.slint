@@ -14,22 +14,20 @@ import { AeroButton } from "../aero.slint";
 
 export component SysIconView inherits Rectangle {
     in property <WData> d;
-    in property <color> fg; // dock text colour (the tray's icons are drawn white everywhere)
+    in property <color> fg; // dock text colour, as the tray row's
     in property <color> accent;
     in property <length> icon;
     in property <bool> top;
     in property <bool> hot;
     in property <bool> button;
     property <int> shape: root.d.n[6];
-    // The tray row's foreground (dock.slint leaves TrayRow's at its default).
-    property <color> ink: #ffffff;
     Rectangle {
         // As tall as the tray row's slots (tray.rs `TRAY_H`), centred on the bar.
         y: (root.height - self.height) / 2;
         width: root.width;
         height: min(32px, root.height);
         border-radius: root.shape == 1 ? 0px : root.shape == 2 ? min(self.width, self.height) / 2 : 8px;
-        background: !root.button && root.shape != 3 && root.hot ? root.ink.with-alpha(0.12) : transparent;
+        background: !root.button && root.shape != 3 && root.hot ? root.fg.with-alpha(0.12) : transparent;
         if root.button: AeroButton {
             rest: 0;
             hot: root.hot;
@@ -40,7 +38,7 @@ export component SysIconView inherits Rectangle {
             img: root.d.img;
             size: root.d.n[0] * 1px;
             aspect: root.d.n[1];
-            fg: root.ink;
+            fg: root.fg;
             label: root.d.s[0];
             inside: root.d.n[2] > 0.5;
             label-w: root.d.n[3] * 1px;

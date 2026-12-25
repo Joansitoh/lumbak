@@ -351,6 +351,8 @@ pub struct Dock {
     floating: bool,
     /// Single bar with `align: "left"`: the row starts at the bar's left edge, the tray sits at its right end.
     left: bool,
+    /// Single bar with the row in its middle and the tray at its right end (`Settings::tray_far`).
+    far: bool,
     /// Left and right end of all the bubbles at rest (the window's hit area spans them).
     group: (f32, f32),
     row_w: f32,
@@ -551,6 +553,7 @@ impl Dock {
             push: (0.0, 0.0),
             floating: true,
             left: false,
+            far: false,
             group: (0.0, 0.0),
             row_w: 0.0,
             before_w: 0.0,
@@ -672,6 +675,7 @@ impl Dock {
             self.snap_until = Some(Instant::now() + SLIDE); // the widgets' new widths come just after
         }
         self.left = !bubbles && s.align == "left";
+        self.far = s.tray_far();
         self.main_at = main_side(&s.align);
         self.apart = s.islands();
         self.saved_order = laid_out(s).bubble_order.clone();
@@ -943,10 +947,13 @@ impl Dock {
         let bare = |s: Seg| matches!(s, Seg::Card(n) if bare.get(n) == Some(&true));
         // The tray row follows the tiles (and dock widgets) inside the main row, or gets its own bubble with splitTray.
         let tray_split = self.split.1 && tray_area > 0.0;
-        let tray_in_row = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
+        // At the bar's end, away from the tiles, it isn't part of a row in the middle (`far_w`).
+        let tray_w = if tray_area > 0.0 && !tray_split { TRAY_GAP + tray_area } else { 0.0 };
+        let (tray_in_row, far_w) = if self.far { (0.0, tray_w) } else { (tray_w, 0.0) };
+        let at_end = self.left || self.far;
         // A floating bar keeps the "show desktop" strip at the right end of its rightmost bubble,
         // whichever that is (the main row, the tray's, a widget card): room for it after that one's content.
-        let sd_wanted = self.floating && !self.left && self.sd_w > 0.0;
+        let sd_wanted = self.floating && !at_end && self.sd_w > 0.0;
         let sd_idx = {
             let mut names: Vec<&str> = vec!["main"];
             if start_split {
@@ -970,13 +977,14 @@ impl Dock {
             .map(|w| w + 2.0 * self.pad)
             .collect();
         let avail = if self.floating {
-            let sd = if (sd_wanted && sd_idx != 0) || self.left { self.sd_w } else { 0.0 };
+            let sd = if (sd_wanted && sd_idx != 0) || at_end { self.sd_w } else { 0.0 };
             self.win_w - 2.0 * EDGE_GAP - others.iter().sum::<f32>() - BUBBLE_GAP * others.len() as f32 - sd
         } else if self.left {
             self.win_w - self.sd_w
         } else {
             self.win_w - 2.0 * self.sd_w // centred: the strip at the window's end
         };
+        let avail = if far_w > 0.0 { avail - far_w - self.pad } else { avail };
         let pitch = self.tile + GAP;
         let apps_span = if n > 1 { self.slot(n) - self.slot(1) } else { 0.0 };
         let need = self.row_w - avail;
@@ -1113,7 +1121,14 @@ impl Dock {
         (self.bar_x, self.bar_w) = (m.x, m.w);
         // The row's reference point: everything that follows (tiles, magnifier, hit tests, drag,
         // previews, Start anchor, dock widgets) derives from it.
-        self.row_cx = if self.left { m.x + self.row_w / 2.0 } else { m.x + m.w / 2.0 };
+        self.row_cx = if self.left {
+            m.x + self.row_w / 2.0
+        } else if far_w > 0.0 {
+            // In the middle until it would run into the tray: then it moves left, as Windows 11's.
+            (m.x + m.w / 2.0).min(m.x + m.w - self.sd_w - self.pad - far_w - self.row_w / 2.0)
+        } else {
+            m.x + m.w / 2.0
+        };
         let (first, last) = (self.placed[0], self.placed[self.placed.len() - 1]);
         self.group = (first.x, last.x + last.w);
         // The main bubble grows into the free gap to its neighbour (or up to 4 px from the window
@@ -1148,7 +1163,7 @@ impl Dock {
         let sd_bubble = sd_seg.filter(|&g| g != Seg::Main).and_then(|g| self.placed.iter().find(|p| p.seg == g).map(|p| (g, *p)));
         (self.sd_x, self.sd_mv) = if !self.floating {
             (self.win_w - self.sd_w, 1)
-        } else if self.left {
+        } else if at_end {
             (m.x + m.w - self.sd_w - 5.0, 1)
         } else if let Some((g, p)) = sd_bubble {
             (p.x + p.w - self.pad - self.sd_w + 4.0, self.side(g))
@@ -1159,9 +1174,9 @@ impl Dock {
         self.ui.set_sd_mv(self.sd_mv);
         self.ui.set_sd_flush(!self.floating);
         self.tray_split = tray_split;
-        // Left-aligned, the tray sits at the bar's right end, away from the tiles: the magnifier
+        // Left-aligned (or `far`), the tray sits at the bar's right end, away from the tiles: the magnifier
         // doesn't push it (1: the right-hand bubbles' push, always 0 with one bar).
-        self.tray_mv = if tray_split { self.side(Seg::Tray) } else if self.left { 1 } else { 0 };
+        self.tray_mv = if tray_split { self.side(Seg::Tray) } else if at_end { 1 } else { 0 };
         let mut wbox = vec![(0.0, 0.0, 0); wl.len()];
         let mut seps: Vec<WPos> = Vec::new();
         let before_mv = if start_split { self.side(Seg::Start) } else { BEFORE_START };
@@ -1180,7 +1195,7 @@ impl Dock {
         }
         self.tray_x = if tray_split {
             content(Seg::Tray)
-        } else if self.left {
+        } else if at_end {
             m.x + m.w - self.pad - tray_area - self.sd_w
         } else {
             at + TRAY_GAP
@@ -1966,6 +1981,23 @@ mod tests {
         assert!(widget_appeared(&widgets, &[], true));
         assert!(widget_appeared(&widgets, &[(0.0, 0.0, 0)], true));
         assert!(!widget_appeared(&widgets, &[(0.0, 80.0, 0)], true));
+    }
+
+    /// Windows 11's: the apps in the middle of the screen, the clock at its right end; with more apps
+    /// than fit in between, they move left rather than under it.
+    #[test]
+    fn windows_11_keeps_the_tray_at_the_end() {
+        crate::settings_app::headless::in_memory();
+        let s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("win11").unwrap());
+        assert!(s.tray_far());
+        let mon = Monitor { rect: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, key: "main".into(), device: String::new(), scale: 1.0, hz: 60 };
+        let w = |id: &str, place, w| WLay { id: id.into(), place, card: format!("w:{id}"), w, rank: 0, edge: false };
+        let mut d = Dock::headless(mon, &s);
+        d.set_widgets(&[w("clock", Place::Tray, 80.0), w("wide", Place::Dock, 200.0)]);
+        assert_eq!(d.row_cx, 960.0);
+        assert!(d.wbox[0].0 + d.wbox[0].1 > 1880.0 && d.wbox[0].0 + d.wbox[0].1 <= 1920.0);
+        d.set_widgets(&[w("clock", Place::Tray, 80.0), w("wide", Place::Dock, 1700.0)]);
+        assert!(d.row_cx < 960.0 && d.row_cx + d.row_w / 2.0 <= d.wbox[0].0 + WPAD);
     }
 
     #[test]
