@@ -61,7 +61,7 @@ export component DockUi inherits Window {
     // The window's size across the bar.
     property <length> cross: vert ? root.width : root.height;
     in property <length> radius: 22px;
-    in property <color> tint: #20263a99; // fill until glass-image arrives
+    in property <color> tint: #20263a99; // over what's behind; with glass-image, only until it arrives
     in property <color> rim: #ffffff38; // the 1px inner edge (glass `edge`)
     in property <float> glow: 1; // top-lit rim highlight
     // Glass `neon`: how far a glow of `neon-color` (the accent) reaches around the bubbles (0 off),
@@ -69,7 +69,7 @@ export component DockUi inherits Window {
     in property <length> neon: 0px;
     in property <color> neon-color: #00e5ff;
     in property <color> fg: #ffffff; // text / marks: dark on a light glass
-    in property <image> glass-image; // blurred wallpaper behind the window (empty = tint only)
+    in property <image> glass-image; // blurred wallpaper behind the window (empty: what's really behind shows through)
     // Pointer over the dock: the hit area covers the whole window so magnified icons take clicks.
     in property <bool> hover;
     // The tray row at the right end of the main row (tray.rs / tray.slint).

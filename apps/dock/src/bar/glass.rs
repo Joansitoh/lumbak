@@ -1,8 +1,10 @@
-//! The glass behind the bubbles. One image per dock window: the wallpaper as Windows draws
-//! it on that monitor, cropped to the window, blurred, saturated and tinted from `settings::Glass`.
-//! It is baked on a worker thread
+//! The glass behind the bubbles: what's really there, seen through the bar's window ([`real`]). Where
+//! that can't be (Windows 10's blur, a dock with no window) it's one image per dock window: the
+//! wallpaper as Windows draws it on that monitor, cropped to the window, blurred, saturated and
+//! tinted from `settings::Glass`. It is baked on a worker thread
 //! once per wallpaper / glass / window-size change, never per frame; every bubble just shows the
 //! part of it behind itself (a growing bubble reveals more), `glow` and `edge` are drawn by Slint.
+use crate::platform::backdrop::Look;
 use crate::ui::DockUi;
 use lumbak_core::settings::Glass;
 use lumbak_core::sources::wallpaper;
@@ -25,6 +27,22 @@ pub fn colors(g: &Glass) -> (Color, Color) {
     let [r, gr, b] = shade(NO_WALLPAPER, g);
     let u = |v: f32| (v * 255.0).round() as u8;
     (Color::from_rgb_u8(u(r), u(gr), u(b)), Color::from_argb_u8(u(g.edge.clamp(0.0, 1.0)), 255, 255, 255))
+}
+
+/// The bubbles' fill over what's really behind: the tint alone, never wholly see-through (Windows
+/// passes clicks through what is).
+pub fn clear(g: &Glass) -> Color {
+    let [r, gr, b] = tint(g).map(|v| (v * 255.0).round() as u8);
+    Color::from_argb_u8(((g.tint_alpha.clamp(0.0, 1.0) * 255.0).round() as u8).max(1), r, gr, b)
+}
+
+/// What the graphics card does to what's behind the glass (platform/backdrop.rs). None: nothing to
+/// do, it's plain see-through or covered.
+pub fn real(g: &Glass) -> Option<Look> {
+    // `blur` is a mip level: `render`'s two boxes of 0.7 * 2^blur px have this deviation.
+    let blur = if g.blur > 0.0 { 2f32.powf(g.blur) * 0.7 / 6f32.sqrt() } else { 0.0 };
+    let look = Look { blur, sat: g.sat, liquid: g.liquid };
+    (g.tint_alpha < 1.0 && (blur > 0.0 || (g.sat - 1.0).abs() > 0.01 || g.liquid > 0.0)).then_some(look)
 }
 
 fn tint(g: &Glass) -> [f32; 3] {

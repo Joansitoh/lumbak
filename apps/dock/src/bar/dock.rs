@@ -8,9 +8,10 @@ pub use arrange::Arranged;
 pub use super::layout::{Placed, Seg, Shape, bubble_order, place};
 pub use super::monitors::{Monitor, monitors};
 use super::edge::Tuck;
-use super::layout::{BUBBLE_GAP, Slide, laid_out, part, tucked};
+use super::layout::{BUBBLE_GAP, Slide, laid_out, long, part, tucked};
 use crate::apps::Apps;
 use crate::bar::magnify::Magnifier;
+use crate::platform::backdrop::{Backdrop, Look, Pane};
 use crate::platform::{Button, EdgeLine, Layered, Msg};
 use crate::platform::resample::Sizes;
 use crate::apps::tiles::Tiles;
@@ -132,6 +133,9 @@ fn widget_appeared(wl: &[WLay], previous: &[(f32, f32, i32)], merge: bool) -> bo
 /// Too many apps for the room the bar has: the arrows after their stretch (▲ back, ▼ on), this
 /// wide with the gap before them.
 const ARROWS_W: f32 = 20.0;
+/// With room for fewer apps than these beside the other bubbles, the whole bar moves (`Dock::pan`)
+/// instead of its apps scrolling in what's left.
+const KEEP_APPS: f32 = 6.0;
 
 /// Space between the last app tile and the tray row.
 const TRAY_GAP: f32 = 10.0;
@@ -371,6 +375,9 @@ pub struct Dock {
     win_rect: RECT,
     glass: Glass,
     baked: Option<(RECT, Glass)>,
+    /// What blurs or bends what's behind the window (glass.rs `real`), and whether the glass shows it.
+    behind: Option<Backdrop>,
+    seen_through: bool,
     glass_seq: Arc<AtomicU64>,
     // The tray row at the right end of the main row (down a vertical bar: at its bottom).
     tray_w: f32,
@@ -426,6 +433,13 @@ pub struct Dock {
     view: (f32, f32),
     /// The arrow under the pointer: -1 back, 1 on, 0 none.
     arrow_hot: i32,
+    /// Its bubbles are longer than the screen: the wheel moves them all (`pan`, px towards the right
+    /// end from the apps in the middle, gliding to `pan_to`, within `pan_ends`). (0, 0): they fit.
+    pan: f32,
+    pan_to: f32,
+    pan_ends: (f32, f32),
+    /// A press on an end that's cut off (`cut_at`).
+    pan_press: i32,
     /// The app in front last brought into view (`Tiles` id): only once, the user may scroll away.
     shown_active: Option<u32>,
     /// Until then all that moves by itself is the widgets' rings and bars, gliding to their new
@@ -440,6 +454,8 @@ const HOLD_SPRING: Duration = Duration::from_millis(1000);
 
 /// How near the screen's edge the bubbles that run off it start to fade.
 const EDGE_FADE: f32 = 32.0;
+/// How far a notch of the wheel moves a bar longer than its screen.
+const PAN_STEP: f32 = 100.0;
 
 /// The bubble (index in `placed`) of the card widget `slot` is in (None: it isn't in one).
 fn bubble_of<'a>(wl: &[WLay], mut cards: impl Iterator<Item = &'a str>, placed: &[Placed], slot: usize) -> Option<usize> {
@@ -564,6 +580,8 @@ impl Dock {
             win_rect: RECT::default(),
             glass: s.glass.clone(),
             baked: None,
+            behind: None,
+            seen_through: false,
             glass_seq: Arc::new(AtomicU64::new(0)),
             tray_w: 0.0,
             tray_x: 0.0,
@@ -594,6 +612,10 @@ impl Dock {
             scroll: 0.0,
             scroll_to: 0.0,
             scroll_max: 0.0,
+            pan: 0.0,
+            pan_to: 0.0,
+            pan_ends: (0.0, 0.0),
+            pan_press: 0,
             view: (0.0, 0.0),
             arrow_hot: 0,
             shown_active: None,
@@ -703,8 +725,8 @@ impl Dock {
         self.fit_cross();
         let ui = &self.ui;
         let (tint, rim) = crate::bar::glass::colors(&s.glass);
-        if ui.get_glass_image().size().width == 0 {
-            ui.set_tint(tint); // until the first bake lands
+        if self.baked.is_none() && ui.get_glass_image().size().width == 0 {
+            ui.set_tint(tint); // until the first glass is there
         }
         ui.set_rim(rim);
         ui.set_glow(s.glass.glow);
@@ -761,8 +783,8 @@ impl Dock {
         self.pos
     }
 
-    /// Bake the glass image for this window unless it is already baked for this glass and size
-    /// (`force`: the wallpaper changed). Runs on a worker; the result arrives by itself.
+    /// The glass for this window, unless it already has it: what's really behind, or the wallpaper
+    /// (`force`: it changed) baked on a worker, which arrives by itself.
     pub fn refresh_glass(&mut self, force: bool) {
         let key = (self.win_rect, self.glass.clone());
         if !force && self.baked.as_ref() == Some(&key) {
@@ -772,8 +794,72 @@ impl Dock {
             return; // it's made of this PC's wallpaper
         }
         let mine = self.glass_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        if self.see_through() {
+            if !self.seen_through {
+                self.ui.set_glass_image(slint::Image::default());
+            }
+            self.seen_through = true;
+            self.ui.set_tint(crate::bar::glass::clear(&self.glass));
+            self.baked = Some(key);
+            return;
+        }
+        if std::mem::take(&mut self.seen_through) {
+            self.ui.set_tint(crate::bar::glass::colors(&self.glass).0); // until it lands
+        }
         crate::bar::glass::bake(self.win_rect, self.mon.rect, self.glass.clone(), self.glass_seq.clone(), mine, self.ui.as_weak());
         self.baked = Some(key);
+    }
+
+    /// Leave it to what's really behind the window. False: it can't here.
+    fn see_through(&mut self) -> bool {
+        if self.hwnd().is_invalid() {
+            return false; // Settings' previews
+        }
+        let Some(look) = crate::bar::glass::real(&self.glass) else {
+            self.behind = None;
+            return true;
+        };
+        if self.behind.as_mut().is_some_and(|b| b.relook(look)) {
+            return true;
+        }
+        self.behind = None; // before the next one: the window has one owner
+        let (at, strip) = (self.win_rect, self.glass_strip());
+        self.behind = Backdrop::new(self.hwnd(), at, strip, look).ok();
+        // Bending is Windows' insides: without them, the glass it can make.
+        if self.behind.is_none() && look.liquid > 0.0 {
+            self.behind = Backdrop::new(self.hwnd(), at, strip, Look { liquid: 0.0, ..look }).ok();
+        }
+        if let Some(b) = self.behind.as_ref().filter(|_| !self.hidden) {
+            b.show(true);
+            self.layer.raise(); // and it right under
+        }
+        self.behind.is_some()
+    }
+
+    /// Where the bar is in its window, px: from end to end, as thick as it is.
+    fn glass_strip(&self) -> RECT {
+        let px = |v: f32| (v * self.mon.scale).round() as i32;
+        let (y0, y1, size) = (px(self.bar_y), px(self.bar_y + self.bar_h), self.layer.size);
+        if self.vert { RECT { left: y0, top: 0, right: y1, bottom: size.cy } } else { RECT { left: 0, top: y0, right: size.cx, bottom: y1 } }
+    }
+
+    /// The glass behind goes where the bubbles were just drawn.
+    fn follow_glass(&mut self) {
+        let strip = self.glass_strip();
+        let Some(b) = &mut self.behind else { return };
+        let k = self.mon.scale;
+        let px = |v: f32| (v * k).round();
+        let (y0, y1) = (px(self.bar_y), px(self.bar_y + self.bar_h));
+        let panes: Vec<_> = self
+            .bubbles
+            .iter()
+            .map(|b| {
+                let (x0, x1) = (px(b.x - b.gl), px(b.x + b.w + b.gr));
+                let (x, y, w, h) = if self.vert { (y0, x0, y1 - y0, x1 - x0) } else { (x0, y0, x1 - x0, y1 - y0) };
+                Pane { x, y, w, h, r: self.ui.get_radius() * k, o: 1.0 - b.up }
+            })
+            .collect();
+        b.follow(self.layer.shown_at(), self.layer.size, self.layer.alpha, strip, &panes);
     }
 
     /// Widgets taken off the bar (the slot each had, its picture): they fade where they were while
@@ -847,6 +933,33 @@ impl Dock {
         if to != self.scroll_to {
             self.scroll_to = to;
             self.moving = true;
+        }
+    }
+
+    /// The bar is longer than its screen, and nothing has grown out of it: the wheel moves it,
+    /// whatever is under the pointer (which changes as it goes).
+    pub fn pans(&self) -> bool {
+        self.pan_ends != (0.0, 0.0) && self.grown.is_empty() && self.pouring.is_empty() && self.poured == 0.0
+    }
+
+    /// Move the whole bar `d` logical px (within what there is), gliding there. False: it's at that end.
+    pub(super) fn pan_by(&mut self, d: f32) -> bool {
+        let to = (self.pan_to + d).clamp(self.pan_ends.0, self.pan_ends.1);
+        let on = std::mem::replace(&mut self.pan_to, to) != to;
+        self.moving |= on;
+        on
+    }
+
+    /// The end of the bar logical x is at, if there's more of it past the screen: -1 left, 1 right, 0 none.
+    pub(super) fn cut_at(&self, x: f32) -> i32 {
+        if !self.pans() {
+            0
+        } else if x < EDGE_FADE && self.pan_to > self.pan_ends.0 {
+            -1
+        } else if x >= self.win_w - EDGE_FADE && self.pan_to < self.pan_ends.1 {
+            1
+        } else {
+            0
         }
     }
 
@@ -988,10 +1101,11 @@ impl Dock {
         let pitch = self.tile + GAP;
         let apps_span = if n > 1 { self.slot(n) - self.slot(1) } else { 0.0 };
         let need = self.row_w - avail;
-        let mut vis = apps_span;
-        if need > 0.0 && apps_span > 0.0 {
-            vis = ((apps_span - need - ARROWS_W) / pitch).floor().max(1.0) * pitch;
-        }
+        let fit = |need: f32| ((apps_span - need - ARROWS_W) / pitch).floor() * pitch;
+        // Too few would be left: the bubbles run past the screen instead, the row as wide as it at most.
+        let longer = need > 0.0 && self.floating && !merge && !others.is_empty() && fit(need) < apps_span.min(KEEP_APPS * pitch);
+        let need = if longer { self.row_w - (self.win_w - 2.0 * EDGE_GAP) } else { need };
+        let vis = if need > 0.0 && apps_span > 0.0 { fit(need).max(pitch) } else { apps_span };
         self.scroll_max = (apps_span - vis).max(0.0);
         if self.scroll_max > 0.0 {
             tiles_w += ARROWS_W - self.scroll_max;
@@ -1018,7 +1132,13 @@ impl Dock {
         }
         let names: Vec<&str> = keys.iter().map(|k| k.0).collect();
         let items: Vec<(Seg, f32)> = bubble_order(&self.saved_order, &names).into_iter().map(|i| (keys[i].1, keys[i].2)).collect();
-        let mut to = place(self.win_w, self.shape, self.main_at, &items);
+        let (mut to, ends) = if longer { long(self.win_w, &items) } else { (place(self.win_w, self.shape, self.main_at, &items), (0.0, 0.0)) };
+        self.pan_ends = ends;
+        self.pan_to = self.pan_to.clamp(ends.0, ends.1);
+        self.pan = self.pan.clamp(ends.0, ends.1);
+        // `to`, `target` and the slides are where they'd be with the apps in the middle; what's drawn, moved.
+        let pan = snap(self.pan);
+        let moved = |by: f32| move |p: &Placed| Placed { x: p.x + by, ..*p };
         if !self.floating {
             to = vec![Placed { seg: Seg::Main, x: 0.0, w: self.win_w }]; // the only bubble, edge to edge
         }
@@ -1049,12 +1169,12 @@ impl Dock {
         if at_once {
             self.slide = None;
         } else if !same || (self.target != to && !self.ts.fading()) {
-            let old = self.rest.clone();
+            let old: Vec<Placed> = self.rest.iter().map(moved(pan)).collect();
             let (om, nm) = (main_of(&old).unwrap_or(to[0]), main_of(&to).unwrap_or(to[0]));
             let mut from = old.clone();
             from.extend(to.iter().filter(|p| !old.iter().any(|q| q.seg == p.seg)).map(|p| tucked(p, &om)));
             let gone = old.iter().filter(|q| !to.iter().any(|p| p.seg == q.seg)).map(|q| (*q, tucked(q, &nm))).collect();
-            self.slide = Some(Slide { from, gone, tray_x: (self.tray_split != tray_split).then_some(self.tray_x), t0: Instant::now() });
+            self.slide = Some(Slide { from, gone, tray_x: (self.tray_split != tray_split).then_some(self.tray_x + pan), t0: Instant::now() });
         }
         self.target = to.clone();
         let mut tray_t = None;
@@ -1064,7 +1184,7 @@ impl Dock {
             Some(sl) if sl.t0.elapsed() < long => {
                 let t = glide(sl.t0.elapsed().as_secs_f32() / long.as_secs_f32(), self.apart);
                 self.ui.set_leaving_o((1.0 - 2.0 * t).max(0.0));
-                tray_t = sl.tray_x.map(|x0| (x0, t));
+                tray_t = sl.tray_x.map(|x0| (x0 - pan, t));
                 let lerp = |f: &Placed, p: &Placed| Placed { seg: p.seg, x: snap(f.x + (p.x - f.x) * t), w: snap(f.w + (p.w - f.w) * t).max(0.0) };
                 let mut v: Vec<Placed> = to.iter().map(|p| lerp(sl.from.iter().find(|q| q.seg == p.seg).unwrap_or(p), p)).collect();
                 v.extend(sl.gone.iter().map(|(a, b)| lerp(a, b)));
@@ -1082,6 +1202,9 @@ impl Dock {
                 to
             }
         };
+        if pan != 0.0 {
+            self.placed = self.placed.iter().map(moved(-pan)).collect();
+        }
         // The bubbles make room for a grown one; two on the way (one closes, another opens) add up.
         self.rest = self.placed.clone();
         self.layer.melt.clear();
@@ -1114,8 +1237,10 @@ impl Dock {
         }
         // What runs off the screen fades out by its edge.
         let off = |i: usize, free: f32| if free < EDGE_FADE { ((self.placed[i].x - self.rest[i].x).abs() / EDGE_FADE).min(1.0) } else { 0.0 };
+        let cut = |free: f32| if longer { ((EDGE_GAP - free) / EDGE_FADE).clamp(0.0, 1.0) } else { 0.0 };
         let last = self.placed.len() - 1;
-        self.layer.fade = (EDGE_FADE * k, off(0, self.placed[0].x), off(last, self.win_w - self.placed[last].x - self.placed[last].w));
+        let free = (self.placed[0].x, self.win_w - self.placed[last].x - self.placed[last].w);
+        self.layer.fade = (EDGE_FADE * k, off(0, free.0).max(cut(free.0)), off(last, free.1).max(cut(free.1)));
         self.main = self.placed.iter().position(|p| p.seg == Seg::Main).unwrap_or(0);
         let m = self.placed[self.main];
         (self.bar_x, self.bar_w) = (m.x, m.w);
@@ -1399,12 +1524,11 @@ impl Dock {
         if !self.moving && sweep.is_none() {
             return false;
         }
-        // Scrolled apps glide to where they were sent.
-        let scrolling = self.scroll != self.scroll_to;
-        if scrolling {
-            let d = self.scroll_to - self.scroll;
-            self.scroll = if d.abs() < 0.5 { self.scroll_to } else { self.scroll + d * (1.0 - (-dt / 0.06).exp()) };
-        }
+        // Scrolled apps, and a bar longer than its screen, glide to where they were sent.
+        let scrolling = self.scroll != self.scroll_to || self.pan != self.pan_to;
+        let nearer = |at: f32, to: f32| if (to - at).abs() < 0.5 { to } else { at + (to - at) * (1.0 - (-dt / 0.06).exp()) };
+        self.scroll = nearer(self.scroll, self.scroll_to);
+        self.pan = nearer(self.pan, self.pan_to);
         if self.slide.is_some() || self.ts.fading() || scrolling {
             self.relayout(); // the next frame of the bubbles' glide / of the slots opening or closing / of the scroll
         }
@@ -1435,13 +1559,15 @@ impl Dock {
         // icons rise out of it.
         // Scrolled apps stay in their stretch (clipped there): nothing grows or pushes for them.
         let (mut gl, mut gr, mut last_dx) = (0f32, 0f32, 0f32);
+        // The room to the screen's edges (4 px short of them); one that already runs past them has all it needs.
+        let edge = if self.pan_ends != (0.0, 0.0) { (f32::MAX, f32::MAX) } else { (self.group.0 - 4.0, self.win_w - self.group.1 - 4.0) };
         // Keep the leading widgets clear of the enlarged Start tile. At the screen edge
         // any excess growth goes to the right instead of pushing a widget off screen.
         let mut before_dx = 0.0;
         if self.before_w > 0.0 && n > 0 && self.scroll_max == 0.0 {
             let first = self.mag_at(0, 0).0;
             let delta = (first - (self.row_cx + self.centers[0] - self.icon / 2.0)).min(0.0);
-            let room = self.room.0 + if self.main > 0 { (self.group.0 - 4.0).max(0.0) } else { 0.0 };
+            let room = self.room.0 + if self.main > 0 { edge.0.max(0.0) } else { 0.0 };
             let margin = self.row_cx - self.row_w / 2.0 - m.x;
             before_dx = delta.max(-(room + margin).max(0.0));
             if before_dx > delta {
@@ -1476,8 +1602,8 @@ impl Dock {
         // whole (up to 4 px from the window edge).
         let out = |g: f32, free: f32, edge: f32| (g - free).clamp(0.0, edge.max(0.0));
         let push = (
-            out(gl, self.room.0, if self.main > 0 { self.group.0 - 4.0 } else { 0.0 }),
-            out(gr, self.room.1, if self.main + 1 < self.placed.len() { self.win_w - self.group.1 - 4.0 } else { 0.0 }),
+            out(gl, self.room.0, if self.main > 0 { edge.0 } else { 0.0 }),
+            out(gr, self.room.1, if self.main + 1 < self.placed.len() { edge.1 } else { 0.0 }),
         );
         let (gl, gr) = (gl.clamp(0.0, self.room.0 + push.0), gr.clamp(0.0, self.room.1 + push.1));
         if (row_dx, push) != (self.row_dx, self.push) {
@@ -1544,7 +1670,7 @@ impl Dock {
         if hov >= 0 && hov != self.ui.get_lab() {
             self.ui.set_lab(hov);
         }
-        let moving = moving || self.slide.is_some() || self.scroll != self.scroll_to;
+        let moving = moving || self.slide.is_some() || self.scroll != self.scroll_to || self.pan != self.pan_to;
         self.moving = moving;
         self.arr_sync(); // the grips follow the bubbles' glide
         if !moving && self.pointer.is_none() {
@@ -1665,6 +1791,7 @@ impl Dock {
     pub fn render(&mut self) {
         if !self.hidden {
             self.layer.render();
+            self.follow_glass();
         }
     }
 
@@ -1750,6 +1877,11 @@ impl Dock {
 
     /// Back in its place for what's about to open on it: at once with islands, which open out of it.
     pub fn reveal(&mut self) {
+        if self.pan != 0.0 || self.pan_to != 0.0 {
+            (self.pan, self.pan_to) = (0.0, 0.0);
+            self.relayout();
+            self.moving = true;
+        }
         if self.auto.0 && !self.covered() && self.tuck.gone {
             self.tuck.gone = false;
             if self.apart {
@@ -1763,6 +1895,9 @@ impl Dock {
     pub fn set_hidden(&mut self, hidden: bool) {
         if hidden != self.hidden {
             self.hidden = hidden;
+            if let Some(b) = &self.behind {
+                b.show(!hidden);
+            }
             self.layer.show(!hidden);
         }
     }
@@ -1998,6 +2133,45 @@ mod tests {
         assert!(d.wbox[0].0 + d.wbox[0].1 > 1880.0 && d.wbox[0].0 + d.wbox[0].1 <= 1920.0);
         d.set_widgets(&[w("clock", Place::Tray, 80.0), w("wide", Place::Dock, 1700.0)]);
         assert!(d.row_cx < 960.0 && d.row_cx + d.row_w / 2.0 <= d.wbox[0].0 + WPAD);
+    }
+
+    /// Islands on a small screen: the wheel, or a click on an end that's cut off, brings the rest.
+    #[test]
+    fn a_bar_longer_than_its_screen_moves_with_the_wheel() {
+        crate::settings_app::headless::in_memory();
+        let s = lumbak_core::presets::apply(&Settings::default(), lumbak_core::presets::template("islands").unwrap());
+        let mon = Monitor { rect: RECT { left: 0, top: 0, right: 1280, bottom: 1024 }, key: "main".into(), device: String::new(), scale: 1.0, hz: 60 };
+        let mut d = Dock::headless(mon, &s);
+        let w = |id: &str, w, rank| WLay { id: id.into(), place: Place::Bubble, card: format!("w:{id}"), w, rank, edge: false };
+        d.set_widgets(&[w("a", 200.0, 0), w("b", 200.0, 1)]);
+        assert!(!d.pans() && d.layer.fade.1 == 0.0 && d.layer.fade.2 == 0.0);
+        d.set_widgets(&[w("a", 700.0, 0), w("b", 700.0, 1)]);
+        assert!(d.pans() && (d.layer.fade.1 > 0.0 || d.layer.fade.2 > 0.0));
+        let y = (d.bar_y + d.bar_h / 2.0) as i32;
+        let turn = |d: &mut Dock, z: i32| {
+            for _ in 0..40 {
+                d.on_msg(Msg::Wheel(z, 640, y));
+            }
+            for _ in 0..200 {
+                d.step(0.016, None);
+            }
+        };
+        turn(&mut d, -120);
+        let last = *d.placed.last().unwrap();
+        assert!((last.x + last.w - (1280.0 - EDGE_GAP)).abs() < 1.5 && d.layer.fade.1 == 1.0 && d.layer.fade.2 < 0.1);
+        assert!(d.cut_at(5.0) == -1 && d.cut_at(1275.0) == 0);
+        turn(&mut d, 120);
+        assert!((d.placed[0].x - EDGE_GAP).abs() < 1.5 && d.layer.fade.1 < 0.1 && d.layer.fade.2 == 1.0);
+        d.on_msg(Msg::Down(Button::Left, 1275, y));
+        d.on_msg(Msg::Up(Button::Left, 1275, y));
+        assert!(d.pan_to > d.pan_ends.0 && d.pan_press == 0);
+        // Start opens from where it is with the apps in the middle.
+        d.reveal();
+        assert!(d.pan == 0.0 && d.pan_to == 0.0);
+        // It fits again: nothing to move.
+        turn(&mut d, 120);
+        d.set_widgets(&[w("a", 200.0, 0), w("b", 200.0, 1)]);
+        assert!(!d.pans() && d.pan == 0.0 && d.pan_to == 0.0);
     }
 
     #[test]

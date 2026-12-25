@@ -165,6 +165,7 @@ const INDEX: &[(&str, &[E])] = &[
             Row("Tint color", "Color del tinte", "", ""),
             Row("Tint opacity", "Opacidad del tinte", "How much the color covers what's behind", "Cuánto tapa el color lo que hay detrás"),
             Row("Blur", "Desenfoque", "", ""),
+            Row("Liquid effect", "Efecto líquido", "Bends what's behind at the edges and lights the rim, like a drop. Windows 11; it uses the graphics card a little more", "Curva lo que hay detrás en los bordes e ilumina el filo, como una gota. Windows 11; usa un poco más la gráfica"),
             Row("Background vividness", "Viveza del fondo", "", ""),
             Row("Top highlight", "Brillo superior", "Light along the top edge", "Luz en el borde de arriba"),
             Row("Edge line", "Línea de borde", "The thin 1 px rim", "El filo fino de 1 px"),

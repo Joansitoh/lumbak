@@ -24,22 +24,30 @@ these? Say so in its issue first and read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Exploring
 
-### Animations drawn by the graphics card (DirectComposition)
+### Animations moved by Windows (DirectComposition)
 
-Today the processor draws every panel and hands the picture to Windows, once per frame while
-something moves. With [DirectComposition](https://learn.microsoft.com/en-us/windows/win32/directcomp/directcomposition-portal)
-a panel would be sent once, and Windows would move, fade and blur it on the graphics card.
+Today the processor draws every panel. Windows can already slide or fade a finished one without a
+redraw (the bar hides that way), but Start, the menus and the volume indicator are still drawn again
+for every frame of their entrance.
 
-That should take work off the processor, above all on 4K and 240 Hz displays. But work moved is not
-work saved: if the graphics card pays for it in power or memory, it isn't worth it for something
-that is always running.
+With [DirectComposition](https://learn.microsoft.com/en-us/windows/win32/directcomp/directcomposition-portal)
+Windows can move, scale, fade and clip by itself the panel the processor already drew. In a first test
+lumbak's side of it did no work while the panel moved and took about 2 MB, without loading the
+graphics card's driver. Drawing everything on the graphics card instead would cost tens of MB, all
+day. Shapes that morph, like a panel pouring out of its island, and what keeps changing inside a
+panel would still be drawn as today.
+
+The bar's real glass already works on the graphics card. The blur costs next to nothing; the liquid
+effect costs a little for as long as it's on, and uses parts of Windows that aren't documented.
 
 **How we'll find out**
 
-1. A prototype with two panels only, Start and Alt + Tab, beside today's drawing.
-2. Measure both on the same PC: at rest, opening and closing, and with every widget live. On a
+1. Let Windows slide and fade the panels that are still redrawn for it. No new technology.
+2. Try DirectComposition on one of the big ones, beside today's drawing. The small ones (menus, the
+   volume indicator) are quick to draw already: there's little to gain.
+3. Measure both on the same PC, Windows' own compositor included: at rest, opening and closing. On a
    dedicated and on an integrated graphics card, at 1080p and 4K.
-3. Decide with the numbers. If it doesn't pass, today's drawing stays.
+4. Decide with the numbers. If it doesn't pass, today's drawing stays.
 
 **What it has to pass**
 
@@ -47,7 +55,7 @@ that is always running.
 | --- | --- |
 | Processor | Clearly less while something moves, and still 0 % at rest |
 | Graphics card | Nothing at rest, and no noticeable use while a panel opens |
-| Memory | No more than today, graphics memory included |
+| Memory | No more than today, graphics memory and Windows' compositor included |
 | Fluidity | Every frame on time at 240 Hz, and at 4K |
-| Look | The same shapes, blur and transparency |
+| Look and clicks | The same shapes and transparency; clicks still go through the empty parts |
 | Where it runs | Windows 10 and 11, without a dedicated graphics card too |

@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-25.1",
+    "items": [
+      {
+        "icon": "look",
+        "go": "look",
+        "es": ["Cristal de verdad", "La barra deja ver las ventanas que tiene detrás, no una foto del fondo. Con el efecto líquido, sus bordes las doblan y cogen la luz como una gota. Lo tienes en el estilo Cristal líquido o, para cualquier otro, en Ajustar este estilo."],
+        "en": ["Real glass", "The bar shows the windows behind it, not a picture of the wallpaper. With the liquid effect, its edges bend them and catch the light like a drop. It's in the Liquid Glass style or, for any other, in Adjust this style."]
+      }
+    ]
+  },
+  {
     "id": "2026-12-24.4",
     "show": true,
     "items": [

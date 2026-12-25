@@ -287,6 +287,8 @@ impl App {
                 }
             }
             Event::Windows => {
+                // Windows sometimes puts a new window over the bar, and with it over all that opens there.
+                self.docks.iter().filter(|d| !d.covered()).for_each(|d| crate::platform::unbury(d.hwnd()));
                 if self.apps.refresh() {
                     self.refresh_tiles();
                 }
@@ -562,6 +564,7 @@ impl App {
                 let Some(d) = self.docks.iter_mut().find(|d| d.hwnd() == h) else { return };
                 // Over an app's icon with its previews open, the wheel is theirs (its volume).
                 if let Msg::Wheel(delta, x, y) = m
+                    && !d.pans()
                     && let Some(i) = d.app_at(x, y)
                     && self.preview.wheel_on_tile(&self.apps, d, i, delta)
                 {

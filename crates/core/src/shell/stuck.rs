@@ -66,6 +66,12 @@ pub(crate) fn number(help: &str) -> String {
     if help[at + digits.len()..].starts_with('+') { format!("{digits}+") } else { digits.to_string() }
 }
 
+/// Explorer's word for a button's progress ("Operation 80.997650 percent complete"), not for a badge: six
+/// decimals, in any language.
+fn is_progress(help: &str) -> bool {
+    help.split([' ', '\u{a0}', '%']).any(|w| w.rsplit_once(['.', ',']).is_some_and(|(n, d)| n.ends_with(|c: char| c.is_ascii_digit()) && d.len() == 6 && d.bytes().all(|b| b.is_ascii_digit())))
+}
+
 /// Start reading (taskband `start`; once).
 pub(crate) fn start() {
     if !STARTED.swap(true, Ordering::Relaxed) {
@@ -152,7 +158,7 @@ unsafe fn read(u: &Uia, ids: &mut HashMap<isize, String>) -> Vec<(isize, String)
                 let Ok(e) = all.GetElement(i) else { continue };
                 let help = e.CachedHelpText().map(|s| s.to_string()).unwrap_or_default();
                 let id = e.CachedAutomationId().map(|s| s.to_string()).unwrap_or_default();
-                if let (false, Some(app)) = (help.is_empty(), id.strip_prefix("Appid: ")) {
+                if let (false, Some(app)) = (help.is_empty() || is_progress(&help), id.strip_prefix("Appid: ")) {
                     by_app.insert(app.to_lowercase(), help);
                 }
             }
@@ -188,5 +194,7 @@ mod tests {
         assert_eq!(super::number("Tienes 12 mensajes"), "12");
         assert_eq!(super::number("99+ unread"), "99+");
         assert_eq!(super::number("Attention requested"), "");
+        assert!(super::is_progress("Operación 80.997650 por ciento completada") && super::is_progress("0,000000 %"));
+        assert!(!super::is_progress("4 notifications") && !super::is_progress("1,234 unread") && !super::is_progress("99+"));
     }
 }

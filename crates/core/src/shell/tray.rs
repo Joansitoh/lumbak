@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsWindow, PostMessageW, RegisterClassExW, RegisterWindowMessageW, SMTO_ABORTIFHUNG,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE, SendMessageTimeoutW, SetWindowPos,
     WM_CONTEXTMENU, WM_COPYDATA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, EVENT_OBJECT_REORDER, WINEVENT_OUTOFCONTEXT, HWND_MESSAGE, SetParent,
+    InSendMessage, WM_COMMAND, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, EVENT_OBJECT_REORDER, WINEVENT_OUTOFCONTEXT, HWND_MESSAGE, SetParent,
 };
 use windows::core::{GUID, PCWSTR, w};
 
@@ -40,8 +40,11 @@ const NIF_ICON: u32 = 0x2;
 const NIF_TIP: u32 = 0x4;
 const NIF_STATE: u32 = 0x8;
 const NIF_GUID: u32 = 0x20;
+const NIF_SHOWTIP: u32 = 0x80;
 const NIS_HIDDEN: u32 = 0x1;
 const NIN_SELECT: u32 = WM_USER;
+const NIN_POPUPOPEN: u32 = WM_USER + 6;
+const NIN_POPUPCLOSE: u32 = WM_USER + 7;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -97,8 +100,12 @@ struct Icon {
     callback: u32,
     hicon: isize,
     tip: String,
+    /// Its tooltip is ours to draw even from a version 4 icon (`NIF_SHOWTIP`).
+    showtip: bool,
     version: u32,
     hidden: bool,
+    /// From the last lumbak (`restore`); its app hasn't said anything since.
+    restored: bool,
     /// Straight RGBA, as decoded from the HICON.
     rgba: Option<Rgba>,
     /// Where the dock showed it when it was last clicked (screen px): what `Shell_NotifyIconGetRect` answers.
@@ -139,6 +146,13 @@ fn handle(v: u32) -> isize {
     v as i32 as isize
 }
 
+/// The process of window `hwnd` (0: no such window).
+fn pid_of(hwnd: isize) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as _), Some(&mut pid)) };
+    pid
+}
+
 /// The app (`canonical_app`) of window `hwnd`.
 fn app_of(hwnd: isize) -> String {
     let exe = crate::shell::apps::exe_path(HWND(hwnd as _)).unwrap_or_default();
@@ -166,10 +180,19 @@ fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
     let (hwnd, uid) = (handle(nid.hwnd), nid.uid);
     let mut icons = ICONS.lock().unwrap();
     let with_picture = nid.flags & NIF_ICON != 0 && nid.hicon != 0;
-    let mut pos = icons.iter().position(|i| match guid {
+    let same = |i: &Icon| match guid {
         Some(g) => i.guid == Some(g),
         None => i.guid.is_none() && i.hwnd == hwnd && i.uid == uid,
-    });
+    };
+    // An app that answers `rebroadcast` adds all of its icons again: any other kept for it (`restore`)
+    // is an old one.
+    let had = icons.len();
+    if msg == NIM_ADD && broadcast_within(GRACE) && icons.iter().any(|i| i.restored) {
+        let pid = pid_of(hwnd);
+        icons.retain(|i| !i.restored || same(i) || pid_of(i.hwnd) != pid);
+    }
+    let dropped = icons.len() != had;
+    let mut pos = icons.iter().position(same);
     if msg == NIM_ADD || (msg == NIM_MODIFY && with_picture) {
         // Taken out a moment ago (maybe from a window of its app that's gone): the same one is back.
         pos = pos.or_else(|| {
@@ -207,11 +230,12 @@ fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
                 // the dock was busy past Shell_NotifyIcon's timeout), and apps like qBittorrent (Qt)
                 // then only ever modify it (its tooltip, every few seconds): it never showed.
                 None if msg == NIM_ADD || (msg == NIM_MODIFY && with_picture) => {
-                    icons.push(Icon { hwnd, uid, guid, app: app_of(hwnd), gone: None, callback: 0, hicon: 0, tip: String::new(), version: 0, hidden: false, rgba: None, rect: None });
+                    icons.push(Icon { hwnd, uid, guid, app: app_of(hwnd), gone: None, callback: 0, hicon: 0, tip: String::new(), showtip: false, version: 0, hidden: false, restored: false, rgba: None, rect: None });
                     icons.last_mut().unwrap()
                 }
                 None => return (false, false),
             };
+            i.restored = false;
             if msg == NIM_SETVERSION {
                 i.version = nid.version;
             }
@@ -235,12 +259,13 @@ fn update(msg: u32, nid: &NotifyIconData32) -> (bool, bool) {
             if nid.flags & NIF_TIP != 0 {
                 let n = nid.tip.iter().position(|&c| c == 0).unwrap_or(nid.tip.len());
                 i.tip = String::from_utf16_lossy(&nid.tip[..n]);
+                i.showtip = nid.flags & NIF_SHOWTIP != 0;
             }
             if nid.flags & NIF_STATE != 0 && nid.state_mask & NIS_HIDDEN != 0 {
                 i.hidden = nid.state & NIS_HIDDEN != 0;
             }
             // One with no picture yet is always news: `visible` tries to read it again.
-            return (true, i.rgba.is_none() || before != Some(state(i)));
+            return (true, dropped || i.rgba.is_none() || before != Some(state(i)));
         }
         _ => (false, false),
     }
@@ -372,6 +397,22 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         return LRESULT(ours.map_or(1, isize::from));
     }
+    // What else apps and scripts ask the taskbar for (WM_COMMAND: "minimize all", the Run box...) is
+    // Explorer's to do. Not the registered ones, broadcast: it has had those itself.
+    if (msg == WM_COMMAND || (WM_USER..0xC000).contains(&msg))
+        && h.0 as isize != NOTIFY.load(Ordering::Relaxed)
+        && let Some(explorer) = explorer_tray()
+    {
+        let mut result = 0usize;
+        unsafe {
+            if InSendMessage().as_bool() {
+                SendMessageTimeoutW(explorer, msg, wp, lp, SMTO_ABORTIFHUNG, 2000, Some(&mut result));
+            } else {
+                _ = PostMessageW(Some(explorer), msg, wp, lp);
+            }
+        }
+        return LRESULT(result as isize);
+    }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
 
@@ -394,6 +435,7 @@ fn icon_rect(id: &IconIdentifier) -> Option<RECT> {
 /// the icon already gone (an icon with no picture never shows), and a whole session could start
 /// with an empty tray. Here they're read while the app still waits.
 pub fn start() {
+    restore();
     let (tx, rx) = std::sync::mpsc::channel::<isize>();
     let spawned = std::thread::Builder::new().name("tray".into()).spawn(move || unsafe {
         let h = create();
@@ -531,6 +573,7 @@ pub fn stop() {
                 _ = SetParent(h, Some(HWND_MESSAGE));
             }
         }
+        keep(); // (its thread is done with the icons)
         crate::shell::taskband::nudge(); // apps re-init their taskbar calls with Explorer's tray
         rebroadcast();
     }
@@ -543,6 +586,65 @@ pub fn rebroadcast() {
         *b = Some(Instant::now());
     }
     unsafe { _ = PostMessageW(Some(HWND_BROADCAST), taskbar_created(), WPARAM(0), LPARAM(0)) };
+}
+
+/// An icon on disk, between a lumbak that closes and the next (an update, a restart): some apps
+/// (NVIDIA's) add theirs once and never again, whatever TaskbarCreated says.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept {
+    hwnd: isize,
+    /// Whose window it was: the number can be another's by now.
+    pid: u32,
+    app: String,
+    uid: u32,
+    guid: Option<u128>,
+    callback: u32,
+    version: u32,
+    tip: String,
+    showtip: bool,
+    hidden: bool,
+    w: u32,
+    h: u32,
+    px: Vec<u8>,
+}
+
+/// Longer than this without lumbak, an app may well have taken its icon out meanwhile.
+const KEPT_FOR: Duration = Duration::from_secs(120);
+
+fn kept_path() -> std::path::PathBuf {
+    crate::settings::dir().join("tray.json")
+}
+
+fn keep() {
+    // (`try_lock`: `stop` also runs from the panic hook, maybe with it held.)
+    let Ok(icons) = ICONS.try_lock() else { return };
+    let kept: Vec<Kept> = icons
+        .iter()
+        .filter(|i| i.gone.is_none())
+        .filter_map(|i| {
+            let p = i.rgba.as_ref()?;
+            Some(Kept { hwnd: i.hwnd, pid: pid_of(i.hwnd), app: i.app.clone(), uid: i.uid, guid: i.guid.map(|g| g.to_u128()), callback: i.callback, version: i.version, tip: i.tip.clone(), showtip: i.showtip, hidden: i.hidden, w: p.w, h: p.h, px: p.px.to_vec() })
+        })
+        .collect();
+    if let Ok(text) = serde_json::to_vec(&kept) {
+        _ = std::fs::write(kept_path(), text);
+    }
+}
+
+/// The icons the last lumbak had, of the apps still there, until each says otherwise.
+fn restore() {
+    let p = kept_path();
+    let fresh = std::fs::metadata(&p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e < KEPT_FOR));
+    let kept: Vec<Kept> = fresh.then(|| std::fs::read(&p).ok()).flatten().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default();
+    _ = std::fs::remove_file(&p);
+    let mut icons = ICONS.lock().unwrap();
+    for k in kept {
+        if k.pid == 0 || pid_of(k.hwnd) != k.pid || app_of(k.hwnd) != k.app || k.px.len() != k.w as usize * k.h as usize * 4 {
+            continue;
+        }
+        let rgba = Some(Rgba { w: k.w, h: k.h, px: Arc::new(k.px) });
+        icons.push(Icon { hwnd: k.hwnd, uid: k.uid, guid: k.guid.map(GUID::from_u128), app: k.app, gone: None, callback: k.callback, hicon: 0, tip: k.tip, showtip: k.showtip, version: k.version, hidden: k.hidden, restored: true, rgba, rect: None });
+    }
 }
 
 pub(crate) fn icon_rgba(icon: HICON) -> Option<Rgba> {
@@ -596,6 +698,7 @@ pub enum Click {
     Right,
     /// The second press of a double click.
     Double,
+    Middle,
 }
 
 /// Forward a click to the app that owns the icon, the way Explorer would. `at`: the icon's box on
@@ -645,6 +748,10 @@ pub fn tray_click(key: &str, button: Click, at: Option<RECT>) {
             send(WM_LBUTTONDBLCLK);
             send(WM_LBUTTONUP);
         }
+        Click::Middle => {
+            send(WM_MBUTTONDOWN);
+            send(WM_MBUTTONUP);
+        }
         Click::Left => {
             send(WM_LBUTTONDOWN);
             send(WM_LBUTTONUP);
@@ -653,6 +760,44 @@ pub fn tray_click(key: &str, button: Click, at: Option<RECT>) {
             }
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Hover {
+    /// The pointer moved over it.
+    Over,
+    /// It has rested there: time for its tooltip.
+    Rest,
+    /// It left, after a `Rest` the app took.
+    Leave,
+}
+
+/// Whether the app shows something of its own over icon `key` in place of our tooltip (`Hover::Rest`).
+pub fn own_tip(key: &str) -> bool {
+    ICONS.lock().unwrap().iter().any(|i| i.key() == key && i.version >= 4 && !i.showtip && i.callback != 0)
+}
+
+/// Tell the app that owns icon `key` about the pointer, as Explorer does: some write their tooltip only
+/// then. `Rest`: true when the app shows something of its own there, so no tooltip of ours. Only
+/// posts, never waits on the app.
+pub fn tray_hover(key: &str, what: Hover, at: Option<RECT>) -> bool {
+    let mut pt = POINT::default();
+    unsafe { _ = GetCursorPos(&mut pt) };
+    let mut icons = ICONS.lock().unwrap();
+    let Some(i) = icons.iter_mut().find(|i| i.key() == key) else { return false };
+    let msg = match what {
+        Hover::Over => WM_MOUSEMOVE,
+        _ if i.version < 4 || i.showtip => return false,
+        Hover::Rest => NIN_POPUPOPEN,
+        Hover::Leave => NIN_POPUPCLOSE,
+    };
+    i.rect = at.or(i.rect);
+    let (w, l) = if i.version >= 4 {
+        ((pt.x as u16 as usize) | ((pt.y as u16 as usize) << 16), msg as usize | ((i.uid as usize & 0xffff) << 16))
+    } else {
+        (i.uid as usize, msg as usize)
+    };
+    i.callback != 0 && unsafe { PostMessageW(Some(HWND(i.hwnd as _)), i.callback, WPARAM(w), LPARAM(l as isize)) }.is_ok()
 }
 
 /// Give our Shell_TrayWnd a believable rect for a click at `pt`: a strip across that monitor
@@ -717,9 +862,79 @@ mod tests {
     use super::*;
     use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, IDI_APPLICATION, LoadIconW};
 
+    /// Both change the one table.
+    static ONE: Mutex<()> = Mutex::new(());
+
+    /// What reaches the app: the middle button, the pointer, and for a version 4 icon without
+    /// NIF_SHOWTIP the moment to show and hide something of its own (then no tooltip of ours).
+    #[test]
+    fn the_app_hears_the_pointer() {
+        use windows::Win32::UI::WindowsAndMessaging::{PM_REMOVE, PeekMessageW};
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let h = unsafe { CreateWindowExW(Default::default(), w!("Static"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, None, None) }.unwrap();
+        let mut nid: NotifyIconData32 = unsafe { std::mem::zeroed() };
+        (nid.hwnd, nid.uid, nid.callback, nid.flags) = (h.0 as usize as u32, 79_001, WM_USER + 100, NIF_MESSAGE | NIF_TIP);
+        update(NIM_ADD, &nid);
+        let key = format!("{}:79001", h.0 as isize);
+        let heard = || {
+            let mut m = MSG::default();
+            let mut all = Vec::new();
+            while unsafe { PeekMessageW(&mut m, Some(h), WM_USER + 100, WM_USER + 100, PM_REMOVE) }.as_bool() {
+                all.push((m.wParam.0, m.lParam.0 as u32));
+            }
+            all
+        };
+        tray_click(&key, Click::Middle, None);
+        assert_eq!(heard(), [(79_001, WM_MBUTTONDOWN), (79_001, WM_MBUTTONUP)]);
+        assert!(tray_hover(&key, Hover::Over, None) && !tray_hover(&key, Hover::Rest, None));
+        assert_eq!(heard(), [(79_001, WM_MOUSEMOVE)]);
+        nid.version = 4;
+        update(NIM_SETVERSION, &nid);
+        assert!(tray_hover(&key, Hover::Rest, None) && tray_hover(&key, Hover::Leave, None));
+        let id = (79_001 & 0xffff) << 16; // version 4: the icon's number beside the message
+        assert_eq!(heard().iter().map(|m| m.1).collect::<Vec<_>>(), [NIN_POPUPOPEN | id, NIN_POPUPCLOSE | id]);
+        nid.flags |= NIF_SHOWTIP;
+        update(NIM_MODIFY, &nid);
+        assert!(!tray_hover(&key, Hover::Rest, None) && heard().is_empty());
+        ICONS.lock().unwrap().retain(|i| i.uid != 79_001);
+        unsafe { _ = DestroyWindow(h) };
+    }
+
+    /// Through a restart: an icon whose app never adds it again is still there; when the app does
+    /// speak, what it no longer has goes, and one whose window is another's isn't brought back.
+    #[test]
+    fn icons_outlive_a_restart() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut nid: NotifyIconData32 = unsafe { std::mem::zeroed() };
+        nid.hwnd = unsafe { GetDesktopWindow() }.0 as usize as u32;
+        nid.hicon = unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap().0 as usize as u32;
+        nid.flags = NIF_ICON | NIF_MESSAGE;
+        std::fs::create_dir_all(crate::settings::dir()).unwrap();
+        let shown = || tray_raw().into_iter().filter_map(|i| i.id.rsplit(':').next()?.parse::<u32>().ok()).filter(|u| (78_001..=78_002).contains(u)).collect::<Vec<_>>();
+        for uid in [78_001, 78_002] {
+            nid.uid = uid;
+            update(NIM_ADD, &nid);
+        }
+        keep();
+        ICONS.lock().unwrap().clear();
+        restore();
+        assert_eq!(shown(), [78_001, 78_002]);
+        assert!(!kept_path().exists());
+        *BROADCAST.lock().unwrap() = Some(Instant::now());
+        assert_eq!(update(NIM_ADD, &nid), (true, true)); // 78_002 again: 78_001 was an old one
+        assert_eq!(shown(), [78_002]);
+        ICONS.lock().unwrap()[0].hwnd = 1; // no such window
+        keep();
+        ICONS.lock().unwrap().clear();
+        restore();
+        assert!(shown().is_empty());
+        *BROADCAST.lock().unwrap() = None;
+    }
+
     /// Taken out and added again because we asked for it (Steam): it never leaves. Else it goes at once.
     #[test]
     fn an_icon_asked_for_again_never_left() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         *BROADCAST.lock().unwrap() = Some(Instant::now());
         let mut nid: NotifyIconData32 = unsafe { std::mem::zeroed() };
         nid.hwnd = unsafe { GetDesktopWindow() }.0 as usize as u32;

@@ -84,6 +84,7 @@ impl Tray {
                 p.layer.click_through();
             }
             self.closing = Some((p, Instant::now()));
+            self.unpop();
             hook(false);
             self.close_t.stop();
             self.click_t.stop();

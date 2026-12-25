@@ -3,6 +3,25 @@
 What changes for the people who use lumbak, newest first. A release's notes are the lines added here
 since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
+## 2026-12-25
+
+### New
+
+- **Real glass**: the bar shows the windows that are behind it, blurred as much as you like, instead of a picture of the wallpaper. The blur needs Windows 11; on Windows 10 it's still the wallpaper's.
+- **Liquid effect**: the bar's edges bend what's behind and catch the light, like a drop. It comes with the Liquid Glass style and template, and any other can have it in Settings > Appearance > Adjust this style.
+
+### Improved
+
+- On a small screen, a bar with bubbles that don't fit moves as a whole: turn the wheel over it, or click the end that's cut off. What runs past the edge fades out.
+- Tray icons take the middle click, and the apps that show a panel of their own when you point at their icon can do it.
+
+### Fixed
+
+- When Windows leaves the bar behind another window, it comes back to the front by itself, and Start and Alt + Tab no longer open behind the apps.
+- The tray icons of apps that add theirs only once, such as NVIDIA's, are still there after lumbak updates or restarts.
+- An app's progress no longer shows up as a red number over its icon.
+- Programs and scripts that ask the taskbar for something, such as minimizing every window or opening Run, get it.
+
 ## 2026-12-24
 
 ### New

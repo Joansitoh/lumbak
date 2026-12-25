@@ -191,6 +191,8 @@ impl Dock {
             // label drawn above it takes the pointer, but as if it weren't there.
             Msg::Move(x, y) if self.grab.is_none() && self.off_bar(at(x, y).x, at(x, y).y) => return self.on_msg(Msg::Leave),
             Msg::Down(_, x, y) if self.off_bar(at(x, y).x, at(x, y).y) => {}
+            // On what the screen's edge cuts off: letting go brings more of it (`pan_press`).
+            Msg::Down(Button::Left, x, y) if self.cut_at(at(x, y).x) != 0 => self.pan_press = self.cut_at(at(x, y).x),
             Msg::Move(x, y) => {
                 self.layer.forward(m, k);
                 let (px, py) = (at(x, y).x, at(x, y).y);
@@ -278,6 +280,7 @@ impl Dock {
                 }
             }
             Msg::Down(b, x, y) => {
+                self.pan_press = 0;
                 self.layer.forward(m, k);
                 if self.tray_hit(at(x, y).x, at(x, y).y) {
                     return Some(self.tray_action(TrayWhat::Down(b), at(x, y).x, x, y));
@@ -294,6 +297,11 @@ impl Dock {
                 {
                     self.ts.press(t, at(x, y).x);
                 }
+            }
+            Msg::Up(Button::Left, ..) if self.pan_press != 0 => {
+                let d = std::mem::take(&mut self.pan_press) as f32 * self.win_w * 0.6;
+                // What was under the pointer goes: nothing is hovered until it moves.
+                return if self.pan_by(d) { self.on_msg(Msg::Leave) } else { None };
             }
             Msg::Up(b, x, y) => {
                 self.grab = None;
@@ -392,6 +400,11 @@ impl Dock {
             Msg::Wheel(d, x, y) => {
                 self.layer.forward(m, k);
                 let (lx, ly) = (at(x, y).x, at(x, y).y);
+                // A bar longer than its screen (up / away: back), the apps first where they scroll too.
+                let apps = self.on_scroller(lx, ly) && if d > 0 { self.scroll_to > 0.0 } else { self.scroll_to < self.scroll_max };
+                if self.pans() && !apps {
+                    return if self.pan_by(-(d as f32 / 120.0) * PAN_STEP) { self.on_msg(Msg::Leave) } else { None };
+                }
                 if let Some(w) = self.widget_at(lx, ly) {
                     return Some(self.widget_action(Some(w), lx, ly, |x, y| WIn::Wheel(d, x, y)));
                 }

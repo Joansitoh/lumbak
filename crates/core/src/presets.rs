@@ -813,7 +813,7 @@ mod tests {
             assert!((0.0..=28.0).contains(&s.tray_icon_size) && s.tray_cols <= 8, "{id}: tray");
             let g = &s.glass;
             assert!((0.0..=1.0).contains(&g.tint_alpha) && (0.0..=6.0).contains(&g.blur) && (0.0..=2.0).contains(&g.sat), "{id}: glass");
-            assert!((0.0..=1.5).contains(&g.glow) && (0.0..=1.0).contains(&g.edge) && (0.0..=1.0).contains(&g.neon), "{id}: glass");
+            assert!((0.0..=1.5).contains(&g.glow) && (0.0..=1.0).contains(&g.edge) && (0.0..=1.0).contains(&g.neon) && (0.0..=1.0).contains(&g.liquid), "{id}: glass");
             assert!(colour(&g.tint) && colour(&s.accent) && th.colors.iter().all(|c| colour(c)), "{id}: colours");
             assert!(s.start_color == "auto" || s.start_color == "accent" || colour(&s.start_color), "{id}: startColor");
             if let Some(l) = s.app_looks.get(settings::ALL_APPS) {

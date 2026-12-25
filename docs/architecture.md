@@ -6,9 +6,9 @@ El dock (`apps/dock/`, Slint 1.19.1, software renderer en ventanas layered) mide
 
 ## Decisiones
 - **Procesos**: `lumbak-dock.exe` (instalado como `lumbak.exe`) es la UI Slint más el backend, con su propio bucle de mensajes Win32. Ajustes es el mismo exe con `--settings` (`src/settings_app/`, Slint sobre el kit `ui/kit/`) como proceso aparte: se abre bajo demanda y termina al cerrarse.
-- **Renderer**: el software renderer de Slint pinta en un DIB de 32 bits, que pasa a `UpdateLayeredWindowIndirect` solo con el rect sucio. No hay GPU ni winit. Los píxeles con alpha 0 dejan pasar el clic, y una zona de hover con alpha 1 sustituye a `set_hover`/`clip_dock`/`SetWindowRgn`.
+- **Renderer**: el software renderer de Slint pinta en un DIB de 32 bits, que pasa a `UpdateLayeredWindowIndirect` solo con el rect sucio. No hay GPU ni winit (el cristal de detrás de la barra lo pinta el DWM: ver Glass). Los píxeles con alpha 0 dejan pasar el clic, y una zona de hover con alpha 1 sustituye a `set_hover`/`clip_dock`/`SetWindowRgn`.
 - **Ritmo** (`App::frame`): a la frecuencia del monitor (`DwmFlush`) mientras la barra se mueve, el puntero está encima o hay un popup animándose. Lo que se anima solo (el anillo de un widget hacia su siguiente muestra) va como mucho a 60 fps, con un timer de alta resolución. Un dock oculto por una app a pantalla completa no se dibuja ni cuenta como animado. En reposo, `MsgWaitForMultipleObjectsEx(INFINITE)`.
-- **Glass**: recorte del wallpaper detrás de cada dock (WIC, desenfoque, saturación y tinte una vez por cambio) dibujado como `Image` dentro de un `Rectangle { border-radius; clip }`. Se descarta el backdrop de DWM (siempre "inactivo" en ventanas NOACTIVATE y no funciona en layered).
+- **Glass** (`platform/backdrop.rs`): una ventana de composición propia, dueña de la del dock y justo debajo, que pinta el DWM; la barra solo dibuja encima su tinte y sus bordes. Desenfoque: `CreateBackdropBrush`, que sigue solo a lo que pasa detrás. Efecto líquido: una copia en vivo de lo que hay detrás a 0,4 de su tamaño (dwmapi 163/164, sin documentar) sobre la miniatura del escritorio (147), doblada en anillos por el borde. La copia no se entera de que una ventana se mueve: `Watch` se lo dice con eventos de Windows, sin sondeo. Donde algo de eso falta (Windows 10, u otra versión que lo cambie), se cae al recorte del wallpaper (WIC, desenfoque, saturación y tinte una vez por cambio). Medido en una RX 6600 con dos pantallas a 240 Hz: 0,06 % de la gráfica con desenfoque (lo mismo que sin cristal) y 1-2,5 % con el líquido. Para comparar, multiplicar el % de GPU por su reloj: en reposo baja y el % solo engaña.
 - **Popovers**: el panel del tray, los popovers de widgets, los menús, el Inicio propio y las previews son **ventanas `platform::Layered` aparte**. La ventana del dock no crece por ellos; mide `barH + ceil(icon·(scale−1)) + 6 + 34 + EDGE_GAP`.
 
 ## Estructura
@@ -25,8 +25,10 @@ crates/core/               lumbak-core: backend sin UI (lo usan el dock y Ajuste
   src/update.rs            actualizaciones desde GitHub Releases (nightly / estable)
   src/shell/               apps (ventanas, iconos, activar/lanzar, Inicio de Windows, energía, hooks,
                            pantalla completa), taskbar (ocultar/restaurar, appbar), tray (Shell_TrayWnd
-                           propio), taskband (progreso / overlay / parpadeo de los botones: ITaskbarList3
-                           reenviado a Explorer, HSHELL_FLASH), autostart, startdata (lo que lista el Inicio propio),
+                           propio; al cerrar guarda los iconos en `tray.json`, que solo vale 2 minutos, para las apps
+                           que no vuelven a poner el suyo), taskband (progreso / overlay / parpadeo de los botones: ITaskbarList3
+                           reenviado a Explorer, HSHELL_FLASH; su ventana va en un hilo propio, para que una app que
+                           manda su progreso no espere a la UI), autostart, startdata (lo que lista el Inicio propio),
                            appsearch (la búsqueda del Inicio), sysicons (los iconos de red y batería que Windows 11
                            pinta dentro de su barra), flyouts (los flyouts de Windows: Configuración rápida, centro
                            de notificaciones…), dragdrop (destino OLE), dock (el dock en marcha visto desde Ajustes:
@@ -63,7 +65,7 @@ apps/dock/                 el dock (lumbak-dock.exe, instalado como lumbak.exe)
   src/keyhook.rs           hook LL de teclado: la tecla Windows sola abre el Inicio propio; Win+C, los charms; Win+1…0, los botones de la barra;
                            las teclas de volumen, el indicador propio (osd)
   src/platform/            plataforma Slint multiventana, Layered (+ forward a Slint), cola de Msg, wake;
-                           resample (iconos 1:1)
+                           resample (iconos 1:1); backdrop (el cristal de detrás de la barra)
   src/bar/                 dock (un dock por monitor: geometría, appbar; dock/input.rs: puntero y
                            hit-tests; si las apps no caben, `view`/`scroll`: un tramo de huecos enteros con
                            rueda y flechas), layout (orden y posición de las burbujas), monitors, magnify, glass

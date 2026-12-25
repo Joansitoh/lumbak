@@ -2295,6 +2295,8 @@ dependencies = [
  "serde_json",
  "slint",
  "windows",
+ "windows-core",
+ "windows-numerics",
 ]
 
 [[package]]

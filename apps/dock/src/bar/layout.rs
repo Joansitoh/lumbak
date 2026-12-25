@@ -167,6 +167,19 @@ pub fn place(win_w: f32, shape: Shape, side: i32, items: &[(Seg, f32)]) -> Vec<P
     items.iter().zip(x).zip(w).map(|((i, x), w)| Placed { seg: i.0, x, w }).collect()
 }
 
+/// The bubbles of a bar longer than its screen: together, the main one as near the middle as leaves
+/// no gap at either end. And how far they can go each way from there, for what's cut off to be seen.
+pub(super) fn long(win_w: f32, items: &[(Seg, f32)]) -> (Vec<Placed>, (f32, f32)) {
+    let mut v = place(win_w, Shape::Pill, 0, items);
+    let ends = |v: &[Placed]| (v[0].x - EDGE_GAP, v[v.len() - 1].x + v[v.len() - 1].w - win_w + EDGE_GAP);
+    let (l, r) = ends(&v);
+    let m = v.iter().find(|p| p.seg == Seg::Main).map_or(0.0, |p| p.x + p.w / 2.0 - win_w / 2.0);
+    let by = m.clamp(l.min(0.0), r.max(0.0));
+    v.iter_mut().for_each(|p| p.x -= by);
+    let (l, r) = ends(&v);
+    (v, (l.min(0.0), r.max(0.0)))
+}
+
 /// Bubbles nearer than this are together: whole pixels leave them up to one more than [`BUBBLE_GAP`].
 const TOGETHER: f32 = BUBBLE_GAP + 2.0;
 
@@ -220,6 +233,20 @@ mod tests {
         // Wider than what's free: the ones at the ends run off the screen.
         let far = part(&row, 1, 50.0, 950.0);
         assert!(10.0 + far[0] + 60.0 <= 50.0 - 8.0 && 700.0 + far[2] == 958.0 && 890.0 + far[3] == 1066.0);
+    }
+
+    #[test]
+    fn a_bar_longer_than_its_screen_goes_from_end_to_end() {
+        let items = [(Seg::Card(0), 300.0), (Seg::Main, 400.0), (Seg::Card(1), 500.0), (Seg::Card(2), 200.0)];
+        let (v, (l, r)) = long(1000.0, &items);
+        // The apps in the middle; all the way left the first starts at its gap, right the last ends at it.
+        assert_eq!(v[1].x, 300.0);
+        assert_eq!((v[0].x - l, v[3].x + v[3].w - r), (EDGE_GAP, 1000.0 - EDGE_GAP));
+        assert!(l < 0.0 && r > 0.0 && v.windows(2).all(|p| p[1].x - p[0].x - p[0].w == BUBBLE_GAP));
+        // The apps first: they can't be in the middle without a gap before them.
+        let (v, (l, r)) = long(1000.0, &[(Seg::Main, 400.0), (Seg::Card(0), 900.0)]);
+        assert_eq!((v[0].x, l), (EDGE_GAP, 0.0));
+        assert!(r > 0.0);
     }
 
     #[test]

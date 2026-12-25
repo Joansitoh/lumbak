@@ -132,7 +132,7 @@ out and updates itself in one click.
 | **Minimal** | A small floating dock with just the time |
 
 Shapes (centred, full width, edge to edge; top or bottom), bubbles for Start, the tray or widgets,
-icon size, corners, indicators, six looks (Liquid Glass, Clear, Frosted, Midnight, Black, White)
+icon size, corners, indicators, six looks (Liquid Glass with edges that bend what's behind, Clear, Frosted, Midnight, Black, White)
 with your accent colour, tint, blur and opacity. Any app can take a name and icon of your own,
 with an outline, glow, shadow, background or one colour, and a global look gives those effects
 to every app at once (the ones you change apart keep theirs).

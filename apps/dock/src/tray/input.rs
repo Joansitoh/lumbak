@@ -59,7 +59,11 @@ impl Tray {
                     return self.right_click(&id, &d.tray_ctx());
                 }
             }
-            TrayWhat::Up(_) => {}
+            TrayWhat::Up(Button::Middle) => {
+                if let Some(&i) = m.and_then(|m| self.pinned.get(m)) {
+                    self.middle_click(&self.items[i].id.clone(), &d.tray_ctx());
+                }
+            }
             TrayWhat::Wheel(d) => {
                 if let Some(&i) = m.and_then(|m| self.pinned.get(m)) {
                     self.wheel(&self.items[i].id, d);
@@ -72,6 +76,7 @@ impl Tray {
     /// A press hides the hovered icon's tooltip (and the pending one) until the pointer moves to
     /// another icon, as Windows does.
     pub(super) fn forget_tip(&mut self) {
+        self.unpop();
         self.tip_t.stop();
         self.tip_next = None;
         if self.tip.as_ref().is_some_and(|t| t.bar) {
@@ -93,9 +98,11 @@ impl Tray {
         let lk = self.look;
         let cell = |x: i32, y: i32, n: usize| lk.cell_at((x - dx) as f32 / k, (y - dy) as f32 / k, n);
         let mut new_tip: Option<Option<(String, usize)>> = None;
+        let mut on: Option<Option<String>> = None; // the icon under the pointer, for its app
         match m {
             Msg::Move(x, y) => {
                 let hot = cell(x, y, p.list.len());
+                on = Some(hot.map(|i| p.list[i].clone()));
                 if hot != p.hot {
                     p.hot = hot;
                     p.ui.set_hot(hot.map_or(-1, |i| i as i32));
@@ -108,17 +115,22 @@ impl Tray {
                 p.hot = None;
                 p.ui.set_hot(-1);
                 new_tip = Some(None);
+                on = Some(None);
                 self.close_later();
             }
             Msg::Down(Button::Left, x, y) => {
                 let id = cell(x, y, p.list.len()).map(|i| p.list[i].clone());
                 let ctx = p.ctx;
+                self.forget_tip();
                 self.dismiss_menu();
                 if let Some(id) = id {
                     self.press = Some(Press { id, src: Src::Panel, ctx, start: screen(x, y), moved: false });
                 }
             }
-            Msg::Down(..) => self.dismiss_menu(),
+            Msg::Down(..) => {
+                self.forget_tip();
+                self.dismiss_menu();
+            }
             // Windows 7's "Customize...": lumbak's own tray settings.
             Msg::Up(Button::Left, _, y) if lk.win7 && self.press.is_none() && y as f32 / k >= p.layer.size.cy as f32 / k - lk.foot + 8.0 => {
                 self.close();
@@ -131,6 +143,12 @@ impl Tray {
                     return self.right_click(&id, &ctx);
                 }
             }
+            Msg::Up(Button::Middle, x, y) => {
+                if let Some(id) = cell(x, y, p.list.len()).map(|i| p.list[i].clone()) {
+                    let ctx = p.ctx;
+                    self.middle_click(&id, &ctx);
+                }
+            }
             Msg::Wheel(d, x, y) => {
                 if let Some(id) = cell(x, y, p.list.len()).map(|i| p.list[i].clone()) {
                     self.wheel(&id, d);
@@ -138,7 +156,24 @@ impl Tray {
             }
             _ => {}
         }
-        if let Some(t) = new_tip {
+        if let Some(on) = on.filter(|_| self.press.is_none()) {
+            self.tell_hover(on.as_deref());
+        }
+        if let Some(mut t) = new_tip {
+            // The app may show something of its own there instead, once the pointer rests.
+            if let Some((_, j)) = t
+                && let Some(pn) = &self.panel
+                && let Some(key) = self.items.iter().find(|it| it.id == pn.list[j]).map(|it| it.key.clone())
+                && core::own_tip(&key)
+            {
+                t = None;
+                let (l, u, r, b) = self.cell_box(pn, j);
+                if self.press.is_none() {
+                    self.rest_next = Some((key, RECT { left: l as i32, top: u as i32, right: r as i32, bottom: b as i32 }));
+                    let f = self.flags.clone();
+                    self.tip_t.start(TimerMode::SingleShot, Duration::from_millis(TIP_MS), move || f.tip.set(true));
+                }
+            }
             self.set_tip(t);
         }
         None
@@ -450,6 +485,13 @@ impl Tray {
             self.menu = Some(Instant::now());
         }
         None
+    }
+
+    /// Only apps' icons: Windows' own do nothing with it.
+    fn middle_click(&mut self, id: &str, ctx: &TrayCtx) {
+        if let Some(key) = self.items.iter().find(|i| i.id == id && System::of(id).is_none()).map(|i| i.key.clone()) {
+            send(key, core::Click::Middle, self.rect_of(id, ctx));
+        }
     }
 
     /// Clicking the dock or the panel while an app's menu is up closes the menu (the dock never

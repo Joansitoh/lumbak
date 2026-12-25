@@ -8,6 +8,9 @@
 //! drives the ABN_FULLSCREENAPP the docks hide on, thumbnail toolbars keep working...).
 //! Flashing arrives as HSHELL_FLASH through RegisterShellHookWindow. No injection, no hooks in other processes, no polling.
 //!
+//! The window has a thread of its own, as the tray's (tray.rs `start`): the app waits on every call,
+//! so on the UI thread it stood still while the dock drew, and the dock while Explorer answered.
+//!
 //! Apps only call ITaskbarList3 once Explorer's taskband has sent them "TaskbarButtonCreated". An
 //! app that called `HrInit` before we took the tray may still hold Explorer's taskband: `start`,
 //! and tray.rs once its window is gone, send that message to every app window, as Explorer does
@@ -26,9 +29,9 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DestroyWindow, EnumWindows, FindWindowExW, GetForegroundWindow, HICON,
+    CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DispatchMessageW, EnumWindows, FindWindowExW, GetForegroundWindow, GetMessageW, HICON, MSG, PostQuitMessage,
     RegisterClassExW, RegisterShellHookWindow, RegisterWindowMessageW, RemovePropW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
-    SendNotifyMessageW, SetPropW, WM_APP, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+    SendNotifyMessageW, SetPropW, WM_APP, WM_CLOSE, WM_DESTROY, WM_USER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, w};
 
@@ -186,6 +189,14 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         return forward(msg, wp, lp);
     }
+    // `stop` closes it (WM_CLOSE): its thread ends with it.
+    if msg == WM_DESTROY {
+        unsafe {
+            _ = DeregisterShellHookWindow(h);
+            PostQuitMessage(0);
+        }
+        return LRESULT(0);
+    }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
 
@@ -221,22 +232,37 @@ pub fn give_back() {
     }
 }
 
-/// Take the taskband calls of our tray window `tray` (tray.rs `start`, main thread).
+/// Take the taskband calls of our tray window `tray` (tray.rs `start`).
 pub(crate) fn start(tray: HWND) {
+    let (tx, rx) = std::sync::mpsc::channel::<isize>();
+    _ = std::thread::Builder::new().name("taskband".into()).spawn(move || unsafe {
+        let Some(h) = create() else { return };
+        _ = tx.send(h.0 as isize);
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            DispatchMessageW(&m);
+        }
+    });
+    let Ok(h) = rx.recv_timeout(std::time::Duration::from_secs(5)) else { return };
+    BAND.store(h, Ordering::Relaxed);
+    unsafe { _ = SetPropW(tray, w!("TaskbandHWND"), Some(windows::Win32::Foundation::HANDLE(h as _))) };
+    claim();
+    nudge();
+    super::stuck::start();
+}
+
+/// Its window, on the calling thread (`start`'s own).
+unsafe fn create() -> Option<HWND> {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: w!("lumbak_taskband"), ..Default::default() };
         RegisterClassExW(&class);
         // A hidden top-level window: shell hook messages don't reach message-only ones.
-        let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("lumbak_taskband"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else { return };
-        BAND.store(h.0 as isize, Ordering::Relaxed);
+        let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("lumbak_taskband"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else { return None };
         SHELLHOOK.store(RegisterWindowMessageW(w!("SHELLHOOK")), Ordering::Relaxed);
         _ = RegisterShellHookWindow(h);
-        _ = SetPropW(tray, w!("TaskbandHWND"), Some(windows::Win32::Foundation::HANDLE(h.0)));
+        Some(h)
     }
-    claim();
-    nudge();
-    super::stuck::start();
 }
 
 /// Give the calls back (tray.rs `stop`, before destroying `tray`; `nudge` once it is gone).
@@ -248,8 +274,8 @@ pub(crate) fn stop(tray: HWND) {
     }
     unsafe {
         _ = RemovePropW(tray, w!("TaskbandHWND"));
-        _ = DeregisterShellHookWindow(h);
-        _ = DestroyWindow(h); // fails off the main thread (panic hook): then it just stays unused
+        // Only its own thread can destroy it; hung, it just stays unused.
+        _ = SendMessageTimeoutW(h, WM_CLOSE, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 2000, None);
     }
     BUTTONS.lock().unwrap().clear();
 }

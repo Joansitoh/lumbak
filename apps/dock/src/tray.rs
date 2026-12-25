@@ -322,8 +322,14 @@ pub struct Tray {
     /// The hovered icon's tooltip (a panel cell's, or a pinned icon's).
     tip: Option<Tip>,
     /// A pinned icon's tooltip waiting for `tip_t`: text, the icon's box, its dock.
+    /// Kept while it shows: an app can change it then.
     tip_next: Option<(String, RECT, TrayCtx)>,
     tip_t: Timer,
+    /// The app last told the pointer is on its icon, and when; the one showing something of its own there.
+    told: Option<(String, Instant)>,
+    popped: Option<String>,
+    /// One in the panel waiting for `tip_t` to do so, and its box.
+    rest_next: Option<(String, RECT)>,
     /// The pinned icon under the pointer.
     bar_hot: Option<String>,
     /// Which of Windows' icons with a popover is hovered (its `traySystem` name), and what
@@ -438,6 +444,9 @@ impl Tray {
             tip: None,
             tip_next: None,
             tip_t: Timer::default(),
+            told: None,
+            popped: None,
+            rest_next: None,
             bar_hot: None,
             panel_hover: None,
             hover_out: None,
@@ -585,6 +594,14 @@ impl Tray {
         if !self.live {
             return;
         }
+        let was = self.hot_tip();
+        self.take_icons();
+        if self.hot_tip() != was {
+            self.retip();
+        }
+    }
+
+    fn take_icons(&mut self) {
         let mut raw = core::tray_raw();
         // Explorer's own Bluetooth icon (Windows' "Show the Bluetooth icon in the notification
         // area"): lumbak draws Bluetooth itself (`made`), so it would show twice.
@@ -804,12 +821,28 @@ impl Tray {
         if self.flags.click.take() {
             self.close();
         }
-        if self.flags.tip.take()
-            && let Some((text, r, ctx)) = self.tip_next.take()
+        let rested = self.flags.tip.take();
+        if rested && let Some((key, r)) = self.rest_next.take() {
+            self.rest_on(&key, r);
+        }
+        if rested
+            && let Some((text, r, ctx)) = self.tip_next.clone()
         {
+            // An app's icon: what it says now (some only write it with the pointer there), or its own.
+            let app = self.bar_hot.as_deref().filter(|i| System::of(i).is_none()).and_then(|i| self.items.iter().find(|it| it.id == i));
+            let app = app.map(|i| (i.key.clone(), i.tip.clone()));
+            let text = match app {
+                Some((key, _)) if self.rest_on(&key, r) => String::new(),
+                Some((_, tip)) => tip,
+                None => text,
+            };
             // Over the icon, beside the bar (above a bottom one).
             let at = if ctx.edge.vertical() { RECT { top: r.top, bottom: r.bottom, ..ctx.bar } } else { RECT { left: r.left, right: r.right, ..ctx.bar } };
-            self.show_tip(text, at, ctx.edge, ctx.mon, ctx.scale, 8.0, true);
+            if text.trim().is_empty() {
+                self.tip = None;
+            } else {
+                self.show_tip(text, at, ctx.edge, ctx.mon, ctx.scale, 8.0, true);
+            }
         }
         let lk = self.look;
         for p in self.panel.iter_mut().chain(self.closing.as_mut().map(|c| &mut c.0)) {
@@ -868,6 +901,7 @@ impl Tray {
     /// The pointer came onto pinned icon `id` (None: onto none of them, or off the row): its
     /// tooltip after a moment, or its popover (through app.rs, `take_hover`).
     fn hover_icon(&mut self, id: Option<String>, ctx: &TrayCtx) {
+        self.tell_hover(id.as_deref());
         if id == self.bar_hot {
             return;
         }
@@ -885,13 +919,69 @@ impl Tray {
         if panel.is_none()
             && let (Some(i), Some(r)) = (id.as_deref(), rect)
             && self.wants_tip(i)
-            && let Some(text) = self.items.iter().find(|it| it.id == i).map(|it| it.tip.clone()).filter(|t| !t.trim().is_empty())
+            && let Some(text) = self.items.iter().find(|it| it.id == i).map(|it| it.tip.clone()).filter(|t| !t.trim().is_empty() || System::of(i).is_none())
         {
             self.tip_next = Some((text, r, *ctx));
             let f = self.flags.clone();
             self.tip_t.start(TimerMode::SingleShot, Duration::from_millis(TIP_MS), move || f.tip.set(true));
         }
         self.bar_hot = id;
+    }
+
+    /// The pointer is on icon `id`, on the bar or in the panel (None: on none): its app hears of it,
+    /// as from Windows, and the one it left closes what it showed.
+    fn tell_hover(&mut self, id: Option<&str>) {
+        let key = id.filter(|i| System::of(i).is_none()).and_then(|i| self.items.iter().find(|it| it.id == i)).map(|it| it.key.clone());
+        if self.popped != key && (self.popped.is_some() || self.rest_next.as_ref().map(|r| &r.0) != key.as_ref()) {
+            self.unpop();
+        }
+        let Some(key) = key else {
+            self.told = None;
+            return;
+        };
+        // (Not at the mouse's own rate.)
+        if self.told.as_ref().is_none_or(|(k, t)| *k != key || t.elapsed() > Duration::from_millis(50)) {
+            core::tray_hover(&key, core::Hover::Over, None);
+            self.told = Some((key, Instant::now()));
+        }
+    }
+
+    /// The pointer rested on app icon `key`, at `at`. True: the app shows something there itself.
+    fn rest_on(&mut self, key: &str, at: RECT) -> bool {
+        let own = core::tray_hover(key, core::Hover::Rest, Some(at));
+        if own {
+            self.popped = Some(key.into());
+        }
+        own
+    }
+
+    /// The icon under the pointer, in the panel or on the bar, and its tooltip.
+    fn hot_tip(&self) -> Option<(String, String)> {
+        let id = self.panel.as_ref().and_then(|p| p.list.get(p.hot?)).or(self.bar_hot.as_ref())?;
+        self.items.iter().find(|i| i.id == *id).map(|i| (i.id.clone(), i.tip.clone()))
+    }
+
+    /// The hovered icon's tooltip changed (some apps write it once the pointer is there): the new one,
+    /// if it's up or its moment has passed.
+    fn retip(&mut self) {
+        let own = self.hot_tip().and_then(|(id, _)| self.items.iter().find(|i| i.id == id)).is_some_and(|i| core::own_tip(&i.key));
+        if own || self.press.is_some() {
+            return;
+        }
+        if let Some(j) = self.panel.as_ref().and_then(|p| p.hot) {
+            if let Some((_, text)) = self.hot_tip().filter(|_| self.rest_next.is_none()) {
+                self.set_tip(Some((text, j)));
+            }
+        } else if self.tip_next.is_some() && !self.tip_t.running() {
+            self.flags.tip.set(true);
+        }
+    }
+
+    fn unpop(&mut self) {
+        self.rest_next = None;
+        if let Some(k) = self.popped.take() {
+            core::tray_hover(&k, core::Hover::Leave, None);
+        }
     }
 
     /// Which of Windows' icons shows a popover on hover: volume, network, battery, Bluetooth,

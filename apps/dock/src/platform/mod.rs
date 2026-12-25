@@ -1,4 +1,4 @@
-//! Slint on bare Win32, no winit, no GPU:
+//! Slint on bare Win32, no winit, no GPU (but what's behind the bar's glass: backdrop.rs):
 //! - every Slint component gets its own `MinimalSoftwareWindow`, rendered into a 32-bit DIB and
 //!   pushed to a per-pixel-alpha layered HWND ([`Layered`]) with `UpdateLayeredWindowIndirect`
 //!   (dirty rect only). Alpha-0 pixels are click-through.
@@ -12,6 +12,7 @@
 //!   waitable timer while something animates.
 pub mod resample;
 mod cast; // a panel pouring out of its island
+pub mod backdrop; // the bar's real glass
 pub use cast::Cast;
 use lumbak_core::bus::{Event, Sink};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
@@ -642,7 +643,7 @@ pub struct Layered {
     pub scale: f32,
     /// The next update must cover the whole window (new DIB / size).
     full: bool,
-    /// The picture fades out towards the window's left and right ends: over how many px, how much
+    /// The picture fades out towards the window's ends (left and right; a tall one's, top and bottom): over how many px, how much
     /// at each (0 not, 1 to nothing). For what moves past them, which is drawn again as it goes.
     pub fade: (f32, f32, f32),
     /// Parts drawn blurred (window px, how much in px), within their own outline: a bubble melting
@@ -861,7 +862,7 @@ impl Layered {
         self.set_alpha(alpha);
     }
 
-    fn shown_at(&self) -> POINT {
+    pub fn shown_at(&self) -> POINT {
         POINT { x: self.pos.x + self.off.x, y: self.pos.y + self.off.y }
     }
 
@@ -1007,10 +1008,26 @@ impl Layered {
         });
     }
 
-    /// Show it just below `above` in the z-order.
+    /// Show it just below `above` in the z-order. When a normal window is over `above` (see
+    /// [`Layered::raise`]) that one comes up first: this one would open behind the apps with it.
     pub fn show_under(&self, above: HWND) {
+        unbury(above);
         unsafe { _ = SetWindowPos(self.hwnd, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
     }
+}
+
+/// Bring `h`, a topmost window, back over the normal ones when one is over it.
+pub fn unbury(h: HWND) {
+    if buried(h) {
+        unsafe { _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+    }
+}
+
+/// A normal window is over `h`, a topmost one.
+fn buried(h: HWND) -> bool {
+    let over = |h: HWND| unsafe { GetWindow(h, GW_HWNDPREV) }.ok();
+    // (The order may change on the way: never round and round.)
+    std::iter::successors(over(h), |&h| over(h)).take(1000).any(|h| unsafe { IsWindowVisible(h).as_bool() && GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 })
 }
 
 /// A line at the screen's edge that hears the pointer, and a file dragged there, while the bar is
@@ -1043,10 +1060,13 @@ impl Drop for EdgeLine {
 /// `Layered::fade` on box `(x, y, w, h)` of `buf`, just drawn, `width` px a row.
 fn fade_ends(buf: &mut [Bgra], width: i32, (x, y, w, h): (i32, i32, i32, i32), (px, left, right): (f32, f32, f32)) {
     let keep = |far: i32, by: f32| 1.0 - by * (1.0 - far as f32 / px).max(0.0);
-    for cx in x..x + w {
-        let m = keep(cx, left) * keep(width - 1 - cx, right);
+    let high = buf.len() as i32 / width;
+    let tall = high > width;
+    let (long, along, across) = if tall { (high, y..y + h, x..x + w) } else { (width, x..x + w, y..y + h) };
+    for a in along {
+        let m = keep(a, left) * keep(long - 1 - a, right);
         if m < 1.0 {
-            for p in (y..y + h).map(|cy| (cy * width + cx) as usize) {
+            for p in across.clone().map(|c| (if tall { a * width + c } else { c * width + a }) as usize) {
                 let c = &mut buf[p];
                 [c.b, c.g, c.r, c.a] = [c.b, c.g, c.r, c.a].map(|v| (v as f32 * m) as u8);
             }

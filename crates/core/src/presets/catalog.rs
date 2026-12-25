@@ -342,7 +342,7 @@ fn glassy() -> Vec<Theme> {
     vec![
         // Drops of clear glass, each app on one of its own.
         t("liquid", Glassy, "minimal", Words("Liquid glass", "Cristal líquido", "Clear glass with a bright rim: Start, your apps, the time and the tray apart, and every icon on a glass square.", "Cristal transparente con filo brillante: Inicio, tus apps, la hora y la bandeja por separado, y cada icono sobre un cuadrado de cristal."))
-            .set(glass("#ffffff", 0.1, 1.0, 1.9, 0.45, 0.6, 0.0))
+            .set(both(glass("#ffffff", 0.06, 1.0, 1.6, 0.15, 0.2, 0.0), json!({ "glass": { "liquid": 1.0 } })))
             .set(json!({ "accent": "#ffffff", "iconSize": 32, "radius": 32, "splitStart": true, "splitTray": true, "startIcon": "grid", "startMenu": "grid", "notifyPanel": "lumbak" }))
             .clock(time_only())
             .icons(plate("#ffffff2e", 1.0))
