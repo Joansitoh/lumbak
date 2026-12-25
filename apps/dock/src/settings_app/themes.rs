@@ -470,6 +470,7 @@ mod tests {
         let metrics: Vec<&str> = metrics.as_array().unwrap().iter().filter_map(Value::as_str).collect();
         let schema = |kind: &str, opts: &Value| {
             let schema = match kind {
+                "ai" => schemas::ai(),
                 "awake" | "notifications" => schemas::hosted(kind).unwrap(),
                 "clock" => schemas::clock(),
                 "media" => schemas::media(),
