@@ -792,9 +792,9 @@ impl Tray {
         }
     }
 
-    /// The panel is animating open or closed: the loop must keep drawing frames.
-    pub fn animating(&self) -> bool {
-        self.closing.is_some() || self.panel.as_ref().is_some_and(|p| p.fresh || p.layer.win.has_active_animations() || p.pour.as_ref().is_some_and(|q| q.moving(self.look.panel(p.list.len()).1)))
+    /// The refresh rate to draw at while the panel opens or closes (None: still).
+    pub fn animating(&self) -> Option<u32> {
+        self.panel.as_ref().filter(|p| p.fresh || p.layer.win.has_active_animations() || p.pour.as_ref().is_some_and(|q| q.moving(self.look.panel(p.list.len()).1))).or(self.closing.as_ref().map(|c| &c.0)).map(|p| p.ctx.hz)
     }
 
     /// After Slint's timers ran: what they and the mouse hook flagged, then draw the popups.

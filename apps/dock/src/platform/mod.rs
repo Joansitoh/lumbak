@@ -18,6 +18,8 @@ pub use cast::Cast;
 use lumbak_core::bus::{Event, Sink};
 use lumbak_core::settings::Position;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType, TargetPixel};
+use i_slint_core::lengths::{LogicalRect, LogicalSize};
+use i_slint_core::renderer::RendererSealed;
 use slint::platform::{Clipboard, EventLoopProxy, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -749,6 +751,9 @@ impl Passage {
     }
 }
 
+/// Windows' own mark on a window that is never in full screen, whatever its size (the desktop has it).
+const NON_RUDE: PCWSTR = w!("NonRudeHWND");
+
 pub struct Layered {
     pub hwnd: HWND,
     pub win: Rc<MinimalSoftwareWindow>,
@@ -829,7 +834,11 @@ impl Layered {
         let hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();
             let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-            CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap()
+            let h = CreateWindowExW(ex, w!("lumbak-layered"), w!("lumbak"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap();
+            // Windows takes one as big as the screen (what dims it) for an app in full screen, and turns Do
+            // not disturb on while it's up: this says it never is.
+            _ = SetPropW(h, NON_RUDE, Some(HANDLE(1 as _)));
+            h
         };
         let memdc = unsafe { CreateCompatibleDC(None) };
         Layered { hwnd, win, memdc, dib: None, bits: std::ptr::null_mut(), pos: POINT::default(), size: SIZE::default(), scale: 1.0, full: true, fade: Default::default(), alpha: 255, off: POINT::default(), passage: None, over: Vec::new(), laid: Vec::new(), cast: None, caster: None, lost: false, melt: Vec::new(), whole: false, melted: false, tmp: Vec::new(), hi: Default::default() }
@@ -922,7 +931,12 @@ impl Layered {
             let Some(k) = &mut self.caster else { return false };
             let mut dirty = None;
             self.win.draw_if_needed(|r| {
-                r.set_repaint_buffer_type(if new { RepaintBufferType::NewBuffer } else { RepaintBufferType::ReusedBuffer });
+                if new {
+                    // All of it. (Said to be a new buffer, Slint remembers nothing of what it drew: it
+                    // draws all of it again at the first change, with the panel on its way.)
+                    r.mark_dirty_region(LogicalRect::from_size(LogicalSize::new(w as f32, h as f32)).into());
+                }
+                r.set_repaint_buffer_type(RepaintBufferType::ReusedBuffer);
                 let region = r.render(&mut k.under, w as usize);
                 let (o, s) = (region.bounding_box_origin(), region.bounding_box_size());
                 if s.width > 0 {
@@ -1378,6 +1392,7 @@ impl Drop for Layered {
         self.hole(None);
         lumbak_core::shell::dragdrop::refuse(self.hwnd);
         unsafe {
+            _ = RemovePropW(self.hwnd, NON_RUDE);
             _ = DestroyWindow(self.hwnd);
             _ = DeleteDC(self.memdc);
             if let Some(d) = self.dib {
@@ -1693,6 +1708,36 @@ impl Drop for Framed {
 }
 
 /* ---------------- sleeping ---------------- */
+
+/// Until the next refresh, of the fastest monitor: Windows 11's compositor clock. Windows 10 hasn't
+/// got it: DwmFlush, which waits for what was sent to be on screen and loses refreshes after
+/// something big (6-8 ms after 2 of work).
+pub fn next_refresh() {
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    type Wait = unsafe extern "system" fn(u32, *const HANDLE, u32) -> u32;
+    static WAIT: std::sync::OnceLock<Option<Wait>> = std::sync::OnceLock::new();
+    let wait = WAIT.get_or_init(|| unsafe {
+        let f = GetProcAddress(LoadLibraryW(w!("dcomp.dll")).ok()?, windows::core::s!("DCompositionWaitForCompositorClock"))?;
+        Some(std::mem::transmute::<unsafe extern "system" fn() -> isize, Wait>(f))
+    });
+    let waited = match wait {
+        Some(f) => unsafe { f(0, std::ptr::null(), 100) == 0 },
+        None => {
+            thread_local!(static QUICK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+            let from = Instant::now();
+            let done = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.is_ok();
+            // (One that returns at once had its refresh about to come; not many in a row.)
+            let quick = if from.elapsed() < Duration::from_micros(200) { QUICK.get().saturating_add(1) } else { 0 };
+            QUICK.set(quick);
+            done && quick < 8
+        }
+    };
+    // With the screen off, or Windows' compositor starting again, neither waits: whatever moves would
+    // take a whole core, and the compositor another.
+    if !waited {
+        std::thread::sleep(Duration::from_millis(16));
+    }
+}
 
 pub struct Sleeper(HANDLE);
 

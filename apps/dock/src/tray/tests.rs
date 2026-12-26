@@ -21,7 +21,7 @@ fn the_hidden_icons_pour_out_of_their_island() {
     crate::settings_app::headless::in_memory();
     let mut t = Tray::new(false, 1.0);
     let rect = RECT { left: 1500, top: 1030, right: 1700, bottom: 1070 };
-    let ctx = TrayCtx { mon: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, scale: 1.0, edge: Position::Bottom, bar: rect, left: 1520 };
+    let ctx = TrayCtx { mon: RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, scale: 1.0, edge: Position::Bottom, hz: 60, bar: rect, left: 1520 };
     let island = (Seg::Tray, Origin { dock: Default::default(), rect, radius: 18.0, bg: slint::Color::from_rgb_u8(24, 25, 30) });
     let t0 = Instant::now();
     let mut n = 0;
@@ -37,7 +37,7 @@ fn the_hidden_icons_pour_out_of_their_island() {
     t.open(ctx);
     run(&mut t, 100);
     let p = t.panel.as_ref().unwrap();
-    assert!(p.pour.is_some() && !t.animating(), "nothing runs once it's open");
+    assert!(p.pour.is_some() && t.animating().is_none(), "nothing runs once it's open");
     let r = t.panel.as_ref().unwrap().rect;
     assert!(r.bottom < rect.top && r.left < rect.right && r.right > rect.left);
     if let Some(out) = std::env::var_os("LUMBAK_SHOTS") {
@@ -46,7 +46,7 @@ fn the_hidden_icons_pour_out_of_their_island() {
     }
     t.close();
     run(&mut t, 100);
-    assert!(t.panel.is_none() && t.closing.is_none() && !t.animating());
+    assert!(t.panel.is_none() && t.closing.is_none() && t.animating().is_none());
     // Another design: the ordinary panel.
     t.open(ctx);
     assert!(t.panel.as_ref().unwrap().pour.is_none());

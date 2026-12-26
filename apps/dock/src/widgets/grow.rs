@@ -382,10 +382,9 @@ mod tests {
         assert!(r.pop.as_ref().unwrap().a.pour.is_some());
         run(&mut d, &mut r, 6);
         shot(&d, &r, "coming");
-        assert!(r.pouring() && r.animating().is_some());
+        assert!(r.animating().is_some());
         run(&mut d, &mut r, 100);
         shot(&d, &r, "open");
-        assert!(!r.pouring());
         let p = r.pop.as_ref().unwrap();
         let at = p.rect();
         assert!(p.pour.is_some() && r.animating().is_none(), "nothing runs once it's open");
@@ -410,7 +409,7 @@ mod tests {
         run(&mut d, &mut r, 100);
         r.close();
         run(&mut d, &mut r, 100);
-        assert!(r.pop.is_none() && r.closing.is_none() && !r.pouring() && r.animating().is_none());
+        assert!(r.pop.is_none() && r.closing.is_none() && r.animating().is_none());
     }
 
     /// A press by an island's end, off its only card, is the card's; in the tray's, the nearest icon's.

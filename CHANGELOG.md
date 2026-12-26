@@ -14,6 +14,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - lumbak uses **about a third of the processor it did** when nothing happens, and much less while windows move behind the glass or the player's waves dance to your music.
 - **Menus, Start, folders, previews and panels** open and close more smoothly, and menus and previews now fade out instead of vanishing. With Windows' animation effects off, they open at once.
+- **Alt + Tab, Start, the notifications and the widgets' panels** move at your display's full rate until they arrive, and until they're gone: some stopped halfway and finished in jumps.
 - The magnifier answers the pointer sooner, a bar that hides by itself comes back landing softly, and Start scrolls evenly even when the PC is busy.
 - The **liquid effect** now really bends what's behind the bar, like a thick piece of glass: the edges mirror and stretch it, with a hint of color. The white line around is gone, and so is its frost, unless you add some.
 - On a small screen, a bar with bubbles that don't fit moves as a whole: turn the wheel over it, or click the end that's cut off. What runs past the edge fades out.
@@ -24,6 +25,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Windows shuts down, restarts and signs out without waiting for lumbak: it no longer says that lumbak prevents it.
 - With the liquid effect on, windows behind the bar no longer blink, and the rest of the screen moves as smoothly as without it.
 - When Windows leaves the bar behind another window, it comes back to the front by itself, and Start and Alt + Tab no longer open behind the apps.
+- lumbak's Alt + Tab no longer turns on Windows' Do not disturb while it's open: Windows took the dimmed screen for a full-screen app.
 - The tray icons of apps that add theirs only once, such as NVIDIA's, are still there after lumbak updates or restarts.
 - An app's progress no longer shows up as a red number over its icon.
 - Programs and scripts that ask the taskbar for something, such as minimizing every window or opening Run, get it.

@@ -670,8 +670,7 @@ mod tests {
         p.show("f", "Trabajo", Color::from_rgb_u8(90, 160, 250), apps(), 1, POINT { x: 900, y: 1020 }, Some(from), &at, true, true);
         run(&mut p, 100);
         let o = p.open.as_ref().unwrap();
-        assert!(o.pour.is_some() && !p.pouring(), "nothing runs once it's open");
-        let o = p.open.as_ref().unwrap();
+        assert!(o.pour.as_ref().is_some_and(|p| !p.1.g.moving()), "nothing runs once it's open");
         let (x, y) = icon_centre(3, 1);
         let (px, py) = (o.base.x + x as i32, o.base.y + y as i32);
         if std::env::var_os("LUMBAK_SHOTS").is_some() {

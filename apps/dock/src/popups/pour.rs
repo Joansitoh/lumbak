@@ -39,13 +39,6 @@ pub(crate) trait Pours {
         });
     }
 
-    /// Something is on its way out, or back.
-    fn pouring(&mut self) -> bool {
-        let mut on = false;
-        self.each(&mut |_, p, _, _| on |= p.g.moving());
-        on
-    }
-
     /// How far out of which of dock `dock`'s islands.
     fn poured(&mut self, dock: HWND, out: &mut Vec<(Seg, f32)>) {
         self.each(&mut |s, p, _, _| {

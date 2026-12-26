@@ -3,7 +3,7 @@ use super::*;
 
 /// Where the panel goes, as the other popups have it.
 fn at(c: &TrayCtx) -> menu::At {
-    menu::At { dock: String::new(), mon: c.mon, scale: c.scale, hz: 60, up: c.edge == Position::Bottom, edge: c.edge }
+    menu::At { dock: String::new(), mon: c.mon, scale: c.scale, hz: c.hz, up: c.edge == Position::Bottom, edge: c.edge }
 }
 
 impl Tray {

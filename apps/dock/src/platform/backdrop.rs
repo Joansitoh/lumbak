@@ -622,7 +622,8 @@ type Job = Box<dyn FnOnce() + Send>;
 
 /// Do it on the glass' own thread, which watches the windows: at each move of one the bar's would wake
 /// up, and draw the bar again if anything in it was moving; and the glass goes on while the bar is busy.
-fn on_glass(job: impl FnOnce() + Send + 'static) {
+/// It draws the lens too when the bubbles move ([`Lens::lay`]).
+pub(super) fn on_glass(job: impl FnOnce() + Send + 'static) {
     static THREAD: OnceLock<(u32, Mutex<Sender<Job>>)> = OnceLock::new();
     let (id, jobs) = THREAD.get_or_init(|| {
         let ((to, jobs), (ready, started)) = (channel::<Job>(), channel());

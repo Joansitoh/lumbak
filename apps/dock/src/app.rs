@@ -67,10 +67,10 @@ pub struct App {
     osd: osd::Osd,
     last: Instant,
     animating: bool,
-    /// The frames come every other refresh (a growing bubble too heavy for each).
-    halved: bool,
-    /// Frames in a row that didn't fit in the display's.
-    late: u8,
+    /// When the frame a timer waits for should come (a slower monitor's, what goes at its own rate).
+    due: Instant,
+    /// The fastest monitor's rate, with a bar or not: [`platform::next_refresh`]'s.
+    clock: u32,
     /// The hidden icons' panel was up in the last frame.
     tray_up: bool,
     /// A template is held on the bar: it shows, even if it hides by itself.
@@ -132,8 +132,8 @@ impl App {
             osd: Default::default(),
             last: Instant::now(),
             animating: false,
-            halved: false,
-            late: 0,
+            due: Instant::now(),
+            clock: 60,
             tray_up: false,
             peeked: false,
             waved: None,
@@ -223,6 +223,7 @@ impl App {
             }
         }
         self.tray.set_scale(mons.iter().map(|m| m.scale).fold(1.0, f32::max));
+        self.clock = mons.iter().map(|m| m.hz).max().unwrap_or(60);
         if self.settings.monitors == "primary" && mons.iter().any(|m| m.key == "main") {
             mons.retain(|m| m.key == "main");
         }
@@ -1054,8 +1055,7 @@ impl App {
         }
         let sweep = sweep_after.filter(|&s| t >= s && t < s + sweep_secs).map(|s| ((t - s) * 2.0).sin());
         // First frame after idle: one refresh period, not the whole idle time.
-        let fastest = self.docks.iter().map(|d| d.mon.hz).max().unwrap_or(60);
-        let dt = if self.animating { (now - self.last).as_secs_f32().min(0.1) } else { 1.0 / fastest as f32 };
+        let dt = if self.animating { (now - self.last).as_secs_f32().min(0.1) } else { 1.0 / self.clock as f32 };
         self.last = now;
 
         // Due widgets first, so a card that changed width is laid out before this frame's step.
@@ -1136,9 +1136,7 @@ impl App {
         self.banners.frame(&mut self.apps, &self.settings, &self.docks, self.notify.is_open());
         hz = hz.max(self.banners.animating().unwrap_or(0));
         hz = hz.max(self.menu.animating().unwrap_or(0)).max(self.preview.animating().unwrap_or(0)).max(self.start_menu.animating().unwrap_or(0)).max(self.notify.animating().unwrap_or(0)).max(self.charms.animating().unwrap_or(0));
-        if self.tray.animating() {
-            hz = hz.max(fastest);
-        }
+        hz = hz.max(self.tray.animating().unwrap_or(0));
         self.sync_tray();
         for d in &mut self.docks {
             d.render();
@@ -1148,24 +1146,20 @@ impl App {
             eprintln!("{:.2} ms of work, {:.2} ms since the last frame", now.elapsed().as_secs_f32() * 1000.0, dt * 1000.0);
         }
         self.animating = hz > 0;
-        // A bubble growing on a fast display (the whole bar moves with it, every pixel drawn here)
-        // whose frames don't fit with some to spare: every other refresh until it arrives, even,
-        // instead of missing one now and then. (One alone, the first, says nothing of the rest.)
-        self.late = if now.elapsed().as_secs_f32() > 0.75 / fastest as f32 { self.late.saturating_add(1) } else { 0 };
-        self.halved = (self.widgets.growing() || self.start_menu.growing() || self.switcher.growing() || self.pours().into_iter().any(|p| p.pouring())) && fastest >= 100 && (self.halved || self.late > 3);
 
-        // While something moves, the next frame at the display's next refresh (DwmFlush waits for
-        // it): a refresh period slept after drawing came late by the drawing's time, every frame.
-        // What asks for less than the display's rate sleeps until its own next frame instead.
-        let mut wait = if hz >= fastest {
-            unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
-            if self.halved {
-                unsafe { _ = windows::Win32::Graphics::Dwm::DwmFlush() };
-            }
+        // While something moves, the next frame at the display's next refresh: a refresh period
+        // slept after drawing came late by the drawing's time, every frame. What asks for less than
+        // the fastest display's rate (a slower one's) sleeps until its own next frame instead.
+        let mut wait = if hz >= self.clock {
+            platform::next_refresh();
             Some(Duration::ZERO)
         } else if hz > 0 {
             let ride = if hz <= 30 && self.rides(now) { 1.5 } else { 1.0 };
-            Some(Duration::from_secs_f32(ride / hz as f32).saturating_sub(now.elapsed()))
+            let step = Duration::from_secs_f32(ride / hz as f32);
+            // From when this one should have come: from when it came, what each is late adds up.
+            let from = if now.checked_duration_since(self.due).is_some_and(|late| late < step) { self.due } else { now };
+            self.due = from + step;
+            Some(self.due.saturating_duration_since(Instant::now()))
         } else {
             slint::platform::duration_until_next_timer_update()
         };

@@ -1258,11 +1258,6 @@ impl Registry {
         self.pinned.is_none() && self.pop.as_ref().is_some_and(|p| p.grow.is_some())
     }
 
-    /// A bubble is on its way to its panel, or back.
-    pub fn growing(&self) -> bool {
-        self.grown.iter().any(|g| g.moving())
-    }
-
     /// The grown bubbles a frame further (the docks' step comes next, with [`Registry::grown`]).
     pub fn grow(&mut self, now: Instant) {
         self.grown.retain(|g| !g.gone());

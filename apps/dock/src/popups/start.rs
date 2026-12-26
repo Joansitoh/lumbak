@@ -621,11 +621,6 @@ impl Start {
         self.pouring().filter(|p| p.dock == dock).map_or(0.0, |p| p.g.t().max(0.0))
     }
 
-    /// It's on its way out, or back.
-    pub fn growing(&self) -> bool {
-        self.pouring().is_some_and(|p| p.g.moving())
-    }
-
     /// After dock `d`'s step: where its island is now.
     pub fn follow(&mut self, d: &crate::bar::dock::Dock) {
         for o in self.open.iter_mut().chain(&mut self.dying) {

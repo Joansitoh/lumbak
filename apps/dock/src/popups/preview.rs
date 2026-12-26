@@ -430,24 +430,30 @@ impl Target {
 pub(super) struct Peek {
     hwnd: isize,
     _thumb: Option<Thumb>,
-    pub(super) ui: PeekUi,
+    _ui: PeekUi,
     pub(super) layer: Layered,
 }
 
 impl Peek {
-    /// Monitor `m` dimmed under window `under`, fading in (`fresh`) or at once.
-    pub(super) fn new(m: RECT, under: HWND, fresh: bool) -> Peek {
+    /// Monitor `m` dimmed (`clear`: not dimmed, only there to take the clicks): drawn, not up yet.
+    pub(super) fn new(m: RECT, clear: bool) -> Peek {
         let (ui, win) = platform::create(|| PeekUi::new().unwrap());
+        ui.set_clear(clear);
         ui.show().unwrap();
         let mut layer = Layered::new(win);
         layer.click_through();
         layer.place(POINT { x: m.left, y: m.top }, SIZE { cx: m.right - m.left, cy: m.bottom - m.top }, 1.0);
-        if fresh {
-            layer.come(Position::Bottom, 0.0);
-        }
         layer.render();
-        layer.show_under(under);
-        Peek { hwnd: 0, _thumb: None, ui, layer }
+        Peek { hwnd: 0, _thumb: None, _ui: ui, layer }
+    }
+
+    /// Up under window `under`, fading in (`fresh`) or at once.
+    pub(super) fn show(&mut self, under: HWND, fresh: bool) {
+        if fresh {
+            self.layer.come(Position::Bottom, 0.0);
+        }
+        self.layer.render();
+        self.layer.show_under(under);
     }
 
     /// Fade out from where it is.
@@ -1044,7 +1050,8 @@ impl Preview {
         unsafe { _ = GetMonitorInfoW(MonitorFromWindow(HWND(hwnd as _), MONITOR_DEFAULTTONEAREST), &mut mi) };
         let m = mi.rcMonitor;
         // Only the first one fades in; moving between cards swaps at once.
-        let mut peek = Peek::new(m, p.layer.hwnd, self.peek.is_none());
+        let mut peek = Peek::new(m, false);
+        peek.show(p.layer.hwnd, self.peek.is_none());
         let dest = RECT { left: r.left - m.left, top: r.top - m.top, right: r.right - m.left, bottom: r.bottom - m.top };
         (peek.hwnd, peek._thumb) = (hwnd, Thumb::new(peek.layer.hwnd, hwnd, dest, false));
         // The old one goes after the new one is up: no flash between two windows.

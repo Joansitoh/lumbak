@@ -216,6 +216,7 @@ pub struct TrayCtx {
     pub scale: f32,
     /// The screen edge the bar is at.
     pub edge: Position,
+    pub hz: u32,
     /// The bar at rest.
     pub bar: RECT,
     /// Where the row starts along the bar: screen x of its left end (screen y of its top on a
@@ -332,7 +333,7 @@ pub struct Dock {
     /// What a drag starts from (tests: never this PC's settings).
     #[cfg(test)]
     pub saved: Option<Settings>,
-    /// How far Start has poured out of its island (popups/start/pour.rs): its glass goes.
+    /// How far gone Start's island's glass is, as it pours out of it (popups/start/pour.rs).
     poured: f32,
     /// The same of the other panels, and which islands those are.
     pouring: Vec<(Seg, f32)>,
@@ -1243,9 +1244,9 @@ impl Dock {
                 melting.push(i);
             }
         }
-        let out: Vec<_> = self.pouring.iter().filter_map(|&(s, t)| Some((self.placed.iter().position(|p| p.seg == s)?, t))).collect();
-        for (i, t) in start_bubble(&self.placed).map(|i| (i, self.poured)).into_iter().chain(out) {
-            up[i] = up[i].max((t * 2.2).min(1.0));
+        let out: Vec<_> = self.pouring.iter().filter_map(|&(s, gone)| Some((self.placed.iter().position(|p| p.seg == s)?, gone))).collect();
+        for (i, gone) in start_bubble(&self.placed).map(|i| (i, self.poured)).into_iter().chain(out) {
+            up[i] = up[i].max(gone);
         }
         // Where they end up, with all of them moved.
         for i in melting {
@@ -1414,9 +1415,12 @@ impl Dock {
     }
 
     /// Start is `t` of the way out of its island, the other panels as much as `other` says out of theirs.
-    pub fn pour(&mut self, t: f32, other: Vec<(Seg, f32)>) {
-        if t != self.poured || other != self.pouring {
-            (self.poured, self.pouring) = (t, other);
+    /// Their islands' glass is all the bar changes for them, gone before they're halfway.
+    pub fn pour(&mut self, t: f32, mut other: Vec<(Seg, f32)>) {
+        let gone = |t: f32| (t * 2.2).clamp(0.0, 1.0);
+        other.iter_mut().for_each(|o| o.1 = gone(o.1));
+        if gone(t) != self.poured || other != self.pouring {
+            (self.poured, self.pouring) = (gone(t), other);
             self.drawn = None;
             self.relayout();
         }
@@ -1520,6 +1524,7 @@ impl Dock {
             mon: self.mon.rect,
             scale: self.mon.scale,
             edge: self.pos,
+            hz: self.mon.hz,
             bar: self.screen_rect(bx, self.bar_y, bx + bw, self.bar_y + self.bar_h),
             left: if self.vert { start.y } else { start.x },
         }

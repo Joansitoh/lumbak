@@ -3,7 +3,7 @@
 //! A picture only comes when something in it changed, on a thread of Windows': with nothing moving
 //! behind, nothing runs. (Bending it with visuals, a ring of them per pixel, took Windows' compositor so
 //! long that the whole desktop fell to 60 frames a second.)
-use super::backdrop::{Look, Pane};
+use super::backdrop::{Look, Pane, on_glass};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -38,7 +38,15 @@ pub struct Lens {
     pub brush: CompositionSurfaceBrush,
     source: ContainerVisual,
     asked: Cell<Instant>,
+    /// Where the bar said that it is, and its bubbles. Those the glass' thread draws: `next`, if it
+    /// hasn't yet.
+    at: Cell<((i32, i32), RECT)>,
+    laid: Cell<Panes>,
+    next: Arc<Mutex<Option<Panes>>>,
 }
+
+/// The bubbles as lens.hlsl takes them, and how many.
+type Panes = ([[f32; 8]; MOST], usize);
 
 type Shared = Arc<Mutex<Card>>;
 
@@ -199,7 +207,7 @@ impl Lens {
         brush.SetVerticalAlignmentRatio(0.0)?;
         let scene = Scene { copy: [0.0; 4], target: [0.0; 4], look: said(look), panes: [[0.0; 8]; MOST] };
         let pic = Pic { card: card.clone(), swap, target: None, scene, panes: 0, strip: RECT::default(), last: None, frame: None, capture: None, on: false };
-        Ok(Lens { pic: Arc::new(Mutex::new(pic)), card, brush, source: source.clone(), asked: Cell::new(Instant::now()) })
+        Ok(Lens { pic: Arc::new(Mutex::new(pic)), card, brush, source: source.clone(), asked: Cell::new(Instant::now()), at: Default::default(), laid: Default::default(), next: Default::default() })
     }
 
     /// The graphics card went away: it takes a new lens. (Asked at each turn of the bar's: Windows once a second.)
@@ -208,7 +216,7 @@ impl Lens {
             return false;
         }
         self.asked.set(Instant::now());
-        let mut c = lock(&self.card);
+        let Ok(mut c) = self.card.try_lock() else { return false }; // (it's drawing: the next time)
         c.lost |= unsafe { c.device.GetDeviceRemovedReason() }.is_err(); // (no picture comes to say so)
         c.lost
     }
@@ -221,6 +229,9 @@ impl Lens {
 
     /// The window is this big and the bar at `strip` of it, the source's size. True: another size.
     pub fn fit(&self, (w, h): (i32, i32), strip: RECT) -> bool {
+        if self.at.replace(((w, h), strip)) == ((w, h), strip) {
+            return false; // (without the lock: Windows may be taking its time with the last drawing)
+        }
         let mut p = lock(&self.pic);
         let other = p.scene.target[..2] != [w as f32, h as f32];
         if other {
@@ -232,9 +243,6 @@ impl Lens {
                 c.ctx.OMSetRenderTargets(None, None);
                 _ = p.swap.ResizeBuffers(0, w as u32, h as u32, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0));
             }
-        }
-        if strip == p.strip && !other {
-            return false;
         }
         let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
         let grown = size(strip) != size(p.strip);
@@ -251,18 +259,27 @@ impl Lens {
         other
     }
 
+    /// The bubbles are these. The glass' thread draws them: handing a drawing over waits now and then for
+    /// Windows, up to three frames of a 240 Hz display, and the bar's has a frame to finish.
     pub fn lay(&self, panes: &[Pane]) {
-        let mut p = lock(&self.pic);
-        let was = p.scene;
-        let mut n = 0;
-        for (to, p) in p.scene.panes.iter_mut().zip(panes.iter().filter(|p| p.o > 0.0)) {
+        let mut new = Panes::default();
+        for (to, p) in new.0.iter_mut().zip(panes.iter().filter(|p| p.o > 0.0)) {
             *to = [p.x, p.y, p.w, p.h, p.r, p.o, 0.0, 0.0];
-            n += 1;
+            new.1 += 1;
         }
-        if n != p.panes || p.scene != was {
-            p.panes = n;
-            p.draw();
+        if self.laid.replace(new) == new || lock(&self.next).replace(new).is_some() {
+            return; // (the ones it hasn't drawn yet are these now)
         }
+        let (pic, next) = (Arc::downgrade(&self.pic), self.next.clone());
+        on_glass(move || {
+            if let Some(pic) = pic.upgrade() {
+                let mut p = lock(&pic);
+                if let Some(new) = lock(&next).take() {
+                    (p.scene.panes, p.panes) = new;
+                }
+                p.draw();
+            }
+        });
     }
 
     /// Follow what's behind, or rest (the bar is away).
