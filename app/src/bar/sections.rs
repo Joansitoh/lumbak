@@ -159,6 +159,30 @@ impl Bar {
         Some(starts)
     }
 
+    /// The stretch of the bar of each of the three; one that is empty is a point where it would be.
+    fn runs(&self) -> [(f32, f32); 3] {
+        let row = self.shapes();
+        Section::ALL.map(|section| self.run(row[pill_of(section)]))
+    }
+
+    /// The section whose pill is that far along the bar; anywhere else, the middle.
+    pub fn section_on(&self, along: f32) -> Section {
+        let on = |section: &Section| {
+            let (from, long) = self.runs()[*section as usize];
+            along >= from && along < from + long
+        };
+        Section::ALL.into_iter().find(|section| self.chosen.apps_split && !self.flat() && on(section)).unwrap_or_default()
+    }
+
+    /// The app in the hand, with the pointer that far `along`, if it is for another section now, and which. An app of the bar
+    /// goes to the nearest, which may be empty; what is being dragged in, to the one it is on.
+    pub fn crosses(&self, along: f32) -> Option<(String, Section)> {
+        let n = self.carried().filter(|_| self.chosen.apps_split && !self.flat())?;
+        let (app, now) = (&self.shown[n].0, self.section_of(n));
+        let to = if app == COMING { self.section_on(along) } else { sections::nearest(self.runs(), now, along) };
+        (to != now).then(|| (app.clone(), to))
+    }
+
     pub(super) fn wing_glasses(&self) -> impl Iterator<Item = &Glass> {
         self.parted.wings.iter().flatten().map(|wing| &wing.glass)
     }
@@ -315,10 +339,6 @@ mod tests {
         trial.bar.show(&trial.painter, &mut trial.icons, &list, 0)
     }
 
-    fn runs(bar: &Bar) -> [(f32, f32); 3] {
-        let row = bar.shapes();
-        Section::ALL.map(|section| bar.run(row[pill_of(section)]))
-    }
 
     /// Nothing is over anything else; every app is under the pointer where its tile is, and in the glass that is there, with
     /// its marks.
@@ -347,7 +367,7 @@ mod tests {
                 let what = format!("{look:?} {edge:?} {apps}");
                 show(&mut t, apps)?;
                 holds(&t, &what)?;
-                let [left, centre, right] = runs(&t.bar);
+                let [left, centre, right] = t.bar.runs();
                 let many = |of: fn(&char) -> bool| apps.chars().filter(of).count() as f32;
                 assert_eq!([left.1 > 0.0, right.1 > 0.0], [many(char::is_ascii_uppercase) > 0.0, many(char::is_ascii_digit) > 0.0], "{what}");
                 // (Start's tile isn't there, so an empty middle is nothing.)
@@ -427,7 +447,7 @@ mod tests {
             let mut t = Trial::with(Settings { look, start_menu: StartMenu::Pill, apps_split: true, ..Settings::default() })?;
             show(&mut t, "AB1")?;
             holds(&t, "none")?;
-            assert_eq!((runs(&t.bar)[1].1, t.bar.has(Part::Apps), t.bar.parted.out.get()), (0.0, false, [false, true, false]));
+            assert_eq!((t.bar.runs()[1].1, t.bar.has(Part::Apps), t.bar.parted.out.get()), (0.0, false, [false, true, false]));
             show(&mut t, "Ab1")?;
             holds(&t, "one")?;
             assert_eq!((t.bar.has(Part::Apps), t.bar.parted.out.get()), (true, [false; 3]));

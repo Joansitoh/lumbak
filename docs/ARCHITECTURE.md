@@ -90,7 +90,9 @@ apps' pill as ever, with Start's tile, and the other two are made when the first
 fades out in one pill as it comes into the other, and an empty section shrinks to a point and fades. In Islands the two are at the ends of the monitor
 and the rest of the row between them, with the middle section in the middle of the monitor or as near to it as there is room;
 on Base's one bar they are next to what each end has. Compressing and scrolling are the row's, sections and all. A pin is in the
-middle until its menu says otherwise, and an app that isn't pinned always is. The flat looks have one row, as Windows'.
+middle until its menu says otherwise, or it is dragged: an app in the hand goes to the section it is nearest to by then, an empty one too, and what
+is dropped from another program is pinned in the one it is let go on. An app that isn't pinned is always in the middle. The flat looks have one
+row, as Windows'.
 
 *Windows 10's look* has none of it, and the option is asleep there: Windows 10 has no such choice, and we do as it does (`app/src/bar/rows.rs`).
 The apps that don't fit go to further rows of the list, one row in sight, and two small arrows come at its end; Start, the widgets, the tray and

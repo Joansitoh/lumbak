@@ -300,6 +300,15 @@ pub(super) mod tests {
             }
         }
 
+        /// What is in the hand is in the pill of its section, whole.
+        pub fn agrees_in_hand(&self) {
+            let (bar, n) = (&self.bar, self.bar.carried().unwrap());
+            let at = bar.tiles[n].visual().Offset().unwrap();
+            let ((along, _), (_, long)) = (bar.pair((at.X, at.Y)), bar.run(bar.shapes()[bar.pill_with(n)]));
+            assert!(along >= 0.0 && along + SLOT <= long, "{along} of {long}");
+            assert!(bar.tiles[n].visual().Parent().unwrap() == bar.light_in(bar.section_of(n)).visual().Parent().unwrap());
+        }
+
         pub fn seen(&self, at: Shape) -> bool {
             let (w, h) = self.bar.screen.size();
             at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= w && at.y + at.h <= h
