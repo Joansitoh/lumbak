@@ -14,5 +14,67 @@ fn main() {
     let build = git(&["log", "-1", "--format=%h, %cd", "--date=format:%d/%m %H:%M"]).unwrap_or_default();
     println!("cargo:rustc-env=LUMBAK_BUILD={build}");
     println!("cargo:rerun-if-changed=lumbak.res");
-    println!("cargo:rustc-link-arg-bins={}\\lumbak.res", std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
+    println!("cargo:rerun-if-env-changed=LUMBAK_VERSION");
+    let of = |name: &str| std::env::var(name).unwrap_or_default();
+    let version = std::env::var("LUMBAK_VERSION").unwrap_or_else(|_| of("CARGO_PKG_VERSION"));
+    let mut res = std::fs::read("lumbak.res").expect("lumbak.res is in the repo");
+    res.extend(about(&version));
+    let out = format!("{}\\lumbak.res", of("OUT_DIR"));
+    std::fs::write(&out, res).expect("the build's own folder can be written");
+    println!("cargo:rustc-link-arg-bins={out}");
+}
+
+/// What Windows shows of the file in its Properties and in Task Manager: whose it is, what it is and its version.
+/// A program that does not say is one that antiviruses take for something else. Written here, and not in
+/// `lumbak.rc`, because the version changes with each build.
+fn about(version: &str) -> Vec<u8> {
+    let wide = |s: &str| s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+    let even = |v: &mut Vec<u8>| v.resize(v.len().next_multiple_of(4), 0);
+    // A node of the tree: its length, its value's, whether that is text, its name, the value and what hangs from it.
+    let node = |key: &str, text: bool, value: &[u8], inside: &[Vec<u8>]| {
+        let count = if text { value.len() / 2 } else { value.len() } as u16;
+        let mut v = vec![0; 2];
+        v.extend(count.to_le_bytes());
+        v.extend(u16::from(text).to_le_bytes());
+        v.extend(wide(key));
+        even(&mut v);
+        v.extend(value);
+        for one in inside {
+            even(&mut v);
+            v.extend(one);
+        }
+        let len = v.len() as u16;
+        v[..2].copy_from_slice(&len.to_le_bytes());
+        v
+    };
+    // "2.1.0-nightly.549" is 2.1.0.549.
+    let mut n = version.split(|c: char| !c.is_ascii_digit()).filter_map(|p| p.parse::<u16>().ok());
+    let [a, b, c, d] = std::array::from_fn(|_| u32::from(n.next().unwrap_or(0)));
+    let (high, low) = (a << 16 | b, c << 16 | d);
+    // VS_FIXEDFILEINFO: its mark and its own version, the file's and the product's, and that it is a program for Windows.
+    let fixed = [0xFEEF_04BD, 0x1_0000, high, low, high, low, 0x3F, 0, 0x4_0004, 1, 0, 0, 0u32];
+    let fixed: Vec<u8> = fixed.iter().flat_map(|n| n.to_le_bytes()).collect();
+    let says = [
+        ("CompanyName", "Joansitoh"),
+        ("FileDescription", "lumbak"),
+        ("FileVersion", version),
+        ("InternalName", "lumbak"),
+        ("LegalCopyright", "Joansitoh, github.com/Joansitoh/lumbak"),
+        ("OriginalFilename", "lumbak.exe"),
+        ("ProductName", "lumbak"),
+        ("ProductVersion", version),
+    ];
+    let says: Vec<_> = says.iter().map(|(key, value)| node(key, true, &wide(value), &[])).collect();
+    // English, in Unicode.
+    let strings = node("StringFileInfo", true, &[], &[node("040904b0", true, &[], &says)]);
+    let tongue = node("VarFileInfo", true, &[], &[node("Translation", false, &[0x09, 0x04, 0xB0, 0x04], &[])]);
+    let data = node("VS_VERSION_INFO", false, &fixed, &[strings, tongue]);
+    // Its head in a .res: the lengths, the kind (16, a version), its number (1), and the flags and language.
+    let mut out = Vec::new();
+    for n in [data.len() as u32, 32, 0x10_FFFF, 0x1_FFFF, 0, 0x0409_0030, 0, 0] {
+        out.extend(n.to_le_bytes());
+    }
+    out.extend(data);
+    even(&mut out);
+    out
 }

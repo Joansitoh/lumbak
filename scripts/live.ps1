@@ -7,6 +7,13 @@ cargo build --release -p lumbak; if ($LASTEXITCODE) { exit 1 }
 # (A copy: whoever builds meanwhile needs the file.)
 $setup = Join-Path $env:TEMP 'lumbak-live-setup.exe'
 Copy-Item target/release/lumbak.exe $setup -Force
+# Defender looks at it before it takes the place of the taskbar that works: one it takes for something else it removes
+# minutes later, and leaves the PC with none. Only asked: what it says is not changed nor gone around.
+$scan = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+if (Test-Path $scan) {
+    & $scan -Scan -ScanType 3 -File $setup -DisableRemediation | Out-Null
+    if ($LASTEXITCODE -eq 2) { throw 'Defender takes this build for something else: not installed' }
+}
 $p = Start-Process $setup -ArgumentList '/S /UPDATE /R /ARGS --updated' -PassThru
 if (-not $p.WaitForExit(60000)) { throw 'it is still installing after a minute' }
 if ($p.ExitCode) { throw "it did not install ($($p.ExitCode))" }
