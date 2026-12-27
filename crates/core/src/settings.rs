@@ -436,6 +436,8 @@ pub struct Settings {
     pub start_greeting: bool,
     /// What it is made of, as the user arranged it with its pencil (`crate::blocks`). Empty: as it comes, by the switches above.
     pub start_blocks: Vec<Block>,
+    /// The last arrangement that was the user's own work, to come back to from a ready-made one ([`Settings::arrange`]).
+    pub start_own: Vec<Block>,
     pub clock_seconds: bool,
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
@@ -519,6 +521,7 @@ impl Default for Settings {
             start_power: true,
             start_greeting: true,
             start_blocks: Vec::new(),
+            start_own: Vec::new(),
             clock_seconds: false,
             clock_date: false,
             calendar_on_clock: false,
@@ -741,6 +744,7 @@ impl Settings {
             start_power: t.flag("start_power").unwrap_or(d.start_power),
             start_greeting: t.flag("start_greeting").unwrap_or(d.start_greeting),
             start_blocks: t.list("start_blocks").map(blocks::read).unwrap_or_default(),
+            start_own: t.list("start_own").or(t.list("start_blocks")).map(blocks::read).filter(|own| blocks::ready(own).is_none()).unwrap_or_default(),
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
             calendar_on_clock: t.flag("calendar_on_clock").unwrap_or(d.calendar_on_clock),
@@ -865,6 +869,7 @@ impl Settings {
             ("start_power", Value::Bool(self.start_power)),
             ("start_greeting", Value::Bool(self.start_greeting)),
             ("start_blocks", Value::List(blocks::lines(&self.start_blocks))),
+            ("start_own", Value::List(blocks::lines(&self.start_own))),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
             ("calendar_on_clock", Value::Bool(self.calendar_on_clock)),
@@ -890,6 +895,17 @@ impl Settings {
             ("order_right", Value::Int(self.order_cuts.map_or(-1, |cuts| cuts.1 as i64))),
             ("language", text(self.language.code())),
         ]
+    }
+}
+
+impl Settings {
+    /// The Start menu is made of those (of none: as it comes). What the user made by hand is kept for when a ready-made one takes
+    /// its place.
+    pub fn arrange(&mut self, blocks: Vec<Block>) {
+        if !blocks.is_empty() && blocks::ready(&blocks).is_none() {
+            self.start_own.clone_from(&blocks);
+        }
+        self.start_blocks = blocks;
     }
 }
 
@@ -962,6 +978,27 @@ mod tests {
     }
 
     #[test]
+    fn an_arrangement_of_the_users_own_outlives_a_ready_made_one() {
+        use crate::blocks::{Kind, Style, settle, with};
+        let ready = |style: Style| {
+            let mut all = style.blocks();
+            settle(&mut all, None);
+            all
+        };
+        let own = with(&ready(Style::Essential), Kind::Timer).unwrap();
+        let mut s = Settings::default();
+        s.arrange(ready(Style::Work));
+        assert_eq!(s.start_own, []);
+        s.arrange(own.clone());
+        s.arrange(ready(Style::Day));
+        s.arrange(Vec::new());
+        assert_eq!((&s.start_own, s.start_blocks.len()), (&own, 0));
+        // A file of before it was kept: what the menu is made of, if that is the user's.
+        let of = |blocks: &[Block]| Settings::from_table(&store::parse(&format!("start_blocks = {:?}", blocks::lines(blocks)))).start_own;
+        assert_eq!((of(&own), of(&ready(Style::Work))), (own.clone(), Vec::new()));
+    }
+
+    #[test]
     fn saved_and_loaded() {
         let dir = store::default_dir().join("settings");
         _ = std::fs::remove_dir_all(&dir);
@@ -1028,6 +1065,7 @@ mod tests {
             start_power: false,
             start_greeting: false,
             start_blocks: blocks::Style::Work.blocks(),
+            start_own: blocks::first(true, 1, true),
             clock_seconds: true,
             clock_date: true,
             calendar_on_clock: true,

@@ -1073,7 +1073,9 @@ impl Bar {
             }
             all.push(("\u{E711}", false, door, Pick::Leaving));
         } else if open.grid.as_ref().is_some_and(Grid::editing) {
-            for (name, touch) in [(crate::say("Undo", "Deshacer"), Touch::Undo), (crate::say("Done", "Listo"), Touch::Done)] {
+            let templates = open.grid.as_ref().is_some_and(Grid::offers);
+            let other = if templates { crate::say("Blocks", "Bloques") } else { crate::say("Templates", "Plantillas") };
+            for (name, touch) in [(other, Touch::Templates(!templates)), (crate::say("Undo", "Deshacer"), Touch::Undo), (crate::say("Done", "Listo"), Touch::Done)] {
                 all.push((name, true, word.measure(name)?.0 + 2.0 * self.px(PAD), Pick::Grid(touch)));
             }
         } else {

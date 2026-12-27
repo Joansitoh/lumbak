@@ -70,11 +70,16 @@ pub(crate) fn seen(visual: impl Param<Visual>, w: i32, h: i32, ms: u64) -> Resul
         let session = pool.CreateCaptureSession(&GraphicsCaptureItem::CreateFromVisual(visual)?)?;
         session.StartCapture()?;
         let (mut from, mut last, mut m) = (std::time::Instant::now(), None, MSG::default());
-        while from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 {
+        // (One that comes is a change. Whoever waits this long wants all of them over, and with the PC busy the last may come
+        // late: then it is waited for, but not for ever, as something may never be still.)
+        let mut came = from;
+        let late = |from: std::time::Instant, came: std::time::Instant| ms >= 600 && from.elapsed().as_millis() < ms as u128 + 2500 && came.elapsed().as_millis() < 300;
+        while from.elapsed().as_millis() < ms as u128 || last.is_none() && from.elapsed().as_secs() < 5 || late(from, came) {
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                 DispatchMessageW(&m);
             }
             while let Ok(f) = pool.TryGetNextFrame() {
+                came = std::time::Instant::now();
                 // (Counted from the first one: on a PC that is busy it takes its time.)
                 if last.replace(f).is_none() {
                     from = std::time::Instant::now();

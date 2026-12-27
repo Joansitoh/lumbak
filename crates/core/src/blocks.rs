@@ -122,12 +122,19 @@ pub enum Style {
     Balanced,
     Essential,
     Classic,
+    /// What there is today.
+    Day,
     Work,
+    /// One thing at a time.
+    Focus,
     Leisure,
+    /// How the PC is.
+    Control,
+    Development,
 }
 
 impl Style {
-    pub const ALL: [Style; 5] = [Style::Balanced, Style::Essential, Style::Classic, Style::Work, Style::Leisure];
+    pub const ALL: [Style; 9] = [Style::Balanced, Style::Essential, Style::Classic, Style::Day, Style::Work, Style::Focus, Style::Leisure, Style::Control, Style::Development];
 
     pub fn blocks(self) -> Vec<Block> {
         use Kind::*;
@@ -136,10 +143,23 @@ impl Style {
             Style::Balanced => vec![b(Pins, 0, 0, 8, 5), b(Calendar, 8, 0, 4, 6), b(Playing, 0, 5, 8, 3), b(Date, 8, 6, 4, 2)],
             Style::Essential => vec![b(Pins, 0, 0, 12, 5), b(Date, 0, 5, 5, 2), b(Week, 5, 5, 7, 2)],
             Style::Classic => vec![b(Apps, 0, 0, 5, 9), b(Pins, 5, 0, 7, 5), b(Playing, 5, 5, 7, 4)],
+            Style::Day => vec![b(Date, 0, 0, 5, 2), b(Week, 5, 0, 7, 2), b(Calendar, 0, 2, 4, 6), b(Todo, 4, 2, 4, 6), b(Notes, 8, 2, 4, 6), b(Pins, 0, 8, 12, 3)],
             Style::Work => vec![b(Date, 0, 0, 5, 2), b(Week, 5, 0, 7, 2), b(Pins, 0, 2, 7, 5), b(Todo, 7, 2, 5, 5), b(Timer, 0, 7, 5, 4), b(Space, 5, 7, 7, 2), b(Devices, 5, 9, 7, 2)],
             Style::Leisure => vec![b(Playing, 0, 0, 6, 4), b(Pins, 6, 0, 6, 5), b(Mixer, 0, 4, 6, 5), b(Load, 6, 5, 6, 4)],
+            Style::Focus => vec![b(Timer, 0, 0, 5, 4), b(Date, 5, 0, 7, 2), b(Week, 5, 2, 7, 2), b(Todo, 0, 4, 6, 4), b(Playing, 6, 4, 6, 4), b(Pins, 0, 8, 12, 3)],
+            Style::Control => vec![b(Load, 0, 0, 6, 5), b(Mixer, 6, 0, 6, 5), b(Space, 0, 5, 6, 2), b(Devices, 6, 5, 6, 2), b(Pins, 0, 7, 12, 3)],
+            Style::Development => vec![b(Pins, 0, 0, 7, 5), b(Ai, 7, 0, 5, 6), b(Load, 0, 5, 7, 5), b(Timer, 7, 6, 5, 4)],
         }
     }
+}
+
+/// Which ready-made one those are. None: the user's own work.
+pub fn ready(blocks: &[Block]) -> Option<Style> {
+    Style::ALL.into_iter().find(|style| {
+        let mut all = style.blocks();
+        settle(&mut all, None);
+        all == blocks
+    })
 }
 
 /// What the Start menu has as it comes, in blocks: what one starts from the first time one is changed. In the main pill's panel

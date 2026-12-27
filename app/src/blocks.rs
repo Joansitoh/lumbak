@@ -37,7 +37,7 @@ static LENT: Mutex<[bool; 4]> = Mutex::new([false; 4]);
 pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
     let Room { painter, start, icons, mind, loads, ais, devices, chosen, keep } = room;
     if let Some(new) = bars.iter_mut().find_map(Bar::arranged) {
-        chosen.start_blocks = new;
+        chosen.arrange(new);
         if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
             eprintln!("lumbak: the settings weren't saved: {e}");
         }
@@ -155,9 +155,11 @@ pub fn pretend(bar: HWND, scale: f32) {
     post(WM_MEDIA_READ);
     let bar = bar.0 as isize;
     std::thread::spawn(move || {
-        let steps: [(&str, Does, u64); 27] = [
+        let steps: [(&str, Does, u64); 33] = [
             ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 2000),
+            ("the templates", Click(Touch::Templates(true)), 1200),
             ("a ready-made one: balanced", Click(Touch::Style(Some(Style::Balanced))), 2200),
+            ("the blocks again", Click(Touch::Templates(false)), 900),
             ("the volume mixer comes", Click(Touch::Add(Kind::Mixer)), 1800),
             ("the music is dragged to the top", Drag(Touch::Hold(Kind::Playing), (60.0, -260.0)), 1500),
             ("the calendar is dragged to the left", Drag(Touch::Hold(Kind::Calendar), (-480.0, 40.0)), 1500),
@@ -165,6 +167,8 @@ pub fn pretend(bar: HWND, scale: f32) {
             ("the date is taken out", Click(Touch::Out(Kind::Date)), 1500),
             ("the system's load comes", Click(Touch::Add(Kind::Load)), 1800),
             ("undone", Click(Touch::Undo), 1800),
+            ("the templates", Click(Touch::Templates(true)), 900),
+            ("the user's own", Click(Touch::Mine), 1800),
             ("another: leisure", Click(Touch::Style(Some(Style::Leisure))), 2200),
             ("an arrow, for the ring", Key(0x28), 500),
             ("and another", Key(0x27), 900),
@@ -172,6 +176,7 @@ pub fn pretend(bar: HWND, scale: f32) {
             ("something is typed: what it finds takes the blocks' place", Type("ca"), 1600),
             ("and is rubbed out: they are back", Type("\u{8}\u{8}"), 1800),
             ("the pencil once more", Click(Touch::Edit), 1200),
+            ("the templates", Click(Touch::Templates(true)), 900),
             ("another: work", Click(Touch::Style(Some(Style::Work))), 2000),
             ("done", Click(Touch::Done), 1500),
             ("its timer is started", Press(Spot::Timer(25, true)), 2000),
@@ -180,6 +185,7 @@ pub fn pretend(bar: HWND, scale: f32) {
             ("Enter: there is one more", Key(0x0D), 1500),
             ("it is done", Press(Spot::Did(4)), 1800),
             ("the pencil again", Click(Touch::Edit), 1200),
+            ("the templates", Click(Touch::Templates(true)), 900),
             ("as it comes", Click(Touch::Style(None)), 1800),
             ("done: the menu is as it was", Click(Touch::Done), 2500),
             ("Esc", Key(0x1B), 0),

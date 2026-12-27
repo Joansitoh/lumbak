@@ -1028,6 +1028,8 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
 
 - *The rules* are pure: no two share a cell and none hangs in the air (`settle`); the one in the hand goes before those whose middle is under its top; each kind
   has a least size, and what would need more than 36 rows isn't done. The settings have a line for each, `"pins 0 0 8 5"`: an unknown one is ignored.
+- *The templates* (`blocks::Style`), each with its blocks in small, take the shelf's place with a button in the foot while the blocks are arranged. What the
+  user made by hand is kept apart (`start_own`, `Settings::arrange`), to come back to as "Mine".
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
   panels' (`Bar::in_block` lends them the block's lines while they are told), the mixer's (`Bar::mix_block`), and the menu's own lists. It is made
   again only when its block has another size; the rest are neither painted nor moved. One longer than its block rolls in it, the grid too if the screen is low.

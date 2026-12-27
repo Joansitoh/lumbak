@@ -1847,6 +1847,24 @@ Nada tocando
 Date and time
 Data e hora
 
+Templates
+Modelos
+
+Mine
+O meu
+
+My day
+Meu dia
+
+My PC
+Meu PC
+
+Development
+Desenvolvimento
+
+Blocks
+Blocos
+
 As it comes
 Como vem
 
