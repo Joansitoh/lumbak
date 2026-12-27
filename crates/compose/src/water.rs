@@ -9,7 +9,7 @@ use crate::{Glass, Look, Screen, Shape};
 use lumbak_core::melt::{Melt, Moment, Point, Rest, SOFT};
 use std::time::{Duration, Instant};
 use windows::UI::Color;
-use windows::UI::Composition::CompositionPathGeometry;
+use windows::UI::Composition::{CompositionPathGeometry, CompositionPropertySet};
 use windows::Win32::Graphics::Direct2D::{D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1CreateFactory, ID2D1Factory};
 use windows::core::{Result, h};
 use windows_numerics::Vector2;
@@ -17,12 +17,51 @@ use windows_numerics::Vector2;
 /// How many outlines it is told, all of its time: what is between two of them, the compositor knows.
 const FRAMES: usize = 40;
 
-pub struct Water {
-    glass: Glass,
+/// A glass cut to an outline that changes as it was told, with one line around it: what several look as while they are one.
+pub(crate) struct Cut {
+    pub glass: Glass,
     /// All of it, and the line around it.
     whole: CompositionPathGeometry,
     line: CompositionPathGeometry,
     factory: ID2D1Factory,
+}
+
+impl Cut {
+    /// Right under `lower`. `ends`: where the two pills in it are, if that is what it is.
+    pub fn new(screen: &Screen, lower: &Glass, tint: Color, ends: Option<CompositionPropertySet>) -> Result<Self> {
+        let glass = lower.another_new(screen, lower.to(), tint)?;
+        glass.beneath(lower)?;
+        let (whole, line) = (glass.compositor().CreatePathGeometry()?, glass.compositor().CreatePathGeometry()?);
+        glass.outlined(&whole, &line)?;
+        _ = glass.water.set((ends, line.clone()));
+        Ok(Cut { glass, whole, line, factory: unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None)? } })
+    }
+
+    /// From now on it goes from one of `frames` to the next, each at its part of `lasts` (0 to 1). `outline`: the curves of one, from the
+    /// glass's corner, so many px in from its edge. `open`: there is no line from the end of each to its start.
+    pub fn tell<T>(&self, frames: &[(f32, T)], lasts: Duration, open: bool, outline: impl Fn(&T, f32) -> Vec<Vec<Vector2>>) -> Result<()> {
+        let comp = self.glass.compositor();
+        // (Half a px in, the line is sharp.)
+        for (geometry, inside, closed) in [(&self.whole, 0.0, true), (&self.line, 0.5, !open)] {
+            let goes = comp.CreatePathKeyFrameAnimation()?;
+            let even = comp.CreateLinearEasingFunction()?;
+            for (part, frame) in frames {
+                let curves = outline(frame, inside);
+                let outline = path(&self.factory, &curves.iter().map(Vec::as_slice).collect::<Vec<_>>(), closed)?;
+                if *part == 0.0 {
+                    geometry.SetPath(&outline)?;
+                }
+                goes.InsertKeyFrameWithEasingFunction(*part, &outline, &even)?;
+            }
+            goes.SetDuration(lasts.into())?;
+            geometry.StartAnimation(h!("Path"), &goes)?;
+        }
+        Ok(())
+    }
+}
+
+pub struct Water {
+    cut: Cut,
     melt: Melt,
     /// How far its row had gone when it was last told, and until when it moves.
     along: f32,
@@ -35,26 +74,22 @@ impl Water {
     pub fn new(screen: &Screen, glasses: [&Glass; 2], rest: Rest, tint: Color, look: Look, slow: f32) -> Result<Self> {
         let [lower, _] = glasses;
         let at = lower.to();
-        let glass = lower.another_new(screen, at, tint)?;
-        glass.beneath(lower)?;
-        let (whole, line) = (glass.compositor().CreatePathGeometry()?, glass.compositor().CreatePathGeometry()?);
-        glass.outlined(&whole, &line)?;
-        let factory = unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None)? };
+        let cut = Cut::new(screen, lower, tint, Some(lower.compositor().CreatePropertySet()?))?;
+        let glass = &cut.glass;
         let along = glass.edge.pair(glass.along()).0;
-        _ = glass.water.set((glass.compositor().CreatePropertySet()?, line.clone()));
         let melt = Melt::new(rest.further(along), (glass.edge.pair((at.w, at.h)).1, at.r), slow);
-        let mut water = Water { glass, whole, line, factory, melt, along, until: Instant::now() };
+        let mut water = Water { cut, melt, along, until: Instant::now() };
         water.tell(Instant::now())?;
         // (It is there before they are gone.)
-        water.glass.shadow(false, 1)?;
-        water.glass.look(screen, look)?;
+        water.cut.glass.shadow(false, 1)?;
+        water.cut.glass.look(screen, look)?;
         glasses.into_iter().try_for_each(|glass| glass.lend(true))?;
         Ok(water)
     }
 
     /// Now they go to be so, from however they are.
     pub fn go(&mut self, rest: Rest) -> Result<()> {
-        self.along = self.glass.edge.pair(self.glass.along()).0;
+        self.along = self.cut.glass.edge.pair(self.cut.glass.along()).0;
         let (now, rest) = (Instant::now(), rest.further(self.along));
         if rest == self.melt.to() {
             return Ok(());
@@ -70,38 +105,24 @@ impl Water {
         // Its box is as long as it gets: only what is in its outline is seen of it.
         let from = frames.iter().fold(f32::MAX, |v, (_, moment)| v.min(moment.ends[0])).floor() - 1.0;
         let to = frames.iter().fold(f32::MIN, |v, (_, moment)| v.max(moment.ends[1])).ceil() + 1.0;
-        let (edge, at) = (self.glass.edge, self.glass.to());
+        let (edge, at) = (self.cut.glass.edge, self.cut.glass.to());
         let ((x, y), (w, h)) = (edge.pair((from - self.along, edge.pair((at.x, at.y)).1)), edge.pair((to - from, edge.pair((at.w, at.h)).1)));
-        self.glass.be(Shape { x, y, w, h, r: at.r })?;
+        self.cut.glass.be(Shape { x, y, w, h, r: at.r })?;
 
         let middle = edge.pair((w, h)).1 / 2.0;
         let put = |(along, off): Point| {
             let (x, y) = edge.pair((along - from, off + middle));
             Vector2 { X: x, Y: y }
         };
-        // (Half a px in, the line is sharp. It is left open where they meet.)
-        let comp = self.glass.compositor();
-        for (geometry, inside, closed) in [(&self.whole, 0.0, true), (&self.line, 0.5, false)] {
-            let goes = comp.CreatePathKeyFrameAnimation()?;
-            let even = comp.CreateLinearEasingFunction()?;
-            for (part, moment) in &frames {
-                let halves = moment.inside(inside).outline().map(|half| straight(half.map(put)));
-                let outline = path(&self.factory, &[&halves[0], &halves[1]], closed)?;
-                if *part == 0.0 {
-                    geometry.SetPath(&outline)?;
-                }
-                goes.InsertKeyFrameWithEasingFunction(*part, &outline, &even)?;
-            }
-            goes.SetDuration(lasts.into())?;
-            geometry.StartAnimation(h!("Path"), &goes)?;
-        }
+        // (The line is left open where they meet.)
+        self.cut.tell(&frames, lasts, true, |moment, inside| moment.inside(inside).outline().map(|half| straight(half.map(put))).into())?;
         self.pills(&frames, from, lasts)
     }
 
     /// And where each of the two is, for the liquid look: "a" to "b" and "c" to "d", and "mid" where they meet, from its corner. The
     /// ends that face each other bend what is behind as any other, and go into the other pill as the two get to be one.
     fn pills(&self, frames: &[(f32, Moment)], from: f32, lasts: Duration) -> Result<()> {
-        let (Some((ends, _)), comp) = (self.glass.water.get(), self.glass.compositor()) else { return Ok(()) };
+        let (Some((Some(ends), _)), comp) = (self.cut.glass.water.get(), self.cut.glass.compositor()) else { return Ok(()) };
         let even = comp.CreateLinearEasingFunction()?;
         for (n, name) in [h!("a"), h!("b"), h!("mid"), h!("c"), h!("d")].into_iter().enumerate() {
             let goes = comp.CreateScalarKeyFrameAnimation()?;
@@ -131,7 +152,7 @@ impl Water {
 
     /// It fades near the edges of the screen, as the rest of its row ([`Glass::veil`]).
     pub fn veil(&self, on: bool) -> Result<()> {
-        self.glass.veil(on)
+        self.cut.glass.veil(on)
     }
 
     /// Those have what they are made of again, and it goes.

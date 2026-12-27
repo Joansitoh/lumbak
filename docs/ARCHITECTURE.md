@@ -1222,8 +1222,11 @@ seen on screen:
   the pill the panel's head (`start_greeting`). With neither name nor buttons the tile's menu has no foot and is that
   much lower; the pill's keeps its foot, for the button of all the apps.
 - **Where** (`start_place`): over its tile, or in the middle of the screen. It comes out of the tile either way. In the main pill, where that is,
-  grown in its row; or in the middle (`Bar::centred`), and then the pill's own glass goes there as it grows, over the bar, and comes back as it
-  shrinks. The row keeps its place (`Bar::hole`), so nothing on the bar moves nor is covered, and a click there puts the menu away. The day
+  grown in its row; or in the middle (`Bar::centred`), and then the pill stays as it is, with what it says, and the menu is a glass of
+  its own (`bar/stem.rs`, in the place of that panel's in `Bar::boards`), under it: it begins as nothing along the pill's top, goes up ahead of
+  out, and back the other way. While it is there the two are one piece (`compose::Stem`): both lend what they are made of (`Glass::lend`) to one
+  glass cut to the outline of both (`core::stem`), told from where their own springs say they will be, so nothing drifts. A pill that is not
+  under the menu is not joined to it: the menu comes from behind it. Nothing on the bar moves, and a click on the pill puts the menu away. The day
   (`Bar::plain`) and the big player are not the Start menu, and stay by the pill.
 - **The key** (`start_key`): off, the hook lets the Windows key by, and Windows' own opens with it.
 

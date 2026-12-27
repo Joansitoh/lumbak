@@ -1089,7 +1089,8 @@ impl Bar {
         let followed = if open.held() { glass.follow(at) } else { Ok(()) };
         let rides = followed.and_then(|_| self.ride(&mut open, (at.w, at.h), glass.swing()));
         self.start = Some(open);
-        rides
+        rides?;
+        self.stem_follows()
     }
 
     /// The menu is back in its place, saying `was` before: in the pill, what its panel says gives way to a list or

@@ -2166,7 +2166,7 @@ mod tests {
     }
 
     /// In the main pill too, at any edge, scale and width, as it comes or in blocks: it opens in the middle, nothing on the bar moves
-    /// for it, a click where the pill was finds the pill, and it goes back there.
+    /// for it, the pill neither, with its face on it; a click on it finds it, and the menu goes back there.
     #[test]
     fn out_of_the_pill_it_opens_in_the_middle() -> Result<()> {
         let looks = [Look::Islands, Look::Base];
@@ -2183,8 +2183,7 @@ mod tests {
                 tried.open()?;
                 in_the_middle(&tried);
                 let bar = &tried.seen.bar;
-                let others = |now: Row| Part::ALL.iter().all(|(part, _)| *part == Part::Pill || now[*part as usize] == row[*part as usize]);
-                assert!(others(bar.shapes()), "{what}");
+                assert!(bar.shapes() == row && bar.pill.to() == pill && !bar.unfaced(), "{what}");
                 let (x, y) = (pill.x + pill.w / 2.0, pill.y + pill.h / 2.0);
                 assert!(bar.beneath(x, y) == Some(Hit::Pill) && bar.on_row((x, y)), "{what}");
                 let at = bar.start_at().unwrap();
@@ -2235,29 +2234,33 @@ mod tests {
     }
 
     /// For somebody to look at (`LUMBAK_SHOTS`): the menu of the pill in the middle, at each edge, as it comes and in blocks; and its
-    /// way there and back, out of a pill that is at the end of the bar.
+    /// way there and back, out of a pill that is under it and out of one that is at the end of the bar.
     #[test]
     fn what_the_middle_looks_like() -> Result<()> {
         if std::env::var_os("LUMBAK_SHOTS").is_none() {
             return Ok(());
         }
-        let mut chosen = Settings { start_place: StartPlace::Middle, ..of(StartMenu::Pill, none()) };
-        chosen.order.sort_by_key(|part| *part == Part::Pill);
-        let mut tried = Tried::new(chosen, 1.0, BIG)?;
-        tried.seen.bar.say(&Face::Idle(pill::Greeting::Morning), &mut Icons::new(), None)?;
-        tried.turn()?;
-        crate::bar::seen::looked_at(&tried.seen, "way-shut")?;
-        let frames = |tried: &Tried, way: &str| -> Result<()> {
-            let times = [30, 90, 160, 260];
-            let seen = lumbak_compose::shots(&tried.seen.painter, &[&tried.seen.bar.screen], &times)?;
-            seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("way-{way}-{ms:03}")).map_err(Into::into))
-        };
-        tried.open()?;
-        frames(&tried, "a-there")?;
-        crate::bar::seen::looked_at(&tried.seen, "way-a-there-end")?;
-        tried.seen.bar.open(None)?;
-        frames(&tried, "b-back")?;
-        drop(tried);
+        for end in [false, true] {
+            let mut chosen = Settings { start_place: StartPlace::Middle, ..of(StartMenu::Pill, none()) };
+            if end {
+                chosen.order.sort_by_key(|part| *part == Part::Pill);
+            }
+            let mut tried = Tried::new(chosen, 1.0, BIG)?;
+            tried.seen.bar.say(&Face::Idle(pill::Greeting::Morning), &mut Icons::new(), None)?;
+            tried.turn()?;
+            crate::bar::seen::looked_at(&tried.seen, &format!("way-{end}-shut"))?;
+            let frames = |tried: &Tried, way: &str| -> Result<()> {
+                let times = [30, 60, 90, 130, 180, 260];
+                let seen = lumbak_compose::shots(&tried.seen.painter, &[&tried.seen.bar.screen], &times)?;
+                seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("way-{end}-{way}-{ms:03}")).map_err(Into::into))
+            };
+            tried.open()?;
+            frames(&tried, "a-there")?;
+            crate::bar::seen::looked_at(&tried.seen, &format!("way-{end}-a-there-end"))?;
+            tried.seen.bar.open(None)?;
+            frames(&tried, "b-back")?;
+            crate::bar::seen::looked_at(&tried.seen, &format!("way-{end}-c-back"))?;
+        }
         for (look, (position, scale)) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.into_iter().zip([1.0, 1.25, 1.5, 1.0]).map(move |at| (look, at))) {
             for (name, columns) in [("comes", 0), ("blocks", 12), ("wide", 20)] {
                 let mut chosen = Settings { look, position, start_place: StartPlace::Middle, ..of(StartMenu::Pill, if columns == 0 { none() } else { Style::Work.laid() }) };

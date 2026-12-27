@@ -81,8 +81,9 @@ pub struct Glass {
     out: Cell<bool>,
     /// Another shows what it is made of ([`Glass::lend`]).
     lent: Cell<bool>,
-    /// It is no box but two that run together (`crate::Water`): where each is, and the line around them. Said before its look.
-    pub(crate) water: OnceCell<(CompositionPropertySet, CompositionPathGeometry)>,
+    /// It is no box but what several look as while they are one: the line around it, and where each is of two pills that run together
+    /// (`crate::Water`). Said before its look.
+    pub(crate) water: OnceCell<(Option<CompositionPropertySet>, CompositionPathGeometry)>,
     /// The edge its [screen](Screen::edge) has it at: what it holds counts from its foot, or from its top in one that
     /// [hangs](Screen::hangs).
     pub edge: Edge,
@@ -503,13 +504,19 @@ impl Glass {
 
     /// The same, as `swing` says and not as a glass does by itself.
     pub fn go_as(&self, to: Shape, swing: Swing) -> Result<()> {
+        self.go_each(to, [swing; 2])
+    }
+
+    /// The same, along the bar as the first of them and off it as the second.
+    pub fn go_each(&self, to: Shape, [along, off]: [Swing; 2]) -> Result<()> {
         let to = self.in_row(to);
         let was = self.to.replace(to);
-        self.swing.set(swing);
+        self.swing.set(off);
         for (i, ((name, end), (_, before))) in to.numbers().into_iter().zip(was.numbers()).enumerate() {
             if end == before {
                 continue; // a spring to where it already goes makes the compositor draw for nothing
             }
+            let swing = if i < 4 && (i % 2 == 1) == self.edge.stands() { along } else { off };
             let spring = swing.spring(&self.comp, &mut self.moves.borrow_mut()[i], end, 1.0)?;
             self.props.StartAnimation(&HSTRING::from(name), &spring)?;
         }
@@ -561,6 +568,26 @@ impl Glass {
         self.props.InsertScalar(name, at)?;
         self.tell_lens();
         Ok(())
+    }
+
+    /// Go from one of those shapes to the next, each at its part of `lasts` (0 to 1); `most` is all that any of them takes.
+    pub(crate) fn goes(&self, frames: &[(f32, Shape)], lasts: Duration, most: Shape) -> Result<()> {
+        self.be(most)?;
+        let even = self.comp.CreateLinearEasingFunction()?;
+        for (i, name) in ["x", "y", "w", "h", "r"].into_iter().enumerate() {
+            let goes = self.comp.CreateScalarKeyFrameAnimation()?;
+            frames.iter().try_for_each(|(part, at)| goes.InsertKeyFrameWithEasingFunction(*part, at.numbers()[i].1, &even))?;
+            goes.SetDuration(lasts.into())?;
+            self.props.StartAnimation(&HSTRING::from(name), &goes)?;
+        }
+        Ok(())
+    }
+
+    /// Right under `other`, or under the row that slides with that one in it, which this one stays out of.
+    pub fn under(&self, other: &Glass) -> Result<()> {
+        let (all, over) = (self.body.Parent()?.Children()?, other.slide.get().map_or(&other.body, |slide| slide.holder()));
+        all.Remove(&self.body)?;
+        all.InsertBelow(&self.body, over)
     }
 
     /// Over all there is on its screen, with the row it slides in if it is in one.
@@ -822,7 +849,11 @@ impl Glass {
 
     /// Where it is now, on its way.
     pub fn now(&self) -> Shape {
-        let now = Instant::now();
+        self.at(Instant::now())
+    }
+
+    /// Where it will be then, if it is told nothing else.
+    pub(crate) fn at(&self, now: Instant) -> Shape {
         let ([x, y, w, h, r], (along, down)) = (self.moves.borrow().map(|motion| motion.value(now)), self.along());
         Shape { x: x - along, y: y - down, w, h, r }
     }

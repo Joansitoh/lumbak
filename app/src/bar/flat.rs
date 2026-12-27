@@ -458,7 +458,7 @@ impl Bar {
 
     /// The panel that is open and has a glass of its own.
     pub(super) fn board(&self) -> Option<Panel> {
-        self.open.filter(|p| self.apart() && BOARDS.contains(p))
+        self.open.filter(|p| self.own_glass(*p) && BOARDS.contains(p))
     }
 
     /// What of such a panel is at that point.
@@ -477,7 +477,7 @@ impl Bar {
         })
     }
 
-    /// The glass a panel is, or is to be: its pill's; on one bar one of its own.
+    /// The glass a panel is, or is to be: its pill's; on one bar one of its own, and so the main pill's menu in the middle.
     pub(super) fn glass_of(&self, panel: Panel) -> &Glass {
         let own = BOARDS.iter().position(|p| *p == panel).and_then(|n| self.boards[n].as_ref());
         own.unwrap_or(match panel {
@@ -492,7 +492,7 @@ impl Bar {
     /// Where a panel is while it is open.
     pub(super) fn panel_at(&self, panel: Panel) -> Shape {
         let (row, part) = (self.shapes(), self.part_of(panel) as usize);
-        if !self.apart() {
+        if !self.own_glass(panel) {
             return row[part];
         }
         let (w, h) = match panel {
@@ -506,7 +506,8 @@ impl Bar {
         let middle = if self.flat() && !widget { f32::MAX } else { self.over_part(Some(panel), row[part]) };
         let r = if self.flat() { self.curve(Kind::Board) } else { self.corner(self.px(28.0)) };
         let (spare, (more, up)) = (self.month_spare(panel), self.stretched(panel));
-        let at = self.beside(row[2], self.above(), middle, (w, h + spare - more), self.above());
+        let air = if self.apart() { self.above() } else { self.px(AROUND) };
+        let at = self.beside(row[2], self.above(), middle, (w, h + spare - more), air);
         Shape { y: at.y - up, h, r, ..at }
     }
 

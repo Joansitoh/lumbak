@@ -60,8 +60,7 @@ impl Bar {
         }
     }
 
-    /// That panel is about to open: over the clock, if that is what was clicked, for it may be far from the pill. (On its way to the
-    /// middle the pill goes over the others.)
+    /// That panel is about to open: over the clock, if that is what was clicked, for it may be far from the pill.
     pub(super) fn comes_from(&mut self, panel: Panel) -> Result<()> {
         if let Some(b) = &mut self.base {
             let clock = b.pressed.take() == Some(Part::Clock);
@@ -69,7 +68,7 @@ impl Bar {
                 b.home = if clock { Part::Clock } else { Part::Pill };
             }
         }
-        if panel == Panel::Home && !self.apart() && self.centred() { self.pill.raise() } else { Ok(()) }
+        if panel == Panel::Home { self.settle_home() } else { Ok(()) }
     }
 
     /// The ground goes to its place, and the light stays under its part: the one in the hand, the one under the pointer, or

@@ -34,11 +34,11 @@ impl Tools {
 }
 
 /// What the numbers in an expression are of: "p" the glass, "s" the row it slides in, "w" the two pills that run together in it, with
-/// the line around them, and "l" its monitor's lens.
+/// the line around them (or that alone, of what is one but no box), and "l" its monitor's lens.
 pub(crate) struct Of<'a> {
     pub p: &'a CompositionPropertySet,
     pub slide: Option<&'a CompositionPropertySet>,
-    pub water: Option<&'a (CompositionPropertySet, CompositionPathGeometry)>,
+    pub water: Option<&'a (Option<CompositionPropertySet>, CompositionPathGeometry)>,
     /// "on": how much of the bend has come over the blur.
     pub state: &'a CompositionPropertySet,
     /// Its row goes up and down.
@@ -89,9 +89,10 @@ impl Bend {
     /// Of `source`, px for px the monitor, through the glass with those numbers.
     pub fn new(comp: &Compositor, tools: &Tools, source: &Visual, of: &Of) -> Result<Self> {
         let q = comp.CreatePropertySet()?;
+        let ends = of.water.and_then(|(ends, _)| ends.as_ref());
         let tie = |what: &CompositionObject, property: &str, to: &str| -> Result<()> {
             let e = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
-            for (name, set) in [("p", Some(of.p)), ("q", Some(&q)), ("s", of.slide), ("w", of.water.map(|(ends, _)| ends)), ("l", Some(of.state))] {
+            for (name, set) in [("p", Some(of.p)), ("q", Some(&q)), ("s", of.slide), ("w", ends), ("l", Some(of.state))] {
                 set.map_or(Ok(()), |set| e.SetReferenceParameter(&HSTRING::from(name), set))?;
             }
             what.StartAnimation(&HSTRING::from(property), &e)
@@ -136,7 +137,7 @@ impl Bend {
         let glass = comp.CreateContainerVisual()?;
         glass.SetRelativeSizeAdjustment(whole)?;
         tie(&glass.cast()?, "Opacity", "l.on")?;
-        let pills: &[[&str; 4]] = if of.water.is_some() { &[["w.a", "w.b", "0", "w.mid"], ["w.c", "w.d", "w.mid", long]] } else { &[["0", long, "0", long]] };
+        let pills: &[[&str; 4]] = if ends.is_some() { &[["w.a", "w.b", "0", "w.mid"], ["w.c", "w.d", "w.mid", long]] } else { &[["0", long, "0", long]] };
         let (first, last) = if of.stands { ("TopInset", "BottomInset") } else { ("LeftInset", "RightInset") };
         let cut = |on: &Visual, from: &str, to: &str| -> Result<()> {
             let clip = comp.CreateInsetClip()?;

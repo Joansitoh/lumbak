@@ -167,7 +167,7 @@ impl Bar {
         if self.stands() { ENDS } else { super::ENDS }
     }
 
-    /// The Start menu in the main pill opens in the middle of the screen, over the bar, with the pill's place kept in the row. (What
+    /// The Start menu in the main pill opens in the middle of the screen, over the bar, and the pill stays in its row (`stem.rs`). (What
     /// else opens out of that pill stays by it: the day, asked for as such, and the big player, which goes off from there and comes back.)
     pub(super) fn centred(&self) -> bool {
         self.start_in_pill() && self.chosen.start_place == StartPlace::Middle && !self.plain && !self.playing()
@@ -185,18 +185,18 @@ impl Bar {
         self.tallest() - if self.is_row() && self.centred() { self.px(self.high()) + self.above() } else { 0.0 }
     }
 
-    /// Where the main pill was in its row, while its panel is out of it: a click there puts that away, as it brought it.
+    /// Where the main pill was in its row, while it is a panel out of it: a click there puts that away, as it brought it.
     pub(super) fn hole(&self) -> Option<Shape> {
         let out = self.open == Some(Panel::Home) && self.panel_of_row().is_some_and(|(part, _)| part == Part::Pill);
         out.then(|| self.in_row()[Part::Pill as usize])
     }
 
-    /// The pill that is open out of the row, and how big its panel is: any, at a side; the main one's, in the middle.
+    /// The pill that is open out of the row, at a side, and how big its panel is.
     pub(super) fn panel_of_row(&self) -> Option<(Part, (f32, f32))> {
         if let Some(size) = self.notice_size().filter(|_| self.stands() && !self.apart()) {
             return Some((Part::Pill, size));
         }
-        match self.open.filter(|panel| !self.apart() && (self.stands() || *panel == Panel::Home && self.centred()))? {
+        match self.open.filter(|panel| self.stands() && !self.own_glass(*panel))? {
             Panel::Home => Some((Part::Pill, self.home_size())),
             Panel::Quick => Some((Part::Status, self.quick_size())),
             Panel::Month => Some((self.part_of(Panel::Month), self.dates_size())),
@@ -205,7 +205,7 @@ impl Bar {
         }
     }
 
-    /// The row with what is open out of it: beside the bar, over the place it had or in the middle. (At a side a pill is no wider
+    /// The row with what is open out of it: beside the bar, over the place it had. (At a side a pill is no wider
     /// than an icon: a panel that stayed in its place would push the rest off the screen.)
     pub(super) fn beside_row(&self, mut row: Row) -> Row {
         let Some((part, size)) = self.panel_of_row() else { return row };

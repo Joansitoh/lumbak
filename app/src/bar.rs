@@ -67,6 +67,7 @@ mod stacks;
 mod standing;
 mod start;
 mod starting;
+mod stem;
 mod widget;
 mod zones;
 #[cfg(test)]
@@ -447,6 +448,7 @@ pub struct Bar {
     /// The panels' glasses where they are not a pill grown, in the order of `flat::BOARDS`: made the first time each opens,
     /// and out of sight after.
     boards: [Option<Glass>; flat::BOARDS.len()],
+    risen: stem::Risen,
     /// What the button went down on, if it can be dragged; and the pills' marks while one of them is.
     hand: Option<arrange::Hand>,
     grips: Vec<arrange::Grip>,
@@ -535,7 +537,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, swell: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, notice: None, swell: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -610,6 +612,7 @@ impl Bar {
     pub fn tidy(&mut self) {
         self.gone.clear();
         self.still();
+        self.tidy_risen();
         self.unveil();
         self.withdraw();
         if self.guest.as_ref().is_some_and(|guest| guest.0 > Instant::now()) {
@@ -653,7 +656,7 @@ impl Bar {
         self.beside_row(row)
     }
 
-    /// The same, before a panel leaves its row for the side of a bar that stands, or for the middle.
+    /// The same, before a panel leaves its row for the side of a bar that stands.
     fn in_row(&self) -> Row {
         let (row, most) = self.laid();
         let (x, y) = self.pair((self.along(&row, most), 0.0));
@@ -678,9 +681,9 @@ impl Bar {
         let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(PAD);
         // (A tray icon and a glyph have some air of their own in their cells.)
         let status_w = self.status_long();
-        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row, and so does the Start menu
-        // for the middle: `beside_row`; and on one bar it stays as it is.)
-        let open = self.open.filter(|panel| !self.stands() && !self.apart() && !(*panel == Panel::Home && self.centred()));
+        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`. On one bar it
+        // stays as it is, and so it does with the Start menu in the middle.)
+        let open = self.open.filter(|panel| !self.stands() && !self.own_glass(*panel));
         let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if self.unrowed() { (0.0, h) } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.swell.unwrap_or(self.pill_long()), h) };
         let (status_w, status_h) = match open {
             Some(Panel::Quick) => self.quick_size(),
@@ -767,6 +770,7 @@ impl Bar {
             Some(b) => std::iter::once(&b.ground).chain(self.boards.iter().flatten()).collect(),
             None => self.glasses().to_vec(),
         };
+        self.look_risen()?;
         own.into_iter().chain(self.peek.as_ref().map(|p| &p.glass)).try_for_each(|glass| glass.look(&self.screen, look))
     }
 
@@ -829,8 +833,8 @@ impl Bar {
         for (panel, small, big) in [(Panel::Home, &[self.faces[0].visual()][..], self.home.stand.visual()), (Panel::Quick, &self.status_ends()[..], self.quick.stand.visual()), (Panel::Month, &(if self.joined() { self.status_ends() } else { self.day_ends() })[..], self.dates.stand.visual())] {
             let (was, is) = (self.open == Some(panel), to == Some(panel));
             if was != is {
-                // (On one bar what the panel came out of stays as it was.)
-                let small = if self.apart() || swaps { &[][..] } else { small };
+                // (On one bar what the panel came out of stays as it was, and so does the pill whose menu is in the middle.)
+                let small = if self.apart() || swaps || panel == Panel::Home && self.has_risen() { &[][..] } else { small };
                 let (leaves, arrives) = if is { (small, &[big][..]) } else { (&[big][..], small) };
                 leaves.iter().try_for_each(|v| leave(v))?;
                 arrives.iter().try_for_each(|v| arrive(v))?;
@@ -874,6 +878,9 @@ impl Bar {
         if self.floats() {
             return self.lay_afloat();
         }
+        if self.open == Some(Panel::Home) {
+            self.settle_home()?;
+        }
         self.lay_rows()?;
         let was = self.fit;
         let words = self.refit()?;
@@ -907,9 +914,10 @@ impl Bar {
         self.flow()?;
         self.lay_flat()?;
         self.lay_base()?;
-        if let Some(panel) = self.board() {
+        if let Some(panel) = self.board().filter(|_| self.apart()) {
             self.glass_of(panel).go(self.panel_at(panel))?;
         }
+        self.lay_risen()?;
         self.lay_notice()?;
         if self.fit != was {
             self.give(was)?;
@@ -1266,7 +1274,7 @@ impl Bar {
 
     /// The pill is its panel now, or a notification's card, and its face is not seen.
     fn unfaced(&self) -> bool {
-        (self.open == Some(Panel::Home) || self.noticed() || self.parting()) && !self.apart()
+        !self.apart() && (self.noticed() || self.parting() || self.open == Some(Panel::Home) && !self.has_risen())
     }
 
     /// A face of two lines beside a picture (or a glyph, with none), as wide as its words within

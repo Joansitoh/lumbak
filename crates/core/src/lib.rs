@@ -57,6 +57,7 @@ pub mod spring;
 pub mod stacks;
 pub mod start_pins;
 pub mod state;
+pub mod stem;
 pub mod store;
 pub mod subview;
 pub mod svg;

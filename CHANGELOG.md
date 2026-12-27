@@ -24,7 +24,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Each value of the system widget can be on the bar, or only in the panel a click opens.
 - Choose the background color of the taskbar, its panels and its menus, and how much shows through: Settings > Colors.
 - Move each pill to the left, the middle or the right of the taskbar by dragging it, at any time. To keep them where they are, right-click the taskbar and choose Lock the taskbar (also in Settings > Bar and apps).
-- The Start menu in the main pill can open in the middle of the screen too: Settings > Start menu > Where it opens.
+- The Start menu in the main pill can open in the middle of the screen too: it comes out of the pill, which stays where it is, joined to it. Settings > Start menu > Where it opens.
 - The Start button can have any picture of your PC, and any colour: Settings > Start menu.
 - Right-click the recycle bin, in the Start menu or on the taskbar, to empty it.
 - The network, Bluetooth, sound and power of the quick settings open inside the same panel, each with its own page and an arrow to go back. Esc, Backspace and the mouse's back button go back too.

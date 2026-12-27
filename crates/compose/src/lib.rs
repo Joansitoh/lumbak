@@ -32,6 +32,7 @@ mod thumbs;
 mod tint;
 mod under;
 mod veil;
+mod stem;
 mod water;
 mod waves;
 mod window;
@@ -62,6 +63,7 @@ pub use thumbs::Thumb;
 pub use tint::{Accent, Tint};
 pub use under::Under;
 pub use veil::Veil;
+pub use stem::Stem;
 pub use water::Water;
 pub use waves::{Sound, Waves};
 #[cfg(debug_assertions)]

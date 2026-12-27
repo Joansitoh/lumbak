@@ -243,7 +243,7 @@ pub fn shade(comp: &Compositor, p: &CompositionPropertySet, scale: f32) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Engine, Glass, Look, Screen, Shot, Slide, Water, shot};
+    use crate::{Engine, Glass, Look, Screen, Shot, Slide, Stem, Water, shot};
     use lumbak_core::melt::Rest;
     use windows_numerics::Vector3;
 
@@ -442,6 +442,49 @@ mod tests {
             let inside = |at: Shape| apart(a, b, Shape { x: at.x + at.r, w: at.w - 2.0 * at.r, ..at }).0;
             let (most, all) = (inside(one).max(inside(two)), apart(a, b, whole).1);
             assert!(most <= 12 && all < 0.4, "{name}: {most} {all}");
+        }
+        Ok(())
+    }
+
+    /// A panel that comes out of its pill begins as nothing and leaves the pill as it was, at each edge; and out, there is one glass
+    /// from the panel through where they meet to the pill, with no line across.
+    #[test]
+    fn a_panel_comes_out_of_its_pill_and_goes_back() -> Result<()> {
+        let engine = Engine::new()?;
+        for edge in Edge::ALL {
+            let screen = wall(&engine, edge, 1.0)?;
+            let (deep, long) = (screen.deep(), screen.long());
+            let pill = screen.turn(Shape { x: long / 2.0 - 90.0, y: deep - 48.0, w: 180.0, h: 36.0, r: 18.0 });
+            let panel = screen.turn(Shape { x: long / 2.0 - 160.0, y: deep - 298.0, w: 320.0, h: 240.0, r: 26.0 });
+            let small = Glass::new(&engine, &screen, pill, TINT)?;
+            liquid(&engine, &screen, &small)?;
+            let before = shot(&screen, 700)?;
+            let big = small.another_new(&screen, Stem::begins(&screen, pill), TINT)?;
+            big.under(&small)?;
+            liquid(&engine, &screen, &big)?;
+            assert!(Stem::joins(&screen, pill, panel));
+            let mut stem = Stem::new(&screen, [&small, &big], TINT, Look::Liquid)?;
+            let starts = shot(&screen, 700)?;
+            starts.keep(&format!("stem-{edge:?}-starts"))?;
+            big.go(panel)?;
+            stem.follow(&screen, [&small, &big])?;
+            shot(&screen, 70)?.keep(&format!("stem-{edge:?}-goes"))?;
+            let out = shot(&screen, 900)?;
+            out.keep(&format!("stem-{edge:?}-out"))?;
+            big.go(Stem::begins(&screen, pill))?;
+            stem.follow(&screen, [&small, &big])?;
+            let back = shot(&screen, 1500)?;
+            assert!(stem.over(), "{edge:?}");
+            stem.ends(&small)?;
+            drop(big);
+            let ends = shot(&screen, 700)?;
+            let inside = screen.turn(Shape { x: long / 2.0 - 72.0, y: deep - 48.0, w: 144.0, h: 36.0, r: 0.0 });
+            for (name, seen, most) in [("starts", &starts, 12), ("back", &back, 12), ("ends", &ends, 2)] {
+                assert!(apart(&before, seen, inside).0 <= most && apart(&before, seen, pill).1 < 0.4, "{edge:?} {name}: {:?}", apart(&before, seen, pill));
+            }
+            // (Where the two meet, that is not the wall; beside it, it is.)
+            let at = |along: f32| screen.turn(Shape { x: long / 2.0 + along, y: deep - 53.0, w: 1.0, h: 1.0, r: 0.0 });
+            assert!(apart(&before, &out, at(0.0)).0 > 20 && apart(&before, &out, at(130.0)).0 <= 24, "{edge:?}");
         }
         Ok(())
     }
