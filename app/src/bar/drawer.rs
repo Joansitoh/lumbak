@@ -482,6 +482,7 @@ impl Bar {
             None => true,
             Some(Panel::Widget(widget)) => on == widget::button_of(widget).0,
             Some(Panel::Drawer) => matches!(on, Hit::Tray(n) if self.in_drawer(n)),
+            Some(Panel::Home) => on == Hit::Home(Spot::Own),
             _ => false,
         }
     }

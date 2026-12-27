@@ -3,6 +3,7 @@
 //! says on stderr what came of each. No other window is brought or moved: the trial sees to it (`wins::ours`).
 use super::*;
 use bar::Control;
+use lumbak_core::buttons::Put;
 use lumbak_compose::Shape;
 use std::sync::atomic::AtomicIsize;
 use windows::Win32::Foundation::COLORREF;
@@ -298,7 +299,7 @@ pub fn play(bar: HWND) {
 }
 
 /// `--fake-previews`: what a window can be asked from its card among the previews, over the first bar. Three windows, the
-/// second with a made-up sound, and a made-up song of their app; their controls are used one after another, then
+/// first with buttons of its own, the second with a made-up sound, and a made-up song of their app; their controls are used one after another, then
 /// the Space key over a card (as the message Windows would post: the real key isn't asked for), and each is closed by its
 /// cross. It takes about 30 s.
 pub fn previews(bar: HWND) {
@@ -313,6 +314,9 @@ pub fn previews(bar: HWND) {
         let track = media::Track { title: "Made-up song".into(), artist: "Nobody".into(), app: wins::app_key(made[0]).unwrap_or_default(), playing: true, position: None, length: None, can_next: true, can_previous: false, can_seek: true, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() };
         *MEDIA.lock().unwrap() = (Some(track), None);
         post(WM_MEDIA_READ);
+        // The first puts buttons of its own: the like, one that can't be used and one that isn't seen.
+        let puts = |liked: bool| buttons::pretend(made[0].0 as isize, vec![Put::new(1, "Like", fake_calls::like(liked), 0), Put::new(2, "", fake_calls::drawn(), 1), Put::new(3, "", fake_calls::drawn(), 8)]);
+        puts(false);
         pause(1200);
         let number = |w: isize| made.iter().position(|h| h.0 as isize == w).map_or(0, |n| n + 1);
         let out = || eprintln!("  previews out: {:?}; in front: {:?}", hand.places().pictures.iter().map(|p| number(p.0)).collect::<Vec<_>>(), number(unsafe { GetForegroundWindow() }.0 as isize));
@@ -364,6 +368,12 @@ pub fn previews(bar: HWND) {
         click(1, Control::Play);
         click(1, Control::Previous); // (it has none: nothing is done)
         click(1, Control::Next);
+        click(0, Control::Own(1));
+        step("window 1 is liked: its button is another");
+        puts(true);
+        post(WM_MEDIA_READ);
+        pause(700);
+        click(0, Control::Own(2)); // (it can't be used: nothing is done)
         step("a press on the cross of window 1 let go off it: nothing");
         if let (Some(cross), Some(card)) = (find(0, Control::Close, 0.5), hand.places().pictures.iter().find(|p| p.0 == made[0].0 as isize).map(|p| p.1)) {
             hand.post(WM_MOUSEMOVE, cross);
@@ -387,7 +397,7 @@ pub fn previews(bar: HWND) {
         onto(1);
         space("the song pauses");
         space("it plays again");
-        step("the song is over: window 2 has only its volume, and the others nothing");
+        step("the song is over: window 2 has only its volume, and window 3 nothing");
         *MEDIA.lock().unwrap() = (None, None);
         post(WM_MEDIA_READ);
         pause(700);

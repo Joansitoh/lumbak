@@ -4,7 +4,9 @@
 //! while the pointer is on a card that sounds ([`Cards::space`]).
 use super::*;
 use bar::{Control, Player, REACHES};
+use lumbak_core::buttons::Button;
 use lumbak_core::sounds::{Offers, Sound as Heard, Space, space};
+use lumbak_platform::buttons;
 use lumbak_platform::sessions::{Follow, Sounds};
 use pull::Left;
 use windows::Win32::UI::Input::KeyboardAndMouse::{MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_SPACE};
@@ -73,6 +75,8 @@ pub struct Cards {
     follow: Option<Follow>,
     sounds: Sounds,
     player: Option<Player>,
+    /// The buttons their app put on them, by window: those that can be drawn.
+    own: Vec<(isize, Vec<Button>)>,
     key: Key,
     trial: bool,
     /// What plays is made up: its buttons reach nobody.
@@ -91,7 +95,7 @@ const STILL: u32 = 1300;
 
 impl Cards {
     pub fn new(trial: bool, fake: bool, made_up: bool, timing: bool) -> Self {
-        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, turned: None, quiet: 0 }
+        Cards { held: None, out: None, follow: None, sounds: Vec::new(), player: None, own: Vec::new(), key: Key { ours: false, timer: 0, trial }, trial, fake, made_up, timing, turned: None, quiet: 0 }
     }
 
     /// That timer is the wheel's: it has rung, and rings no more.
@@ -117,16 +121,18 @@ impl Cards {
         let Some((bar, windows)) = bars.iter().find_map(|b| b.peeked().filter(|p| !p.1.is_empty()).map(|p| (b.screen.input(), p.1))) else {
             if self.out.take().is_some() {
                 self.let_go();
-                (self.follow, self.sounds, self.player) = (None, Vec::new(), None);
+                (self.follow, self.sounds, self.player, self.own) = (None, Vec::new(), None, Vec::new());
             }
             return Ok(());
         };
         let player = app.and_then(|app| player(&app.app));
         let others = !self.out.as_ref().is_some_and(|(of, shown)| *of == bar && shown == windows);
-        if !others && player == self.player {
+        let drawn = |w: &isize| (*w, buttons::of(*w).into_iter().filter(|b| b.picture.is_some()).collect::<Vec<_>>());
+        let own: Vec<_> = windows.iter().map(drawn).filter(|o| !o.1.is_empty()).collect();
+        if !others && player == self.player && own == self.own {
             return Ok(());
         }
-        self.player = player;
+        (self.player, self.own) = (player, own);
         if others {
             // (What is known of those that stay is good until the new answer.)
             self.sounds.retain(|s| windows.contains(&s.0));
@@ -162,7 +168,7 @@ impl Cards {
 
     fn show(&self, bars: &mut [Bar], painter: &Painter, at_once: bool) -> Result<()> {
         let of = self.out.as_ref().map(|o| o.0);
-        bars.iter_mut().find(|b| Some(b.screen.input()) == of).map_or(Ok(()), |bar| bar.controls(painter, self.player, &self.sounds, at_once))
+        bars.iter_mut().find(|b| Some(b.screen.input()) == of).map_or(Ok(()), |bar| bar.controls(painter, self.player, &self.sounds, &self.own, at_once))
     }
 
     /// What Space would do now, and to which window. None: it isn't ours.
@@ -245,6 +251,9 @@ impl Cards {
                 if bars[i].control_at(x, y) == Some((window, what)) {
                     self.act(window, what);
                     self.show(bars, painter, false)?;
+                    if self.dismisses(window, what) {
+                        return Ok(Left::Done);
+                    }
                 }
                 Ok(pointer(bars, x, y))
             }
@@ -293,6 +302,11 @@ impl Cards {
         }
     }
 
+    /// Whether its app wants the previews away after a click on that one.
+    fn dismisses(&self, window: isize, what: Control) -> bool {
+        self.own.iter().filter(|o| o.0 == window).flat_map(|o| &o.1).any(|b| what == Control::Own(b.id) && b.answers && b.dismisses)
+    }
+
     /// A click on that one.
     fn act(&mut self, window: isize, what: Control) {
         match what {
@@ -307,6 +321,8 @@ impl Cards {
                 }
             }
             Control::Level => {}
+            Control::Own(_) if self.trial && !wins::ours(window) => eprintln!("would do: {what:?} of window {window:#x}"),
+            Control::Own(id) => buttons::press(window, id),
             Control::Previous if !self.player.is_some_and(|p| p.previous) => {}
             Control::Next if !self.player.is_some_and(|p| p.next) => {}
             Control::Previous | Control::Play | Control::Next if self.trial || self.fake => {

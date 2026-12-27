@@ -356,7 +356,7 @@ mod tests {
     fn the_clock_has_a_month_and_hands() -> Result<()> {
         let mut trial = Seen::new(Look::Windows7, false, 1.0)?;
         let day = |day| lumbak_core::month::Date { year: 2026, month: 12, day };
-        let home = Home { greeting: "", date: "", time: "", today: day(26), shown: (2026, 12), month: "", days: [""; 7], track: None, cover: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
+        let home = Home { greeting: "", date: "", time: "", today: day(26), shown: (2026, 12), month: "", days: [""; 7], track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], volume: None };
         trial.bar.open(Some(Panel::Calendar))?;
         trial.bar.calendar(&trial.painter, &home)?;
         let at = at(&trial);

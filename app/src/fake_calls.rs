@@ -92,10 +92,33 @@ pub fn begin() {
 }
 
 /// A small green circle, as an app would draw it.
-fn drawn() -> Arc<Picture> {
+pub fn drawn() -> Arc<Picture> {
     let px = |i: i32| {
         let part = (16.0 - ((i % 32) as f32 - 15.5).hypot((i / 32) as f32 - 15.5)).clamp(0.0, 1.0);
         [60.0, 180.0, 70.0, 255.0].map(|v: f32| (v * part) as u8)
+    };
+    Arc::new(Picture { w: 32, h: 32, bgra: (0..32 * 32).flat_map(px).collect() })
+}
+
+/// What a player may draw on its like: a plus in a ring, in one dark colour; and once it is liked, a white tick on green.
+pub fn like(liked: bool) -> Arc<Picture> {
+    let px = |i: i32| {
+        let (x, y) = ((i % 32) as f32 - 15.5, (i / 32) as f32 - 15.5);
+        let part = |far: f32, thick: f32| (thick - far).clamp(0.0, 1.0);
+        // How far from the line between two points.
+        let line = |a: (f32, f32), b: (f32, f32)| {
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let along = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (x - a.0 - along * dx).hypot(y - a.1 - along * dy)
+        };
+        let (white, all) = if liked {
+            (part(line((-6.0, 0.5), (-1.5, 5.0)).min(line((-1.5, 5.0), (6.5, -4.5))), 2.0), part(x.hypot(y), 15.0))
+        } else {
+            (0.0, part((x.hypot(y) - 13.0).abs(), 1.8).max(part(line((-6.0, 0.0), (6.0, 0.0)).min(line((0.0, -6.0), (0.0, 6.0))), 1.8)))
+        };
+        let ground = if liked { [80.0, 185.0, 30.0] } else { [24.0; 3] };
+        let [b, g, r] = ground.map(|c: f32| ((c + (255.0 - c) * white) * all) as u8);
+        [b, g, r, (255.0 * all) as u8]
     };
     Arc::new(Picture { w: 32, h: 32, bgra: (0..32 * 32).flat_map(px).collect() })
 }
