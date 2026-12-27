@@ -14,6 +14,12 @@ fn main() {
     let build = git(&["log", "-1", "--format=%h, %cd", "--date=format:%d/%m %H:%M"]).unwrap_or_default();
     println!("cargo:rustc-env=LUMBAK_BUILD={build}");
     println!("cargo:rerun-if-changed=lumbak.res");
+    // (The program tells only the newest section of the changes: the rest is not carried in it.)
+    println!("cargo:rerun-if-changed=../CHANGELOG.md");
+    let notes = std::fs::read_to_string("../CHANGELOG.md").expect("CHANGELOG.md is in the repo");
+    let newest = notes.find("\n## ").map_or("", |at| &notes[at + 1..]);
+    let newest = &newest[..newest[1..].find("\n## ").map_or(newest.len(), |end| end + 2)];
+    std::fs::write(format!("{}/latest.md", std::env::var("OUT_DIR").unwrap_or_default()), newest).expect("the build's own folder can be written");
     println!("cargo:rerun-if-env-changed=LUMBAK_VERSION");
     let of = |name: &str| std::env::var(name).unwrap_or_default();
     let version = std::env::var("LUMBAK_VERSION").unwrap_or_else(|_| of("CARGO_PKG_VERSION"));

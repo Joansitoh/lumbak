@@ -48,9 +48,8 @@ const FOOT: f32 = 32.0;
 const MIXED: f32 = 56.0;
 const THIN: f32 = 20.0;
 const UNDER: f32 = 16.0;
-/// A wide tile; the box of a small one, and what it takes with its name under it.
+/// A wide tile.
 const CARD: f32 = 56.0;
-const SMALL: f32 = 68.0;
 /// Between two tiles, and between two sections.
 const GAP: f32 = 8.0;
 const APART: f32 = 14.0;
@@ -59,8 +58,6 @@ const PAGES: f32 = 24.0;
 const DOT: f32 = 6.0;
 /// What answers for the arrow of a wide tile with a subview, at its end.
 const OPENS: f32 = 36.0;
-/// Where what a wide tile says starts, after its glyph.
-const SAYS: f32 = 44.0;
 /// What its arrow leaves free at its end: what it says goes under what answers for the arrow, not under the arrow.
 const ENDS: f32 = 31.0;
 /// What stands out a little from the glass.
@@ -2077,7 +2074,7 @@ pub(super) mod tests {
             assert_eq!([network.x + 10.0, network.x + network.w - 20.0].map(|x| of(x, network.y + 28.0)), [Some(Spot::Tile(Tile::Network)), Some(Spot::View(Tile::Network))]);
             // A small one answers on its box and on its name.
             let dark = at(Spot::Tile(Tile::Dark));
-            assert_eq!([10.0, SMALL - 4.0].map(|y| of(dark.x + 5.0, dark.y + y)), [Some(Spot::Tile(Tile::Dark)); 2]);
+            assert_eq!([10.0, 64.0].map(|y| of(dark.x + 5.0, dark.y + y)), [Some(Spot::Tile(Tile::Dark)); 2]);
             Ok(())
         })
     }
@@ -2209,7 +2206,7 @@ pub(super) mod tests {
                 let offline = Network { kind: NetworkKind::None, internet: false, name: String::new() };
                 let q = Quick { sound: Some((' ', 0)), outputs: &[], apps: None, screens: &[], state, network: &offline, devices: &[], battery: None, known: true, leaving: false };
                 let cell = (inner + GAP) / 4.0 - GAP;
-                let half = (inner - GAP) / 2.0 - SAYS;
+                let half = (inner - GAP) / 2.0 - 44.0;
                 for (tile, _) in Tile::ALL {
                     let room = half - if state.views(tile) { ENDS } else { 12.0 };
                     for name in [super::told(tile).1, &says(tile, &q).1] {

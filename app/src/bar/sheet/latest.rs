@@ -12,7 +12,7 @@ use scene::{Ink, Slide};
 
 mod scene;
 
-const NOTES: &str = include_str!("../../../../CHANGELOG.md");
+const NOTES: &str = include_str!(concat!(env!("OUT_DIR"), "/latest.md"));
 const RELEASES: &str = "https://github.com/Joansitoh/lumbak/releases";
 
 const SIZE: (f32, f32) = (880.0, 640.0);
