@@ -51,7 +51,7 @@ impl Bar {
     pub(super) fn brief(&self, tile: Tile, q: &Quick, plain: String) -> Vec<String> {
         let mut says = match tile {
             Tile::Load | Tile::Ai | Tile::Devices => self.quick.briefs.of(tile),
-            Tile::Mail | Tile::Notes | Tile::Calc | Tile::Settings | Tile::Theme => desk::says(self, tile),
+            Tile::Mail | Tile::Notes | Tile::Agenda | Tile::Calc | Tile::Settings | Tile::Theme => desk::says(self, tile),
             Tile::Network | Tile::Bluetooth | Tile::Sound | Tile::Power => links::says(tile, q),
             _ => switches::says(tile, q),
         };

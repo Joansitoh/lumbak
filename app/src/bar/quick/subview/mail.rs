@@ -500,7 +500,7 @@ fn called(at: &SYSTEMTIME, today: Date) -> String {
 }
 
 /// With a capital, as what a line starts with.
-fn begun(text: &str) -> String {
+pub(super) fn begun(text: &str) -> String {
     let mut letters = text.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }

@@ -21,11 +21,12 @@ pub(super) mod brief;
 mod subview;
 pub use subview::notes::beam;
 
-pub use subview::{mail::{self, Act}, themes};
+pub use subview::{agenda::What as Planned, mail::{self, Act}, themes};
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};
 use crate::desk::Does as OnDesk;
+use crate::plan::Does as OnPlan;
 use super::start::{Pick, Touch};
 use lumbak_compose::{Level, Piece, Reveal, Stand, Swing, leave_in};
 use lumbak_core::blocks::Kind;
@@ -434,7 +435,10 @@ impl Pieces {
     /// The pointer is on `spot`, or on none: the light goes there. (A slider shows by itself that it
     /// follows the pointer.)
     pub fn point(&mut self, spot: Option<Spot>) -> Result<()> {
-        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name)));
+        if let Some(body) = &self.body {
+            body.near(spot)?;
+        }
+        let spot = spot.filter(|s| self.held.is_none() && !matches!(s, Spot::Volume | Spot::Bright(_) | Spot::App(_) | Spot::Black | Spot::Desk(OnDesk::Text | OnDesk::Search | OnDesk::Name) | Spot::Plan(OnPlan::Write)));
         if spot == self.hot {
             return Ok(());
         }
@@ -595,6 +599,7 @@ pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
         Tile::Theme => ("\u{E790}", say("Theme", "Tema")),
         Tile::Calc => ("\u{E8EF}", say("Calculator", "Calculadora")),
         Tile::Notes => ("\u{E70B}", say("Notes", "Notas")),
+        Tile::Agenda => ("\u{E787}", say("Calendar", "Calendario")),
     }
 }
 

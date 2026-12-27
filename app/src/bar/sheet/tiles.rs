@@ -31,6 +31,7 @@ fn about(tile: Tile) -> &'static str {
         Tile::Mail => say("Your last messages and how many are unread.", "Tus últimos mensajes y cuántos hay sin leer."),
         Tile::Calc => say("A calculator in the panel, by mouse or keyboard.", "Una calculadora en el panel, con ratón o teclado."),
         Tile::Notes => say("Your notes in the panel, with checklists and reminders.", "Tus notas en el panel, con listas y recordatorios."),
+        Tile::Agenda => say("What you have each day, with reminders.", "Lo que tienes cada día, con recordatorios."),
     }
 }
 
@@ -122,12 +123,13 @@ impl<'a> Plan<'a> {
         let first = chosen.quick_sections.iter().find(|s| **s != Section::Foot) == Some(&one);
         let mut to = chosen.clone();
         // (Whatever place the foot has among them, it says nothing.)
-        to.quick_sections.sort_by_key(|s| *s == Section::Foot);
+        let foot_last = |all: &mut Vec<Section>| lumbak_core::order::few(all, |s| *s == Section::Foot);
+        foot_last(&mut to.quick_sections);
         settings::up(&mut to.quick_sections, one);
         let up = (shown && !first && one != Section::Foot).then_some(Act::Become(to));
         // (Down is the next one up.)
         let mut to = chosen.clone();
-        to.quick_sections.sort_by_key(|s| *s == Section::Foot);
+        foot_last(&mut to.quick_sections);
         let next = to.quick_sections.iter().skip_while(|s| **s != one).nth(1).copied().filter(|s| *s != Section::Foot && one != Section::Foot);
         let down = next.filter(|_| shown).map(|next| {
             settings::up(&mut to.quick_sections, next);

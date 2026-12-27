@@ -1,11 +1,13 @@
-//! The tiles of what lumbak has of its own: the mail, the notes and the calculator; and Windows' settings.
+//! The tiles of what lumbak has of its own: the mail, the notes, the calendar and the calculator; and Windows' settings.
 use super::*;
 use lumbak_core::calc::{Calc, Way};
+use lumbak_core::month::Date;
 
 pub(super) fn says(bar: &Bar, tile: Tile) -> Vec<String> {
     match tile {
         Tile::Mail => mail(!bar.chosen.mail_boxes.is_empty(), bar.quick.mail.count(), bar.quick.mail.newest()),
         Tile::Notes => notes(crate::desk::about()),
+        Tile::Agenda => agenda(crate::plan::next().map(|(day, item)| (day, item.minute, item.text))),
         Tile::Calc => calc(&bar.quick.calc, &crate::lang::numbers()),
         // (The PC's name, of 15 letters at most, which Windows gave lumbak as it began.)
         Tile::Settings => std::env::var("COMPUTERNAME").into_iter().collect(),
@@ -37,6 +39,18 @@ fn notes(about: crate::desk::About) -> Vec<String> {
     }
 }
 
+/// The next thing of today or tomorrow. (A long time may not fit after its day: then only the day.)
+fn agenda(next: Option<(Date, Option<u16>, String)>) -> Vec<String> {
+    let Some((day, minute, text)) = next else { return vec![crate::say("Nothing today", "Nada para hoy").into()] };
+    let today = day == crate::plan::now().0;
+    let when = crate::plan::when((!today || minute.is_none()).then_some(day), minute);
+    let mut says = with_name(&text, when, "");
+    if !today && minute.is_some() {
+        says.push(crate::plan::when(Some(day), None));
+    }
+    says
+}
+
 /// The last sum and what it comes to; nothing with nothing worked out.
 fn calc(calc: &Calc, way: &Way) -> Vec<String> {
     let (asked, comes) = match (calc.asked(way), calc.told(way)) {
@@ -60,7 +74,8 @@ mod tests {
         "12*3.5=".chars().filter_map(Key::typed).for_each(|key| _ = sum.press(key));
         for language in [Language::En, Language::Es, Language::PtBr] {
             crate::lang::choose(language);
-            let about = |many, next| crate::desk::About { many, last: "Shopping".into(), next };
+            let today = crate::plan::now().0;
+            let about = |many, next| crate::desk::About { many, last: "Shopping".into(), next, all: Vec::new() };
             for says in [
                 mail(false, None, None),
                 mail(true, None, Some("")),
@@ -70,6 +85,10 @@ mod tests {
                 notes(about(2000, None)),
                 notes(about(2, Some((crate::desk::now() + 90_000 * 40, "Call ACME".into())))),
                 calc(&sum, &way),
+                agenda(None),
+                agenda(Some((today, Some(900), "Call ACME".into()))),
+                agenda(Some((today, None, "Call ACME".into()))),
+                agenda(Some((lumbak_core::month::date(lumbak_core::month::days(today) + 1), Some(1335), "Call ACME".into()))),
             ] {
                 assert!(says.last().is_some_and(|short| short.chars().count() <= 15), "{says:?}");
                 assert!(says.windows(2).all(|two| two[0].chars().count() > two[1].chars().count()), "{says:?}");

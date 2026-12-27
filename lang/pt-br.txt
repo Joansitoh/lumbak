@@ -2025,6 +2025,30 @@ As baterias deles, também sem o widget.
 Your notes in the panel, with checklists and reminders.
 Suas notas no painel, com listas e lembretes.
 
+What you have each day, with reminders.
+O que você tem em cada dia, com lembretes.
+
+Dentist tomorrow 15:00
+Dentista amanhã 15:00
+
+Nothing this day
+Nada neste dia
+
+Nothing today
+Nada para hoje
+
+1 thing
+1 item
+
+{n} things
+{n} itens
+
+All done
+Tudo feito
+
+{left} left
+Faltam {left}
+
 Notes
 Notas
 
